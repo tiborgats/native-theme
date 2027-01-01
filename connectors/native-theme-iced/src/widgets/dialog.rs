@@ -502,8 +502,10 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 /// `ScaleFade` grows from `dialog.entrance_scale` about the panel's middle,
 /// past its size where its curve passes its end, and only fades where the
 /// theme states no scale) along `dialog.entrance_transition`, its opacity
-/// along `dialog.entrance_fade_transition` where the theme states one, and
-/// leaves by the same way back over `dialog.exit_transition`; while it
+/// along `dialog.entrance_fade_transition` where the theme states one, the
+/// scrim along `dialog.scrim_transition` where it states that, else with the
+/// panel's opacity, and leaves by the same way back over
+/// `dialog.exit_transition`, the scrim with it; while it
 /// leaves, keep its content in the view too. While it grows, the pointer
 /// meets it where it will stand.
 ///
@@ -1842,18 +1844,19 @@ where
             nowhere
         };
         let view = stand.drawn_view(viewport);
-        with_opacity(self.opacity(state), || {
-            renderer.with_layer(clip, |renderer| {
-                let fill = |renderer: &mut Renderer, bounds: Rectangle, color: Color| {
-                    let quad = Quad {
-                        bounds,
-                        ..Quad::default()
-                    };
-                    renderer.fill_quad(quad, ink(color));
+        renderer.with_layer(clip, |renderer| {
+            let fill = |renderer: &mut Renderer, bounds: Rectangle, color: Color| {
+                let quad = Quad {
+                    bounds,
+                    ..Quad::default()
                 };
-                if let Some(scrim) = self.look.scrim {
-                    fill(renderer, covered, scrim);
-                }
+                renderer.fill_quad(quad, ink(color));
+            };
+            if let Some(scrim) = self.look.scrim {
+                let share = state.appear.scrim(self.open, &self.look.comings);
+                with_opacity(share, || fill(renderer, covered, scrim));
+            }
+            with_opacity(self.opacity(state), || {
                 stand.draw(renderer, |renderer| {
                     // Kirigami's panel, an item of Qt Quick's scene graph,
                     // where the theme states its placement (K412, K269 (3)).

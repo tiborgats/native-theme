@@ -1673,6 +1673,7 @@ let controls: Column<'_, Message> = column![
   It comes in by `dialog.entrance`, a `ScaleFade` growing, its texts too,
   from `dialog.entrance_scale` about its middle by its curve, its opacity
   along `dialog.entrance_fade_transition` where the theme times it apart,
+  the scrim along `dialog.scrim_transition` where it times that,
   and leaves the same way back over `dialog.exit_transition`
   (`Dialog::open(false)`); while it grows the pointer meets it where it
   will stand. While it is there the

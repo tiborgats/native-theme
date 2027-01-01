@@ -221,6 +221,44 @@ fn a_growing_dialog_fades_by_its_own_transition() -> TestResult {
     Ok(())
 }
 
+/// The scrim comes along `dialog.scrim_transition` where the theme states it
+/// (MAC-60.37), half there at 100 of its 200 ms while the panel's fade of 50
+/// is over and its growth of 100 is at its end, and the window still asks for
+/// frames until it is whole; it goes with the panel's exit. Without the code
+/// it is whole at 50 ms.
+#[test]
+fn the_scrim_comes_by_its_own_transition() -> TestResult {
+    let linear = |duration_ms| Transition {
+        duration_ms,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
+    let mut r = growing(linear(100), &ThemeContext::light());
+    r.colors.scrim = Some(native_theme::Color::BLACK.with_alpha(0.5));
+    r.dialog.entrance_fade_transition = Some(linear(50));
+    r.dialog.scrim_transition = Some(linear(200));
+    let scrim = |stage: &Stage| stage.px(390.0, 2.0);
+    let mut stage = Stage::new(App::new(r, Content::Box(200.0, 80.0)))?;
+    let place = panel(&mut stage)?;
+    for (ms, share) in [(0, 0.0), (100, 0.5), (200, 1.0)] {
+        stage.frame(ms)?;
+        assert_eq!(stage.redraw, ms < 200, "{ms} ms");
+        let what = format!("{ms} ms");
+        assert_between(scrim(&stage), [255; 3], [0; 3], 0.5 * share, &what);
+        if ms == 100 {
+            let middle = stage.px(place.center_x(), place.center_y());
+            assert_eq!(middle, [255, 0, 0], "the panel is whole");
+        }
+    }
+    stage.app.open = false;
+    stage.frame(300)?;
+    stage.frame(350)?;
+    assert_between(scrim(&stage), [255; 3], [0; 3], 0.25, "half way out");
+    stage.frame(400)?;
+    assert_eq!(scrim(&stage), [255; 3], "gone");
+    Ok(())
+}
+
 /// A scaled panel meets the pointer at its place at rest, and a moved one
 /// where it is drawn; what is drawn of the scaled one in a view is the part of
 /// its layout the view shows; and a curve far past its end turns no panel

@@ -28,6 +28,9 @@ pub(crate) struct Comings {
     /// What the opacity comes by: `enter` but where the theme times the fade
     /// apart.
     pub(crate) fade_in: Option<Motion>,
+    /// What the scrim behind it comes by: `fade_in` but where the theme times
+    /// it apart.
+    pub(crate) scrim_in: Option<Motion>,
     pub(crate) exit: Option<Motion>,
     /// How it unrolls as it comes, and how it rolls up beside `exit`.
     pub(crate) unrolls: [Option<Unroll>; 2],
@@ -39,6 +42,7 @@ impl Comings {
         Self {
             enter,
             fade_in: enter,
+            scrim_in: enter,
             exit,
             unrolls: [None; 2],
         }
@@ -97,9 +101,10 @@ impl Comings {
     }
 
     /// The dialog's: `dialog.entrance_transition`, its opacity's
-    /// `dialog.entrance_fade_transition` where the theme states one, and
-    /// `dialog.exit_transition`, at once where the theme states no entrance
-    /// or the one without motion.
+    /// `dialog.entrance_fade_transition` where the theme states one, its
+    /// scrim's `dialog.scrim_transition` where it states that, and
+    /// `dialog.exit_transition`, at once, the scrim too, where the theme
+    /// states no entrance or the one without motion.
     pub(crate) fn dialog(r: &ResolvedTheme) -> Self {
         let d = &r.dialog;
         match d.entrance {
@@ -107,12 +112,19 @@ impl Comings {
             Some(_) => {
                 let enter = Motion::of(r, d.entrance_transition, "dialog.entrance_transition");
                 let fade = d.entrance_fade_transition;
+                let fade_in = if fade.is_some() {
+                    Motion::of(r, fade, "dialog.entrance_fade_transition")
+                } else {
+                    enter
+                };
+                let scrim = d.scrim_transition;
                 Self {
                     enter,
-                    fade_in: if fade.is_some() {
-                        Motion::of(r, fade, "dialog.entrance_fade_transition")
+                    fade_in,
+                    scrim_in: if scrim.is_some() {
+                        Motion::of(r, scrim, "dialog.scrim_transition")
                     } else {
-                        enter
+                        fade_in
                     },
                     exit: Motion::of(r, d.exit_transition, "dialog.exit_transition"),
                     unrolls: [None; 2],
@@ -129,6 +141,11 @@ impl Comings {
     /// The opacity's motion towards open or towards gone.
     fn fades_towards(&self, open: bool) -> Option<Motion> {
         if open { self.fade_in } else { self.exit }
+    }
+
+    /// The scrim's motion towards open or towards gone.
+    fn scrim_towards(&self, open: bool) -> Option<Motion> {
+        if open { self.scrim_in } else { self.exit }
     }
 }
 
@@ -153,6 +170,8 @@ struct Run {
     way: Fade<f32>,
     /// Its opacity.
     fade: Fade<f32>,
+    /// Its scrim's share.
+    scrim: Fade<f32>,
     /// The part of its height cut off ([`unroll`]), where the theme has it
     /// unroll.
     cut: Option<Fade<f32>>,
@@ -167,17 +186,22 @@ impl Run {
         self.fade.look(self.at).clamp(0.0, 1.0)
     }
 
+    fn scrim(&self) -> f32 {
+        self.scrim.look(self.at).clamp(0.0, 1.0)
+    }
+
     /// How far the panel has come as the curve has it, past its end where the
     /// curve passes it.
     fn progress(&self) -> f32 {
         self.way.look(self.at)
     }
 
-    /// Whether the panel, its opacity or its cut still changes after the last
-    /// frame.
+    /// Whether the panel, its opacity, its scrim or its cut still changes
+    /// after the last frame.
     fn is_running(&self) -> bool {
         self.way.is_running(self.at)
             || self.fade.is_running(self.at)
+            || self.scrim.is_running(self.at)
             || self.cut.is_some_and(|cut| cut.is_running(self.at))
     }
 
@@ -217,6 +241,7 @@ impl Appear {
         let run = self.0.get_or_insert_with(|| Run {
             way: Fade::new(0.0, now),
             fade: Fade::new(0.0, now),
+            scrim: Fade::new(0.0, now),
             cut: (comings.unrolls_towards(false)).map(|unroll| Fade::new(unroll.hidden, now)),
             open: false,
             at: now,
@@ -225,11 +250,13 @@ impl Appear {
             run.cut = (run.hidden(open, comings)).map(|hidden| Fade::new(hidden, now));
             run.way = Fade::new(run.progress(), now);
             run.fade = Fade::new(run.fade.look(run.at), now);
+            run.scrim = Fade::new(run.scrim.look(run.at), now);
             run.open = open;
         }
         let end = if open { 1.0 } else { 0.0 };
         run.way.go(end, comings.towards(open), now);
         run.fade.go(end, comings.fades_towards(open), now);
+        run.scrim.go(end, comings.scrim_towards(open), now);
         run.go_cut(open, comings, now);
         run.at = now;
         run.is_running()
@@ -264,6 +291,12 @@ impl Appear {
             return 1.0;
         }
         self.shown(open, comings.fades_towards(open), Run::opacity)
+    }
+
+    /// How much of its scrim the panel has at the last frame, as
+    /// [`Self::opacity`] has the panel's.
+    pub(crate) fn scrim(&self, open: bool, comings: &Comings) -> f32 {
+        self.shown(open, comings.scrim_towards(open), Run::scrim)
     }
 
     /// How far the panel has come at the last frame, as the curve of its
@@ -1145,6 +1178,8 @@ mod tests {
         broken(&mut r.tooltip.panel.transition);
         broken(&mut r.tooltip.exit_transition);
         r.dialog.entrance_fade_transition = r.dialog.entrance_transition;
+        r.dialog.scrim_transition = r.dialog.entrance_transition;
+        broken(&mut r.dialog.scrim_transition);
         broken(&mut r.dialog.entrance_transition);
         broken(&mut r.dialog.entrance_fade_transition);
         broken(&mut r.dialog.exit_transition);
@@ -1158,11 +1193,12 @@ mod tests {
             "tooltip.exit_transition",
             "dialog.entrance_transition",
             "dialog.entrance_fade_transition",
+            "dialog.scrim_transition",
             "dialog.exit_transition",
         ] {
             assert!(named.contains(&Unmapped(home)), "{home} in {named:?}");
         }
-        assert_eq!(named.len(), 9 + still.len());
+        assert_eq!(named.len(), 10 + still.len());
     }
 
     /// adwaita's editable combo box's arrow changes at once, its 200 ms
