@@ -24,7 +24,8 @@ use gpui_component::{
 use jiff::civil::{Date, Weekday};
 use jiff::{Span, ZonedDateTime};
 use native_theme::{
-    ButtonQuery, CalendarDay, ListQuery, Paint, PartStated, PartStyle, ResolvedTheme, WidgetState,
+    ButtonQuery, CalendarDay, DayStrike, ListQuery, Paint, PartStated, PartStyle, ResolvedTheme,
+    WidgetState,
 };
 
 use super::button::{BUTTON_HEIGHT, roomless};
@@ -38,13 +39,14 @@ use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
 use super::popup::{CalendarPanel, Close, Panel, PanelOrigin, Popup};
 use super::{
     Button, ButtonIcon, DropDown, DropDownLook, DropDownState, FrameParts, LabelFont, Mark,
-    PartFrame, TextField, ThemeSource, focus_seen,
+    PartFrame, TextField, ThemeSource, focus_seen, laid_over,
 };
 use crate::{Mapped, Unmapped};
 
 mod actions;
 mod day_look;
 mod low;
+mod strike;
 use day_look::{DayLook, DayLooks};
 
 /// The group a day names itself by, whose pointer its number follows.
@@ -1259,6 +1261,10 @@ struct CalendarLook {
     gap: Pixels,
     names_ground: Option<Hsla>,
     names: Hsla,
+    /// The names' own font, where `calendar.weekday_label` states anything and
+    /// no placement's rules hold; else the days' in the placement's weight or
+    /// gpui-component's.
+    names_font: Option<LabelFont>,
     line: Hsla,
     days_ground: Option<Hsla>,
     day: Hsla,
@@ -1270,6 +1276,9 @@ struct CalendarLook {
     chosen: Hsla,
     holiday: Option<Hsla>,
     highlight: Highlight,
+    /// The line over a day that may not be chosen
+    /// (`calendar.refused_day_strike`).
+    strike: Option<DayStrike>,
     /// What the theme states of the days themselves.
     days: DayLooks,
     font: LabelFont,
@@ -1525,6 +1534,17 @@ impl CalendarLook {
         // A title the theme leaves unstated is lettered as body text.
         let title = LabelFont::of(&r.calendar.title, multiplier, "calendar.title")
             .or_else(|_| LabelFont::of(&r.typography.body, multiplier, "typography.body"))?;
+        // What the names leave unstated is the day's own text's.
+        let stated = &r.calendar.weekday_label;
+        let named =
+            (!stated.stated.is_empty() && r.calendar.table_placement.is_none()).then(|| {
+                let day = r.calendar.day_label(WidgetState::NONE);
+                laid_over::text(laid_over::text(text.clone(), &day), stated)
+            });
+        let names_font = named
+            .as_ref()
+            .map(|names| LabelFont::of(names, multiplier, "calendar.weekday_label"))
+            .transpose()?;
         Ok(Self {
             kdate,
             gap: if kdate {
@@ -1540,11 +1560,12 @@ impl CalendarLook {
             } else {
                 kit.names_ground
             },
-            names: if kdate {
-                ground(window.foreground).unwrap_or(plain)
-            } else {
-                kit.names
+            names: match &named {
+                Some(names) => colour(names),
+                None if kdate => ground(window.foreground).unwrap_or(plain),
+                None => kit.names,
             },
+            names_font,
             line: if kdate {
                 ground(view.foreground).unwrap_or(plain)
             } else {
@@ -1576,6 +1597,7 @@ impl CalendarLook {
                 margin,
                 whole: r.calendar.highlight_margin.is_some(),
             },
+            strike: r.calendar.refused_day_strike,
             days: DayLooks::of(r, kdate)?,
             row: r.calendar.cell_min_height.or(row.min_size[1]),
             room: top + bottom,
@@ -1609,6 +1631,7 @@ impl CalendarLook {
             gap: KIT_GAP.to_pixels(window.rem_size()),
             names_ground: None,
             names: t.muted_foreground,
+            names_font: None,
             line: gpui::transparent_black(),
             days_ground: None,
             day: t.foreground,
@@ -1618,6 +1641,7 @@ impl CalendarLook {
             chosen: t.primary_foreground,
             holiday: None,
             highlight: Highlight::Kit,
+            strike: None,
             days: DayLooks::default(),
             row: Some(f32::from(gpui::rems(2.0).to_pixels(window.rem_size()))),
             room: 0.0,
@@ -2201,13 +2225,18 @@ fn grid(
             )
         })
         .collect();
-    // gpui-component letters the weekdays' names in the normal weight
-    // (`font_normal`).
-    let names_weight = if look.kdate {
-        FontWeight(f32::from(KDATE.names_weight()))
-    } else {
-        FontWeight::NORMAL
+    // Where the theme states nothing of them gpui-component letters the
+    // weekdays' names in the normal weight (`font_normal`).
+    let (names_font, names_weight) = match &look.names_font {
+        Some(font) => (font, font.weight),
+        None if look.kdate => (&look.font, FontWeight(f32::from(KDATE.names_weight()))),
+        None => (&look.font, FontWeight::NORMAL),
     };
+    let height = height.max(
+        names_font
+            .line_height
+            .to_pixels(names_font.size.into(), window.rem_size()),
+    );
     let words: Vec<SharedString> = names.iter().map(|(name, _)| name.clone()).collect();
     // The least column (K187): every cell of the names' row holds it, and
     // the days' rows are as wide as that row.
@@ -2219,7 +2248,7 @@ fn grid(
             .child(
                 div()
                     .pl(px(look.wider))
-                    .child(look.font.room_for(names_weight, words.clone())),
+                    .child(names_font.room_for(names_weight, words.clone())),
             )
             .child(look.font.room_for(look.font.weight, digits))
             .when(widest > 0.0, |least| least.child(div().h_0().w(px(widest))))
@@ -2310,7 +2339,7 @@ fn grid(
                 .debug_selector(move || format!("native-calendar-name-{column}"))
                 .child(least())
                 .child(in_cell(
-                    look.font
+                    names_font
                         .text()
                         .debug_selector(move || format!("native-calendar-name-text-{column}"))
                         .font_weight(names_weight)
@@ -2319,7 +2348,7 @@ fn grid(
                         .child(name)
                         .into_any_element(),
                     look.less,
-                    look.font.centred.map(|(_, baseline)| baseline),
+                    names_font.centred.map(|(_, baseline)| baseline),
                 ))
         }))
         .child(
@@ -2658,6 +2687,11 @@ impl Day {
                 look.less,
                 font.centred.map(|(_, baseline)| baseline),
             ))
+            .children(
+                look.strike
+                    .filter(|_| !self.live)
+                    .map(|strike| strike::struck(strike, own, font.size)),
+            )
     }
 }
 

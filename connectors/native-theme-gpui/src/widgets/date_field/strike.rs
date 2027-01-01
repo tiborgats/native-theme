@@ -1,0 +1,49 @@
+//! The line over a day that may not be chosen (`calendar.refused_day_strike`).
+
+use gpui::{IntoElement, PathBuilder, Pixels, Styled as _, canvas, point, px};
+use native_theme::DayStrike;
+
+use super::DayLook;
+
+/// `strike` over a cell whose number is `font` large: in the day's own box,
+/// centred in the cell, where the theme states its size, else in the cell.
+/// It is not mirrored right to left ([`DayStrike::line`]).
+pub(super) fn struck(
+    strike: DayStrike,
+    own: Option<&DayLook>,
+    font: Pixels,
+) -> impl IntoElement + use<> {
+    let size = own.and_then(|own| own.size);
+    canvas(
+        |_, _, _| {},
+        move |cell, (), window, _| {
+            let of = |stated: Option<f32>, room: Pixels| stated.unwrap_or(f32::from(room));
+            let [wide, high] = size.unwrap_or([None; 2]);
+            let sides = [of(wide, cell.size.width), of(high, cell.size.height)];
+            let [width, height] = sides;
+            let (left, top) = (
+                cell.center().x - px(width / 2.0),
+                cell.center().y - px(height / 2.0),
+            );
+            let [from, to] = strike
+                .line(sides, f32::from(font))
+                .map(|[x, y]| point(left + px(x), top + px(y)));
+            let mut path = PathBuilder::stroke(px(strike.width));
+            path.move_to(from);
+            path.line_to(to);
+            let Ok(path) = path.build() else {
+                return;
+            };
+            let colour = crate::hsla(strike.color);
+            #[cfg(test)]
+            super::super::frame::record_path(
+                gpui::Bounds::from_corners(from, to).scale(window.scale_factor()),
+                Some(strike.width * window.scale_factor()),
+                colour,
+            );
+            window.paint_path(path, colour);
+        },
+    )
+    .absolute()
+    .inset_0()
+}

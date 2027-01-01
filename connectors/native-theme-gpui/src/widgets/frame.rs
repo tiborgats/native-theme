@@ -2877,7 +2877,7 @@ thread_local! {
 
 /// Records a path painted.
 #[cfg(test)]
-fn record_path(bounds: Bounds<gpui::ScaledPixels>, width: Option<f32>, colour: Hsla) {
+pub(super) fn record_path(bounds: Bounds<gpui::ScaledPixels>, width: Option<f32>, colour: Hsla) {
     PATHS.with(|paths| {
         if let Ok(mut paths) = paths.try_borrow_mut() {
             paths.push((bounds, width, colour));

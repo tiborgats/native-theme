@@ -2242,6 +2242,49 @@ fn refuse(cx: &mut VisualTestContext, field: &Field, refused: impl Into<gpui_bas
     redraw(cx);
 }
 
+/// windows.md E147: Windows' line over a day that may not be chosen, 1 wide,
+/// runs over a square of 1.25 font sizes in the day's box of 40 by 40, from
+/// its upper left at (11, 11) to (29, 29), right to left too; no other day
+/// has one. Without it the day is told by its colour alone.
+#[gpui::test]
+fn a_refused_day_is_struck_through(base: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let strike = r.calendar.refused_day_strike.expect("windows-11 states it");
+    let refused = date(2020, 12, 23);
+    for rtl in [false, true] {
+        let mut app = base.clone();
+        let (cx, field) = closed(&mut app, Some(&r), DateLocale::default());
+        refuse(cx, &field, move |day: &Date| *day == refused);
+        if rtl {
+            cx.update(|_, cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+        }
+        click(cx, "date");
+        crate::widgets::frame::take_paths();
+        repaint(cx);
+        let day = bounds(cx, "native-day-2020-12-23").center();
+        let lines: Vec<_> = crate::widgets::frame::take_paths()
+            .into_iter()
+            .filter(|(_, width, colour)| {
+                *width == Some(strike.width) && *colour == crate::hsla(strike.color)
+            })
+            .map(|(line, _, _)| line)
+            .collect();
+        assert_eq!(lines.len(), 1, "right to left {rtl}: one day");
+        for line in lines {
+            let [x, y] = [day.x, day.y].map(f32::from);
+            let ends = [
+                line.left().0 - x,
+                line.top().0 - y,
+                line.right().0 - x,
+                line.bottom().0 - y,
+            ];
+            for (end, want) in ends.into_iter().zip([-9.0_f32, -9.0, 9.0, 9.0]) {
+                assert!((end - want).abs() < 0.01, "right to left {rtl}: {ends:?}");
+            }
+        }
+    }
+}
+
 /// With every date but a few refused, the calendar's arrows, its keys, the
 /// month's menu and the weeks still go anywhere; the closed field's keys go
 /// to the next date that way that may be chosen, and stay where there is
@@ -2780,6 +2823,30 @@ mod text {
     fn label(r: &ResolvedTheme, state: WidgetState) -> gpui::Hsla {
         crate::text_color_of(&r.list.item_label(ListQuery::new(state)))
             .expect("kde-breeze states a row's text")
+    }
+
+    /// The weekdays' names in `calendar.weekday_label`'s colour and weight,
+    /// where no table's placement holds; stating nothing they are
+    /// gpui-component's, in its muted colour.
+    #[gpui::test]
+    fn the_names_are_lettered_as_the_theme_states(base: &mut TestAppContext) {
+        let windows = preset_resolved(Preset::Windows11, &ThemeContext::light());
+        let mut heavy = windows.clone();
+        let accent = windows.colors.text_selection.background;
+        heavy.calendar.weekday_label.weight = 700;
+        heavy.calendar.weekday_label.color = accent;
+        heavy.calendar.weekday_label.stated |= native_theme::TextStated::COLOR;
+        let want = crate::hsla(accent);
+        let mut app = painted(base);
+        let (cx, _) = opened(&mut app, Some(&heavy), DateLocale::default());
+        all(cx, "native-calendar-name-text-0", want, true);
+
+        let mut bare = windows;
+        bare.calendar.weekday_label = native_theme::TextStyle::default();
+        let mut app = painted(base);
+        let (cx, _) = opened(&mut app, Some(&bare), DateLocale::default());
+        let muted = cx.update(|_, cx| gpui_component::ActiveTheme::theme(cx).muted_foreground);
+        all(cx, "native-calendar-name-text-0", muted, false);
     }
 
     /// Sundays of the month, the chosen one too, take the holiday colour,
