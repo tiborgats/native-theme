@@ -2878,10 +2878,9 @@ where
             let inner = node.size();
             let height = inner.height + c.y();
             let x = mirrored(c.left, inner.width);
-            let top = c.top + (height - c.y() - inner.height) / 2.0;
             let placed = layout::Node::with_children(
                 Size::new(width, height),
-                vec![node.move_to(Point::new(x, top))],
+                vec![node.move_to(Point::new(x, c.top))],
             )
             .move_to(Point::new(0.0, *y));
             *y += height + look.gap;
