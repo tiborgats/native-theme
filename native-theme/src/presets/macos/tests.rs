@@ -2221,10 +2221,142 @@ fn a_palette_states_its_roles() {
     }
 }
 
+/// Under a palette the controls take its surfaces and its text, in looks the
+/// preset's own give: pressed and alternate fills as far towards the text as
+/// the preset's from its fill, disabled ones at the preset's part of the
+/// alpha, the placeholder and the borderless button's label at the preset's
+/// alphas. They kept the preset's colours, light controls on any palette.
+#[test]
+fn a_palette_s_surfaces_are_the_controls() {
+    let none = WidgetState::NONE;
+    let (pressed, disabled) = (WidgetState::PRESSED, WidgetState::DISABLED);
+    for (preset, scheme) in every_scheme() {
+        let p = distinct_palette(scheme);
+        let theme = Theme::preset(preset)
+            .with_palette(p.clone())
+            .resolve(&ThemeContext::default().with_scheme(scheme));
+        let at = format!("{preset:?} {scheme:?}");
+        let button = |state| theme.button.body(ButtonQuery::new(state)).fill;
+        let combo = |state| theme.combo_box.field(state).fill;
+        let input = |state| theme.input.field(state).fill;
+        // The preset's shares from the fill to the text over its window: 15 of 216 levels and
+        // 0.1783 on macOS 15, 0.1105 on macOS 26; the rows' 0.0478 in light, 0.0556 in dark.
+        let pressed_fill = match (preset, scheme) {
+            (Preset::MacosMonterey, Scheme::Light) => 0xdae1_d9ff,
+            (Preset::MacosMonterey, Scheme::Dark) => 0xc4c9_c1ff,
+            _ => 0xd2d8_d0ff,
+        };
+        let row = match scheme {
+            Scheme::Light => 0xf0ea_e5ff,
+            Scheme::Dark => 0xeee9_e4ff,
+        };
+        let alternate = ListQuery::new(none).alternate(true);
+        let window = WindowState::default();
+        let inactive = Theme::preset(preset).with_palette(p.clone()).resolve(
+            &ThemeContext::default()
+                .with_scheme(scheme)
+                .with_window_active(false),
+        );
+        for (name, got, want) in [
+            ("button", button(none), 0xe8f0_e8ff),
+            ("hovered button", button(WidgetState::HOVER), 0xe8f0_e8ff),
+            ("pressed button", button(pressed), pressed_fill),
+            ("pop-up button", combo(none), 0xe8f0_e8ff),
+            ("pressed pop-up button", combo(pressed), pressed_fill),
+            ("text field", input(none), 0xfaf5_f0ff),
+            ("text area", theme.text_area.field(none).fill, 0xfaf5_f0ff),
+            (
+                "title bar",
+                theme.window.title_bar(window).fill,
+                0xd8d0_f0ff,
+            ),
+            (
+                "inactive title bar",
+                inactive.window.title_bar(window).fill,
+                0xd8d0_f0ff,
+            ),
+            (
+                "list's header",
+                theme.list.header(ListQuery::new(none)).fill,
+                0xfaf5_f0ff,
+            ),
+            ("alternate row", theme.list.row(alternate).fill, row),
+        ] {
+            assert!(
+                within(solid(&got), want, 1),
+                "{at} {name}: {got:?} against {want:08x}"
+            );
+        }
+        let button_alpha = if (preset, scheme) == (Preset::MacosMonterey, Scheme::Dark) {
+            32.0 / 63.0
+        } else if preset == Preset::MacosMonterey {
+            128.0 / 255.0
+        } else {
+            0.5
+        };
+        let input_alpha = match (preset, scheme) {
+            (Preset::MacosMonterey, Scheme::Dark) => 6.0 / 13.0,
+            (Preset::MacosTahoe, Scheme::Dark) => 1.0,
+            _ => 128.0 / 255.0,
+        };
+        for (name, got, surface, alpha) in [
+            ("button", button(disabled), p.surface_bg, button_alpha),
+            ("pop-up button", combo(disabled), p.surface_bg, button_alpha),
+            ("text field", input(disabled), p.view_bg, input_alpha),
+        ] {
+            let got = solid(&got);
+            assert!(
+                got.is_some_and(
+                    |got| got.with_alpha(1.0) == surface && (got.a - alpha).abs() < 0.001
+                ),
+                "{at} disabled {name}: {got:?}"
+            );
+        }
+        let flat = |state| {
+            let query = ButtonQuery::new(state).variant(ButtonVariant::Flat);
+            theme.button.label(query).color
+        };
+        let (placeholder, flat_alpha) = match (preset, scheme) {
+            (Preset::MacosTahoe, Scheme::Light) => (0x7f, 0x80),
+            (_, Scheme::Light) => (0x3f, 0x80),
+            (Preset::MacosTahoe, Scheme::Dark) => (0x8c, 0x8c),
+            (_, Scheme::Dark) => (0x3f, 0x8c),
+        };
+        for (name, got, alpha) in [
+            (
+                "button",
+                theme.button.label(ButtonQuery::new(none)).color,
+                0xff,
+            ),
+            (
+                "pressed button",
+                theme.button.label(ButtonQuery::new(pressed)).color,
+                0xff,
+            ),
+            ("pop-up button", theme.combo_box.label(none).color, 0xff),
+            ("text field", theme.input.text(none).color, 0xff),
+            (
+                "list's header",
+                theme.list.header_label(ListQuery::new(none)).color,
+                0xff,
+            ),
+            (
+                "placeholder",
+                theme.input.placeholder(none).color,
+                placeholder,
+            ),
+            ("borderless button", flat(none), flat_alpha),
+            ("pressed borderless button", flat(pressed), 0xd8),
+        ] {
+            assert_eq!(got.to_srgb8(), [0x20, 0x18, 0x10, alpha], "{at} {name}");
+        }
+    }
+}
+
 /// The widgets the preset draws in a colour a slot replaces take the slot's
-/// colour; the control fills with their text, the hover fills, the outlines
-/// of their own, the disabled colours, the title bar, the list's header and
-/// alternate row keep the preset's.
+/// colour; the check box's and the switch's fills, the grooves, the outlines
+/// of their own, the disabled text, the unfocused selection and the grid's
+/// lines keep the preset's.
 #[test]
 fn a_palette_recolours_what_it_states_and_nothing_else() {
     for (preset, scheme) in every_scheme() {
@@ -2332,14 +2464,7 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
         }
         let unchanged = |t: &ResolvedTheme| {
             [
-                solid(&t.button.body(ButtonQuery::new(none)).fill),
-                solid(&t.button.body(ButtonQuery::new(WidgetState::HOVER)).fill),
-                solid(&t.button.body(ButtonQuery::new(WidgetState::DISABLED)).fill),
-                Some(t.button.label(ButtonQuery::new(none)).color),
-                solid(&t.input.field(none).fill),
-                Some(t.input.text(none).color),
-                Some(t.input.placeholder(none).color),
-                solid(&t.checkbox.indicator(none).fill),
+                solid(&t.checkbox.indicator(WidgetState::PRESSED).fill),
                 stroke_color(&t.radio.indicator(none).stroke),
                 solid(&t.switch.track(none).fill),
                 solid(&t.switch.track(WidgetState::DISABLED).fill),
@@ -2347,13 +2472,7 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
                 solid(&t.slider.track(none).fill),
                 solid(&t.progress_bar.track(none).fill),
                 solid(&t.segmented_control.track(none).fill),
-                solid(&t.text_area.field(none).fill),
                 solid(&t.slider.active_track(WidgetState::DISABLED).fill),
-                solid(&t.combo_box.field(none).fill),
-                Some(t.combo_box.label(none).color),
-                solid(&t.window.title_bar(normal).fill),
-                solid(&t.list.header(ListQuery::new(none)).fill),
-                solid(&t.list.row(ListQuery::new(none).alternate(true)).fill),
                 Some(t.list.grid_color),
                 Some(t.spinner.color),
                 Some(t.colors.disabled_text),

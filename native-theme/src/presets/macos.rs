@@ -27,12 +27,15 @@
 //! the tabs take their measured fills, [`SchemeColors::tab_fill`] and
 //! [`SchemeColors::tab_selected_off_accent`]; `view_bg` is `controlBackgroundColor`, the view's
 //! background (`defaults.surface_color`), so also the list's
-//! (`list.background_color`, the same colour) and the slider's knob where
+//! (`list.background_color`, the same colour) with its header, which AppKit
+//! draws in the table's fill, and its alternate rows, the text field's, the
+//! text view's and the slider's knob where
 //! the scheme states no knob colour; `sidebar_bg` is the sidebar's material, so its pane; `tooltip_bg`
 //! is the tooltip's panel; `foreground` is `labelColor`, the window's text,
 //! in which the preset letters its widgets, the sidebar's items
-//! (`sidebar.font.color`, `labelColor`) and the tooltip's text, and the text
-//! of the eight surfaces (§7: one text colour); `foreground_muted` is
+//! (`sidebar.font.color`, `labelColor`) and the tooltip's text, the text
+//! of the controls, of the list's header and, at the preset's alpha, of the
+//! placeholder, and the text of the eight surfaces (§7: one text colour); `foreground_muted` is
 //! `secondaryLabelColor`, so the path control's items; `border` is
 //! `separatorColor`, so every outline drawn in the
 //! default border, the text field's line and the separator; `link` is `linkColor`; `caret` is
@@ -41,16 +44,17 @@
 //! (below), and `accent_fg` is the text on it; `selection_bg` and
 //! `selection_fg` are the selection's, which the text selection takes, and
 //! the hovered menu item's text is the selection's text, as it is drawn on
-//! the selection. A slot with no AppKit colour of its name states its role
-//! alone: `header_bg` and `divider` state their roles (the title bar keeps
-//! the preset's colour); `surface_bg` states the card's, the dialog's and
-//! the popover's, so their panels. Every other colour keeps the value of the
-//! layers below: the control fills with their text (the button's, the text
-//! field's, the text view's, the pop-up button's), the grooves (the progress
-//! bar's, the segmented control's), the hover fills, the outlines of their own,
-//! every disabled colour, the placeholder, the alternate row, the list's
-//! header, the title bar with its buttons, the unfocused selection, the
-//! status colours' text, the scrim, the search match and the spelling mark.
+//! the selection. Of the slots with no AppKit colour of their name,
+//! `divider` states its role alone; `header_bg` is the title bar's, in every
+//! window; `surface_bg` states the card's, the dialog's and
+//! the popover's, so their panels, and is the button's and the pop-up
+//! button's (spec §5, "Accent and gradients"). Every other colour keeps the
+//! value of the layers below: the check box's and the switch's fills, the
+//! grooves (the progress bar's, the segmented control's), the tabs, the
+//! toolbar's buttons, the destructive button's own fill, the outlines of
+//! their own, the disabled text, the grid's lines, the title bar's buttons,
+//! the unfocused selection, the status colours' text, the scrim, the search
+//! match and the spelling mark.
 //!
 //! The accent's role is the accent as AppKit reports it (the system's, a
 //! palette's `accent` or an explicit one). What AppKit paints from it
@@ -4035,8 +4039,53 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
 /// text take, unless an explicit accent (`explicit_accent`) replaces them.
 /// The menu's panel takes the window's background, a text field's line the
 /// border on every side, and the title keeps its text in a window that is
-/// not key. The slots that state only their roles are read by [`roles`].
+/// not key. The controls take the palette's surfaces and its text, in looks
+/// the preset's measured ones give: a pressed or alternate fill moves as far
+/// towards the text as the preset's ([`share_to_text`]), a disabled one
+/// keeps its part of the alpha ([`dimmed`]), and the placeholder and the
+/// borderless button's label are the text at the preset's alphas. The slots
+/// that state only their roles are read by [`roles`].
 fn lay_palette_over(c: &mut SchemeColors, p: &Palette, scheme: Scheme, explicit_accent: bool) {
+    let text = p.foreground;
+    let button_share = c
+        .button_pressed
+        .map(|pressed| share_to_text(c.button_background, pressed, c.foreground, c.background));
+    let combo_share = share_to_text(
+        c.combo_background,
+        c.combo_pressed,
+        c.foreground,
+        c.background,
+    );
+    let row_share = share_to_text(c.list_background, c.list_alternate, c.foreground, c.surface);
+    let moved = |surface: Color, share| surface.mix_srgb(text.composite_over(surface), share);
+    c.button_disabled = dimmed(p.surface_bg, c.button_background, c.button_disabled);
+    c.button_background = p.surface_bg;
+    c.button_pressed = button_share.map(|share| moved(p.surface_bg, share));
+    c.button_foreground = text;
+    c.button_pressed_foreground = None;
+    c.button_flat_foreground = c.button_flat_foreground.map(|(rest, pressed, disabled)| {
+        (
+            text.with_alpha(rest.a),
+            text.with_alpha(pressed.a),
+            disabled,
+        )
+    });
+    c.combo_disabled = dimmed(p.surface_bg, c.combo_background, c.combo_disabled);
+    c.combo_background = p.surface_bg;
+    c.combo_pressed = moved(p.surface_bg, combo_share);
+    c.combo_foreground = text;
+    c.input_disabled = c
+        .input_disabled
+        .map(|disabled| dimmed(p.view_bg, c.input_background, disabled));
+    c.input_background = p.view_bg;
+    c.text_area_background = p.view_bg;
+    c.input_foreground = text;
+    c.placeholder = text.with_alpha(c.placeholder.a);
+    c.title_bar_background = p.header_bg;
+    c.title_bar_inactive_background = None;
+    c.list_header_background = p.view_bg;
+    c.list_header_foreground = text;
+    c.list_alternate = moved(p.view_bg, row_share);
     c.background = p.window_bg;
     c.menu_background = p.window_bg;
     c.title_inactive = None;
@@ -4068,6 +4117,24 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, scheme: Scheme, explicit_
     c.text_selection_foreground = p.selection_fg;
     c.menu_hover = Some(p.selection_bg);
     c.menu_hover_foreground = p.selection_fg;
+}
+
+/// How far a part moves from its fill `rest` towards its `text` where it
+/// takes the fill `moved`, all drawn over `backdrop`: 0 at `rest`, 1 at the
+/// text. Where the text is the fill it is no number, and [`Color::mix_srgb`]
+/// then leaves the fill as it is.
+fn share_to_text(rest: Color, moved: Color, text: Color, backdrop: Color) -> f32 {
+    let sum = |color: Color| color.r + color.g + color.b;
+    let rest = rest.composite_over(backdrop);
+    let moved = moved.composite_over(backdrop);
+    let text = text.composite_over(rest);
+    (sum(moved) - sum(rest)) / (sum(text) - sum(rest))
+}
+
+/// `surface` at the alpha a disabled part's fill `disabled` has of its fill
+/// at rest.
+fn dimmed(surface: Color, rest: Color, disabled: Color) -> Color {
+    surface.mul_alpha(disabled.a / rest.a)
 }
 
 /// Lays the accent `accent` over `c` in `scheme`: the accent's role as
