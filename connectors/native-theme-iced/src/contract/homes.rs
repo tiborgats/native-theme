@@ -1476,6 +1476,10 @@ impl Reading {
             );
         }
         x.accessor(
+            "crate::widgets::pane_grid_splits (lines, disabled)",
+            crate::widgets::pane_grid_line(r, true),
+        );
+        x.accessor(
             "crate::widgets::match_highlighted",
             crate::widgets::match_fill(r),
         );

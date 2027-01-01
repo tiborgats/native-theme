@@ -20,8 +20,8 @@ use crate::{Mapped, Unmapped};
 /// second along it, drawn over the panes, which it may reach into, at
 /// `HOVER` where the pointer is where iced takes hold of the split, and at
 /// `HOVER | PRESSED` while it is dragged. `leeway` is the one the grid's
-/// `on_resize` took, `None` for a grid without one, whose marks are drawn at
-/// `DISABLED`. A theme that states no fill for the mark draws none, and a
+/// `on_resize` took, `None` for a grid without one, whose marks and lines
+/// are drawn at `DISABLED`. A theme that states no fill for the mark draws none, and a
 /// maximized pane shows none.
 ///
 /// iced's `PaneGrid` has no place for a mark on a split and keeps its state
@@ -56,7 +56,7 @@ where
         None => Some(state.layout().clone()),
     };
     let panes = state.iter().map(|(pane, _)| *pane).collect();
-    super::lines_between(r, grid, |grid| {
+    super::lines_between(r, leeway.is_none(), grid, |grid| {
         Element::new(Gripped {
             grid,
             node,

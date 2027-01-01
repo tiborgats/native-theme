@@ -198,12 +198,15 @@ pub use tooltip::Tooltip;
 pub use window_states::window_states_unmapped;
 
 /// The colour of a pane grid's lines at rest: `splitter.handle(NONE).fill`,
-/// none where the theme leaves it unstated.
-pub(crate) fn pane_grid_line(r: &ResolvedTheme) -> Mapped<Option<iced_core::Color>> {
-    fill_of(
-        &r.splitter.handle(WidgetState::NONE),
-        "splitter.handle(NONE).fill",
-    )
+/// or `splitter.handle(DISABLED).fill` of a grid that is not resized
+/// (`off`); none where the theme leaves it unstated.
+pub(crate) fn pane_grid_line(r: &ResolvedTheme, off: bool) -> Mapped<Option<iced_core::Color>> {
+    let (state, home) = if off {
+        (WidgetState::DISABLED, "splitter.handle(DISABLED).fill")
+    } else {
+        (WidgetState::NONE, "splitter.handle(NONE).fill")
+    };
+    fill_of(&r.splitter.handle(state), home)
 }
 
 /// The fill under a pane grid, whose gaps are its splitter's lines at rest,
@@ -214,7 +217,7 @@ pub(crate) fn pane_grid_lines_style(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<>> {
     Ok(crate::toolkit::styles::pane_grid_lines_from(
-        pane_grid_line(r)?,
+        pane_grid_line(r, false)?,
     ))
 }
 
@@ -254,13 +257,15 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    lines_between(r, grid, |grid| grid)
+    lines_between(r, false, grid, |grid| grid)
 }
 
 /// [`pane_grid_lines`] with what `wrap` puts round the grid itself, whose
-/// layout `wrap`'s widget is handed.
+/// layout `wrap`'s widget is handed; `off` a grid that is not resized
+/// ([`pane_grid_line`]).
 fn lines_between<'a, Message, Renderer>(
     r: &ResolvedTheme,
+    off: bool,
     grid: PaneGrid<'a, Message, Theme, Renderer>,
     wrap: impl FnOnce(Element<'a, Message, Theme, Renderer>) -> Element<'a, Message, Theme, Renderer>,
 ) -> Mapped<Element<'a, Message, Theme, Renderer>>
@@ -276,7 +281,8 @@ where
         }),
         None => grid,
     };
-    Ok(crate::paint::look_box(lines_look(pane_grid_line(r)?), grid))
+    let line = pane_grid_line(r, off)?;
+    Ok(crate::paint::look_box(lines_look(line), grid))
 }
 
 /// The fill under a pane grid of lines in `line`: none where `None`.

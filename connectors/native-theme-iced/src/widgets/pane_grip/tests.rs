@@ -100,16 +100,23 @@ fn a_mark_stands_on_each_split_in_its_state() -> TestResult {
 }
 
 /// A grid that is not resized has the disabled mark, the pointer on it or
-/// not, and one whose first pane is maximized has none.
+/// not, on the disabled handle's line, and one whose first pane is maximized
+/// has none.
 #[test]
 fn a_grid_without_a_split_to_take_has_no_live_mark() -> TestResult {
-    let r = theme();
+    let mut r = theme();
+    let line = PartPatch::new().fill(Paint::solid(Color::rgb(0.0, 1.0, 0.0)));
+    let off = SplitterRule::new().states(WidgetState::DISABLED);
+    r.apply_patch(&ThemePatch::new().splitter(off.handle(line)));
     let mut state = panes()?;
     let on = mouse::Cursor::Available(Point::new(200.0, 150.0));
     let element: El<'_> = pane_grid_splits(&r, &state, None, grid(&state, None))?;
     let mut window = Window::new(element, SIZE)?;
     let cyan = Some([0, 255, 255]);
     assert_eq!(shown(&mut window, on, [SIDE, UNDER]), [cyan; 2]);
+    // A point of each line past its mark's end.
+    let lines = shown(&mut window, on, [[200, 20], [380, 150]]);
+    assert_eq!(lines, [Some(GREEN); 2]);
     drop(window);
     let first = *state.iter().next().ok_or("no pane")?.0;
     state.maximize(first);

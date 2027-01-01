@@ -1124,8 +1124,8 @@ let controls: Column<'_, Message> = column![
 - `widgets::pane_grid_splits` — the same with the mark in the middle of each
   split where the theme states one (`splitter.grip`), by the split's state.
   It takes the grid's `State` and the leeway its `on_resize` took, which
-  iced's `PaneGrid` keeps to itself; without a leeway the marks are the
-  disabled ones. The marks are drawn in a layer over the grid, so they lie
+  iced's `PaneGrid` keeps to itself; without a leeway the marks and the
+  lines are the disabled ones. The marks are drawn in a layer over the grid, so they lie
   over a pane while it is dragged too: `PaneGrid` draws that pane in a layer
   of its own and tells the application alone (`on_drag`) that it is dragged.
 - `widgets::match_highlighted` — a text with every occurrence of a searched
