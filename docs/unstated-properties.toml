@@ -1523,6 +1523,30 @@ row = "measured/macos-rows.md MAC-57.16"
 reason = "the room between two buttons is toolbar.item_gap"
 
 [[reason]]
+presets = ["macos-tahoe"]
+properties = ["toolbar.image_button_width"]
+row = "measured/macos-rows.md MAC-60.59"
+reason = "an image alone lies at 8 from either side, the room a title has: the button's padding holds round both"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["toolbar.image_button_width"]
+row = "kde-more.md K149"
+reason = "the button is its content and one margin on every side, 34 x 34 round an icon of 22: the button's padding gives an icon's width"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["toolbar.image_button_width"]
+row = "measured/gnome-rows.md GN-51"
+reason = "an image button is 34 x 34, which toolbar.button.min_size states"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["toolbar.image_button_width"]
+row = "windows.md E28; measured/windows-rows.md W-40"
+reason = "the command bar's buttons were read with their label, below the icon or at its right: none with its icon alone"
+
+[[reason]]
 presets = ["macos-monterey"]
 properties = ["toolbar.button.stroke.rest"]
 row = "measured/macos-rows.md MAC-17.2"
