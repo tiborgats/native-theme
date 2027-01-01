@@ -2331,8 +2331,8 @@ where
     crate::focus_ring::FocusRing::keyed(field.into(), look, key).into()
 }
 
-/// What [`spinner`] reads: its kind, diameter, room, stroke width, colour,
-/// period and fade (`spinner`), and the window's text colour
+/// What [`spinner`] reads: its kind, diameter, room, sizes, stroke width,
+/// colour, period and fade (`spinner`), and the window's text colour
 /// (`colors.window.foreground`) for a freedesktop indicator's
 /// `currentColor`.
 #[cfg(feature = "spinner")]
@@ -2356,6 +2356,7 @@ pub(crate) fn spinner_look(r: &ResolvedTheme) -> Mapped<crate::spinner::Look> {
         wanted,
         diameter: s.diameter,
         room: s.room,
+        sizes: crate::spinner::Sizes::of(s),
         stroke_width: s.stroke_width,
         color: to_color(s.color),
         current_color: to_color(text),

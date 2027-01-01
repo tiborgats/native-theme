@@ -28,6 +28,10 @@ use crate::icons::{
 };
 use crate::widgets::{own_colors_at, state_mut, state_of};
 
+mod place;
+
+pub(crate) use place::Sizes;
+
 /// The painted arc's sweep, in degrees: the widest egui's `Spinner` draws
 /// (egui 0.36.2 `src/widgets/spinner.rs:48-49`, `240°` times the sine of the
 /// time), kept constant. A sweep of `240°` times the sine passes through
@@ -83,8 +87,8 @@ const PERIOD_MS: NonZeroU32 = NonZeroU32::MIN.saturating_add(999);
 /// out where [`Spinner::running`] stops it; at once where the theme states no
 /// fade, one of 0 ms, or less motion.
 ///
-/// `spinner.min_diameter` is not read: the spinner offers no size of its own
-/// for it to bound.
+/// In a place of the application's size it is as large as the theme lets it
+/// be there ([`Spinner::in_place`]).
 ///
 /// An SVG that turns is rasterised once, at the scale
 /// [`window_scale`](crate::widgets::window_scale) states, raised to a whole
@@ -128,6 +132,7 @@ pub struct Spinner {
     diameter: f32,
     /// The side of the square it stands in.
     room: f32,
+    sizes: Sizes,
     stroke_width: f32,
     color: Color,
     /// The arc's period, in milliseconds.
@@ -191,6 +196,9 @@ pub(crate) struct Look {
     /// `spinner.room`: the side of the square it is centred in, the diameter
     /// where `None`.
     pub(crate) room: Option<f32>,
+    /// `spinner.min_diameter`, `spinner.max_diameter` and
+    /// `spinner.stroke_scales`: its sizes in the application's place.
+    pub(crate) sizes: Sizes,
     /// `spinner.stroke_width`: the arc's stroke.
     pub(crate) stroke_width: f32,
     /// `spinner.color`: the arc, and a Material or Lucide indicator's tint.
@@ -231,6 +239,7 @@ impl Spinner {
             drawn: drawn.unwrap_or(Drawn::Arc),
             diameter: look.diameter,
             room: look.room.unwrap_or(look.diameter),
+            sizes: look.sizes,
             stroke_width: look.stroke_width,
             color: look.color,
             period_ms,
