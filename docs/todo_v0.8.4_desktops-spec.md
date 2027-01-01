@@ -84,6 +84,7 @@ Each comes with its patch, its key in theme files and the snapshots.
 | `progress_bar.busy_motion` | `Option<BusyMotion>`: `Slide { length }`, to and fro; `GrowShrink`; `Segments`, a list of `BusySegment { length, from, to, start_ms, end_ms, timing }`, lengths and left edges as parts of the bar's width, each moving one way and out of sight before and after. `indeterminate_period_ms`, which exists, is the full cycle. Under `Segments` the groove is drawn only where the theme states its fill | GNOME, macOS; Windows (E69: two segments) | GN-84.17, macOS R4 |
 | `FocusIndicator::timeout_ms` | `Option<u32>`: how long the ring stays after the last key | GNOME (3000) | backlog 2122 |
 | `CaretSpec::fade_ms` | `Option<u32>`: how long each edge of a blink fades | GNOME (300), macOS (120) | backlog 1689 |
+| `MarkShape::Lines { round }` | takes `round_ends`' place: a line's ends **and** its corners are round; false is square ends and mitred corners | GNOME, Windows, macOS: round; KDE: false | fits M1 to M17 |
 | `CaretTyping::Unaffected` | typing leaves the blink alone, the caret only moves. The caret's width needs no field: the preset computes int(line x 0.04 + 1) from the field's line height | GNOME (GN-34, GN-74) | backlog 1649 |
 | `dialog.entrance_scale` | `Option<f32>`: where `ScaleFade` starts | GNOME, macOS 26 | limits, design run 6 |
 | `sidebar.width` | becomes `Option<SidebarWidth>`: `Fixed(px)` or `Fraction { of_window, least, greatest }` | GNOME (0.25, 180, 280, the two growing with the text scale: R10), macOS (0.15, 140, none), Windows (320), KDE as today | backlog 4220 |
@@ -303,8 +304,8 @@ system is switched to light, and the title bar stays dark (W-97 shows that the i
 **Values** (M1): the rows for 12 to 15 (`macos-monterey`) and 26 (`macos-tahoe`). One preset still covers 12 to 15. No machine
 with 12, 13 or 14 can be had (R17): they stay `[unknown]`, and the README says "measured on 14 and 15" (L150). Decided:
 
-- **Corners of 26** are stated per part (R1): the plain window 17 (`corner_radius_lg`), alert and sheet 26, popover 21, menu
-  12. With the unified tool bar a window has 27; the preset stands for the plain one, whose title bar the showcases have.
+- **Corners of 26** are stated per part (R1): the plain window 16 (`corner_radius_lg`), alert and sheet 26, popover 21, menu
+  12, each with the continuous curve (fits C1 to C7). With the unified tool bar a window has 26; the preset stands for the plain one, whose title bar the showcases have.
 - **The tool bar** is the unified style, 52 high with the title bar in it (R16), as AppKit's default.
 - **`combo_box`** is the pop-up button; an `NSComboBox`'s own list is not modelled (R15).
 - **`icons.sizes.toolbar`** is the size of a symbol, 20: the sets the presets name on macOS are symbols (E6).
@@ -401,7 +402,8 @@ RW6 but for what follows, macOS RM1 to RM6. What is left:
 | KDE (F4) | one offscreen probe: the width of a Hebrew header title, the text's place in an editable drop-down, a disabled icon in a drop-down's list | before E3 needs them |
 
 **Fits** (F5), on captures we have, no run: the shadows' layers of the three platforms (K4), macOS 26's corner, the marks, the
-spring of GNOME's dialog and macOS 26's sheet. A curve no fit settles is stated by its duration alone.
+spring of GNOME's dialog and macOS 26's sheet: done, [fits.md](todo_v0.8.3_correct-values-facts/fits.md). GNOME's dialog is
+stated as `Timing::Spring` (T2). A curve no fit settles is stated by its duration alone (macOS 26's sheet, 217 ms).
 
 A value none of these gives becomes `[unknown]` with the run that failed. No unit waits for one more run. Two reads would
 need a call of the probe that acts on the system (the find bar's steady highlight, a trackpad's overscroll): they stay
