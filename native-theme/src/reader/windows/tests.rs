@@ -112,9 +112,11 @@ fn windows_own_settings_reach_their_slots() {
 }
 
 /// The settings of a Windows 11 nobody changed resolve to the preset, in both
-/// schemes, but for the family, which the preset leaves to the reader. The
-/// accent and its shades are those of Windows 11 25H2 (the OS probe's
-/// `probe.toml` of `os-probe-windows-2025`).
+/// schemes, but for the family, which the preset leaves to the reader, and the
+/// theme's name, which is the system's ([`THEME_NAME`]), not the preset's: the
+/// two are compared on their own, everything else at once. The accent and its
+/// shades are those of Windows 11 25H2 (the OS probe's `probe.toml` of
+/// `os-probe-windows-2025`).
 #[test]
 fn windows_own_settings_are_the_preset_but_for_the_family() {
     use crate::preset::Theme;
@@ -150,8 +152,12 @@ fn windows_own_settings_are_the_preset_but_for_the_family() {
         assert_eq!(&*family, "Segoe UI Variable");
         assert_ne!(family, preset.typography.body.family);
         snapshot.overrides.ui_font = None;
+        let mut theme = resolve(snapshot.overrides);
+        assert_eq!(&*theme.name, THEME_NAME);
+        assert_eq!(&*preset.name, Preset::Windows11.display_name());
+        theme.name = preset.name.clone();
         assert!(
-            resolve(snapshot.overrides) == preset,
+            theme == preset,
             "{scheme:?}: the theme differs from the preset"
         );
     }
