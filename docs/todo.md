@@ -3490,8 +3490,9 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
 - [ ] [error 0.8.4] The header of a disabled table under adwaita, in the same colour as its container, is drawn at
       half its strength over the container, which is faded already: one level off on the window. Crate: iced; size
       S; checked: the integrator's report; unit: none; release in the sorting: 0.8.4.
-- [ ] [error 0.8.4] The gap between a page's sections in the iced showcase under the macOS presets differs from
-      gpui's and egui's. Settled by: the comparison run, then iced's own gap. Crate: iced; size S; checked: the
+- [ ] [error 0.8.4] The macOS presets state no `layout.section_gap`, and where a theme states none the iced showcase
+      sets a body line between a page's sections, which is another gap than gpui's and egui's. To decide: one gap
+      for the three showcases. Crate: iced, gpui, egui (showcases); size S; checked: the presets' snapshots, the
       review of unit S4; unit: S4; release in the sorting: 0.8.4.
 - [ ] [toolkit] Home, End and the page keys do not scroll a menu of the menu bar that is cut to the window: the
       state of `iced_aw`'s menu is private. `widgets::Menu` scrolls. Crate: iced; size S; checked: the unit's
@@ -4456,7 +4457,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (`UNMEASURED_FACE`). The run that failed: Q29's search of the installed faces. Crate: native-theme; size S;
       checked: K533 to K535, K723, the test `an_unmeasured_artificial_bold_or_slant_is_marked`.
 - [ ] [wish] (limits, 2026-12-23: A busy bar's short step durations at a real display's frame rate)
-      presets/kde.rs, `seen_busy_motion`: K532 read Qt Widgets' busy bar at 2 to 30 ms a pair on the
+      presets/kde.rs, `seen_stripes_motion`: K532 read Qt Widgets' busy bar at 2 to 30 ms a pair on the
       offscreen platform, its paints every 15 to 17 ms, the stripes moving 28 × 16 / d px a frame, seen as
       the nearer pair's move; the preset states the period and direction so seen at 16 ms frames. A real
       display's frame rate, which the fold depends on, and Qt Quick's bar at such durations were not read.
