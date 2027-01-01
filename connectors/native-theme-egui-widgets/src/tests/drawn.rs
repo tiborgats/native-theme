@@ -1775,6 +1775,59 @@ fn an_expander_arrow_takes_its_stated_colour_and_size() -> TestResult {
     Ok(())
 }
 
+/// The arrow of an open expander is in `expander.arrow(OPEN)`'s colour, and a closed one's is
+/// not, on the painted header and on egui's own, opened by default or by a click: without the
+/// state asked the open arrow stays in the resting colour.
+#[test]
+fn an_open_expanders_arrow_takes_its_stated_open_colour() -> TestResult {
+    let green = egui::Color32::from_rgb(0, 255, 0);
+    let patch = "[[widgets.expander.rules]]\nstates = [\"open\"]\narrow.color = \"#00ff00\"\n";
+    let painted = patched_theme(Preset::KdeBreeze, patch);
+    let own = patched_theme(Preset::KdeBreeze, patch).with_transform(|r| {
+        r.expander.arrow_side = None;
+        r.expander.arrow_gap = None;
+        r.expander.content_indent = None;
+        r.expander.frame_enabled = None;
+    });
+    for (theme, laid) in [(&painted, true), (&own, false)] {
+        assert_eq!(
+            crate::expander::Layout::of(&light(theme)).lays_out(),
+            laid,
+            "the header this case is for"
+        );
+        let arrow = |out: &egui::FullOutput| {
+            flat(&out.shapes).into_iter().find_map(|s| match s {
+                egui::Shape::Mesh(m) => m.vertices.iter().map(|v| v.color).max_by_key(|c| c.a()),
+                _ => None,
+            })
+        };
+        for open in [false, true] {
+            let ctx = installed(theme);
+            let mut add = |ui: &mut egui::Ui| {
+                let expander = Expander::new("Details").default_open(open);
+                expander.show(ui, |_| ()).header_response
+            };
+            let _ = response(&ctx, at(0.0), &mut add);
+            let (out, header) = response(&ctx, at(1.0), &mut add);
+            let case = format!("painted {laid}, open by default {open}");
+            assert!(arrow(&out).is_some(), "{case}: no arrow");
+            assert_eq!(arrow(&out) == Some(green), open, "{case}");
+            let centre = header.rect.center();
+            for (time, pressed) in [(2.0, true), (2.1, false)] {
+                let click = egui::RawInput {
+                    time: Some(time),
+                    ..pointer(centre, pressed)
+                };
+                let _ = response(&ctx, click, &mut add);
+            }
+            let _ = response(&ctx, at(3.0), &mut add);
+            let (out, _) = response(&ctx, at(4.0), &mut add);
+            assert_eq!(arrow(&out) == Some(green), !open, "{case}: clicked");
+        }
+    }
+    Ok(())
+}
+
 /// The expander's frame, header, title and arrow are drawn as the theme states them for the
 /// header's state: disabled, with the pointer on it and off, on the painted header and on egui's
 /// own, and the arrow under the pointer of an enabled one.
