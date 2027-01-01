@@ -678,6 +678,24 @@ fn state_outline(
     Ok(line_colour(&state).map(|x| crate::stroke_color_over(&rest, x, fill)))
 }
 
+/// The selected tab in `state` as a tab bar draws it, where a rule states a tab's outline for the
+/// state, by the two queries: the tab scope holds one outline for a state, the selected tab's
+/// (`mapping::build::selected_tab_line`).
+fn selected_tab_in(
+    r: &native_theme::ResolvedTheme,
+    state: native_theme::WidgetState,
+) -> Option<native_theme::PartStyle> {
+    use native_theme::{TabQuery, WidgetState};
+    let own = r
+        .tab
+        .tab(TabQuery::new(state | WidgetState::SELECTED).asking(state));
+    let alone = r.tab.tab(state);
+    [&alone, &own]
+        .iter()
+        .any(|part| part.from_state.contains(PartStated::STROKE))
+        .then(|| crate::mapping::build::drawn_tab(&own))
+}
+
 /// The homes under a query with a state that the 0.8.0 build reads whole, with what the query's
 /// style states at rest: a part the widget draws in that state alone (`mapping::build`), so its
 /// look at rest is its look there — the selected tab's outline and fill (`cell_source`, the table
@@ -978,16 +996,24 @@ fn shadow_of(
 /// The carrier a frame or style of `c`'s atlas holds where §6.14 casts `shadow` for `part` (the
 /// 0.8.3 spec, E10): `shadow` itself, and where it casts none, the part's transparent carrier in
 /// the compiled theme's number, the active window's 0 for light and 1 for dark
-/// (`shadow::carrier`, `atlas::Builder::build`).
-fn carried(c: &Combination, part: crate::shadow::carrier::Part, shadow: Shadow) -> Shadow {
-    if shadow != Shadow::NONE {
-        return shadow;
-    }
+/// (`shadow::carrier`, `atlas::Builder::build`); its blur raised where an earlier part of the
+/// theme has the same carrier and draws otherwise (`Carriers::raised`). `surface`: a surface's
+/// frame, else a style.
+fn carried(
+    c: &Combination,
+    (part, surface): (crate::shadow::carrier::Part, bool),
+    shadow: Shadow,
+) -> Shadow {
     let number = match c.scheme {
         Theme::Light => 0,
         Theme::Dark => 1,
     };
-    crate::shadow::carrier::transparent(part, number)
+    let start = if shadow == Shadow::NONE {
+        crate::shadow::carrier::transparent(part, number)
+    } else {
+        shadow
+    };
+    c.styles().carriers.raised(part, surface, start)
 }
 
 /// What a hovered or pressed entry holds of a property the theme states nothing for there (0.8.0
@@ -1075,7 +1101,7 @@ fn state_part(scope: Option<&str>, field: &str) -> Option<&'static str> {
         (Some("input"), "bg_stroke") => "input.field",
         (Some("checkbox"), "bg_fill" | "bg_stroke") => "checkbox.indicator",
         (Some("radio"), "bg_fill" | "bg_stroke") => "radio.indicator",
-        (Some("tab"), "weak_bg_fill" | "bg_stroke") => "tab.tab",
+        (Some("tab"), "weak_bg_fill") => "tab.tab",
         (Some("segmented_control"), "weak_bg_fill" | "bg_stroke") => "segmented_control.segment",
         (Some("switch"), "weak_bg_fill") => "switch.track",
         (Some("slider"), "bg_fill") => "slider.thumb",
@@ -1087,8 +1113,8 @@ fn state_part(scope: Option<&str>, field: &str) -> Option<&'static str> {
 }
 
 /// The part and query of the resting outline of `scope`'s `Normal` cell, whose alignment a
-/// hovered or pressed border is drawn in (`style::states::state_borders`): the tab's is the
-/// selected tab's (the table of homes' `tab.border` rows), the segmented control's its track's.
+/// hovered or pressed border is drawn in (`style::states::state_borders`): the segmented
+/// control's is its track's.
 fn rest_outline(scope: Option<&str>) -> Option<&'static str> {
     Some(match scope {
         None | Some("button") => "button.body(NONE)",
@@ -1096,7 +1122,6 @@ fn rest_outline(scope: Option<&str>) -> Option<&'static str> {
         Some("input") => "input.field(NONE)",
         Some("checkbox") => "checkbox.indicator(NONE)",
         Some("radio") => "radio.indicator(NONE)",
-        Some("tab") => "tab.tab(SELECTED)",
         Some("segmented_control") => "segmented_control.track(NONE)",
         _ => return None,
     })
@@ -1393,6 +1418,22 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
     let frame_draws = bar
         .as_ref()
         .is_some_and(|(panel, part)| crate::mapping::build::bar_frame_draws_stroke(part, panel));
+    // a surface whose sides the install plugin draws (`style::frames::side_lines`): its part's
+    // home and each side's line
+    let sided = match surface {
+        Some("window") => Some((
+            "window.frame(normal)",
+            r.window.frame(native_theme::WindowState::default()),
+        )),
+        Some("dialog") => Some(("dialog.panel", r.dialog.panel.clone())),
+        Some("popover") => Some(("popover.panel", r.popover.panel.clone())),
+        Some("tooltip") => Some(("tooltip.panel", r.tooltip.panel.clone())),
+        Some("card") => Some(("card.container(NONE)", r.card.container(S::NONE))),
+        Some("group_box") => Some(("group_box.container(NONE)", r.group_box.container(S::NONE))),
+        _ => None,
+    }
+    .filter(|(_, part)| crate::shadow::carrier::sided(part))
+    .map(|(home, part)| (home, crate::edge_strokes_of(&part)));
     let separator = r.toolbar.separator(S::NONE);
     let separator_takes = scope == Some("toolbar")
         && crate::mapping::build::separator_takes(&r.toolbar.bar(S::NONE), &separator);
@@ -1472,6 +1513,32 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         }
         (None, _, Some(_), "stroke.width" | "stroke.color") if bar.is_some() && !frame_draws => {
             None
+        }
+        // ---- a surface whose sides the install plugin draws (`style::frames::side_lines`): no
+        // stroke of egui's, and each side's line in the margin beside its padding ----
+        (None, _, Some(_), "stroke.width") if sided.is_some() => {
+            Some(Val::F32(egui::Stroke::NONE.width))
+        }
+        (None, _, Some(_), "stroke.color") if sided.is_some() => {
+            Some(c32(egui::Stroke::NONE.color))
+        }
+        (None, _, Some(_), p) if sided.is_some() && p.starts_with("inner_margin.") => {
+            let (home, [top, right, bottom, left]) = sided.ok_or("a sided surface")?;
+            let side = p.trim_start_matches("inner_margin.");
+            let line = match side {
+                "top" => top,
+                "right" => right,
+                "bottom" => bottom,
+                _ => left,
+            };
+            let padding = at_home(c, &format!("{home}.padding.{side}"))?;
+            let margin = converted(padding, sink, inherited)?;
+            match (margin.unwrap_or(inherited), line) {
+                (Val::F32(margin), Some(line)) => Some(Val::F32(f32::from(
+                    convert::i8_from_f32_saturating(margin + line.width),
+                ))),
+                _ => margin,
+            }
         }
         (None, _, Some(owner), "stroke.color") if frame_draws => {
             let home = match bar.as_ref().map(|(panel, _)| *panel) {
@@ -1764,6 +1831,52 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
             };
             Some(or_rule_0(stated, p)?)
         }
+        // ---- a hovered or pressed tab's outline is the selected tab's in that state
+        // ([`selected_tab_in`]); like a segmented control's, the base's stays where the theme
+        // states none, at rest or for either state (`style::roles::role_state_borders`) ----
+        (Some("tab"), "normal", None, p) if hover_or_press && kind == "bg_stroke" => {
+            let rest = crate::mapping::build::drawn_tab(&r.tab.tab(S::SELECTED));
+            let [hovered, pressed] = [S::HOVER, S::PRESSED].map(|s| selected_tab_in(r, s));
+            let of_width = field == "bg_stroke.width";
+            let fill = entry_fill(loc, state, scope);
+            let own = |part: &PartStyle| {
+                if of_width {
+                    crate::stroke_width_of(part).map(|w| Val::F32(convert::clamp_length(w)))
+                } else {
+                    line_colour(part).map(|x| c32(crate::stroke_color_over(&rest, x, fill)))
+                }
+            };
+            let at_rest = if of_width {
+                crate::stroke_width_of(&rest).is_some()
+            } else {
+                crate::stroke_color_of(&rest).is_some()
+            };
+            let [hovered, pressed] = [hovered, pressed].map(|part| part.as_ref().and_then(&own));
+            if !at_rest && hovered.is_none() && pressed.is_none() {
+                return Ok(Some(None));
+            }
+            let stated = if state == "hovered" { hovered } else { pressed };
+            Some(or_rule_0(stated, p)?)
+        }
+        // a disabled tab's: the selected tab's at rest drawn over a stated disabled fill, then
+        // the selected tab's disabled one (`mapping::build::disabled_tabs`) ----
+        (Some("tab"), "disabled", None, _) if state == "inactive" && kind == "bg_stroke" => {
+            let own = selected_tab_in(r, S::DISABLED);
+            let fill = entry_fill(loc, state, scope);
+            if field == "bg_stroke.width" {
+                return Ok(Some(
+                    own.and_then(|own| crate::stroke_width_of(&own))
+                        .map(|w| Val::F32(convert::clamp_length(w))),
+                ));
+            }
+            let rest = crate::mapping::build::drawn_tab(&r.tab.tab(S::SELECTED));
+            let over_fill = colour_at(c, "tab.tab(DISABLED).fill")?
+                .and(crate::stroke_color_of(&rest))
+                .map(|x| crate::stroke_color_over(&rest, x, fill));
+            own.and_then(|own| line_colour(&own).map(|x| crate::stroke_color_over(&own, x, fill)))
+                .or(over_fill)
+                .map(c32)
+        }
         // ---- §6.1 on the 0.8.0 model (0.8.0 spec §6, step 2): a hovered or pressed fill or
         // outline is the state's own, as given (an outline drawn over its entry's fill); one the
         // theme states nothing for, egui's own (rule 0). egui's `active` takes the pressed border
@@ -1778,10 +1891,10 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
         {
             let part = state_part(scope, kind).ok_or("a stateful part")?;
             let at = |q: &str| format!("{part}({q})");
-            // a tab and a segmented control, drawn as buttons, keep the base's hovered and
-            // pressed outline colour (width) where the theme states none, at rest or for either
-            // state (`style::roles::role_state_borders`)
-            if kind == "bg_stroke" && matches!(scope, Some("tab" | "segmented_control")) {
+            // a segmented control, drawn as buttons, keeps the base's hovered and pressed outline
+            // colour (width) where the theme states none, at rest or for either state
+            // (`style::roles::role_state_borders`)
+            if kind == "bg_stroke" && scope == Some("segmented_control") {
                 let rest = rest_outline(scope).ok_or("a resting outline")?;
                 let property = field.strip_prefix("bg_").unwrap_or(field);
                 let none = |h: &str| -> Result<bool, String> {
@@ -1881,7 +1994,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                     drop_layer(&frame),
                     shadowed(&frame),
                 );
-                carried(c, Part::Window, shadow)
+                carried(c, (Part::Window, false), shadow)
             } else {
                 let menu = r.menu.panel(S::NONE);
                 let states = |p: &native_theme::PartStyle| p.stated.contains(PartStated::SHADOWS);
@@ -1893,7 +2006,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                     (None, Part::Menu)
                 };
                 let shadow = shadow_of(own.popup_shadow, colour, drop, r.layout.shadow_enabled);
-                carried(c, part, shadow)
+                carried(c, (part, false), shadow)
             };
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
@@ -1913,7 +2026,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 drop_layer(part),
                 shadowed(part),
             );
-            let shadow = carried(c, carrier, shadow);
+            let shadow = carried(c, (carrier, true), shadow);
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
         // the window surface's frame: `Frame::window`'s, the base style's window shadow
@@ -1928,7 +2041,7 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 drop_layer(&frame),
                 shadowed(&frame),
             );
-            let shadow = carried(c, Part::Window, shadow);
+            let shadow = carried(c, (Part::Window, true), shadow);
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
         // a surface egui's preset frame casts no shadow for: a drop layer the theme states for
@@ -1955,7 +2068,8 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 Some(layer) => shadow_of(own, own.color, Some(layer), true),
                 None => own,
             };
-            let shadow = carried(c, crate::shadow::carrier::Part::of_surface(surface), shadow);
+            let part = crate::shadow::carrier::Part::of_surface(surface);
+            let shadow = carried(c, (part, true), shadow);
             Some(shadow_field(shadow, p.rsplit('.').next().unwrap_or("")).ok_or("a shadow field")?)
         }
         // The title bar's frame, drawn for a window without the focus: the title bar's fill in
@@ -2588,7 +2702,8 @@ fn formula(c: &Combination, sink: &Sink, inherited: Val) -> Result<Option<Option
                 None
             } else {
                 let shadow = shadow_of(base, base.color, drop_layer(&list), shadowed(&list));
-                let shadow = carried(c, crate::shadow::carrier::Part::ComboBoxList, shadow);
+                let part = crate::shadow::carrier::Part::ComboBoxList;
+                let shadow = carried(c, (part, false), shadow);
                 Some(
                     shadow_field(shadow, p.rsplit('.').next().unwrap_or(""))
                         .ok_or("a shadow field")?,
@@ -3293,7 +3408,7 @@ fn t10c_every_undeclared_field_holds_its_inherited_value() -> Result<(), Box<dyn
             // (the 0.8.3 spec, E10)
             let mut preset = crate::style::egui_preset(*surface, base);
             let part = crate::shadow::carrier::Part::of_surface(*surface);
-            preset.shadow = carried(c, part, preset.shadow);
+            preset.shadow = carried(c, (part, true), preset.shadow);
             check(
                 format!("surface {}", surface.key()),
                 &at(None, "normal", Some(surface.key())),
