@@ -216,8 +216,8 @@ use crate::geometry::{
 };
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
-    ArrowSide, DialogButtonOrder, DialogButtonShares, DialogPlacement, DialogTextAlign, LabelSide,
-    LayoutMetrics, MenuCheckStyle, TitleAlign,
+    ArrowSide, DialogAreaLinePlacement, DialogButtonOrder, DialogButtonShares, DialogPlacement,
+    DialogTextAlign, LabelSide, LayoutMetrics, MenuCheckStyle, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
@@ -6049,6 +6049,10 @@ fn dialog(
         DIALOG_AREA_LINE_WIDTH,
         hc.window_text.unwrap_or(c.window_border),
     ));
+    // `dialog.area_line_placement`: windows-rows.md W-16, W-39 (measured in a dialog that does not
+    // scroll): the line is the bottom edge of the content's area (`ContentDialogSeparatorThickness`
+    // 0,0,0,1, ContentDialog_themeresources.xaml at microsoft-ui-xaml 2.7.2), so it stands always
+    dialog.area_line_placement = Some(DialogAreaLinePlacement::FooterAlways);
     // ContentDialog's CommandSpace in ContentDialogBackground, the window's background
     // (ContentDialog_themeresources.xaml at microsoft-ui-xaml 2.7.2; windows.md X2).
     dialog.button_row.apply(&fill(

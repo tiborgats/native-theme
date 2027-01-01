@@ -649,7 +649,7 @@ presets = ["adwaita"]
 properties = [
   "calendar.cell_min_height",
   "{list,sidebar}.item_focus",
-  "timings.{tooltip_linger_ms,double_click_distance_px}",
+  "timings.double_click_distance_px",
 ]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
 reason = "no row of this platform names it"
@@ -1188,11 +1188,6 @@ properties = [
   "typography.rendering.hinting",
 ]
 question = "named by another preset, and no row says why not here: the breadcrumb's bar (W-63), a drop-down's row (W-11), a slider's ticks, the line between tool buttons, WinUI's named durations (83, 167, 250 ms, which its rows use), the selection of a field without the focus, a font's size in whole pixels (W-41: fractional)"
-
-[[open]]
-presets = ["windows-11"]
-properties = ["dialog.area_line_placement"]
-question = "the line stands above the command area alone, and is drawn when nothing scrolls too (measured/windows-rows.md W-16, W-39): neither value of DialogAreaLinePlacement says that, and unstated each connector draws the line under the header too, both while the content scrolls alone. Does the model need a third value?"
 
 [[open]]
 presets = ["macos-*"]
