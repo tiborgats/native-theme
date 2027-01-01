@@ -145,7 +145,10 @@ fn the_side_toggles_icon_falls_back_to_its_label() -> Result<(), String> {
             let source = image.source(&harness.ctx).clone();
             let loaded = match source.load(&harness.ctx, egui::TextureOptions::default(), hint) {
                 Ok(egui::load::TexturePoll::Ready { texture }) => texture.id,
-                other => return Err(format!("the icon is not loaded: {other:?}")),
+                Ok(egui::load::TexturePoll::Pending { .. }) => {
+                    return Err("the icon is not loaded yet".to_owned());
+                }
+                Err(error) => return Err(format!("the icon is not loaded: {error}")),
             };
             let place = place_of(&harness, ID);
             let painted: Vec<egui::TextureId> = (harness.output().shapes.iter())
