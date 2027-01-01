@@ -405,6 +405,14 @@ pub(crate) fn cursor_at_end(ctx: &egui::Context, id: egui::Id, text: &str) {
     state.store(ctx, id);
 }
 
+/// Puts the cursor of the field `id` before its text.
+pub(crate) fn cursor_at_start(ctx: &egui::Context, id: egui::Id) {
+    let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
+    let start = egui::text::CCursorRange::one(egui::text::CCursor::default());
+    state.cursor.set_char_range(Some(start));
+    state.store(ctx, id);
+}
+
 /// Whether Enter left the field of `response` in this pass; the key is used.
 #[cfg(feature = "datepicker")]
 pub(crate) fn entered(ui: &egui::Ui, response: &egui::Response) -> bool {

@@ -45,11 +45,16 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// field Up and Down step it. Where the theme states `input.interaction` `QLineEdit` (K243),
 /// Page Up and Page Down go ten steps, with Ctrl a step of a key, an arrow or a notch is ten, a
 /// press on an arrow gives the field the focus, and every step selects the number, the wheel's
-/// at each turn, a part of a notch too. Where it states `GtkEntry` (GN-23, GN-83.21), Page Up and
-/// Page Down go ten steps too, no key steps it with Ctrl or Shift held, a notch is one step with
-/// them as without, a press on an arrow gives the field the focus, Escape passes on and leaves
-/// the focus, no step selects anything, and the steps of a held arrow or a held Up or Down grow
-/// from 1 to 10 (GN-84.11, GN-84.12); `NsTextField` leaves the focus at Escape (F2I-1.7)
+/// at each turn, a part of a notch too. Where it states `GtkEntry` (GN-23, GN-83.21, GN-89.27 to
+/// GN-89.29), Page Up and Page Down go ten steps too, Ctrl with them goes to the range's greatest
+/// and smallest number, no key steps it with Alt, Shift, the Windows key or Ctrl held, a notch is
+/// one step with them as without, a press on an arrow gives the field the focus, a middle
+/// button's press on it goes ten steps and a secondary one's release to the range's end, Escape
+/// passes on and leaves the focus, a step leaves nothing selected and the caret before the
+/// number, and the steps of a held arrow or a held Up or Down grow from 1 to 10 (GN-84.11,
+/// GN-84.12). Typed text there is read by a step, which steps from it, by Enter, which leaves the
+/// focus, and as the focus leaves; one that is no number of the range gives way to the value's,
+/// and Tab into the field selects all of it. `NsTextField` leaves the focus at Escape (F2I-1.7)
 /// and has no key of its own for a number field, none being measured. Where it states
 /// `WinUiTextBox` (windows.md E62 to E66), Page Up and Page Down go a [`Self::large_step`],
 /// no modifier changes a key, a step leaves the caret at the text's end, each event of the wheel
@@ -371,16 +376,20 @@ impl<'a> SpinBox<'a> {
         number.filter(|value| value.is_finite())
     }
 
-    /// Takes the number `typed` is, the range's end where it lies past it, as WinUI's number box
-    /// reads its text; an empty one is no value where there may be none, and another that is no
-    /// number leaves the value (windows.md E62, E64).
+    /// Takes the number `typed` is, and leaves the value where it is none. In WinUI's number box
+    /// one past the range is the range's end and an empty text no value where there may be none
+    /// (windows.md E62, E64); under GTK's model, where no source reads either, both leave the
+    /// value.
     fn take(&mut self, typed: Option<String>) {
         let Some(text) = typed else {
             return;
         };
-        if let Some(value) = self.parsed(&text) {
+        let number_box = self.steps.is_number_box();
+        let read = self.parsed(&text);
+        if let Some(value) = read.filter(|value| number_box || self.range.contains(value)) {
             self.value = self.fit(value);
-        } else if text.trim().is_empty() && matches!(self.target, Target::Optional(_)) {
+        } else if number_box && text.trim().is_empty() && matches!(self.target, Target::Optional(_))
+        {
             self.value = f64::NAN;
         }
     }
@@ -402,7 +411,14 @@ impl<'a> SpinBox<'a> {
         if self.rests() {
             return self.value;
         }
-        let mut to = self.first() + by.steps * self.step;
+        // a range without an end there leaves the value
+        let end = if by.end > 0.0 {
+            *self.range.end()
+        } else {
+            *self.range.start()
+        };
+        let from = Some(end).filter(|end| by.end != 0.0 && end.is_finite());
+        let mut to = from.unwrap_or_else(|| self.first()) + by.steps * self.step;
         if by.large != 0.0 {
             to += by.large * self.large;
         }
@@ -427,6 +443,7 @@ impl<'a> SpinBox<'a> {
             After::Kept => {}
             After::All => field::select_all(ctx, id, &self.shown()),
             After::CaretAtEnd => field::cursor_at_end(ctx, id, &self.shown()),
+            After::CaretAtStart => field::cursor_at_start(ctx, id),
         }
     }
 
@@ -528,6 +545,8 @@ impl SpinBox<'_> {
             let wheel = (r.input.wheel_steps == Some(true) || self.steps.one_a_wheel_event())
                 .then(|| wheel_asked(ui, id, self.steps))
                 .flatten()
+                // a part of a notch is no step, and leaves the text and the caret
+                .filter(|steps| !self.steps.is_spin_button() || *steps != 0.0)
                 .map(Amount::steps);
             let actions = Amount::steps(actions_asked(ui.ctx(), id));
             let steps = [keys, wheel, Some(actions)]
@@ -536,7 +555,7 @@ impl SpinBox<'_> {
                 .reduce(|sum, steps| sum + steps)
                 .filter(|steps| *steps != Amount::default());
             let set = value_asked(ui.ctx(), id).map(|value| self.fit(value));
-            if self.steps.reads_when_done() {
+            if self.steps.is_number_box() {
                 if focus_came(ui.ctx(), id) {
                     field::select_text(ui.ctx(), id, &self.shown());
                 }
@@ -545,9 +564,9 @@ impl SpinBox<'_> {
                     Some(Ended::Read) => self.take(typed.take()),
                     None => {}
                 }
-                if steps.is_some() {
-                    self.take(typed.take());
-                }
+            }
+            if self.steps.reads_when_done() && steps.is_some() {
+                self.take(typed.take());
             }
             let steps = steps.filter(|_| !self.unfinished(typed.as_deref()));
             if let Some(value) = set.or_else(|| steps.map(|steps| self.stepped(steps))) {
@@ -603,29 +622,51 @@ impl SpinBox<'_> {
         if asked.touched && self.steps.arrow_focuses() {
             ui.memory_mut(|m| m.request_focus(id));
         }
-        if asked.steps != 0.0 {
+        let by = Amount::steps(asked.steps) + asked.other;
+        let steps = by != Amount::default();
+        if steps {
             if self.steps.reads_when_done() {
                 self.take(typed.take());
             }
             if !self.unfinished(typed.as_deref()) {
-                self.value = self.stepped(Amount::steps(asked.steps));
+                self.value = self.stepped(by);
             }
             typed = None;
         }
-        if asked.steps != 0.0 || asked.stepped {
+        if steps || asked.stepped {
             self.select(ui.ctx(), id);
         }
+        let mut rewritten = false;
         if typed.is_some() && !response.has_focus() {
             // the field was drawn with the text
             let left = typed.take();
             if self.steps.reads_when_done() {
-                self.take(left);
+                self.take(left.clone());
+                rewritten = left.is_some_and(|left| left != self.shown());
             }
             ui.ctx().request_repaint();
         }
-        if self.steps.reads_when_done() && focus_came(ui.ctx(), id) {
+        if self.steps.is_number_box() && focus_came(ui.ctx(), id) {
             field::select_text(ui.ctx(), id, &self.shown());
             ui.ctx().request_repaint();
+        }
+        if self.steps.is_spin_button() {
+            let by_tab = matches!(
+                response.focused_via(),
+                Some(egui::FocusDirection::Next | egui::FocusDirection::Previous)
+            );
+            if response.gained_focus() && by_tab {
+                field::select_text(ui.ctx(), id, &self.shown());
+                ui.ctx().request_repaint();
+            }
+            // egui's field lets go of the focus at Return, which GTK's keeps, its caret before a
+            // text put in place of the typed one (GN-89.29)
+            if response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                if rewritten {
+                    field::cursor_at_start(ui.ctx(), id);
+                }
+                ui.memory_mut(|m| m.request_focus(id));
+            }
         }
         if qt && response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             field::select_all(ui.ctx(), id, &self.shown());
@@ -933,6 +974,8 @@ struct Held {
 #[derive(Clone, Copy, Debug, Default)]
 struct Asked {
     steps: f64,
+    /// What the middle and the secondary button ask for ([`Steps::of_other_buttons`]).
+    other: Amount,
     /// One of them is pressed or let go: the field has the focus.
     touched: bool,
     /// One that stepped is let go, at which egui drops the selection with the focus.
@@ -1051,8 +1094,7 @@ fn arrows(
     let mut asked = Asked {
         // egui takes the focus from the field at the release, which clicks the arrow
         touched: held.is_some() && ui.is_enabled(),
-        steps: 0.0,
-        stepped: false,
+        ..Asked::default()
     };
     if !down || !ui.is_enabled() {
         asked.stepped = ui.is_enabled() && held.is_some_and(|held| held.stepped);
@@ -1073,7 +1115,7 @@ fn arrows(
             asked = Asked {
                 steps: *step,
                 touched: true,
-                stepped: false,
+                ..Asked::default()
             };
             held = (!tapped).then(|| Held {
                 pass,
@@ -1084,6 +1126,26 @@ fn arrows(
                 made: 1,
             });
         }
+        let Some([at_press, at_release]) = rule.of_other_buttons().filter(|_| ui.is_enabled())
+        else {
+            continue;
+        };
+        let let_go = response.middle_clicked() || response.secondary_clicked();
+        let middle = ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Middle))
+            && (response.is_pointer_button_down_on() || response.middle_clicked());
+        let mut other = Amount::default();
+        if middle {
+            other = other + at_press;
+        }
+        if response.secondary_clicked() {
+            other = other + at_release;
+        }
+        if !at && other != Amount::default() {
+            asked.other = other.towards(*step);
+        }
+        // the release, which clicks the arrow, takes the field's focus and its selection
+        asked.touched |= middle || let_go;
+        asked.stepped |= let_go;
     }
     ui.data_mut(|d| match held {
         Some(held) => {

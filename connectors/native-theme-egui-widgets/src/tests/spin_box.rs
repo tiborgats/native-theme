@@ -334,7 +334,7 @@ fn a_held_arrow_with_ctrl_and_one_without_times() -> TestResult {
     number.frame(after(501.0, vec![]));
     assert_eq!(number.value, 70.0);
 
-    let theme = NtTheme::preset(Preset::Adwaita);
+    let theme = NtTheme::preset(Preset::Ios13);
     assert_eq!(
         light(&theme).timings.spin_repeat_delay_ms,
         None,
@@ -548,14 +548,14 @@ fn the_wheel_steps_by_whole_notches() -> TestResult {
 #[test]
 fn the_wheel_is_taken_from_the_page() {
     let kde = NtTheme::preset(Preset::KdeBreeze);
-    let adwaita = NtTheme::preset(Preset::Adwaita);
-    assert_eq!(light(&adwaita).input.wheel_steps, None, "the premise");
+    let ios = NtTheme::preset(Preset::Ios13);
+    assert_eq!(light(&ios).input.wheel_steps, None, "the premise");
     for (theme, enabled, on_it, start, takes) in [
         (&kde, true, true, 5.0, true),
         (&kde, true, true, 0.0, true),
         (&kde, false, true, 5.0, false),
         (&kde, true, false, 5.0, false),
-        (&adwaita, true, true, 5.0, false),
+        (&ios, true, true, 5.0, false),
     ] {
         let ctx = installed_still(theme);
         let mut value = start;
@@ -620,14 +620,14 @@ fn the_keys_step_it() {
     assert_eq!(number.value, 60.0);
 }
 
-/// Review AH, M3: under adwaita, which states no `input.interaction`, K243's keys are not bound:
+/// Review AH, M3: under iOS 13, which states no `input.interaction`, K243's keys are not bound:
 /// Up and Down step it by one as egui's `DragValue`, and select nothing; Page Up, Page Down and
 /// Ctrl with Up change nothing; text is read by `f64::from_str`, nothing refused or tidied, and
 /// Enter lets go of the focus.
 #[test]
-fn under_adwaita_the_field_binds_no_qt_key() {
+fn without_an_interaction_the_field_binds_no_qt_key() {
     use egui::Key;
-    let mut number = Number::of(installed_still(&NtTheme::preset(Preset::Adwaita)), 50.0);
+    let mut number = Number::of(installed_still(&NtTheme::preset(Preset::Ios13)), 50.0);
     number.focus();
     number.frame(pressed(Key::ArrowUp));
     assert_eq!((number.value, number.changed), (51.0, true), "Up");
@@ -672,13 +672,13 @@ fn under_adwaita_the_field_binds_no_qt_key() {
     assert!(fails.is_empty(), "{fails:?}");
 }
 
-/// Audit row 8: under adwaita, which states no `input.interaction`, patched to step by the wheel,
+/// Audit row 8: under iOS 13, which states no `input.interaction`, patched to step by the wheel,
 /// a press on an arrow steps the number and gives the field no focus, as egui gives none at a
 /// click outside a text field, a notch with Ctrl is one step, not K243's ten, and no step selects
 /// the number or takes the focus.
 #[test]
-fn under_adwaita_an_arrow_and_the_wheel_bind_no_qt_rule() -> TestResult {
-    let theme = patched_theme(Preset::Adwaita, "[widgets.input]\nwheel_steps = true\n");
+fn without_an_interaction_an_arrow_and_the_wheel_bind_no_qt_rule() -> TestResult {
+    let theme = patched_theme(Preset::Ios13, "[widgets.input]\nwheel_steps = true\n");
     assert_eq!(light(&theme).input.interaction, None);
     let (mut number, at) = over(&theme, "up")?;
     number.frame(after(0.0, vec![button(at, true)]));
@@ -715,13 +715,13 @@ fn under_adwaita_an_arrow_and_the_wheel_bind_no_qt_rule() -> TestResult {
     Ok(())
 }
 
-/// Review AI, M1: under adwaita, which states no `input.interaction`, the application's decimal
+/// Review AI, M1: under iOS 13, which states no `input.interaction`, the application's decimal
 /// separator is read as well as shown: "2,5" typed with `decimal_separator(',')` is 2.5, which
 /// Rust's `f64::from_str` alone leaves unfinished; a group separator is no part of a number.
 #[test]
-fn under_adwaita_the_applications_decimal_separator_is_read() {
-    let adwaita = installed_still(&NtTheme::preset(Preset::Adwaita));
-    let mut typing = Typing::in_ctx(adwaita, (0.0..=10_000.0, 1, 1.5), Some((',', ' ')));
+fn without_an_interaction_the_applications_decimal_separator_is_read() {
+    let silent = installed_still(&NtTheme::preset(Preset::Ios13));
+    let mut typing = Typing::in_ctx(silent, (0.0..=10_000.0, 1, 1.5), Some((',', ' ')));
     assert_eq!(typing.text(), "1,5", "shown with the separator");
     typing.type_over("2,5");
     assert_eq!((typing.value, typing.text()), (2.5, "2,5".to_owned()));
@@ -730,8 +730,8 @@ fn under_adwaita_the_applications_decimal_separator_is_read() {
         typing.value, 2.5,
         "a group separator is no part of a number under None"
     );
-    let adwaita = installed_still(&NtTheme::preset(Preset::Adwaita));
-    let mut typing = Typing::in_ctx(adwaita, (0.0..=10_000.0, 1, 1.5), Some((',', '.')));
+    let silent = installed_still(&NtTheme::preset(Preset::Ios13));
+    let mut typing = Typing::in_ctx(silent, (0.0..=10_000.0, 1, 1.5), Some((',', '.')));
     typing.type_over("2,5");
     assert_eq!(typing.value, 2.5, "the application's separator");
     typing.type_over("1.000");
@@ -1422,11 +1422,11 @@ fn escape_is_passed_on_and_the_field_keeps_the_focus() {
 }
 
 /// K264, K270: the field keeps the focus at Escape only where the theme states
-/// `input.interaction` `QLineEdit`; adwaita states none, and there the field lets go of the focus
+/// `input.interaction` `QLineEdit`; iOS 13 states none, and there the field lets go of the focus
 /// at the first Escape, as egui's own field does.
 #[test]
 fn escape_keeps_the_focus_only_where_the_theme_states_a_line_edit() {
-    for (preset, kept) in [(Preset::KdeBreeze, true), (Preset::Adwaita, false)] {
+    for (preset, kept) in [(Preset::KdeBreeze, true), (Preset::Ios13, false)] {
         let ctx = installed_still(&NtTheme::preset(preset));
         let mut field = Typing::in_ctx(ctx, (10.0..=100.0, 0, 30.0), None);
         assert!(field.focused(), "{preset:?}: focused before the key");

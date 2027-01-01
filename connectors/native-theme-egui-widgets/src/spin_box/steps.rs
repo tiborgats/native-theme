@@ -43,11 +43,33 @@ pub(super) struct Amount {
     pub(super) steps: f64,
     /// In large steps, which WinUI's pages are ([`super::SpinBox::large_step`]).
     pub(super) large: f64,
+    /// To the range's end on its side of zero, before the steps.
+    pub(super) end: f64,
 }
 
 impl Amount {
     pub(super) fn steps(steps: f64) -> Self {
-        Self { steps, large: 0.0 }
+        Self {
+            steps,
+            ..Self::default()
+        }
+    }
+
+    /// As far to the side `sign` is on.
+    pub(super) fn towards(self, sign: f64) -> Self {
+        Self {
+            steps: sign * self.steps,
+            large: sign * self.large,
+            end: sign * self.end,
+        }
+    }
+
+    /// To the range's greatest number where `up` is above zero, to its smallest below it.
+    fn to_end(up: f64) -> Self {
+        Self {
+            end: up,
+            ..Self::default()
+        }
     }
 }
 
@@ -55,9 +77,14 @@ impl std::ops::Add for Amount {
     type Output = Self;
 
     fn add(self, other: Self) -> Self {
+        // what goes to an end goes there from anywhere
+        if other.end != 0.0 {
+            return other;
+        }
         Self {
             steps: self.steps + other.steps,
             large: self.large + other.large,
+            end: self.end,
         }
     }
 }
@@ -71,6 +98,8 @@ pub(super) enum After {
     All,
     /// Nothing, the caret at the text's end (E63).
     CaretAtEnd,
+    /// Nothing, the caret before the text (gnome-rows.md GN-89.27).
+    CaretAtStart,
 }
 
 impl Steps {
@@ -83,19 +112,31 @@ impl Steps {
         }
     }
 
-    /// How far `key` pressed with `modifiers` goes, held for `repeats` of it; `None` where the
-    /// key is not the field's and goes on.
+    /// How far `key` pressed with `modifiers` goes, `logo` the Windows key held too, held for
+    /// `repeats` of it; `None` where the key is not the field's and goes on.
     pub(super) fn of_key(
         self,
         key: Key,
         modifiers: egui::Modifiers,
+        logo: bool,
         repeats: u32,
     ) -> Option<Amount> {
         let (answers, page) = match self {
             // as `count_and_consume_key(Modifiers::NONE, ...)` in egui's `DragValue`
             Self::Stock => (modifiers.matches_logically(egui::Modifiers::NONE), None),
             Self::Qt => (true, Some([PAGE, 0.0])),
-            Self::Gtk => (!(modifiers.ctrl || modifiers.shift), Some([PAGE, 0.0])),
+            // GN-89.28: no step with Alt, Shift, the Windows key or Ctrl, and with Ctrl alone the
+            // page keys go to the range's ends
+            Self::Gtk => {
+                if modifiers.ctrl && !(modifiers.alt || modifiers.shift || logo) {
+                    return match key {
+                        Key::PageUp => Some(Amount::to_end(1.0)),
+                        Key::PageDown => Some(Amount::to_end(-1.0)),
+                        _ => None,
+                    };
+                }
+                (!(modifiers.any() || logo), Some([PAGE, 0.0]))
+            }
             Self::WinUi => (true, Some([0.0, 1.0])),
         };
         let one = match self {
@@ -113,7 +154,14 @@ impl Steps {
         Some(Amount {
             steps: sign * steps,
             large: sign * large,
+            ..Amount::default()
         })
+    }
+
+    /// How far a press of the middle button on the arrow up goes, and how far a release of the
+    /// secondary one: a page and to the range's end under GTK's model (GN-89.28).
+    pub(super) fn of_other_buttons(self) -> Option<[Amount; 2]> {
+        (self == Self::Gtk).then(|| [Amount::steps(PAGE), Amount::to_end(1.0)])
     }
 
     /// The steps one press on an arrow or one notch of the wheel goes, with Ctrl held or not.
@@ -141,10 +189,22 @@ impl Steps {
         self == Self::WinUi
     }
 
-    /// Whether typed text is left alone until a step, Enter or the focus leaving reads it, and
-    /// the whole text is selected as the focus comes (E62, E64).
+    /// Whether typed text is left alone until a step, Enter or the focus leaving reads it (E62,
+    /// E64; GN-89.29).
     pub(super) fn reads_when_done(self) -> bool {
+        matches!(self, Self::WinUi | Self::Gtk)
+    }
+
+    /// Whether the whole text is selected however the focus comes, and Enter and Escape are the
+    /// field's at their release (E64).
+    pub(super) fn is_number_box(self) -> bool {
         self == Self::WinUi
+    }
+
+    /// Whether the whole text is selected as Tab or Shift+Tab gives the focus, and Enter leaves
+    /// it (GN-89.29).
+    pub(super) fn is_spin_button(self) -> bool {
+        self == Self::Gtk
     }
 
     /// Whether a press on an arrow gives the field the focus (K243, GN-23).
@@ -156,7 +216,8 @@ impl Steps {
         match self {
             Self::Qt => After::All,
             Self::WinUi => After::CaretAtEnd,
-            Self::Stock | Self::Gtk => After::Kept,
+            Self::Gtk => After::CaretAtStart,
+            Self::Stock => After::Kept,
         }
     }
 
@@ -186,13 +247,13 @@ mod tests {
         let arrow = |made| Steps::Gtk.of_held_arrow(made);
         assert_eq!((0..91).map(arrow).sum::<f64>(), 622.0);
         let key = |repeats| {
-            let up = Steps::Gtk.of_key(Key::ArrowUp, egui::Modifiers::NONE, repeats);
+            let up = Steps::Gtk.of_key(Key::ArrowUp, egui::Modifiers::NONE, false, repeats);
             up.map_or(f64::NAN, |amount| amount.steps)
         };
         assert_eq!((0..85).map(key).sum::<f64>(), 580.0);
         for rule in [Steps::Stock, Steps::Qt, Steps::WinUi] {
             assert_eq!(rule.of_held_arrow(90), 1.0, "{rule:?}");
-            let up = rule.of_key(Key::ArrowUp, egui::Modifiers::NONE, 90);
+            let up = rule.of_key(Key::ArrowUp, egui::Modifiers::NONE, false, 90);
             assert_eq!(up, Some(Amount::steps(1.0)), "{rule:?}");
         }
     }
