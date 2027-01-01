@@ -388,20 +388,6 @@ impl Framed for egui::TextEdit<'_> {
     }
 }
 
-/// What the page draws above its `ScrollArea`, which never scrolls: the Containers page's
-/// nested panels, which egui does not clip to a scrolled page (`containers::nested_panels`).
-/// Whether the page shown draws something fixed above its scrolling part ([`show_fixed`]).
-pub(crate) fn has_fixed(app: &App) -> bool {
-    app.settings.page == Page::Containers
-}
-
-pub(crate) fn show_fixed(app: &mut App, ui: &mut egui::Ui) {
-    if app.settings.page == Page::Containers {
-        let chosen = app.chosen_icons();
-        containers::nested_panels(&mut app.registry, &mut app.demo_state, &chosen, ui);
-    }
-}
-
 pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
     let chosen = app.chosen_icons();
     let preset = app.preset_key().to_string();
@@ -425,7 +411,7 @@ pub(crate) fn show(app: &mut App, ui: &mut egui::Ui) {
         Page::Range => range::show(registry, demo_state, atlas, ui),
         Page::Text => text::show(registry, demo_state, atlas, ui),
         Page::Colour => colour::show(registry, demo_state, atlas, ui),
-        Page::Containers => containers::show(registry, demo_state, atlas, ui),
+        Page::Containers => containers::show(registry, demo_state, atlas, ui, &chosen),
         Page::Data => data::show(registry, demo_state, atlas, ui),
         Page::Overlays => overlays::show(registry, demo_state, atlas, ui, &chosen),
         Page::Icons => icons::show(

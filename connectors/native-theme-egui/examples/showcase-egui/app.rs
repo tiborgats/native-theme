@@ -722,6 +722,9 @@ pub(crate) struct App {
     /// Whether the page was taller than the room it is shown in this pass.
     #[cfg(test)]
     pub(crate) page_scrolls: bool,
+    /// The height of the view the page is shown in this pass.
+    #[cfg(test)]
+    pub(crate) page_view: f32,
     /// The scheme the icon choice was last derived for; `None` forces a re-derive next pass.
     last_scheme: Option<egui::Theme>,
     screenshot: Option<Screenshot>,
@@ -851,6 +854,8 @@ impl App {
             inspector_scrolls: false,
             #[cfg(test)]
             page_scrolls: false,
+            #[cfg(test)]
+            page_view: 0.0,
             last_scheme: None,
             screenshot,
             dump: cli.dump_layout.clone().map(|path| LayoutDump {
@@ -1568,11 +1573,6 @@ impl eframe::App for App {
         chrome::side_panel(self, ui);
         ui.reset_style();
         chrome::central_panel(self, ui, |app, ui, margin| {
-            if pages::has_fixed(app) {
-                egui::Frame::NONE
-                    .inner_margin(margin)
-                    .show(ui, |ui| pages::show_fixed(app, ui));
-            }
             // The page scrolls vertically in the panel, padded by the panel's margin inside the
             // scroll area, which spans the panel: its bar at the panel's edge, as the gpui and
             // iced content panels draw theirs. At rest it is at the top. Its bar is that of a view
@@ -1585,7 +1585,8 @@ impl eframe::App for App {
             });
             #[cfg(test)]
             {
-                app.page_scrolls = _page.content_size.y > _page.inner_rect.height();
+                app.page_view = _page.inner_rect.height();
+                app.page_scrolls = _page.content_size.y > app.page_view;
             }
         });
         chrome::command_palette(self, ui);

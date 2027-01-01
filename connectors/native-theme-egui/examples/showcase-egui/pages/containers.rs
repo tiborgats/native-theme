@@ -2,8 +2,7 @@
 //! role, scroll areas, a nested right panel, and the containers and layout methods
 //! native-theme models no counterpart for, in the base style. A container that would take
 //! the whole of the page's height — a scroll area, a panel, a `Scene`, a strip — sits in a
-//! `Resize` at egui's own default size; the nested panels sit above the page's `ScrollArea`
-//! (`nested_panels`).
+//! `Resize` at egui's own default size.
 
 use egui::emath::TSTransform;
 use native_theme::icons::{IconRole, IconSet};
@@ -84,9 +83,17 @@ const EMBEDDED_VIEW_NOTES: [(&str, &str); 3] = [
     ),
 ];
 
-pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
+pub(crate) fn show(
+    reg: &mut Registry,
+    state: &mut DemoState,
+    atlas: &OldAtlas,
+    ui: &mut egui::Ui,
+    chosen: &(IconSet, Option<String>),
+) {
     let r = atlas.shown(ui.ctx());
     let normal = RoleVariant::Normal;
+
+    nested_panels(reg, state, chosen, ui);
 
     caption(
         reg,
@@ -339,13 +346,12 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
     layouts(reg, ui);
 }
 
-/// `Panel::right` beside a `CentralPanel`, nested in the page above its `ScrollArea`: a panel
-/// replaces its `Ui`'s clip rect with its own rect instead of narrowing it
-/// (`egui/src/containers/panel.rs:824`, `:1241`), so where the page scrolls it out of view it
-/// would paint over the chrome. Beside them a side bar in a `Panel::left` of its own
-/// ([`side_bar`]), which would leave the two little room in theirs. Each `Resize` grows no
-/// taller than the room left.
-pub(crate) fn nested_panels(
+/// `Panel::right` beside a `CentralPanel`, nested in the page and scrolled with it: a panel
+/// narrows its `Ui`'s clip rect to its own rect (`Ui::shrink_clip_rect`, egui 0.38.1
+/// `src/containers/panel.rs`), so what the page scrolls out of view paints nothing over the
+/// chrome. Beside them a side bar in a `Panel::left` of its own ([`side_bar`]), which would leave
+/// the two little room in theirs. Each `Resize` grows no wider than the room left.
+fn nested_panels(
     reg: &mut Registry,
     state: &mut DemoState,
     chosen: &(IconSet, Option<String>),
@@ -506,7 +512,9 @@ fn side_bar(
         // scrolled in its own view where the panel is shorter than its rows, which would grow
         // the `Resize`; the side bar draws the view's bar focused while it has the focus, as of
         // the last pass, and a press on the bar gives it the focus, as the Basic list's does
-        let shown = bar.view(egui::ScrollArea::vertical()).show(ui);
+        let rows = bar.view(egui::ScrollArea::vertical());
+        // that view nested in the page's (`demo::nested_scroll_in`)
+        let shown = demo::nested_scroll_in(ui, |ui| rows.show(ui), |shown| shown.response.rect);
         if let Some(chosen) = shown.chosen {
             state.sidebar_page = chosen;
         }

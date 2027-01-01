@@ -5849,13 +5849,15 @@ fn ui_code_draws_its_text_alone() -> Result<(), String> {
     Ok(())
 }
 
-/// The Containers page's nested `Panel::right` and `CentralPanel` set their own clip rects
-/// (`egui/src/containers/panel.rs:824`, `:1241`), so they must never lie where the page is not
-/// shown: at the window size `main` opens, and with the page scrolled to its end, they stay
-/// below the page tabs, above the status bar and inside the content.
+/// The Containers page's nested panels scroll with the page and are seen only inside it: at the
+/// window size `main` opens, and while the page is scrolled a wheel notch at a time until they
+/// are out of view, what shows of each lies below the page tabs, above the status bar and inside
+/// the content. A panel whose clip replaced its `Ui`'s, as before egui 0.38, would lie over the
+/// page tabs.
 #[test]
 fn the_nested_panels_stay_inside_the_page() {
-    fn check(harness: &Harness<'_, App>, when: &str) {
+    /// Whether any part of a nested panel shows.
+    fn check(harness: &Harness<'_, App>, when: &str) -> bool {
         let records = harness.state().registry.records();
         let rect_of = |kind: &str| {
             records
@@ -5869,8 +5871,14 @@ fn the_nested_panels_stay_inside_the_page() {
             rect_of("TabBar · Pages"),
             rect_of("Status bar"),
         );
-        for kind in ["right panel", "CentralPanel (nested)"] {
+        let mut shows = false;
+        for kind in ["side bar panel", "right panel", "CentralPanel (nested)"] {
             let rect = rect_of(kind);
+            // the visible part of a panel scrolled out of view has no height
+            if !rect.is_positive() {
+                continue;
+            }
+            shows = true;
             assert!(
                 content.contains_rect(rect)
                     && rect.top() >= tabs.bottom()
@@ -5881,27 +5889,50 @@ fn the_nested_panels_stay_inside_the_page() {
                 status.top()
             );
         }
+        shows
     }
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let mut harness = open_page(Page::Containers, theme);
-        check(&harness, &format!("{theme:?}, at the top"));
-        let last = harness
-            .state()
-            .registry
-            .records()
-            .iter()
-            .rev()
-            .find(|r| r.info.kind == "ui.centered_and_justified")
-            .map(|r| r.id.accesskit_id())
-            .expect("the page's last item");
-        harness
-            .query_all(By::new().predicate(move |n| n.locate().0 == last))
-            .next()
-            .expect("its node")
-            .scroll_to_me();
-        harness.run_steps(3);
-        check(&harness, &format!("{theme:?}, scrolled to the end"));
+        assert!(check(&harness, &format!("{theme:?}, at the top")));
+        // over the page right of its nested scroll areas, which would take the wheel
+        let page = harness.state().registry.places()["chrome.content"];
+        harness.hover_at(page.right_center() - egui::vec2(60.0, 0.0));
+        let mut gone = false;
+        for notch in 0..20 {
+            wheel(&mut harness, egui::vec2(0.0, -30.0));
+            harness.run_steps(2);
+            gone = !check(&harness, &format!("{theme:?}, notch {notch}"));
+        }
+        assert!(gone, "{theme:?}: the page never scrolled its panels away");
     }
+}
+
+/// Every page's scrolling part has the whole room between the page tabs and the status bar at a
+/// text scale of 2 in the 1280 x 720 window, the Containers page's too, whose nested panels
+/// scroll with it, and no page runs under the status bar: under ios-13, whose bars and text are
+/// the tallest. Above its `ScrollArea` the nested panels left the page 31.5 points, and egui's
+/// least height of a scroll area laid it 32.5 under the status bar.
+#[test]
+fn every_page_has_its_room_at_a_text_scale_of_2() -> Result<(), String> {
+    for page in Page::ALL.iter().copied() {
+        let mut harness = open_page_scaled(page, "ios-13", 2.0);
+        harness.run_steps(2);
+        let content = shown_of(&harness, "Central panel")?.1;
+        let status = shown_of(&harness, "Status bar")?.1;
+        assert!(
+            content.bottom() <= status.top() + 0.5,
+            "{page:?}: the content {content:?} runs under the status bar {status:?}"
+        );
+        let tabs = shown_of(&harness, "TabBar · Pages")?.1;
+        let room = status.top() - tabs.bottom();
+        let (view, scrolls) = (harness.state().page_view, harness.state().page_scrolls);
+        // a page shorter than its room has a view as tall as it is
+        assert!(
+            view > room / 2.0 || !scrolls,
+            "{page:?}: {view} of the {room} between the tabs and the status bar scrolls"
+        );
+    }
+    Ok(())
 }
 
 /// The status bar is as tall as its content — one line of `status_bar.label` — and its padding,
@@ -14808,9 +14839,7 @@ fn the_expander_header_is_its_stated_height_by_the_row_rule() -> Result<(), Stri
             // egui paints a header only where its clip shows it
             // (`egui/src/containers/collapsing_header.rs:598`), so the header is scrolled into
             // the page's view for its title to be painted; it is read by its whole rectangle
-            // (`demo.rs`, `Record::whole`), as the view can be shorter than the header: under
-            // ios-13 at 2 the Containers page's fixed nested panels leave its view 31.5 tall in
-            // the 1280 x 720 window, the header 58.
+            // (`demo.rs`, `Record::whole`), as the view may cut it.
             harness.get_by_label(title).scroll_to_me();
             harness.run_steps(4);
             let painted = harness
