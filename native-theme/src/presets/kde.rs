@@ -7983,18 +7983,23 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             motion.motion,
         ),
         // 0.7.2's `defaults.focus_ring_*`: a ring.
-        focus_ring: FocusIndicator::new(
-            FocusKind::Ring,
-            Stroke::uniform(FOCUS_RING_WIDTH, colors.focus_ring),
-            Stroke::None,
-            FOCUS_RING_OFFSET,
-            None,
-            Some(if FOCUS_RING_KEYBOARD_ONLY {
-                FocusTrigger::KeyboardOnly
-            } else {
-                FocusTrigger::Always
-            }),
-        ),
+        focus_ring: FocusIndicator {
+            // `focus_ring.transition`: kde-more.md K51: the 2 px frame comes and goes at once
+            // (breezestyle.cpp `drawFocusFrame` at breeze v6.8.4 uses no animation engine)
+            transition: Some(transition(NO_TRANSITION, motion.motion)),
+            ..FocusIndicator::new(
+                FocusKind::Ring,
+                Stroke::uniform(FOCUS_RING_WIDTH, colors.focus_ring),
+                Stroke::None,
+                FOCUS_RING_OFFSET,
+                None,
+                Some(if FOCUS_RING_KEYBOARD_ONLY {
+                    FocusTrigger::KeyboardOnly
+                } else {
+                    FocusTrigger::Always
+                }),
+            )
+        },
         caret: CaretSpec {
             width: Some(CARET_WIDTH),
             blink_on_ms: system
@@ -8177,6 +8182,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &colors,
             &typography,
             &layout,
+            icon_size(|s| s.small, ICON_SMALL),
             ctx.direction,
             ctx.window_active,
             motion,
@@ -10109,6 +10115,9 @@ fn row_highlight<M: Default>(
         .base([
             PartProp::Transition(Some(NO_TRANSITION)),
             PartProp::StrokeInset(FRAME_PATH_INSET),
+            // `list.highlight`, `sidebar.item` stroke at rest: kde-more.md K862 (measured): only
+            // the selected and the hovered row are drawn, each with its line
+            PartProp::Stroke(Stroke::None),
         ])
         .rules(pointer(WidgetState::NONE), [fill(hover), corners.clone()])
         // `list.hover_border_color`: "the 1 px outline of a hovered, unselected row".
@@ -11011,6 +11020,9 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: KdeMotion) -> Scrol
             // `scrollbar.thumb` corners: probe FP2, one radius of 4.0 on the path, cut across the
             // bar to half the path's width ([`SCROLLBAR_THUMB_PATH_RADIUS`])
             PartProp::Corners(Corners::uniform(SCROLLBAR_THUMB_CORNERS)),
+            // `scrollbar.thumb` shadow: none: kde-more.md K215 (measured): the handle is one path
+            // with a brush and a pen; K344: the pen's own row the last over the ground
+            PartProp::Shadows(None),
             engine_fade(CONTROL_TRANSITION, motion),
             // kde-more.md K199 (measured, design run 8): the pointer on the handle, the view's
             // focus and the pointer on the bar each fade both ways in 100 ms, the handle's hover
@@ -12035,6 +12047,9 @@ fn window(
             [
                 PartProp::Transition(Some(NO_TRANSITION)),
                 PartProp::Fades(None),
+                // `window.caption_button` stroke: kde-more.md K1124 (measured): the filled circle
+                // has no outline; K1128 (measured): at rest the glyph alone
+                PartProp::Stroke(Stroke::None),
             ],
         )
         .rules(
@@ -12201,6 +12216,9 @@ fn window(
     // could not read (`SystemOverrides::caption_layout_unread`), which K986 shows KWin draws as
     // the user wrote it, not as this one
     chrome.caption_layout = caption_layout;
+    // `window.title_place`: kde-more.md K915 (measured, default kwinrc): the caption's ink 256 to
+    // 381 of a window 640 wide, its middle; K1051 (measured): the same in a maximized window
+    chrome.title_place = Some(TitleAlign::Center);
     chrome
 }
 
@@ -12607,6 +12625,9 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: KdeMotion) -> SliderWidg
             handle_outline(c.button_frame),
             PartProp::MinSize([Some(SLIDER_THUMB_DIAMETER); 2]),
             PartProp::MaxSize([Some(SLIDER_THUMB_DIAMETER); 2]),
+            // `slider.thumb` corners: kde-more.md K1015 (measured): the knob drawn round; kde.md
+            // U50: 18 from edge to edge
+            PartProp::Corners(Corners::uniform(SLIDER_THUMB_DIAMETER / 2.0)),
             PartProp::Margin(Edges::all(SLIDER_THUMB_MARGIN)),
             shadows(&SLIDER_HANDLE_SHADOW),
             engine_fade(CONTROL_TRANSITION, motion),
@@ -13053,6 +13074,9 @@ fn menu(
             // (breezestyle.cpp `menuItemSizeFromContents`, `MenuItem_MarginHeight` at breeze
             // v6.8.4; kde-more.md K41, K89: an item 29 high)
             PartProp::Margin(Edges::ZERO),
+            // `menu.item` stroke at rest: kde-more.md K1290 (measured): every edge and corner pixel of
+            // a resting row is the panel's own colour
+            PartProp::Stroke(Stroke::None),
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER),
@@ -13368,6 +13392,9 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
             )),
             PartProp::Corners(Corners::uniform(MENU_BAR_ITEM_RADIUS)),
             PartProp::Transition(Some(NO_TRANSITION)),
+            // `menu_bar.item` stroke: kde-more.md K809 (measured): at rest the bar's colour over
+            // the whole bar; K171 (measured): the lit title has no outline
+            PartProp::Stroke(Stroke::None),
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER),
@@ -13535,6 +13562,9 @@ fn tab(
             fill(c.tab_background),
             PartProp::MinSize([Some(TAB_MIN_WIDTH), Some(TAB_MIN_HEIGHT)]),
             PartProp::Padding(padding),
+            // `tab.tab` margin: none: platform-facts.md (§2.11): QTabBar lays the tabs edge to
+            // edge; kde-more.md K814 (measured): the first tab's room is the bar's
+            PartProp::Margin(Edges::ZERO),
             // `tab.border.shadow_enabled`: platform-facts.md (§2.11): no shadow
             PartProp::Shadows(None),
             // `tab.border.color`, `border.line_width`: platform-facts.md (§2.11): Breeze outlines
@@ -13736,6 +13766,8 @@ fn tab(
             fill(c.window_background),
             PartProp::MinSize([Some(TAB_SCROLL_BUTTON_WIDTH), None]),
             PartProp::MaxSize([Some(TAB_SCROLL_BUTTON_WIDTH), None]),
+            // `tab.scroll_button` corners: kde-more.md K1000 (measured): painted as a plain rect
+            PartProp::Corners(Corners::NONE),
         ])
         .build();
     // `tab.scroll_arrow`: kde-more.md K815 (measured): the enabled arrow #424447 / #dbdbdc, the
@@ -13780,7 +13812,7 @@ fn tab(
 /// window's fill under a bottom or side one, K971; kde.md B21), with no line
 /// of its own (the line in a top
 /// tool bar's last row is the window's tools area's, kde-more.md K950;
-/// kde.md B21), no corners stated (Breeze draws no frame round the tool
+/// kde.md B21), no corners (Breeze draws no frame round the tool
 /// bar, platform-facts.md (§2.13), where 0.7.2 took
 /// `defaults.border.corner_radius`), no shadow and
 /// ToolBar_ItemMargin's padding; its items edge to edge. Its buttons are
@@ -13822,7 +13854,8 @@ fn toolbar(
             PartProp::Stroke(Stroke::None),
             // `toolbar.border.corner_radius`: platform-facts.md (§2.13): none, Breeze draws no
             // frame round the tool bar (CE_ToolBar is emptyControl, breezestyle.cpp:1466-1467 at
-            // breeze f0b1d75): unstated
+            // breeze f0b1d75)
+            PartProp::Corners(Corners::NONE),
             // `toolbar.border.shadow_enabled`: platform-facts.md §2.13 border.shadow_enabled:
             // CE_ToolBar paints nothing, no shadow
             PartProp::Shadows(None),
@@ -13841,6 +13874,10 @@ fn toolbar(
     let highlight = as_read.selection_background;
     let button = RuleBuilder::new(PartStyle::default())
         .base([
+            // `toolbar.button` fill at rest: kde-more.md K268 (measured): the button's ground at rest
+            // and under the pointer alike, where the hover has no fill (platform-facts.md §2.13);
+            // K821 (measured): the bar's own behind the extension button, a tool button too
+            PartProp::Fill(Paint::None),
             PartProp::Corners(Corners::uniform(TOOLBAR_BUTTON_CORNER_RADIUS)),
             PartProp::StrokeInset(FRAMED_CONTROL_PATH_INSET),
             PartProp::Margin(Edges::all(TOOLBAR_BUTTON_MARGIN)),
@@ -14221,6 +14258,9 @@ fn sidebar(
             // `sidebar.container` focus: kde-more.md K162, K167 (measured 2026-12-15): a focused
             // item view draws no ring, and KDE's side panels are item views (kde.md U21)
             PartProp::Focus(None),
+            // `sidebar.container` padding: none: kde-more.md K278 (measured): the first row's cell
+            // x 0 to 298 and y 0 to 25 of the list 300 wide, its line the last column
+            PartProp::Padding(Edges::ZERO),
         ])
         // `sidebar.border.color`: kde-more.md K167 (measured 2026-12-15): the frame's colour,
         // `list.container`'s line, the window's border colour (kde.md D12, U27; breezehelper.cpp
@@ -14509,6 +14549,9 @@ fn switch(
             thumb_outline.clone(),
             PartProp::MinSize([Some(SWITCH_THUMB_DIAMETER), Some(SWITCH_THUMB_DIAMETER)]),
             PartProp::MaxSize([Some(SWITCH_THUMB_DIAMETER), Some(SWITCH_THUMB_DIAMETER)]),
+            // `switch.thumb` shadow: none: kde-more.md K867 (measured): no ink besides the track,
+            // its fill and the handle
+            PartProp::Shadows(None),
             fade(SWITCH_TRANSITION, motion),
         ])
         // The on thumb: `switch.thumb_background`, platform-facts.md (§2.21), `[Colors:Button]`
@@ -14729,12 +14772,13 @@ fn dialog(
 /// box's list is at most 13 of the list view's rows, their highlight at
 /// Breeze's margins of a view without a frame, a text over a colour black or
 /// white (kde-more.md K133, K213, K214). The field's
-/// padding is on the physical sides of `direction`. A disabled row's icon is
+/// padding is on the physical sides of `direction`. A row's icon is
+/// `icon_size`, the icon theme's small size, a disabled row's
 /// greyed from `as_read`, the scheme before a background window's effects.
 #[allow(
     clippy::too_many_arguments,
     reason = "a disabled icon's colour comes from the scheme as read, before a background window's \
-              effects"
+              effects, and an icon's size from the icon theme"
 )]
 fn combo_box(
     c: &SchemeColors,
@@ -14742,6 +14786,7 @@ fn combo_box(
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
+    icon_size: f32,
     direction: Direction,
     window_active: bool,
     motion: KdeMotion,
@@ -14931,6 +14976,15 @@ fn combo_box(
         ])
         .build();
     let item = RuleBuilder::new(PartStyle::default())
+        // `combo_box.item` at rest: kde-more.md K132: only the pointer's row, the current one, has a
+        // look; K1282 (measured): another row's ground is the panel's #f4f5f5 / #1c1f22; the margin
+        // none, K862 (measured): the highlight covers the whole row
+        .base([
+            PartProp::Fill(Paint::None),
+            PartProp::Stroke(Stroke::None),
+            PartProp::Shadows(None),
+            PartProp::Margin(Edges::ZERO),
+        ])
         .rules(
             [
                 RuleSelector::on(WidgetState::HOVER),
@@ -14965,6 +15019,9 @@ fn combo_box(
         )
         .build();
     let item_icon = RuleBuilder::new(IconStyle::default())
+        // `combo_box.item_icon` size: kde-more.md K1282 (measured): a theme's icon 16 x 16, the
+        // icon theme's small size
+        .base([IconProp::Size(icon_size)])
         // `combo_box.item_icon` DISABLED: kde-more.md K993, K1282 (measured, probes Q44 and Q79,
         // light and dark, 1 and 2): a disabled row draws a theme icon's Disabled pixmap, the
         // pointer on it or not, K224's look: #7f242424 for #232629, #8c8d8d over the row's #f4f5f5,
@@ -15095,8 +15152,10 @@ fn segmented_control(
             PartProp::Stroke(Stroke::None),
             // `segmented_control.border.shadow_enabled`: platform-facts.md (§2.25): no shadow
             PartProp::Shadows(None),
-            // kde-more.md K18; exceptions.md 862: no track, the segments side by side with no
-            // room round them (templates/SegmentedButton.qml at kirigami-addons v1.16.2)
+            // kde-more.md K18; exceptions.md 862: no track, so no corners, the segments side by
+            // side with no room round them (templates/SegmentedButton.qml at kirigami-addons
+            // v1.16.2)
+            PartProp::Corners(Corners::NONE),
             PartProp::Padding(Edges::ZERO),
         ])
         .build();
@@ -15136,6 +15195,9 @@ fn segmented_control(
             line(c.popover_border),
             PartProp::Corners(Corners::uniform(r)),
             PartProp::Padding(Edges::all(SEGMENT_PADDING)),
+            // `segmented_control.segment` margin: none: kde-more.md K18: the segments in a row with
+            // nothing round them; K19: their overlap is `segmented_control.segment_gap`
+            PartProp::Margin(Edges::ZERO),
             PartProp::MinSize([None, Some(SEGMENT_MIN_HEIGHT)]),
             shadows(&SEGMENT_SHADOW),
             PartProp::Focus(None),
@@ -15297,6 +15359,8 @@ fn expander(
             corners(layout),
             // `expander.border.shadow_enabled`: platform-facts.md (§2.27): no shadow
             PartProp::Shadows(None),
+            // `expander.container` fill: none: kde.md U90: the arrow and the title only
+            PartProp::Fill(Paint::None),
         ])
         .build();
     // `hover_background`: platform-facts.md (§2.27), no fill under the pointer or pressed:
@@ -15309,6 +15373,8 @@ fn expander(
         .max(typography.body.line_height + 2.0 * EXPANDER_HEADER_PADDING_VERTICAL);
     let header = RuleBuilder::new(PartStyle::default())
         .base([
+            // `expander.header` fill: none: kde.md D23, U90: the arrow and the title only
+            PartProp::Fill(Paint::None),
             PartProp::MinSize([None, Some(header_height)]),
             PartProp::Padding(physical_edges(
                 Edges::new(
@@ -15887,6 +15953,9 @@ fn message(
     );
     message.fill_corners = Some(Corners::uniform(MESSAGE_FILL_RADIUS));
     message.icon_centred_up_to = Some(MESSAGE_ICON_CENTRED_UP_TO);
+    // `message.label_align`: kde-more.md K331 (measured): in a box 400 wide the text "Text" starts
+    // 8 after the icon
+    message.label_align = Some(TitleAlign::Start);
     message
 }
 
@@ -16202,6 +16271,8 @@ fn breadcrumb(
     )
 }
 
+#[cfg(test)]
+mod part_tests;
 #[cfg(all(test, feature = "serde"))]
 mod snapshots;
 #[cfg(test)]
