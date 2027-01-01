@@ -39444,11 +39444,11 @@ test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
 
 [[not_taken]]
 row = "Windows X5"
-reason = "known wrong, the check of a menu item: a menu draws marks.check, the mark of the check box (fits.md M5); WinUI draws a thinner and smaller one (the glyph E73E at 12, W-4; fits.md M6), whose stroke the kept capture does not settle, 0.57 or 0.84. menu.check_shape stays unstated until the next Windows run has read the glyph"
+reason = "known wrong, the stroke and the colour of a menu item's check: the model has no field for either, so a menu draws its check with checkbox.checkmark's, 1.23 wide in the text colour on the accent, white in light; WinUI draws it 0.85 wide (fits.md M6) in the secondary text brush, #9e000000 light and #c5ffffff dark (W-121)"
 
 [[not_taken]]
 row = "Windows X5"
-reason = "known wrong, the arrow of a submenu: a menu draws marks.arrow turned, the arrow of a drop-down field (the glyph E70D, fits.md M8); WinUI draws the glyph E974 at 12 (W-3), which was not fitted. menu.submenu_arrow_shape stays unstated until the next Windows run has read the glyph"
+reason = "known wrong, the arrow of a submenu: a menu draws marks.arrow turned, the arrow of a drop-down field (the glyph E70D, fits.md M8); WinUI draws the glyph E974 at 12 (W-3), fitted to two captures (fits.md M18). menu.submenu_arrow_shape stays unstated until the next Windows run has read the glyph"
 
 # the corners of the focus ring round a whole control
 
@@ -39525,3 +39525,25 @@ reason = "partly: the hover layer of a segment, 55 x 24 at 2, 4 inside the item 
 [[not_taken]]
 row = "Windows E93"
 reason = "no field: what shows a hidden scroll bar (a move of the pointer in the view, a scroll) and how long a scroll by the program shows it, 0.52 s; the model has overlay_mode and timings.scrollbar_auto_hide_ms alone, the 2.0 s of the indicator"
+
+# a menu's own check
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.check_shape"
+value = { lines = [[[0.155, 0.53], [0.375, 0.75], [0.845, 0.28]]], round = true }
+source = "fits.md M6: the glyph E73E at 12 as a menu draws it"
+test = "src/presets/windows/tests.rs::a_menu_has_its_own_check"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.check_shape"
+value = { lines = [[[0.155, 0.53], [0.375, 0.75], [0.845, 0.28]]], round = true }
+source = "fits.md M6: the glyph E73E at 12 as a menu draws it"
+test = "src/presets/windows/tests.rs::a_menu_has_its_own_check"

@@ -1536,6 +1536,23 @@ fn only_a_selected_item_has_the_bar() {
     }
 }
 
+/// A menu draws a check of its own, smaller than the check box's (fits.md M6);
+/// unstated, it would draw the check box's. The submenu's arrow stays
+/// unstated, known to be wrong (docs/value-findings.toml, Windows X5).
+#[test]
+fn a_menu_has_its_own_check() {
+    for theme in both_schemes() {
+        let points: Arc<[[f32; 2]]> = Arc::from([[0.155, 0.53], [0.375, 0.75], [0.845, 0.28]]);
+        let own = MarkShape::Lines {
+            lines: Arc::from([points]),
+            round: true,
+        };
+        assert_ne!(theme.marks.check.as_ref(), Some(&own));
+        assert_eq!(theme.menu.check_shape, Some(own));
+        assert_eq!(theme.menu.submenu_arrow_shape, None);
+    }
+}
+
 /// The bars at a selected item, the line under a selected segment and the dot
 /// in the slider's handle have WinUI's sizes (windows.md E13 to E15, X10;
 /// limits.md L204): swapped or left to a default they would still be drawn.
