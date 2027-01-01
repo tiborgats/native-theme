@@ -29,11 +29,11 @@ fn blending(timing: Option<Timing>, motion: MotionPreference) -> ResolvedTheme {
     };
     let mut rest = fill(OFF);
     if let Some(timing) = timing {
-        rest = rest.transition(Transition {
+        rest = rest.transition(Some(Transition {
             duration_ms: 200,
             delay_ms: 0,
             timing,
-        });
+        }));
     }
     let patch = ThemePatch::new()
         .switch(SwitchRule::new().track(rest).thumb(fill([255; 3])))

@@ -42,7 +42,7 @@ const CURVED: [(u64, f32); 4] = [(50, 0.4847), (80, 0.7843), (133, 1.0402), (200
 fn growing(transition: Transition, context: &ThemeContext) -> ResolvedTheme {
     let panel = PartPatch::new()
         .fill(Paint::solid(native_theme::Color::rgb(1.0, 0.0, 0.0)))
-        .stroke(ModelStroke::uniform(0.0, native_theme::Color::TRANSPARENT))
+        .stroke(ModelStroke::None)
         .shadows(None);
     let dialog = DialogPatch::new()
         .panel(panel)
