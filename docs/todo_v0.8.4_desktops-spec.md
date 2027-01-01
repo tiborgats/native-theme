@@ -171,7 +171,12 @@ bar's selection and the spinner stop following it.
 (`lay_high_contrast_lines_over`). The same values hold under a palette, where today pre-mixed fills keep Adwaita's
 colours (backlog 5777): each fill is computed from the palette's text colour, and the status texts take the
 first of these colours whose contrast on the status fill is at least 4.5: the preset's rule's, the palette's window background, its foreground, white
-or black. With 3.0, the code's ratio before (`MIN_TEXT_CONTRAST`), adwaita's stayed below 4.5 on the bundled palettes. A build without
+or black. With 3.0, the code's ratio before (`MIN_TEXT_CONTRAST`), adwaita's stayed below 4.5 on the bundled palettes. Nor does a fixed colour of a
+platform stay under a palette as a ground or a text where the palette has a role for it, in any preset; a layer of a platform keeps its alpha, in the palette's
+colours (windows-11: the menu, the drop-down list and the selected tab are `surface_bg`, the focused field and the calendar `view_bg`; a neutral fill or
+stroke of WinUI is `foreground` where it takes the ground towards the scheme's text and `surface_bg` where it takes it the other way; the InfoBar's error,
+warning and success grounds are `window_bg`, as far towards the palette's status colour as WinUI's are towards its own, worked out from WinUI's colours; an inactive window's title
+is `foreground_muted`; kde-breeze's close button is lit from `error`). High contrast is not touched by this. A build without
 `portal` gives the preset and a diagnostic instead of an error.
 
 **Motion** (K5). Buttons, a close button, check fills, a switch's track and the focus ring take 200 ms on
@@ -331,7 +336,8 @@ that row are tables, gradient stops per accent. An accent no table holds takes t
 is the line with graphite as its one exception, for which AppKit reports an opaque grey: without it the line gives every accent
 exactly and a left-out one within 1. The
 menu's highlight follows the accent too (E7). Under a palette, fields, buttons, pop-ups, the title bar, a list's header and its alternate rows take the
-palette's surfaces, a placeholder the palette's text at the preset's alpha, and text on an accent is white where that has a
+palette's surfaces, a placeholder the palette's text at the preset's alpha, the tool bar's tiles `surface_bg` and its labels and icons `foreground`,
+menu shortcuts and section titles `foreground_muted`, the destructive button `error`, in all three macOS presets and at the normal contrast level alone (Increase Contrast keeps what was measured), and text on an accent is white where that has a
 contrast of at least 3.0 (the ratio Windows' preset uses), else black (backlog 5821). The selection of text keeps its pale variant, computed from the accent by the same fit.
 
 **The contrast level** (M3, C8): the rows of Increase Contrast (measured/macos.md A21, the October run's colours) become the
