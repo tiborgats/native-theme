@@ -2283,6 +2283,28 @@ pub fn status_bar(t: &Theme, styled: bool, edge: bool, environment: &str) -> Wid
     )
 }
 
+/// `info` saying how wide the strip is where the pointer takes hold of a
+/// splitter under `r`.
+fn grab_width(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
+    /// gpui-base's own band (`resizable/resize_handle.rs`, `HANDLE_SIZE`,
+    /// `HANDLE_PADDING`).
+    const BAND: f32 = 9.0;
+    let stated = r.splitter.grab_width;
+    match stated.map(|width| width.max(r.splitter.divider_width)) {
+        Some(width) if width > BAND => info.config(
+            "grab width",
+            format!(
+                "splitter.grab_width, {}px, centred on the line's box: gpui-base's band and beside it a strip that hands a press on to it (native-theme-gpui/widgets/splitter/grab.rs, Grab)",
+                px_text(width)
+            ),
+        ),
+        _ => info.not_themeable(
+            "grab width",
+            "gpui-base's own band: the theme states no splitter.grab_width, or one narrower than the band, which is not taken (native-theme-gpui/widgets/splitter.rs, splitter_unmapped)",
+        ),
+    }
+}
+
 /// A handle of the window's resizable group (showcase-app spec §1.1, §4.3.5), between the
 /// panels `between` names, under the installed 0.8.0 theme `native`, or
 /// gpui-component's `t` where none is.
@@ -2294,7 +2316,7 @@ pub fn resize_handle(t: &Theme, between: &'static str, native: Option<&NtTheme>)
     #[cfg(not(feature = "widgets"))]
     let native = native.filter(|_| false);
     let info = match native {
-        Some(r) => info
+        Some(r) => grab_width(info, r)
             .instance(
                 "drawn by",
                 "native_theme_gpui::widgets::splitter_handle, which widgets::h_resizable installs (native-theme-gpui/widgets/splitter.rs, splitter_handle): splitter.handle in a PartFrame at the state gpui-base tells, its colours mixed over the look's transition, where the theme states one",
@@ -2348,10 +2370,6 @@ pub fn resize_handle(t: &Theme, between: &'static str, native: Option<&NtTheme>)
                     "splitter.divider_width, {}px, from the boundary back over the side panel's edge: the handle gives its line a 1px box past the boundary and lays it out absolutely (native-theme-gpui/widgets/splitter.rs, HANDLE_SIZE), so the side panel's content keeps clear of the line by the width beyond that 1px (native-theme-gpui/widgets/splitter.rs, splitter_reserve), and the line takes a margin of neither panel",
                     px_text(r.splitter.divider_width)
                 ),
-            )
-            .not_themeable(
-                "grab width",
-                "gpui-base's own band: its group makes its handles itself, so a splitter.grab_width the theme states otherwise is not taken (native-theme-gpui/widgets/splitter.rs, splitter_unmapped)",
             ),
         None => info
             .instance(

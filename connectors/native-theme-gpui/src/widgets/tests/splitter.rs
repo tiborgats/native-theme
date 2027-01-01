@@ -122,11 +122,12 @@ fn rest_hover_press_drag(cx: &mut VisualTestContext, axis: Axis) {
     cx.simulate_mouse_up(away, MouseButton::Left, Modifiers::default());
 }
 
-/// A stated `splitter.grab_width` is named as not drawn, unless it is the
-/// band gpui-base has, whose width the pointer finds round the line: 4 px
-/// beside the handle's pixel it is on it, 5 px beside it is not.
+/// A `splitter.grab_width` stated narrower than the band gpui-base has is
+/// named as not drawn. That band the pointer finds round the line where the
+/// theme states none: 4 px beside the handle's pixel it is on it, 5 px
+/// beside it is not.
 #[gpui::test]
-fn a_grab_width_other_than_gpui_bases_is_named(cx: &mut TestAppContext) {
+fn a_grab_width_narrower_than_gpui_bases_is_named(cx: &mut TestAppContext) {
     let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     let mut named = |grab, divider| {
         r.splitter.grab_width = grab;
@@ -135,7 +136,8 @@ fn a_grab_width_other_than_gpui_bases_is_named(cx: &mut TestAppContext) {
     };
     assert_eq!(named(None, 1.0), None);
     assert_eq!(named(Some(9.0), 1.0), None);
-    assert_eq!(named(Some(12.0), 1.0), Some("splitter.grab_width"));
+    assert_eq!(named(Some(12.0), 1.0), None, "taken");
+    assert_eq!(named(Some(4.0), 1.0), Some("splitter.grab_width"));
     assert_eq!(named(Some(4.0), 9.0), None, "at least the line's width");
     let cx = group_window(cx, crate::widgets::h_resizable);
     redraw(cx);
@@ -144,6 +146,84 @@ fn a_grab_width_other_than_gpui_bases_is_named(cx: &mut TestAppContext) {
         let (_, colour) = line(cx);
         let want = if taken { GREEN } else { RED };
         assert!(colour.is_some_and(|c| same(c, want)), "at {x}: {colour:?}");
+    }
+}
+
+/// E84: a `splitter.grab_width` of 12 is found round the handle's pixel,
+/// past gpui-base's 9: the line there is the hovered one, and a drag begun
+/// there, on either side, moves the boundary to the pointer as one begun in
+/// the band does, the line pressed until the button is let go. Without the
+/// strip the pointer at 95.25 is on the panel, and the boundary stays.
+#[gpui::test]
+fn a_wider_grab_width_is_taken(base: &mut TestAppContext) {
+    fn twelve(r: &mut ResolvedTheme) {
+        three_fills(r);
+        r.splitter.grab_width = Some(12.0);
+    }
+    let groups: [(fn(&'static str) -> gpui_base::ResizablePanelGroup, Axis); 2] = [
+        (crate::widgets::h_resizable, Axis::Horizontal),
+        (crate::widgets::v_resizable, Axis::Vertical),
+    ];
+    for (group, axis) in groups {
+        let on = |along: f32| match axis {
+            Axis::Horizontal => point(px(along), px(50.)),
+            Axis::Vertical => point(px(50.), px(along)),
+        };
+        for (from, taken) in [
+            (93.75, false),
+            (95.25, true),
+            (105.75, true),
+            (107.25, false),
+        ] {
+            let mut app = base.clone();
+            let cx = window_with_resolved(
+                &mut app,
+                Preset::KdeBreeze,
+                ThemeContext::light(),
+                twelve,
+                Box::new(move |_, _| {
+                    let panel = || {
+                        resizable_panel()
+                            .size_range(px(20.)..px(180.))
+                            .child(div().size_full())
+                    };
+                    let group = group("group").child(panel().size(px(100.))).child(panel());
+                    div().size(px(200.)).child(group).into_any_element()
+                }),
+            );
+            redraw(cx);
+            cx.simulate_mouse_move(on(from), None, Modifiers::default());
+            let (_, colour) = line(cx);
+            let want = if taken { GREEN } else { RED };
+            assert!(
+                colour.is_some_and(|c| same(c, want)),
+                "{axis:?}, at {from}: {colour:?}"
+            );
+            cx.simulate_mouse_down(on(from), MouseButton::Left, Modifiers::default());
+            let (_, colour) = line(cx);
+            let want = if taken { BLUE } else { RED };
+            assert!(
+                colour.is_some_and(|c| same(c, want)),
+                "{axis:?}, pressed at {from}: {colour:?}"
+            );
+            for along in [110., 120.] {
+                cx.simulate_mouse_move(on(along), MouseButton::Left, Modifiers::default());
+                redraw(cx);
+            }
+            cx.simulate_mouse_up(on(120.), MouseButton::Left, Modifiers::default());
+            cx.simulate_mouse_move(on(20.), None, Modifiers::default());
+            let (moved, colour) = line(cx);
+            let end = match axis {
+                Axis::Horizontal => moved.right(),
+                Axis::Vertical => moved.bottom(),
+            };
+            let want = if taken { px(121.) } else { px(101.) };
+            assert!(
+                (end - want).abs() <= px(1.),
+                "{axis:?}, dragged from {from}: {end:?}"
+            );
+            assert!(colour.is_some_and(|c| same(c, RED)), "let go: {colour:?}");
+        }
     }
 }
 

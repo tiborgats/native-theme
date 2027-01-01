@@ -1,7 +1,8 @@
 //! A splitter's line as the theme states it (0.8.3 spec, the gpui part, G5):
 //! [`splitter_handle`] paints `splitter.handle` at its state,
 //! `splitter.divider_width` wide, inside the band gpui-base lays out for a
-//! resize handle, which keeps the hit area, the cursor and the drag.
+//! resize handle, which keeps the hit area, the cursor and the drag, and is
+//! widened to `splitter.grab_width` by a strip of its own.
 
 use std::rc::Rc;
 
@@ -16,6 +17,9 @@ use native_theme::{PartStated, PartStyle, ResolvedTheme, WidgetState};
 
 use super::{FrameLook, FrameParts, PartFrame, ThemeSource, finite, length};
 use crate::{Mapped, Unmapped};
+
+mod grab;
+use grab::Grab;
 
 /// The extent of the box a resize handle gives its renderer's element
 /// across the boundary: gpui-base's `HANDLE_SIZE`, `pub(crate)` upstream
@@ -40,14 +44,28 @@ pub const HANDLE_SIZE: Pixels = px(1.);
 /// for a handle across a boundary back over the panel before it, for a
 /// handle inside its container's edge ([`HandleEdge`]) inward.
 ///
+/// The pointer takes hold of the handle in gpui-base's band, and where the
+/// theme states a wider `splitter.grab_width` in that strip, centred on the
+/// box; inside a container's edge in the strip's inner half.
+///
 /// Without an installed theme, or where the theme states the handle in a
 /// form gpui cannot draw or a width that is not finite, it draws
 /// gpui-component's handle (`resize_handle_appearance`).
 pub fn splitter_handle() -> ResizeHandleRenderer {
     Rc::new(|handle, window, cx| {
-        let line = ThemeSource::of(cx).and_then(|t| t.look(|r| Line::of(r, handle.state())));
+        let wider = ThemeSource::of(cx)
+            .and_then(|t| t.look(|r| Ok(grab::wider(r))))
+            .flatten();
+        let grab = wider.map(|width| Grab::of(width, window, cx));
+        // Beside gpui-base's band the strip alone knows of the pointer.
+        let beside = grab.as_ref().is_some_and(|grab| grab.is_hovered(cx));
+        let state = match handle.state() {
+            ResizeHandleState::Idle if beside => ResizeHandleState::Hovered,
+            state => state,
+        };
+        let line = ThemeSource::of(cx).and_then(|t| t.look(|r| Line::of(r, state)));
         match line {
-            Some(line) => Some(line.element(handle, cx)),
+            Some(line) => Some(line.element(handle, grab, cx)),
             None => (gpui_component::resizable::resize_handle_appearance())(handle, window, cx),
         }
     })
@@ -70,17 +88,14 @@ const GRAB_BAND: f32 = 9.0;
 
 /// What the theme `r` states of a splitter that is not drawn as stated:
 /// `splitter.grab_width`, at least `splitter.divider_width` wide, where it is
-/// not gpui-base's own band of 9, which [`h_resizable`] and [`v_resizable`]
-/// keep, as gpui-base's group makes its handles itself and hands a renderer
-/// their drawing alone; else `splitter.grip` where it states a fill in a form
-/// gpui cannot draw, or no size for it: the handle then has none.
+/// less than gpui-base's own band of 9, which a handle keeps, as gpui-base
+/// makes it and hands a renderer its drawing alone; else `splitter.grip`
+/// where it states a fill in a form gpui cannot draw, or no size for it: the
+/// handle then has none.
 #[must_use]
 pub fn splitter_unmapped(r: &ResolvedTheme) -> Option<Unmapped> {
-    let grab = r
-        .splitter
-        .grab_width
-        .map(|grab| grab.max(r.splitter.divider_width))
-        .filter(|grab| *grab != GRAB_BAND)
+    let grab = grab::stated(r)
+        .filter(|width| *width != GRAB_BAND && grab::wider(r).is_none())
         .map(|_| Unmapped("splitter.grab_width"));
     grab.or_else(|| {
         [FrameLook::Rest, FrameLook::Hovered, FrameLook::Pressed]
@@ -189,8 +204,8 @@ impl Line {
         })
     }
 
-    /// The handle's element: its box, with the line in it.
-    fn element(self, handle: &ResizeHandleContext, cx: &App) -> AnyElement {
+    /// The handle's element: its box, with the line in it and `grab` over it.
+    fn element(self, handle: &ResizeHandleContext, grab: Option<Grab>, cx: &App) -> AnyElement {
         let fallback = (!self.filled).then(|| base_colour(cx, handle.is_active()));
         let horizontal = handle.axis() == Axis::Horizontal;
         let leading = handle.edge() == Some(HandleEdge::Leading);
@@ -224,7 +239,10 @@ impl Line {
         } else {
             boxed.w_full().h(HANDLE_SIZE)
         };
-        boxed.child(line).into_any_element()
+        boxed
+            .child(line)
+            .children(grab.map(|grab| grab.element(handle)))
+            .into_any_element()
     }
 }
 
