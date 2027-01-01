@@ -11996,11 +11996,11 @@ fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
     sort_button_sorts_the_rows(cx, "kde-breeze");
 }
 
-/// As [`the_tables_sort_button_sorts_its_rows`] under adwaita, which states
-/// no sort arrow, every unsorted column then showing upstream's icon.
+/// As [`the_tables_sort_button_sorts_its_rows`] under windows-11, which
+/// states no sort arrow, every unsorted column then showing upstream's icon.
 #[gpui::test]
 fn the_tables_sort_button_sorts_its_rows_beside_unsorted_icons(cx: &mut TestAppContext) {
-    sort_button_sorts_the_rows(cx, "adwaita");
+    sort_button_sorts_the_rows(cx, "windows-11");
 }
 
 /// The body of [`the_tables_sort_button_sorts_its_rows`] under `preset`.
