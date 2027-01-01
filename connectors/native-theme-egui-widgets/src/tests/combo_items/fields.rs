@@ -29,8 +29,9 @@ fn type_over(field: &mut Combo, text: &str) {
 }
 
 /// While the list is open no key goes past the drop-down but a shortcut, and what is typed is the
-/// field's. Were the keyboard not the list's, the application would hear F5, Ctrl+Page Down,
-/// Ctrl+Enter and Alt+S; were the field's keys taken too, the text would stay "Banana".
+/// field's, but under GTK's model, where the focus is on a row (GN-92.22). Were the keyboard not the
+/// list's, the application would hear F5, Ctrl+Page Down, Ctrl+Enter and Alt+S; were the field's
+/// keys taken too, the text would stay "Banana".
 #[test]
 fn the_open_list_of_a_field_has_the_keyboard_alone() -> TestResult {
     for model in [GTK, APP_KIT, WIN_UI] {
@@ -38,7 +39,8 @@ fn the_open_list_of_a_field_has_the_keyboard_alone() -> TestResult {
         let arrow = opener(&field)?;
         field.click(arrow);
         rest(&mut field);
-        assert!(field.is_open() && field.has_focus(), "{model}");
+        assert!(field.is_open(), "{model}");
+        assert_eq!(field.has_focus(), model != GTK, "{model}");
         for (key, held) in [
             (Key::F5, Modifiers::NONE),
             (Key::PageDown, Modifiers::CTRL),
@@ -53,31 +55,156 @@ fn the_open_list_of_a_field_has_the_keyboard_alone() -> TestResult {
         assert_eq!(field.text, "Banana", "{model}");
         field.letter("s");
         assert!(field.is_open(), "{model}: a letter");
-        assert!(field.text != "Banana", "{model}: a letter");
+        assert_eq!(field.text == "Banana", model == GTK, "{model}: a letter");
     }
     Ok(())
 }
 
-/// Down in the field of GTK's open list goes to the first row, Down again to the next, and Enter
-/// chooses it, the focus back in the field (GN-86.3). Were Down the field's, whose the focus is as
-/// the list opens, no key would reach a row and the text would stay "Banana".
+/// The id of the widget with the focus.
+fn held(field: &Combo) -> Option<egui::Id> {
+    field.ctx.memory(|m| m.focused())
+}
+
+/// What is selected of the field's text, as the places of its first and its last letter.
+fn selected(field: &Combo) -> Option<(usize, usize)> {
+    let state = egui::text_edit::TextEditState::load(&field.ctx, field.id)?;
+    let range = state.cursor.char_range()?.as_sorted_char_range();
+    Some((range.start.0, range.end.0))
+}
+
+/// Puts the cursor of `field` after its second letter, and the focus in it where `focused`.
+fn caret_at_two(mut field: Combo, focused: bool) -> Combo {
+    let mut state = egui::text_edit::TextEditState::load(&field.ctx, field.id).unwrap_or_default();
+    let at = egui::text::CCursor::new(2);
+    let range = egui::text::CCursorRange::one(at);
+    state.cursor.set_char_range(Some(range));
+    state.store(&field.ctx, field.id);
+    if focused {
+        field = field.focused();
+    }
+    assert_eq!(selected(&field), Some((2, 2)));
+    field
+}
+
+/// Under GTK's model the press on the arrow takes the focus to it, from the field too, and opens
+/// nothing; the release opens the list, the focus on its first row, though "Banana" is chosen, and
+/// the cursor of the field stays. As the list closes, by Escape, by a row clicked or taken by the
+/// keys, or by the arrow, the focus is in the field, all of its text selected (GN-92.22). Were the
+/// press the field's under the arrow, the focus would be there and the cursor at the press.
 #[test]
-fn down_leaves_the_field_for_the_rows_of_a_gtk_list() -> TestResult {
-    for (steps, want) in [(0, "Banana"), (1, "Apple"), (3, "Blueberry")] {
-        let mut field = combo(GTK, true).focused();
+fn a_gtk_arrow_takes_the_focus_and_gives_it_to_the_field() -> TestResult {
+    for focused in [false, true] {
+        for (how, want) in [
+            ("Escape", "Banana"),
+            ("the arrow", "Banana"),
+            ("a row", "Cherry"),
+            ("Down and Enter", "Banana"),
+            ("Enter", "Apple"),
+            ("Down twice and Enter", "Blueberry"),
+        ] {
+            let case = format!("{how}, the field focused before: {focused}");
+            let mut field = caret_at_two(combo(GTK, true), focused);
+            let arrow = opener(&field)?;
+            field.frame(moved(arrow));
+            field.frame(pointer(arrow, true));
+            field.frame(idle());
+            assert!(!field.is_open(), "{case}: at the press");
+            assert_eq!(held(&field), Some(field.id.with("arrow")), "{case}");
+            field.frame(pointer(arrow, false));
+            rest(&mut field);
+            assert!(field.is_open() && !field.has_focus(), "{case}: open");
+            let row = held(&field).and_then(|row| field.ctx.read_response(row));
+            let row = row.ok_or("no row has the focus")?.rect;
+            assert!(row.contains(field.row("Apple")?), "{case}: {row:?}");
+            assert_eq!(selected(&field), Some((2, 2)), "{case}: the cursor");
+
+            let downs = match how {
+                "Down and Enter" => 1,
+                "Down twice and Enter" => 2,
+                _ => 0,
+            };
+            for _ in 0..downs {
+                field.press(Key::ArrowDown);
+                field.frame(idle());
+            }
+            match how {
+                "Escape" => field.press(Key::Escape),
+                "the arrow" => field.click(arrow),
+                "a row" => {
+                    let row = field.row("Cherry")?;
+                    field.click(row);
+                }
+                _ => field.press(Key::Enter),
+            }
+            rest(&mut field);
+            assert_eq!(
+                (field.text.as_str(), field.is_open()),
+                (want, false),
+                "{case}"
+            );
+            assert!(field.has_focus(), "{case}: the focus after it");
+            assert_eq!(selected(&field), Some((0, want.len())), "{case}");
+        }
+    }
+    Ok(())
+}
+
+/// Under WinUI's model the press on the arrow moves no focus and no cursor; the release opens the
+/// list with the focus in the field, all of its text selected, with a finger the cursor at its end,
+/// and a second one closes it so (W-127).
+#[test]
+fn a_win_ui_arrow_s_release_selects_the_field_s_text() -> TestResult {
+    for focused in [false, true] {
+        let mut field = caret_at_two(combo(WIN_UI, true), focused);
         let arrow = opener(&field)?;
+        field.frame(moved(arrow));
+        field.frame(pointer(arrow, true));
+        field.frame(idle());
+        assert_eq!((field.is_open(), field.has_focus()), (false, focused));
+        assert_eq!(selected(&field), Some((2, 2)), "{focused}: at the press");
+        field.frame(pointer(arrow, false));
+        rest(&mut field);
+        assert!(field.is_open() && field.has_focus(), "{focused}: open");
+        assert_eq!(selected(&field), Some((0, 6)), "{focused}: open");
         field.click(arrow);
         rest(&mut field);
-        assert!(field.is_open() && field.has_focus(), "{steps}");
-        for _ in 0..steps {
-            field.press(Key::ArrowDown);
-            field.frame(idle());
-        }
-        assert_eq!(field.has_focus(), steps == 0, "{steps}");
-        field.press(Key::Enter);
-        assert_eq!(field.text, want, "{steps}");
-        rest(&mut field);
-        assert!(steps == 0 || field.has_focus(), "{steps}: back");
+        assert!(!field.is_open() && field.has_focus(), "{focused}: closed");
+        assert_eq!(selected(&field), Some((0, 6)), "{focused}: closed");
+    }
+
+    let mut field = caret_at_two(combo(WIN_UI, true), false);
+    let arrow = opener(&field)?;
+    field.frame(moved(arrow));
+    field.frame(pointer(arrow, true));
+    let mut finger = pointer(arrow, false);
+    finger.events.push(egui::Event::Touch {
+        device_id: egui::TouchDeviceId(0),
+        id: egui::TouchId(0),
+        phase: egui::TouchPhase::End,
+        pos: arrow,
+        force: None,
+    });
+    field.frame(finger);
+    rest(&mut field);
+    assert!(field.is_open() && field.has_focus(), "a finger");
+    assert_eq!(selected(&field), Some((6, 6)), "a finger");
+    Ok(())
+}
+
+/// A press on the arrow that moves over the text selects nothing of it, and the focus is in the
+/// field at the press under Qt's and AppKit's models, as it was. Were the drag the field's under
+/// the arrow, it would select the text it goes over.
+#[test]
+fn a_press_on_the_arrow_is_not_the_field_s() -> TestResult {
+    for field in [Combo::breeze(true), combo(APP_KIT, true)] {
+        let mut field = caret_at_two(field, false);
+        let arrow = opener(&field)?;
+        field.frame(moved(arrow));
+        field.frame(pointer(arrow, true));
+        assert!(field.has_focus(), "at the press");
+        field.frame(moved(field.rect.left_center() + egui::vec2(8.0, 0.0)));
+        field.frame(idle());
+        assert_eq!(selected(&field), Some((2, 2)), "a drag");
     }
     Ok(())
 }

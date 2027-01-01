@@ -148,12 +148,13 @@ impl PopUp {
     }
 }
 
-/// Gives the focus to the drop-down `id` of the open `list` where neither has it.
+/// Gives the focus to the drop-down `id` of the open `list` where neither has it, nor the arrow of
+/// an editable one.
 fn focus_in(list: &egui::Ui, id: egui::Id) {
     let (ctx, layer) = (list.ctx(), list.layer_id());
     let inside = |held: egui::Id| ctx.read_response(held).is_some_and(|r| r.layer_id == layer);
     let held = ctx.memory(|m| m.focused());
-    if !held.is_some_and(|held| held == id || inside(held)) {
+    if !held.is_some_and(|held| held == id || held == super::edit::arrow_of(id) || inside(held)) {
         ctx.memory_mut(|m| m.request_focus(id));
     }
 }

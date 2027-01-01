@@ -700,8 +700,13 @@ egui_extras' own `TableBuilder::striped`.
   focused row before it moves, Up and Down then go on without wrap, Home, End, Page
   Up, Page Down and Space mark too, and so does the row the pointer comes to. Enter
   alone chooses the marked row; Tab walks the focus round the rows; a letter does
-  nothing; Escape closes the list, which keeps its mark for the next time. Not
-  measured: Page Up as Page Down mirrored, and a list with a search field.
+  nothing; Escape closes the list, which keeps its mark for the next time. Of an
+  editable one (GN-92.22) the press takes the focus to the arrow and the release
+  opens the list, the focus on its first row, among which Up and Down move it;
+  as the list closes it goes to the field, all of its text selected. Not
+  measured: Page Up as Page Down mirrored, a list with a search field, and a
+  press on an editable one's arrow that is let go off it, which leaves the focus
+  on the arrow.
 - Under `win_ui_combo_box` (windows.md E56 to E61, E103 to E106) Down, Up, Home,
   End, a typed word (letters within a second) and a notch of the wheel choose on the
   focused, closed drop-down at once; Enter, Space, F4, Alt+Down, Alt+Up and the
@@ -709,7 +714,8 @@ egui_extras' own `TableBuilder::striped`.
   Down, Home, End and the page keys move it alone, Enter and Space choose, F4,
   Alt+Up, Alt+Down and Tab close and choose none, a letter chooses at once, and
   Escape brings back the row the list opened with. An editable one opens by Down, Up
-  and F4, completes what is typed with the first row that begins so, and in its open
+  and F4 and by its arrow's release, which takes the focus to the field, all of
+  its text selected (W-127), completes what is typed with the first row that begins so, and in its open
   list the keys write the row into the text, which F4, Tab and Enter keep; Escape
   brings back the field's value, not what was typed and not taken before the list
   opened, and an empty text is not taken, the value coming back (E121). Ctrl with Enter or Space on the chosen row clears the choice of a

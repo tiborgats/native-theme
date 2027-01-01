@@ -514,6 +514,18 @@ pub(super) fn field_open(
     edit
 }
 
+/// The arrow of the field `id` was let go, which opens its list or closes it: the focus is in the
+/// field, all of its `text` selected, or the cursor at its end where a finger did it (W-127).
+pub(super) fn arrow_clicked(ctx: &egui::Context, id: Id, text: &str) {
+    let by_finger = ctx.input(|i| i.events.iter().any(|e| matches!(e, Event::Touch { .. })));
+    if by_finger {
+        cursor_at_end(ctx, id, text);
+    } else {
+        select_text(ctx, id, text);
+    }
+    ctx.memory_mut(|m| m.request_focus(id));
+}
+
 /// Where the value of a field is kept, the text Escape brings back, its list open or closed: the
 /// one it had as it took the focus, or as Enter, a closing list, the wheel or the application
 /// gave it one (E58, E121).

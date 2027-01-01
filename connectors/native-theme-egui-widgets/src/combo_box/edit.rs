@@ -15,7 +15,7 @@ use super::{
     q_combo_box, qt_list_inside, qt_rows, rows_width, shown_height,
 };
 use super::{gtk, win_ui};
-use crate::field::{Field, cursor_at_end};
+use crate::field::{Field, cursor_at_end, select_all};
 use crate::keyboard;
 use crate::keys;
 use crate::marks::{self, Arrow};
@@ -57,9 +57,12 @@ impl ComboBox {
     /// chosen, and one that is empty or of spaces is not taken, the text before it coming back. In
     /// the open list Up, Down and the page keys write their row into the text, F4, Tab and Enter
     /// close with it, [`Edited::activated`] telling the Enter on a text that is no row's (E104,
-    /// E106). Another text written in place of the field's is selected (E121). Under `GtkDropDown`
-    /// Down in the field of an open list gives the focus to the first row, among which Up and Down
-    /// then move it and Enter chooses (GN-86.3).
+    /// E106). Another text written in place of the field's is selected (E121), and a click on the
+    /// arrow, which opens the list and closes it at its release, takes the focus to the field, all
+    /// of its text selected, or with a finger the cursor at its end (W-127). Under `GtkDropDown` the
+    /// press takes the focus to the arrow and the release opens the list, the focus on its first
+    /// row, among which Up and Down then move it and Enter chooses; as the list closes the focus
+    /// goes to the field, all of its text selected (GN-92.22).
     /// [`Self::selected_text`], [`Self::selected_image`] and [`Self::truncate`] do nothing here.
     /// Without an atlas the field
     /// and the list are in egui's own look.
@@ -130,10 +133,6 @@ impl ComboBox {
             }
             let row = win_ui::turned(ui, id, &items, chosen);
             picked = row.filter(|_| row != chosen);
-        } else if was_open && model == Some(PopUp::Gtk) {
-            if focused {
-                gtk::leave_field(&ctx, popup);
-            }
         } else if was_open && keyed {
             hold_focus(&ctx, id);
             let whose = if qt {
@@ -249,8 +248,30 @@ impl ComboBox {
         }
 
         if let Some(arrow) = arrow.filter(|_| enabled) {
-            if arrow.clicked() && (keyed || model == Some(PopUp::WinUi)) {
-                ctx.memory_mut(|m| m.request_focus(id));
+            let pressed =
+                arrow.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_pressed());
+            match model {
+                Some(PopUp::Gtk) => {
+                    if pressed {
+                        arrow.request_focus();
+                    }
+                    if arrow.clicked() && !was_open {
+                        gtk::opens(&ctx, popup);
+                    }
+                }
+                Some(PopUp::WinUi) => {
+                    if arrow.clicked() {
+                        win_ui::arrow_clicked(&ctx, id, text);
+                    } else if pressed && focused {
+                        // egui takes it away where its focus goes at a press elsewhere
+                        ctx.memory_mut(|m| m.request_focus(id));
+                    }
+                }
+                _ => {
+                    if pressed || arrow.clicked() {
+                        ctx.memory_mut(|m| m.request_focus(id));
+                    }
+                }
             }
             let modifier = self.popup_style.or_else(|| {
                 native_theme_egui::role_modifier(ui, list_role(r), RoleVariant::Normal)
@@ -332,6 +353,12 @@ impl ComboBox {
             }
             if let Some(model) = model.filter(|_| !leaves) {
                 model.closed(&ctx, id);
+            }
+            let held = ctx.memory(|m| m.focused());
+            let its = held.is_none_or(|held| held == id || held == arrow_of(id));
+            // a click in the text has put the cursor there
+            if model == Some(PopUp::Gtk) && its && !response.clicked() {
+                select_all(&ctx, id, text);
             }
         }
         if !open {
@@ -430,6 +457,11 @@ impl Column {
     }
 }
 
+/// The id of the arrow of the field `field`.
+pub(super) fn arrow_of(field: egui::Id) -> egui::Id {
+    field.with("arrow")
+}
+
 /// The arrow of the field `field` in the middle of `column`, in its look under the pointer where
 /// the pointer is on it, and its disabled one where the field is disabled or the list is `empty`;
 /// its size and its pen the plain drop-down's (`combo_box.chevron`) where the theme states none for
@@ -441,21 +473,26 @@ fn draw_arrow(
     column: egui::Rect,
     empty: bool,
 ) -> egui::Response {
-    let id = field.with("arrow");
+    let id = arrow_of(field);
     let sense = if empty {
         egui::Sense::hover()
     } else {
-        egui::Sense::CLICK
+        // the drags too, which egui gives the field under it else: a press on the arrow would put
+        // the cursor there under every model and a move after it select the text
+        egui::Sense::CLICK | egui::Sense::DRAG
     };
     let response = ui
         .interact(column, id, sense)
         .on_hover_cursor(egui::CursorIcon::Default);
+    // one dragged counts as hovered wherever the pointer is
+    let pointer = ui.input(|i| i.pointer.latest_pos());
+    let over = !response.dragged() || pointer.is_some_and(|pos| column.contains(pos));
     let own = ui.visuals().widgets.inactive.fg_stroke;
     let shape = match r {
         Some(r) => {
             let state = if empty || !ui.is_enabled() {
                 WidgetState::DISABLED
-            } else if response.hovered() {
+            } else if response.hovered() && over {
                 WidgetState::HOVER
             } else {
                 WidgetState::NONE

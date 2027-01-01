@@ -5,7 +5,7 @@
 use native_theme_egui::egui::{self, Event, Id, Key};
 
 use super::items::{Done, Item, Move, place_of};
-use super::pop_up::{key_events, show_row, taken, whole_rows};
+use super::pop_up::{key_events, show_row, whole_rows};
 
 /// A drop-down's list, which keeps its mark while it is closed.
 #[derive(Clone, Debug)]
@@ -132,26 +132,24 @@ pub(super) fn forget(ctx: &egui::Context, popup: Id) {
     });
 }
 
-/// Where the open list `popup` of an editable drop-down keeps that Down leaves the field.
-fn leaving(popup: Id) -> Id {
-    popup.with("native_theme_egui_widgets::combo_box::gtk::leaving")
+/// Where the list `popup` of an editable drop-down keeps that it opens.
+fn opening(popup: Id) -> Id {
+    popup.with("native_theme_egui_widgets::combo_box::gtk::opening")
 }
 
-/// Down in the focused field of the open list `popup`, used, gives the focus to the first row
-/// ([`entered`]), as it does in the search field of GTK's list (GN-86.3): the field would keep it.
-pub(super) fn leave_field(ctx: &egui::Context, popup: Id) {
-    if taken(ctx, |key, held| key == Key::ArrowDown && held.is_none()) {
-        ctx.data_mut(|d| d.insert_temp(leaving(popup), true));
-    }
+/// The list `popup` of an editable drop-down opens in this pass: its first row has the focus once
+/// its rows are laid ([`entered`]).
+pub(super) fn opens(ctx: &egui::Context, popup: Id) {
+    ctx.data_mut(|d| d.insert_temp(opening(popup), true));
 }
 
 /// After the `rows` of an editable drop-down's open list were laid: the first enabled one has the
-/// focus where Down left the field for them.
+/// focus as the list opens, whichever is chosen (GN-92.22).
 pub(super) fn entered(ui: &egui::Ui, items: &[Item], rows: &[egui::Response]) {
     if ui.is_sizing_pass() {
         return;
     }
-    let key = leaving(ui.layer_id().id);
+    let key = opening(ui.layer_id().id);
     if ui.ctx().data_mut(|d| d.remove_temp::<bool>(key)).is_some() {
         show_row(rows, Move::First.to(items, None), None);
     }
