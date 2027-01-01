@@ -241,10 +241,11 @@ fn a_dragged_tab_swaps_and_the_tabs_slide_into_their_slots(cx: &mut TestAppConte
     let drawn = left_of(cx, "drag1");
     assert!((drawn - slot).abs() <= 1.0, "in its slot: {drawn}");
     assert_eq!(
-        tabs.selected.get(),
-        0,
-        "the release's click chose nothing more"
+        *tabs.clicks.borrow(),
+        vec![1],
+        "one click, the press's: the release hands none"
     );
+    assert_eq!(tabs.selected.get(), 0);
 }
 
 /// A press where the released tab slides over its neighbour is the released
