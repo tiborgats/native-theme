@@ -15410,8 +15410,12 @@ fn the_basic_page_fits_the_window_across() {
                 Some(None),
                 "macos-tahoe {theme:?} states a section gap"
             );
-            let width =
-                count_boundary(&rule, harness.state().demo_state.segmented_width, columns) + 1.0;
+            let boundary =
+                count_boundary(&rule, harness.state().demo_state.segmented_width, columns);
+            // the least width past the boundary of a window of whole pixels, which leaves the
+            // content the fraction of its width it has now
+            let part = harness.state().demo_state.content_width.fract();
+            let width = (boundary - part).ceil() + part;
             set_content_width(&mut harness, width);
             let state = harness.state();
             assert!(
