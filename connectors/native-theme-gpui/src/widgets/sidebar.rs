@@ -20,7 +20,7 @@ use native_theme::{
 use super::button::bands_inside;
 use super::dim::Dim;
 use super::frame::{
-    FramePointer, or_filled, or_rounded, padding_inside, pointer_area, under_pointer,
+    FramePointer, line_room, or_filled, or_rounded, padding_inside, pointer_area, under_pointer,
 };
 use super::inert::keep_focus_out;
 use super::list_row::margin_of;
@@ -1210,7 +1210,9 @@ impl RenderOnce for Sidebar {
         .of_view(&focus)
         .disabled(disabled)
         .size_full();
-        let [line_top, line_right, line_bottom, line_left] = lines.map(px);
+        let scale = window.scale_factor();
+        let [line_top, line_right, line_bottom, line_left] =
+            lines.map(|width| px(line_room(width, scale)));
         let name = id.clone();
         let pressed = wait.clone();
         let root = div()

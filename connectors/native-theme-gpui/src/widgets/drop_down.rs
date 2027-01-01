@@ -30,7 +30,7 @@ use native_theme::{
 };
 
 use super::dim::Dim;
-use super::frame::{Fade, FramePointer, Motion, Tint, pointer_area, under_pointer};
+use super::frame::{Fade, FramePointer, Motion, Tint, line_room, pointer_area, under_pointer};
 use super::popup::{Inert, QtPlaced};
 use super::{
     ButtonIcon, FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame,
@@ -2222,7 +2222,8 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                 &id,
                 theme,
                 search_placeholder,
-                (field, share, window.rem_size()),
+                (field, share),
+                (window.rem_size(), window.scale_factor()),
                 cx,
             )
         });
@@ -2529,8 +2530,8 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
             },
             None => bounds,
         };
-        let rem = window.rem_size();
-        let panel = share.map(|share| panel(&state, &id, theme, None, (from, share, rem), cx));
+        let units = (window.rem_size(), window.scale_factor());
+        let panel = share.map(|share| panel(&state, &id, theme, None, (from, share), units, cx));
         let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
         let room = theme.and_then(|r| RowsRoom::of(r, true, rtl));
         // The field's placeholder is the line edit's, which the size hint
@@ -3329,13 +3330,15 @@ fn fallback(
 }
 
 /// The list of the drop-down over `state`, open or on its way out, placed by
-/// its trigger's bounds and drawn at a share of its opacity.
+/// its trigger's bounds and drawn at a share of its opacity, in a window of
+/// this rem and scale.
 fn panel<D: SearchableListDelegate>(
     state: &Entity<DropDownState<D>>,
     id: &ElementId,
     theme: Option<&ResolvedTheme>,
     search_placeholder: Option<SharedString>,
-    (bounds, share, rem): (Bounds<Pixels>, f32, Pixels),
+    (bounds, share): (Bounds<Pixels>, f32),
+    (rem, scale): (Pixels, f32),
     cx: &App,
 ) -> AnyElement {
     let s = state.read(cx);
@@ -3363,14 +3366,16 @@ fn panel<D: SearchableListDelegate>(
                 side(PartStated::MARGIN_BOTTOM, m.bottom),
                 side(PartStated::MARGIN_LEFT, m.left),
             ];
-            let bands = inside(part, home);
-            let padding = crate::padding_of(part).map(|side| side.unwrap_or(LIST_INSET));
-            let inset = [
-                bands[0] + padding[0],
-                bands[1] + padding[1],
-                bands[2] + padding[2],
-                bands[3] + padding[3],
-            ];
+            // The rows stand off the line, the whole device pixel it is drawn
+            // in where it is narrower, but where the theme states less than
+            // none of it (K131).
+            let side = |band: f32, padding: Option<f32>| match padding.unwrap_or(LIST_INSET) {
+                over if over < 0.0 => band + over,
+                padding => (band + padding).max(line_room(band, scale)),
+            };
+            let [bt, br, bb, bl] = inside(part, home);
+            let [pt, pr, pb, pl] = crate::padding_of(part);
+            let inset = [side(bt, pt), side(br, pr), side(bb, pb), side(bl, pl)];
             (margin, inset)
         }
         _ => ([0.0; 4], [LIST_INSET; 4]),
