@@ -1212,7 +1212,11 @@ let controls: Column<'_, Message> = column![
   that widens under the pointer grows from the area's edge, by the part's
   `transition`, and moves no content), beside the
   content or, under
-  `scrollbar.overlay_mode`, over it while the pointer is there. `view` is
+  `scrollbar.overlay_mode`, over it while the pointer is there, or, where
+  the theme states both `scrollbar.reveal` and
+  `timings.scrollbar_auto_hide_ms`, that long after the content last moved
+  (`Scroll`) or also the pointer last moved over the area
+  (`ScrollOrPointer`), and while its handle is held. `view` is
   `NONE` where the area itself holds the keyboard focus (a list),
   `UNFOCUSED_VIEW` otherwise. A press on the handle holds it, a press on the
   groove moves the handle's middle there and holds it; where

@@ -32,6 +32,9 @@ use crate::paint::{Look, paint_part, rounded_or};
 use crate::scale::with_scrolled;
 use crate::{Mapped, Unmapped};
 
+mod reveal;
+use reveal::{Reveal, Shown};
+
 /// Which ways a [`ScrollArea`] scrolls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Scroll {
@@ -303,6 +306,9 @@ pub(crate) struct ScrollLook {
     pub(crate) min_thumb_length: f32,
     /// Whether the bars float over the content.
     pub(crate) overlay: bool,
+    /// What shows floating bars, where the theme states that; else the
+    /// pointer over the area.
+    reveal: Option<Reveal>,
     /// Whether the vertical bar stands at the left, from right to left.
     pub(crate) rtl: bool,
     /// `layout.scroll_chaining`.
@@ -552,6 +558,7 @@ fn scroll_look_with(
         bars: Box::new([bar(Orientation::Vertical)?, bar(Orientation::Horizontal)?]),
         min_thumb_length: s.min_thumb_length,
         overlay: s.overlay_mode,
+        reveal: Reveal::of(r)?,
         rtl: r.context.direction == Direction::Rtl,
         chaining: r.layout.scroll_chaining,
         view,
@@ -573,7 +580,10 @@ fn scroll_look_with(
 /// vertical one at the right (at the left from right to left), the
 /// horizontal one at the bottom, the square between them in the groove's
 /// fill. Where `scrollbar.overlay_mode` is set the bars float over the
-/// content while the pointer is over the area or a handle is held. A groove
+/// content while the pointer is over the area or a handle is held; where
+/// `scrollbar.reveal` and `timings.scrollbar_auto_hide_ms` are stated too,
+/// while a handle is held and that long after the content last moved or,
+/// with `ScrollOrPointer`, the pointer last moved in the area. A groove
 /// and a handle are as thick as the theme states them off the bar, on the
 /// groove, on the handle and held (GNOME's floating bar widens under the
 /// pointer): a bar grows from the area's edge over the content, whose room
@@ -829,6 +839,8 @@ struct State {
     offset: Vector,
     /// The handle held, where one is.
     held: Option<Held>,
+    /// Whether the bars show, where [`ScrollLook::reveal`] says by what.
+    shown: Shown,
     /// The pointer's index into [`POINTER`] on each bar, vertical first,
     /// and whether it is over the area, at the last frame; what the bars
     /// are drawn in.
@@ -1126,9 +1138,16 @@ where
     }
 
     /// Whether the bars are drawn and answer the pointer: always, or where
-    /// they float, while the pointer is over `area` or a handle is held.
-    fn shown(&self, area: Rectangle, cursor: mouse::Cursor, held: bool) -> bool {
-        !self.look.overlay || held || cursor.is_over(area)
+    /// they float, while a handle is held and, as the theme says
+    /// ([`ScrollLook::reveal`]), for a while or while the pointer is `over`
+    /// the area.
+    fn shown(&self, state: &State, over: bool) -> bool {
+        let shows = if self.look.reveal.is_some() {
+            state.shown.now()
+        } else {
+            over
+        };
+        !self.look.overlay || state.held.is_some() || shows
     }
 
     /// Moves the content of `bar`'s way to `offset` from its start, a view
@@ -1336,7 +1355,7 @@ where
             state.offset = offset;
         }
         let bars = self.bars_at(layout, state).unwrap_or_default();
-        let shown = self.shown(area, cursor, state.held.is_some());
+        let shown = self.shown(state, cursor.is_over(area));
         let mut ours = false;
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
@@ -1506,6 +1525,10 @@ where
         if let Some(offset) = self.reach(child, inner, renderer, None) {
             state.offset = offset;
         }
+        if let Some(reveal) = self.look.reveal {
+            let now = (state.offset, cursor.is_over(area), state.held.is_some());
+            state.shown.update(reveal, event, now, shell);
+        }
         let bars = self.bars_at(layout, state).unwrap_or_default();
         let pointer = pointer_of(&bars, state.held, cursor, area);
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
@@ -1579,7 +1602,7 @@ where
         });
         let area = layout.bounds();
         let (pointer, over) = state.pointer.unwrap_or_default();
-        if self.look.overlay && !(over || state.held.is_some()) {
+        if !self.shown(state, over) {
             return;
         }
         let Some(bars) = self.bars_at(layout, state) else {
