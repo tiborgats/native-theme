@@ -54994,3 +54994,455 @@ scheme = "dark"
 at = "slider.active_track(PRESSED).fill"
 value = "#4990e7"
 source = "the sheet's scale__hover and scale__pressed (measured): the accent under white 10 %, drawn #4a91e7"
+
+# 0.8.4, unit A1, part 3: GNOME's values of the fields the model lacked
+
+[[entry]]
+row = "GNOME E17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.button.min_size[1]"
+value = 44.0
+source = "GN-56: 120 x 44"
+
+[[entry]]
+row = "GNOME E17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.button.min_size[1]"
+value = 44.0
+source = "GN-56: 120 x 44"
+
+[[entry]]
+row = "GNOME E17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.button.corners"
+value = 12.0
+source = "GN-56: radius 12"
+
+[[entry]]
+row = "GNOME E17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.button.corners"
+value = 12.0
+source = "GN-56: radius 12"
+
+[[entry]]
+row = "GNOME E17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.button_row_shares"
+value = { equal = { least = 1 } }
+source = "GN-56: the buttons share the row evenly"
+
+[[entry]]
+row = "GNOME E17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.button_row_shares"
+value = { equal = { least = 1 } }
+source = "GN-56: the buttons share the row evenly"
+
+[[entry]]
+row = "GNOME E17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.text_align"
+value = "center"
+source = "GN-56: title and text centred"
+
+[[entry]]
+row = "GNOME E17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.text_align"
+value = "center"
+source = "GN-56: title and text centred"
+
+[[entry]]
+row = "GNOME E67"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "message.label_align"
+value = "center"
+source = "GN-60: the title centred"
+
+[[entry]]
+row = "GNOME E67"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "message.label_align"
+value = "center"
+source = "GN-60: the title centred"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.list(NONE).max_size[1]"
+value = 400.0
+source = "GN-83.6: 10.8 rows of 36 and the padding of 6"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.list(NONE).max_size[1]"
+value = 400.0
+source = "GN-83.6: 10.8 rows of 36 and the padding of 6"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.item_check_place"
+value = "trailing"
+source = "GN-28, GN-83.6: the check at the chosen row's end"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.item_check_place"
+value = "trailing"
+source = "GN-28, GN-83.6: the check at the chosen row's end"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.item_check(NONE).size"
+value = 20.0
+source = "GN-83.6, fits.md M1: the check box's mark in its 20"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.item_check(NONE).size"
+value = 20.0
+source = "GN-83.6, fits.md M1: the check box's mark in its 20"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.item_check(NONE).stroke_width"
+value = 2.0
+source = "GN-83.6, fits.md M1"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.item_check(NONE).stroke_width"
+value = 2.0
+source = "GN-83.6, fits.md M1"
+
+[[entry]]
+row = "GNOME E59"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.check(NONE).size"
+value = 20.0
+source = "GN-47, GN-41, fits.md M1: the check box's path without its box"
+
+[[entry]]
+row = "GNOME E59"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.check(NONE).size"
+value = 20.0
+source = "GN-47, GN-41, fits.md M1: the check box's path without its box"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.day(NONE).min_size[0]"
+value = 37.0
+source = "GN-61, GN-83.15: 37 x 24"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.day(NONE).min_size[0]"
+value = 37.0
+source = "GN-61, GN-83.15: 37 x 24"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.day(NONE).min_size[1]"
+value = 24.0
+source = "GN-61, GN-83.15: 37 x 24"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.day(NONE).min_size[1]"
+value = 24.0
+source = "GN-61, GN-83.15: 37 x 24"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.day(SELECTED).corners"
+value = 9.0
+source = "GN-61: radius 9"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.day(SELECTED).corners"
+value = 9.0
+source = "GN-61: radius 9"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.day(SELECTED).fill"
+value = "#3584e4"
+source = "GN-61: the accent"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.day(SELECTED).fill"
+value = "#3584e4"
+source = "GN-61: the accent"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.day(NONE; variant=Today).stroke.bottom.width"
+value = 2.0
+source = "GN-83.15: a line of fg 15 % along the box's bottom"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.day(NONE; variant=Today).stroke.bottom.width"
+value = 2.0
+source = "GN-83.15: a line of fg 15 % along the box's bottom"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.day_label(NONE; variant=OtherMonth).color"
+value = "#0000063d"
+source = "GN-61: fg 30 %"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.day_label(NONE; variant=OtherMonth).color"
+value = "#ffffff4d"
+source = "GN-61: fg 30 %"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.container.stroke.color"
+value = "#0000061f"
+source = "GN-61: a frame of 1, fg 15 %"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.container.stroke.color"
+value = "#ffffff26"
+source = "GN-61: a frame of 1, fg 15 %"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.container.fill"
+value = "#ffffff"
+source = "GN-61: on the view's background"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.container.fill"
+value = "#1d1d20"
+source = "GN-61: on the view's background"
+
+[[entry]]
+row = "GNOME E36"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "spinner.stroke_scales"
+value = true
+source = "GN-57: 2, 4 and 8 at 16, 32 and 64"
+
+[[entry]]
+row = "GNOME E36"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "spinner.stroke_scales"
+value = true
+source = "GN-57: 2, 4 and 8 at 16, 32 and 64"
+
+[[entry]]
+row = "GNOME E36"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "spinner.max_diameter"
+value = 64.0
+source = "GN-83.8: no ring larger than 64"
+
+[[entry]]
+row = "GNOME E36"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "spinner.max_diameter"
+value = 64.0
+source = "GN-83.8: no ring larger than 64"
+
+[[entry]]
+row = "GNOME E24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.reveal"
+value = "scroll_or_pointer"
+source = "GN-84.19: a wheel notch and a motion into the list each show the bar"
+
+[[entry]]
+row = "GNOME E24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.reveal"
+value = "scroll_or_pointer"
+source = "GN-84.19: a wheel notch and a motion into the list each show the bar"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.tiled.line.width"
+value = 1.0
+source = "GN-67: one line of 1 round the frame"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.tiled.line.width"
+value = 1.0
+source = "GN-67: one line of 1 round the frame"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.tiled.line.color"
+value = "#0000061f"
+source = "GN-67: #0000061f"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.tiled.line.color"
+value = "#0000061f"
+source = "GN-67: #0000061f"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.tiled.line_inset"
+value = -0.5
+source = "GN-67: outside the frame, and none inside"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.tiled.line_inset"
+value = -0.5
+source = "GN-67: outside the frame, and none inside"
+
+[[entry]]
+row = "GNOME 3.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.inactive_content_opacity"
+value = 0.5
+source = "GN-5, GN-66 (limits R13): the header bar's whole content at a half"
+
+[[entry]]
+row = "GNOME 3.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.inactive_content_opacity"
+value = 0.5
+source = "GN-5, GN-66 (limits R13): the header bar's whole content at a half"
