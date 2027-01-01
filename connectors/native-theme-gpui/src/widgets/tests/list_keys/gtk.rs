@@ -265,6 +265,14 @@ const SEVERAL: &[(&str, usize, &[usize], &str)] = &[
     ("secondary-down secondary-space", 3, &[2, 3], "GN-89.4"),
     ("space", 2, &[], "GN-89.4"),
     ("secondary-space", 2, &[], "GN-89.4"),
+    ("secondary-down shift-space", 3, &[2, 3], "GN-89.4"),
+    (
+        "secondary-down secondary-shift-space",
+        3,
+        &[2, 3],
+        "GN-89.4",
+    ),
+    ("shift-space shift-space", 2, &[2], "GN-89.4: never undone"),
     ("secondary-down enter", 3, &[2], "GN-89.5"),
     ("secondary-down secondary-enter", 3, &[2], "GN-89.5"),
     (
@@ -449,6 +457,9 @@ fn gnomes_trees_rows(base: &mut TestAppContext) {
         ("secondary-down", 1, 0),
         ("secondary-down space", 1, 1),
         ("secondary-down secondary-space", 1, 1),
+        ("secondary-down shift-space", 1, 1),
+        ("secondary-down secondary-shift-space", 1, 1),
+        ("shift-space", 0, 0),
         ("space", 0, 0),
         ("tab", 1, 0),
     ] {
@@ -460,6 +471,43 @@ fn gnomes_trees_rows(base: &mut TestAppContext) {
             (2, Some(current), vec![selected]),
             "{keys}"
         );
+    }
+}
+
+/// GN-89.4 in a tree of several rows: Space with Shift, with Control too,
+/// selects the focused row beside the others and never takes it out; Control
+/// with Space, on no folder there, turns it over. Without its arm Shift with
+/// Space would leave the folder selected alone.
+#[gpui::test]
+fn gnomes_tree_of_several_adds_a_row(base: &mut TestAppContext) {
+    for (keys, selected) in [
+        ("secondary-down shift-space", vec![0, 1]),
+        ("secondary-down secondary-shift-space", vec![0, 1]),
+        ("secondary-down shift-space shift-space", vec![0, 1]),
+        ("secondary-down shift-space secondary-space", vec![0]),
+    ] {
+        let mut base = base.clone();
+        let (cx, outline) = outline_window_of(&mut base, SelectionMode::Extended, |r| {
+            r.list.interaction = Some(GTK);
+        });
+        press(cx, keys);
+        assert_eq!(tree_state(cx, &outline), (2, Some(1), selected), "{keys}");
+    }
+}
+
+/// GN-89.4: a list of one leaves Space with Shift, with Control too, which
+/// goes on to what holds it. Taken as a view's it would select the row.
+#[gpui::test]
+fn gnomes_list_of_one_leaves_shift_and_space(base: &mut TestAppContext) {
+    for keys in ["shift-space", "secondary-shift-space"] {
+        let mut base = base.clone();
+        let (cx, list) = gnome(&mut base, SelectionMode::Single, &[]);
+        click(cx, 1, Modifiers::none(), true);
+        list.confirmed.borrow_mut().clear();
+        press(cx, "secondary-down");
+        press(cx, keys);
+        assert_eq!(rows_of(cx, &list), (Some(2), vec![1]), "{keys}");
+        assert!(list.confirmed.borrow().is_empty(), "{keys}");
     }
 }
 

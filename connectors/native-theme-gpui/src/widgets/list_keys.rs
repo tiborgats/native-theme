@@ -78,7 +78,8 @@ fn moving(key: CurrentKey) -> Option<(CurrentKey, bool)> {
 /// reach alone, with Shift the range from the anchor in place of the rest
 /// (gnome-rows.md GN-89.3), with Control move the focus alone (GN-89.2), with
 /// both as with Shift; Space, with Control too, turns the row over, and
-/// selects it where one row is selected (GN-89.4). `None` for another key.
+/// selects it where one row is selected (GN-89.4). `None` for another key;
+/// Space with Shift, no [`CurrentKey`], is [`super::list_select::adds_row`]'s.
 pub(super) fn view_ask(key: CurrentKey, shift: bool) -> Option<RowAsk> {
     if matches!(key, CurrentKey::Space | CurrentKey::ControlSpace) {
         return Some(RowAsk::Take(RowPick::TurnOver));

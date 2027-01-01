@@ -62,6 +62,8 @@ pub(super) enum RowPick {
     Alone,
     /// It is turned over.
     TurnOver,
+    /// It is selected beside the others, and stays so where it is already.
+    Add,
     /// The range from the anchor to it is selected, beside what was selected
     /// where `keep`.
     Range { keep: bool },
@@ -370,7 +372,8 @@ impl ItemSelection {
     /// anchor kept (gnome-rows.md GN-89.3, GN-89.4, GN-89.8). GTK has one mode
     /// that selects several, which [`SelectionMode::Extended`] and
     /// [`SelectionMode::Multi`] both are; [`SelectionMode::Contiguous`], which
-    /// it has not, holds one range, so an item turned over is selected alone.
+    /// it has not, holds one range, so an item turned over or added is
+    /// selected alone.
     /// Under [`SelectionMode::Single`] the item is selected alone whatever
     /// `how` (GN-89.4: never unselected), under
     /// [`SelectionMode::NoSelection`] nothing is.
@@ -384,10 +387,13 @@ impl ItemSelection {
         self.pending = None;
         match (self.mode, how) {
             (SelectionMode::NoSelection, _) => {}
+            (_, RowPick::Add) if self.set.contains(&self.unit_of(at)) => {}
             (SelectionMode::Single, _)
             | (_, RowPick::Alone)
-            | (SelectionMode::Contiguous, RowPick::TurnOver) => self.anchored_alone(at, disabled),
-            (SelectionMode::Extended | SelectionMode::Multi, RowPick::TurnOver) => {
+            | (SelectionMode::Contiguous, RowPick::TurnOver | RowPick::Add) => {
+                self.anchored_alone(at, disabled);
+            }
+            (SelectionMode::Extended | SelectionMode::Multi, RowPick::TurnOver | RowPick::Add) => {
                 self.toggle_anchored(at, disabled);
             }
             (mode, RowPick::Range { keep }) => {

@@ -9,7 +9,7 @@ use gpui::{KeyDownEvent, Keystroke, WeakEntity};
 use super::super::interaction::Toolkit;
 use super::super::item_selection::RowPick;
 use super::super::list_keys::{RowAsk, hear_keys, leave, view_ask};
-use super::super::list_select::{keeping_key, press_focuses, releases, stroke_key};
+use super::super::list_select::{adds_row, keeping_key, press_focuses, releases, stroke_key};
 use super::*;
 
 /// What GNOME's rules keep of a table's rows between its events.
@@ -267,7 +267,12 @@ impl<S: TableSource> TableMirror<S> {
         let stroke = keeping_key(event, cx)
             .map(|key| (key, true))
             .or_else(|| stroke_key(event, false, cx));
-        match stroke.and_then(|(key, shift)| view_ask(key, shift)) {
+        let ask = if adds_row(event) {
+            Some(RowAsk::Take(RowPick::Add))
+        } else {
+            stroke.and_then(|(key, shift)| view_ask(key, shift))
+        };
+        match ask {
             Some(RowAsk::Take(how)) => {
                 if let Some((row, _)) = current.filter(|_| !event.is_held) {
                     Self::gnome_picks(table, current, row, how, cx);

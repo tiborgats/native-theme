@@ -277,7 +277,8 @@ impl Element for Layered {
 /// nothing and move no focus. Up, Down, Home, End and the page keys select
 /// the row they reach, with Shift the range, with Control move the focus
 /// alone; Space, with Control too, turns the current row over, and selects
-/// it where one row is selected; Ctrl+A selects every row and Ctrl+Shift+A
+/// it where one row is selected, with Shift selects it beside the others;
+/// Ctrl+A selects every row and Ctrl+Shift+A
 /// none; Enter tells `TableEvent::DoubleClickedRow`, the one way a table
 /// tells that a row is activated; Tab moves the focus to the next row and
 /// off the last one leaves the table, with Control at once. A column's

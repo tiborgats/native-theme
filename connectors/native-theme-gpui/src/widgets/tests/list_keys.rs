@@ -1020,6 +1020,15 @@ fn outline_window_with(
     base: &mut TestAppContext,
     edit: impl FnOnce(&mut ResolvedTheme),
 ) -> (&mut VisualTestContext, Outline) {
+    outline_window_of(base, SelectionMode::Single, edit)
+}
+
+/// [`outline_window_with`] of a tree that selects by `mode`.
+fn outline_window_of(
+    base: &mut TestAppContext,
+    mode: SelectionMode,
+    edit: impl FnOnce(&mut ResolvedTheme),
+) -> (&mut VisualTestContext, Outline) {
     let held: Rc<RefCell<Option<Outline>>> = Rc::default();
     let kept = held.clone();
     let cx = window_with_resolved(
@@ -1037,9 +1046,8 @@ fn outline_window_with(
                     TreeItem::new("o", "Other"),
                 ])
             });
-            let selection = window.use_keyed_state("outline-rows", cx, |_, _| {
-                TreeSelection::new(SelectionMode::Single)
-            });
+            let selection =
+                window.use_keyed_state("outline-rows", cx, |_, _| TreeSelection::new(mode));
             *kept.borrow_mut() = Some((state.clone(), selection.clone()));
             let tree = SelectingTree::new(&state, &selection, |ix, entry, _, _| {
                 ListRow::new(("outline-row", ix)).child(

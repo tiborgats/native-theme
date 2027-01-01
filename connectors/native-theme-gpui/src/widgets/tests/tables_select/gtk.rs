@@ -173,6 +173,14 @@ const SEVERAL_KEYS: &[Case] = &[
     ("secondary-down space", 3, &[2, 3], "GN-89.4"),
     ("secondary-down secondary-space", 3, &[2, 3], "GN-89.4"),
     ("space", 2, &[], "GN-89.4"),
+    ("secondary-down shift-space", 3, &[2, 3], "GN-89.4"),
+    (
+        "secondary-down secondary-shift-space",
+        3,
+        &[2, 3],
+        "GN-89.4",
+    ),
+    ("shift-space shift-space", 2, &[2], "GN-89.4: never undone"),
     ("secondary-down enter", 3, &[2], "GN-89.5"),
     ("secondary-a", 2, ALL, "GN-89.6"),
     ("secondary-a secondary-a", 2, ALL, "GN-89.6"),
@@ -193,6 +201,9 @@ const ONE_KEYS: &[Case] = &[
     ("secondary-down space", 3, &[3], "GN-89.4"),
     ("space", 2, &[2], "GN-89.4: never undone"),
     ("secondary-space", 2, &[2], "GN-89.4"),
+    ("secondary-down shift-space", 3, &[3], "GN-89.4"),
+    ("secondary-down secondary-shift-space", 3, &[3], "GN-89.4"),
+    ("shift-space", 2, &[2], "GN-89.4: never undone"),
     ("tab", 3, &[2], "GN-89.7"),
 ];
 

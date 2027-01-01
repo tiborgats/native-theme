@@ -87,6 +87,9 @@ fn stroke(event: &KeyDownEvent, boxed: bool, window: &Window, cx: &App) -> Optio
             view_ask(key, true).map(Stroke::Ask)
         };
     }
+    if adds_row(event) {
+        return (!boxed).then_some(Stroke::Ask(RowAsk::Take(RowPick::Add)));
+    }
     let (key, shift) = stroke_key(event, false, cx)?;
     match key {
         CurrentKey::Space if boxed => Some(Stroke::Activate),

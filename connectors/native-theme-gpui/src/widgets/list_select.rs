@@ -1102,6 +1102,14 @@ pub(super) fn keeping_key(event: &KeyDownEvent, cx: &App) -> Option<CurrentKey> 
     }
 }
 
+/// Whether `event` is Space with Shift, with Control too, by which GNOME's
+/// view of several rows selects the current one beside the others
+/// (gnome-rows.md GN-89.4).
+pub(super) fn adds_row(event: &KeyDownEvent) -> bool {
+    let m = event.keystroke.modifiers;
+    event.keystroke.key == "space" && m.shift && !m.alt
+}
+
 /// Whether the platform's secondary modifier is held beside Shift where
 /// `event` is `key` with Shift; `None` for another key and with Alt.
 fn shifted(event: &KeyDownEvent, key: &str, cx: &App) -> Option<bool> {
@@ -1794,8 +1802,8 @@ impl RenderOnce for SelectRow {
 /// then, and shows a row in view in part whole at once (GN-83.22). One of
 /// several rows, whatever the mode, as GNOME's `GtkListView`: the keys select
 /// alone, with Shift the range from the anchor in place of the rest, Space,
-/// with Control too, turns the row over, Enter confirms it and leaves the
-/// selection, Ctrl+A selects all and Ctrl+Shift+A none, Tab moves the current
+/// with Control too, turns the row over, with Shift adds it, Enter confirms
+/// it and leaves the selection, Ctrl+A selects all and Ctrl+Shift+A none, Tab moves the current
 /// row alone and, coming in, to the first row; the press gives the focus and
 /// its release, wherever, selects the row alone, with Control turned over,
 /// with Shift the range, with both beside the rest. In both a disabled row is
