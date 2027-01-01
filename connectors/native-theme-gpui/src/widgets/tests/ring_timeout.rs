@@ -8,8 +8,8 @@ use std::time::Duration;
 
 use gpui_component::input::{Input, InputState};
 use native_theme::{
-    CheckboxRule, FocusIndicator, FocusKind, InputRule, PartPatch, ResolvedTheme, Stroke, TabRule,
-    ThemePatch,
+    CheckboxRule, ExpanderRule, FocusIndicator, FocusKind, InputRule, PartPatch, ResolvedTheme,
+    Stroke, TabRule, ThemePatch,
 };
 
 use super::*;
@@ -123,6 +123,148 @@ fn a_ring_goes_after_its_time_and_comes_back_with_a_key(cx: &mut TestAppContext)
         pass(cx, 1);
         assert!(!rung(cx), "{what}: gone again");
     }
+}
+
+fn expander() -> Build {
+    Box::new(|_, _| {
+        Expander::new("e")
+            .item(ExpanderItem::new("Details").child("Content"))
+            .into_any_element()
+    })
+}
+
+/// adwaita with a line under a check box's label, a tab's and an expander's
+/// title, inside its box so that no widget clips it, which goes `timeout_ms`
+/// after the last key press.
+fn timed_line(timeout_ms: Option<u32>) -> ResolvedTheme {
+    let mut line = FocusIndicator::new(
+        FocusKind::Underline,
+        Stroke::uniform(2.0, OUTER),
+        Stroke::None,
+        -3.0,
+        None,
+        None,
+    );
+    line.timeout_ms = timeout_ms;
+    let line = PartPatch::new().focus(Some(Arc::new(line)));
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    r.apply_patch(
+        &ThemePatch::new()
+            .checkbox(CheckboxRule::new().container(line.clone()))
+            .tab(TabRule::new().tab(line.clone()))
+            .expander(ExpanderRule::new().header(line)),
+    );
+    r
+}
+
+/// The boxes of the focus lines painted, at any share of their colour.
+fn lines(cx: &mut VisualTestContext) -> Vec<Bounds<gpui::ScaledPixels>> {
+    let colour = crate::hsla(OUTER);
+    cx.update(|window, _| {
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| {
+                q.background
+                    .as_solid()
+                    .is_some_and(|c| gpui::Hsla { a: colour.a, ..c } == colour)
+            })
+            .map(|q| q.bounds)
+            .collect()
+    })
+}
+
+/// A line under a label goes after its time and comes back with the next
+/// key, as a ring does, and lies where the line of a theme without a time
+/// lies, which stays. Without the time read both stay.
+#[gpui::test]
+fn a_line_goes_after_its_time_and_comes_back_with_a_key(cx: &mut TestAppContext) {
+    let (timed, untimed) = (timed_line(Some(STAYS)), timed_line(None));
+    for (what, build) in [
+        ("a check box", checkbox as fn() -> Build),
+        ("a tab", tabs),
+        ("an expander's title", expander),
+    ] {
+        let mut drawn = Vec::new();
+        for r in [&untimed, &timed] {
+            let cx = window_with_preset_resolved(cx, r, build());
+            a_key_that_moves_no_focus(cx);
+            focus_next(cx);
+            redraw(cx);
+            pass(cx, STAYS_MS - 1);
+            let line = lines(cx);
+            assert_eq!(line.len(), 1, "{what}: 1 ms before its time: {line:?}");
+            pass(cx, 1);
+            if std::ptr::eq(r, &untimed) {
+                assert_eq!(lines(cx), line, "{what}: a line without a time stays");
+            } else {
+                assert!(lines(cx).is_empty(), "{what}: after its time");
+                a_key_that_moves_no_focus(cx);
+                redraw(cx);
+                assert_eq!(lines(cx), line, "{what}: back with the next key");
+            }
+            drawn.push(line);
+        }
+        assert_eq!(drawn[0], drawn[1], "{what}: where it lies without a time");
+    }
+}
+
+/// The time counts from the last key press, not from the ring's first draw:
+/// the program moves the focus 1 s after a key, and the ring goes 3 s after
+/// the key; moved once the time has passed, it brings no ring until the next
+/// key. Counted from the draw, the ring is still shown at 3 s.
+#[gpui::test]
+fn a_rings_time_counts_from_the_key_not_from_its_draw(cx: &mut TestAppContext) {
+    let r = timed(Some(STAYS));
+    for (what, build) in [
+        ("a check box", checkbox as fn() -> Build),
+        ("a tab", tabs),
+        ("a text field", field),
+    ] {
+        {
+            let cx = window_with_preset_resolved(cx, &r, build());
+            a_key_that_moves_no_focus(cx);
+            pass(cx, 1000);
+            focus_next(cx);
+            redraw(cx);
+            assert!(rung(cx), "{what}: 1 s after the key");
+            pass(cx, STAYS_MS - 1001);
+            assert!(rung(cx), "{what}: 1 ms before its time");
+            pass(cx, 1);
+            assert!(!rung(cx), "{what}: 3 s after the key");
+        }
+        let cx = window_with_preset_resolved(cx, &r, build());
+        a_key_that_moves_no_focus(cx);
+        pass(cx, STAYS_MS);
+        focus_next(cx);
+        redraw(cx);
+        assert!(!rung(cx), "{what}: its time passed before the focus came");
+        a_key_that_moves_no_focus(cx);
+        redraw(cx);
+        assert!(rung(cx), "{what}: shown by the next key");
+    }
+}
+
+/// A modifier pressed and let go alone is no key: it neither brings a ring
+/// back nor begins its time anew. Counted as one, the ring is back at
+/// Shift's release, for which gpui sends a keystroke.
+#[gpui::test]
+fn a_modifier_alone_brings_no_ring_back(cx: &mut TestAppContext) {
+    let r = timed(Some(STAYS));
+    let cx = window_with_preset_resolved(cx, &r, checkbox());
+    let shift = |cx: &mut VisualTestContext| {
+        cx.simulate_modifiers_change(Modifiers::shift());
+        cx.simulate_modifiers_change(Modifiers::default());
+        redraw(cx);
+    };
+    a_key_that_moves_no_focus(cx);
+    focus_next(cx);
+    redraw(cx);
+    pass(cx, STAYS_MS - 1);
+    shift(cx);
+    pass(cx, 1);
+    assert!(!rung(cx), "Shift began the time anew");
+    shift(cx);
+    assert!(!rung(cx), "Shift brought the ring back");
 }
 
 /// The ring of a focus a click gave has had no key, so it stays; a key

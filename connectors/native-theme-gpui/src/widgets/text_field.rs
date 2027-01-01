@@ -61,10 +61,13 @@ use crate::icons::OwnColours;
 ///   in gpui-base's place: as wide as stated, on whole device pixels, shown
 ///   and hidden for the stated times, fading at the end of each, and shown
 ///   for good `caret.blink_timeout_ms` after the last key, edit, movement or
-///   focus; its blink starts again at each of these. A text area with
-///   several carets keeps gpui-base's, and so does an application that set
-///   `Theme::cursor_blink` itself, but for the width. Elsewhere gpui-base's
-///   own.
+///   focus; its blink starts again at each of these. Where
+///   `input.caret_typing` (a text area's `text_area.caret_typing`) is
+///   `SolidUntilRelease`, it starts again at a key's release too; where it
+///   is `ShownAtPress`, at the focus alone, and a key shows the caret until
+///   the blink's next turn. A text area with several carets keeps
+///   gpui-base's, and so does an application that set `Theme::cursor_blink`
+///   itself, but for the width. Elsewhere gpui-base's own.
 /// * **The text's row** in a single-line, a number and a time field: where
 ///   the theme states `input.text_box_height` and the text's
 ///   `centre_baseline`, the baseline they give, the placeholder's by its
@@ -1894,11 +1897,18 @@ fn layered<S: FieldState>(
     };
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     let menu: Vec<AnyElement> = Vec::new();
-    let typing = matches!(kind, Kind::Line)
-        && ThemeSource::of(cx)
-            .and_then(|t| t.look(|r| Ok(r.input.caret_typing)))
-            .flatten()
-            == Some(native_theme::CaretTyping::SolidUntilRelease);
+    let caret_typing = ThemeSource::of(cx)
+        .and_then(|t| {
+            t.look(|r| {
+                Ok(match kind {
+                    Kind::Line => r.input.caret_typing,
+                    Kind::Area => r.text_area.caret_typing,
+                })
+            })
+        })
+        .flatten();
+    let solid = caret_typing == Some(native_theme::CaretTyping::SolidUntilRelease);
+    let typing = matches!(kind, Kind::Line) && solid;
     if typing {
         typing_keeps_the_caret(state, &id, window, cx);
     }
@@ -1951,7 +1961,7 @@ fn layered<S: FieldState>(
     // draws several carets itself.
     let mut seen = state.read(cx).caret_seen(window, cx);
     seen.focused &= !off && window.is_window_active();
-    let look = caret::Look::of(r, cx).filter(|_| !caretless && seen.carets == 1);
+    let look = caret::Look::of(r, caret_typing, cx).filter(|_| !caretless && seen.carets == 1);
     let own_caret = look.map(|look| (look, seen, style.caret));
     if caretless || own_caret.is_some() {
         style.caret = gpui::transparent_black();
@@ -1980,6 +1990,9 @@ fn layered<S: FieldState>(
         }
         None => (None, None),
     };
+    // A key's release starts a line's blink again, and that of a caret drawn
+    // here in a text area too.
+    let typing = typing || (solid && clock.is_some());
     let restart = move |window: &mut Window, cx: &mut App| {
         restart_blink(&released, window, cx);
         if let Some(clock) = &clock {

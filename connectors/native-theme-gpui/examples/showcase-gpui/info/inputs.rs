@@ -1391,8 +1391,9 @@ fn drawn_checkbox(
         } else {
             WidgetState::FOCUSED
         };
+        let unmapped = CheckboxLook::focus_unmapped(r);
         focus_ring(
-            info,
+            container_focus(info, unmapped.map(|unmapped| unmapped.home())),
             r,
             RingControl::Checkbox,
             "row",
@@ -1402,6 +1403,22 @@ fn drawn_checkbox(
         )
     };
     checkbox_state(info.instance("label", label), checked, disabled, mixed)
+}
+
+/// `info` with the focus the theme states for a whole checkbox or radio that
+/// the connector does not draw, at its home, `unmapped`, where there is one
+/// (`CheckboxLook::focus_unmapped`, `CheckboxLook::radio_focus_unmapped`).
+#[cfg(feature = "widgets")]
+fn container_focus(info: WidgetInfo, unmapped: Option<&'static str>) -> WidgetInfo {
+    match unmapped {
+        Some(home) => info.config(
+            "focus look",
+            format!(
+                "not mapped: {home}: the connector draws a ring round the whole control or a line under its label, and of this neither (native-theme-gpui/widgets/checkbox.rs, container_focus_unmapped)"
+            ),
+        ),
+        None => info,
+    }
 }
 
 /// `info` named by a checkbox's state, as [`toggled`] names it, or as the
@@ -2102,8 +2119,10 @@ pub fn native_radio_column(
     } else {
         WidgetState::FOCUSED
     };
+    let unmapped = CheckboxLook::radio_focus_unmapped(r);
     focus_ring(
-        info.instance("selected", chosen)
+        container_focus(info, unmapped.map(|unmapped| unmapped.home()))
+            .instance("selected", chosen)
             .instance("keyboard", "the group is one Tab stop, and the arrow keys move the focus and the selection to the next or previous enabled radio (gpui-base/radio_group.rs, RadioGroup)"),
         r,
         RingControl::Radio,

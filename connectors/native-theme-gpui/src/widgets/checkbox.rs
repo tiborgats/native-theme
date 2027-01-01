@@ -1042,9 +1042,11 @@ fn rings(
     )
 }
 
-/// The corners the theme states for the container of a check box, or of a
-/// radio where `round`, at the state `at`, top left, top right, bottom
-/// right, bottom left.
+/// The corners of the container of a check box, or of a radio where `round`,
+/// at the state `at`, top left, top right, bottom right, bottom left: the
+/// stated ones; square where the theme states a ring for the container and
+/// no corners, its ring's then the offset round; `None` elsewhere, the row
+/// rounded as gpui-component rounds it.
 fn container_corners(
     theme: ThemeSource<'_>,
     round: bool,
@@ -1057,10 +1059,44 @@ fn container_corners(
     } else {
         "checkbox.container.corners"
     };
-    part.stated
-        .contains(native_theme::PartStated::CORNERS)
-        .then(|| super::ring_corners(&part.corners, home).ok())
-        .flatten()
+    if part.stated.contains(native_theme::PartStated::CORNERS) {
+        return super::ring_corners(&part.corners, home).ok();
+    }
+    let ringed = [false, true].into_iter().any(|by_key| {
+        let focused = container(r, round, super::focus_state(by_key) | at);
+        focused.stated.contains(native_theme::PartStated::FOCUS)
+            && focused
+                .focus
+                .is_some_and(|f| f.kind == native_theme::FocusKind::Ring)
+    });
+    ringed.then_some([0.0; 4])
+}
+
+/// Where the theme states a focus for the container of a check box, or of a
+/// radio where `round`, that neither the ring round the row nor the line
+/// under its label can draw, its home.
+fn container_focus_unmapped(
+    r: &native_theme::ResolvedTheme,
+    round: bool,
+) -> Option<crate::Unmapped> {
+    use native_theme::{FocusKind, PartStated, Stroke};
+    let homes = if round {
+        super::RingHomes::RADIO_CONTAINER
+    } else {
+        super::RingHomes::CHECKBOX_CONTAINER
+    };
+    [false, true].into_iter().find_map(|by_key| {
+        let part = container(r, round, super::focus_state(by_key));
+        if !part.stated.contains(PartStated::FOCUS) {
+            return None;
+        }
+        let f = part.focus.as_deref()?;
+        match (f.kind, &f.stroke) {
+            (FocusKind::Underline, Stroke::None | Stroke::Uniform { .. }) => None,
+            (FocusKind::Underline, _) => Some(crate::Unmapped(homes.stroke)),
+            _ => super::part_ring_unmapped(r, &part, homes),
+        }
+    })
 }
 
 /// gpui-component's mark, the polyline through `points` of its icon's view
@@ -2529,5 +2565,22 @@ impl CheckboxLook {
             };
         }
         Ok(look)
+    }
+
+    /// Where a 0.8.0 theme states a focus for the whole check box
+    /// (`checkbox.container(FOCUSED).focus`) the theme-drawn one cannot draw,
+    /// its home ([`RingHomes::CHECKBOX_CONTAINER`](super::RingHomes::CHECKBOX_CONTAINER)):
+    /// its kind, a fill, or a stroke stated per side; `None` where it draws
+    /// the stated ring or line, or the theme states none.
+    #[must_use]
+    pub fn focus_unmapped(r: &native_theme::ResolvedTheme) -> Option<crate::Unmapped> {
+        container_focus_unmapped(r, false)
+    }
+
+    /// [`CheckboxLook::focus_unmapped`] of a radio
+    /// (`radio.container(FOCUSED).focus`).
+    #[must_use]
+    pub fn radio_focus_unmapped(r: &native_theme::ResolvedTheme) -> Option<crate::Unmapped> {
+        container_focus_unmapped(r, true)
     }
 }

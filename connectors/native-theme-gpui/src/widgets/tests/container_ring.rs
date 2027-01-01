@@ -137,27 +137,67 @@ fn a_containers_ring_goes_round_the_control_by_two_offsets(cx: &mut TestAppConte
 
 /// A ring that states no corners is concentric with the container's own, by
 /// its offset above and below: 6 round, it is 7 round at its inner edge and
-/// 9 at its outer one. Without the container's corners read it follows half
-/// the theme's radius, as gpui-component rounds the row.
+/// 9 at its outer one; where the container states none either, 0 and the
+/// offset, 1 and 3. Without that both follow half the theme's radius, as
+/// gpui-component rounds the row.
 #[gpui::test]
 fn a_containers_ring_follows_its_corners(cx: &mut TestAppContext) {
-    let mut r = with_containers(Preset::Adwaita, PartPatch::new().focus(Some(two_offsets())));
-    assert_ne!(r.layout.corner_radius, 12.0, "precondition");
-    r.apply_patch(
+    let unstated = with_containers(Preset::Adwaita, PartPatch::new().focus(Some(two_offsets())));
+    for own in [6.0, 0.0] {
+        assert_ne!(unstated.layout.corner_radius, 2.0 * own, "precondition");
+    }
+    let mut stated = unstated.clone();
+    stated.apply_patch(
         &ThemePatch::new().checkbox(
             CheckboxRule::new().container(PartPatch::new().corners(Corners::uniform(6.0))),
         ),
     );
-    let cx = focused(cx, &r, false);
-    let ring = bounds(cx, FOCUS_RING_SELECTOR);
-    let scale = cx.update(|window, _| window.scale_factor());
-    let drawn = quads_round(cx, ring, 0.0);
-    assert!(
-        drawn
-            .iter()
-            .any(|q| (q.corner_radii.top_left.0 - 9.0 * scale).abs() < 0.01),
-        "{drawn:?}"
+    for (r, outer) in [(&stated, 9.0), (&unstated, 3.0)] {
+        let cx = focused(cx, r, false);
+        let ring = bounds(cx, FOCUS_RING_SELECTOR);
+        let scale = cx.update(|window, _| window.scale_factor());
+        let drawn = quads_round(cx, ring, 0.0);
+        assert!(
+            drawn
+                .iter()
+                .any(|q| (q.corner_radii.top_left.0 - outer * scale).abs() < 0.01),
+            "{outer}: {drawn:?}"
+        );
+    }
+}
+
+/// A fill stated as the focus of the whole control, which neither draws, is
+/// reported at its home, and so is a line stated per side; a ring, a line
+/// of one stroke and none at all are not. Without the report nothing says
+/// that the control shows no focus.
+#[test]
+fn a_containers_focus_that_is_not_drawn_is_reported() {
+    let of = |kind, stroke| {
+        let f = FocusIndicator::new(kind, stroke, Stroke::None, 0.0, None, None);
+        with_containers(Preset::Adwaita, PartPatch::new().focus(Some(Arc::new(f))))
+    };
+    let reported = |r: &ResolvedTheme| {
+        [
+            CheckboxLook::focus_unmapped(r),
+            CheckboxLook::radio_focus_unmapped(r),
+        ]
+        .map(|unmapped| unmapped.map(|u| u.home()))
+    };
+    let whole = || Stroke::uniform(2.0, OUTER);
+    assert_eq!(
+        reported(&of(FocusKind::Fill, whole())),
+        [
+            Some("checkbox.container(FOCUSED).focus.kind"),
+            Some("radio.container(FOCUSED).focus.kind"),
+        ]
     );
+    for kind in [FocusKind::Ring, FocusKind::Underline] {
+        assert_eq!(reported(&of(kind, whole())), [None; 2], "{kind:?}");
+    }
+    for preset in [Preset::Adwaita, Preset::KdeBreeze] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        assert_eq!(reported(&r), [None; 2], "{preset:?}");
+    }
 }
 
 /// A container that states it has no focus look draws none, and neither

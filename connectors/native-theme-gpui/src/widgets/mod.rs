@@ -1270,7 +1270,7 @@ impl<'a> ThemeSource<'a> {
         let part = part(r, focus_state(by_key));
         let (f, homes) = part_focus(r, &part, homes)?;
         let ring = FocusRing {
-            stay: ring_stay::Stay::of(f, by_key),
+            stay: ring_stay::Stay::of(f, Some(by_key)),
             ..FocusRing::indicator(f, &homes).ok().flatten()?
         };
         let keyboard_only = match f.trigger {
@@ -1773,8 +1773,10 @@ pub use caption_bar::{CaptionLabels, TitleBar, caption_unmapped};
 
 into_element!(TitleBar);
 
-// How long a focus ring stays after a key press (`FocusIndicator::timeout_ms`).
+// How long a focus ring or line stays after a key press (`FocusIndicator::timeout_ms`).
 mod ring_stay;
+
+pub(crate) use ring_stay::hear_presses;
 
 // The caret a text field draws where gpui-base's cannot be the theme's.
 mod caret;
