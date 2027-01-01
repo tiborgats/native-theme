@@ -1981,7 +1981,7 @@ pub(crate) fn toggler_pressed_over(
     source.hovered_checked_background = checked.or(source.hovered_checked_background);
     source.hovered_unchecked_background = unchecked.or(source.hovered_unchecked_background);
     let style = old::toggler_from(&source, backdrop);
-    let style = shown_toggler(r, backdrop, pressed, style);
+    let style = shown_toggler(r, backdrop, at, style);
     Ok(move |theme: &Theme, is_toggled: bool| {
         let by_pressed = if is_toggled { stated.1 } else { stated.0 };
         style(

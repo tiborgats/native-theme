@@ -31661,7 +31661,7 @@ mod tests {
     /// give the title bar the theme's scheme again.
     #[test]
     fn the_systems_change_of_scheme_is_subscribed_to() {
-        use iced::advanced::subscription::{Hasher, Recipe as _, into_recipes};
+        use iced::advanced::subscription::{Hasher, into_recipes};
         use std::hash::Hasher as _;
         let identities = |subscription: Subscription<Message>| -> Vec<u64> {
             into_recipes(subscription)

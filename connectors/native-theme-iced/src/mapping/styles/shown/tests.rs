@@ -97,11 +97,16 @@ fn a_status_draws_its_own_gradient() -> TestResult {
             assert_eq!(stops(background), want, "{status:?}");
         }
     }
-    let held = super::super::toggler_pressed_over(&r, Color::WHITE)?;
+    let held = |also| super::super::toggler_pressed_over(&r, Color::WHITE, also);
+    let (by_key, by_pointer) = (held(WidgetState::FOCUS_VISIBLE)?, held(hover)?);
     let pointed = super::super::toggler(&r)?;
     for is_toggled in [false, true] {
-        let background = held(&theme, is_toggled).background;
-        assert_eq!(stops(background), both(FOOT, TOP, |c| c), "{is_toggled}");
+        for background in [
+            by_key(&theme, is_toggled).background,
+            by_pointer(&theme, is_toggled).background,
+        ] {
+            assert_eq!(stops(background), both(FOOT, TOP, |c| c), "{is_toggled}");
+        }
         let hovered = pointed(&theme, toggler::Status::Hovered { is_toggled });
         assert_eq!(stops(hovered.background), None, "{is_toggled}");
     }
