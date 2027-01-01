@@ -8149,8 +8149,7 @@ pub(crate) fn calendar(
     id: &'static str,
     state: &Entity<CalendarState>,
 ) -> Stateful<Div> {
-    let container = resolved(cx).map(|r| &r.calendar.container);
-    let mut calendar_info = info::inputs::calendar(cx.theme(), container);
+    let mut calendar_info = info::inputs::calendar(cx.theme(), resolved(cx));
     native_info(
         Calendar::new(state),
         cx,

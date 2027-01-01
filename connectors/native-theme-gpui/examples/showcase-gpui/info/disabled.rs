@@ -102,19 +102,19 @@ pub fn native_slider(r: &NtTheme) -> WidgetInfo {
             "rail",
             "slider.track(DISABLED).fill",
             look.track,
-            "native-theme-gpui/widgets/slider.rs:249",
+            "native-theme-gpui/widgets/slider.rs:257",
         ))
         .color(claim(
             "filled part",
             "slider.active_track(DISABLED).fill",
             look.fill,
-            "native-theme-gpui/widgets/slider.rs:255",
+            "native-theme-gpui/widgets/slider.rs:263",
         ))
         .color(claim(
             "thumb",
             "slider.thumb(DISABLED).fill",
             look.thumb_color,
-            "native-theme-gpui/widgets/slider.rs:260",
+            "native-theme-gpui/widgets/slider.rs:268",
         ))
         .config(
             "lines",
@@ -130,13 +130,16 @@ pub fn native_slider(r: &NtTheme) -> WidgetInfo {
         );
     let read = ThumbOutline::of(r, true);
     match read {
-        Ok(Some(outline)) => info.colors(edge_claim(
-            "thumb outline",
-            "slider.thumb(NONE).stroke.color",
-            outline.faded_over(ground, &own).rest,
-            stroke_width_of(&r.slider.thumb(WidgetState::NONE)),
-            "native-theme-gpui/widgets/slider.rs:157",
-        )),
+        Ok(Some(outline)) => {
+            let outline = outline.faded_over(ground, &own);
+            info.colors(edge_claim(
+                "thumb outline",
+                "slider.thumb(NONE).stroke.color",
+                outline.rest,
+                stroke_width_of(&r.slider.thumb(WidgetState::NONE)),
+                "native-theme-gpui/widgets/slider.rs:164",
+            ))
+        }
         Ok(None) => upstream_thumb_outline(info, None),
         Err(unstated) => upstream_thumb_outline(info, Some(unstated.home())),
     }

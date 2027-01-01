@@ -1230,6 +1230,9 @@ fn a_square_tool_button_is_a_circle(cx: &mut TestAppContext) {
                 div().flex().child(button).into_any_element()
             }),
         );
+        cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+        // The fill fades as the pointer leaves (gnome-rows.md GN-30).
+        settle(cx);
         take_paths();
         repaint(cx);
         assert_eq!(

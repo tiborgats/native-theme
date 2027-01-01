@@ -546,7 +546,7 @@ pub fn markdown(
             "list marker",
             "rich_text.bullet.fill",
             fill_of(&r.rich_text.bullet, "rich_text.bullet.fill"),
-            "native-theme-gpui/mapping/builders.rs:1221",
+            "native-theme-gpui/mapping/builders.rs:1236",
         ));
     }
     if let Some(r) = r.filter(|_| refined.quote_text) {
@@ -554,7 +554,7 @@ pub fn markdown(
             "quote text",
             "rich_text.quote_label.color",
             text_color_of(&r.rich_text.quote_label),
-            "native-theme-gpui/mapping/builders.rs:1214",
+            "native-theme-gpui/mapping/builders.rs:1229",
         ));
     }
     info.not_themeable("list markers", "the glyph \"•\" or the number, not rich_text.bullet's disc; a continuation paragraph and a nested list indented 1.4 body sizes and the items a quarter body size apart (gpui-base/text/node.rs, render_list_item_row), not rich_text.list_indent and block_spacing: gpui-base refines only the marker's column, where geometry::list_marker lays list_indent and bullet_gap on an item's first line, and a MarkdownExtensions entry of one's own cannot replace an item (native-theme-gpui widgets/tests/toolkit_trials.rs)")
@@ -604,14 +604,14 @@ fn markdown_upstream(t: &Theme, code: Option<&native_theme::ResolvedTheme>) -> W
                 "inline code bg",
                 "rich_text.code.fill",
                 fill_of(&r.rich_text.code, "rich_text.code.fill"),
-                "native-theme-gpui/mapping/builders.rs:1138",
+                "native-theme-gpui/mapping/builders.rs:1153",
             ))
         }
         Some(_) => info.color(claim(
             "inline code bg",
             "muted",
             t.muted,
-            "native-theme-gpui/mapping/builders.rs:1140",
+            "native-theme-gpui/mapping/builders.rs:1155",
         )),
         None => info.color(claim(
             "inline code bg",

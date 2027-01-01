@@ -2,7 +2,9 @@
 //! `calendar.day_label`), over the list's highlight and text.
 
 use gpui::Hsla;
-use native_theme::{CalendarDay, CalendarQuery, ListQuery, ResolvedTheme, TextStated, WidgetState};
+use native_theme::{
+    CalendarDay, CalendarQuery, ListQuery, PartStated, ResolvedTheme, TextStated, WidgetState,
+};
 
 use super::super::frame::or_rounded;
 use super::super::{FrameParts, LabelFont, PartFrame, laid_over, length};
@@ -89,17 +91,22 @@ impl DayLook {
     /// The colour `r` states for the number of `day` at `state`. One that
     /// may not be chosen (`DISABLED`) has none where no rule states it for
     /// that state: the colour given is then an enabled day's, which would
-    /// not tell the two apart. Another month's day keeps the colour that
+    /// not tell the two apart. One whose own box has a fill of that state
+    /// keeps its colour, as the fill tells them apart (Windows' today,
+    /// windows.md E147), and so does another month's day the colour that
     /// month's days have of their own, as it fades them already.
     fn letters(r: &ResolvedTheme, day: CalendarDay, state: WidgetState) -> Option<Hsla> {
-        let at = |day| {
+        let asked = |day| {
             let query = CalendarQuery::new(state).variant(day);
-            r.calendar.day_label(query.asking(WidgetState::DISABLED))
+            query.asking(WidgetState::DISABLED)
         };
+        let at = |day| r.calendar.day_label(asked(day));
         let label = at(day);
         let colour = crate::text_color_of(&label);
+        let filled = r.calendar.day(asked(day)).from_state;
         let told = !state.contains(WidgetState::DISABLED)
             || label.from_state.contains(TextStated::COLOR)
+            || filled.contains(PartStated::FILL)
             || (day == CalendarDay::OtherMonth
                 && colour != crate::text_color_of(&at(CalendarDay::InMonth)));
         colour.filter(|_| told)

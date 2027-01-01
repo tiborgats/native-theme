@@ -5,7 +5,7 @@
 //! E150 to E155, macos-rows.md MAC-60.70, MAC-60.71).
 
 use gpui::{Entity, Modifiers, MouseButton};
-use gpui_base::LayoutDirection;
+use gpui_base::{LayoutDirection, Selectable as _};
 use gpui_component::tree::{TreeEntry, TreeEvent, TreeItem, TreeState};
 use native_theme::{Contrast, Direction, ListQuery, ResolvedTheme, WidgetState};
 
@@ -401,12 +401,13 @@ fn kdes_rows_slide(base: &mut TestAppContext) {
     redraw(cx);
     wait(cx, 125);
     up(cx, at, MouseButton::Left);
-    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    // The right button's, which makes no double click with the left one's.
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
     redraw(cx);
     assert_eq!(places(cx), [Some(-12.), Some(12.)], "turned round");
     wait(cx, 125);
     assert_eq!(places(cx), [Some(-6.), Some(18.)], "half of the way back");
-    up(cx, at, MouseButton::Left);
+    up(cx, at, MouseButton::Right);
 
     let mut app = base.new_app();
     let (cx, outline) = tree_window(&mut app, Preset::Adwaita, Direction::Ltr);

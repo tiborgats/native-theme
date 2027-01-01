@@ -221,7 +221,7 @@ fn card_edge(info: WidgetInfo, t: &Theme, r: &NtTheme, kind: GroupBoxKind) -> Wi
         "card.container(NONE).stroke.color",
         stroke_color_of(&r.card.container(WidgetState::NONE)),
         Some(width),
-        "native-theme-gpui/mapping/builders.rs:790",
+        "native-theme-gpui/mapping/builders.rs:796",
     ))
     .config("edge", match width > 0.0 {
         true => format!("card.container(NONE)'s stroke, {}px, on every variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (gpui-component/group_box.rs, GroupBox) -- over an Outline's own border colour, and on a Normal or Fill box, which draws no edge of its own", px_text(width)),
@@ -349,7 +349,7 @@ pub fn group_box(
                     &r.card.container(WidgetState::NONE),
                     "card.container(NONE).fill",
                 ),
-                "native-theme-gpui/mapping/builders.rs:799",
+                "native-theme-gpui/mapping/builders.rs:805",
             )),
             t,
             r,
@@ -620,7 +620,7 @@ pub fn card(t: &Theme, native: Option<&NtTheme>, container_margin: Option<Pixels
                     &r.card.container(WidgetState::NONE),
                     "card.container(NONE).fill",
                 ),
-                "native-theme-gpui/mapping/builders.rs:799",
+                "native-theme-gpui/mapping/builders.rs:805",
             )),
             t,
             r,
@@ -897,42 +897,42 @@ pub fn native_expander(
             "expander.container(NONE).stroke.color",
             stroke_color_of(&r.expander.container(WidgetState::NONE)),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:151",
+            "native-theme-gpui/widgets/expander.rs:160",
         ),
         (true, false) => edge_claim(
             "each item's frame",
             "border",
             Some(t.border),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:447",
+            "native-theme-gpui/widgets/expander.rs:465",
         ),
         (false, true) => edge_claim(
             "frame and the line between items",
             "expander.container(NONE).stroke.color",
             stroke_color_of(&r.expander.container(WidgetState::NONE)),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:151",
+            "native-theme-gpui/widgets/expander.rs:160",
         ),
         (false, false) => edge_claim(
             "frame and the line between items",
             "border",
             Some(t.border),
             frame_width,
-            "native-theme-gpui/widgets/expander.rs:447",
+            "native-theme-gpui/widgets/expander.rs:465",
         ),
     };
     let title = stated_claim(
         "title",
         "expander.header_label(NONE).color",
         text_color_of(&r.expander.header_label(WidgetState::NONE)),
-        "native-theme-gpui/widgets/expander.rs:157",
+        "native-theme-gpui/widgets/expander.rs:166",
     )
     .unwrap_or_else(|| {
         claim(
             "open title",
             "foreground",
             t.foreground,
-            "native-theme-gpui/widgets/expander.rs:449",
+            "native-theme-gpui/widgets/expander.rs:467",
         )
     });
     let info = WidgetInfo::new("Expander")
@@ -959,14 +959,14 @@ pub fn native_expander(
             "arrow",
             "expander.arrow(NONE).color",
             icon_color_of(&r.expander.arrow(WidgetState::NONE)),
-            "native-theme-gpui/widgets/expander.rs:158",
+            "native-theme-gpui/widgets/expander.rs:167",
         )
         .unwrap_or_else(|| {
             claim(
                 "arrow",
                 "muted_foreground",
                 t.muted_foreground,
-                "native-theme-gpui/widgets/expander.rs:449",
+                "native-theme-gpui/widgets/expander.rs:467",
             )
         }),
     );
@@ -974,7 +974,7 @@ pub fn native_expander(
         "arrow, hovered",
         "expander.arrow(HOVER).color",
         state_icon_color_of(&r.expander.arrow(WidgetState::HOVER)),
-        "native-theme-gpui/widgets/expander.rs:164",
+        "native-theme-gpui/widgets/expander.rs:173",
     );
     let info = match hovered {
         Some(hovered) => info.color(hovered),
@@ -987,7 +987,7 @@ pub fn native_expander(
         "arrow, open",
         "expander.arrow(OPEN).color",
         state_icon_color_of(&r.expander.arrow(WidgetState::OPEN)),
-        "native-theme-gpui/widgets/expander.rs:934",
+        "native-theme-gpui/widgets/expander.rs:1008",
     ));
     let info = info
         .config("arrow", match e.arrow_size {
@@ -1009,7 +1009,7 @@ pub fn native_expander(
             &r.expander.header(WidgetState::HOVER),
             "expander.header(HOVER).fill",
         ),
-        "native-theme-gpui/widgets/expander.rs:176",
+        "native-theme-gpui/widgets/expander.rs:185",
     );
     let info = match hover.read {
         Ok(Some(hover)) => info.color(hover),
@@ -1033,7 +1033,7 @@ pub fn native_expander(
             &r.expander.container(WidgetState::NONE),
             "expander.container(NONE).fill",
         ),
-        "native-theme-gpui/widgets/expander.rs:155",
+        "native-theme-gpui/widgets/expander.rs:164",
     );
     let info = match fill.read {
         Ok(Some(fill)) if e.frame_enabled != Some(false) => info.color(fill),
@@ -1057,7 +1057,10 @@ pub fn native_expander(
         info.colors(stated_claim(
             "body fill",
             "expander.content(NONE).fill",
-            fill_of(&content, "expander.content(NONE).fill"),
+            fill_of(
+                &r.expander.content(WidgetState::NONE),
+                "expander.content(NONE).fill",
+            ),
             "showcase",
         ))
         .config(
@@ -1307,13 +1310,8 @@ fn drawn_off(home: &str, margin: &native_theme::Edges) -> String {
 #[cfg(feature = "widgets")]
 fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool) -> WidgetInfo {
     let label = r.tab.label(WidgetState::NONE);
-    let drawn = TabLook::of(r).and_then(|look| {
-        match native_theme_gpui::label_font_unmapped(&label, "tab.label(NONE)") {
-            None => Ok(look),
-            Some(unstated) => Err(unstated),
-        }
-    });
-    let look = match drawn {
+    let unstated = native_theme_gpui::label_font_unmapped(&label, "tab.label(NONE)");
+    let look = match TabLook::of(r).and_then(|look| unstated.map_or(Ok(look), Err)) {
         Ok(look) => look,
         Err(unstated) => {
             let reason = format!(
@@ -1335,44 +1333,44 @@ fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool)
             "bar",
             "tab.bar(NONE).fill",
             fill_of(&r.tab.bar(WidgetState::NONE), "tab.bar(NONE).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:311",
+            "native-theme-gpui/widgets/tab_bar.rs:319",
         ))
         .colors(stated_claim(
             "unselected tab",
             "tab.tab(NONE).fill",
             fill_of(&r.tab.tab(WidgetState::NONE), "tab.tab(NONE).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:312",
+            "native-theme-gpui/widgets/tab_bar.rs:320",
         ))
         .colors(stated_claim(
             "label",
             "tab.label(NONE).color",
             text_color_of(&r.tab.label(WidgetState::NONE)),
-            "native-theme-gpui/widgets/tab_bar.rs:313",
+            "native-theme-gpui/widgets/tab_bar.rs:321",
         ))
         .colors(stated_claim(
             "selected tab",
             "tab.tab(SELECTED).fill",
             fill_of(&r.tab.tab(WidgetState::SELECTED), "tab.tab(SELECTED).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:320",
+            "native-theme-gpui/widgets/tab_bar.rs:328",
         ))
         .colors(stated_claim(
             "selected label",
             "tab.label(SELECTED).color",
             text_color_of(&r.tab.label(WidgetState::SELECTED)),
-            "native-theme-gpui/widgets/tab_bar.rs:321",
+            "native-theme-gpui/widgets/tab_bar.rs:329",
         ))
         .colors(edge_claim(
             "selected tab's outline",
             "tab.tab(SELECTED).stroke.color",
             Some(look.border),
             Some(f32::from(look.border_width)),
-            "native-theme-gpui/widgets/tab_bar.rs:485",
+            "native-theme-gpui/widgets/tab_bar.rs:490",
         ))
         .colors(stated_claim(
             "hovered unselected tab, in place of its fill, over the bar",
             "tab.tab(HOVER).fill",
             state_fill_of(&r.tab.tab(WidgetState::HOVER), "tab.tab(HOVER).fill"),
-            "native-theme-gpui/widgets/tab_bar.rs:314",
+            "native-theme-gpui/widgets/tab_bar.rs:322",
         ))
         .colors(
             // With no rule for HOVER, gpui-component's own hovered label,
@@ -1382,13 +1380,13 @@ fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool)
                     "hovered label",
                     "tab.label(HOVER).color",
                     state_text_color_of(&r.tab.label(WidgetState::HOVER)),
-                    "native-theme-gpui/widgets/tab_bar.rs:318",
+                    "native-theme-gpui/widgets/tab_bar.rs:326",
                 ),
                 None => stated_claim(
                     "hovered label, none stated: the selected tab's, gpui-component's own",
                     "tab.label(SELECTED).color",
                     text_color_of(&r.tab.label(WidgetState::SELECTED)),
-                    "native-theme-gpui/widgets/tab_bar.rs:504",
+                    "native-theme-gpui/widgets/tab_bar.rs:527",
                 ),
             },
         )
@@ -1401,7 +1399,7 @@ fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool)
                 "tab.indicator(SELECTED).fill",
             )
             .map(|fill| look.indicator.and(fill)),
-            "native-theme-gpui/widgets/tab_bar.rs:336",
+            "native-theme-gpui/widgets/tab_bar.rs:343",
         ));
     let [top, right, bottom, left] = padding_of(&r.tab.tab(WidgetState::NONE));
     let across = |stated: Option<f32>| match stated {
@@ -1594,14 +1592,14 @@ fn tab_bar_ring(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
             "focus ring",
             "focus_ring.stroke.color",
             ring_stroke_color_of(&r.focus_ring.stroke),
-            "native-theme-gpui/widgets/mod.rs:527",
+            "native-theme-gpui/widgets/mod.rs:569",
         ))
         .colors(inner.and_then(|_| {
             stated_claim(
                 "focus ring inner",
                 "focus_ring.inner_stroke.color",
                 ring_stroke_color_of(&r.focus_ring.inner_stroke),
-                "native-theme-gpui/widgets/mod.rs:528",
+                "native-theme-gpui/widgets/mod.rs:570",
             )
         }))
     } else {

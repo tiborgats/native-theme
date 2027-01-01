@@ -743,12 +743,14 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
         "showcase",
     ));
     let info = match text_color_of(&r.menu.item_label(WidgetState::NONE)) {
+        Some(_) if title_stated => info.colors(stated_claim(
+            "item text",
+            "menu.item_label(NONE).color",
+            text_color_of(&r.menu.item_label(WidgetState::NONE)),
+            "showcase",
+        )),
         Some(_) => info.colors(stated_claim(
-            if title_stated {
-                "item text"
-            } else {
-                "title and item text"
-            },
+            "title and item text",
             "menu.item_label(NONE).color",
             text_color_of(&r.menu.item_label(WidgetState::NONE)),
             "showcase",
@@ -1155,13 +1157,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3794",
+                "native-theme-gpui/widgets/menu.rs:3973",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3801",
+                "native-theme-gpui/widgets/menu.rs:3980",
             ))
         } else {
             info
@@ -1178,9 +1180,9 @@ pub(super) fn widget_menu(
                 "menu item text",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/widgets/menu.rs:3798",
+                "native-theme-gpui/widgets/menu.rs:3977",
             ))
-            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3802"))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3981"))
             .config(
                 "panel",
                 "as gpui-component's PopupMenu: its ring and shadow, no line, 0.25rem of padding, the rows 0.125rem apart and rounded 0.25rem less than the panel, a separator a row 2px high with a 1px line of border along its foot (gpui-component/styled.rs, popover_style; menu/popup_menu.rs, PopupMenu::render and render_item)",
@@ -1224,13 +1226,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3553",
+                "native-theme-gpui/widgets/menu.rs:3732",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3637",
+                "native-theme-gpui/widgets/menu.rs:3816",
             ))
             .config(
                 "danger row",
@@ -1257,7 +1259,7 @@ pub(super) fn widget_menu(
     ))
     .config(
         "panel",
-        "menu.panel(NONE) property by property over popover.panel: its fill, line, corners, padding and shadows, the popover's where the menu states none (widgets/menu.rs, part_over), and where neither does, gpui-component's own popover shadow, its ring too for a line neither states (widgets/shadows.rs, menu), and 0.25rem of padding, upstream's p_1",
+        "menu.panel(NONE) property by property over popover.panel: its fill, line, corners, padding and shadows, the popover's where the menu states none (widgets/menu.rs, panel_of), and where neither does, gpui-component's own popover shadow, its ring too for a line neither states (widgets/shadows.rs, menu), and 0.25rem of padding, upstream's p_1",
     )
     .config(
         "rows",

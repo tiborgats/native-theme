@@ -384,7 +384,7 @@ fn edge(t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> Vec<ColorClaim
             "button.body(NONE).stroke.color",
             stroke_color_of(&r.button.body(WidgetState::NONE)),
             width,
-            "native-theme-gpui/mapping/builders.rs:51",
+            "native-theme-gpui/mapping/builders.rs:50",
         )
     });
     let hovered = match (kind, native.is_some()) {
@@ -394,7 +394,7 @@ fn edge(t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> Vec<ColorClaim
                 "button.body(HOVER).stroke.color",
                 state_stroke_color_of(&r.button.body(WidgetState::HOVER)),
                 width,
-                "native-theme-gpui/mapping/builders.rs:888",
+                "native-theme-gpui/mapping/builders.rs:903",
             )
         }),
         (ButtonKind::Default | ButtonKind::DefaultOutline, true) => Some(claim(
@@ -436,39 +436,36 @@ fn edge(t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> Vec<ColorClaim
 fn selected_look(mut info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     let applied = native.filter(|r| native_theme_gpui::geometry::button_checked(r).is_ok());
     let fill = applied.and_then(|r| {
-        state_fill_of(
-            &r.button.body(WidgetState::CHECKED),
-            "button.body(CHECKED).fill",
-        )
-        .ok()
-        .flatten()
-    });
-    let text = applied.and_then(|r| state_text_color_of(&r.button.label(WidgetState::CHECKED)));
-    info.colors
-        .retain(|c| c.role.starts_with("border") || (c.role == "text" && text.is_none()));
-    let info = info.color(match fill {
-        Some(fill) => claim(
+        let fill = stated_claim(
             "bg",
             "button.body(CHECKED).fill",
-            fill,
-            "native-theme-gpui/mapping/builders.rs:125",
-        ),
-        None => claim(
+            state_fill_of(
+                &r.button.body(WidgetState::CHECKED),
+                "button.body(CHECKED).fill",
+            ),
+            "native-theme-gpui/mapping/builders.rs:124",
+        );
+        fill.read.ok().flatten()
+    });
+    let text = applied.and_then(|r| {
+        stated_claim(
+            "text",
+            "button.label(CHECKED).color",
+            state_text_color_of(&r.button.label(WidgetState::CHECKED)),
+            "native-theme-gpui/mapping/builders.rs:121",
+        )
+    });
+    info.colors
+        .retain(|c| c.role.starts_with("border") || (c.role == "text" && text.is_none()));
+    let fill = fill.unwrap_or_else(|| {
+        claim(
             "bg",
             "button_active",
             t.button_active,
             "gpui-component/button/button.rs:1439",
-        ),
+        )
     });
-    match text {
-        Some(text) => info.color(claim(
-            "text",
-            "button.label(CHECKED).color",
-            text,
-            "native-theme-gpui/mapping/builders.rs:122",
-        )),
-        None => info,
-    }
+    info.color(fill).colors(text)
 }
 
 /// `info`, [`button`]'s for a Default Button at rest under `native`, made the
@@ -503,7 +500,7 @@ pub(crate) fn checked_toggle(info: WidgetInfo, t: &Theme, native: Option<&NtThem
                 "button.body(CHECKED).stroke.color",
                 state_stroke_color_of(&r.button.body(WidgetState::CHECKED)),
                 width,
-                "native-theme-gpui/mapping/builders.rs:129",
+                "native-theme-gpui/mapping/builders.rs:128",
             ))
             .not_themeable(
                 "edge",
@@ -515,7 +512,7 @@ pub(crate) fn checked_toggle(info: WidgetInfo, t: &Theme, native: Option<&NtThem
                 "button.body(NONE).stroke.color",
                 stroke_color_of(&r.button.body(WidgetState::NONE)),
                 width,
-                "native-theme-gpui/mapping/builders.rs:51",
+                "native-theme-gpui/mapping/builders.rs:50",
             ))
             .not_themeable(
                 "edge",
@@ -880,20 +877,20 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
                 &r.button.body(WidgetState::DEFAULT),
                 "button.body(DEFAULT).fill",
             ),
-            "native-theme-gpui/mapping/builders.rs:141",
+            "native-theme-gpui/mapping/builders.rs:140",
         ))
         .colors(stated_claim(
             "text",
             "button.label(DEFAULT).color",
             text_color_of(&r.button.label(WidgetState::DEFAULT)),
-            "native-theme-gpui/mapping/builders.rs:946",
+            "native-theme-gpui/mapping/builders.rs:961",
         ));
     let rest = edge_claim(
         "border at rest",
         "button.body(DEFAULT).stroke.color",
         state_stroke_color_of(&r.button.body(WidgetState::DEFAULT)),
         width,
-        "native-theme-gpui/mapping/builders.rs:142",
+        "native-theme-gpui/mapping/builders.rs:141",
     )
     .or_else(|| {
         edge_claim(
@@ -901,7 +898,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
             "button.body(NONE).stroke.color",
             stroke_color_of(&r.button.body(WidgetState::NONE)),
             width,
-            "native-theme-gpui/mapping/builders.rs:143",
+            "native-theme-gpui/mapping/builders.rs:142",
         )
     });
     let hovered = edge_claim(
@@ -909,7 +906,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
         "button.body(HOVER).stroke.color",
         state_stroke_color_of(&r.button.body(WidgetState::HOVER)),
         width,
-        "native-theme-gpui/mapping/builders.rs:912",
+        "native-theme-gpui/mapping/builders.rs:927",
     )
     .or_else(|| {
         edge_claim(
@@ -917,7 +914,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
             "button.body(DEFAULT).stroke.color",
             stroke_color_of(&r.button.body(WidgetState::DEFAULT)),
             width,
-            "native-theme-gpui/mapping/builders.rs:913",
+            "native-theme-gpui/mapping/builders.rs:928",
         )
     });
     let info = info.colors(rest).colors(hovered);
@@ -929,7 +926,7 @@ pub fn dialog_default(t: &Theme, r: &NtTheme) -> WidgetInfo {
                 &r.button.body(WidgetState::DEFAULT),
                 "button.body(DEFAULT).fill",
             ),
-            "native-theme-gpui/mapping/builders.rs:938",
+            "native-theme-gpui/mapping/builders.rs:953",
         ))
         .color(claim(
             "active",
@@ -1154,7 +1151,7 @@ pub(super) fn native_toolbar(
                     &r.toolbar.button(WidgetState::HOVER),
                     "toolbar.button(HOVER).fill",
                 ),
-                "native-theme-gpui/mapping/builders.rs:759",
+                "native-theme-gpui/mapping/builders.rs:765",
             )
         })
         .unwrap_or_default();
@@ -1177,7 +1174,7 @@ pub(super) fn native_toolbar(
                     &r.toolbar.button(WidgetState::PRESSED),
                     "toolbar.button(PRESSED).fill",
                 ),
-                "native-theme-gpui/mapping/builders.rs:763",
+                "native-theme-gpui/mapping/builders.rs:769",
             )
         })
         .unwrap_or_default();
@@ -1196,7 +1193,7 @@ pub(super) fn native_toolbar(
         "toolbar.button(HOVER).stroke.color",
         states.and_then(|r| state_stroke_color_of(&r.toolbar.button(WidgetState::HOVER))),
         rest_border(native),
-        "native-theme-gpui/mapping/builders.rs:760",
+        "native-theme-gpui/mapping/builders.rs:766",
     );
     from.line(info.colors(edge))
 }
@@ -1492,7 +1489,7 @@ fn toolbar_checked_colors(
                     &r.toolbar.button(WidgetState::CHECKED),
                     "toolbar.button(CHECKED).fill",
                 ),
-                "native-theme-gpui/mapping/builders.rs:738",
+                "native-theme-gpui/mapping/builders.rs:744",
             );
             // The toolbar's checked label, else the push button's, else none
             // set, so the variant's one foreground letters it.
@@ -1500,14 +1497,14 @@ fn toolbar_checked_colors(
                 "checked text",
                 "toolbar.button_label(CHECKED).color",
                 state_text_color_of(&r.toolbar.button_label(WidgetState::CHECKED)),
-                "native-theme-gpui/mapping/builders.rs:728",
+                "native-theme-gpui/mapping/builders.rs:734",
             )
             .or_else(|| {
                 stated_claim(
                     "checked text",
                     "button.label(CHECKED).color",
                     state_text_color_of(&r.button.label(WidgetState::CHECKED)),
-                    "native-theme-gpui/mapping/builders.rs:733",
+                    "native-theme-gpui/mapping/builders.rs:739",
                 )
             })
             .or_else(|| {
@@ -1533,7 +1530,7 @@ fn toolbar_checked_colors(
                     )
                     .ok()
                     .flatten(),
-                    "native-theme-gpui/mapping/builders.rs:763",
+                    "native-theme-gpui/mapping/builders.rs:769",
                 ),
                 // `checked_fill` gives `Rest` only where `toolbar_button_rest`
                 // applies, which lays this fill over the selected style.
@@ -1546,13 +1543,13 @@ fn toolbar_checked_colors(
                     )
                     .ok()
                     .flatten(),
-                    "native-theme-gpui/mapping/builders.rs:1049",
+                    "native-theme-gpui/mapping/builders.rs:1064",
                 ),
                 (CheckedFill::Own, Some(_)) => Some(claim(
                     "selected bg",
                     "secondary_active",
                     t.secondary_active,
-                    "native-theme-gpui/mapping.rs:994",
+                    "native-theme-gpui/mapping.rs:1089",
                 )),
                 _ => None,
             };
@@ -1612,7 +1609,7 @@ fn toolbar_checked(
         "toolbar.button(CHECKED).stroke.color",
         applied.and_then(|r| state_stroke_color_of(&r.toolbar.button(WidgetState::CHECKED))),
         rest_border(native),
-        "native-theme-gpui/mapping/builders.rs:742",
+        "native-theme-gpui/mapping/builders.rs:748",
     ));
     info.not_themeable(
         "hover outline while checked",
@@ -2995,7 +2992,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
             "fill",
             "secondary_active",
             drawn_fill(&look.body.rest).filter(|_| rest == ButtonFill::SecondaryActive),
-            "native-theme-gpui/mapping.rs:994",
+            "native-theme-gpui/mapping.rs:1089",
         ))
         .colors(edge_claim(
             "border",
@@ -3029,13 +3026,13 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
             "fill",
             "secondary_active",
             drawn_fill(&look.body.rest).filter(|_| rest == ButtonFill::SecondaryActive),
-            "native-theme-gpui/mapping.rs:994",
+            "native-theme-gpui/mapping.rs:1089",
         ))
         .colors(stated_claim(
             "fill",
             "button_active",
             drawn_fill(&look.body.rest).filter(|_| rest == ButtonFill::ButtonActive),
-            "native-theme-gpui/mapping.rs:1041",
+            "native-theme-gpui/mapping.rs:1136",
         ))
         .colors(edge_claim(
             "border",
@@ -3075,7 +3072,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                 "hovered fill",
                 "secondary_active",
                 drawn_fill(&look.body.hovered).filter(|_| hovered == ButtonFill::SecondaryActive),
-                "native-theme-gpui/mapping.rs:994",
+                "native-theme-gpui/mapping.rs:1089",
             ))
             .colors(edge_claim(
                 "hovered border",
@@ -3094,7 +3091,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                 "pressed fill",
                 "secondary_active",
                 drawn_fill(&look.body.pressed).filter(|_| pressed == ButtonFill::SecondaryActive),
-                "native-theme-gpui/mapping.rs:994",
+                "native-theme-gpui/mapping.rs:1089",
             ))
             .colors(edge_claim(
                 "pressed border",
@@ -3142,13 +3139,13 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                 "hovered fill",
                 "secondary_active",
                 drawn_fill(&look.body.hovered).filter(|_| hovered == ButtonFill::SecondaryActive),
-                "native-theme-gpui/mapping.rs:994",
+                "native-theme-gpui/mapping.rs:1089",
             ))
             .colors(stated_claim(
                 "hovered fill",
                 "button_active",
                 drawn_fill(&look.body.hovered).filter(|_| hovered == ButtonFill::ButtonActive),
-                "native-theme-gpui/mapping.rs:1041",
+                "native-theme-gpui/mapping.rs:1136",
             ))
             .colors(edge_claim(
                 "hovered border",
@@ -3167,13 +3164,13 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
                 "pressed fill",
                 "secondary_active",
                 drawn_fill(&look.body.pressed).filter(|_| pressed == ButtonFill::SecondaryActive),
-                "native-theme-gpui/mapping.rs:994",
+                "native-theme-gpui/mapping.rs:1089",
             ))
             .colors(stated_claim(
                 "pressed fill",
                 "button_active",
                 drawn_fill(&look.body.pressed).filter(|_| pressed == ButtonFill::ButtonActive),
-                "native-theme-gpui/mapping.rs:1041",
+                "native-theme-gpui/mapping.rs:1136",
             ))
             .colors(edge_claim(
                 "pressed border",

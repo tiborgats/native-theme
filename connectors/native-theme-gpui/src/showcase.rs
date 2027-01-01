@@ -2762,13 +2762,24 @@ const NORMAL_WINDOW: &str = "normal";
 /// queries by a variable of that name, which the info's variant tells.
 const STATUS_KIND: &str = "kind";
 
+/// The days of a calendar's part as a home names them, at no state
+/// (`calendar.day(Today).fill`): the `CalendarDay` a claim's value queries,
+/// `CalendarDay::Today`.
+const CALENDAR_DAYS: &[&str] = &["InMonth", "Today", "OtherMonth"];
+
+/// Whether `states`, what a home queries its part at, is one of
+/// [`CALENDAR_DAYS`].
+fn names_a_day(states: &[&str]) -> bool {
+    matches!(states, [day] if CALENDAR_DAYS.contains(day))
+}
+
 /// The widget, the part, the state's `WidgetState` bits and the property of
 /// a query home, `<widget>.<part>(<state>).<property>`, its state the bits
 /// joined by `|` (`NONE` at rest), or the window's part in a normal window,
 /// `window.<part>(normal).<property>`, its state `normal`, the default
-/// `WindowState`; `None` for a home of another form, a global's path or a
-/// query with axis values (`NONE; variant=Primary`), which no claim reads
-/// yet.
+/// `WindowState`, or a calendar's day ([`CALENDAR_DAYS`]); `None` for a home
+/// of another form, a global's path or a query with axis values
+/// (`NONE; variant=Primary`), which no claim reads yet.
 fn query_home(field: &str) -> Option<(&str, &str, Vec<&str>, &str)> {
     let (head, rest) = field.split_once('(')?;
     let (query, property) = rest.split_once(").")?;
@@ -2782,7 +2793,9 @@ fn query_home(field: &str) -> Option<(&str, &str, Vec<&str>, &str)> {
     let states: Vec<&str> = query.split('|').collect();
     let window = widget == "window" && states == [NORMAL_WINDOW];
     let status = matches!(widget, "message" | "badge") && states == [STATUS_KIND];
-    (name(widget) && name(part) && (window || status || states.iter().all(|s| bit(s))))
+    let day = widget == "calendar" && names_a_day(&states);
+    let named = window || status || day;
+    (name(widget) && name(part) && (named || states.iter().all(|s| bit(s))))
         .then_some((widget, part, states, property))
 }
 
@@ -2885,6 +2898,11 @@ fn home_value_finding(value: &str, field: &str) -> Option<String> {
         vec!["WindowState::default()".to_string()]
     } else if states == [STATUS_KIND] {
         vec![STATUS_KIND.to_string()]
+    } else if names_a_day(&states) {
+        states
+            .iter()
+            .map(|day| format!("CalendarDay::{day}"))
+            .collect()
     } else {
         states.iter().map(|s| format!("WidgetState::{s}")).collect()
     };
@@ -5678,8 +5696,18 @@ fn a_claim_in_the_0_8_0_form_names_a_home() {
         Some(("badge", "container", vec!["kind"], "fill"))
     );
     assert_eq!(query_home("button.body(kind).fill"), None);
+    // A calendar's day, and that of no other widget.
+    assert_eq!(
+        query_home("calendar.day(Today).fill"),
+        Some(("calendar", "day", vec!["Today"], "fill"))
+    );
+    assert_eq!(query_home("button.body(Today).fill"), None);
 
     let passes = [
+        (
+            "fill_of(&r.calendar.day(CalendarDay::Today), \"calendar.day(Today).fill\")",
+            "calendar.day(Today).fill",
+        ),
         (
             "fill_of(&r.badge.container(kind), \"badge.container(kind).fill\")",
             "badge.container(kind).fill",
@@ -5728,6 +5756,10 @@ fn a_claim_in_the_0_8_0_form_names_a_home() {
         assert_eq!(home_value_finding(value, field), None, "{field}: {value}");
     }
     let fails = [
+        (
+            "fill_of(&r.calendar.day(CalendarDay::InMonth))",
+            "calendar.day(Today).fill",
+        ),
         // Another state, a bit more or less, another part, widget or
         // property.
         (

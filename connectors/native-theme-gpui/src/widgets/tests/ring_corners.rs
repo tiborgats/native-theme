@@ -170,7 +170,9 @@ fn a_ring_has_its_parts_corners(cx: &mut TestAppContext) {
         Preset::MacosTahoe,
         Preset::MacosGoldenGate,
     ] {
-        let r = preset_resolved(preset, &ThemeContext::light());
+        let mut r = preset_resolved(preset, &ThemeContext::light());
+        // macOS' buttons are out of the Tab order, and ringed in it.
+        r.button.takes_tab = Some(true);
         for (name, build, part, homes) in CASES {
             for by_key in [true, false] {
                 let what = format!("{preset:?}, {name}, by a key: {by_key}");

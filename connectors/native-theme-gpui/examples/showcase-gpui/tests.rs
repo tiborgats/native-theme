@@ -32299,6 +32299,11 @@ fn the_basic_drop_down_and_scroll_bar_are_recorded_where_they_are_drawn(cx: &mut
     let mut faults = Vec::new();
     for (preset, shows_bar) in [("kde-breeze", true), ("adwaita", false)] {
         use_light_preset(&mut cx, &showcase, preset);
+        // kde-breeze's bar would fade away over adwaita's time.
+        if let Some(mut r) = theme(&mut cx, &showcase) {
+            r.scrollbar.hide_transition = None;
+            install_next(&mut cx, &r);
+        }
         show(&mut cx, &showcase, Page::Basic);
         draw(&mut cx);
         let drawn = read(&mut cx, &showcase, |this, cx| {
@@ -35056,42 +35061,42 @@ fn checkbox_homes(
     let rest = at(
         (
             "checkbox.indicator(NONE).fill",
-            "native-theme-gpui/widgets/checkbox.rs:221",
+            "native-theme-gpui/widgets/checkbox.rs:230",
         ),
         (
             "radio.indicator(NONE).fill",
-            "native-theme-gpui/widgets/checkbox.rs:222",
+            "native-theme-gpui/widgets/checkbox.rs:231",
         ),
     );
     let fill = match (stated_disabled, checked) {
         (true, false) => at(
             (
                 "checkbox.indicator(DISABLED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:173",
+                "native-theme-gpui/widgets/checkbox.rs:182",
             ),
             (
                 "radio.indicator(DISABLED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:175",
+                "native-theme-gpui/widgets/checkbox.rs:184",
             ),
         ),
         (true, true) => at(
             (
                 "checkbox.indicator(DISABLED|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:174",
+                "native-theme-gpui/widgets/checkbox.rs:183",
             ),
             (
                 "radio.indicator(DISABLED|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:176",
+                "native-theme-gpui/widgets/checkbox.rs:185",
             ),
         ),
         (false, true) => at(
             (
                 "checkbox.indicator(CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:228",
+                "native-theme-gpui/widgets/checkbox.rs:237",
             ),
             (
                 "radio.indicator(CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:229",
+                "native-theme-gpui/widgets/checkbox.rs:238",
             ),
         ),
         (false, false) => rest,
@@ -35100,22 +35105,22 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:946",
+                "native-theme-gpui/widgets/checkbox.rs:1026",
             ),
             (
                 "radio.indicator(HOVER|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:948",
+                "native-theme-gpui/widgets/checkbox.rs:1028",
             ),
         )
     } else if drawn_state_fill(&indicator(WidgetState::HOVER.into())).is_some() {
         at(
             (
                 "checkbox.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:945",
+                "native-theme-gpui/widgets/checkbox.rs:1025",
             ),
             (
                 "radio.indicator(HOVER).fill",
-                "native-theme-gpui/widgets/checkbox.rs:947",
+                "native-theme-gpui/widgets/checkbox.rs:1027",
             ),
         )
     } else {
@@ -35125,22 +35130,22 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.indicator(HOVER|CHECKED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:187",
+                "native-theme-gpui/widgets/checkbox.rs:196",
             ),
             (
                 "radio.indicator(HOVER|CHECKED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:189",
+                "native-theme-gpui/widgets/checkbox.rs:198",
             ),
         )
     } else {
         at(
             (
                 "checkbox.indicator(HOVER).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:186",
+                "native-theme-gpui/widgets/checkbox.rs:195",
             ),
             (
                 "radio.indicator(HOVER).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:188",
+                "native-theme-gpui/widgets/checkbox.rs:197",
             ),
         )
     };
@@ -35149,44 +35154,44 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.indicator(DISABLED|CHECKED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:322",
+                "native-theme-gpui/widgets/checkbox.rs:336",
             ),
             (
                 "radio.indicator(DISABLED|CHECKED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:325",
+                "native-theme-gpui/widgets/checkbox.rs:339",
             ),
         )
     } else if stroked_disabled {
         at(
             (
                 "checkbox.indicator(DISABLED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:320",
+                "native-theme-gpui/widgets/checkbox.rs:334",
             ),
             (
                 "radio.indicator(DISABLED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:324",
+                "native-theme-gpui/widgets/checkbox.rs:338",
             ),
         )
     } else if checked {
         at(
             (
                 "checkbox.indicator(CHECKED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:243",
+                "native-theme-gpui/widgets/checkbox.rs:252",
             ),
             (
                 "radio.indicator(CHECKED).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:244",
+                "native-theme-gpui/widgets/checkbox.rs:253",
             ),
         )
     } else {
         at(
             (
                 "checkbox.indicator(NONE).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:250",
+                "native-theme-gpui/widgets/checkbox.rs:259",
             ),
             (
                 "radio.indicator(NONE).stroke.color",
-                "native-theme-gpui/widgets/checkbox.rs:251",
+                "native-theme-gpui/widgets/checkbox.rs:260",
             ),
         )
     };
@@ -35205,33 +35210,33 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.label(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:268",
+                "native-theme-gpui/widgets/checkbox.rs:282",
             ),
             (
                 "radio.label(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:270",
+                "native-theme-gpui/widgets/checkbox.rs:284",
             ),
         )
     } else if label_ruled {
         at(
             (
                 "checkbox.label(DISABLED).color",
-                "native-theme-gpui/widgets/checkbox.rs:267",
+                "native-theme-gpui/widgets/checkbox.rs:281",
             ),
             (
                 "radio.label(DISABLED).color",
-                "native-theme-gpui/widgets/checkbox.rs:269",
+                "native-theme-gpui/widgets/checkbox.rs:283",
             ),
         )
     } else {
         at(
             (
                 "checkbox.label(NONE).color",
-                "native-theme-gpui/widgets/checkbox.rs:258",
+                "native-theme-gpui/widgets/checkbox.rs:268",
             ),
             (
                 "radio.label(NONE).color",
-                "native-theme-gpui/widgets/checkbox.rs:258",
+                "native-theme-gpui/widgets/checkbox.rs:270",
             ),
         )
     };
@@ -35254,22 +35259,22 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.checkmark(DISABLED|CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:893",
+                "native-theme-gpui/widgets/checkbox.rs:973",
             ),
             (
                 "radio.dot(DISABLED|CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:304",
+                "native-theme-gpui/widgets/checkbox.rs:318",
             ),
         )
     } else {
         at(
             (
                 "checkbox.checkmark(CHECKED).color",
-                "native-theme-gpui/widgets/checkbox.rs:203",
+                "native-theme-gpui/widgets/checkbox.rs:212",
             ),
             (
                 "radio.dot(CHECKED).fill",
-                "native-theme-gpui/widgets/checkbox.rs:198",
+                "native-theme-gpui/widgets/checkbox.rs:207",
             ),
         )
     };
@@ -35279,11 +35284,11 @@ fn checkbox_homes(
         at(
             (
                 "checkbox.label(NONE).color",
-                "native-theme-gpui/widgets/checkbox.rs:258",
+                "native-theme-gpui/widgets/checkbox.rs:268",
             ),
             (
                 "radio.label(NONE).color",
-                "native-theme-gpui/widgets/checkbox.rs:258",
+                "native-theme-gpui/widgets/checkbox.rs:270",
             ),
         )
     };
@@ -35424,33 +35429,33 @@ fn switch_homes(r: &native_theme::ResolvedTheme, checked: bool, disabled: bool) 
         (
             (
                 "switch.track(DISABLED).fill",
-                "native-theme-gpui/widgets/switch.rs:179",
+                "native-theme-gpui/widgets/switch.rs:199",
             ),
             (
                 "switch.track(DISABLED|CHECKED).fill",
-                "native-theme-gpui/widgets/switch.rs:180",
+                "native-theme-gpui/widgets/switch.rs:200",
             ),
         )
     } else {
         (
             (
                 "switch.track(NONE).fill",
-                "native-theme-gpui/widgets/switch.rs:177",
+                "native-theme-gpui/widgets/switch.rs:197",
             ),
             (
                 "switch.track(CHECKED).fill",
-                "native-theme-gpui/widgets/switch.rs:178",
+                "native-theme-gpui/widgets/switch.rs:198",
             ),
         )
     };
     let track = pick([
         (
             "switch.track(NONE).fill",
-            "native-theme-gpui/widgets/switch.rs:177",
+            "native-theme-gpui/widgets/switch.rs:197",
         ),
         (
             "switch.track(CHECKED).fill",
-            "native-theme-gpui/widgets/switch.rs:178",
+            "native-theme-gpui/widgets/switch.rs:198",
         ),
         off,
         off_on,
@@ -35474,95 +35479,95 @@ fn switch_homes(r: &native_theme::ResolvedTheme, checked: bool, disabled: bool) 
     let hover = match (checked, hover_ruled) {
         (false, true) => (
             "switch.track(HOVER).fill",
-            "native-theme-gpui/widgets/switch.rs:161",
+            "native-theme-gpui/widgets/switch.rs:180",
         ),
         (true, true) => (
             "switch.track(HOVER|CHECKED).fill",
-            "native-theme-gpui/widgets/switch.rs:156",
+            "native-theme-gpui/widgets/switch.rs:175",
         ),
         (false, false) => (
             "switch.track(NONE).fill",
-            "native-theme-gpui/widgets/switch.rs:148",
+            "native-theme-gpui/widgets/switch.rs:167",
         ),
         (true, false) => (
             "switch.track(CHECKED).fill",
-            "native-theme-gpui/widgets/switch.rs:148",
+            "native-theme-gpui/widgets/switch.rs:167",
         ),
     };
     let track_outline = pick([
         (
             "switch.track(NONE).stroke.color",
-            "native-theme-gpui/widgets/switch.rs:196",
+            "native-theme-gpui/widgets/switch.rs:217",
         ),
         (
             "switch.track(CHECKED).stroke.color",
-            "native-theme-gpui/widgets/switch.rs:197",
+            "native-theme-gpui/widgets/switch.rs:218",
         ),
         (
             "switch.track(DISABLED).stroke.color",
-            "native-theme-gpui/widgets/switch.rs:198",
+            "native-theme-gpui/widgets/switch.rs:219",
         ),
         (
             "switch.track(DISABLED|CHECKED).stroke.color",
-            "native-theme-gpui/widgets/switch.rs:199",
+            "native-theme-gpui/widgets/switch.rs:220",
         ),
     ]);
     let thumb_outline = pick([
         (
             "switch.thumb(NONE).stroke.color",
-            "native-theme-gpui/widgets/switch.rs:206",
+            "native-theme-gpui/widgets/switch.rs:227",
         ),
         (
             "switch.thumb(CHECKED).stroke.color",
-            "native-theme-gpui/widgets/switch.rs:207",
+            "native-theme-gpui/widgets/switch.rs:228",
         ),
         (
             "switch.thumb(DISABLED).stroke.color",
-            "native-theme-gpui/widgets/switch.rs:208",
+            "native-theme-gpui/widgets/switch.rs:229",
         ),
         (
             "switch.thumb(DISABLED|CHECKED).stroke.color",
-            "native-theme-gpui/widgets/switch.rs:209",
+            "native-theme-gpui/widgets/switch.rs:230",
         ),
     ]);
     let thumb = pick([
         (
             "switch.thumb(NONE).fill",
-            "native-theme-gpui/widgets/switch.rs:187",
+            "native-theme-gpui/widgets/switch.rs:208",
         ),
         (
             "switch.thumb(CHECKED).fill",
-            "native-theme-gpui/widgets/switch.rs:188",
+            "native-theme-gpui/widgets/switch.rs:209",
         ),
         (
             "switch.thumb(DISABLED).fill",
-            "native-theme-gpui/widgets/switch.rs:189",
+            "native-theme-gpui/widgets/switch.rs:210",
         ),
         (
             "switch.thumb(DISABLED|CHECKED).fill",
-            "native-theme-gpui/widgets/switch.rs:190",
+            "native-theme-gpui/widgets/switch.rs:211",
         ),
     ]);
     let label = match native_theme_gpui::widgets::SwitchLook::label_home(r, checked, disabled) {
         Ok(SwitchLabelHome::Rest) => (
             "switch.label(NONE).color",
-            "native-theme-gpui/widgets/switch.rs:351",
+            "native-theme-gpui/widgets/switch.rs:383",
         ),
         Ok(SwitchLabelHome::Checked) => (
             "switch.label(CHECKED).color",
-            "native-theme-gpui/widgets/switch.rs:352",
+            "native-theme-gpui/widgets/switch.rs:384",
         ),
         Ok(SwitchLabelHome::Disabled) => (
             "switch.label(DISABLED).color",
-            "native-theme-gpui/widgets/switch.rs:353",
+            "native-theme-gpui/widgets/switch.rs:385",
         ),
         Ok(SwitchLabelHome::DisabledChecked) => (
             "switch.label(DISABLED|CHECKED).color",
-            "native-theme-gpui/widgets/switch.rs:354",
+            "native-theme-gpui/widgets/switch.rs:386",
         ),
         _ => (
             "colors.window.foreground",
-            "native-theme-gpui/widgets/switch.rs:413",
+            "native-theme-gpui/widgets/switch.rs:445",
         ),
     };
     [track, hover, track_outline, thumb_outline, thumb, label]
@@ -35643,8 +35648,8 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
         "toolbar.button_icon",
         "native-theme-gpui/widgets/button.rs:374",
     );
-    const OWN_FLAT: Leaf = ("secondary_active", "native-theme-gpui/mapping.rs:994");
-    const OWN_PUSH: Leaf = ("button_active", "native-theme-gpui/mapping.rs:1041");
+    const OWN_FLAT: Leaf = ("secondary_active", "native-theme-gpui/mapping.rs:1089");
+    const OWN_PUSH: Leaf = ("button_active", "native-theme-gpui/mapping.rs:1136");
     // gpui-component's of a variant the theme has no rule for.
     const OUTLINED: Leaf = ("input", "native-theme-gpui/widgets/button/variant.rs:49");
     const OUTLINED_LABEL: Leaf = (
@@ -35924,7 +35929,7 @@ fn a_theme_drawn_buttons_info_prints_its_look() {
 /// ring the controls draw -- one stroke above 0 wide, a finite offset and
 /// nothing `widgets::part_ring_unmapped` names. The global ring is claimed
 /// as `focus_ring.stroke`'s colour, read by `FocusRing::of`
-/// (native-theme-gpui/widgets/mod.rs:394); a ring of the part's own (0.8.0 spec
+/// (`native-theme-gpui/widgets/mod.rs`); a ring of the part's own (0.8.0 spec
 /// §2, `FocusIndicator`: `PartStyle.focus`) claims no global colour, and a
 /// focus ring line names it at its home (`RingHomes::stroke`); with no ring
 /// drawn, no ring is claimed.
@@ -35955,7 +35960,7 @@ fn ring_findings(
             (
                 crate::info::stated(color),
                 "focus_ring.stroke.color",
-                "native-theme-gpui/widgets/mod.rs:527",
+                "native-theme-gpui/widgets/mod.rs:569",
             )
         });
     let mut wrong = Vec::new();
@@ -36455,11 +36460,11 @@ fn a_switchs_info_reads_its_label_at_its_own_homes() {
     let stated_homes = [
         (
             "switch.label(NONE).color",
-            "native-theme-gpui/widgets/switch.rs:351",
+            "native-theme-gpui/widgets/switch.rs:383",
         ),
         (
             "switch.label(DISABLED).color",
-            "native-theme-gpui/widgets/switch.rs:353",
+            "native-theme-gpui/widgets/switch.rs:385",
         ),
     ];
     for (r, homes, gap, size) in [
@@ -36535,12 +36540,12 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
         let hover = if drawn_state_fill(&r.slider.thumb(WidgetState::HOVER)).is_some() {
             (
                 "slider.thumb(HOVER).fill",
-                "native-theme-gpui/widgets/slider.rs:263",
+                "native-theme-gpui/widgets/slider.rs:271",
             )
         } else {
             (
                 "slider.thumb(NONE).fill",
-                "native-theme-gpui/widgets/slider.rs:262",
+                "native-theme-gpui/widgets/slider.rs:270",
             )
         };
         let outline = ThumbOutline::of(&r, false)
@@ -36562,7 +36567,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     Some(look.track),
                     (
                         "slider.track(NONE).fill",
-                        "native-theme-gpui/widgets/slider.rs:249",
+                        "native-theme-gpui/widgets/slider.rs:257",
                     ),
                 ),
                 (
@@ -36570,7 +36575,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     Some(look.fill),
                     (
                         "slider.active_track(NONE).fill",
-                        "native-theme-gpui/widgets/slider.rs:254",
+                        "native-theme-gpui/widgets/slider.rs:262",
                     ),
                 ),
                 (
@@ -36578,7 +36583,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.track(WidgetState::NONE)),
                     (
                         "slider.track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:1014",
+                        "native-theme-gpui/widgets/slider.rs:1088",
                     ),
                 ),
                 (
@@ -36586,7 +36591,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     line(&r.slider.active_track(WidgetState::NONE)),
                     (
                         "slider.active_track(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:1022",
+                        "native-theme-gpui/widgets/slider.rs:1096",
                     ),
                 ),
                 (
@@ -36594,7 +36599,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     Some(look.thumb_color),
                     (
                         "slider.thumb(NONE).fill",
-                        "native-theme-gpui/widgets/slider.rs:260",
+                        "native-theme-gpui/widgets/slider.rs:268",
                     ),
                 ),
                 ("hover", look.hover_thumb, hover),
@@ -36603,7 +36608,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                     outline.and_then(|o| o.rest),
                     (
                         "slider.thumb(NONE).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:157",
+                        "native-theme-gpui/widgets/slider.rs:164",
                     ),
                 ),
                 (
@@ -36613,7 +36618,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                         .filter(|_| ruled(WidgetState::HOVER)),
                     (
                         "slider.thumb(HOVER).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:167",
+                        "native-theme-gpui/widgets/slider.rs:174",
                     ),
                 ),
                 (
@@ -36623,7 +36628,7 @@ fn a_theme_drawn_sliders_info_prints_its_look() {
                         .filter(|_| ruled(WidgetState::FOCUSED)),
                     (
                         "slider.thumb(FOCUSED).stroke.color",
-                        "native-theme-gpui/widgets/slider.rs:171",
+                        "native-theme-gpui/widgets/slider.rs:178",
                     ),
                 ),
             ],

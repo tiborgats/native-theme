@@ -446,25 +446,28 @@ fn drawn_popover(t: &Theme, r: &NtTheme) -> WidgetInfo {
             "none: the theme states no size of popover.arrow, and the panel opens 0.25rem from its trigger, as gpui-component's",
         );
     };
-    let (home, fill) = match fill_of(&r.popover.arrow, "popover.arrow.fill") {
-        Ok(None) => (
+    let own = stated_claim(
+        "arrow",
+        "popover.arrow.fill",
+        fill_of(&r.popover.arrow, "popover.arrow.fill"),
+        "showcase",
+    );
+    let fill = match own.read {
+        Ok(None) => stated_claim(
+            "arrow",
             "popover.panel.fill",
             fill_of(&r.popover.panel, "popover.panel.fill"),
+            "showcase",
         ),
-        stated => ("popover.arrow.fill", stated),
+        _ => own,
     };
-    if matches!(fill, Ok(None)) {
+    if matches!(fill.read, Ok(None)) {
         return info.config(
             "arrow",
             "none: the theme states a size of popover.arrow and no fill of it or of popover.panel, and the panel opens 0.25rem from its trigger, as gpui-component's (native-theme-gpui/widgets/popover.rs, Arrow)",
         );
     }
-    info.colors(stated_claim(
-        "arrow",
-        home,
-        fill,
-        "showcase",
-    ))
+    info.colors(fill)
     .colors(edge_claim(
         "arrow's line",
         "popover.arrow.stroke.color",
