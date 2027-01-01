@@ -28,6 +28,7 @@ use super::row::{
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Fade, FadedPart, Fades, MIXED, Motion, looks};
 use crate::mapping::{ICED_SCROLLBAR_WIDTH, ICED_SCROLLER_WIDTH};
+use crate::opacity::with_opacity;
 use crate::paint::{Look, paint_part, rounded_or};
 use crate::scale::with_scrolled;
 use crate::{Mapped, Unmapped};
@@ -763,7 +764,10 @@ fn scroll_look_with(
 /// while a handle is held or the pointer is on a bar that shows, and that
 /// long after either, after the content last moved and, with
 /// `ScrollOrPointer`, after the pointer last moved in the area; with
-/// `ScrollOrBar` the pointer on a hidden bar's strip shows it. A groove
+/// `ScrollOrBar` the pointer on a hidden bar's strip shows it. Such a bar
+/// comes by `scrollbar.reveal_transition` and goes by
+/// `scrollbar.hide_transition`, the groove's opacity and the handle's one,
+/// turned round from where it stands by what shows it. A groove
 /// and a handle are as thick as the theme states them off the bar, on the
 /// groove, on the handle and held (GNOME's floating bar widens under the
 /// pointer): a bar grows from the area's edge over the content, whose room
@@ -1944,7 +1948,11 @@ where
         };
         if self.look.overlay {
             if bars.vertical.is_some() || bars.horizontal.is_some() {
-                renderer.with_layer(view, paint);
+                let opacity = match self.look.reveal {
+                    Some(_) => state.shown.opacity(),
+                    None => 1.0,
+                };
+                with_opacity(opacity, || renderer.with_layer(view, paint));
             }
         } else {
             paint(renderer);

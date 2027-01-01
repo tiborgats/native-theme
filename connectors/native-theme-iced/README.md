@@ -258,7 +258,7 @@ let controls: Column<'_, Message> = column![
   drag let go on the other half, the thumb not following the pointer;
   Space and Return toggle it at the key's press. Under `WinUiButton` Tab and a
   press give it the focus, a click changes it at the release, and Space alone
-  toggles it, at its release; under `NsButton` Tab gives it the focus and a
+  toggles it, at its release, not drawn pressed meanwhile; under `NsButton` Tab gives it the focus and a
   press, which toggles it, none. Elsewhere it takes no key and
   no focus, Tab passing it, as iced's `Toggler`. It draws
   the focus ring round its track, or `switch.container`'s where the theme
@@ -780,7 +780,8 @@ let controls: Column<'_, Message> = column![
   draw: one whose timing's parameters draw no curve (a piece's of
   `progress_bar.indeterminate_motion` too), and, where the theme
   was resolved for full motion, one of a part the widgets draw without
-  motion (Limits); under less motion a connector animates nothing, so that
+  motion (Limits); under less motion a connector animates nothing but a
+  hiding scroll bar's way out where the theme still states it, so that
   is no gap. Such a part changes at once and keeps its whole look. A part that states its `fades`, or that it has none,
   is drawn by them and its `transition` is not read: the popover, the
   tooltip and the list come in, and a switch's track and thumb change, at once, and a
@@ -1497,11 +1498,11 @@ let controls: Column<'_, Message> = column![
   Under `WinUiSlider` Tab and a left press focus it, the press putting the
   value at the pointer and holding it, the arrows move it by `single_step`
   (`step` where unset), Home and End to its ends, and the page keys and the
-  wheel nothing. Under `NsSlider` Tab alone focuses it, Left and Right then
-  move it by 5 % of the range and Page Up and Page Down go to its ends; the
+  wheel nothing. Under `NsSlider` Tab alone focuses it, Right then raises it
+  by 5 % of the range and Page Up and Page Down go to its ends; the
   rest is iced's own. Under `GtkScale` (adwaita, GN-93.1 to GN-93.3) Tab and a
   press of any of the three buttons focus it, the press's focus showing its
-  ring only where the last input before it was a key. The arrows, `+` and `-` move it
+  ring only where a key was pressed last before it. The arrows, `+` and `-` move it
   by `single_step` (`step` where unset), with Ctrl by `page_step` (ten steps
   where unset), Page Up and Page Down by `page_step`, with Ctrl towards their
   side, and Home and End go to its ends; from right to left Left raises the
@@ -1564,7 +1565,10 @@ let controls: Column<'_, Message> = column![
   `timings.scrollbar_auto_hide_ms`, that long after the content last moved
   (`Scroll`), or also the pointer left the bar's own strip (`ScrollOrBar`) or
   last moved over the area (`ScrollOrPointer`); a bar that shows stays while
-  the pointer is on it or holds its handle. `view` is
+  the pointer is on it or holds its handle. Such a bar comes by
+  `scrollbar.reveal_transition` and goes by `scrollbar.hide_transition`, its
+  groove and its handle at one opacity, turned round from where it stands by
+  what shows it. `view` is
   `NONE` where the area itself holds the keyboard focus (a list),
   `UNFOCUSED_VIEW` otherwise. A press on the handle holds it, in a floating
   bar one beside it too, at any place across the bar; a press on the
@@ -2551,6 +2555,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   text's end, and no operation of iced's reads where it was. So iced's own
   `text_input` that gets the focus back has its caret there; a
   `widgets::TextField` has it where it was.
+- **A scroll bar that comes and goes:** iced 0.14 has no opacity for a group
+  of primitives, so the groove and the handle fade each by itself, and the
+  groove shows through the handle on the way.
 - **Fading panels:** iced 0.14 has no opacity for a group of widgets, so a
   popover's, a drop-down list's and a dialog's fade reaches what this crate
   draws in it (the panel, its line and shadow, the crate's widgets and their
@@ -2978,7 +2985,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   a left press and binds no key and no wheel line. A dialog binds keys only
   under `dialog.interaction`, and `widgets::Slider` is iced's own slider
   without `slider.interaction`, and under `NsSlider` in what was not measured
-  of it: the wheel, a press and a drag, Up and Down. Under `GtkScale` a
+  of it: the wheel, a press and a drag, Left, Up and Down. Under `GtkScale` a
   touchpad's smooth scrolling, not measured, goes on to the view round it.
 - **A view's current row after its rows change:** without row keys a
   `widgets::List` or `widgets::Table` is told only its rows as they are

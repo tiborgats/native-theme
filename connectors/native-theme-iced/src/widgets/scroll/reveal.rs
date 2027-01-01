@@ -1,5 +1,7 @@
-//! What shows a floating bar that hides while its view rests, and when it
-//! hides again (`scrollbar.reveal`, `timings.scrollbar_auto_hide_ms`).
+//! What shows a floating bar that hides while its view rests, when it
+//! hides again, and how it comes and goes (`scrollbar.reveal`,
+//! `timings.scrollbar_auto_hide_ms`, `scrollbar.reveal_transition`,
+//! `scrollbar.hide_transition`).
 
 use std::time::Duration;
 
@@ -7,6 +9,7 @@ use iced_core::time::Instant;
 use iced_core::{Event, Shell, Vector, mouse, window};
 use native_theme::{ResolvedTheme, ScrollbarReveal};
 
+use crate::fade::{Fade, Motion, transition_not_drawn};
 use crate::{Mapped, Unmapped};
 
 /// Where the pointer shows a hidden bar.
@@ -27,6 +30,10 @@ pub(crate) struct Reveal {
     pointer: By,
     /// How long they stay after the last event that shows them.
     wait: Duration,
+    /// How their opacity comes as they are shown; `None`: at once.
+    comes: Option<Motion>,
+    /// How it goes after the wait.
+    goes: Option<Motion>,
 }
 
 impl Reveal {
@@ -39,9 +46,17 @@ impl Reveal {
     /// [`Unmapped`] at an event this crate does not know.
     pub(super) fn of(r: &ResolvedTheme) -> Mapped<Option<Self>> {
         let s = &r.scrollbar;
-        let (true, Some(reveal), Some(wait)) =
-            (s.overlay_mode, s.reveal, r.timings.scrollbar_auto_hide_ms)
-        else {
+        if !s.overlay_mode {
+            return Ok(None);
+        }
+        let ways = [
+            (s.reveal_transition, "scrollbar.reveal_transition"),
+            (s.hide_transition, "scrollbar.hide_transition"),
+        ];
+        let (Some(reveal), Some(wait)) = (s.reveal, r.timings.scrollbar_auto_hide_ms) else {
+            for (transition, home) in ways {
+                transition_not_drawn(r, transition, home);
+            }
             return Ok(None);
         };
         let pointer = match reveal {
@@ -50,9 +65,14 @@ impl Reveal {
             ScrollbarReveal::ScrollOrPointer => By::View,
             _ => return Err(Unmapped("scrollbar.reveal")),
         };
+        let [(comes, comes_home), (goes, goes_home)] = ways;
+        let comes = Motion::of(r, comes, comes_home);
+        let goes = Motion::as_stated(r, goes, goes_home);
         Ok(Some(Self {
             pointer,
             wait: Duration::from_millis(u64::from(wait)),
+            comes,
+            goes,
         }))
     }
 }
@@ -84,17 +104,33 @@ pub(super) struct Shown {
     kept: bool,
     /// Where the content stood at the last event; `None` before the first.
     offset: Option<Vector>,
+    /// Their opacity, on its way to the whole or to nothing.
+    fade: Option<Fade<f32>>,
+    /// That opacity at the last frame.
+    opacity: f32,
 }
 
 impl Shown {
+    /// Whether the bars show, one that goes too.
     pub(super) fn now(&self) -> bool {
+        self.stays() || self.opacity > 0.0
+    }
+
+    /// Whether the bars show and do not go yet.
+    fn stays(&self) -> bool {
         self.asked || self.since.is_some()
     }
 
+    /// The bars' opacity at the last frame.
+    pub(super) fn opacity(&self) -> f32 {
+        self.opacity
+    }
+
     /// Takes `event`, which leaves the content and the pointer as `after`
-    /// says: shows the bars, keeps them while a handle is held or the
-    /// pointer is on one that shows, hides them at the end of the wait, and
-    /// asks for the frames these need.
+    /// says: shows the bars, turning those that go round from where they
+    /// stand, keeps them while a handle is held or the pointer is on one
+    /// that shows, lets them go at the end of the wait, and asks for the
+    /// frames these need.
     pub(super) fn update<Message>(
         &mut self,
         look: Reveal,
@@ -111,7 +147,7 @@ impl Shown {
         let was_kept = std::mem::replace(&mut self.kept, keeps);
         // What only keeps them asks for no frame: a view at rest is not
         // drawn again while the pointer stays on the bar.
-        if scrolled || moved || (keeps && !self.now()) || (was_kept && !keeps) {
+        if scrolled || moved || (keeps && !self.stays()) || (was_kept && !keeps) {
             self.asked = true;
         }
         let Event::Window(window::Event::RedrawRequested(now)) = event else {
@@ -123,16 +159,21 @@ impl Shown {
         if std::mem::take(&mut self.asked) {
             self.since = Some(*now);
         }
-        if keeps {
-            return;
+        if !keeps && let Some(hides) = self.since.and_then(|since| since.checked_add(look.wait)) {
+            if *now >= hides {
+                self.since = None;
+            } else {
+                shell.request_redraw_at(hides);
+            }
         }
-        let Some(hides) = self.since.and_then(|since| since.checked_add(look.wait)) else {
-            return;
-        };
-        if *now >= hides {
-            self.since = None;
+        let (to, motion) = if self.since.is_some() {
+            (1.0, look.comes)
         } else {
-            shell.request_redraw_at(hides);
-        }
+            (0.0, look.goes)
+        };
+        let fade = self.fade.get_or_insert_with(|| Fade::new(0.0, *now));
+        fade.go(to, motion, *now);
+        fade.request_frames(*now, shell);
+        self.opacity = fade.look(*now);
     }
 }
