@@ -466,7 +466,7 @@ fn a_marks_width_is_the_ticks_size_on_the_sliders_axis(cx: &mut TestAppContext) 
 #[gpui::test]
 fn ticks_without_a_colour_leave_the_slider_as_it_is(cx: &mut TestAppContext) {
     let state = cx.new(|_| SliderState::new().min(0.).max(100.).default_value(50.));
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
     for state in [WidgetState::NONE, WidgetState::CHECKED] {
         assert!(
             crate::fill(
@@ -475,14 +475,14 @@ fn ticks_without_a_colour_leave_the_slider_as_it_is(cx: &mut TestAppContext) {
                 "slider.tick"
             )
             .is_err(),
-            "adwaita states no tick colour"
+            "material-3 states no tick colour"
         );
     }
     let bare = |cx: &mut TestAppContext, ticked: bool| {
         let s = state.clone();
         let cx = window_with(
             cx,
-            Some((Preset::Adwaita, ThemeContext::light())),
+            Some((Preset::Material3, ThemeContext::light())),
             Box::new(move |_, _| {
                 let slider = Slider::new(&s);
                 let slider = if ticked {

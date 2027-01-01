@@ -43,6 +43,9 @@ fn boxed() -> ThemePatch {
     };
     let none = StrokeSide::default;
     let stroke = Stroke::sides(none(), none(), none(), side, StrokeAlign::Inside);
+    let off = PartPatch::new()
+        .fill(Paint::solid(OFF))
+        .stroke(stroke.clone());
     ThemePatch::new()
         .input(
             InputRule::new().step_button(PartPatch::new().fill(Paint::solid(FILL)).stroke(stroke)),
@@ -50,7 +53,7 @@ fn boxed() -> ThemePatch {
         .input(
             InputRule::new()
                 .states(WidgetState::DISABLED)
-                .step_button(PartPatch::new().fill(Paint::solid(OFF))),
+                .step_button(off),
         )
 }
 
@@ -227,14 +230,21 @@ fn a_box_that_cannot_be_drawn_is_named(cx: &mut TestAppContext) {
 }
 
 /// A theme that states neither keeps its column of arrows, with no box in
-/// it: every preset today.
+/// it: every preset but adwaita (gnome-rows.md GN-39), whose two stand beside
+/// each other in theirs.
 #[gpui::test]
-fn no_preset_has_a_row_or_a_box(cx: &mut TestAppContext) {
+fn adwaita_alone_has_a_row_and_a_box(cx: &mut TestAppContext) {
     for &preset in Preset::ALL {
         let r = preset_resolved(preset, &ThemeContext::light());
-        assert_eq!(r.input.step_buttons, None, "{preset:?}");
+        let row = r.input.step_buttons == Some(StepButtons::Row);
+        assert_eq!(row, preset == Preset::Adwaita, "{preset:?}");
         let (cx, _) = drawn(cx, &r, true);
         let (up, down) = (bounds(cx, UP), bounds(cx, DOWN));
+        if row {
+            assert_eq!(down.right(), up.left(), "{preset:?}");
+            assert!(cx.debug_bounds(BOX).is_some(), "{preset:?}");
+            continue;
+        }
         assert_eq!(up.left(), down.left(), "{preset:?}");
         assert!(up.top() < down.top(), "{preset:?}");
         assert!(cx.debug_bounds(BOX).is_none(), "{preset:?}");

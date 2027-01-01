@@ -1,9 +1,9 @@
 //! What a widget draws where the theme states nothing at the home it reads
 //! first and another of its homes stands in, as v0.8.2's showcase drew it: a
 //! toolbar's button, a menu bar's title and a flat button that is on, under
-//! the presets that state none (windows-11, the macOS ones, material-3); and
-//! where no home states it, gpui-component's own: a list's row and a
-//! drop-down's field under the macOS presets.
+//! the presets that state none (the macOS ones, material-3, windows-11 of the
+//! last); and where no home states it, gpui-component's own: a list's row
+//! under ios-13 and a drop-down's field under the macOS presets.
 
 use gpui::Modifiers;
 use gpui_component::IndexPath;
@@ -15,14 +15,16 @@ use super::scene_read::scene_quads;
 use super::*;
 use crate::widgets::{Button, ButtonLook, DropDown, DropDownState, ListRow, MenuBar, MenuItem};
 
-/// A list's row under macos-tahoe, which states no padding of it, keeps
-/// the `px_3` of gpui-component's `ListItem` at its sides; under
-/// macos-monterey its stated 4.
+/// A list's row under ios-13, which states no padding of it, keeps the
+/// `px_3` of gpui-component's `ListItem` at its sides; under the macOS
+/// presets its stated 18.
 #[gpui::test]
 fn a_rows_text_keeps_gpui_components_side_padding(cx: &mut TestAppContext) {
     for (preset, stated, inset) in [
-        (Preset::MacosTahoe, None, 12.0),
-        (Preset::MacosMonterey, Some(4.0), 4.0),
+        (Preset::Ios13, None, 12.0),
+        (Preset::MacosMonterey, Some(18.0), 18.0),
+        (Preset::MacosTahoe, Some(18.0), 18.0),
+        (Preset::MacosGoldenGate, Some(18.0), 18.0),
     ] {
         let r = preset_resolved(preset, &ThemeContext::light());
         let [_, right, _, left] = crate::padding_of(&r.list.row(WidgetState::NONE));
@@ -124,12 +126,14 @@ fn a_drop_downs_arrow_keeps_gpui_components_trailing_padding(cx: &mut TestAppCon
     }
 }
 
-/// A drop-down's open list under the macOS presets, which state no padding
-/// of `popover.panel`, keeps gpui-component's `Select`'s own: 4 round the
-/// rows, and beside a row's text 7, so that it stands under the field's
-/// (11 from the edge), where `list.row` states none either, else its own.
+/// A drop-down's open list under ios-13, which states no `combo_box.list`
+/// and no padding of `popover.panel`, keeps gpui-component's `Select`'s own:
+/// 4 round the rows, and beside a row's text 7, so that it stands under the
+/// field's (11 from the edge), where `list.row` states none either, as it
+/// does not there, else its own, here 18.
 #[gpui::test]
 fn a_drop_downs_list_keeps_gpui_components_padding(cx: &mut TestAppContext) {
+    use native_theme::{Edges, ListRule, PartPatch, ThemePatch};
     #[derive(Clone)]
     struct Item;
 
@@ -149,13 +153,21 @@ fn a_drop_downs_list_keeps_gpui_components_padding(cx: &mut TestAppContext) {
         }
     }
 
-    for (preset, side) in [(Preset::MacosTahoe, 7.0), (Preset::MacosMonterey, 4.0)] {
-        let r = preset_resolved(preset, &ThemeContext::light());
+    for (stated, side) in [(None, 7.0), (Some(18.0), 18.0)] {
+        let mut r = preset_resolved(Preset::Ios13, &ThemeContext::light());
+        assert!(
+            r.combo_box.list(WidgetState::NONE).stated.is_empty(),
+            "precondition"
+        );
         assert_eq!(
             crate::padding_of(&r.popover.panel),
             [None; 4],
-            "precondition: {preset:?}"
+            "precondition"
         );
+        if let Some(side) = stated {
+            let row = PartPatch::new().padding(Edges::new(4.0, side, 4.0, side));
+            r.apply_patch(&ThemePatch::new().list(ListRule::new().row(row)));
+        }
         let line = crate::stroke_width_of(&r.popover.panel).unwrap_or_default();
         let mut app = cx.clone();
         let cx = window_with_preset_resolved(
@@ -179,25 +191,21 @@ fn a_drop_downs_list_keeps_gpui_components_padding(cx: &mut TestAppContext) {
             bounds(cx, "native-drop-down-panel"),
             bounds(cx, "native-drop-down-rows"),
         );
-        assert_eq!(rows.left() - panel.left(), px(4. + line), "{preset:?}");
-        assert_eq!(rows.top() - panel.top(), px(4. + line), "{preset:?}");
-        assert_eq!(panel.right() - rows.right(), px(4. + line), "{preset:?}");
+        assert_eq!(rows.left() - panel.left(), px(4. + line), "{stated:?}");
+        assert_eq!(rows.top() - panel.top(), px(4. + line), "{stated:?}");
+        assert_eq!(panel.right() - rows.right(), px(4. + line), "{stated:?}");
         let text = bounds(cx, "text");
-        assert_eq!(text.left() - rows.left(), px(side), "{preset:?}");
+        assert_eq!(text.left() - rows.left(), px(side), "{stated:?}");
     }
 }
 
 /// The presets that state no padding of a toolbar's button nor of a menu
-/// bar's title, in both schemes.
-fn themes() -> impl Iterator<Item = (String, ResolvedTheme)> {
-    [
-        Preset::Windows11,
-        Preset::MacosMonterey,
-        Preset::MacosTahoe,
-        Preset::Material3,
-    ]
-    .into_iter()
-    .flat_map(|preset| {
+/// bar's title.
+const SILENT: &[Preset] = &[Preset::MacosMonterey, Preset::MacosTahoe, Preset::Material3];
+
+/// The themes of `presets` in both schemes.
+fn themes(presets: &[Preset]) -> impl Iterator<Item = (String, ResolvedTheme)> {
+    presets.iter().flat_map(|&preset| {
         [ThemeContext::light(), ThemeContext::dark()].map(|ctx| {
             let at = format!("{preset:?} {:?}", ctx.scheme);
             (at, preset_resolved(preset, &ctx))
@@ -248,11 +256,11 @@ pub(super) fn roomless() -> Vec<(Preset, ResolvedTheme)> {
 
 /// A toolbar's button with an icon is its icon in the push button's
 /// padding, rounded by its corners, where the theme states none of
-/// `toolbar.button`: 38 x 27 under windows-11, 72 x 44 round material-3's
-/// 24 px icon.
+/// `toolbar.button`, and at least as high as the theme states one: 72 x 44
+/// round material-3's 24 px icon, 36 high under macos-tahoe.
 #[gpui::test]
 fn a_tool_button_is_padded_and_rounded_as_a_push_button(cx: &mut TestAppContext) {
-    for (at, r) in themes() {
+    for (at, r) in themes(SILENT) {
         let tool = r.toolbar.button(WidgetState::NONE);
         assert_eq!(crate::padding_of(&tool), [None; 4], "precondition: {at}");
         let push = r.button.body(WidgetState::NONE);
@@ -283,9 +291,13 @@ fn a_tool_button_is_padded_and_rounded_as_a_push_button(cx: &mut TestAppContext)
             .unwrap_or_else(|| cx.update(|window, _| window.rem_size()));
         let [top, right, bottom, left] = sides(&push);
         let size = bounds(cx, "tool").size;
-        let want = gpui::size(icon + px(left + right), icon + px(top + bottom));
+        let least = px(tool.min_size[1].unwrap_or_default());
+        let want = gpui::size(
+            icon + px(left + right),
+            (icon + px(top + bottom)).max(least),
+        );
         assert_eq!(size, want, "{at}");
-        let known = [("Windows11", 38., 27.), ("Material3", 72., 44.)]
+        let known = [("MacosTahoe", 44., 36.), ("Material3", 72., 44.)]
             .into_iter()
             .find(|(preset, _, _)| at.starts_with(preset));
         if let Some((_, w, h)) = known {
@@ -294,18 +306,17 @@ fn a_tool_button_is_padded_and_rounded_as_a_push_button(cx: &mut TestAppContext)
     }
 }
 
-/// The presets that state no look of a menu bar's title, in both schemes:
-/// [`themes`], ios-13 and adwaita, which states its padding alone.
+/// Themes that state no look of a menu bar's title, in both schemes:
+/// [`SILENT`]'s, ios-13's and, named "Padded", macos-tahoe's with a title's
+/// padding alone patched in.
 fn title_themes() -> impl Iterator<Item = (String, ResolvedTheme)> {
-    let more = [Preset::Adwaita, Preset::Ios13]
-        .into_iter()
-        .flat_map(|preset| {
-            [ThemeContext::light(), ThemeContext::dark()].map(|ctx| {
-                let at = format!("{preset:?} {:?}", ctx.scheme);
-                (at, preset_resolved(preset, &ctx))
-            })
-        });
-    themes().chain(more)
+    use native_theme::{Edges, MenuBarRule, PartPatch, ThemePatch};
+    let padded = themes(&[Preset::MacosTahoe]).map(|(at, mut r)| {
+        let title = PartPatch::new().padding(Edges::new(4.0, 8.0, 4.0, 8.0));
+        r.apply_patch(&ThemePatch::new().menu_bar(MenuBarRule::new().item(title)));
+        (format!("Padded {at}"), r)
+    });
+    themes(SILENT).chain(themes(&[Preset::Ios13])).chain(padded)
 }
 
 /// A window of a menu bar of one title, "File".
@@ -412,14 +423,14 @@ fn a_menu_title_is_lettered_as_a_menu_row(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_title_with_a_look_of_its_own_takes_none_of_a_menu_rows(cx: &mut TestAppContext) {
     use native_theme::{Color, MenuBarRule, TextPatch, ThemePatch};
-    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let mut r = preset_resolved(Preset::Material3, &ThemeContext::light());
     let red = TextPatch::new().color(Color::rgb(0.9, 0.1, 0.1));
     let rule = MenuBarRule::new()
         .states(WidgetState::HOVER)
         .item_label(red);
     r.apply_patch(&ThemePatch::new().menu_bar(rule));
     let lit = crate::state_fill_of(&r.menu.item(WidgetState::HOVER), "menu.item");
-    let lit = lit.ok().flatten().expect("adwaita states a row's fill");
+    let lit = lit.ok().flatten().expect("material-3 states a row's fill");
     let own: Hsla = gpui::rgb(0x3050c0).into();
     let mut app = cx.clone();
     let cx = title_window(&mut app, &r, false);
@@ -450,7 +461,7 @@ fn a_menu_title_is_padded_and_lit_as_a_menu_row(cx: &mut TestAppContext) {
             assert!(!title.stated.intersects(look), "precondition: {at}");
         }
         let [_, own_right, _, own_left] = crate::padding_of(&r.menu_bar.item(WidgetState::NONE));
-        let own = at.starts_with("Adwaita");
+        let own = at.starts_with("Padded");
         assert_eq!(own_left.is_some(), own, "precondition: {at}");
         assert_eq!(own_right.is_some(), own, "precondition: {at}");
         let row = r.menu.item(WidgetState::NONE);
@@ -461,9 +472,8 @@ fn a_menu_title_is_padded_and_lit_as_a_menu_row(cx: &mut TestAppContext) {
         let title = bounds(cx, "native-menu-title-0");
         let label = bounds(cx, "native-menu-title-label");
         let [_, right, _, left] = crate::padding_of(&row);
-        // macos-tahoe and ios-13 state no menu row's padding: the title keeps
-        // the Kit's.
-        let stated = !at.starts_with("MacosTahoe") && !at.starts_with("Ios13");
+        // ios-13 states no menu row's padding: the title keeps the Kit's.
+        let stated = !at.starts_with("Ios13");
         assert_eq!(left.is_some(), stated, "precondition: {at}");
         assert_eq!(right.is_some(), stated, "precondition: {at}");
         if let (Some(left), Some(right)) = (own_left.or(left), own_right.or(right)) {
@@ -497,7 +507,7 @@ fn a_menu_title_is_padded_and_lit_as_a_menu_row(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_flat_button_that_is_on_is_filled_as_gpui_components(cx: &mut TestAppContext) {
     let on = ButtonQuery::flat().state(WidgetState::CHECKED);
-    for (at, r) in themes().filter(|(at, _)| !at.starts_with("Macos")) {
+    for (at, r) in themes(&[Preset::Windows11, Preset::Material3]) {
         let stated = r.button.body(on).from_state.contains(PartStated::FILL);
         assert!(!stated, "precondition: {at}");
         let mut app = cx.clone();
