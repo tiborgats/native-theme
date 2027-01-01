@@ -12,7 +12,7 @@ use gpui::{
 use gpui_base::{
     HandleEdge, ResizablePanelGroup, ResizeHandleContext, ResizeHandleRenderer, ResizeHandleState,
 };
-use native_theme::{PartStated, ResolvedTheme, WidgetState};
+use native_theme::{PartStated, PartStyle, ResolvedTheme, WidgetState};
 
 use super::{FrameLook, FrameParts, PartFrame, ThemeSource, finite, length};
 use crate::{Mapped, Unmapped};
@@ -31,7 +31,10 @@ pub const HANDLE_SIZE: Pixels = px(1.);
 /// gpui-base tells the handle's state, its colours mixed over the look's
 /// `transition`; `splitter.divider_width` thick. A fill the theme leaves
 /// unstated is gpui-base's own colour for the handle (`handle_color`:
-/// `resizable.handle`, or `active_handle` while held).
+/// `resizable.handle`, or `active_handle` while held). Over the line's middle
+/// it draws `splitter.grip` at the same state, `min_size` across the split
+/// and along it, in its own corners and possibly wider than the line; none
+/// where the theme states no fill for it.
 ///
 /// The line lies in the handle's box ([`HANDLE_SIZE`]) and grows past it,
 /// for a handle across a boundary back over the panel before it, for a
@@ -65,17 +68,25 @@ pub fn splitter_reserve(r: &ResolvedTheme) -> Option<Pixels> {
 /// `pub(crate)` upstream (`resizable/resize_handle.rs`, `straddle_extent`).
 const GRAB_BAND: f32 = 9.0;
 
-/// `splitter.grab_width` where the theme `r` states it, at least
-/// `splitter.divider_width` wide, and it is not gpui-base's own band of 9:
-/// [`h_resizable`] and [`v_resizable`] keep that band, as gpui-base's group
-/// makes its handles itself and hands a renderer their drawing alone.
+/// What the theme `r` states of a splitter that is not drawn as stated:
+/// `splitter.grab_width`, at least `splitter.divider_width` wide, where it is
+/// not gpui-base's own band of 9, which [`h_resizable`] and [`v_resizable`]
+/// keep, as gpui-base's group makes its handles itself and hands a renderer
+/// their drawing alone; else `splitter.grip` where it states a fill in a form
+/// gpui cannot draw, or no size for it: the handle then has none.
 #[must_use]
 pub fn splitter_unmapped(r: &ResolvedTheme) -> Option<Unmapped> {
-    r.splitter
+    let grab = r
+        .splitter
         .grab_width
         .map(|grab| grab.max(r.splitter.divider_width))
         .filter(|grab| *grab != GRAB_BAND)
-        .map(|_| Unmapped("splitter.grab_width"))
+        .map(|_| Unmapped("splitter.grab_width"));
+    grab.or_else(|| {
+        [FrameLook::Rest, FrameLook::Hovered, FrameLook::Pressed]
+            .into_iter()
+            .find_map(|look| Grip::of(r, look).err())
+    })
 }
 
 /// gpui-base's horizontal group of resizable panels, its handles drawn by
@@ -96,6 +107,69 @@ struct Line {
     frame: PartFrame,
     width: Pixels,
     filled: bool,
+    grip: Option<Grip>,
+}
+
+/// The mark in the middle of a handle in one state, `splitter.grip`: its
+/// frame and its size across the split and along it.
+struct Grip {
+    frame: PartFrame,
+    size: [Pixels; 2],
+}
+
+impl Grip {
+    /// The grip `r` states for a handle that shows `look`; `None` where it
+    /// states no fill for it.
+    fn of(r: &ResolvedTheme, look: FrameLook) -> Mapped<Option<Self>> {
+        const HOME: &str = "splitter.grip";
+        let parts = FrameParts::of(WidgetState::NONE, |at| r.splitter.grip(at));
+        let told = shown(&parts, look);
+        if !told.stated.contains(PartStated::FILL) {
+            return Ok(None);
+        }
+        let [Some(across), Some(along)] = told.min_size.map(|side| side.and_then(length)) else {
+            return Err(Unmapped(HOME));
+        };
+        Ok(Some(Self {
+            frame: PartFrame::told("splitter-grip", &parts, look, HOME)?,
+            size: [across, along],
+        }))
+    }
+
+    /// The grip over the middle of its parent, the line of a handle that
+    /// moves `horizontal`ly, past whose sides it may reach.
+    fn element(self, horizontal: bool) -> AnyElement {
+        let [across, along] = self.size;
+        let (width, height) = if horizontal {
+            (across, along)
+        } else {
+            (along, across)
+        };
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .debug_selector(|| "native-splitter-grip".into())
+                    .flex_none()
+                    .w(width)
+                    .h(height)
+                    .child(self.frame.size_full()),
+            )
+            .into_any_element()
+    }
+}
+
+/// The part of `parts` a frame showing `look` draws.
+fn shown(parts: &FrameParts, look: FrameLook) -> &PartStyle {
+    match look {
+        FrameLook::Rest => &parts.rest,
+        FrameLook::Hovered => &parts.hovered,
+        FrameLook::Pressed => &parts.pressed,
+    }
 }
 
 impl Line {
@@ -105,16 +179,13 @@ impl Line {
         let width = finite(length(s.divider_width), "splitter.divider_width")?;
         let parts = FrameParts::of(WidgetState::NONE, |at| s.handle(at));
         let look = look_of(state);
-        let told = match look {
-            FrameLook::Rest => &parts.rest,
-            FrameLook::Hovered => &parts.hovered,
-            FrameLook::Pressed => &parts.pressed,
-        };
-        let filled = told.stated.contains(PartStated::FILL);
+        let filled = shown(&parts, look).stated.contains(PartStated::FILL);
         Ok(Self {
             frame: PartFrame::told("splitter-line", &parts, look, "splitter.handle")?,
             width,
             filled,
+            // One that cannot be drawn is left out ([`splitter_unmapped`]).
+            grip: Grip::of(r, look).ok().flatten(),
         })
     }
 
@@ -130,7 +201,8 @@ impl Line {
             Some(colour) => tag.bg(colour),
             None => tag,
         };
-        let line = self.frame.absolute().child(tag);
+        let grip = self.grip.map(|grip| grip.element(horizontal));
+        let line = self.frame.absolute().child(tag).children(grip);
         let line = if horizontal {
             let line = line.top_0().bottom_0().w(self.width);
             if leading {

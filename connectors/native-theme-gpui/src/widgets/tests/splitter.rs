@@ -7,6 +7,8 @@ use native_theme::{Color, Paint, PartPatch, ResolvedTheme, SplitterRule, ThemePa
 
 use super::*;
 
+mod grip;
+
 const RED: Color = Color::new(1.0, 0.0, 0.0, 1.0);
 const GREEN: Color = Color::new(0.0, 1.0, 0.0, 1.0);
 const BLUE: Color = Color::new(0.0, 0.0, 1.0, 1.0);
@@ -65,11 +67,20 @@ fn group_window(
     cx: &mut TestAppContext,
     group: fn(&'static str) -> gpui_base::ResizablePanelGroup,
 ) -> &mut VisualTestContext {
+    group_window_of(cx, group, three_fills)
+}
+
+/// [`group_window`] under kde-breeze patched by `edit`.
+fn group_window_of(
+    cx: &mut TestAppContext,
+    group: fn(&'static str) -> gpui_base::ResizablePanelGroup,
+    edit: fn(&mut ResolvedTheme),
+) -> &mut VisualTestContext {
     window_with_resolved(
         cx,
         Preset::KdeBreeze,
         ThemeContext::light(),
-        three_fills,
+        edit,
         Box::new(move |_, _| {
             div()
                 .size(px(200.))

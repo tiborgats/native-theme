@@ -2327,6 +2327,22 @@ pub fn resize_handle(t: &Theme, between: &'static str, native: Option<&NtTheme>)
                 "showcase",
             ))
             .config(
+                "grip",
+                match r.splitter.grip(WidgetState::NONE) {
+                    grip if !grip.stated.contains(native_theme::PartStated::FILL) => {
+                        "none at rest: the theme states no fill for splitter.grip".to_string()
+                    }
+                    grip => match grip.min_size {
+                        [Some(across), Some(along)] => format!(
+                            "{}px across the split and {}px along it, over the line's middle: splitter.grip",
+                            px_text(across),
+                            px_text(along)
+                        ),
+                        _ => "none: the theme states a fill and no size for splitter.grip (native-theme-gpui/widgets/splitter.rs, splitter_unmapped)".to_string(),
+                    },
+                },
+            )
+            .config(
                 "width",
                 format!(
                     "splitter.divider_width, {}px, from the boundary back over the side panel's edge: the handle gives its line a 1px box past the boundary and lays it out absolutely (native-theme-gpui/widgets/splitter.rs, HANDLE_SIZE), so the side panel's content keeps clear of the line by the width beyond that 1px (native-theme-gpui/widgets/splitter.rs, splitter_reserve), and the line takes a margin of neither panel",
