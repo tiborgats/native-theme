@@ -6299,7 +6299,7 @@ fn every_record_notes(harness: &Harness<'_, App>, id: &str, parts: &[&str]) -> b
 }
 
 /// F rows 3, 4, 6 and 7 (M9-134's egui half): under macos-tahoe, which states no toolbar or
-/// status-bar padding, no toolbar item gap and no `layout.container_margin`, the chrome bars are
+/// status-bar padding and no `layout.container_margin`, the chrome bars are
 /// padded as the gpui showcase's are, and Widget Info says so: the toolbar's first button
 /// `TOOLBAR_PADDING` in from the bar's left and top, the menu bar's first title
 /// `MENU_BAR_PADDING` from its left, the status bar gpui-component's `py_1`/`px_2` at the
@@ -6307,7 +6307,7 @@ fn every_record_notes(harness: &Harness<'_, App>, id: &str, parts: &[&str]) -> b
 /// at the sides, each rounded to a whole point a half toward zero,
 /// [`gpui_status_bar_padding`]), where egui's own panel margin stood; the paddings
 /// `toolbar.bar(NONE).padding` and `status_bar.bar.padding`. macos-tahoe is a preset of
-/// another platform here, so it is installed directly. Under [`TEST_PRESET`], which states
+/// another platform here, so it is installed directly. Under material-3, which states
 /// `container_margin` but no toolbar padding, the toolbar's unstated sides are noted as that
 /// margin (I m3, J m3 (a)); kde-breeze states every side of both bars and notes none.
 #[test]
@@ -6329,7 +6329,6 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
         unstated(padding_of(&r.toolbar.bar(WidgetState::NONE)))
             && unstated(padding_of(&r.status_bar.bar))
     );
-    assert_eq!(r.toolbar.item_gap, None);
 
     // a line all round a bar the bar's frame draws inside its padding (datums-decision §11);
     // macos-tahoe states none round the toolbar (core round 66)
@@ -6418,11 +6417,7 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
         element_notes(&harness, "chrome.status_bar")
     );
 
-    let mut harness = open(
-        egui::Theme::Light,
-        cli(&[("--theme", TEST_PRESET), ("--tab", "basic")]),
-    );
-    harness.run_steps(4);
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "material-3");
     assert!(
         every_record_notes(
             &harness,
@@ -6432,7 +6427,7 @@ fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
                 "layout.container_margin"
             ]
         ),
-        "{TEST_PRESET}: the toolbar's info: {:?}",
+        "material-3: the toolbar's info: {:?}",
         element_notes(&harness, "chrome.toolbar")
     );
 
@@ -14124,7 +14119,8 @@ fn a_tool_bars_groups_are_parted_by_the_stated_line() -> Result<(), String> {
         assert_eq!(lines, [want], "{theme:?}");
         assert_eq!(room.width(), 8.0, "{theme:?}");
     }
-    let harness = open_page_under(Page::Buttons, egui::Theme::Light, "adwaita");
+    // adwaita states one, of GNOME's tool bars
+    let harness = open_page_under(Page::Buttons, egui::Theme::Light, TEST_PRESET);
     let records = harness.state().registry.records();
     let own = records
         .iter()
@@ -23811,27 +23807,31 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
 /// states it, else `layout.widget_gap`, which the connector's base style carries, and so no
 /// gap of the showcase's own is needed (the 0.7.2 `demo::toolbar_gap`). Copy's label, in place
 /// of an icon the chosen set lacks, sits each stated side of `button.body(NONE).padding` in from
-/// the frame's edge as egui draws that padding ([`egui_button_inset`]): under macos-monterey and
-/// macos-tahoe, whose toolbar buttons keep a half-point border at rest, half a point short of it,
+/// the frame's edge as egui draws that padding ([`egui_button_inset`]), or in the middle of
+/// `toolbar.button(NONE).min_size[1]` where that is higher (macos-monterey's 22): under
+/// macos-monterey with a half-point border patched, half a point short of it,
 /// egui's own whole-point margin, not a padding the showcase reads wrongly; under adwaita, which
 /// draws a toolbar's button of a label alone as a push button
 /// (`toolbar.text_button_as_push_button`), not a tool button's padding. Under kde-breeze,
 /// which states `toolbar.button(HOVER)`'s outline, a hovered Copy is lined in it.
 #[test]
 fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> Result<(), String> {
-    use native_theme::{Preset, WidgetState};
+    use native_theme::{ButtonRule, Color, PartPatch, Preset, Stroke, ThemePatch, WidgetState};
     use native_theme_egui::{state_stroke_color_of, stroke_width_of};
     let mut rounded_away = false;
-    for preset in Preset::ALL.iter().map(|p| p.as_str()) {
-        let mut harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+    let presets = Preset::ALL.iter().map(|p| (p.as_str(), false));
+    for (preset, half_lined) in presets.chain([("macos-monterey", true)]) {
+        let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, preset, |_| {
+            let line = Stroke::uniform(0.5, Color::new(0.0, 0.0, 0.0, 1.0));
+            let lined = ButtonRule::new().body(PartPatch::new().stroke(line));
+            Some(if half_lined {
+                ThemePatch::new().button(lined)
+            } else {
+                ThemePatch::new()
+            })
+        })?;
         harness.state_mut().settings.icon = IconSetChoice::Freedesktop("no-such-icon-theme".into());
         harness.run_steps(SETTLE);
-        let r = harness
-            .state()
-            .atlas
-            .resolved(egui::Theme::Light)
-            .cloned()
-            .ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
         let gap =
             r.toolbar.item_gap.or(r.layout.widget_gap).ok_or_else(|| {
                 format!("{preset} states neither toolbar.item_gap nor widget_gap")
@@ -23897,36 +23897,42 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
                 egui::Shape::Rect(s) if near_rect(s.rect, copy) => Some(s.stroke),
                 _ => None,
             })
+            // macos-golden-gate's sides differ in their colour, not their width
+            .or_else(|| sided_at(&harness, copy).map(|(_, [top, ..])| top))
             .ok_or_else(|| {
                 format!("{preset}: Copy's frame is not painted on its place {copy:?}")
             })?;
         let frame = stated_width(frame, &toolbar, harness.ctx.pixels_per_point());
-        let label = shapes
+        let (label, text_height) = shapes
             .iter()
             .find_map(|clipped| match &clipped.shape {
                 egui::Shape::Text(s) if s.galley.job.text == "Copy" && copy.contains(s.pos) => {
-                    Some(s.pos)
+                    Some((s.pos, s.galley.size().y))
                 }
                 _ => None,
             })
             .ok_or_else(|| format!("{preset}: Copy's label is not painted in its place"))?;
+        // a button whose label and padding are lower than `toolbar.button(NONE).min_size[1]` is
+        // that high, its label in the middle
+        let centred = part.min_size[1].map(|least| 0.5 * (least - text_height));
         // a label alone is a push button's where the theme draws it so, not padded as a tool
         // button's (`demo::text_tool_pushed`; `the_basic_tool_buttons_are_one_size`)
         let insets = if r.toolbar.text_button_as_push_button == Some(true) {
             Vec::new()
         } else {
             vec![
-                ("left", pad.x, label.x - copy.left()),
-                ("top", pad.y, label.y - copy.top()),
+                ("left", pad.x, None, label.x - copy.left()),
+                ("top", pad.y, centred, label.y - copy.top()),
             ]
         };
-        for (side, padding, inset) in insets {
+        for (side, padding, centred, inset) in insets {
             let drawn = egui_button_inset(padding, frame);
-            rounded_away |= !near(drawn, padding);
+            rounded_away |= half_lined && !near(drawn, padding);
             assert!(
-                near(inset, drawn),
+                near(inset, centred.into_iter().fold(drawn, f32::max)),
                 "{preset}: Copy's label sits {inset} in from its {side} edge, egui draws a \
-                 padding of {padding} inside a {frame} pt frame {drawn} in"
+                 padding of {padding} inside a {frame} pt frame {drawn} in, and the middle of \
+                 its least height is {centred:?} in"
             );
         }
         let hovered = r.toolbar.button(WidgetState::HOVER);
@@ -23952,8 +23958,8 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
     }
     assert!(
         rounded_away,
-        "no preset's icon button has a border egui's whole-point margin rounds away from its \
-         padding (macos-monterey's half point), so the inset's rule is not shown"
+        "no icon button has a border egui's whole-point margin rounds away from its padding \
+         (the patched half point), so the inset's rule is not shown"
     );
     Ok(())
 }
