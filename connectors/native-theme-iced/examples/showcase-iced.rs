@@ -28824,7 +28824,8 @@ mod tests {
     /// [`OS_ICON_COLOURS`], a symbolic (svg) icon its routes. So do the
     /// homes of Save, the disabled tool button ([`disabled_tool_route`]).
     /// Over kde-breeze light, and Save under adwaita as well, which greys no
-    /// icon.
+    /// icon. A flat button's, the closed side-panel toggle, has the routes a
+    /// symbolic one has there, not those of the button that shows its label.
     #[test]
     fn a_raster_icon_is_painted_in_its_places_colour() {
         let image = IconData::rgba(1, 1, vec![0, 0, 0, 255]);
@@ -28919,6 +28920,25 @@ mod tests {
                     "{preset}: Save's image icon, {home}: {route}"
                 );
             }
+        }
+        let mut state = loaded("kde-breeze", false);
+        state.side_panel_visible = false;
+        let mut toggle = |home: &str, icon: Option<&IconData>, system: bool| {
+            state.chrome_icons.system = system;
+            state.chrome_icons.panel = icon.cloned();
+            button_home_route(&state, "chrome.status_bar.toggle", home).unwrap_or_default()
+        };
+        let icon_home = "button.icon(NONE; variant=Flat).color";
+        let painted = toggle(icon_home, Some(&image), false);
+        assert!(
+            painted.starts_with("icon_colour: "),
+            "the toggle's image icon: {painted}"
+        );
+        for home in [icon_home, "button.label(HOVER; variant=Flat).color"] {
+            let route = toggle(home, Some(&image), false);
+            assert_eq!(route, toggle(home, Some(&symbolic), false), "{home}");
+            assert_ne!(route, toggle(home, None, false), "{home}");
+            assert_eq!(toggle(home, Some(&image), true), OS_ICON_COLOURS, "{home}");
         }
     }
 
