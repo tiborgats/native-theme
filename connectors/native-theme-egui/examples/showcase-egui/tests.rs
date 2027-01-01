@@ -3073,6 +3073,69 @@ fn the_palettes_keys_highlight_and_run_a_row() {
     );
 }
 
+/// The pointer moves the palette's highlight to the row it moves over, without scrolling, and
+/// one row alone looks marked (`chrome::command_palette`): a pointer moved to the third row
+/// highlights it; Down then moves the highlight to the fourth, the pointer at rest on the third,
+/// which is filled no more; a pointer moved within the third takes it back. Opened under a
+/// pointer at rest the palette highlights its first row. Highlighted by the keys alone, the
+/// first row stayed marked beside the hovered one's fill.
+#[test]
+fn the_pointer_moves_the_palettes_highlight() {
+    let mut harness = open_default();
+    harness.run_steps(SETTLE);
+    open_palette(&mut harness);
+    let rows = |harness: &Harness<'_, App>| -> Vec<egui::Rect> {
+        (harness.state().registry.records().iter())
+            .filter(|r| r.info.kind == "palette row")
+            .map(|r| r.rect)
+            .collect()
+    };
+    let filled = |harness: &Harness<'_, App>| -> Vec<usize> {
+        let rows = rows(harness);
+        let fills = |row: &egui::Rect| {
+            (flat_shapes(harness).iter()).any(|shape| match shape {
+                egui::Shape::Rect(s) => {
+                    s.fill.a() > 0
+                        && s.rect.contains(row.center())
+                        && s.rect.height() < 1.5 * row.height()
+                }
+                _ => false,
+            })
+        };
+        let marked = |(i, row)| (fills(row)).then_some(i);
+        rows.iter().enumerate().filter_map(marked).collect()
+    };
+    let third = rows(&harness)[2];
+    harness.hover_at(third.center());
+    harness.run_steps(SETTLE);
+    assert_eq!(palette_selected(&harness), [2], "the pointer's row");
+    assert_eq!(filled(&harness), [2], "the pointer's row alone is filled");
+    assert_eq!(rows(&harness)[2], third, "the pointer scrolled the list");
+
+    harness.key_press(egui::Key::ArrowDown);
+    harness.run_steps(SETTLE);
+    assert_eq!(
+        palette_selected(&harness),
+        [3],
+        "Down from the pointer's row"
+    );
+    assert_eq!(filled(&harness), [3], "the row under a pointer at rest");
+
+    harness.hover_at(third.center() + egui::vec2(5.0, 0.0));
+    harness.run_steps(SETTLE);
+    assert_eq!(palette_selected(&harness), [2], "the pointer moved again");
+
+    harness.key_press(egui::Key::Escape);
+    harness.run_steps(SETTLE);
+    assert!(harness.state().palette.is_none(), "Escape closed it");
+    open_palette(&mut harness);
+    assert_eq!(
+        palette_selected(&harness),
+        [0],
+        "opened under a pointer at rest"
+    );
+}
+
 /// The palette's highlight as gpui-component 0.9.1's `Command` moves it: Down from the last row
 /// and Up from the first wrap (`select_by`, `src/command/state.rs:553-579`), presses in one pass
 /// add up, a changed query starts again from the first row (`reset_selection`, `:441-450`), and
@@ -13538,10 +13601,8 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
 /// `list.highlight(HOVER).stroke` where a rule states it, kde-breeze light's 1 px line, else in
 /// egui's own hovered row's, the List scope's `widgets.hovered.bg_stroke` (0.8.0 spec §10, rule 0:
 /// adwaita states none), the one `Shape::Rect` so stroked inside its place, with its fill's
-/// corners. The command palette's second row, the first highlighted: in the colour of
-/// `list.highlight(HOVER).stroke` where a rule states one, as wide as it states, else
-/// `layout.border_width`, round it on the frame egui fills it in, at that frame's place and
-/// radius.
+/// corners. The command palette's second row, the pointer moved to it, takes the highlight
+/// instead (`chrome::command_palette`), and no row of it is outlined as a hovered one.
 #[test]
 fn a_hovered_list_row_is_outlined_where_the_theme_states_it() {
     for preset in ["kde-breeze", "adwaita"] {
@@ -13668,58 +13729,26 @@ fn a_hovered_list_row_is_outlined_where_the_theme_states_it() {
         );
         harness.hover_at(row.center());
         harness.run_steps(3);
-        // Every rectangle so stroked in the pass, and egui's own frame of the row: the fill
-        // the hovered `selectable_label` paints at the outline's place, with its radius.
-        let shapes: Vec<egui::epaint::RectShape> = harness
+        assert_eq!(
+            palette_selected(&harness),
+            vec![1],
+            "{preset}: the row the pointer moved to is highlighted"
+        );
+        let lines: Vec<egui::Rect> = harness
             .output()
             .shapes
             .iter()
             .filter_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(r) => Some(r.clone()),
+                egui::Shape::Rect(r) if r.fill.a() == 0 && outline == Some(r.stroke) => {
+                    Some(r.rect)
+                }
                 _ => None,
             })
             .collect();
-        let lines: Vec<_> = shapes
-            .iter()
-            .filter(|r| outline.is_some_and(|stroke| r.stroke == stroke))
-            .collect();
-        match outline {
-            Some(_) => {
-                assert_eq!(
-                    lines.len(),
-                    1,
-                    "{preset}: the hovered palette row's outline"
-                );
-                let line = lines[0];
-                assert_eq!(line.stroke_kind, egui::StrokeKind::Inside, "{preset}");
-                assert!(
-                    line.rect.contains_rect(row),
-                    "{preset}: {:?} round the row {row:?}",
-                    line.rect
-                );
-                assert!(
-                    shapes.iter().any(|r| r.fill.a() > 0
-                        && near_rect(r.rect, line.rect)
-                        && r.corner_radius == line.corner_radius),
-                    "{preset}: the outline on the row's frame"
-                );
-            }
-            None => {
-                // the row's frame, the smallest filled rectangle round the row, egui's own: no
-                // line lies on it but the stroke egui draws with that fill
-                let frame = shapes
-                    .iter()
-                    .filter(|r| r.fill.a() > 0 && r.rect.contains_rect(row))
-                    .min_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
-                    .map(|r| r.rect)
-                    .expect("egui's frame of the hovered row");
-                let others: Vec<_> = shapes
-                    .iter()
-                    .filter(|r| stroked(r) && r.fill.a() == 0 && near_rect(r.rect, frame))
-                    .collect();
-                assert!(others.is_empty(), "{preset}: {others:?}");
-            }
-        }
+        assert!(
+            lines.is_empty(),
+            "{preset}: a hovered palette row's outline at {lines:?}"
+        );
     }
 }
 

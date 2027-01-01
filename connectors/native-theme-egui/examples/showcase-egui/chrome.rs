@@ -194,7 +194,8 @@ pub(crate) struct PaletteState {
     pub query: String,
     /// The highlighted row, counted across the groups among the rows the query keeps: the
     /// first when the palette opens and whenever the query changes, as gpui-component's
-    /// `Command` (gpui-component 0.9.1 `src/command/state.rs:441-450`).
+    /// `Command` (gpui-component 0.9.1 `src/command/state.rs:441-450`); then the one the keys or
+    /// the moving pointer came to last.
     pub selected: usize,
 }
 
@@ -2348,6 +2349,25 @@ fn palette_groups(app: &App, ctx: &egui::Context) -> [(&'static str, Vec<Palette
     ]
 }
 
+/// A row of the command palette, `label` on the selection where it is the `highlighted` one. A
+/// row under a pointer at rest that the keys have left is drawn as any other, without egui's
+/// hover fill and line, so one row looks marked, as in gpui's `Command`, whose rows have no
+/// hovered look (gpui-component 1.2.0 `src/command/state.rs`).
+fn palette_row(ui: &mut egui::Ui, highlighted: bool, label: &str) -> egui::Response {
+    let kept = ui.visuals().widgets.hovered;
+    if !highlighted {
+        let text = ui.visuals().widgets.inactive.fg_stroke;
+        let hovered = &mut ui.visuals_mut().widgets.hovered;
+        hovered.weak_bg_fill = egui::Color32::TRANSPARENT;
+        // the line's width stays, which the frame takes out of its margin
+        hovered.bg_stroke.color = egui::Color32::TRANSPARENT;
+        hovered.fg_stroke = text;
+    }
+    let response = ui.selectable_label(highlighted, label);
+    ui.visuals_mut().widgets.hovered = kept;
+    response
+}
+
 /// The command palette (§10.4), as the gpui showcase's (`showcase-gpui/demo.rs:2741-2778`): the
 /// widgets crate's `Dialog`, called every pass, closed too, so that it leaves as the theme says,
 /// its body in `Role::Dialog`, titled "Command Palette", a focused field, then rows in
@@ -2358,7 +2378,8 @@ fn palette_groups(app: &App, ctx: &egui::Context) -> [(&'static str, Vec<Palette
 /// keeps its own keys. They are matched as egui matches `Modifiers::NONE`, logically, extra
 /// Shift and Alt ignored (`egui/src/input_state/mod.rs:682-691`), so Shift+Up and Shift+Down move
 /// the highlight too, and select no text in the field, and Shift+Enter runs the highlighted row,
-/// where gpui-component binds the bare keys.
+/// where gpui-component binds the bare keys. A pointer that moves over a row moves the highlight
+/// to it too.
 pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
     let open = app.palette.is_some();
     if let Some(palette) = &app.palette {
@@ -2366,15 +2387,6 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
     }
     // while it leaves it shows what it showed last
     let palette = app.palette_shown.clone().unwrap_or_default();
-    // A hovered row's outline, the pen a rule states for `list.highlight(HOVER)`
-    // (`demo::state_pen`).
-    let hover_pen = demo::value(ui, |r| {
-        demo::state_pen(
-            &r.list
-                .highlight(native_theme::ListQuery::new(WidgetState::HOVER)),
-        )
-    })
-    .flatten();
     let groups = app
         .palette_shown
         .is_some()
@@ -2382,6 +2394,8 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
     let mut query = palette.query.clone();
     let mut selected = palette.selected;
     let query_id = egui::Id::unique("command-palette").with("query");
+    // where the pointer was in the palette's last pass
+    let pointer_id = query_id.with("pointer");
     let mut chosen: Option<Action> = None;
     let mut chosen_theme: Option<ThemeChoice> = None;
     let closed = std::cell::Cell::new(false);
@@ -2509,6 +2523,18 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
                         // The highlighted row is scrolled into view wherever it moved, as gpui's
                         // `pending_scroll` is set by `select_by` and `reset_selection`.
                         let reveal = query_changed || down > 0 || up > 0;
+                        // The row the pointer moved to in this pass takes the highlight, without
+                        // scrolling, as gpui's `Command` selects a hovered row (gpui-component
+                        // 1.2.0 `src/command/state.rs`, `select`). A pointer at rest leaves it to
+                        // the keys, and where the palette opens under one, at the first row.
+                        let pointer = ui.input(|i| i.pointer.latest_pos());
+                        let before = ui.data_mut(|d| {
+                            let before = d.get_temp::<Option<egui::Pos2>>(pointer_id);
+                            d.insert_temp(pointer_id, pointer);
+                            before
+                        });
+                        let moved = open && before.is_some_and(|before| before != pointer);
+                        let mut pointed = None;
                         let mut index = 0usize;
                         demo::scoped_container(
                             registry,
@@ -2533,31 +2559,17 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
                                                     )
                                                 });
                                                 for (label, _, pick) in rows {
-                                                    let highlighted = index == selected;
+                                                    let row_index = index;
+                                                    let highlighted = row_index == selected;
                                                     index = index.saturating_add(1);
                                                     let r = row.add(
                                                         registry,
                                                         ui,
                                                         "palette row",
-                                                        |ui| {
-                                                            ui.selectable_label(highlighted, &label)
-                                                        },
+                                                        |ui| palette_row(ui, highlighted, &label),
                                                     );
-                                                    // A hovered row the highlight does not
-                                                    // mark: outlined on the frame egui fills it
-                                                    // in, inside it, where the theme states the
-                                                    // line (egui-0.37.0
-                                                    // `src/theme/default_style.rs:62-72`).
-                                                    if let Some(pen) = hover_pen
-                                                        .filter(|_| r.hovered() && !highlighted)
-                                                    {
-                                                        let v = ui.visuals().widgets.hovered;
-                                                        ui.painter().rect_stroke(
-                                                            r.rect.expand(v.expansion),
-                                                            v.corner_radius,
-                                                            pen,
-                                                            egui::StrokeKind::Inside,
-                                                        );
+                                                    if moved && !reveal && r.hovered() {
+                                                        pointed = Some(row_index);
                                                     }
                                                     if highlighted && reveal {
                                                         r.scroll_to_me(None);
@@ -2581,6 +2593,10 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
                                 .inner
                             },
                         );
+                        if let Some(row) = pointed.filter(|row| *row != selected) {
+                            selected = row;
+                            ui.ctx().request_repaint();
+                        }
                     },
                     |_| {},
                 )?;
@@ -2591,7 +2607,10 @@ pub(crate) fn command_palette(app: &mut App, ui: &mut egui::Ui) {
         if shown.is_none() {
             app.palette_shown = None;
         }
-        ui.data_mut(|d| d.remove::<bool>(query_id.with("given")));
+        ui.data_mut(|d| {
+            d.remove::<bool>(query_id.with("given"));
+            d.remove::<Option<egui::Pos2>>(pointer_id);
+        });
         return;
     }
     let state = PaletteState { query, selected };
