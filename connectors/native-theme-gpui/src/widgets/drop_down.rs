@@ -18,7 +18,7 @@ use gpui::{
 use gpui_base::{Align, DeferredPopover, GlobalState, Placement, Positioner};
 use gpui_component::input::{
     Enter, Escape, Input, InputEditsEvent, InputEvent, InputState, MoveDown, MovePageDown,
-    MovePageUp, MoveUp,
+    MovePageUp, MoveUp, Paste, Redo, Undo,
 };
 use gpui_component::list::{List, ListDelegate, ListState};
 use gpui_component::searchable_list::{
@@ -512,6 +512,9 @@ pub struct DropDownState<D: SearchableListDelegate> {
     searched: SharedString,
     stands_for: Option<IndexPath>,
     taken: SharedString,
+    /// Whether the edits told now are an undo's, a redo's or a paste's
+    /// ([`Self::edits_untyped`]).
+    untyped: bool,
     /// The focus on a row of GNOME's searched list, which its search field
     /// has given up ([`Self::gtk_key`]).
     rows_focus: FocusHandle,
@@ -520,7 +523,8 @@ pub struct DropDownState<D: SearchableListDelegate> {
     /// ([`Self::escape`]).
     before: Option<IndexPath>,
     /// Whether Escape closed WinUI 3's list and was not released since
-    /// ([`escape_ends_here`]).
+    /// ([`escape_ends_here`]), the focus still here to hear it released
+    /// ([`Self::blurred`]).
     escape_held: bool,
     /// The word typed on WinUI 3's box, closed or open, and its end
     /// ([`WORD_ENDS`]).
@@ -623,6 +627,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             searched: SharedString::default(),
             stands_for: None,
             taken: SharedString::default(),
+            untyped: false,
             rows_focus: cx.focus_handle(),
             searchable: false,
             before: None,
@@ -705,8 +710,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     }
 
     /// Replaces the delegate's items, keeping the choice on the values that
-    /// are still among them. A [`ColorField`]'s custom colour goes to the
-    /// new custom row, unless a row of its own has it now.
+    /// are still among them, in an open list the one Escape brings back too;
+    /// no row counts as the pointer's until it moves. A [`ColorField`]'s
+    /// custom colour goes to the new custom row, unless a row of its own has
+    /// it now.
     pub fn set_items(&mut self, items: D, window: &mut Window, cx: &mut Context<Self>) {
         self.clear_query(window, cx);
         let items = match self.keeps {
@@ -721,8 +728,15 @@ impl<D: SearchableListDelegate> DropDownState<D> {
                 Some((ix, items.item(ix)?.clone()))
             })
             .collect();
-        self.list
-            .update(cx, |list, _| list.delegate_mut().delegate = items);
+        self.before = self.before.and_then(|ix| {
+            let old = &self.list.read(cx).delegate().delegate;
+            items.position(old.item(ix)?.value())
+        });
+        self.list.update(cx, |list, _| {
+            let rows = list.delegate_mut();
+            rows.delegate = items;
+            rows.pointed = None;
+        });
         self.selection = selection;
         let cursor = self.selection.first().map(|(ix, _)| *ix);
         self.sync(cursor, window, cx);
@@ -790,7 +804,14 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     }
 
     fn blurred(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.open && !self.watched.iter().any(|h| h.contains_focused(window, cx)) {
+        let holds = self.watched.iter().any(|h| h.contains_focused(window, cx));
+        // The release of an Escape held goes where the focus is now, and to
+        // another window where this one is no longer active.
+        let hears = holds && window.is_window_active();
+        if !hears && std::mem::take(&mut self.escape_held) {
+            cx.notify();
+        }
+        if self.open && !holds {
             self.close(window, cx);
         }
     }
@@ -1416,12 +1437,28 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         true
     }
 
+    /// An undo, a redo or a paste begins in WinUI 3's editable combo box,
+    /// whose edits are no typing ([`Self::on_typed`]).
+    fn edits_untyped(&mut self, cx: &mut Context<Self>) {
+        self.untyped = true;
+        let state = cx.weak_entity();
+        // gpui runs what was deferred and tells events in the order they came:
+        // the action's edits after the first of these, before the second.
+        cx.defer(move |cx| {
+            cx.defer(move |cx| {
+                // The state is gone where its drop-down was dropped meanwhile.
+                let _ = state.update(cx, |state, _| state.untyped = false);
+            });
+        });
+    }
+
     /// An edit of WinUI 3's editable combo box's text (windows.md E58, E106,
-    /// E123). Text put in, wherever it was, completes the whole to the first
-    /// enabled row that begins so, that row's own letters, all after the
-    /// caret selected. After text taken out only a row of just that title is
-    /// looked for, and nothing completed. An open list's current row is the
-    /// one found, or none.
+    /// E123). Text typed, an input method's too, wherever it was, completes
+    /// the whole to the first enabled row that begins so, that row's own
+    /// letters, all after the caret selected. After text taken out, an undo, a
+    /// redo or a paste only a row of just that title is looked for, and
+    /// nothing completed. An open list's current row is the one found, or
+    /// none.
     fn on_typed(
         &mut self,
         input: &Entity<InputState>,
@@ -1432,10 +1469,11 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         if !winui(cx) {
             return;
         }
-        let put_in = event
-            .edits()
-            .last()
-            .is_some_and(|(edit, _)| edit.new_end_byte > edit.start_byte);
+        let put_in = !self.untyped
+            && event
+                .edits()
+                .last()
+                .is_some_and(|(edit, _)| edit.new_end_byte > edit.start_byte);
         let (text, caret, composing) = {
             let input = input.read(cx);
             (input.value(), input.cursor(), input.is_composing())
@@ -1487,9 +1525,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
 
     /// Takes the text: the row it stands for is chosen, else the first with
     /// that title, where it is not chosen yet; any other text stands as it
-    /// is, the application's ([`InputEvent::PressEnter`]), but for an empty
-    /// one or one of spaces alone, which is none: the text taken last comes
-    /// back (windows.md E104, E121).
+    /// is, the application's ([`InputEvent::PressEnter`]), and no row is
+    /// chosen then, so that the one before is told when it is chosen again;
+    /// but an empty text or one of spaces alone is none: the text taken last
+    /// comes back (windows.md E104, E121).
     fn take_text(
         &mut self,
         input: &Entity<InputState>,
@@ -1515,7 +1554,27 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         self.taken = text;
         if let Some(ix) = own.or_else(|| self.titled(&typed, cx)) {
             self.choose_then(ix, then, window, cx);
+        } else if chosen.is_some() {
+            self.unchoose(cx);
+            self.sync(self.selected_index(), window, cx);
+            cx.notify();
         }
+    }
+
+    /// No row is chosen any more, unless the delegate keeps one; nothing is
+    /// told.
+    fn unchoose(&mut self, cx: &mut Context<Self>) {
+        let mut selection = std::mem::take(&mut self.selection);
+        let changes: Vec<SearchableListChange> = selection
+            .iter()
+            .map(|(index, _)| SearchableListChange::Deselect { index: *index })
+            .collect();
+        self.list.update(cx, |list, _| {
+            list.delegate_mut()
+                .delegate
+                .on_will_change(&mut selection, &changes);
+        });
+        self.selection = selection;
     }
 
     /// Escape in WinUI 3's editable combo box: the text taken last comes
@@ -1525,11 +1584,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         let Some(input) = self.edit.clone() else {
             return false;
         };
-        if input.read(cx).value().to_lowercase() == self.taken.to_lowercase() {
-            return false;
-        }
-        self.write(self.taken.clone(), None, window, cx);
-        true
+        let other = input.read(cx).value().to_lowercase() != self.taken.to_lowercase();
+        // The row moved to, whose title may be the same, goes with it.
+        self.write(self.taken.clone(), self.selected_index(), window, cx);
+        other
     }
 
     /// The first enabled row after (`forward`) or before the row at
@@ -1946,17 +2004,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             self.list_enter(window, cx);
             return;
         }
-        let mut selection = std::mem::take(&mut self.selection);
-        let changes: Vec<SearchableListChange> = selection
-            .iter()
-            .map(|(index, _)| SearchableListChange::Deselect { index: *index })
-            .collect();
-        self.list.update(cx, |list, _| {
-            list.delegate_mut()
-                .delegate
-                .on_will_change(&mut selection, &changes);
-        });
-        self.selection = selection;
+        self.unchoose(cx);
         self.sync(chosen, window, cx);
         self.tell(window, cx);
     }
@@ -3329,10 +3377,11 @@ fn wheel_steps<D: SearchableListDelegate>(
 ///   and the arrow does at the release; the wheel over it, while it has the
 ///   focus, chooses as a [`DropDown`]'s (E122); the text keeps the focus, and what is
 ///   typed in it is completed to the first row that begins so, what follows
-///   the caret selected, and what is taken out of it is not (E123); on the
-///   open list Up, Down and the page keys write the row they move to into the
-///   text; Enter, F4 and the focus leaving take the text, choosing the row of
-///   that title, and Escape brings back the text taken last, which an empty
+///   the caret selected, and a text with something taken out, pasted, undone
+///   or redone is not (E123); on the open list Up, Down and the page keys
+///   write the row they move to into the text; Enter, F4 and the focus
+///   leaving take the text, choosing the row of that title, or none where no
+///   row has it, and Escape brings back the text taken last, which an empty
 ///   text does too (E121).
 #[derive(IntoElement)]
 pub struct EditableDropDown<D: SearchableListDelegate> {
@@ -3677,7 +3726,11 @@ fn win_editing<D: SearchableListDelegate>(
     let (up, down) = (moves("up"), moves("down"));
     let (page_up, page_down) = (moves("pageup"), moves("pagedown"));
     let (back, keys) = (state.clone(), state.clone());
+    let (undone, redone, pasted) = (state.clone(), state.clone(), state.clone());
     field
+        .capture_action(move |_: &Undo, _, cx| undone.update(cx, |s, cx| s.edits_untyped(cx)))
+        .capture_action(move |_: &Redo, _, cx| redone.update(cx, |s, cx| s.edits_untyped(cx)))
+        .capture_action(move |_: &Paste, _, cx| pasted.update(cx, |s, cx| s.edits_untyped(cx)))
         .capture_action(move |_: &MoveUp, window, cx| up(window, cx))
         .capture_action(move |_: &MoveDown, window, cx| down(window, cx))
         .when(open, |field| {

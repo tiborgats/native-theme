@@ -7,6 +7,8 @@ use native_theme::{ResolvedTheme, SidebarInteraction};
 
 use super::*;
 
+gpui::actions!(native_sidebar_keys_test, [Bound]);
+
 /// The items' labels, by which letters choose them.
 const LABELS: [&str; 12] = [
     "alpha", "bravo", "beta", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india",
@@ -176,6 +178,27 @@ fn macoss_end_scrolls_the_sidebar_alone(base: &mut TestAppContext) {
     press(cx, "end");
     assert!(bounds(cx, ITEMS[11]).bottom() <= side.bottom());
     assert_eq!((choice.at.get(), choice.told.get()), (Some(1), 0));
+}
+
+/// F2I-3.3: a key that types no letter ends the word in macOS's side bar, one
+/// bound to the application's action, which the side bar's key listener never
+/// hears, too: "e" is then "echo", not "beta".
+#[gpui::test]
+fn macoss_word_ends_at_a_bound_key(base: &mut TestAppContext) {
+    for key in ["pagedown", "secondary-j"] {
+        let mut base = base.clone();
+        base.update(|cx| {
+            cx.bind_keys([gpui::KeyBinding::new("secondary-j", Bound, None)]);
+            cx.on_action(|_: &Bound, _| {});
+        });
+        let (cx, choice) = side_window(&mut base, 0, |r| {
+            r.sidebar.interaction = Some(APPKIT);
+        });
+        press(cx, "b");
+        press(cx, key);
+        press(cx, "e");
+        assert_eq!(choice.at.get(), Some(5), "{key}: echo");
+    }
 }
 
 /// The item the view's lower edge cuts.
