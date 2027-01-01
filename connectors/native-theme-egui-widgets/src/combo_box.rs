@@ -771,6 +771,9 @@ fn mirror(ui: &egui::Ui, first: egui::layers::ShapeIdx, field: egui::Rect) {
 /// it has more than the others below its content (kde-more.md K982: KDE's first row is 31 high,
 /// every other one 30).
 ///
+/// Under every theme the chosen row is scrolled into view as the list opens, and not again while
+/// it is open.
+///
 /// Without an atlas, or where the theme states neither, it is
 /// `egui::Button::selectable(selected, atoms)`, `Ui::selectable_label`'s button.
 pub fn row<'a>(
@@ -814,6 +817,9 @@ fn laid_row<'a>(
         if let Some(((_, before), r)) = fade::outer_fade(ui).zip(themed) {
             let label = chosen_label(ui, r, selected);
             fade::lift(ui.painter(), first, (ui.opacity(), before), label, &[]);
+        }
+        if themed.is_some() && opens_at(ui, selected) {
+            response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
         }
         return whole(response);
     }
@@ -926,6 +932,36 @@ fn is_first_row(ui: &egui::Ui) -> bool {
     })
 }
 
+/// Whether the next row of the open list `ui` is in, `selected` whether it is the chosen one, is
+/// to be scrolled into view as the list opens: the chosen row in the first pass that draws the
+/// list, not one that only measures it, after a pass that did not. In no later pass: the user
+/// scrolls the list then. Asked once for each row.
+fn opens_at(ui: &egui::Ui, selected: bool) -> bool {
+    /// The last pass a list was laid in, and the one that first drew it since it opened.
+    #[derive(Clone, Copy, Default)]
+    struct Opening {
+        pass: u64,
+        drawn: Option<u64>,
+    }
+    let key = ui
+        .layer_id()
+        .id
+        .with("native_theme_egui_widgets::combo_box::opening");
+    let pass = ui.ctx().cumulative_pass_nr();
+    let sizing = ui.is_sizing_pass();
+    ui.ctx().data_mut(|d| {
+        let opening = d.get_temp_mut_or_default::<Opening>(key);
+        if opening.pass.saturating_add(1) < pass {
+            opening.drawn = None;
+        }
+        opening.pass = pass;
+        if !sizing && opening.drawn.is_none() {
+            opening.drawn = Some(pass);
+        }
+        selected && opening.drawn == Some(pass)
+    })
+}
+
 /// What the first row of an open list has beyond the others, which egui lays with its one
 /// padding above and below: `combo_box.first_row_padding`'s top and bottom (kde-more.md K982).
 #[derive(Clone, Copy, Debug)]
@@ -983,10 +1019,10 @@ fn chosen_label(ui: &egui::Ui, r: &NtResolvedTheme, chosen: bool) -> Option<fade
 /// chosen one (`selected`) until the pointer or a key has moved it; and whether it is to be
 /// scrolled into view now. Asked once for each row, in their order. Where the installed theme
 /// states no `QComboBox` ([`q_combo_box`]) the list has no current row of its own: the chosen
-/// one is it, never scrolled to.
+/// one is it, scrolled to only as the list opens ([`opens_at`]).
 fn current_row(ui: &egui::Ui, id: egui::Id, selected: bool) -> (bool, bool) {
     if !q_combo_box_in(ui.ctx()) {
-        return (selected, false);
+        return (selected, opens_at(ui, selected));
     }
     let key = current_key(ui.layer_id().id);
     let pass = ui.ctx().cumulative_pass_nr();
