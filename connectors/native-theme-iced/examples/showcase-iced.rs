@@ -8740,12 +8740,13 @@ fn menu_frame_width(r: &native_theme::ResolvedTheme) -> f32 {
 /// The splitter between the side panel and the page (platform-facts §2.17):
 /// a line `splitter.divider_width` wide in the handle's fill,
 /// `splitter.handle(NONE).fill`, `splitter.handle(HOVER).fill` under the
-/// pointer and while dragged ([`splitter_colour`]); no fill where the theme
+/// pointer and `splitter.handle(HOVER|PRESSED).fill` while dragged
+/// ([`splitter_colour`]); no fill where the theme
 /// leaves it unstated, as iced draws no splitter of its own. A press on it
 /// starts a drag, which the body follows ([`view`]).
 fn splitter(state: &State) -> Element<'_, Message> {
     let r = state.shown();
-    let color = splitter_colour(r, state.splitter_hovered || state.splitter_dragging);
+    let color = splitter_colour(r, splitter_state(state));
     let line = container(space())
         .width(Length::Fixed(r.splitter.divider_width))
         .height(Fill)
@@ -8764,16 +8765,22 @@ fn splitter(state: &State) -> Element<'_, Message> {
     .into()
 }
 
-/// The [`splitter`]'s line: `splitter.handle(NONE).fill`, or
-/// `splitter.handle(HOVER).fill` while `hovered` (under the pointer or
-/// dragged), which is the fill at rest where no rule states a hover fill;
-/// `None` where the theme states no fill.
-fn splitter_colour(r: &native_theme::ResolvedTheme, hovered: bool) -> Option<Color> {
-    drawn_fill(&r.splitter.handle(if hovered {
-        WidgetState::HOVER
-    } else {
-        WidgetState::NONE
-    }))
+/// The state the [`splitter`]'s line is asked with: `HOVER | PRESSED` while
+/// it is dragged, wherever the pointer is, as `styles::pane_grid` asks a
+/// dragged split's, `HOVER` under the pointer.
+fn splitter_state(state: &State) -> WidgetState {
+    match (state.splitter_dragging, state.splitter_hovered) {
+        (true, _) => WidgetState::HOVER | WidgetState::PRESSED,
+        (false, true) => WidgetState::HOVER,
+        (false, false) => WidgetState::NONE,
+    }
+}
+
+/// The [`splitter`]'s line in `state`, `splitter.handle(<state>).fill`,
+/// which is the fill at rest where no rule states one for the state; `None`
+/// where the theme states no fill.
+fn splitter_colour(r: &native_theme::ResolvedTheme, state: WidgetState) -> Option<Color> {
+    drawn_fill(&r.splitter.handle(state))
 }
 
 /// The status bar's environment (showcase-app spec §2.7), the three showcases' items, on
@@ -13924,9 +13931,9 @@ fn chrome_route(r: &native_theme::ResolvedTheme, id: &str, home: &str) -> Option
         "splitter.handle(NONE).fill" => {
             "splitter: the line container's background, splitter.handle(NONE).fill".into()
         }
-        "splitter.handle(HOVER).fill" => "splitter: the line's background under the pointer \
-                                          and while dragged, splitter.handle(HOVER).fill"
-            .into(),
+        "splitter.handle(HOVER).fill" => {
+            "splitter: the line's background under the pointer, splitter.handle(HOVER).fill".into()
+        }
         "status_bar.bar.stroke.width" if !r.status_bar.bar.stated.contains(PartStated::STROKE) => {
             "not drawn: status_bar.bar.stroke.width is unstated, and widgets::status_bar draws \
              no line"
@@ -42409,7 +42416,15 @@ mod tests {
                 .join(";"),
             "info_inks" => format!("{:?}", info_inks(r)),
             "swatch_frame" => format!("{:?}", swatch_frame(r)),
-            "splitter" => format!("{:?}", [false, true].map(|h| splitter_colour(r, h))),
+            "splitter" => format!(
+                "{:?}",
+                [
+                    WidgetState::NONE,
+                    WidgetState::HOVER,
+                    WidgetState::HOVER | WidgetState::PRESSED,
+                ]
+                .map(|state| splitter_colour(r, state))
+            ),
             "styles::button_flat" => [false, true]
                 .map(|selected| {
                     native_theme_iced::styles::button_flat(r, selected)
@@ -42594,6 +42609,41 @@ mod tests {
         );
         assert!(with_home(&r, UNPATCHED_HOME, "#13579b").is_none());
         assert!(with_home(&r, "layout.border_width", "#13579b").is_none());
+        Ok(())
+    }
+
+    /// The side panel's splitter is drawn dragged from its press to its
+    /// release, off the pointer too: material-3 states a dragged handle
+    /// another colour than a hovered one, which was drawn.
+    #[test]
+    fn a_dragged_splitter_is_drawn_dragged() -> Result<(), String> {
+        let (_, r) = combinations()
+            .into_iter()
+            .find(|(_, r)| {
+                let fill = |state| drawn_fill(&r.splitter.handle(state));
+                fill(WidgetState::HOVER) != fill(WidgetState::HOVER | WidgetState::PRESSED)
+            })
+            .ok_or("no preset states a dragged handle's own fill")?;
+        let mut state = State {
+            resolved: r.clone(),
+            ..State::default()
+        };
+        let drawn = |state: &State| splitter_colour(&r, splitter_state(state));
+        let stated = |state| drawn_fill(&r.splitter.handle(state));
+        let (hover, dragged) = (
+            WidgetState::HOVER,
+            WidgetState::HOVER | WidgetState::PRESSED,
+        );
+        for (message, want) in [
+            (Message::SplitterHovered(true), hover),
+            (Message::SplitterPressed, dragged),
+            (Message::SplitterHovered(false), dragged),
+            (Message::SplitterReleased, WidgetState::NONE),
+        ] {
+            let what = format!("{message:?}");
+            let _ = update(&mut state, message);
+            assert_eq!(drawn(&state), stated(want), "{what}");
+        }
         Ok(())
     }
 
