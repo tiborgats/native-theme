@@ -453,6 +453,41 @@ fn an_application_that_filters_hears_what_is_typed() -> TestResult {
     Ok(())
 }
 
+/// A pasted text is completed by no row: E58 reads that of what is typed.
+/// And once a text that is no option is taken, the option chosen before is
+/// told again when it is taken. Completed by its text alone "B" would become
+/// Bravo; counted as chosen still, Charlie would be told only once, and the
+/// application keep "x".
+#[test]
+fn a_paste_completes_nothing_and_an_old_option_is_told_again() -> TestResult {
+    use crate::widgets::text_field::tests::Clip;
+    let (r, all) = (theme(), names());
+    let away = mouse::Cursor::Unavailable;
+
+    let mut app = App::new(&r, &all, "")?;
+    app.window.focus(ID);
+    let mut clip = Clip(Some("B".to_owned()));
+    let _ = app
+        .window
+        .event_with(key(Named::Insert, Modifiers::SHIFT), away, &mut clip);
+    assert_eq!(*app.typed.borrow(), ["B"]);
+    assert_eq!(app.text(), Some("B"));
+
+    let mut app = App::new(&r, &all, "Charlie")?;
+    app.window.focus(ID);
+    app.window.operate(&mut select_all());
+    for event in [typed("x"), plain(Enter)] {
+        let _ = app.send(event, away)?;
+    }
+    assert_eq!(app.text(), Some("x"));
+    assert!(app.picked.borrow().is_empty());
+    for named in [F4, ArrowDown, ArrowDown, ArrowDown, ArrowDown, Enter] {
+        let _ = app.send(plain(named), away)?;
+    }
+    assert_eq!(*app.picked.borrow(), ["Charlie"]);
+    Ok(())
+}
+
 /// Closing the list takes the row moved to (E104) also where another has its
 /// text and where the application has shown nothing since, and the row
 /// taken is the one the list opens on next; taken again it tells nothing.
