@@ -246,6 +246,47 @@ fn a_range_sliders_ring_is_round_the_handle_it_draws() -> TestResult {
     Ok(())
 }
 
+/// While one handle of a `RangeSlider` is dragged, the other, which has the focus, looks focused
+/// and not pressed: egui paints both from one entry of its style.
+#[test]
+fn a_focused_handle_is_not_pressed_while_the_other_is_dragged() -> TestResult {
+    let theme = super::super::patched(
+        Preset::KdeBreeze,
+        "[[widgets.slider.rules]]\nstates = [\"focused\"]\nthumb.fill = \"#ff0000\"\n\n\
+         [[widgets.slider.rules]]\nstates = [\"pressed\"]\nthumb.fill = \"#00ff00\"\n",
+    )?;
+    let mut stage = Stage::of(&theme)?;
+    let (mut low, mut high) = (20.0_f64, 60.0_f64);
+    let mut show = |ui: &mut Ui| {
+        ui.native_scope(Role::Slider, RoleVariant::Normal, |ui| {
+            let slider = egui::RangeSlider::new(&mut low, &mut high, 0.0..=100.0);
+            ui.add(slider.show_value(false)).id
+        })
+        .inner
+    };
+    let fills = |shapes: &Shapes| -> Vec<(Color32, Pos2)> {
+        shapes
+            .flat()
+            .into_iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Circle(circle) => Some((circle.fill, circle.center)),
+                _ => None,
+            })
+            .collect()
+    };
+    let (slider, shapes) = stage.rest(&mut show);
+    let at = fills(&shapes).first().ok_or("no handle painted")?.1;
+    stage.pass(vec![Event::PointerMoved(at)], &mut show);
+    stage.pass(vec![button(at, true)], &mut show);
+    stage
+        .ctx
+        .memory_mut(|m| m.request_focus(slider.with("high")));
+    let (_, shapes) = stage.rest(&mut show);
+    let fills: Vec<Color32> = fills(&shapes).into_iter().map(|(fill, _)| fill).collect();
+    assert_eq!(fills, [Color32::GREEN, Color32::RED], "the low, the high");
+    Ok(())
+}
+
 /// A slider scrolled out of its `ScrollArea`'s view is out of the pointer's reach: a press on the
 /// button that stands where it would be leaves its value. Were the slider registered a second
 /// time in its scope, outside the area's clip, the press would set it.

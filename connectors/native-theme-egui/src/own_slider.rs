@@ -245,7 +245,17 @@ impl Paint<'_> {
         let nearest = rail.handles.iter().min_by(|a, b| far(a).total_cmp(&far(b)));
         let id = nearest.map_or(rail.widget.id, |w| w.id);
         let focused = ctx.input(|i| i.focused) && ctx.memory(|m| m.has_focus(id));
-        let held = whole.is_pointer_button_down_on() && entry == Entry::Active;
+        // egui paints the handle with the focus as the held one: of two, the one the pointer is
+        // nearer to along the rail is held
+        let along = |at: egui::Pos2| if rail.vertical { at.y } else { at.x };
+        let nearer = |own: &WidgetRect, at: egui::Pos2| {
+            let off = |w: &WidgetRect| (along(w.rect.center()) - along(at)).abs();
+            rail.handles.iter().all(|w| off(own) <= off(w))
+        };
+        let at = whole.interact_pointer_pos();
+        let grabbed = nearest.zip(at).is_none_or(|(own, at)| nearer(own, at));
+        let held =
+            whole.is_pointer_button_down_on() && entry == Entry::Active && (!focused || grabbed);
         // one handle of two is hovered where egui painted it so
         let hovered = whole.hovered() && (rail.handles.is_empty() || entry == Entry::Hovered);
         let mut state = S::NONE;
