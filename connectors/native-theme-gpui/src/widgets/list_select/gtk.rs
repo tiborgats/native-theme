@@ -14,6 +14,8 @@ use super::*;
 enum Stroke {
     /// What [`RowSelection::asked`] does.
     Ask(RowAsk),
+    /// Enter, which a list's row and a tree's folder are activated by.
+    Enter,
     /// Space in a list of one row, which selects it and activates it.
     Activate,
     /// Control with Space there, which turns the row over and activates it
@@ -42,11 +44,14 @@ enum Fold {
 }
 
 /// What `event` asks of GNOME's rows, a `boxed` list's or a view's. While
-/// the focus is a searchable list's query's only Up, Down and the page keys
-/// alone are the rows', and Tab leaves.
+/// the focus is a searchable list's query's only Up, Down, the page keys and
+/// Enter alone are the rows', and Tab leaves.
 fn stroke(event: &KeyDownEvent, boxed: bool, window: &Window, cx: &App) -> Option<Stroke> {
     let typed = super::super::keys::within("Input", window);
     let m = event.keystroke.modifiers;
+    if event.keystroke.key == "enter" && !m.modified() {
+        return Some(Stroke::Enter);
+    }
     if event.keystroke.key == "tab" && !m.alt {
         let back = m.shift;
         return Some(if typed || m.secondary(cx) {
@@ -145,6 +150,13 @@ fn tab_ask(back: bool, boxed: bool) -> RowAsk {
     }
 }
 
+/// The List's and the Tree's own Enter, whose binding
+/// (`keys::SELECTING_VIEWS`) is taken from them, as an action does not tell a
+/// held key's repeats.
+fn confirm(window: &mut Window, cx: &mut App) {
+    window.dispatch_action(Box::new(Confirm { secondary: false }), cx);
+}
+
 /// The key `event` in `list`, which has the focus: whether the list took it.
 /// A repeat of a held key activates and turns over nothing more.
 pub(super) fn list_typed<D: ListSelection>(
@@ -162,17 +174,18 @@ pub(super) fn list_typed<D: ListSelection>(
     let Some(stroke) = stroke(event, boxed, window, cx) else {
         return false;
     };
-    // The List's own Enter, which selects the row before it confirms it.
-    let confirm = |window: &mut Window, cx: &mut App| {
-        window.dispatch_action(Box::new(Confirm { secondary: false }), cx);
-    };
     match stroke {
-        Stroke::Ask(RowAsk::Take(_)) | Stroke::Activate | Stroke::TurnOver if event.is_held => true,
+        Stroke::Ask(RowAsk::Take(_)) | Stroke::Enter | Stroke::Activate | Stroke::TurnOver
+            if event.is_held =>
+        {
+            true
+        }
         Stroke::Ask(ask) => list.update(cx, |list, cx| list_key(list, ask, window, cx)),
         Stroke::TurnOver if selected => {
             list.update(cx, |list, cx| list_key(list, RowAsk::TurnOver, window, cx))
         }
-        Stroke::Activate | Stroke::TurnOver => {
+        // In a list of one the row is selected before it is confirmed.
+        Stroke::Enter | Stroke::Activate | Stroke::TurnOver => {
             confirm(window, cx);
             true
         }
@@ -227,8 +240,16 @@ pub(super) fn tree_typed(
         },
     };
     match stroke {
-        Stroke::Ask(RowAsk::Take(_)) | Stroke::Fold(Fold::Turn) if event.is_held => true,
+        Stroke::Ask(RowAsk::Take(_)) | Stroke::Enter | Stroke::Fold(Fold::Turn)
+            if event.is_held =>
+        {
+            true
+        }
         Stroke::Ask(ask) => tree_key(selection, tree, ask, cx),
+        Stroke::Enter => {
+            confirm(window, cx);
+            true
+        }
         Stroke::All => tree_all(selection, tree, Toolkit::Gtk, cx),
         Stroke::Clear => {
             let (Some(selection), Some(tree)) = (selection.upgrade(), tree.upgrade()) else {

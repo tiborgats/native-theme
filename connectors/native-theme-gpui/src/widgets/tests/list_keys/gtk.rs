@@ -2,6 +2,7 @@
 //! GN-89.12): the presses and Tab of a list of one selectable row
 //! (`GtkListBox`), a list of several (`GtkListView`), and a tree's folders.
 
+use super::super::button::{key_down, key_up};
 use super::*;
 
 /// A list under GNOME's rules, with `off` disabled.
@@ -65,6 +66,40 @@ fn gnomes_keys_activate(base: &mut TestAppContext) {
         list.confirmed.borrow_mut().clear();
         press(cx, keys);
         assert_eq!(*list.confirmed.borrow(), confirmed, "{keys}");
+    }
+}
+
+/// Enter held confirms the row once, in a list of one and of several, and
+/// nothing where its repeats come to the list from a menu that an earlier
+/// press closed; a tree's folder it opens stays open. By the List's own
+/// binding each repeat would confirm, and the Tree's turn the folder over.
+#[gpui::test]
+fn gnomes_held_enter_confirms_once(base: &mut TestAppContext) {
+    for mode in [SelectionMode::Single, SelectionMode::Extended] {
+        let mut base = base.clone();
+        let (cx, list) = gnome(&mut base, mode, &[]);
+        click(cx, 2, Modifiers::none(), true);
+        list.confirmed.borrow_mut().clear();
+        key_down(cx, "enter", true);
+        cx.run_until_parked();
+        assert!(
+            list.confirmed.borrow().is_empty(),
+            "{mode:?}: repeats alone"
+        );
+        for is_held in [false, true, true] {
+            key_down(cx, "enter", is_held);
+            cx.run_until_parked();
+        }
+        assert_eq!(*list.confirmed.borrow(), [Some(2)], "{mode:?}");
+        key_up(cx, "enter");
+        press(cx, "enter");
+        assert_eq!(list.confirmed.borrow().len(), 2, "{mode:?}: again");
+    }
+    let (cx, outline) = outline_window(base, GTK);
+    for is_held in [false, true] {
+        key_down(cx, "enter", is_held);
+        cx.run_until_parked();
+        assert_eq!(tree_state(cx, &outline).0, 4, "a repeat: {is_held}");
     }
 }
 

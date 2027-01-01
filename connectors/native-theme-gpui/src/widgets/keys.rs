@@ -242,8 +242,9 @@ pub(super) const TABLE_GNOME: &str = "NativeTableKeys NativeGtkRows";
 /// [`super::ListSelection`] ([`super::SelectingList`],
 /// [`super::SelectingTree`]): Qt's opens no menu at Shift+F10
 /// ([`ITEM_VIEW`]), another toolkit's, where the key is not measured, keeps
-/// gpui-component's; GNOME's keeps Tab, and confirms nothing by Control with
-/// Enter (gnome-rows.md GN-89.5, GN-89.7).
+/// gpui-component's; GNOME's keeps Tab, confirms nothing by Control with
+/// Enter, and hears Enter itself, whose repeats confirm nothing more
+/// (gnome-rows.md GN-89.5, GN-89.7).
 pub(super) fn item_rows(toolkit: Toolkit) -> &'static str {
     match toolkit {
         Toolkit::Qt => "NativeItemRows NativeItemView",
@@ -282,6 +283,7 @@ const SELECTING_VIEWS: [(&str, &[&str]); 9] = [
             "shift-tab",
             "secondary-tab",
             "secondary-shift-tab",
+            "enter",
             "secondary-enter",
         ],
     ),
@@ -294,6 +296,7 @@ const SELECTING_VIEWS: [(&str, &[&str]); 9] = [
             "shift-tab",
             "secondary-tab",
             "secondary-shift-tab",
+            "enter",
             "left",
             "right",
         ],
