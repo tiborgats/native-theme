@@ -5,7 +5,7 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{CornerCurve, PartStated, PartStyle, ShadowLayer};
-use native_theme_egui::{Under, edge_cover, shadow_corners, shadow_shape_on};
+use native_theme_egui::{Under, edge_cover, inside_line, shadow_corners, shadow_shape_on};
 
 /// The box a widget draws: its rectangle and corners, the fill and stroke it draws over its own
 /// edge, whether the tessellator puts its edges on whole pixels (a rectangle drawn with its
@@ -189,6 +189,11 @@ fn shape(ui: &egui::Ui, part: &PartStyle, drawn: Drawn, inset: bool) -> Option<e
         drawn.rect.round_to_pixels(ui.pixels_per_point())
     } else {
         drawn.rect
+    };
+    let (rect, corners) = if inset {
+        inside_line(rect, corners, part)
+    } else {
+        (rect, corners)
     };
     let mut shape = shadow_shape_on(rect, corners, layers, inset, under(ui, drawn));
     if matches!(shape, egui::Shape::Noop) {

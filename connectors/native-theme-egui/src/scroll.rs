@@ -20,7 +20,7 @@ use crate::mapping::{
     stroke_width_of,
 };
 use crate::plugin::window_active;
-use crate::shadow::shadow_round;
+use crate::shadow::{inside_line, shadow_round};
 use crate::{FlagFades, Motion, ThemeAtlas, edge_cover, fade, shadow_corners};
 use across::Across;
 use along::{Ends, Lane, within};
@@ -905,10 +905,13 @@ fn layers_shape(
     let pixels_per_point = ui.pixels_per_point();
     let [fill_end, ..] = fill_insets_of(part);
     let cover = edge_cover(fill, fill_end, line, pixels_per_point);
-    let place = (
-        rect.round_to_pixels(pixels_per_point),
-        shadow_corners(corners, part),
-    );
+    let rect = rect.round_to_pixels(pixels_per_point);
+    let corners = shadow_corners(corners, part);
+    let place = if inset {
+        inside_line(rect, corners, part)
+    } else {
+        (rect, corners)
+    };
     let seen = (cover, ui.clip_rect());
     shadow_round(ui.ctx(), place, seen, (layers, inset), opacity)
 }

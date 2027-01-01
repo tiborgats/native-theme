@@ -2702,6 +2702,13 @@ fn show_themed<R>(
             across.intersection(ui.clip_rect().x_range())
         });
         look.finish_titles(ui.min_rect(), columns);
+        if let Some(header) = look.header.get() {
+            let table = ui.min_rect();
+            let left = header.left().max(look.inside.left()).min(table.left());
+            let right =
+                (header.right() - look.sticks_out.get()).max(table.right() - look.bar.get());
+            header_layers(ui, r, header.with_min_x(left).with_max_x(right), inner);
+        }
         // the rows' fills, now that the table's own rectangle is known: with
         // `TableBuilder::edge_margin` off the edge cells' margins stick out of it
         look.finish_rows(r, ui.min_rect(), view);
@@ -3286,6 +3293,32 @@ fn header_rest(ui: &egui::Ui, r: &ResolvedTheme, header: egui::Rect, bar: f32, r
         let rest = table.left()..=header.left();
         rest_of_header(ui, r, header, (rest, corners, header.left()));
     }
+}
+
+/// `list.header`'s inner layers over the whole row of the titles `header`, its rest included, in
+/// the table's scope `ui`, the line under it within its box: a second row above that line where the
+/// theme draws it so (macos-rows.md MAC-57.31, MAC-58.52). Its corners above are the table's
+/// `radius`.
+fn header_layers(ui: &egui::Ui, r: &ResolvedTheme, header: egui::Rect, radius: f32) {
+    if !header.is_finite() {
+        return;
+    }
+    let state = if ui.is_enabled() {
+        WidgetState::NONE
+    } else {
+        WidgetState::DISABLED
+    };
+    let part = r.list.header(query(state, false));
+    let own = ui.visuals().table;
+    let round = to_corner_radius(egui::CornerRadius::ZERO, radius);
+    let corners = egui::CornerRadius {
+        sw: 0,
+        se: 0,
+        ..round
+    };
+    let header = header.with_max_y(header.bottom() + own.header_stroke.width);
+    let drawn = layers::Drawn::filled(header, corners, own.header_fill);
+    layers::paint_inner(ui, &part, drawn);
 }
 
 /// [`header_rest`] across `rest` beside `header`, with `corners`, and the line of the title at

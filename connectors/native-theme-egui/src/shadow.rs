@@ -46,6 +46,7 @@ use std::sync::Arc;
 use egui::epaint::{Color32, Mesh, Pos2};
 use native_theme::{CornerCurve, CornerRadius, PartStated, PartStyle, ShadowLayer};
 
+use crate::convert::{clamp_length, part_line_widths};
 use curve::CurvedCorner;
 
 /// How far from a pixel, in standard deviations of the blur, the formula still looks: the
@@ -135,7 +136,8 @@ pub struct Under {
 /// The shadows `layers` of a part whose box is `rect`, its corners' radii `corners` (top left, top
 /// right, bottom right, bottom left, as `CornerRadius::PerCorner` lists them; an infinite radius
 /// is half the shorter side): with `inset` false the outer layers, which are painted under the
-/// part, with `inset` true the inner ones, which are painted over its fill. One `Shape::Mesh`,
+/// part, with `inset` true the inner ones, which are painted over its fill, `rect` then the box
+/// inside the part's line ([`inside_line`]). One `Shape::Mesh`,
 /// the layers from the back to the front (the model lists them from the front);
 /// `Shape::Noop` where there is no such layer, or `rect` or the scale is not a finite size. A
 /// layer with a number that is not finite is left out.
@@ -165,6 +167,42 @@ pub fn shadow_shape_on(
         Some(mesh) if !mesh.is_empty() => egui::Shape::Mesh(mesh),
         _ => egui::Shape::Noop,
     }
+}
+
+/// The box `part`'s inner layers lie in, and its corners, as [`shadow_shape_on`] takes them, where
+/// the part's box is `rect` with `corners`: inside the part's line, from whose inner edge the
+/// layers' offsets count (macos-rows.md MAC-57.31, MAC-58.52; CSS' padding box), each corner's
+/// radius less by the wider of the two sides it joins, not below 0. The box itself where the part
+/// states no line.
+#[must_use]
+pub fn inside_line(
+    rect: egui::Rect,
+    corners: ([f32; 4], CornerCurve),
+    part: &PartStyle,
+) -> (egui::Rect, ([f32; 4], CornerCurve)) {
+    within_line(rect, corners, part_line_widths(part).map(clamp_length))
+}
+
+/// [`inside_line`] of a line `widths` wide, top, right, bottom and left.
+fn within_line(
+    rect: egui::Rect,
+    (radii, curve): ([f32; 4], CornerCurve),
+    widths: [f32; 4],
+) -> (egui::Rect, ([f32; 4], CornerCurve)) {
+    let [top, right, bottom, left] = widths;
+    let inside = egui::Rect::from_min_max(
+        rect.min + egui::vec2(left, top),
+        rect.max - egui::vec2(right, bottom),
+    );
+    let [nw, ne, se, sw] = radii;
+    let less = |radius: f32, a: f32, b: f32| (radius - a.max(b)).max(0.0);
+    let radii = [
+        less(nw, top, left),
+        less(ne, top, right),
+        less(se, bottom, right),
+        less(sw, bottom, left),
+    ];
+    (inside, (radii, curve))
 }
 
 /// [`shadow_shape_on`] for a box that lies in `rect`, its corners `corners`, in a shape of `ctx`

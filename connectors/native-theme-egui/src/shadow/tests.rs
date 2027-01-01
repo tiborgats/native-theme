@@ -10,6 +10,7 @@ use super::*;
 
 mod continuous;
 mod desktops;
+mod inside_line;
 
 /// kde-breeze, resolved light for an active window.
 fn kde() -> ResolvedTheme {

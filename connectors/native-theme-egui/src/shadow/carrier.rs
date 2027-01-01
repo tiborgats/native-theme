@@ -698,8 +698,12 @@ fn drawn(
         (None, None) => egui::Shape::Rect(frame.clone()),
     });
     if let Some(layers) = &entry.layers {
+        let (inside, corners) = match &entry.more {
+            Some(part) => super::inside_line(rect, corners, part),
+            None => super::within_line(rect, corners, [frame.stroke.width; 4]),
+        };
         shapes.push(faded(super::shadow_shape_on(
-            rect, corners, layers, true, under,
+            inside, corners, layers, true, under,
         )));
     }
     if let Some(part) = lined {

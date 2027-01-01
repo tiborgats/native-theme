@@ -553,7 +553,10 @@ translucent one it takes egui's fade.
 
 Where the columns end before the view (`TableBuilder::auto_shrink(false)`), the
 header goes on to the view's edge in `list.header_rest`, after the last title's
-own separator; in the header's own look where the theme states none.
+own separator; in the header's own look where the theme states none. An
+inner layer of `list.header` lies over the whole header, its rest too, inside
+the line under it: macOS 27's second row above that line in the dark theme
+under Increase Contrast.
 
 A stock egui_extras table counts its header as row 0 and so stripes the first
 body row; `TableRow::index` restarts with each `rows` call, so a body filled by
