@@ -36565,42 +36565,6 @@ value = "#2b2b2bd1"
 source = "measured/macos.md R11; measured/macos-rows.md MAC-31.1 (Reduce Transparency off; 26's first reading of its range)"
 
 [[entry]]
-row = "macOS 69"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "light"
-at = "tooltip.text.color"
-value = "#000000d8"
-source = "macos.md 69 (controlTextColor); 26 the ink read, measured/macos-rows.md MAC-31.1"
-
-[[entry]]
-row = "macOS 70"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "tooltip.text.color"
-value = "#ffffffd8"
-source = "macos.md 69 (controlTextColor); 26 the ink read, measured/macos-rows.md MAC-31.1"
-
-[[entry]]
-row = "macOS 69"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "light"
-at = "tooltip.text.color"
-value = "#3f3f3f"
-source = "macos.md 69 (controlTextColor); 26 the ink read, measured/macos-rows.md MAC-31.1"
-
-[[entry]]
-row = "macOS 70"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "dark"
-at = "tooltip.text.color"
-value = "#ededed"
-source = "macos.md 69 (controlTextColor); 26 the ink read, measured/macos-rows.md MAC-31.1"
-
-[[entry]]
 row = "macOS 73"
 release = "0.8.4"
 preset = "macos-monterey"
@@ -37363,42 +37327,6 @@ preset = "macos-tahoe"
 scheme = "dark"
 at = "tag.container(NONE).min_size[1]"
 value = 15.0
-source = "measured/macos-rows.md MAC-CTL-6.1"
-
-[[entry]]
-row = "macOS E34"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "light"
-at = "tag.label(NONE).color"
-value = "#1b2126"
-source = "measured/macos-rows.md MAC-CTL-6.1"
-
-[[entry]]
-row = "macOS E34"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "tag.label(NONE).color"
-value = "#f3f9ffe5"
-source = "measured/macos-rows.md MAC-CTL-6.1"
-
-[[entry]]
-row = "macOS E34"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "light"
-at = "tag.label(NONE).color"
-value = "#1b2126"
-source = "measured/macos-rows.md MAC-CTL-6.1"
-
-[[entry]]
-row = "macOS E34"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "dark"
-at = "tag.label(NONE).color"
-value = "#dce2e7"
 source = "measured/macos-rows.md MAC-CTL-6.1"
 
 [[entry]]
@@ -38356,6 +38284,78 @@ scheme = "dark"
 at = "window.title(normal).color"
 value = "#808080"
 source = "macos.md E14; measured/macos-rows.md F2W-3.4: derived from the ink by the coverage of the key title, within 4"
+
+[[entry]]
+row = "macOS 69"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tooltip.text.color"
+value = "#000000d8"
+source = "macos.md 69 (controlTextColor); measured/macos-rows.md MAC-52.1: the ink fits it (derived)"
+
+[[entry]]
+row = "macOS 70"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tooltip.text.color"
+value = "unstated"
+source = "measured/macos-rows.md MAC-52.1: the ink is lighter than controlTextColor at any coverage, and its coverage is not known"
+
+[[entry]]
+row = "macOS 69"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tooltip.text.color"
+value = "#000000d8"
+source = "macos.md 69 (controlTextColor); measured/macos-rows.md MAC-52.1: the ink fits it (derived)"
+
+[[entry]]
+row = "macOS 70"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tooltip.text.color"
+value = "unstated"
+source = "measured/macos-rows.md MAC-52.1: the ink is lighter than controlTextColor at any coverage, and its coverage is not known"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tag.label(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-CTL-6.1: labelColor, which over each fill gives the pixels read (derived)"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tag.label(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-CTL-6.1: labelColor, which over each fill gives the pixels read (derived)"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tag.label(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-CTL-6.1: labelColor, which over each fill gives the pixels read (derived)"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tag.label(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-CTL-6.1: labelColor, which over each fill gives the pixels read (derived)"
 
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 

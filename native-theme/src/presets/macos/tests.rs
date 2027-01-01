@@ -119,6 +119,27 @@ fn the_token_s_tint_is_the_default_accent_s_alone() {
     }
 }
 
+/// No text is lettered in its own antialiased ink, which a toolkit would
+/// antialias once more: the light tooltip and the token are in labelColor,
+/// whose coverage gives the ink read (macos-rows.md MAC-52.1, MAC-CTL-6.1),
+/// and the dark tooltip's colour, not known from its ink, is not stated, so
+/// neither is the window's text laid in its place.
+#[test]
+fn no_text_takes_its_ink_for_its_colour() {
+    for (preset, scheme) in every_scheme() {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let light = scheme == Scheme::Light;
+        let label_color = srgb8(if light { 0x0000_00d8 } else { 0xffff_ffd8 });
+        let token = theme.tag.label(WidgetState::NONE);
+        assert_eq!(token.color, label_color, "{preset:?} {scheme:?}");
+        let tip = &theme.tooltip.text;
+        assert_eq!(tip.stated.contains(TextStated::COLOR), light, "{preset:?}");
+        if light {
+            assert_eq!(tip.color, label_color, "{preset:?}");
+        }
+    }
+}
+
 /// The push button and the text field have their heights in every control
 /// size, and the search field its own (macos.md E48; measured/macos-rows.md
 /// MAC-RDS-1.1, 1.2, 1.6).

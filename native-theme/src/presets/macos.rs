@@ -393,7 +393,8 @@ struct SchemeColors {
     /// The legacy-style scroller's track.
     scrollbar_track_legacy: Color,
     tooltip_background: Color,
-    tooltip_foreground: Color,
+    /// The tooltip's text; `None` where its ink alone was read.
+    tooltip_foreground: Option<Color>,
     title_bar_background: Color,
     title_bar_inactive_background: Option<Color>,
     /// The title in a window that is not key; `None` where a palette states
@@ -516,8 +517,6 @@ struct SchemeColors {
     /// default accent; `None` where it draws none or another accent is laid
     /// over ([`drop_accent_measurements`]).
     tag_rim: Option<Color>,
-    /// A token's text.
-    tag_label: Color,
 }
 
 /// The colours of a text field's line, side by side.
@@ -759,8 +758,9 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `tooltip.panel.fill`: #d9d9d9 at alpha 0.90, Reduce Transparency off (measured, macos.md 69,
     // measured/macos.md R11, measured/macos-rows.md MAC-31.1)
     tooltip_background: srgb8(0xd9d9_d9e6),
-    // `tooltip.text.color`: controlTextColor (macos.md 69)
-    tooltip_foreground: srgb8(0x0000_00d8),
+    // `tooltip.text.color`: controlTextColor (macos.md 69), which the ink on both generations fits
+    // (derived, measured/macos-rows.md MAC-52.1)
+    tooltip_foreground: Some(srgb8(0x0000_00d8)),
     // `window.title_bar_background`: platform-facts.md (§2.2): a key window's title bar with Reduce
     // Transparency on, measured on macOS 14 and 15, which agree (os-probe run 40320895749,
     // os-probe-macos-14/probe.toml)
@@ -981,11 +981,10 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `colors.scrim`: #aaaaaa at alpha 0.6, over a window with a sheet (measured, macos.md E12,
     // measured/macos-rows.md MAC-18.2)
     scrim: srgb8(0xaaaa_aa99),
-    // `tag.container.fill`, `tag.label.color`: a token's (measured, measured/macos.md A17,
-    // measured/macos-rows.md MAC-CTL-6.1)
+    // `tag.container.fill`: a token's (measured, measured/macos.md A17, measured/macos-rows.md
+    // MAC-CTL-6.1)
     tag_fill: Some(srgb8(0xb2d7_ffff)),
     tag_rim: None,
-    tag_label: srgb8(0x1b21_26ff),
 };
 
 /// `macos-monterey`'s dark scheme.
@@ -1185,8 +1184,9 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `tooltip.panel.fill`: #292929 at alpha 0.82, Reduce Transparency off (measured, macos.md 69,
     // measured/macos.md R11, measured/macos-rows.md MAC-31.1)
     tooltip_background: srgb8(0x2929_29d1),
-    // `tooltip.text.color`: controlTextColor (macos.md 69)
-    tooltip_foreground: srgb8(0xffff_ffd8),
+    // `tooltip.text.color`: its ink, #ebebeb, is lighter than controlTextColor at any coverage, and
+    // its own coverage is not known (measured/macos-rows.md MAC-52.1)
+    tooltip_foreground: None,
     // `window.title_bar_background`: platform-facts.md (§2.2): a key window's title bar with Reduce
     // Transparency on, measured on macOS 14 and 15, which agree (os-probe run 40320895749,
     // os-probe-macos-14/probe.toml)
@@ -1413,11 +1413,10 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `colors.scrim`: about #141414 at alpha 0.61, over a window with a sheet (measured, macos.md
     // E12, measured/macos-rows.md MAC-18.2)
     scrim: srgb8(0x1414_149c),
-    // `tag.container.fill`, `tag.label.color`: a token's (measured, measured/macos.md A17,
-    // measured/macos-rows.md MAC-CTL-6.1)
+    // `tag.container.fill`: a token's (measured, measured/macos.md A17, measured/macos-rows.md
+    // MAC-CTL-6.1)
     tag_fill: Some(srgb8(0x2491_ff56)),
     tag_rim: None,
-    tag_label: srgb8(0xf3f9_ffe5),
 };
 
 /// `macos-tahoe`'s light scheme.
@@ -1628,9 +1627,9 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // read (the other: #dadada at 0.91; measured, measured/macos.md R11, measured/macos-rows.md
     // MAC-31.1)
     tooltip_background: srgb8(0xe0e0_e0e6),
-    // `tooltip.text.color`: #3f3f3f, the ink's pixel farthest from the panel (measured, macos.md
-    // 69, measured/macos-rows.md MAC-31.1)
-    tooltip_foreground: srgb8(0x3f3f_3fff),
+    // `tooltip.text.color`: controlTextColor (macos.md 69), which the ink on both generations fits
+    // (derived, measured/macos-rows.md MAC-52.1)
+    tooltip_foreground: Some(srgb8(0x0000_00d8)),
     // `window.title_bar_background`: platform-facts.md (§2.2): a key window's title bar with Reduce
     // Transparency on, measured on macOS 26 and xcode-27's macOS 27, which agree (os-probe run
     // 40320895749, os-probe-macos-26/probe.toml)
@@ -1833,11 +1832,10 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `colors.scrim`: #aaaaaa at alpha 0.6, over a window with a sheet (measured, macos.md E12,
     // measured/macos-rows.md MAC-18.7)
     scrim: srgb8(0xaaaa_aa99),
-    // `tag.container` fill and stroke, `tag.label.color`: a token's (measured, measured/macos.md
-    // A17, measured/macos-rows.md MAC-CTL-6.1)
+    // `tag.container` fill and stroke: a token's (measured, measured/macos.md A17,
+    // measured/macos-rows.md MAC-CTL-6.1)
     tag_fill: Some(srgb8(0xb2db_ffff)),
     tag_rim: Some(srgb8(0xcae6_ffff)),
-    tag_label: srgb8(0x1b21_26ff),
 };
 
 /// `macos-tahoe`'s dark scheme.
@@ -2049,9 +2047,9 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // read (the other: #292929 at 0.86; measured, measured/macos.md R11, measured/macos-rows.md
     // MAC-31.1)
     tooltip_background: srgb8(0x2b2b_2bd1),
-    // `tooltip.text.color`: #ededed, the ink's pixel farthest from the panel (measured, macos.md
-    // 69, measured/macos-rows.md MAC-31.1)
-    tooltip_foreground: srgb8(0xeded_edff),
+    // `tooltip.text.color`: its ink, #ebebeb, is lighter than controlTextColor at any coverage, and
+    // its own coverage is not known (measured/macos-rows.md MAC-52.1)
+    tooltip_foreground: None,
     // `window.title_bar_background`: platform-facts.md (§2.2): a key window's title bar with Reduce
     // Transparency on, measured on macOS 26 and xcode-27's macOS 27, which agree (os-probe run
     // 40320895749, os-probe-macos-26/probe.toml)
@@ -2258,11 +2256,10 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `colors.scrim`: about #141414 at alpha 0.61, over a window with a sheet (measured, macos.md
     // E12, measured/macos-rows.md MAC-18.7)
     scrim: srgb8(0x1414_149c),
-    // `tag.container` fill and stroke, `tag.label.color`: a token's (measured, measured/macos.md
-    // A17, measured/macos-rows.md MAC-CTL-6.1)
+    // `tag.container` fill and stroke: a token's (measured, measured/macos.md A17,
+    // measured/macos-rows.md MAC-CTL-6.1)
     tag_fill: Some(srgb8(0x133e_60ff)),
     tag_rim: Some(srgb8(0x1532_4aff)),
-    tag_label: srgb8(0xdce2_e7ff),
 };
 
 /// One preset's constants that do not change with the scheme: its metrics,
@@ -3855,7 +3852,7 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, explicit_accent: bool) {
     c.tooltip_background = p.tooltip_bg;
     c.foreground = p.foreground;
     c.sidebar_foreground = p.foreground;
-    c.tooltip_foreground = p.foreground;
+    c.tooltip_foreground = Some(p.foreground);
     c.muted = p.foreground_muted;
     c.border = p.border;
     c.link = p.link;
@@ -4930,8 +4927,8 @@ fn scrollbar(
 /// below, `macos-monterey`'s across and the greatest width; the one panel
 /// moves from control to control; its text in
 /// the UI font's family, weight and style at the tooltip's size (0.7.2:
-/// `tooltip.font`'s unstated fields are `defaults.font`'s) in its colour,
-/// with the system's tooltip font `os` laid over it.
+/// `tooltip.font`'s unstated fields are `defaults.font`'s) in its colour
+/// where that is known, with the system's tooltip font `os` laid over it.
 fn tooltip(
     c: &SchemeColors,
     g: &Generation,
@@ -4959,12 +4956,17 @@ fn tooltip(
         panel.apply(&prop);
     }
     let body = &typography.body;
+    let mut text = label(body, c.tooltip_foreground);
+    if c.tooltip_foreground.is_none() {
+        text.color = TextStyle::default().color;
+        text.stated = text.stated.difference(TextStated::COLOR);
+    }
     let mut tooltip = TooltipWidget::new(
         WidgetOrigin::Native,
         panel,
         laid_over(
             resized(
-                label(body, Some(c.tooltip_foreground)),
+                text,
                 Some(FontSize::Pt(g.tooltip_font_size_pt)),
                 body.weight,
                 units,
@@ -6394,7 +6396,9 @@ fn tag(c: &SchemeColors) -> TagWidget {
             ])
             .build(),
         RuleBuilder::new(TextStyle::default())
-            .base([TextProp::Color(c.tag_label)])
+            // `tag.label.color`: labelColor: over each token's fill it gives the pixels read
+            // (derived, measured/macos-rows.md MAC-CTL-6.1)
+            .base([TextProp::Color(c.foreground)])
             .build(),
     )
 }
