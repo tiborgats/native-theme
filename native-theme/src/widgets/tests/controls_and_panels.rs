@@ -8,6 +8,7 @@ use crate::layout::{ArrowSide, DialogButtonOrder, DialogButtonRole, LabelSide, T
 use crate::motion::DialogEntranceStyle;
 use crate::query::StatusQuery;
 use crate::roles::StatusKind;
+use crate::rules::Patched;
 use std::sync::Arc;
 
 #[test]
@@ -256,6 +257,74 @@ fn dialog_holds_its_parts_and_metrics() {
     assert_eq!(dialog.button_gap, 12.0);
     assert_eq!(dialog.button_order, Some(DialogButtonOrder::PrimaryLeft));
     assert_eq!(dialog.entrance, Some(DialogEntranceStyle::FadeRise));
+}
+
+/// `content_padding`: where the header and the footer state theirs, the content's own sides between
+/// the two, and at an end without its area at least that area's outer side; else the one padding
+/// round the whole. A side left unstated stays so. Without the rule, kde-breeze's and macOS'
+/// dialogs without buttons would end at their text.
+#[test]
+fn a_dialog_s_content_ends_it_where_an_area_is_missing() {
+    let sides = |panel, header, footer| {
+        let mut dialog = DialogWidget::unstated(WidgetOrigin::Native);
+        dialog.panel.apply(&PartProp::Padding(panel));
+        dialog.header_padding = header;
+        dialog.footer_padding = footer;
+        [(true, true), (false, true), (true, false), (false, false)]
+            .map(|(header, footer)| dialog.content_padding(header, footer))
+    };
+    let (own, head, foot) = (
+        Edges::new(1.0, 2.0, 3.0, 4.0),
+        Edges::new(10.0, 20.0, 30.0, 40.0),
+        Edges::new(50.0, 60.0, 70.0, 80.0),
+    );
+    let round = |top, bottom| [Some(top), Some(2.0), Some(bottom), Some(4.0)];
+    assert_eq!(
+        sides(own, Some(head), Some(foot)),
+        [
+            round(1.0, 3.0),
+            round(10.0, 3.0),
+            round(1.0, 70.0),
+            round(10.0, 70.0)
+        ]
+    );
+    assert_eq!(sides(own, Some(head), None), [round(1.0, 3.0); 4]);
+    assert_eq!(sides(own, None, None), [round(1.0, 3.0); 4]);
+    let larger = Edges::new(90.0, 2.0, 91.0, 4.0);
+    assert_eq!(
+        sides(larger, Some(head), Some(foot)),
+        [round(90.0, 91.0); 4]
+    );
+    let mut dialog = DialogWidget::unstated(WidgetOrigin::Native);
+    dialog.header_padding = Some(head);
+    dialog.footer_padding = Some(foot);
+    assert_eq!(dialog.content_padding(false, false), [None; 4]);
+}
+
+/// Of each preset, the room between a dialog's text and its buttons' boxes, a line's own row aside,
+/// and the room round a text with neither title nor buttons: kde-breeze 8 (kde-more.md K136: 0
+/// below the content where there are buttons), adwaita 21 (gnome-rows.md GN-92.18), macOS 16
+/// (macos-rows.md F2D-2.3), windows-11 48 (windows-rows.md W-39). Without the content's lower side
+/// over a footer, adwaita's were 12 and windows-11's 24.
+#[test]
+fn each_preset_s_text_and_buttons_are_apart_as_measured() {
+    for (preset, between, round) in [
+        (Preset::KdeBreeze, 8.0, [8.0, 8.0, 8.0, 8.0]),
+        (Preset::Adwaita, 21.0, [32.0, 24.0, 24.0, 24.0]),
+        (Preset::MacosMonterey, 16.0, [20.0, 16.0, 16.0, 16.0]),
+        (Preset::MacosTahoe, 16.0, [20.0, 16.0, 16.0, 16.0]),
+        (Preset::MacosGoldenGate, 16.0, [20.0, 16.0, 16.0, 16.0]),
+        (Preset::Windows11, 48.0, [24.0, 24.0, 24.0, 24.0]),
+    ] {
+        let dialog = crate::Theme::preset(preset)
+            .resolve(&ThemeContext::light())
+            .dialog;
+        let [_, _, below, _] = dialog.content_padding(true, true);
+        let apart = below.zip(dialog.footer_padding).map(|(own, f)| own + f.top);
+        assert_eq!(apart, Some(between), "{preset:?}");
+        let alone = dialog.content_padding(false, false);
+        assert_eq!(alone, round.map(Some), "{preset:?}");
+    }
 }
 
 /// `button_places`: by `button_roles` where it names every role in use, the application's order
@@ -831,7 +900,7 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
 /// Design run 6's additions (C1 to C6): a preset other than `kde-breeze` and `adwaita` states none
 /// of them but what `windows-11` has read: its three exits (windows.md E18, E74, E75), a dialog that
 /// may reach the window's edge (E141) and its fonts' baselines (windows-rows.md W-122), and the
-/// macOS presets' baselines (macos-rows.md MAC-60.6).
+/// macOS presets' baselines (macos-rows.md MAC-60.6) and exits (MAC-60.32, MAC-60.35, MAC-60.38).
 #[test]
 fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
     use crate::motion::Timing;
@@ -847,17 +916,33 @@ fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let theme = crate::Theme::preset(*preset).resolve(&ctx);
             let at = format!("{preset:?} {:?}", ctx.scheme);
-            let [menu, list, dialog] = match preset {
+            let default_curve = Timing::CubicBezier(0.25, 0.1, 0.25, 1.0);
+            let [menu, list, dialog, popover] = match preset {
                 Preset::Windows11 => [
                     Some(exit(83, 0, Timing::Linear)),
                     Some(exit(83, 84, Timing::Linear)),
                     Some(exit(167, 0, Timing::CubicBezier(0.0, 0.0, 0.0, 1.0))),
+                    None,
                 ],
-                _ => [None; 3],
+                Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate => [
+                    Some(exit(236, 0, default_curve)),
+                    Some(exit(236, 0, default_curve)),
+                    Some(exit(260, 0, Timing::Linear)),
+                    Some(exit(
+                        274,
+                        0,
+                        Timing::Spring {
+                            mass: 1.0,
+                            stiffness: 322.3,
+                            damping: 30.52,
+                        },
+                    )),
+                ],
+                _ => [None; 4],
             };
             assert_eq!(theme.menu.exit_transition, menu, "{at}");
             assert_eq!(theme.tooltip.exit_transition, None, "{at}");
-            assert_eq!(theme.popover.exit_transition, None, "{at}");
+            assert_eq!(theme.popover.exit_transition, popover, "{at}");
             assert_eq!(theme.combo_box.list_exit_transition, list, "{at}");
             assert_eq!(theme.dialog.exit_transition, dialog, "{at}");
             let windows = *preset == Preset::Windows11;

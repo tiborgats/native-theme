@@ -1831,6 +1831,38 @@ fn a_dialog_s_buttons_share_the_row() {
     }
 }
 
+/// The title, the content and the command area each have ContentDialogPadding's 24, the title 12
+/// over the content (windows-rows.md W-16, W-39): the content's 24 below stand over the line.
+#[test]
+fn a_dialog_s_areas_have_their_own_room() {
+    for theme in both_schemes() {
+        let dialog = &theme.dialog;
+        assert_eq!(
+            dialog.header_padding,
+            Some(Edges::new(24.0, 24.0, 12.0, 24.0))
+        );
+        assert_eq!(dialog.panel.padding, Edges::new(0.0, 24.0, 24.0, 24.0));
+        assert_eq!(dialog.footer_padding, Some(Edges::all(24.0)));
+    }
+}
+
+/// The line over the command area stands always, in a dialog that does not scroll too, and none is
+/// under the title (windows-rows.md W-16, W-39): unstated, a connector draws both, and while the
+/// content scrolls alone.
+#[test]
+fn a_dialog_s_line_stands_over_the_command_area_always() {
+    for (theme, line) in both_schemes().into_iter().zip([0x0000_000f, 0x0000_0019]) {
+        assert_eq!(
+            theme.dialog.area_line,
+            Some(Stroke::uniform(1.0, srgb8(line)))
+        );
+        assert_eq!(
+            theme.dialog.area_line_placement,
+            Some(DialogAreaLinePlacement::FooterAlways)
+        );
+    }
+}
+
 /// The selected tab reaches 1 over its neighbours at both sides
 /// (windows-rows.md W-89), and the pointer's fill of a segment ends 4 from
 /// its item above and below, 4 at the group's ends and 2 between two items
@@ -3885,6 +3917,33 @@ fn dots_grow_and_the_scroll_bar_waits() {
         assert_eq!(change(bar.track(REST).transition), Some((83, 500, false)));
         assert_eq!(change(bar.thumb(on).transition), Some((167, 400, true)));
         assert_eq!(change(bar.thumb(REST).transition), Some((167, 500, true)));
+    }
+}
+
+/// The scroll bar's indicator and its thumb stand 3 from the groove's outer edge (W-55), the
+/// groove's ends are round at twice the thumb's corners (ScrollBar_themeresources.xaml at
+/// microsoft-ui-xaml 2.7.2): with no margin the indicator of 2 stood in the middle of the 12, and
+/// the groove had each toolkit's own ends.
+#[test]
+fn the_scroll_bar_s_parts_stand_and_end_as_winui_s() {
+    for (direction, edge) in [
+        (Direction::Ltr, Edges::new(0.0, 3.0, 0.0, 0.0)),
+        (Direction::Rtl, Edges::new(0.0, 0.0, 0.0, 3.0)),
+    ] {
+        let theme = Theme::preset(Preset::Windows11)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let bar = &theme.scrollbar;
+        for state in [REST, WidgetState::HOVER_WITHIN] {
+            let at =
+                |orientation| -> StyleQuery { StyleQuery::new(state).orientation(orientation) };
+            let upright = bar.thumb(at(Orientation::Vertical));
+            assert_eq!(upright.margin, edge, "{direction:?} {state:?}");
+            let flat = bar.thumb(at(Orientation::Horizontal));
+            assert_eq!(flat.margin, Edges::new(0.0, 0.0, 3.0, 0.0), "{state:?}");
+            let track = bar.track(state);
+            assert!(track.stated.contains(PartStated::CORNERS), "{state:?}");
+            assert_eq!(track.corners, Corners::uniform(6.0), "{state:?}");
+        }
     }
 }
 

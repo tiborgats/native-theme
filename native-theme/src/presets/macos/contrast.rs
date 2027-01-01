@@ -125,10 +125,10 @@ const fn glass_light(normal: SchemeColors) -> SchemeColors {
         switch_unchecked: srgb8(0x0000_0059),
         switch_pressed_unchecked: srgb8(0x0000_0093),
         switch_disabled_unchecked: srgb8(0x0000_002d),
-        // `scrollbar.handle.fill` (measured, measured/macos-rows.md MAC-CTC-4.4), its one knob
-        // colour as on the normal level
-        scrollbar_thumb_legacy: srgb8(0x0000_00ca),
-        scrollbar_thumb_legacy_active: srgb8(0x0000_00ca),
+        // `scrollbar.thumb.fill`, its one knob colour as on the normal level: over the track it
+        // gives the #000000ca read (derived, measured/macos-rows.md MAC-CTC-4.4)
+        scrollbar_thumb_legacy: srgb8(0x0000_00c1),
+        scrollbar_thumb_legacy_active: srgb8(0x0000_00c1),
         // #d9d9d9 over white (measured, measured/macos-rows.md TEXTC-1.6)
         scrollbar_track_legacy: srgb8(0x0000_0026),
         ..light(normal)
@@ -171,8 +171,9 @@ const fn glass_dark(normal: SchemeColors) -> SchemeColors {
         // MAC-60.28)
         switch_thumb: srgb8(0xffff_ffd9),
         switch_disabled_thumb: Some(srgb8(0xffff_ffd9)),
-        scrollbar_thumb_legacy: srgb8(0xffff_ffbe),
-        scrollbar_thumb_legacy_active: srgb8(0xffff_ffbe),
+        // over the track it gives the #ffffffbe read
+        scrollbar_thumb_legacy: srgb8(0xffff_ffb3),
+        scrollbar_thumb_legacy_active: srgb8(0xffff_ffb3),
         // #404040 over the text view's #202020
         scrollbar_track_legacy: srgb8(0xffff_ff25),
         ..dark(normal)
@@ -294,6 +295,9 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
         card_border: Some(srgb8(0x0000_0069)),
         // (measured, measured/macos-rows.md MAC-CTC-4.4); the track's fill stays (TEXTC-1.6)
         scrollbar_thumb_legacy: srgb8(0x9090_90ff),
+        // `scrollbar.track.stroke`, legacy style (measured, measured/macos-rows.md TEXTC-1.6); the
+        // overlay style's were not read
+        scrollbar_track_legacy_lines: Some([srgb8(0xc8c8_c8ff); 2]),
         // the toolbar button's hover draws nothing (measured, measured/macos-rows.md MAC-CTC-5.2)
         toolbar_button_hover: srgb8(0x0000_0000),
         toolbar_icon: (srgb8(0x6767_67ff), srgb8(0x6767_67ff)),
@@ -409,6 +413,7 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
         scrollbar_thumb_legacy_active: srgb8(0xc8c8_c8ff),
         // (measured, measured/macos-rows.md MAC-CTC-4.4, TEXTC-1.6)
         scrollbar_track_legacy: srgb8(0x4646_46ff),
+        scrollbar_track_legacy_lines: Some([srgb8(0x5454_54ff), srgb8(0x4d4d_4dff)]),
         toolbar_button_hover: srgb8(0x0000_0000),
         sidebar_pressed: None,
         tag_fill: None,
