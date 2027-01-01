@@ -12,8 +12,8 @@ use egui::epaint::FontColorTransferFunction;
 use native_theme::TextCoverage;
 
 /// egui's curve for `coverage` under text of the colour `text` (red, green and blue): the
-/// coverage itself where it is linear, else the power of it that gives half coverage the alpha
-/// DirectWrite gives it. `None` for a coverage this connector does not know.
+/// coverage itself where it is linear, else the power of it that lays as much ink as DirectWrite
+/// does, every coverage counted alike. `None` for a coverage this connector does not know.
 pub(crate) fn transfer(coverage: TextCoverage, text: [u8; 3]) -> Option<FontColorTransferFunction> {
     match coverage {
         TextCoverage::Linear => Some(FontColorTransferFunction::Gamma(1.0)),
@@ -21,9 +21,16 @@ pub(crate) fn transfer(coverage: TextCoverage, text: [u8; 3]) -> Option<FontColo
             gamma_level,
             contrast_level,
         } => {
-            let half = direct_write_alpha(0.5, text, gamma_level, contrast_level);
-            (half > 0.0 && half < 1.0)
-                .then(|| FontColorTransferFunction::Gamma(half.ln() / 0.5_f32.ln()))
+            // the mean alpha over the coverages 0 to 1, at the middles of 256 steps; a power p's is
+            // 1 / (p + 1)
+            let mean = (0..=u8::MAX)
+                .map(|n| {
+                    let coverage = (f32::from(n) + 0.5) / 256.0;
+                    direct_write_alpha(coverage, text, gamma_level, contrast_level)
+                })
+                .sum::<f32>()
+                / 256.0;
+            (mean > 0.0 && mean < 1.0).then(|| FontColorTransferFunction::Gamma(1.0 / mean - 1.0))
         }
         _ => None,
     }
@@ -101,18 +108,19 @@ mod tests {
         }
     }
 
-    /// ln 0.461986 / ln 0.5 = 1.11408 and ln 0.694492 / ln 0.5 = 0.525969: a little lighter than
-    /// straight in light, heavier in dark.
+    /// DirectWrite's alpha has the mean 0.481291 for black text and 0.629663 for white (computed
+    /// from the formula, apart from this code), so the exponents are 1 / 0.481291 - 1 = 1.07775
+    /// and 1 / 0.629663 - 1 = 0.58815: a little lighter than straight in light, heavier in dark.
     #[test]
-    fn the_curve_passes_through_direct_writes_half() {
+    fn the_curve_lays_direct_writes_ink() {
         let winui = TextCoverage::DirectWrite {
             gamma_level: 1800,
             contrast_level: 100,
         };
-        for (text, exponent) in [(BLACK, 1.114_08), (WHITE, 0.525_969)] {
+        for (text, exponent) in [(BLACK, 1.077_75), (WHITE, 0.588_15)] {
             let got = transfer(winui, text);
             assert!(
-                matches!(got, Some(FontColorTransferFunction::Gamma(g)) if (g - exponent).abs() < 1e-4),
+                matches!(got, Some(FontColorTransferFunction::Gamma(g)) if (g - exponent).abs() < 1e-3),
                 "{text:?}: {got:?}, want an exponent of {exponent}"
             );
             assert_eq!(

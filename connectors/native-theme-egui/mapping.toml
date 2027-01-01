@@ -721,7 +721,7 @@ probe     = 700
 
 ["typography.rendering.coverage"]
 verdict = "derived"
-note    = "a home of the 0.8.0 model alone: egui has one curve for every text of a scheme; a linear coverage is the coverage itself, DirectWrite's correction the power of it that gives half coverage the alpha DirectWrite gives it under colors.window.foreground (style::coverage); unstated, egui's own"
+note    = "a home of the 0.8.0 model alone: egui has one curve for every text of a scheme; a linear coverage is the coverage itself, DirectWrite's correction the power of it that lays as much ink as DirectWrite does under colors.window.foreground (style::coverage); unstated, egui's own"
 sinks   = [{ path = "visuals.text_options.color_transfer_function" }]
 
 ["typography.rendering.hinting"]

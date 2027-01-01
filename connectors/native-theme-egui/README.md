@@ -921,11 +921,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   A theme's coverage (`typography.rendering.coverage`) is one curve for every
   text of a scheme, a power of the glyph's coverage: a straight one is drawn
   as stated; DirectWrite's correction (windows-11) goes by each text's own
-  colour, and the power is the one that meets it at half coverage under the
-  theme's text colour. Under windows-11 it is off elsewhere by up to 0.04 of
-  the alpha for black text and 0.11 for white, the most where a glyph covers
-  about a tenth of a pixel (computed from the formula), and a text of another
-  lightness, as a default button's label, keeps the same curve.
+  colour, and the power is the one that lays as much ink under the theme's
+  text colour, every coverage counted alike. Under windows-11 a pixel's alpha
+  is then off by up to 0.03 for black text and 0.07 for white, the most where
+  a glyph covers about a tenth of it or less (computed from the formula).
 - **The row a text stands on:** egui centres a text's line box and paints it from
   the nearest whole pixel; Qt centres the letters' own height
   (`TextStyle::centre_baseline`), so a text egui's own `Button` or `Label`

@@ -124,7 +124,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 2
 | `typography.monospace.size_px` | `defaults.mono_font.size` | DIRECT | `text_styles[Monospace].size` |  |
 | `typography.monospace.style` | `defaults.mono_font.style` | DERIVED | → T6(d) | probe `"italic"` |
 | `typography.monospace.weight` | `defaults.mono_font.weight` | DERIVED | → T6(d) | probe `700` |
-| `typography.rendering.coverage` | — (a home of the 0.8.0 model alone) | DERIVED | `visuals.text_options.color_transfer_function` | a home of the 0.8.0 model alone: egui has one curve for every text of a scheme; a linear coverage is the coverage itself, DirectWrite's correction the power of it that gives half coverage the alpha DirectWrite gives it under colors.window.foreground (style::coverage); unstated, egui's own |
+| `typography.rendering.coverage` | — (a home of the 0.8.0 model alone) | DERIVED | `visuals.text_options.color_transfer_function` | a home of the 0.8.0 model alone: egui has one curve for every text of a scheme; a linear coverage is the coverage itself, DirectWrite's correction the power of it that lays as much ink as DirectWrite does under colors.window.foreground (style::coverage); unstated, egui's own |
 | `typography.rendering.hinting` | — (a home of the 0.8.0 model alone) | DERIVED | `visuals.text_options.font_hinting` | a home of the 0.8.0 model alone: None turns egui's hinting off; Slight, Medium and Full are egui's one way of it, as skrifa's light mode on a FontTweak changes no pixel (the 0.8.3 spec's E15); probe `"none"` |
 | `typography.title1.line_height` | `text_scale.dialog_title.line_height` | DERIVED | → T18(e) |  |
 | `typography.title1.size_px` | `text_scale.dialog_title.size` | DERIVED | → T18(e) |  |

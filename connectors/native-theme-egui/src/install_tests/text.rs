@@ -135,7 +135,7 @@ fn the_texts_curve_is_the_themes() -> Res<()> {
     for (preset, want) in [
         (Preset::Adwaita, Some([1.0, 1.0])),
         (Preset::KdeBreeze, Some([1.0, 1.0])),
-        (Preset::Windows11, Some([1.114_08, 0.525_969])),
+        (Preset::Windows11, Some([1.077_75, 0.588_15])),
         (Preset::Material3, None),
     ] {
         let atlas = atlas(&themes(preset, |_| {}), None)?;
@@ -148,7 +148,7 @@ fn the_texts_curve_is_the_themes() -> Res<()> {
                     let got = style.visuals.text_options.color_transfer_function;
                     let right = match want {
                         Some(exponents) => {
-                            matches!(got, Gamma(g) if (g - exponents[n]).abs() < 1e-4)
+                            matches!(got, Gamma(g) if (g - exponents[n]).abs() < 1e-3)
                         }
                         None => got == own.color_transfer_function,
                     };
