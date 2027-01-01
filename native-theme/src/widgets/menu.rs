@@ -110,13 +110,32 @@ pub enum MenuInteraction {
     ///
     /// Not measured: a native menu bar.
     QMenu,
-    /// GTK 4's `GtkPopoverMenu`, as libadwaita 1.10 runs it
-    /// (gnome-rows.md):
+    /// GTK 4's `GtkPopoverMenu` and `GtkPopoverMenuBar`, as libadwaita 1.10
+    /// runs them (gnome-rows.md):
     ///
-    /// * **The keys** (GN-27): the first item is current as the menu opens;
-    ///   Down and Up move one item, End and Home do not move. Right on a
-    ///   submenu's item opens the submenu, Left closes it. Escape closes the
-    ///   menu, the focus going back to the button that opened it.
+    /// * **The keys that move** (GN-27, GN-89.15, GN-89.16): the first enabled
+    ///   item is current as the menu opens; Down and Up, and Tab and
+    ///   Shift+Tab, move one item, past the disabled ones and round the ends.
+    ///   Home, End and the page keys leave the current item and scroll a long
+    ///   menu.
+    /// * **The keys that act** (GN-89.16, GN-89.17): Return and Space run the
+    ///   current item at the key's press, or open its submenu; a marked
+    ///   letter runs its item, another letter does nothing. Right on a
+    ///   submenu's item opens the submenu, Left closes it. Escape closes every
+    ///   level, the focus going back to the button that opened the menu. Right
+    ///   to left Left and Right keep their meaning (GN-89.18).
+    /// * **The pointer** (GN-89.19 to GN-89.21): an item under it is current;
+    ///   on a disabled item and off the menu the last one stays so, without
+    ///   its highlight. An item runs at the release of any of the three
+    ///   buttons, where the press began on it; let go elsewhere nothing runs
+    ///   and the menu stays open. With the pointer off it the menu stays open
+    ///   until a key or a press. A menu button opens its menu at the release.
+    /// * **A menu bar** (GN-89.22 to GN-89.24): a title opens its menu at the
+    ///   press, and a second press closes it; F10 gives the first title the
+    ///   focus, and opens nothing. On a focused title Down, Up, Return and Space open its menu,
+    ///   Left and Right go to the neighbour, round the ends; in an open menu
+    ///   they open the neighbour's. Escape closes every level, and the title
+    ///   has the focus, as after an item has run.
     /// * **A submenu and the pointer** (GN-84.7): in a sliding menu, the
     ///   default, the pointer resting on a submenu's item only highlights
     ///   it; in a nested one it opens the submenu after
@@ -128,8 +147,9 @@ pub enum MenuInteraction {
     ///   closes the menu at the press and does not reach what is under it;
     ///   on the desktop it closes the menu at the release.
     ///
-    /// Not measured: typed letters, the ends' wrap, a press on another
-    /// application's window.
+    /// Not measured: a press on another application's window, a letter two
+    /// items share, and Left in a nested submenu under GNOME's own window
+    /// manager: without one it closed the whole menu (GN-89.17).
     GtkPopoverMenu,
     /// AppKit's `NSMenu`, on macOS 15 and 26 (macos-rows.md):
     ///

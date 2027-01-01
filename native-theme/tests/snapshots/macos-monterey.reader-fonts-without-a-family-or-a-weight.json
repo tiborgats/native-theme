@@ -425,83 +425,24 @@
         {
           "variant": "close",
           "caption_button": {
-            "corners": "pill",
-            "margin": {
-              "top": 8.0,
-              "left": 8.0
-            },
-            "min_size": [
-              12.0,
-              12.0
-            ],
-            "max_size": [
-              12.0,
-              12.0
-            ]
-          }
-        },
-        {
-          "variant": "minimize",
-          "caption_button": {
-            "corners": "pill",
-            "margin": {
-              "top": 8.0,
-              "left": 8.0
-            },
-            "min_size": [
-              12.0,
-              12.0
-            ],
-            "max_size": [
-              12.0,
-              12.0
-            ]
-          }
-        },
-        {
-          "variant": "maximize",
-          "caption_button": {
-            "corners": "pill",
-            "margin": {
-              "top": 8.0,
-              "left": 8.0
-            },
-            "min_size": [
-              12.0,
-              12.0
-            ],
-            "max_size": [
-              12.0,
-              12.0
-            ]
-          }
-        },
-        {
-          "variant": "restore",
-          "caption_button": {
-            "corners": "pill",
-            "margin": {
-              "top": 8.0,
-              "left": 8.0
-            },
-            "min_size": [
-              12.0,
-              12.0
-            ],
-            "max_size": [
-              12.0,
-              12.0
-            ]
-          }
-        },
-        {
-          "variant": "close",
-          "caption_button": {
             "fill": "#ff5f57",
             "stroke": {
               "width": 1.0,
               "color": "#df3d35"
-            }
+            },
+            "corners": "pill",
+            "margin": {
+              "top": 8.0,
+              "left": 8.0
+            },
+            "min_size": [
+              12.0,
+              12.0
+            ],
+            "max_size": [
+              12.0,
+              12.0
+            ]
           }
         },
         {
@@ -511,7 +452,20 @@
             "stroke": {
               "width": 1.0,
               "color": "#df9b0b"
-            }
+            },
+            "corners": "pill",
+            "margin": {
+              "top": 8.0,
+              "left": 8.0
+            },
+            "min_size": [
+              12.0,
+              12.0
+            ],
+            "max_size": [
+              12.0,
+              12.0
+            ]
           }
         },
         {
@@ -521,7 +475,20 @@
             "stroke": {
               "width": 1.0,
               "color": "#06a61d"
-            }
+            },
+            "corners": "pill",
+            "margin": {
+              "top": 8.0,
+              "left": 8.0
+            },
+            "min_size": [
+              12.0,
+              12.0
+            ],
+            "max_size": [
+              12.0,
+              12.0
+            ]
           }
         },
         {
@@ -531,7 +498,20 @@
             "stroke": {
               "width": 1.0,
               "color": "#06a61d"
-            }
+            },
+            "corners": "pill",
+            "margin": {
+              "top": 8.0,
+              "left": 8.0
+            },
+            "min_size": [
+              12.0,
+              12.0
+            ],
+            "max_size": [
+              12.0,
+              12.0
+            ]
           }
         }
       ]
@@ -897,6 +877,41 @@
         },
         {
           "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "variant": "primary",
+          "body": {
+            "fill": [
+              {
+                "kind": "solid",
+                "color": "srgb(0.084513806, 0.5244498, 1, 1)"
+              },
+              {
+                "kind": "linear_gradient",
+                "angle_deg": 180.0,
+                "stops": [
+                  {
+                    "offset": 0.0,
+                    "color": "#2c93ff"
+                  },
+                  {
+                    "offset": 0.98,
+                    "color": "#0079ff"
+                  },
+                  {
+                    "offset": 1.0,
+                    "color": "#0079ff"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "states": [
             "pressed"
           ],
           "not_states": [
@@ -1108,6 +1123,18 @@
         },
         {
           "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "variant": "primary",
+          "label": {
+            "color": "#ffffff"
+          }
+        },
+        {
+          "states": [
             "pressed",
             "checked"
           ],
@@ -1125,6 +1152,19 @@
           }
         },
         {
+          "variant": "destructive",
+          "label": {
+            "color": "#ff3b30"
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "pressed",
+            "disabled"
+          ],
           "variant": "destructive",
           "label": {
             "color": "#ff3b30"
@@ -2588,6 +2628,38 @@
           }
         },
         {
+          "states": [
+            "checked"
+          ],
+          "size": "mini",
+          "thumb": {
+            "min_size": [
+              13.0,
+              13.0
+            ],
+            "max_size": [
+              13.0,
+              13.0
+            ]
+          }
+        },
+        {
+          "size": "small",
+          "thumb": {
+            "min_size": [
+              16.0,
+              16.0
+            ],
+            "max_size": [
+              16.0,
+              16.0
+            ]
+          }
+        },
+        {
+          "states": [
+            "checked"
+          ],
           "size": "small",
           "thumb": {
             "min_size": [
@@ -3481,6 +3553,17 @@
         }
       },
       "rules": [
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "item_label": {
+            "color": "#ffffff"
+          }
+        },
         {
           "states": [
             "selected"
