@@ -680,6 +680,9 @@ pub(super) fn rows(
         Some(PopUp::Gtk) => gtk::mark(ui.ctx(), ui.layer_id().id, items, chosen),
         _ => chosen,
     };
+    if matches!(model, Some(PopUp::Gtk | PopUp::WinUi)) {
+        opening::by_itself(ui);
+    }
     // GTK's editable one takes a row at the press (GN-92.29)
     let at_press = model == Some(PopUp::Gtk) && field && ui.input(|i| i.pointer.primary_pressed());
     let mut clicked = None;

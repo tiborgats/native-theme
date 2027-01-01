@@ -8,7 +8,7 @@ use native_theme_egui::ThemeAtlas;
 use native_theme_egui::egui::{self, Event, Key};
 use native_theme_egui::native_theme::{ComboBoxInteraction, ResolvedTheme};
 
-use super::{gtk, win_ui};
+use super::{gtk, opening, win_ui};
 use crate::keyboard;
 
 /// Whose drop-down it is.
@@ -187,25 +187,41 @@ pub(super) fn key_events(ctx: &egui::Context) -> Vec<Event> {
     keyboard::heard(ctx, |event| !keyboard::goes_on(event, &[]))
 }
 
-/// How many of the `rows` of an open list are whole in view, a row on the view's edge within
-/// half a point.
+/// How many of the `rows` of an open list are whole in view.
 pub(super) fn whole_rows(ui: &egui::Ui, rows: &[egui::Response]) -> usize {
-    let view = ui.clip_rect().y_range();
-    let whole = |row: &&egui::Response| {
-        row.rect.top() >= view.min - 0.5 && row.rect.bottom() <= view.max + 0.5
-    };
-    rows.iter().filter(whole).count()
+    rows.iter().filter(|row| is_whole(ui, row)).count()
 }
 
-/// Gives the focus to the row `at` of the `rows` of an open list, and scrolls it into view where
-/// it is not the one `shown` last.
-pub(super) fn show_row(rows: &[egui::Response], at: Option<usize>, shown: Option<usize>) {
-    if let Some(row) = at.and_then(|at| rows.get(at)) {
-        if !row.has_focus() {
-            row.request_focus();
-        }
-        if at != shown {
-            row.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
-        }
+/// Whether `row` of the open list `ui` is in is whole in view, a row on the view's edge within half
+/// a point.
+pub(super) fn is_whole(ui: &egui::Ui, row: &egui::Response) -> bool {
+    let view = ui.clip_rect().y_range();
+    row.rect.top() >= view.min - 0.5 && row.rect.bottom() <= view.max + 0.5
+}
+
+/// Gives the focus to the row `at` of the `rows` of the open list `ui` is in, and brings it into
+/// view ([`bring`]).
+pub(super) fn show_row(
+    ui: &egui::Ui,
+    rows: &[egui::Response],
+    (at, shown): (Option<usize>, Option<usize>),
+) {
+    let row = at.and_then(|at| rows.get(at));
+    if let Some(row) = row.filter(|row| !row.has_focus()) {
+        row.request_focus();
+    }
+    bring(ui, rows, (at, shown));
+}
+
+/// Brings the row `at` of the `rows` of the open list `ui` is in into view as the list opens, and
+/// where it is not the one `shown` last.
+pub(super) fn bring(
+    ui: &egui::Ui,
+    rows: &[egui::Response],
+    (at, shown): (Option<usize>, Option<usize>),
+) {
+    let asks = at != shown || opening::phase(ui) != opening::Phase::Open;
+    if let Some(row) = at.and_then(|at| rows.get(at)).filter(|_| asks) {
+        opening::bring(ui, row);
     }
 }

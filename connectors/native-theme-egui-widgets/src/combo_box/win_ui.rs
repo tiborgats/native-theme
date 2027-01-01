@@ -5,7 +5,7 @@ use native_theme_egui::egui::text::{CCursor, CCursorRange};
 use native_theme_egui::egui::{self, Event, FocusDirection, Id, Key, Modifiers};
 
 use super::items::{Done, Item, Move, place_of};
-use super::pop_up::{key_events, show_row, taken, whole_rows};
+use super::pop_up::{bring, key_events, show_row, taken, whole_rows};
 use crate::field::{cursor_at_end, select_text};
 use crate::{keyboard, popups, spin_box};
 
@@ -420,22 +420,20 @@ pub(super) fn laid(
     chosen: Option<usize>,
     (rows, focuses): (&[egui::Response], bool),
 ) {
-    if ui.is_sizing_pass() {
-        return;
-    }
     let (ctx, popup) = (ui.ctx(), ui.layer_id().id);
     let mut list = List::of(ctx, popup, items, chosen);
+    let row = if focuses { list.at } else { list.chosen };
+    if ui.is_sizing_pass() {
+        bring(ui, rows, (row, list.shown));
+        return;
+    }
     list.whole = whole_rows(ui, rows);
     if focuses {
-        show_row(rows, list.at, list.shown);
-        list.shown = list.at;
+        show_row(ui, rows, (row, list.shown));
     } else {
-        let row = list.chosen.and_then(|row| rows.get(row));
-        if let Some(row) = row.filter(|_| list.chosen != list.shown) {
-            row.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
-        }
-        list.shown = list.chosen;
+        bring(ui, rows, (row, list.shown));
     }
+    list.shown = row;
     ctx.data_mut(|d| d.insert_temp(List::key(popup), list));
 }
 
