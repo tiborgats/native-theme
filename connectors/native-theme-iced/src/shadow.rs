@@ -229,9 +229,13 @@ pub(crate) fn draw(
             key.extend(phases.map(f64::to_bits));
             key.extend(part.radii.map(f64::to_bits));
             key.push(u64::from(part.continuous));
+            let needs = curve_needs(phases, part, layers);
+            let real = (fr.saturating_sub(fl), fb.saturating_sub(ft));
+            let far = far_edges(cuts, real, needs);
+            key.extend([far.0, far.1].map(|v| u64::from(v.unsigned_abs())));
             over.push(&mut key);
             push_layers(&mut key, layers);
-            cached(key, || nine_slice(phases, part, layers, over, cuts))
+            cached(key, || nine_slice(phases, part, layers, over, (cuts, far)))
         }
         None => {
             let own = Shape {
@@ -680,9 +684,8 @@ fn own_cuts(passes: &[Pass], width: f64, height: f64) -> Option<[i32; 4]> {
 /// shapes whose strips are one pixel long, with the strips' cut lines
 /// `cuts`; `None` where its canvas is too large ([`Grid::own`]).
 fn own_nine(passes: &[Pass], (width, height): (f64, f64), cuts: [i32; 4]) -> Option<Slices> {
-    let [cl, ct, cr, cb] = cuts;
-    let fr = cl.saturating_add(1).saturating_sub(cr);
-    let fb = ct.saturating_add(1).saturating_sub(cb);
+    let [cl, ct, ..] = cuts;
+    let (fr, fb) = least_edges(cuts);
     let grow = (f64::from(fr) - width, f64::from(fb) - height);
     let least: Vec<Pass> = passes
         .iter()
@@ -945,22 +948,62 @@ fn growth(layer: &Layer) -> f64 {
     }
 }
 
+/// The floored right and bottom of the smallest box with the strips' cut
+/// lines `cuts`, its floored left and top at 0: one strip column and one
+/// strip row.
+fn least_edges([cl, ct, cr, cb]: [i32; 4]) -> (i32, i32) {
+    (
+        cl.saturating_add(1).saturating_sub(cr),
+        ct.saturating_add(1).saturating_sub(cb),
+    )
+}
+
+/// The floored right and bottom of the smallest box whose corners are
+/// those of the box whose floored ones are `real`: [`least_edges`], further
+/// out where a continuous corner would find less room there than in the box
+/// itself, whose middle it may reach ([`curve::reach`]): as far as its full
+/// reach `needs`, or the box itself.
+fn far_edges(cuts: [i32; 4], real: (i32, i32), needs: [f64; 2]) -> (i32, i32) {
+    let least = least_edges(cuts);
+    // `as` saturates a reach that long, which no box has.
+    let [right, bottom] = needs.map(|need| need.ceil() as i32);
+    (
+        least.0.max(real.0.min(right)),
+        least.1.max(real.1.min(bottom)),
+    )
+}
+
+/// How far out the floored right and bottom of a box of `part`'s corners
+/// lie, its edges `phases` past their floors, where every corner of it and
+/// of its `layers` has its full reach on both sides of the middle; 0 for
+/// circular ones.
+fn curve_needs([pl, pt, pr, pb]: [f64; 4], part: &Shape, layers: &[Layer]) -> [f64; 2] {
+    if !part.continuous {
+        return [0.0; 2];
+    }
+    let growths = std::iter::once(0.0).chain(layers.iter().map(growth));
+    let side = growths
+        .map(|growth| {
+            let radii = part.radii.map(|radius| grown_radius(radius, growth));
+            2.0 * (curve::REACH * radii.into_iter().fold(0.0, f64::max) - growth)
+        })
+        .fold(0.0, f64::max);
+    [side + pl - pr, side + pt - pb]
+}
+
 /// The nine-slice of a box with `of`'s corners whose edges lie `phases`
 /// past their floors, under what the box lays `over` them, computed on the
-/// smallest such box whose strips are one pixel long, with the strips' cut
-/// lines `cuts`; `None` where its canvas is too large ([`Grid::of`]).
+/// smallest such box ([`far_edges`]), its floored right and bottom `far`,
+/// with the strips' cut lines `cuts`; `None` where its canvas is too large
+/// ([`Grid::of`]).
 fn nine_slice(
     phases: [f64; 4],
     of: &Shape,
     layers: &[Layer],
     over: Over,
-    cuts: [i32; 4],
+    (cuts, far): ([i32; 4], (i32, i32)),
 ) -> Option<Slices> {
-    let [cl, ct, cr, cb] = cuts;
-    // The floored right and bottom of the smallest box: one strip column
-    // and one strip row.
-    let fr = cl.saturating_add(1).saturating_sub(cr);
-    let fb = ct.saturating_add(1).saturating_sub(cb);
+    let (fr, fb) = far;
     let part = Shape {
         left: phases[0],
         top: phases[1],
@@ -972,13 +1015,13 @@ fn nine_slice(
     Some(Slices::Nine(sliced(&grid, cuts, (fr, fb), CLEAR)))
 }
 
-/// The nine-slice of `grid`, the canvas of the smallest box whose strips
-/// are one pixel long, its floored right and bottom `fr` and `fb`, with
-/// the strips' cut lines `cuts`, and `centre` over what lies between the
+/// The nine-slice of `grid`, the canvas of a box whose strips are at least
+/// one pixel long, its floored right and bottom `fr` and `fb`, with the
+/// strips' cut lines `cuts`, and `centre` over what lies between the
 /// strips.
 fn sliced(grid: &Grid, cuts: [i32; 4], (fr, fb): (i32, i32), centre: Rgba) -> Nine {
-    let [cl, ct, ..] = cuts;
-    let (x_after, y_after) = (cl.saturating_add(1), ct.saturating_add(1));
+    let [cl, ct, cr, cb] = cuts;
+    let (x_after, y_after) = (fr.saturating_add(cr), fb.saturating_add(cb));
     let corners = [
         grid.joined((grid.left, cl), (grid.top, ct), (0, 0)),
         grid.joined((x_after, grid.right), (grid.top, ct), (fr, 0)),

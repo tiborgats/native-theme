@@ -9,10 +9,18 @@
 /// room.
 pub(super) const REACH: f64 = 1.528_66;
 
+/// How far along an edge its first two controls lie, in radii.
+const FIRST: f64 = 1.088_49;
+const SECOND: f64 = 0.868_41;
+
 /// Where the outer cubics meet the middle one, in radii: this far from the
 /// edge the outer one runs along, and the other from the other.
 const NEAR: f64 = 0.074_91;
 const FAR: f64 = 0.631_49;
+
+/// A cubic by its ends and, between them, its controls, each point as far
+/// from the vertical edge and from the horizontal one.
+type Cubic = [[f64; 2]; 4];
 
 /// How far from the box's corner the curve of `radius` starts along an edge
 /// whose half is `half` long: [`REACH`] radii, or the middle of the side
@@ -25,30 +33,68 @@ pub(super) fn reach(radius: f64, half: f64) -> f64 {
     }
 }
 
+/// The corner of `radius` that starts `across` from the box's corner along
+/// the horizontal edge and `down` along the vertical one ([`reach`]), from
+/// the vertical edge to the horizontal one.
+///
+/// Where the curve starts nearer than its first control, as in a pill, it
+/// runs on past its start and comes back over it: the part past it is cut
+/// off, so it starts a little inside the edge, where its mirror image in
+/// the box's other half does.
+fn corner(radius: f64, [across, down]: [f64; 2]) -> [Cubic; 3] {
+    let [a, b, c, d] = end(across / radius).map(|[inside, along]| [along, inside]);
+    let middle = [
+        [NEAR, FAR],
+        [0.169_06, 0.372_82],
+        [0.372_82, 0.169_06],
+        [FAR, NEAR],
+    ];
+    [end(down / radius), middle, [d, c, b, a]]
+        .map(|curve| curve.map(|point| point.map(|v| v * radius)))
+}
+
+/// The cubic along one edge, in radii, from `start` along it to the middle
+/// one, each point as far from that edge and along it.
+fn end(start: f64) -> Cubic {
+    let curve = [[0.0, start], [0.0, FIRST], [0.0, SECOND], [NEAR, FAR]];
+    if start >= FIRST {
+        return curve;
+    }
+    // Along the edge it is at `start` again at the smaller root of
+    // `linear + square * t + cube * t * t`, whose discriminant is positive
+    // for a start from 1 to `FIRST`: there it is cut (de Casteljau).
+    let linear = 3.0 * (FIRST - start);
+    let square = 3.0 * (start - 2.0 * FIRST + SECOND);
+    let cube = FAR - start + 3.0 * (FIRST - SECOND);
+    let root = (square * square - 4.0 * linear * cube).max(0.0).sqrt();
+    let t = 2.0 * linear / (root - square);
+    let between = |[x0, y0]: [f64; 2], [x1, y1]: [f64; 2]| [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
+    let [p0, p1, p2, p3] = curve;
+    let (q0, q1, q2) = (between(p0, p1), between(p1, p2), between(p2, p3));
+    let (r0, r1) = (between(q0, q1), between(q1, q2));
+    let [inside, _] = between(r0, r1);
+    [[inside, start], r1, q2, p3]
+}
+
 /// How far from the vertical edge the curve of `radius` lies at `depth` from
 /// the horizontal one, where it starts `reaches` from the box's corner along
-/// the horizontal and the vertical edge ([`reach`]); 0 at its end on the
-/// vertical edge and past it.
-pub(super) fn across_at(radius: f64, [across, down]: [f64; 2], depth: f64) -> f64 {
+/// the horizontal and the vertical edge ([`reach`]); its start on the
+/// horizontal edge above it, 0 past its end on the vertical one.
+pub(super) fn across_at(radius: f64, reaches: [f64; 2], depth: f64) -> f64 {
+    let [_, down] = reaches;
     if !(radius > 0.0 && depth < down) {
         return 0.0;
     }
-    let depth = depth.max(0.0) / radius;
-    let [across, down] = [across / radius, down / radius];
-    let at = if depth <= NEAR {
-        // The depth is the cubic (0, 0, 0, NEAR) from the edge.
-        let t = (depth / NEAR).cbrt();
-        cubic([across, 1.088_49, 0.868_41, FAR], t)
-    } else if depth <= FAR {
-        let t = meets([NEAR, 0.169_06, 0.372_82, FAR], depth);
-        cubic([FAR, 0.372_82, 0.169_06, NEAR], t)
-    } else {
-        // From the joint to the end on the vertical edge.
-        let t = meets([FAR, 0.868_41, 1.088_49, down], depth);
-        let left = 1.0 - t;
-        NEAR * left * left * left
-    };
-    at * radius
+    let depth = depth.max(0.0);
+    let curves = corner(radius, reaches);
+    for [a, b, c, d] in curves {
+        if d[1] <= depth {
+            let t = meets([a[1], b[1], c[1], d[1]], depth);
+            return cubic([a[0], b[0], c[0], d[0]], t);
+        }
+    }
+    let [.., [.., [start, _]]] = curves;
+    start
 }
 
 /// The cubic of one coordinate through `points`, its ends and its controls,
@@ -58,13 +104,13 @@ fn cubic([from, a, b, to]: [f64; 4], t: f64) -> f64 {
     u * u * u * from + 3.0 * u * u * t * a + 3.0 * u * t * t * b + t * t * t * to
 }
 
-/// Where the cubic through `points`, whose first point lies before `at` and
-/// whose last does not, comes to `at`, by halving.
+/// Where the cubic through `points`, which falls from its first to its last,
+/// comes down to `at`, by halving.
 fn meets(points: [f64; 4], at: f64) -> f64 {
     let (mut before, mut after) = (0.0, 1.0);
     for _ in 0..40 {
         let middle = (before + after) / 2.0;
-        if cubic(points, middle) < at {
+        if cubic(points, middle) > at {
             before = middle;
         } else {
             after = middle;
@@ -120,5 +166,23 @@ mod tests {
         assert!((across_at(14.0, reaches, 0.631_49 * 14.0) - 0.074_91 * 14.0).abs() < 1e-6);
         assert_eq!(across_at(14.0, reaches, 14.0), 0.0);
         assert_eq!(reach(0.0, 14.0), 0.0);
+    }
+
+    /// A box 18 by 18 of radius 9: the curve never passes the middle of a
+    /// side and never turns back. Uncut, it ran 0.18 past the middle near
+    /// the edge, over the corner beside it.
+    #[test]
+    fn a_pills_curve_ends_at_the_middle_of_its_side() {
+        let reaches = [reach(9.0, 9.0); 2];
+        let mut before = 9.0;
+        for step in 0..=900 {
+            let across = across_at(9.0, reaches, f64::from(step) * 0.01);
+            assert!(across <= before + 1e-9, "{step}: {across} after {before}");
+            before = across;
+        }
+        assert_eq!(before, 0.0);
+        // It starts 0.0024 radii inside the edge.
+        assert_eq!(across_at(9.0, reaches, 0.02), 9.0);
+        assert!(across_at(9.0, reaches, 0.03) < 9.0);
     }
 }

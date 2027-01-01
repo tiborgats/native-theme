@@ -3,9 +3,10 @@
 //! differ round a rounded corner, continuous corners. Every pixel is one
 //! colour, so wgpu and tiny-skia draw the same.
 
+use super::curve::REACH;
 use super::{
-    Cells, Grid, Pass, Rgba, Shape, Slices, TooLarge, cached, fits_cells, own_cuts, rounded,
-    shape_on_grid, sliced,
+    Cells, Grid, Pass, Rgba, Shape, Slices, TooLarge, cached, far_edges, fits_cells, own_cuts,
+    rounded, shape_on_grid, sliced,
 };
 
 /// What a part draws inside its outer shadows, in physical pixels, each
@@ -141,6 +142,23 @@ impl Laid {
             fill: (self.fill.as_ref()).map(|(pass, shade)| (to(pass), shade.clone())),
             line: (self.line.as_ref()).map(|(pass, sides)| (to(pass), *sides)),
         }
+    }
+
+    /// How wide and high this part, `width` by `height`, is where every
+    /// continuous corner of its shapes has its full reach on both sides of
+    /// its shape's middle; 0 for circular ones.
+    fn curve_needs(&self, width: f64, height: f64) -> [f64; 2] {
+        let passes = self.passes();
+        let shapes = passes.iter().flat_map(Pass::shapes);
+        let mut needs = [0.0_f64; 2];
+        for shape in shapes.filter(|shape| shape.continuous) {
+            let side = 2.0 * REACH * shape.radii.into_iter().fold(0.0, f64::max);
+            let less = [width - shape.width(), height - shape.height()];
+            for (need, less) in needs.iter_mut().zip(less) {
+                *need = need.max(side + less);
+            }
+        }
+        needs
     }
 
     /// Every number drawn, onto `key`, the right and bottom edges less
@@ -304,10 +322,12 @@ pub(crate) fn draw_formed(part: Formed, mut emit: impl FnMut(&Cells)) -> Result<
         Some(cuts) => {
             key.push(4);
             own.push(&mut key, width, height);
+            // `as` saturates as above.
+            let real = (width as i32, height as i32);
+            let (fr, fb) = far_edges(cuts, real, own.curve_needs(width, height));
+            key.extend([fr, fb].map(|v| u64::from(v.unsigned_abs())));
             cached(key, || {
-                let [cl, ct, cr, cb] = cuts;
-                let fr = cl.saturating_add(1).saturating_sub(cr);
-                let fb = ct.saturating_add(1).saturating_sub(cb);
+                let [cl, ct, ..] = cuts;
                 let grow = (f64::from(fr) - width, f64::from(fb) - height);
                 let least = own.mapped(|pass| pass.stretched((width, height), grow));
                 let grid = least.grid()?;
@@ -331,3 +351,6 @@ pub(crate) fn draw_formed(part: Formed, mut emit: impl FnMut(&Cells)) -> Result<
     slices.ok_or(TooLarge)?.lay_out(anchors, &mut emit);
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;
