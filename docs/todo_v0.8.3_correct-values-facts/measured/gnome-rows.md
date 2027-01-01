@@ -970,3 +970,57 @@ Files: `reports/key1-gnome.md` and the sheet `platform-measure/gnome/probe/out/s
 | # | part | property | measured | not measured | files | row | verdict | model part |
 |---|---|---|---|---|---|---|---|---|
 | GN-90 | 2 | the ink of nine words, regular, bold and small bold, light and dark, against a toolkit that lays the coverage as it is (iced) and against two curves (egui's in dark, gpui's) | **iced's text has GNOME's ink within 1 % in both schemes**; egui's too in light (-1 %, one word -2 %), where it lays the coverage as it is, and is heavier in dark, where it does not (regular +24 to +26 %, bold +13 %, small bold +18 to +19 %). gpui's is lighter in light (regular -8 to -10 %, bold -6 to -7 %) and heavier in dark (regular +17 to +19 %, bold +10 to +12 %, small bold +13 to +15 %). **A pixel of half coverage in light has half in dark in GNOME and in iced**, 0.78 in egui and 0.74 in gpui. The fullest pixel of every word is the text's colour in all | other scales; high contrast; GTK's own renderers beside the sheet's | `reports/key1-gnome.md` | GN-6, GN-71 (grey edges) | **new** | `typography.rendering.coverage`: `linear` |
+
+## GN-91: read again from the sheet's dumps for what the preset left unstated (rows in the form of `rows.md` section F)
+
+Read 2027-01-01 from the dumps of 2026-12-24 (GTK 4.24.2, libadwaita 1.10.0, X11 under Xvfb), not measured anew: the
+trees and render nodes of the sheet `platform-measure/gnome/probe/out/sheet/`, and of `out/gn83/` beside it where the
+row says so. Run 2's dumps are run 1's byte for byte, but for the spinner's nodes and, in `gn83`, the X window's number in
+the tree. "1.5" is the text scale 1.5, "S2" the window scale 2, "HC" high contrast. Lengths are in logical pixels.
+
+**How a line stands in its box** (GN-91.1). `a` and `d` are the font's ascent and descent times its size in pixels,
+Adwaita Sans 1984/2048 and 494/2048 (gnome.md 1.11). The line's height `L` is `a + d`, or the one the style sheet sets;
+its baseline is `a + (L - a - d) / 2` below the line's top. The label's box is `L` rounded up, and it stands in the height
+`H` its part gives it at `floor((H - ceil(L)) / 2)`.
+
+#### GN-91 summary
+
+| row | what | answer | settled? |
+|---|---|---|---|
+| GN-91.1 | the baseline in a part's box | the formula above; 5.209 below the centre at 11 pt | yes |
+| GN-91.2 | between two lines of one text | nothing; the body of a dialog and of a description at 1.4 times its size a line | yes |
+| GN-91.3 | a column's title | its line as high as the body's size; 3 above and below its 24, 6 at the sides; no line beside it | yes |
+| GN-91.4 | a tool bar | no fill, line or corners of its own; buttons with corners of 9; the separator with no room of its own | yes |
+| GN-91.5 | a calendar's frame | square | yes |
+| GN-91.6 | a menu bar's title | corners of 9 under its fill, no line | yes |
+| GN-91.7 | a list and its rows | no padding, no line, square fills as wide as the list; the ring on the row, 2 inside, square | yes |
+| GN-91.8 | a side bar's row | no line, no margin but the 2 between two rows | yes |
+| GN-91.9 | a notebook's tab | square, no line, no shadow, edge to edge in its box | yes |
+| GN-91.10 | progress bar, slider, scroll bar | no line, no margin; the progress text directly above the bar | yes |
+| GN-91.11 | a drop-down | the ring 2 inside the field; the list at the field's edge and foot; rows with no line or shadow | yes |
+| GN-91.12 | a toggle that is on, dark | white on 30, 35 and 40 % of white | yes |
+| GN-91.13 | icons beside a text | 16, in the text's colour, whole | yes |
+| GN-91.14 | a banner, a card, a badge, a frame | the banner 6 all round; the card none; the badge no line; the frame no shadow | yes |
+| GN-91.15 | a part's size | from its content: nothing in the dumps has a greatest size but what a row above names | yes |
+| GN-91.16 | a button's label box at 1.5 | 33 x 27: odd, as its line | yes |
+
+#### GN-91 rows
+
+| # | part | property | measured | not measured | files | row | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| GN-91.1 | 2 | the baseline of a label in its part | At 11 pt (14.667 px, `a` 14.209, `L` 17.747, box 18) **5.209 below the centre** in every part read: button, check label, entry, tab, toggle, side bar row, menu item, menu bar title, calendar day, tooltip. Heading of a dialog (14.959 pt) 6.823 in its 25; progress text (9.167 pt) 4.341 in its 15; badge (Bold 6.6 pt, box 11) 3.024 in its 13. At 1.5 (22 px, `a` 21.312, box 27): 7.812 where the part grows with its text or is odd as it is, **7.312 in a part of an even height** (entry 34, toggle 28, row 36, menu item 32): the half pixel the floor takes. S2 as 1. The offset is not rounded | Adwaita Mono and the caption: derived from the same rule (its ascent and descent, gnome.md 3.20) | `*__rest.nodes.txt` (the text nodes' offsets) against `*__rest.tree.json` (the labels' boxes), `light_normal_t1`, `_t1.5`, `_t1_s2` | gnome.md 1.11, 3.20 | **new** | `centre_baseline` |
+| GN-91.2 | 2 | two lines of one text | **The next line follows at `L`, nothing between**: 17.747 in a wrapped text view (72.209, 89.956), three lines of a tooltip 54 high. A paragraph of a text view begins on a whole pixel (18). **The body of an `AdwAlertDialog` and a preferences group's description** (`.body`) have a line of 1.4 times their size: 20.533 at 11 pt, 30.8 at 1.5, 41.067 at text scale 2; one line stands in 21, its baseline 5.102 below the centre | - | `textview__rest`, `prefs_group__rest`; `gn83/*/dialogs__alert_long` | GN-22, GN-83.16 | **new** | `line_gap`; `dialog.body` `line_height` |
+| GN-91.3 | 27 | a column's title | Label box 24 in the header's 30: **3 above and below, 6 at the sides**. Its line is as high as the **body's** size in pixels (14.667 at 1, 22 at 1.5) though its text is Bold 9.02 pt: baseline 3.707 below the centre of the 24, 6.562 at 1.5. Between two titles a border of 1 px, transparent, HC too; no line under the header | with separators on: `columnview__separators` | `columnview__rest` | GN-49 | **new** | `list.header`, `list.header_label`, `list.header_separator` |
+| GN-91.4 | 30 | a tool bar | The bar draws **no node**: no fill, no line, no corners; 46 high from its 6 above and below and the buttons' 34. The buttons' fills have corners of 9, no line (HC: the line of GN-88). Separator 1 x 34, 6 from either neighbour, which is the bar's gap between any two items: **no room of its own** | - | `toolbar__rest`, `__btn_hover`, `__checked_hover` | GN-51 | **new** | `toolbar.bar`, `toolbar.button`, `toolbar.separator` |
+| GN-91.5 | 33 | a calendar | The frame's border and the title row's line under it have **radii 0** | - | `calendar__rest` | GN-61 | **new** | `calendar.container` |
+| GN-91.6 | 24 | a menu bar's title | With its menu open a fill `#00000614` on the title's 41 x 26 with **corners of 9**, no line; the bar 27 from the title and its line. Nothing else has a size of its own: a title is its text and the padding 4 / 8 | - | `gn83/*/menubar_items__item_selected`, `menubar__rest` | GN-83.14, GN-48 | **new** | `menu_bar.item`, `menu_bar.bar` |
+| GN-91.7 | 27 | a `GtkListBox` | The rows from the list's edge to its edge, the first at its top: **no padding of the list**. A row 22 = the line's 18 and 2 above and below. Hovered, pressed and chosen: one fill on the row's whole box, **radii 0, no line**, HC too. The focus ring on the row: 2 wide, inside its edge, radii 0; the list has none | - | `listbox_plain__rest`, `__row0_hover`, `__row1_selected`, `__row0_focus`, and HC | GN-15, GN-49 | **new** | `list.container`, `list.row`, `list.highlight` |
+| GN-91.8 | 29 | a side bar's row | The fill on the row's whole box (corners 9), **no line** (HC: GN-88); the ring on the row, none on the side bar | - | `sidebar_nav__*` | GN-50, GN-15 | confirms | `sidebar.item`, `sidebar.container` |
+| GN-91.9 | 31 | a notebook's tab | Its hover fill covers its whole box, 55 x 37, **radii 0, no line, no shadow**; the 4 px bar at its foot as wide as the tab, square. `AdwTabBar`: the close button ends where the tab's padding of 4 begins: no margin of its own | the ring on a tab | `notebook__rest`, `__tab1_hover`, `__tab2_hover`; `tabbar__rest` | GN-46, GN-78 | **new** | `tab.tab`, `tab.indicator`, `tab.close_button` |
+| GN-91.10 | 16, 17, 28 | bars | **Progress**: the fill as high as the groove, its length the value, corners 4, no line (HC: on the groove alone); with a text, the text's box 15 high and as wide as the bar, **its foot on the groove's top**. **Slider**: groove and filled part with no line, the thumb's box 20 round the value, a mark 1 x 6 beginning 6 from the groove, above it and below it alike; neither has room of its own. **Scroll bar**, classic: no node for the groove, the thumb a fill alone | - | `progress__rest`, `progress_text__rest`, `scale_marks__rest`, `scroll_classic__rest`; `gn83/*/scale_marks2__rest` | GN-43, GN-44, GN-45, GN-83.12 | confirms, and **new** | `progress_bar`, `slider`, `scrollbar` |
+| GN-91.11 | 25 | a drop-down | The ring 2 inside the field's edge, corners 9. Inside the field the text, 6, and the arrow 16 before the padding of 10: no area, no line round the arrow. The open list begins at the field's side and at its foot (field 40 to 74, list from 74); a row in it 36 high, its text alone, the chosen one's check after it: no icon, no line, no shadow | - | `dropdown__focus`, `dropdown__open@popup0`; `gn83/*/dropdown30__open` | GN-15, GN-83.6, GN-28 | **new** | `combo_box` |
+| GN-91.12 | 13 | a toggle button that is on, dark | `#ffffff` on a fill of `#ffffff4d` at rest, `#ffffff59` hovered, **`#ffffff66` pressed** over the window's #222226: at 40 % #7a7a7d, where the text has a contrast of 4.28 | - | `dark_normal_t1/button_toggle__{rest,hover,pressed}` | GN-38 | **new**: the pressed one | `button.body`, `button.label` |
+| GN-91.13 | 10, 13 | an icon in a part | A fill in the text's colour with its alpha (light `#000006` at 0.8, dark `#ffffff`) and **no opacity more**, where nothing is disabled: button, tool bar button, list row, side bar row, header bar. 16 x 16; in a button with a text 9 from its edge and 6 before the text | - | `button_icon__rest`, `button_icon_label__rest`, `toolbar__rest`, `sidebar_nav__rest`; `gn83/*/list_icons__rest` | GN-12, GN-38, GN-83.11 | confirms | the icons |
+| GN-91.14 | 32, 36 | banner, card, badge, frame | **Banner**: 6 all round its content, its text 6 further in; 46 = 34 and 12. **Card**: its child stands at its corner: no padding. **Badge**: a fill alone, no line, HC neither. **`GtkFrame`**: a border, no shadow | - | `banner__rest`, `card__rest`, `view_switcher_badge__rest`, `frame__rest` | GN-60, GN-53 | **new** | `message`, `card`, `badge`, `group_box` |
+| GN-91.15 | - | sizes of parts | A badge, a drop-down's row, a menu's separator and a tab are as wide as their text or their container, and higher at 1.5: nothing bounds them. A card is as large as its content | - | the same, `light_normal_t1.5` | - | - | `max_size`, `min_size` |
+| GN-91.16 | 13 | a button's label box | 1.5: **33 x 27**, as wide and as high as its text rounded up to whole pixels, the button 37 high: nothing rounds it to an even number | - | `light_normal_t1.5/button_text__rest` | GN-38 | **settles** GN-38's "only even sizes seen" | `button.even_label_box` |

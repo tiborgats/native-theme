@@ -394,3 +394,17 @@ The daemons of Arch's packages, run on a private Xvfb with a session bus and a h
 | E113 | Xfce: the window's scale in X11's font size | not read | no: with `/Gdk/WindowScalingFactor` 2, `Xft.dpi` stays 96 at 96 and 144 at 144 | GN-87.5 | stated | G4 |
 | E114 | the lines of `gsettings monitor` (Cinnamon, MATE) | not read | one line per change, `<key>: <value>`: `text-scaling-factor: 1.25`, `dpi: 144.0`; with and without the key's name in the command. Nothing is printed at the start. A first write of the default's own value prints a line too | GN-87.6 | stated | G4 |
 | E115 | the lines of `xfconf-query -m` (Xfce) | not read | at the start `Start monitoring channel "xsettings":` and an empty line; then one line per change, `set: /Xft/DPI`, **without the value**; with `-v` `set: /Xft/DPI (144)`. A reset to the default prints `set:` too. Writing 96 over the default 96 prints nothing. An unknown property in a query: `Property "/No/Such" does not exist on channel "xsettings".`, exit status 1 | GN-87.4, GN-87.6 | stated | G4 |
+
+### Read on 1 January 2027: what the preset left unstated (A4)
+
+Measured, from the dumps of December: [measured/gnome-rows.md](measured/gnome-rows.md), GN-91. The rows below come from two
+other places that were not read for this file yet: the vectors `native-theme/tests/vectors/adw_standalone.tsv`, made with
+libadwaita 1.10.0 and GTK 4.24.1, and the gap map, `docs/todo_v0.7.1_model-completeness-gap-map-gnome.md` on `v0.8.0-rc1`
+at `78ee0efd`, which cites libadwaita 1.10.0 and GTK 4.24.1 for each of its rows.
+
+| # | home | today | read or measured | source | verdict | unit |
+|---|---|---|---|---|---|---|
+| E116 | `colors.{error,warning,success,info}.standalone` | unstated | libadwaita has one beside each status's background: that colour through its standalone rule, for text and icons on a window's or a view's background. The preset's port of the rule gives the vectors' results, of the status backgrounds too (group 3: #e01b24, #e5a50a, #2ec27e light, #c01c28, #cd9309, #26a269 dark); the error's is E11's measured #c30000 / #ff938c. Libadwaita has no information colour: the preset's is the accent, and its standalone colour the accent's (1.3) | `adw_standalone.tsv`; gap map GN-1.269; GN-38 | UNSTATED | A4 |
+| E117 | `colors.find_highlight` | unstated | none: GTK's text widgets mark no found text of their own; an editor's comes from GtkSourceView's own scheme files | gap map C17, GN-SF08 | no such part | A4 |
+| E118 | `transition` of the radio button, the toggle group, the slider; `motion_tokens` | the radio's "not read" (measured/gnome.md R2) | check boxes and radio buttons are one rule: fill and line over 200 ms, ease-out quad, as GN-73 measured on the check box. A toggle group's toggle: the same time and curve. A slider's groove and filled part: the same. libadwaita has no named speeds: each part states its own time | gap map GN-1.64, GN-1.106, GN-1.249, GN-3.18 | UNSTATED | A4 |
+| E119 | `menu.icon` | size 16 alone | a menu's item that has a text shows no icon | gap map GN-1.285; 2.31 | stated | A4 |
