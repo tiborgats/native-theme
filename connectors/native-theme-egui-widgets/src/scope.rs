@@ -1,5 +1,7 @@
 //! What every widget does first: find the installed atlas, and open its role's scope.
 
+#[cfg(feature = "tables")]
+use native_theme_egui::ThemeAtlas;
 use native_theme_egui::convert::clamp_length;
 use native_theme_egui::egui;
 use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant};
@@ -260,6 +262,28 @@ pub(crate) fn button_margin(
 /// geometry; else the value through `clamp_length`.
 pub(crate) fn length(v: f32) -> Option<f32> {
     v.is_finite().then(|| clamp_length(v))
+}
+
+/// Whether the crate's own views fade their content at an edge it goes on past, as egui's scroll
+/// areas do by themselves: where the theme states `layout.scroll_edge_fade`, or no atlas is
+/// installed.
+#[cfg(feature = "tables")]
+fn fades_edges(ctx: &egui::Context) -> bool {
+    let atlas = ThemeAtlas::from_ctx(ctx);
+    let theme = atlas.as_ref().and_then(|atlas| atlas.resolved(ctx));
+    theme.is_none_or(|r| r.layout.scroll_edge_fade == Some(true))
+}
+
+/// Turns egui's fade off in `ui`, which a view of this crate is laid in next, where the theme
+/// does not state it ([`fades_edges`]); hands back the fade `ui` had, for what the application
+/// lays in the view or after it.
+#[cfg(feature = "tables")]
+pub(crate) fn stated_edge_fade(ui: &mut egui::Ui) -> egui::style::ScrollFadeStyle {
+    let own = ui.spacing().scroll.fade;
+    if !fades_edges(ui.ctx()) {
+        ui.spacing_mut().scroll.fade.strength = 0.0;
+    }
+    own
 }
 
 #[cfg(test)]

@@ -635,6 +635,29 @@ fn a_disabled_row_is_never_selected() -> TestResult {
     Ok(())
 }
 
+/// A list in a view of its own whose rows go on below it fades them at its bottom edge where the
+/// theme states `layout.scroll_edge_fade`, and nowhere else: with egui's own fade left on, a
+/// theme that states nothing would have the last row in view fade into its ground.
+#[test]
+fn rows_fade_at_the_views_edge_only_where_the_theme_states_it() {
+    for (name, theme, fades) in edge_fades("") {
+        let ctx = installed_still(&theme);
+        let mut out = egui::FullOutput::default();
+        for _ in 0..3 {
+            out = pass(&ctx, idle(), |ui| {
+                let ground = egui::Frame::NONE.fill(egui::Color32::WHITE);
+                ground.show(ui, |ui| {
+                    List::new(ui).height(60.0).show(ROWS, |ui, row| {
+                        ui.label(format!("Row {row}"));
+                    });
+                });
+            });
+        }
+        let edges = faded_edges(&out);
+        assert_eq!(edges.len(), usize::from(fades), "{name}: {edges:?}");
+    }
+}
+
 /// Without a selection the list reports its rows' clicks and draws the rows it is given.
 #[test]
 fn without_a_selection_the_application_selects() -> TestResult {

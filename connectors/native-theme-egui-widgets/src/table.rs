@@ -2127,6 +2127,7 @@ fn show_themed<R>(
             // that with the salt (`Table::ui`)
             let state = look.extras_salt.map(|salt| ui.scope_id().with(salt));
             look.extras_state.set(state);
+            scope::stated_edge_fade(ui);
             let mut builder = given.builder(ui, cells);
             if turned {
                 builder.reset();
