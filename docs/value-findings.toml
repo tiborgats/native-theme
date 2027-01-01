@@ -94347,3 +94347,39 @@ scheme = "dark"
 at = "toolbar.text_button_stroke.color"
 value = "#414141"
 source = "measured/macos-rows.md MAC-54.2: the outline a titled button has at rest"
+
+[[entry]]
+row = "KDE K188"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "text_area.placeholder(NONE).centre_baseline"
+value = 5.046875
+source = "kde-more.md K1302 (measured): the placeholder stands where the text stands, half of the ascent less the descent under its line's middle"
+
+[[entry]]
+row = "KDE K188"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "text_area.placeholder(NONE).centre_baseline"
+value = 5.046875
+source = "kde-more.md K1302 (measured): the placeholder stands where the text stands, half of the ascent less the descent under its line's middle"
+
+[[entry]]
+row = "KDE K175"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "text_area.placeholder(NONE).line_gap"
+value = 0.0
+source = "kde-more.md K1302 (measured): lines 18 apart, the text's own line, nothing between"
+
+[[entry]]
+row = "KDE K175"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "text_area.placeholder(NONE).line_gap"
+value = 0.0
+source = "kde-more.md K1302 (measured): lines 18 apart, the text's own line, nothing between"

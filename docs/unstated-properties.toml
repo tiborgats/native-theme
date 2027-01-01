@@ -1607,11 +1607,6 @@ row = "kde-more.md K175"
 reason = "a text of one line: nothing lies between two lines of it"
 
 [[open]]
-presets = ["kde-breeze"]
-properties = ["text_area.placeholder.{centre_baseline,line_gap}"]
-question = "where does the placeholder of a text area stand, and what lies between two lines of it? To measure: a QPlainTextEdit with a placeholder of two lines"
-
-[[open]]
 presets = ["windows-11"]
 properties = ["menu.item.fill.rest", "progress_bar.fill.min_size.width"]
 question = "the macOS presets state these since 0.8.4, as none or as a length: has Windows none either, or a length of its own?"

@@ -12400,9 +12400,12 @@ fn input(
         )
         .build();
     // `input.placeholder` baseline: kde-more.md K240 (measured): centred in the same box by its own
-    // unrounded height, the body's (a - d) / 2 from the box's centre
+    // unrounded height, the body's (a - d) / 2 from the box's centre. `text_area.placeholder`
+    // baseline, line gap: kde-more.md K1302 (measured): every line where the text's stands, 5.046875
+    // and 0 at the default font, so as the text's own
     let placeholder = TextStyle {
-        centre_baseline: text_box.and(typography.body.centre_baseline),
+        centre_baseline: typography.body.centre_baseline,
+        line_gap: line.1,
         ..TextStyle::default()
     };
     let placeholder = RuleBuilder::new(placeholder)
