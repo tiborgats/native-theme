@@ -1190,10 +1190,14 @@ let controls: Column<'_, Message> = column![
   that long cut at the value, else one part of its own length, as iced's
   own bar draws it. A new value is shown by
   `progress_bar.fill`'s transition, and the bar fills from the right under a
-  right-to-left theme. The bar of an unknown value (`None`) is filled whole, in
+  right-to-left theme. In the bar of an unknown value (`None`) the fill moves
+  as the theme states (`progress_bar.busy_motion`: a block that slides, a fill
+  that grows and shrinks, or pieces each in its own time), from the right
+  under a right-to-left theme; where it states none the bar is filled whole, in
   the stripes the theme states (`progress_bar.indeterminate_stripes`), moving
   one pair in `progress_bar.indeterminate_period_ms` in reading direction a
-  whole physical pixel at a time. They stand still under reduced or no
+  whole physical pixel at a time. They stand still, a fill that moves then
+  filling the whole bar, under reduced or no
   motion unless the theme states they move whatever the motion is
   (`progress_bar.indeterminate_ignores_motion`, kde-breeze's). They stand
   still under every motion preference too where the period is unstated or

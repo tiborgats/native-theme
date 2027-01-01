@@ -1,0 +1,128 @@
+//! The busy bar whose fill moves as the theme states
+//! (`progress_bar.busy_motion`).
+
+use iced_core::time::{Duration, Instant};
+use iced_core::{Rectangle, Shell, renderer};
+use native_theme::{BusyMotion, MotionPreference, ProgressBarWidget, ResolvedTheme, WidgetState};
+
+use crate::paint::{Look, paint_part, paint_part_at, rounded_or};
+use crate::widgets::row::part_opacity;
+use crate::{Mapped, Unmapped};
+
+/// How a busy bar's fill moves, and the groove it moves in.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Moving {
+    /// The groove, `progress_bar.track(INDETERMINATE)`; `None` where the bar
+    /// has none.
+    pub(super) groove: Option<Look>,
+    /// The bar that states the motion, whose fill moves; `None` where it
+    /// stands still.
+    bar: Option<Box<ProgressBarWidget>>,
+}
+
+impl Moving {
+    /// The motion `r`'s busy bar states, its parts asked with `state`, its
+    /// groove on corners of `radius` where the theme states none; `None`
+    /// where the theme states no motion. It stands still under less motion
+    /// unless the theme states that it ignores it, and where the period is
+    /// unstated or 0.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`] where the curve of a piece's way, or the groove, cannot
+    /// be drawn.
+    pub(super) fn of(r: &ResolvedTheme, state: WidgetState, radius: f32) -> Mapped<Option<Self>> {
+        let bar = &r.progress_bar;
+        let Some(motion) = &bar.busy_motion else {
+            return Ok(None);
+        };
+        let timed = bar.indeterminate_period_ms.is_some_and(|ms| ms > 0);
+        if timed && bar.busy_spans(Duration::ZERO).is_none() {
+            return Err(Unmapped("progress_bar.busy_motion"));
+        }
+        let home = "progress_bar.track(INDETERMINATE)";
+        let flags = WidgetState::INDETERMINATE;
+        let groove = Look::of(&rounded_or(bar.track(state | flags), radius), home, None)?
+            .at_opacity(part_opacity(r, state, flags, |s| bar.track(s), home)?);
+        let filled = groove.fill().is_some_and(|fill| fill.a > 0.0);
+        let shown = filled || !matches!(motion, BusyMotion::Segments(_));
+        let moves = bar.indeterminate_ignores_motion == Some(true)
+            || r.context.motion == MotionPreference::Full;
+        Ok(Some(Self {
+            groove: Some(groove).filter(|_| shown),
+            bar: (timed && moves).then(|| Box::new(bar.clone())),
+        }))
+    }
+
+    /// Whether the fill moves.
+    pub(super) fn moves(&self) -> bool {
+        self.bar.is_some()
+    }
+
+    /// Asks `shell`, `elapsed` after the fill set off, now `now`, for the
+    /// frame in which something next changes: the next one, or, between two
+    /// pieces, the one in which the next sets off.
+    pub(super) fn ask<Message>(
+        &self,
+        shell: &mut Shell<'_, Message>,
+        (elapsed, now): (Duration, Instant),
+    ) {
+        let Some(bar) = &self.bar else {
+            return;
+        };
+        match until_the_next(bar, elapsed).and_then(|wait| now.checked_add(wait)) {
+            Some(next) => shell.request_redraw_at(next),
+            None => shell.request_redraw(),
+        }
+    }
+
+    /// Paints the fill `look` in `room`, the room in the groove, `elapsed`
+    /// after it set off: its pieces, from the right where `rtl`, each a part
+    /// of its own length; over the whole room where it stands still.
+    pub(super) fn paint<Renderer: renderer::Renderer>(
+        &self,
+        renderer: &mut Renderer,
+        room: Rectangle,
+        look: &Look,
+        (elapsed, rtl): (Duration, bool),
+    ) {
+        let spans = self.bar.as_ref().and_then(|bar| bar.busy_spans(elapsed));
+        let Some(spans) = spans else {
+            paint_part(renderer, room, look);
+            return;
+        };
+        let room = crate::scale::on_pixels(room);
+        for [start, end] in spans {
+            let left = if rtl { 1.0 - end } else { start };
+            let piece = Rectangle {
+                x: room.x + left * room.width,
+                width: (end - start) * room.width,
+                ..room
+            };
+            paint_part_at(renderer, piece, look);
+        }
+    }
+}
+
+/// How long until the next piece sets off, `elapsed` after the first cycle's
+/// start; `None` where the fill is on its way.
+fn until_the_next(bar: &ProgressBarWidget, elapsed: Duration) -> Option<Duration> {
+    let Some(BusyMotion::Segments(segments)) = &bar.busy_motion else {
+        return None;
+    };
+    let ms = |ms: u32| u128::from(ms) * 1_000_000;
+    let period = ms(bar.indeterminate_period_ms?);
+    let at = elapsed.as_nanos().checked_rem(period)?;
+    if (segments.iter()).any(|piece| (ms(piece.start_ms)..ms(piece.end_ms)).contains(&at)) {
+        return None;
+    }
+    let wait = segments
+        .iter()
+        .map(|piece| ms(piece.start_ms))
+        .map(|start| if start > at { start } else { start + period } - at)
+        .min()?;
+    u64::try_from(wait).ok().map(Duration::from_nanos)
+}
+
+#[cfg(test)]
+mod tests;
