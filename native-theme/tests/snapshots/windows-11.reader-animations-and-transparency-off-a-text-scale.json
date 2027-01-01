@@ -640,7 +640,25 @@
           ],
           "variant": "primary",
           "body": {
-            "fill": "srgb(0, 0.47058824, 0.84313726, 0.9)"
+            "fill": "srgb(0, 0.47058824, 0.84313726, 0.9)",
+            "stroke": {
+              "top": {
+                "width": 1.0,
+                "paint": "#ffffff14"
+              },
+              "right": {
+                "width": 1.0,
+                "paint": "#ffffff14"
+              },
+              "bottom": {
+                "width": 1.0,
+                "paint": "#00000066"
+              },
+              "left": {
+                "width": 1.0,
+                "paint": "#ffffff14"
+              }
+            }
           }
         },
         {
@@ -792,6 +810,18 @@
           }
         },
         {
+          "variant": "primary",
+          "label": {
+            "color": "#ffffff"
+          }
+        },
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
           "variant": "primary",
           "label": {
             "color": "#ffffff"

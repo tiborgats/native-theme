@@ -546,7 +546,11 @@
           ],
           "variant": "primary",
           "body": {
-            "fill": "#040404"
+            "fill": "#040404",
+            "stroke": {
+              "width": 1.0,
+              "color": "#050505"
+            }
           }
         },
         {
