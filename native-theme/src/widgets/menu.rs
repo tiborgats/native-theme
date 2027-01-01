@@ -206,10 +206,11 @@ pub struct MenuWidget {
     /// What a checkable item shows for its state; `None` where no source
     /// states it.
     pub check_style: Option<MenuCheckStyle>,
-    /// Where a menu shows its check marks as indicators
-    /// ([`MenuCheckStyle::Indicator`]): the indicator's distance from the
-    /// item's leading edge, and the room added before the icon or text of
-    /// every item, in logical pixels; `None` where no source states it.
+    /// Where a menu shows the state of its checkable items
+    /// ([`check_style`](Self::check_style)): the distance of the indicator,
+    /// or of a mark's square and not of its ink, from the item's leading
+    /// edge, and the room added before the icon or text of every item, in
+    /// logical pixels; `None` where no source states it.
     pub check_column: Option<[f32; 2]>,
     /// The submenu's panel from its menu's edge, and from the top of the item
     /// that opened it, in logical pixels; negative where it overlaps. `None`

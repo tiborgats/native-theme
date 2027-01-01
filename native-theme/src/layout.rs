@@ -645,8 +645,12 @@ pub enum DialogButtonShares {
     /// scale.
     EqualUpToNatural,
     /// The row's width, its padding left out, in equal shares at every
-    /// width, each button as wide as its share whatever its label needs.
-    /// Shares lie [`button_gap`](crate::DialogWidget::button_gap) apart.
+    /// width, each button as wide as its share and not as its label; one
+    /// whose label and padding need more than the share has what they need,
+    /// and those after it share what is left. Shares lie
+    /// [`button_gap`](crate::DialogWidget::button_gap) apart. Read of
+    /// WinUI's `ContentDialog`: 85, 89 and 80 wide in a row of 270, the
+    /// shares 84.67 and "Secondary" 89 (windows-rows.md W-39).
     Equal {
         /// The fewest shares the row is divided into, at least 1. Fewer
         /// buttons take the shares at the row's trailing end, and the others
@@ -670,8 +674,11 @@ pub enum DialogTextAlign {
     Start,
     /// Centred, every line of them.
     Center,
-    /// At the leading edge where the dialog has a body text or another
-    /// control under its title, and centred where it has the title alone.
+    /// At the leading edge where the dialog has a body text under its title,
+    /// or the check box that keeps it from being shown again; else centred.
+    /// Another control of the application's in it changes nothing: with the
+    /// title and that control alone they are centred (macOS 26's `NSAlert`
+    /// with an accessory view, macos-rows.md F2D-3.3, MAC-58.8).
     StartWithBody,
 }
 

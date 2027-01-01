@@ -13,7 +13,7 @@ use crate::demo::{ANIMATED_ICON_SIZE, AnimatedKind, ICON_CELL_SIZE, IconDrawn, I
 use crate::support::ChromeIcon;
 
 /// `c` as the colour an SVG recoloured with it is painted in: the connector
-/// writes it into the SVG as `#rrggbb`, which has no alpha
+/// drops its alpha before native-theme's colouriser, which would keep it
 /// (native-theme-gpui icons.rs, `to_image_source` and `to_rgba`).
 fn opaque(c: Hsla) -> Hsla {
     Hsla { a: 1., ..c }

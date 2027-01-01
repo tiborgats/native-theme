@@ -1,7 +1,9 @@
 use super::*;
 
 use crate::preset::Theme;
-use crate::query::{ButtonQuery, ListQuery, MotionPreference, StatusQuery};
+use crate::query::{
+    ButtonQuery, CalendarQuery, ListQuery, MotionPreference, StatusQuery, StyleQuery,
+};
 use crate::style::PartStated;
 use crate::window::WindowState;
 
@@ -1545,20 +1547,192 @@ fn only_a_selected_item_has_the_bar() {
     }
 }
 
-/// A menu draws a check of its own, smaller than the check box's (fits.md M6);
-/// unstated, it would draw the check box's. The submenu's arrow stays
-/// unstated, known to be wrong (docs/value-findings.toml, Windows X5).
+/// A menu draws a check and a chevron of its own, both in the secondary text
+/// (fits.md M6, M18; windows-rows.md W-121); unstated, it would draw the check
+/// box's and the drop-down's, the check white on light Windows' menu.
 #[test]
 fn a_menu_has_its_own_check() {
     for theme in both_schemes() {
-        let points: Arc<[[f32; 2]]> = Arc::from([[0.155, 0.53], [0.375, 0.75], [0.845, 0.28]]);
-        let own = MarkShape::Lines {
-            lines: Arc::from([points]),
-            round: true,
+        let check = mark_line([[0.155, 0.53], [0.375, 0.75], [0.845, 0.28]]);
+        let arrow = mark_line([[0.207, 0.374], [0.5, 0.667], [0.793, 0.374]]);
+        assert_ne!(theme.marks.check.as_ref(), Some(&check));
+        assert_ne!(theme.marks.arrow.as_ref(), Some(&arrow));
+        assert_eq!(theme.menu.check_shape, Some(check));
+        assert_eq!(theme.menu.submenu_arrow_shape, Some(arrow));
+        let colors = match theme.context.scheme {
+            Scheme::Light => &LIGHT,
+            Scheme::Dark => &DARK,
         };
-        assert_ne!(theme.marks.check.as_ref(), Some(&own));
-        assert_eq!(theme.menu.check_shape, Some(own));
-        assert_eq!(theme.menu.submenu_arrow_shape, None);
+        for (icon, stroke) in [
+            (theme.menu.check(REST), 0.85),
+            (theme.menu.submenu_arrow(REST), 0.87),
+        ] {
+            assert_eq!((icon.size, icon.stroke_width), (12.0, Some(stroke)));
+            assert_eq!(icon.color, colors.window_foreground_muted);
+        }
+        assert_eq!(theme.menu.check(DISABLED).color, colors.disabled_text);
+    }
+    for t in ContrastTheme::all() {
+        let menu = t.resolve().menu;
+        t.check(&[
+            ("menu check", Some(menu.check(REST).color), t.button_text),
+            (
+                "menu check, hovered",
+                Some(menu.check(HOVER).color),
+                t.highlight_text,
+            ),
+            (
+                "menu check, disabled",
+                Some(menu.check(DISABLED).color),
+                t.gray,
+            ),
+        ]);
+    }
+}
+
+/// A day of the calendar is a circle 40 wide (windows-rows.md W-27): the
+/// chosen one outlined in the accent and lettered in its text, today filled
+/// with it, and one that is both with a line inside its edge; unstated, each
+/// would be a list's row, and today like any other day.
+#[test]
+fn a_calendar_s_days_are_marked() {
+    for theme in both_schemes() {
+        let c = match theme.context.scheme {
+            Scheme::Light => &LIGHT,
+            Scheme::Dark => &DARK,
+        };
+        let calendar = &theme.calendar;
+        let day = |state, kind| calendar.parts(CalendarQuery::new(state).variant(kind));
+        let plain = day(REST, CalendarDay::InMonth);
+        assert_eq!(look(&plain.day), (None, None));
+        assert!(
+            plain
+                .day
+                .stated
+                .contains(PartStated::FILL | PartStated::STROKE)
+        );
+        assert_eq!(plain.day.min_size, [Some(40.0); 2]);
+        assert_eq!(plain.day.max_size, [None; 2]);
+        assert_eq!(plain.day.corners, Corners::pill());
+        assert_eq!(plain.day_label.color, c.window_foreground);
+        let hovered = day(HOVER, CalendarDay::InMonth).day;
+        assert_eq!(look(&hovered), (Some(c.subtle_fill), Some(c.subtle_fill)));
+
+        let chosen = day(SELECTED, CalendarDay::InMonth);
+        assert_eq!(look(&chosen.day), (None, Some(c.accent_fill)));
+        assert_eq!(chosen.day_label.color, c.link);
+
+        let today = day(REST, CalendarDay::Today);
+        assert_eq!(look(&today.day), (Some(c.accent_fill), None));
+        assert_eq!(today.day_label.color, c.accent_foreground);
+        let pressed = look(&day(PRESSED, CalendarDay::Today).day);
+        assert_eq!(
+            pressed,
+            (Some(c.accent_fill.mul_alpha(PRESSED_ACCENT)), None)
+        );
+
+        let both = day(SELECTED, CalendarDay::Today);
+        assert_eq!(
+            look(&both.day),
+            (Some(c.accent_fill), Some(c.accent_foreground))
+        );
+        assert_eq!(both.day.stroke_inset, Some(1.5));
+        assert_eq!(both.day_label.color, c.accent_foreground);
+
+        let other = day(REST, CalendarDay::OtherMonth);
+        assert_eq!(other.day_label.color, c.window_foreground_muted);
+        let off = day(DISABLED, CalendarDay::OtherMonth);
+        assert_eq!(off.day_label.color, c.disabled_text);
+
+        let container = &calendar.container;
+        assert_eq!(look(container), look(&calendar.popup));
+        assert_eq!(container.corners.radius, CornerRadius::Uniform(4.0));
+    }
+    for t in ContrastTheme::all() {
+        let calendar = t.resolve().calendar;
+        let today = calendar.parts(CalendarDay::Today);
+        let chosen = calendar.parts(CalendarQuery::new(SELECTED));
+        t.check(&[
+            ("today", look(&today.day).0, t.highlight),
+            (
+                "today's number",
+                Some(today.day_label.color),
+                t.highlight_text,
+            ),
+            ("chosen day's line", look(&chosen.day).1, t.highlight),
+            (
+                "chosen day's number",
+                Some(chosen.day_label.color),
+                t.highlight,
+            ),
+        ]);
+    }
+}
+
+/// A dialog's buttons share its row in two equal parts at least, its text at
+/// the start (windows-rows.md W-16, W-39): unstated, each button would be as
+/// wide as its text at the row's end.
+#[test]
+fn a_dialog_s_buttons_share_the_row() {
+    for theme in both_schemes() {
+        let dialog = &theme.dialog;
+        assert_eq!(
+            dialog.button_row_shares,
+            Some(DialogButtonShares::Equal { least: 2 })
+        );
+        assert_eq!(dialog.text_align, Some(DialogTextAlign::Start));
+    }
+}
+
+/// The selected tab reaches 1 over its neighbours at both sides
+/// (windows-rows.md W-89), and the pointer's fill of a segment ends 4 from
+/// its item above and below, 4 at the group's ends and 2 between two items
+/// (W-53), mirrored right to left: unstated, the line would stand on the
+/// tab's edge, and the fill would touch the group's frame.
+#[test]
+fn a_selected_tab_and_a_hovered_segment_have_their_margins() {
+    for (ctx, leading) in [
+        (ThemeContext::light(), true),
+        (ThemeContext::light().with_direction(Direction::Rtl), false),
+    ] {
+        let theme = Theme::preset(Preset::Windows11).resolve(&ctx);
+        let tab = |state| theme.tab.tab(state).margin;
+        assert_eq!(tab(SELECTED), Edges::new(0.0, -1.0, 0.0, -1.0));
+        assert_eq!(tab(HOVER), Edges::ZERO);
+        let hovered = |position| {
+            let query: StyleQuery = StyleQuery::new(HOVER).position(position);
+            theme.segmented_control.segment(query).margin
+        };
+        let [first, last] = if leading {
+            [(2.0, 4.0), (4.0, 2.0)]
+        } else {
+            [(4.0, 2.0), (2.0, 4.0)]
+        };
+        for (position, (right, left)) in [
+            (GroupPosition::First, first),
+            (GroupPosition::Middle, (2.0, 2.0)),
+            (GroupPosition::Last, last),
+        ] {
+            assert_eq!(hovered(position), Edges::new(4.0, right, 4.0, left));
+        }
+        let query: StyleQuery = StyleQuery::new(SELECTED).position(GroupPosition::First);
+        let selected = theme.segmented_control.segment(query);
+        assert_eq!(selected.margin, Edges::ZERO);
+    }
+}
+
+/// The ring's line grows with it (windows.md E72), and the pointer's motion
+/// shows a hidden scroll bar (E93): unstated, a ring of 64 would keep a line
+/// of 3, and the bar would wait for a scroll.
+#[test]
+fn a_spinner_s_line_grows_and_a_motion_shows_the_scroll_bar() {
+    for theme in both_schemes() {
+        assert_eq!(theme.spinner.stroke_scales, Some(true));
+        assert_eq!(theme.spinner.max_diameter, None);
+        assert_eq!(
+            theme.scrollbar.reveal,
+            Some(ScrollbarReveal::ScrollOrPointer)
+        );
     }
 }
 

@@ -29369,20 +29369,20 @@ row = "GNOME GN-46"
 release = "0.8.3"
 preset = "adwaita"
 scheme = "light"
-at = "list.container(NONE).stroke.color"
+at = "group_box.container(NONE).stroke.color"
 context = { contrast = "high" }
 value = "#00000666"
-source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/light_hc_t1/, both runs): the boxed list's 1 px outline (listbox_boxed__rest) rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at 50 %, drawn translucent"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/light_hc_t1/, both runs): a GtkFrame's 1 px line (frame__rest) rgba(0,0,6,0.4), the window text rgba(0,0,6,0.8) at 50 %, drawn translucent"
 
 [[entry]]
 row = "GNOME GN-46"
 release = "0.8.3"
 preset = "adwaita"
 scheme = "dark"
-at = "list.container(NONE).stroke.color"
+at = "group_box.container(NONE).stroke.color"
 context = { contrast = "high" }
 value = "#ffffff80"
-source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_hc_t1/, both runs): the boxed list's 1 px outline (listbox_boxed__rest) rgba(255,255,255,0.5), the window text #ffffff at 50 %, drawn translucent"
+source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_hc_t1/, both runs): a GtkFrame's 1 px line (frame__rest) rgba(255,255,255,0.5), the window text #ffffff at 50 %, drawn translucent"
 
 [[entry]]
 row = "GNOME GN-46"
@@ -33286,14 +33286,6 @@ source = "E25: SubtleFillColorTertiary"
 [[not_taken]]
 row = "Windows E27"
 reason = "the clear button of a text box is the input's, and no part of the model states one"
-
-[[not_taken]]
-row = "Windows E30"
-reason = "the buttons of a dialog are as wide as their content (85, 89 and 80 measured), 8 apart: the share the model can state, equal widths up to the natural one, is not WinUI's"
-
-[[not_taken]]
-row = "Windows E12"
-reason = "the looks of today and of a selected day have no part in the model: the calendar draws the list's highlight"
 
 # measured/windows-rows.md and windows.md, *Measured in December 2026*
 
@@ -39864,8 +39856,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "menu.check_column[0]"
-value = 5.0
-source = "measured/macos-rows.md MENUS-4.2: the mark's ink 10 from the panel, less the item's inset 5"
+value = 2.74
+source = "MENUS-4.2: the ink 5 inside the item, 2.26 inside its square of 14 (fits.md M9)"
 
 [[entry]]
 row = "macOS 81"
@@ -39873,8 +39865,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "menu.check_column[0]"
-value = 5.0
-source = "measured/macos-rows.md MENUS-4.2: the mark's ink 10 from the panel, less the item's inset 5"
+value = 2.74
+source = "MENUS-4.2: the ink 5 inside the item, 2.26 inside its square of 14 (fits.md M9)"
 
 [[entry]]
 row = "macOS 81"
@@ -39882,8 +39874,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "menu.check_column[0]"
-value = 5.0
-source = "measured/macos-rows.md MENUS-4.2: the mark's ink 10 from the panel, less the item's inset 5"
+value = 2.0
+source = "MENUS-4.2: the ink 5 inside the item, 3 inside its square of 16 (fits.md M12)"
 
 [[entry]]
 row = "macOS 81"
@@ -39891,8 +39883,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "menu.check_column[0]"
-value = 5.0
-source = "measured/macos-rows.md MENUS-4.2: the mark's ink 10 from the panel, less the item's inset 5"
+value = 2.0
+source = "MENUS-4.2: the ink 5 inside the item, 3 inside its square of 16 (fits.md M12)"
 
 [[entry]]
 row = "macOS 81"
@@ -43891,10 +43883,6 @@ reason = "the accent square of the pop-up's arrow: a part unit A1 adds (combo_bo
 [[not_taken]]
 row = "macOS 116"
 reason = "no field: sidebar.width as a part of the window comes with unit A1"
-
-[[not_taken]]
-row = "macOS E13"
-reason = "the alert's alignment has no field"
 
 [[not_taken]]
 row = "macOS E17"
@@ -51920,6 +51908,60 @@ value = 22.0
 source = "gnome.md E7: measured/gnome-rows.md GN-83.7: 1 x 22 in the 3 px gap"
 
 [[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.separator(SELECTED).fill"
+value = "none"
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: hidden on both sides of a selected, a hovered and a pressed toggle"
+
+[[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.separator(HOVER).fill"
+value = "none"
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: hidden on both sides of a selected, a hovered and a pressed toggle"
+
+[[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.separator(PRESSED).fill"
+value = "none"
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: hidden on both sides of a selected, a hovered and a pressed toggle"
+
+[[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.separator(SELECTED).fill"
+value = "none"
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: hidden on both sides of a selected, a hovered and a pressed toggle"
+
+[[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.separator(HOVER).fill"
+value = "none"
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: hidden on both sides of a selected, a hovered and a pressed toggle"
+
+[[entry]]
+row = "GNOME E7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.separator(PRESSED).fill"
+value = "none"
+source = "gnome.md E7: measured/gnome-rows.md GN-83.7: hidden on both sides of a selected, a hovered and a pressed toggle"
+
+[[entry]]
 row = "GNOME E12"
 release = "0.8.4"
 preset = "adwaita"
@@ -53097,7 +53139,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "typography.composition_underline"
-value = "unstated"
+value = { kind = "none", color = "unstated", thickness = "unstated" }
 source = "gnome.md E70: measured/gnome-rows.md GN-75: the session's input method draws its text plain"
 
 [[entry]]
@@ -53106,7 +53148,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "typography.composition_underline"
-value = "unstated"
+value = { kind = "none", color = "unstated", thickness = "unstated" }
 source = "gnome.md E70: measured/gnome-rows.md GN-75: the session's input method draws its text plain"
 
 [[entry]]
@@ -53270,6 +53312,42 @@ scheme = "dark"
 at = "scrollbar.track_painted_width"
 value = 8.0
 source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the trough of a widened bar 8 wide in the bar's 24"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Vertical).min_size[0]"
+value = 8.0
+source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the pointer in the bar beside the handle, the handle 8 wide"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Horizontal).min_size[1]"
+value = 8.0
+source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the pointer in the bar beside the handle, the handle 8 wide"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Vertical).min_size[0]"
+value = 8.0
+source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the pointer in the bar beside the handle, the handle 8 wide"
+
+[[entry]]
+row = "GNOME E38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Horizontal).min_size[1]"
+value = 8.0
+source = "gnome.md E38: measured/gnome-rows.md GN-84.19: the pointer in the bar beside the handle, the handle 8 wide"
 
 # a row of the combo box's open list, read from its capture
 
@@ -53373,16 +53451,6 @@ value = 1.0
 source = "W-118: inside the line of the row"
 test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
 
-# known wrong: the two glyphs of a menu
-
-[[not_taken]]
-row = "Windows X5"
-reason = "known wrong, the stroke and the colour of a menu item's check: the model has no field for either, so a menu draws its check with checkbox.checkmark's, 1.23 wide in the text colour on the accent, white in light; WinUI draws it 0.85 wide (fits.md M6) in the secondary text brush, #9e000000 light and #c5ffffff dark (W-121)"
-
-[[not_taken]]
-row = "Windows X5"
-reason = "known wrong, the arrow of a submenu: a menu draws marks.arrow turned, the arrow of a drop-down field (the glyph E70D, fits.md M8); WinUI draws the glyph E974 at 12 (W-3), fitted to two captures (fits.md M18). menu.submenu_arrow_shape stays unstated until the next Windows run has read the glyph"
-
 # the corners of the focus ring round a whole control
 
 [[entry]]
@@ -53448,16 +53516,8 @@ test = "src/presets/windows/tests.rs::the_focus_visual_is_two_rings_and_a_list_r
 # what the model has no field for
 
 [[not_taken]]
-row = "Windows E5"
-reason = "partly: the line of the selected tab stands 1 px outside the tab's box, and the model has no field for it: a part's line lies within its box in every StrokeAlign; the line itself, open at the bottom, and the corners are the entries Windows E5"
-
-[[not_taken]]
-row = "Windows E16"
-reason = "partly: the hover layer of a segment, 55 x 24 at 2, 4 inside the item of 59 x 32, has no part in the model: a hovered segment's fill covers the whole segment; the corners of the chosen segment are the entry Windows E16"
-
-[[not_taken]]
 row = "Windows E93"
-reason = "no field: what shows a hidden scroll bar (a move of the pointer in the view, a scroll) and how long a scroll by the program shows it, 0.52 s; the model has overlay_mode and timings.scrollbar_auto_hide_ms alone, the 2.0 s of the indicator"
+reason = "partly: how long a scroll by the program shows a hidden bar, 0.52 s, has no field: a connector scrolls by the user's input; what shows the bar is the entry Windows E93"
 
 # a menu's own check
 
@@ -53480,3 +53540,2945 @@ at = "menu.check_shape"
 value = { lines = [[[0.155, 0.53], [0.375, 0.75], [0.845, 0.28]]], round = true }
 source = "fits.md M6: the glyph E73E at 12 as a menu draws it"
 test = "src/presets/windows/tests.rs::a_menu_has_its_own_check"
+
+# 0.8.4, unit G3: GNOME's accent, high contrast and reader (gnome.md 1.3, 1.6, 1.7, 1.37, 3.6, 3.7, 3.10,
+# 3.18, 4.1 to 4.3, E25, E29; measured/gnome-rows.md GN-46; measured/gnome.md GN-64). 3.10's spinner has
+# E61's entries.
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+test = "src/presets/adwaita/contrast_tests.rs::a_control_has_a_line_inside_its_edge_under_high_contrast"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+test = "src/presets/adwaita/contrast_tests.rs::a_control_keeps_its_size_under_high_contrast"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+test = "src/presets/adwaita/contrast_tests.rs::the_outlines_round_panels_and_cards_are_stronger_under_high_contrast"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+test = "src/presets/adwaita/contrast_tests.rs::a_window_and_a_dialog_have_gn_64_s_lines_under_high_contrast"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+test = "src/presets/adwaita/contrast_tests.rs::a_suggested_a_flat_and_a_destructive_button_have_lines_of_their_own"
+
+[[entry]]
+row = "GNOME 3.8"
+release = "0.8.4"
+test = "src/presets/adwaita/contrast_tests.rs::a_slider_s_filled_part_answers_the_pointer"
+
+[[entry]]
+row = "backlog 5777"
+release = "0.8.4"
+test = "src/presets/adwaita/contrast_tests.rs::high_contrast_is_of_the_palette_s_text"
+
+[[entry]]
+row = "backlog 5777"
+release = "0.8.4"
+test = "src/presets/adwaita/contrast_tests.rs::a_status_s_text_is_readable_on_a_palette_s_fill"
+
+[[entry]]
+row = "GNOME 1.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.link"
+value = "#0461be"
+source = "gnome.md 1.3: $link_color is var(--accent-color), the standalone accent; measured/gnome-rows.md GN-59"
+
+[[entry]]
+row = "GNOME 1.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.link"
+value = "#81d0ff"
+source = "gnome.md 1.3: $link_color is var(--accent-color), the standalone accent; measured/gnome-rows.md GN-59"
+
+[[entry]]
+row = "GNOME 1.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "link.label(NONE).color"
+value = "#0461be"
+source = "gnome.md 1.3; measured/gnome-rows.md GN-59: the label and the link button alike"
+
+[[entry]]
+row = "GNOME 1.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "link.label(NONE).color"
+value = "#81d0ff"
+source = "gnome.md 1.3; measured/gnome-rows.md GN-59: the label and the link button alike"
+
+[[entry]]
+row = "GNOME 3.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.link_visited"
+value = "#03519ff5"
+source = "gnome.md 3.18: color-mix(in srgb, var(--accent-color) 80%, var(--view-fg-color)), premultiplied; measured/gnome-rows.md GN-59"
+
+[[entry]]
+row = "GNOME 3.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.link_visited"
+value = "#9adaff"
+source = "gnome.md 3.18: color-mix(in srgb, var(--accent-color) 80%, var(--view-fg-color)), premultiplied; measured/gnome-rows.md GN-59"
+
+[[entry]]
+row = "GNOME 3.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "link.label(VISITED).color"
+value = "#03519ff5"
+source = "gnome.md 3.18; measured/gnome-rows.md GN-59"
+
+[[entry]]
+row = "GNOME 3.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "link.label(VISITED).color"
+value = "#9adaff"
+source = "gnome.md 3.18; measured/gnome-rows.md GN-59"
+
+[[entry]]
+row = "GNOME 1.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.selection.background"
+value = "#3584e440"
+source = "gnome.md 1.6 CHOICE (a): the accent at 25 %: 0.25 x 255 = 63.75, 0x40; measured/gnome-rows.md GN-3"
+
+[[entry]]
+row = "GNOME 1.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.selection.background"
+value = "#3584e440"
+source = "gnome.md 1.6 CHOICE (a): the accent at 25 %: 0.25 x 255 = 63.75, 0x40; measured/gnome-rows.md GN-3"
+
+[[entry]]
+row = "GNOME 1.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.selection.foreground"
+value = "#000006cc"
+source = "gnome.md 1.6: no colour is set, the text's stays"
+
+[[entry]]
+row = "GNOME 1.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.selection.foreground"
+value = "#ffffff"
+source = "gnome.md 1.6: no colour is set, the text's stays"
+
+[[entry]]
+row = "GNOME 1.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.highlight(SELECTED).fill"
+value = "#3584e440"
+source = "gnome.md 1.6; measured/gnome-rows.md GN-3"
+
+[[entry]]
+row = "GNOME 1.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.highlight(SELECTED).fill"
+value = "#3584e440"
+source = "gnome.md 1.6; measured/gnome-rows.md GN-3"
+
+[[entry]]
+row = "GNOME 1.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.item_label(SELECTED).color"
+value = "#000006cc"
+source = "gnome.md 1.6: the text's colour"
+
+[[entry]]
+row = "GNOME 1.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.item_label(SELECTED).color"
+value = "#ffffff"
+source = "gnome.md 1.6: the text's colour"
+
+[[entry]]
+row = "GNOME 1.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.text_selection.background"
+value = "#3584e44d"
+source = "gnome.md 1.7: the accent at 30 %: 0.3 x 255 = 76.5, 0x4d; measured/gnome-rows.md GN-3"
+
+[[entry]]
+row = "GNOME 1.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.text_selection.background"
+value = "#3584e44d"
+source = "gnome.md 1.7: the accent at 30 %: 0.3 x 255 = 76.5, 0x4d; measured/gnome-rows.md GN-3"
+
+[[entry]]
+row = "GNOME 1.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.text_selection.foreground"
+value = "#000006cc"
+source = "gnome.md 1.7: the text's colour stays"
+
+[[entry]]
+row = "GNOME 1.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.text_selection.foreground"
+value = "#ffffff"
+source = "gnome.md 1.7: the text's colour stays"
+
+[[entry]]
+row = "GNOME 1.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.text_selection.unfocused_background"
+value = "#00000614"
+source = "gnome.md 1.7: the view's text at 10 % without the focus"
+
+[[entry]]
+row = "GNOME 1.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.text_selection.unfocused_background"
+value = "#ffffff1a"
+source = "gnome.md 1.7: the view's text at 10 % without the focus"
+
+[[entry]]
+row = "GNOME 1.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.text_selection.unfocused_foreground"
+value = "#000006cc"
+source = "gnome.md 1.7: the text's colour stays"
+
+[[entry]]
+row = "GNOME 1.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.text_selection.unfocused_foreground"
+value = "#ffffff"
+source = "gnome.md 1.7: the text's colour stays"
+
+[[entry]]
+row = "GNOME 3.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(SELECTED).fill"
+value = "#00000614"
+source = "gnome.md 3.6: the text at 10 %; measured/gnome-rows.md GN-50"
+
+[[entry]]
+row = "GNOME 3.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(SELECTED).fill"
+value = "#ffffff1a"
+source = "gnome.md 3.6: the text at 10 %; measured/gnome-rows.md GN-50"
+
+[[entry]]
+row = "GNOME 3.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(SELECTED|HOVER).fill"
+value = "#0000061b"
+source = "gnome.md 3.6: the text at 13 %; measured/gnome-rows.md GN-50"
+
+[[entry]]
+row = "GNOME 3.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(SELECTED|HOVER).fill"
+value = "#ffffff21"
+source = "gnome.md 3.6: the text at 13 %; measured/gnome-rows.md GN-50"
+
+[[entry]]
+row = "GNOME 3.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(SELECTED|PRESSED).fill"
+value = "#00000627"
+source = "gnome.md 3.6: the text at 19 %; measured/gnome-rows.md GN-50"
+
+[[entry]]
+row = "GNOME 3.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(SELECTED|PRESSED).fill"
+value = "#ffffff30"
+source = "gnome.md 3.6: the text at 19 %; measured/gnome-rows.md GN-50"
+
+[[entry]]
+row = "GNOME 3.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item_label(SELECTED).color"
+value = "#000006cc"
+source = "gnome.md 3.6: the text's colour"
+
+[[entry]]
+row = "GNOME 3.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item_label(SELECTED).color"
+value = "#ffffff"
+source = "gnome.md 3.6: the text's colour"
+
+[[entry]]
+row = "GNOME 3.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.highlight(SELECTED|HOVER).fill"
+value = "#3584e452"
+source = "gnome.md 3.7: the accent at 32 %: 0.32 x 255 = 81.6, 0x52; measured/gnome-rows.md GN-3"
+
+[[entry]]
+row = "GNOME 3.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.highlight(SELECTED|HOVER).fill"
+value = "#3584e452"
+source = "gnome.md 3.7: the accent at 32 %: 0.32 x 255 = 81.6, 0x52; measured/gnome-rows.md GN-3"
+
+[[entry]]
+row = "GNOME 3.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.highlight(SELECTED|PRESSED).fill"
+value = "#3584e463"
+source = "gnome.md 3.7: the accent at 39 %: 0.39 x 255 = 99.45, 0x63"
+
+[[entry]]
+row = "GNOME 3.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.highlight(SELECTED|PRESSED).fill"
+value = "#3584e463"
+source = "gnome.md 3.7: the accent at 39 %: 0.39 x 255 = 99.45, 0x63"
+
+[[entry]]
+row = "GNOME 4.1"
+release = "0.8.4"
+test = "src/reader/portal/tests.rs::the_title_is_the_ui_font_in_bold"
+
+[[entry]]
+row = "GNOME 4.2"
+release = "0.8.4"
+test = "src/gnome/accent/tests.rs::a_free_colour_is_shown_as_the_accent_measured_for_it"
+
+[[entry]]
+row = "GNOME 4.3"
+release = "0.8.4"
+test = "src/gnome/mod.rs::the_accent_is_the_portals_one_of_nine_then_gsettings"
+
+[[entry]]
+row = "backlog 1671"
+release = "0.8.4"
+test = "src/reader/portal/tests.rs::the_icon_theme_holds_in_both_schemes"
+
+[[entry]]
+row = "GNOME E25"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.double_click_ms"
+value = 400
+source = "gnome.md E25: measured/gnome-rows.md GN-1: the schema's default"
+
+[[entry]]
+row = "GNOME E25"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.double_click_ms"
+value = 400
+source = "gnome.md E25: measured/gnome-rows.md GN-1: the schema's default"
+
+[[entry]]
+row = "GNOME E25"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.drag_threshold_px"
+value = 8.0
+source = "gnome.md E25: measured/gnome-rows.md GN-1: the schema's default"
+
+[[entry]]
+row = "GNOME E25"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.drag_threshold_px"
+value = 8.0
+source = "gnome.md E25: measured/gnome-rows.md GN-1: the schema's default"
+
+[[entry]]
+row = "GNOME E25"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.long_press_clicks"
+value = true
+source = "gnome.md E25: measured/gnome-rows.md GN-24"
+
+[[entry]]
+row = "GNOME E25"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.long_press_clicks"
+value = true
+source = "gnome.md E25: measured/gnome-rows.md GN-24"
+
+[[entry]]
+row = "GNOME E57"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.drag_rule"
+value = "per_axis"
+source = "gnome.md E57: measured/gnome-rows.md GN-85: more than 8 along x or along y; (8, 8) starts nothing"
+
+[[entry]]
+row = "GNOME E57"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.drag_rule"
+value = "per_axis"
+source = "gnome.md E57: measured/gnome-rows.md GN-85: more than 8 along x or along y; (8, 8) starts nothing"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.show_state_glyphs"
+value = false
+source = "gnome.md E30: measured/gnome-rows.md GN-83.24, GN-84.22: off by default"
+
+[[entry]]
+row = "GNOME E30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.show_state_glyphs"
+value = false
+source = "gnome.md E30: measured/gnome-rows.md GN-83.24, GN-84.22: off by default"
+
+[[entry]]
+row = "GNOME E71"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.show_state_glyphs"
+value = false
+source = "gnome.md E71: measured/gnome-rows.md GN-83.24, GN-84.22: off by default"
+
+[[entry]]
+row = "GNOME E71"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.show_state_glyphs"
+value = false
+source = "gnome.md E71: measured/gnome-rows.md GN-83.24, GN-84.22: off by default"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.rendering.antialiasing"
+value = "grayscale"
+source = "measured/gnome.md R1: measured/gnome-rows.md GN-6, GN-71: grey whatever the settings say"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.rendering.antialiasing"
+value = "grayscale"
+source = "measured/gnome.md R1: measured/gnome-rows.md GN-6, GN-71: grey whatever the settings say"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.rendering.hinting"
+value = "slight"
+source = "measured/gnome.md R1: measured/gnome-rows.md GN-6, GN-71: slight under 'automatic' rendering"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.rendering.hinting"
+value = "slight"
+source = "measured/gnome.md R1: measured/gnome-rows.md GN-6, GN-71: slight under 'automatic' rendering"
+
+[[entry]]
+row = "backlog 5892"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "layout.cursor_theme"
+value = "Adwaita"
+source = "measured/gnome-rows.md GN-1: the schema's default"
+
+[[entry]]
+row = "backlog 5892"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "layout.cursor_theme"
+value = "Adwaita"
+source = "measured/gnome-rows.md GN-1: the schema's default"
+
+[[entry]]
+row = "backlog 5892"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "layout.cursor_size_px"
+value = 24.0
+source = "measured/gnome-rows.md GN-1: the schema's default"
+
+[[entry]]
+row = "backlog 5892"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "layout.cursor_size_px"
+value = 24.0
+source = "measured/gnome-rows.md GN-1: the schema's default"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(HOVER).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(HOVER).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.field(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.field(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.field(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.field(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.field(FOCUSED).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.field(FOCUSED).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.field(FOCUSED).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.field(FOCUSED).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.field(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.field(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.field(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.field(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.track(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.track(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.track(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.track(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.track(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.track(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.track(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.track(NONE).stroke.width"
+context = { contrast = "high" }
+value = 1.0
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.indicator(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#0000067a"
+source = "gnome.md 1.37: the off check's outline hovered 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.indicator(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff99"
+source = "gnome.md 1.37: the off check's outline hovered 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "radio.indicator(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#0000067a"
+source = "gnome.md 1.37: the off check's outline hovered 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.indicator(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff99"
+source = "gnome.md 1.37: the off check's outline hovered 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.indicator(PRESSED).fill"
+context = { contrast = "high" }
+value = "#0000067a"
+source = "gnome.md 1.37: the off check pressed 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.indicator(PRESSED).fill"
+context = { contrast = "high" }
+value = "#ffffff99"
+source = "gnome.md 1.37: the off check pressed 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.track(NONE).fill"
+context = { contrast = "high" }
+value = "#0000063d"
+source = "gnome.md 1.37: the trough 30 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.track(NONE).fill"
+context = { contrast = "high" }
+value = "#ffffff4d"
+source = "gnome.md 1.37: the trough 30 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.track(HOVER).fill"
+context = { contrast = "high" }
+value = "#00000652"
+source = "gnome.md 1.37: the trough hovered 40 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.track(HOVER).fill"
+context = { contrast = "high" }
+value = "#ffffff66"
+source = "gnome.md 1.37: the trough hovered 40 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "progress_bar.track(NONE).fill"
+context = { contrast = "high" }
+value = "#0000063d"
+source = "gnome.md 1.37: the trough 30 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "progress_bar.track(NONE).fill"
+context = { contrast = "high" }
+value = "#ffffff4d"
+source = "gnome.md 1.37: the trough 30 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.track(NONE).fill"
+context = { contrast = "high" }
+value = "#0000063d"
+source = "gnome.md 1.37: the trough 30 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.track(NONE).fill"
+context = { contrast = "high" }
+value = "#ffffff4d"
+source = "gnome.md 1.37: the trough 30 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.track(HOVER).fill"
+context = { contrast = "high" }
+value = "#00000652"
+source = "gnome.md 1.37: the trough hovered 40 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.track(HOVER).fill"
+context = { contrast = "high" }
+value = "#ffffff66"
+source = "gnome.md 1.37: the trough hovered 40 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.track(PRESSED).fill"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: the trough pressed 50 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.track(PRESSED).fill"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: the trough pressed 50 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(NONE).fill"
+context = { contrast = "high" }
+value = "#00000652"
+source = "gnome.md 1.37: the scroll handle 40 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).fill"
+context = { contrast = "high" }
+value = "#ffffff66"
+source = "gnome.md 1.37: the scroll handle 40 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(HOVER).fill"
+context = { contrast = "high" }
+value = "#0000067a"
+source = "gnome.md 1.37: the scroll handle hovered 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER).fill"
+context = { contrast = "high" }
+value = "#ffffff99"
+source = "gnome.md 1.37: the scroll handle hovered 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(PRESSED).fill"
+context = { contrast = "high" }
+value = "#000006cc"
+source = "gnome.md 1.37: the scroll handle pressed 100 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(PRESSED).fill"
+context = { contrast = "high" }
+value = "#ffffff"
+source = "gnome.md 1.37: the scroll handle pressed 100 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header_label(NONE).color"
+context = { contrast = "high" }
+value = "#0000067a"
+source = "gnome.md 1.37: a column title 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header_label(NONE).color"
+context = { contrast = "high" }
+value = "#ffffff99"
+source = "gnome.md 1.37: a column title 60 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.window.foreground_muted"
+context = { contrast = "high" }
+value = "#000006b8"
+source = "gnome.md 1.37: dim 90 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.window.foreground_muted"
+context = { contrast = "high" }
+value = "#ffffffe6"
+source = "gnome.md 1.37: dim 90 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.placeholder(NONE).color"
+context = { contrast = "high" }
+value = "#000006b8"
+source = "gnome.md 1.37: dim 90 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.placeholder(NONE).color"
+context = { contrast = "high" }
+value = "#ffffffe6"
+source = "gnome.md 1.37: dim 90 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.shortcut(NONE).color"
+context = { contrast = "high" }
+value = "#000006b8"
+source = "gnome.md 1.37: dim 90 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.shortcut(NONE).color"
+context = { contrast = "high" }
+value = "#ffffffe6"
+source = "gnome.md 1.37: dim 90 % of the text"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.frame(normal).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff4d"
+source = "gnome.md 1.37: white 30 % inside the edge; measured/gnome.md GN-64"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.frame(normal).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff4d"
+source = "gnome.md 1.37: white 30 % inside the edge; measured/gnome.md GN-64"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.panel.stroke.color"
+context = { contrast = "high" }
+value = "#ffffff4d"
+source = "gnome.md 1.37: white 30 % inside the edge; measured/gnome.md GN-64"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.panel.stroke.color"
+context = { contrast = "high" }
+value = "#ffffff4d"
+source = "gnome.md 1.37: white 30 % inside the edge; measured/gnome.md GN-64"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "progress_bar.track(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "progress_bar.track(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(HOVER; variant=Flat).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(HOVER; variant=Flat).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(PRESSED; variant=Flat).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(PRESSED; variant=Flat).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.item(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.item(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(SELECTED).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(SELECTED).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button(CHECKED).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button(CHECKED).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(NONE; variant=Destructive).stroke.color"
+context = { contrast = "high" }
+value = "#c3000080"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: a destructive button's line in its own text's colour at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(NONE; variant=Destructive).stroke.color"
+context = { contrast = "high" }
+value = "#ff938c80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: a destructive button's line in its own text's colour at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.step_button(NONE).stroke.left.paint"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: a number field's inner lines at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.step_button(NONE).stroke.left.paint"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: a number field's inner lines at 50 %"
+
+[[entry]]
+row = "GNOME 3.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.active_track(HOVER).fill"
+value = "#4990e7"
+source = "the sheet's scale__hover and scale__pressed (measured): the accent under white 10 %, drawn #4a91e7"
+
+[[entry]]
+row = "GNOME 3.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.active_track(HOVER).fill"
+value = "#4990e7"
+source = "the sheet's scale__hover and scale__pressed (measured): the accent under white 10 %, drawn #4a91e7"
+
+[[entry]]
+row = "GNOME 3.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.active_track(PRESSED).fill"
+value = "#4990e7"
+source = "the sheet's scale__hover and scale__pressed (measured): the accent under white 10 %, drawn #4a91e7"
+
+[[entry]]
+row = "GNOME 3.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.active_track(PRESSED).fill"
+value = "#4990e7"
+source = "the sheet's scale__hover and scale__pressed (measured): the accent under white 10 %, drawn #4a91e7"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.sort_arrow(NONE).color"
+context = { contrast = "high" }
+value = "#00000649"
+source = "measured/gnome-rows.md GN-88.1: 36 % of the text"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.sort_arrow(NONE).color"
+context = { contrast = "high" }
+value = "#ffffff5c"
+source = "measured/gnome-rows.md GN-88.1: 36 % of the text"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.submenu_arrow(NONE).color"
+context = { contrast = "high" }
+value = "#000006a3"
+source = "measured/gnome-rows.md GN-88.2: 80 % of the text"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.submenu_arrow(NONE).color"
+context = { contrast = "high" }
+value = "#ffffffcc"
+source = "measured/gnome-rows.md GN-88.2: 80 % of the text"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.caption_button(Close).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "measured/gnome-rows.md GN-88.3: a 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.caption_button(Close).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "measured/gnome-rows.md GN-88.3: a 1 px line of the text at 50 %"
+
+# 0.8.4, unit A1, part 3: GNOME's values of the fields the model lacked
+
+[[entry]]
+row = "GNOME E17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.button.min_size[1]"
+value = 44.0
+source = "GN-56: 120 x 44"
+
+[[entry]]
+row = "GNOME E17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.button.min_size[1]"
+value = 44.0
+source = "GN-56: 120 x 44"
+
+[[entry]]
+row = "GNOME E17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.button.corners"
+value = 12.0
+source = "GN-56: radius 12"
+
+[[entry]]
+row = "GNOME E17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.button.corners"
+value = 12.0
+source = "GN-56: radius 12"
+
+[[entry]]
+row = "GNOME E17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.button_row_shares"
+value = { equal = { least = 1 } }
+source = "GN-56: the buttons share the row evenly"
+
+[[entry]]
+row = "GNOME E17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.button_row_shares"
+value = { equal = { least = 1 } }
+source = "GN-56: the buttons share the row evenly"
+
+[[entry]]
+row = "GNOME E17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.text_align"
+value = "center"
+source = "GN-56: title and text centred"
+
+[[entry]]
+row = "GNOME E17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.text_align"
+value = "center"
+source = "GN-56: title and text centred"
+
+[[entry]]
+row = "GNOME E67"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "message.label_align"
+value = "center"
+source = "GN-60: the title centred"
+
+[[entry]]
+row = "GNOME E67"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "message.label_align"
+value = "center"
+source = "GN-60: the title centred"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.list(NONE).max_size[1]"
+value = 400.0
+source = "GN-83.6: 10.8 rows of 36 and the padding of 6"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.list(NONE).max_size[1]"
+value = 400.0
+source = "GN-83.6: 10.8 rows of 36 and the padding of 6"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.item_check_place"
+value = "trailing"
+source = "GN-28, GN-83.6: the check at the chosen row's end"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.item_check_place"
+value = "trailing"
+source = "GN-28, GN-83.6: the check at the chosen row's end"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.item_check(NONE).size"
+value = 20.0
+source = "GN-83.6, fits.md M1: the check box's mark in its 20"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.item_check(NONE).size"
+value = 20.0
+source = "GN-83.6, fits.md M1: the check box's mark in its 20"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.item_check(NONE).stroke_width"
+value = 2.0
+source = "GN-83.6, fits.md M1"
+
+[[entry]]
+row = "GNOME E35"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.item_check(NONE).stroke_width"
+value = 2.0
+source = "GN-83.6, fits.md M1"
+
+[[entry]]
+row = "GNOME E59"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.check(NONE).size"
+value = 20.0
+source = "GN-47, GN-41, fits.md M1: the check box's path without its box"
+
+[[entry]]
+row = "GNOME E59"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.check(NONE).size"
+value = 20.0
+source = "GN-47, GN-41, fits.md M1: the check box's path without its box"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.day(NONE).min_size[0]"
+value = 37.0
+source = "GN-61, GN-83.15: 37 x 24"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.day(NONE).min_size[0]"
+value = 37.0
+source = "GN-61, GN-83.15: 37 x 24; GN-61 read light alone, the dark one derived"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.day(NONE).min_size[1]"
+value = 24.0
+source = "GN-61, GN-83.15: 37 x 24"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.day(NONE).min_size[1]"
+value = 24.0
+source = "GN-61, GN-83.15: 37 x 24; GN-61 read light alone, the dark one derived"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.day(SELECTED).corners"
+value = 9.0
+source = "GN-61: radius 9"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.day(SELECTED).corners"
+value = 9.0
+source = "GN-61: radius 9; GN-61 read light alone, the dark one derived"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.day(SELECTED).fill"
+value = "#3584e4"
+source = "GN-61: the accent"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.day(SELECTED).fill"
+value = "#3584e4"
+source = "GN-61: the accent; GN-61 read light alone, the dark one derived"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.day(NONE; variant=Today).stroke.bottom.width"
+value = 2.0
+source = "GN-83.15: a line of fg 15 % along the box's bottom"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.day(NONE; variant=Today).stroke.bottom.width"
+value = 2.0
+source = "GN-83.15: a line of fg 15 % along the box's bottom"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.day_label(NONE; variant=OtherMonth).color"
+value = "#0000063d"
+source = "GN-61: fg 30 %"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.day_label(NONE; variant=OtherMonth).color"
+value = "#ffffff4d"
+source = "GN-61: fg 30 %; GN-61 read light alone, the dark one derived"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.container.stroke.color"
+value = "#0000061f"
+source = "GN-61: a frame of 1, fg 15 %"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.container.stroke.color"
+value = "#ffffff26"
+source = "GN-61: a frame of 1, fg 15 %; GN-61 read light alone, the dark one derived"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.container.fill"
+value = "#ffffff"
+source = "GN-61: on the view's background"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.container.fill"
+value = "#1d1d20"
+source = "GN-61: on the view's background, whose dark colour this is: GN-61 read light alone, derived"
+
+[[entry]]
+row = "GNOME E36"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "spinner.stroke_scales"
+value = true
+source = "GN-57: 2, 4 and 8 at 16, 32 and 64"
+
+[[entry]]
+row = "GNOME E36"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "spinner.stroke_scales"
+value = true
+source = "GN-57: 2, 4 and 8 at 16, 32 and 64"
+
+[[entry]]
+row = "GNOME E36"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "spinner.max_diameter"
+value = 64.0
+source = "GN-83.8: no ring larger than 64"
+
+[[entry]]
+row = "GNOME E36"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "spinner.max_diameter"
+value = 64.0
+source = "GN-83.8: no ring larger than 64"
+
+[[entry]]
+row = "GNOME E24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.reveal"
+value = "scroll_or_pointer"
+source = "GN-84.19: a wheel notch and a motion into the list each show the bar"
+
+[[entry]]
+row = "GNOME E24"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.reveal"
+value = "scroll_or_pointer"
+source = "GN-84.19: a wheel notch and a motion into the list each show the bar"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.tiled.line.width"
+value = 1.0
+source = "GN-67: one line of 1 round the frame"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.tiled.line.width"
+value = 1.0
+source = "GN-67: one line of 1 round the frame"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.tiled.line.color"
+value = "#0000061f"
+source = "GN-67: #0000061f"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.tiled.line.color"
+value = "#0000061f"
+source = "GN-67: #0000061f"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.tiled.line_inset"
+value = -0.5
+source = "GN-67: outside the frame, and none inside"
+
+[[entry]]
+row = "GNOME E16"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.tiled.line_inset"
+value = -0.5
+source = "GN-67: outside the frame, and none inside"
+
+[[entry]]
+row = "GNOME 3.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.inactive_content_opacity"
+value = 0.5
+source = "GN-5, GN-66 (limits R13): the header bar's whole content at a half"
+
+[[entry]]
+row = "GNOME 3.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.inactive_content_opacity"
+value = 0.5
+source = "GN-5, GN-66 (limits R13): the header bar's whole content at a half"
+
+# 0.8.4, unit A1, part 3: Windows' values of the fields the model lacked
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.check(NONE).size"
+value = 12.0
+source = "fits.md M6: the glyph E73E at 12"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.check(NONE).size"
+value = 12.0
+source = "fits.md M6: the glyph E73E at 12"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.check(NONE).stroke_width"
+value = 0.85
+source = "fits.md M6: 0.85 wide"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.check(NONE).stroke_width"
+value = 0.85
+source = "fits.md M6: 0.85 wide"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.check(NONE).color"
+value = "#0000009e"
+source = "W-121: TextFillColorSecondary"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.check(NONE).color"
+value = "#ffffffc5"
+source = "W-121: TextFillColorSecondary"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.submenu_arrow_shape"
+value = { lines = [[[0.207, 0.374], [0.5, 0.667], [0.793, 0.374]]], round = true }
+source = "fits.md M18: the glyph E974 at 12, turned to point down"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.submenu_arrow_shape"
+value = { lines = [[[0.207, 0.374], [0.5, 0.667], [0.793, 0.374]]], round = true }
+source = "fits.md M18: the glyph E974 at 12, turned to point down"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.submenu_arrow(NONE).stroke_width"
+value = 0.87
+source = "fits.md M18: 0.87 wide"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.submenu_arrow(NONE).stroke_width"
+value = 0.87
+source = "fits.md M18: 0.87 wide"
+
+[[entry]]
+row = "Windows E5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.tab(SELECTED).margin.left"
+value = -1.0
+source = "W-68, W-89: the line 1 px outside the box at each side"
+
+[[entry]]
+row = "Windows E5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.tab(SELECTED).margin.left"
+value = -1.0
+source = "W-68, W-89: the line 1 px outside the box at each side"
+
+[[entry]]
+row = "Windows E5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.tab(SELECTED).margin.right"
+value = -1.0
+source = "W-68, W-89"
+
+[[entry]]
+row = "Windows E5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.tab(SELECTED).margin.right"
+value = -1.0
+source = "W-68, W-89"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(HOVER; position=Middle).margin.top"
+value = 4.0
+source = "W-53: the hover layer 55 x 24 at 2, 4"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(HOVER; position=Middle).margin.top"
+value = 4.0
+source = "W-53: the hover layer 55 x 24 at 2, 4"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(HOVER; position=Middle).margin.left"
+value = 2.0
+source = "W-53: 2 from the item at its sides"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(HOVER; position=Middle).margin.left"
+value = 2.0
+source = "W-53: 2 from the item at its sides"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(HOVER; position=First).margin.left"
+value = 4.0
+source = "W-53: 4 at the group's ends"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(HOVER; position=First).margin.left"
+value = 4.0
+source = "W-53: 4 at the group's ends"
+
+[[entry]]
+row = "Windows E93"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.reveal"
+value = "scroll_or_pointer"
+source = "W-55, W-99: a pointer move in the view and a scroll"
+
+[[entry]]
+row = "Windows E93"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.reveal"
+value = "scroll_or_pointer"
+source = "W-55, W-99: a pointer move in the view and a scroll"
+
+[[entry]]
+row = "Windows E72"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "spinner.stroke_scales"
+value = true
+source = "E72: the line is 1.5/16 of the side wide"
+
+[[entry]]
+row = "Windows E72"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "spinner.stroke_scales"
+value = true
+source = "E72: the line is 1.5/16 of the side wide"
+
+[[entry]]
+row = "Windows E30"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.button_row_shares"
+value = { equal = { least = 2 } }
+source = "W-39: 85, 89 and 80 wide in a row of 270, 8 apart: a third each (84.67), but 89 where the text needs it and the rest to the last; W-16: two parts at least"
+
+[[entry]]
+row = "Windows E30"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.button_row_shares"
+value = { equal = { least = 2 } }
+source = "W-39: 85, 89 and 80 wide in a row of 270, 8 apart: a third each (84.67), but 89 where the text needs it and the rest to the last; W-16: two parts at least"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(NONE).min_size[0]"
+value = 40.0
+source = "W-27: a day 40 x 40"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(NONE).min_size[0]"
+value = 40.0
+source = "W-27: a day 40 x 40"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(NONE; variant=Today).fill"
+value = "#0067c0"
+source = "W-27: today in the accent fill"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(NONE; variant=Today).fill"
+value = "#4cc2ff"
+source = "W-27: today in the accent fill"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day_label(NONE; variant=Today).color"
+value = "#ffffff"
+source = "W-27: TextOnAccentFillColorPrimary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day_label(NONE; variant=Today).color"
+value = "#000000"
+source = "W-27: TextOnAccentFillColorPrimary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(SELECTED).stroke.color"
+value = "#0067c0"
+source = "W-27: an accent outline"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(SELECTED).stroke.color"
+value = "#4cc2ff"
+source = "W-27: an accent outline"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(SELECTED).fill"
+value = "none"
+source = "W-27: no fill"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(SELECTED).fill"
+value = "none"
+source = "W-27: no fill"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day_label(SELECTED).color"
+value = "#003e92"
+source = "W-27: AccentTextFillColorPrimary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day_label(SELECTED).color"
+value = "#99ebff"
+source = "W-27: AccentTextFillColorPrimary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day_label(NONE; variant=OtherMonth).color"
+value = "#0000009e"
+source = "W-27: TextFillColorSecondary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day_label(NONE; variant=OtherMonth).color"
+value = "#ffffffc5"
+source = "W-27: TextFillColorSecondary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(HOVER).fill"
+value = "#00000009"
+source = "W-27: SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(HOVER).fill"
+value = "#ffffff0f"
+source = "W-27: SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.container.corners"
+value = 4.0
+source = "W-27: the panel, corner 4"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.container.corners"
+value = 4.0
+source = "W-27: the panel, corner 4"
+
+# 0.8.4, unit A1, part 3: macOS' values of the fields the model lacked
+
+[[entry]]
+row = "macOS E13"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.text_align"
+value = "center"
+source = "F2D-3.3: 15 centred in every alert; 26 leading with an informative text, else centred"
+
+[[entry]]
+row = "macOS E13"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.text_align"
+value = "center"
+source = "F2D-3.3: 15 centred in every alert; 26 leading with an informative text, else centred"
+
+[[entry]]
+row = "macOS E13"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.text_align"
+value = "start_with_body"
+source = "F2D-3.3: 15 centred in every alert; 26 leading with an informative text, else centred"
+
+[[entry]]
+row = "macOS E13"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.text_align"
+value = "start_with_body"
+source = "F2D-3.3: 15 centred in every alert; 26 leading with an informative text, else centred"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.button_row_shares"
+value = { equal = { least = 1 } }
+source = "F2D-2.1, F2D-2.2: two of 110 in a row of 228, one over the whole of it"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.button_row_shares"
+value = { equal = { least = 1 } }
+source = "F2D-2.1, F2D-2.2: two of 110 in a row of 228, one over the whole of it"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.button_row_shares"
+value = { equal = { least = 1 } }
+source = "F2D-2.1, F2D-2.2: two of 110 in a row of 228, one over the whole of it"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.button_row_shares"
+value = { equal = { least = 1 } }
+source = "F2D-2.1, F2D-2.2: two of 110 in a row of 228, one over the whole of it"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.button_row_most"
+value = 2
+source = "F2D-2.1, F2D-2.2: three stand in a column"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.button_row_most"
+value = 2
+source = "F2D-2.1, F2D-2.2: three stand in a column"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.button_row_most"
+value = 2
+source = "F2D-2.1, F2D-2.2: three stand in a column"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.button_row_most"
+value = 2
+source = "F2D-2.1, F2D-2.2: three stand in a column"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.button_stack_gap"
+value = 6.0
+source = "F2D-2.4: stacked 6"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.button_stack_gap"
+value = 6.0
+source = "F2D-2.4: stacked 6"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.button_stack_gap"
+value = 6.0
+source = "F2D-2.4: stacked 6"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.button_stack_gap"
+value = 6.0
+source = "F2D-2.4: stacked 6"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.button.min_size[1]"
+value = 28.0
+source = "F2D-2.1, F2D-2.2: 28 high"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.button.min_size[1]"
+value = 28.0
+source = "F2D-2.1, F2D-2.2: 28 high"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.button.min_size[1]"
+value = 28.0
+source = "F2D-2.1, F2D-2.2: 28 high"
+
+[[entry]]
+row = "macOS 90"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.button.min_size[1]"
+value = 28.0
+source = "F2D-2.1, F2D-2.2: 28 high"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.item_check_place"
+value = { leading = { inset = 2.74, room = 8.0 } }
+source = "MENUS-5.1, MENUS-4.2: a pop-up's list is a menu; the ink 5 inside the item, 2.26 inside its square of 14 (fits.md M9)"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.item_check_place"
+value = { leading = { inset = 2.74, room = 8.0 } }
+source = "MENUS-5.1, MENUS-4.2: a pop-up's list is a menu; the ink 5 inside the item, 2.26 inside its square of 14 (fits.md M9)"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.item_check_place"
+value = { leading = { inset = 2.0, room = 6.0 } }
+source = "MENUS-5.1, MENUS-4.2: a pop-up's list is a menu; the ink 5 inside the item, 3 inside its square of 16 (fits.md M12)"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.item_check_place"
+value = { leading = { inset = 2.0, room = 6.0 } }
+source = "MENUS-5.1, MENUS-4.2: a pop-up's list is a menu; the ink 5 inside the item, 3 inside its square of 16 (fits.md M12)"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.reveal"
+value = "scroll_or_bar"
+source = "MAC-34.4, MAC-CTL-10.1: shown by a scroll and by the pointer on the bar"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.reveal"
+value = "scroll_or_bar"
+source = "MAC-34.4, MAC-CTL-10.1: shown by a scroll and by the pointer on the bar"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.reveal"
+value = "scroll_or_bar"
+source = "MAC-34.4, MAC-CTL-10.1: shown by a scroll and by the pointer on the bar"
+
+[[entry]]
+row = "macOS E16"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.reveal"
+value = "scroll_or_bar"
+source = "MAC-34.4, MAC-CTL-10.1: shown by a scroll and by the pointer on the bar"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.check(NONE).size"
+value = 14.0
+source = "MENUS-4.2: ink 9 x 9, the check box's mark in its square of 14 (fits.md M9), derived"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.check(NONE).size"
+value = 14.0
+source = "MENUS-4.2: ink 9 x 9, the check box's mark in its square of 14 (fits.md M9), derived"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.check(NONE).stroke_width"
+value = 2.0
+source = "fits.md M9, derived"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.check(NONE).stroke_width"
+value = 2.0
+source = "fits.md M9, derived"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.item_check(NONE).size"
+value = 14.0
+source = "MENUS-5.1: the menu's check"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.item_check(NONE).size"
+value = 14.0
+source = "MENUS-5.1: the menu's check"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.button.corners"
+value = 14.0
+source = "MAC-RDS-2.1, fits.md C2: the 28 high push button is a capsule"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.button.corners"
+value = 14.0
+source = "MAC-RDS-2.1, fits.md C2: the 28 high push button is a capsule"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.check(NONE).size"
+value = 16.0
+source = "MENUS-4.2: ink 9 x 9, the check box's mark in its square of 16 (fits.md M12), derived"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.check(NONE).size"
+value = 16.0
+source = "MENUS-4.2: ink 9 x 9, the check box's mark in its square of 16 (fits.md M12), derived"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.check(NONE).stroke_width"
+value = 2.0
+source = "fits.md M12, derived"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.check(NONE).stroke_width"
+value = 2.0
+source = "fits.md M12, derived"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.item_check(NONE).size"
+value = 16.0
+source = "MENUS-5.1: the menu's check"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.item_check(NONE).size"
+value = 16.0
+source = "MENUS-5.1: the menu's check"
+
+[[not_taken]]
+row = "macOS 90"
+reason = "partly: the 16 before Cancel in macOS 15's column of three buttons (F2D-2.4) has no field: the column has one gap, 6"
+
+[[not_taken]]
+row = "macOS E13"
+reason = "partly: an alert shown as a sheet on 26 has no icon (MAC-18.6); the model does not say how the dialog is shown, and dialog.icon states the alert's"
+
+[[not_taken]]
+row = "macOS E11"
+reason = "partly: the list of an editable combo box (NSComboBox), whether its chosen row has a check too, was not read: its pixels lay under the backdrop (MENUS-5.2); combo_box.item_check_place is the pop-up button's (MENUS-5.1)"
+
+[[not_taken]]
+row = "macOS E16"
+reason = "partly: whether a move of the pointer elsewhere in the view shows the overlay knob was not read; scrollbar.reveal states the scroll and the bar itself"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(HOVER; variant=Today).fill"
+value = "#0067c0e6"
+source = "W-27: AccentFillColorSecondary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(HOVER; variant=Today).fill"
+value = "#4cc2ffe6"
+source = "W-27: AccentFillColorSecondary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(PRESSED; variant=Today).fill"
+value = "#0067c0cc"
+source = "W-27: AccentFillColorTertiary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(PRESSED; variant=Today).fill"
+value = "#4cc2ffcc"
+source = "W-27: AccentFillColorTertiary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(PRESSED).fill"
+value = "#00000006"
+source = "W-27: SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(PRESSED).fill"
+value = "#ffffff0a"
+source = "W-27: SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(DISABLED; variant=Today).fill"
+value = "#00000037"
+source = "W-27: AccentFillColorDisabled"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(DISABLED; variant=Today).fill"
+value = "#ffffff28"
+source = "W-27: AccentFillColorDisabled"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(SELECTED|DISABLED).stroke.color"
+value = "#00000037"
+source = "E130: AccentFillColorDisabled"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(SELECTED|DISABLED).stroke.color"
+value = "#ffffff28"
+source = "E130: AccentFillColorDisabled"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day_label(DISABLED).color"
+value = "#0000005c"
+source = "E130: TextFillColorDisabled"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day_label(DISABLED).color"
+value = "#ffffff5d"
+source = "E130: TextFillColorDisabled"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(SELECTED; variant=Today).stroke.color"
+value = "#ffffff"
+source = "E130: the second line of a chosen today, TextOnAccentFillColorPrimary"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(SELECTED; variant=Today).stroke.color"
+value = "#000000"
+source = "E130: the second line of a chosen today, TextOnAccentFillColorPrimary"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(SELECTED; variant=Today).stroke_inset"
+value = 1.5
+source = "E130: a line of 1, 1 inside the edge: its middle 1.5"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(SELECTED; variant=Today).stroke_inset"
+value = 1.5
+source = "E130: a line of 1, 1 inside the edge: its middle 1.5"
+
+[[entry]]
+row = "GNOME E59"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.check_column[0]"
+value = 9.0
+source = "GN-47: the mark's path at 12.9, GN-17: 3.9 inside its square of 20"
+
+[[entry]]
+row = "GNOME E59"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.check_column[0]"
+value = 9.0
+source = "GN-47: the mark's path at 12.9, GN-17: 3.9 inside its square of 20"
+
+[[entry]]
+row = "GNOME E59"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.check_column[1]"
+value = 22.0
+source = "GN-47, E59: labels at 34 in place of 12"
+
+[[entry]]
+row = "GNOME E59"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.check_column[1]"
+value = 22.0
+source = "GN-47, E59: labels at 34 in place of 12"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.container.stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "derived: fg 15 % is $border_color, 50 % under high contrast (1.37); the calendar was not read there (GN-83.15)"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.container.stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "derived: fg 15 % is $border_color, 50 % under high contrast (1.37); the calendar was not read there (GN-83.15)"
+
+[[not_taken]]
+row = "GNOME E31"
+reason = "partly: a chosen today, a marked day (an accent fill at 30 % in the day's box, GN-83.15) and the whole size, 285 x 229: the first was not read, for the others the model has no field"
+
+[[not_taken]]
+row = "GNOME E16"
+reason = "partly: a tiled window's line under high contrast was not read; window.tiled.line keeps its normal colour there"
+
+[[not_taken]]
+row = "Windows E12"
+reason = "partly: the week-day names' SemiBold and a refused day's strike line (W-27) have no field"

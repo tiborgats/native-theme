@@ -487,9 +487,11 @@ impl CalendarWidget {
     /// with one side alone is a line along that edge of the box. Each
     /// property it does not state is `list.highlight`'s at the same state,
     /// its place [`highlight_margin`](Self::highlight_margin)'s; where it
-    /// states a size, the box is that size and no margin places it. A day
-    /// that cannot be chosen is asked with `DISABLED`, and takes this look
-    /// where [`refused_day_fill`](Self::refused_day_fill) states none.
+    /// states a size, no margin places the box. That size is the least one:
+    /// the box, and its cell with it, is as high and as wide as the day's
+    /// number where a larger text needs more. A day that cannot be chosen is
+    /// asked with `DISABLED`, and takes this look where
+    /// [`refused_day_fill`](Self::refused_day_fill) states none.
     ///
     /// [`Stroke::Complex`]: crate::Stroke::Complex
     #[must_use]

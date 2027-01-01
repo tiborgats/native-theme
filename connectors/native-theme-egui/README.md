@@ -563,8 +563,9 @@ fn atlas(
 Each forwards to the `native-theme` feature of the same name. Without
 `native` (or a `native-theme` dependency of your own naming its finer `kde`,
 `portal`, `macos` or `windows`), `Theme::from_system()` returns
-`Error::FeatureDisabled` on KDE, GNOME, macOS and Windows, and the `adwaita`
-preset on another Linux desktop.
+`Error::FeatureDisabled` on KDE, macOS and Windows, and the `adwaita` preset on
+GNOME and Budgie (with a diagnostic that the desktop's settings are not read)
+and on another Linux desktop.
 
 ### Accessibility
 
