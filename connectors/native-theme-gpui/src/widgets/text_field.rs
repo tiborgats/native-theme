@@ -1154,7 +1154,7 @@ fn own_side(state: &Entity<InputState>, apart: bool, cx: &App) -> Option<gpui::T
 
 /// Whether the theme states a single-line field as Qt's line edit
 /// (`input.interaction` `QLineEdit`, kde-breeze's; K246, K264).
-fn line_edit(cx: &App) -> bool {
+pub(super) fn line_edit(cx: &App) -> bool {
     ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
         r.input.interaction == Some(native_theme::InputInteraction::QLineEdit)
     })
@@ -1321,7 +1321,7 @@ fn number_field(
                 let count = NumberFieldState::steps_with(&window.modifiers(), cx);
                 spin.update(cx, |spin, cx| {
                     let up = action == gpui_base::StepAction::Increment;
-                    spin.step_by(up, count, window, cx);
+                    spin.step_asked(up, count, window, cx);
                 });
             }
         });

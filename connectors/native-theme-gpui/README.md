@@ -460,7 +460,7 @@ gpui-component's where the theme's cannot be seen:
 | `SegmentedControl`, `Segment` | `segmented_control.segment` per state and position as a `PartFrame`, the track only where stated, the line between segments, `segment_gap` (an overlap paints the highlighted segment last), right to left mirrored |
 | `TextField` | gpui-component's `Input`, `Textarea` and gpui-base's `NumberInput` framed by `input.field` / `text_area.field` at rest, hovered, focused and disabled as a `PartFrame`, ringed where the theme rings a focused field; the text, placeholder, selected text, caret and a misspelled word's wave in the theme's colours; no caret in a focused read-only field where `caret.shown_in_read_only` is false (the application's `Input::readonly`); where `input.caret_typing` is `SolidUntilRelease`, a single-line field's caret kept shown while keys come and its blink started again, shown, at each key's release; a disabled field's frame, text, placeholder, decorations and arrows each faded once by `disabled_opacity` where the theme states them no disabled look; the number field's step arrows `marks.arrow` in `input.step_arrow`'s colours, placed by `input.step_column` |
 | `TextField::time` | gpui-base's `TimeField` in the single-line field's frame, its figures all of one width |
-| `TextField::number_field`, `NumberFieldState` | KDE's spin box over the number field's frame: typed text judged as Qt's `QSpinBox` and `QDoubleSpinBox` judge it (refused text keeps the text and the caret; unfinished text gives way to the number on Enter, the loss of the focus and a step; white space at the ends dropped; the decimal separator typed on the separator steps over it; the application's decimal and group separators); a step selects the number; where the theme states `input.interaction`, Page Up and Page Down are ten steps and so is a step with Control (Command on macOS); a held arrow repeats by `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`; the arrows are drawn at their bound by the number, not the text; a focus by Tab selects the number; the wheel steps where `input.wheel_steps` is true, a part of a notch stepping by none and a touchpad's scroll in pixels never (K1081); Escape goes on to the window; a number, range or step that is not finite and a separator that is a digit, a sign, `e` or `E`, or a decimal one that is white space, are refused and reported by `NumberFieldState::fault` (white space such as U+00A0 may group digits) |
+| `TextField::number_field`, `NumberFieldState` | KDE's spin box over the number field's frame: typed text judged as Qt's `QSpinBox` and `QDoubleSpinBox` judge it (refused text keeps the text and the caret; unfinished text gives way to the number on Enter, the loss of the focus and a step; white space at the ends dropped; the decimal separator typed on the separator steps over it; the application's decimal and group separators); a step selects the number; Page Up and Page Down are ten steps, and where the theme states `input.interaction` so is a step with Control (Command on macOS); a held arrow repeats by `timings.spin_repeat_delay_ms` and `spin_repeat_interval_ms`; the arrows are drawn at their bound by the number, not the text; a focus by Tab selects the number; the wheel steps where `input.wheel_steps` is true, a part of a notch stepping by none and a touchpad's scroll in pixels never (K1081); Escape goes on to the window; a number, range or step that is not finite and a separator that is a digit, a sign, `e` or `E`, or a decimal one that is white space, are refused and reported by `NumberFieldState::fault` (white space such as U+00A0 may group digits) |
 | `DropDown`, `DropDownState` | `combo_box.field`, `label` and `chevron` at each state, the arrow from `marks.arrow`; the list in `combo_box.list` with rows of `combo_box.item`, fading in, and out over `combo_box.list_exit_transition`; the keys of KDE's combo box, closed and open; one value or several, searched or not, a match set on `colors.find_highlight` (`match_highlighted`) |
 | `EditableDropDown` | A `TextField` over the application's `InputState` with the list's arrow, `combo_box.edit_chevron`, at its end: in its own column where the theme states `combo_box.arrow_area_width`, else as far inside the field as a `DropDown`'s, and as large and in the colour of a `DropDown`'s where `edit_chevron` states no size or no colour |
 | `ColorField` | KDE's colour combo box over the application's own colours, its rows a list's (`list.highlight`, `list.item_label`) round the colours' boxes of `combo_box.swatch`; a `ColorChoice::custom` row asks the application for a colour of the user's own, as the field has no picker (gpui-component's `ColorSelect` has one, in its own frame) |
@@ -524,10 +524,12 @@ enabled tab and reveals it, the strip scrolling a tab the bar clips into view, w
 without an `on_click` handler, and `TabBar::track_scroll` takes the
 application's own `ScrollHandle`. A `RadioGroup` is one Tab stop, which Tab
 enters on the checked radio, and the arrow keys move the focus and the
-selection to the next or previous enabled radio in it. A `SegmentedControl`
-makes every enabled segment a Tab stop of its own, in order, as Kirigami's
-segments are; Space chooses the focused one, at its release, and the arrow
-keys move nothing. A theme-drawn `Checkbox`, `Radio` and `Switch` toggle on
+selection to the next or previous enabled radio in it. Where the theme
+states `button.interaction` a `SegmentedControl` makes every enabled segment
+a Tab stop of its own, in order, as Kirigami's segments are; Space chooses
+the focused one, at its release, and the arrow keys move nothing; elsewhere
+it is one Tab stop, as gpui-base's `ToggleGroup`, the arrow keys moving the
+focus and choosing nothing. A theme-drawn `Checkbox`, `Radio` and `Switch` toggle on
 Space, at its release, as Qt's buttons do. On all four Enter, its press and
 its release, goes on to the window. The `Slider` and the number field
 (`TextField::number` and `TextField::number_field`, which draw no text of
@@ -952,10 +954,14 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   and Space opening it, its open list taking gpui-component's `List`'s keys,
   the pointer not moving the current row, a single choice checked and
   Escape closing it, as gpui-component's `Select`; a
-  number field takes no Page Up, Page Down or step-modifier step without
-  `input.interaction` (K264), gpui-base's Up and Down stepping by one; the
-  date field's month menu opens under its button, not over it with the shown
-  month's row, without `calendar.table_placement` `KDateTable` (K187); a
+  number field's keys are gpui-base's without `input.interaction` (K264), Up
+  and Down stepping by one and Page Up and Page Down by ten, and Control
+  (Command on macOS) adds no step to them, to an arrow or to the wheel; a
+  `widgets::SegmentedControl` is gpui-base's `ToggleGroup` without
+  `button.interaction`, one Tab stop whose Left, Right, Home and End move
+  the focus and choose nothing, Enter and Space choosing the focused
+  segment; the date field's month menu opens under its button, not over it
+  with the shown month's row, without `calendar.table_placement` `KDateTable` (K187); a
   drop-down's arrow turns on the focus a click gives only where the theme
   states `combo_box.interaction` (K44); a sorting table header answers the
   pointer and keeps its click from the table, and a disabled `ViewFrame`
