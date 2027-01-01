@@ -640,7 +640,9 @@ let controls: Column<'_, Message> = column![
   and on the sides stated where it states them one by one, each row in its
   state with its corners and line, an icon at `sidebar.icon_inset`, the
   label `sidebar.icon_text_gap` after it, section headings between the rows
-  (`section`), `sidebar.width` wide where stated. Where the theme states
+  (`section`), `sidebar.width` wide where stated, a part of the window's
+  width as the innermost `window_scale` knows it, else of the room the bar
+  is laid in. Where the theme states
   `sidebar.interaction` `KPageView` (kde-breeze), the keys, presses, pairing
   and wait below are KDE's page list's; elsewhere a left press or a finger
   on a row chooses it, two pair as iced's own click, and no key is bound
