@@ -3,6 +3,8 @@
 //! (`egui-0.38.1/src/containers/area.rs`, a sizing pass; `scroll_area.rs`, `ScrollArea::begin` and
 //! `Prepared::end`): the row asks in the unseen pass, and the next one, whose rows egui lays still
 //! where they were, is laid again before its frame is shown (`egui::Context::request_discard`).
+//! egui lays a frame twice at most (`egui::Options::max_passes`): where something else has the pass
+//! of the opening click laid again, one frame shows the rows where they were.
 
 use native_theme_egui::egui;
 
