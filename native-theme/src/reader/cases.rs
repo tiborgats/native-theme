@@ -223,6 +223,7 @@ fn default_windows_settings() -> crate::windows::WindowsSettings {
             hover_time: Err("not read".to_owned()),
             double_click_time: Err("not read".to_owned()),
             drag_distance: 0.0,
+            double_click_width: 0.0,
             border_width: 1.0,
             icon_sizes: (0.0, 0.0),
             accent_on_title_bars: Ok(None),
@@ -374,6 +375,7 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
                     hover_time: Ok(300),
                     double_click_time: Ok(450),
                     drag_distance: 7.0,
+                    double_click_width: 6.0,
                     menu_show_delay: Ok(Some("250".to_owned())),
                     ..unwatched()
                 },

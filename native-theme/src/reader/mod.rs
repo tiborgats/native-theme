@@ -177,7 +177,8 @@ pub struct SystemOverrides {
     pub drag_threshold_px: Option<f32>,
     /// How far the pointer may move between the two presses of a double
     /// click, on each axis, in logical pixels (Qt's `QT_DBL_CLICK_DIST`
-    /// under KDE, 0 where it is negative, as Qt acts on it).
+    /// under KDE, 0 where it is negative, as Qt acts on it; half of Windows'
+    /// `SM_CXDOUBLECLK`, the width of the rectangle round the first press).
     pub double_click_distance_px: Option<f32>,
     /// The delay before a tooltip shows, in milliseconds (Windows); laid
     /// over `windows-11`'s

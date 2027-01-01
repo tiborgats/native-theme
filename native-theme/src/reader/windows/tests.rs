@@ -37,6 +37,7 @@ fn default_unwatched() -> UnwatchedWindowsSettings {
         hover_time: Ok(400),
         double_click_time: Ok(500),
         drag_distance: 4.0,
+        double_click_width: 4.0,
         border_width: 1.0,
         icon_sizes: (16.0, 32.0),
         accent_on_title_bars: Ok(Some(0)),
@@ -102,6 +103,8 @@ fn windows_own_settings_reach_their_slots() {
         double_click_ms: Some(500),
         menu_hover_open_ms: Some(400),
         drag_threshold_px: Some(4.0),
+        // half of SM_CXDOUBLECLK 4 (windows.md E131)
+        double_click_distance_px: Some(2.0),
         border_width_px: Some(1.0),
         caret_blink_on_ms: Some(530),
         caret_blink_off_ms: Some(530),
@@ -277,6 +280,7 @@ fn an_unreadable_setting_is_diagnosed() {
             hover_time: Err(error("no hover time")),
             double_click_time: Err(error("call failed")),
             drag_distance: 0.0,
+            double_click_width: 0.0,
             border_width: 0.0,
             icon_sizes: (0.0, 0.0),
             accent_on_title_bars: Err(error("access denied")),
@@ -292,6 +296,7 @@ fn an_unreadable_setting_is_diagnosed() {
         "MouseHoverTime cannot be read: no hover time",
         "DoubleClickTime cannot be read: call failed",
         "SM_CXDRAG cannot be read",
+        "SM_CXDOUBLECLK cannot be read",
         "SM_CXBORDER cannot be read",
         "SM_CXSMICON cannot be read",
         "SM_CXICON cannot be read",
@@ -455,6 +460,7 @@ fn the_reader_states_this_systems_settings() -> Result<(), crate::Error> {
     assert!(overrides.tooltip_show_ms.is_some());
     assert!(overrides.double_click_ms.is_some());
     assert!(overrides.drag_threshold_px.is_some());
+    assert!(overrides.double_click_distance_px.is_some());
     let unread: Vec<_> = overrides
         .diagnostics
         .iter()

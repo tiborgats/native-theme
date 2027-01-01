@@ -3410,15 +3410,17 @@ fn an_application_s_own_shades_run_the_system_s_rule() {
 // ---------------------------------------------------------------------------
 
 /// Each of the pointer's, the tooltip's, the submenu's and the caret's times,
-/// the drag distance and whether the scroll bars lie over the content is the
-/// system's where it states one; a submenu closes after the time it opens
-/// after.
+/// the drag and double-click distances and whether the scroll bars lie over the
+/// content is the system's where it states one; a submenu closes after the time
+/// it opens after. Without the system's the double click's distance is half of
+/// SM_CXDOUBLECLK 4 (windows.md E131).
 #[test]
 fn the_system_s_times_and_scroll_bars_reach_the_theme() {
     let system = SystemOverrides {
         tooltip_show_ms: Some(600),
         tooltip_reshow_delay_ms: Some(300),
         double_click_ms: Some(450),
+        double_click_distance_px: Some(3.0),
         drag_threshold_px: Some(7.0),
         menu_hover_open_ms: Some(250),
         overlay_scrollbars: Some(false),
@@ -3433,9 +3435,11 @@ fn the_system_s_times_and_scroll_bars_reach_the_theme() {
             .with_system_overrides(system.clone())
             .resolve(&ctx);
         let mut timings = preset.timings;
+        assert_eq!(timings.double_click_distance_px, Some(2.0));
         timings.tooltip_show_ms = Some(600);
         timings.tooltip_reshow_delay_ms = Some(300);
         timings.double_click_ms = Some(450);
+        timings.double_click_distance_px = Some(3.0);
         timings.drag_threshold_px = Some(7.0);
         timings.menu_hover_open_ms = Some(250);
         timings.menu_hover_close_ms = Some(250);

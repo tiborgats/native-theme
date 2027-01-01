@@ -1364,8 +1364,8 @@ const MNEMONIC_UNDERLINE: MnemonicUnderline = MnemonicUnderline::Never;
 // (measured, windows-rows.md W-42; the setting: W-31), so the reader reads no such setting;
 // ClearType switched off is not measured
 const TEXT_ANTIALIASING: Antialiasing = Antialiasing::Grayscale;
-// `typography.rendering.coverage`: DirectWrite's default gamma 1.8 and greyscale enhanced
-// contrast 1 (measured, windows-rows.md W-42)
+// `typography.rendering.coverage`: DirectWrite's default gamma 1.8, 1800 in thousandths, and
+// greyscale enhanced contrast 1, 100 in hundredths (measured, windows-rows.md W-42)
 const TEXT_COVERAGE: TextCoverage = TextCoverage::DirectWrite {
     gamma_level: 1800,
     contrast_level: 100,
@@ -1383,6 +1383,8 @@ const TOOLTIP_RESHOW_DELAY_MS: u32 = 400;
 const TOOLTIP_LINGER_MS: u32 = 200;
 // GetDoubleClickTime, its default (windows.md W-70)
 const DOUBLE_CLICK_MS: u32 = 500;
+// half of SM_CXDOUBLECLK 4, the width of the rectangle round the first press (windows.md E131)
+const DOUBLE_CLICK_DISTANCE: f32 = 2.0;
 // SM_CXDRAG 4 (windows.md W-31)
 const DRAG_THRESHOLD: f32 = 4.0;
 // SM_CXDRAG and SM_CYDRAG each alone (windows.md E87)
@@ -2150,7 +2152,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .and_then(|s| s.drag_threshold_px)
                 .or(Some(DRAG_THRESHOLD)),
             drag_rule: Some(DRAG_RULE),
-            double_click_distance_px: None,
+            double_click_distance_px: system
+                .and_then(|s| s.double_click_distance_px)
+                .or(Some(DOUBLE_CLICK_DISTANCE)),
             scrollbar_auto_hide_ms: Some(SCROLLBAR_AUTO_HIDE_MS),
             menu_hover_open_ms: menu_hover_ms,
             // WinUI waits MenuShowDelay before it closes one too (windows.md W-5)
@@ -3576,6 +3580,7 @@ fn button(
     .rule(
         primary(WidgetState::HOVER).except(WidgetState::DISABLED),
         [TextProp::Color(
+            // `button.primary_text_color`: platform-facts.md (§2.3), the rest's
             hc.button_face.unwrap_or(roles.accent.foreground),
         )],
     )
@@ -6434,7 +6439,10 @@ fn segmented_control(
         track,
         segment,
         segment_label,
-        RuleBuilder::new(PartStyle::default()).build(),
+        // Nothing is drawn between two items, in any state (windows-rows.md W-53, measured).
+        RuleBuilder::new(PartStyle::default())
+            .base([PartProp::Fill(Paint::None), PartProp::Stroke(Stroke::None)])
+            .build(),
         SEGMENT_SEPARATOR_WIDTH,
         Some(SEGMENT_DISABLED_OPACITY),
     );

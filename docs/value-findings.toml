@@ -60548,6 +60548,42 @@ value = { direct_write = { gamma_level = 1800, contrast_level = 100 } }
 source = "measured/windows.md O13; measured/windows-rows.md W-42: gamma 1.8, the greyscale enhanced contrast 1"
 
 [[entry]]
+row = "Windows E131"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.double_click_distance_px"
+value = 2.0
+source = "windows.md E131: half of SM_CXDOUBLECLK 4, the width of the rectangle round the first press"
+
+[[entry]]
+row = "Windows E131"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.double_click_distance_px"
+value = 2.0
+source = "windows.md E131: half of SM_CXDOUBLECLK 4, the width of the rectangle round the first press"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.separator(NONE).stroke"
+value = "none"
+source = "measured/windows-rows.md W-53: no line between two segments"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.separator(NONE).stroke"
+value = "none"
+source = "measured/windows-rows.md W-53: no line between two segments"
+
+[[entry]]
 row = "backlog 31"
 release = "0.8.4"
 preset = "kde-breeze"

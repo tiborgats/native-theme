@@ -342,12 +342,14 @@ pub struct UiTimings {
     /// one farther on either axis a click of its own (measured on KDE at the
     /// corner, K724: (5, 5) a double click, (5, 6) and (6, 1) not; at scale 2
     /// in logical pixels on both axes). `None` where no source states it: the
-    /// toolkit's own. Of the bundled presets only `kde-breeze` states it: Qt's
+    /// toolkit's own. Of the bundled presets two state it. `kde-breeze`: Qt's
     /// 5 px, measured on KDE, which none of the kdeglobals and `kcminputrc`
     /// keys tried changes; the KDE reader reads Qt's `QT_DBL_CLICK_DIST`,
     /// which does, as Qt reads it: at 0 only a second press on the same pixel
     /// is a double click, and a negative value acts as 0 (K725), so it is
-    /// stated 0.
+    /// stated 0. `windows-11`: 2 px, half of the rectangle round the first
+    /// press, 4 wide, whose width the Windows reader reads (`SM_CXDOUBLECLK`;
+    /// windows.md E131).
     pub double_click_distance_px: Option<f32>,
     /// The delay before an overlay scroll bar hides, in milliseconds.
     pub scrollbar_auto_hide_ms: Option<u32>,
