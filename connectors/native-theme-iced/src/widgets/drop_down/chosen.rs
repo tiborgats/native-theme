@@ -1,8 +1,8 @@
 //! The mark of an open list's chosen row: `combo_box.item_check` where
-//! `combo_box.item_check_place` puts it.
+//! `combo_box.item_check_placement` puts it.
 
 use iced_core::{Color, Padding, Point, Rectangle, svg};
-use native_theme::{ResolvedTheme, RowCheckPlace, WidgetState};
+use native_theme::{ResolvedTheme, RowCheckPlacement, WidgetState};
 
 use super::ROW;
 use crate::widgets::mark::{MarkPaint, Turn, Written, as_check_box};
@@ -17,7 +17,7 @@ pub(crate) struct CheckLook {
     mark: Option<Written>,
     /// By [`ROW`]'s index, the row chosen.
     paints: [MarkPaint; 3],
-    place: RowCheckPlace,
+    place: RowCheckPlacement,
 }
 
 impl CheckLook {
@@ -29,14 +29,14 @@ impl CheckLook {
     /// of lengths of 0 or more.
     pub(super) fn of(r: &ResolvedTheme) -> Mapped<Option<Self>> {
         let c = &r.combo_box;
-        let Some(place) = c.item_check_place else {
+        let Some(place) = c.item_check_placement else {
             return Ok(None);
         };
         let length = |value: f32| value.is_finite() && value >= 0.0;
         match place {
-            RowCheckPlace::Leading { inset, room } if length(inset) && length(room) => {}
-            RowCheckPlace::Trailing => {}
-            _ => return Err(Unmapped("combo_box.item_check_place")),
+            RowCheckPlacement::Leading { inset, room } if length(inset) && length(room) => {}
+            RowCheckPlacement::Trailing => {}
+            _ => return Err(Unmapped("combo_box.item_check_placement")),
         }
         let style = |state: WidgetState| c.item_check(state | WidgetState::SELECTED);
         Ok(Some(Self {
@@ -54,8 +54,8 @@ impl CheckLook {
     /// one's.
     pub(super) fn beside(&self, pad: Padding, chosen: bool, rtl: bool) -> Padding {
         let (room, at_left) = match (self.place, &self.mark) {
-            (RowCheckPlace::Leading { room, .. }, _) => (room, !rtl),
-            (RowCheckPlace::Trailing, Some(mark)) if chosen => (mark.size, rtl),
+            (RowCheckPlacement::Leading { room, .. }, _) => (room, !rtl),
+            (RowCheckPlacement::Trailing, Some(mark)) if chosen => (mark.size, rtl),
             _ => return pad,
         };
         if at_left {
@@ -90,8 +90,8 @@ impl CheckLook {
         let (left, right) = (row.x, row.x + row.width);
         let half = mark.size / 2.0;
         let x = match (self.place, rtl) {
-            (RowCheckPlace::Leading { inset, .. }, false) => item.x + inset + half,
-            (RowCheckPlace::Leading { inset, .. }, true) => item.x + item.width - inset - half,
+            (RowCheckPlacement::Leading { inset, .. }, false) => item.x + inset + half,
+            (RowCheckPlacement::Leading { inset, .. }, true) => item.x + item.width - inset - half,
             (_, false) => right - pad.right - half,
             (_, true) => left + pad.left + half,
         };

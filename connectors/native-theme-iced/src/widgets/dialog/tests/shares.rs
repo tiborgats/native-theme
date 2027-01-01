@@ -1,14 +1,14 @@
 //! The widths of a footer's buttons in equal shares, and a button that
 //! fills its room (`dialog.button_row_shares` `Equal`,
-//! `dialog.button_row_most`).
+//! `dialog.button_row_max`).
 
 use native_theme::DialogButtonShares;
 
 use super::*;
 
 /// The left edges and widths of buttons that need `needs` in a row 270
-/// wide, 8 apart, in `least` shares or more.
-fn laid(needs: &[f32], least: u32) -> Result<Vec<[f32; 2]>, Box<dyn std::error::Error>> {
+/// wide, 8 apart, in `min_shares` or more.
+fn laid(needs: &[f32], min_shares: u32) -> Result<Vec<[f32; 2]>, Box<dyn std::error::Error>> {
     let buttons = needs
         .iter()
         .map(|need| View::from(container(Space::new().width(*need).height(20.0))));
@@ -18,7 +18,7 @@ fn laid(needs: &[f32], least: u32) -> Result<Vec<[f32; 2]>, Box<dyn std::error::
         most: None,
     };
     let narrow = Narrow::Equal {
-        least,
+        min_shares,
         stacks: false,
     };
     let column = (0..needs.len()).collect();
@@ -112,9 +112,9 @@ fn a_button_that_fills_has_its_share_and_its_place() -> TestResult {
     for is_column in [false, true] {
         let mut r = kde();
         if is_column {
-            r.dialog.button_row_most = Some(1);
+            r.dialog.button_row_max = Some(1);
         } else {
-            r.dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 1 });
+            r.dialog.button_row_shares = Some(DialogButtonShares::Equal { min_shares: 1 });
         }
         let mut app = App::new(r, Content::Box(300.0, 20.0));
         app.size = Size::new(600.0, 500.0);

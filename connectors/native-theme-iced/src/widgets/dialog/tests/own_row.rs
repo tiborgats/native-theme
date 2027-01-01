@@ -1,5 +1,5 @@
 //! What a dialog states of its own buttons, their row and its text
-//! (`dialog.button`, `button_row_shares` `Equal`, `button_row_most`,
+//! (`dialog.button`, `button_row_shares` `Equal`, `button_row_max`,
 //! `button_stack_gap`, `text_align`).
 
 use native_theme::{DialogButtonRole as Role, DialogButtonShares, ThemePatch};
@@ -66,11 +66,11 @@ fn stage(
 fn buttons_take_equal_shares_of_their_row() -> TestResult {
     let cases: [(u32, fn(&App) -> Mapped<View<'_>>, u32); 3] =
         [(2, two, 2), (2, one, 1), (1, one, 0)];
-    for (least, view, want) in cases {
+    for (min_shares, view, want) in cases {
         for direction in [Direction::Ltr, Direction::Rtl] {
             let mut r = kde();
             r.context.direction = direction;
-            r.dialog.button_row_shares = Some(DialogButtonShares::Equal { least });
+            r.dialog.button_row_shares = Some(DialogButtonShares::Equal { min_shares });
             let mut stage = stage(r, view)?;
             let at = panel(&mut stage)?;
             let room = at.width - 16.0;
@@ -103,7 +103,7 @@ fn buttons_take_equal_shares_of_their_row() -> TestResult {
 /// button's own centring the label starts at its padding.
 #[test]
 fn a_wide_buttons_label_stands_in_its_middle() -> TestResult {
-    let r = stated("[widgets.dialog]\nbutton_row_shares = { equal = { least = 1 } }\n")?;
+    let r = stated("[widgets.dialog]\nbutton_row_shares = { equal = { min_shares = 1 } }\n")?;
     let mut stage = stage(r, one)?;
     stage.frame(0)?;
     stage.frame(1000)?;
@@ -139,7 +139,7 @@ fn a_wide_buttons_label_stands_in_its_middle() -> TestResult {
 #[test]
 fn more_buttons_than_a_row_holds_stand_in_a_column() -> TestResult {
     for (gap, apart) in [("button_stack_gap = 10.0\n", 10.0), ("", 6.0)] {
-        let r = stated(&format!("[widgets.dialog]\nbutton_row_most = 3\n{gap}"))?;
+        let r = stated(&format!("[widgets.dialog]\nbutton_row_max = 3\n{gap}"))?;
         let mut stage = stage(r, four)?;
         let at = panel(&mut stage)?;
         let mut above: Option<Rectangle> = None;
@@ -162,7 +162,7 @@ fn more_buttons_than_a_row_holds_stand_in_a_column() -> TestResult {
         assert_eq!(met, column);
     }
     // As many as the row holds stay in it.
-    let mut stage = stage(stated("[widgets.dialog]\nbutton_row_most = 4\n")?, four)?;
+    let mut stage = stage(stated("[widgets.dialog]\nbutton_row_max = 4\n")?, four)?;
     assert_about(stage.bounds("OK")?.y, stage.bounds("Cancel")?.y);
     Ok(())
 }
@@ -182,7 +182,7 @@ fn a_label_wider_than_its_share_stacks_the_buttons() -> TestResult {
         )
     }
     let mut r = kde();
-    r.dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 1 });
+    r.dialog.button_row_shares = Some(DialogButtonShares::Equal { min_shares: 1 });
     for (stacks, is_column) in [(Some(true), true), (Some(false), false)] {
         r.dialog.button_row_stacks = stacks;
         let mut app = App::new(r.clone(), Content::Box(20.0, 20.0));

@@ -637,7 +637,7 @@ let controls: Column<'_, Message> = column![
 - The open list of `widgets::DropDown` and `widgets::ComboBox` is no higher
   than `combo_box.list`'s `max_size`, its padding in it, nor than
   `combo_box.max_rows` rows, and scrolls past the lower of the two. Where
-  `combo_box.item_check_place` is stated the row whose choice the field shows
+  `combo_box.item_check_placement` is stated the row whose choice the field shows
   has `marks.check` in `combo_box.item_check`'s look, whichever row the
   pointer or the keys are on: in a column before every row's icon and text, its inset from the item's box as in a menu,
   or after the chosen row's text, which is then shortened before it. A
@@ -740,7 +740,7 @@ let controls: Column<'_, Message> = column![
 - `widgets::transitions_unmapped` — the theme's transitions the widgets do
   not draw, by their names, for an application that reports what it can't
   draw: one whose timing's parameters draw no curve (a piece's of
-  `progress_bar.busy_motion` too), and, where the theme
+  `progress_bar.indeterminate_motion` too), and, where the theme
   was resolved for full motion, one of a part the widgets draw without
   motion (Limits); under less motion a connector animates nothing, so that
   is no gap. Such a part changes at once and keeps its whole look. A part that states its `fades`, or that it has none,
@@ -1198,7 +1198,7 @@ let controls: Column<'_, Message> = column![
   press, its blink keeping its phase, K807), or as
   GTK's do (GN-86): in an entry (`Unaffected`) a letter leaves the blink and
   its end as they are and an arrow starts it again, in a text view
-  (`RestartsAtPress`) every key but a modifier does, the caret's next fade
+  (`RestartsAtKey`) every key but a modifier does, the caret's next fade
   then a whole cycle less one fade after the key; a press of the pointer
   leaves the phase and puts the end off, and a blink that has ended starts
   again at a letter and at a press, in an entry only at one that moves the
@@ -1518,7 +1518,7 @@ let controls: Column<'_, Message> = column![
   own bar draws it. A new value is shown by
   `progress_bar.fill`'s transition, and the bar fills from the right under a
   right-to-left theme. In the bar of an unknown value (`None`) the fill moves
-  as the theme states (`progress_bar.busy_motion`: a block that slides, a fill
+  as the theme states (`progress_bar.indeterminate_motion`: a block that slides, a fill
   that grows and shrinks, or pieces each in its own time), from the right
   under a right-to-left theme; where it states none the bar is filled whole, in
   the stripes the theme states (`progress_bar.indeterminate_stripes`), moving
@@ -1640,9 +1640,9 @@ let controls: Column<'_, Message> = column![
   (`dialog.close_button`) sends `Dialog::on_dismiss`'s message under every
   rule. Buttons that do not fit beside the others go to a further row; where the theme
   states `dialog.button_row_stacks` `true` all stand in a column instead, each as wide as the row,
-  `dialog.button_stack_gap` apart, and so do more of them than `dialog.button_row_most` at every width.
+  `dialog.button_stack_gap` apart, and so do more of them than `dialog.button_row_max` at every width.
   Where the theme states `dialog.button_row_shares` `Equal` the row is divided into as many equal shares as it
-  has buttons, `least` or more, fewer buttons in the trailing ones, one that needs more than its share as wide as
+  has buttons, `min_shares` or more, fewer buttons in the trailing ones, one that needs more than its share as wide as
   it needs and those after it sharing the rest; where it states `dialog.button_row_shares` `EqualUpToNatural`
   (kde-breeze, K1070) a row by roles stays one instead, each button at most an equal share of it, its label
   shortened with "…", at the dialog's own width too, except a row with an action of the application's own, which never narrows.
@@ -2359,7 +2359,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   The window manager draws the title bar: `iced_core` 0.14's
   `window::Settings` holds whether the window has one and its icon, no more,
   so `ThemeContext::decoration_direction` is not read, nor what the theme's
-  `window` states of the title bar and the frame: `title_place`,
+  `window` states of the title bar and the frame: `title_align`,
   `caption_layout`, `window_icon_rule`, `frame_borders`, `tiled` with its
   `line` and `line_inset`, `inactive_content_opacity` and
   `fullscreen_title_bar`; `widgets::window_states_unmapped` names what the

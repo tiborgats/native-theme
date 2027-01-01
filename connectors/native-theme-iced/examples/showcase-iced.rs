@@ -13437,13 +13437,13 @@ fn drop_down_route(home: &str) -> Option<String> {
             "widgets::DropDown: the open list no higher than combo_box.list(NONE).max_size[1] \
              where stated, its rows scrolling"
         }
-        "combo_box.item_check_place" => {
+        "combo_box.item_check_placement" => {
             "widgets::DropDown: where the chosen row's marks.check stands, \
-             combo_box.item_check_place; no mark where unstated"
+             combo_box.item_check_placement; no mark where unstated"
         }
         "combo_box.item_check(SELECTED).size" | "combo_box.item_check(SELECTED).color" => {
             "widgets::DropDown: the chosen row's mark, combo_box.item_check(SELECTED), where \
-             combo_box.item_check_place is stated"
+             combo_box.item_check_placement is stated"
         }
         _ => setting_route(home)?,
     };

@@ -361,13 +361,13 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
         buttons: Rules {
             gap: d.button_gap,
             stack_gap: d.button_stack_gap.unwrap_or(d.button_gap),
-            most: d.button_row_most,
+            most: d.button_row_max,
         },
         text_align: d.text_align,
         narrow: match (d.button_row_stacks, d.button_row_shares) {
-            (stacks, Some(DialogButtonShares::Equal { least })) => {
+            (stacks, Some(DialogButtonShares::Equal { min_shares })) => {
                 let stacks = stacks == Some(true);
-                [Narrow::Equal { least, stacks }; 2]
+                [Narrow::Equal { min_shares, stacks }; 2]
             }
             (Some(true), _) => [Narrow::Stacked; 2],
             (_, Some(DialogButtonShares::EqualUpToNatural)) => [Narrow::Rows, Narrow::Shares],
@@ -678,7 +678,7 @@ where
     /// `true` they then stand in a column, each as wide as the row, in the
     /// order given, `dialog.button_stack_gap` apart (`dialog.button_gap`
     /// where it states none), and so do more buttons than
-    /// `dialog.button_row_most`. Where the theme states
+    /// `dialog.button_row_max`. Where the theme states
     /// `dialog.button_row_shares` `Equal` each is as wide as its share of
     /// the row, one that needs more as wide as it needs, those after it
     /// sharing the rest. A space that fills parts the buttons before it

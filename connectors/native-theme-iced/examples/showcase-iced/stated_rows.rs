@@ -5,7 +5,7 @@
 //! the theme states, or that it is unstated and what is drawn then.
 
 use iced::alignment::Horizontal;
-use native_theme::{IconStated, IconStyle, ResolvedTheme, RowCheckPlace, WidgetState};
+use native_theme::{IconStated, IconStyle, ResolvedTheme, RowCheckPlacement, WidgetState};
 use native_theme_iced::widgets;
 
 /// `value` as Widget Info writes a length.
@@ -43,18 +43,22 @@ pub fn list_height(r: &ResolvedTheme) -> String {
 }
 
 /// The mark of an open list's chosen row (`combo_box.item_check`,
-/// `combo_box.item_check_place`).
+/// `combo_box.item_check_placement`).
 pub fn chosen_mark(r: &ResolvedTheme) -> String {
     let c = &r.combo_box;
-    let place = match c.item_check_place {
-        None => return "none: combo_box.item_check_place unstated".to_owned(),
-        Some(RowCheckPlace::Leading { inset, room }) => format!(
+    let place = match c.item_check_placement {
+        None => return "none: combo_box.item_check_placement unstated".to_owned(),
+        Some(RowCheckPlacement::Leading { inset, room }) => format!(
             "{} from the leading edge, {} before every row's text",
             px(inset),
             px(room)
         ),
-        Some(RowCheckPlace::Trailing) => "after the chosen row's text, at the padding".to_owned(),
-        Some(_) => return "not reachable: a combo_box.item_check_place unknown here".to_owned(),
+        Some(RowCheckPlacement::Trailing) => {
+            "after the chosen row's text, at the padding".to_owned()
+        }
+        Some(_) => {
+            return "not reachable: a combo_box.item_check_placement unknown here".to_owned();
+        }
     };
     let look = mark_states(
         &c.item_check(WidgetState::SELECTED),
@@ -63,7 +67,7 @@ pub fn chosen_mark(r: &ResolvedTheme) -> String {
     .unwrap_or_else(|| {
         "as a check box's, in the row's text's colour: combo_box.item_check unstated".to_owned()
     });
-    format!("marks.check {place} (combo_box.item_check_place); {look}")
+    format!("marks.check {place} (combo_box.item_check_placement); {look}")
 }
 
 /// The mark that stands alone in a checked menu row (`menu.check`,
@@ -99,7 +103,7 @@ pub fn calendar_days(r: &ResolvedTheme) -> String {
 }
 
 /// How a dialog's row shares its room among its buttons
-/// (`dialog.button_row_shares`, `button_row_most`, `button_stack_gap`) and
+/// (`dialog.button_row_shares`, `button_row_max`, `button_stack_gap`) and
 /// whose look they have (`dialog.button`).
 pub fn dialog_row(r: &ResolvedTheme) -> String {
     let d = &r.dialog;
@@ -115,15 +119,15 @@ pub fn dialog_row(r: &ResolvedTheme) -> String {
         Some(shares) => format!("shared as dialog.button_row_shares says, {shares:?}"),
         None => "the row's own sharing (dialog.button_row_shares unstated)".to_owned(),
     };
-    let most = match d.button_row_most {
+    let most = match d.button_row_max {
         Some(most) => format!(
-            "a column where there are more than {most} (dialog.button_row_most){}",
+            "a column where there are more than {most} (dialog.button_row_max){}",
             match d.button_stack_gap {
                 Some(gap) => format!(", {} apart (dialog.button_stack_gap)", px(gap)),
                 None => String::new(),
             }
         ),
-        None => "no count makes a column (dialog.button_row_most unstated)".to_owned(),
+        None => "no count makes a column (dialog.button_row_max unstated)".to_owned(),
     };
     format!("{look}; {shares}; {most}")
 }
@@ -200,8 +204,8 @@ mod tests {
     #[test]
     fn a_line_says_what_the_theme_states() {
         let mut r = kde();
-        r.combo_box.item_check_place = None;
-        r.dialog.button_row_most = None;
+        r.combo_box.item_check_placement = None;
+        r.dialog.button_row_max = None;
         r.dialog.text_align = None;
         r.message.label_align = None;
         for line in [
@@ -213,11 +217,11 @@ mod tests {
             assert!(line.contains("unstated"), "{line}");
         }
         r.context.direction = Direction::Ltr;
-        r.combo_box.item_check_place = Some(RowCheckPlace::Leading {
+        r.combo_box.item_check_placement = Some(RowCheckPlacement::Leading {
             inset: 7.0,
             room: 23.0,
         });
-        r.dialog.button_row_most = Some(2);
+        r.dialog.button_row_max = Some(2);
         r.dialog.button_stack_gap = Some(6.5);
         r.dialog.text_align = Some(DialogTextAlign::Center);
         r.message.label_align = Some(TitleAlign::End);
@@ -226,10 +230,7 @@ mod tests {
                 chosen_mark(&r),
                 "7px from the leading edge, 23px before every row's text",
             ),
-            (
-                dialog_row(&r),
-                "more than 2 (dialog.button_row_most), 6.5px",
-            ),
+            (dialog_row(&r), "more than 2 (dialog.button_row_max), 6.5px"),
             (dialog_text(&r), "the body in the middle"),
             (message_text(&r), "at the right between"),
         ] {
