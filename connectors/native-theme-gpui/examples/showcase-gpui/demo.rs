@@ -11144,17 +11144,51 @@ pub(crate) fn built_tooltip_button(
         "tooltip_content",
         &mut tooltip_info,
     );
+    let listed = elements::bubble_of(id).map(|ids| (ui.clone(), ids));
     InfoExt::info(button, ui, id, tooltip_info)
         .debug_selector(move || id.into())
         .tooltip(move |window, cx| {
-            let content = content.clone();
+            let (content, frame, listed) = (content.clone(), style.clone(), listed.clone());
             refined(
-                Tooltip::element(move |_window, _cx| refined(div().child(text), content.as_ref())),
+                Tooltip::element(move |window, _cx| {
+                    refined(div().child(text), content.as_ref()).when_some(
+                        listed.as_ref(),
+                        |content, (ui, [bubble, text])| {
+                            content.child(elements::record(ui, *text)).child(
+                                bubble_box(frame.as_ref(), window.rem_size())
+                                    .child(elements::record(ui, *bubble)),
+                            )
+                        },
+                    )
+                }),
                 style.as_ref(),
             )
             .build(window, cx)
         })
         .when_some(delay, |button, delay| button.tooltip_show_delay(delay))
+}
+
+/// A box over the whole bubble of a `Tooltip` refined by `style`, laid out
+/// from inside its content element, which the bubble holds within its
+/// padding and its edge and nothing else beside (gpui-component tooltip.rs,
+/// `Tooltip::render`, without a key binding): out over both, each
+/// upstream's where `style` states none. `rem` is the window's rem.
+fn bubble_box(style: Option<&StyleRefinement>, rem: Pixels) -> Div {
+    let mut upstream = refined(div().border_1().py_0p5().px_2(), style);
+    let frame = gpui::Style::default().refined(upstream.style().clone());
+    let edge = frame.border_widths.to_pixels(rem);
+    // No padding of the theme's is a fraction of its parent's size, which
+    // the content does not know.
+    let padding = frame
+        .padding
+        .to_pixels(gpui::size(px(0.).into(), px(0.).into()), rem);
+    let out = |edge: Pixels, padding: Pixels| px(-(edge.as_f32() + padding.as_f32()));
+    div()
+        .absolute()
+        .top(out(edge.top, padding.top))
+        .right(out(edge.right, padding.right))
+        .bottom(out(edge.bottom, padding.bottom))
+        .left(out(edge.left, padding.left))
 }
 
 /// A notification's first line: the line height of its title and message,
