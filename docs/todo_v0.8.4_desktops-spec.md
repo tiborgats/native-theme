@@ -100,7 +100,7 @@ Each comes with its patch, its key in theme files and the snapshots.
 | `window.title_place` | `Option<TitleAlign>`, the type `layout` has | macOS: 15 `Center`, 26 `Start`; the others where a row says it | macOS E14 |
 | `SystemOverrides::tooltip_show_ms`, `tooltip_reshow_delay_ms`; `switch_state_glyphs` | `Option<u32>`; `Option<bool>` | Windows' reader; GNOME's | backlog 5467; GNOME E30 |
 | `ThemeContext::with_display_backend(DisplayBackend)` | `X11` or `Wayland`, §3 | the application | backlog 5500 |
-| `ThemeContext::text_scale_in_x11_font` | a public `bool` with `serde(default)`: the text scale is one the X11 font size holds already. `with_text_scale` clears it; its text says that an application with a zoom of its own sets it again | the readers | backlog 5500 |
+| `ThemeContext::x11_font_text_scale` | a public `Option<f32>` with `serde(default)`: the text scale the X11 font size holds already. On X11 resolution divides `text_scale` by it, so an application's own zoom over the system's scale stays; `with_text_scale` leaves it as it is | the readers | backlog 5500 |
 | `UiTimings::drag_rule` | `Option<DragRule>`: `Manhattan` (KDE's, today bound to the distance) or `PerAxis` | each platform's as F1 reads or measures it; KDE's rule where unread, with a limits row | macOS E16, GNOME E25 |
 | variants of `RequiredValue` | one per required value a NO SOURCE row names and 0.8.3 has none for; A1 lists them from the rows | - | C5 |
 
@@ -201,8 +201,8 @@ portal's signal and, for a key only the desktop's own schema has, through the sa
 the subscription (L51).
 
 **X11 programs in a GNOME session** (backlog 5500): the text scale is drawn twice, because X11's font size holds it
-already. The reader marks the text scale it puts into the context as one the X11 font size holds (`text_scale_in_x11_font`,
-§2.1; GNOME and Budgie, and each desktop of G4 for which F1 finds it so). A marked scale resolves as 1.0 where the backend is
+already. Beside the text scale the reader puts the one the X11 font size holds into the context (`x11_font_text_scale`,
+§2.1; GNOME and Budgie, and each desktop of G4 for which F1 finds it so). The text scale is divided by it where the backend is
 `X11`, and where no backend is told and the session's type is `x11`. So an application that calls nothing is right in an X11
 session on every desktop, as it is under GNOME today. The connectors get a resolved theme, so the application
 sets the backend on its context: the gpui connector offers a function that names it (from `App::compositor_name()`), in egui

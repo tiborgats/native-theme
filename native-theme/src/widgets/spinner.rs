@@ -140,7 +140,7 @@ impl ArcMotion {
             .grow_ms
             .saturating_add(self.shrink_ms)
             .saturating_add(self.rest_ms);
-        let at = within_cycle(elapsed, cycle)?;
+        let at = within_cycle(elapsed, f64::from(cycle))?;
         let [least, greatest] = [self.least, self.greatest].map(f64::from);
         let grown = if at < grow {
             at / grow
@@ -180,9 +180,10 @@ pub struct SpinnerWidget {
     /// pixels ([`SpinnerWidget::icon_size`]); `None` where no source states
     /// them.
     pub icon_sizes: Option<Arc<[f32]>>,
-    /// The period of one turn, in milliseconds; `None` where no source states
-    /// it.
-    pub period_ms: Option<u32>,
+    /// The period of one turn, in milliseconds, above zero; not always a whole
+    /// number (WinUI's ring turns in 2000 / 3 ms, windows.md E71). `None`
+    /// where no source states it.
+    pub period_ms: Option<f32>,
     /// How the spinner appears when it starts and vanishes when it stops:
     /// its opacity over this transition; `None` where no source states it.
     pub fade: Option<Transition>,
@@ -210,7 +211,7 @@ impl SpinnerWidget {
         diameter: f32,
         min_diameter: f32,
         stroke_width: f32,
-        period_ms: Option<u32>,
+        period_ms: Option<f32>,
     ) -> Self {
         Self {
             origin,
@@ -241,8 +242,8 @@ impl SpinnerWidget {
     #[must_use]
     pub fn arc_ends(&self, elapsed: Duration) -> Option<[f32; 2]> {
         let motion = self.arc_motion?;
-        let period = self.period_ms?;
-        let turned = within_cycle(elapsed, period)? / f64::from(period) * 360.0;
+        let period = f64::from(self.period_ms?);
+        let turned = within_cycle(elapsed, period)? / period * 360.0;
         let length = motion.length(elapsed)?;
         let trailing = match motion.turns {
             ArcTurns::TrailingEnd => turned,

@@ -20,7 +20,7 @@ fn close(drawn: &[[f32; 2]], expected: &[[f32; 2]]) -> bool {
             .all(|(a, b)| (a - b).abs() < 1e-4)
 }
 
-fn spinner(motion: Option<ArcMotion>, period_ms: Option<u32>) -> SpinnerWidget {
+fn spinner(motion: Option<ArcMotion>, period_ms: Option<f32>) -> SpinnerWidget {
     let mut spinner = SpinnerWidget::unstated(WidgetOrigin::Native);
     spinner.arc_motion = motion;
     spinner.period_ms = period_ms;
@@ -33,7 +33,7 @@ fn spinner(motion: Option<ArcMotion>, period_ms: Option<u32>) -> SpinnerWidget {
 #[test]
 fn an_arc_s_trailing_end_turns_evenly() {
     let motion = ArcMotion::new(10.0, 110.0, 400, 500, 300, ArcTurns::TrailingEnd);
-    let spinner = spinner(Some(motion), Some(1000));
+    let spinner = spinner(Some(motion), Some(1000.0));
     for (at, ends) in [
         (0, [0.0, 10.0]),
         (200, [72.0, 132.0]),
@@ -55,17 +55,20 @@ fn an_arc_s_trailing_end_turns_evenly() {
 }
 
 /// windows.md E71: an arc from 0 to 180 degrees and back, 1000 ms each way, whose middle turns
-/// evenly, 540 degrees in each half: its trailing end turns 450 while it grows and 630 while it
-/// shrinks. Each time is three times E71's, so that its turn of 2000 / 3 ms is a whole number.
+/// once in 2000 / 3 ms, 540 degrees in each half: its trailing end turns 450 while it grows and
+/// 630 while it shrinks. Three turns are one round of the length, so the arc is where it was at
+/// the start of every round, an hour later too.
 #[test]
 fn an_arc_s_middle_turns_evenly() {
-    let motion = ArcMotion::new(0.0, 180.0, 3000, 3000, 0, ArcTurns::Middle);
-    let spinner = spinner(Some(motion), Some(2000));
+    let motion = ArcMotion::new(0.0, 180.0, 1000, 1000, 0, ArcTurns::Middle);
+    let spinner = spinner(Some(motion), Some(2000.0 / 3.0));
     let mut turned = 0.0_f32;
     let mut before: Option<f32> = None;
     let mut at_half: Option<f32> = None;
     for step in 0..=600 {
-        let Some([trailing, leading]) = spinner.arc_ends(ms(step * 10)) else {
+        let Some([trailing, leading]) =
+            spinner.arc_ends(Duration::from_secs_f64(step as f64 / 300.0))
+        else {
             panic!("no arc");
         };
         assert!((0.0..360.0).contains(&trailing));
@@ -84,6 +87,16 @@ fn an_arc_s_middle_turns_evenly() {
     }
     assert!(at_half.is_some_and(|turned| (turned - 450.0).abs() < 0.1));
     assert!((turned - 1080.0).abs() < 0.1, "{turned}");
+    for round in [1, 1800] {
+        let ends = spinner.arc_ends(ms(round * 2000 + 500));
+        let apart = ends.map(|[trailing, leading]| {
+            (f64::from(trailing + leading) / 2.0 - 270.0 + 180.0).rem_euclid(360.0) - 180.0
+        });
+        assert!(
+            apart.is_some_and(|apart| apart.abs() < 0.1),
+            "{round}: {ends:?}"
+        );
+    }
 }
 
 /// A spinner whose arc's motion or period is unstated, or of no length, has no such arc.
@@ -92,15 +105,16 @@ fn an_arc_without_a_motion_or_a_period_is_not_placed() {
     let motion = ArcMotion::new(0.0, 180.0, 1000, 1000, 0, ArcTurns::Middle);
     let still = ArcMotion::new(0.0, 180.0, 0, 0, 0, ArcTurns::Middle);
     for spinner in [
-        spinner(None, Some(1000)),
+        spinner(None, Some(1000.0)),
         spinner(Some(motion), None),
-        spinner(Some(motion), Some(0)),
-        spinner(Some(still), Some(1000)),
+        spinner(Some(motion), Some(0.0)),
+        spinner(Some(motion), Some(f32::NAN)),
+        spinner(Some(still), Some(1000.0)),
     ] {
         assert_eq!(spinner.arc_ends(ms(100)), None);
     }
     let shrinks_at_once = ArcMotion::new(20.0, 90.0, 100, 0, 100, ArcTurns::TrailingEnd);
-    let spinner = spinner(Some(shrinks_at_once), Some(360));
+    let spinner = spinner(Some(shrinks_at_once), Some(360.0));
     assert_eq!(spinner.arc_ends(ms(0)), Some([0.0, 20.0]));
     assert_eq!(spinner.arc_ends(ms(100)), Some([100.0, 120.0]));
 }
