@@ -109,7 +109,10 @@ impl SegmentedControlWidget {
         self.track.eval(&query.into())
     }
 
-    /// A segment's style for `query`.
+    /// A segment's style for `query`. Its margin is paint alone: the distance
+    /// of its drawn box, fill, line and corners, from the sides of the place
+    /// the segment takes, which it does not change; nor does it move the
+    /// label.
     #[must_use]
     pub fn segment(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.segment.eval(&query.into())

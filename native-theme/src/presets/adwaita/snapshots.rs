@@ -96,8 +96,7 @@ fn slug(name: &str) -> String {
 #[cfg(all(target_os = "linux", feature = "portal"))]
 #[test]
 fn each_reader_case_s_theme_is_its_snapshot() -> TestResult {
-    use crate::reader::cases::gnome_cases;
-    use crate::reader::portal::snapshot_from_gnome_data;
+    use crate::reader::cases::{gnome_cases, gnome_snapshot};
 
     let cases = gnome_cases();
     // The cases of `reader_parity_gnome`, from the default data to another icon theme.
@@ -107,7 +106,7 @@ fn each_reader_case_s_theme_is_its_snapshot() -> TestResult {
     for (case, data) in &cases {
         let slug = slug(case);
         assert!(names.insert(slug.clone()), "two cases named {slug}");
-        let snapshot = snapshot_from_gnome_data(data);
+        let snapshot = gnome_snapshot(case, data);
         let theme = Theme::preset(snapshot.preset)
             .with_system_overrides(snapshot.overrides)
             .resolve(&snapshot.context);

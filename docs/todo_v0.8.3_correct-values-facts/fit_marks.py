@@ -44,9 +44,15 @@ LINES = {
     "gnome-arrow": (0, 250, 110, 1, (10, 10), 16, DOWN, 2, True),
     "gnome-row-arrow": (0, 255, 143, 1, (10, 10), 16, DOWN, 2, True),
     "windows-check": (0, 0, 255, 1, (10, 10), 12, CHECK, 1, False),
-    "windows-menu-check": (0, 249, 26.3, 1, (8, 8), 12, CHECK, 1, False),
-    # The same picture with the other brush it may be drawn in: no source read names the glyph's brush.
-    "windows-menu-check (secondary)": (0, 249, 94.7, 1, (8, 8), 12, CHECK, 1, False),
+    # The secondary text brush over the menu, #9e000000 and #c5ffffff: at scale 2 the glyph covers pixels wholly, and
+    # they are 95 (fits.md M6). Light ink on a dark ground is drawn heavier, so the dark pictures give a wider line.
+    "windows-menu-check": (0, 249, 94.7, 1, (8, 8), 12, CHECK, 1, False),
+    "windows-menu-check-200": (0, 249, 94.7, 2, (16, 16), 12, CHECK, 1, False),
+    "windows-menu-check-dark": (0, 44, 207, 1, (8, 8), 12, CHECK, 1, False),
+    "windows-menu-check-contrast": (0, 32, 255, 1, (8, 8), 12, CHECK, 1, False),
+    # The submenu's arrow points right; it is turned to point down, as `marks.arrow` does.
+    "windows-submenu-arrow": (0, 249, 94.7, 1, (8, 8), 12, DOWN, 1, True),
+    "windows-submenu-arrow-200": (0, 249, 94.7, 2, (16, 16), 12, DOWN, 1, True),
     "windows-field-arrow": (0, 255, 97, 1, (8, 8), 12, DOWN, 1, True),
     "windows-expander-arrow": (0, 251, 26.6, 1, (9, 9), 12, DOWN, 1, True),
     "macos15-check": (0, "rows", 255, 1, (7, 7), 14, CHECK, 2, False),
@@ -61,6 +67,8 @@ def covered(name):
     a = read(name)[:, :, channel]
     if ground == "rows":
         ground = a[:, 1:2]  # every row's own, in the second column, left of the mark
+    if name.startswith("windows-submenu-arrow"):
+        a = a.T
     return (a - ground) / (ink - ground)
 
 

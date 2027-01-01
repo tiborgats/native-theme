@@ -615,10 +615,8 @@ pub enum DialogButtonAlign {
     End,
 }
 
-/// How a dialog's button row shares a footer too narrow for its buttons'
-/// natural widths, where it keeps them in one row
-/// ([`DialogWidget::button_row_stacks`](crate::DialogWidget::button_row_stacks)
-/// `false`).
+/// How a dialog's button row shares its width among the buttons it keeps in
+/// one row ([`DialogWidget::button_row_shares`](crate::DialogWidget::button_row_shares)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -627,7 +625,9 @@ pub enum DialogButtonAlign {
     serde(rename_all = "snake_case")
 )]
 pub enum DialogButtonShares {
-    /// Kirigami's `Dialog` (kde-more.md K1070, probe Q47, light, scale 1,
+    /// Each button as wide as its label needs while the row has the room, and
+    /// an equal share at most where it has not. Kirigami's `Dialog`
+    /// (kde-more.md K1070, probe Q47, light, scale 1,
     /// 33 widths from 1200 down to 100): each of the `n` standard buttons is
     /// `min(natural, floor((F − left − right − gap × (n − 1)) / n))`
     /// wide, `F` the footer's width, `left` and `right` its padding
@@ -644,6 +644,42 @@ pub enum DialogButtonShares {
     /// Not measured: whether a cut label is elided; right to left; another
     /// scale.
     EqualUpToNatural,
+    /// The row's width, its padding left out, in equal shares at every
+    /// width, each button as wide as its share and not as its label; one
+    /// whose label and padding need more than the share has what they need,
+    /// and those after it share what is left. Shares lie
+    /// [`button_gap`](crate::DialogWidget::button_gap) apart. Read of
+    /// WinUI's `ContentDialog`: 85, 89 and 80 wide in a row of 270, the
+    /// shares 84.67 and "Secondary" 89 (windows-rows.md W-39).
+    Equal {
+        /// The fewest shares the row is divided into, at least 1. Fewer
+        /// buttons take the shares at the row's trailing end, and the others
+        /// stay empty: with 2 a lone button is half the row, with 1 the
+        /// whole row.
+        least: u32,
+    },
+}
+
+/// Where a dialog's title, its body text and its icon stand along the
+/// dialog ([`DialogWidget::text_align`](crate::DialogWidget::text_align)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum DialogTextAlign {
+    /// At the leading edge of the content.
+    Start,
+    /// Centred, every line of them.
+    Center,
+    /// At the leading edge where the dialog has a body text under its title,
+    /// or the check box that keeps it from being shown again; else centred.
+    /// Another control of the application's in it changes nothing: with the
+    /// title and that control alone they are centred (macOS 26's `NSAlert`
+    /// with an accessory view, macos-rows.md F2D-3.3, MAC-58.8).
+    StartWithBody,
 }
 
 /// Where a dialog is placed on the screen.

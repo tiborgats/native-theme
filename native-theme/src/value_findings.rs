@@ -73,8 +73,8 @@ use crate::color::Color;
 use crate::geometry::{CornerRadius, Corners};
 use crate::preset::{Preset, Theme};
 use crate::query::{
-    ButtonKind, ButtonQuery, InputQuery, InputVariant, ListKind, ListQuery, Scheme, StatusQuery,
-    StyleQuery, TabQuery, TabVariant, ThemeContext, WidgetState,
+    ButtonKind, ButtonQuery, CalendarDay, CalendarQuery, InputQuery, InputVariant, ListKind,
+    ListQuery, Scheme, StatusQuery, StyleQuery, TabQuery, TabVariant, ThemeContext, WidgetState,
 };
 use crate::required::RequiredValue;
 use crate::roles::StatusKind;
@@ -528,6 +528,18 @@ impl<'a> Query<'a> {
         Ok(self.base()?.variant(kind))
     }
 
+    fn calendar(&self) -> Result<CalendarQuery, String> {
+        if self.shape.is_some() || self.alternate.is_some() {
+            return Err("a calendar day's query has no axis but `variant`".to_owned());
+        }
+        self.without_kind()?;
+        let day: CalendarDay = match self.variant {
+            Some(variant) => named("variant", variant)?,
+            None => CalendarDay::default(),
+        };
+        Ok(self.base()?.variant(day))
+    }
+
     fn tab(&self) -> Result<TabQuery, String> {
         if self.shape.is_some() || self.alternate.is_some() {
             return Err("a tab's query has no axis but `variant`".to_owned());
@@ -649,7 +661,7 @@ const OMITTING: [Within; 5] = [
 
 /// The static parts, each a widget's style that holds in every state, by
 /// the serialised theme's names.
-const STATIC_PARTS: [(&str, &str, Within); 34] = [
+const STATIC_PARTS: [(&str, &str, Within); 36] = [
     ("tooltip", "panel", Within::Part),
     ("tooltip", "text", Within::Text),
     ("popover", "panel", Within::Part),
@@ -660,11 +672,13 @@ const STATIC_PARTS: [(&str, &str, Within); 34] = [
     ("dialog", "body", Within::Text),
     ("dialog", "icon", Within::Icon),
     ("dialog", "button_row", Within::Part),
+    ("dialog", "button", Within::Part),
     ("status_bar", "bar", Within::Part),
     ("status_bar", "label", Within::Text),
     ("status_bar", "separator", Within::Part),
     ("menu", "section_label", Within::Text),
     ("calendar", "title", Within::Text),
+    ("calendar", "container", Within::Part),
     ("rich_text", "code", Within::Part),
     ("rich_text", "code_label", Within::Text),
     ("rich_text", "bullet", Within::Part),
@@ -848,6 +862,7 @@ fn ruled(
         ("menu", "item_label") => style(theme.menu.item_label(q.style()?)),
         ("menu", "shortcut") => style(theme.menu.shortcut(q.style()?)),
         ("menu", "icon") => style(theme.menu.icon(q.style()?)),
+        ("menu", "check") => style(theme.menu.check(q.style()?)),
         ("menu", "submenu_arrow") => style(theme.menu.submenu_arrow(q.style()?)),
         ("menu", "separator") => style(theme.menu.separator(q.style()?)),
         ("menu", "scroller") => style(theme.menu.scroller(q.style()?)),
@@ -883,6 +898,7 @@ fn ruled(
         ("combo_box", "placeholder") => style(theme.combo_box.placeholder(q.style()?)),
         ("combo_box", "arrow_area") => style(theme.combo_box.arrow_area(q.style()?)),
         ("combo_box", "item_icon") => style(theme.combo_box.item_icon(q.style()?)),
+        ("combo_box", "item_check") => style(theme.combo_box.item_check(q.style()?)),
         ("combo_box", "selection_indicator") => {
             style(theme.combo_box.selection_indicator(q.style()?))
         }
@@ -909,6 +925,8 @@ fn ruled(
         ("breadcrumb", "container") => style(theme.breadcrumb.container(q.style()?)),
         ("breadcrumb", "item") => style(theme.breadcrumb.item(q.style()?)),
         ("breadcrumb", "item_label") => style(theme.breadcrumb.item_label(q.style()?)),
+        ("calendar", "day") => style(theme.calendar.day(q.calendar()?)),
+        ("calendar", "day_label") => style(theme.calendar.day_label(q.calendar()?)),
         _ => Err(format!("`{widget}.{part}` is no ruled part")),
     }
 }

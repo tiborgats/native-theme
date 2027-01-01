@@ -69,8 +69,8 @@ gpui-fast = [
     "dep:gpui-fast-scheduler",
 ]
 # The OS readers, off by default as in native-theme: without one,
-# `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, GNOME,
-# macOS and Windows, and the `adwaita` preset on another Linux desktop.
+# `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, macOS and
+# Windows, and the `adwaita` preset on GNOME, Budgie and another Linux desktop.
 # native-theme's finer `kde`, `portal`, `macos` and `windows` pick one.
 native = ["native-theme/native"]
 watch = ["native-theme/watch", "dep:futures"]  # enables `on_theme_change`

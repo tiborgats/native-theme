@@ -13,26 +13,32 @@ fn rgb(r: u8, g: u8, b: u8) -> Color {
 }
 
 /// The portal's data of 0.7.2's GNOME reader tests (`gnome/mod.rs`, `default_gnome_data`): light, no
-/// accent, the fonts `Cantarell 11`, `Source Code Pro 10` and `Cantarell Bold 11`, a text-scaling factor
-/// of 1.0, overlay scroll bars, the icon theme `Adwaita`.
+/// accent, the fonts `Cantarell 11` and `Source Code Pro 10`, a text-scaling factor of 1.0, overlay
+/// scroll bars, the icon theme `Adwaita`; none of the settings 0.7.2 did not read.
 #[cfg(all(target_os = "linux", feature = "portal", feature = "serde"))]
 fn default_gnome_data() -> crate::gnome::GnomePortalData {
     crate::gnome::GnomePortalData {
         is_dark: false,
         accent_rgb: None,
+        gsettings_accent: None,
         high_contrast: false,
         reduce_motion: None,
         font_name: Some("Cantarell 11".to_owned()),
         monospace_font_name: Some("Source Code Pro 10".to_owned()),
-        titlebar_font: Some("Cantarell Bold 11".to_owned()),
+        font_hinting: None,
         text_scaling_factor: Some(1.0),
-        session_type: None,
         overlay_scrolling: Some(true),
         cursor_blink: None,
         cursor_blink_time: None,
         cursor_blink_timeout: None,
         icon_theme: Some("Adwaita".to_owned()),
+        cursor_theme: None,
+        cursor_size: None,
+        button_layout: None,
+        double_click: None,
+        drag_threshold: None,
         gsettings_high_contrast: None,
+        show_status_shapes: None,
     }
 }
 
@@ -108,19 +114,10 @@ pub(crate) fn gnome_cases() -> Vec<(&'static str, crate::gnome::GnomePortalData)
         ),
         ("reduced motion", with(|d| d.reduce_motion = Some(true))),
         (
-            "a text scale on Wayland",
-            with(|d| {
-                d.text_scaling_factor = Some(1.5);
-                d.session_type = Some("wayland".to_owned());
-            }),
+            SCALED_ON_WAYLAND,
+            with(|d| d.text_scaling_factor = Some(1.5)),
         ),
-        (
-            "a text scale on X11",
-            with(|d| {
-                d.text_scaling_factor = Some(1.5);
-                d.session_type = Some("x11".to_owned());
-            }),
-        ),
+        (SCALED_ON_X11, with(|d| d.text_scaling_factor = Some(1.5))),
         (
             "Adwaita Sans 14",
             with(|d| d.font_name = Some("Adwaita Sans 14".to_owned())),
@@ -151,7 +148,6 @@ pub(crate) fn gnome_cases() -> Vec<(&'static str, crate::gnome::GnomePortalData)
             with(|d| {
                 d.font_name = None;
                 d.monospace_font_name = None;
-                d.titlebar_font = None;
             }),
         ),
         (
@@ -177,6 +173,31 @@ pub(crate) fn gnome_cases() -> Vec<(&'static str, crate::gnome::GnomePortalData)
             with(|d| d.icon_theme = Some("Papirus".to_owned())),
         ),
     ]
+}
+
+/// GNOME's case of a text scale for a window on Wayland.
+#[cfg(all(target_os = "linux", feature = "portal", feature = "serde"))]
+const SCALED_ON_WAYLAND: &str = "a text scale on Wayland";
+
+/// GNOME's case of a text scale for a window on X11.
+#[cfg(all(target_os = "linux", feature = "portal", feature = "serde"))]
+const SCALED_ON_X11: &str = "a text scale on X11";
+
+/// The reader's snapshot of GNOME's case `name` with the settings `data`, its context told the window's
+/// backend in the two cases of a text scale: where none is told, the type of the session the test runs in
+/// decides whether the scale is applied (`ThemeContext::x11_font_text_scale`).
+#[cfg(all(target_os = "linux", feature = "portal", feature = "serde"))]
+pub(crate) fn gnome_snapshot(
+    name: &str,
+    data: &crate::gnome::GnomePortalData,
+) -> super::SystemSnapshot {
+    let mut snapshot = super::portal::snapshot_from_gnome_data(data);
+    snapshot.context.display_backend = match name {
+        SCALED_ON_WAYLAND => Some(crate::DisplayBackend::Wayland),
+        SCALED_ON_X11 => Some(crate::DisplayBackend::X11),
+        _ => None,
+    };
+    snapshot
 }
 
 /// The settings of 0.7.2's Windows reader tests (`windows.rs`, `light_reader`): light (a black
@@ -705,7 +726,7 @@ fn themes() -> Vec<(String, crate::preset::Theme)> {
     let mut themes = Vec::new();
     #[cfg(all(target_os = "linux", feature = "portal"))]
     themes.extend(gnome_cases().into_iter().map(|(name, data)| {
-        let snapshot = super::portal::snapshot_from_gnome_data(&data);
+        let snapshot = gnome_snapshot(name, &data);
         (format!("GNOME: {name}"), theme_of(snapshot, None))
     }));
     themes.extend(windows_cases().into_iter().map(|(name, settings)| {
@@ -799,7 +820,7 @@ pub fn reader_cases() -> crate::Result<Vec<(String, crate::preset::Theme)>> {
 mod tests {
     use super::*;
 
-    /// The test data's own count: GNOME's 24 cases (on Linux with `portal`), Windows' 16 and macOS' 19,
+    /// The test data's own count: GNOME's 24 cases (on Linux with `portal`), Windows' 19 and macOS' 19,
     /// as the presets' snapshot tests count them.
     #[cfg(feature = "serde")]
     #[test]
@@ -810,7 +831,7 @@ mod tests {
         } else {
             0
         };
-        assert_eq!(cases.len(), gnome + 16 + 19);
+        assert_eq!(cases.len(), gnome + 19 + 19);
         let mut names = std::collections::BTreeSet::new();
         for (name, theme) in &cases {
             assert!(names.insert(name.clone()), "two cases named {name}");
