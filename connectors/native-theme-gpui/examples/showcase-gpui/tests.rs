@@ -13432,6 +13432,61 @@ fn the_rows_of_the_pick_list_are_each_as_tall_as_their_text(cx: &mut TestAppCont
     }
 }
 
+/// The two neighbouring rows the Data page's List of several rows starts
+/// with selected keep the corners kde-breeze states for a selected row, all
+/// four of each, and their info says they stand apart; where the theme
+/// shapes no selected row, it says the run is one block. Forwarding
+/// `selected_neighbors` under kde-breeze squares the corners that face each
+/// other.
+#[gpui::test]
+fn neighbouring_selected_rows_keep_the_themes_corners(cx: &mut TestAppContext) {
+    use crate::demo::{ListRowState, data_kit::PICK_LIST};
+    use native_theme::WidgetState;
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_light_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    let corners = theme(&mut cx, &showcase)
+        .and_then(|r| crate::info::radius_of(&r.list.highlight(WidgetState::SELECTED)))
+        .filter(|radius| *radius > 0.0);
+    assert!(
+        corners.is_some(),
+        "kde-breeze no longer rounds a selected row, so this proves nothing"
+    );
+    let Some(corners) = corners else { return };
+    let active = read(&mut cx, &showcase, |_, cx| Theme::global(cx).list_active);
+    let scale = cx.update(|window, _| window.scale_factor());
+    let rows: Vec<_> = quads_inside(&mut cx, PICK_LIST)
+        .into_iter()
+        .filter(|q| q.background.as_solid() == Some(active))
+        .map(|q| q.corner_radii)
+        .collect();
+    assert_eq!(rows.len(), 2, "a fill for each selected row: {rows:?}");
+    for c in &rows {
+        for radius in [c.top_left, c.top_right, c.bottom_right, c.bottom_left] {
+            assert!(
+                (radius.0 - corners * scale).abs() < 0.01,
+                "a selected row's corner is not list.highlight(SELECTED)'s {corners}: {rows:?}"
+            );
+        }
+    }
+    let info = settle_on(&mut cx, &showcase, "data-pick-list-row-1");
+    let said = |info: &WidgetInfo| note_of(&info.instance, "selected neighbours").map(String::from);
+    assert!(
+        info.as_ref()
+            .and_then(said)
+            .is_some_and(|text| text.starts_with("each selected row stands apart")),
+        "{info:?}"
+    );
+    let plain = read(&mut cx, &showcase, |_, cx| {
+        let state = ListRowState::Selected;
+        crate::info::data_kit::pick_row(Theme::global(cx), "a", state, true, false, None)
+    });
+    assert!(
+        said(&plain).is_some_and(|text| text.contains("one block")),
+        "{plain:?}"
+    );
+}
+
 /// A List row and a Tree row under the pointer letter their label in
 /// `list.item_label(HOVER).color` (M9-008), and in
 /// `list.item_label(NONE)`'s colour at rest. The label is plain text, so it

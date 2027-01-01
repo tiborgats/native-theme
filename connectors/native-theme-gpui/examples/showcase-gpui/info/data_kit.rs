@@ -8,7 +8,7 @@ use super::{
     WidgetInfo, claim,
     data::{list_fill, list_item, scrollbar_room, tree},
 };
-use crate::demo::ListRowState;
+use crate::demo::{ListRowState, selected_row_shaped};
 
 /// What either of `demo::data_kit`'s `DataTable`s paints of `columns`
 /// columns and `rows` rows, whatever is selected in it; `striped` as
@@ -151,12 +151,15 @@ pub fn pick_list(native: Option<&NtTheme>, rows: usize) -> WidgetInfo {
 }
 
 /// A row of [`pick_list`] reading `label`, marked `state`, keeping `gutter`
-/// clear for the scrollbar; `styled` where it takes `geometry::list_item`.
+/// clear for the scrollbar; `styled` where it takes `geometry::list_item`,
+/// `shaped` where the theme shapes a selected row
+/// (`demo::selected_row_shaped`).
 pub fn pick_row(
     t: &Theme,
     label: &str,
     state: ListRowState,
     styled: bool,
+    shaped: bool,
     gutter: Option<gpui::Pixels>,
 ) -> WidgetInfo {
     let info = list_item(t, label, state, styled, scrollbar_room(styled, gutter));
@@ -165,13 +168,23 @@ pub fn pick_row(
     } else {
         info
     };
-    info.instance("selected neighbours", "a run of selected rows is drawn as one block: a row squares its corners where the row before or after it is selected too (gpui-component/list/list_item.rs, ListItem::render)")
+    info.instance("selected neighbours", if shaped {
+        "each selected row stands apart, with the corners and the margin of list.highlight(SELECTED) the theme states: the showcase leaves out ListItem::selected_neighbors, which would square the corners that face each other (gpui-component/list/list_item.rs, ListItem::render)"
+    } else {
+        "a run of selected rows is drawn as one block: a row squares its corners where the row before or after it is selected too (gpui-component/list/list_item.rs, ListItem::render)"
+    })
 }
 
 /// The Tree of several selected rows (`demo::data_kit::pick_tree`); its rows
 /// report themselves (`data::tree_row`).
 pub fn pick_tree(native: Option<&NtTheme>) -> WidgetInfo {
-    tree(native)
+    let info = tree(native);
+    let info = if native.is_some_and(selected_row_shaped) {
+        info.not_themeable("selected neighbours", "the corners list.highlight(SELECTED) states are square where two selected rows meet: the Tree tells each row of its selected neighbours after its closure built the row, and the row squares the corners between them over the style it was given (gpui-component/tree.rs, RenderOnce for Tree; gpui-component/list/list_item.rs, ListItem::render)")
+    } else {
+        info
+    };
+    info
         .variant("several rows selectable")
         .instance("selection", "a click selects one row and opens or closes a folder, Ctrl+click adds or removes one and opens nothing, Shift+click and Shift with Up and Down select a range, Ctrl+A every row, those in closed folders too (gpui-base/tree.rs, TreeState::multiple)")
 }

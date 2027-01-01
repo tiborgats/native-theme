@@ -9008,6 +9008,16 @@ impl RowBox {
     }
 }
 
+/// Whether `r` states a shape of its own for a selected row's highlight,
+/// corners or a margin ([`RowBox`]): each row of a run of selected ones then
+/// stands apart, and `ListItem::selected_neighbors`, which draws the run as
+/// one block, would square the stated corners (list/list_item.rs,
+/// `RenderOnce for ListItem`).
+pub(crate) fn selected_row_shaped(r: &native_theme::ResolvedTheme) -> bool {
+    let row = RowBox::of(r, true);
+    row.corners.is_some() || row.margin.iter().any(Option::is_some)
+}
+
 #[cfg(feature = "widgets")]
 impl ListRow {
     /// The row as `native_theme_gpui::widgets::ListRow` draws it under the

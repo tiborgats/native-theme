@@ -14,7 +14,9 @@ use gpui_component::{
     v_flex,
 };
 
-use super::{ListRowState, applies, framed_rows, kit_row, list_gutter, tree_row};
+use super::{
+    ListRowState, applies, framed_rows, kit_row, list_gutter, selected_row_shaped, tree_row,
+};
 use crate::app::Showcase;
 use crate::info::{self, InfoExt, InfoRegistry, WidgetInfo};
 use crate::support::{data_table_stripes, refined, resolved, value};
@@ -242,11 +244,13 @@ impl Selectable for PickRow {
 impl RenderOnce for PickRow {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = ListRowState::of(self.selected, self.right_clicked);
+        let shaped = resolved(cx).is_some_and(selected_row_shaped);
         let row_info = info::data_kit::pick_row(
             cx.theme(),
             self.title,
             state,
             applies(cx, native_theme_gpui::geometry::list_item),
+            shaped,
             list_gutter(cx),
         );
         let text = v_flex()
@@ -257,7 +261,7 @@ impl RenderOnce for PickRow {
         let [previous, next] = self.neighbours;
         own_height(kit_row(&self.ui, cx, id, row_info, text, state))
             .secondary_selected(self.right_clicked)
-            .selected_neighbors(previous, next)
+            .when(!shaped, |row| row.selected_neighbors(previous, next))
     }
 }
 
