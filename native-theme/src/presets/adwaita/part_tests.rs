@@ -270,8 +270,9 @@ fn the_square_parts_are_square() {
     }
 }
 
-/// The ring is 2 inside a drop-down and a list's row, and on no box of a check box, no list and no
-/// side bar (GN-15, GN-91.7, .8, .11). A container that said nothing got a ring beside its row's.
+/// The ring is 2 inside a drop-down, a list's row and a side bar's, and on no box of a check box, no
+/// list and no side bar (GN-15, GN-91.7, .8, .11). A container that said nothing got a ring beside
+/// its row's; a side bar whose row said nothing showed no focus at all.
 #[test]
 fn the_ring_is_on_the_part_gtk_draws_it_on() -> TestResult {
     for theme in both_schemes() {
@@ -287,6 +288,7 @@ fn the_ring_is_on_the_part_gtk_draws_it_on() -> TestResult {
         for (what, part) in [
             ("drop-down", theme.combo_box.field(NONE)),
             ("row", theme.list.row(NONE)),
+            ("side bar row", theme.sidebar.item(NONE)),
         ] {
             let ring = part.focus.ok_or(what)?;
             assert_eq!(ring.offset, -2.0, "{what}");

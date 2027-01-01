@@ -61390,6 +61390,24 @@ value = "none"
 source = "measured/gnome-rows.md GN-30, GN-73: in one frame"
 
 [[entry]]
+row = "GNOME E130"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(NONE).focus.offset"
+value = -2.0
+source = "measured/gnome-rows.md GN-91.8, GN-15: the ring on the row, inside a list's row by its own width"
+
+[[entry]]
+row = "GNOME E130"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(NONE).focus.offset"
+value = -2.0
+source = "measured/gnome-rows.md GN-91.8, GN-15: the ring on the row, inside a list's row by its own width"
+
+[[entry]]
 row = "GNOME E29"
 release = "0.8.4"
 preset = "adwaita"

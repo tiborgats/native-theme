@@ -2741,7 +2741,14 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         tab: tab(c, &colors, &typography, ctx.contrast),
         menu: menu(c, &colors, &typography, &layout, ctx.direction),
         menu_bar: menu_bar(c, &colors, &typography),
-        sidebar: sidebar(c, &typography, ctx.direction, ctx.text_scale),
+        sidebar: sidebar(
+            c,
+            &colors,
+            &typography,
+            ctx.direction,
+            ctx.text_scale,
+            motion,
+        ),
         toolbar: toolbar(c, &colors, &typography, motion),
         status_bar: status_bar(&colors, &typography, ctx.direction),
         tooltip: tooltip(c, &colors, &typography, &layout),
@@ -5643,9 +5650,11 @@ fn status_bar(
 /// window wide within two bounds that grow with the text.
 fn sidebar(
     c: &SchemeColors,
+    roles: &ColorRoles,
     typography: &Typography,
     direction: Direction,
     text_scale: f32,
+    motion: Motion,
 ) -> SidebarWidget {
     // `sidebar.border`: gnome.md 3.22: only the inner edge, the right one from left to right
     let edge = match direction {
@@ -5678,6 +5687,9 @@ fn sidebar(
             // `sidebar.item` stroke, margin: gnome-rows.md GN-91.8 (measured): none but the gap
             PartProp::Stroke(Stroke::None),
             PartProp::Margin(Edges::ZERO),
+            // `sidebar.item` focus: gnome-rows.md GN-91.8 (measured): the ring is on the row, whose
+            // box is the fill's; GN-15 (measured): inside a list's row by its own width, 2
+            focus_ring(roles, FOCUS_RING_OFFSET, motion),
             // `sidebar.item` transition: gnome-rows.md GN-30, GN-73 (measured): in one frame
             PartProp::Transition(None),
         ])
