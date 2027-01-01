@@ -11,6 +11,7 @@ use native_theme::{ResolvedTheme, StatusKind};
 
 use super::*;
 
+mod fade;
 mod rows;
 
 /// The page under the overlays: a focusable square that counts its clicks,

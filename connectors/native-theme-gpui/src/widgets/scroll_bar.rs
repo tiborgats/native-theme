@@ -1300,6 +1300,7 @@ pub fn scroll_area(
         disabled: false,
         focus: None,
         mode: None,
+        panel: None,
         style: StyleRefinement::default(),
     }
 }
@@ -1314,6 +1315,7 @@ pub struct ScrollArea {
     disabled: bool,
     focus: Option<FocusHandle>,
     mode: Option<ScrollbarMode>,
+    panel: Option<Hsla>,
     style: StyleRefinement,
 }
 
@@ -1353,6 +1355,13 @@ impl ScrollArea {
     #[must_use]
     pub fn mode(mut self, mode: ScrollbarMode) -> Self {
         self.mode = Some(mode);
+        self
+    }
+
+    /// The fill of the panel the area lies in, which its content fades into
+    /// and which it does not paint; `None`: it lies on the window.
+    pub(super) fn on_panel(mut self, fill: Option<Hsla>) -> Self {
+        self.panel = fill;
         self
     }
 }
@@ -1397,8 +1406,10 @@ impl RenderOnce for ScrollArea {
             };
             WheelChain::new(&self.handle, bounce).into_any_element()
         };
-        // Over the area's own fill where the caller gives one of one colour.
+        // Over the area's own fill where the caller gives one of one colour,
+        // else over the panel's, each as it looks on the window.
         let own = self.style.background.as_ref().and_then(Fill::color);
+        let own = own.and_then(|own| own.as_solid()).or(self.panel);
         let ground = ThemeSource::of(cx)
             .and_then(|t| {
                 t.look(|r| {
@@ -1407,7 +1418,7 @@ impl RenderOnce for ScrollArea {
                 })
             })
             .flatten()
-            .map(|window| own.and_then(|own| own.as_solid()).unwrap_or(window));
+            .map(|window: Hsla| own.map_or(window, |own| window.blend(own)));
         let content = match ground {
             Some(ground) => edge_fade::faded(content, self.handle.clone(), ground),
             None => content,

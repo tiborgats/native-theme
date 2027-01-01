@@ -1214,6 +1214,7 @@ impl RenderOnce for Sidebar {
         )
         .of_view(&focus)
         .disabled(disabled)
+        .on_panel(crate::fill_color(&look.container))
         .size_full();
         let scale = window.scale_factor();
         let [line_top, line_right, line_bottom, line_left] =

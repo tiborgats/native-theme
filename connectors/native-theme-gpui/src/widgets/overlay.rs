@@ -1924,6 +1924,7 @@ impl Panel<'_> {
                     self.body,
                     padded(div(), middle).children(body),
                 )
+                .on_panel(crate::fill_color(&look.panel))
                 .min_h_0(),
             );
         let footer = footer.then(|| {

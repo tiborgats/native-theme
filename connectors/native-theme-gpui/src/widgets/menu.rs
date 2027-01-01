@@ -2855,9 +2855,16 @@ impl Render for Menu {
         });
         let rows = match &scrollers {
             Some(look) => self.scrolled_rows(look, rows, cap, cx),
-            None => super::scroll_area(("native-menu-scroll", self.depth), &self.scroll, rows)
-                .max_h(cap)
-                .into_any_element(),
+            None => {
+                let fill = match (&themed_panel, skin.look()) {
+                    (Some(_), Some(look)) => crate::fill_color(&look.panel),
+                    _ => Some(cx.theme().popover),
+                };
+                super::scroll_area(("native-menu-scroll", self.depth), &self.scroll, rows)
+                    .on_panel(fill)
+                    .max_h(cap)
+                    .into_any_element()
+            }
         };
         let stated = |sides| {
             let look = skin.look()?;
