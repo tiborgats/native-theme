@@ -868,7 +868,8 @@ pub fn focus_ring_offset(r: &ResolvedTheme) -> f32 {
 
 /// A part's focus line under its label (`FocusKind::Underline`), as [`focus_underline_of`]
 /// reads it: the line's colour, its thickness and how far its centre line lies below the
-/// label's box, in logical pixels, and whether it is shown only for a focus that followed a key.
+/// label's box, in logical pixels, whether it is shown only for a focus that followed a key, and
+/// how long it stays after the last one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FocusUnderline {
     /// The line's colour, `focus.stroke`'s.
@@ -880,6 +881,9 @@ pub struct FocusUnderline {
     /// `focus.trigger == Some(KeyboardOnly)`: shown only for a focus that followed a key
     /// ([`crate::focus_by_key`]); else, `Always`, for any focus.
     pub keyboard_only: bool,
+    /// How long the line stays after the last key press, `focus.timeout_ms`, where the theme
+    /// states it: [`crate::focus_in_time`] says whether that time is over.
+    pub timeout_ms: Option<u32>,
 }
 
 /// The focus line `part` states (`part.focus`), where it is a `FocusKind::Underline` with one
@@ -905,6 +909,7 @@ pub fn focus_underline_of(part: &PartStyle) -> Option<FocusUnderline> {
         width,
         offset: focus.offset,
         keyboard_only,
+        timeout_ms: focus.timeout_ms,
     })
 }
 

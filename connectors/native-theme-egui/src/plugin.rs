@@ -942,6 +942,17 @@ impl FocusOrigin {
             self.key_moved()
         }
     }
+
+    /// When a key was last pressed since `id` has the focus, asked in a pass at `now` before its
+    /// end: what [`FocusOrigin::last_key`] gives there. Stores nothing.
+    fn last_key_for(&self, id: egui::Id, now: f64) -> Option<f64> {
+        if self.key_now {
+            Some(now)
+        } else {
+            self.key_at
+                .filter(|_| self.focused == Some(id) || self.key_moved())
+        }
+    }
 }
 
 /// Whether the focus of widget `id` followed a key, as the install plugin decides it for the
@@ -960,6 +971,38 @@ pub fn focus_by_key(ctx: &Context, id: Id) -> bool {
             .get(&viewport)
             .is_some_and(|origin| origin.by_key_for(id))
     }) == Some(true)
+}
+
+/// Whether the focus indicator of widget `id`, which has the focus, is still shown by the time
+/// its theme gives it, `timeout_ms` (`FocusIndicator::timeout_ms`), as the install plugin decides
+/// it for the focus ring: gone that long after the last key press since the widget has the focus,
+/// back at the next one; with no key since, as after a click alone, and with no time stated, it
+/// stays. Within its time one repaint is asked for, at the moment it goes. `true` without the
+/// install plugin. A widget that draws an indicator of its own, a line under its label say
+/// ([`crate::focus_underline_of`]), asks it in each pass it would draw it in; call it from widget
+/// code, never from inside a plugin's hook.
+#[must_use]
+pub fn focus_in_time(ctx: &Context, id: Id, timeout_ms: Option<u32>) -> bool {
+    let Some(timeout_ms) = timeout_ms else {
+        return true;
+    };
+    let (viewport, now) = (ctx.viewport_id(), ctx.input(|i| i.time));
+    let last_key = ctx
+        .with_plugin(|plugin: &mut NativeThemePlugin| {
+            plugin
+                .focus_origin
+                .get(&viewport)
+                .and_then(|origin| origin.last_key_for(id, now))
+        })
+        .flatten();
+    let Some(last_key) = last_key else {
+        return true;
+    };
+    let left = last_key + f64::from(timeout_ms) / 1000.0 - now;
+    if left > 0.0 {
+        ctx.request_repaint_after_secs(left as f32);
+    }
+    left > 0.0
 }
 
 /// The install plugin of spec §10.3: the OS colour scheme where the integration reports none, the

@@ -972,7 +972,8 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   (`timeout_ms`), it goes that long after the last key press since the widget
   has the focus, however the focus came, and is back at the next one; after a
   click with no key since, it stays. A
-  focus line (`FocusKind::Underline`) does not follow that time. The parts:
+  focus line (`FocusKind::Underline`) goes and comes back by the same rule; a
+  widget of your own asks `focus_in_time` for it. The parts:
 
   | Role | Part |
   |---|---|

@@ -77,7 +77,7 @@ const WAYS: [(&str, Add); 6] = [
 /// container's corners grown by 3, left to right and right to left, within its clip; and the
 /// indicator has the ring the theme states on it beside that one, round its 16 px where it stands.
 /// Without the container's read the ring is the indicator's alone; were the container's drawn in
-/// its place, the indicator had none; without the widgets' word of the indicator's place, from
+/// its place, the indicator would have none; without the widgets' word of the indicator's place, from
 /// right to left its ring is not round it; without `offset_sides` the container's lies 3 from the
 /// sides.
 #[test]

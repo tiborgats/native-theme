@@ -22,6 +22,7 @@ fn a_focus_line_is_on_whole_pixels_and_cut_to_its_widget() {
         width: 1.0,
         offset: 1.0,
         keyboard_only: true,
+        timeout_ms: None,
     };
     let text = egui::Rect::from_min_max(egui::pos2(10.3, 5.0), egui::pos2(30.7, 17.0));
     // the line in physical pixels in a widget of `right` and `bottom`
@@ -57,6 +58,7 @@ fn below_one_a_focus_line_is_one_device_row_inside_its_widgets_span() {
         width: 1.0,
         offset: 2.0,
         keyboard_only: true,
+        timeout_ms: None,
     };
     let rect = |x0: f32, y0: f32, x1: f32, y1: f32| {
         egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1))
@@ -128,6 +130,7 @@ fn a_focus_line_is_its_own_rectangle_where_the_theme_states_no_raster_rule() {
         width: 1.0,
         offset: 2.0,
         keyboard_only: true,
+        timeout_ms: None,
     };
     let text = egui::Rect::from_min_max(egui::pos2(24.0, 52.0), egui::pos2(57.0, 70.0));
     let widget = egui::Rect::from_min_max(egui::pos2(0.0, 50.0), egui::pos2(60.0, 72.0));
