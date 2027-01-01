@@ -1151,7 +1151,8 @@ jobs:
       # are pressed there through System Events, as their user defaults are
       # not documented, and the pane is listed after every press, which says
       # whether the one turns the other; per state the specimens pass and the
-      # tooltip, destructive and disabled cases: baseline/ (both off),
+      # sizes, destructive, disabled and tooltip cases and, but in baseline/,
+      # the dialogs and menus passes: baseline/ (both off),
       # contrast/ (Increase contrast pressed, "Show borders" as System
       # Settings then leaves it), contrast-borders-<on|off>/ (the same with
       # "Show borders" the other way) and borders/ (Increase contrast off
@@ -1161,7 +1162,7 @@ jobs:
       # state; what System Settings and the probe's process then read of it is
       # recorded, and is no failure. Each press compares the user defaults
       # before and after (<state>-defaults.txt). Every case is a process of
-      # its own, given 900 s and a second try (the first's output is kept as
+      # its own, given 1800 s and a second try (the first's output is kept as
       # <case>-attempt-1/), and none stops the next; after 5 hours the rest is
       # left out, so that the job's own 6 cost no artifact. settings.txt records
       # every write, read-back, press and exit status, and the step's result
@@ -1193,19 +1194,21 @@ jobs:
             if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid"; wait "$pid" 2>/dev/null; return 124; fi
             wait "$pid"
           }
-          # run_case <state> <case>: the case (or `specimens`, that pass) into
-          # <root>/<state>/<case>/, a second time where the first fails.
+          # run_case <state> <case>: the case (or the pass specimens, dialogs
+          # or menus) into <root>/<state>/<case>/, a second time where the
+          # first fails.
           run_case() {
             out="$root/$1/$2"
             case "$2" in
-              specimens) flags="--specimens" ;;
-              *) flags="--remaining $2" ;;
+              specimens) flags="--button-pass --specimens" ;;
+              dialogs|menus) flags="--$2" ;;
+              *) flags="--button-pass --remaining $2" ;;
             esac
             for attempt in 1 2; do
               left=$((18000 - SECONDS))
               if [ $left -lt 60 ]; then fail "$1/$2: left out: the step's 5 hours are used"; return; fi
               mkdir -p "$out"
-              limited $((left < 900 ? left : 900)) "$probe" --out "$out" --button-pass $flags > "$out/probe.txt" 2>&1
+              limited $((left < 1800 ? left : 1800)) "$probe" --out "$out" $flags > "$out/probe.txt" 2>&1
               status=$?
               say "$1/$2: attempt $attempt: exit $status, $(tail -n 1 "$out/probe.txt" | cut -c1-300)"
               if [ $status -eq 0 ]; then break; fi
@@ -1358,7 +1361,8 @@ jobs:
             # first (a press of Increase contrast may have turned it on).
             state() {
               write_bool reduceTransparency false 0
-              for case in specimens destructive disabled tooltip; do run_case "$1" "$case"; done
+              for case in specimens sizes destructive disabled tooltip; do run_case "$1" "$case"; done
+              if [ "$1" != baseline ]; then run_case "$1" dialogs; run_case "$1" menus; fi
             }
             pane baseline AX_INCREASE_CONTRAST 0 || fail "the Display pane was not read"
             image_borders="$borders"
