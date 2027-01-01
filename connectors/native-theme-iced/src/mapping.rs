@@ -2029,7 +2029,8 @@ pub(crate) fn ring_stroke(stroke: &Stroke, home: &'static str) -> Mapped<Option<
 /// field's grown by the offset where the theme states none; spec §2,
 /// `FocusIndicator`), how it comes (`focus_ring.transition`) and how it goes
 /// (`focus_ring.exit_transition`), each at once where unstated and under less
-/// motion; `None` where the theme states no stroke. The ring is
+/// motion, and how far outside its place it then begins and ends
+/// (`focus_ring.travel`); `None` where the theme states no stroke. The ring is
 /// painted over the field: one inset at the field's edge (offset minus its
 /// width, libadwaita's) is the band over the field's outermost width, which
 /// the field styles leave to it ([`styles::text_input`]).
@@ -2431,11 +2432,13 @@ fn indicator_look(
         f.trigger == Some(FocusTrigger::KeyboardOnly),
     )
     .filter(|_| f.offset_sides.is_none_or(f32::is_finite))
+    .filter(|_| (f.travel).is_none_or(|way| way.outer.is_finite() && way.inner.is_finite()))
     .map(|look| RingLook {
         offset_sides: f.offset_sides,
         timeout_ms: f.timeout_ms,
         motion: crate::fade::Motion::of(r, f.transition, homes.transition),
         exit: crate::fade::Motion::of(r, f.exit_transition, homes.exit_transition),
+        travel: f.travel,
         ..look.with(inner, corners)
     }))
 }
