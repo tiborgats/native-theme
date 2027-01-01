@@ -376,7 +376,8 @@ pub struct DropDownState<D: SearchableListDelegate> {
     /// ([`Self::escape`]).
     before: Option<IndexPath>,
     /// Whether Escape closed WinUI 3's list and was not released since
-    /// ([`escape_ends_here`]).
+    /// ([`escape_ends_here`]), the focus still here to hear it released
+    /// ([`Self::blurred`]).
     escape_held: bool,
     /// The word typed on WinUI 3's box, closed or open, and its end
     /// ([`WORD_ENDS`]).
@@ -646,7 +647,14 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     }
 
     fn blurred(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.open && !self.watched.iter().any(|h| h.contains_focused(window, cx)) {
+        let holds = self.watched.iter().any(|h| h.contains_focused(window, cx));
+        // The release of an Escape held goes where the focus is now, and to
+        // another window where this one is no longer active.
+        let hears = holds && window.is_window_active();
+        if !hears && std::mem::take(&mut self.escape_held) {
+            cx.notify();
+        }
+        if self.open && !holds {
             self.close(window, cx);
         }
     }
