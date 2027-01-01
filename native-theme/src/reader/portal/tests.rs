@@ -101,12 +101,13 @@ fn each_setting_reaches_its_slot() -> TestResult {
 }
 
 /// The settings 0.8.4 reads reach their slots, and through the builder the
-/// theme; the hinting brings the grey GNOME draws in whatever it is. A slot
-/// the builder does not lay leaves the preset's value.
+/// theme; the hinting brings the grey GNOME draws in whatever it is, and the
+/// preset's coverage stands beside it. A slot the builder does not lay leaves
+/// the preset's value.
 #[test]
 fn the_pointer_the_buttons_and_the_hinting_reach_the_theme() {
     use crate::preset::Theme;
-    use crate::typography::FontHinting;
+    use crate::typography::{FontHinting, TextCoverage};
     let data = GnomePortalData {
         font_hinting: Some(FontHinting::Full),
         cursor_theme: Some("Bibata".to_owned()),
@@ -127,7 +128,8 @@ fn the_pointer_the_buttons_and_the_hinting_reach_the_theme() {
             Some(Antialiasing::Grayscale),
             Some(FontHinting::Full),
             None,
-            None
+            None,
+            Some(TextCoverage::Linear)
         )
     );
     assert_eq!(theme.layout.cursor_theme.as_deref(), Some("Bibata"));
@@ -148,7 +150,8 @@ fn the_pointer_the_buttons_and_the_hinting_reach_the_theme() {
 
 /// GNOME's default session, every setting at its schema's default
 /// (gnome-rows.md GN-1, GN-72) and its blue from the portal or from gsettings, is exactly the
-/// preset in both schemes: a value the preset states otherwise than GNOME's
+/// preset in both schemes but for the theme's name, which is the system's
+/// ([`THEME_NAME`]): a value the preset states otherwise than GNOME's
 /// default, or a place the accent reaches and the preset's own constant does
 /// not equal, fails.
 #[test]
@@ -182,13 +185,14 @@ fn gnome_s_default_session_is_the_preset() {
             ..nothing_read()
         };
         let snapshot = snapshot_from_gnome_data(&data);
-        assert_eq!(
-            Theme::preset(snapshot.preset)
-                .with_system_overrides(snapshot.overrides)
-                .resolve(&snapshot.context),
-            Theme::preset(Preset::Adwaita).resolve(&snapshot.context),
-            "dark {is_dark}, by the portal {by_portal}"
-        );
+        let preset = Theme::preset(Preset::Adwaita).resolve(&snapshot.context);
+        let mut theme = Theme::preset(snapshot.preset)
+            .with_system_overrides(snapshot.overrides)
+            .resolve(&snapshot.context);
+        assert_eq!(&*theme.name, THEME_NAME);
+        assert_eq!(&*preset.name, Preset::Adwaita.display_name());
+        theme.name = preset.name.clone();
+        assert_eq!(theme, preset, "dark {is_dark}, by the portal {by_portal}");
     }
 }
 

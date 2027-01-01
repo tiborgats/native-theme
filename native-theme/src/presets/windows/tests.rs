@@ -139,6 +139,24 @@ fn a_primary_button_is_the_accent_until_disabled() {
     }
 }
 
+/// A hovered primary button keeps its label and its outline at rest, as
+/// WinUI's pointer-over brushes are the rest ones, and states both for the
+/// pointer: without the rules the label and the outline would be at rest's
+/// without a mark, as if no source gave them.
+#[test]
+fn a_hovered_primary_button_states_its_label_and_outline() {
+    for theme in both_schemes() {
+        let rest = ButtonQuery::primary();
+        let hovered = rest.state(WidgetState::HOVER);
+        let label = theme.button.label(hovered);
+        assert_eq!(label.color, theme.button.label(rest).color);
+        assert!(label.from_state.contains(crate::style::TextStated::COLOR));
+        let body = theme.button.body(hovered);
+        assert_eq!(body.stroke, theme.button.body(rest).stroke);
+        assert!(body.from_state.contains(PartStated::STROKE));
+    }
+}
+
 /// A checked box and a checked radio button change their fill under the
 /// pointer ([`a_checked_or_mixed_box_hovered_and_pressed_takes_the_accent_s_secondary_and_tertiary_fills`]);
 /// disabled, a checked or mixed box and a checked radio button take `AccentFillColorDisabled`
@@ -702,6 +720,12 @@ fn right_to_left_mirrors_the_unequal_sides() {
                 t.expander.arrow_button(REST).margin,
                 t.tab.close_button(REST).margin,
                 t.message.container(StatusQuery::new(REST)).padding,
+                t.segmented_control
+                    .segment(StyleQuery::<()>::new(REST).position(GroupPosition::First))
+                    .margin,
+                t.segmented_control
+                    .segment(StyleQuery::<()>::new(REST).position(GroupPosition::Last))
+                    .margin,
             ]
         };
         assert_eq!(
@@ -717,6 +741,8 @@ fn right_to_left_mirrors_the_unequal_sides() {
                 Edges::new(0.0, 8.0, 0.0, 0.0),
                 Edges::new(0.0, 0.0, 0.0, 4.0),
                 Edges::new(0.0, 0.0, 0.0, 16.0),
+                Edges::new(4.0, 2.0, 4.0, 4.0),
+                Edges::new(4.0, 4.0, 4.0, 2.0),
             ]
         );
         assert_eq!(
@@ -732,6 +758,8 @@ fn right_to_left_mirrors_the_unequal_sides() {
                 Edges::new(0.0, 0.0, 0.0, 8.0),
                 Edges::new(0.0, 4.0, 0.0, 0.0),
                 Edges::new(0.0, 16.0, 0.0, 0.0),
+                Edges::new(4.0, 4.0, 4.0, 2.0),
+                Edges::new(4.0, 2.0, 4.0, 4.0),
             ]
         );
         // And nothing else differs.
@@ -745,6 +773,7 @@ fn right_to_left_mirrors_the_unequal_sides() {
         same.expander = ltr.expander.clone();
         same.tab = ltr.tab.clone();
         same.message = ltr.message.clone();
+        same.segmented_control = ltr.segmented_control.clone();
         assert_eq!(same, ltr);
     }
 }

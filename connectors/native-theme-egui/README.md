@@ -49,6 +49,7 @@ or the API reference on docs.rs):
 | `menu.panel(NONE)` shadow (else `popover.panel`'s), where `layout.shadow_enabled` | `visuals.popup_shadow` |
 | `input.field`, `colors.caret`, `caret.{width,blink_*}` | `visuals.text_edit_bg_color`, `visuals.text_cursor` |
 | `typography.rendering.hinting` | `visuals.text_options.font_hinting` (off for `None`; the others are egui's one way of it, see [Limits](#limits)) |
+| `typography.rendering.coverage` | `visuals.text_options.color_transfer_function`: how heavy text looks; straight where the theme lays a glyph's coverage as it is, a power of the coverage where it corrects it as DirectWrite does (see [Limits](#limits)) |
 | `typography.composition_underline` | both strokes of `visuals.ime_composition` |
 | `scrollbar.{track,thumb}` | `spacing.scroll`, thumb fills; the rest by `ui.native_scroll`, see [Scroll bars](#scroll-bars) |
 | `layout.{overscroll,scroll_edge_fade}` | `spacing.scroll.kinetic.rubber_band`, `spacing.scroll.fade.strength` (0 where the theme fades no edge) |
@@ -918,6 +919,16 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   drawn alike, and the letters stand by their unfitted widths under each, up
   to 3.4 px in a word of 15 letters from the fitted ones (measured with Hack
   and Ubuntu Light at 9, 10 and 13.5 pt).
+  A theme's coverage (`typography.rendering.coverage`) is one curve for every
+  text of a scheme, a power of the glyph's coverage: a straight one is drawn
+  as stated; DirectWrite's correction (windows-11) goes by each text's own
+  colour, and the power is the one that lays as much ink under the theme's
+  text colour, every coverage counted alike. Under windows-11 a pixel's alpha
+  is then off by up to 0.03 for black text and 0.07 for white, the most where
+  a glyph covers about a tenth of it or less (computed from the formula). A
+  text of another lightness keeps the same curve: a white label on the light
+  theme's accent button is about 0.2 of the alpha lighter at half coverage
+  than DirectWrite draws it.
 - **The row a text stands on:** egui centres a text's line box and paints it from
   the nearest whole pixel; Qt centres the letters' own height
   (`TextStyle::centre_baseline`), so a text egui's own `Button` or `Label`
@@ -1171,3 +1182,8 @@ Licensed under any of
 - [0BSD License](https://opensource.org/license/0bsd)
 
 at your option.
+
+This crate also includes code ported from Microsoft's Windows Terminal under
+the MIT License (DirectWrite's correction of a glyph's coverage), noted in
+[`NOTICE`](NOTICE), so its Cargo license expression is
+`(MIT OR Apache-2.0 OR 0BSD) AND MIT`.

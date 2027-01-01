@@ -1464,7 +1464,7 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 /// leaves it.
 ///
 /// The text rendering: where the theme states one (`typography.rendering`,
-/// which a reader of the system fills: KDE's from `kdeglobals`), an LCD
+/// the preset's own or a reader's: KDE's from `kdeglobals`), an LCD
 /// subpixel order or subpixel antialiasing is gpui's `Subpixel` mode, and
 /// greyscale antialiasing, or antialiasing off, is `Grayscale`
 /// (`App::set_text_rendering_mode`, one mode for every window of the `App`).
