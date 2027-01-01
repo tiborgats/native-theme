@@ -31091,7 +31091,7 @@ preset = "windows-11"
 scheme = "light"
 at = "segmented_control.segment(NONE).min_size[1]"
 value = 32.0
-source = "D31, R7, W-53: the whole control and each segment 32"
+source = "R7, W-53: a segment 32 high with the track's line inside the same 32, so the whole control is 32; gpui's widget still lays the line's room round the segments and draws 34 (unit K1)"
 
 [[entry]]
 row = "Windows D31"
@@ -31100,7 +31100,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "segmented_control.segment(NONE).min_size[1]"
 value = 32.0
-source = "D31, R7, W-53: the whole control and each segment 32"
+source = "R7, W-53: a segment 32 high with the track's line inside the same 32, so the whole control is 32; gpui's widget still lays the line's room round the segments and draws 34 (unit K1)"
 
 [[entry]]
 row = "Windows D31"
@@ -33541,7 +33541,7 @@ preset = "windows-11"
 scheme = "light"
 at = "combo_box.item(HOVER).fill"
 value = "#00000009"
-source = "W-56: SubtleFillColorSecondary"
+source = "W-11: SubtleFillColorSecondary"
 
 [[entry]]
 row = "Windows E15"
@@ -33550,7 +33550,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "combo_box.item(HOVER).fill"
 value = "#ffffff0f"
-source = "W-56: SubtleFillColorSecondary"
+source = "W-11: SubtleFillColorSecondary"
 
 [[entry]]
 row = "Windows E15"
@@ -33559,7 +33559,7 @@ preset = "windows-11"
 scheme = "light"
 at = "combo_box.item(PRESSED).fill"
 value = "#00000006"
-source = "W-56: SubtleFillColorTertiary"
+source = "W-11: SubtleFillColorTertiary"
 
 [[entry]]
 row = "Windows E15"
@@ -33568,7 +33568,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "combo_box.item(PRESSED).fill"
 value = "#ffffff0a"
-source = "W-56: SubtleFillColorTertiary"
+source = "W-11: SubtleFillColorTertiary"
 
 [[entry]]
 row = "Windows E15"
@@ -33577,7 +33577,7 @@ preset = "windows-11"
 scheme = "light"
 at = "combo_box.item(SELECTED).fill"
 value = "#00000009"
-source = "W-56: SubtleFillColorSecondary"
+source = "W-11: SubtleFillColorSecondary"
 
 [[entry]]
 row = "Windows E15"
@@ -33586,7 +33586,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "combo_box.item(SELECTED).fill"
 value = "#ffffff0f"
-source = "W-56: SubtleFillColorSecondary"
+source = "W-11: SubtleFillColorSecondary"
 
 [[entry]]
 row = "Windows E15"
@@ -33595,7 +33595,7 @@ preset = "windows-11"
 scheme = "light"
 at = "combo_box.item(HOVER|SELECTED).fill"
 value = "#00000006"
-source = "W-56: SubtleFillColorTertiary"
+source = "W-11: SubtleFillColorTertiary"
 
 [[entry]]
 row = "Windows E15"
@@ -33604,7 +33604,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "combo_box.item(HOVER|SELECTED).fill"
 value = "#ffffff0a"
-source = "W-56: SubtleFillColorTertiary"
+source = "W-11: SubtleFillColorTertiary"
 
 [[entry]]
 row = "Windows E15"
@@ -33613,7 +33613,7 @@ preset = "windows-11"
 scheme = "light"
 at = "combo_box.item(NONE).corners"
 value = 3.0
-source = "W-56: ComboBoxItemCornerRadius 3"
+source = "W-11: ComboBoxItemCornerRadius 3"
 
 [[entry]]
 row = "Windows E15"
@@ -33622,7 +33622,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "combo_box.item(NONE).corners"
 value = 3.0
-source = "W-56: ComboBoxItemCornerRadius 3"
+source = "W-11: ComboBoxItemCornerRadius 3"
 
 [[entry]]
 row = "Windows X5"
@@ -33631,7 +33631,7 @@ preset = "windows-11"
 scheme = "light"
 at = "menu.shortcut(NONE).color"
 value = "#0000009e"
-source = "W-45: TextFillColorSecondary"
+source = "W-2: TextFillColorSecondary"
 
 [[entry]]
 row = "Windows X5"
@@ -33640,7 +33640,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "menu.shortcut(NONE).color"
 value = "#ffffffc5"
-source = "W-45: TextFillColorSecondary"
+source = "W-2: TextFillColorSecondary"
 
 [[entry]]
 row = "Windows X5"
@@ -33649,7 +33649,7 @@ preset = "windows-11"
 scheme = "light"
 at = "menu.shortcut(DISABLED).color"
 value = "#0000005c"
-source = "W-45: TextFillColorDisabled"
+source = "W-2: TextFillColorDisabled"
 
 [[entry]]
 row = "Windows X5"
@@ -33658,7 +33658,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "menu.shortcut(DISABLED).color"
 value = "#ffffff5d"
-source = "W-45: TextFillColorDisabled"
+source = "W-2: TextFillColorDisabled"
 
 [[entry]]
 row = "Windows X5"
@@ -33667,7 +33667,7 @@ preset = "windows-11"
 scheme = "light"
 at = "menu.shortcut(NONE).size_px"
 value = 12.0
-source = "W-45: CaptionTextBlockStyle"
+source = "W-2: CaptionTextBlockStyle"
 
 [[entry]]
 row = "Windows X5"
@@ -33676,7 +33676,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "menu.shortcut(NONE).size_px"
 value = 12.0
-source = "W-45: CaptionTextBlockStyle"
+source = "W-2: CaptionTextBlockStyle"
 
 [[entry]]
 row = "Windows X5"
@@ -33685,7 +33685,7 @@ preset = "windows-11"
 scheme = "light"
 at = "menu.shortcut_gap"
 value = 24.0
-source = "W-45: the shortcut's margin 24"
+source = "W-2: the shortcut's margin 24"
 
 [[entry]]
 row = "Windows X5"
@@ -33694,7 +33694,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "menu.shortcut_gap"
 value = 24.0
-source = "W-45: the shortcut's margin 24"
+source = "W-2: the shortcut's margin 24"
 
 [[entry]]
 row = "Windows X5"
@@ -33883,7 +33883,7 @@ preset = "windows-11"
 scheme = "light"
 at = "timings.tooltip_linger_ms"
 value = 200
-source = "windows.md, tooltips"
+source = "E94, W-60: 201 to 225 ms after the pointer left"
 
 [[entry]]
 row = "Windows E94"
@@ -33892,7 +33892,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "timings.tooltip_linger_ms"
 value = 200
-source = "windows.md, tooltips"
+source = "E94, W-60: 201 to 225 ms after the pointer left"
 
 [[entry]]
 row = "Windows E94"
@@ -33937,7 +33937,7 @@ preset = "windows-11"
 scheme = "light"
 at = "timings.double_click_ms"
 value = 500
-source = "W-31: GetDoubleClickTime, its default"
+source = "W-70: GetDoubleClickTime, its default"
 
 [[entry]]
 row = "Windows E87"
@@ -33946,7 +33946,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "timings.double_click_ms"
 value = 500
-source = "W-31: GetDoubleClickTime, its default"
+source = "W-70: GetDoubleClickTime, its default"
 
 [[entry]]
 row = "Windows E87"
@@ -47923,3 +47923,2433 @@ scheme = "dark"
 at = "combo_box.item_icon(SELECTED).color"
 value = "unstated"
 source = "kde-more.md K1282 and K993 (measured): every row but a disabled one, current and hovered too, draws QIcon's Normal pixmap, unchanged"
+
+# the marks, each in its square of 12
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "marks.check"
+value = { lines = [[[0.12, 0.557], [0.376, 0.803], [0.885, 0.3]]], round = true }
+source = "fits.md M5, the points with round corners: the glyph E73E"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "marks.check"
+value = { lines = [[[0.12, 0.557], [0.376, 0.803], [0.885, 0.3]]], round = true }
+source = "fits.md M5, the points with round corners: the glyph E73E"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.checkmark(CHECKED).size"
+value = 12.0
+source = "W-7: the glyph at 12"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.checkmark(CHECKED).size"
+value = 12.0
+source = "W-7: the glyph at 12"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.checkmark(CHECKED).stroke_width"
+value = 1.23
+source = "fits.md M5"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.checkmark(CHECKED).stroke_width"
+value = 1.23
+source = "fits.md M5"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "marks.mixed"
+value = { boxes = [[0.156, 0.448, 0.692, 0.104]], corner_radius = 0.052 }
+source = "fits.md M7: the glyph E9AE"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "marks.mixed"
+value = { boxes = [[0.156, 0.448, 0.692, 0.104]], corner_radius = 0.052 }
+source = "fits.md M7: the glyph E9AE"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "marks.arrow"
+value = { lines = [[[0.213, 0.359], [0.5, 0.644], [0.787, 0.359]]], round = true }
+source = "fits.md M8, the points with round ends and corners, nearer to the capture than square ones: the glyph E70D"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "marks.arrow"
+value = { lines = [[[0.213, 0.359], [0.5, 0.644], [0.787, 0.359]]], round = true }
+source = "fits.md M8, the points with round ends and corners, nearer to the capture than square ones: the glyph E70D"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow(NONE).stroke_width"
+value = 1.0
+source = "fits.md M8"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow(NONE).stroke_width"
+value = 1.0
+source = "fits.md M8"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.chevron(NONE).stroke_width"
+value = 1.0
+source = "fits.md M8"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.chevron(NONE).stroke_width"
+value = 1.0
+source = "fits.md M8"
+
+# the focus rings round whole controls: the outer edge 7 px out at the sides, 3 above and below, a slider's 0
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.container(NONE).focus.offset"
+value = 1.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.container(NONE).focus.offset"
+value = 1.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.container(NONE).focus.offset_sides"
+value = 5.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.container(NONE).focus.offset_sides"
+value = 5.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.container(NONE).focus.offset"
+value = 1.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.container(NONE).focus.offset"
+value = 1.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.container(NONE).focus.offset_sides"
+value = 5.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E92"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.container(NONE).focus.offset_sides"
+value = 5.0
+source = "W-8: FocusVisualMargin -7,-3,-7,-3, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.container(NONE).focus.offset"
+value = -2.0
+source = "E6, W-51: FocusVisualMargin -7,0,-7,0, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.container(NONE).focus.offset"
+value = -2.0
+source = "E6, W-51: FocusVisualMargin -7,0,-7,0, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.container(NONE).focus.offset_sides"
+value = 5.0
+source = "E6, W-51: FocusVisualMargin -7,0,-7,0, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.container(NONE).focus.offset_sides"
+value = 5.0
+source = "E6, W-51: FocusVisualMargin -7,0,-7,0, the outer ring 2 wide"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.container(NONE; orientation=Horizontal).min_size[1]"
+value = 32.0
+source = "W-10: SliderHorizontalHeight 32"
+
+[[entry]]
+row = "Windows E6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.container(NONE; orientation=Horizontal).min_size[1]"
+value = 32.0
+source = "W-10: SliderHorizontalHeight 32"
+
+# the dot in the slider's handle
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(NONE).min_size"
+value = [10.3, 10.3]
+source = "X10: 12 at 0.86"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(NONE).min_size"
+value = [10.3, 10.3]
+source = "X10: 12 at 0.86"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(HOVER).min_size"
+value = [14.0, 14.0]
+source = "X10: 12 at 1.167"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(HOVER).min_size"
+value = [14.0, 14.0]
+source = "X10: 12 at 1.167"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(PRESSED).min_size"
+value = [8.5, 8.5]
+source = "X10: 12 at 0.71"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(PRESSED).min_size"
+value = [8.5, 8.5]
+source = "X10: 12 at 0.71"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(DISABLED).min_size"
+value = [14.0, 14.0]
+source = "W-10: 12 at 1.167"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(DISABLED).min_size"
+value = [14.0, 14.0]
+source = "W-10: 12 at 1.167"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(NONE).fill"
+value = "#0067c0"
+source = "X10: AccentFillColorDefault"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(NONE).fill"
+value = "#4cc2ff"
+source = "X10: AccentFillColorDefault"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(HOVER).fill"
+value = "#0067c0e6"
+source = "X10: AccentFillColorSecondary"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(HOVER).fill"
+value = "#4cc2ffe6"
+source = "X10: AccentFillColorSecondary"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(PRESSED).fill"
+value = "#0067c0cc"
+source = "X10: AccentFillColorTertiary"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(PRESSED).fill"
+value = "#4cc2ffcc"
+source = "X10: AccentFillColorTertiary"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(DISABLED).fill"
+value = "#00000037"
+source = "X10: AccentFillColorDisabled"
+
+[[entry]]
+row = "Windows X10"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(DISABLED).fill"
+value = "#ffffff28"
+source = "X10: AccentFillColorDisabled"
+
+# the dialog's button row
+
+[[entry]]
+row = "Windows X2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.button_row.fill"
+value = "#f3f3f3"
+source = "X2: ContentDialogBackground behind the buttons, the window's background"
+
+[[entry]]
+row = "Windows X2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.button_row.fill"
+value = "#202020"
+source = "X2: ContentDialogBackground behind the buttons, the window's background"
+
+# the bar at a selected item
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.selection_indicator(SELECTED).fill"
+value = "#0067c0"
+source = "W-65"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.selection_indicator(SELECTED).fill"
+value = "#4cc2ff"
+source = "W-65"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.selection_indicator(SELECTED|DISABLED).fill"
+value = "#00000037"
+source = "ListViewItemSelectionIndicatorDisabledBrush: #b8b8b8 and #4e4e4e over the window"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.selection_indicator(SELECTED|DISABLED).fill"
+value = "#ffffff28"
+source = "ListViewItemSelectionIndicatorDisabledBrush: #b8b8b8 and #4e4e4e over the window"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.selection_indicator(SELECTED).fill"
+value = "#0067c0"
+source = "W-23"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.selection_indicator(SELECTED).fill"
+value = "#4cc2ff"
+source = "W-23"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED).fill"
+value = "#0067c0"
+source = "W-11"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.selection_indicator(SELECTED).fill"
+value = "#4cc2ff"
+source = "W-11"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.selection_indicator(SELECTED).corners"
+value = 1.5
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.selection_indicator(SELECTED).corners"
+value = 1.5
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.selection_indicator(SELECTED).corners"
+value = 2.0
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.selection_indicator(SELECTED).corners"
+value = 2.0
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED).corners"
+value = 1.5
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.selection_indicator(SELECTED).corners"
+value = 1.5
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED|PRESSED).min_size"
+value = [3.0, 10.0]
+source = "W-11: least scale 0.625"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.selection_indicator(SELECTED|PRESSED).min_size"
+value = [3.0, 10.0]
+source = "W-11: least scale 0.625"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED).fill"
+value = "#0067c0"
+source = "W-14: AccentFillColorDefault"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED).fill"
+value = "#4cc2ff"
+source = "W-14: AccentFillColorDefault"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED|HOVER).fill"
+value = "#0067c0e6"
+source = "W-14: Secondary"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED|HOVER).fill"
+value = "#4cc2ffe6"
+source = "W-14: Secondary"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED|PRESSED).fill"
+value = "#0067c0cc"
+source = "W-14: Tertiary"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED|PRESSED).fill"
+value = "#4cc2ffcc"
+source = "W-14: Tertiary"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED|DISABLED).fill"
+value = "#00000037"
+source = "W-14: AccentFillColorDisabled"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED|DISABLED).fill"
+value = "#ffffff28"
+source = "W-14: AccentFillColorDisabled"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED).min_size"
+value = [16.0, 3.0]
+source = "W-14: 4 x 3 scaled 4"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED).min_size"
+value = [16.0, 3.0]
+source = "W-14: 4 x 3 scaled 4"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED|PRESSED).min_size"
+value = [8.0, 3.0]
+source = "W-14: 4 x 3 scaled 2"
+
+[[entry]]
+row = "limits L204"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED|PRESSED).min_size"
+value = [8.0, 3.0]
+source = "W-14: 4 x 3 scaled 2"
+
+# the line between two tabs
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.separator(NONE).fill"
+value = "#0000000f"
+source = "TabViewItemSeparator = DividerStrokeColorDefault"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.separator(NONE).fill"
+value = "#ffffff15"
+source = "TabViewItemSeparator = DividerStrokeColorDefault"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.separator(NONE).min_size[0]"
+value = 1.0
+source = "TabSeparator 1 wide"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.separator(NONE).min_size[0]"
+value = 1.0
+source = "TabSeparator 1 wide"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.separator(NONE).margin.top"
+value = 8.0
+source = "TabViewItemSeparatorMargin 0,8,0,8"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.separator(NONE).margin.top"
+value = 8.0
+source = "TabViewItemSeparatorMargin 0,8,0,8"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.separator(NONE).margin.bottom"
+value = 8.0
+source = "TabViewItemSeparatorMargin 0,8,0,8"
+
+[[entry]]
+row = "backlog 118"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.separator(NONE).margin.bottom"
+value = 8.0
+source = "TabViewItemSeparatorMargin 0,8,0,8"
+
+# the box round an expander's arrow
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(NONE).min_size"
+value = [32.0, 32.0]
+source = "ExpanderChevronButtonSize 32"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(NONE).min_size"
+value = [32.0, 32.0]
+source = "ExpanderChevronButtonSize 32"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(NONE).corners"
+value = 4.0
+source = "ControlCornerRadius"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(NONE).corners"
+value = 4.0
+source = "ControlCornerRadius"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(HOVER).fill"
+value = "#00000009"
+source = "SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(HOVER).fill"
+value = "#ffffff0f"
+source = "SubtleFillColorSecondary"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(PRESSED).fill"
+value = "#00000006"
+source = "SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(PRESSED).fill"
+value = "#ffffff0a"
+source = "SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_button(NONE).margin.right"
+value = 8.0
+source = "ExpanderChevronMargin 20,0,8,0"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_button(NONE).margin.right"
+value = 8.0
+source = "ExpanderChevronMargin 20,0,8,0"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.arrow_gap"
+value = 20.0
+source = "ExpanderChevronMargin 20,0,8,0"
+
+[[entry]]
+row = "Windows E26"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.arrow_gap"
+value = 20.0
+source = "ExpanderChevronMargin 20,0,8,0"
+
+# the side bar's width, the tool bar button's focus, the drag rule
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.width.fixed"
+value = 320.0
+source = "W-23: OpenPaneLength 320"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.width.fixed"
+value = 320.0
+source = "W-23: OpenPaneLength 320"
+
+[[entry]]
+row = "backlog 2214"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button_focus"
+value = "tab"
+source = "W-67"
+
+[[entry]]
+row = "backlog 2214"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button_focus"
+value = "tab"
+source = "W-67"
+
+[[entry]]
+row = "Windows E87"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.drag_rule"
+value = "per_axis"
+source = "E87"
+
+[[entry]]
+row = "Windows E87"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.drag_rule"
+value = "per_axis"
+source = "E87"
+
+# the splitter's grip, the Toolkit's sizer
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.grab_width"
+value = 12.0
+source = "E84: a strip 12 wide"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.grab_width"
+value = 12.0
+source = "E84: a strip 12 wide"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.grip(NONE).fill"
+value = "#00000072"
+source = "E84: ControlStrongFillColorDefault"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.grip(NONE).fill"
+value = "#ffffff8b"
+source = "E84: ControlStrongFillColorDefault"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.grip(NONE).min_size"
+value = [4.0, 24.0]
+source = "E84: 4 x 24"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.grip(NONE).min_size"
+value = [4.0, 24.0]
+source = "E84: 4 x 24"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.grip(NONE).corners"
+value = 2.0
+source = "E84: corners 2"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.grip(NONE).corners"
+value = 2.0
+source = "E84: corners 2"
+
+# under contrast themes: the tooltip casts no shadow, a submenu arrow and the scroll thumb keep their colours
+
+[[entry]]
+row = "Windows E9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tooltip.panel.shadows"
+value = "none"
+source = "E9, W-57: no popup has a shadow"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows E9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tooltip.panel.shadows"
+value = "none"
+source = "E9, W-57: no popup has a shadow"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.submenu_arrow(PRESSED).color"
+value = "#0000009e"
+source = "W-76: held pressed as at rest"
+test = "src/presets/windows/tests.rs::a_pressed_submenu_arrow_keeps_its_colour"
+
+[[entry]]
+row = "Windows X5"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.submenu_arrow(PRESSED).color"
+value = "#ffffffc5"
+source = "W-76: held pressed as at rest"
+test = "src/presets/windows/tests.rs::a_pressed_submenu_arrow_keeps_its_colour"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#202020"
+source = "D13, D33: the system colour button text; the thumb has no state for either"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#ffffff"
+source = "D13, D33: the system colour button text; the thumb has no state for either"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#202020"
+source = "D13, D33: the system colour button text; the thumb has no state for either"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#ffffff"
+source = "D13, D33: the system colour button text; the thumb has no state for either"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_switch_slider_and_scroll_bar"
+
+# under contrast themes: the card, a table's header, the muted text
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "card.container(NONE).fill"
+value = "#fffaef"
+source = "W-107: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "card.container(NONE).fill"
+value = "#202020"
+source = "W-107: the system colour face"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "card.container(NONE).stroke.color"
+value = "#202020"
+source = "W-107: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "card.container(NONE).stroke.color"
+value = "#ffffff"
+source = "W-107: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.header(NONE).fill"
+value = "#fffaef"
+source = "W-106: the system colour window"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.header(NONE).fill"
+value = "#202020"
+source = "W-106: the system colour window"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.window.foreground_muted"
+value = "#3d3d3d"
+source = "W-106, drawn in W-80: the system colour window text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.window.foreground_muted"
+value = "#ffffff"
+source = "W-106, drawn in W-80: the system colour window text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.error.fill"
+value = "#903909"
+source = "W-108: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.error.fill"
+value = "#8ee3f0"
+source = "W-108: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.error.foreground"
+value = "#fff5e3"
+source = "W-108: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.error.foreground"
+value = "#263b50"
+source = "W-108: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.warning.fill"
+value = "#903909"
+source = "W-108: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.warning.fill"
+value = "#8ee3f0"
+source = "W-108: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.warning.foreground"
+value = "#fff5e3"
+source = "W-108: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.warning.foreground"
+value = "#263b50"
+source = "W-108: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.success.fill"
+value = "#903909"
+source = "W-108: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.success.fill"
+value = "#8ee3f0"
+source = "W-108: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.success.foreground"
+value = "#fff5e3"
+source = "W-108: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.success.foreground"
+value = "#263b50"
+source = "W-108: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.info.fill"
+value = "#903909"
+source = "W-108: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.info.fill"
+value = "#8ee3f0"
+source = "W-108: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.info.foreground"
+value = "#fff5e3"
+source = "W-108: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.info.foreground"
+value = "#263b50"
+source = "W-108: the system colour highlight text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+# a checked push button disabled, as the toolbar's (review 6)
+
+[[entry]]
+row = "Windows X11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.body(CHECKED|DISABLED).fill"
+value = "#00000037"
+source = "ToggleButtonBackgroundCheckedDisabled = AccentFillColorDisabled (ToggleButton_themeresources.xaml, microsoft-ui-xaml 2.7.2)"
+test = "src/presets/windows/tests.rs::a_checked_push_button_disabled_keeps_its_checked_look"
+
+[[entry]]
+row = "Windows X11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.body(CHECKED|DISABLED).fill"
+value = "#ffffff28"
+source = "ToggleButtonBackgroundCheckedDisabled = AccentFillColorDisabled (ToggleButton_themeresources.xaml, microsoft-ui-xaml 2.7.2)"
+test = "src/presets/windows/tests.rs::a_checked_push_button_disabled_keeps_its_checked_look"
+
+[[entry]]
+row = "Windows X11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.label(CHECKED|DISABLED).color"
+value = "#ffffff"
+source = "ToggleButtonForegroundCheckedDisabled = TextOnAccentFillColorDisabled (ToggleButton_themeresources.xaml, microsoft-ui-xaml 2.7.2)"
+test = "src/presets/windows/tests.rs::a_checked_push_button_disabled_keeps_its_checked_look"
+
+[[entry]]
+row = "Windows X11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.label(CHECKED|DISABLED).color"
+value = "#ffffff87"
+source = "ToggleButtonForegroundCheckedDisabled = TextOnAccentFillColorDisabled (ToggleButton_themeresources.xaml, microsoft-ui-xaml 2.7.2)"
+test = "src/presets/windows/tests.rs::a_checked_push_button_disabled_keeps_its_checked_look"
+
+# the menu bar item's outline under contrast themes (review 9)
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(NONE).stroke.color"
+value = "#202020"
+source = "W-113: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(NONE).stroke.color"
+value = "#ffffff"
+source = "W-113: the system colour button text"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(HOVER).stroke.color"
+value = "#903909"
+source = "W-113: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(HOVER).stroke.color"
+value = "#8ee3f0"
+source = "W-113: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(PRESSED).stroke.color"
+value = "#903909"
+source = "W-113: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(PRESSED).stroke.color"
+value = "#8ee3f0"
+source = "W-113: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(OPEN).stroke.color"
+value = "#903909"
+source = "W-113: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(OPEN).stroke.color"
+value = "#8ee3f0"
+source = "W-113: the system colour highlight"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(NONE).stroke.width"
+value = 2.0
+source = "W-6, W-113: MenuBarItemBorderThickness 2"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+[[entry]]
+row = "Windows D33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(NONE).stroke.width"
+value = 2.0
+source = "W-6, W-113: MenuBarItemBorderThickness 2"
+context = { contrast = "high" }
+test = "src/presets/windows/tests.rs::contrast_themes_colour_lists_and_menus"
+
+# a tab's corners in every state; a combo box's row stands in a margin
+
+[[entry]]
+row = "Windows E33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.tab(NONE).corners"
+value = { radius = { top_left = 8.0, top_right = 8.0, bottom_right = 0.0, bottom_left = 0.0 } }
+source = "U33, W-116: OverlayCornerRadius at the top, in every state"
+test = "src/presets/windows/tests.rs::every_tab_has_round_upper_corners"
+
+[[entry]]
+row = "Windows E33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.tab(NONE).corners"
+value = { radius = { top_left = 8.0, top_right = 8.0, bottom_right = 0.0, bottom_left = 0.0 } }
+source = "U33, W-116: OverlayCornerRadius at the top, in every state"
+test = "src/presets/windows/tests.rs::every_tab_has_round_upper_corners"
+
+[[entry]]
+row = "Windows E33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.tab(HOVER).corners"
+value = { radius = { top_left = 8.0, top_right = 8.0, bottom_right = 0.0, bottom_left = 0.0 } }
+source = "U33, W-116: OverlayCornerRadius at the top, in every state"
+test = "src/presets/windows/tests.rs::every_tab_has_round_upper_corners"
+
+[[entry]]
+row = "Windows E33"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.tab(HOVER).corners"
+value = { radius = { top_left = 8.0, top_right = 8.0, bottom_right = 0.0, bottom_left = 0.0 } }
+source = "U33, W-116: OverlayCornerRadius at the top, in every state"
+test = "src/presets/windows/tests.rs::every_tab_has_round_upper_corners"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).margin.top"
+value = 2.0
+source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).margin.top"
+value = 2.0
+source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).margin.right"
+value = 5.0
+source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).margin.right"
+value = 5.0
+source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).margin.bottom"
+value = 2.0
+source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).margin.bottom"
+value = 2.0
+source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).margin.left"
+value = 5.0
+source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).margin.left"
+value = 5.0
+source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
+
+# the busy bar and the spinner's arc
+
+[[entry]]
+row = "Windows E69"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "progress_bar.indeterminate_period_ms"
+value = 2000
+source = "ProgressBar.xaml, Indeterminate: 2 s"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E69"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "progress_bar.indeterminate_period_ms"
+value = 2000
+source = "ProgressBar.xaml, Indeterminate: 2 s"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E69"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "progress_bar.busy_motion"
+value = { segments = [{ length = 0.4, from = -0.4, to = 1.2, start_ms = 0, end_ms = 1500, timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }, { length = 0.6, from = -0.9, to = 0.996, start_ms = 750, end_ms = 2000, timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }] }
+source = "ProgressBar.xaml, Indeterminate; ProgressBar.cpp: 0.4 and 0.6 of the width"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E69"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "progress_bar.busy_motion"
+value = { segments = [{ length = 0.4, from = -0.4, to = 1.2, start_ms = 0, end_ms = 1500, timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }, { length = 0.6, from = -0.9, to = 0.996, start_ms = 750, end_ms = 2000, timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }] }
+source = "ProgressBar.xaml, Indeterminate; ProgressBar.cpp: 0.4 and 0.6 of the width"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E69"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "progress_bar.track(INDETERMINATE).fill"
+value = "none"
+source = "ProgressBarTrack.Opacity 0 in Indeterminate"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E69"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "progress_bar.track(INDETERMINATE).fill"
+value = "none"
+source = "ProgressBarTrack.Opacity 0 in Indeterminate"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E71"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "spinner.period_ms"
+value = 666.6666666666666
+source = "the arc's middle turns 540 degrees in each 1000 ms"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E71"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "spinner.period_ms"
+value = 666.6666666666666
+source = "the arc's middle turns 540 degrees in each 1000 ms"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E71"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "spinner.arc_motion"
+value = { least = 0.0, greatest = 180.0, grow_ms = 1000, shrink_ms = 1000, rest_ms = 0, turns = "middle" }
+source = "ProgressRingIndeterminate.cpp"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+[[entry]]
+row = "Windows E71"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "spinner.arc_motion"
+value = { least = 0.0, greatest = 180.0, grow_ms = 1000, shrink_ms = 1000, rest_ms = 0, turns = "middle" }
+source = "ProgressRingIndeterminate.cpp"
+test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
+
+# how list, side bar, menu, combo box and fields answer keys and pointer
+
+[[entry]]
+row = "Windows E35"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E35, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E35"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E35, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E36"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E36, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E36"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E36, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E37"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E37, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E37"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E37, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E38"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E38, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E38"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E38, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E39"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E39, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E39"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E39, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E40"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E40, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E40"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E40, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E41"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E41, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E41"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E41, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E42"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E42, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E42"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E42, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E43"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E43, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E43"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E43, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E44"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E44, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E44"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.interaction"
+value = "win_ui_list_view"
+source = "windows.md E44, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E45"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E45, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E45"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E45, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E46"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E46, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E46"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E46, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E47"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E47, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E47"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E47, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E48"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E48, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E48"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E48, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E49"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E49, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E49"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.interaction"
+value = "win_ui_navigation_view"
+source = "windows.md E49, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E50"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E50, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E50"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E50, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E51"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E51, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E51"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E51, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E52"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E52, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E52"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E52, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E53"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E53, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E53"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E53, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E54"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E54, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E54"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E54, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E55"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E55, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E55"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.interaction"
+value = "win_ui_menu_flyout"
+source = "windows.md E55, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E56"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E56, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E56"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E56, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E57"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E57, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E57"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E57, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E58"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E58, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E58"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E58, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E59"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E59, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E59"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E59, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E60"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E60, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E60"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E60, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E61"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E61, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E61"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.interaction"
+value = "win_ui_combo_box"
+source = "windows.md E61, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E62"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E62, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E62"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E62, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E63"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E63, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E63"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E63, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E64"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E64, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E64"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E64, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E65"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E65, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E65"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E65, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E67"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E67, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E67"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.interaction"
+value = "win_ui_text_box"
+source = "windows.md E67, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E67"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "text_area.interaction"
+value = "win_ui_text_box"
+source = "windows.md E67, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+[[entry]]
+row = "Windows E67"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "text_area.interaction"
+value = "win_ui_text_box"
+source = "windows.md E67, from the source of WinUI 2.7.2; one variant holds the rows of its control"
+test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
