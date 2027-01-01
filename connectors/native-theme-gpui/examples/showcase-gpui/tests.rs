@@ -13922,20 +13922,47 @@ fn the_tables_last_column_fills_what_the_others_leave(cx: &mut TestAppContext) {
     );
 }
 
+/// The width of the line under the table row `height` tall that holds
+/// `cell`, as its quad was painted: 0 where the row draws none.
+fn row_line_under(cx: &mut VisualTestContext, cell: Bounds<Pixels>, height: Pixels) -> Pixels {
+    cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let at = cell.center().scale(scale);
+        let tall = f32::from(height) * scale;
+        let widest = scene_quads(window)
+            .into_iter()
+            .filter(|q| q.bounds.contains(&at) && (q.bounds.size.height.0 - tall).abs() <= scale)
+            .map(|q| q.border_widths.bottom.0)
+            .fold(0., f32::max);
+        px(widest / scale)
+    })
+}
+
 /// A cell's text on the Data page stands in the middle of its row, under
-/// presets whose rows are of different heights, in the DataTable and in the
-/// table of several rows. gpui-component lays it at the cell's top, 2 to 3
-/// px high, without `support::cell_middle`.
+/// every preset, in the DataTable and in the table whose cells are selected:
+/// a row is as tall as the Size the theme gives the table says, a cell as
+/// tall as its row less that Size's two paddings and the row's line, and its
+/// text stands in the cell's middle. gpui-component lays it at the cell's
+/// top, 2 to 3 px high, without `support::cell_middle`.
 #[gpui::test]
 fn the_tables_texts_stand_in_the_middle_of_their_rows(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     without_motion(&mut cx);
-    for preset in ["kde-breeze", "adwaita", "windows-11", "material-3"] {
+    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Data);
         draw(&mut cx);
+        let given = read(&mut cx, &showcase, |_, cx| {
+            crate::support::value(cx, native_theme_gpui::geometry::data_table_size)
+        });
+        assert!(
+            matches!(given, Some(Ok(_))),
+            "{preset}: the theme gives the table no Size: {given:?}"
+        );
+        let Some(Ok(given)) = given else { return };
+        let (height, padding) = (given.table_row_height(), given.table_cell_padding());
         // Two rows, one over the other: the distance of their cells is a
-        // row's height, and a cell's two paddings are equal.
+        // row's height.
         for (cell, text, under) in [
             (
                 "data-table-cell-0-0",
@@ -13951,8 +13978,14 @@ fn the_tables_texts_stand_in_the_middle_of_their_rows(cx: &mut TestAppContext) {
             let [cell, text, under] = [cell, text, under].map(|id| bounds_of(&mut cx, id));
             let row = under.top() - cell.top();
             assert!(
-                row - cell.size.height <= px(16.),
-                "{preset}: the cell {cell:?} does not fill its row, {row:?} high"
+                (row - height).abs() <= px(0.5),
+                "{preset}: the row is {row:?} high, not {height:?}"
+            );
+            let line = row_line_under(&mut cx, cell, height);
+            let want = height - padding.top - padding.bottom - line;
+            assert!(
+                (cell.size.height - want).abs() <= px(0.5),
+                "{preset}: the cell {cell:?} is not {want:?} high, over a line of {line:?}"
             );
             let off = (text.center().y - cell.center().y).abs();
             assert!(
