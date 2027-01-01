@@ -117,6 +117,8 @@ use std::time::{Duration, Instant};
 mod letters;
 #[path = "showcase-iced/painted_image.rs"]
 mod painted_image;
+#[path = "showcase-iced/stated_rows.rs"]
+mod stated_rows;
 #[path = "showcase-iced/submenu_arrow.rs"]
 mod submenu_arrow;
 #[path = "showcase-iced/under_dialog.rs"]
@@ -11906,6 +11908,7 @@ fn list_bar_width_route(stated: bool, what: &str, home: &str) -> String {
 /// `None` for a home it does not read.
 fn list_bar_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String> {
     let s = &r.scrollbar;
+    let hides = s.reveal.is_some() && r.timings.scrollbar_auto_hide_ms.is_some();
     let vertical = |flags: WidgetState| StyleQuery::new(flags).orientation(Orientation::Vertical);
     let width =
         |part: &PartStyle, what: &str| list_bar_width_route(part.min_size[0].is_some(), what, home);
@@ -11940,6 +11943,32 @@ fn list_bar_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String>
             "not drawn: widgets::scroll rounds the handle by scrollbar.thumb's own corners, \
              iced's own scroller's where unstated"
                 .to_owned()
+        }
+        "scrollbar.reveal" | "timings.scrollbar_auto_hide_ms" if !s.overlay_mode => {
+            format!(
+                "not drawn: {home} is of a bar over the rows; scrollbar.overlay_mode is not set"
+            )
+        }
+        "scrollbar.reveal" | "timings.scrollbar_auto_hide_ms" if !hides => {
+            "not drawn: scrollbar.reveal or timings.scrollbar_auto_hide_ms is unstated, so the \
+             bar shows while the pointer is over the list"
+                .to_owned()
+        }
+        "scrollbar.reveal" => {
+            "widgets::scroll: what shows the bar, the rows moving and, for ScrollOrPointer, the \
+             pointer moving over the list, scrollbar.reveal"
+                .to_owned()
+        }
+        "timings.scrollbar_auto_hide_ms" => {
+            "widgets::scroll: how long the bar stays after the last of them, \
+             timings.scrollbar_auto_hide_ms"
+                .to_owned()
+        }
+        "scrollbar.overlay_mode" if s.overlay_mode && hides => {
+            "widgets::scroll: the bar over the rows, drawn for a while after what \
+             scrollbar.reveal names and while its handle is held, scrollbar.overlay_mode being \
+             set"
+            .to_owned()
         }
         "scrollbar.overlay_mode" if s.overlay_mode => {
             "widgets::scroll: the bar over the rows, drawn while the pointer is over the list or \
@@ -12064,6 +12093,13 @@ fn tab_layout_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<Strin
             "not drawn: tab.item_gap is unstated; widgets::TabBar lays the tabs with no gap"
         }
         "tab.item_gap" => "widgets::TabBar: the gap between neighbouring tabs, tab.item_gap",
+        "tab.tab(NONE).margin.top"
+        | "tab.tab(NONE).margin.right"
+        | "tab.tab(NONE).margin.bottom"
+        | "tab.tab(NONE).margin.left" => {
+            "widgets::TabBar: how far inside its place each tab's box is drawn, over its \
+             neighbours where below zero, the side of tab.tab(NONE).margin; no side takes room"
+        }
         "tab.active_outward_corner_radius" if flare_room(r) == 0.0 => NO_TAB_FLARES,
         "tab.active_outward_corner_radius" => {
             "widgets::TabBar: the open tab's flares, and the room for them at both ends of the \
@@ -13120,6 +13156,18 @@ fn drop_down_route(home: &str) -> Option<String> {
             "drop_down_width: DropDown::width, the page's own width, at least \
              combo_box.field(NONE).min_size[0] where stated"
         }
+        "combo_box.list(NONE).max_size[1]" => {
+            "widgets::DropDown: the open list no higher than combo_box.list(NONE).max_size[1] \
+             where stated, its rows scrolling"
+        }
+        "combo_box.item_check_place" => {
+            "widgets::DropDown: where the chosen row's marks.check stands, \
+             combo_box.item_check_place; no mark where unstated"
+        }
+        "combo_box.item_check(SELECTED).size" | "combo_box.item_check(SELECTED).color" => {
+            "widgets::DropDown: the chosen row's mark, combo_box.item_check(SELECTED), where \
+             combo_box.item_check_place is stated"
+        }
         _ => setting_route(home)?,
     };
     Some(route.to_owned())
@@ -13375,7 +13423,19 @@ fn spinner_route(state: &State, home: &str) -> Option<String> {
         "spinner.fade" => {
             "native_theme_iced::spinner: its opacity as it starts and stops (Spinner::running)"
         }
-        "spinner.min_diameter" => "not reachable: the spinner is drawn at spinner.diameter",
+        "spinner.min_diameter" => {
+            "not drawn: the page draws the spinner at spinner.diameter, in no place of its own \
+             (Spinner::in_place)"
+        }
+        "spinner.max_diameter" => {
+            "not drawn: the page draws the spinner at spinner.diameter; a place given by \
+             Spinner::in_place is filled up to spinner.max_diameter"
+        }
+        "spinner.stroke_scales" => {
+            "not drawn: the page draws the spinner at spinner.diameter; in a place given by \
+             Spinner::in_place the arc's stroke grows with it where Some(true) \
+             (SpinnerWidget::stroke_at)"
+        }
         "spinner.stroke_width" if basic_busy_icon(state) => {
             "not drawn: the icon set's busy icon is drawn (spinner.kind), not the arc"
         }
@@ -13452,6 +13512,14 @@ fn segmented_route(home: &str) -> Option<String> {
         "segmented_control.segment_gap" => {
             "widgets::Segmented: the space between neighbours, -1 a shared line; where \
              unstated, the track, its padding and the separators"
+        }
+        "segmented_control.segment(NONE).margin.top"
+        | "segmented_control.segment(NONE).margin.right"
+        | "segmented_control.segment(NONE).margin.bottom"
+        | "segmented_control.segment(NONE).margin.left" => {
+            "widgets::Segmented: how far inside its place each segment's box is drawn, over its \
+             neighbours where below zero, the side of segmented_control.segment(NONE).margin; \
+             no side takes room"
         }
         "segmented_control.segment_at_least_square" => {
             "widgets::Segmented: each segment at least as wide as high where Some(true)"
@@ -20208,6 +20276,8 @@ fn icon_drop_down_info(state: &State) -> String {
             ("icon size", size.as_str()),
             ("icon to text", gap.as_str()),
             ("row with an icon", room.as_str()),
+            ("list height", stated_rows::list_height(next).as_str()),
+            ("chosen row's mark", stated_rows::chosen_mark(next).as_str()),
             ("icon paint", paint),
             ("field", "the chosen row's text alone, with no icon"),
         ],
@@ -20519,6 +20589,8 @@ fn combo_box_info(state: &State) -> String {
             ("text", text.as_str()),
             ("arrow column", column.as_str()),
             ("list rows", rows.as_str()),
+            ("list height", stated_rows::list_height(next).as_str()),
+            ("chosen row's mark", stated_rows::chosen_mark(next).as_str()),
         ],
         &[(
             "search",
@@ -21941,14 +22013,17 @@ fn status_classes_info(state: &State) -> String {
     widget_tooltip(
         "Status Classes",
         &colours,
-        &[(
-            "geometry",
-            "a status box in the theme's corners and line, a status's \
-             message.container of its kind's, iced's own class's (no line, \
-             corners of 2) where unstated, the accent's and the secondary \
-             role's iced's own (styles::container_status); a box, a bar and a \
-             button in their class's own",
-        )],
+        &[
+            (
+                "geometry",
+                "a status box in the theme's corners and line, a status's \
+                 message.container of its kind's, iced's own class's (no line, \
+                 corners of 2) where unstated, the accent's and the secondary \
+                 role's iced's own (styles::container_status); a box, a bar and a \
+                 button in their class's own",
+            ),
+            ("message text", stated_rows::message_text(next).as_str()),
+        ],
         &[(
             "text on a status",
             "colors.<status>.foreground where the theme states it \
@@ -22069,14 +22144,19 @@ fn role_dialog<'a>(state: &'a State, window: Element<'a, Message>) -> Element<'a
         })
         .collect();
     let body = || {
-        tagged(
-            "overlays-role-dialog-content",
-            text(
-                "A row of four roles, in the theme's order of roles, or as given where it states \
-                 none.",
-            )
-            .body(r),
+        let line = text(
+            "A row of four roles, in the theme's order of roles, or as given where it states \
+             none.",
         )
+        .body(r);
+        // The body stands where `dialog.text_align` puts it: in the middle
+        // of the dialog only as wide as its room.
+        let line = match native_theme_iced::widgets::dialog_text_align(r) {
+            Some(align @ iced::alignment::Horizontal::Center) => line.width(Fill).align_x(align),
+            Some(align) => line.align_x(align),
+            None => line,
+        };
+        tagged("overlays-role-dialog-content", line)
     };
     let made = |base: Element<'a, Message>| {
         Dialog::new(r, base, body())
@@ -22300,6 +22380,9 @@ fn boxes_info(state: &State) -> String {
                  button as dialog.default_button states it (kde-breeze's none, K377), \
                  OK where it states none",
             ),
+            ("dialog row", stated_rows::dialog_row(next).as_str()),
+            ("dialog text", stated_rows::dialog_text(next).as_str()),
+            ("window", stated_rows::window_states(next).as_str()),
         ],
         &[],
     )
@@ -25035,6 +25118,7 @@ fn aw_date_picker_info(state: &State) -> String {
                 "has a date of its own: the picker keeps what it was moved to until OK \
                  hands it to the page",
             ),
+            ("days", stated_rows::calendar_days(next).as_str()),
             ("text size", "typography.body.size, DatePicker::font_size"),
             (
                 "right to left",
@@ -25059,7 +25143,7 @@ fn aw_date_picker_info(state: &State) -> String {
             (
                 "holidays, today, the cells",
                 "no colour for a Sunday or for today, and iced_aw lays the cells itself, \
-                 each filled as a pill (calendar.* has no receiver)",
+                 each filled as a pill",
             ),
             (
                 "OK and Cancel",
@@ -25339,6 +25423,7 @@ fn aw_menu_info(state: &State) -> String {
                  menu.item_label(HOVER).color and \
                  menu.item_label(DISABLED).color",
             ),
+            ("checked row's mark", stated_rows::menu_mark(next).as_str()),
             (
                 "submenu arrow",
                 "the showcase's own at the end of a row that opens a menu, as iced_aw \
