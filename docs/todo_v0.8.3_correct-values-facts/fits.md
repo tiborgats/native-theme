@@ -20,6 +20,11 @@ The coefficients are those published for Apple's `UIBezierPath` rounded rectangl
 small box does is not as published there: the published code lowers the radius to s / 1.52866, macOS 26 keeps the radius
 and only starts the curve at the middle of the side.
 
+**In a pill**, where the middle of a side is nearer than 1.08849 r, the first and the last cubic would run on past the middle and
+come back over it. `geometry::continuous_corner` cuts that part off, so the corner starts in the middle, but up to 0.0025 r inside
+the edge, where its mirror image begins. With the cut the large push button still matches its capture within 1; with the control
+held at the middle instead, its last rows differ by 3.
+
 **Tried** (`fit_corner.py`): the circle; the superellipse with its exponent and extent free; the published path; the published path with
 the radius lowered in a small box; the published path with only its start held to the box.
 
@@ -81,16 +86,17 @@ is in steps of 255 of the covered part of a pixel, over the pixels of the square
 the platforms' artwork files, were read. GNOME, Windows and macOS 15 are read at scale 1 (GNOME's captures at scale 2 are the
 same pictures, and macOS 15's are its scale-1 artwork enlarged), macOS 26 at scale 2, the two glyphs of Windows' menu at both.
 
-**What the mitre costs.** The model draws a line's corners mitred. Every platform here draws them round, where it draws round
-ends. The column "with round corners" gives the same fit with that one change: it takes most of the difference away in GNOME
-and in macOS 26. The model does not draw it today.
+**What the mitre costs.** Every platform here draws a line's corners round, where it draws round ends, and so does a mark that is
+`round` in the model (`MarkShape::Lines`); one that is not has square ends and mitred corners. The column "greatest difference" is
+for mitred corners, the column "with round corners" for the same fit with round ones: that takes most of the difference away in
+GNOME and in macOS 26. The presets state the points of the second column for a mark that is `round`.
 
 | fit | platform, part | value in the model's terms | script | greatest difference | with round corners | used by |
 |---|---|---|---|---|---|---|
 | M1 | GNOME, check mark (GN-17, GN-41), in the check box and in a menu | `marks.check`: `Lines` (0.25, 0.503), (0.451, 0.693), (0.752, 0.301), round ends; square = the box of 20; stroke 2 | `fit_marks.py`, `gnome-check`, `gnome-menu-check` | 22.6 (rms 4.3), all of it at the corner | (0.25, 0.501), (0.451, 0.699), (0.75, 0.301): 6.2 (rms 1.1) | K2, and the platform's preset |
 | M2 | GNOME, mixed mark | `marks.mixed`: `Boxes` [0.201, 0.4, 0.597, 0.2], corner radius 0.1 (half the height); the same square | `fit_marks.py`, `gnome-mixed` | 3.8 (rms 0.6) | - | K2, and the platform's preset |
-| M3 | GNOME, arrow of a row, a field and a menu | `marks.arrow`: `Lines` (0.187, 0.377), (0.5, 0.682), (0.813, 0.377), round ends; square 16; stroke 2 | `fit_marks.py`, `gnome-row-arrow` | 12.4 (rms 2.0), at the corner | (0.188, 0.376), (0.5, 0.687), (0.811, 0.376): 4.8 (rms 0.6) | K2, and the platform's preset |
-| M4 | GNOME, arrow of `GtkExpander`, narrower at the same stroke | (0.25, 0.377), (0.5, 0.62), (0.751, 0.377), round ends; square 16; stroke 2 | `fit_marks.py`, `gnome-arrow` | 13.0 (rms 1.9), at the corner | (0.251, 0.376), (0.5, 0.625), (0.749, 0.376): 3.1 (rms 0.5) | K2, and the platform's preset |
+| M3 | GNOME, arrow of an `AdwExpanderRow`, a stroked one of 12 x 7 (GN-18) | `marks.arrow`: `Lines` (0.187, 0.377), (0.5, 0.682), (0.813, 0.377), round ends; square 16; stroke 2 | `fit_marks.py`, `gnome-row-arrow` | 12.4 (rms 2.0), at the corner | (0.188, 0.376), (0.5, 0.687), (0.811, 0.376): 4.8 (rms 0.6) | K2, and the platform's preset |
+| M4 | GNOME, arrow of `GtkExpander`, narrower at the same stroke; a drop-down's is the same path, 10.2 x 6.2 (GN-18), so `combo_box.chevron_shape` | (0.25, 0.377), (0.5, 0.62), (0.751, 0.377), round ends; square 16; stroke 2 | `fit_marks.py`, `gnome-arrow` | 13.0 (rms 1.9), at the corner | (0.251, 0.376), (0.5, 0.625), (0.749, 0.376): 3.1 (rms 0.5) | K2, and the platform's preset |
 | M5 | Windows, check mark of the check box (the glyph at 12, W-7) | `marks.check`: `Lines` (0.118, 0.559), (0.376, 0.8), (0.886, 0.301), round ends; square 12 in the middle of the box of 20; stroke 1.23 | `fit_marks.py`, `windows-check` | 22.2 (rms 3.5), at the corner | (0.12, 0.557), (0.376, 0.803), (0.885, 0.3): 12.5 (rms 2.1) | K2, and the platform's preset |
 | M6 | Windows, check mark of a menu item (E73E at 12, W-4), another glyph: thinner and smaller | `menu.check_shape`: `Lines` (0.155, 0.53), (0.375, 0.75), (0.845, 0.28), round ends and corners; square 12; stroke 0.85 at scale 1, 0.77 at scale 2 | `fit_marks.py`, `windows-menu-check`, `-200`, `-dark`, `-contrast` | 11.1 (rms 1.0) at scale 2; 6.4 (rms 0.9) at scale 1 | the values stated, at scale 2: 4.6 (rms 0.4); scale 1's own, within 0.005 of them: 4.5. The brush is the secondary text brush, #9e000000 light and #c5ffffff dark: at scale 2 the glyph covers pixels wholly and they are 95, where #cc000000 would give 50 (W-121). Light ink on a dark ground is drawn heavier, as DirectWrite does at gamma 1.8 (W-42): the dark and the contrast picture give the same points and 1.11. With that correction taken out (computed once, not in the script) light, dark and contrast give 0.88 to 0.90 at scale 1 | K2, and the platform's preset |
 | M7 | Windows, mixed mark | `marks.mixed`: `Boxes` [0.156, 0.448, 0.692, 0.104], corner radius 0.052 (half the height); square 12 | `fit_marks.py`, `windows-mixed` | 5.3 (rms 0.5) | - | K2, and the platform's preset |
@@ -106,8 +112,8 @@ and in macOS 26. The model does not draw it today.
 | M17 | macOS 14, 15 and 26, spinner (macos.md 19, 79; the three systems' pictures are alike) | `spinner.spokes`: 8 spokes, `length` **0.308**, `width` **0.126** of the diameter (32 at the regular size: 9.8 and 4.0), round ends; `opacities` clockwise from the top, as alpha of black (light) and white (dark): **0.29, 0.03, 0.07, 0.1, 0.15, 0.16, 0.22, 0.24** | `fit_marks.py`, `macos*-spokes-*` | the opacities are read at each spoke's middle (74, 8, 18, 25, 37, 42, 56, 61 of 255) and are close to eighths of the strongest. The shape leaves 42 of 82 at one pixel of a spoke's round end (rms 2.7): the artwork's edge is soft | - | K2, M1 |
 | M18 | Windows, arrow of a submenu (E974 at 12, W-3), turned to point down as `marks.arrow` does | `menu.submenu_arrow_shape`: `Lines` (0.207, 0.374), (0.5, 0.667), (0.793, 0.374), round ends and corners; square 12, whose middle across the arrow is taken to be the arrow's own; stroke 0.87 at scale 1, 0.97 at scale 2 | `fit_marks.py`, `windows-submenu-arrow`, `-200` | 11.9 (rms 1.4) at scale 2; 2.9 (rms 0.7) at scale 1 | the values stated, at scale 2: 5.7 (rms 0.6); scale 1's own, within 0.004 of them: 2.9 | stated by windows-11; the next Windows run reads the glyph's outline |
 
-Not fitted: the submenu arrows of Windows (glyph E974) and macOS, which are other shapes than their `marks.arrow`. GNOME's is the
-row's arrow turned (the same pixel values).
+Not fitted: the submenu arrow of macOS, which is another shape than its `marks.arrow`. GNOME's is the row's arrow turned (the same
+pixel values). The arrow of macOS 15's combo box was fitted later: MAC-60.50.
 
 ## 4. The springs of two dialogs
 
@@ -118,6 +124,6 @@ starts from.
 |---|---|---|---|---|---|
 | T1 | GNOME, dialog coming in (GN-84.4) | `entrance_scale` **0.8**; `CubicBezier(0.33, 0.71, 0.27, 1.305)` over **266 ms**. The opacity runs on the same curve from 0 to 1 (its seven samples differ from the scale's progress by 0.0018 at most), held at 1 where the curve passes it | `fit_springs.py`, "GNOME" | 0.003 of the scale, 1.1 px of 360 (rms 0.0014), against 20 samples. The curve's start is 26 ms after the call, the platform's 17 ms; the platform is within 0.0006 of rest from 317 ms on. Left free, the start scale comes out 0.738 with the same difference, so 0.8 comes from the spring (T2), not from the curve | K5, P1, E1, I1, the GNOME preset |
 | T2 | the same, as the model's `Timing::Spring` | mass 1, stiffness **505**, damping **28**, from scale 0.8, `duration_ms` 333 (from its start at 17 ms to the first plain frame at 350 ms) | the same, "Spring" | **0.0011** of the scale, 0.4 px (rms 0.0004), no free start: left free, the start scale is 0.799. It is the better of the two, and the model has it already | the same |
-| T3 | macOS 26, sheet coming in (MAC-28.3, MAC-37.2) | `entrance_scale` 0.84 (the button's first width, 0.839 in one recording, 0.891 in the other); **no curve: the duration alone, 217 ms** (from the button's first frame to the sheet at rest: 217 ms light, 216 ms dark, run 52059484392) | the same, "macOS 26" | Not settled. One recording alone is met to 0.2 to 1.0 px of 261 by a curve of its own, but the four curves are not one: x1 stands at its bound of 1 in two, and the scale at the first sample had to be left free. One curve for all four leaves 3.3 px and wants its start 150 to 200 ms before the first sample; held to 50 ms (the button shows 33), 6.4 px. A spring leaves 2.6 to 4.6 px alone and 6.2 px for all | K5, the macOS preset |
+| T3 | macOS 26, sheet coming in (MAC-28.3, MAC-37.2). **MAC-60.36 to 60.38 beat this row**: 0.900 on 15, 26 and 27, a curve of its own for the scale and one for the fade | `entrance_scale` 0.84 (the button's first width, 0.839 in one recording, 0.891 in the other); **no curve: the duration alone, 217 ms** (from the button's first frame to the sheet at rest: 217 ms light, 216 ms dark, run 52059484392) | the same, "macOS 26" | Not settled. One recording alone is met to 0.2 to 1.0 px of 261 by a curve of its own, but the four curves are not one: x1 stands at its bound of 1 in two, and the scale at the first sample had to be left free. One curve for all four leaves 3.3 px and wants its start 150 to 200 ms before the first sample; held to 50 ms (the button shows 33), 6.4 px. A spring leaves 2.6 to 4.6 px alone and 6.2 px for all | K5, the macOS preset |
 
-T3 needs a recording in which the sheet's first frames are readable, over a ground without the parent's own fading.
+T3 was settled, as far as the recordings go, by 12 recordings of four runs: MAC-60.36 to 60.38.

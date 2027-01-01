@@ -76,7 +76,9 @@ the filled part of a disabled slider. A left-out accent is missed by at most 2 b
 | `toolbar.button(CHECKED)`, `PRESSED` | #dfdfdf, #b9b9b9 | #414141, #676767 |
 | `checkbox.indicator(CHECKED\|DISABLED)`, `radio.indicator(CHECKED\|DISABLED)` (middle row) | #f2f2f280, #f3f3f380 | #ffffff21, #ffffff20 |
 
-The disabled slider's filled part takes none either (MAC-50.4).
+The disabled slider's filled part takes none either (MAC-50.4). In light the preset states #ffffff80 for the disabled box and circle
+that are on: the enabled #ffffff at half alpha, as MAC-CTL-2.1 reads it; the table's two light values are the fit over a column whose
+middle rows read #fbfbfb80 and whose ends are darker.
 
 ## 3. Tables
 
