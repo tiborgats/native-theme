@@ -536,6 +536,10 @@ pub(crate) struct TableLook {
     pub(crate) rows_across: bool,
     /// Whether rows alternate: `list.alternate_rows`, else none.
     pub(crate) stripes: bool,
+    /// Whether a highlight among alternate rows or grid lines is the whole
+    /// row's box with square corners: `list.striped_highlight_fills_row`,
+    /// else as in any other table.
+    fills_rows: bool,
     /// The list, where it states the colours of a selected row's edge
     /// device rows (`list.selected_edge_fills`), which [`edge_tint`] asks.
     pub(crate) edge_fills: Option<Box<ListWidget>>,
@@ -891,6 +895,7 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         line_after_last: l.grid_line_after_last_column.unwrap_or(false),
         rows_across: l.rows_end_at_last_column != Some(true),
         stripes: l.alternate_rows.unwrap_or(false),
+        fills_rows: l.striped_highlight_fills_row == Some(true),
         edge_fills: (enabled && l.selected_edge_fills.is_some()).then(|| Box::new(l.clone())),
         headers,
         header_fades: FadedPart::of(
@@ -1275,7 +1280,9 @@ where
 /// their far line where `list.grid_line_after_last_column` (kde-breeze,
 /// K256), else, as iced's own table, the lines stand between two columns
 /// alone. Every second row is striped where
-/// `list.alternate_rows` (else none; [`Table::stripes`] sets it). The width
+/// `list.alternate_rows` (else none; [`Table::stripes`] sets it). Among
+/// stripes or grid lines a highlight fills its cell, with square corners,
+/// where `list.striped_highlight_fills_row` is `true`. The width
 /// the columns leave free goes to the `Fill` columns; where there are none
 /// it is left free, as a `QTableView` leaves it (K256: a table's columns
 /// narrower than the view leave an empty part, where a tree's last column
@@ -3878,7 +3885,9 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
     }
 
     /// A cell's row's own part (a stripe) and its highlight in `paint` on
-    /// `inside`, inside the view `clip` and the frame's inside `frame`. With
+    /// `inside`, inside the view `clip` and the frame's inside `frame`, the
+    /// highlight square and over the whole of `inside` among stripes or grid
+    /// lines where the theme says so ([`TableLook::fills_rows`]). With
     /// no grid drawn, under Qt's raster rule (`layout.raster_rule`,
     /// [`crate::scale::qt_raster`]) above scale 1 on the device rows
     /// `inside` holds the centres of ([`on_device_rows`]; probe Q32, K751:
@@ -3912,7 +3921,14 @@ impl<Message, Renderer> Body<'_, Message, Renderer> {
         if let Some(under) = &paint.under {
             under.paint(renderer, laid, clip, frame, look.inner_radius);
         }
-        paint_cell(renderer, laid, clip, frame, look.inner_radius, &paint.look);
+        let whole;
+        let highlight = if look.fills_rows && (self.stripes || self.grid != Grid::default()) {
+            whole = paint.look.filling_row();
+            &whole
+        } else {
+            &paint.look
+        };
+        paint_cell(renderer, laid, clip, frame, look.inner_radius, highlight);
         let cornered = at_a_frames_corner(laid, clip, frame, look.inner_radius);
         if let (Some(chosen), true, Some(view)) = (chosen, edges, clip.intersection(&frame)) {
             let rows = edge_rows(inside, view, scale, |edge, cover| {

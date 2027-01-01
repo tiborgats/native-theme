@@ -1171,7 +1171,9 @@ let controls: Column<'_, Message> = column![
   1, K818), its line
   at the last column's far edge where `list.grid_line_after_last_column`
   (else between two columns alone, as iced's own table), the stripes
-  where `list.alternate_rows`; `grid` and `stripes` set both. The headers
+  where `list.alternate_rows`; `grid` and `stripes` set both. Where
+  `list.striped_highlight_fills_row` is `true` a highlight in a table that
+  shows stripes or grid lines is the whole cell's box with square corners. The headers
   stay above the cells, which scroll both ways, and follow their horizontal
   scroll; a click on a header (pressed and released on it) sends
   `on_sort`, and a press of any mouse button on one gives the table the

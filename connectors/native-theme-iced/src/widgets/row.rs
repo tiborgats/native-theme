@@ -181,6 +181,18 @@ impl RowLook {
         &self.look
     }
 
+    /// This row with its highlight on the whole of it, its corners square
+    /// (`list.striped_highlight_fills_row`).
+    pub(crate) fn filling_row(&self) -> Self {
+        Self {
+            look: self.look.clone().with_radii([0.0; 4]),
+            margin: [None; 4],
+            corners: false,
+            text: self.text,
+            bar: self.bar.clone(),
+        }
+    }
+
     /// `row` inset by the margin on each side the part states one, as wide
     /// and as tall as `row` on a side it leaves unstated; no less than
     /// empty.
