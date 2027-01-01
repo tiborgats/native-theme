@@ -75,7 +75,7 @@ fn spinner_window(cx: &mut TestAppContext, patch: SpinnerPatch) -> &mut VisualTe
 /// one was asked for.
 fn pass(cx: &mut VisualTestContext, ms: u64) -> bool {
     cx.executor().advance_clock(Duration::from_millis(ms));
-    let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+    let asked = next_frame(cx);
     redraw(cx);
     asked > 0
 }

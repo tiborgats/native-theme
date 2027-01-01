@@ -103,7 +103,7 @@ pub(super) fn filled(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla
 /// callbacks waited for it.
 pub(super) fn pass(cx: &mut VisualTestContext, ms: u64) -> usize {
     cx.executor().advance_clock(Duration::from_millis(ms));
-    let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+    let asked = next_frame(cx);
     cx.run_until_parked();
     redraw(cx);
     asked

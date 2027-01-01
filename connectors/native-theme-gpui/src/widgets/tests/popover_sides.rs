@@ -123,7 +123,7 @@ fn a_popover_opens_on_the_side_that_has_room(cx: &mut TestAppContext) {
             later(cx, 1);
         }
         assert!(shown(cx, PANEL), "{anchor:?}: open");
-        let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+        let asked = next_frame(cx);
         assert_eq!(asked, 0, "{anchor:?}: still");
         #[cfg(feature = "gpui-fast")]
         {

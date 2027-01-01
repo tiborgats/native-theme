@@ -273,7 +273,7 @@ fn a_popover_fades_in_as_stated(cx: &mut TestAppContext) {
         let panel = bounds(cx, "native-popover-panel");
         for (ms, share) in [(100, 0.5), (101, 1.), (1, 1.)] {
             if ms > 1 {
-                let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+                let asked = next_frame(cx);
                 assert_eq!(asked > 0, !reduced, "reduced {reduced}, before {ms}");
                 redraw(cx);
             }
@@ -285,7 +285,7 @@ fn a_popover_fades_in_as_stated(cx: &mut TestAppContext) {
                 "reduced {reduced}, {ms} on: {got:?} against {want}"
             );
         }
-        let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+        let asked = next_frame(cx);
         assert_eq!(asked, 0, "reduced {reduced}: still");
     }
     cx.update(|cx| cx.set_reduce_motion(false));

@@ -991,6 +991,12 @@ pub(crate) fn frame_watch(window: u64) -> Option<FrameEnd> {
         .then_some(FrameEnd(window))
 }
 
+/// Whether a [`FrameEnd`] of the window `window` is out.
+#[cfg(test)]
+pub(crate) fn watched(window: u64) -> bool {
+    WATCHED.with(|watched| watched.borrow().contains(&window))
+}
+
 /// A window's frame's end, which [`frame_watch`] gives out. When it ends,
 /// the cache is trimmed to [`BOUND`], so a frame that drew more than that
 /// keeps no more after it.

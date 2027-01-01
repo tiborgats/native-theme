@@ -3215,6 +3215,18 @@ fn redraw(cx: &mut VisualTestContext) {
     cx.update(|window, cx| window.draw(cx).clear(cx));
 }
 
+/// Gives the window its next frame; how many callbacks waited for it, the
+/// shadow meshes' own (`frame::paint_outer_shadows`), which asks for no
+/// frame, not counted.
+fn next_frame(cx: &mut VisualTestContext) -> usize {
+    cx.update(|window, cx| {
+        let meshes = crate::widgets::frame::frame_watched(window);
+        window
+            .simulate_next_frame(cx)
+            .saturating_sub(usize::from(meshes))
+    })
+}
+
 /// The frame drawn again with every element painted anew. GPUI Fast draws
 /// an element that reads nothing changed since its last frame from that
 /// frame, unpainted (gpui-fast 0.1.23 src/fast/retained.rs,

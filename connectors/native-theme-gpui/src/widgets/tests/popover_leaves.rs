@@ -157,7 +157,7 @@ pub(super) fn alpha(
 
 fn asked(cx: &mut VisualTestContext) -> usize {
     redraw(cx);
-    cx.update(|window, cx| window.simulate_next_frame(cx))
+    next_frame(cx)
 }
 
 /// Closed, the panel stands where it stood with its content scrolled as it

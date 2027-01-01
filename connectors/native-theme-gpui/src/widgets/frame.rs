@@ -38,7 +38,7 @@ use native_theme::{
     StrokeAlign, StrokeSide, WidgetState,
 };
 
-#[cfg(test)]
+#[cfg(all(test, feature = "gpui-fast"))]
 pub(crate) use cast::take_casts;
 pub(crate) use fades::{Clocks, Crossing, Fading, Group, MIXED, Runs, Tint};
 use gradient::{Gradient, fill_layers, laid};
@@ -2892,6 +2892,12 @@ pub(crate) fn paint_outer_shadows(
 ) {
     let layers = outer_layers(layers, window.scale_factor());
     paint_mesh(part, &layers, under, fade, home, window);
+}
+
+/// Whether the shadow meshes wait for `window`'s next frame.
+#[cfg(test)]
+pub(crate) fn frame_watched(window: &Window) -> bool {
+    mesh::watched(window.window_handle().window_id().as_u64())
 }
 
 /// [`paint_outer_shadows`] of `layers` in the window's device pixels, the
