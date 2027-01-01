@@ -78,13 +78,15 @@ impl Moving {
 
     /// Paints the fill `look` in `room`, the room in the groove, `elapsed`
     /// after it set off: its pieces, from the right where `rtl`, each a part
-    /// of its own length; over the whole room where it stands still.
+    /// of its own length, within `viewport`; over the whole room where it
+    /// stands still.
     pub(super) fn paint<Renderer: renderer::Renderer>(
         &self,
         renderer: &mut Renderer,
         room: Rectangle,
         look: &Look,
         (elapsed, rtl): (Duration, bool),
+        viewport: &Rectangle,
     ) {
         let spans = self.bar.as_ref().and_then(|bar| bar.busy_spans(elapsed));
         let Some(spans) = spans else {
@@ -93,15 +95,87 @@ impl Moving {
         };
         let room = crate::scale::on_pixels(room);
         for [start, end] in spans {
-            let left = if rtl { 1.0 - end } else { start };
-            let piece = Rectangle {
-                x: room.x + left * room.width,
-                width: (end - start) * room.width,
-                ..room
+            let span = if rtl {
+                [1.0 - end, 1.0 - start]
+            } else {
+                [start, end]
             };
-            paint_part_at(renderer, piece, look);
+            match in_an_end(span, room, look) {
+                None => {
+                    let [left, right] = span;
+                    let piece = Rectangle {
+                        x: room.x + left * room.width,
+                        width: (right - left) * room.width,
+                        ..room
+                    };
+                    paint_part_at(renderer, piece, look);
+                }
+                Some((whole, clip)) => {
+                    let clip = clip.intersection(viewport);
+                    if let Some(clip) = clip.filter(|_| look.draws()) {
+                        renderer.with_layer(clip, |renderer| {
+                            paint_part_at(renderer, whole, look);
+                        });
+                    }
+                }
+            }
         }
     }
+}
+
+/// For a piece over the part `left` to `right` of `room` whose own corners
+/// would reach out of the room's, as it is shorter than the room is high, so
+/// less round, and lies in the curve of an end: what is drawn in its place,
+/// and the layer that is cut to. At an end that is as much of the end as the
+/// room is high, which a longer piece goes on from; beside one the whole
+/// room's part. The layer reaches the whole physical pixels the room's sides
+/// touch.
+fn in_an_end(
+    [left, right]: [f32; 2],
+    room: Rectangle,
+    look: &Look,
+) -> Option<(Rectangle, Rectangle)> {
+    let least = room.height.min(room.width);
+    let round = look.radii().into_iter().fold(0.0, f32::max);
+    let beside = left.min(1.0 - right) * room.width;
+    if (right - left) * room.width >= least || beside >= round.min(least / 2.0) {
+        return None;
+    }
+    let far = room.x + room.width;
+    let end = Rectangle {
+        width: least,
+        ..room
+    };
+    let whole = if left <= 0.0 {
+        end
+    } else if right >= 1.0 {
+        Rectangle {
+            x: far - least,
+            ..end
+        }
+    } else {
+        room
+    };
+    let scale = crate::scale::current();
+    let down = |at: f32| (at * scale).floor() / scale;
+    let up = |at: f32| (at * scale).ceil() / scale;
+    let from = if left <= 0.0 {
+        down(room.x)
+    } else {
+        room.x + left * room.width
+    };
+    let to = if right >= 1.0 {
+        up(far)
+    } else {
+        room.x + right * room.width
+    };
+    let clip = Rectangle {
+        x: from,
+        y: down(room.y),
+        width: to - from,
+        height: up(room.y + room.height) - down(room.y),
+    };
+    Some((whole, clip))
 }
 
 /// How long until the next piece sets off, `elapsed` after the first cycle's

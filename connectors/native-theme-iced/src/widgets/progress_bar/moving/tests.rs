@@ -19,11 +19,21 @@ const WHITE: [u8; 3] = [255; 3];
 /// kde-breeze's bar, its fill red and its groove `groove`, both square with
 /// no line, and the busy one moving by `bar`, still under less motion.
 fn stated(bar: ProgressBarPatch, groove: Paint, context: &ThemeContext) -> ResolvedTheme {
+    shaped(bar, groove, 0.0, context)
+}
+
+/// [`stated`] with the fill and the groove on corners of `radius`.
+fn shaped(
+    bar: ProgressBarPatch,
+    groove: Paint,
+    radius: f32,
+    context: &ThemeContext,
+) -> ResolvedTheme {
     let part = |fill: Paint| {
         PartPatch::new()
             .fill(fill)
             .stroke(Stroke::uniform(0.0, Color::TRANSPARENT))
-            .corners(Corners::uniform(0.0))
+            .corners(Corners::uniform(radius))
     };
     let rule = || {
         ProgressBarRule::new()
@@ -154,6 +164,48 @@ fn stated_pieces_move_each_in_its_own_time() -> TestResult {
         assert!(matches!(first, window::RedrawRequest::At(_)), "{first:?}");
         assert!(pieces(&mut window, 3_300, ground).is_empty());
         assert_eq!(window.asked, first, "the same frame");
+    }
+    Ok(())
+}
+
+/// In a round bar a short piece at an end, or just beside one, is drawn within
+/// the bar's own curve: no pixel of it is redder than in the bar filled whole.
+/// On corners of its own, held to half its length, it would reach out of the
+/// round end.
+#[test]
+fn a_short_piece_stays_in_the_round_ends() -> TestResult {
+    let light = ThemeContext::light();
+    let grow = || ProgressBarPatch::new().busy_motion(BusyMotion::GrowShrink);
+    let beside = ProgressBarPatch::new().busy_motion(BusyMotion::Segments(
+        [BusySegment::new(
+            0.01,
+            0.005,
+            0.005,
+            0,
+            PERIOD,
+            Timing::Linear,
+        )]
+        .into(),
+    ));
+    let bar = |patch| shaped(patch, Paint::None, 100.0, &light);
+    let red = |window: &Timed<'_>, x, y| {
+        let [_, green, _] = window.px((x, y));
+        u8::MAX - green
+    };
+    let mut still = bar(grow());
+    still.progress_bar.indeterminate_period_ms = Some(0);
+    let mut whole = busy(&still)?;
+    whole.at(0, mouse::Cursor::Unavailable);
+    for (patch, ms) in [(grow(), 5), (grow(), 995), (beside, 500)] {
+        let mut window = busy(&bar(patch))?;
+        window.at(u64::from(PERIOD) / 2 + ms, mouse::Cursor::Unavailable);
+        let mut drawn = false;
+        for (x, y) in (0..WIDTH as u32).flat_map(|x| (0..20).map(move |y| (x, y))) {
+            let (got, most) = (red(&window, x, y), red(&whole, x, y));
+            drawn |= got > 0;
+            assert!(got <= most.saturating_add(2), "{ms}: {got} at {x}, {y}");
+        }
+        assert!(drawn, "{ms}: no piece");
     }
     Ok(())
 }

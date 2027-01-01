@@ -691,7 +691,8 @@ where
                 Some((start, now)) => now.saturating_duration_since(start),
                 None => Duration::ZERO,
             };
-            moving.paint(renderer, room, &look.busy, (elapsed, look.rtl));
+            let at = (elapsed, look.rtl);
+            moving.paint(renderer, room, &look.busy, at, viewport);
             return;
         }
         let Some(value) = self.value else {
