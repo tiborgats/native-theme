@@ -3407,7 +3407,8 @@ struct Pair {
     /// Both colours from one native widget's pair (§13 T12): asserted; else printed.
     asserted: bool,
     /// `[("preset/mode", "why")]`: a combination on which the pair may fall below the native
-    /// ratio by `composite_over`'s `u8` rounding alone; it is held to its `rounding_floor`.
+    /// ratio by the `u8` rounding of `composite_over` or of `Color32`'s premultiplied channels
+    /// alone; it is held to its `rounding_floor`.
     exceptions: &'static [(&'static str, &'static str)],
 }
 
@@ -3417,8 +3418,9 @@ fn base(c: &Combination) -> &Style {
 
 /// The colour `home` has on `c`'s theme, as Widget Info reads it (showcase-support's
 /// `home_value`, a state's colour stated at rest being the rest colour), straight, through
-/// `Color::to_srgb8` as egui receives it; an error where `mapping.toml` has no row of the home
-/// or the home holds no colour.
+/// `Color::to_srgb8` as egui receives it, a layered fill's the one colour it has for a toolkit of
+/// one (`Paint::fallback_color`, 0.8.0 spec §10, rule 2); an error where `mapping.toml` has no row
+/// of the home or the home holds no colour.
 fn native_colour(
     raw: &toml::Table,
     c: &Combination,
@@ -3432,8 +3434,14 @@ fn native_colour(
         native_theme_showcase_support::values::home_value(home, &c.resolved, json, &|_, font| {
             font.family.clone()
         })?;
+    let layered = || {
+        serde_json::from_str::<native_theme::Paint>(&value.text)
+            .ok()
+            .and_then(|paint| paint.fallback_color())
+    };
     let colour = value
         .colour
+        .or_else(layered)
         .ok_or_else(|| format!("`{home}` holds no colour: {}", value.text))?;
     let [r, g, b, a] = colour.to_srgb8();
     Ok(Straight {
@@ -3511,7 +3519,8 @@ const PAIRS: &[Pair] = &[
         )],
     },
     Pair {
-        what: "Button text on its hovered fill (C17 composite)",
+        // a state's fill is whole: it replaces the resting one (0.8.0 spec §6, step 2)
+        what: "Button text on its hovered fill",
         site: "egui/src/widget_style.rs:133-136, :159; §6.1",
         emitted: |c| {
             let s = c.cell(Role::Button, RoleVariant::Normal);
@@ -3524,7 +3533,7 @@ const PAIRS: &[Pair] = &[
         native: [
             "button.label(HOVER).color",
             "button.body(HOVER).fill",
-            "button.body(NONE).fill",
+            "colors.window.background",
         ],
         asserted: true,
         exceptions: &[],
@@ -3565,7 +3574,11 @@ const PAIRS: &[Pair] = &[
             "colors.window.background",
         ],
         asserted: true,
-        exceptions: &[],
+        exceptions: &[(
+            "adwaita/light",
+            "the selection's fill is the accent at a quarter of its alpha, which egui holds \
+             premultiplied in u8",
+        )],
     },
     Pair {
         what: "The checkbox mark on the checked box",
