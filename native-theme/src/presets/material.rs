@@ -1289,6 +1289,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_hide_ms: None,
             tooltip_hide_per_char: None,
             tooltip_reshow_ms: None,
+            tooltip_reshow_from: None,
             tooltip_reshow_delay_ms: None,
             tooltip_linger_ms: None,
             double_click_ms: None,
