@@ -244,7 +244,7 @@ use crate::style::{
     DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle, IconStyle,
     PartStyle, TextDecoration, TextStated, TextStyle,
 };
-use crate::typography::{MnemonicUnderline, TextRendering, Typography};
+use crate::typography::{MnemonicUnderline, TextCoverage, TextRendering, Typography};
 use crate::widgets::{
     ArcMotion, ArcTurns, BadgeWidget, BreadcrumbWidget, BusyMotion, BusySegment, CalendarWidget,
     GroupBoxWidget, MessageWidget, RichTextWidget, TagWidget,
@@ -1357,6 +1357,12 @@ const OVERSCROLL: bool = false;
 const SCRIM: Color = srgb8(0x0000_004d);
 // Alt shows key tips and underlines no letter (windows.md E24, W-62)
 const MNEMONIC_UNDERLINE: MnemonicUnderline = MnemonicUnderline::Never;
+// `typography.rendering.coverage`: WinUI's text is greyscale; DirectWrite's default gamma 1.8 and
+// greyscale enhanced contrast 1 (measured, windows-rows.md W-42)
+const TEXT_COVERAGE: TextCoverage = TextCoverage::DirectWrite {
+    gamma_level: 1800,
+    contrast_level: 100,
+};
 
 // `tooltip.show_delay`: platform-facts.md (§2.7): 2 × SPI_GETMOUSEHOVERTIME, 400 on the OS probe's
 // Windows images (ToolTipService_Partial.cpp:1731-1783)
@@ -2954,7 +2960,7 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
         line_height_multiplier: LINE_HEIGHT,
         fallbacks: Arc::from([]),
         emoji_family: None,
-        rendering: TextRendering::default(),
+        rendering: TextRendering::new(None, None, None, None, Some(TEXT_COVERAGE)),
         composition_underline: None,
         mnemonic_underline: Some(MNEMONIC_UNDERLINE),
         font_dpi: units.dpi,

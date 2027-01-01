@@ -4212,7 +4212,7 @@ fn typography(
         emoji_family: None,
         // `typography.rendering`: every glyph's pixels are grey, none tinted (measured,
         // measured/macos.md A18, measured/macos-rows.md MAC-7.1)
-        rendering: TextRendering::new(Some(Antialiasing::Grayscale), None, None, None),
+        rendering: TextRendering::new(Some(Antialiasing::Grayscale), None, None, None, None),
         composition_underline: None,
         mnemonic_underline: None,
         font_dpi: units.dpi,

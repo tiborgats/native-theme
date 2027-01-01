@@ -114,7 +114,13 @@ pub(crate) fn overrides_from_gnome_data(data: &GnomePortalData) -> SystemOverrid
         font_dpi: Some(crate::detect::LINUX_FONT_DPI),
         // grey whatever the hinting (measured/gnome.md R1)
         text_rendering: data.font_hinting.map(|hinting| {
-            TextRendering::new(Some(Antialiasing::Grayscale), Some(hinting), None, None)
+            TextRendering::new(
+                Some(Antialiasing::Grayscale),
+                Some(hinting),
+                None,
+                None,
+                None,
+            )
         }),
         icon_theme: data.icon_theme.as_deref().map(Arc::from),
         cursor_theme: data.cursor_theme.as_deref().map(Arc::from),

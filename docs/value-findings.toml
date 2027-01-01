@@ -56068,3 +56068,41 @@ scheme = "dark"
 at = "scrollbar.reveal"
 value = "scroll"
 source = "MAC-CTL-10.1: a scroll shows the overlay knob, the pointer away"
+
+# 0.8.4: how a glyph's coverage becomes its alpha
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.rendering.coverage"
+value = "linear"
+source = "measured/gnome-rows.md GN-90: the coverage is the alpha, in light and in dark"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.rendering.coverage"
+value = "linear"
+source = "measured/gnome-rows.md GN-90: the coverage is the alpha, in light and in dark"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.rendering.coverage"
+value = { direct_write = { gamma_level = 1800, contrast_level = 100 } }
+source = "measured/windows.md O13; measured/windows-rows.md W-42: gamma 1.8, the greyscale enhanced contrast 1"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.rendering.coverage"
+value = { direct_write = { gamma_level = 1800, contrast_level = 100 } }
+source = "measured/windows.md O13; measured/windows-rows.md W-42: gamma 1.8, the greyscale enhanced contrast 1"

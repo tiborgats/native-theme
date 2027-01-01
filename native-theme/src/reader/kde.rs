@@ -1109,6 +1109,7 @@ fn text_rendering(ini: &Ini) -> Option<TextRendering> {
         hinting,
         subpixel_order,
         None,
+        None,
     ))
 }
 

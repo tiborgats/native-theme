@@ -208,7 +208,9 @@ use crate::style::{
     DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle, IconStyle,
     PartStyle, TextDecoration, TextStated, TextStyle,
 };
-use crate::typography::{Antialiasing, FontHinting, MnemonicUnderline, TextRendering, Typography};
+use crate::typography::{
+    Antialiasing, FontHinting, MnemonicUnderline, TextCoverage, TextRendering, Typography,
+};
 use crate::widgets::{
     ArcMotion, ArcTurns, BusyMotion, ButtonFocus, CaretTyping, ComboBoxInteraction,
     InputInteraction, ListInteraction, MenuInteraction, ProgressLabelLayout, RowCheckPlace,
@@ -2996,6 +2998,19 @@ fn typography(c: &SchemeColors, system: Option<&SystemOverrides>, text_scale: f3
     );
     monospace.line_height = line_height_px(mono_size, MONO_LINE_HEIGHT, units);
     monospace.stated |= TextStated::LINE_HEIGHT;
+    // measured/gnome.md R1; gnome-rows.md GN-6, GN-71: grey with slight hinting, whatever the
+    // settings say but 'manual' rendering's hinting, which the reader reads
+    let mut rendering = system.and_then(|s| s.text_rendering).unwrap_or_else(|| {
+        TextRendering::new(
+            Some(Antialiasing::Grayscale),
+            Some(FontHinting::Slight),
+            None,
+            None,
+            None,
+        )
+    });
+    // gnome-rows.md GN-90 (measured): the coverage is the alpha, in both schemes
+    rendering.coverage = rendering.coverage.or(Some(TextCoverage::Linear));
     Typography {
         display: Some(text_scale_entry(
             scaled(body_size, TITLE_1_FACTOR),
@@ -3031,16 +3046,7 @@ fn typography(c: &SchemeColors, system: Option<&SystemOverrides>, text_scale: f3
         line_height_multiplier: LINE_HEIGHT,
         fallbacks: Arc::from([]),
         emoji_family: None,
-        // measured/gnome.md R1; gnome-rows.md GN-6, GN-71: grey with slight hinting, whatever the
-        // settings say but 'manual' rendering's hinting, which the reader reads
-        rendering: system.and_then(|s| s.text_rendering).unwrap_or_else(|| {
-            TextRendering::new(
-                Some(Antialiasing::Grayscale),
-                Some(FontHinting::Slight),
-                None,
-                None,
-            )
-        }),
+        rendering,
         // gnome.md E70; gnome-rows.md GN-75 (measured): the session's input method draws its text
         // plain
         composition_underline: Some(TextDecoration {

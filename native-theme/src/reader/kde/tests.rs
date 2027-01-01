@@ -2103,6 +2103,7 @@ fn font_rendering_as_plasma_writes_it() {
             hinting,
             subpixel_order,
             None,
+            None,
         ))
     };
     assert_eq!(
@@ -2179,7 +2180,7 @@ fn the_hint_style_is_fontconfigs() {
         overrides.text_rendering
     };
     let slight = "[General]\nXftHintStyle=hintslight\nfont=Inter,10,-1,5,400,0,0,0,0,0\n";
-    let hinting = |style| Some(TextRendering::new(None, Some(style), None, None));
+    let hinting = |style| Some(TextRendering::new(None, Some(style), None, None, None));
     let full = Some(FontHinting::Full);
     assert_eq!(laid(slight, "Inter", full), hinting(FontHinting::Full));
     assert_eq!(laid(slight, "Inter", None), hinting(FontHinting::Slight));

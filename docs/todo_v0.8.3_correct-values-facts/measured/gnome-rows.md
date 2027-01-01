@@ -790,3 +790,30 @@ Files: the folder `reports/docs-h-gn86/` of 0.8.4's work folder: `probe/` and `o
 | GN-86.7 | 8 | a key in the press's place: Right and Left in turn, and a typed "x", at nine places of the cycle; and with the 10 s time-out at 5 s and at 13 s | **An arrow starts the blink anew, in both widgets: the caret is at full opacity in the next frame, its next fade 900 ms after the key** (882 to 904), the end 10 s after it. **A typed letter does the same in the text view.** **In the entry it does nothing to the blink**: the phase goes on and the end stays 10.0 s after the focus; only after the end does a letter start it again, as a press does (first fade 300 ms after it). From this it follows, not run, that typing faster than a key every 900 ms keeps a text view's caret on | Backspace, Delete, a paste; an input method | `caret-keys-brief.txt`, `caret-end-brief.txt` | GN-34, GN-40, GN-74 | **confirms** GN-34 and GN-74 for the entry, where they were read; **refutes** GN-40's "caret as GN-34" for typing in a text view; **new**: the arrows | `input.caret_typing` (`CaretTyping::Unaffected` holds for a typed letter in an entry alone) |
 | GN-86.8 | 8 | a read-only `Gtk.Entry` focused by a press, 4.4 s | its caret is drawn at full opacity in every frame: **it does not blink** | a read-only text view; longer than 4.4 s | `caret-gn34-brief.txt` | GN-34 | **answers** GN-34's open part | `caret.shown_in_read_only` |
 | GN-86.9 | 13, 27 | a `Gtk.Button` holding an `Adw.ButtonContent` (icon `document-open-symbolic`, label "Open File") in a `Gtk.Box` with the class `toolbar`, in an `Adw.HeaderBar`, and in a plain box, there also with the class `flat`; the same as a toggle button, as a text button and with an image and a label packed by hand; light, dark, and light at text scale 1.5 | **The label is Adwaita Sans Bold 11 (14.667 px) in the tool bar, as outside it**; at text scale 1.5 22 px in all alike. The same colour (the text's, full opacity), button 110 x 34 (144 x 37 at 1.5), icon 16 x 16 at 9, label's text 18 high, 68 wide (102 x 27). The label's pixels in the tool bar equal the plain box's `flat` button's, difference 0. What the tool bar changes is the fill: at rest the `Adw.ButtonContent` button (the toggle too) has none there and in the header bar, as with `flat`; a text button and a hand-packed one keep theirs. A bare `Gtk.Label` put in the tool bar is Regular 11 | the hovered, pressed and disabled states' weight; a vertical tool bar | `bar_{light_1,dark_1,light_1.5}*` | gnome.md 3.1 (buttons are bold), GN-51 | **confirms** it for a tool bar's button with text | `toolbar.button` label |
+
+## GN-90: how a glyph's coverage becomes its alpha (rows in the form of `rows.md` section F)
+
+Measured 2027-01-01, on this machine, in the comparison of the three connectors' showcases with libadwaita under the
+adwaita preset. GNOME's side is the sheet of GTK 4.24 and libadwaita 1.10 (`run1/light_normal_t1`, `run1/dark_normal_t1`),
+the showcases' side pictures of 1280 x 720 under Xvfb, scale 1, text scale 1.
+
+**Reads.** "Ink" is the mean darkness (in dark, lightness) of one word against the same word of GNOME's, for the nine
+words both draw in the same colours: Week, Day, Month (bold), Name, Size (small, bold), Item 1, Item 3, File, Help
+(regular). The curve is the alpha of the same pixel of a glyph in dark against light.
+
+**What the code of the toolkits says.** iced lays a glyph's coverage as its alpha. egui does so in light
+(epaint 0.38.1 `FontColorTransferFunction::Off`) and lays 2c - c² in dark (`TwoCoverageMinusCoverageSq`).
+
+Files: `reports/key1-gnome.md` and the sheet `platform-measure/gnome/probe/out/sheet/` of the 0.8.4 and 0.8.3 work folders.
+
+#### GN-90 summary
+
+| row | what | answer | settled? |
+|---|---|---|---|
+| GN-90 | how a glyph's coverage becomes its alpha | **straight: the coverage is the alpha**, in light and in dark | yes, at scale 1 |
+
+#### GN-90 rows
+
+| # | part | property | measured | not measured | files | row | verdict | model part |
+|---|---|---|---|---|---|---|---|---|
+| GN-90 | 2 | the ink of nine words, regular, bold and small bold, light and dark, against a toolkit that lays the coverage as it is (iced) and against two curves (egui's in dark, gpui's) | **iced's text has GNOME's ink within 1 % in both schemes**; egui's too in light (-1 %, one word -2 %), where it lays the coverage as it is, and is heavier in dark, where it does not (regular +24 to +26 %, bold +13 %, small bold +18 to +19 %). gpui's is lighter in light (regular -8 to -10 %, bold -6 to -7 %) and heavier in dark (regular +17 to +19 %, bold +10 to +12 %, small bold +13 to +15 %). **A pixel of half coverage in light has half in dark in GNOME and in iced**, 0.78 in egui and 0.74 in gpui. The fullest pixel of every word is the text's colour in all | other scales; high contrast; GTK's own renderers beside the sheet's | `reports/key1-gnome.md` | GN-6, GN-71 (grey edges) | **new** | `typography.rendering.coverage`: `linear` |

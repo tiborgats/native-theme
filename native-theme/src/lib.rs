@@ -372,7 +372,7 @@ pub use style::{
 };
 pub use typography::{
     Antialiasing, FontHinting, MnemonicLinePlacement, MnemonicUnderline, SubpixelOrder,
-    TextMetrics, TextRendering, Typography,
+    TextCoverage, TextMetrics, TextRendering, Typography,
 };
 pub use widgets::{
     ArcMotion, ArcTurns, BusyMotion, BusySegment, ButtonFocus, RowCheckPlace, ScrollbarReveal,

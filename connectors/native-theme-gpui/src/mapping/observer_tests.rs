@@ -1700,7 +1700,7 @@ fn base_overrides_fallback_takes_geometry_from_the_other_variant_and_colours_fro
 
 /// `TextRendering` of an antialiasing and a subpixel order alone.
 fn rendering(aa: Option<Antialiasing>, order: Option<SubpixelOrder>) -> TextRendering {
-    TextRendering::new(aa, None, order, None)
+    TextRendering::new(aa, None, order, None, None)
 }
 
 /// G16: each answer of `typography.rendering` and gpui's mode for it: an
