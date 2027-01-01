@@ -856,7 +856,8 @@ fn mirror(ui: &egui::Ui, first: egui::layers::ShapeIdx, field: egui::Rect) {
 /// was on last or the focus has come to, the chosen one until then; it stays when the pointer leaves the list, and a
 /// pointer that moves to another row takes a row's focus along. The current
 /// row is drawn in `combo_box.item(HOVER)`, with `PRESSED` while a pointer button is down on
-/// it, every other row in `combo_box.item(NONE)`, a disabled one's `DISABLED`, its text in
+/// it, every other row in `combo_box.item(NONE)`, a disabled one's `DISABLED`, with `SELECTED`
+/// the chosen one where the list is GTK's or WinUI's, which light it beside the pointer's, its text in
 /// `combo_box.item_label`'s, the item alone: no list view's row, highlight or label under it
 /// (kde-more.md K862: the popup's rows are no list view's), a property the item leaves
 /// unstated egui's own; and an image at `combo_box.item_icon`'s opacity in the row's state, else
