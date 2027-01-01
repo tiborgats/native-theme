@@ -104,6 +104,11 @@ impl Field {
                 let whole = ((row + *spacing) * ppp).floor() / ppp;
                 *spacing = whole - row;
             }
+            // egui lays a field no lower than its theme's least (`TextEditStyle`), the scope's
+            // text field's, which is not one's with a height of its own
+            if bare.is_some() || self.least.is_some() {
+                ui.spacing_mut().interact_size.y = least;
+            }
             let mut frame = own
                 .or(bare.map(|bare| bare.frame))
                 .unwrap_or_else(|| stock_frame(ui, self.id));
