@@ -1500,11 +1500,11 @@ pub struct Menu {
     /// Under GNOME's rules: whether `highlighted`, which the keys still act
     /// on, shows no highlight, the pointer having left it for none
     /// (gnome-rows.md GN-89.19); whether a press on a title of its bar is
-    /// still held, whose release runs the row it is over (GN-89.22); and
-    /// whether a row of it was run.
+    /// still held, whose release runs the row it is over (GN-89.22); and the
+    /// focus of its bar, which a row run gives the title (GN-89.24).
     unlit: bool,
     title_held: Option<Rc<Cell<bool>>>,
-    ran: bool,
+    title_focus: Option<FocusHandle>,
     submenu: Option<(usize, Entity<Menu>, Subscription)>,
     focus: FocusHandle,
     restore: Option<FocusHandle>,
@@ -1650,7 +1650,7 @@ impl Menu {
             armed: None,
             unlit: false,
             title_held: None,
-            ran: false,
+            title_focus: None,
             submenu: None,
             focus,
             restore,
@@ -2009,7 +2009,9 @@ impl Menu {
 
     /// Chooses row `ix`: opens its submenu, the first row highlighted where
     /// `by_key`, or closes the chain and runs its action and handler from
-    /// the focus handed back.
+    /// the focus handed back. In a menu of GNOME's bar the title has the focus
+    /// before the handler runs (gnome-rows.md GN-89.24), which may give it to
+    /// another, the element that had it before too.
     fn choose(&mut self, ix: usize, by_key: bool, window: &mut Window, cx: &mut Context<Self>) {
         let item = match self.rows.get(ix) {
             Some(Row::Submenu(..)) => {
@@ -2019,23 +2021,30 @@ impl Menu {
             Some(Row::Item(item)) if !item.disabled => item.clone(),
             _ => return,
         };
-        match self.root(cx) {
-            None if self.inline => self.close_submenu(window, cx),
+        let title = match self.root(cx) {
+            None if self.inline => {
+                self.close_submenu(window, cx);
+                None
+            }
             None => {
-                self.ran = true;
                 self.dismiss(window, cx);
+                self.title_focus.clone()
             }
             Some(root) => root.update(cx, |root, cx| {
                 if root.inline {
                     root.close_submenu(window, cx);
                 } else {
-                    root.ran = true;
                     root.dismiss(window, cx);
                 }
+                root.title_focus.clone()
             }),
-        }
+        };
+        // gpui sends it, later, to what has the focus now.
         if let Some(action) = item.action {
             window.dispatch_action(action, cx);
+        }
+        if let Some(title) = title {
+            title.focus(window, cx);
         }
         if let Some(on_click) = item.on_click {
             on_click(window, cx);
@@ -4349,10 +4358,6 @@ impl MenuBar {
         if self.open.is_none() {
             if !self.focus.is_focused(window) {
                 self.restore = window.focused(cx);
-                // GNOME's title has the focus once a row has run.
-                if self.restore.is_none() && gtk(cx) {
-                    self.restore = Some(self.focus.clone());
-                }
             } else if self.restore.is_none() {
                 self.restore = Some(self.focus.clone());
             }
@@ -4365,9 +4370,11 @@ impl MenuBar {
             .then(|| Rc::from(self.title_items().as_slice()));
         let title = self.shown_title(ix).unwrap_or(title);
         let title_held = self.title_held.clone();
+        let title_focus = gtk(cx).then(|| self.focus.clone());
         let menu = cx.new(|cx| {
             let mut menu = Menu::with(rows, cx.focus_handle(), restore, None, 0);
             menu.title_held = Some(title_held);
+            menu.title_focus = title_focus;
             menu.keyed = by_key;
             if let Some(row) = menu.current_at_opening(by_key, cx) {
                 menu.highlighted = Some(row);
@@ -4385,18 +4392,11 @@ impl MenuBar {
         let dismissed = cx.subscribe_in(
             &menu,
             window,
-            move |this, menu, _: &DismissEvent, window, cx| {
+            move |this, _, _: &DismissEvent, window, cx| {
                 if this.open.as_ref().is_some_and(|(at, ..)| *at == ix) {
-                    // A row run leaves the focus on GNOME's title
-                    // (gnome-rows.md GN-89.24), unless it gave it to another
-                    // than what had it before, where its action went.
-                    let back = window.focused(cx) == this.restore;
-                    if gtk(cx) && back && menu.read(cx).ran {
-                        this.hold(ix, window, cx);
-                        return;
-                    }
                     this.let_menu_go(cx);
-                    // The title that had the focus before has it again.
+                    // The title that had the focus before has it again, and
+                    // GNOME's whose row ran ([`Menu::choose`]).
                     if title_focuses(cx) && this.focus.is_focused(window) {
                         this.lit = Some(ix);
                     }

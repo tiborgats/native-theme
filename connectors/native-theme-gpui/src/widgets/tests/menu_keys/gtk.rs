@@ -473,6 +473,55 @@ fn gnomes_title_has_the_focus_after_its_menu(base: &mut TestAppContext) {
     assert!(on_title(cx), "an item run");
 }
 
+/// An item's handler that gives the focus to what had it before the menu
+/// opened (Edit > Find from the search field) leaves it there, the title at
+/// rest; an item that moves no focus leaves it on the title. With the title
+/// taking the focus after the handler, the field would lose it at once.
+#[gpui::test]
+fn gnomes_item_gives_the_focus_back(base: &mut TestAppContext) {
+    let field: Rc<RefCell<Option<FocusHandle>>> = Rc::default();
+    let found = field.clone();
+    let (cx, bar, before) = bar_window_of(base, GTK, |bar| {
+        bar.menu("Edit", move |b| {
+            let found = found.clone();
+            b.item(MenuItem::new("Find").on_click(move |window, cx| {
+                if let Some(field) = found.borrow().as_ref() {
+                    field.focus(window, cx);
+                }
+            }))
+            .item(MenuItem::new("Save").action(Box::new(Saves)))
+        })
+    });
+    *field.borrow_mut() = Some(before.clone());
+    let has_it = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        cx.update(|window, _| before.is_focused(window))
+    };
+    for (by_key, down) in [(true, "enter"), (false, "space")] {
+        cx.update(|window, cx| {
+            before.focus(window, cx);
+            bar.update(cx, |bar, cx| bar.open(0, by_key, window, cx));
+        });
+        assert!(!has_it(cx), "precondition: the menu's");
+        activate_key(cx, down);
+        assert_eq!(open_in(cx, &bar), None, "{down}");
+        assert!(has_it(cx), "{down}: the field keeps the focus");
+        activate_key(cx, "down");
+        assert_eq!(open_in(cx, &bar), None, "{down}: no title hears the keys");
+    }
+    let saved = Rc::new(Cell::new(0));
+    let counted = saved.clone();
+    cx.update(|_, cx| {
+        cx.on_action(move |_: &Saves, _| counted.set(counted.get() + 1));
+    });
+    cx.update(|window, cx| bar.update(cx, |bar, cx| bar.open(0, true, window, cx)));
+    redraw(cx);
+    activate_key(cx, "down");
+    activate_key(cx, "enter");
+    assert_eq!(saved.get(), 1, "the action");
+    assert!(!has_it(cx), "the title has the focus");
+}
+
 /// GN-89.16, GN-89.24: the key that ran an item, still held, does nothing on
 /// GNOME's title, which has the focus then; let go and pressed again it opens
 /// the menu. Taken at its repeats, it would open the menu again and again;
