@@ -11,6 +11,7 @@ use gpui::{
     Pixels, Point, Window,
 };
 
+use super::interaction::Toolkit;
 use super::{ScrollSeen, ThemeSource};
 
 /// The theme's wait after a press on a row, its double-click interval and
@@ -30,20 +31,25 @@ pub(super) fn reveal_wait(cx: &App) -> Option<Duration> {
 /// (kde-more.md K348, K303), a key the view receives ends it
 /// ([`ended_by_keys`]) and so does a scroll ([`RevealWait::drawn`]; K362,
 /// K363), rows inserted, removed or reordered do not
-/// ([`RevealWait::rows_changed`]).
+/// ([`RevealWait::rows_changed`]). What they do during macOS' wait is not
+/// measured (macos-rows.md MAC-48.1 is of a plain click): they end it, so
+/// that no row but the one pressed is scrolled.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct RevealWait {
     /// The view's scroll offsets the wait that runs saw drawn.
     running: Option<ScrollSeen>,
+    /// Whether that wait goes on past a change of the rows.
+    past_rows: bool,
     /// How many waits have begun in the view.
     begun: u64,
 }
 
 impl RevealWait {
-    /// A press starts the wait anew, its view scrolled to `at`, none where
-    /// that cannot be read: which wait it is.
-    pub(super) fn begin(&mut self, at: Option<Point<Pixels>>) -> u64 {
+    /// A press starts the wait anew under `toolkit`'s rules, its view
+    /// scrolled to `at`, none where that cannot be read: which wait it is.
+    pub(super) fn begin(&mut self, toolkit: Toolkit, at: Option<Point<Pixels>>) -> u64 {
         self.running = Some(ScrollSeen::at(at));
+        self.past_rows = toolkit == Toolkit::Qt;
         self.begun = self.begun.wrapping_add(1);
         self.begun
     }
@@ -53,9 +59,12 @@ impl RevealWait {
         self.running = None;
     }
 
-    /// The view's rows changed: the wait goes on, and the scroll the change
-    /// makes is taken as where the next frame stands.
+    /// The view's rows changed: Qt's wait goes on, and the scroll the change
+    /// makes is taken as where the next frame stands; another's ends.
     pub(super) fn rows_changed(&mut self) {
+        if !self.past_rows {
+            self.end();
+        }
         if let Some(seen) = self.running.as_mut() {
             seen.forget();
         }
@@ -141,30 +150,38 @@ mod tests {
 
     /// K348, K362, K363: the wait that runs shows the row at its time, once;
     /// one a newer press took the place of does not, nor one a key or a
-    /// scroll ended; the scroll of a change of the rows ends none.
+    /// scroll ended; the scroll of a change of the rows ends none of Qt's,
+    /// and the change itself ends macOS'.
     #[test]
     fn a_wait_shows_unless_something_ended_it() {
         let mut wait = RevealWait::default();
         assert!(!wait.over(0), "none began");
-        let first = wait.begin(down(0.));
-        let second = wait.begin(down(0.));
+        let first = wait.begin(Toolkit::Qt, down(0.));
+        let second = wait.begin(Toolkit::Qt, down(0.));
         assert!(!wait.over(first), "a second press starts it anew");
         assert!(wait.over(second));
         assert!(!wait.over(second), "once");
 
-        let third = wait.begin(down(0.));
+        let third = wait.begin(Toolkit::Qt, down(0.));
         wait.end();
         assert!(!wait.over(third), "a key");
 
-        let fourth = wait.begin(down(10.));
+        let fourth = wait.begin(Toolkit::Qt, down(10.));
         wait.drawn(down(10.), 1.);
         wait.rows_changed();
         wait.drawn(down(40.), 1.);
         wait.drawn(down(40.), 1.);
         assert!(wait.over(fourth), "the rows' own scroll");
 
-        let fifth = wait.begin(down(10.));
+        let fifth = wait.begin(Toolkit::Qt, down(10.));
         wait.drawn(down(11.), 1.);
         assert!(!wait.over(fifth), "a scroll");
+
+        let sixth = wait.begin(Toolkit::AppKit, down(10.));
+        wait.drawn(down(10.), 1.);
+        wait.rows_changed();
+        assert!(!wait.over(sixth), "macOS' rows changed");
+        let seventh = wait.begin(Toolkit::AppKit, down(10.));
+        assert!(wait.over(seventh), "nothing changed");
     }
 }

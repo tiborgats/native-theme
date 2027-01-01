@@ -79,9 +79,11 @@ pub struct RowSelection {
     /// Whether the view had the focus then, in whatever window
     /// ([`RowSelection::seen_under`]), and whether it shows as a key's.
     focus: RowFocus,
-    /// The view's own selected row as it was last set to the current one;
-    /// another is the application's or the view's own key's.
-    own: Option<usize>,
+    /// The view's own selected row as it was last set to the current one, as
+    /// the view keeps it, by its section, which rows of another section
+    /// inserted or removed do not move ([`tree_index`] in a tree); another
+    /// is the application's or the view's own key's.
+    own: Option<IndexPath>,
     /// Where a list's rows were last drawn.
     laid: Option<LaidRow>,
     /// The last press in the view, on the row that took it, by which the
@@ -608,8 +610,8 @@ impl RowSelection {
     }
 
     /// The rows are others, or stand elsewhere: a press held on one and the
-    /// letters typed are over, and the wait a press started goes on
-    /// (kde-more.md K362).
+    /// letters typed are over, and the wait a press started goes on in Qt's
+    /// view alone (kde-more.md K362; [`RevealWait::rows_changed`]).
     fn rows_moved(&mut self) {
         self.held = None;
         self.wait.rows_changed();
@@ -1011,6 +1013,23 @@ fn rows_in_view(
     places.map_or((1, (rows > 0).then_some(0)), |places| {
         places.in_view(handle)
     })
+}
+
+/// [`RowPlaces::in_view`] of a view of `rows` rows of one section that
+/// scrolls by `handle`, the drop-down's list; one row where it is not laid
+/// out.
+pub(super) fn in_view(handle: &impl ScrollbarHandle, rows: usize) -> (usize, Option<usize>) {
+    rows_in_view(handle, RowPlaces::even(handle, rows), rows)
+}
+
+/// [`RowPlaces::page_row`] from the row `from`, `down` or up, of such a view.
+pub(super) fn page_row(
+    handle: &impl ScrollbarHandle,
+    rows: usize,
+    from: usize,
+    down: bool,
+) -> Option<usize> {
+    RowPlaces::even(handle, rows)?.page_row(handle, from, down)
 }
 
 /// The row shown after the key `ask` did `act` in a view of `rows` rows:
@@ -1417,8 +1436,8 @@ fn follow_current<D: SelectingListDelegate>(
     cx: &mut Context<ListState<D>>,
 ) {
     let current = list.delegate().row_selection().current();
-    list.delegate_mut().row_selection_mut().own = current;
     let ix = current.and_then(|row| list.delegate().row_at(row, cx));
+    list.delegate_mut().row_selection_mut().own = ix;
     if list.selected_index() != ix {
         list.set_selected_index(ix, window, cx);
     }
@@ -1462,9 +1481,10 @@ fn list_drawn<D: SelectingListDelegate>(
     let disabled = list_disabled(list, cx);
     let count = disabled.len();
     let delegate = list.delegate();
+    let moved = list.selected_index() != delegate.row_selection().own;
     let own = list
         .selected_index()
-        .filter(|ix| ix.section < delegate.sections_count(cx).max(1))
+        .filter(|ix| moved && ix.section < delegate.sections_count(cx).max(1))
         .filter(|ix| ix.row < delegate.items_count(ix.section, cx))
         .map(|ix| delegate.row_of(ix, cx));
     let rows = list.delegate_mut().row_selection_mut();
@@ -1475,8 +1495,7 @@ fn list_drawn<D: SelectingListDelegate>(
     } else {
         None
     };
-    let moved = own != rows.own;
-    let chosen = first.or(own.filter(|&row| moved && row < count));
+    let chosen = first.or(own.filter(|&row| row < count));
     if changed || chosen.is_some() {
         change_list(list, window, cx, |rows, disabled, _| {
             if changed {
@@ -1591,7 +1610,8 @@ fn list_reveals<D: SelectingListDelegate>(
         return;
     }
     let at = Some(list.scroll_handle().offset());
-    let wait = list.delegate_mut().row_selection_mut().wait.begin(at);
+    let rows = list.delegate_mut().row_selection_mut();
+    let wait = rows.wait.begin(toolkit, at);
     cx.spawn_in(window, async move |list, cx| {
         cx.background_executor().timer(left).await;
         // An error is a list or a window gone, and the wait with it.
@@ -2383,14 +2403,14 @@ impl TreeSelection {
         // ([`TreeSelection::rows_mut`]).
         self.rows.tree = true;
         self.follow(ids, gone, disabled);
-        let moved = stands && own != self.rows.own;
+        let moved = stands && own.map(tree_index) != self.rows.own;
         if let Some(row) = own.filter(|_| moved) {
             self.rows.chosen(row, disabled);
             let (_, _, keyboard) = focused;
             self.rows.focus.moved(keyboard);
         }
         self.rows.seen_under(toolkit, focused, rows, disabled);
-        self.rows.own = self.rows.current();
+        self.rows.own = self.rows.current().map(tree_index);
     }
 
     /// The tree's entries are now `ids`: the current row and the selection
@@ -2426,6 +2446,12 @@ impl TreeSelection {
     }
 }
 
+/// A tree's visible row `row` as [`RowSelection::own`] keeps it: a tree has
+/// one section.
+fn tree_index(row: usize) -> IndexPath {
+    IndexPath::default().row(row)
+}
+
 /// `tree`'s entries' ids and each one's being disabled, in their order.
 fn tree_rows(tree: &TreeState) -> (Vec<SharedString>, Vec<bool>) {
     (0..)
@@ -2453,7 +2479,7 @@ fn change_tree<T>(
         let before = selection.rows.clone();
         selection.follow(ids, gone, &off(&disabled));
         let out = change(&mut selection.rows, &disabled, view);
-        selection.rows.own = selection.rows.current();
+        selection.rows.own = selection.rows.current().map(tree_index);
         if selection.rows != before {
             cx.notify();
         }
@@ -2760,7 +2786,7 @@ fn tree_reveals(
         return;
     }
     let at = Some(state.read(cx).scroll_handle().offset());
-    let wait = rows.update(cx, |selection, _| selection.rows.wait.begin(at));
+    let wait = rows.update(cx, |selection, _| selection.rows.wait.begin(toolkit, at));
     let (selection, tree) = (rows.downgrade(), state.downgrade());
     window
         .spawn(cx, async move |cx| {
@@ -3262,15 +3288,20 @@ mod tests {
 
     /// K362: rows inserted during the wait a press started leave it running,
     /// and the row current at its end, moved with its item, is the one shown;
-    /// a press on no row leaves it too.
+    /// a press on no row leaves it too. macOS' wait, where that is not
+    /// measured, they end.
     #[test]
     fn rows_inserted_leave_the_wait_running() {
         let mut s = clicked(SelectionMode::Extended, 5);
-        let wait = s.wait.begin(Some(Point::default()));
+        let wait = s.wait.begin(Toolkit::Qt, Some(Point::default()));
         s.inserted(0, 2);
         s.pressed_anywhere();
         assert_eq!(s.revealed(wait), Some(7));
         assert_eq!(s.revealed(wait), None, "over");
+
+        let wait = s.wait.begin(Toolkit::AppKit, Some(Point::default()));
+        s.inserted(0, 2);
+        assert_eq!(s.revealed(wait), None, "macOS'");
     }
 
     /// K271 (1): the focus with no current row makes the first enabled one

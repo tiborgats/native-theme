@@ -51,6 +51,7 @@ mod gtk;
 
 pub(super) use gtk::GnomeRoom;
 
+use super::interaction::Toolkit;
 use super::list_select::selects_at_press;
 use super::part_rings::RowFocus;
 use super::reveal_wait::{RevealWait, reveal_wait};
@@ -666,7 +667,7 @@ struct Presses {
     /// over it, and the button.
     unselect: Option<(usize, MouseButton)>,
     /// The cell a press lies on that waits for its release to choose it
-    /// ([`super::interaction::Toolkit::waits`]), and the press.
+    /// ([`Toolkit::waits`]), and the press.
     waits: Option<((usize, usize), SelectPress)>,
     /// The cell the last press reached before its content heard it
     /// ([`TableMirror::kept`]).
@@ -1170,7 +1171,7 @@ impl<S: TableSource> TableMirror<S> {
             return;
         };
         let at = Self::offsets(table);
-        let which = table.delegate_mut().wait.begin(at);
+        let which = table.delegate_mut().wait.begin(Toolkit::Qt, at);
         cx.spawn(async move |table, cx| {
             cx.background_executor().timer(length).await;
             // An error is a table gone, and its wait with it.
@@ -1638,7 +1639,7 @@ impl<S: TableSource> TableMirror<S> {
             shift: modifiers.shift,
             control,
         };
-        if super::interaction::Toolkit::Qt.waits(selects_at_press(cx), press.button) {
+        if Toolkit::Qt.waits(selects_at_press(cx), press.button) {
             let mirror = table.delegate();
             let mut presses = mirror.presses.get();
             presses.waits = Some(((row, col), select));

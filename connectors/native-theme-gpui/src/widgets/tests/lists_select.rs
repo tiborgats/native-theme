@@ -746,6 +746,47 @@ fn a_list_of_several_sections_selects_in_all(base: &mut TestAppContext) {
     assert!(last.bottom() <= view.bottom(), "shown");
 }
 
+/// Rows inserted in and removed from an earlier section move the range and
+/// the current row with their items, no row chosen by it; rows replaced by as
+/// many in other sections leave none current and none selected (K273 (5)).
+/// Were the List's own row kept by its place among all the rows, each would
+/// look like a row the application chose.
+#[gpui::test]
+fn another_sections_rows_move_the_selection(base: &mut TestAppContext) {
+    let (cx, state, told) = rows_window_in(base, None, false, &[3, 8]);
+    let sections =
+        |cx: &mut VisualTestContext, sections: &'static [usize], change: fn(&mut RowSelection)| {
+            cx.update(|_, cx| {
+                state.update(cx, |list, cx| {
+                    list.delegate_mut().sections = sections;
+                    change(list.delegate_mut().row_selection_mut());
+                    cx.notify();
+                });
+            });
+            redraw(cx);
+            redraw(cx);
+        };
+    click_row(cx, 4, Modifiers::none());
+    press(cx, "shift-down shift-down");
+    assert_eq!(selected(cx, &state), [4, 5, 6], "precondition");
+    let heard = told.borrow().len();
+
+    sections(cx, &[4, 8], |rows| rows.inserted(0, 1));
+    assert_eq!(selected(cx, &state), [5, 6, 7], "inserted");
+    assert_eq!(current(cx, &state), Some(7), "inserted");
+
+    sections(cx, &[3, 8], |rows| {
+        rows.removed(0, 1, 11, &|_| false);
+    });
+    assert_eq!(selected(cx, &state), [4, 5, 6], "removed");
+    assert_eq!(current(cx, &state), Some(6), "removed");
+    assert_eq!(told.borrow().len(), heard, "no row was chosen");
+
+    sections(cx, &[5, 6], RowSelection::replaced);
+    assert_eq!(selected(cx, &state), [0; 0], "replaced");
+    assert_eq!(current(cx, &state), None, "replaced");
+}
+
 /// K1218 in a `List` of several sections: the Menu key's point is the centre
 /// of the current row's box past its section's header, in view and scrolled
 /// out of it.

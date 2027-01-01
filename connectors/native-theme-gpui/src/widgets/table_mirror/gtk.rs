@@ -6,7 +6,6 @@
 
 use gpui::{KeyDownEvent, Keystroke, WeakEntity};
 
-use super::super::interaction::Toolkit;
 use super::super::item_selection::RowPick;
 use super::super::list_keys::{RowAsk, hear_keys, leave, tab_in, view_ask};
 use super::super::list_select::{
