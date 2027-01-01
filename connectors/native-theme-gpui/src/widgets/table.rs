@@ -18,6 +18,7 @@ use gpui_component::{ActiveTheme as _, h_flex};
 
 use super::frame::round_half_toward_zero;
 use super::menu::PassedPress;
+use super::reveal_wait::ended_by_keys;
 use super::table_mirror::{GnomeRoom, Strip, TableMirror, TableSource, strip_width};
 use super::table_parts::{EmptyArea, TableParts};
 use super::{CurrentAct, CurrentKey, PartFrame, SelectMove};
@@ -602,7 +603,9 @@ impl TablePlace {
 /// the moving keys with Shift (component's `ExtendSelection` actions, and
 /// Shift with Left and Right), Ctrl+Shift+Home and Ctrl+Shift+End as
 /// Control's, and Ctrl+A, before component's table.
-fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
+/// The modifiers `held` as the table is drawn are those a press in it was
+/// made with.
+fn current_keys(room: gpui::Div, current: OnCurrent, held: gpui::Modifiers) -> gpui::Div {
     use gpui_base::actions::{
         Cancel, ExtendSelectionDown, ExtendSelectionPageDown, ExtendSelectionPageUp,
         ExtendSelectionToFirst, ExtendSelectionToLast, ExtendSelectionUp, SelectDown, SelectFirst,
@@ -626,14 +629,7 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
     let (menu_focus, all_focus) = (focus.clone(), focus.clone());
     // Escape passed on from beside the table, which the room lets go.
     let (passing, pass_from) = (Rc::new(Cell::new(false)), beside.clone());
-    // Any key the table receives with the focus, a lone modifier pressed
-    // too, ends the wait a press started (kde-more.md K363); a modifier let
-    // go of, as after a Control+click, does not (probe G4, K444: 5 of 5
-    // releases left the wait running).
-    let (typed_focus, typed_alone) = (focus.clone(), typed.clone());
-    let changed_focus = focus.clone();
-    let held = Rc::new(Cell::new(gpui::Modifiers::none()));
-    let pressed_held = held.clone();
+    let typed_focus = focus.clone();
     let act: KeyIn = Rc::new(move |key, how, window, cx| {
         if !focus.is_focused(window) {
             return;
@@ -716,19 +712,11 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
                     }
                 })
         })
-        .capture_key_down(move |event: &KeyDownEvent, window, cx| {
-            // A Tab ends the wait where the table keeps the focus
-            // (`TableMirror::key`).
-            let tab = event.keystroke.key == "tab" && !event.keystroke.modifiers.alt;
-            if !tab && typed_focus.is_focused(window) {
-                typed(cx);
-            }
-        })
-        .on_modifiers_changed(move |event: &gpui::ModifiersChangedEvent, window, cx| {
-            let before = held.replace(event.modifiers);
-            if changed_focus.is_focused(window) && modifier_added(before, event.modifiers) {
-                typed_alone(cx);
-            }
+        // The keys that end the wait a press started; a Tab does where the
+        // table keeps the focus (`TableMirror::key`).
+        .map(|room| {
+            let focused = move |window: &Window, _: &App| typed_focus.is_focused(window);
+            ended_by_keys(room, held, focused, move |cx| typed(cx))
         })
         .on_key_down(move |event: &KeyDownEvent, window, cx| {
             if is_menu_key(event) {
@@ -742,7 +730,6 @@ fn current_keys(room: gpui::Div, current: OnCurrent) -> gpui::Div {
             }
         })
         .capture_any_mouse_down(move |event: &MouseDownEvent, window, cx| {
-            pressed_held.set(event.modifiers);
             pressed(event, cx);
             // A right press gives the focus as a left one (K293):
             // component's context menu stops it before gpui passes the
@@ -777,16 +764,6 @@ fn stepping_keys(room: gpui::Div, stepped: OnStep) -> gpui::Div {
         .capture_action(move |_: &SelectPageDown, _, cx| page_down(cx))
         .capture_action(move |_: &SelectFirst, _, cx| home(cx))
         .capture_action(move |_: &SelectLast, _, cx| end(cx))
-}
-
-/// Whether `now` holds a modifier `before` did not: a modifier pressed, not
-/// only let go of.
-fn modifier_added(before: gpui::Modifiers, now: gpui::Modifiers) -> bool {
-    (now.control && !before.control)
-        || (now.alt && !before.alt)
-        || (now.shift && !before.shift)
-        || (now.platform && !before.platform)
-        || (now.function && !before.function)
 }
 
 /// Whether `event` is the Menu key alone, which gpui names by its keysym,
@@ -1055,7 +1032,9 @@ impl RenderOnce for TablePlace {
                     PassedPress::in_table(of, cx);
                 }
             })
-            .when_some(current, current_keys)
+            .when_some(current, |room, current| {
+                current_keys(room, current, window.modifiers())
+            })
             .when_some(stepped, stepping_keys)
             .when_some(gnome, |room, rows| rows.answering(room, window, cx))
             .size_full()

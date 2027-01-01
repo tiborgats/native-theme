@@ -35,6 +35,7 @@ use super::item_selection::RowPick;
 use super::list_keys::{GoHow, RowAsk, TypedLetters, hear_keys, letter_in, letter_of, tab_in};
 use super::menu::PassedPress;
 use super::part_rings::{RowFocus, regained};
+use super::reveal_wait::{RevealWait, ended_by_keys, reveal_wait};
 use super::{
     CurrentAct, CurrentItem, CurrentKey, CurrentView, ItemSelection, KeyMenuPlace, ListRow,
     PressSeen, SelectMove, SelectPress, SelectionMode, SelectionUnit, ThemeSource,
@@ -99,11 +100,9 @@ pub struct RowSelection {
     held: Option<HeldPress>,
     /// The letters typed in the view ([`Toolkit::letters_choose`]).
     letters: TypedLetters,
-    /// The row a wait after its press scrolls whole, and which wait it is:
-    /// another's end leaves it ([`RowSelection::reveals`]).
-    reveal: Option<(usize, u64)>,
-    /// How many such waits have begun.
-    waits: u64,
+    /// The wait a press on a row started, at whose end the current row is
+    /// scrolled whole ([`list_reveals`]).
+    wait: RevealWait,
     /// Whether Tab was pressed in the view's window since it was last drawn,
     /// and with Shift where `true`: the focus then comes by it, not by code
     /// (windows.md E125).
@@ -154,8 +153,7 @@ impl RowSelection {
             query: None,
             held: None,
             letters: TypedLetters::default(),
-            reveal: None,
-            waits: 0,
+            wait: RevealWait::default(),
             tabbed: None,
             tree: false,
             strayed: false,
@@ -348,7 +346,7 @@ impl RowSelection {
         disabled: &dyn Fn(usize) -> bool,
     ) -> RowKeyAct {
         self.letters.clear();
-        self.reveal = None;
+        self.wait.end();
         match ask {
             RowAsk::Move(key, shift) => self.key(key, shift, view, disabled),
             RowAsk::MoveAlone(key) => {
@@ -473,7 +471,7 @@ impl RowSelection {
     /// one: the row it chooses ([`TypedLetters::typed`]), now current and
     /// selected as by a key.
     fn letter(&mut self, letter: &str, texts: &[Option<SharedString>]) -> Option<usize> {
-        self.reveal = None;
+        self.wait.end();
         let row = self.letters.typed(letter, texts)?;
         let disabled = |row: usize| texts.get(row).is_some_and(Option::is_none);
         let before = self.current.get();
@@ -581,26 +579,19 @@ impl RowSelection {
         }
     }
 
-    /// A wait begins at whose end `row` is scrolled whole: which wait it is.
-    fn reveals(&mut self, row: usize) -> u64 {
-        self.waits = self.waits.wrapping_add(1);
-        self.reveal = Some((row, self.waits));
-        self.waits
-    }
-
-    /// The wait `wait` has ended: the row to scroll whole, `None` where
-    /// another wait, a key or other rows came in between.
+    /// The time of the wait `wait` is over: the current row, to be scrolled
+    /// whole, `None` where another wait began or something ended this one
+    /// ([`RevealWait::over`]).
     fn revealed(&mut self, wait: u64) -> Option<usize> {
-        let (row, _) = self.reveal.filter(|&(_, begun)| begun == wait)?;
-        self.reveal = None;
-        Some(row)
+        self.wait.over(wait).then(|| self.current()).flatten()
     }
 
-    /// The rows are others, or stand elsewhere: a press held on one, a wait
-    /// for one and the letters typed are over.
+    /// The rows are others, or stand elsewhere: a press held on one and the
+    /// letters typed are over, and the wait a press started goes on
+    /// (kde-more.md K362).
     fn rows_moved(&mut self) {
         self.held = None;
-        self.reveal = None;
+        self.wait.rows_changed();
         self.letters.clear();
     }
 
@@ -643,16 +634,20 @@ impl RowSelection {
     pub fn pressed_anywhere(&mut self) {
         self.held = None;
         self.strayed = false;
-        self.reveal = None;
         self.letters.clear();
         self.current.pressed();
         self.selection.press_starts();
     }
 
     /// The press `event` anywhere in the view, before a row takes it
-    /// ([`RowSelection::pressed_anywhere`]), kept to pair with the next.
-    fn press_seen(&mut self, event: &MouseDownEvent, cx: &App) {
+    /// ([`RowSelection::pressed_anywhere`]), kept to pair with the next. The
+    /// wait a press before it started ends under `toolkit`'s rules but Qt's,
+    /// where a press on no row or a disabled one leaves it (kde-more.md K362).
+    fn press_seen(&mut self, event: &MouseDownEvent, toolkit: Toolkit, cx: &App) {
         self.pressed_anywhere();
+        if toolkit != Toolkit::Qt {
+            self.wait.end();
+        }
         self.press = Some(PressSeen::new(
             cx.background_executor().now(),
             event.position,
@@ -665,14 +660,19 @@ impl RowSelection {
     /// Whether the press `event`, now on `row`, makes a double click
     /// ([`PressSeen::doubled`]; where the theme states no rule, by gpui's own
     /// count), which changes neither the current row nor the selection
-    /// (kde-more.md K446, K501, K554).
+    /// (kde-more.md K446, K501, K554); one of the left button ends the wait
+    /// the first press started (K504), another leaves it (K552).
     fn press_on(&mut self, row: usize, event: &MouseDownEvent, cx: &App) -> bool {
         self.press = self.press.map(|seen| seen.on((row, 0)));
-        if PressSeen::stated(&timings(cx)) {
+        let double = if PressSeen::stated(&timings(cx)) {
             self.press.is_some_and(PressSeen::doubled)
         } else {
             event.click_count == 2
+        };
+        if double && event.button == MouseButton::Left {
+            self.wait.end();
         }
+        double
     }
 
     /// A press `press` on the enabled row `row`: it is current, and the
@@ -1405,11 +1405,11 @@ fn list_letter<D: SelectingListDelegate>(
     true
 }
 
-/// `list`'s row `row`, chosen by a press `held` ago, shown whole: under
+/// `list`'s row `row`, made current by a press `held` ago, shown whole: under
 /// `GtkListBox` and WinUI 3's `ListView` at once (gnome-rows.md GN-83.22,
-/// windows.md E42), under `NSTableView` the
-/// theme's wait after the press (`UiTimings::row_reveal_wait_ms`;
-/// macos-rows.md MAC-48.1), and not where it states none.
+/// windows.md E42), under Qt's view and `NSTableView` the theme's wait after
+/// the press ([`RevealWait`]; kde-more.md K348, macos-rows.md MAC-48.1), the
+/// row current then, and not where it states none.
 fn list_reveals<D: SelectingListDelegate>(
     list: &mut ListState<D>,
     row: usize,
@@ -1425,16 +1425,14 @@ fn list_reveals<D: SelectingListDelegate>(
         list_shows(list, row, window, cx);
         return;
     }
-    let wait = list.delegate_mut().row_selection_mut().reveals(row);
-    let at = list.scroll_handle().offset();
+    let at = Some(list.scroll_handle().offset());
+    let wait = list.delegate_mut().row_selection_mut().wait.begin(at);
     cx.spawn_in(window, async move |list, cx| {
         cx.background_executor().timer(left).await;
         // An error is a list or a window gone, and the wait with it.
         let _ = list.update_in(cx, |list, window, cx| {
-            // A view scrolled since is left where it is.
-            let stands = list.scroll_handle().offset() == at;
             let row = list.delegate_mut().row_selection_mut().revealed(wait);
-            if let Some(row) = row.filter(|_| stands) {
+            if let Some(row) = row {
                 list_shows(list, row, window, cx);
                 cx.notify();
             }
@@ -1443,16 +1441,24 @@ fn list_reveals<D: SelectingListDelegate>(
     .detach();
 }
 
+/// What a view whose press starts a wait ([`list_reveals`]) lays after its
+/// rows: `drawn` told of each frame painted, its scroll settled, and of the
+/// scale ([`RevealWait::drawn`]).
+fn wait_sees(drawn: impl Fn(f32, &mut App) + 'static) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |_, (), window, cx| drawn(window.scale_factor(), cx),
+    )
+    .absolute()
+    .size_0()
+}
+
 /// What is left of the wait before a row pressed `held` ago is scrolled
 /// whole ([`list_reveals`]); `None` where none is.
 pub(super) fn reveal_left(toolkit: Toolkit, held: Duration, cx: &App) -> Option<Duration> {
     match toolkit {
-        Toolkit::Qt => None,
         Toolkit::Gtk | Toolkit::WinUi => Some(Duration::ZERO),
-        Toolkit::AppKit => {
-            let wait = timings(cx).row_reveal_wait_ms()?;
-            Some(Duration::from_millis(u64::from(wait)).saturating_sub(held))
-        }
+        Toolkit::Qt | Toolkit::AppKit => Some(reveal_wait(cx)?.saturating_sub(held)),
     }
 }
 
@@ -1570,7 +1576,7 @@ fn list_pressed<D: SelectingListDelegate>(
     change_list(list, window, cx, |rows, disabled, (_, first)| {
         rows.chosen_by(toolkit, press, first, &off(disabled));
     });
-    if list.delegate().row_selection().is_current(row) {
+    if !disabled && list.delegate().row_selection().is_current(row) {
         list_reveals(list, row, Duration::ZERO, toolkit, window, cx);
     }
 }
@@ -1828,9 +1834,10 @@ impl RenderOnce for SelectRow {
 /// anywhere else keeps the current row ([`RowSelection::pressed_anywhere`]);
 /// the view taking the focus with none current makes the first enabled row
 /// current, unselected. A key the current row moves by scrolls the least
-/// that shows it; a press scrolls nothing, and KDE's wait after a press
-/// before the current row is shown (kde-more.md K348) is not kept. The
-/// Menu key opens the delegate's menu ([`SelectingListDelegate::menu_key`]),
+/// that shows it; a press scrolls nothing at once, and the theme's wait
+/// after it (`timings.row_reveal_wait_ms()`) the row then current is scrolled
+/// as little, unless a key the view receives or a scroll ends the wait first
+/// (kde-more.md K348, K362, K363). The Menu key opens the delegate's menu ([`SelectingListDelegate::menu_key`]),
 /// Shift+F10 none (K1221). While a searchable List's query has the focus,
 /// which a press on a row gives it, only Up, Down, Page Up and Page Down are
 /// the rows'; after a press beside the rows, which gives the List itself the
@@ -1934,7 +1941,10 @@ impl<D: SelectingListDelegate> RenderOnce for SelectingList<D> {
             })
         });
         let (typed, pressed) = (state.downgrade(), state.downgrade());
-        let released = state.downgrade();
+        let (released, drawn) = (state.downgrade(), state.downgrade());
+        // macOS' keys end its wait where the list takes them
+        // ([`RowSelection::asked`]).
+        let waiting = (toolkit == Toolkit::Qt).then(|| (state.downgrade(), focus.clone()));
         // GN-89.5: of several rows GNOME's Enter leaves the selection.
         let boxed = state.read(cx).delegate().row_selection().boxed(toolkit);
         let entered = toolkit
@@ -1986,8 +1996,16 @@ impl<D: SelectingListDelegate> RenderOnce for SelectingList<D> {
                 let _ = pressed.update(cx, |list, cx| {
                     list.delegate_mut()
                         .row_selection_mut()
-                        .press_seen(event, cx);
+                        .press_seen(event, toolkit, cx);
                 });
+            })
+            .when_some(waiting, |rows, (wait, focus)| {
+                let focused = move |window: &Window, cx: &App| list_has_focus(&focus, window, cx);
+                ended_by_keys(rows, window.modifiers(), focused, move |cx| {
+                    let _ = wait.update(cx, |list, _| {
+                        list.delegate_mut().row_selection_mut().wait.end();
+                    });
+                })
             })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 let focused = list_has_focus(&focus, window, cx);
@@ -2032,6 +2050,13 @@ impl<D: SelectingListDelegate> RenderOnce for SelectingList<D> {
                 }
             })
             .child(list)
+            .child(wait_sees(move |scale, cx| {
+                let _ = drawn.update(cx, |list, _| {
+                    let now = Some(list.scroll_handle().offset());
+                    let rows = list.delegate_mut().row_selection_mut();
+                    rows.wait.drawn(now, scale);
+                });
+            }))
             .children(lost)
             .child(releases(move |button, window, cx| {
                 let _ = released.update(cx, |list, cx| {
@@ -2459,18 +2484,16 @@ fn tree_reveals(
         tree_shows(state, row, cx);
         return;
     }
-    let wait = rows.update(cx, |selection, _| selection.rows.reveals(row));
+    let at = Some(state.read(cx).scroll_handle().offset());
+    let wait = rows.update(cx, |selection, _| selection.rows.wait.begin(at));
     let (selection, tree) = (rows.downgrade(), state.downgrade());
-    let at = state.read(cx).scroll_handle().offset();
     window
         .spawn(cx, async move |cx| {
             cx.background_executor().timer(left).await;
             // An error is a window or a selection gone, and the wait with it.
             let _ = cx.update(|_, cx| {
                 let row = selection.update(cx, |selection, _| selection.rows.revealed(wait));
-                if let (Ok(Some(row)), Some(tree)) = (row, tree.upgrade())
-                    && tree.read(cx).scroll_handle().offset() == at
-                {
+                if let (Ok(Some(row)), Some(tree)) = (row, tree.upgrade()) {
                     tree_shows(&tree, row, cx);
                 }
             });
@@ -2693,7 +2716,7 @@ impl RenderOnce for SelectingTree {
                     change_tree(&selection, &tree, cx, |rows, disabled, (_, first)| {
                         rows.chosen_by(toolkit, press, first, &off(disabled));
                     });
-                    if selection.read(cx).rows.is_current(ix) {
+                    if !disabled && selection.read(cx).rows.is_current(ix) {
                         let held = Duration::ZERO;
                         tree_reveals(&selection, &tree, ix, held, toolkit, window, cx);
                     }
@@ -2708,6 +2731,8 @@ impl RenderOnce for SelectingTree {
         let (typed_selection, typed_tree) = (selection.downgrade(), state.downgrade());
         let pressed = selection.downgrade();
         let (released, released_over) = (selection.downgrade(), state.downgrade());
+        let (drawn, drawn_over) = (selection.downgrade(), state.downgrade());
+        let waiting = (toolkit == Toolkit::Qt).then(|| (selection.downgrade(), focus.clone()));
         if toolkit != Toolkit::Qt {
             let (id, rows) = (selection.entity_id(), selection.downgrade());
             hear_keys(("native-tree-heard", id), window, cx, move |stroke, cx| {
@@ -2765,7 +2790,15 @@ impl RenderOnce for SelectingTree {
             .capture_action(move |_: &SelectRight, window, cx| enter(true, window, cx))
             .capture_action(move |_: &SelectLeft, window, cx| enter_left(false, window, cx))
             .capture_any_mouse_down(move |event: &MouseDownEvent, _, cx| {
-                let _ = pressed.update(cx, |selection, cx| selection.rows.press_seen(event, cx));
+                let _ = pressed.update(cx, |selection, cx| {
+                    selection.rows.press_seen(event, toolkit, cx);
+                });
+            })
+            .when_some(waiting, |rows, (wait, focus)| {
+                let focused = move |window: &Window, _: &App| focus.is_focused(window);
+                ended_by_keys(rows, window.modifiers(), focused, move |cx| {
+                    let _ = wait.update(cx, |selection, _| selection.rows.wait.end());
+                })
             })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 let focused = focus.is_focused(window);
@@ -2798,6 +2831,13 @@ impl RenderOnce for SelectingTree {
                 }
             })
             .child(tree)
+            .child(wait_sees(move |scale, cx| {
+                let Some(tree) = drawn_over.upgrade() else {
+                    return;
+                };
+                let now = Some(tree.read(cx).scroll_handle().offset());
+                let _ = drawn.update(cx, |selection, _| selection.rows.wait.drawn(now, scale));
+            }))
             .children(lost)
             .child(releases(move |button, window, cx| {
                 if let Some(row) = tree_held(&released, toolkit, button, cx) {
@@ -2928,6 +2968,19 @@ mod tests {
         s.pressed(4, left(), Some(0), &fourth);
         assert_eq!(s.current(), Some(1));
         assert_eq!(s.rows(), [1]);
+    }
+
+    /// K362: rows inserted during the wait a press started leave it running,
+    /// and the row current at its end, moved with its item, is the one shown;
+    /// a press on no row leaves it too.
+    #[test]
+    fn rows_inserted_leave_the_wait_running() {
+        let mut s = clicked(SelectionMode::Extended, 5);
+        let wait = s.wait.begin(Some(Point::default()));
+        s.inserted(0, 2);
+        s.pressed_anywhere();
+        assert_eq!(s.revealed(wait), Some(7));
+        assert_eq!(s.revealed(wait), None, "over");
     }
 
     /// K271 (1): the focus with no current row makes the first enabled one

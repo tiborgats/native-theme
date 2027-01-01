@@ -937,6 +937,185 @@ fn a_trees_removed_entry_makes_the_one_above_current(base: &mut TestAppContext) 
     assert!(tree_ids(cx, &selection).is_empty(), "nothing selected");
 }
 
+/// `ms` milliseconds on the test clock, and the frame after them.
+fn wait_ms(cx: &mut VisualTestContext, ms: u64) {
+    cx.executor()
+        .advance_clock(std::time::Duration::from_millis(ms));
+    cx.run_until_parked();
+    redraw(cx);
+}
+
+/// How far the list is scrolled.
+fn list_down(cx: &mut VisualTestContext, state: &RowsState) -> f32 {
+    use gpui_base::ScrollbarHandle as _;
+    cx.update(|_, cx| -f32::from(state.read(cx).scroll_handle().offset().y))
+}
+
+/// The list scrolled by half a row, so that its first row is in view in
+/// part, and a point on that row.
+fn half_a_row(cx: &mut VisualTestContext, state: &RowsState) -> (f32, gpui::Point<Pixels>) {
+    use gpui_base::ScrollbarHandle as _;
+    let (first, second) = (bounds(cx, ROW_NAMES[0]), bounds(cx, ROW_NAMES[1]));
+    let high = f32::from(second.top()) - f32::from(first.top());
+    cx.update(|window, cx| {
+        let handle = state.read(cx).scroll_handle();
+        handle.set_offset(point(px(0.), px(-high / 2.)));
+        window.refresh();
+    });
+    redraw(cx);
+    let down = list_down(cx, state);
+    assert!((down - high / 2.).abs() < 1., "precondition: row 0 is cut");
+    let view = bounds(cx, VIEW);
+    (down, point(view.center().x, view.top() + px(high / 4.)))
+}
+
+/// A press of `button` with `modifiers` at `at` and its release there.
+fn pressed_at(
+    cx: &mut VisualTestContext,
+    at: gpui::Point<Pixels>,
+    button: MouseButton,
+    modifiers: Modifiers,
+) {
+    cx.simulate_mouse_down(at, button, modifiers);
+    cx.simulate_mouse_up(at, button, modifiers);
+    redraw(cx);
+}
+
+/// K348, K362 in a `List`: a press of any button, with Shift too, on the
+/// part-shown first row makes it current and scrolls nothing; kde-breeze's
+/// interval and 100 ms later, 500 ms, the row is scrolled whole, and not a
+/// millisecond before.
+#[gpui::test]
+fn a_lists_pressed_row_is_shown_whole_after_the_wait(base: &mut TestAppContext) {
+    for (button, modifiers) in [
+        (MouseButton::Left, Modifiers::none()),
+        (MouseButton::Right, Modifiers::none()),
+        (MouseButton::Middle, Modifiers::none()),
+        (MouseButton::Left, Modifiers::shift()),
+    ] {
+        let what = format!("{button:?}, {modifiers:?}");
+        let mut app = base.clone();
+        let (cx, state, _) = rows_window(&mut app, None);
+        let (down, at) = half_a_row(cx, &state);
+        pressed_at(cx, at, button, modifiers);
+        assert_eq!(current(cx, &state), Some(0), "{what}");
+        wait_ms(cx, 499);
+        assert!((list_down(cx, &state) - down).abs() < 0.5, "{what}: 499 ms");
+        wait_ms(cx, 1);
+        assert!(list_down(cx, &state).abs() < 0.5, "{what}: 500 ms");
+    }
+}
+
+/// K362, K363, K444, K504 in a `List`: a key the list does nothing with, a
+/// modifier pressed alone, a scroll and a double click each end the wait;
+/// Control let go of after a press with it and a press on a disabled row do
+/// not.
+#[gpui::test]
+fn a_lists_wait_ends_as_kdes(base: &mut TestAppContext) {
+    type Act = fn(&mut VisualTestContext, gpui::Point<Pixels>, f32);
+    let acts: [(&str, Modifiers, Act, bool); 6] = [
+        (
+            "F5",
+            Modifiers::none(),
+            |cx, _, _| cx.simulate_keystrokes("f5"),
+            true,
+        ),
+        (
+            "Shift alone",
+            Modifiers::none(),
+            |cx, _, _| cx.simulate_modifiers_change(Modifiers::shift()),
+            true,
+        ),
+        (
+            "a scroll",
+            Modifiers::none(),
+            |cx, at, _| {
+                cx.simulate_event(gpui::ScrollEvent {
+                    position: at,
+                    delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-20.))),
+                    ..Default::default()
+                });
+            },
+            true,
+        ),
+        (
+            "a double click",
+            Modifiers::none(),
+            |cx, at, _| pressed_at(cx, at, MouseButton::Left, Modifiers::none()),
+            true,
+        ),
+        (
+            "Control let go of",
+            Modifiers::control(),
+            |cx, _, _| cx.simulate_modifiers_change(Modifiers::none()),
+            false,
+        ),
+        (
+            "a press on the disabled row 1",
+            Modifiers::none(),
+            |cx, at, high| {
+                let under = point(at.x, at.y + px(high * 0.75));
+                pressed_at(cx, under, MouseButton::Left, Modifiers::none());
+            },
+            false,
+        ),
+    ];
+    for (what, modifiers, act, ends) in acts {
+        let mut app = base.clone();
+        let (cx, state, _) = rows_window(&mut app, Some(1));
+        let (down, at) = half_a_row(cx, &state);
+        pressed_at(cx, at, MouseButton::Left, modifiers);
+        assert_eq!(current(cx, &state), Some(0), "{what}: precondition");
+        act(cx, at, down * 2.);
+        redraw(cx);
+        wait_ms(cx, 600);
+        let whole = list_down(cx, &state).abs() < 0.5;
+        assert_eq!(whole, !ends, "{what}");
+    }
+}
+
+/// K348, K363 in a `Tree`: the part-shown row pressed is scrolled whole 500
+/// ms after the press, and not where a key came in between.
+#[gpui::test]
+fn a_trees_pressed_row_is_shown_whole_after_the_wait(base: &mut TestAppContext) {
+    use gpui_base::ScrollbarHandle as _;
+    for key in [None, Some("f5")] {
+        let mut app = base.clone();
+        let (cx, state, selection) = tree_window(&mut app);
+        let (first, second) = (bounds(cx, TREE_NAMES[1]), bounds(cx, TREE_NAMES[2]));
+        let high = f32::from(second.top()) - f32::from(first.top());
+        let items: Vec<TreeItem> = (0..20)
+            .map(|ix| TreeItem::new(format!("row-{ix}"), format!("row {ix}")))
+            .collect();
+        cx.update(|window, cx| {
+            state.update(cx, |tree, cx| tree.set_items(items, cx));
+            window.refresh();
+        });
+        redraw(cx);
+        cx.update(|window, cx| {
+            let handle = state.read(cx).scroll_handle();
+            handle.set_offset(point(px(0.), px(-high / 2.)));
+            window.refresh();
+        });
+        redraw(cx);
+        let down = |cx: &mut VisualTestContext| {
+            cx.update(|_, cx| -f32::from(state.read(cx).scroll_handle().offset().y))
+        };
+        assert!((down(cx) - high / 2.).abs() < 1., "precondition");
+        let view = bounds(cx, VIEW);
+        let at = point(view.center().x, view.top() + px(high / 4.));
+        pressed_at(cx, at, MouseButton::Left, Modifiers::none());
+        assert_eq!(tree_current(cx, &selection), Some(0));
+        wait_ms(cx, 499);
+        assert!(down(cx) > 1., "{key:?}: 499 ms");
+        if let Some(key) = key {
+            cx.simulate_keystrokes(key);
+        }
+        wait_ms(cx, 1);
+        assert_eq!(down(cx) < 0.5, key.is_none(), "{key:?}: 500 ms");
+    }
+}
+
 /// A right press on a tree's row chooses it and opens the menu round the
 /// tree, which takes the focus. Without the row handing the press on none
 /// opens: component's tree stops it there.

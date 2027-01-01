@@ -909,6 +909,9 @@ fn show_clicked(
     window: &mut Window,
     cx: &mut App,
 ) {
+    if toolkit == Toolkit::Qt {
+        return;
+    }
     let now = cx.background_executor().now();
     let held = wait
         .read(cx)

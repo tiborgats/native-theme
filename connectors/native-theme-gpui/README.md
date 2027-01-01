@@ -1495,7 +1495,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   the focus out included, nor a press on the scroll bar's handle released
   where it was pressed (a move under half a device pixel is no scroll); a
   press on a disabled row or below the rows starts none, and a theme that
-  states no interval or no `timings.row_reveal_extra_ms` none. A second press of the same button on the same
+  states no interval or no `timings.row_reveal_extra_ms` none; a
+  `SelectingList` and a `SelectingTree` wait by the same rule. A second press of the same button on the same
   cell, less than the interval after the first press and within the
   theme's double-click distance of it on each axis
   (`timings.double_click_distance_px`, kde-breeze's 5 px; gpui's own count

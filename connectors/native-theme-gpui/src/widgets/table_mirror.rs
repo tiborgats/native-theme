@@ -53,6 +53,7 @@ pub(super) use gtk::GnomeRoom;
 
 use super::list_select::selects_at_press;
 use super::part_rings::RowFocus;
+use super::reveal_wait::{RevealWait, reveal_wait};
 use super::{
     CurrentAct, CurrentKey, CurrentView, HeaderSection, ItemSelection, KeyMenuPlace, SelectMove,
     SelectPress, SelectionMode, SelectionUnit,
@@ -562,7 +563,7 @@ pub struct TableMirror<S: TableSource> {
     /// was laid out with ([`TableMirror::in_view`]).
     laid: Cell<usize>,
     /// The wait a press on a row started ([`TableMirror::cell_pressed`]).
-    wait: Option<Wait>,
+    wait: RevealWait,
     /// The presses the [`super::TablePlace`] holding the table saw last
     /// ([`TableMirror::pressed`]).
     presses: Cell<Presses>,
@@ -681,18 +682,6 @@ fn moves_by_control(key: CurrentKey) -> bool {
     )
 }
 
-/// The wait after a press on a row of a [`TableMirror`] table: the
-/// double-click interval and `timings.row_reveal_extra_ms` more, kde-breeze's
-/// 100 (`timings.row_reveal_wait_ms()`), at whose
-/// end the current cell is scrolled into view, unless a key or a scroll
-/// ended it before.
-struct Wait {
-    /// The timer that ends it; dropped, it ends nothing.
-    _end: gpui::Task<()>,
-    /// The table's scroll offsets it last saw drawn.
-    seen: super::ScrollSeen,
-}
-
 impl<S: TableSource> TableMirror<S> {
     /// The mirror of `source` in the current layout direction.
     fn new(source: S, cx: &App) -> Self {
@@ -718,7 +707,7 @@ impl<S: TableSource> TableMirror<S> {
             row_focus: RowFocus::default(),
             reselected: Cell::new(false),
             laid: Cell::new(0),
-            wait: None,
+            wait: RevealWait::default(),
             presses: Cell::new(Presses::default()),
             strip: Cell::new(None),
             cells: Cell::new(false),
@@ -1163,23 +1152,22 @@ impl<S: TableSource> TableMirror<S> {
         Some(gpui::point(table.horizontal_scroll_handle.offset().x, down))
     }
 
-    /// Starts the wait after a press on a row anew: the theme's
-    /// `timings.row_reveal_wait_ms()`, its double-click interval and its
-    /// `row_reveal_extra_ms` more (kde-breeze's 100), at whose end the
-    /// current cell is scrolled into view ([`TableMirror::wait_ended`]);
-    /// none, and no time of the connector's own, where the theme states
-    /// either not.
+    /// Starts the wait after a press on a row anew ([`reveal_wait`]), at
+    /// whose end the current cell is scrolled into view
+    /// ([`TableMirror::wait_ended`]); none where the theme states none.
     fn start_wait(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
-        let seen = super::ScrollSeen::at(Self::offsets(table));
-        table.delegate_mut().wait = Self::reveal_wait(cx).map(|ms| Wait {
-            _end: cx.spawn(async move |table, cx| {
-                let wait = std::time::Duration::from_millis(u64::from(ms));
-                cx.background_executor().timer(wait).await;
-                // An error is a table gone, and its wait with it.
-                let _ = table.update(cx, Self::wait_ended);
-            }),
-            seen,
-        });
+        let Some(length) = reveal_wait(cx) else {
+            table.delegate_mut().wait.end();
+            return;
+        };
+        let at = Self::offsets(table);
+        let which = table.delegate_mut().wait.begin(at);
+        cx.spawn(async move |table, cx| {
+            cx.background_executor().timer(length).await;
+            // An error is a table gone, and its wait with it.
+            let _ = table.update(cx, |table, cx| Self::wait_ended(table, which, cx));
+        })
+        .detach();
     }
 
     /// The theme's timings, none stated where no theme is set.
@@ -1191,20 +1179,11 @@ impl<S: TableSource> TableMirror<S> {
             .unwrap_or_default()
     }
 
-    /// The theme's wait after a press on a row,
-    /// `timings.row_reveal_wait_ms()` (probe Q6, K503).
-    fn reveal_wait(cx: &App) -> Option<u32> {
-        use crate::ActiveNativeTheme as _;
-        cx.native_theme()
-            .and_then(|theme| theme.resolved(cx))
-            .and_then(|r| r.timings.row_reveal_wait_ms())
-    }
-
-    /// The end of the wait a press started: the least whole rows that show
-    /// the cell then current, its column too, nothing where it is in view
+    /// The end of the wait `which` a press started: the least whole rows that
+    /// show the cell then current, its column too, nothing where it is in view
     /// or none is current (kde-more.md K348, K303, K362).
-    fn wait_ended(table: &mut TableState<Self>, cx: &mut TableCx<'_, S>) {
-        if table.delegate_mut().wait.take().is_none() {
+    fn wait_ended(table: &mut TableState<Self>, which: u64, cx: &mut TableCx<'_, S>) {
+        if !table.delegate_mut().wait.over(which) {
             return;
         }
         let Some((row, col)) = table.delegate().current.get().get() else {
@@ -1222,7 +1201,7 @@ impl<S: TableSource> TableMirror<S> {
     /// focus out of the table is the window's, not the table's, and ends
     /// nothing; one the table keeps, Ctrl+Tab too, is the table's.
     pub(super) fn key_received(table: &mut TableState<Self>) {
-        table.delegate_mut().wait = None;
+        table.delegate_mut().wait.end();
     }
 
     /// A change of the rows: the wait a press started goes on, and the
@@ -1235,24 +1214,15 @@ impl<S: TableSource> TableMirror<S> {
         let mut presses = table.delegate().presses.get();
         presses.waits = None;
         table.delegate().presses.set(presses);
-        if let Some(wait) = table.delegate_mut().wait.as_mut() {
-            wait.seen.forget();
-        }
+        table.delegate_mut().wait.rows_changed();
     }
 
     /// The table drawn at `scale`, its [`super::TablePlace`] painted: a
     /// scroll since the wait last saw it drawn ends the wait with no scroll
-    /// at its end ([`super::ScrollSeen::drawn`]).
+    /// at its end ([`RevealWait::drawn`]).
     pub(super) fn drawn_scrolled(table: &mut TableState<Self>, scale: f32) {
         let now = Self::offsets(table);
-        let scrolled = table
-            .delegate_mut()
-            .wait
-            .as_mut()
-            .is_some_and(|wait| wait.seen.drawn(now, scale));
-        if scrolled {
-            table.delegate_mut().wait = None;
-        }
+        table.delegate_mut().wait.drawn(now, scale);
     }
 
     /// Tells `table`'s mirror the application inserted `count` rows at
@@ -1645,7 +1615,7 @@ impl<S: TableSource> TableMirror<S> {
             // and the middle it leaves the wait the first press started
             // (probe Q11, K552).
             if left {
-                table.delegate_mut().wait = None;
+                table.delegate_mut().wait.end();
             }
             cx.emit(if cells {
                 TableEvent::DoubleClickedCell(row, laid)

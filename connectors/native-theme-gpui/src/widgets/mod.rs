@@ -1557,6 +1557,7 @@ mod item_selection;
 mod list_keys;
 mod list_row;
 mod list_select;
+mod reveal_wait;
 mod table;
 mod table_mirror;
 mod table_parts;
