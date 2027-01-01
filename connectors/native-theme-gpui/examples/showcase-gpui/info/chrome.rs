@@ -54,6 +54,13 @@ pub fn title_bar(
         Some(false) if cfg!(feature = "widgets") => info.config("full screen", "the connector's widgets::TitleBar draws no bar in a full-screen window: window.fullscreen_title_bar is false (kde-more.md K107)"),
         _ => info,
     };
+    let info = match native.and_then(|r| r.window.title_place) {
+        Some(place) if cfg!(feature = "widgets") => info.config(
+            "title place",
+            format!("window.title_place: {place:?}, by the connector's widgets::TitleBar (native-theme-gpui/widgets/caption_bar/title.rs, Titled::row)"),
+        ),
+        _ => info,
+    };
     info.instance("window", window)
     .instance(
         "label",
@@ -216,6 +223,13 @@ fn title_bar_colours(
                 .any(|u| u.home() == "window.frame(normal).stroke.color, inactive")
             {
                 "the line along the bar's foot in gpui-component's own window_border, which native_theme_gpui::geometry::title_bar_inactive gives it while the window is not the active one: the theme resolved for an inactive window states no window.frame(normal) line gpui draws in one colour, and no colour stands in, the active window's neither (title_bar.rs, border_b_1)"
+            } else if r
+                .window
+                .title_bar(normal)
+                .stated
+                .contains(native_theme::PartStated::STROKE)
+            {
+                "the line along the bar's foot is the bottom line window.title_bar(normal).stroke states, none where it states none, of the theme resolved for an inactive window, which native_theme_gpui::geometry::title_bar_inactive gives it while the window is not the active one (title_bar.rs, border_b_1)"
             } else {
                 "the line along the bar's foot in window.frame(normal).stroke.color of the theme resolved for an inactive window, which native_theme_gpui::geometry::title_bar_inactive gives it while the window is not the active one (title_bar.rs, border_b_1)"
             },
@@ -1080,13 +1094,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3446",
+                "native-theme-gpui/widgets/menu.rs:3449",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3453",
+                "native-theme-gpui/widgets/menu.rs:3456",
             ))
         } else {
             info
@@ -1103,9 +1117,9 @@ pub(super) fn widget_menu(
                 "menu item text",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/widgets/menu.rs:3450",
+                "native-theme-gpui/widgets/menu.rs:3453",
             ))
-            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3454"))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3457"))
             .config(
                 "panel",
                 "as gpui-component's PopupMenu: its ring and shadow, no line, 0.25rem of padding, the rows 0.125rem apart and rounded 0.25rem less than the panel, a separator a row 2px high with a 1px line of border along its foot (gpui-component/styled.rs, popover_style; menu/popup_menu.rs, PopupMenu::render and render_item)",
@@ -1148,13 +1162,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3205",
+                "native-theme-gpui/widgets/menu.rs:3208",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3289",
+                "native-theme-gpui/widgets/menu.rs:3292",
             ))
             .config(
                 "danger row",
@@ -1185,7 +1199,7 @@ pub(super) fn widget_menu(
     )
     .config(
         "rows",
-        "menu.item(state) in one frame per row, at rest, highlighted by the pointer or a key (HOVER), pressed and disabled; the text in menu.item_label(state)'s font and colour, a shortcut in menu.shortcut(state), or as the text where the theme states no colour of it, a submenu's arrow marks.arrow at menu.submenu_arrow(state); a highlight whose corners the theme does not state rounded as gpui-component's (widgets/menu.rs, RowParts); a row whose height and padding above and below the theme all leaves unstated gpui-component's 1.625rem high, at least that at a text scale above 1; the rows touching where menu.panel(NONE) states a padding above or below them, else 0.125rem apart, upstream's gap_y_0p5",
+        "menu.item(state) in one frame per row, at rest, highlighted by the pointer or a key (HOVER), pressed and disabled; the text in menu.item_label(state)'s font and colour, a shortcut in menu.shortcut(state), or as the text where the theme states no colour of it, a submenu's arrow menu.submenu_arrow_shape, else marks.arrow, at menu.submenu_arrow(state), a checked item's mark menu.check_shape, else marks.check; a highlight whose corners the theme does not state rounded as gpui-component's (widgets/menu.rs, RowParts); a row whose height and padding above and below the theme all leaves unstated gpui-component's 1.625rem high, at least that at a text scale above 1; the rows touching where menu.panel(NONE) states a padding above or below them, else 0.125rem apart, upstream's gap_y_0p5",
     )
     .config(
         "font",
@@ -1377,7 +1391,7 @@ pub fn panel_toggle(
             super::buttons::GhostChecked::Checked { .. } => "checked",
             super::buttons::GhostChecked::Ghost(_) => "ghost",
         };
-        super::buttons::native_ghost_checked(info, t, checked).not_themeable(
+        super::buttons::native_ghost_checked(info, t, native, checked).not_themeable(
             "fill",
             format!("the {variant} variant's active colour while selected, and no hover or press style: upstream paints a selected Button with its variant's selected style, and its hover style, which it registers on every Button, only on one that is neither disabled, loading nor selected (button/button.rs, ButtonVariant::selected; RenderOnce for Button)"),
         )
@@ -2268,6 +2282,28 @@ pub fn status_bar(t: &Theme, styled: bool, edge: bool, environment: &str) -> Wid
     )
 }
 
+/// `info` saying how wide the strip is where the pointer takes hold of a
+/// splitter under `r`.
+fn grab_width(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
+    /// gpui-base's own band (`resizable/resize_handle.rs`, `HANDLE_SIZE`,
+    /// `HANDLE_PADDING`).
+    const BAND: f32 = 9.0;
+    let stated = r.splitter.grab_width;
+    match stated.map(|width| width.max(r.splitter.divider_width)) {
+        Some(width) if width > BAND => info.config(
+            "grab width",
+            format!(
+                "splitter.grab_width, {}px, centred on the line's box: gpui-base's band and beside it a strip that hands a press on to it (native-theme-gpui/widgets/splitter/grab.rs, Grab)",
+                px_text(width)
+            ),
+        ),
+        _ => info.not_themeable(
+            "grab width",
+            "gpui-base's own band: the theme states no splitter.grab_width, or one narrower than the band, which is not taken (native-theme-gpui/widgets/splitter.rs, splitter_unmapped)",
+        ),
+    }
+}
+
 /// A handle of the window's resizable group (showcase-app spec §1.1, §4.3.5), between the
 /// panels `between` names, under the installed 0.8.0 theme `native`, or
 /// gpui-component's `t` where none is.
@@ -2279,7 +2315,7 @@ pub fn resize_handle(t: &Theme, between: &'static str, native: Option<&NtTheme>)
     #[cfg(not(feature = "widgets"))]
     let native = native.filter(|_| false);
     let info = match native {
-        Some(r) => info
+        Some(r) => grab_width(info, r)
             .instance(
                 "drawn by",
                 "native_theme_gpui::widgets::splitter_handle, which widgets::h_resizable installs (native-theme-gpui/widgets/splitter.rs, splitter_handle): splitter.handle in a PartFrame at the state gpui-base tells, its colours mixed over the look's transition, where the theme states one",
@@ -2311,6 +2347,22 @@ pub fn resize_handle(t: &Theme, between: &'static str, native: Option<&NtTheme>)
                 ),
                 "showcase",
             ))
+            .config(
+                "grip",
+                match r.splitter.grip(WidgetState::NONE) {
+                    grip if !grip.stated.contains(native_theme::PartStated::FILL) => {
+                        "none at rest: the theme states no fill for splitter.grip".to_string()
+                    }
+                    grip => match grip.min_size {
+                        [Some(across), Some(along)] => format!(
+                            "{}px across the split and {}px along it, over the line's middle: splitter.grip",
+                            px_text(across),
+                            px_text(along)
+                        ),
+                        _ => "none: the theme states a fill and no size for splitter.grip (native-theme-gpui/widgets/splitter.rs, splitter_unmapped)".to_string(),
+                    },
+                },
+            )
             .config(
                 "width",
                 format!(

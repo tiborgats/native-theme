@@ -1406,7 +1406,9 @@ mod dock;
 mod splitter;
 
 pub use dock::DockSkin;
-pub use splitter::{HANDLE_SIZE, h_resizable, splitter_handle, splitter_reserve, v_resizable};
+pub use splitter::{
+    HANDLE_SIZE, h_resizable, splitter_handle, splitter_reserve, splitter_unmapped, v_resizable,
+};
 
 // The scroll bar, its room and the wheel (0.8.3 spec, the gpui part, G6).
 mod scroll_bar;
@@ -1540,7 +1542,7 @@ mod drop_down;
 
 pub use drop_down::{
     ColorChoice, ColorField, ColorFieldState, DropDown, DropDownEvent, DropDownLook, DropDownState,
-    EditableDropDown, match_highlighted,
+    EditableDropDown, drop_down_rows_unmapped, match_highlighted,
 };
 
 // The focus underline (design run 9 ruling 5): a tab's, an expander's.

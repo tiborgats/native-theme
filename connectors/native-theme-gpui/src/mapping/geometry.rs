@@ -329,9 +329,14 @@ builders! {
     /// `tag.container(NONE)`'s fill, line (none stated draws none) and
     /// corners, and `tag.label(NONE)`'s colour, each where stated; nothing
     /// else, as the chip stands in a line of text. Upstream fills it with
-    /// `Theme::muted`; a selected chip keeps upstream's `selection`, so the
-    /// caller refines only an unselected one.
+    /// `Theme::muted`; a selected chip takes
+    /// [`input_token_selected`] instead.
     input_token -> StyleRefinement;
+    /// A selected `InputToken` chip's text, `colors.text_selection.foreground`:
+    /// upstream fills the chip in `Theme::selection`, which is
+    /// `colors.text_selection.background`, and letters it in
+    /// `Theme::foreground` as an unselected one.
+    input_token_selected -> StyleRefinement;
     /// A menu row the application draws with its own elements
     /// (`src/menu/menu_item.rs:151-153` → `:159`): `menu.item(NONE)`'s stated
     /// padding sides, `menu.icon_text_gap` between the icon and the text, and
@@ -630,14 +635,6 @@ builders! {
     /// [`widgets::Tag`](crate::widgets::Tag); a tag that tells a status is
     /// [`status_tag`]'s.
     tag -> StyleRefinement;
-    /// `Sidebar` (sidebar/mod.rs, `Styled for Sidebar`): its width,
-    /// `sidebar.width`, in logical pixels, the one unit it unfolds to with
-    /// an animation (`sidebar_expanded_width`); empty where the theme states
-    /// none. Its fill, text and the line on the edge towards the content
-    /// come through the theme's tokens; its items' sizes are fixed inside
-    /// it, and [`widgets::Sidebar`](crate::widgets::Sidebar) draws the
-    /// theme's.
-    sidebar -> StyleRefinement;
     /// For `AccordionItem::title_style` (`accordion.rs`,
     /// `AccordionItem::title_style`, applied after the row's own `py` and
     /// `px` by `refine_style`): `expander.header(NONE).min_size[1]` as the
@@ -1074,7 +1071,9 @@ pub fn status_tag(r: &ResolvedTheme, kind: StatusKind) -> Mapped<StyleRefinement
 /// gpui-component's own where `inactive` leaves one unstated.
 ///
 /// The bar's foot is the line gpui-component draws in `title_bar_border`
-/// (`src/title_bar.rs:525-526`): this gives it `inactive`'s
+/// (`src/title_bar.rs:525-526`): this gives it the bottom line of
+/// `inactive`'s `window.title_bar(normal)`, transparent where it states
+/// none is drawn (kde-breeze, kde-more.md K914), else its
 /// `window.frame(normal)` line, gpui-component's own `window_border` where
 /// `inactive` states none gpui draws in one colour. The client frame
 /// gpui-component's `Root` draws round a client-decorated window
@@ -1106,17 +1105,32 @@ pub fn title_bar_inactive(r: &ResolvedTheme, inactive: &ResolvedTheme) -> Mapped
     builders::title_bar_inactive(r, inactive)
 }
 
+/// `Sidebar` (sidebar/mod.rs, `Styled for Sidebar`) in a window
+/// `window_width` wide (`Window::viewport_size`, less the shadow a window
+/// draws itself, gpui-component's `window_paddings`): its width, `sidebar.width`,
+/// a fixed one or the theme's part of the window's within its bounds, in
+/// logical pixels, the one unit it unfolds to with an animation
+/// (`sidebar_expanded_width`); empty where the theme states none. Its fill,
+/// text and the line on the edge towards the content come through the
+/// theme's tokens; its items' sizes are fixed inside it, and
+/// [`widgets::Sidebar`](crate::widgets::Sidebar) draws the theme's.
+pub fn sidebar(r: &ResolvedTheme, window_width: Pixels) -> Mapped<StyleRefinement> {
+    builders::sidebar(r, window_width)
+}
+
 /// The homes of `r`'s title bar the theme leaves unstated, where the
 /// reader could not read a scheme colour (core's
 /// `OsColors::kde_title_bar_unread`, `kde_title_text_unread`):
 /// `window.title_bar(normal).fill`, the bar's fill, which [`title_bar`]
 /// and the installed `ThemeColor::title_bar` then leave gpui-component's;
 /// `window.title(normal).color`, the title's colour, which [`title_bar`]
-/// leaves gpui-component's; and `window.frame(normal).stroke.color`, the
-/// window's frame line, which the installed `title_bar_border` and
-/// `window_border` then leave gpui-component's (a per-side line gpui cannot
+/// leaves gpui-component's; `window.title_bar(normal).stroke.color`, the
+/// bar's own bottom line, where it is stated in gradients alone; and
+/// `window.frame(normal).stroke.color`, the window's frame line, which the
+/// installed `window_border`, and `title_bar_border` where the bar states no
+/// line of its own, then leave gpui-component's (a per-side line gpui cannot
 /// draw in one colour too). No colour stands in for any of them. Empty
-/// where the theme states all three.
+/// where the theme states all of them.
 #[must_use]
 pub fn title_bar_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
     builders::title_bar_unmapped(r)
@@ -1125,9 +1139,11 @@ pub fn title_bar_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 /// The homes of the title bar of `inactive`, the theme resolved for an
 /// inactive window, that it leaves unstated, at the inactive keys:
 /// `window.title_bar(normal).fill, inactive`,
-/// `window.title(normal).color, inactive` and
-/// `window.frame(normal).stroke.color, inactive`, the line along the bar's
-/// foot (a line gpui cannot draw in one colour too). An inactive window's
+/// `window.title(normal).color, inactive` and, for the line along the bar's
+/// foot, `window.frame(normal).stroke.color, inactive`, where the bar states
+/// no line of its own (a line gpui cannot draw in one colour too), or
+/// `window.title_bar(normal).stroke.color, inactive`, where its own is
+/// stated in gradients alone. An inactive window's
 /// bar, built by [`title_bar`] of `inactive` and [`title_bar_inactive`],
 /// keeps gpui-component's own there, never the active window's value, and
 /// draws the others as `inactive` states them. Empty where `inactive`
@@ -2069,6 +2085,8 @@ mod tests {
                 title_bar_inactive(&r, &inactive),
                 builders::title_bar_inactive(&r, &inactive)
             );
+            let window = gpui::px(1280.0);
+            assert_eq!(sidebar(&r, window), builders::sidebar(&r, window));
             assert_eq!(title_bar_unmapped(&r), builders::title_bar_unmapped(&r));
             assert_eq!(
                 title_bar_inactive_unmapped(&inactive),
@@ -2120,6 +2138,7 @@ mod tests {
             names = compared;
         }
         names.extend([
+            "sidebar",
             "status_tag",
             "title_bar_inactive",
             "title_bar_unmapped",

@@ -603,7 +603,9 @@ pub fn framed_number(r: &NtTheme, bounded: bool) -> WidgetInfo {
             state_icon_color_of(&r.input.step_arrow(WidgetState::DISABLED)),
             "showcase",
         ));
+    let row = r.input.step_buttons == Some(native_theme::StepButtons::Row);
     let mark = match (&r.marks.arrow, step_arrow_size(r)) {
+        _ if row => "a plus and a minus, gpui-component's Plus and Minus through the application's icon resolver, in input.step_arrow's size where stated (native-theme-gpui/widgets/text_field.rs, Steps::letter), on input.step_button's box: input.step_buttons is Row".to_string(),
         (Some(_), Some((size, stroke))) => format!(
             "marks.arrow, {}px square, stroked {}px, input.step_arrow's size and stroke where stated, else combo_box.chevron's (native-theme-gpui/widgets/text_field.rs, Steps::of)",
             px_text(size),
@@ -612,6 +614,13 @@ pub fn framed_number(r: &NtTheme, bounded: bool) -> WidgetInfo {
         _ => "gpui-component's ChevronUp and ChevronDown through the application's icon resolver: the theme states no marks.arrow, or no size or stroke for it at input.step_arrow or combo_box.chevron (native-theme-gpui/widgets/text_field.rs, Steps::letter)".to_string(),
     };
     let column = match r.input.step_column {
+        Some([from_edge, width, height]) if row => format!(
+            "input.step_column: each button {}px wide, {}px tall, the two {}px in from the trailing edge, the decrement before the increment (native-theme-gpui/widgets/text_field/step_box.rs, beside)",
+            px_text(width),
+            px_text(height),
+            px_text(from_edge)
+        ),
+        None if row => "each button w_8 and the field's height, the decrement before the increment at the trailing end (native-theme-gpui/widgets/text_field/step_box.rs, beside), the theme stating no input.step_column".to_string(),
         Some([from_edge, width, height]) => format!(
             "input.step_column: {}px wide, {}px tall, {}px in from the trailing edge, the increment above the decrement",
             px_text(width),
@@ -2844,7 +2853,7 @@ fn drop_down_field(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
 #[cfg(feature = "widgets")]
 pub fn drop_down(r: &NtTheme) -> native_theme_gpui::Mapped<WidgetInfo> {
     let (info, home) = drop_down_closed(r)?;
-    let info = info.config("open list", format!("{home}, touching the field and as wide as it less the part's side margins, its rows from combo_box.item where stated with combo_box.row_padding, at most combo_box.max_rows of them, the pointer moving the current row; gpui-component's List inside it, its own search field where searchable (native-theme-gpui/widgets/drop_down.rs, panel)"));
+    let info = info.config("open list", format!("{home}, touching the field and as wide as it less the part's side margins, its rows from combo_box.item where stated with combo_box.row_padding, at most combo_box.max_rows of them, the pointer moving the current row, an icon before a row's text where the application gives one (DropDown::row_icon), none here; gpui-component's List inside it, its own search field where searchable (native-theme-gpui/widgets/drop_down.rs, panel)"));
     // The rows are drawn from `combo_box.item` where the theme states
     // anything on it in a row's states, else as a list's rows
     // (native-theme-gpui/widgets/drop_down.rs, DropRow).
@@ -3492,10 +3501,15 @@ impl StopSquare {
 
 /// The `SpeechIndicator` the Inputs page shows while its synthetic input
 /// captures: the only child of a selected Ghost Button that stops the
-/// session, a square of `native`'s side where the installed 0.8.0 theme
-/// states one. `keyboard` is whether the Button has keyboard focus, under
-/// which it shows its name in place of the indicator.
-pub fn speech_indicator(t: &Theme, native: Option<StopSquare>, keyboard: bool) -> WidgetInfo {
+/// session, a square of `square`'s side where the installed 0.8.0 theme,
+/// `native`, states one. `keyboard` is whether the Button has keyboard
+/// focus, under which it shows its name in place of the indicator.
+pub fn speech_indicator(
+    t: &Theme,
+    native: Option<&NtTheme>,
+    square: Option<StopSquare>,
+    keyboard: bool,
+) -> WidgetInfo {
     let info = super::buttons::native_ghost_selected(
         WidgetInfo::new("SpeechIndicator").variant(if keyboard {
             "in a stop Button, keyboard focus"
@@ -3503,6 +3517,7 @@ pub fn speech_indicator(t: &Theme, native: Option<StopSquare>, keyboard: bool) -
             "in a stop Button"
         }),
         t,
+        native,
     )
     .instance("signal", "the showcase's own synthetic level envelope (speech.rs), no microphone; the Button is shown only while that input captures, which is what the indicator is for (speech/indicator.rs:45, SpeechState)")
     .instance("click", "stops the session")
@@ -3517,7 +3532,7 @@ pub fn speech_indicator(t: &Theme, native: Option<StopSquare>, keyboard: bool) -
     } else {
         "with no padding, so the indicator fills the Button as its doc asks (speech/indicator.rs:52-54, SpeechButton)"
     };
-    let square = match native {
+    let square = match square {
         Some(s) => info.config(
             "square",
             format!(
@@ -3705,6 +3720,11 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
             (Some(_), Some(chars)) => format!("calendar.year_popup's box, its padding from the box's edge, calendar.year_bevel's raised frame in its outermost pixels, the entry alone in typography.body and colors.view.foreground, calendar.year_field_chars, {} advances of an x, wide; its top as far below the year button's top as the month's button is high (native-theme-gpui/widgets/date_field.rs, YearBox)", px_text(chars)),
             (Some(_), None) => "calendar.year_popup's box with calendar.year_bevel's raised frame, the entry as wide as the month's button less the box's padding: calendar.year_field_chars is not stated (native-theme-gpui/widgets/date_field.rs, YearBox)".to_owned(),
             (None, _) => "the theme's own field in menu.panel's frame under the year's button: calendar.year_bevel is not stated (native-theme-gpui/widgets/date_field.rs, navigation)".to_owned(),
+        })
+        .config("rows of dates", match r.calendar.popup_date_actions {
+            Some(true) => "calendar.popup_date_actions: a menu's separator and rows below the calendar, next year to last year counted from today, without the dates that may not be chosen (native-theme-gpui/widgets/date_field/actions.rs, rows; native-theme-gpui/widgets/menu/laid_rows.rs, laid_rows)",
+            Some(false) => "none: calendar.popup_date_actions is false",
+            None => "none: calendar.popup_date_actions is not stated",
         });
     if r.calendar.holiday.is_some() {
         info
@@ -3823,7 +3843,8 @@ pub fn with_token(info: WidgetInfo, t: &Theme) -> WidgetInfo {
 /// [`with_token`] under a 0.8.0 theme: an unselected chip refined with
 /// `geometry::input_token` (`demo::text_field`), so its fill, line, corners
 /// and text are `tag.container(NONE)`'s and `tag.label(NONE)`'s where
-/// stated, and upstream's where not; a selected chip keeps upstream's.
+/// stated, and upstream's where not; a selected chip, upstream's, takes
+/// `geometry::input_token_selected`'s text.
 pub fn with_native_token(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
     let chip = r.tag.container(WidgetState::NONE);
     let radius = match radius_of(&chip) {
@@ -3887,14 +3908,21 @@ pub fn with_native_token(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo
                 )
             }),
         )
+        .color(claim(
+            "token text, selected",
+            "colors.text_selection.foreground",
+            stated(r.colors.text_selection.foreground),
+            "showcase",
+        ))
         .config("token radius", radius)
         .not_themeable("token", "an InputToken chip the Input's token renderer draws, one line tall, gap_1 and px_1 inside a 1px border (input/token.rs, InputToken)")
         .instance("token", "@native-theme, a mention inserted once when the state is built (gpui-base/input/base/inline_tokens.rs, InlineToken::new)")
 }
 
 /// An `InputToken` outside an input (`InputToken::label`) showing `label`,
-/// selected.
-pub fn token_label(t: &Theme, label: &str) -> WidgetInfo {
+/// selected; its text `geometry::input_token_selected`'s under `native`, the
+/// installed 0.8.0 theme.
+pub fn token_label(t: &Theme, native: Option<&NtTheme>, label: &str) -> WidgetInfo {
     WidgetInfo::new("InputToken")
         .variant("label, selected")
         .color(claim(
@@ -3911,12 +3939,20 @@ pub fn token_label(t: &Theme, label: &str) -> WidgetInfo {
             t.selection.alpha(1.),
             "gpui-component/input/token.rs:89",
         ))
-        .color(claim(
-            "text",
-            "foreground",
-            t.foreground,
-            "gpui-component/input/token.rs:94",
-        ))
+        .color(match native {
+            Some(r) => claim(
+                "text",
+                "colors.text_selection.foreground",
+                stated(r.colors.text_selection.foreground),
+                "showcase",
+            ),
+            None => claim(
+                "text",
+                "foreground",
+                t.foreground,
+                "gpui-component/input/token.rs:94",
+            ),
+        })
         .config(
             "radius",
             format!("radius: {}px (input/token.rs:82)", t.radius.as_f32()),

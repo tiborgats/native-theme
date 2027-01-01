@@ -508,10 +508,34 @@ fn ghost_outline_line(info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo 
     }
 }
 
+/// `info` with the label of a Button built with
+/// `native_theme_gpui::variants::ghost_button` under `native`, at rest,
+/// pressed and selected: the flat button's stated one where it is not the
+/// `secondary_foreground` the variant starts from, in a note, as the claim
+/// gate reads no home with an axis value; else that token's claim.
+fn ghost_label(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
+    let flat = native.and_then(|r| text_color_of(&r.button.label(ButtonQuery::flat())));
+    match flat {
+        Some(text) if text != t.secondary_foreground => info.instance(
+            "text",
+            format!(
+                "button.label(NONE; variant=Flat).color {}, native_theme_gpui::variants::ghost_button's foreground (secondary_foreground where the Button falls back to toolkit::variants::ghost_button)",
+                super::as_rgba(text)
+            ),
+        ),
+        _ => at_rest(t, ButtonKind::Ghost)
+            .into_iter()
+            .fold(info, WidgetInfo::color),
+    }
+}
+
 /// `info` with what a Button of `kind` paints at rest, its [`edge`], and
 /// what it paints under the pointer.
 fn colours(info: WidgetInfo, t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> WidgetInfo {
-    let info = at_rest(t, kind).into_iter().fold(info, WidgetInfo::color);
+    let info = match kind {
+        ButtonKind::Ghost => ghost_label(info, t, native),
+        _ => at_rest(t, kind).into_iter().fold(info, WidgetInfo::color),
+    };
     let info = info.colors(edge(t, kind, native));
     under_the_pointer(t, kind)
         .into_iter()
@@ -977,14 +1001,14 @@ pub(crate) fn flat_focus_stroke(info: WidgetInfo, t: &Theme, r: &NtTheme) -> Wid
 fn hovered_label(info: WidgetInfo, hovered: &str) -> WidgetInfo {
     info.config(
         "hover text",
-        format!("{hovered} where a rule states it for the state, the variant's hover_foreground; else secondary_foreground, as at rest, and so wherever the Button falls back to toolkit::variants::ghost_button: no 0.8.0 theme is installed, or it states a home the variant reads (the hovered outline or label) in a form gpui cannot take (gpui-component/button/button.rs, ButtonVariant::hovered, Custom arm). Pressed the label keeps secondary_foreground (gpui-component/button/button.rs, ButtonVariant::active). gpui-component's own ghost's accent_foreground under the pointer (gpui-component/button/button.rs, ButtonVariant::hovered, Ghost arm) is not drawn"),
+        format!("{hovered} where a rule states it for the state, the variant's hover_foreground; else the variant's foreground, as at rest, and so wherever the Button falls back to toolkit::variants::ghost_button: no 0.8.0 theme is installed, or it states a home the variant reads (the hovered outline or label) in a form gpui cannot take (gpui-component/button/button.rs, ButtonVariant::hovered, Custom arm). Pressed the label keeps the foreground (gpui-component/button/button.rs, ButtonVariant::active). gpui-component's own ghost's accent_foreground under the pointer (gpui-component/button/button.rs, ButtonVariant::hovered, Ghost arm) is not drawn"),
     )
 }
 
 /// The variant line of a Ghost Button built with
 /// `native_theme_gpui::variants::ghost_button`, and its hovered label.
 fn ghost_variant(info: WidgetInfo) -> WidgetInfo {
-    hovered_label(info, "button.label(HOVER; variant=Flat).color").instance("variant", "native_theme_gpui::variants::ghost_button: native_theme_gpui::toolkit::variants::ghost_button, flat like gpui-component's .ghost(), but with the platform's button.body(HOVER; variant=Flat).fill / button.body(PRESSED; variant=Flat).fill, and the flat button's hovered outline, button.body(HOVER; variant=Flat).stroke.color, as its colour where a rule states it for the state; with none, or where no 0.8.0 theme is installed or it states that outline or the flat button's hovered label in a form gpui cannot take, toolkit::variants::ghost_button as it is (support::ghost_variant). Upstream's own .ghost() would hover with the item-highlight pair (button/button.rs, ButtonVariant::hovered Ghost arm), which is the menu's hover fill (`menu.item(HOVER).fill`), not a button hover")
+    hovered_label(info, "button.label(HOVER; variant=Flat).color").instance("variant", "native_theme_gpui::variants::ghost_button: native_theme_gpui::toolkit::variants::ghost_button, flat like gpui-component's .ghost(), but with the platform's button.body(HOVER; variant=Flat).fill / button.body(PRESSED; variant=Flat).fill, the flat button's label, button.label(NONE; variant=Flat).color, as its foreground where stated, and the flat button's hovered outline, button.body(HOVER; variant=Flat).stroke.color, as its colour where a rule states it for the state; with none, or where no 0.8.0 theme is installed or it states that outline or the flat button's hovered label in a form gpui cannot take, toolkit::variants::ghost_button as it is (support::ghost_variant). Upstream's own .ghost() would hover with the item-highlight pair (button/button.rs, ButtonVariant::hovered Ghost arm), which is the menu's hover fill (`menu.item(HOVER).fill`), not a button hover")
 }
 
 /// `info` with what the page's Ghost Button paints, unrefined but for
@@ -992,10 +1016,12 @@ fn ghost_variant(info: WidgetInfo) -> WidgetInfo {
 /// `native`, and its variant line: the status bar's side-panel toggle is
 /// that Ghost too, and takes it from here so the two cannot drift apart.
 pub(super) fn native_ghost(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
-    ghost_outline_line(
-        ghost_variant(colours(info, t, ButtonKind::Ghost, None)),
-        native,
-    )
+    let info = ghost_label(info, t, native);
+    let info = info.colors(edge(t, ButtonKind::Ghost, None));
+    let info = under_the_pointer(t, ButtonKind::Ghost)
+        .into_iter()
+        .fold(info, WidgetInfo::color);
+    ghost_outline_line(ghost_variant(info), native)
 }
 
 /// The variant line of a tool Button built with
@@ -1232,21 +1258,18 @@ pub(super) fn toolbar_fill(native: Option<&NtTheme>, from: ToolVariant) -> Strin
 /// which the showcase gives none: it registers the hover on every Button, but
 /// paints it only while the Button is neither disabled, loading nor selected
 /// (gpui-component/button/button.rs, RenderOnce for Button).
-pub(super) fn native_ghost_selected(info: WidgetInfo, t: &Theme) -> WidgetInfo {
-    ghost_variant(
-        info.color(claim(
-            "selected bg",
-            "secondary_active",
-            t.secondary_active,
-            "native-theme-gpui/toolkit/variants.rs:65",
-        ))
-        .color(claim(
-            "text",
-            "secondary_foreground",
-            t.secondary_foreground,
-            "native-theme-gpui/toolkit/variants.rs:63",
-        )),
-    )
+pub(super) fn native_ghost_selected(
+    info: WidgetInfo,
+    t: &Theme,
+    native: Option<&NtTheme>,
+) -> WidgetInfo {
+    let info = info.color(claim(
+        "selected bg",
+        "secondary_active",
+        t.secondary_active,
+        "native-theme-gpui/toolkit/variants.rs:65",
+    ));
+    ghost_variant(ghost_label(info, t, native))
 }
 
 /// What the status bar's side-panel toggle is drawn with while it is on,
@@ -1276,12 +1299,17 @@ pub(crate) enum GhostChecked {
 /// [`native_ghost_selected`] claims it, gpui-component's own selected
 /// ghost's (0.8.0 spec §10, rule 0a); without it, both claimed so, and the home
 /// it lacked named.
-pub(super) fn native_ghost_checked(info: WidgetInfo, t: &Theme, drawn: GhostChecked) -> WidgetInfo {
+pub(super) fn native_ghost_checked(
+    info: WidgetInfo,
+    t: &Theme,
+    native: Option<&NtTheme>,
+    drawn: GhostChecked,
+) -> WidgetInfo {
     let (fill, text) = match drawn {
         GhostChecked::Checked { fill, text } => (fill, text),
-        GhostChecked::Ghost(None) => return native_ghost_selected(info, t),
+        GhostChecked::Ghost(None) => return native_ghost_selected(info, t, native),
         GhostChecked::Ghost(Some(unmapped)) => {
-            return native_ghost_selected(info, t).instance(
+            return native_ghost_selected(info, t, native).instance(
                 "checked colours",
                 format!("{unmapped}: gpui-component's own selected ghost is drawn"),
             );

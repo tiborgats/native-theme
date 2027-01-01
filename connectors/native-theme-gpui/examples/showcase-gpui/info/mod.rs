@@ -454,7 +454,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "sidebar",
-        "sidebar.width as the Sidebar's expanded width, in logical pixels; where the theme states none, the refinement sets none, and the Sidebar keeps upstream's DEFAULT_WIDTH (gpui-component/sidebar/mod.rs, RenderOnce for Sidebar)",
+        "sidebar.width as the Sidebar's expanded width, in logical pixels: a fixed width, or the stated part of the window's width within its bounds; where the theme states none, the refinement sets none, and the Sidebar keeps upstream's DEFAULT_WIDTH (gpui-component/sidebar/mod.rs, RenderOnce for Sidebar)",
     ),
     (
         "accordion_title",
@@ -474,7 +474,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "title_bar_inactive",
-        "window.title_bar(normal).fill of the theme resolved for an inactive window, drawn as upstream's gradient is from title_bar and the background, window.frame(normal).fill here, over native_theme_gpui::geometry::title_bar of that theme, for a TitleBar while Window::is_window_active is false: TitleBar reads no window activation, painting every bar alike (title_bar.rs, default_title_bar_background and RenderOnce for TitleBar). Under window.window_icon_rule KWinDecoration that fill flat, as geometry::title_bar of that theme fills the bar already, as KWin's Breeze decoration fills it (kde-more.md K1037); where that theme states none, gpui-component's own gradient, from the installed title_bar and background tokens, set outright so that no fill geometry::title_bar of the active theme gave the bar stands in. Also that theme's window.title(normal).color, the installed foreground where it states none, and the line along the bar's foot, title_bar_border's (title_bar.rs, border_b_1), in that theme's window.frame(normal).stroke.color, gpui-component's own window_border where it states none",
+        "window.title_bar(normal).fill of the theme resolved for an inactive window, drawn as upstream's gradient is from title_bar and the background, window.frame(normal).fill here, over native_theme_gpui::geometry::title_bar of that theme, for a TitleBar while Window::is_window_active is false: TitleBar reads no window activation, painting every bar alike (title_bar.rs, default_title_bar_background and RenderOnce for TitleBar). Under window.window_icon_rule KWinDecoration that fill flat, as geometry::title_bar of that theme fills the bar already, as KWin's Breeze decoration fills it (kde-more.md K1037); where that theme states none, gpui-component's own gradient, from the installed title_bar and background tokens, set outright so that no fill geometry::title_bar of the active theme gave the bar stands in. Also that theme's window.title(normal).color, the installed foreground where it states none, and the line along the bar's foot, title_bar_border's (title_bar.rs, border_b_1), that theme's window.title_bar(normal)'s own bottom line, clear where it states none there, else, where the bar states no stroke, its window.frame(normal).stroke.color, gpui-component's own window_border where it states neither",
     ),
     (
         "editor",
@@ -498,7 +498,11 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
     ),
     (
         "input_token",
-        "an unselected InputToken chip's paint through Styled (gpui-component/input/token.rs, InputToken::render, which refines the caller's style last): tag.container(NONE)'s fill, line and corners and tag.label(NONE)'s colour, each where stated, over upstream's muted, border, radius and foreground; a selected chip keeps upstream's selection",
+        "an unselected InputToken chip's paint through Styled (gpui-component/input/token.rs, InputToken::render, which refines the caller's style last): tag.container(NONE)'s fill, line and corners and tag.label(NONE)'s colour, each where stated, over upstream's muted, border, radius and foreground",
+    ),
+    (
+        "input_token_selected",
+        "a selected InputToken chip's text through Styled: colors.text_selection.foreground, over upstream's foreground; the chip keeps upstream's selection fill and edge (gpui-component/input/token.rs, InputToken::render)",
     ),
     (
         "link",
@@ -694,7 +698,7 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
 pub fn native_info<W: Styled>(
     w: W,
     cx: &App,
-    build: fn(&native_theme::ResolvedTheme) -> Mapped<StyleRefinement>,
+    build: impl FnOnce(&native_theme::ResolvedTheme) -> Mapped<StyleRefinement>,
     name: &'static str,
     info: &mut WidgetInfo,
 ) -> W {
@@ -709,7 +713,7 @@ pub fn native_info<W: Styled>(
 /// `apply` ran, naming no builder.
 pub fn native_value<T>(
     cx: &App,
-    build: fn(&native_theme::ResolvedTheme) -> Mapped<T>,
+    build: impl FnOnce(&native_theme::ResolvedTheme) -> Mapped<T>,
     name: &'static str,
     info: &mut WidgetInfo,
 ) -> Option<T> {
@@ -722,7 +726,7 @@ pub fn native_value<T>(
 /// ([`Built::record`]).
 pub fn built<T>(
     cx: &App,
-    build: fn(&native_theme::ResolvedTheme) -> Mapped<T>,
+    build: impl FnOnce(&native_theme::ResolvedTheme) -> Mapped<T>,
     name: &'static str,
 ) -> Built<T> {
     Built {

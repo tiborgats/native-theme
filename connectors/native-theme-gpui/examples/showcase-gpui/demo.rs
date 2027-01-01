@@ -493,11 +493,15 @@ pub(crate) fn title_bar(
         // Linux only: upstream drops the handler on every other platform
         // (title_bar.rs:115-124). On Windows the OS acts on the X itself; macOS
         // draws its own controls.
-        .on_close_window(|_, window, cx| window.dispatch_action(Box::new(Quit), cx))
-        .child(icon_and_title(cx, lead, label))
-        .when(holds_menus, |bar| {
-            bar.child(app_menus(ui, cx, info::MenuHost::TitleBar, menus))
-        });
+        .on_close_window(|_, window, cx| window.dispatch_action(Box::new(Quit), cx));
+    let title = icon_and_title(cx, lead, label);
+    #[cfg(feature = "widgets")]
+    let bar = bar.title(title);
+    #[cfg(not(feature = "widgets"))]
+    let bar = bar.child(title);
+    let bar = bar.when(holds_menus, |bar| {
+        bar.child(app_menus(ui, cx, info::MenuHost::TitleBar, menus))
+    });
     bar.info(ui, "chrome-title-bar", bar_info)
 }
 
@@ -2479,8 +2483,8 @@ pub(crate) struct PanelToggle<'a> {
 /// `button.label(CHECKED; variant=Flat).color` where a rule states each for
 /// the state, since upstream fills a selected custom variant with its
 /// `active` colour and letters it in its `foreground` (gpui-component 0.10.0
-/// `button/button.rs:1332-1360`, `selected`). Where none does, each stays the
-/// ghost's, gpui-component's own selected ghost's (`secondary_active`,
+/// `button/button.rs:1332-1360`, `selected`). Where none does, each is
+/// gpui-component's own selected ghost's (`secondary_active`,
 /// `secondary_foreground`), as `native_theme_gpui::geometry::toolbar_button_checked` takes
 /// it for the checked tool button, never another state's stated value. With
 /// it, the two colours it took, which the toggle's info claims.
@@ -2499,10 +2503,7 @@ fn ghost_checked_variant(
         Some(fill) => variant.active(fill),
         None => variant,
     };
-    let variant = match text {
-        Some(color) => variant.foreground(color),
-        None => variant,
-    };
+    let variant = variant.foreground(text.unwrap_or(cx.theme().secondary_foreground));
     Ok((variant, GhostChecked::Checked { fill, text }))
 }
 
@@ -2905,6 +2906,8 @@ pub(crate) struct SidebarSample {
     /// Its height, which a Sidebar needs, its items being a list that takes
     /// the height it is given (sidebar/mod.rs, `RenderOnce for Sidebar`).
     pub height: Rems,
+    /// The window's width, its own shadow left out, which a theme's width may be a part of.
+    pub window_width: Pixels,
 }
 
 /// A `Sidebar` sample (showcase-layout S5): its header above its items, collapsed to
@@ -2920,6 +2923,7 @@ pub(crate) fn sidebar(ui: &Entity<InfoRegistry>, cx: &App, sample: SidebarSample
         items,
         set,
         height,
+        window_width,
     } = sample;
     let items = items
         .into_iter()
@@ -2945,7 +2949,7 @@ pub(crate) fn sidebar(ui: &Entity<InfoRegistry>, cx: &App, sample: SidebarSample
             .header(div().min_w_0().truncate().child(header))
             .children(items),
         cx,
-        native_theme_gpui::geometry::sidebar,
+        |r| native_theme_gpui::geometry::sidebar(r, window_width),
         "sidebar",
         &mut sidebar_info,
     )
@@ -5996,9 +6000,13 @@ pub(crate) fn token_label(
     id: &'static str,
     label: &'static str,
 ) -> Stateful<Div> {
-    InputToken::label(label)
-        .selected(true)
-        .info(ui, id, info::inputs::token_label(cx.theme(), label))
+    let token = InputToken::label(label).selected(true);
+    let (token, native) = match geometry(cx, native_theme_gpui::geometry::input_token_selected) {
+        Some(Ok(style)) => (token.refine_style(&style), resolved(cx)),
+        _ => (token, None),
+    };
+    token
+        .info(ui, id, info::inputs::token_label(cx.theme(), native, label))
         .debug_selector(move || id.into())
 }
 
@@ -6360,9 +6368,13 @@ fn text_field(
             token_style.record(&mut input_info);
             input.token(|ctx, _, cx| {
                 let token = InputToken::new(ctx);
-                // A selected chip keeps upstream's selection.
-                match geometry(cx, native_theme_gpui::geometry::input_token) {
-                    Some(Ok(style)) if !ctx.is_selected() => token.refine_style(&style),
+                let style = if ctx.is_selected() {
+                    geometry(cx, native_theme_gpui::geometry::input_token_selected)
+                } else {
+                    geometry(cx, native_theme_gpui::geometry::input_token)
+                };
+                match style {
+                    Some(Ok(style)) => token.refine_style(&style),
                     _ => token,
                 }
             })
@@ -7782,7 +7794,8 @@ pub(crate) fn speech_indicator(
     keyboard_focused: bool,
 ) -> Stateful<Div> {
     let stated = resolved(cx).and_then(info::inputs::StopSquare::of);
-    let mut indicator_info = info::inputs::speech_indicator(cx.theme(), stated, keyboard_focused);
+    let mut indicator_info =
+        info::inputs::speech_indicator(cx.theme(), resolved(cx), stated, keyboard_focused);
     let square = stated.map(|s| (px(s.side), px(s.radius.max(0.))));
     let glyph = if keyboard_focused {
         None
@@ -9855,7 +9868,15 @@ pub(crate) fn progress_with_value(
             id,
             about.config(
                 "percent",
-                "progress_bar.label, progress_bar.label_gap after the groove and progress_bar.label_end_inset before the bar's end, in room for \"100%\"",
+                match r.progress_bar.label_layout {
+                    Some(native_theme::ProgressLabelLayout::GtkProgressBar) => {
+                        "progress_bar.label, progress_bar.label_gap above the groove, from the bar's start"
+                    }
+                    Some(native_theme::ProgressLabelLayout::QProgressBar) => {
+                        "progress_bar.label, progress_bar.label_gap after the groove and progress_bar.label_end_inset before the bar's end, in room for \"100%\""
+                    }
+                    _ => "none: the theme states no progress_bar.label_layout",
+                },
             ),
         )
         .debug_selector(move || id.into())

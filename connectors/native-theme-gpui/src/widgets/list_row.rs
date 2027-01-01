@@ -672,8 +672,9 @@ impl RenderOnce for ListRow {
                 } else {
                     WidgetState::NONE
                 };
+                let shape = r.marks.check.as_ref();
                 let indicator =
-                    |state| super::checkbox::indicator_alone(r, false, checked, state, cx);
+                    |state| super::checkbox::indicator_alone(r, false, checked, shape, state, cx);
                 let Some(rest) = indicator(state) else {
                     let text = item_text();
                     return self.fallback_lettered(text);

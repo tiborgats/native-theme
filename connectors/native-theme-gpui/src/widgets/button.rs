@@ -558,6 +558,26 @@ fn picture_ink(
     dim.inside(own.opacity, ink)
 }
 
+/// `parts` in a row, `gap` apart, in the middle of `element` inside its
+/// padding (top, right, bottom, left).
+fn in_row<E: Styled + ParentElement + IntoElement>(
+    element: E,
+    parts: [Option<AnyElement>; 2],
+    gap: Pixels,
+    [top, right, bottom, left]: [Option<gpui::DefiniteLength>; 4],
+    cx: &App,
+) -> E {
+    gpui_base::LogicalStyledExt::flex_row_dir(element, cx)
+        .items_center()
+        .justify_center()
+        .gap(gap)
+        .when_some(top, |row, v| row.pt(v))
+        .when_some(right, |row, v| row.pr(v))
+        .when_some(bottom, |row, v| row.pb(v))
+        .when_some(left, |row, v| row.pl(v))
+        .children(parts.into_iter().flatten())
+}
+
 /// Drawings `size` square of a [`Button`]'s icon at rest, under the pointer
 /// and pressed, the one of the button's state shown (its group's hover and
 /// press).
@@ -745,7 +765,8 @@ type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// button reads `toolbar.button*`, one showing its label alone keeping
 /// `toolbar.button_label_spaces` advances of the space beside it (K258), and, where the theme says a toolbar's
 /// button takes no focus (`toolbar.button_focus`), is no Tab stop and
-/// takes no focus at a press. While it has the focus it draws the theme's
+/// takes no focus at a press; where it says the Tab key alone gives it, it
+/// is a Tab stop and takes none at a press. While it has the focus it draws the theme's
 /// focus ring (`button.body(FOCUSED).focus`, else `focus_ring`), from the
 /// focus's start until it moves, for a focus that followed a key only where
 /// the theme says keyboard only. A loading button shows the theme's spinner
@@ -785,6 +806,7 @@ pub struct Button {
     icon_last: bool,
     takes_focus: bool,
     bare: bool,
+    narrows: bool,
     square: Option<Pixels>,
     menu: Option<super::menu::Build>,
     /// Whether it reads its label with mnemonics ([`Button::mnemonics`]).
@@ -822,6 +844,7 @@ impl Button {
             icon_last: false,
             takes_focus: false,
             bare: false,
+            narrows: false,
             square: None,
             menu: None,
             mnemonics: false,
@@ -835,6 +858,15 @@ impl Button {
     /// button.
     pub(super) fn bare(mut self) -> Self {
         self.bare = true;
+        self
+    }
+
+    /// A push button that is as wide as it is in itself where its container
+    /// leaves it that room, and else as narrow as the container makes it, its
+    /// label cut: a dialog's, whose theme states that they share a row
+    /// (kde-more.md K1070, no least width then).
+    pub(super) fn narrows(mut self, narrows: bool) -> Self {
+        self.narrows = narrows;
         self
     }
 
@@ -1182,8 +1214,10 @@ impl Button {
         keys::claim(cx);
         let toolbar = self.toolbar;
         let refuses = toolbar && !self.takes_focus;
-        let Some(no_focus) = ThemeSource::of(cx).map(|ThemeSource::Next(r)| {
-            refuses && r.toolbar.button_focus == Some(native_theme::ButtonFocus::Never)
+        // Whether it takes no focus, and whether the Tab key alone gives it.
+        let Some([no_focus, by_tab]) = ThemeSource::of(cx).map(|ThemeSource::Next(r)| {
+            use native_theme::ButtonFocus::{Never, Tab};
+            [Never, Tab].map(|by| refuses && r.toolbar.button_focus == Some(by))
         }) else {
             return Err(self.fallback(menu));
         };
@@ -1363,6 +1397,7 @@ impl Button {
             lettering,
             icon_last,
             square,
+            narrows,
             ..
         } = self;
         let (font, room) = match lettering {
@@ -1588,32 +1623,52 @@ impl Button {
             }
             _ => None,
         };
-        let frame = frame
-            .flex_grow(1.)
-            .self_stretch()
-            .map(|row| gpui_base::LogicalStyledExt::flex_row_dir(row, cx))
-            .items_center()
-            .justify_center()
-            .gap(look.gap)
-            .when_some(top, |frame, v| frame.pt(px(v)))
-            .when_some(bottom, |frame, v| frame.pb(px(v)))
-            .pr(side(right))
-            .pl(side(left))
-            .map(|frame| {
-                if icon_last {
-                    frame.children(label).children(icon)
-                } else {
-                    frame.children(icon).children(label)
-                }
-            })
-            .children(
-                observer
-                    .as_ref()
-                    .map(|o| super::part_bounds(Part::Frame, o, px(0.))),
-            );
+        let parts = if icon_last {
+            [label, icon]
+        } else {
+            [icon, label]
+        };
+        let padding: [Option<gpui::DefiniteLength>; 4] = [
+            top.map(|v| px(v).into()),
+            Some(side(right)),
+            bottom.map(|v| px(v).into()),
+            Some(side(left)),
+        ];
+        let frame = frame.flex_grow(1.).self_stretch();
+        let frame = if narrows {
+            // The icon and the label are cut at the frame; the focus ring,
+            // the frame's own child, lies outside it.
+            let cut = div().flex_grow(1.).self_stretch().min_w_0();
+            frame
+                .flex()
+                .min_w_0()
+                .child(in_row(cut, parts, look.gap, padding, cx).overflow_hidden())
+        } else {
+            in_row(frame, parts, look.gap, padding, cx)
+        };
+        let frame = frame.children(
+            observer
+                .as_ref()
+                .map(|o| super::part_bounds(Part::Frame, o, px(0.))),
+        );
         let frame = match ring {
             Some(ring) => ring.draw(frame, window),
             None => frame,
+        };
+        let least = rest.min_size[0].filter(|_| labelled || toolbar);
+        let frame = if narrows {
+            div()
+                .flex()
+                .flex_col()
+                .flex_grow(1.)
+                .self_stretch()
+                .min_w_0()
+                .child(frame)
+                // The least width, as what it is in itself alone.
+                .children(least.map(|w| div().flex_none().h_0().w(px(w))))
+                .into_any_element()
+        } else {
+            frame.into_any_element()
         };
         let height_stated = rest.min_size[1].is_some() || top.is_some() || bottom.is_some();
         let opacity = (loading && !disabled).then_some(LOADING_OPACITY);
@@ -1654,10 +1709,10 @@ impl Button {
             // push button with text only; a toolbar's button takes its stated
             // one with an icon alone too (gnome-black-box.md GN-51: an image
             // button 34 x 34).
-            .when_some(
-                rest.min_size[0].filter(|_| labelled || toolbar),
-                |base, w| base.min_w(px(w + margin_left + margin_right)),
-            )
+            .when_some(least.filter(|_| !narrows), |base, w| {
+                base.min_w(px(w + margin_left + margin_right))
+            })
+            .when(narrows, |base| base.min_w_0())
             // A label measured as Qt measures it gives the whole width, which
             // gpui would otherwise lay as the sum of its parts each put on
             // the device pixels.
@@ -1680,8 +1735,13 @@ impl Button {
                     return base;
                 }
                 let focus = (!no_focus).then(|| focus.clone());
-                menu.pressed(base, focus.clone())
+                menu.pressed(base, focus.clone().filter(|_| !by_tab))
                     .on_click(menu.clicked(focus))
+            })
+            // gpui gives the focus at a press after these listeners, where
+            // none of them took the default.
+            .when(by_tab, |base| {
+                base.on_any_mouse_down(|_, window, _| window.prevent_default())
             })
             .when(!inert, |base| base.key_context(keys::button(qt)))
             .when(!inert && menu.is_none() && qt, |base| {

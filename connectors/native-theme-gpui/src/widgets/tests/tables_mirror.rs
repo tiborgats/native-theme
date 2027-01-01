@@ -6818,6 +6818,7 @@ fn a_click_on_a_cells_content_makes_its_cell_current(cx: &mut TestAppContext) {
     let table = cx.update(|_, cx| gpui::Focusable::focus_handle(state.read(cx), cx));
     // The check box is clicked on its text: past it, inside its row as wide
     // as the cell, it does not act (kde-more.md K1072).
+    let mut before: Option<gpui::FocusHandle> = None;
     for (name, row, on) in [
         ("boxed-keeps", 0, "boxed-keeps"),
         ("boxed-field", 1, "boxed-field"),
@@ -6839,18 +6840,17 @@ fn a_click_on_a_cells_content_makes_its_cell_current(cx: &mut TestAppContext) {
             focused.as_ref() != Some(&table),
             "{name}: the table took the content's focus"
         );
-        // The connector's check box takes no focus on a press, so the
-        // field keeps it, where KDE's box takes it (K731; the limits
-        // row "A press on a check box gives it no focus", an error of
-        // 0.8.3); the button takes it.
+        // The check box and the button take the focus from the field
+        // (K731).
         match row {
-            1 | 2 => assert_eq!(focused, Some(field.clone()), "{name}: the field's focus"),
-            3 => assert!(
-                focused.is_some() && focused != Some(field.clone()),
-                "{name}: the button's focus"
+            1 => assert_eq!(focused, Some(field.clone()), "{name}: the field's focus"),
+            2 | 3 => assert!(
+                focused.is_some() && focused != Some(field.clone()) && focused != before,
+                "{name}: its own focus"
             ),
             _ => {}
         }
+        before = focused;
     }
     assert!(checked.get(), "the box was toggled");
     assert_eq!(clicks.get(), 1, "the button was clicked");

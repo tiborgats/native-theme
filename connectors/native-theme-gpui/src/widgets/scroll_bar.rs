@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     AnyElement, App, AvailableSpace, Axis, Bounds, CursorStyle, DispatchPhase, Element, ElementId,
-    FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
+    Fill, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
     InteractiveElement as _, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ParentElement as _, Pixels, Point, Position, RenderOnce, ScrollEvent,
     ScrollHandle, Size, StatefulInteractiveElement as _, Style, StyleRefinement, Styled, Window,
@@ -32,6 +32,7 @@ use crate::toolkit::base_layer::{UPSTREAM_THUMB_WIDTH, UPSTREAM_TRACK_WIDTH};
 use crate::{Mapped, fill_of};
 
 mod across;
+mod edge_fade;
 use across::{Glide, Width};
 
 /// The debug selector of a vertical bar's track.
@@ -73,7 +74,10 @@ const CORNER: &str = "native-scroll-bar-corner";
 /// states none or the application asks for less motion. The track is asked
 /// `HOVER` and `HOVER_WITHIN` while the pointer is on the bar, and
 /// `HOVER_WITHIN` and `PRESSED` while the handle is held, wherever the
-/// pointer is; one laid out by its parent keeps its box's width.
+/// pointer is; one laid out by its parent keeps its box's width. Where the
+/// theme states `scrollbar.track_painted_width` narrower than the track, the
+/// track's fill and line are painted that wide in its middle; the handle and
+/// the pointer keep the whole.
 ///
 /// A press on the handle holds it; a press on the track moves the handle's
 /// middle to the press, as gpui-base's bar does. Where the theme states
@@ -249,6 +253,9 @@ struct Metrics {
     groove: Pixels,
     thumb: Pixels,
     least: Pixels,
+    /// The width the groove's fill and line are painted in, in the middle
+    /// of its own, where the theme states one (`scrollbar.track_painted_width`).
+    painted: Option<Pixels>,
     /// Whether the handle keeps as far from the groove's ends as from its
     /// sides, gpui-base's (`scrollbar.rs`, `ThumbGeometry`), where the theme
     /// states no corners of it.
@@ -278,6 +285,10 @@ impl Metrics {
                 "scrollbar.thumb.min_size",
             )?,
             least: finite(length(s.min_thumb_length), "scrollbar.min_thumb_length")?,
+            painted: s
+                .track_painted_width
+                .map(|width| finite(length(width), "scrollbar.track_painted_width"))
+                .transpose()?,
         })
     }
 }
@@ -783,6 +794,23 @@ impl Element for Bar {
                 size(drawn, thumb_across),
             ),
         };
+        // The pointer keeps the whole region.
+        let painted = match metrics.painted.filter(|painted| *painted < thickness) {
+            Some(painted) => {
+                let beside = px(less(thickness, painted) / 2.);
+                match axis {
+                    Axis::Vertical => Bounds::new(
+                        point(region.left() + beside, region.top()),
+                        size(painted, region.size.height),
+                    ),
+                    Axis::Horizontal => Bounds::new(
+                        point(region.left(), region.top() + beside),
+                        size(region.size.width, painted),
+                    ),
+                }
+            }
+            None => region,
+        };
         memory.set(bar);
 
         let (track, thumb) = if opacity > 0. {
@@ -793,7 +821,7 @@ impl Element for Bar {
                         Axis::Horizontal => (HORIZONTAL_TRACK, HORIZONTAL_THUMB),
                     };
                     (
-                        Some(placed(track, region, opacity, track_tag, window, cx)),
+                        Some(placed(track, painted, opacity, track_tag, window, cx)),
                         Some(placed(thumb, thumb_bounds, opacity, thumb_tag, window, cx)),
                     )
                 }
@@ -1289,12 +1317,7 @@ impl Element for Watch {
             .iter()
             .any(|(handle, axis, shown)| (extent(handle.as_ref(), *axis) > Pixels::ZERO) != *shown);
         if changed {
-            let view = window.current_view();
-            window
-                .spawn(cx, async move |cx| {
-                    cx.update(|_, cx| cx.notify(view)).ok();
-                })
-                .detach();
+            again(window, cx);
         }
     }
 
@@ -1311,6 +1334,35 @@ impl Element for Watch {
     }
 }
 
+/// Has the view that is being laid out drawn once more after this frame.
+pub(super) fn again(window: &mut Window, cx: &mut App) {
+    let view = window.current_view();
+    window
+        .spawn(cx, async move |cx| {
+            cx.update(|_, cx| cx.notify(view)).ok();
+        })
+        .detach();
+}
+
+/// Scrolls `handle`'s area by as much as brings what was just laid out at
+/// `bounds` into view, where `focus` is on it or in it.
+pub(super) fn reveal_focused(
+    handle: &ScrollHandle,
+    focus: &FocusHandle,
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if !focus.contains_focused(window, cx) {
+        return;
+    }
+    let was = handle.offset();
+    super::sidebar::reveal(handle, bounds, [0.0; 2]);
+    if handle.offset() != was {
+        again(window, cx);
+    }
+}
+
 /// Any area of an application with the installed theme's scroll bars: a
 /// `div` that tracks `handle` and scrolls `content`, in [`ScrollBars`], in
 /// gpui-base's [`ScrollBounce`]. By default it scrolls vertically
@@ -1320,6 +1372,10 @@ impl Element for Watch {
 /// (`ScrollBounce::enabled`); else as gpui-base does on the platform. Where
 /// it states `layout.scroll_chaining` as `false`, the wheel stops at the
 /// area's end instead of going on to an area round it ([`WheelChain`]).
+/// Where it states `layout.scroll_edge_fade`, the content fades at each
+/// edge it can be scrolled past, as far as gpui-component's own such fade
+/// reaches (`AttachmentGroup::with_edge_fade`), into the area's fill, or
+/// where it has none the window's.
 /// The caller keeps the handle: it scrolls the content to a place, and
 /// asks whether the content scrolls.
 pub fn scroll_area(
@@ -1336,6 +1392,7 @@ pub fn scroll_area(
         disabled: false,
         focus: None,
         mode: None,
+        panel: None,
         style: StyleRefinement::default(),
     }
 }
@@ -1350,6 +1407,7 @@ pub struct ScrollArea {
     disabled: bool,
     focus: Option<FocusHandle>,
     mode: Option<ScrollbarMode>,
+    panel: Option<Hsla>,
     style: StyleRefinement,
 }
 
@@ -1389,6 +1447,13 @@ impl ScrollArea {
     #[must_use]
     pub fn mode(mut self, mode: ScrollbarMode) -> Self {
         self.mode = Some(mode);
+        self
+    }
+
+    /// The fill of the panel the area lies in, which its content fades into
+    /// and which it does not paint; `None`: it lies on the window.
+    pub(super) fn on_panel(mut self, fill: Option<Hsla>) -> Self {
+        self.panel = fill;
         self
     }
 }
@@ -1432,6 +1497,23 @@ impl RenderOnce for ScrollArea {
                 None => bounce,
             };
             WheelChain::new(&self.handle, bounce).into_any_element()
+        };
+        // Over the area's own fill where the caller gives one of one colour,
+        // else over the panel's, each as it looks on the window.
+        let own = self.style.background.as_ref().and_then(Fill::color);
+        let own = own.and_then(|own| own.as_solid()).or(self.panel);
+        let ground = ThemeSource::of(cx)
+            .and_then(|t| {
+                t.look(|r| {
+                    let fades = r.layout.scroll_edge_fade == Some(true);
+                    Ok(fades.then(|| crate::hsla(r.colors.window.background)))
+                })
+            })
+            .flatten()
+            .map(|window: Hsla| own.map_or(window, |own| window.blend(own)));
+        let content = match ground {
+            Some(ground) => edge_fade::faded(content, self.handle.clone(), ground),
+            None => content,
         };
         let mut bars = ScrollBars::new(id.clone(), content)
             .focused(self.focused)

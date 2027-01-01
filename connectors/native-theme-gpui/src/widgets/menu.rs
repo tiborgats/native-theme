@@ -1103,7 +1103,8 @@ impl MenuLook {
         let separator = m.separator(WidgetState::NONE);
         PartFrame::new(&separator, "menu.separator")?;
         let arrow_style = m.submenu_arrow(WidgetState::NONE);
-        let arrow = r.marks.arrow.clone().and_then(|shape| {
+        let arrow_shape = m.submenu_arrow_shape.as_ref().or(r.marks.arrow.as_ref());
+        let arrow = arrow_shape.cloned().and_then(|shape| {
             let size = arrow_style
                 .stated
                 .contains(IconStated::SIZE)
@@ -1145,7 +1146,7 @@ impl MenuLook {
             trailing_without_shortcuts: m.trailing_padding_without_shortcuts,
             arrow_column: m.arrow_column,
             arrow,
-            check_mark: r.marks.check.clone(),
+            check_mark: m.check_shape.clone().or_else(|| r.marks.check.clone()),
             separator,
             section: m.section,
             section_font: LabelFont::of(&m.section_label, line, "menu.section_label").ok(),
@@ -1349,12 +1350,13 @@ pub enum MenuEvent {
 /// (rest, highlighted by the pointer or a key, pressed, disabled), its text
 /// in `menu.item_label`'s font and colour, its shortcut in
 /// `menu.shortcut`'s colour, the label's as it is drawn in that state where
-/// the theme states none, a submenu's arrow `marks.arrow` in
-/// `menu.submenu_arrow`'s, a heading in `menu.section_label` with its line,
-/// a separator in `menu.separator` with its margins. A checkable row shows
-/// its check box or radio button at `check_column` in a menu whose check
-/// style is `Indicator` (empty where off; the hover look in a highlighted
-/// row, K40), or the bare `marks.check` where it is `Mark`. Without an
+/// the theme states none, a submenu's arrow `menu.submenu_arrow_shape`, else
+/// `marks.arrow`, in `menu.submenu_arrow`'s, a heading in
+/// `menu.section_label` with its line, a separator in `menu.separator` with
+/// its margins. A checkable row shows its check box or radio button at
+/// `check_column` in a menu whose check style is `Indicator` (empty where
+/// off; the hover look in a highlighted row, K40), or the bare mark where it
+/// is `Mark`, the check `menu.check_shape`, else `marks.check`. Without an
 /// installed theme, or where it states what gpui cannot draw, the menu is
 /// drawn in gpui-component's tokens.
 ///
@@ -2608,7 +2610,8 @@ fn indicator(
     if disabled {
         state |= WidgetState::DISABLED;
     }
-    super::checkbox::indicator_alone(r, check.round(), on, state, cx)
+    let shape = look.check_mark.as_ref();
+    super::checkbox::indicator_alone(r, check.round(), on, shape, state, cx)
 }
 
 /// The width a menu's checks take under `r` where the theme states no
@@ -2857,9 +2860,16 @@ impl Render for Menu {
         });
         let rows = match &scrollers {
             Some(look) => self.scrolled_rows(look, rows, cap, cx),
-            None => super::scroll_area(("native-menu-scroll", self.depth), &self.scroll, rows)
-                .max_h(cap)
-                .into_any_element(),
+            None => {
+                let fill = match (&themed_panel, skin.look()) {
+                    (Some(_), Some(look)) => crate::fill_color(&look.panel),
+                    _ => Some(cx.theme().popover),
+                };
+                super::scroll_area(("native-menu-scroll", self.depth), &self.scroll, rows)
+                    .on_panel(fill)
+                    .max_h(cap)
+                    .into_any_element()
+            }
         };
         let stated = |sides| {
             let look = skin.look()?;
@@ -3381,7 +3391,7 @@ impl RowParts<'_> {
             .children(arrow)
     }
 
-    /// A submenu row's arrow: `marks.arrow` pointing to the side the
+    /// A submenu row's arrow: [`MenuLook::arrow`] pointing to the side the
     /// submenu opens on, in `menu.submenu_arrow`'s colour at the row's
     /// state, centred in `arrow_column` where stated, else the row's last
     /// content.
@@ -5200,6 +5210,10 @@ impl Menu {
             || (scrollers::shown(scrolled, end, false) && y >= f32::from(view.bottom()) - height)
     }
 }
+
+// A menu's rows in a popup that is no menu.
+mod laid_rows;
+pub(super) use laid_rows::{LaidRow, laid_rows};
 
 // The scrollers of a menu that does not fit, under `menu.interaction`
 // `QMenu`.
