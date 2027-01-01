@@ -272,7 +272,7 @@ fn read_scrollbar(mtm: objc2::MainThreadMarker) -> Scrollbar {
 /// The running macOS version, from `NSProcessInfo.operatingSystemVersion`
 /// (a safe binding in objc2-foundation 0.3.2), for the generation table.
 /// AppKit's components are never negative; one that were would read as 0, and
-/// a version of 0.0.0 gets `macos-monterey` with `VersionMatch::PresetNewer`.
+/// a version of 0.0.0 is not supported ([`is_supported`]).
 /// Early macOS 26 betas reported 16 here to a binary built against the macOS
 /// 15 SDK; `detect::generation::MACOS_GENERATIONS` gives the sources and the mapping.
 #[cfg(all(target_os = "macos", any(feature = "macos", feature = "system-icons")))]
