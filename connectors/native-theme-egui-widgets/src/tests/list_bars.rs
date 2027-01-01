@@ -152,6 +152,63 @@ fn an_open_list_in_the_applications_style_fades_as_it_says() {
     }
 }
 
+/// Where a move of the pointer in the view shows a bar laid over the content
+/// (`scrollbar.reveal`), one over an open list's rows shows the list's, which was hidden 2000 ms
+/// after the list scrolled to its chosen row. Without the list's own rectangle only a scroll does.
+#[test]
+fn a_move_over_an_open_lists_rows_shows_its_bar() -> TestResult {
+    let theme = patched_theme(
+        Preset::KdeBreeze,
+        "[timings]\nscrollbar_auto_hide_ms = 2000\n\
+         [widgets.scrollbar]\noverlay_mode = true\nreveal = \"scroll_or_pointer\"\n\
+         [[widgets.scrollbar.rules]]\nthumb.fill = \"#ff0000\"\n",
+    );
+    let ctx = installed_still(&theme);
+    let mut chosen = 1;
+    let mut frame = |time: f64, input: egui::RawInput| {
+        let input = egui::RawInput {
+            time: Some(time),
+            ..input
+        };
+        response(&ctx, input, |ui| {
+            let combo = ComboBox::from_id_salt("list").width(150.0);
+            combo.show_index(ui, &mut chosen, 40, |n| format!("Row {n}"))
+        })
+    };
+    let red = |out: &egui::FullOutput| {
+        let fills = rects(out).into_iter().map(|s| s.fill);
+        fills
+            .filter(|c| c.r() > 0 && c.g() == 0 && c.b() == 0)
+            .count()
+    };
+    let (_, field) = frame(0.0, idle());
+    ctx.memory_mut(|m| m.request_focus(field.id));
+    let _ = frame(0.1, idle());
+    let _ = frame(0.2, pressed(egui::Key::F4));
+    for time in [0.3, 0.4, 5.0, 5.1] {
+        let _ = frame(time, idle());
+    }
+    let (out, _) = frame(5.5, idle());
+    let row = flat(&out.shapes)
+        .into_iter()
+        .find_map(|shape| match shape {
+            egui::Shape::Text(text) if text.galley.text() == "Row 3" => {
+                Some(text.visual_bounding_rect().center())
+            }
+            _ => None,
+        })
+        .ok_or("no list")?;
+    assert_eq!(red(&out), 0, "past the wait");
+    let _ = frame(6.0, moved_to(row));
+    let _ = frame(6.3, idle());
+    let (out, _) = frame(6.6, idle());
+    assert!(red(&out) > 0, "after the move");
+    let _ = frame(9.0, idle());
+    let (out, _) = frame(9.5, idle());
+    assert_eq!(red(&out), 0, "past the wait again");
+    Ok(())
+}
+
 fn moved_to(at: egui::Pos2) -> egui::RawInput {
     egui::RawInput {
         events: vec![egui::Event::PointerMoved(at)],

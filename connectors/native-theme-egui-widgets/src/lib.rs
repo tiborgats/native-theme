@@ -236,12 +236,13 @@ pub mod slider;
 pub mod spin_box; // Tier C: `SpinBox`
 pub mod spinner;
 pub mod switch;
-pub mod tab; // Tier W: `label_on_row`, `least_width`, `label`, `separators`, `bar_line`
+pub mod tab; // Tier W: `label_on_row`, `least_width`, `label`, `separators`, `bar_line`, `drawn_box`
 #[cfg(feature = "tables")]
 pub mod table;
 pub mod views;
 
 mod contained;
+mod drawn_box;
 mod field;
 mod focus_line;
 mod highlight;

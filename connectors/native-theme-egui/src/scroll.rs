@@ -87,8 +87,11 @@ impl ScrollBars {
     /// `scrollbar.thumb`, the handle of a view that has the focus or, where `focused` is false or
     /// the window is not active, of one without it (`UNFOCUSED_VIEW`), and answers whether the
     /// pointer went down on one of them in this pass, which on KDE gives the view the focus
-    /// ([`press_focuses_view`]). With no atlas installed the bars stay as egui drew them.
-    pub fn paint(self, ui: &Ui, focused: bool) -> bool {
+    /// ([`press_focuses_view`]). `view` is the view's rectangle
+    /// (`ScrollAreaOutput::inner_rect`), in which a move of the pointer shows a bar laid over the
+    /// content where the theme says so (`scrollbar.reveal`). With no atlas installed the bars stay
+    /// as egui drew them.
+    pub fn paint(self, ui: &Ui, view: Rect, focused: bool) -> bool {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let theme = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
         if theme.is_some_and(|r| r.layout.scroll_chaining == Some(true)) {
@@ -102,7 +105,7 @@ impl ScrollBars {
             }
             pressed |= pressed_on(ui, bar.groove(ui, 1.0));
             if let Some((painted, r)) = painted.zip(theme) {
-                bar.rewrite(ui, r, focused, painted);
+                bar.rewrite(ui, r, (view, focused), painted);
             }
         }
         pressed
@@ -357,8 +360,9 @@ impl Bar {
         state
     }
 
-    /// Puts the theme's track and handle in the place of `painted`.
-    fn rewrite(&self, ui: &Ui, r: &ResolvedTheme, focused: bool, painted: Painted) {
+    /// Puts the theme's track and handle in the place of `painted`, for the view in `view`, with
+    /// the focus where `focused`.
+    fn rewrite(&self, ui: &Ui, r: &ResolvedTheme, (view, focused): (Rect, bool), painted: Painted) {
         let Painted {
             at,
             track,
@@ -388,11 +392,19 @@ impl Bar {
                 .translate(self.beside_lines(groove, &track_part));
         }
         let state = self.state(ui, handle.rect, groove, focused);
+        let revealed = if scroll.floating {
+            reveal::share(ui, r, self, (view, handle.rect), state)
+        } else {
+            None
+        };
         let opacity = if scroll.floating {
-            match shown_at(ui, state, handle.fill) {
-                Some(opacity) => opacity,
-                None => return,
-            }
+            let Some(egui_s) = shown_at(ui, state, handle.fill) else {
+                return;
+            };
+            // a bar the theme shows has at least egui's opacity of one shown, away from the
+            // pointer too
+            let least = scroll.active_handle_opacity * ui.painter().opacity();
+            revealed.map_or(egui_s, |share| share * egui_s.max(least))
         } else {
             ui.painter().opacity()
         };
@@ -411,10 +423,19 @@ impl Bar {
         );
         let width = r.scrollbar.track_painted_width.filter(|w| w.is_finite());
         let new_track = if scroll.floating {
-            // egui's own groove, as wide as the bar is now
-            width.map(|width| {
-                let rect = self.narrowed(track.rect, width);
-                RectShape { rect, ..track }.into()
+            // egui's own groove, as wide as the bar is now, hidden with it
+            (width.is_some() || revealed.is_some()).then(|| {
+                let rect = width.map_or(track.rect, |width| self.narrowed(track.rect, width));
+                let fill = match revealed {
+                    Some(share) => track.fill.gamma_multiply(share),
+                    None => track.fill,
+                };
+                RectShape {
+                    rect,
+                    fill,
+                    ..track
+                }
+                .into()
             })
         } else {
             let painted = width.map_or(groove, |width| self.narrowed(groove, width * share));
@@ -694,6 +715,8 @@ fn mirrored(stroke: &native_theme::Stroke) -> native_theme::Stroke {
         other => other.clone(),
     }
 }
+
+mod reveal;
 
 #[cfg(test)]
 mod tests;

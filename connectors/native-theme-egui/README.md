@@ -375,6 +375,12 @@ still moves the inner one is used up there. A widget that shows its
 `ScrollArea` itself, as `egui_extras`' table does, takes `ScrollBars::begin(ui)`
 before it and `.paint(ui, focused)` after it, in the same `Ui`.
 
+A bar laid over the content (`scrollbar.overlay_mode`) is hidden until the view
+scrolls, or also until the pointer moves in it, as `scrollbar.reveal` says, and
+hides `timings.scrollbar_auto_hide_ms` after the last such event, but not under
+the pointer; where the theme does not state both, egui shows it while the
+pointer is over the view. Hidden, it still takes a press, as egui's does.
+
 A `ScrollArea` shown without either keeps egui's bar in the theme's sizes and
 fills: the groove painted over its whole width, and the handle of a view without
 the focus, without its line, fading in over the theme's time and out at once.
@@ -1309,7 +1315,16 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   second needs new `unsafe`, which the connector does not take; the X11 route
   could not be tried, as Plasma 6.8 has no X11 session and no `kwin_x11` is
   in its distribution's repositories (2026-12-26). So the bar keeps the
-  desktop's own colours.
+  desktop's own colours. The frame round the window is the window system's too,
+  and egui lays nothing of an application's in the title bar: the line of a
+  tiled window (`window.tiled`) and the opacity of the application's own content
+  of an inactive window's title bar (`window.inactive_content_opacity`) are
+  drawn by none. An application that draws its own title bar and frame
+  (`with_decorations(false)`) reads them from the theme:
+  `r.window.frame(state)`, whose `stroke_inset` may be below zero, the line
+  outside the frame's edge, and `r.window.inactive_content_opacity`, for
+  `Ui::multiply_opacity` of the scope its content is laid in, the title and the
+  caption buttons outside that scope.
 
 ## Semver
 

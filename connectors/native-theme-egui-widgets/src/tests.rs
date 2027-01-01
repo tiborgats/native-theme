@@ -32,6 +32,7 @@ mod busy;
 mod busy_motion;
 mod button;
 mod caret_fade;
+mod combo_check;
 mod combo_color;
 mod combo_first_row;
 mod combo_icon;
@@ -55,6 +56,7 @@ mod disabled_rows;
 #[cfg(feature = "tables")]
 mod disabled_widgets;
 mod drawn;
+mod drawn_box;
 mod edges;
 mod expander_fill;
 #[cfg(feature = "tables")]

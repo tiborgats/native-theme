@@ -86,15 +86,18 @@ const MS_PER_SECOND: f64 = 1000.0;
 /// In a disabled `Ui` it is in `spinner.disabled_color` where the theme states one, its opacity
 /// that colour's alone; else egui fades it as everything there.
 ///
-/// `spinner.min_diameter` is not read: the spinner offers no size of its own
-/// for it to bound.
+/// **In a place of another size** ([`Spinner::size`]) it is as large as the place, at least
+/// `spinner.min_diameter` and at most `spinner.max_diameter` where the theme states them, in the
+/// middle of a larger one; its stroke is `SpinnerWidget::stroke_at` of that diameter, so it grows
+/// with it where `spinner.stroke_scales` says so. An icon is as large as `SpinnerWidget::icon_size`
+/// gives for the place.
 ///
 /// With no atlas installed, or a non-finite spinner size, falls back to
 /// `egui::Spinner`.
 ///
-/// Built as `Spinner {}`, [`Spinner::new`] or `Spinner::default()`, it is running and knows no
-/// salt; [`Spinner::running`] and [`Spinner::id_salt`] give the [`Configured`] spinner that
-/// keeps what it is asked.
+/// Built as `Spinner {}`, [`Spinner::new`] or `Spinner::default()`, it is running, of the theme's
+/// size, and knows no salt; [`Spinner::running`], [`Spinner::size`] and [`Spinner::id_salt`] give
+/// the [`Configured`] spinner that keeps what it is asked.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Spinner {}
@@ -114,14 +117,20 @@ impl Spinner {
     pub fn running(self, running: bool) -> Configured {
         Configured::from(self).running(running)
     }
+
+    /// The spinner in a square place of this side ([`Configured::size`]).
+    pub fn size(self, size: f32) -> Configured {
+        Configured::from(self).size(size)
+    }
 }
 
-/// A [`Spinner`] with what it is asked: whether it runs, and what its fade knows it by. Drawn
-/// as the [`Spinner`] is.
+/// A [`Spinner`] with what it is asked: whether it runs, the place it is in, and what its fade
+/// knows it by. Drawn as the [`Spinner`] is.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 #[derive(Clone, Copy, Debug)]
 pub struct Configured {
     running: bool,
+    size: Option<f32>,
     id_salt: Option<egui::IdSalt>,
 }
 
@@ -129,6 +138,7 @@ impl From<Spinner> for Configured {
     fn from(Spinner {}: Spinner) -> Self {
         Self {
             running: true,
+            size: None,
             id_salt: None,
         }
     }
@@ -151,6 +161,14 @@ impl Configured {
     /// application no longer adds is gone at once.
     pub fn running(mut self, running: bool) -> Self {
         self.running = running;
+        self
+    }
+
+    /// The side of the square place it takes, as egui's `Spinner::size`; unset, the theme's own.
+    /// A place under `spinner.min_diameter` is that large, and in one over `spinner.max_diameter`
+    /// the spinner is in the middle at that size.
+    pub fn size(mut self, size: f32) -> Self {
+        self.size = Some(size);
         self
     }
 }
@@ -292,12 +310,20 @@ struct Paint {
     /// The opacity of a disabled spinner, where the theme states its colour; every colour here is
     /// that one then.
     disabled: Option<f32>,
+    /// Whether the application gave the place's size.
+    sized: bool,
 }
 
 impl Paint {
-    /// What a spinner of the atlas installed in `ctx` draws, `enabled` or not, `text` egui's own
-    /// text colour; `None` with no atlas, or where a length of the theme's is not finite.
-    fn of(ctx: &egui::Context, enabled: bool, text: egui::Color32) -> Option<Self> {
+    /// What a spinner of the atlas installed in `ctx` draws in a place of `size`, the theme's own
+    /// where `None`, `enabled` or not, `text` egui's own text colour; `None` with no atlas, or
+    /// where a length is not finite.
+    fn of(
+        ctx: &egui::Context,
+        size: Option<f32>,
+        enabled: bool,
+        text: egui::Color32,
+    ) -> Option<Self> {
         let atlas = ThemeAtlas::from_ctx(ctx)?;
         let r = atlas.resolved(ctx)?;
         let mut look = Look::of(r);
@@ -308,15 +334,29 @@ impl Paint {
             look.text_color = Some(look.fill_color);
             look.icon_colors.text = Some(opaque);
         }
-        let diameter = scope::length(look.diameter)?;
-        let room = match r.spinner.room {
-            Some(room) => Some(scope::length(room)?),
+        let own = scope::length(look.diameter)?;
+        let least = match r.states(RequiredValue::SpinnerMinDiameter) {
+            true => scope::length(r.spinner.min_diameter)?,
+            false => 0.0,
+        };
+        let most = match r.spinner.max_diameter {
+            Some(most) => scope::length(most)?,
+            None => f32::INFINITY,
+        };
+        let asked = match size {
+            Some(size) => Some(scope::length(size)?.max(least)),
             None => None,
+        };
+        let diameter = asked.unwrap_or(own).min(most);
+        let room = match (asked, r.spinner.room) {
+            (Some(asked), _) => Some(asked),
+            (None, Some(room)) => Some(scope::length(room)?),
+            (None, None) => None,
         };
         let form = match r.spinner.kind {
             Some(SpinnerKind::Icon) => {
                 let size = room.map_or(diameter, |room| r.spinner.icon_size(room));
-                Form::Icon(scope::length(size)?)
+                Form::Icon(scope::length(size)?.min(most))
             }
             Some(SpinnerKind::Arc) => Form::Arc,
             _ => lines::wheel_of(r).map_or(Form::Indicator, Form::Spokes),
@@ -326,10 +366,14 @@ impl Paint {
             _ => diameter,
         };
         let still = atlas.accessibility().reduce_motion && r.spinner.ignores_motion != Some(true);
+        let stroke = match look.stroke_width {
+            Some(_) => r.spinner.stroke_at(diameter),
+            None => EGUI_STROKE,
+        };
         Some(Self {
             room: room.unwrap_or(drawn),
             diameter,
-            stroke_width: scope::length(look.stroke_width.unwrap_or(EGUI_STROKE))?,
+            stroke_width: scope::length(stroke)?,
             colour: look.fill_color,
             current_colour: look.text_color.unwrap_or(text),
             icon_colors: look.icon_colors,
@@ -342,6 +386,7 @@ impl Paint {
             reduce_motion: still,
             fade: Motion::of(r, r.spinner.fade, "spinner.fade").ok().flatten(),
             disabled: disabled.map(|color| color.a),
+            sized: asked.is_some(),
         })
     }
 
@@ -377,7 +422,7 @@ impl egui::Widget for Spinner {
 impl egui::Widget for Configured {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
         let text = ui.visuals().text_color();
-        match Paint::of(ui.ctx(), ui.is_enabled(), text) {
+        match Paint::of(ui.ctx(), self.size, ui.is_enabled(), text) {
             Some(paint) => {
                 let fade = fade_id(ui, self.id_salt);
                 let under = crate::fade::outer_fade(ui);
@@ -392,10 +437,14 @@ impl egui::Widget for Configured {
                     spinner_ui(ui, &paint, fade, self.running)
                 })
             }
-            None if self.running => ui.add(egui::Spinner::new()),
+            None if self.running => ui.add(match self.size {
+                Some(size) => egui::Spinner::new().size(size),
+                None => egui::Spinner::new(),
+            }),
             // the room of egui's own (egui-0.38.0 `src/widgets/spinner.rs`, `Spinner::ui`)
             None => {
-                let size = egui::Vec2::splat(ui.spacing().interact_size.y);
+                let size = self.size.unwrap_or(ui.spacing().interact_size.y);
+                let size = egui::Vec2::splat(size);
                 ui.allocate_exact_size(size, egui::Sense::hover()).1
             }
         }
@@ -617,6 +666,8 @@ fn loaded(ctx: &egui::Context, paint: &Paint) -> Arc<Loaded> {
     let id = egui::Id::unique((
         "native-theme-egui-widgets::spinner",
         paint.disabled.is_some(),
+        // two places of two sizes: neither loads the other's icon away in every pass
+        paint.icon_side().filter(|_| paint.sized),
     ));
     if let Some(found) = icons::kept::<Loaded>(ctx, id).filter(|kept| kept.serves(paint)) {
         return found;
@@ -750,7 +801,8 @@ fn paint_arc(ui: &egui::Ui, rect: egui::Rect, paint: &Paint) {
     )
 ))]
 pub(crate) fn kept_picture(ctx: &egui::Context) -> std::sync::Weak<dyn std::any::Any> {
-    let found = Paint::of(ctx, true, egui::Color32::PLACEHOLDER).map(|paint| loaded(ctx, &paint));
+    let found =
+        Paint::of(ctx, None, true, egui::Color32::PLACEHOLDER).map(|paint| loaded(ctx, &paint));
     match found {
         Some(found) => {
             let found: Arc<dyn std::any::Any> = found;
@@ -769,7 +821,7 @@ pub(crate) fn kept_picture(ctx: &egui::Context) -> std::sync::Weak<dyn std::any:
     )
 ))]
 pub(crate) fn kept_frames(ctx: &egui::Context) -> Vec<egui::load::Bytes> {
-    let Some(paint) = Paint::of(ctx, true, egui::Color32::PLACEHOLDER) else {
+    let Some(paint) = Paint::of(ctx, None, true, egui::Color32::PLACEHOLDER) else {
         return Vec::new();
     };
     loaded(ctx, &paint)

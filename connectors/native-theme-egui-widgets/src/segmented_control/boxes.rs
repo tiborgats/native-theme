@@ -17,7 +17,7 @@ use native_theme_egui::{Note, disabled_label, focus_by_key, padding_of, register
 use crate::fade::{Faded, own_disabled};
 use crate::indicator::{Outline, under_line};
 use crate::parts::Parts;
-use crate::{keys, layers, motion, reads, scope, text};
+use crate::{drawn_box, keys, layers, motion, reads, scope, text};
 
 use super::{Look, lines, margin_of};
 
@@ -223,6 +223,9 @@ impl Laying {
 
 /// One segment of a pass, as it is painted.
 struct Segment {
+    /// Where it lies, its label in the middle.
+    place: egui::Rect,
+    /// Its box, the part's margin from the place.
     rect: egui::Rect,
     corners: egui::CornerRadius,
     /// The part at its state.
@@ -407,7 +410,8 @@ pub(super) fn show(
                 shown(on_segment, (color, false))
             });
             drawn.push(Segment {
-                rect: response.rect,
+                place: response.rect,
+                rect: drawn_box::of(&part, response.rect),
                 state,
                 foot,
                 corners,
@@ -435,7 +439,7 @@ pub(super) fn show(
             egui::Stroke::new(track_line.width, track_line_color),
             (under_line(&track), None),
         );
-        let places: Vec<_> = drawn.iter().map(|s| (s.rect, s.state)).collect();
+        let places: Vec<_> = drawn.iter().map(|s| (s.place, s.state)).collect();
         let on_track = faded.map(|faded| faded.on((track_fill, own_track)));
         let between = lines::between(ui.painter(), r, &places, |color| {
             shown(on_track, (color, false))
@@ -531,10 +535,10 @@ fn paint(ui: &egui::Ui, segment: &Segment, alpha: Option<f32>) {
     );
     layers::paint_inner(ui, &segment.part, drawn);
     ui.painter().extend(segment.foot.iter().cloned());
-    let middle = segment.rect.center();
+    let middle = segment.place.center();
     let top = text::centred(ui.ctx(), &segment.galley, middle.y, Some(&segment.text));
     // started at Qt's pen across the segment where the theme states Qt's metrics (K325, K350)
-    let left = text::centred_x(ui.ctx(), &segment.galley, segment.rect);
+    let left = text::centred_x(ui.ctx(), &segment.galley, segment.place);
     ui.painter().galley(
         egui::pos2(left, top),
         Arc::clone(&segment.galley),

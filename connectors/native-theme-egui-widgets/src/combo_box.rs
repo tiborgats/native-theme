@@ -15,6 +15,7 @@ use crate::{
 };
 
 mod bars;
+mod check;
 mod color;
 mod edit;
 mod icon;
@@ -430,6 +431,9 @@ impl ComboBox {
                         shown_height(ui, list, atlas.resolved(ui.ctx())?, icon)
                     }
                 });
+                let height = list_style
+                    .as_ref()
+                    .and_then(|list| check::rows_within(atlas.resolved(ui.ctx()), list, height));
                 let cap = height.unwrap_or(ui.spacing().combo_height);
                 if qt_sized.is_some() {
                     combo = combo.height(f32::INFINITY);
@@ -829,6 +833,10 @@ fn mirror(ui: &egui::Ui, first: egui::layers::ShapeIdx, field: egui::Rect) {
 /// `combo_box.item_icon_room` (KDE's row with a 16 px icon is 32 high). A drop-down's open list is
 /// high enough for its rows with icons where its own text has one ([`ComboBox::selected_image`]).
 ///
+/// Where the theme states `combo_box.item_check_place`, the chosen row shows `marks.check` there,
+/// in the middle of its height, in `combo_box.item_check`'s colour, where unstated in the row's
+/// text's, and every row keeps its room.
+///
 /// Under every theme the chosen row is scrolled into view as the list opens, and not again while
 /// it is open.
 ///
@@ -898,13 +906,33 @@ fn bare_row<'a>(
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let themed = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
     let r = themed.filter(|r| one_current_row(r));
+    let check = check::Check::of(themed);
+    let mut atoms = atoms.into_atoms();
+    // the chosen row's mark in egui's own look of a row
+    let plain_mark = |ui: &mut egui::Ui, response: &egui::Response, current, label| {
+        if let Some(check) = check.as_ref().filter(|_| selected) {
+            let state = pass::pass_state(ui, response.id);
+            let text = ui.visuals().override_text_color.unwrap_or_else(|| {
+                let look = ui.style().interact_selectable(response, current);
+                look.text_color()
+            });
+            check.paint(ui, (response.rect, false), state, (label, text));
+        }
+    };
     if r.is_none() && !keyed {
+        if let Some(check) = &check {
+            check.make_room(ui, &mut atoms);
+        }
         let first = text::next_shape(ui);
         let response = ui.add(egui::Button::selectable(selected, atoms));
-        if let Some(((_, before), r)) = fade::outer_fade(ui).zip(themed) {
-            let label = chosen_label(ui, r, selected);
-            fade::lift(ui.painter(), first, (ui.opacity(), before), label, &[]);
-        }
+        let label = fade::outer_fade(ui)
+            .zip(themed)
+            .and_then(|((_, before), r)| {
+                let label = chosen_label(ui, r, selected);
+                fade::lift(ui.painter(), first, (ui.opacity(), before), label, &[]);
+                label
+            });
+        plain_mark(ui, &response, selected, label);
         if themed.is_some() && opens_at(ui, selected) {
             response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
         }
@@ -931,12 +959,17 @@ fn bare_row<'a>(
             response
         };
         let Some(r) = r else {
+            if let Some(check) = &check {
+                check.make_room(ui, &mut atoms);
+            }
             let first = text::next_shape(ui);
             let response = ui.add(egui::Button::selectable(is_current, atoms));
-            if let Some(((_, before), r)) = outer.zip(themed) {
+            let label = outer.zip(themed).and_then(|((_, before), r)| {
                 let label = chosen_label(ui, r, is_current);
                 fade::lift(ui.painter(), first, (ui.opacity(), before), label, &[]);
-            }
+                label
+            });
+            plain_mark(ui, &response, is_current, label);
             return whole(reveal(response));
         };
         let qt = q_combo_box(r);
@@ -970,7 +1003,6 @@ fn bare_row<'a>(
         let own_icon = fade::own_disabled_icon(state, |q| icon::look(r, q));
         // the tints of the images the theme dims itself, which take no fade
         let mut tints = Vec::new();
-        let mut atoms = atoms.into_atoms();
         atoms.map_images(|image| {
             let image = reads::picture(image, (None, None), &icon);
             if own_icon {
@@ -980,6 +1012,9 @@ fn bare_row<'a>(
         });
         let high = line(ui, ui.style());
         icon::lay(ui, r, &mut atoms, high);
+        if let Some(check) = &check {
+            check.make_room(ui, &mut atoms);
+        }
         if rtl {
             button::from_right(&mut atoms);
         }
@@ -987,21 +1022,30 @@ fn bare_row<'a>(
             egui::Button::selectable(selected, atoms).frame_when_inactive(qt && is_current);
         let first = text::next_shape(ui);
         let response = text::settled(ui, Some(&words), |ui| ui.add(button));
-        if let Some((_, before)) = outer {
+        let label = outer.and_then(|(_, before)| {
             let own_fill = fade::own_disabled(state, |q| RowLook::of(r, q, &mut Vec::new()).fill);
             let label = fade::own_disabled_label(state, |q| item_label(r, q))
                 .map(fade::own)
                 .or_else(|| chosen_label(ui, r, selected).filter(|_| own_fill.is_none()));
             let opacity = (ui.opacity(), before);
             fade::lift(ui.painter(), first, opacity, label, &tints);
-        }
-        match own_room {
+            label
+        });
+        let text = reads::text_color_of(&words).unwrap_or_else(|| {
+            let look = ui.style().interact_selectable(&response, selected);
+            look.text_color()
+        });
+        let (response, shared) = match own_room {
             Some(room) => {
                 let shared = response.rect.translate(egui::vec2(0.0, room.down));
                 (reveal(room.grow(ui, first, response)), shared)
             }
             None => whole(reveal(response)),
+        };
+        if let Some(check) = check.as_ref().filter(|_| selected) {
+            check.paint(ui, (shared, rtl), state, (label, text));
         }
+        (response, shared)
     })
     .inner
 }

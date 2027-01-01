@@ -887,6 +887,72 @@ verdict   = "derived"
 tested_by = "T18(c)"
 probe     = 700
 
+["dialog.button(NONE).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no button of its own; what it states stands in place of button.body's for the buttons of a dialog's row, in every state"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
+
+["dialog.button(NONE).corners"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, its corners"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
+
+["dialog.button(NONE).min_size[0]"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, its least width"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
+
+["dialog.button(NONE).min_size[1]"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, its least height"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
+
+["dialog.button(NONE).padding.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, the room under its label; the top one holds on both sides, egui having one pair"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
+
+["dialog.button(NONE).padding.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, the room before its label, on both sides, egui having one pair"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
+
+["dialog.button(NONE).padding.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, the room after its label; the left one holds on both sides, egui having one pair"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
+
+["dialog.button(NONE).padding.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, the room over its label, on both sides, egui having one pair"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
+
+["dialog.button(NONE).shadows"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, its shadows"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
+
+["dialog.button(NONE).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, its line's colour"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
+
+["dialog.button(NONE).stroke.width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, its line's width"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
+
 ["dialog.button_gap"]
 leaf    = "dialog.button_gap"
 verdict = "scoped"
@@ -908,6 +974,24 @@ upstream = "native-theme-egui-widgets: dialog::buttons (the 0.8.3 spec's E16); e
 leaf    = "dialog.button_order"
 verdict   = "derived"
 tested_by = "T18(e)"
+
+["dialog.button_row_most"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no such count; more buttons than this stand in a column, the accepting one on top, the rejecting one last"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
+
+["dialog.button_row_shares"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no shares; Equal: as many equal widths as the row has buttons, its least count at least, the buttons at its trailing end; EqualUpToNatural: equal widths while they fit"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
+
+["dialog.button_stack_gap"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no column of buttons; the space between two of it, dialog.button_gap where unstated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
 
 ["dialog.close_button"]
 verdict  = "unmappable"
@@ -1048,6 +1132,12 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no place; centred over its window, the one place the model names, which is where the widget and egui's own Modal stand"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog, centred over its window; egui's Modal has no other place"
+
+["dialog.text_align"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] states no place of its texts; where the title, the icon and the body stand across it; StartWithBody centres a title alone, egui telling no text from another widget, so whatever the body holds counts as one"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Dialog (Areas::text); egui's Modal lays what it is given from the left"
 
 ["dialog.title.color"]
 leaf    = "dialog.title_font.color"
@@ -1486,6 +1576,24 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no arrow column; the column a submenu's arrow is centred in, its distance from the item's trailing edge and its width"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: menu::SubMenu paints the arrow in the item's trailing padding (the 0.8.3 spec's E3); egui's SubMenuButton lays its arrow as the row's last atom"
+
+["menu.check(NONE).color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no mark of its own; a checked item's mark without a box, at the item's state; unstated, the item's text's colour"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::Item draws the mark alone (MenuCheckStyle::Mark) in it; egui's menus have no checkable item"
+
+["menu.check(NONE).size"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as menu.check(NONE).color, its size, checkbox.checkmark's where unstated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::Item draws the mark alone (MenuCheckStyle::Mark) in it; egui's menus have no checkable item"
+
+["menu.check(NONE).stroke_width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as menu.check(NONE).color, its line's width, checkbox.checkmark's where unstated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::Item draws the mark alone (MenuCheckStyle::Mark) in it; egui's menus have no checkable item"
 
 ["menu.check_column"]
 verdict  = "unmappable"
@@ -3726,6 +3834,30 @@ leaf    = "segmented_control.border.padding.top"
 verdict = "derived"
 sinks   = [{ path = "spacing.button_padding.y", scope = "segmented_control" }]
 
+["segmented_control.segment(NONE).margin.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 states no margin of a segment; the distance of its drawn box from the place it takes, bottom side, at its state, below zero over the neighbour; place and label stay"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (drawn_box); egui has none"
+
+["segmented_control.segment(NONE).margin.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 states no margin of a segment; the distance of its drawn box from the place it takes, left side, at its state, below zero over the neighbour; place and label stay"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (drawn_box); egui has none"
+
+["segmented_control.segment(NONE).margin.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 states no margin of a segment; the distance of its drawn box from the place it takes, right side, at its state, below zero over the neighbour; place and label stay"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (drawn_box); egui has none"
+
+["segmented_control.segment(NONE).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 states no margin of a segment; the distance of its drawn box from the place it takes, top side, at its state, below zero over the neighbour; place and label stay"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (drawn_box); egui has none"
+
 ["segmented_control.segment(NONE).corners"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no corner radius of a segment; every corner of every segment's fill"
@@ -4573,6 +4705,30 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the current row pressed (the 0.8.3 spec's E3)"
 sinks   = [{ path = "visuals.widgets.active.bg_stroke.width", scope = "combo_box.list" }]
 
+["combo_box.item_check(NONE).color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no mark; the chosen row's, at the row's state; unstated, the row's text's colour"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::row and a ComboBox that knows its rows (combo_box/check); egui's rows, selectable Buttons, have no mark"
+
+["combo_box.item_check(NONE).size"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as combo_box.item_check(NONE).color, its size, checkbox.checkmark's where unstated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::row and a ComboBox that knows its rows (combo_box/check); egui's rows, selectable Buttons, have no mark"
+
+["combo_box.item_check(NONE).stroke_width"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as combo_box.item_check(NONE).color, its line's width, checkbox.checkmark's where unstated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::row and a ComboBox that knows its rows (combo_box/check); egui's rows, selectable Buttons, have no mark"
+
+["combo_box.item_check_place"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no mark; where the chosen row's mark stands and the room every row leaves for it; unstated, no row has a mark"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::row and a ComboBox that knows its rows (combo_box/check); egui's rows, selectable Buttons, have no mark"
+
 ["combo_box.item_icon(NONE).opacity"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no icon of a list row; the opacity a row's image is drawn at, list.item_icon's where unstated (kde-more.md K993, K1282: a disabled row's alone); the icon's colour is its picture's, the caller's to give"
@@ -4683,6 +4839,12 @@ sinks   = [
   { path = "visuals.popup_shadow.blur", scope = "combo_box.list", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
   { path = "shadow.blur", surface = "tooltip", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
 ]
+
+["combo_box.list(NONE).max_size[1]"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list height; the open list's greatest height, its padding included, the lower of it and combo_box.max_rows"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ComboBox (combo_box/check); egui's ComboBox takes one height of its rows, combo_height, which holds the rows' count"
 
 ["combo_box.max_rows"]
 verdict = "derived"
@@ -5897,6 +6059,11 @@ sinks   = [
   { path = "spacing.scroll.foreground_color", when = "never: written false in the base style, so the handle reads bg_fill, §5.5, §5.9" },
 ]
 
+["scrollbar.reveal"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: 0.7.2's [scrollbar] has no such rule; what shows a bar laid over the content, a scroll, and a move of the pointer in the view or on the bar's strip, hidden again timings.scrollbar_auto_hide_ms after the last, but not under the pointer, drawn by `native_scroll` and `ScrollBars`; unstated, or with no such time, egui's own, shown while the pointer is over the view"
+tested_by = "T18(i)"
+
 ["scrollbar.track_painted_width"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: how wide across the bar the groove's fill and line are painted, in the middle of the groove's own width, drawn by `native_scroll` and `ScrollBars`; a bar laid over the content narrows egui's own groove; unstated, and in a ScrollArea shown without either, the groove's whole width"
@@ -6343,6 +6510,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's spinner has no kind; whethe
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Spinner (the 0.8.3 spec's E18); egui's draws its own arc alone"
 
+["spinner.max_diameter"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no greatest size; the diameter Spinner::size is held to"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Spinner (Spinner::size); egui's has the size its caller gives"
+
 ["spinner.min_diameter"]
 leaf    = "spinner.min_diameter"
 verdict = "derived"
@@ -6359,6 +6532,12 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has no room; the side of the square the spinner takes, the drawing in its middle (K69, K134: 36)"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Spinner (the 0.8.3 spec's E18); egui's takes the square it draws in"
+
+["spinner.stroke_scales"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [spinner] has one line; whether the line's width follows the diameter (SpinnerWidget::stroke_at)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Spinner (spinner/lines); egui's line is as wide at every size"
 
 ["spinner.stroke_width"]
 leaf    = "spinner.stroke_width"
@@ -7210,6 +7389,30 @@ sinks   = [
   { path = "visuals.widgets.inactive.weak_bg_fill", scope = "tab" },
   { path = "visuals.widgets.open.weak_bg_fill", scope = "tab" },
 ]
+
+["tab.tab(NONE).margin.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 states no margin of a tab; the distance of its drawn box from the place it takes, bottom side, at its state, below zero over the neighbour; place and label stay"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: tab::label_on_row (drawn_box); egui's Button fills its place"
+
+["tab.tab(NONE).margin.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 states no margin of a tab; the distance of its drawn box from the place it takes, left side, at its state, below zero over the neighbour; place and label stay"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: tab::label_on_row (drawn_box); egui's Button fills its place"
+
+["tab.tab(NONE).margin.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 states no margin of a tab; the distance of its drawn box from the place it takes, right side, at its state, below zero over the neighbour; place and label stay"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: tab::label_on_row (drawn_box); egui's Button fills its place"
+
+["tab.tab(NONE).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 states no margin of a tab; the distance of its drawn box from the place it takes, top side, at its state, below zero over the neighbour; place and label stay"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: tab::label_on_row (drawn_box); egui's Button fills its place"
 
 ["tab.tab(NONE).min_size[0]"]
 leaf    = "tab.min_width"

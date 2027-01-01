@@ -4,19 +4,29 @@
 use super::*;
 
 use native_theme_egui::native_theme::{
-    ComboBoxRule, Edges, MotionPreference, PartPatch, ThemePatch, WidgetState,
+    ComboBoxRule, Direction, Edges, MotionPreference, PartPatch, ThemePatch, WidgetState,
 };
 
 use crate::combo_box;
 
 /// The rows of a list in the style an open one is laid in, the first chosen, `input` the last of
 /// four passes: what is drawn and each row's response.
-fn rows_of(
+pub(super) fn rows_of(
     theme: &NtTheme,
+    input: egui::RawInput,
+) -> Result<(egui::FullOutput, [egui::Response; 3]), String> {
+    rows_in(theme, Direction::Ltr, input)
+}
+
+/// [`rows_of`] in the reading direction `direction`.
+pub(super) fn rows_in(
+    theme: &NtTheme,
+    direction: Direction,
     input: egui::RawInput,
 ) -> Result<(egui::FullOutput, [egui::Response; 3]), String> {
     let ctx = installed_atlas(&atlas_of(theme, |c| {
         c.with_motion(MotionPreference::Reduced)
+            .with_direction(direction)
     }));
     let mut drawn = Vec::new();
     let mut add = |ui: &mut egui::Ui| {

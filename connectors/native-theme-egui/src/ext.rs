@@ -331,7 +331,7 @@ impl NativeThemeUiExt for egui::Ui {
                 ui.set_style(caller);
                 add_contents(ui)
             });
-            bars.of(out.id).paint(ui, focused);
+            bars.of(out.id).paint(ui, out.inner_rect, focused);
             out
         })
         .inner

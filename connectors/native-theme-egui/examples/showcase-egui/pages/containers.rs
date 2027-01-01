@@ -257,7 +257,7 @@ pub(crate) fn show(
                                         });
                                     }
                                 });
-                            let _pressed = bars.paint(ui, false);
+                            let _pressed = bars.paint(ui, out.inner_rect, false);
                             out
                         });
                         ui.response()

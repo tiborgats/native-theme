@@ -10,6 +10,7 @@
 mod basic_list;
 #[cfg(feature = "material-icons")]
 mod chrome_icons;
+mod last_fields;
 mod samples;
 
 use egui_kittest::Harness;

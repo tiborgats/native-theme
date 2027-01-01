@@ -2273,7 +2273,11 @@ fn show_themed<R>(
                 header.bottom() + ui.visuals().table.header_stroke.width,
             );
         }
-        let mut pressed = bars.paint(ui, focused) || look.disabled_pressed.get();
+        // the rows' view: as wide as the table, as high as the body's clip
+        let table = laid_out.response.rect;
+        let rows = look.body_view.get().unwrap_or(table);
+        let view = egui::Rect::from_x_y_ranges(table.x_range(), rows.y_range());
+        let mut pressed = bars.paint(ui, view, focused) || look.disabled_pressed.get();
         let any_pressed = ui.input(|i| i.pointer.any_pressed());
         // a press on a header section, or on the handle between two, gives the view the focus and
         // leaves the current item and the selection as they were, none current where none was, as

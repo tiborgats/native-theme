@@ -13,6 +13,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::stroke_color_over;
 use native_theme_egui::{Note, Role, ThemeAtlas};
 
+use crate::dialog::row_button;
 use crate::menu::mnemonic::{self, Keep, Marked};
 use crate::{dialog, fade, keys, layers, look, motion, part_boxes, reads, scope, text};
 
@@ -114,6 +115,8 @@ pub struct Button<'a> {
     marked: Option<Marked>,
     /// Whether the button is cut to the room it is given ([`Button::cut_to_room`]).
     cut: bool,
+    /// Whether it stands in a dialog's button row ([`Button::in_dialog_row`]).
+    in_row: bool,
 }
 
 impl<'a> Button<'a> {
@@ -133,7 +136,15 @@ impl<'a> Button<'a> {
             tab_stop: false,
             marked: None,
             cut: false,
+            in_row: false,
         }
+    }
+
+    /// A button of a dialog's button row, what `dialog.button` states in place of
+    /// `button.body`'s.
+    pub(crate) fn in_dialog_row(mut self) -> Self {
+        self.in_row = true;
+        self
     }
 
     /// Lays the button no wider than the room its `Ui` gives it: a label wider than that room is
@@ -507,6 +518,7 @@ impl egui::Widget for Button<'_> {
             tab_stop,
             marked,
             cut,
+            in_row,
         } = self;
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) else {
@@ -566,7 +578,17 @@ impl egui::Widget for Button<'_> {
         // the margin round the button's frame, inside its box; one the theme states in a form
         // egui cannot lay out is none, egui's own, and `crate::fills_unmapped` notes it
         // (`Look::noted`)
-        let margin = box_margin(r, kind).unwrap_or(egui::Margin::ZERO);
+        let row = row_button::of(r).filter(|_| in_row && kind != ButtonKind::Tool);
+        let (rest, _, _) = Look::parts(r, kind, WidgetState::NONE, WidgetState::NONE);
+        let rest = match row {
+            Some(own) => row_button::over(rest, own),
+            None => rest,
+        };
+        let margin = match row {
+            Some(_) => row_button::margin(&rest),
+            None => box_margin(r, kind),
+        };
+        let margin = margin.unwrap_or(egui::Margin::ZERO);
         let caller = fade::Caller::of(ui);
         let lay = |ui: &mut egui::Ui| {
             scope::open_selected(ui, role, on, enabled, |ui| {
@@ -578,6 +600,9 @@ impl egui::Widget for Button<'_> {
                     // (`toolbar.bar(NONE).min_size[1]`) where stated ([`in_tool_box`])
                     ui.spacing_mut().interact_size.y = 0.0;
                     pad_as_push(ui, r);
+                }
+                if let Some(own) = row {
+                    row_button::lay(ui, own, &rest);
                 }
                 // The id egui's `Button::atom_ui` styles the button by: the scope's next.
                 let id = ui.next_auto_id();
@@ -603,7 +628,14 @@ impl egui::Widget for Button<'_> {
                         let scheme = ui.ctx().theme();
                         let _ = native_theme_egui::flat_button(r, scheme, ui.visuals_mut());
                     }
-                    let look = Look::of(r, kind, state, &mut Vec::new());
+                    let look_at = |state: WidgetState| {
+                        let look = Look::of(r, kind, state, &mut Vec::new());
+                        match row {
+                            Some(own) => look.in_row(own),
+                            None => look,
+                        }
+                    };
+                    let look = look_at(state);
                     // at rest egui paints no frame of such a button (`Button::frame_when_inactive`)
                     let frameless = |state: WidgetState| {
                         matches!(kind, ButtonKind::Flat | ButtonKind::Tool)
@@ -611,14 +643,12 @@ impl egui::Widget for Button<'_> {
                             && !filled_at_rest
                             && !state.intersects(FRAMED)
                     };
-                    let (rest, _, _) = Look::parts(r, kind, WidgetState::NONE, WidgetState::NONE);
                     let ((fill, line), changing) =
                         motion::shown(ui.ctx(), (id, None), r, (&rest, &look.body), state, |at| {
                             if frameless(at) {
                                 return (egui::Color32::TRANSPARENT, egui::Stroke::NONE);
                             }
-                            let look = Look::of(r, kind, at, &mut Vec::new());
-                            look.frame(ui.visuals(), at, kind, on)
+                            look_at(at).frame(ui.visuals(), at, kind, on)
                         });
                     look.lay(ui.visuals_mut(), state, kind, on);
                     if changing {
@@ -782,7 +812,12 @@ impl egui::Widget for Button<'_> {
                         }
                     }
                     if disabled {
-                        let own = Look::own_disabled(r, kind, state);
+                        let mut own = Look::own_disabled(r, kind, state);
+                        if let Some(row) = row {
+                            // one look in every state: the fade dims it
+                            own.fill &= !row.stated.contains(PartStated::FILL);
+                            own.line &= !row.stated.contains(PartStated::STROKE);
+                        }
                         let v = ui.visuals();
                         let frame = if on {
                             v.selection.bg_fill
@@ -1220,6 +1255,18 @@ impl Look {
                 (t.button(q), t.button_label(q), t.button_icon(q))
             }
         }
+    }
+
+    /// This look with what `own`, `dialog.button`, states in place of its own.
+    fn in_row(mut self, own: &PartStyle) -> Self {
+        let none = &mut Vec::new();
+        self.fill = reads::fill(own, "dialog.button.fill", none).or(self.fill);
+        self.corners = reads::corners(own, "dialog.button.corners", none).or(self.corners);
+        if let (color, Some(width)) = pen_of(own) {
+            (self.stroke_color, self.stroke_width) = (color, Some(width));
+        }
+        self.body = row_button::over(self.body, own);
+        self
     }
 
     /// The parts the theme gives a disabled look of their own in a button of `kind` at `state`

@@ -13,9 +13,9 @@ use native_theme_egui::icons::{
 };
 use native_theme_egui::native_theme::{
     DialogButtonAlign, DialogButtonOrder, DialogButtonRole, DialogButtonShares,
-    DialogDefaultButton, DialogEntranceStyle, DialogInteraction, DialogTitlePlacement, Direction,
-    Edges, IconStated, IconStyle, OverlayDialogPlacement, PartStated, ResolvedTheme, Stroke,
-    TextStated, WidgetState,
+    DialogDefaultButton, DialogEntranceStyle, DialogInteraction, DialogTextAlign,
+    DialogTitlePlacement, Direction, Edges, IconStated, IconStyle, OverlayDialogPlacement,
+    PartStated, ResolvedTheme, Stroke, TextStated, WidgetState,
 };
 use native_theme_egui::{
     IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Note, Role, RoleVariant,
@@ -26,9 +26,12 @@ use crate::button::{Button, ButtonKind, in_icon_square, tool_margin};
 use crate::indicator::Outline;
 use crate::{keys, popups, reads, scope, small_parts, text};
 
+pub(crate) mod row_button;
+mod shares;
 mod stack;
 mod width;
 
+use shares::Shares;
 use width::{Needs, Width};
 
 /// A modal dialog in the window: a title, a body that scrolls where the window leaves it no
@@ -150,6 +153,8 @@ struct Kept {
     footer: Footer,
     /// Whether the close button was under the pointer.
     close_hot: bool,
+    /// Whether the title stands alone, the body adding nothing.
+    alone: bool,
     leaving: bool,
     /// Whether one of its widgets is still to get the focus, as it has just opened.
     unfocused: bool,
@@ -180,6 +185,7 @@ impl Kept {
             pass,
             footer: Footer::Unknown,
             close_hot: false,
+            alone: false,
             leaving: false,
             unfocused: true,
             press: None,
@@ -662,6 +668,8 @@ struct Areas {
     line: Option<egui::Stroke>,
     close: bool,
     rtl: bool,
+    /// Where the title and the body's text stand, `dialog.text_align`.
+    text: Option<DialogTextAlign>,
 }
 
 impl Areas {
@@ -678,6 +686,7 @@ impl Areas {
             line: area_line,
             close: d.close_button == Some(true),
             rtl: r.context.direction == Direction::Rtl,
+            text: d.text_align,
             ..Self::default()
         };
         let Some((header, footer)) = d.header_padding.zip(d.footer_padding) else {
@@ -762,6 +771,7 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
     if grows && r.dialog.entrance_scale.is_some() && dialog_scale(r, 1.0).is_none() {
         unmapped.push(Note::unmapped("dialog.entrance_scale"));
     }
+    row_button::noted(r, unmapped);
 }
 
 /// The least and the greatest size of the panel, outside its line: `dialog.panel`'s, the
@@ -1391,20 +1401,31 @@ impl Panel<'_> {
                 // from right to left the body is mirrored: its widgets stand at the right (K246),
                 // once the pass that measures them has given the panel its width; in a layout of
                 // its own in every pass, so that its widgets keep their ids
-                let align = if areas.rtl && !ui.is_sizing_pass() {
+                let align = if ui.is_sizing_pass() {
+                    egui::Align::Min
+                } else if areas.text == Some(DialogTextAlign::Center) {
+                    egui::Align::Center
+                } else if areas.rtl {
                     egui::Align::Max
                 } else {
                     egui::Align::Min
                 };
                 let layout = egui::Layout::top_down(align);
-                (room, ui.with_layout(layout, body).inner)
+                let body = ui.with_layout(layout, body);
+                (room, body.inner, body.response.rect.height() <= 0.0)
             });
-            let (room, answer) = shown.inner;
+            let (room, answer, alone) = shown.inner;
             let needs = shown.response.rect.width();
-            (answer, needs, needs - body_margin.sum().x - room)
+            (answer, needs, needs - body_margin.sum().x - room, alone)
         });
         ui.spacing_mut().scroll.fade = fade;
-        let (answer, mut needs, beyond) = scrolled.inner;
+        let (answer, mut needs, beyond, alone) = scrolled.inner;
+        if std::mem::replace(&mut self.kept.alone, alone) != alone
+            && areas.text == Some(DialogTextAlign::StartWithBody)
+        {
+            ui.ctx()
+                .request_discard("a dialog's title stands by what is under it");
+        }
         let body_bottom = ui.cursor().top();
         if let Some(least) = least {
             let used = body_bottom - top;
@@ -1488,7 +1509,13 @@ impl Panel<'_> {
         let shown = padded.show(ui, |ui| {
             ui.spacing_mut().item_spacing = gaps;
             let close = close.map(|name| (self.kept.close_hot, name));
-            title_line(ui, self.title, close, self.areas.rtl)
+            let centred = match self.areas.text {
+                Some(DialogTextAlign::Center) => true,
+                Some(DialogTextAlign::StartWithBody) => self.kept.alone,
+                _ => false,
+            };
+            let centred = centred && !ui.is_sizing_pass();
+            title_line(ui, self.title, close, (self.areas.rtl, centred))
         });
         let (close, natural) = shown.inner;
         if let Some(close) = close {
@@ -1533,8 +1560,8 @@ pub(crate) fn half_up(spare: f32) -> f32 {
 }
 
 /// `title` in `dialog.title`: its size (the dialog cell's heading), face, colour and line.
-/// The label and its height.
-fn title_label(ui: &egui::Ui, title: &str) -> (egui::Label, f32) {
+/// The label, its height and its width uncut.
+fn title_label(ui: &egui::Ui, title: &str) -> (egui::Label, f32, f32) {
     let mut text = egui::RichText::new(title);
     let mut font = egui::TextStyle::Heading.resolve(ui.style());
     let mut stated = None;
@@ -1552,17 +1579,22 @@ fn title_label(ui: &egui::Ui, title: &str) -> (egui::Label, f32) {
         }
     }
     let height = stated.unwrap_or_else(|| ui.ctx().fonts_mut(|f| f.row_height(&font)));
-    let text = text.font(font).line_height(stated);
-    (egui::Label::new(text).selectable(false).truncate(), height)
+    let text = text.font(font.clone()).line_height(stated);
+    let extend = Some(egui::TextWrapMode::Extend);
+    let galley = egui::WidgetText::from(text.clone()).into_galley(ui, extend, f32::INFINITY, font);
+    let width = galley.size().x;
+    let label = egui::Label::new(text).selectable(false).truncate();
+    (label, height, width)
 }
 
 /// The title and, at the end of its line, the close button, whether it was under the pointer and
-/// its name; the button's answer, and the width the line needs.
+/// its name; the button's answer, and the width the line needs. Where `centred` the title stands
+/// in the middle of the line, less the close button's box and the room before it.
 fn title_line(
     ui: &mut egui::Ui,
     title: Option<&str>,
     close: Option<(bool, &str)>,
-    rtl: bool,
+    (rtl, centred): (bool, bool),
 ) -> (Option<egui::Response>, f32) {
     let title = title.map(|title| title_label(ui, title));
     let from_left = egui::Layout::left_to_right(egui::Align::Center);
@@ -1577,9 +1609,9 @@ fn title_line(
     if close.is_some() {
         row.y = ui.spacing().interact_size.y;
     }
-    let title = title.map(|(label, height)| {
+    let title = title.map(|(label, height, width)| {
         row.y = row.y.max(height);
-        (label, height)
+        (label, height, width)
     });
     ui.allocate_ui_with_layout(row, from_end, |ui| {
         // the room between the title's end and the close button's box where the theme states
@@ -1605,7 +1637,14 @@ fn title_line(
         });
         // the line as high as the close button's box makes it
         let high = ui.min_rect().height().max(row.y);
-        let title = title.map(|(title, height)| {
+        let title = title.map(|(title, height, width)| {
+            // the room before a centred title, in a line that leaves some
+            let lead = |ui: &mut egui::Ui| {
+                let free = ui.available_width() - width;
+                if centred && free > 0.0 {
+                    ui.add_space(0.5 * free);
+                }
+            };
             let atlas = ThemeAtlas::from_ctx(ui.ctx());
             let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
             let rounded_half_up = r.as_ref().is_some_and(|r| {
@@ -1626,11 +1665,14 @@ fn title_line(
             let add = |ui: &mut egui::Ui| {
                 if !rounded_half_up {
                     let line = egui::vec2(ui.available_width(), high);
-                    return ui
-                        .allocate_ui_with_layout(line, start, |ui| ui.add(title))
-                        .inner;
+                    let add = |ui: &mut egui::Ui| {
+                        lead(ui);
+                        ui.add(title)
+                    };
+                    return ui.allocate_ui_with_layout(line, start, add).inner;
                 }
                 ui.with_layout(start, |ui| {
+                    lead(ui);
                     let room = egui::Margin {
                         top: above as i8,
                         ..egui::Margin::ZERO
@@ -1762,6 +1804,12 @@ pub enum Choice {
 /// each, the same gap between the rows, but where the theme states `dialog.button_row_stacks`
 /// `false` (kde-breeze, K833), which keeps them in one row.
 ///
+/// Where the theme states `dialog.button_row_shares` `Equal`, each is as wide as an equal share of
+/// the row; one that needs more has what it needs, and those after it share the rest; more buttons than `dialog.button_row_most` stand in a column, each
+/// as wide as the row, the accepting one on top and the rejecting one last; a column of either
+/// kind has `dialog.button_stack_gap` between its buttons, where stated. What `dialog.button`
+/// states stands in place of `button.body`'s in every state.
+///
 /// With `dialog.button_icons` `Some(true)` they carry the freedesktop icons `dialog-ok` and
 /// `dialog-cancel` (K67) in `button.icon`'s size and its colour of the button's state: an icon
 /// drawn in one colour, a Breeze icon among them, is loaded white and tinted by the button
@@ -1799,6 +1847,10 @@ pub fn buttons(
         default: default == Some(choice),
         accepting: choice == Choice::Accept,
         narrows: true,
+        place: match choice {
+            Choice::Accept => (shares::rank(DialogButtonRole::Accept), 0),
+            Choice::Reject => (shares::rank(DialogButtonRole::Reject), 1),
+        },
     };
     let mut row = vec![
         (
@@ -1892,6 +1944,7 @@ pub fn role_buttons(ui: &mut egui::Ui, buttons: &[DialogButton]) -> RoleRow {
                 default: default == Some(index),
                 accepting: accepting == Some(index),
                 narrows: button.role != DialogButtonRole::Action,
+                place: (shares::rank(button.role), index),
             };
             Some((index, laid))
         })
@@ -1917,6 +1970,9 @@ struct Laid {
     /// Whether it narrows to its share of the footer (`dialog.button_row_shares`): a standard
     /// button does, an action of the application's own does not (K1070).
     narrows: bool,
+    /// Its place in a column that a count of buttons makes (`dialog.button_row_most`), from the
+    /// top: by its role, then in the application's order.
+    place: (u8, usize),
 }
 
 /// What a row keeps of each button's box for its next pass: the margin round the frame is in it,
@@ -1970,12 +2026,16 @@ fn lay_row<T: Copy>(
     mut row: Vec<(T, Laid)>,
 ) -> (Option<T>, Vec<(T, egui::Rect)>) {
     let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
-    if rtl {
+    if shares::is_column(r, row.len()) {
+        row.sort_by_key(|(_, laid)| laid.place);
+    } else if rtl {
         row.reverse();
     }
     // where the row stands across the room it leaves: from the left as laid, so mirrored right
-    // to left (K375, K376)
-    let trailing = match r.and_then(|r| r.dialog.button_align) {
+    // to left (K375, K376); the equal shares of fewer buttons than shares at the trailing end
+    let align = r.and_then(|r| r.dialog.button_align);
+    let equal = Shares::of(r, row.len(), 0.0).is_some();
+    let trailing = match align.filter(|_| !equal) {
         Some(DialogButtonAlign::Start) => false,
         Some(DialogButtonAlign::Center) => {
             return lay_row_at(ui, r, row, egui::Align::Center);
@@ -2010,7 +2070,11 @@ fn lay_row_at<T: Copy>(
     let natural = ui.ctx().data(|d| d.get_temp::<f32>(natural_key));
     // a theme whose dialogs never stack their buttons keeps them in one row (K833)
     let may_stack = r.and_then(|r| r.dialog.button_row_stacks) != Some(false);
-    let stacked = may_stack && !sizing && natural.is_some_and(|natural| natural > room);
+    let column = shares::is_column(r, row.len());
+    let stacked = column || (may_stack && !sizing && natural.is_some_and(|natural| natural > room));
+    let stack_gap = r.and_then(|r| r.dialog.button_stack_gap);
+    let stack_gap = stack_gap.and_then(scope::length).unwrap_or(gap);
+    let shared = Shares::of(r, row.len(), gap);
     let mut size = ui.available_size_before_wrap();
     size.y = ui.spacing().interact_size.y;
     // each label's own width in the button's font, read every pass: what moves the width its
@@ -2025,7 +2089,7 @@ fn lay_row_at<T: Copy>(
         })
         .collect();
     let least = r
-        .and_then(|r| scope::length(r.button.body(WidgetState::NONE).min_size[0]?))
+        .and_then(|r| scope::length(row_button::rest(r).min_size[0]?))
         .unwrap_or_default();
     let kept: Vec<Option<KeptButton>> = labels
         .iter()
@@ -2055,8 +2119,27 @@ fn lay_row_at<T: Copy>(
         .filter(|count| *count > 0 && shares && wanted.is_some())
         .filter(|_| fits || natural.is_some_and(|natural| natural > room))
         .map(|count| clamp_length((size.x - gaps) / f32::from(count)).floor());
+    // the widths the row gives its buttons, from the left: in a column, and in a stacked row of
+    // equal shares, each the row's
+    let own: Option<Vec<f32>> = kept.iter().map(|kept| kept.map(|kept| kept.own)).collect();
+    let given = own.filter(|_| !sizing).and_then(|mut own| {
+        if column || (stacked && shared.is_some()) {
+            return Some(vec![size.x; own.len()]);
+        }
+        // the shares go to the buttons as they are read
+        let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
+        if rtl {
+            own.reverse();
+        }
+        let mut widths = shared?.widths(&own, size.x, fits);
+        if rtl {
+            widths.reverse();
+        }
+        Some(widths)
+    });
     // the row's width, by which it is placed
     let placed = match share {
+        _ if given.is_some() => given.as_ref().map(|given| given.iter().sum::<f32>() + gaps),
         Some(share) => {
             let boxes = kept.iter().flatten().map(|kept| {
                 if kept.is_cut(share, fits) {
@@ -2075,7 +2158,7 @@ fn lay_row_at<T: Copy>(
         egui::Layout::left_to_right(egui::Align::Center)
     };
     let shown = ui.allocate_ui_with_layout(size, layout, |ui| {
-        ui.spacing_mut().item_spacing = egui::Vec2::splat(gap);
+        ui.spacing_mut().item_spacing = egui::vec2(gap, stack_gap);
         let from = ui.max_rect().left();
         if let Some(width) = placed
             && !stacked
@@ -2089,6 +2172,7 @@ fn lay_row_at<T: Copy>(
             }
         }
         let (mut choice, mut width, mut natural) = (None, 0.0, 0.0);
+        let mut widest = 0.0_f32;
         let mut accepting = true;
         let mut frames = Vec::with_capacity(row.len());
         for (n, (((this, laid), kept), label)) in row.into_iter().zip(kept).zip(labels).enumerate()
@@ -2099,21 +2183,29 @@ fn lay_row_at<T: Copy>(
                 default,
                 accepting: accepts,
                 narrows: _,
+                place: _,
             } = laid;
             let button = match icon {
                 Some((icon, tinted)) => {
                     Button::new((icon, text)).image_tint_follows_icon_color(tinted)
                 }
                 None => Button::new(text),
-            };
+            }
+            .in_dialog_row();
             let kind = if default {
                 ButtonKind::Default
             } else {
                 ButtonKind::Push
             };
-            let cut = share
-                .zip(kept)
-                .filter(|(share, kept)| kept.is_cut(*share, fits));
+            let cut = match given.as_ref().and_then(|given| given.get(n)) {
+                // one given the width it has by itself lays itself
+                Some(given) => Some(*given)
+                    .zip(kept)
+                    .filter(|(given, kept)| (given - kept.own).abs() >= 0.5 * pixel),
+                None => share
+                    .zip(kept)
+                    .filter(|(share, kept)| kept.is_cut(*share, fits)),
+            };
             let laid = ui.scope(|ui| match cut {
                 // a label wider than its share is cut (whether Kirigami elides it is not
                 // measured; egui's cut does), with no least width, the button as wide as the
@@ -2140,6 +2232,7 @@ fn lay_row_at<T: Copy>(
                 .data_mut(|d| d.insert_temp(key.with(("own", n)), now));
             let between = if n > 0 { gap } else { 0.0 };
             natural += now.own + between;
+            widest = widest.max(now.own);
             let wide = if cut.is_some() { room } else { now.own };
             width += wide + between;
             if shown.clicked() {
@@ -2157,13 +2250,27 @@ fn lay_row_at<T: Copy>(
                 ui.ctx().data_mut(|d| d.insert_temp(at, (pass, shown.id)));
             }
         }
+        // a row that gives its buttons their width needs what they need
+        if column {
+            natural = widest;
+            width = widest;
+        } else if shared.is_some() {
+            width = natural;
+        }
         (choice, from, (width, natural), frames)
     });
     let (choice, from, (width, natural_now), frames) = shown.inner;
     ui.ctx()
         .data_mut(|d| d.insert_temp(natural_key, natural_now));
     let moved = natural.is_none_or(|natural| (natural - natural_now).abs() >= 0.5 * pixel);
-    if moved || (shares && wanted.is_none()) {
+    let gives = column || shared.is_some();
+    if gives && !sizing && wanted.is_none() && before.is_some() {
+        // one button more than the pass before, whose own width no pass has laid: this one laid
+        // every button by itself
+        ui.ctx()
+            .request_discard("a dialog's button row gives a new button its width");
+    }
+    if moved || ((shares || gives) && wanted.is_none()) {
         ui.ctx().request_repaint();
     }
     // the place is the right end less the width of the pass before
