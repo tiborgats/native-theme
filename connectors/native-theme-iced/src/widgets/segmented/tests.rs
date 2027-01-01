@@ -422,6 +422,60 @@ fn without_an_interaction_a_press_chooses_and_no_key_does() -> TestResult {
     Ok(())
 }
 
+/// Under a theme that states no `button.interaction` a segment held by the
+/// pointer is drawn as `segment(PRESSED)` states it, the selected one as
+/// `PRESSED` with `SELECTED`, until the release or while the pointer is
+/// off it; it is still chosen at the press. It was drawn hovered.
+#[test]
+fn without_an_interaction_a_held_segment_is_drawn_pressed() -> TestResult {
+    use native_theme::{Color as Model, Paint, PartPatch, SegmentedControlRule, ThemePatch};
+    let [pressed, both, selected] = [
+        Model::new(1.0, 0.0, 0.0, 1.0),
+        Model::new(0.0, 0.0, 1.0, 1.0),
+        Model::new(0.0, 1.0, 0.0, 1.0),
+    ];
+    let rule = |states: WidgetState, color: Model| {
+        SegmentedControlRule::new()
+            .states(states)
+            .segment(PartPatch::new().fill(Paint::Solid(color)))
+    };
+    let patch = ThemePatch::new()
+        .segmented_control(rule(WidgetState::PRESSED, pressed))
+        .segmented_control(rule(WidgetState::SELECTED, selected))
+        .segmented_control(rule(WidgetState::SELECTED | WidgetState::PRESSED, both));
+    let r = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    assert_eq!(r.button.interaction, None);
+    let (mut window, chosen) = window_of(&r, 0, true)?;
+    let boxes = segments(&window);
+    let (Some(first), Some(second)) = (boxes.first(), boxes.get(1)) else {
+        return Err("no segments".into());
+    };
+    let button = mouse::Button::Left;
+    let is = |window: &mut Window<'_>, segment: &Rectangle, cursor, color: Model| {
+        let shot = window.shot_under(1.0, cursor);
+        // Above the label.
+        let at = px(window, &shot, segment.center_x(), segment.y + 3.0);
+        near(at, to_color(color), 2.0)
+    };
+    for (i, segment, held) in [(1, second, pressed), (0, first, both)] {
+        let over = mouse::Cursor::Available(segment.center());
+        let down = Event::Mouse(mouse::Event::ButtonPressed(button));
+        assert_eq!(send_told(&mut window, down, over).1, 1, "{i}: the press");
+        assert!(is(&mut window, segment, over, held), "{i}: held");
+        let off = mouse::Cursor::Available(Point::new(1.0, 1.0));
+        assert!(!is(&mut window, segment, off, held), "{i}: held, off it");
+        let up = Event::Mouse(mouse::Event::ButtonReleased(button));
+        assert_eq!(send_told(&mut window, up, over).1, 0, "{i}: the release");
+        assert!(!is(&mut window, segment, over, held), "{i}: let go");
+    }
+    let away = mouse::Cursor::Unavailable;
+    assert!(is(&mut window, first, away, selected), "chosen, at rest");
+    assert_eq!(*chosen.borrow(), vec![1, 0]);
+    Ok(())
+}
+
 /// The release of Space.
 fn space_released() -> Event {
     Event::Keyboard(keyboard::Event::KeyReleased {

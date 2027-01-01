@@ -2669,6 +2669,8 @@ pub(crate) struct SegmentedSource {
     /// leaves it unstated, iced's own segment's (spec §10, rule 0).
     pub active_background: Option<Color>,
     pub active_text_color: Option<Color>,
+    /// The selected segment's fill while pressed; `None`, the one at rest.
+    pub active_pressed_background: Option<Color>,
     /// An unselected segment's fill under the pointer, painted as given over
     /// the group; `None` where the theme states none, no fill then.
     pub hover_background: Option<Color>,
@@ -2815,7 +2817,8 @@ pub(crate) fn segment_from(
     // `button::Style::default()`'s in every status (spec §10, rule 0).
     let (idle, hovered, pressed, label) = if selected {
         let fill = s.active_background;
-        (fill, fill, None, s.active_text_color)
+        let pressed = s.active_pressed_background.map(Some);
+        (fill, fill, pressed, s.active_text_color)
     } else {
         (
             None,

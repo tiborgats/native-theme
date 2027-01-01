@@ -531,7 +531,7 @@ impl<Message, Renderer> Segmented<'_, Message, Renderer> {
                         .is_some_and(|focus| focus.field && focus.window);
                 if held || (state.pressed == Some(i) && hit == Some(i)) {
                     flags |= WidgetState::PRESSED;
-                } else if hit == Some(i) && state.pressed.is_none() {
+                } else if hit == Some(i) && (state.pressed.is_none() || !self.look.qt) {
                     flags |= WidgetState::HOVER;
                 }
                 if let Some(focus) = state.focus.get(i)
@@ -782,15 +782,30 @@ where
         }
         let focused = state.focus.iter().position(|focus| focus.field);
         let qt = self.look.qt;
+        // Chosen at the press, the segment is let go wherever the pointer
+        // is, whoever captured the release, which does nothing else.
+        if !qt
+            && matches!(
+                event,
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                    | Event::Touch(
+                        touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }
+                    )
+            )
+        {
+            state.pressed = None;
+        }
         if enabled && !shell.is_event_captured() {
             match event {
                 // Where the theme states no `button.interaction`, a press
-                // chooses at once and gives no focus.
+                // chooses at once and gives no focus; the segment is drawn
+                // pressed while it is held.
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. })
                     if !qt =>
                 {
                     if let Some(i) = hit {
+                        state.pressed = Some(i);
                         shell.publish((self.on_select)(i));
                         shell.capture_event();
                     }

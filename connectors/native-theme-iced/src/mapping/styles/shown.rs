@@ -210,7 +210,10 @@ impl ButtonShown {
         if selected {
             let chosen = part(WidgetState::SELECTED);
             let off = chosen.mapped(|color| fade.over_group(color));
-            return Self::new(|_| chosen.clone(), off);
+            return Self {
+                pressed: part(WidgetState::SELECTED | WidgetState::PRESSED),
+                ..Self::new(|_| chosen.clone(), off)
+            };
         }
         Self {
             rest: Shown::default(),

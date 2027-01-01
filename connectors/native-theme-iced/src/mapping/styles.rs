@@ -2344,6 +2344,10 @@ fn segmented_source(r: &ResolvedTheme) -> Mapped<SegmentedSource> {
             &s.segment(WidgetState::SELECTED),
             "segmented_control.segment(SELECTED).fill",
         )?,
+        active_pressed_background: fill_of(
+            &s.segment(WidgetState::SELECTED | WidgetState::PRESSED),
+            "segmented_control.segment(PRESSED|SELECTED).fill",
+        )?,
         active_text_color: text_color_of(&s.label(WidgetState::SELECTED)),
         hover_background: state_layer(
             &s.segment(WidgetState::HOVER),
@@ -2522,6 +2526,8 @@ pub(crate) fn segment_separators(
 /// A hovered or pressed segment's fill where
 /// the theme states one for the state, else no fill: iced's own for a
 /// segment, `button::Style::default()`, changes nothing between statuses.
+/// The selected one's is that of `SELECTED`, pressed that of `PRESSED` with
+/// it.
 ///
 /// # Errors
 ///
