@@ -152,7 +152,7 @@ fn gnomes_enter_chooses_the_row_last_under_the_pointer(cx: &mut TestAppContext) 
     cx.simulate_mouse_move(row, None, Modifiers::default());
     settle(cx);
     assert!(lit(cx, "native-drop-row-0-2"), "under the pointer");
-    cx.simulate_mouse_move(point(px(390.), px(390.)), None, Modifiers::default());
+    cx.simulate_mouse_move(point(px(600.), px(600.)), None, Modifiers::default());
     settle(cx);
     assert!(!lit(cx, "native-drop-row-0-2"), "the pointer left");
     press(cx, "enter");
