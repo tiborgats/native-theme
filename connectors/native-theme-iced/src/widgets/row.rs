@@ -450,6 +450,28 @@ pub(crate) fn inside(bounds: Rectangle, lines: [f32; 4]) -> Rectangle {
     }
 }
 
+/// `inset`, how far what lies in a frame stands in from it on each side, top,
+/// right, bottom, left, where the frame's line there is `lines` wide: off a
+/// line narrower than a logical pixel by one device pixel at least, in which
+/// the line is drawn. iced snaps each side of a fill to the nearest pixel
+/// edge (iced_wgpu 0.14.0 `shader/quad/solid.wgsl`, `solid_vs_main`), so a
+/// fill up to a line half a pixel wide (the macOS presets') covered the
+/// line's pixel at the right and at the bottom. As it is where no
+/// [`window_scale`](crate::widgets::window_scale) states the scale and under
+/// Qt's raster rule.
+pub(crate) fn off_the_line(inset: [f32; 4], lines: [f32; 4]) -> [f32; 4] {
+    let Some(scale) = crate::scale::stated().filter(|_| !crate::scale::qt_raster()) else {
+        return inset;
+    };
+    let mut inset = inset;
+    for (side, line) in inset.iter_mut().zip(lines) {
+        if line > 0.0 && line < 1.0 {
+            *side = side.max(1.0 / scale);
+        }
+    }
+    inset
+}
+
 /// The least radius that keeps a corner inside a corner rounded by `radius`
 /// which it stands `x` and `y` in from: `radius` where the two meet, 0 where
 /// a square corner stays inside the arc. The arc of that radius touches the

@@ -23,7 +23,8 @@ use super::button::Icon;
 use super::drop_down::{Reveal, moved};
 use super::mark::MarkPaint;
 use super::row::{
-    Dim, Fitted, RowLook, at_a_frames_corner, inside, over_the_parts, paint_list_row, part_opacity,
+    Dim, Fitted, RowLook, at_a_frames_corner, inside, off_the_line, over_the_parts, paint_list_row,
+    part_opacity,
 };
 use super::scroll::{
     Scroll, ScrollLook, offset_of, operate_disabled, reaches_disabled, scroll_with, take_operated,
@@ -1822,7 +1823,8 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        let [top, right, bottom, left] = self.look.inset;
+        let lines = self.look.frame.rest().line_sides();
+        let [top, right, bottom, left] = off_the_line(self.look.inset, lines);
         let width = match self.share {
             Some(share) => Length::Fixed(share_of_the_window(share, limits.max().width)),
             None => self.width,
@@ -2378,9 +2380,10 @@ where
             frame(renderer);
         }
         if let (Some(child), Some(area)) = (tree.children.first(), layout.children().next()) {
+            let lines = look.frame.rest().line_sides();
             self.view
                 .frame
-                .set(inside(bounds, look.frame.rest().line_sides()));
+                .set(inside(bounds, off_the_line(lines, lines)));
             self.view
                 .scrolled
                 .set(offset_of(child).unwrap_or(Vector::ZERO));
