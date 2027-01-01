@@ -7112,10 +7112,11 @@ fn dialog(
         shadows(Some(c.window_shadow)),
         PartProp::Corners(Corners::uniform(g.dialog_corner_radius)),
         PartProp::MinSize([Some(DIALOG_MIN_WIDTH), None]),
+        // none below: the footer's own padding is the whole room from the last text to the buttons
         PartProp::Padding(Edges::new(
             DIALOG_TITLE_BODY_GAP,
             DIALOG_PADDING,
-            DIALOG_PADDING,
+            0.0,
             DIALOG_PADDING,
         )),
     ]

@@ -87,7 +87,7 @@ The rows E1 to E35 of [gnome.md](../gnome.md), section *Measured in December 202
 | `segment_gap` | ANSWERED | GN-83.7 | 3 |
 | `progress_bar.indeterminate_stripes` | ANSWERED | GN-44, GN-84.17 | none: a block of 20 %, back and forth, about 130 px a second when pulsed every 100 ms |
 | `spinner.room` | ANSWERED | GN-83.8 | 0 |
-| `dialog.header_padding`, `footer_padding` | ANSWERED | GN-56, GN-83.13 | alert: 24 at the sides and below, 12 between buttons; a dialog's header bar 46 high, 6 round its buttons |
+| `dialog.header_padding`, `footer_padding` | ANSWERED | GN-56, GN-83.13, GN-92.18 | alert: 24 at the sides and below, 12 between buttons, the room between its areas GN-92.18; a dialog's header bar 46 high, 6 round its buttons |
 | `dialog.button_icons` | ANSWERED | GN-56 | none |
 | `dialog.placement` | ANSWERED | GN-14 | centred; an AdwDialog in a 360 wide window is a bottom sheet |
 | `layout.overscroll` | ANSWERED | GN-84.18 | no bounce; an edge glow up to 50 px, which no field holds |
