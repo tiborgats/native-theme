@@ -6842,6 +6842,7 @@
     "item_centring": "odd_pixel_below",
     "layout": "q_tool_bar",
     "menu_arrow_room": 20.0,
+    "image_button_width": null,
     "text_button_as_push_button": null,
     "bar": {
       "base": {

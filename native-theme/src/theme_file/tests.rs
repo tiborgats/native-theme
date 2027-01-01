@@ -2702,6 +2702,10 @@ fn the_new_keys_are_checked() -> TestResult {
             "widgets.toolbar.button_label_spaces",
         ),
         (
+            "[widgets.toolbar]\nimage_button_width = -36.0",
+            "widgets.toolbar.image_button_width",
+        ),
+        (
             "[widgets.combo_box]\nedit_arrow_inset = -2.0",
             "widgets.combo_box.edit_arrow_inset",
         ),
@@ -2833,6 +2837,13 @@ a_theme_file_states! {
     a_theme_file_states_the_toolbar_menu_arrow_room:
     toolbar.menu_arrow_room = 20.0;
     "widgets.toolbar", "menu_arrow_room = 20.0"; "layout = \"q_tool_bar\""
+}
+
+a_theme_file_states! {
+    /// `toolbar.image_button_width`; the arrow's room alone states none.
+    a_theme_file_states_the_toolbar_image_button_width:
+    toolbar.image_button_width = 36.0;
+    "widgets.toolbar", "image_button_width = 36.0"; "menu_arrow_room = 20.0"
 }
 
 /// `toolbar.text_button_as_push_button` in a theme file on kde-breeze, which states none; the
