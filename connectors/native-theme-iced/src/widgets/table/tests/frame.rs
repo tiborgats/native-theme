@@ -7,24 +7,31 @@ use super::*;
 
 /// A selected row's fill leaves the macOS presets' frame, half a logical
 /// pixel wide, as it is without the row selected, at the left, the right and
-/// the bottom, at every scale stated. Without the room [`off_the_line`]
-/// gives it the fill lay over the line's pixel at the right and at the
-/// bottom at scale 1.
+/// the bottom, at every scale stated and at 1 and 2 where none is. Without
+/// the room [`off_the_line`] gives it the fill lay over the line's pixel at
+/// the right and at the bottom at scale 1.
 #[test]
 fn a_selected_row_leaves_a_half_pixel_frame() -> TestResult {
     for preset in [Preset::MacosTahoe, Preset::MacosMonterey] {
         let r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
         let look = table_look(&r, true)?;
         assert_eq!(look.frame.rest().line_sides(), [0.5; 4], "{preset:?}");
-        for scale in [1.0_f32, 1.25, 1.5, 2.0] {
-            let what = format!("{preset:?} at {scale}");
+        for (stated, scale) in [
+            (None, 1.0_f32),
+            (None, 2.0),
+            (Some(1.0), 1.0),
+            (Some(1.25), 1.25),
+            (Some(1.5), 1.5),
+            (Some(2.0), 2.0),
+        ] {
+            let what = format!("{preset:?} at {scale}, stated {stated:?}");
             let shown = |rows, selected, height| {
                 let spec = Spec {
                     widths: vec![Length::Fill, Length::Fill],
                     rows,
                     selected,
                     height,
-                    scale: Some(scale),
+                    scale: stated,
                     ..Spec::default()
                 };
                 let (mut window, _) = table_of(&r, spec)?;

@@ -260,7 +260,8 @@ fn a_line_stated_for_every_side_alike_is_drawn_on_the_contents_edge() -> TestRes
                     let (window, _) = three(&r, 0)?;
                     let (bar, rows) = nodes(&window);
                     let first = rows.first().ok_or("no row")?.bounds();
-                    let [top, right, _, left] = inset;
+                    // Off a line narrower than a pixel by a whole one.
+                    let [top, right, _, left] = crate::widgets::row::off_the_line(inset, drawn);
                     assert!(
                         (first.y - bar.y - top).abs() < 0.01
                             && (first.x - bar.x - left).abs() < 0.01

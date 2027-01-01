@@ -456,13 +456,15 @@ pub(crate) fn inside(bounds: Rectangle, lines: [f32; 4]) -> Rectangle {
 /// the line is drawn. iced snaps each side of a fill to the nearest pixel
 /// edge (iced_wgpu 0.14.0 `shader/quad/solid.wgsl`, `solid_vs_main`), so a
 /// fill up to a line half a pixel wide (the macOS presets') covered the
-/// line's pixel at the right and at the bottom. As it is where no
-/// [`window_scale`](crate::widgets::window_scale) states the scale and under
+/// line's pixel at the right and at the bottom. Where no
+/// [`window_scale`](crate::widgets::window_scale) states the scale, the
+/// device pixel is scale 1's ([`crate::scale::current`]). As it is under
 /// Qt's raster rule.
 pub(crate) fn off_the_line(inset: [f32; 4], lines: [f32; 4]) -> [f32; 4] {
-    let Some(scale) = crate::scale::stated().filter(|_| !crate::scale::qt_raster()) else {
+    if crate::scale::qt_raster() {
         return inset;
-    };
+    }
+    let scale = crate::scale::current();
     let mut inset = inset;
     for (side, line) in inset.iter_mut().zip(lines) {
         if line > 0.0 && line < 1.0 {
