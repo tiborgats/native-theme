@@ -508,17 +508,18 @@ impl Moving {
 }
 
 /// A movable bar's tab in its slot, which it records as laid
-/// ([`Moving::lay`]), drawn `off` px along from it, and over the other tabs
-/// where `over`: painted after the page, in the layer the bar stands in and
-/// under that layer's popups, inside the strip's mask, which gpui's
-/// `deferred` would drop (gpui 0.3.0 and gpui-fast 0.1.25
-/// `src/elements/deferred.rs`).
+/// ([`Moving::lay`]), drawn as far along from it as the drag and the slides
+/// have it at `now` ([`Moving::offset`]), read from the slot this frame
+/// lays, and over the other tabs where `over`: painted after the page, in
+/// the layer the bar stands in and under that layer's popups, inside the
+/// strip's mask, which gpui's `deferred` would drop (gpui 0.3.0 and
+/// gpui-fast 0.1.25 `src/elements/deferred.rs`).
 pub(super) struct Placed {
     tab: Option<AnyElement>,
     moving: Entity<Moving>,
     /// Its index, of how many.
     at: (usize, usize),
-    off: f32,
+    now: Instant,
     over: bool,
 }
 
@@ -532,13 +533,12 @@ impl Placed {
         now: Instant,
         cx: &App,
     ) -> Self {
-        let kept = moving.read(cx);
         Self {
             tab: Some(tab.into_any_element()),
             moving: moving.clone(),
             at,
-            off: kept.offset(at.0, now).unwrap_or_default(),
-            over: kept.on_top(at.0),
+            now,
+            over: moving.read(cx).on_top(at.0),
         }
     }
 }
@@ -588,18 +588,21 @@ impl Element for Placed {
     ) {
         let (ix, total) = self.at;
         let (left, width) = (f32::from(bounds.left()), f32::from(bounds.size.width));
-        self.moving
-            .update(cx, |moving, _| moving.lay(ix, total, left, width));
+        let now = self.now;
+        let off = self.moving.update(cx, |moving, _| {
+            moving.lay(ix, total, left, width);
+            moving.offset(ix, now).unwrap_or_default()
+        });
         if self.over {
             if let Some(tab) = self.tab.take() {
                 let offset = window.element_offset();
-                let at = point(px(f32::from(offset.x) + self.off), offset.y);
+                let at = point(px(f32::from(offset.x) + off), offset.y);
                 let mask = window.content_mask();
                 let priority = crate::widgets::popup::priority().saturating_sub(1);
                 window.defer_draw(tab, at, priority, Some(mask));
             }
         } else if let Some(tab) = self.tab.as_mut() {
-            window.with_element_offset(point(px(self.off), px(0.0)), |window| {
+            window.with_element_offset(point(px(off), px(0.0)), |window| {
                 tab.prepaint(window, cx);
             });
         }

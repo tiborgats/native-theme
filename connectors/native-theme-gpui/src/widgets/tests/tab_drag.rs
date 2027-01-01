@@ -30,6 +30,8 @@ struct Tabs {
     /// (kde-more.md K257), and more; as wide as the harness's column of 200
     /// where `None`.
     wide: Option<f32>,
+    /// The room left of the bar.
+    inset: Rc<Cell<f32>>,
     seen: Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>,
 }
 
@@ -52,6 +54,7 @@ impl Tabs {
             moves: Rc::default(),
             follows: true,
             wide: Some(360.0),
+            inset: Rc::default(),
             seen: Rc::new(RefCell::new(vec![None; names.len()])),
         }
     }
@@ -73,7 +76,7 @@ fn drag_window<'a>(
         Box::new(move |_, _| {
             let (clicked, moved, told) = (tabs.clone(), tabs.clone(), tabs.clone());
             let names: Vec<&'static str> = tabs.order.borrow().clone();
-            TabBar::new("t")
+            let bar = TabBar::new("t")
                 .map(|bar| match tabs.wide {
                     Some(wide) => bar.w(px(wide)),
                     None => bar.w_full(),
@@ -106,8 +109,8 @@ fn drag_window<'a>(
                     {
                         *seen = Some(bounds);
                     }
-                }))
-                .into_any_element()
+                }));
+            div().pl(px(tabs.inset.get())).child(bar).into_any_element()
         }),
     );
     repaint(cx);
@@ -372,6 +375,26 @@ fn the_focus_goes_with_a_dragged_tab(cx: &mut TestAppContext) {
     assert_eq!(tabs.selected.get(), 0);
     activate_key(cx, "right");
     assert_eq!(tabs.selected.get(), 1);
+}
+
+/// The dragged tab stays at the pointer in the very frame that lays the bar
+/// elsewhere. Read from the slot of the frame before, its place would move
+/// with the bar for that frame.
+#[gpui::test]
+fn a_dragged_tab_stays_at_the_pointer_where_the_bar_moves(cx: &mut TestAppContext) {
+    let tabs = Tabs::new(true);
+    let cx = drag_window(cx, Preset::KdeBreeze, &tabs);
+    let (first, second) = (bounds(cx, "drag0"), bounds(cx, "drag1"));
+    let at = second.center();
+    press(cx, at);
+    drag_to(cx, point(at.x - px(20.0), at.y));
+    let drawn = left_of(cx, "drag1");
+    tabs.inset.set(16.0);
+    repaint(cx);
+    let moved = left_of(cx, "drag0") - f32::from(first.left());
+    assert!((moved - 16.0).abs() < 0.01, "precondition: {moved}");
+    let now = left_of(cx, "drag1");
+    assert!((now - drawn).abs() < 0.01, "at {now}, was at {drawn}");
 }
 
 /// The last tab dragged to the front keeps the focus when the tab now last
