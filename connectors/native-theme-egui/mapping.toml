@@ -505,6 +505,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no way out; h
 sub_tag  = "egui-limited"
 upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's popup is gone in the pass it is not shown"
 
+["combo_box.edit_list_as_plain"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list; whether an editable drop-down's list stands round the field a plain one would have in its place (kde-more.md K981), else round its own"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox::show_editable; egui has no editable drop-down"
+
 ["combo_box.list(NONE).transition"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no time of its opening; how long and by what curve a drop-down's list comes in"
@@ -1490,6 +1496,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no label inset; 
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: menu::Item lays its leading padding at the inset in a menu without icons (the 0.8.3 spec's E3); egui's Button lays its text at button_padding"
 
+["menu.check_shape"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no shape of a mark; a checked item's mark in a menu alone, marks.check where unstated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::Item, by marks::shape, in checkbox.checkmark's size, pen and colour; egui's menus have no checkable item"
+
 ["menu.section"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no heading; a heading's padding, least height and the gap from its text's advance to its line"
@@ -1615,6 +1627,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no submenu arrow
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: menu::SubMenu (the 0.8.3 spec's E3)"
 
+["menu.submenu_arrow_shape"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no shape of a mark; a submenu's arrow in a menu alone, pointing down and turned as marks.arrow, which is drawn where unstated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::SubMenu, by marks::shape, in menu.submenu_arrow's size, pen and colour; egui's SubMenuButton draws its own triangle from no Style field"
+
 ["menu.submenu_offset"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no submenu offset; the submenu's panel from its menu's edge and from the top of its item"
@@ -1706,6 +1724,12 @@ note      = "per call: menu_bar_modifier, a menu-bar title's hovered, active and
 verdict   = "derived"
 tested_by = "T18(a)"
 note      = "a home of the 0.8.0 model alone: 0.7.2 had no menu-bar title colour at rest, which took the menu item's; per call, menu_bar_modifier, a menu-bar title's inactive fg_stroke.color where a rule states it, else the Role::Menu cell's, the menu item's label (menu.item_label(NONE).color), where the theme states no look of a title in any state, and egui's own where it states one (kde-breeze with an unread Header text), reported (Note::Unread)"
+
+["menu_bar.menu_offset"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no place of a title's menu; the menu's leading edge from its title's, and its top from the title's bottom"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::BarTitle; egui's MenuButton lays the menu at its title's left and lower edge"
 
 ["menu_bar.item_label(OPEN).color"]
 leaf    = "menu.bar_hover_text_color"
@@ -4493,6 +4517,30 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list; the list's popup fill, the menu's (the base style's window_fill) where the list states none (the 0.8.3 spec's E3)"
 sinks   = [{ path = "visuals.window_fill", scope = "combo_box.list" }]
 
+["combo_box.list(NONE).margin.bottom"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list; the list's room above the field where it opens above it, over the field's edge where negative (kde-more.md K909)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox, over egui's ComboBox and Popup, which lay a list at the button's edge and as wide (Popup::from_response)"
+
+["combo_box.list(NONE).margin.left"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as combo_box.list(NONE).margin.bottom, by how much the list begins inside the field's left edge, past it where negative"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox, over egui's ComboBox and Popup, which lay a list at the button's edge and as wide (Popup::from_response)"
+
+["combo_box.list(NONE).margin.right"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as combo_box.list(NONE).margin.bottom, by how much the list ends inside the field's right edge, past it where negative"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox, over egui's ComboBox and Popup, which lay a list at the button's edge and as wide (Popup::from_response)"
+
+["combo_box.list(NONE).margin.top"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as combo_box.list(NONE).margin.bottom, the list's room below the field where it opens below it"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox, over egui's ComboBox and Popup, which lay a list at the button's edge and as wide (Popup::from_response)"
+
 ["combo_box.list(NONE).padding.bottom"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list; the list's inset of its rows, negative where the rows reach over the line (kde-more.md K131), menu.panel(NONE)'s, then popover.panel's, where the list states none (the 0.8.3 spec's E3)"
@@ -6217,6 +6265,30 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [splitter] has no strip of its own; the width across the split the pointer takes hold in, half of it to each side of the panel's edge and at least the divider's width (style::derived::splitter_grab); egui's own 3 to each side where unstated"
 probe   = 12.0
 sinks   = [{ path = "interaction.resize_grab_radius_side", scope = "splitter" }]
+
+["splitter.grip(NONE).corners"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [splitter] has no mark on its handle; the mark's corners, square where unstated"
+sub_tag  = "egui-limited"
+upstream = "egui 0.38.1, Panel::show_inside_dyn: a panel paints its separator as a line alone; splitter_grip draws the mark over it"
+
+["splitter.grip(NONE).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as splitter.grip(NONE).corners, the mark's colour, asked with the handle's HOVER and PRESSED too; no mark where unstated"
+sub_tag  = "egui-limited"
+upstream = "egui 0.38.1, Panel::show_inside_dyn: a panel paints its separator as a line alone; splitter_grip draws the mark over it"
+
+["splitter.grip(NONE).min_size[0]"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as splitter.grip(NONE).corners, the mark's size across the split; no mark where unstated"
+sub_tag  = "egui-limited"
+upstream = "egui 0.38.1, Panel::show_inside_dyn: a panel paints its separator as a line alone; splitter_grip draws the mark over it"
+
+["splitter.grip(NONE).min_size[1]"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: as splitter.grip(NONE).corners, the mark's size along the split; no mark where unstated"
+sub_tag  = "egui-limited"
+upstream = "egui 0.38.1, Panel::show_inside_dyn: a panel paints its separator as a line alone; splitter_grip draws the mark over it"
 
 ["splitter.handle(HOVER).fill"]
 leaf    = "splitter.hover_color"

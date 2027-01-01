@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 452, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 464, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1104,
+        1116,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -536,10 +536,10 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [29, 3, 52, 20],
-        [8, 76, 53, 70],
+        [8, 76, 53, 73],
         [15, 142, 46, 84],
-        [3, 86, 47, 68],
-        [5, 30, 28, 61],
+        [3, 86, 47, 73],
+        [5, 30, 28, 65],
         [0, 98, 39, 41],
     ];
     assert_eq!(expected.len(), GROUPS.len());
@@ -552,8 +552,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(239));
-    assert_eq!(tags.get("egui-limited").copied(), Some(103));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(247));
+    assert_eq!(tags.get("egui-limited").copied(), Some(107));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -1584,11 +1584,12 @@ const HOMES: &[&str] = &[
 /// and a radio button's row (K824), scoped; and the eighteen 0.8.4 reads for egui's own widgets
 /// (its plan's unit E2), scoped: the resting flat button's outline stated as none, the disabled
 /// drop-down's outline, the selected tab's outline hovered, pressed and disabled, a disabled tab
-/// bar's fills and labels, and a drop zone's line and fill (`drop_zone`); and the sixteen of
+/// bar's fills and labels, and a drop zone's line and fill (`drop_zone`); and those of
 /// 0.8.4's unit K6: the strip a splitter is taken hold of in, scoped, the width a scroll bar's
 /// groove is painted in, derived, and unmappable a drop-down row's icon, a number field's two
-/// buttons in a row, where a dialog stands (widgets-crate), where a window's title stands, a
-/// side bar's width, a search match, a misspelled word and a tooltip's glide (egui-limited). Each
+/// buttons in a row, where a dialog, a title's menu and a drop-down's list stand, a menu's own
+/// marks (widgets-crate), where a window's title stands, a side bar's width, a search match, a
+/// misspelled word, a tooltip's glide and the mark on a splitter's handle (egui-limited). Each
 /// row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
@@ -2086,4 +2087,20 @@ const MODEL_ONLY: &[&str] = &[
     "menu_bar.item(OPEN).stroke.width",
     // a menu bar title's corners
     "menu_bar.item(NONE).corners",
+    // where a menu bar title's menu opens
+    "menu_bar.menu_offset",
+    // the marks a menu draws in shapes of its own
+    "menu.check_shape",
+    "menu.submenu_arrow_shape",
+    // a drop-down's list's room round its field
+    "combo_box.edit_list_as_plain",
+    "combo_box.list(NONE).margin.bottom",
+    "combo_box.list(NONE).margin.left",
+    "combo_box.list(NONE).margin.right",
+    "combo_box.list(NONE).margin.top",
+    // the mark in the middle of a splitter's handle
+    "splitter.grip(NONE).corners",
+    "splitter.grip(NONE).fill",
+    "splitter.grip(NONE).min_size[0]",
+    "splitter.grip(NONE).min_size[1]",
 ];
