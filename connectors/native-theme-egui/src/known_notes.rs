@@ -21,8 +21,11 @@ const KDE_BREEZE: &[(&str, &str)] = &[
 const ADWAITA: &[(&str, &str)] = &[("Unmapped", "scrollbar.thumb(NONE).transition")];
 
 /// windows-11's: a scroll area at its end keeps the wheel (`layout.scroll_chaining`), where egui
-/// hands it to the one round it.
-const WINDOWS_11: &[(&str, &str)] = &[("Unmapped", "layout.scroll_chaining")];
+/// hands it to the one round it; and its scroll bar handle's transition, as kde-breeze's.
+const WINDOWS_11: &[(&str, &str)] = &[
+    ("Unmapped", "layout.scroll_chaining"),
+    ("Unmapped", "scrollbar.thumb(NONE).transition"),
+];
 
 /// Those of a theme that states no colour of its menu bar's titles at rest and disabled
 /// (`widgets::menu_bar_title_unmapped`), drawn in the menu rows' resting text: ios-13's and
@@ -32,11 +35,15 @@ const UNSTATED_TITLES: &[(&str, &str)] = &[
     ("Unread", "menu_bar.item_label(DISABLED).color"),
 ];
 
-/// The macOS presets': windows-11's and the unstated titles', macOS drawing its own menu bar.
+/// The macOS presets': the wheel kept as windows-11 keeps it, and the unstated titles', macOS
+/// drawing its own menu bar; and the line their title bar states on its bottom side alone: egui's
+/// `Window` paints its title bar itself, in `Window::title_frame`'s one `egui::Stroke` and without
+/// that frame's shadow, by which the install plugin finds a frame, so neither draws one side.
 const MACOS_TAHOE: &[(&str, &str)] = &[
     ("Unmapped", "layout.scroll_chaining"),
     ("Unread", "menu_bar.item_label(NONE).color"),
     ("Unread", "menu_bar.item_label(DISABLED).color"),
+    ("Unmapped", "window.title_bar(normal).stroke.width"),
 ];
 
 /// macos-monterey's: those, and the lines its dark field and segmented control state side by side,
@@ -51,6 +58,7 @@ const MACOS_MONTEREY: &[(&str, &str)] = &[
     ("Unmapped", "input.field(DISABLED).stroke.width"),
     ("Unmapped", "segmented_control.track(NONE).stroke.width"),
     ("Unmapped", "segmented_control.segment(HOVER).stroke.width"),
+    ("Unmapped", "window.title_bar(normal).stroke.width"),
 ];
 
 /// macos-golden-gate's: macos-tahoe's, and the lines its chosen tab and its tool button state at
@@ -61,6 +69,7 @@ const MACOS_GOLDEN_GATE: &[(&str, &str)] = &[
     ("Unread", "menu_bar.item_label(DISABLED).color"),
     ("Unmapped", "tab.tab(SELECTED).stroke.width"),
     ("Unmapped", "toolbar.button(NONE).stroke.width"),
+    ("Unmapped", "window.title_bar(normal).stroke.width"),
 ];
 
 /// The notes of `preset`'s own values, as `(kind, path)`.

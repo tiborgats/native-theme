@@ -15,7 +15,9 @@ use native_theme_egui::{Note, Role, ThemeAtlas};
 
 use crate::dialog::row_button;
 use crate::menu::mnemonic::{self, Keep, Marked};
-use crate::{dialog, fade, keys, layers, look, motion, part_boxes, reads, scope, text};
+use crate::{
+    dialog, fade, keys, layers, look, motion, part_boxes, reads, scope, small_parts, text,
+};
 
 /// Which button a [`Button`] is: which of the theme's parts it is drawn from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -567,14 +569,11 @@ impl egui::Widget for Button<'_> {
         } else {
             Role::Button
         };
-        let filled_at_rest = kind == ButtonKind::Tool
-            && reads::fill_of(
-                &r.toolbar.button(WidgetState::NONE),
-                "toolbar.button(NONE).fill",
-            )
-            .ok()
-            .flatten()
-            .is_some();
+        // a fill stated as none shows no frame, but for the line stated beside it
+        let filled_at_rest = kind == ButtonKind::Tool && {
+            let rest = r.toolbar.button(WidgetState::NONE);
+            rest.stated.contains(PartStated::FILL) && small_parts::shows(&rest)
+        };
         // the margin round the button's frame, inside its box; one the theme states in a form
         // egui cannot lay out is none, egui's own, and `crate::fills_unmapped` notes it
         // (`Look::noted`)
