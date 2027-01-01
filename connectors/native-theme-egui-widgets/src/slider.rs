@@ -213,9 +213,11 @@ impl Ticks {
 ///   states it, taken as it is. Where the theme states the thumb's stroke width, the outline
 ///   is that wide inside the knob: at rest in `slider.thumb(NONE)`'s stroke colour, with the
 ///   pointer on the knob (under `slider.interaction` `QSlider` anywhere in its square box,
-///   corners included, K1113 to K1116) or while it is dragged in `slider.thumb(HOVER)`'s, while the slider
-///   has the focus in `slider.thumb(FOCUSED)`'s (each where a rule states it, else the rest
-///   colour; hover wins over focus), a disabled knob in the rest colour; a width of 0, or no
+///   corners included, K1113 to K1116) in `slider.thumb(HOVER)`'s, while it is dragged in
+///   `slider.thumb(PRESSED)`'s, else the hovered one, while the slider has the focus in
+///   `slider.thumb(FOCUSED)`'s, each colour and width where a rule states it, else the rest
+///   ones (the press wins over the hover, that over the focus), a disabled knob in the rest
+///   colour, or its own, at the width a rule states for `DISABLED`; a width of 0, or no
 ///   colour for the state, draws no line. egui gives a slider the focus by keyboard only, so
 ///   the focus colour shows after Tab, not after a click. Where the width is unstated the
 ///   outline is egui's, the interaction state's `fg_stroke` colour at the width of
@@ -435,6 +437,7 @@ pub(crate) struct Look {
     pub(crate) disabled_fill_color: Option<egui::Color32>,
     pub(crate) disabled_thumb_color: Option<egui::Color32>,
     pub(crate) thumb_border_color: Option<egui::Color32>,
+    pub(crate) thumb_pressed_border_color: Option<egui::Color32>,
     pub(crate) thumb_hover_border_color: Option<egui::Color32>,
     pub(crate) thumb_focus_border_color: Option<egui::Color32>,
     /// The rail's line (`slider.track(NONE)`'s stroke); `None`, none: egui draws none.
@@ -464,8 +467,8 @@ impl Look {
     /// `DISABLED` where a rule for it states them, the two tracks' also at `HOVER` and `PRESSED`
     /// so; the hovered thumb's fill
     /// (`slider.thumb(HOVER)`'s) where a rule for `HOVER` states it (spec §2,
-    /// `from_state`); the thumb's outline colour at `NONE`, and at `HOVER` and `FOCUSED` where
-    /// a rule states it; `slider.tick`'s fill at `NONE`, `CHECKED`, `DISABLED` and
+    /// `from_state`); the thumb's outline colour at `NONE`, and at `PRESSED`, `HOVER` and
+    /// `FOCUSED` where a rule states it; `slider.tick`'s fill at `NONE`, `CHECKED`, `DISABLED` and
     /// `DISABLED|CHECKED`, each as the theme answers the query; the window's background as the
     /// ground. Each `None` where the theme states none, which keeps egui's own (spec §10, rule
     /// 0), for a tick mark none.
@@ -480,6 +483,7 @@ impl Look {
         let off = WidgetState::DISABLED;
         let rest = sl.thumb(WidgetState::NONE);
         let (hover, focus) = (sl.thumb(WidgetState::HOVER), sl.thumb(WidgetState::FOCUSED));
+        let press = sl.thumb(WidgetState::PRESSED);
         let (track_off, active_off, thumb_off) =
             (sl.track(off), sl.active_track(off), sl.thumb(off));
         Self {
@@ -541,6 +545,7 @@ impl Look {
                 unmapped,
             ),
             thumb_border_color: reads::stroke_color_of(&rest),
+            thumb_pressed_border_color: reads::ruled_stroke(&press, &press),
             thumb_hover_border_color: reads::ruled_stroke(&hover, &hover),
             thumb_focus_border_color: reads::ruled_stroke(&focus, &focus),
             track_line: GrooveLine::of(
@@ -2007,28 +2012,39 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     } else {
         sl.disabled_thumb_color.unwrap_or(rest_thumb)
     };
-    // E8: the knob's own line where the theme states its width (0: none); else egui's, as
-    // without it, at rest's width in every state, as the crate's other marks (the class doc)
-    let own_width = ui.visuals().widgets.inactive.fg_stroke.width;
-    let outline = |state: WidgetState| match g.outline {
-        None => egui::Stroke::new(own_width, knob.own.fg_stroke.color),
-        Some(width) => {
-            let rest = sl.thumb_border_color; // a disabled knob's too
-            let colour = if state.contains(WidgetState::HOVER) {
-                sl.thumb_hover_border_color.or(rest) // hover wins over focus
-            } else if state.contains(WidgetState::FOCUSED) {
-                sl.thumb_focus_border_color.or(rest)
-            } else {
-                rest
-            };
-            colour
-                .filter(|_| width > 0.0)
-                .map_or(egui::Stroke::NONE, |c| egui::Stroke::new(width, c))
-        }
-    };
     let state = knob.state(enabled);
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
+    // E8: the knob's own line where the theme states its width (0: none), a state's where a rule
+    // states one for it, the press's over the hover's, that over the focus's; else egui's, as
+    // without it, at rest's width in every state, as the crate's other marks (the class doc)
+    let own_width = ui.visuals().widgets.inactive.fg_stroke.width;
+    let ruled = |state: WidgetState| {
+        let r = resolved?;
+        [
+            (WidgetState::DISABLED, sl.thumb_border_color),
+            (WidgetState::PRESSED, sl.thumb_pressed_border_color),
+            (WidgetState::HOVER, sl.thumb_hover_border_color),
+            (WidgetState::FOCUSED, sl.thumb_focus_border_color),
+        ]
+        .into_iter()
+        .filter(|(flag, _)| state.contains(*flag))
+        .find_map(|(flag, colour)| {
+            let part = r.slider.thumb(flag);
+            let states = part.from_state.contains(PartStated::STROKE);
+            let width = stroke_width_of(&part).filter(|w| states && w.is_finite())?;
+            Some((width, colour))
+        })
+    };
+    let line = |state: WidgetState| ruled(state).or(g.outline.map(|width| (width, None)));
+    let outline = |state: WidgetState| match line(state) {
+        None => egui::Stroke::new(own_width, knob.own.fg_stroke.color),
+        Some((width, colour)) => colour
+            .or(sl.thumb_border_color) // a disabled knob's too
+            .filter(|_| width > 0.0)
+            .map_or(egui::Stroke::NONE, |c| egui::Stroke::new(width, c)),
+    };
+    let lined = line(state).is_some();
     if knob.focused {
         let ringed = resolved.is_some_and(|r| {
             [WidgetState::FOCUSED, WidgetState::FOCUS_VISIBLE]
@@ -2054,7 +2070,7 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     };
     // Where the knob's fill ends under its outline, which lies inside it: at the inner edge of
     // egui's own.
-    let end = match part.as_ref().filter(|_| g.outline.is_some()) {
+    let end = match part.as_ref().filter(|_| lined) {
         Some(part) => under_line(part),
         None => 1.0,
     };
@@ -2065,7 +2081,7 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     let thumb = match fade {
         Some(f) => {
             let under = f.ground.blend(thumb.gamma_multiply(1.0 - end));
-            if g.outline.is_none() {
+            if !lined {
                 outline.color = f.over(under, f.before.fg_stroke.color);
             } else if !outline.is_empty() {
                 outline.color = f.over(under, outline.color);
@@ -2149,8 +2165,8 @@ enum Handle {
 ///
 /// * Both knobs read `slider.thumb` as [`Slider`]'s knob does, each in its own state: the
 ///   knob a press on the rail would grab is lit while the pointer is on the slider (the hovered
-///   fill), the knob under the pointer or dragged takes the hovered outline, the knob with the
-///   focus the focused one.
+///   fill), the knob under the pointer takes the hovered outline, the one dragged the pressed
+///   one, else the hovered, the knob with the focus the focused one.
 /// * The rail between the knobs is `slider.active_track(NONE)`'s fill; the rest is the rail's.
 /// * A press grabs the knob nearer the pointer, once per gesture, so a knob dragged into the
 ///   other does not hand the pointer over to it; where they stand together, the side of the

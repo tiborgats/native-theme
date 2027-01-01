@@ -2957,9 +2957,103 @@ fn slider_knob(
     Ok((knob, r))
 }
 
+/// A knob's outline is as wide, and in the colour, as the theme states it for the knob's state:
+/// at rest, under the pointer, dragged (the press over the hover), with the focus and disabled
+/// (kde-breeze fades no disabled slider), whose widths and colours all differ here; the knob's
+/// diameter stays. With the resting width in every state each of them fails but the rest.
+#[test]
+fn a_knobs_outline_is_as_wide_as_its_state_states() -> TestResult {
+    use crate::slider::Geometry;
+    let lines = [
+        ("", 1.0, egui::Color32::from_rgb(0x10, 0x20, 0x30)),
+        (
+            "\"focused\"",
+            2.0,
+            egui::Color32::from_rgb(0x20, 0x30, 0x40),
+        ),
+        ("\"hover\"", 3.0, egui::Color32::from_rgb(0x30, 0x40, 0x50)),
+        (
+            "\"pressed\"",
+            4.0,
+            egui::Color32::from_rgb(0x40, 0x50, 0x60),
+        ),
+        (
+            "\"disabled\"",
+            5.0,
+            egui::Color32::from_rgb(0x50, 0x60, 0x70),
+        ),
+    ];
+    let theme = patched_theme(Preset::KdeBreeze, &knob_lines(&lines));
+    let [rest, focus, hover, press, off] =
+        lines.map(|(_, width, color)| egui::Stroke::new(width, color));
+    let g = Geometry::of(&light(&theme), 1.0).ok_or("no geometry")?;
+    let diameter = g.thumb.ok_or("no knob size")?;
+    let ctx = installed_still(&theme);
+    let drawn = |input, enabled| -> Result<_, String> {
+        let (knob, r) = slider_knob(&ctx, input, enabled)?;
+        assert!((2.0 * (knob.radius + knob.stroke.width) - diameter).abs() < 1e-4);
+        Ok((knob, r))
+    };
+    let (knob, r) = drawn(at(0.0), true)?;
+    assert_eq!(knob.stroke, rest, "at rest");
+    let centre = knob.center;
+    let (knob, _) = drawn(moved(centre), true)?;
+    assert_eq!(knob.stroke, hover, "under the pointer");
+    let _ = drawn(pointer(centre, true), true)?;
+    // off the slider across the rail, so that the value stays and the drag has begun
+    let below = egui::pos2(centre.x, r.rect.bottom() + diameter);
+    let (knob, dragged) = drawn(moved(below), true)?;
+    assert!(dragged.dragged(), "the knob is dragged");
+    assert_eq!(knob.stroke, press, "dragged");
+    let _ = drawn(pointer(below, false), true)?;
+    let away = egui::pos2(r.rect.right() + 50.0, r.rect.bottom() + 50.0);
+    let _ = drawn(moved(away), true)?;
+    ctx.memory_mut(|m| m.request_focus(r.id));
+    let (knob, _) = drawn(moved(away), true)?;
+    assert_eq!(knob.stroke, focus, "with the focus");
+    let (knob, _) = drawn(moved(away), false)?;
+    assert_eq!(knob.stroke, off, "disabled");
+    Ok(())
+}
+
+/// A rule of `slider.thumb` for each of `lines`, a state's name as a patch writes it (none, at
+/// rest) with the width and the colour of its line.
+fn knob_lines(lines: &[(&str, f32, egui::Color32)]) -> String {
+    let rule = |(state, width, c): &(&str, f32, egui::Color32)| {
+        let (red, green, blue) = (c.r(), c.g(), c.b());
+        format!(
+            "[[widgets.slider.rules]]\nstates = [{state}]\n\
+             thumb.stroke = {{ width = {width:.1}, color = \"#{red:02x}{green:02x}{blue:02x}\" }}\n"
+        )
+    };
+    lines.iter().map(rule).collect()
+}
+
+/// A preset that states no width of the knob's line keeps egui's at rest, and takes the one a
+/// rule states for the pointer on the knob, where it once kept egui's too.
+#[test]
+fn a_knob_with_no_resting_line_takes_the_hovers() -> TestResult {
+    use crate::slider::Geometry;
+    let unlined = |p: &Preset| {
+        let g = Geometry::of(&light(&NtTheme::preset(*p)), 1.0);
+        g.is_some_and(|g| g.outline.is_none())
+    };
+    let preset = Preset::ALL.iter().copied().find(unlined);
+    let preset = preset.ok_or("every preset states the knob's outline width")?;
+    let color = egui::Color32::from_rgb(0x30, 0x40, 0x50);
+    let theme = patched_theme(preset, &knob_lines(&[("\"hover\"", 3.0, color)]));
+    let hover = egui::Stroke::new(3.0, color);
+    let ctx = installed_still(&theme);
+    let (knob, _) = slider_knob(&ctx, at(0.0), true)?;
+    assert_ne!(knob.stroke, hover, "{preset:?} at rest");
+    let (knob, _) = slider_knob(&ctx, moved(knob.center), true)?;
+    assert_eq!(knob.stroke, hover, "{preset:?} under the pointer");
+    Ok(())
+}
+
 /// S7: a knob outline stated as none (a width of 0) draws no outline at all, egui's own
-/// included, at rest and with the pointer on the knob, where a hover outline is stated: the
-/// disc is the whole knob, its diameter across.
+/// included: the disc is the whole knob, its diameter across. With the pointer on the knob, for
+/// which a rule states an outline, that one is drawn, inside the same diameter.
 #[test]
 fn a_stated_zero_width_draws_no_knob_outline() -> TestResult {
     use crate::slider::{Geometry, Look};
@@ -2970,17 +3064,19 @@ fn a_stated_zero_width_draws_no_knob_outline() -> TestResult {
          thumb.stroke = { width = 1.0, color = \"#f0a014\" }\n",
     );
     let r = light(&theme);
-    assert!(Look::of(&r).thumb_hover_border_color.is_some());
+    let hover = Look::of(&r).thumb_hover_border_color;
+    let hover = hover.ok_or("no hover outline")?;
     let g = Geometry::of(&r, 1.0).ok_or("no geometry")?;
     assert!(g.outline.is_some_and(|w| w == 0.0), "{g:?}");
     let diameter = g.thumb.ok_or("no knob size")?;
-    let ctx = installed(&theme);
+    let ctx = installed_still(&theme);
     let (knob, _) = slider_knob(&ctx, at(0.0), true)?;
     assert_eq!(knob.stroke, egui::Stroke::NONE, "at rest");
     assert_eq!(2.0 * knob.radius, diameter);
     let (knob, _) = slider_knob(&ctx, moved(knob.center), true)?;
-    assert_eq!(knob.stroke, egui::Stroke::NONE, "the pointer on the knob");
-    assert_eq!(2.0 * knob.radius, diameter);
+    let want = egui::Stroke::new(1.0, hover);
+    assert_eq!(knob.stroke, want, "the pointer on the knob");
+    assert_eq!(2.0 * (knob.radius + knob.stroke.width), diameter);
     Ok(())
 }
 
@@ -5381,6 +5477,7 @@ const WIDGET_READS: &[(&str, &[&str])] = &[
             "slider.active_track(DISABLED).fill",
             "slider.thumb(DISABLED).fill",
             "slider.thumb(NONE).stroke.color",
+            "slider.thumb(PRESSED).stroke.color",
             "slider.thumb(HOVER).stroke.color",
             "slider.thumb(FOCUSED).stroke.color",
             "slider.track(NONE).stroke.color",

@@ -6309,12 +6309,30 @@ verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "the disabled handle's fill, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, egui's own; no atlas cell holds it (install_tests::own_widgets::a_sliders_handle_is_the_themes)"
 
+["slider.thumb(DISABLED).stroke.color"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no disabled outline of the handle; the disabled handle's outline, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, the resting line (install_tests::own_widgets::a_sliders_handle_is_the_themes)"
+probe     = "#ff000080"
+
+["slider.thumb(DISABLED).stroke.width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's [slider] has one width of the handle's outline; the width in the state, inside the handle's diameter, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, the resting width (install_tests::own_widgets::a_sliders_handles_line_is_as_wide_as_its_state_states)"
+probe     = 2.0
+
 ["slider.thumb(FOCUSED).stroke.color"]
 leaf      = "slider.thumb_focus_border_color"
 verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "the focused handle's outline, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, egui's own; no atlas cell holds it (install_tests::own_widgets::a_sliders_handle_is_the_themes)"
 probe     = "#ff000080"
+
+["slider.thumb(FOCUSED).stroke.width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's [slider] has one width of the handle's outline; the width in the state, inside the handle's diameter, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, the resting width (install_tests::own_widgets::a_sliders_handles_line_is_as_wide_as_its_state_states)"
+probe     = 2.0
 
 ["slider.thumb(HOVER).fill"]
 leaf    = "slider.thumb_hover_color"
@@ -6330,12 +6348,24 @@ tested_by = "T18(a)"
 note      = "the handle's outline in the state, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, egui's own; no atlas cell holds it (install_tests::own_widgets::a_sliders_handle_is_the_themes)"
 probe     = "#ff000080"
 
+["slider.thumb(HOVER).stroke.width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's [slider] has one width of the handle's outline; the width in the state, inside the handle's diameter, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, the resting width (install_tests::own_widgets::a_sliders_handles_line_is_as_wide_as_its_state_states)"
+probe     = 2.0
+
 ["slider.thumb(HOVER|FOCUSED).stroke.color"]
 leaf      = "slider.thumb_hover_border_color"
 verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "the handle's outline in the state, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, egui's own; no atlas cell holds it (install_tests::own_widgets::a_sliders_handle_is_the_themes)"
 probe     = "#ff000080"
+
+["slider.thumb(HOVER|FOCUSED).stroke.width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's [slider] has one width of the handle's outline; the width in the state, inside the handle's diameter, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, the resting width (install_tests::own_widgets::a_sliders_handles_line_is_as_wide_as_its_state_states)"
+probe     = 2.0
 
 ["slider.thumb(NONE).fill"]
 leaf      = "slider.thumb_color"
@@ -6423,6 +6453,12 @@ verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "the handle's outline in the state, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, egui's own; no atlas cell holds it (install_tests::own_widgets::a_sliders_handle_is_the_themes)"
 probe     = "#ff000080"
+
+["slider.thumb(PRESSED).stroke.width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's [slider] has one width of the handle's outline; the width in the state, inside the handle's diameter, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, the resting width (install_tests::own_widgets::a_sliders_handles_line_is_as_wide_as_its_state_states)"
+probe     = 2.0
 
 ["slider.thumb_dot(NONE).fill"]
 verdict  = "unmappable"

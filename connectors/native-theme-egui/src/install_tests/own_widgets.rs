@@ -460,6 +460,62 @@ fn a_sliders_handle_is_the_themes() -> TestResult {
     Ok(())
 }
 
+/// The line of egui's slider's handle is as wide as the theme states it for the handle's state,
+/// inside one diameter: at rest, under the pointer, held, with the focus and disabled, each
+/// width another here. With the resting width in every state each of them fails but the rest.
+#[test]
+fn a_sliders_handles_line_is_as_wide_as_its_state_states() -> TestResult {
+    let patch: String = [
+        ("", 1.0),
+        ("\"focused\"", 2.0),
+        ("\"hover\"", 3.0),
+        ("\"pressed\"", 4.0),
+        ("\"disabled\"", 5.0),
+    ]
+    .map(|(state, width)| {
+        format!(
+            "[[widgets.slider.rules]]\nstates = [{state}]\n\
+             thumb.stroke = {{ width = {width:.1}, color = \"#102030\" }}\n"
+        )
+    })
+    .concat();
+    let theme = Theme::preset(Preset::KdeBreeze);
+    let theme = theme.with_patch(native_theme::ThemePatch::from_toml(&patch)?);
+    let wide = light(Preset::KdeBreeze).slider.thumb(S::NONE).min_size[0];
+    let wide = wide.ok_or("no handle diameter")?;
+    let check = |shapes: &Shapes, width: f32, state: &str| -> Result<Pos2, String> {
+        let knob = handle(shapes).ok_or("no handle painted")?;
+        assert!(
+            (knob.stroke.width - width).abs() < 0.01,
+            "{state}: {knob:?}"
+        );
+        let drawn = 2.0 * (knob.radius + knob.stroke.width);
+        assert!((drawn - wide).abs() < 0.1, "{state}: {drawn} for {wide}");
+        Ok(knob.center)
+    };
+    let mut number = 20.0;
+    let mut stage = Stage::of(&theme)?;
+    let (_, shapes) = stage.rest(|ui| slider(ui, &mut number, RoleVariant::Disabled));
+    check(&shapes, 5.0, "disabled")?;
+
+    let mut stage = Stage::of(&theme)?;
+    let mut show = |ui: &mut Ui| slider(ui, &mut number, RoleVariant::Normal);
+    let (own, shapes) = stage.rest(&mut show);
+    let center = check(&shapes, 1.0, "at rest")?;
+    stage.pass(vec![Event::PointerMoved(center)], &mut show);
+    let (_, shapes) = stage.rest(&mut show);
+    check(&shapes, 3.0, "under the pointer")?;
+    stage.pass(vec![button(center, true)], &mut show);
+    let (_, shapes) = stage.rest(&mut show);
+    check(&shapes, 4.0, "held")?;
+    stage.pass(vec![button(center, false)], &mut show);
+    stage.pass(vec![Event::PointerGone], &mut show);
+    stage.ctx.memory_mut(|m| m.request_focus(own.id));
+    let (_, shapes) = stage.rest(&mut show);
+    check(&shapes, 2.0, "with the focus")?;
+    Ok(())
+}
+
 /// The box of a slider's number is the theme's push button as a `DragValue` outside the scope is,
 /// its corners and its size, and the rail and the handle are in its middle, to a device pixel.
 #[test]
