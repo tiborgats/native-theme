@@ -41,6 +41,7 @@ use super::interaction::Toolkit;
 use super::list_keys::letter_of;
 use super::list_select::{in_view, page_row};
 use super::popup::{Inert, QtPlaced};
+use super::unroll::{Unroll, Unrolling};
 use super::{
     ButtonIcon, FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame,
     RingHomes, ScrollBars, ThemeSource, at_opacity, colour_at, focus_seen, focus_seen_pressed,
@@ -535,6 +536,7 @@ pub struct DropDownState<D: SearchableListDelegate> {
     held: Rc<Cell<Option<Pixels>>>,
     /// How the list comes and goes.
     fade: Fade,
+    unrolling: Unrolling,
     /// Closed, the list still on its way out.
     leaving: bool,
     on_change: Option<ChangeHandler<D>>,
@@ -676,6 +678,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             side: Rc::default(),
             held: Rc::default(),
             fade: Fade::default(),
+            unrolling: Unrolling::default(),
             leaving: false,
             on_change: None,
             takes: None,
@@ -894,6 +897,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         if open {
             if !left {
                 self.fade = Fade::default();
+                self.unrolling = Unrolling::default();
             }
             self.side.set(None);
             self.held.set(None);
@@ -942,21 +946,34 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     /// How much of the list is drawn in this frame, open or on its way out;
     /// `None` where none of it is. It comes over its panel's `transition`
     /// and goes over `combo_box.list_exit_transition`, gpui-component's
-    /// panel at once.
+    /// panel at once; beside them it unrolls by `combo_box.list_unroll` and
+    /// rolls up by `combo_box.list_exit_unroll`, gone when the longer of the
+    /// two ways out ends.
     fn share(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<f32> {
         if !(self.open || self.leaving) {
             return None;
         }
-        let motion = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
-            let (part, home) = panel_part(r);
-            PartFrame::new(&part, home).ok()?;
-            Motion::drawn(if self.leaving {
-                r.combo_box.list_exit_transition
-            } else {
-                part.transition
+        let (motion, unroll) = ThemeSource::of(cx)
+            .and_then(|ThemeSource::Next(r)| {
+                let (part, home) = panel_part(r);
+                PartFrame::new(&part, home).ok()?;
+                let combo = &r.combo_box;
+                let (transition, unroll) = if self.leaving {
+                    (combo.list_exit_transition, &combo.list_exit_unroll)
+                } else {
+                    (part.transition, &combo.list_unroll)
+                };
+                Some((Motion::drawn(transition), Unroll::of(unroll.as_ref())))
             })
-        });
-        let share = self.fade.sample(self.leaving, motion, window, cx);
+            .unwrap_or_default();
+        let (_, ended) = self.unrolling.sample(self.leaving, unroll, window, cx);
+        let rolls_up = self.leaving && !ended;
+        let share = if rolls_up && motion.is_none() {
+            Some(1.0)
+        } else {
+            let share = self.fade.sample(self.leaving, motion, window, cx);
+            share.or(rolls_up.then_some(0.0))
+        };
         if share.is_none() {
             self.leaving = false;
             self.current_on_choice(window, cx);
@@ -5176,6 +5193,10 @@ fn panel<D: SearchableListDelegate>(
             .child(content)
             .into_any_element(),
     };
+    let surface = s.unrolling.now().laid(surface, {
+        let side = side.clone();
+        move || side.get() == Some(Placement::Top)
+    });
     let popup = div().id((id.clone(), "popup"));
     let surface = if leaving {
         popup

@@ -1666,6 +1666,7 @@ pub use overlay::{
 mod date_field;
 mod pagination;
 mod popup;
+mod unroll;
 
 pub use date_field::{DateField, DateFieldEvent, DateFieldState, DateLocale, DateWords};
 pub use pagination::Pagination;
@@ -1786,11 +1787,26 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
                 .any(|pointer| undrawn(part(state | pointer).transition))
         })
     };
+    let unrolls =
+        |unroll: &Option<native_theme::PanelUnroll>| unroll.as_ref().map(|u| u.transition);
     let own = [
         ("menu.exit_transition", r.menu.exit_transition),
         (
             "combo_box.list_exit_transition",
             r.combo_box.list_exit_transition,
+        ),
+        ("menu.unroll.transition", unrolls(&r.menu.unroll)),
+        (
+            "menu.submenu_unroll.transition",
+            unrolls(&r.menu.submenu_unroll),
+        ),
+        (
+            "combo_box.list_unroll.transition",
+            unrolls(&r.combo_box.list_unroll),
+        ),
+        (
+            "combo_box.list_exit_unroll.transition",
+            unrolls(&r.combo_box.list_exit_unroll),
         ),
         ("popover.panel.transition", r.popover.panel.transition),
         ("popover.exit_transition", r.popover.exit_transition),

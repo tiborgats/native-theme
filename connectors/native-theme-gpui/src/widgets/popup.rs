@@ -15,6 +15,7 @@ use gpui_component::ThemeStyled as _;
 use native_theme::{PartStyle, PopupPlacement, ResolvedTheme};
 
 use super::frame::{Fade, Motion, padding_inside};
+use super::unroll::{Unroll, Unrolling};
 use super::{PartFrame, ThemeSource, shadows};
 use crate::Mapped;
 
@@ -471,6 +472,8 @@ struct PanelLook {
     shadow: Vec<BoxShadow>,
     enter: Option<Motion>,
     leave: Option<Motion>,
+    /// How it unrolls as it comes.
+    unroll: Option<Unroll>,
 }
 
 /// The padding gpui-component's date picker gives its calendar's popover
@@ -483,6 +486,7 @@ impl PanelLook {
         Ok(Self {
             room: super::menu::KIT_PANEL_PADDING,
             shadow: shadows::menu(r, &part),
+            unroll: Unroll::of(r.menu.unroll.as_ref()),
             ..Self::menus(r, part, "menu.panel")?
         })
     }
@@ -505,6 +509,7 @@ impl PanelLook {
             shadow: shadows::popover(r, &part),
             enter: Motion::drawn(part.transition),
             leave: Motion::drawn(r.menu.exit_transition),
+            unroll: None,
             part,
             home,
         })
@@ -528,12 +533,23 @@ impl Popup {
                 shadow: Vec::new(),
                 enter: None,
                 leave: None,
+                unroll: None,
             }),
             Panel::Menu => ThemeSource::of(cx).and_then(|t| t.look(PanelLook::of)),
             Panel::Calendar => ThemeSource::of(cx).and_then(|t| t.look(PanelLook::calendar)),
         };
         let motions = look.as_ref().map_or([None; 2], |l| [l.enter, l.leave]);
-        let share = share_shown(&self.id, self.open, motions, window, cx)?;
+        let share = share_shown(&self.id, self.open, motions, window, cx);
+        let rolls = window.use_keyed_state((self.id.clone(), "unrolled"), cx, |_, _| {
+            Unrolling::default()
+        });
+        let Some(share) = share else {
+            // Opened again, it unrolls anew.
+            rolls.update(cx, |rolls, _| *rolls = Unrolling::default());
+            return None;
+        };
+        let unroll = look.as_ref().and_then(|l| l.unroll).filter(|_| self.open);
+        let (cut, _) = rolls.update(cx, |rolls, cx| rolls.sample(!self.open, unroll, window, cx));
         let content = content(window, cx);
         let frame = look
             .as_ref()
@@ -560,6 +576,11 @@ impl Popup {
                 .child(content)
                 .into_any_element(),
         };
+        let above = Rc::new(Cell::new(false));
+        let panel = cut.laid(panel, {
+            let above = above.clone();
+            move || above.get()
+        });
         let name = self.id.clone();
         let left = self.left.map(|left| {
             gpui::canvas(
@@ -596,7 +617,8 @@ impl Popup {
         };
         let positioner = Positioner::side(self.under)
             .placement(Placement::Bottom)
-            .align(Align::Start);
+            .align(Align::Start)
+            .on_position(move |at| above.set(at.placement == Some(Placement::Top)));
         Some(layer(positioner.child(QtPlaced::new(surface)), cx))
     }
 }

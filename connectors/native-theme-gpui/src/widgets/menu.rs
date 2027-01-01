@@ -44,6 +44,7 @@ use super::interaction::Toolkit;
 use super::list_keys::letter_of;
 use super::mnemonic::{mnemonic_key, mnemonic_keys_on};
 use super::popup::QtPlaced;
+use super::unroll::{Unroll, Unrolling};
 use super::{
     A11yDisabled, CheckboxLook, LabelFont, Mark, PartFrame, ThemeSource, at_opacity,
     item_icon_opacity, item_opacity, item_own_colours, keys, laid_over, length,
@@ -449,11 +450,12 @@ fn by_pointer(
     let positioner = at_point(at, cx);
     if !placed_as_kdes(cx) {
         return if open {
-            popup_by(menu, positioner)
+            popup_by(menu, positioner, cx)
         } else {
-            vanishing_by(menu, positioner)
+            vanishing_by(menu, positioner, cx)
         };
     }
+    let positioner = telling(&menu, positioner, cx);
     let rtl = LayoutDirection::global(cx).is_rtl();
     let positioner = if open {
         positioner.child(wheel_blocker(&menu))
@@ -505,9 +507,9 @@ fn by_key_start(menu: Entity<Menu>, at: Point<Pixels>, open: bool, cx: &App) -> 
         let positioner =
             Positioner::corner(gpui::Anchor::TopLeft, at).margin(px(CONTEXT_MENU_MARGIN));
         return if open {
-            popup_by(menu, positioner)
+            popup_by(menu, positioner, cx)
         } else {
-            vanishing_by(menu, positioner)
+            vanishing_by(menu, positioner, cx)
         };
     }
     // `Align::Start` follows the layout direction; right to left `End` lays
@@ -522,6 +524,7 @@ fn by_key_start(menu: Entity<Menu>, at: Point<Pixels>, open: bool, cx: &App) -> 
         .align(align)
         .offset(px(0.))
         .margin(px(0.));
+    let positioner = telling(&menu, positioner, cx);
     let positioner = if open {
         positioner.child(wheel_blocker(&menu))
     } else {
@@ -638,8 +641,14 @@ pub(super) fn vanishing_at(leaving: &Leaving<Point<Pixels>>, cx: &App) -> Vec<An
 /// A closed `menu` where `positioner` places it, in the layer
 /// [`popup_by`] drew it in. It takes no input: KWin fades the picture of a
 /// window that is closed already, and what lies under it has the pointer.
-fn vanishing_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
-    layer(positioner.child(QtPlaced::new(menu).cut_to_window()))
+fn vanishing_by(menu: Entity<Menu>, positioner: Positioner, cx: &App) -> AnyElement {
+    layer(telling(&menu, positioner, cx).child(QtPlaced::new(menu).cut_to_window()))
+}
+
+/// `positioner`, telling `menu` whether it is placed above its opener.
+fn telling(menu: &Entity<Menu>, positioner: Positioner, cx: &App) -> Positioner {
+    let above = menu.read(cx).above.clone();
+    positioner.on_position(move |at| above.set(at.placement == Some(Placement::Top)))
 }
 
 /// `popup` over a dialog, a sheet or a popover it opened in: gpui draws the
@@ -653,9 +662,9 @@ fn layer(popup: impl IntoElement) -> AnyElement {
 
 /// `menu` where `positioner` places it, kept as far inside the window as
 /// its margin says, in its [`layer`].
-fn popup_by(menu: Entity<Menu>, positioner: Positioner) -> AnyElement {
+fn popup_by(menu: Entity<Menu>, positioner: Positioner, cx: &App) -> AnyElement {
     layer(
-        positioner
+        telling(&menu, positioner, cx)
             .occlude()
             .child(wheel_blocker(&menu))
             .child(QtPlaced::new(menu).cut_to_window()),
@@ -968,6 +977,9 @@ pub struct MenuLook {
     /// How the panel vanishes, `menu.exit_transition`; `None`, at once,
     /// where it is unstated or its curve is one nothing can draw.
     exit: Option<Motion>,
+    /// How a menu's panel and a submenu's unroll, `menu.unroll` and
+    /// `menu.submenu_unroll`, the first where the second is unstated.
+    pub(super) unrolls: [Option<Unroll>; 2],
     native: bool,
     /// Whose menu's keys and pointer the menu then takes
     /// (`menu.interaction`).
@@ -1193,6 +1205,10 @@ impl MenuLook {
                 .menu_hover_close_ms
                 .map(|ms| Duration::from_millis(u64::from(ms))),
             exit: Motion::drawn(m.exit_transition),
+            unrolls: [
+                Unroll::of(m.unroll.as_ref()),
+                Unroll::of(m.submenu_unroll.as_ref().or(m.unroll.as_ref())),
+            ],
             native: m.is_native(),
             toolkit: Toolkit::menu(r),
             rows,
@@ -1544,6 +1560,10 @@ pub struct Menu {
     popover: Option<DeferredPopover>,
     /// How it comes and goes.
     fade: Fade,
+    /// How its panel unrolls, and whether it stands above its opener, which
+    /// what places it tells ([`telling`]).
+    unrolling: Unrolling,
+    above: Rc<Cell<bool>>,
     /// Closed: on its way out, or gone.
     closed: bool,
     /// Closed and vanished: nothing is drawn of it any more.
@@ -1672,6 +1692,8 @@ impl Menu {
             pressed_open: false,
             popover: None,
             fade: Fade::default(),
+            unrolling: Unrolling::default(),
+            above: Rc::default(),
             closed: false,
             gone: false,
             leaving: Leaving::default(),
@@ -3140,6 +3162,15 @@ impl Render for Menu {
             self.leaving = Leaving::default();
             return div().into_any_element();
         };
+        // A menu laid in place unrolls from nothing.
+        let unroll = skin
+            .look()
+            .filter(|_| themed_panel.is_some() && !self.inline && !self.closed)
+            .and_then(|look| {
+                let [menu, submenu] = look.unrolls;
+                if self.depth == 0 { menu } else { submenu }
+            });
+        let (cut, _) = self.unrolling.sample(self.closed, unroll, window, cx);
         let rtl = LayoutDirection::global(cx).is_rtl();
         let rem = window.rem_size();
         let theme = ThemeSource::of(cx).map(|ThemeSource::Next(r)| r.clone());
@@ -3380,17 +3411,24 @@ impl Render for Menu {
                 .pb(px(bottom))
                 .pl(px(left))
                 .child(rows)
-                .child(record_panel)
                 .into_any_element(),
-            None => kit_panel(rows, record_panel, cx),
+            None => kit_panel(rows, cx),
         };
+        let above = self.above.clone();
+        // Recorded apart from what slides as the panel unrolls: the whole
+        // panel covers its place from the first frame.
+        let panel = div()
+            .relative()
+            .child(cut.laid(panel, move || above.get()))
+            .child(record_panel)
+            .into_any_element();
         let vanishing: Vec<AnyElement> = self
             .leaving
             .shown(cx)
             .into_iter()
             .filter_map(|(menu, at)| {
                 let place = self.submenu_at(at, &skin, rem, rtl)?;
-                Some(vanishing_by(menu, place))
+                Some(vanishing_by(menu, place, cx))
             })
             .collect();
         let menu = div().id(("native-menu", self.depth));
@@ -3509,9 +3547,8 @@ impl Menu {
 
 /// gpui-component's panel round `rows`, for a menu without a theme: its
 /// ring and shadow, no line (`PopupMenu::render`).
-fn kit_panel(rows: impl IntoElement, record: impl IntoElement, cx: &App) -> AnyElement {
+fn kit_panel(rows: impl IntoElement, cx: &App) -> AnyElement {
     div()
-        .relative()
         .flex()
         .flex_col()
         .min_w(rems(KIT_MIN_WIDTH))
@@ -3519,7 +3556,6 @@ fn kit_panel(rows: impl IntoElement, record: impl IntoElement, cx: &App) -> AnyE
         .popover_style(cx)
         .text_color(cx.theme().popover_foreground)
         .child(rows)
-        .child(record)
         .into_any_element()
 }
 
@@ -5013,11 +5049,11 @@ impl Render for MenuBar {
             .leaving
             .shown(cx)
             .into_iter()
-            .filter_map(|(menu, ix)| Some(vanishing_by(menu, under(ix)?)))
+            .filter_map(|(menu, ix)| Some(vanishing_by(menu, under(ix)?, cx)))
             .chain(
                 self.open
                     .as_ref()
-                    .and_then(|(ix, menu, _)| Some(popup_by(menu.clone(), under(*ix)?))),
+                    .and_then(|(ix, menu, _)| Some(popup_by(menu.clone(), under(*ix)?, cx))),
             )
             .collect();
         // At the bar's corner, not centred in its row: gpui rounds each part
@@ -5837,14 +5873,14 @@ impl Element for MenuUnder {
                 if covers(&menu) {
                     layer(CoveredBy::new(menu, corner))
                 } else {
-                    vanishing_by(menu, under())
+                    vanishing_by(menu, under(), cx)
                 }
             })
             .chain(self.menu.take().map(|menu| {
                 if covers(&menu) {
                     popup_at(menu, corner, false, cx)
                 } else {
-                    popup_by(menu, under())
+                    popup_by(menu, under(), cx)
                 }
             }))
             .collect();

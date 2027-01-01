@@ -1345,7 +1345,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   the control does not.
 - **Menus and lists that vanish:** `widgets::Menu` leaves over
   `menu.exit_transition`, a drop-down's list over
-  `combo_box.list_exit_transition`; gpui-component removes its own menus and
+  `combo_box.list_exit_transition`. A menu unrolls by `menu.unroll`, a submenu
+  by `menu.submenu_unroll`, a list by `combo_box.list_unroll`, rolling up by
+  `combo_box.list_exit_unroll`: cut off at the end away from its opener, its
+  place, its width and what it covers the whole panel's from the first frame;
+  rows that slide (`content_moves`) answer the pointer where they are drawn.
+  gpui-component removes its own menus and
   lists at once. A list that was searched goes at once too, as its other rows
   come back when the search ends.
 - **Mnemonics:** `MenuBar::mnemonics` and `MenuBuilder::mnemonics` read the
