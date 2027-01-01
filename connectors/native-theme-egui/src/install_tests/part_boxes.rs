@@ -224,11 +224,13 @@ fn an_immediate_viewports_focused_field_is_drawn_as_focused() -> TestResult {
 
 /// egui's own popups, a `Popup` in the style of the menu's cell and in the open list's, whose
 /// panel states a line on its lower side alone round corners of 6, are drawn with it, egui
-/// stroking no outline and the margin holding the line; a list that states no stroke takes the
-/// menu's (the 0.8.3 spec's E3), one that states its own that, whatever the menu's. With egui's
-/// one outline kept, no popup holds either colour and the atlas notes the stroke unmapped.
+/// stroking no outline and the margin holding the line; a list that states no stroke, material-3's,
+/// takes the menu's (the 0.8.3 spec's E3), one that states its own, windows-11's, that, whatever
+/// the menu's. With egui's one outline kept, no popup holds either colour and the atlas notes the
+/// stroke unmapped.
 #[test]
 fn eguis_popups_are_drawn_with_each_sides_line() -> TestResult {
+    use native_theme::{PartStated, WidgetState};
     let lined = |widget: &str, part: &str, color: &str| {
         let none = "{ width = 0.0, paint = \"none\" }";
         let line = format!("{{ width = 2.0, paint = \"{color}\" }}");
@@ -240,12 +242,21 @@ fn eguis_popups_are_drawn_with_each_sides_line() -> TestResult {
     };
     let menu = lined("menu", "panel", "#00ff00");
     let both = format!("{menu}{}", lined("combo_box", "list", "#ff00ff"));
-    let cases: [(&str, fn(&Shape) -> bool); 2] = [(&menu, green), (&both, magenta)];
-    for (patch, in_list) in cases {
-        let theme = patched(Preset::Windows11, patch)?;
+    let cases: [(Preset, bool, &str, fn(&Shape) -> bool); 2] = [
+        (Preset::Material3, false, &menu, green),
+        (Preset::Windows11, true, &both, magenta),
+    ];
+    for (preset, states, patch, in_list) in cases {
+        let unpatched = Theme::preset(preset).resolve(&native_theme::ThemeContext::light());
+        let own = unpatched.combo_box.list(WidgetState::NONE);
+        assert_eq!(
+            own.stated.contains(PartStated::STROKE),
+            states,
+            "{preset:?}: the case"
+        );
+        let theme = patched(preset, patch)?;
         let atlas = theme_atlas(&theme)?;
         let r = theme.resolve(&native_theme::ThemeContext::light());
-        let padding = r.menu.panel(native_theme::WidgetState::NONE).padding.bottom;
         for home in [
             "menu.panel(NONE).stroke.width",
             "combo_box.list(NONE).stroke.width",
@@ -275,7 +286,11 @@ fn eguis_popups_are_drawn_with_each_sides_line() -> TestResult {
                         return;
                     };
                     let shown = popup.style(style).show(|ui| {
-                        assert_eq!(ui.visuals().window_stroke, egui::Stroke::NONE, "{role:?}");
+                        assert_eq!(
+                            ui.visuals().window_stroke,
+                            egui::Stroke::NONE,
+                            "{preset:?} {role:?}"
+                        );
                         ui.allocate_space(vec2(80.0, 40.0)).1
                     });
                     if let Some(shown) = shown {
@@ -285,9 +300,21 @@ fn eguis_popups_are_drawn_with_each_sides_line() -> TestResult {
                 });
                 shapes = out.shapes.into_iter().map(|c| c.shape).collect();
             }
-            assert_eq!(count(&shapes, rect, line), (1, 0), "{role:?}");
-            // windows-11's list states no padding of its own: the menu's panel's for both
-            assert!((below - (padding + 2.0)).abs() < 1.0, "{role:?}: {below}");
+            assert_eq!(count(&shapes, rect, line), (1, 0), "{preset:?} {role:?}");
+            // the padding of the first panel that states one: the list's, the menu's, the popover's
+            let list = (role == Role::ComboBoxList).then(|| r.combo_box.list(WidgetState::NONE));
+            let menu = r.menu.panel(WidgetState::NONE);
+            let padding = list
+                .into_iter()
+                .chain([menu, r.popover.panel.clone()])
+                .find(|panel| panel.stated.contains(PartStated::PADDING_BOTTOM))
+                .ok_or("no panel states a padding")?
+                .padding
+                .bottom;
+            assert!(
+                (below - (padding + 2.0)).abs() < 1.0,
+                "{preset:?} {role:?}: {below}"
+            );
         }
     }
     Ok(())
