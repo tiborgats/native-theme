@@ -410,13 +410,17 @@ jobs:
         run: cargo test -p native-theme-gpui --features native,watch
         env:
           NT_NO_GPU: "1"
-      # On GPUI Fast, with native and watch. Doctests excluded: each is a
-      # crate of its own that names official GPUI as `gpui`, not GPUI through gpui-kit.
+      # On GPUI Fast, with native and watch. `--all-targets` leaves the
+      # doctests out; the next step runs them.
       - name: Test the gpui connector on GPUI Fast
         if: matrix.package == 'native-theme-gpui'
         run: cargo test -p native-theme-gpui --features gpui-fast,native,watch --all-targets
         env:
           NT_NO_GPU: "1"
+      # None names `gpui::`, all go through `gpui_kit`, which is either core.
+      - name: Doctests of the gpui connector on GPUI Fast
+        if: matrix.package == 'native-theme-gpui'
+        run: cargo test --doc -p native-theme-gpui --features gpui-fast,native,watch
       # The showcase's tests that read painted glyphs, which GPUI Fast alone
       # gives, of the menus and the table it draws without `widgets`.
       - name: Test the gpui showcase on GPUI Fast with the default features but widgets

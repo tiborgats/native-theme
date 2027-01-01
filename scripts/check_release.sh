@@ -1674,16 +1674,21 @@ run_tests "test (native-theme-gpui, default features but widgets)" \
     cargo_tests -p native-theme-gpui --all-targets --no-default-features --features "$GPUI_FEATURES_BUT_WIDGETS"
 # The gpui connector on GPUI Fast, with `native` and `watch` as above: a
 # second GPUI core and platform layer to build, so the per-commit subset
-# leaves it to the full run and CI. `--all-targets` leaves the doctests out:
-# they run in the default core's step above.
+# leaves it to the full run and CI. `--all-targets` leaves the doctests out,
+# so they have a step of their own: none names `gpui::`, all go through
+# `gpui_kit`, so they compile on either core.
 if [[ $COMMIT_MODE ]]; then
     printf "${DIM}test (native-theme-gpui, gpui-fast, native, watch)${NC}\n"
     print_skipped "test (native-theme-gpui, gpui-fast, native, watch)"
+    printf "${DIM}test (native-theme-gpui, gpui-fast, native, watch, doctests)${NC}\n"
+    print_skipped "test (native-theme-gpui, gpui-fast, native, watch, doctests)"
     printf "${DIM}test (gpui showcase, gpui-fast, default features but widgets)${NC}\n"
     print_skipped "test (gpui showcase, gpui-fast, default features but widgets)"
 else
     run_tests "test (native-theme-gpui, gpui-fast, native, watch)" \
         cargo_tests -p native-theme-gpui --features gpui-fast,native,watch --all-targets
+    run_tests "test (native-theme-gpui, gpui-fast, native, watch, doctests)" \
+        cargo test --doc -p native-theme-gpui --features gpui-fast,native,watch
     # The showcase's tests that read painted glyphs, which GPUI Fast alone
     # gives, of the menus and the table it draws without `widgets`.
     run_tests "test (gpui showcase, gpui-fast, default features but widgets)" \
