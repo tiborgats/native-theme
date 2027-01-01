@@ -123,6 +123,134 @@ fn no_fill_lies_over_a_rows_ring_outside_a_table_layer(base: &mut TestAppContext
     assert!(over.is_empty(), "{over:?} over the ring");
 }
 
+/// A window of [`Picks`] under kde-breeze light with `edit` made to it, the
+/// table in no [`TablePlace`], 400 wide and 480 high, and its state.
+fn unplaced_window(
+    cx: &mut TestAppContext,
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> (&mut VisualTestContext, PicksState) {
+    let held: Rc<RefCell<Option<PicksState>>> = Rc::default();
+    let kept = held.clone();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        edit,
+        Box::new(move |window, cx| {
+            let parts = TableParts::of(cx, gpui_component::Size::default());
+            let state = window.use_keyed_state("unplaced", cx, |window, cx| {
+                let source = Picks {
+                    parts,
+                    mode: None,
+                    rows: ROWS,
+                    off: Vec::new(),
+                    told: Rc::default(),
+                    menus: Rc::default(),
+                    heads: Rc::default(),
+                    slot: None,
+                };
+                TableMirror::state(source, window, cx)
+            });
+            *kept.borrow_mut() = Some(state.clone());
+            div()
+                .w(px(400.))
+                .h(px(480.))
+                .child(TableMirror::data_table(&state, cx))
+                .into_any_element()
+        }),
+    );
+    let state = held.borrow().clone().expect("the table was drawn");
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    redraw(cx);
+    (cx, state)
+}
+
+/// A table in no [`TablePlace`], whose keys and presses are component's
+/// under every toolkit's rules, has its ring round the row component
+/// selected, by a key and from code. Without the mirror told of component's
+/// selection the ring stays round the first row.
+#[gpui::test]
+fn a_table_in_no_place_rings_the_row_it_selected(base: &mut TestAppContext) {
+    for toolkit in [
+        ListInteraction::WinUiListView,
+        ListInteraction::QtItemView,
+        ListInteraction::GtkListBox,
+    ] {
+        let mut app = base.clone();
+        let (cx, state) = unplaced_window(&mut app, |r| {
+            r.list.interaction = Some(toolkit);
+            with_global_ring(r);
+            let rule = ListRule::new()
+                .row(PartPatch::new().focus(Some(ring_out(-3.0, None))))
+                .container(PartPatch::new().focus(None));
+            r.apply_patch(&ThemePatch::new().list(rule));
+        });
+        let at = centre(bounds(cx, CELL_NAMES[2][0]));
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+        redraw(cx);
+        assert_eq!(rings(cx).len(), 0, "{toolkit:?}: after a press");
+        cx.simulate_keystrokes("down");
+        cx.run_until_parked();
+        for row in [3, 5] {
+            if row == 5 {
+                cx.update(|_, cx| state.update(cx, |table, cx| table.set_selected_row(5, cx)));
+                cx.run_until_parked();
+            }
+            redraw(cx);
+            redraw(cx);
+            assert_eq!(
+                cx.update(|_, cx| state.read(cx).selection()),
+                TableSelection::Row(row),
+                "{toolkit:?}: precondition"
+            );
+            let (drawn, place) = (rings(cx), bounds(cx, ROW_NAMES[row]));
+            assert_eq!(drawn.len(), 1, "{toolkit:?}, row {row}: {drawn:?}");
+            assert!(
+                is_round(drawn[0], place, [-1.0; 2]),
+                "{toolkit:?}: {drawn:?} round row {row}, {place:?}"
+            );
+        }
+    }
+}
+
+/// Under kde-breeze the cell under the pointer in the row such a table
+/// selected is filled as a selected one's, `Highlight.lighter(110)`
+/// (issue 4's rationale, L3), and another row's is not. Without the mirror told of
+/// the selection the selected row's cell is filled as any other's.
+#[gpui::test]
+fn a_table_in_no_place_hovers_its_selected_row_as_one(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let chosen = WidgetState::SELECTED | WidgetState::HOVER;
+    let fill = crate::fill_of(
+        &r.list.highlight(crate::widgets::table_parts::table(chosen)),
+        "list.highlight",
+    )
+    .ok()
+    .flatten()
+    .expect("a selected row's fill under the pointer");
+    let (cx, state) = unplaced_window(cx, |_| {});
+    cx.update(|_, cx| state.update(cx, |table, cx| table.set_selected_row(3, cx)));
+    cx.run_until_parked();
+    redraw(cx);
+    for row in [3, 2] {
+        let at = centre(bounds(cx, CELL_NAMES[row][0]));
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        cx.run_until_parked();
+        repaint(cx);
+        let filled = cx.update(|window, _| {
+            let at = at.scale(window.scale_factor());
+            scene_quads(window)
+                .iter()
+                .any(|q| q.background.as_solid() == Some(fill) && q.bounds.contains(&at))
+        });
+        assert_eq!(filled, row == 3, "the pointer on row {row}");
+    }
+}
+
 /// The ring is the table's: its row scrolled out by the wheel, the pointer
 /// moved meanwhile, and back in has it again; a press on the ringed row
 /// takes it, and so does the window left and made active again. With the

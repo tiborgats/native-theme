@@ -532,6 +532,10 @@ pub struct TableMirror<S: TableSource> {
     /// The selection the current cell last followed
     /// ([`TableMirror::follow_selection`]).
     followed: Cell<TableSelection>,
+    /// The selection component's table has, as of the last time it told that
+    /// it changed ([`TableMirror::selected`]) or the mirror moved it with its
+    /// row.
+    told: Cell<TableSelection>,
     /// Whether a [`super::TablePlace`], which moves the current cell, holds
     /// the table: without one no cell is current.
     held: Cell<bool>,
@@ -547,7 +551,7 @@ pub struct TableMirror<S: TableSource> {
     /// its keys are at.
     row_focus: RowFocus,
     /// Whether component's own table selected another item since its header
-    /// was last drawn ([`TableMirror::let_go`]).
+    /// was last drawn ([`TableMirror::selected`]).
     reselected: Cell<bool>,
     /// How many rows the table had when it was last drawn, those its body
     /// was laid out with ([`TableMirror::in_view`]).
@@ -695,6 +699,7 @@ impl<S: TableSource> TableMirror<S> {
             start_pinned: None,
             current: Cell::default(),
             followed: Cell::default(),
+            told: Cell::default(),
             held: Cell::new(false),
             focus: None,
             body: None,
@@ -741,7 +746,33 @@ impl<S: TableSource> TableMirror<S> {
             }
         })
         .detach();
+        // The mirror cannot ask the table while it is drawn, and no
+        // `TablePlace` need hold it to tell.
+        cx.observe_self(|table, _| Self::selected(table)).detach();
         state
+    }
+
+    /// Records the selection of component's own `table`, which the rows and
+    /// cells of a table whose current cell no [`super::TablePlace`] moves are
+    /// drawn by ([`TableMirror::drawn_selection`]); another one than before is
+    /// by a key or a press of component's, or by the application.
+    fn selected(table: &TableState<Self>) {
+        let selection = table.selection();
+        let mirror = table.delegate();
+        if mirror.told.replace(selection) != selection && !mirror.held.get() {
+            mirror.reselected.set(true);
+        }
+    }
+
+    /// The selection the rows and cells are drawn by: the one the current
+    /// cell follows where a [`super::TablePlace`] moves one, else that of
+    /// component's table.
+    fn drawn_selection(&self) -> TableSelection {
+        if self.held.get() {
+            self.followed.get()
+        } else {
+            self.told.get()
+        }
     }
 
     /// The focus of `table` shows as no key's from now on
@@ -777,6 +808,7 @@ impl<S: TableSource> TableMirror<S> {
         let mirror = table.delegate();
         mirror.with_current(super::CurrentItem::replaced);
         mirror.followed.set(TableSelection::None);
+        mirror.told.set(TableSelection::None);
         let before = mirror.selection();
         mirror.change_selection(ItemSelection::replaced);
         Self::selection_told(table, &before, cx);
@@ -1392,6 +1424,7 @@ impl<S: TableSource> TableMirror<S> {
         mirror
             .followed
             .set(Self::moved(mirror.followed.get(), &moved));
+        mirror.told.set(after);
         if after != before {
             table.set_selection(after, cx);
         }
@@ -2301,15 +2334,13 @@ impl<S: TableSource> TableMirror<S> {
     /// current cell, as under a theme that states no Qt item view: no cell
     /// is then current and component's table takes the presses. Its
     /// selection is still recorded, so the rows and cells the mirror draws
-    /// know they are chosen (the review of round 27, S1), and where it is
-    /// another one, a key or a press of component's moved it.
+    /// know they are chosen (the review of round 27, S1), as in a table no
+    /// place holds ([`TableMirror::selected`]).
     pub(super) fn let_go(table: &TableState<Self>) {
+        table.delegate().held.set(false);
+        Self::selected(table);
         let mirror = table.delegate();
-        mirror.held.set(false);
-        let selection = table.selection();
-        if mirror.followed.replace(selection) != selection {
-            mirror.reselected.set(true);
-        }
+        mirror.followed.set(mirror.told.get());
     }
 
     /// Marks the table as held by a [`super::TablePlace`] whose box ends at
@@ -2475,7 +2506,7 @@ impl<S: TableSource> TableMirror<S> {
             let current = self.current.get().get();
             return current.is_some_and(|(row, _)| row == row_ix);
         }
-        match self.followed.get() {
+        match self.drawn_selection() {
             TableSelection::Row(row) | TableSelection::Cell(row, _) => row == row_ix,
             TableSelection::Column(_) | TableSelection::None => {
                 !disabled && (0..row_ix).all(|row| self.source.row_disabled(row, cx))
@@ -3216,7 +3247,7 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                 && self.change_selection(|selection| selection.is_selected(row_ix, 0))
         });
         let chosen = !disabled
-            && (owned == Some(true) || self.followed.get() == TableSelection::Row(row_ix));
+            && (owned == Some(true) || self.drawn_selection() == TableSelection::Row(row_ix));
         let state = super::table_parts::RowState {
             disabled,
             chosen,
@@ -3314,7 +3345,7 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
             Some(owned) => owned.selected,
             None => {
                 !disabled
-                    && match self.followed.get() {
+                    && match self.drawn_selection() {
                         TableSelection::Row(row) => row == row_ix,
                         TableSelection::Cell(row, laid) => row == row_ix && laid == col_ix,
                         TableSelection::Column(laid) => laid == col_ix,
@@ -3393,7 +3424,7 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         let cell = super::table_parts::CurrentCell {
             current,
             disabled,
-            column: self.followed.get() == TableSelection::Column(col_ix),
+            column: self.drawn_selection() == TableSelection::Column(col_ix),
             chosen: selected,
             cells: self.cells.get(),
             owned,
