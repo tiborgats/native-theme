@@ -2,8 +2,8 @@
 //! gpui-base's, where the theme states one gpui-base cannot draw: another
 //! width (`caret.width`), a blink that fades (`caret.fade_ms`) or whose two
 //! times differ (`caret.blink_on_ms`, `caret.blink_off_ms`), or one that
-//! typing leaves alone (`CaretTyping::Unaffected`). gpui-base draws
-//! a caret 1 px wide that goes and comes at once in equal phases and rests
+//! answers keys as GTK's do (`CaretTyping::Unaffected`, `RestartsAtPress`).
+//! gpui-base draws a caret 1 px wide that goes and comes at once in equal phases and rests
 //! at a key, and keeps its blink's phase to itself (gpui-base 1.1.0
 //! `src/input/base/blink_cursor.rs`), so the caret here has a clock of its
 //! own.
@@ -123,10 +123,11 @@ impl Blink {
     }
 
     /// How long the caret stays as it is, from then on: zero while it fades,
-    /// `None` where it changes no more.
-    fn steady_for(&self, since: Duration, quiet: Duration) -> Option<Duration> {
+    /// `None` where it changes no more. A blink that starts in `ahead` has
+    /// the caret shown until then, `since` zero.
+    fn steady_for(&self, ahead: Duration, since: Duration, quiet: Duration) -> Option<Duration> {
         let (left, shown) = self.phase(since).filter(|_| !self.ended(quiet))?;
-        let steady = left.saturating_sub(self.fade_of(shown));
+        let steady = ahead + left.saturating_sub(self.fade_of(shown));
         Some(match self.stop {
             Some(stop) => steady.min(stop.saturating_sub(quiet)),
             None => steady,
@@ -166,10 +167,10 @@ impl Look {
         };
         let width = width.unwrap_or(BASE_WIDTH);
         // gpui-base's blink rests at a key; the application's own keeps that.
-        let goes_on = typing == Some(CaretTyping::Unaffected)
+        let as_gtks = press_leaves(typing)
             && applied.is_none_or(|applied| applied == installed)
             && !blink.off.is_zero();
-        (width != BASE_WIDTH || !blink.is_base() || goes_on).then_some(Self {
+        (width != BASE_WIDTH || !blink.is_base() || as_gtks).then_some(Self {
             width,
             blink,
             typing,
@@ -177,9 +178,18 @@ impl Look {
     }
 }
 
+/// Whether a press of the pointer leaves the blink's phase under `typing`,
+/// as in GTK's fields (gnome-rows.md GN-86.5).
+pub(super) fn press_leaves(typing: Option<CaretTyping>) -> bool {
+    matches!(
+        typing,
+        Some(CaretTyping::Unaffected | CaretTyping::RestartsAtPress)
+    )
+}
+
 /// What a caret's blink answers to: the focus coming or going starts it
-/// anew, and the caret moving or the text changing does what a key does
-/// ([`Clock::answer`]).
+/// anew, and the caret moving or the text changing is answered by
+/// [`Clock::changed`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Seen {
     /// Whether the field has the focus in an active window, and is enabled.
@@ -197,7 +207,9 @@ pub(super) type CaretBox = (Bounds<Pixels>, Bounds<Pixels>);
 
 /// The time a field's caret blinks by.
 pub(super) struct Clock {
-    /// When the blink started, as its phase counts.
+    /// When the blink started, as its phase counts; still to come after a
+    /// key that starts it as GTK's does ([`Clock::start_at_key`]), the caret
+    /// shown until then.
     since: Instant,
     /// What kept it going last, as its time-out counts.
     kept: Instant,
@@ -213,7 +225,12 @@ impl Clock {
         let (clock, of) = (cx.weak_entity(), window.window_handle());
         let keys = cx.intercept_keystrokes(move |event, window, cx| {
             if window.window_handle() == of && !event.keystroke.is_modifier_key() {
-                focused(&clock, cx, Self::answer);
+                let arrows = ["left", "right", "up", "down"];
+                if arrows.contains(&event.keystroke.key.as_str()) {
+                    focused(&clock, cx, Self::arrow);
+                } else {
+                    focused(&clock, cx, Self::key);
+                }
             }
         });
         let now = cx.background_executor().now();
@@ -249,28 +266,75 @@ impl Clock {
         self.next = None;
     }
 
-    /// Does what a key's press does to the blink, each repeat a press too,
-    /// and what it does to the text and the caret: as the theme states it,
-    /// else as gpui-base's own, which starts again.
-    fn answer(&mut self, cx: &mut Context<Self>) {
+    /// Does what a key's press does to the blink, each repeat a press too: as
+    /// the theme states it, else as gpui-base's own, which starts again.
+    fn key(&mut self, cx: &mut Context<Self>) {
         match self.look.typing {
             Some(CaretTyping::ShownAtPress) => self.show(cx),
-            Some(CaretTyping::Unaffected) => self.go_on(cx),
+            Some(CaretTyping::Unaffected) => self.start_ended(cx),
+            Some(CaretTyping::RestartsAtPress) => self.start_at_key(cx),
             _ => self.start(cx),
         }
     }
 
-    /// Lets the blink go on as it is, its time-out counted anew; one that
-    /// had ended starts again, as GTK's does at a key after the time-out
-    /// (gnome-rows.md GN-74).
-    fn go_on(&mut self, cx: &mut Context<Self>) {
+    /// Does what an arrow key's press does to the blink: starts it again
+    /// under `Unaffected`, else what any key does.
+    fn arrow(&mut self, cx: &mut Context<Self>) {
+        match self.look.typing {
+            Some(CaretTyping::Unaffected) => self.start_at_key(cx),
+            _ => self.key(cx),
+        }
+    }
+
+    /// Does what the caret moving or the text changing does to the blink:
+    /// what a key does; where a press of the pointer leaves the blink
+    /// ([`press_leaves`]), no more than the key or the press did, unless the
+    /// blink had ended.
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        if press_leaves(self.look.typing) {
+            self.start_ended(cx);
+        } else {
+            self.key(cx);
+        }
+    }
+
+    /// Starts the blink again as GTK's does at a key: shown, its next fade a
+    /// whole cycle less one fade later (gnome-rows.md GN-86.7).
+    fn start_at_key(&mut self, cx: &mut Context<Self>) {
+        self.start(cx);
+        if let Some(since) = self.since.checked_add(self.look.blink.off) {
+            self.since = since;
+        }
+    }
+
+    /// Whether the blink has ended.
+    fn ended(&self, cx: &Context<Self>) -> bool {
         let now = cx.background_executor().now();
         let quiet = now.saturating_duration_since(self.kept);
-        if self.look.blink.ended(quiet) {
+        self.look.blink.ended(quiet)
+    }
+
+    /// Starts a blink that has ended again, as GTK's does at a letter and at
+    /// a press then (gnome-rows.md GN-86.6, GN-86.7); leaves one that has not
+    /// as it is, its end too.
+    fn start_ended(&mut self, cx: &mut Context<Self>) {
+        if self.ended(cx) {
             self.start(cx);
-        } else {
-            self.kept = now;
         }
+    }
+
+    /// Puts the blink's end off to its whole time-out from now, its phase as
+    /// it is; one that has ended stays so.
+    fn put_off(&mut self, cx: &mut Context<Self>) {
+        if !self.ended(cx) {
+            self.kept = cx.background_executor().now();
+        }
+    }
+
+    /// As [`Self::put_off`], but one that has ended starts again.
+    fn put_off_or_start(&mut self, cx: &mut Context<Self>) {
+        self.start_ended(cx);
+        self.put_off(cx);
     }
 
     /// Has the field drawn anew in `wait`.
@@ -288,6 +352,18 @@ impl Clock {
 /// Starts the blink of `clock` again, shown, where its field has the focus.
 pub(super) fn restart(clock: &WeakEntity<Clock>, cx: &mut App) {
     focused(clock, cx, Clock::start);
+}
+
+/// A press of the pointer in the field of `clock`, where it leaves the
+/// blink's phase ([`press_leaves`]), puts the blink's end off (gnome-rows.md
+/// GN-86.6). A blink that has ended starts again where the press moves the
+/// caret ([`Clock::changed`]), in a text `area` at the caret's own place too.
+pub(super) fn pressed(clock: &WeakEntity<Clock>, area: bool, cx: &mut App) {
+    if area {
+        focused(clock, cx, Clock::put_off_or_start);
+    } else {
+        focused(clock, cx, Clock::put_off);
+    }
 }
 
 /// Does `what` to `clock` where its field has the focus, and has it drawn.
@@ -328,7 +404,7 @@ pub(super) fn own(
             if refocused {
                 clock.start(cx);
             } else {
-                clock.answer(cx);
+                clock.changed(cx);
             }
         });
     }
@@ -336,12 +412,13 @@ pub(super) fn own(
         return (clock, None);
     }
     let now = cx.background_executor().now();
-    let (since, quiet) = {
+    let (ahead, since, quiet) = {
         let clock = clock.read(cx);
         let past = |then: Instant| now.saturating_duration_since(then);
-        (past(clock.since), past(clock.kept))
+        let ahead = clock.since.saturating_duration_since(now);
+        (ahead, past(clock.since), past(clock.kept))
     };
-    match look.blink.steady_for(since, quiet) {
+    match look.blink.steady_for(ahead, since, quiet) {
         Some(wait) if wait.is_zero() => window.request_animation_frame(),
         Some(wait) => {
             let due = clock.read(cx).next.as_ref().map(|(due, _)| *due);
@@ -400,7 +477,7 @@ mod tests {
 
     /// How long the blink changes nothing, `at` milliseconds after its start.
     fn steady(blink: Blink, at: u64) -> Option<Duration> {
-        blink.steady_for(ms(at), ms(at))
+        blink.steady_for(Duration::ZERO, ms(at), ms(at))
     }
 
     fn near(a: &[f32], b: &[f32]) -> bool {
@@ -515,5 +592,22 @@ mod tests {
             waits,
             [400, 300, 0, 0, 400, 0, 50].map(|wait| Some(ms(wait)))
         );
+    }
+
+    /// A blink that starts 600 from now changes nothing for these 600 and
+    /// its 300 before the fade (gnome-rows.md GN-86.7: 900), and no longer
+    /// than to its end. Without the 600 the field would be drawn at 300.
+    #[test]
+    fn a_blink_still_to_start_waits_for_it() {
+        let blink = Blink {
+            on: ms(600),
+            off: ms(600),
+            fade: ms(300),
+            stop: Some(ms(10_000)),
+        };
+        let wait = |quiet| blink.steady_for(ms(600), Duration::ZERO, ms(quiet));
+        assert_eq!(wait(0), Some(ms(900)));
+        assert_eq!(wait(9_500), Some(ms(500)));
+        assert_eq!(wait(10_000), None);
     }
 }

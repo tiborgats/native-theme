@@ -274,6 +274,7 @@ fn framed(info: WidgetInfo, home: &str) -> WidgetInfo {
     info.config("drawn by", "native_theme_gpui::widgets::TextField, a layer round gpui-component's field: the field is drawn without its own fill, line or focus line (bordered(false), focus_bordered(false)), and the layer's frame and ring go round it (native-theme-gpui/widgets/text_field.rs)")
         .config("frame", format!("{home} at rest, focused or disabled, each with its hovered and pressed look, as the theme states it: fill, line and shadows (native-theme-gpui/widgets/frame.rs, PartFrame::answering)"))
         .config("letters", "the editor's style set once more after the field's render: the placeholder in the part's placeholder colour, the caret in colors.caret, a misspelled word's wave in colors.spelling_error where stated; the selected text one decoration over the selection in colors.text_selection.foreground (native-theme-gpui/widgets/text_field.rs, Letters)")
+        .config("caret and keys", "what a key and a press do to the caret's blink, as input.caret_typing and text_area.caret_typing state it; under Unaffected and RestartsAtPress, and where caret.width, caret.fade_ms or two unequal blink times are stated, the field draws the caret in gpui-base's place (native-theme-gpui/widgets/caret.rs, Clock)")
 }
 
 /// What a field takes of the installed 0.8.0 theme, for its info.

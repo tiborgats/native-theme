@@ -62,20 +62,25 @@ use step_box::StepBox;
 ///   blink starts again, shown, at each key's press and release (K806).
 ///   Where the theme states another width than gpui-base's 1 px
 ///   (`caret.width`), a fade (`caret.fade_ms`), unequal times
-///   (`caret.blink_on_ms`, `caret.blink_off_ms`) or a blink that typing
-///   leaves alone (`Unaffected`), a caret of the field's own
-///   in gpui-base's place: as wide as stated, on whole device pixels, shown
-///   and hidden for the stated times, fading at the end of each, and shown
-///   for good `caret.blink_timeout_ms` after the last key, edit, movement or
-///   focus; its blink starts again at each of these. Where
+///   (`caret.blink_on_ms`, `caret.blink_off_ms`) or a blink that answers
+///   keys as GTK's do (`Unaffected`, `RestartsAtPress`), a caret of the
+///   field's own in gpui-base's place: as wide as stated, on whole device
+///   pixels, shown and hidden for the stated times, fading at the end of
+///   each, and shown for good `caret.blink_timeout_ms` after the last key,
+///   edit, movement or focus; its blink starts again at each of these. Where
 ///   `input.caret_typing` (a text area's `text_area.caret_typing`) is
 ///   `SolidUntilRelease`, it starts again at a key's release too; where it
 ///   is `ShownAtPress`, at the focus alone, and a key shows the caret until
-///   the blink's next turn; where it is `Unaffected`, at the focus, at a
-///   press in the field and at a key after the blink's end, and every other
-///   key leaves the blink as it is, its time-out counted anew. A text area with several carets keeps
-///   gpui-base's, and so does an application that set `Theme::cursor_blink`
-///   itself, but for the width. Elsewhere gpui-base's own.
+///   the blink's next turn; where it is `Unaffected`, an arrow key starts it
+///   again, its next fade a whole cycle less one fade later, and every other
+///   key leaves it as it is, its end too; where it is `RestartsAtPress`,
+///   every key does what the arrow does. Under these two a press in the field
+///   leaves the blink's phase and counts its time-out anew, and after the
+///   blink's end a key or a press that moves the caret starts it again, in a
+///   text area a press at the caret's own place too. A text area with several
+///   carets keeps gpui-base's, and so does an application that set
+///   `Theme::cursor_blink` itself, but for the width. Elsewhere gpui-base's
+///   own.
 /// * **The text's row** in a single-line, a number and a time field: where
 ///   the theme states `input.text_box_height` and the text's
 ///   `centre_baseline`, the baseline they give, the placeholder's by its
@@ -2131,11 +2136,20 @@ fn layered<S: press::Pressed>(
     // A key's release starts a line's blink again, and that of a caret drawn
     // here in a text area too.
     let typing = typing || (solid && clock.is_some());
-    // A press places the caret, which is then shown, also where keys leave
-    // its blink alone.
-    let placed = clock
-        .clone()
-        .filter(|_| caret_typing == Some(native_theme::CaretTyping::Unaffected));
+    // A press anywhere in the frame, its padding too, puts the end of a blink
+    // it leaves alone off.
+    let area = matches!(kind, Kind::Area);
+    let pressed = clock.clone().filter(|_| caret::press_leaves(caret_typing));
+    let pressed = pressed.map(|clock| {
+        div()
+            .absolute()
+            .inset_0()
+            .capture_any_mouse_down(move |event, _, cx| {
+                if event.button == gpui::MouseButton::Left {
+                    caret::pressed(&clock, area, cx);
+                }
+            })
+    });
     let restart = move |window: &mut Window, cx: &mut App| {
         restart_blink(&released, window, cx);
         if let Some(clock) = &clock {
@@ -2165,19 +2179,13 @@ fn layered<S: press::Pressed>(
     let framed = frame
         .relative()
         .flex()
+        .children(pressed)
         .children(beside)
         .child(editor)
         .child(
             div()
                 .flex_1()
                 .min_w_0()
-                .when_some(placed, |field, clock| {
-                    field.capture_any_mouse_down(move |event, _, cx| {
-                        if event.button == gpui::MouseButton::Left {
-                            caret::restart(&clock, cx);
-                        }
-                    })
-                })
                 .when(typing, |field| {
                     let (lifted, held) = (restart.clone(), Rc::new(Cell::new(window.modifiers())));
                     field
