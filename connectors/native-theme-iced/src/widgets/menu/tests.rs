@@ -4112,7 +4112,7 @@ fn a_bar_moved_from_a_focused_field_takes_no_focus() -> TestResult {
     Ok(())
 }
 
-/// K605, K682, K580, K608 (core's `PassOn`; probe Q25, KQ-25.2): in a
+/// K605, K682, K580, K608 (core's `PassOn`; probe Q25, K694): in a
 /// window a [`crate::window_scale`] wraps, a key `File`'s open menu does
 /// not take, Alt+H for the Help title, Alt+E for `&Edit`, a plain `h`, an
 /// `x` no entry marks, reaches no shortcut of the application and no
@@ -6347,7 +6347,7 @@ fn under_another_theme_iced_aw_places_the_context_menu() -> TestResult {
     Ok(())
 }
 
-/// Review 42, M2 (K692, K693, KQ-25.1): Alt+F pressed twice while the bar
+/// Review 42, M2 (K692, K693): Alt+F pressed twice while the bar
 /// is disabled clicks `&Find`, alone, each time; those presses are no tie's
 /// turns, so with the bar enabled again the first Alt+F is Find's turn
 /// again: it takes the focus and opens no menu.
@@ -6503,7 +6503,7 @@ fn table_of(
 }
 
 /// The centre of `item` as Qt's `QRect::center()` takes it, x + (w − 1) / 2
-/// and y + (h − 1) / 2 rounded down (probe Q72, KQ-72.1).
+/// and y + (h − 1) / 2 rounded down (probe Q72, K1218).
 fn qt_centre(item: Rectangle) -> Point {
     Point::new(
         item.x + ((item.width - 1.0) / 2.0).floor(),
@@ -6538,7 +6538,7 @@ fn row_centre(list: Layout<'_>, index: usize) -> Result<Point, &'static str> {
 }
 
 /// Where the Menu key opens the menu round a view at `view` with no current
-/// item: w / 2 and (h − 1) / 2 of it, rounded down (probe Q72, KQ-72.3).
+/// item: w / 2 and (h − 1) / 2 of it, rounded down (probe Q72, K1220).
 fn view_middle(view: Rectangle) -> Point {
     Point::new(
         view.x + (view.width / 2.0).floor(),
@@ -6557,12 +6557,12 @@ fn left_click(window: &mut Window<'_>, point: Point) {
     }
 }
 
-/// kde-more.md K1185, K1186 (probe Q72, KQ-72.1, KQ-72.3, KQ-72.4,
-/// KQ-72.6): in a table under Qt's item view model, the view focused with
+/// kde-more.md K1185, K1186 (probe Q72, K1218, K1220, K1221,
+/// K1223): in a table under Qt's item view model, the view focused with
 /// no current cell (by a press under the rows), the Menu key opens the
 /// context menu at the view's middle, w / 2 and (h − 1) / 2 rounded down,
 /// and once that menu closes cell (0, 0) is current, nothing chosen, the
-/// Menu key opening the next menu at its centre (KQ-72.3, KQ-65.4; review 63
+/// Menu key opening the next menu at its centre (K1220, K1185; review 63
 /// S3); cell (3, 1) made current by a click, whose choice the
 /// application does not take (the table built with none chosen), at the
 /// cell's centre as Qt's `QRect::center()` takes
@@ -6665,7 +6665,7 @@ fn the_menu_key_opens_the_context_menu_at_the_current_cells_centre() -> TestResu
 /// opens above the window on the screen. Before the scroll it opens at the
 /// cell's centre. The opening press chooses no row. A row clicked at the
 /// end and scrolled out below the view: the menu at the window's bottom
-/// (review 63 M1), where KDE's opens below the window (KQ-72.2).
+/// (review 63 M1), where KDE's opens below the window (K1219).
 #[test]
 fn the_menu_key_opens_the_context_menu_for_a_cell_scrolled_out_of_view() -> TestResult {
     use crate::widgets::drop_down::tests::{held_key, key_event};
@@ -6740,11 +6740,11 @@ fn scrolled_out_below(
     Ok((low, centre(&window.node, low)?))
 }
 
-/// Probe Q72, KQ-72.1 to KQ-72.4, KQ-72.6: in a list under Qt's item view
+/// Probe Q72, K1218 to K1221, K1223: in a list under Qt's item view
 /// model the Menu key opens the context menu as in a table: a list of 12
 /// rows focused with no current row (by a press under the rows), at the
 /// list's middle, w / 2 and (h − 1) / 2 rounded down, and once that menu
-/// closes at row 0's centre, row 0 then current (KQ-72.3; review 63 S3); in
+/// closes at row 0's centre, row 0 then current (K1220; review 63 S3); in
 /// a list of 40
 /// rows, row 3 made current by a click, at the row's
 /// centre as Qt's `QRect::center()` takes it, the pointer far; right to

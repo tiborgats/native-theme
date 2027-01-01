@@ -214,10 +214,10 @@ enum Found {
 /// row above it, unselected, the view sending the rows selected after the
 /// removal, the removed row dropped and the others found again by their
 /// keys, where they differ from the rows the application names
-/// ([`super::selection::Anchor::held`]; KQ-77.5: Extended and Multi
+/// ([`super::selection::Anchor::held`]; K1262: Extended and Multi
 /// selection, the last row's removal too, the other rows' selection kept,
 /// `currentChanged` and `selectionChanged` firing;
-/// KQ-78.6: Contiguous selection alike, and the first row's removal there
+/// K1278: Contiguous selection alike, and the first row's removal there
 /// taking the row after it, as here; a disabled row above not measured);
 /// and where none of the rows is kept
 /// none is current, and none is made current while the view keeps the
@@ -450,7 +450,7 @@ impl Current {
     /// ([`crate::scale::menu_key_closing`]); the next [`Self::follow`]
     /// after that takes the close as the focus given back, as Qt's view
     /// makes its first item current then, nothing selected (probe Q72,
-    /// KQ-72.3; KQ-65.4).
+    /// K1220; K1185).
     pub(crate) fn menu_key_none(&mut self) {
         let closed = Rc::new(Cell::new(false));
         crate::scale::menu_key_closing(Rc::clone(&closed));
@@ -1985,7 +1985,7 @@ where
                 // application names no chosen row and no row is pressed, in
                 // a disabled list too (K288); not where several rows are
                 // selected, whose row above is made current unselected
-                // (KQ-77.5).
+                // (K1262).
                 if pressed.is_none()
                     && !doubled
                     && self.many.is_none()
@@ -1998,7 +1998,7 @@ where
             if let Some(many) = &self.many {
                 // Several selected: the rows selected after the current
                 // row's removal, followed by their keys, where the
-                // application left its own as they were (KQ-77.5:
+                // application left its own as they were (K1262:
                 // `selectionChanged` fires).
                 if removed {
                     state.anchor.removed(&many.items);
@@ -2049,7 +2049,7 @@ where
                     press_change(event, modifiers, selected, false)
                 };
                 // With no row current a range runs from the row at the
-                // view's top (KQ-77.9: from row 0 unscrolled).
+                // view's top (K1266: from row 0 unscrolled).
                 let from = if none_current {
                     content(layout).and_then(|rows| {
                         let view = layout.children().next()?.children().next()?.bounds();
@@ -2118,7 +2118,7 @@ where
             }
         } else if held && list && (is_space(event) || is_control_space(event)) {
             // Space chooses the current row (K271), several selected rows
-            // adding it, a second Space keeping it (K281, KQ-77.3);
+            // adding it, a second Space keeping it (K281, K1260);
             // Ctrl+Space toggles the current row's choice,
             // leaving it current; on a disabled row neither does anything
             // (K275 (5)); with none current they do nothing.
@@ -2142,8 +2142,8 @@ where
             }
         } else if held && list && self.many.is_some() && is_select_all(event) {
             // Ctrl+A selects every row not disabled, the current row and
-            // the anchor kept (KQ-63.3, K281); with no row current too,
-            // none made current (KQ-77.12).
+            // the anchor kept (K1173, K281); with no row current too,
+            // none made current (K1269).
             let row = self.current(state).unwrap_or_default();
             if let Some(message) = self.select(&mut state.anchor, Change::All, (Some(row), row)) {
                 shell.publish(message);
@@ -2153,7 +2153,7 @@ where
         // The Menu key opens the context menu round the list at the current
         // row's centre, also out of view, whatever the pointer's place; with
         // none current at the list's middle (kde-more.md K1185; probe Q72,
-        // KQ-72.1 to KQ-72.3).
+        // K1218 to K1220).
         if held && list && crate::scale::is_menu_key(event) {
             let view = layout
                 .children()
@@ -2220,7 +2220,7 @@ where
                 let on_deselect = self.on_deselect.as_deref();
                 let control = named.1 && list;
                 let message = if self.many.is_some() {
-                    // Several selected rows: by Shift and Control (KQ-63.3).
+                    // Several selected rows: by Shift and Control (K1173).
                     let change = key_change(key_modifiers(event), false);
                     self.select(&mut state.anchor, change, (from, next))
                 } else {

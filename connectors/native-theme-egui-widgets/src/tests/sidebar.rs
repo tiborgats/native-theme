@@ -408,7 +408,7 @@ fn the_sidebar_is_walked_by_arrows_and_is_one_tab_stop() -> TestResult {
     Ok(())
 }
 
-/// kde-more.md KQ-72.1, KQ-72.3, KQ-72.4: the Menu key on the focused side bar asks for its
+/// kde-more.md K1218, K1220, K1221: the Menu key on the focused side bar asks for its
 /// context menu at the current item's centre as `QRect::center` gives it; Shift+F10 asks for
 /// none, nor the Menu key with the focus elsewhere; with no current item, at the view's middle,
 /// `(width / 2, (height − 1) / 2)`; adwaita, which states no `sidebar.interaction`, none.
@@ -431,7 +431,7 @@ fn the_menu_key_asks_for_the_sidebars_menu_at_its_current_item() -> TestResult {
     assert!(shown.response.has_focus(), "the side bar focused");
     // the row inside the view, on whole points: Qt's `QRect::center` of its pixels is then
     // the floor of the middle of its first and last pixel, wherever the viewport's corner lies
-    // inside the view (KQ-72.1: a row 0..314 × 72..95 at (157, 83))
+    // inside the view (K1218: a row 0..314 × 72..95 at (157, 83))
     let view = shown.response.rect;
     assert!(
         view.contains_rect(row),
@@ -464,7 +464,7 @@ fn the_menu_key_asks_for_the_sidebars_menu_at_its_current_item() -> TestResult {
         .fold(egui::Rect::NOTHING, |all, row| all.union(*row));
     let view = shown.response.rect;
     assert!(view.contains_rect(within), "the rows in the view");
-    // KQ-72.3: (width / 2, (height − 1) / 2) of the view, each rounded down
+    // K1220: (width / 2, (height − 1) / 2) of the view, each rounded down
     let middle = egui::pos2(
         view.left() + (0.5 * view.width()).floor(),
         view.top() + (0.5 * (view.height() - 1.0)).floor(),
