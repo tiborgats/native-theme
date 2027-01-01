@@ -57,9 +57,30 @@ fn the_switch_turns_the_toolkits_and_the_themes_direction(cx: &mut TestAppContex
     }
 }
 
-/// Every page lays out in both directions, and the texts a column starts
-/// with stand at the edge the direction says: the page's headings, which are
-/// as wide as their texts, share their left edge or their right one. Without
+/// An element `page` starts a row or a column with, narrower than half the
+/// page.
+fn starts(page: Page) -> &'static str {
+    match page {
+        Page::Basic => "basic-button",
+        Page::Buttons => BUTTONS_PRIMARY,
+        Page::Inputs => PROBE_RATING,
+        Page::Data => LIST_DEMO,
+        Page::Feedback => "feedback-progress-upload-label",
+        Page::Typography => "typography-label-masked-caption",
+        Page::Layout => LAYOUT_BREADCRUMB,
+        Page::Overlays => PROBE_ALERT_DIALOG,
+        Page::Charts => CHARTS_PIE_CHART,
+        Page::Icons => IconSizeContext::Toolbar.cell(),
+        Page::ThemeMap => "theme-map-swatch-background",
+    }
+}
+
+/// Every page lays out in both directions, the element it starts a row or a
+/// column with ([`starts`]) left of the page's middle from left to right and
+/// right of it from right to left: on a page left unturned it stays at the
+/// left. And the texts a column starts with stand at the edge the direction
+/// says: the Typography page's headings, which are as wide as their texts,
+/// share their left edge or their right one. Without
 /// `NativeStyled::self_start_dir` they share the left one in both.
 #[gpui::test]
 fn every_page_lays_out_in_both_directions(cx: &mut TestAppContext) {
@@ -70,10 +91,22 @@ fn every_page_lays_out_in_both_directions(cx: &mut TestAppContext) {
         turn(&mut cx, &showcase, direction);
         for page in Page::ALL {
             show(&mut cx, &showcase, page);
-            let root = cx.debug_bounds(PAGE_ROOT);
+            let root = bounds_of(&mut cx, PAGE_ROOT);
             assert!(
-                root.is_some_and(|b| b.size.width > px(0.) && b.size.height > px(0.)),
+                root.size.width > px(0.) && root.size.height > px(0.),
                 "{direction:?}, {page:?}: the page root laid out at {root:?}"
+            );
+            let first = bounds_of(&mut cx, starts(page));
+            let at_start = if direction.is_rtl() {
+                first.left() > root.center().x
+            } else {
+                first.right() < root.center().x
+            };
+            assert!(
+                at_start,
+                "{direction:?}, {page:?}: {} at {first:?} is not in the half the page at \
+                 {root:?} starts with",
+                starts(page)
             );
         }
         show(&mut cx, &showcase, Page::Typography);
