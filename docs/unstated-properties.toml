@@ -2050,4 +2050,4 @@ reason = "the first level's arrow begins at the row's own padding, 2 in a list a
 [[open]]
 presets = ["macos-*"]
 properties = ["{tree.toggles_at_press,tree.highlight_after_arrow,tree.rows_transition,tree.arrow_button.min_size}"]
-question = "MAC-60.70 and MAC-60.71 name them as not read: the arrow's box, whether it acts at the press, its look under the pointer, and how the rows come and go. To measure: an outline view opened and closed by its arrow, every frame of it"
+question = "MAC-60.70 and MAC-60.71 name them as not read: the arrow's box, whether it acts at the press, its look under the pointer, and how the rows come and go; and the arrow's colour (tree.arrow) on a selected row, with the focus and without, in a disabled view and held, which is stated as at rest, the one state read. To measure: an outline view opened and closed by its arrow, every frame of it, and a folder's row in each of these states, light and dark"

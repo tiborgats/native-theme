@@ -94813,7 +94813,7 @@ preset = "kde-breeze"
 scheme = "light"
 at = "tree.rows_transition.duration_ms"
 value = 250
-source = "kde-more.md K1309: measured: 250 ms at the factors 0.5, 1 and 2"
+source = "kde-more.md K1309: measured: 250 ms at the factors 1 and 2"
 
 [[entry]]
 row = "KDE K1309"
@@ -94822,7 +94822,7 @@ preset = "kde-breeze"
 scheme = "dark"
 at = "tree.rows_transition.duration_ms"
 value = 250
-source = "kde-more.md K1309: measured: 250 ms at the factors 0.5, 1 and 2"
+source = "kde-more.md K1309: measured: 250 ms at the factors 1 and 2"
 
 [[entry]]
 row = "KDE K1309"

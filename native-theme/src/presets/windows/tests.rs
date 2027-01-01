@@ -2365,6 +2365,49 @@ const CHECKED: WidgetState = WidgetState::CHECKED;
 const DISABLED: WidgetState = WidgetState::DISABLED;
 const REST: WidgetState = WidgetState::NONE;
 
+/// A tree's arrow is in the colour of the list's text on each of its fills,
+/// the highlight's own on none of them, and its disabled one the grey text.
+#[test]
+fn contrast_themes_letter_a_tree_s_arrow_as_the_list_s_text() {
+    for t in ContrastTheme::all() {
+        let theme = t.resolve();
+        for (state, want) in [
+            (REST, t.button_text),
+            (HOVER, t.highlight_text),
+            (PRESSED, t.highlight_text),
+            (SELECTED, t.highlight_text),
+            (SELECTED | HOVER, t.highlight_text),
+            (SELECTED | PRESSED, t.highlight_text),
+            (DISABLED, t.gray),
+        ] {
+            assert_eq!(theme.tree.arrow(state).color, want, "{state:?} in {t:?}");
+            let text = theme.list.item_label(ListQuery::new(state)).color;
+            assert_eq!(text, want, "{state:?} in {t:?}");
+        }
+    }
+}
+
+/// The box of a tree's arrow is as high as the row's content (windows.md
+/// E153): WinUI's 20 where the text's line, 18.62 at 14 px, is lower, and the
+/// line where the system's text size makes it higher, 1.5 times that. A box
+/// of 20 alone left the arrow's press a part of such a row.
+#[test]
+fn a_tree_s_arrow_s_box_grows_with_the_text() {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let height = |scale| {
+            let ctx = ctx.clone().with_text_scale(scale);
+            let scaled = Theme::preset(Preset::Windows11).resolve(&ctx);
+            let [width, height] = scaled.tree.arrow_button(REST).min_size;
+            assert_eq!(width, Some(40.0));
+            (height, scaled.typography.body.line_height)
+        };
+        assert_eq!(height(1.0).0, Some(20.0));
+        let (box_height, line) = height(1.5);
+        assert!(line > 20.0);
+        assert_eq!(box_height, Some(line));
+    }
+}
+
 /// windows.md, *High contrast*: the lists, the menus, the side bar and the
 /// combo box, each cell (D33, E9).
 #[test]

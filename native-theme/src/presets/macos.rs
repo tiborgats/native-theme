@@ -4854,8 +4854,8 @@ const TREE_INDENT: f32 = 13.0;
 
 /// From an outline row's side to the ink of a first level's arrow, and from
 /// an arrow's ink to the label's: an arrow of the second level begins 27 from
-/// the view's side, and its label's ink 5 after its end
-/// (measured/macos-rows.md MAC-60.70).
+/// the view's side, so one of the first 27 - 13 = 14 from it, and its label's
+/// ink 5 after its end (measured/macos-rows.md MAC-60.70).
 const TREE_ARROW_INSET: f32 = 14.0;
 const TREE_ARROW_GAP: f32 = 5.0;
 

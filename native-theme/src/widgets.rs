@@ -1250,8 +1250,20 @@ pub enum ListInteraction {
     ///     left alone, so it is a Qt defect: **a known deviation, not
     ///     copied**; the press acts as left to right, making (row, 0)
     ///     current and selecting the row where the table selects rows.
+    /// * **A tree** that selects rows:
+    ///   * *The keys* (K256): Right opens a closed folder and goes from an
+    ///     open one to its first child, Left closes an open folder and goes
+    ///     from any other child to its folder, both turned round where the
+    ///     text runs right to left.
+    ///   * *The arrow* (K1308): a press of the left or the right button in its
+    ///     box opens or closes the folder at the press, with any key held
+    ///     (K1304), and leaves the selection and the current row as they are
+    ///     ([`TreeWidget::toggles_at_press`]).
+    ///   * *The text* (K1304): a click only selects, a double click opens or
+    ///     closes the folder, with any key held.
     ///
-    /// Not measured: a tree's keys; the look of several selected rows above
+    /// Not measured: a press on the empty box of a tree's row without
+    /// children; the look of several selected rows above
     /// scale 1 and their text colours; Control and Shift with Up, Down and
     /// the page keys under `ContiguousSelection` or `MultiSelection`, or in
     /// a table selecting columns; the

@@ -7,7 +7,7 @@ use crate::layout::{TitleAlign, TitlePlacement};
 use crate::motion::{PanelUnroll, Timing, Transition};
 use crate::paint::Paint;
 use crate::preset::{Preset, Theme};
-use crate::query::{Direction, MotionPreference, Scheme, ThemeContext, WidgetState};
+use crate::query::{Contrast, Direction, MotionPreference, Scheme, ThemeContext, WidgetState};
 use crate::reader::SystemOverrides;
 use crate::style::{FocusTravel, PartStated, PartStyle};
 use crate::widgets::{ButtonInteraction, MarkReveal, ResolvedTheme, SliderInteraction};
@@ -490,8 +490,9 @@ fn a_tree_s_first_arrow_is_mirrored() {
     }
 }
 
-/// The rows of a tree slide on KDE alone, 250 ms at any factor but 0 (kde-more.md K1309), and come
-/// at once on GNOME and Windows (gnome-rows.md GN-95.7, windows.md E154); macOS' was not read.
+/// The rows of a tree slide on KDE alone, 250 ms at the factors 1 and 2 and at once at 0 (kde-more.md
+/// K1309; 0.5 is derived from them), and come at once on GNOME and Windows (gnome-rows.md GN-95.7,
+/// windows.md E154); macOS' was not read.
 #[test]
 fn a_tree_s_rows_slide_on_kde_alone() {
     for (preset, theme) in every_theme() {
@@ -567,6 +568,43 @@ fn a_tree_s_arrow_has_each_desktop_s_colours() {
     let [rest, hover, pressed, selected, disabled] = arrow(&gnome);
     assert_eq!([rest, hover, pressed, selected], [text; 4]);
     assert_eq!(disabled, text.mul_alpha(0.5));
+}
+
+/// A tree's arrow under each desktop's raised contrast, in both schemes: macOS' darker and lighter
+/// than its secondary label (macos-rows.md MAC-60.71), GNOME's disabled at 0.4 in place of 0.5
+/// (gnome-rows.md GN-95.3). Without them the arrow stayed as it is at the normal contrast.
+#[test]
+fn a_tree_s_arrow_follows_the_contrast() {
+    let arrow = |preset, ctx: &ThemeContext, contrast, state| {
+        let theme = Theme::preset(preset).resolve(&ctx.clone().with_contrast(contrast));
+        assert_eq!(theme.context.contrast, contrast, "{preset:?}");
+        theme.tree.arrow(state).color
+    };
+    let schemes = [ThemeContext::light(), ThemeContext::dark()];
+    for (ctx, grey) in schemes.iter().zip([0x6c, 0x8b]) {
+        let want = Color::from_srgb8(grey, grey, grey, 0xff);
+        for preset in MACOS {
+            let raised = arrow(preset, ctx, Contrast::Increased, WidgetState::NONE);
+            assert_eq!(raised, want, "{preset:?}");
+            let normal = arrow(preset, ctx, Contrast::Normal, WidgetState::NONE);
+            assert_ne!(normal, want, "{preset:?}");
+        }
+    }
+    let texts = [[0x00, 0x00, 0x06, 0xcc], [0xff; 4]];
+    for (ctx, (text, faded)) in schemes.iter().zip(texts.into_iter().zip([0x52, 0x66])) {
+        let [r, g, b, a] = text;
+        let high = |state| arrow(Preset::Adwaita, ctx, Contrast::High, state);
+        for state in [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::SELECTED,
+        ] {
+            assert_eq!(high(state), Color::from_srgb8(r, g, b, a), "{state:?}");
+        }
+        let disabled = high(WidgetState::DISABLED);
+        assert_eq!(disabled, Color::from_srgb8(r, g, b, faded));
+    }
 }
 
 /// A tree's row is as high as a list's but on Windows, 32 for the list's 40, its text 1 over the
