@@ -1,4 +1,5 @@
 use super::*;
+use crate::macos::NumberDefault::{Absent, NotANumber, Number};
 use crate::macos::{AccessibilityOptions, Scrollbar, UnwatchedMacosSettings, WidgetFontData};
 use crate::{ButtonFocus, Color, FontSize, ResolvedTheme, Theme};
 
@@ -195,7 +196,7 @@ fn the_flags_reach_the_context() {
             differentiate_without_color: Some(true),
         },
         unwatched: UnwatchedMacosSettings {
-            toolbar_button_shapes: Some(true),
+            toolbar_button_shapes: Number(1),
             ..UnwatchedMacosSettings::default()
         },
         ..read()
@@ -262,7 +263,7 @@ fn the_colours_are_filed_under_the_contrast_they_were_read_at() {
 /// Full keyboard access is on at 2, off at 0 and where the default is absent
 /// (measured/macos-rows.md MAC-21.1, MAC-30.1); any other value is not
 /// stated, and a diagnostic names it. Font smoothing is stated where its
-/// default is set.
+/// default is set, off at 0 and on at another number.
 #[test]
 fn the_user_defaults_reach_their_settings() {
     let overrides = |keyboard_ui_mode, font_smoothing| {
@@ -275,23 +276,72 @@ fn the_user_defaults_reach_their_settings() {
             ..read()
         })
     };
-    for (mode, want) in [(None, false), (Some(0), false), (Some(2), true)] {
-        let read = overrides(mode, None);
+    for (mode, want) in [(Absent, false), (Number(0), false), (Number(2), true)] {
+        let read = overrides(mode, Absent);
         assert_eq!(read.full_keyboard_access, Some(want), "{mode:?}");
         assert!(read.diagnostics.is_empty(), "{mode:?}");
         assert_eq!(read.text_rendering, None);
     }
-    let unknown = overrides(Some(7), None);
+    let unknown = overrides(Number(7), Absent);
     assert_eq!(unknown.full_keyboard_access, None);
     let [diagnostic] = unknown.diagnostics.as_slice() else {
         panic!("one diagnostic, not {:?}", unknown.diagnostics);
     };
     assert!(diagnostic.message.contains('7'), "{diagnostic:?}");
-    for on in [false, true] {
+    for (value, on) in [(0, false), (1, true), (2, true)] {
+        let read = overrides(Absent, Number(value));
         assert_eq!(
-            overrides(None, Some(on)).text_rendering,
-            Some(TextRendering::new(None, None, None, Some(on)))
+            read.text_rendering,
+            Some(TextRendering::new(None, None, None, Some(on))),
+            "{value}"
         );
+        assert!(read.diagnostics.is_empty(), "{value}");
+    }
+}
+
+/// A user default that holds something else than a number, as
+/// `defaults write -g AppleFontSmoothing 2` makes a text, states nothing, and
+/// one diagnostic names it. Read as `boolForKey` and `integerForKey` read it,
+/// it turned font smoothing and full keyboard access off, and nothing said so.
+#[test]
+fn a_user_default_that_is_no_number_is_reported() {
+    let none = UnwatchedMacosSettings::default();
+    for (name, unwatched) in [
+        (
+            "AppleKeyboardUIMode",
+            UnwatchedMacosSettings {
+                keyboard_ui_mode: NotANumber,
+                ..none
+            },
+        ),
+        (
+            "AppleFontSmoothing",
+            UnwatchedMacosSettings {
+                font_smoothing: NotANumber,
+                ..none
+            },
+        ),
+        (
+            "showToolbarButtonShapes",
+            UnwatchedMacosSettings {
+                toolbar_button_shapes: NotANumber,
+                ..none
+            },
+        ),
+    ] {
+        let settings = MacosSettings {
+            unwatched,
+            ..read()
+        };
+        let overrides = overrides_from_settings(&settings);
+        let [diagnostic] = overrides.diagnostics.as_slice() else {
+            panic!("{name}: one diagnostic, not {:?}", overrides.diagnostics);
+        };
+        assert!(diagnostic.message.contains(name), "{diagnostic:?}");
+        assert_eq!(overrides.text_rendering, None, "{name}");
+        let want = (name != "AppleKeyboardUIMode").then_some(false);
+        assert_eq!(overrides.full_keyboard_access, want, "{name}");
+        assert!(!context_from_settings(&settings).button_shapes, "{name}");
     }
 }
 
@@ -366,7 +416,7 @@ fn each_setting_changes_its_own_rows_alone() {
             assert_eq!(glyphs, default, "{at}");
 
             let mut keyboard = settings.clone();
-            keyboard.unwatched.keyboard_ui_mode = Some(2);
+            keyboard.unwatched.keyboard_ui_mode = Number(2);
             let mut keyboard = theme_of(&keyboard);
             assert_eq!(
                 keyboard.toolbar.button_focus,
@@ -377,7 +427,7 @@ fn each_setting_changes_its_own_rows_alone() {
             assert_eq!(keyboard, default, "{at}");
 
             let mut smoothing = settings.clone();
-            smoothing.unwatched.font_smoothing = Some(false);
+            smoothing.unwatched.font_smoothing = Number(0);
             let mut smoothing = theme_of(&smoothing);
             assert_eq!(
                 smoothing.typography.rendering.smoothing,
@@ -388,7 +438,7 @@ fn each_setting_changes_its_own_rows_alone() {
             assert_eq!(smoothing, default, "{at}");
 
             let mut shapes = settings.clone();
-            shapes.unwatched.toolbar_button_shapes = Some(true);
+            shapes.unwatched.toolbar_button_shapes = Number(1);
             let mut shapes = theme_of(&shapes);
             assert_eq!(
                 shapes.toolbar.button != default.toolbar.button,
