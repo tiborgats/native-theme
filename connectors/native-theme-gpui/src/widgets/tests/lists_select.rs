@@ -626,17 +626,19 @@ fn tree_window(
     Entity<TreeState>,
     Entity<TreeSelection>,
 ) {
-    tree_window_with(cx, Rc::default())
+    tree_window_with(cx, Rc::default(), false)
 }
 
 /// How far a tree's cell starts past its row's leading edge for each level,
 /// as the test lays it.
 const INDENT: f32 = 20.;
 
-/// [`tree_window`], each Menu key told in `menus`.
+/// [`tree_window`], each Menu key told in `menus`, the box inside a
+/// [`NativeContextMenu`] of one row where `round`.
 fn tree_window_with(
     cx: &mut TestAppContext,
     menus: Rc<RefCell<Vec<KeyMenu>>>,
+    round: bool,
 ) -> (
     &mut VisualTestContext,
     Entity<TreeState>,
@@ -679,12 +681,17 @@ fn tree_window_with(
                     true
                 },
             );
-            div()
+            let view = div()
                 .debug_selector(|| VIEW.into())
                 .w(px(300.))
                 .h(px(200.))
-                .child(tree)
-                .into_any_element()
+                .child(tree);
+            if round {
+                view.native_context_menu(|b| b.item(MenuItem::new("Cut")))
+                    .into_any_element()
+            } else {
+                view.into_any_element()
+            }
         }),
     );
     let (state, selection) = held.borrow().clone().expect("the tree was drawn");
@@ -930,6 +937,26 @@ fn a_trees_removed_entry_makes_the_one_above_current(base: &mut TestAppContext) 
     assert!(tree_ids(cx, &selection).is_empty(), "nothing selected");
 }
 
+/// A right press on a tree's row chooses it and opens the menu round the
+/// tree, which takes the focus. Without the row handing the press on none
+/// opens: component's tree stops it there.
+#[gpui::test]
+fn a_right_press_on_a_trees_row_opens_the_menu_round_it(base: &mut TestAppContext) {
+    let (cx, state, selection) = tree_window_with(base, Rc::default(), true);
+    let at = centre(bounds(cx, TREE_NAMES[1]));
+    cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
+    cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
+    super::menu::faded_in(cx);
+    assert!(
+        cx.debug_bounds("native-menu-panel-0").is_some(),
+        "the right press opened no menu"
+    );
+    assert_eq!(tree_current(cx, &selection), Some(1), "the pressed row");
+    let focused = cx
+        .update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window));
+    assert!(!focused, "the menu took the focus");
+}
+
 /// K1218 and K1220 in a `Tree`: the Menu key opens at the centre of the
 /// current entry's cell, which starts after its indentation, the tree
 /// shorter than its view; with no current entry at the view's middle.
@@ -937,7 +964,7 @@ fn a_trees_removed_entry_makes_the_one_above_current(base: &mut TestAppContext) 
 #[gpui::test]
 fn the_menu_key_opens_at_a_trees_current_cell(base: &mut TestAppContext) {
     let menus: Rc<RefCell<Vec<KeyMenu>>> = Rc::default();
-    let (cx, _, selection) = tree_window_with(base, menus.clone());
+    let (cx, _, selection) = tree_window_with(base, menus.clone(), false);
     let last = || menus.borrow().last().copied().expect("a menu");
     let view = bounds(cx, VIEW);
     let (first, second) = (bounds(cx, TREE_NAMES[0]), bounds(cx, TREE_NAMES[1]));

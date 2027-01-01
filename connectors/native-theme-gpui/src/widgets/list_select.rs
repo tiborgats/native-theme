@@ -32,6 +32,7 @@ pub(super) use gtk::{losses, watched};
 use super::interaction::Toolkit;
 use super::item_selection::RowPick;
 use super::list_keys::{GoHow, RowAsk, TypedLetters, hear_keys, letter_in, letter_of, tab_in};
+use super::menu::PassedPress;
 use super::part_rings::{RowFocus, regained};
 use super::{
     CurrentAct, CurrentItem, CurrentKey, CurrentView, ItemSelection, KeyMenu, ListRow, PressSeen,
@@ -2535,6 +2536,21 @@ fn tree_enter(
     true
 }
 
+/// The tree's row `row` opening, by a right press, the menu of the
+/// [`super::NativeContextMenu`] round the tree, once the press has done what
+/// it does to the rows: component's tree stops the press on each row, with
+/// no menu to open too (`tree.rs`, its rows' `context_menu`).
+fn menu_passed(row: ListItem) -> ListItem {
+    row.on_any_mouse_down(|event: &MouseDownEvent, window, cx| {
+        if event.button != MouseButton::Right {
+            return;
+        }
+        if let Some(press) = PassedPress::take(cx) {
+            window.defer(cx, move |window, cx| press.open(window, cx));
+        }
+    })
+}
+
 impl RenderOnce for SelectingTree {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let Self {
@@ -2546,10 +2562,12 @@ impl RenderOnce for SelectingTree {
         let Some(toolkit) = view_of(cx) else {
             let focuses = press_focuses(cx);
             let tree = Tree::new(&state, move |ix, entry, selected, window, cx| {
-                ListItem::from(row(ix, entry, window, cx).selected(selected))
-                    .when(!focuses, |item| {
-                        item.on_any_mouse_down(|_, window, _| window.prevent_default())
-                    })
+                menu_passed(ListItem::from(
+                    row(ix, entry, window, cx).selected(selected),
+                ))
+                .when(!focuses, |item| {
+                    item.on_any_mouse_down(|_, window, _| window.prevent_default())
+                })
             });
             return div().size_full().child(tree);
         };
@@ -2606,7 +2624,7 @@ impl RenderOnce for SelectingTree {
             let any_press = rows_selection.clone();
             let (pressed_selection, pressed_tree) = (rows_selection.clone(), rows_tree.clone());
             let (released_selection, released_tree) = (rows_selection.clone(), rows_tree.clone());
-            ListItem::from(drawn)
+            menu_passed(ListItem::from(drawn))
                 .on_click(|event, _, cx| {
                     let modifiers = event.modifiers();
                     if modifiers.shift || modifiers.secondary(cx) {

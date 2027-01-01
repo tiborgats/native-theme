@@ -6,6 +6,7 @@
 //! to K1223).
 
 use gpui::{Entity, Modifiers, MouseButton, prelude::FluentBuilder as _};
+use gpui_component::menu::{PopupMenu, PopupMenuItem};
 use gpui_component::table::{Column, TableSelection, TableState};
 
 use super::*;
@@ -70,6 +71,8 @@ struct Picks {
     heads: Rc<RefCell<[bool; 3]>>,
     /// Where the Menu key opens a context menu round the place, if any.
     slot: Option<KeyMenuSlot>,
+    /// Whether each row has a context menu of its own.
+    row_menus: bool,
 }
 
 impl TableSource for Picks {
@@ -103,6 +106,20 @@ impl TableSource for Picks {
         self.slot
             .as_ref()
             .is_some_and(|slot| slot.open(menu, window, cx))
+    }
+
+    fn context_menu(
+        &mut self,
+        _: usize,
+        menu: PopupMenu,
+        _: &mut Window,
+        _: &mut TableCx<'_, Self>,
+    ) -> PopupMenu {
+        if self.row_menus {
+            menu.item(PopupMenuItem::new("Own"))
+        } else {
+            menu
+        }
     }
 
     fn render_header(
@@ -232,6 +249,7 @@ fn picks_window_with(
                     menus,
                     heads,
                     slot: source_slot,
+                    row_menus: false,
                 };
                 TableMirror::state(source, window, cx)
             });
@@ -1110,6 +1128,38 @@ fn control_a_is_an_open_menu_s_and_the_table_s_once_it_closed(base: &mut TestApp
         (0..ROWS).collect::<Vec<_>>(),
         "the menu closed"
     );
+}
+
+/// A right press on a cell of a table that selects cells, which component's
+/// table stops before its own menu hears it, opens the menu round the table
+/// at the pointer. Without the table handing the press on none opens.
+#[gpui::test]
+fn a_right_press_on_a_cell_opens_the_menu_round_the_table(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Items));
+    let (cx, _, _) = picks_window_with(base, mode, false, Some(KeyMenuSlot::new()));
+    let at = centre(bounds(cx, CELL_NAMES[2][1]));
+    press_cell(cx, (2, 1), MouseButton::Right, Modifiers::none());
+    super::menu::faded_in(cx);
+    let panel = menu_panel(cx).expect("the right press opened no menu");
+    assert!(within_a_pixel(panel.left(), at.x), "{panel:?} at {at:?}");
+}
+
+/// A right press on a row with a context menu of its own opens that one
+/// alone, which takes the focus. Were the row's not asked about, the menu
+/// round the table would open over it.
+#[gpui::test]
+fn a_rows_own_menu_keeps_the_one_round_the_table_closed(base: &mut TestAppContext) {
+    let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
+    let (cx, state, _) = picks_window_with(base, mode, false, Some(KeyMenuSlot::new()));
+    cx.update(|_, cx| {
+        state.update(cx, |table, _| {
+            table.delegate_mut().source_mut().row_menus = true;
+        });
+    });
+    press_cell(cx, (2, 1), MouseButton::Right, Modifiers::none());
+    super::menu::faded_in(cx);
+    assert!(menu_panel(cx).is_none(), "the menu round the table opened");
+    assert!(!table_focused(cx, &state), "the row's own menu opened");
 }
 
 /// A [`KeyMenuSlot`] whose element is no longer drawn opens nothing and

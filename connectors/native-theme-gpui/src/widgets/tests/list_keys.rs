@@ -606,6 +606,7 @@ fn windowss_right_button_under_a_menu(base: &mut TestAppContext) {
         cx.simulate_mouse_move(at, None, Modifiers::none());
         cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::none());
         redraw(cx);
+        let pressed = cx.debug_bounds("native-menu-row-0-0");
         cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::none());
         cx.run_until_parked();
         assert_eq!(
@@ -615,7 +616,7 @@ fn windowss_right_button_under_a_menu(base: &mut TestAppContext) {
         );
         assert!(
             cx.debug_bounds("native-menu-row-0-0").is_some(),
-            "{direction:?}: the menu"
+            "{direction:?}: the menu, before the release at {pressed:?}"
         );
         press(cx, "down");
         assert_eq!(
