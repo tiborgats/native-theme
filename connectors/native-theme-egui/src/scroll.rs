@@ -357,6 +357,81 @@ impl Bar {
         Rect::from_center_size(groove.center(), size)
     }
 
+    /// How far inside the two ends of the view `track` states that the painted groove ends
+    /// (`scrollbar.track`'s margin at the ends of the bar): at each 0, the view's end, where none
+    /// is stated.
+    fn end_margins(&self, track: &PartStyle) -> [f32; 2] {
+        let ends = if self.is_vertical() {
+            [
+                (PartStated::MARGIN_TOP, track.margin.top),
+                (PartStated::MARGIN_BOTTOM, track.margin.bottom),
+            ]
+        } else {
+            [
+                (PartStated::MARGIN_LEFT, track.margin.left),
+                (PartStated::MARGIN_RIGHT, track.margin.right),
+            ]
+        };
+        ends.map(|(side, margin)| {
+            if track.stated.contains(side) && margin.is_finite() {
+                clamp_length(margin)
+            } else {
+                0.0
+            }
+        })
+    }
+
+    /// `groove` from `start` after its one end to `end` before the other, no longer than it has
+    /// room for.
+    fn between(&self, groove: Rect, [start, end]: [f32; 2]) -> Rect {
+        let mut inner = groove;
+        if self.is_vertical() {
+            inner.min.y = (groove.min.y + start).min(groove.max.y);
+            inner.max.y = (groove.max.y - end).max(inner.min.y);
+        } else {
+            inner.min.x = (groove.min.x + start).min(groove.max.x);
+            inner.max.x = (groove.max.x - end).max(inner.min.x);
+        }
+        inner
+    }
+
+    /// egui's `handle`, which runs from one end of `track` to the other, laid as far along the
+    /// part of it between `ends`, and as much shorter as that is, but no shorter than the style's
+    /// least length where that has room.
+    fn run_within(&self, ui: &Ui, handle: Rect, track: Rect, ends: [f32; 2]) -> Rect {
+        if ends == [0.0; 2] {
+            return handle;
+        }
+        let inner = self.between(track, ends);
+        let least = ui.spacing().scroll.handle_min_length;
+        let along = |own: [f32; 2], whole: [f32; 2], room: [f32; 2]| {
+            let length = |[from, to]: [f32; 2]| to - from;
+            let free = length(whole) - length(own);
+            let gone = if free > 0.0 {
+                ((own[0] - whole[0]) / free).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let share = if length(whole) > 0.0 {
+                length(room) / length(whole)
+            } else {
+                1.0
+            };
+            let long = (length(own) * share).max(least).min(length(room));
+            let from = room[0] + gone * (length(room) - long);
+            [from, from + long]
+        };
+        let mut laid = handle;
+        if self.is_vertical() {
+            let of = |rect: Rect| [rect.min.y, rect.max.y];
+            [laid.min.y, laid.max.y] = along(of(handle), of(track), of(inner));
+        } else {
+            let of = |rect: Rect| [rect.min.x, rect.max.x];
+            [laid.min.x, laid.max.x] = along(of(handle), of(track), of(inner));
+        }
+        laid
+    }
+
     /// The groove, the whole room the bar takes beside the content; of one over it the strip egui
     /// senses it in.
     fn groove(&self, ui: &Ui, share: f32) -> Rect {
@@ -509,6 +584,8 @@ impl Bar {
             let on = if hovered { handle.rect } else { Rect::NOTHING };
             shown_at(ui, self.state(ui, on, self.strip, focused), handle.fill)
         });
+        let ends = self.end_margins(&track_part);
+        handle.rect = self.run_within(ui, handle.rect, track.rect, ends);
         let over = scroll
             .floating
             .then(|| Across::shown(self, ui, r, handle.rect, focused))
@@ -589,6 +666,7 @@ impl Bar {
             Stroke::new(line.width, faded(line.color)),
             &part,
         );
+        let groove = self.between(groove, ends);
         let width = r.scrollbar.track_painted_width.filter(|w| w.is_finite());
         let new_track: Shape = if scroll.floating {
             let rect = width.map_or(groove, |width| self.narrowed(groove, width));

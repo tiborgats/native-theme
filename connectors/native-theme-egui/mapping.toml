@@ -6330,6 +6330,26 @@ sinks   = [
   { path = "spacing.scroll.interact_background_opacity", when = "an overlay bar with a fully transparent track: 0, no groove" },
 ]
 
+["scrollbar.track(NONE; orientation=Vertical).margin.top"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how far below the view's upper end the painted groove begins, its handle running within it, drawn by `native_scroll` and `ScrollBars`; unstated, at the view's end, as egui's; egui senses the bar over the whole length of the view"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Vertical).margin.bottom"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).margin.top, at the view's lower end"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Horizontal).margin.left"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).margin.top, of the horizontal bar at the view's left end"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE; orientation=Horizontal).margin.right"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.track(NONE; orientation=Vertical).margin.top, of the horizontal bar at the view's right end"
+tested_by = "T18(i)"
+
 ["scrollbar.track(NONE; orientation=Horizontal).stroke.color"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: the line between the bar and the content, drawn by `native_scroll` and `ScrollBars`; egui's track has no line"

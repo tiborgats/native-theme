@@ -218,6 +218,91 @@ fn a_floating_handle_stands_at_its_stated_margin() {
     }
 }
 
+/// The groove and the handle of the one bar of `shapes`, along it: from and to, both from the start
+/// of the view.
+fn along(shapes: &[egui::epaint::ClippedShape], horizontal: bool) -> [(f32, f32); 2] {
+    let ends = |shape: &Shape| {
+        let boxes = match shape {
+            Shape::Vec(shapes) => shapes.clone(),
+            shape => vec![shape.clone()],
+        };
+        let all = boxes.iter().filter_map(|shape| match shape {
+            Shape::Rect(rect) => Some(rect.rect),
+            Shape::Path(path) => Some(path_box(path).rect),
+            _ => None,
+        });
+        let whole = all.reduce(|a, b| a.union(b))?;
+        Some(if horizontal {
+            (whole.left() - VIEW.left(), whole.right() - VIEW.left())
+        } else {
+            (whole.top() - VIEW.top(), whole.bottom() - VIEW.top())
+        })
+    };
+    let bar = shapes.windows(2).find_map(|pair| {
+        let is_handle = matches!(pair[1].shape, Shape::Vec(_));
+        let bar = [ends(&pair[0].shape)?, ends(&pair[1].shape)?];
+        is_handle.then_some(bar)
+    });
+    bar.expect("a bar")
+}
+
+/// The groove ends as far inside the view's ends as its margin there states, 3 above and 5 below
+/// of an upright bar, 7 at the left and 11 at the right of a flat one, beside the content and over
+/// it, and the handle runs from the one to the other, as much shorter as the groove is. Where none
+/// is stated the groove is as long as the view. Without the code it is so with the margins too.
+#[test]
+fn a_groove_ends_at_its_stated_margins_and_the_handle_runs_within_it() {
+    const ENDS: &str = "[[widgets.scrollbar.rules]]\norientation = \"vertical\"\n\
+        track.margin = { top = 3.0, right = 0.0, bottom = 5.0, left = 0.0 }\n\
+        [[widgets.scrollbar.rules]]\norientation = \"horizontal\"\n\
+        track.margin = { top = 0.0, right = 11.0, bottom = 0.0, left = 7.0 }\n";
+    for preset in [Preset::KdeBreeze, Preset::Windows11] {
+        for (horizontal, patch, start, end) in [
+            (false, ENDS, 3.0, 5.0),
+            (true, ENDS, 7.0, 11.0),
+            (false, "", 0.0, 0.0),
+            (true, "", 0.0, 0.0),
+        ] {
+            let mut r = patched(preset, patch, Direction::Ltr);
+            r.scrollbar.reveal = None;
+            let (_, mut view) = view_of(preset, horizontal);
+            view.ctx = installed(&r);
+            let at = format!("{preset:?}, horizontal {horizontal}, {start}");
+            let near = |a: f32, b: f32| (a - b).abs() <= 0.51;
+            // the view's 200 of 600, or the theme's least length
+            let room = 200.0 - start - end;
+            let long = (room / 3.0).max(r.scrollbar.min_thumb_length);
+
+            for n in 0..10 {
+                view.pass(100.0 * f64::from(n), to(VIEW.center()));
+            }
+            let [groove, handle] = along(&view.pass(1500.0, vec![]), horizontal);
+            assert!(close(groove, (start, 200.0 - end)), "{at}: {groove:?}");
+            assert!(near(handle.0, start), "{at}: {handle:?}");
+            assert!(near(handle.1, start + long), "{at}: {handle:?}");
+
+            let last = if horizontal {
+                pos2(VIEW.right() - 1.0, VIEW.bottom() - 2.0)
+            } else {
+                pos2(VIEW.right() - 2.0, VIEW.bottom() - 1.0)
+            };
+            view.pass(2000.0, to(last));
+            view.pass(2010.0, button(last, true));
+            view.pass(2020.0, button(last, false));
+            view.pass(2030.0, vec![]);
+            let most = if horizontal {
+                view.offset.x
+            } else {
+                view.offset.y
+            };
+            assert!((most - 400.0).abs() < 0.01, "{at}: {:?}", view.offset);
+            let [_, handle] = along(&view.pass(2040.0, vec![]), horizontal);
+            assert!(near(handle.1, 200.0 - end), "{at}, at the end: {handle:?}");
+            assert!(near(handle.0, 200.0 - end - long), "{at}: {handle:?}");
+        }
+    }
+}
+
 /// One whose theme states no margin is in the middle of its bar, in one as wide at rest as under
 /// the pointer too. Without the code it is as far from the edge as the widened one: 6.5.
 #[test]

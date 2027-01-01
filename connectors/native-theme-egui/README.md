@@ -387,7 +387,11 @@ in the bar's state (windows-11's 3, adwaita's 4 at rest and 8 under the
 pointer): the right one of a vertical bar, the left one from right to left,
 where egui still keeps the bar at the right, and the bottom one of a horizontal
 bar. Where the theme states none it is in the middle of the bar, or of what the
-groove's lines leave of it (kde-breeze's).
+groove's lines leave of it (kde-breeze's). The painted groove ends as far inside
+the ends of the view as `scrollbar.track`'s margin there states (macos-tahoe's
+3), the handle running within it; egui still takes the pointer over the view's
+whole length, so a held handle may lie that much off the pointer at most, and a
+press on the last of those points of a handle brings its middle there.
 
 A bar laid over the content (`scrollbar.overlay_mode`) is hidden until the view
 scrolls, or also until the pointer moves in it, as `scrollbar.reveal` says, and
