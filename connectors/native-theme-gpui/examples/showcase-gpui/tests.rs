@@ -17847,11 +17847,12 @@ fn the_reload_button_draws_the_icon_of_reloading(cx: &mut TestAppContext) {
 
 /// The window's toolbar is a toolbar to a screen reader, and Right moves the
 /// focus from its first button to its second: in a plain row Right does
-/// nothing and no element has the role.
+/// nothing and no element has the role. Under adwaita, whose tool buttons
+/// Tab reaches (`toolbar.button_focus`); kde-breeze's take no focus (K140).
 #[gpui::test]
 fn the_windows_toolbar_has_its_role_and_its_arrow_keys(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
-    use_preset(&mut cx, &showcase, "kde-breeze");
+    use_preset(&mut cx, &showcase, "adwaita");
     let row = bounds_of(&mut cx, CHROME_TOOLBAR);
     let toolbars: Vec<Option<String>> = cx.update(|window, _| {
         gpui_kit::test::TestQueryExt::find_all_by_role(window, gpui_kit::Role::Toolbar)
