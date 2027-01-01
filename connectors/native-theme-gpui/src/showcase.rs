@@ -255,6 +255,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         "tests/kit_colours.rs",
         include_str!("../examples/showcase-gpui/tests/kit_colours.rs"),
     ),
+    (
+        "tests/kit_toggles.rs",
+        include_str!("../examples/showcase-gpui/tests/kit_toggles.rs"),
+    ),
 ];
 
 /// Whether `file` is of the showcase's own test module.

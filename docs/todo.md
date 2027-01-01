@@ -3040,6 +3040,10 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* a
       request upstream only: `resolve_font` still panics in gpui 0.3.0 and GPUI Fast 0.1.25, and the showcase copes
       with a copy of the font stack's names, so nothing shipped is wrong.
+      *2027-01-01 (unit P10 of 0.8.4):* read again, still so. gpui 0.3.0 (`src/text_system.rs`): `resolve_font` calls
+      the private `resolve_font_uncached`, which panics where nothing resolves, and the fallback stack is a private
+      field. GPUI Fast 0.1.25 (`src/fast/text.rs`) gives the first font it ever resolved, with an error in the log,
+      and panics only where there is none. Neither has a `try_resolve_font` or a public `font_id`.
 
 #### The batch measurement's rows decided, not built yet (kde-more.md, 2026-12-23)
 
@@ -3130,6 +3134,9 @@ connectors/native-theme-gpui/README.md*.
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* still so
       in gpui-component 1.2.0. `PopupMenu` takes one surface style, `popover_style`, and has no setter; what is left
       is the kit's own menu, and `widgets::Menu` draws the theme's.
+      *2027-01-01 (unit P10 of 0.8.4):* read again, still so: `Render for PopupMenu` (`src/menu/popup_menu.rs`) draws
+      its panel by `.popover_style(cx)`, which takes the popover's fill and letters, a shadow of its own and the
+      theme's `radius` (`src/styled.rs`). Asked together with backlog 3370. limits.md: L22.
 - [ ] [toolkit] (backlog 3040) foreground tokens for a selected list row and for selected text:
       `ThemeColor` has `list_active` and `selection` fills and no label colour
       for either, so a selected row keeps `foreground` where the platform pairs
@@ -3153,8 +3160,14 @@ connectors/native-theme-gpui/README.md*.
       *Retagged 2026-12-27* (upstream candidate, not posted without the maintainer).
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* still so
       in gpui-component 1.2.0. The kit's selected row sets no letter colour for the selection's fill and takes none
-      from a theme token this part alone reads; the connector's list and table letter theirs. The limits row it needs
-      is unit P10's.
+      from a theme token this part alone reads; the connector's list and table letter theirs.
+      *2027-01-01 (unit P10 of 0.8.4):* part of it is in reach. A `ListItem` lays the caller's style before its
+      selected fill and sets no letter colour there while `list.active_highlight` is on (`src/list/list_item.rs`), so
+      the caller's stands: `geometry::list_item_selected` letters it, and `geometry::title_bar` the title bar. Left
+      for the kit: the rows of its `Select` and `Combobox`, which set `accent` and `accent_foreground` after the
+      caller's style (`src/searchable_list/item.rs`), and the letters of selected text, for which gpui-base's
+      `InputEditorStyle` has no field. `widgets::DropDown` and `widgets::TextField` draw the theme's. limits.md: "The
+      kit's own widgets (unit P10, 2027-01-01)".
 - [ ] [toolkit] (backlog 3055) `Checkbox::label` sets `text_color(foreground)` on the label wrapper
       unconditionally (`checkbox.rs:334-341`), so a platform
       `checkbox.font.color` has no route; and both `Checkbox` and `Combobox`
@@ -3183,9 +3196,13 @@ connectors/native-theme-gpui/README.md*.
       *Retagged 2026-12-27* (upstream candidate, not posted without the maintainer).
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* still so
       in gpui-component 1.2.0. The kit's `Checkbox` letters its label in `foreground`, with no setter;
-      `widgets::Checkbox` takes the theme's. The limits row and the small test of a stated label colour are unit
-      P10's.
-- [ ] [error 0.8.4] (backlog 3077) `WindowBorder`'s shadow is a literal: no theme value reaches the
+      `widgets::Checkbox` takes the theme's.
+      *2027-01-01 (unit P10 of 0.8.4):* the label's colour is in `RenderOnce for Checkbox` (`src/checkbox.rs`). A
+      label given as a child, not through `label`, takes the caller's colour; its name for a screen reader then comes
+      from `accessibility_label`. The `Combobox`'s half is done: `geometry::combobox` carries the text's colour. Test,
+      written and not compiled: `a_check_boxs_label_is_in_the_stated_colour` (`widgets/tests/toggles.rs`). limits.md:
+      "The kit's own widgets (unit P10, 2027-01-01)".
+- [ ] [measure 0.8.4] (backlog 3077) `WindowBorder`'s shadow is a literal: no theme value reaches the
       two-layer black shadow it draws below the frame in its `render`.
       *GPUI Kit 0.8.1 (2026-10-27, G4):* still so. gpui-component 0.8.1's `render`
       picks the frame colour from two literals by `is_dark()` at
@@ -3198,6 +3215,17 @@ connectors/native-theme-gpui/README.md*.
       `to_theme_color` and `assign_tab_sidebar`); the shadow is still the literal two
       black layers (`src/window_border.rs:253-286`).
       *Retagged 2026-12-27* (upstream candidate, not posted without the maintainer).
+      *Class changed 2027-01-01 ([error 0.8.4] before; unit P10 of 0.8.4):* read at gpui-component 1.2.0; what is left
+      is a run. The shadow is a literal still: two black layers (`src/window_border.rs`, `frame_shadow`), times 0.7 in
+      an inactive window, in an inset of 20 px on Linux (`SHADOW_SIZE`). `Root` puts that border round every window
+      itself (`src/root.rs`, `WindowStateHost::decorate`), so `WindowBorder::shadow_size` does not reach it. KDE's
+      shadow (blur 48) has no room in 20 px; GNOME's has (blur 14, spread 5). One way of our own is left: a plugin of
+      `gpui_base::Root` outside the kit's border that paints it only inside the frame and the theme's shadow round it.
+      By reading it leaves a sliver of the kit's shadow at each round corner, as a mask is a rectangle. The trial is
+      written, not compiled and not run: `cut_at_the_frame_the_toolkits_shadow_stays_at_round_corners` and
+      `the_windows_shadow_is_the_toolkits_under_every_theme` (`widgets/tests/window_shadow.rs`, GPUI Fast on Linux).
+      Where both pass as written, this entry becomes `[toolkit]`; where the sliver is gone, the plugin is ours to
+      build.
 - [ ] [toolkit] (backlog 3089) a placeholder colour for `Input`. `Input::render` rebuilds the editor
       style from the theme on every frame and hands it `muted_foreground`
       (`input/input.rs:496-499`), which gpui-base paints the placeholder with
@@ -3224,9 +3252,10 @@ connectors/native-theme-gpui/README.md*.
       *Retagged 2026-12-27* (upstream candidate, not posted without the maintainer).
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* still so
       in gpui-component 1.2.0. The kit's `Input` letters its placeholder in the muted colour, with no setter;
-      `widgets::TextField` draws the theme's. The limits row it needs is unit P10's.
-      *2027-01-01 (unit S5 of 0.8.4):* limits.md records it, "gpui-component's own text field and drop-down
-      (2027-01-01)".
+      `widgets::TextField` draws the theme's.
+      *2027-01-01 (unit P10 of 0.8.4):* limits.md has the placeholder's row in "The kit's own widgets (unit P10,
+      2027-01-01)"; the S5 section on the kit's text field holds a disabled field's alone. `Input::render`
+      (`src/input/input.rs`) hands `muted_foreground` to gpui-base through `set_editor_style`, which is `pub(crate)`.
 - [ ] [toolkit] (backlog 3108) the focus ring's width. `focus_ring_style` draws the ring 3px wide at
       half the `ring` colour's alpha from two module consts
       (`styled.rs:11-12`), so the platform's `focus_ring_width` -- modelled,
@@ -3257,6 +3286,9 @@ connectors/native-theme-gpui/README.md*.
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* still so
       in gpui-component 1.2.0. The kit's ring is two constants, 3 px at opacity 0.5 (`FOCUS_RING_WIDTH`,
       `FOCUS_RING_OPACITY`), with no setter; the connector's widgets draw the theme's ring.
+      *2027-01-01 (unit P10 of 0.8.4):* read again, still so. The ring of most controls can be switched off
+      (`focus_ring(false)`) and `Input`'s border (`focus_bordered(false)`); none takes a width. Asked together with
+      backlog 5369. limits.md: L38.
 - [ ] [toolkit] (backlog 3139) the segmented `TabBar` has receivers for the track only
       (`tab/tab_bar.rs:391`): the selected segment is filled with
       `tokens.background` and labelled `tab_active_foreground`
@@ -3274,8 +3306,10 @@ connectors/native-theme-gpui/README.md*.
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* still so
       in gpui-component 1.2.0. The kit's segmented tab bar fills the chosen segment with the window's colour, with no
       setter; `widgets::SegmentedControl` draws the theme's. The same fault, one entry: `ColorSelect`'s Palette and
-      HSLA switch, which is this tab bar (pending (576) ColorSelect's Palette and HSLA). The limits row it needs is
-      unit P10's.
+      HSLA switch, which is this tab bar (pending (576) ColorSelect's Palette and HSLA).
+      *2027-01-01 (unit P10 of 0.8.4):* the fill and the letters are in `TabVariant::selected` (`src/tab/tab.rs`), and
+      the colour picker builds such a bar itself (`src/color_picker.rs`). limits.md: "The kit's own widgets (unit P10,
+      2027-01-01)".
 - [ ] [toolkit] (backlog 3148) `Button::icon` discards an `Icon`'s own size
       (`button/button_icon.rs:116-131`); a nested `TitleBar`'s window controls
       are hit-tested by the OS on Windows (`title_bar.rs:220-222`) and
@@ -3301,7 +3335,9 @@ connectors/native-theme-gpui/README.md*.
       *Retagged 2026-12-27* (upstream candidate, not posted without the maintainer).
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* still so
       in gpui-component 1.2.0. The kit's `Button` drops an icon's own size (`button_icon.rs`, unchanged in 1.2.0);
-      `widgets::Button` draws the theme's. The limits row it needs is unit P10's.
+      `widgets::Button` draws the theme's.
+      *2027-01-01 (unit P10 of 0.8.4):* an `Icon` given to a `Button` as a child keeps its own size; `Button::icon` is
+      what drops it. limits.md: "The kit's own widgets (unit P10, 2027-01-01)".
 - [ ] [measure 0.8.4] (backlog 3183) Whether any platform scales a control's corner radius with its control
       size. platform-facts records one `border.corner_radius` per widget on all
       four platforms (§2.3 and the per-widget tables), and records size classes
@@ -3312,29 +3348,6 @@ connectors/native-theme-gpui/README.md*.
       If one exists, `ResolvedBorderSpec` would need a per-size radius and
       `geometry::button` / `input_group_button` would follow it; today both
       restore the widget's single radius, which is what the model carries.
-- [ ] [toolkit] (backlog 3209) `Toggle` needs a token of its own for the pressed state: it reads
-      `tokens.accent` (`button/toggle.rs:155, 202`), the item highlight of
-      menus and lists. Since v0.5.9 the connector feeds that token the
-      platform's menu hover pair, which on Adwaita, Windows 11 and Material is
-      a subtle fill, while those platforms' `segmented_control.active_background`
-      is the accent colour. KDE and macOS are unaffected (both are the
-      selection colour).
-      *Issue #4 (0.7.1):* KDE is affected now: kde-breeze's menu hover is the 30 % tint
-      #3daee94d under window text, so a KDE toggle's hover and checked fill are that
-      tint; macOS is still unaffected.
-      *GPUI Kit 0.9.1 (2026-11-17):* still so; `Toggle` reads `tokens.accent` for its
-      pressed fill and its hover (gpui-component 0.9.1 `src/button/toggle.rs:163`,
-      `:216`).
-      *GPUI Kit 1.0.0 (0.8.3, read 2026-12-15):* still no pressed token on `Toggle`; the new `Button::active` gives
-      `Button`, not `Toggle`, a caller's pressed refinement (gpui-component 1.0.0 `src/button/button.rs`).
-      *gpui round 26 (2026-12-24):* `widgets::Button` draws a checked button's own fill and its hover and press
-      (tests `a_checked_button_answers_the_pointer`, `every_button_state_draws_its_body`,
-      `widgets/tests/button.rs`, f0441a2d4). Left: gpui-component's own `Toggle` still fills its pressed state
-      with `accent`; no limits.md row records it apart from this entry.
-      *Retagged 2026-12-27* (upstream candidate, not posted without the maintainer).
-      *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* still so
-      in gpui-component 1.2.0. The kit's `Toggle` has no colour of its own for "on"; only its disabled look changes in
-      1.2.0. `widgets::Button` draws a checked button. The limits row it needs is unit P10's.
 - [ ] [error 0.8.4] (backlog 3222) `TabVariant::Outline` hovers with `tokens.secondary_hover`, the *button*
       hover (`tab/tab.rs:233` in gpui-component 0.8.0, `:187` in 0.7.3); every
       preset has a different
@@ -3396,7 +3409,9 @@ connectors/native-theme-gpui/README.md*.
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* still so
       in gpui-component 1.2.0. The shadow switch has one reader, `button.rs`; the connector's own widgets draw the
       theme's shadows.
-- [ ] [error 0.8.4] (backlog 3311) a disabled `Button` should read the platform's disabled colours.
+      *2027-01-01 (unit P10 of 0.8.4):* read again, still so: `Theme::shadow` is read in `src/button/button.rs` alone,
+      and `tokens.shadow` nowhere outside `src/theme/`, in gpui-component and in gpui-base. limits.md: L168.
+- [ ] [toolkit] (backlog 3311) a disabled `Button` should read the platform's disabled colours.
       `ButtonVariant::disabled` (`button/button.rs:1273-1284`) derives the
       whole state by multiplying: the variant's own token at 0.15 for the
       fill, `muted_foreground` at 0.5 for the text. native-theme models
@@ -3426,7 +3441,13 @@ connectors/native-theme-gpui/README.md*.
       `Input`, `Select` and its other controls keep upstream's disabled rule; no limits.md row records it apart
       from this entry.
       *Retagged 2026-12-27* (upstream candidate, not posted without the maintainer).
-- [ ] [error 0.8.4] (backlog 3370) a `PopupMenu` item style hook; a `Button::tooltip` style hook
+      *Class changed 2027-01-01 ([error 0.8.4] before; unit P10 of 0.8.4):* at GPUI Kit 1.2.0 gpui-component draws its
+      disabled controls at one strength, `DISABLED_OPACITY` 0.5 (`src/styled.rs`; the button's fill was at 0.15,
+      `ButtonVariant::disabled`). It is a constant still, not the theme's `disabled_opacity` or its `DISABLED`
+      colours. A `Button` lays the caller's style over it, which `geometry::button_disabled` uses, and a `Select` and
+      a `Combobox` take a caller's opacity. The connector's own `Button`, `Checkbox`, `Radio`, `Switch`, `Slider` and
+      `TextField` read the theme's. limits.md: "The kit's own widgets (unit P10, 2027-01-01)".
+- [ ] [toolkit] (backlog 3370) a `PopupMenu` item style hook; a `Button::tooltip` style hook
       *GPUI Kit 0.9.1 (2026-11-17):* still so; gpui-component 0.9.1's `PopupMenu` builds
       each item in its private `render_item` (`src/menu/popup_menu.rs:1310-1317`), and
       `Button::tooltip` takes text only (`src/button/button.rs:407-410`), from which the
@@ -3437,6 +3458,10 @@ connectors/native-theme-gpui/README.md*.
       Left: gpui-component's own `PopupMenu` items and `Button::tooltip` have no style hook; limits.md's L22 and
       L170 name this entry for it.
       *Retagged 2026-12-27* (upstream candidate, not posted without the maintainer).
+      *Class changed 2027-01-01 ([error 0.8.4] before; unit P10 of 0.8.4):* still so in gpui-component 1.2.0.
+      `PopupMenu::render_item` is private, its rows are 1.25 and 1.625 rem high by constants (`src/menu/`), and
+      `Button::tooltip` takes a text with a place and a delay, no style. `widgets::Menu`, `widgets::Tooltip` and
+      `hosted_tooltip` draw the theme's. limits.md: L22, L170.
 - [ ] [wish] (backlog 3383) public base-palette fields on `ThemeConfigColors` (`red` … `cyan_light`, `schema.rs:657-668`)
       *GPUI Kit 0.9.1 (2026-11-17):* still so; the base-palette fields of gpui-component
       0.9.1's `ThemeConfigColors` are private, `src/theme/schema.rs:657-691` (`blue` …
@@ -3494,6 +3519,11 @@ connectors/native-theme-gpui/README.md*.
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* still so
       in gpui-component 1.2.0. The tree, the settings page and the message scroller lay the bar over their content,
       and no setting for it was found; the connector's own views stand the bar beside it.
+      *2027-01-01 (unit P10 of 0.8.4):* a way round was there for three of the four. The rows of a `Tree` (a margin of
+      their `ListItem`), the groups of `Settings` (a padding) and the rows of a `MessageScroller` (`with_row_style`,
+      `with_list_style`) can be kept clear of the bar with `geometry::scrollbar_gutter`, as the showcase does. Left is
+      `Command`: its list takes no style (`src/command/state.rs`). None of the four gives the bar a place beside its
+      content. limits.md: "The kit's own widgets (unit P10, 2027-01-01)".
 - [ ] [error 0.8.4] (backlog 3432) a right-clicked `Tree` row shows the hover text colour without the
       hover fill: gpui-component 0.7.3 marks the row right-clicked after the
       application's `render_item` closure built it
@@ -3561,7 +3591,7 @@ connectors/native-theme-gpui/README.md*.
       `src/setting/page.rs:297-311`, its `render` is `pub(crate)`
       (`src/setting/group.rs:114`), and its `Styled` reaches only the `GroupBox` style
       (`src/group_box.rs:154`).
-- [ ] [error 0.8.4] (backlog 3499) **GPUI Kit, from issue #4**
+- [ ] [wish] (backlog 3499) **GPUI Kit, from issue #4**
       (`docs/issues/0004_kde-hand-overrides-rationale.md` §4.6, §4.7, §5.1; 2026-11-13).
       Four requests, drafted for GPUI Kit's tracker in
       `docs/issues/0004_kde-hand-overrides-upstream-requests.md`, with their sources;
@@ -3630,6 +3660,14 @@ connectors/native-theme-gpui/README.md*.
       widgets' rings; (1) to (3) stand worked round in the connector (the table's bar, the cell overlay, the
       colour write-back), not verified in this round. Left: the four requests, unsent.
       *Retagged 2026-12-27* (upstream candidate, not posted without the maintainer).
+      *Class changed 2027-01-01 ([error 0.8.4] before; unit P10 of 0.8.4):* read at gpui-component 1.2.0. (1) still
+      so: the table's bar stands in a box of `Scrollbar::width()`, 16 px (`src/table/state.rs`,
+      `render_vertical_scrollbar`). (2) still so: the fill of a selected cell is a child after the cell's content
+      (`render_cell_selection`). (3) still so for `list_active` and `table_active` (`src/theme/schema.rs`,
+      `clamp_alpha` at 0.2); a stated `selection` is kept. (4) met for `Button`, `Toggle`, `Checkbox`, `Radio` and
+      `Switch`; `Input`, `Select`, `Combobox`, the number field, the date picker and `DataTable` still show the ring
+      on any focus. Each is worked round in the connector, so nothing shipped is wrong without them. limits.md: L22 to
+      L25.
 - [ ] [toolkit] (backlog 3564) gpui-component: a hover style, fill and border, for the
       trigger of `Select` and `Combobox` (0.10.0 `select.rs:578-597`,
       `combobox.rs:1025-1042`); until then `combo_box.hover_background` and
@@ -3643,7 +3681,9 @@ connectors/native-theme-gpui/README.md*.
       *Retagged 2026-12-27* (upstream candidate, not posted without the maintainer).
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* still so
       in gpui-component 1.2.0. Neither `select.rs` nor `combobox.rs` has a hover style; `widgets::DropDown` has one.
-      Its test of the hovered field is unit P10's.
+      *2027-01-01 (unit P10 of 0.8.4):* the test is written, not compiled:
+      `the_field_under_the_pointer_is_the_hovered_one` (`widgets/tests/drop_down.rs`), its fill and its line in both
+      schemes. limits.md: L24.
 
 #### native-theme-iced: the same audit (found 2026-09-20, fixed in v0.5.9)
 
@@ -4219,7 +4259,7 @@ the gap — closing it is a change, and each wants its own decision.
       *GPUI Fast 0.1.16 (2026-11-18):* still so for gpui-fast: its test-support
       `render_to_image` is gpui-fast 0.1.16 `src/window.rs:3212` (the `cfg` at `:3211`),
       and it has no public screenshot call. gpui-pre was not read again here.
-- [ ] [error 0.8.4] (backlog 4626) PR: let an application drop the SVGs a window has drawn, so a path a
+- [ ] [wish] (backlog 4626) PR: let an application drop the SVGs a window has drawn, so a path a
       window has drawn can show what the application's asset source answers for it
       now; gpui-component 0.9's icon resolver lets the widgets' own icons follow a
       theme switch without it, through paths of their own per icon set. Measured in
@@ -4282,6 +4322,11 @@ the gap — closing it is a change, and each wants its own decision.
       the same old bytes. What it would give an application besides: a path it
       serves itself, redrawn from what its asset source answers now.
       *Retagged 2026-12-27* (upstream candidate, not posted without the maintainer).
+      *Class changed 2027-01-01 ([error 0.8.4] before; unit P10 of 0.8.4):* still so in gpui 0.3.0 and GPUI Fast
+      0.1.25. `Window::drop_image` drops images alone, the atlas is keyed by `RenderSvgParams`, a path and a size, and
+      no public call removes such a key. Nothing drawn is wrong: the connector serves its icons under new paths when
+      it loads them again, and the README says that the drawings of earlier loads stay in gpui's atlas. A request
+      only. limits.md: L50.
 
 #### Upstream PRs to gpui-component
 
@@ -4312,7 +4357,7 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       (`src/theme/schema.rs:40-87`) states no padding or margin; its semantic spacing is
       a scale only (`SemanticSpacingConfig`, `:149-157`), which the theme has no storage
       for, so the components keep their own (`src/theme/mod.rs:617-619`).
-- [ ] [error 0.8.4] (backlog 4718) PR: expose checkbox/radio indicator size as theme token
+- [ ] [toolkit] (backlog 4718) PR: expose checkbox/radio indicator size as theme token
       M8 T21 fix round 1 (2026-10-17), the duplicate rule: the lines of the entry
       "inner geometry exposed" (*Upstream PR candidates from v0.5.8 (Tier U)*;
       5ec4f175), which holds this one whole:
@@ -4342,7 +4387,12 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       *Retagged 2026-12-27* (upstream candidate, not posted without the maintainer).
       *2027-01-01 (the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* holds the entry `(backlog 4734)` too, closed
       today into this one: the kit's `Button` takes its least height and its icon gap from its `Size`, with no setter.
-      Unit P10 reads it at GPUI Kit 1.2.0.
+      *Class changed 2027-01-01 ([error 0.8.4] before; unit P10 of 0.8.4):* still so in gpui-component 1.2.0, all
+      read: the indicator of a check box and a radio button, the switch's track and thumb, the gap between a button's
+      icon and its label, the arrow of `Select` and the height of a menu's row go by `Size`; the slider's thumb, the
+      separator's 1 px and the accordion's arrow are constants; gpui-base's resize handle is 1 px wide with 4 px
+      beside it (`HANDLE_SIZE`, `HANDLE_PADDING`). The connector's own widgets take each from the theme. limits.md:
+      L169.
 - [ ] [error 0.8.4] (backlog 4741) The other platforms' wheel at the end of a scrolled area inside another. KDE's
       part is built and closed (K127: handed on at once; docs/archive/todo_closed.md, *Closed items from Upstream
       PRs to gpui-component*). Left: what GTK, WinUI and AppKit do there (`GtkScrolledWindow`,
@@ -4394,6 +4444,8 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* still so
       in gpui-component 1.2.0. The kit's `ColorSelect` lays the caller's style on its wrapper, its field keeping its
       own fill and border; `widgets::ColorField` is the connector's.
+      *2027-01-01 (unit P10 of 0.8.4):* read again, still so: `render_field` (`src/color_picker.rs`) fills and frames
+      the field from the kit's own colours and takes no style of the caller. limits.md: L170.
 - [ ] [wish] (backlog 4879) a public way to mark an element's accessibility node disabled:
       gpui-base's `A11yDisabledExt` public (it is `pub(crate)`, gpui-base 0.8.0
       `a11y_disabled.rs:28`), or a GPUI `aria_disabled`, which neither gpui-pre 0.3.9
@@ -4577,7 +4629,9 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       *Retagged 2026-12-27* (upstream candidate, not posted without the maintainer).
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):*
       gpui-base 1.2.0 has the same three public parts and no getter; the connector sets the preference itself
-      (`set_motion_preference`), so nothing shipped is wrong. The limits row it needs is unit P10's.
+      (`set_motion_preference`), so nothing shipped is wrong.
+      *2027-01-01 (unit P10 of 0.8.4):* the same three public parts in `src/reduce_motion.rs` of gpui-base 1.2.0, no
+      getter. limits.md: "The kit's own widgets (unit P10, 2027-01-01)".
 - [ ] [error 0.8.4] (backlog 5055) **An accessible name for a `Dialog` whose title is an element.**
       gpui-component 0.12.0's `Dialog::title` names the dialog for assistive
       technology only from a plain-text title, a `&str`, `String` or `SharedString`
@@ -4938,7 +4992,7 @@ iced's parts of those rows is built.
 
 ### gpui: the focus look of upstream's five controls
 
-- [ ] [error 0.8.4] (backlog 5369) From GPUI Kit 0.13.0 gpui-component's `Button`, `Toggle`, `Checkbox`,
+- [ ] [toolkit] (backlog 5369) From GPUI Kit 0.13.0 gpui-component's `Button`, `Toggle`, `Checkbox`,
       `Radio` and `Switch` show their focus look only while they have the focus and the
       last input was the keyboard (gpui-component 0.13.0 `src/styled.rs`,
       `is_focus_visible`). The connector cannot reach that rule: `is_focus_visible` is
@@ -4957,6 +5011,11 @@ iced's parts of those rows is built.
       `widgets/tests/button.rs`, f0441a2d4). Left: gpui-component's own five keep `is_focus_visible` (README
       *Focus look*); limits.md's L39 names this entry for it.
       *Retagged 2026-12-27* (upstream candidate, not posted without the maintainer).
+      *Class changed 2027-01-01 ([error 0.8.4] before; unit P10 of 0.8.4):* still so in gpui-component 1.2.0:
+      `is_focus_visible` (`src/styled.rs`) is `pub(crate)` and asks for the focus and a key as the last input.
+      `Button`, `Toggle`, `Checkbox`, `Radio` and `Switch` use it, and the accordion, the stepper, the attachment and
+      the questionnaire too. The connector's own controls follow the theme. Asked together with backlog 3108.
+      limits.md: L39.
 
 ### gpui showcase: the menu-bar popup stays in the window on GPUI Fast
 
@@ -5101,8 +5160,8 @@ recorded, not shown (0.8.2's rule H9, docs/archive/todo_v0.8.2_gpui-kit-0.13.0-r
       files). Unit T9d starts from them, and holds `(GPUI Kit 1.0.0, D32)`, the dock, with this entry.
 - [ ] [wish] (GPUI Kit 1.0.0, D1) `Button::active` takes a caller's refinement of the pressed style (gpui-component
       1.0.0 `src/button/button.rs`); without one a button draws as in 0.13.0. Recorded: an API for callers that
-      draws nothing new; backlog 3209 notes it does not reach `Toggle`. Crate: gpui; size -; checked: the
-      rationale's M6; release in the sorting: -.
+      draws nothing new; backlog 3209 (closed, docs/archive/todo_closed.md) notes it does not reach `Toggle`. Crate:
+      gpui; size -; checked: the rationale's M6; release in the sorting: -.
 - [ ] [wish] (GPUI Kit 1.0.0, driver) gpui-kit 1.0.0's `driver` (feature `driver`, debug builds, `GPUI_KIT_DRIVER`
       set) drives an application's real windows from stdin or a socket: input, element queries, screenshots and
       recordings (`src/driver.rs`). Recorded: it draws nothing, and the showcases' captures do not need it (the
@@ -5203,14 +5262,6 @@ folder's `prep/next-round-pending.md`, "Older defects moved to 0.8.4", and the l
       the drag's start at `timings.drag_threshold_px`, K544, K724), and `widgets/tab_bar.rs` has no drag. Written,
       not compiled: branch `v0.8.3-gpui-w15` (af4e505d3: `TabBar::on_move`, `tab_bar/drag.rs`); to rebase, compile
       and review. Crate: gpui; size not estimated; checked: gpui writer 15's report; release in the sorting: 0.8.4.
-- [ ] [error 0.8.4] gpui's text does not follow the system's font hinting (the gpui specification's row 31, its Open
-      8), as at v0.8.2: gpui's Linux text system rasterises every glyph with hinting on and lays text out without it
-      (docs/archive/todo_v0.8.3_kde-spec-gpui.md, row 31), so the `[toolkit]` entry `(limits, design run 4: Glyph shapes and
-      text widths under hint style medium and full are the toolkit's own)` stands for gpui without the trial Open 8
-      asks for. Run so far (gpui round 37c): Qt's half alone (PySide6 6.12.1 offscreen, Noto Sans 13 px, one word:
-      fontconfig's hinting off, slight and full give three different pictures). Left: gpui's half on the hidden
-      display, then the trial written into that `[toolkit]` entry, or a fix. Crate: gpui; size not estimated;
-      checked: gpui round 37c's report; release in the sorting: 0.8.4.
 - [ ] [error 0.8.4] The egui showcase's Basic page draws its list by hand (`pages/basic.rs` `list`, as at v0.8.2),
       not with egui-widgets' `list::List` (0.8.3, shown on the Data page), so the Basic list does not show the
       crate's list. Its test references (about 105, egui round AV's count), its Widget Info and its parity entries
@@ -5293,19 +5344,26 @@ a picture shows it and the code was not read for it.
 - [ ] [error 0.8.5] material-3 states no padding of a popover's panel, so the popover's text touches the edge in gpui.
       Crate: native-theme; size S; checked: the pending list of 2026-12-30; unit: none; sorted as "pending (589, 605)
       popover text touches the edge"; release in the sorting: 0.8.5.
-- [ ] [toolkit] The hover of an item in gpui-component's own side bar looks like a selected one: the kit's hover is
-      the selected colour at 0.8, one colour for both states, in 1.1.0 and 1.2.0, with no setter found.
-      `widgets::Sidebar` draws both states from the theme. Crate: gpui; size S; checked: gpui-component 1.2.0's
-      source; unit: P10 writes its limits row; sorted as "pending (583, 604) the kit's side bar: hover looks
-      selected"; release in the sorting: -.
-- [ ] [toolkit] gpui-component's `Settings` flashes a revealed row in the text selection's colour, in 1.1.0 and 1.2.0,
-      with no setting found for the row's or its arrow's look. Crate: gpui; size S; checked: gpui-component 1.2.0's
-      source; unit: P10 writes its limits row; sorted as "pending (576) Settings: revealed row and arrow"; release in
-      the sorting: -.
-- [ ] [toolkit] gpui-component's calendar fills a hovered day with the push button's hover fill, one colour many
-      widgets read, so the theme's own for a day cannot be given (`calendar.rs`, unchanged in 1.2.0). Crate: gpui;
-      size S; checked: gpui-component 1.2.0's source; unit: P10 writes its limits row; sorted as "pending (576, 596)
-      calendar's hovered day"; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: gpui-component's own `Sidebar` hovers an item in the colour of the chosen one)
+      The hover of an item in gpui-component's own side bar looks like a selected one: the kit's hover is the selected
+      colour at 0.8, one colour for both states, in 1.1.0 and 1.2.0, with no setter found. `widgets::Sidebar` draws
+      both states from the theme. Crate: gpui; size S; checked: gpui-component 1.2.0's source; sorted as "pending
+      (583, 604) the kit's side bar: hover looks selected"; release in the sorting: -.
+      *2027-01-01 (unit P10 of 0.8.4):* read in `src/sidebar/menu.rs`, `PreparedItem::render`: the hover is laid over
+      the item's own style, so a caller's colour does not reach it.
+- [ ] [toolkit] (limits, 2027-01-01: gpui-component's own `Settings` tints a revealed item in `selection`)
+      gpui-component's `Settings` flashes a revealed row in the text selection's colour, in 1.1.0 and 1.2.0, with no
+      setting found for the row's or its arrow's look. Crate: gpui; size S; checked: gpui-component 1.2.0's source;
+      sorted as "pending (576) Settings: revealed row and arrow"; release in the sorting: -.
+      *2027-01-01 (unit P10 of 0.8.4):* read in `src/setting/reveal.rs`, `ItemMark::render`: `selection` for the tint,
+      the theme's `radius` for its corners, 0.5 rem out on each side by a constant. The arrow that unfolds a page is
+      the side bar's own ghost `Button` (`src/sidebar/menu.rs`).
+- [ ] [toolkit] (limits, 2027-01-01: gpui-component's own calendar fills a hovered day in the button's hover)
+      gpui-component's calendar fills a hovered day with the push button's hover fill, one colour many widgets read,
+      so the theme's own for a day cannot be given (`calendar.rs`, unchanged in 1.2.0). Crate: gpui; size S; checked:
+      gpui-component 1.2.0's source; sorted as "pending (576, 596) calendar's hovered day"; release in the sorting: -.
+      *2027-01-01 (unit P10 of 0.8.4):* read in `src/time/calendar.rs`: a hovered day is `tokens.secondary_hover`.
+      `widgets::DateField` draws the theme's day, at rest and hovered.
 
 #### The gpui showcase
 
@@ -5622,23 +5680,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):*
       `widgets::PartFrame` puts the line where the theme says; what is left is the kit's own widgets, whose frames no
       setter reaches.
+      *2027-01-01 (unit P10 of 0.8.4):* what stops it lies in gpui: a quad has one fill and one border and lays the
+      border over the fill (gpui 0.3.0 `src/scene.rs`, `Quad`), so a caller's style reaches the line's colour and
+      width, not where the fill ends.
 - [ ] [error 0.8.4] (limits L27) gpui README, Limits: One border colour per box: of a per-side stroke the
       fourth side's colour is dropped. Windows' darker lower edge of buttons, fields and drop-downs is
       missing, and macos-monterey's darker lower edge of a field will be. Crate: gpui; size M; checked:
       snapshot windows-11 (bottom #00000029); macos.md 103; the rationale's C10 asks for a thin box on that
       edge, no backlog entry does; release in the sorting: 0.8.4.
-- [ ] [toolkit] (limits L28) gpui README, Limits: Any other per-side stroke is `Unmapped`. A line on one
-      side only (KDE's status bar, GNOME's side pane, Windows' focused field) is not drawn once the presets
-      state it. Crate: gpui; size M; checked: rationale C10, first bullets; goes with the row above; release
-      in the sorting: 0.8.3.
-      *gpui round 26 (2026-12-24):* `PartFrame` draws a per-side stroke as a quad per side (README). Left: no
-      test pins it; gpui-component's status bar, side bar and toolbar keep their own line.
-      *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). The connector's part is
-      tested (`sides_of_four_colours_are_four_quads`, `a_side_s_line_is_one_width_at_every_place`); gpui-component's
-      status bar, side bar and tool bar keep their line, as at v0.8.2.
-      *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* the
-      connector's parts and bars draw a line per side; what is left is the kit's own status bar, side bar and tool
-      bar, whose frames no setter reaches.
 - [ ] [error 0.8.4] (limits L29) gpui README, Limits: Continuous corners are drawn as circles. macOS 26's and
       iOS's corners have another curve than ours. Crate: gpui; size L; checked: macos.md 2, 49, ios.md 72, 73
       (continuous). The quad is the renderer's, but a path of our own can draw the curve (not tried). The
@@ -6941,6 +6990,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       13 px in Noto Sans); gpui obeys no hinting, iced reads none, egui has one fitting, on or off. Crate:
       gpui, egui, iced; size -; checked: design run 15, Q2; release in the sorting: -. `[toolkit]`: class U
       with no release, what was tried and what stopped it being the row's own (the rationale's C13).
+      *2027-01-01 (unit P10 of 0.8.4):* gpui's half is read, no run needed: on Linux it rasterises every glyph with
+      `hint(true)` and lays out with `cosmic_text::Hinting::Disabled`, both literals (`cosmic_text_system.rs`,
+      `render_glyph_image` and `layout_line_no_separators`, in gpui_renderer_wgpu 0.3.0 and gpui-fast-wgpu 0.1.25).
+      fontdb 0.24 takes only folders and family names from fontconfig, and `set_text_rendering_mode` chooses LCD or
+      grey alone, so no setting of the system's and none of the caller's reaches the hinting. Qt's half had run (gpui
+      round 37c): off, slight and full give three pictures. Holds the entry "gpui's text does not follow the system's
+      font hinting", closed today into this one.
 - [ ] [toolkit] (limits, design run 4: The scale that decides on whole-pixel lines is the window's) the
       connectors' contexts: The scale that decides on whole-pixel lines is the window's, not the highest of
       all screens. Qt hints nothing once any of the application's screens has another ratio than 1
@@ -7082,6 +7138,11 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       scale (KQ-29.16; test `in_the_popup_the_calendars_rows_are_24_on_whole_device_pixels`);
       release in the sorting: -. `[toolkit]`: class U with no release, what was tried and what stopped it
       being the row's own (the rationale's C13).
+      *2027-01-01 (unit P10 of 0.8.4):* holds the entry `(exceptions 493)` too, closed today into this one. At scale 1
+      and above the same rounding moves a label and what follows it by up to a pixel: a text is as wide as its line
+      rounded up (gpui 0.3.0 `src/elements/text.rs`, `TextMeasure::measure`), and a box's edges are rounded to device
+      pixels (`src/taffy.rs`, `TaffyLayoutEngine::layout_bounds`), the boxes in GPUI Fast 0.1.25 too. No setting for
+      it was found.
 - [ ] [error 0.8.4] (limits, 2026-12-23: At 1 and above the selected tab's fill runs under its whole line)
       gpui's `widgets::TabBar`: KDE draws the current tab as one path with a pen and a brush (probe G1,
       K440), its fill ending at the pen's centre line, as the connector lays it below 1; at 1 and above, where
@@ -7391,11 +7452,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       material-3, but every key is adwaita's: to be cut. Below the widget, by the sorting (class U), until a
       trial says so. Size -; checked: gpui-pre 0.3.16 style.rs:554-556; keys read; release in the sorting:
       0.8.4.
-- [ ] [error 0.8.4] (exceptions 493) `chrome.info.copy.x` and 11 more: gpui lays text and boxes on whole
-      pixels: labels and what follows them lie up to one pixel off. Below the widget, by the sorting (class
-      U), until a trial says so. Size -; checked: gpui-pre 0.3.16 style.rs:554-556, taffy.rs; release in the
-      sorting: 0.8.3+0.8.5.
-      *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27).
 - [ ] [error 0.8.5] (exceptions 510) `material-3:basic.buttons.primary.w` and 1 more: the reason gives no
       cause: it says what padding the theme states, which explains no difference. Either rounding (then as
       493) or a real difference nobody looked at. Size S; checked: reason and keys read; git: from the first
@@ -7466,6 +7522,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* each
       renderer smooths a 1 px ring its own way, below the widget; `docs/showcase-exceptions.toml` gives that reason
       for its keys.
+      *2027-01-01 (unit P10 of 0.8.4):* the class stands on the reason in `docs/showcase-exceptions.toml`; no trial
+      was run.
 - [ ] [error 0.8.5] (exceptions 705) `material-3:basic.radios.option_a.indicator.fill`: as 698, on the radio's
       inner edge. Below the widget, by the sorting (class U), until a trial says so. Size -; checked: as 698;
       release in the sorting: 0.8.5.
@@ -7505,6 +7563,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       with no setter.
       *2027-01-01 (unit S5 of 0.8.4):* limits.md records it, "gpui-component's own text field and drop-down
       (2027-01-01)".
+      *2027-01-01 (unit P10 of 0.8.4):* read again, still so: gpui-base 1.2.0 halves a disabled field's text in its
+      own paint (`src/input/base/element.rs`, `color.opacity(0.5)`). limits.md: "gpui-component's own text field and
+      drop-down (2027-01-01)".
 - [ ] [toolkit] (exceptions 775) `rest@adwaita:basic.text_inputs.focused.border` and 1 more: gpui draws
       its own border and 3 px ring round a focused field, not the theme's inset ring. Upstream, workaround
       possible: `Input::focus_bordered(false)` and our own ring, as our other widgets draw it (not tried).
@@ -7522,6 +7583,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       connector's own ring of a focused field under adwaita, which was not looked at for this sorting.
       *2027-01-01 (unit S5 of 0.8.4):* limits.md records it, "gpui-component's own text field and drop-down
       (2027-01-01)".
+      *2027-01-01 (unit P10 of 0.8.4):* read again, still so: `Input` and `Select` of gpui-component 1.2.0 draw their
+      ring by `focus_ring_style` (`src/input/input.rs`, `src/select.rs`). limits.md: "gpui-component's own text field
+      and drop-down (2027-01-01)".
 - [ ] [error 0.8.4] (exceptions 782) `adwaita:basic.text_inputs.focused.text.text` and 2 more: the check is
       blind here: since a blinking caret may be caught on or off, the focused field's text colour is compared
       under no preset. A caret held still for a capture would end it. Size S; checked: reason and keys read;
@@ -7550,7 +7614,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.5] (exceptions 825) `material-3:basic.drop_down.trigger.arrow.x`: material-3 leaves the
       arrow's column out, so each toolkit places the arrow its own way. Size S; checked: reason; material.md
       87 gives the padding behind it only; release in the sorting: 0.8.5.
-- [ ] [error 0.8.4] (exceptions 831) `kde-breeze:basic.drop_down.trigger.arrow.mark`: as 813, the arrow's
+- [ ] [toolkit] (exceptions 831) `kde-breeze:basic.drop_down.trigger.arrow.mark`: as 813, the arrow's
       colour, which is the muted one whatever the theme states. Size S; checked: as 813; docs/todo.md, line
       3055; release in the sorting: 0.8.3.
       *gpui round 26 (2026-12-24):* `widgets::DropDown` letters its arrow in `combo_box.chevron(state)` (test
@@ -7564,6 +7628,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       built (test `the_focused_arrow_turns_with_the_pointer`); gpui-component's own `Select` is left.
       *2027-01-01 (unit S5 of 0.8.4):* limits.md records it, "gpui-component's own text field and drop-down
       (2027-01-01)".
+      *Class changed 2027-01-01 ([error 0.8.4] before; unit P10 of 0.8.4):* still so in gpui-component 1.2.0: `Select`
+      paints its `Caret`, or an icon of the caller's, and its placeholder in `muted_foreground` (`src/select.rs`).
+      `widgets::DropDown` draws the theme's.
 - [ ] [error 0.8.5] (exceptions 843) `basic.segmented.control.w` and 13 more, material-3's part: material-3 states no
       padding of a segment above and below, so the control differs per toolkit. KDE's part is built and closed
       (docs/archive/todo_closed.md, *Closed items from Showcase exceptions: the parity groups*). Size M; checked:
@@ -7928,6 +7995,10 @@ entries below need a datum, a measurement or a ruling.
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* still so
       in gpui-component 1.2.0. `settings.rs`, `resizable.rs` and `dock.rs` give the divider of `Settings` and the
       dock's outer edge no setter (unchanged in 1.2.0).
+      *2027-01-01 (unit P10 of 0.8.4):* read again, still so: `Settings` builds its `h_resizable` itself
+      (`src/setting/settings.rs`), and the dock its edge's handle (`src/dock/dock.rs`, `render_resize_handle`). The
+      kit's dock can leave out the lines between its splits (`set_split_divider_line_visible`), not its edge's.
+      limits.md: "The kit's own widgets (unit P10, 2027-01-01)".
 
 ### Popover arrow
 - [ ] [error 0.8.4] (backlog 5549) Record per platform whether a popover draws an arrow (`docs/platform-facts.md`, sources first), then model it.

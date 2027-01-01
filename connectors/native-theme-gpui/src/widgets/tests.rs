@@ -125,6 +125,8 @@ mod tool_focus;
 mod toolkit_trials;
 mod tooltips;
 mod view_frames;
+#[cfg(all(target_os = "linux", feature = "gpui-fast"))]
+mod window_shadow;
 
 /// The two 0.8.0 presets the tests draw under: a light desktop theme and a
 /// dark one whose sizes differ from it.

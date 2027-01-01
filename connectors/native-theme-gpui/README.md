@@ -282,7 +282,9 @@ installed theme, so they follow a light/dark switch.
 Key builders in `geometry` (see the API reference on docs.rs for the full list):
 
 - **Controls:** `button`, `button_label`, `button_disabled`, `button_checked`,
-  `toggle`, `input`, `input_height`, `input_fill`, `text_area`,
+  `toggle`, `toggle_checked` (a `Toggle` that is on, disabled or not),
+  `toggle_segment_checked` (one that is on in a segmented `ToggleGroup`),
+  `input`, `input_height`, `input_fill`, `text_area`,
   `text_area_xsmall`, `editor`,
   `inline_code`, `blockquote`, `list_marker`, `paragraph_gap`, `input_token`, `input_token_selected`, `select`, `combobox`, `combo_box_fill`, `checkbox`, `radio`, `link`,
   `progress`, `input_group_button`.
@@ -1742,6 +1744,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   it; GPUI puts a quad's straight edges on device pixels, so off the device
   grid such a pixel shows the fill wholly or not at all, and the two mix by
   area at the round corners only.
+- **Toggles:** gpui-component fills a `Toggle` that is on with `accent`, its
+  menus' highlight, and has no token of its own for it. Lay
+  `geometry::toggle_checked` over it for the theme's checked push button, or
+  `geometry::toggle_segment_checked` in a segmented `ToggleGroup` for the
+  theme's selected segment; `widgets::SegmentedControl` draws the whole
+  control. The hover of a `Toggle` that is off stays `accent`: it sets that
+  style itself, over the caller's.
 - **Buttons:** this is gpui-component's `Button` with `geometry::*` and
   `variants::*`; `widgets::Button` draws each variant's line and a checked
   button's hover and press. gpui-component draws a `.primary()` Button without

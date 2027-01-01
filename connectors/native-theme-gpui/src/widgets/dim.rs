@@ -8,6 +8,8 @@ use native_theme::{
 };
 
 use crate::icons::OwnColours;
+pub(super) use crate::mapping::readable::filled_over;
+use crate::mapping::readable::hardly_read;
 
 mod layers;
 
@@ -410,36 +412,11 @@ fn enabled_looks(
     alike.then_some(looks)
 }
 
-/// The contrast ratio a disabled text keeps on a chosen fill to be read
-/// there, whatever it has on the resting ground.
-const READ: f32 = 2.0;
-
-/// The share of its contrast on the resting ground a disabled text keeps on
-/// a chosen fill to be read as well there: a tolerance, not a look.
-const AS_WELL: f32 = 0.9;
-
-/// Whether `text` could hardly be read on the fill `chosen` where it can on
-/// `resting`, both as they are drawn: its contrast there is under [`READ`]
-/// and under [`AS_WELL`] of its contrast on `resting`.
-pub(super) fn hardly_read(text: Color, chosen: Color, resting: Color) -> bool {
-    let contrast = |ground| text.composite_over(ground).contrast_ratio(ground);
-    let on = contrast(chosen);
-    on < READ && on < AS_WELL * contrast(resting)
-}
-
 /// The window's background with the fills of `parts` over it, each over the
 /// one before: what lies under a part in them.
 pub(super) fn ground_of<const N: usize>(r: &ResolvedTheme, parts: [PartStyle; N]) -> Option<Color> {
     let window = r.colors.window.background?;
     Some(parts.iter().fold(window, filled_over))
-}
-
-/// `part`'s fill as it shows over `ground`, `ground` where it has none.
-pub(super) fn filled_over(ground: Color, part: &PartStyle) -> Color {
-    part.fill
-        .fallback_color()
-        .filter(|_| part.stated.contains(PartStated::FILL))
-        .map_or(ground, |fill| fill.composite_over(ground))
 }
 
 /// `paint` in `change` of the one colour it is drawn in

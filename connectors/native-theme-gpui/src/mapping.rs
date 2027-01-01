@@ -3475,9 +3475,12 @@ mod tests {
     }
 }
 
-// The segmented control's look (0.8.3 spec, the gpui part, G13), declared
-// here at the end: Widget Info's claims cite the lines above by number.
+// The segmented control's look (0.8.3 spec, the gpui part, G13), the look of
+// a Toggle that is on and the contrast of a disabled text, declared here at
+// the end: Widget Info's claims cite the lines above by number.
+pub(crate) mod readable;
 mod segmented;
+pub(crate) mod toggles;
 
 pub use segmented::{
     SEGMENT_HEIGHT, SEGMENT_LABEL_SIZE, SEGMENT_PADDING, SEGMENTED_TRACK_PADDING, SegmentedLook,

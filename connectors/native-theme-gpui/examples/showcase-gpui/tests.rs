@@ -76,6 +76,7 @@ mod scene_read;
 
 mod icon_alpha;
 mod kit_colours;
+mod kit_toggles;
 
 #[cfg(feature = "gpui-fast")]
 use scene_read::{PaintedGlyphs, scene_glyphs, scene_paths, scene_shadows};

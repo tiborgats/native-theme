@@ -2024,24 +2024,103 @@ pub(super) fn toggle_hover(info: WidgetInfo, t: &Theme) -> WidgetInfo {
         t.accent_foreground,
         "gpui-component/button/toggle.rs:253",
     ))
+    .not_themeable("hover", "accent, the menu highlight: an unchecked Toggle sets its hover style itself, over the caller's refinement (gpui-component/button/toggle.rs, Toggle)")
 }
 
-/// The colours of a checked Toggle, of either variant, which is not
-/// hoverable (button/toggle.rs:191), and why they are what they are.
-pub(super) fn toggle_checked(info: WidgetInfo, t: &Theme) -> WidgetInfo {
-    info.color(claim(
-        "checked bg",
-        "accent",
-        t.accent,
-        "gpui-component/button/toggle.rs:193",
-    ))
-    .color(claim(
+/// The fill and the text gpui-component gives a checked Toggle, of either
+/// variant, which is not hoverable (button/toggle.rs:191).
+fn own_checked(t: &Theme) -> [ColorClaim; 2] {
+    [
+        claim(
+            "checked bg",
+            "accent",
+            t.accent,
+            "gpui-component/button/toggle.rs:193",
+        ),
+        claim(
+            "checked text",
+            "accent_foreground",
+            t.accent_foreground,
+            "gpui-component/button/toggle.rs:194",
+        ),
+    ]
+}
+
+/// The colours of a checked Toggle under `native`: those
+/// `native_theme_gpui::geometry::toggle_checked` sets where it applies, the
+/// theme's checked push button's, else gpui-component's own.
+fn toggle_checked(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
+    let [own_fill, own_text] = own_checked(t);
+    let applied = native.filter(|r| native_theme_gpui::geometry::toggle_checked(r, false).is_ok());
+    let Some(r) = applied else {
+        return info.color(own_fill).color(own_text);
+    };
+    let text = stated_claim(
         "checked text",
-        "accent_foreground",
-        t.accent_foreground,
-        "gpui-component/button/toggle.rs:194",
+        "button.label(CHECKED).color",
+        state_text_color_of(&r.button.label(WidgetState::CHECKED)),
+        "showcase",
+    );
+    info.colors(
+        stated_claim(
+            "checked bg",
+            "button.body(CHECKED).fill",
+            state_fill_of(
+                &r.button.body(WidgetState::CHECKED),
+                "button.body(CHECKED).fill",
+            ),
+            "showcase",
+        )
+        .or_own(own_fill),
+    )
+    .color(text.unwrap_or(own_text))
+    .config("checked look", "the theme's checked push button's fill and label through geometry::toggle_checked, each where the theme states it for the checked state, else gpui-component's own accent and accent_foreground: a Toggle lays the caller's refinement over its checked style (gpui-component/button/toggle.rs, Toggle)")
+}
+
+/// The colours of the checked Toggle of a segmented, outlined group under
+/// `native`: those `native_theme_gpui::geometry::toggle_segment_checked` sets
+/// where it applies, the theme's selected segment's, else gpui-component's
+/// own; and the edge in the segment's line where that is drawn.
+fn segment_checked(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
+    let [own_fill, own_text] = own_checked(t);
+    let applied = native.filter(|r| {
+        native_theme_gpui::geometry::toggle_segment_checked(r, WidgetState::NONE.into()).is_ok()
+    });
+    let Some(r) = applied else {
+        return info.color(own_fill).color(own_text);
+    };
+    // A track with a line of its own leaves the segments none.
+    let outlined = stroke_width_of(&r.segmented_control.track(WidgetState::NONE))
+        .is_some_and(|width| width > 0.0);
+    let line =
+        stroke_width_of(&r.segmented_control.segment(WidgetState::SELECTED)).filter(|_| !outlined);
+    let text = stated_claim(
+        "checked text",
+        "segmented_control.label(SELECTED).color",
+        state_text_color_of(&r.segmented_control.label(WidgetState::SELECTED)),
+        "showcase",
+    );
+    info.colors(
+        stated_claim(
+            "checked bg",
+            "segmented_control.segment(SELECTED).fill",
+            state_fill_of(
+                &r.segmented_control.segment(WidgetState::SELECTED),
+                "segmented_control.segment(SELECTED).fill",
+            ),
+            "showcase",
+        )
+        .or_own(own_fill),
+    )
+    .color(text.unwrap_or(own_text))
+    .colors(edge_claim(
+        "checked edge",
+        "segmented_control.segment(SELECTED).stroke.color",
+        state_stroke_color_of(&r.segmented_control.segment(WidgetState::SELECTED)),
+        line,
+        "showcase",
     ))
-    .not_themeable("checked fill", "accent, the menu highlight, by default -- but not out of reach: a Toggle folds the caller's refinement into its checked style too (button/toggle.rs, Toggle::render), so an application that refines a checked Toggle with segmented_control.segment(SELECTED).fill and segmented_control.label(SELECTED).color gets them. Only an unchecked one's hover is Tier U. Nothing applies them: geometry::toggle carries the Toggle's text alone")
+    .config("checked look", "the theme's selected segment's fill and label through geometry::toggle_segment_checked, each where the theme states it, else gpui-component's own accent and accent_foreground, and that segment's line where the theme draws one round it and none round the whole control, else the group's own edge: a Toggle lays the caller's refinement over its checked style (gpui-component/button/toggle.rs, Toggle)")
 }
 
 /// The unchecked fill of a Ghost Toggle.
@@ -2052,13 +2131,15 @@ fn ghost_toggle_fill(info: WidgetInfo) -> WidgetInfo {
 /// A `Toggle`, `checked` or not, showing its icon where `drawn`, with the
 /// icon's name, `name`, as its tooltip, and the name as its label where the
 /// chosen icon theme has none; `icon` says which. Where the Toggle takes
-/// `geometry::toggle`, the caller adds [`styled_toggle`]'s line.
+/// `geometry::toggle`, the caller adds [`styled_toggle`]'s line; a checked
+/// one takes `geometry::toggle_checked` of `native` ([`toggle_checked`]).
 pub fn toggle(
     t: &Theme,
     drawn: bool,
     icon: String,
     name: &'static str,
     checked: bool,
+    native: Option<&NtTheme>,
 ) -> WidgetInfo {
     let info = WidgetInfo::new("Toggle").variant(match (drawn, checked) {
         (true, true) => "Ghost, checked",
@@ -2067,7 +2148,7 @@ pub fn toggle(
         (false, false) => "Ghost, labelled",
     });
     let info = if checked {
-        toggle_checked(info, t)
+        toggle_checked(info, t, native)
     } else {
         ghost_toggle_fill(toggle_hover(info, t))
     };
@@ -2099,11 +2180,13 @@ pub fn toggle_group(t: &Theme) -> WidgetInfo {
 /// A segmented, single-choice `ToggleGroup` of outlined Toggles reading
 /// `labels`, the one at `checked` checked and the last disabled, which report
 /// through the group. Where its Toggles take `geometry::toggle`, the caller
-/// adds [`styled_toggle`]'s line.
+/// adds [`styled_toggle`]'s line; the checked one takes
+/// `geometry::toggle_segment_checked` of `native` ([`segment_checked`]).
 pub fn segmented_toggle_group(
     t: &Theme,
     labels: &[&'static str],
     checked: Option<usize>,
+    native: Option<&NtTheme>,
 ) -> WidgetInfo {
     let info = WidgetInfo::new("ToggleGroup")
         .variant("Outline, segmented, single")
@@ -2119,17 +2202,22 @@ pub fn segmented_toggle_group(
             t.background,
             "gpui-component/button/toggle.rs:242",
         ));
-    let checked = checked
-        .and_then(|ix| labels.get(ix))
-        .map_or("none checked".to_string(), |label| {
-            format!("{label} checked")
-        });
+    let checked = checked.and_then(|ix| labels.get(ix));
+    let chosen = checked.map_or("none checked".to_string(), |label| {
+        format!("{label} checked")
+    });
     let last = labels.last().copied().unwrap_or_default();
-    toggle_notes(toggle_checked(toggle_hover(info, t), t), t)
+    let info = toggle_hover(info, t);
+    let info = if checked.is_some() {
+        segment_checked(info, t, native)
+    } else {
+        info
+    };
+    toggle_notes(info, t)
         .not_themeable("gap", "none: a segmented group joins its toggles, each but the first without a left edge, the outer corners alone round (button/toggle.rs, ToggleGroup::segmented)")
         .not_themeable("focus look above", "the focused toggle's look is painted over its neighbours, which would cover it otherwise (gpui-component/button/toggle.rs, ToggleGroup; gpui-component/styled.rs, FocusRingLayer)")
-        .not_themeable("disabled look", "the toggle's own look at half strength, label and edge (gpui-component/button/toggle.rs, Toggle; gpui-component/styled.rs, DISABLED_OPACITY)")
-        .instance("toggles", format!("{}, {checked}, {last} disabled. ToggleGroup::child takes a Toggle, not an element a target could wrap, so they report through the group (button/toggle.rs, ToggleGroup::child)", labels.join(", ")))
+        .not_themeable("disabled look", "an unchecked toggle's own look at half strength, label and edge (gpui-component/button/toggle.rs, Toggle; gpui-component/styled.rs, DISABLED_OPACITY); a checked one would take the theme's disabled selected segment through geometry::toggle_segment_checked")
+        .instance("toggles", format!("{}, {chosen}, {last} disabled. ToggleGroup::child takes a Toggle, not an element a target could wrap, so they report through the group (button/toggle.rs, ToggleGroup::child)", labels.join(", ")))
         .instance("click", "checks it and clears the others; on the checked one, clears it; the showcase keeps the state")
         .instance("keys", "one Tab stop, the checked toggle, the first enabled one where none is; Left, Right, Home and End move the focus, Enter and Space click (gpui-base/toggle_group.rs, ToggleGroup)")
 }
