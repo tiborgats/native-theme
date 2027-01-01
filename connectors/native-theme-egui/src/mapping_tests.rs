@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 425, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 441, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1077,
+        1093,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -535,12 +535,12 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [29, 3, 52, 18],
-        [8, 76, 53, 61],
-        [15, 140, 46, 84],
-        [3, 81, 47, 60],
-        [5, 21, 27, 64],
-        [0, 87, 39, 40],
+        [29, 3, 52, 20],
+        [8, 76, 53, 64],
+        [15, 142, 46, 84],
+        [3, 86, 47, 68],
+        [5, 30, 28, 56],
+        [0, 98, 39, 41],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -552,8 +552,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(227));
-    assert_eq!(tags.get("egui-limited").copied(), Some(98));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(228));
+    assert_eq!(tags.get("egui-limited").copied(), Some(103));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -1584,8 +1584,12 @@ const HOMES: &[&str] = &[
 /// and a radio button's row (K824), scoped; and the eighteen 0.8.4 reads for egui's own widgets
 /// (its plan's unit E2), scoped: the resting flat button's outline stated as none, the disabled
 /// drop-down's outline, the selected tab's outline hovered, pressed and disabled, a disabled tab
-/// bar's fills and labels, and a drop zone's line and fill (`drop_zone`). Each row has no `leaf`
-/// and notes why.
+/// bar's fills and labels, and a drop zone's line and fill (`drop_zone`); and the sixteen of
+/// 0.8.4's unit K6: the strip a splitter is taken hold of in, scoped, the width a scroll bar's
+/// groove is painted in, derived, and unmappable a drop-down row's icon, a number field's two
+/// buttons in a row, where a dialog stands (widgets-crate), where a window's title stands, a
+/// side bar's width, a search match, a misspelled word and a tooltip's glide (egui-limited). Each
+/// row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",

@@ -1130,6 +1130,17 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `toolbar.extension_arrow` (no toolbar gathers the items it has no room for
   into a menu). Neither the gpui nor the iced connector has these widgets
   either.
+- **A rich text's parts:** egui has no view of rich text, so of `rich_text` only
+  inline code is drawn (`RichText::code`); headings, lists, quotes, rules,
+  tables, links and task boxes are an application's own to lay.
+- **A password field's mask:** egui's `TextEdit::password` draws each character
+  as its own constant "•" (egui 0.38.1 `widgets/text_edit/builder.rs`,
+  `mask_if_password`), so `input.password_mask` (kde-breeze's "●", K823) cannot
+  be honoured; nor can an `input.password_reveal_ms` above 0, as it masks the
+  character just typed too.
+- **A field's helper text:** egui's `TextEdit` has none, so `input.helper_text`
+  and `text_area.helper_text` are for an application's own label to read
+  (`text_color_of`).
 - **A misspelled word's mark:** egui has no spell checker and its text field marks
   no words, so `colors.spelling_error` is not drawn.
 - **A tooltip that glides:** egui opens each widget's tooltip where that widget
