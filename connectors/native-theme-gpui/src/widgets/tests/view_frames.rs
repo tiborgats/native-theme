@@ -53,7 +53,19 @@ impl TableDelegate for Rows {
     }
 }
 
-/// The pixels of a frame round `held` under Adwaita at scale 1, from `rtl`
+/// Adwaita with a line of 1 and corners of 9 round its list, of which its
+/// own states neither (gnome.md 1.24).
+fn lined() -> native_theme::ResolvedTheme {
+    use native_theme::{Corners, ListRule, PartPatch, Stroke, ThemePatch};
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let line = Stroke::uniform(1.0, r.list.grid_color);
+    r.apply_patch(&ThemePatch::new().list(
+        ListRule::new().container(PartPatch::new().stroke(line).corners(Corners::uniform(9.0))),
+    ));
+    r
+}
+
+/// The pixels of a frame round `held` under [`lined`] at scale 1, from `rtl`
 /// right to left.
 fn drawn(held: Held, rtl: bool) -> impl Fn(u32, u32) -> [u8; 3] {
     drawn_on(held, rtl, false)
@@ -68,7 +80,7 @@ fn drawn_on(held: Held, rtl: bool, ground: bool) -> impl Fn(u32, u32) -> [u8; 3]
 /// [`drawn_on`], the frame focused by a key press where `keyed`
 /// (`disabled::pixels_keyed`).
 fn drawn_by(held: Held, rtl: bool, ground: bool, keyed: bool) -> impl Fn(u32, u32) -> [u8; 3] {
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let r = lined();
     let build: Build = Box::new(move |window, cx| {
         use gpui_component::FocusableExt as _;
         let content = match held {
@@ -105,8 +117,8 @@ fn drawn_by(held: Held, rtl: bool, ground: bool, keyed: bool) -> impl Fn(u32, u3
     move |x, y| at(AT + x, AT + y)
 }
 
-/// Under Adwaita, whose list frame has a radius of 9 and a line of 1 with no
-/// padding, what fills the frame and a `DataTable`'s own ground leave the
+/// Under [`lined`], whose list frame has a radius of 9 and a line of 1 with
+/// no padding, what fills the frame and a `DataTable`'s own ground leave the
 /// frame's four corners as they are drawn round nothing, from left to right
 /// and from right to left.
 #[test]
@@ -114,9 +126,7 @@ fn a_view_stays_inside_its_frames_round_corners() {
     if disabled::no_gpu() {
         return;
     }
-    let part = preset_resolved(Preset::Adwaita, &ThemeContext::light())
-        .list
-        .container(native_theme::WidgetState::NONE);
+    let part = lined().list.container(native_theme::WidgetState::NONE);
     assert_eq!(
         crate::widgets::ring_corners(&part.corners, "corners"),
         Ok([9.0; 4])
@@ -194,7 +204,7 @@ fn a_view_on_a_stated_ground_runs_the_full_inner_width_inside_the_round_corners(
     }
 }
 
-/// Review 37a A M1: under Adwaita, whose focus ring lies 2 px wide inside
+/// Review 37a A M1: under [`lined`], whose focus ring lies 2 px wide inside
 /// the frame's edge, a frame told its ground and focused by a key draws its
 /// ring whole at the four corners: the corners drawn again over the view
 /// lie under the ring, so each pixel outside the line's inner arc is the
@@ -240,14 +250,14 @@ fn the_focus_ring_lies_over_the_corners_drawn_on_a_stated_ground() {
 
 /// Review 37a A S1: a frame told its ground runs the view the full inner
 /// width only where it can draw its corners again over it
-/// (`PartFrame::corners_drawable`); under Adwaita with a shadow under its
+/// (`PartFrame::corners_drawable`); under [`lined`] with a shadow under its
 /// frame, which it cannot, the view is moved in from the round corners as
 /// without a ground, on official GPUI; GPUI Fast cuts the view at the line's
 /// inner edge either way.
 #[gpui::test]
 fn a_frame_that_cannot_draw_its_corners_again_moves_the_view_in(cx: &mut TestAppContext) {
     use native_theme::{Color, ListRule, PartPatch, ShadowLayer, ThemePatch};
-    let plain = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let plain = lined();
     let mut shadowed = plain.clone();
     shadowed.apply_patch(&ThemePatch::new().list(ListRule::new().container(
         PartPatch::new().shadows(Some(std::sync::Arc::from([ShadowLayer {
@@ -274,19 +284,16 @@ fn a_frame_that_cannot_draw_its_corners_again_moves_the_view_in(cx: &mut TestApp
 
 /// A view keeps Breeze's two pixels from the frame's edge, its corner 0.24
 /// over the line's inner arc as Breeze's viewport is, uncut; one whose
-/// corners would lie over the line (Adwaita's) is cut by the line's inner
+/// corners would lie over the line ([`lined`]'s) is cut by the line's inner
 /// edge, 8 round, at that edge, where it is cut (GPUI Fast, or rows of
 /// parts alone: ruling R-5), else moved in until its corners touch it.
 #[test]
 fn a_view_is_moved_in_only_from_corners_it_would_lie_over() {
     use crate::widgets::view_frame::Room;
-    let part = |preset| {
-        preset_resolved(preset, &ThemeContext::light())
-            .list
-            .container(native_theme::WidgetState::NONE)
-    };
+    let part = |r: native_theme::ResolvedTheme| r.list.container(native_theme::WidgetState::NONE);
     for cuts in [false, true] {
-        let room = Room::of(&part(Preset::KdeBreeze), cuts);
+        let breeze = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+        let room = Room::of(&part(breeze), cuts);
         assert_eq!(room.cut, None);
         let full: Vec<f32> = (0..4).map(|ix| room.line[ix] + room.inside[ix]).collect();
         assert!(
@@ -294,9 +301,9 @@ fn a_view_is_moved_in_only_from_corners_it_would_lie_over() {
             "{full:?}"
         );
     }
-    let cut = Room::of(&part(Preset::Adwaita), true);
+    let cut = Room::of(&part(lined()), true);
     assert_eq!((cut.inside, cut.cut), ([0.0; 4], Some([8.0; 4])));
-    let moved = Room::of(&part(Preset::Adwaita), false);
+    let moved = Room::of(&part(lined()), false);
     assert_eq!(moved.cut, None);
     for side in 0..4 {
         // Where the line's inner arc, 8 round (9, 9), crosses the diagonal.
@@ -343,12 +350,12 @@ fn scene(cx: &mut VisualTestContext) -> Vec<gpui::Quad> {
     cx.update(|window, _| scene_read::scene_quads(window))
 }
 
-/// The view starts past the frame's line as it is drawn: the macOS presets'
-/// 0.5 is one device pixel at scale 1, which a row's fill would cover, and
-/// one at scale 2.
+/// The view starts past the frame's line as it is drawn: ios-13's 0.5 is
+/// one device pixel at scale 1, which a row's fill would cover, and one at
+/// scale 2.
 #[gpui::test]
 fn a_view_starts_past_a_line_of_half_a_pixel(cx: &mut TestAppContext) {
-    let r = preset_resolved(Preset::MacosTahoe, &ThemeContext::light());
+    let r = preset_resolved(Preset::Ios13, &ThemeContext::light());
     let container = r.list.container(WidgetState::NONE);
     assert_eq!(
         crate::stroke_width_of(&container),
