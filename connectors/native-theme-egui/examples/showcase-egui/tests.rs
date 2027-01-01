@@ -1036,7 +1036,7 @@ fn the_segmented_control_keeps_its_segments_on_one_row() {
 /// `tab.tab(NONE).min_size[0]` 64, nearly touched its neighbours. Its galley lies at least that padding
 /// inside the tab on both sides.
 #[test]
-fn a_page_tab_keeps_eguis_padding_where_the_theme_states_none() {
+fn a_page_tab_keeps_eguis_padding_where_the_theme_states_none() -> Result<(), String> {
     use native_theme::{PartStated, WidgetState};
     let harness = open_scaled("ios-13", "basic", 1.0);
     let stated = harness
@@ -1057,18 +1057,26 @@ fn a_page_tab_keeps_eguis_padding_where_the_theme_states_none() {
         .iter()
         .find_map(|clipped| match &clipped.shape {
             egui::Shape::Text(text) if text.galley.text() == label && tab.contains(text.pos) => {
-                // The glyphs' extent: a button's galley can be laid out the button's width.
-                Some(text.visual_bounding_rect())
+                // The glyphs' extent: a button's galley can be laid out the button's width. Their
+                // pens' and not their ink's, which may run past the last one's advance.
+                let row = text.galley.rows.first()?;
+                let (first, last) = (row.glyphs.first()?, row.glyphs.last()?);
+                let start = text.pos.x + row.pos.x;
+                Some(egui::Rangef::new(
+                    start + first.pos.x,
+                    start + last.pos.x + last.advance_width,
+                ))
             }
             _ => None,
         })
-        .expect("the tab paints its label");
-    let (left, right) = (galley.left() - tab.left(), tab.right() - galley.right());
+        .ok_or("the tab paints no label")?;
+    let (left, right) = (galley.min - tab.left(), tab.right() - galley.max);
     assert!(
         left + 0.01 >= own && right + 0.01 >= own,
         "{label}: its label {galley:?} is {left} and {right} from the edges of its tab {tab:?}, \
          under egui's padding {own}"
     );
+    Ok(())
 }
 
 /// Parity items 14 to 16: the status bar is the toggle, the environment as one line joined by
@@ -12419,7 +12427,14 @@ fn the_theme_maps_scrolled_table_keeps_inside_the_frames_corners() -> Result<(),
 
         // The bar: a thumb on its groove, the bar's whole room wide where it takes room.
         let (room, margin) = if scroll.floating {
-            (scroll.bar_width, scroll.bar_outer_margin)
+            // the groove painted in the middle of its width where the theme states one
+            // (adwaita: 8 of 24, gnome-rows.md GN-84.19)
+            let painted = r.scrollbar.track_painted_width;
+            let painted = painted.map_or(scroll.bar_width, |w| w.min(scroll.bar_width));
+            (
+                painted,
+                scroll.bar_outer_margin + 0.5 * (scroll.bar_width - painted),
+            )
         } else {
             (scroll.allocated_width(), 0.0)
         };
@@ -15722,6 +15737,11 @@ fn the_tools_areas_line_and_block_stand_on_k950s_rows() -> Result<(), String> {
 /// members: `table::Table` sets a row's and a title's fills as one `Shape::Vec` in a shape it
 /// reserved before the cells.
 fn flat_shapes(harness: &Harness<'_, App>) -> Vec<egui::Shape> {
+    flattened(&harness.output().shapes)
+}
+
+/// `shapes` in paint order, each `Shape::Vec` opened into its members, one within another too.
+fn flattened(shapes: &[egui::epaint::ClippedShape]) -> Vec<egui::Shape> {
     fn walk(shape: &egui::Shape, out: &mut Vec<egui::Shape>) {
         match shape {
             egui::Shape::Vec(inner) => inner.iter().for_each(|s| walk(s, out)),
@@ -15729,7 +15749,7 @@ fn flat_shapes(harness: &Harness<'_, App>) -> Vec<egui::Shape> {
         }
     }
     let mut out = Vec::new();
-    for clipped in &harness.output().shapes {
+    for clipped in shapes {
         walk(&clipped.shape, &mut out);
     }
     out
@@ -24672,21 +24692,14 @@ fn a_disabled_strip_and_list_take_the_disabled_parts() -> Result<(), String> {
         found.map(|w| w.rect).ok_or(format!("no {kind}"))
     };
     let filled = |within: egui::Rect| -> Vec<egui::Color32> {
-        let mut fills = Vec::new();
-        for clipped in &shapes {
-            // the widgets crate's list sets a row's fills as one shape
-            let parts = match &clipped.shape {
-                egui::Shape::Vec(inner) => inner.as_slice(),
-                shape => std::slice::from_ref(shape),
-            };
-            // a highlight on Breeze's own path is a path, not a rectangle
-            for (part, _) in parts.iter().filter_map(as_rect_shape) {
-                if within.expand(0.5).contains_rect(part.rect) {
-                    fills.push(part.fill);
-                }
-            }
-        }
-        fills
+        // the widgets crate's list sets a row's fills as one shape, a highlight of a fill and a
+        // line as one in it; on Breeze's own path it is a path, not a rectangle
+        flattened(&shapes)
+            .iter()
+            .filter_map(as_rect_shape)
+            .filter(|(part, _)| within.expand(0.5).contains_rect(part.rect))
+            .map(|(part, _)| part.fill)
+            .collect()
     };
     let lettered = |within: egui::Rect, text: &str| {
         shapes.iter().find_map(|clipped| match &clipped.shape {
