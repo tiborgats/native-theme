@@ -13,7 +13,7 @@ use iced_core::time::Instant;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Background, Border, Clipboard, Color, Element, Event, Length, Padding, Pixels, Point,
-    Rectangle, Shell, Size, Theme, Vector, Widget, input_method, keyboard, mouse, touch, window,
+    Rectangle, Shell, Size, Theme, Vector, Widget, input_method, keyboard, mouse, window,
 };
 use iced_widget::text_input::{self, Status, TextInput, Value, cursor};
 use native_theme::{
@@ -21,7 +21,7 @@ use native_theme::{
 };
 
 use super::baseline::FieldText;
-use super::blink::{Blink, Typed};
+use super::blink::{Blink, Typed, places_the_caret};
 use super::caret_flag::{caret_flag, draw_flag};
 use super::tab_moves::TabFocus;
 use super::text_area::on_device_columns;
@@ -511,8 +511,10 @@ where
 /// caret as it states: the blink starting again, shown, at each key's
 /// press, a repeat's too, and at each release, a modifier's press leaving
 /// its phase; or shown at a press, the blink keeping its phase
-/// (`ShownAtPress`, K807); or left as it is by every key until the pointer
-/// places the caret (`Unaffected`). The field has no read-only state: iced's
+/// (`ShownAtPress`, K807); or as GTK's entry does (`Unaffected`, GN-86): a
+/// letter leaves the blink and its end as they are, an arrow starts it
+/// again, the next fade a whole cycle less one fade after the key, and a
+/// press of the pointer leaves the phase and puts the end off. The field has no read-only state: iced's
 /// `TextInput` has none, and one with no [`Self::on_input`] is disabled and
 /// takes no focus, so `caret.shown_in_read_only` reaches no field of this
 /// crate's. While the window is in the background a
@@ -932,8 +934,9 @@ impl<P: text::Paragraph> State<P> {
     /// Takes in the focus and cursor `input` iced's field holds now: a
     /// change of either, or `changed`, a change iced published, restarts
     /// the blink, and a field gaining the focus holds the window's, as
-    /// iced's does. Where `typed`, a key's press that leaves the clock
-    /// running made the change, only a change of focus restarts it.
+    /// iced's does. Where `typed`, a key's press or a click that leaves the
+    /// clock running or started it itself made the change, only a change of
+    /// focus restarts it.
     fn observe(&mut self, input: Option<(bool, cursor::Cursor)>, changed: bool, typed: bool) {
         let seen = input.unwrap_or((false, cursor::Cursor::default()));
         if seen.0 && !self.seen.0 {
@@ -944,6 +947,7 @@ impl<P: text::Paragraph> State<P> {
         }
         if seen.0 != self.seen.0 || (!typed && (changed || seen != self.seen)) {
             self.changed = Instant::now();
+            self.typed.clear();
         } else if typed && changed {
             self.typed_change = true;
         }
@@ -1115,6 +1119,7 @@ where
             let typed = std::mem::take(&mut state.typed_change);
             if state.value.content() != shown && !typed {
                 state.changed = Instant::now();
+                state.typed.clear();
             }
             let _ = state.value.update(text::Text {
                 content: shown.as_str(),
@@ -1291,19 +1296,18 @@ where
         let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) else {
             return;
         };
-        state.observe(input, published, typed);
-        // A press that places the caret starts a blink keys leave alone
-        // again, also where the caret stood there already.
-        if self.typing == Some(CaretTyping::Unaffected)
-            && state.seen.0
-            && matches!(
-                event,
-                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
-                    | Event::Touch(touch::Event::FingerPressed { .. })
-            )
-            && pointer.is_over(layout.bounds())
-        {
-            state.changed = Instant::now();
+        let before = state.seen;
+        let clicked = Typed::keeps_at_a_click(self.typing)
+            && before.0
+            && places_the_caret(event)
+            && pointer.is_over(layout.bounds());
+        state.observe(input, published, typed || clicked);
+        // GTK's entry starts a blink that has ended again at a press that
+        // moves its caret alone (gnome-rows.md GN-86.5).
+        if clicked && state.seen.0 {
+            let moved = state.seen != before;
+            let now = Instant::now();
+            state.changed = (self.look.blink).click(state.changed, &mut state.typed, moved, now);
             shell.request_redraw();
         }
         match event {

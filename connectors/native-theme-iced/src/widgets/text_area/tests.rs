@@ -380,11 +380,13 @@ fn a_key_shows_the_areas_caret_and_its_blink_keeps_its_phase() -> TestResult {
 /// Under `text_area.caret_typing` `Unaffected` a key 600 ms into the blink,
 /// in its hidden half, changes nothing of it: hidden at 700, where a press
 /// that shows the caret or starts the blink again would show it; a press of
-/// the pointer starts it again, shown.
+/// the pointer leaves it too, and one after its end starts it again
+/// (GN-86.5).
 #[test]
-fn a_key_leaves_the_areas_blink_alone_and_a_press_starts_it_again() -> TestResult {
+fn a_key_and_a_press_leave_the_areas_blink_alone_until_its_end() -> TestResult {
     let mut r = kde();
     r.text_area.caret_typing = Some(CaretTyping::Unaffected);
+    r.caret.blink_timeout_ms = Some(10_000);
     let content = Content::with_text("");
     let mut window = Window::new(area(&r, &content)?, SIZE)?;
     window.focus(ID);
@@ -402,9 +404,43 @@ fn a_key_leaves_the_areas_blink_alone_and_a_press_starts_it_again() -> TestResul
 
     let over = window.node.bounds().center();
     let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let _ = window.event(press.clone(), mouse::Cursor::Available(over));
+    let state = state_mut::<State>(&mut window.tree).ok_or("no state")?;
+    assert_eq!(state.changed, start, "a press leaves the phase");
+    let ended = Instant::now()
+        .checked_sub(Duration::from_millis(11_000))
+        .ok_or("no clock")?;
+    state.changed = ended;
+    state.typed.clear();
     let _ = window.event(press, mouse::Cursor::Available(over));
     let pressed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
-    assert!(pressed > start, "the press starts the blink again");
+    assert!(pressed > ended, "a press after the end starts it again");
+    Ok(())
+}
+
+/// Under `RestartsAtPress` (GN-86.7) a letter 600 ms into the area's blink
+/// starts it again and holds the caret shown a hidden part longer.
+#[test]
+fn a_letter_starts_gtks_text_views_blink_again() -> TestResult {
+    let mut r = kde();
+    r.text_area.caret_typing = Some(CaretTyping::RestartsAtPress);
+    let content = Content::with_text("");
+    let mut window = Window::new(area(&r, &content)?, SIZE)?;
+    window.focus(ID);
+    let start = Instant::now()
+        .checked_sub(Duration::from_millis(600))
+        .ok_or("no clock")?;
+    state_mut::<State>(&mut window.tree)
+        .ok_or("no state")?
+        .changed = start;
+    let d = keyboard::Key::Character("d".into());
+    let _ = window.event(key_event(d, Some("d"), false), mouse::Cursor::Unavailable);
+    let again = state_of::<State>(&window.tree).ok_or("no state")?.changed;
+    assert!(again > start);
+    for (ms, shown) in [(900, true), (1_050, false), (1_550, true)] {
+        let at = again + Duration::from_millis(ms);
+        assert_eq!(area_caret_shown(&mut window, &r, at)?, shown, "at {ms}");
+    }
     Ok(())
 }
 

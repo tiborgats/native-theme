@@ -15,7 +15,7 @@ impl Blink {
     pub(crate) fn opacity_at(self, started: Instant, typed: Typed, now: Instant) -> f32 {
         let shown = self.shown_at(started, typed, now);
         let end = if shown { 1.0 } else { 0.0 };
-        let since = now.saturating_duration_since(started);
+        let since = self.since(started, typed, now);
         let Some((left, fade)) = self.to_edge(since, typed.quiet(started, now)) else {
             return end;
         };

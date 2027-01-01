@@ -19,7 +19,7 @@ use iced_widget::text_editor::{self, Content, Position, Status, TextEditor};
 use iced_widget::text_input;
 use native_theme::{CaretDirectionMark, CaretTyping, InputInteraction, ResolvedTheme, WidgetState};
 
-use super::blink::Typed;
+use super::blink::{Typed, places_the_caret};
 use super::caret_flag::{
     LineFlag, WrapMove, caret_line, draw_flag, filled_bytes, first_highlighted, highlight_start,
     line_caret_flag, qt_wrap_press, visual_lines,
@@ -634,8 +634,10 @@ impl Operation for Focusing {
 /// and in over the last of the time it hides, where the theme states that
 /// and both times. Where the theme states `text_area.caret_typing`, typing holds
 /// the caret as it states (kde-breeze's `ShownAtPress`, K807: a key's
-/// press shows it, the blink keeping its phase; `Unaffected`: keys leave the
-/// blink as it is, a press of the pointer starts it again). [`Self::read_only`] keeps
+/// press shows it, the blink keeping its phase; `RestartsAtPress`, GTK's
+/// text view, GN-86: every key starts the blink again, the next fade a whole
+/// cycle less one fade after it, a press of the pointer leaving the phase
+/// and putting the end off). [`Self::read_only`] keeps
 /// the text from every edit, its caret not drawn where the theme states
 /// `caret.shown_in_read_only` `false` (K803). Where the theme states
 /// `caret.direction_mark` `QtFlag` (kde-breeze, K808), the caret in a line
@@ -1911,7 +1913,19 @@ where
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
-        observe(state, focused, published && !typed);
+        // A press that places the caret, also at its own place, starts GTK's
+        // blink again only after its end (gnome-rows.md GN-86.5).
+        let clicked = Typed::keeps_at_a_click(self.typing)
+            && was_focused
+            && focused
+            && places_the_caret(event)
+            && cursor.is_over(layout.bounds());
+        observe(state, focused, published && !typed && !clicked);
+        if clicked {
+            let now = Instant::now();
+            state.changed = (self.look.blink).click(state.changed, &mut state.typed, true, now);
+            shell.request_redraw();
+        }
         state.moved |= wheeled || published || matches!(plan, EndPlan::Scroll(_) | EndPlan::At(..));
         if state.key() != state.laid {
             shell.invalidate_layout();
@@ -2163,6 +2177,7 @@ fn observe(state: &mut State, focused: bool, changed: bool) {
     }
     if changed || focused != state.focused {
         state.changed = Instant::now();
+        state.typed.clear();
     }
     state.focused = focused;
 }
