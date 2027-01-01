@@ -75,7 +75,7 @@ fn a_ring_comes_and_goes_by_its_transition() -> TestResult {
     let (drawn, _) = rings_at(&ctx, 0.0, vec![]);
     assert!(drawn.is_empty(), "no focus: {drawn:?}");
     let (drawn, _) = rings_at(&ctx, 1.0, press(egui::Key::Tab));
-    assert!(near(&drawn, &[0]), "it sets off from nothing: {drawn:?}");
+    assert!(drawn.is_empty(), "it sets off from nothing: {drawn:?}");
     for (time, want) in [(1.05, 64), (1.1, 128), (1.15, 191)] {
         let (drawn, delay) = rings_at(&ctx, time, vec![]);
         assert!(near(&drawn, &[want]), "{time}: {drawn:?}, not {want}");
