@@ -476,11 +476,6 @@ pub(crate) struct Showcase {
     /// there), so this is what the self-tests read.
     #[cfg(test)]
     pub(crate) window_appearance_asked: Option<gpui::WindowAppearance>,
-    /// The schemes `Showcase::show_title_bar` gave the window's title bar,
-    /// in order: a test window has no handle to set one by, so this is what
-    /// the self-tests read.
-    #[cfg(test)]
-    pub(crate) title_bar_asked: Vec<Scheme>,
     /// The accessibility preferences the self-tests say the OS has, which a
     /// preset install then reads in place of the host's
     /// (`Showcase::os_preferences`): a test cannot change the desktop's.
@@ -2257,8 +2252,8 @@ impl Showcase {
         };
 
         let _title_bar = [
-            cx.observe_window_appearance(window, |this: &mut Self, window, cx| {
-                this.show_title_bar(window, cx)
+            cx.observe_window_appearance(window, |_: &mut Self, window, cx| {
+                Self::show_title_bar(window, cx)
             }),
             cx.observe_window_activation(window, |this: &mut Self, window, cx| {
                 if window.is_window_active() {
@@ -2314,8 +2309,6 @@ impl Showcase {
             frame_for_test: None,
             #[cfg(test)]
             window_appearance_asked: None,
-            #[cfg(test)]
-            title_bar_asked: Vec::new(),
             #[cfg(test)]
             os_preferences_for_test: None,
             #[cfg(test)]
@@ -2847,7 +2840,7 @@ impl Showcase {
     /// (`Platform::set_window_appearance`'s default, gpui 0.3.0 and gpui-fast
     /// 0.1.25): Windows' title bar is `show_title_bar`'s.
     fn show_window_appearance(&mut self, window: &Window, cx: &App) {
-        self.show_title_bar(window, cx);
+        Self::show_title_bar(window, cx);
         let appearance = if cx.theme().mode.is_dark() {
             gpui::WindowAppearance::Dark
         } else {
@@ -2870,15 +2863,13 @@ impl Showcase {
     /// changed: gpui does so from a task it spawns while it handles the
     /// system's message, and its own call, made in that message, is over by
     /// then.
-    fn show_title_bar(&mut self, window: &Window, cx: &App) {
+    fn show_title_bar(window: &Window, cx: &App) {
         let scheme = if cx.theme().mode.is_dark() {
             Scheme::Dark
         } else {
             Scheme::Light
         };
         title_bar::show_scheme(window, scheme);
-        #[cfg(test)]
-        self.title_bar_asked.push(scheme);
     }
 
     /// The window became the active one: its title bar takes the theme's
@@ -2887,7 +2878,7 @@ impl Showcase {
     /// again, on a background thread, so that a slow read does not hold the
     /// window.
     fn on_window_activated(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_title_bar(window, cx);
+        Self::show_title_bar(window, cx);
         #[cfg(any(test, feature = "watch"))]
         if self.follows_os {
             let read = cx

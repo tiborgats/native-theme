@@ -39701,16 +39701,19 @@ fn the_window_frame_takes_the_installed_themes_mode(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_dark_themes_title_bar_stays_dark_under_a_light_system(cx: &mut TestAppContext) {
     use native_theme::Scheme;
+    use native_theme_showcase_support::title_bar;
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     assert_eq!(
         cx.update(|window, _| window.appearance()),
         gpui::WindowAppearance::Light,
         "the system is not light, so the test proves nothing"
     );
+    // The calls of `title_bar::show_scheme`, and the last one's scheme.
     let asked = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
-        cx.update(|_, cx| showcase.update(cx, |this, _| std::mem::take(&mut this.title_bar_asked)))
+        title_bar::take_asked()
     };
+    let (dark, light) = ((1, Some(Scheme::Dark)), (1, Some(Scheme::Light)));
     asked(&mut cx);
 
     cx.update(|window, cx| {
@@ -39718,22 +39721,22 @@ fn a_dark_themes_title_bar_stays_dark_under_a_light_system(cx: &mut TestAppConte
             this.install_in_mode("windows-11", AppColorMode::Dark, window, cx)
         })
     });
-    assert_eq!(asked(&mut cx), [Scheme::Dark], "an install");
+    assert_eq!(asked(&mut cx), dark, "an install");
     activate(&mut cx);
-    assert_eq!(asked(&mut cx), [Scheme::Dark], "an activation");
+    assert_eq!(asked(&mut cx), dark, "an activation");
     cx.deactivate_window();
-    assert!(asked(&mut cx).is_empty(), "the window left");
+    assert_eq!(asked(&mut cx), (0, None), "the window left");
     activate(&mut cx);
-    assert_eq!(asked(&mut cx), [Scheme::Dark], "a second activation");
+    assert_eq!(asked(&mut cx), dark, "a second activation");
     cx.update(|window, cx| showcase.update(cx, |this, cx| this.on_os_theme_change(window, cx)));
-    assert_eq!(asked(&mut cx), [Scheme::Dark], "the watcher's event");
+    assert_eq!(asked(&mut cx), dark, "the watcher's event");
 
     cx.update(|window, cx| {
         showcase.update(cx, |this, cx| {
             this.install_in_mode("windows-11", AppColorMode::Light, window, cx)
         })
     });
-    assert_eq!(asked(&mut cx), [Scheme::Light], "a light theme");
+    assert_eq!(asked(&mut cx), light, "a light theme");
 }
 
 /// An activation of the window reads the settings no event reports, and the
