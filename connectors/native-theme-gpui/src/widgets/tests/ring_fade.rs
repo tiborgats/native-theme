@@ -249,6 +249,56 @@ fn a_ring_without_a_motion_is_there_and_gone_at_once(cx: &mut TestAppContext) {
     cx.update(|cx| cx.set_reduce_motion(false));
 }
 
+/// Of the controls that show no ring disabled (a button, a check box and a
+/// segment keep theirs, dimmed), one disabled while it has the focus loses it
+/// as where the focus leaves: no frame draws more of it than the one before.
+/// Were it still counted as in focus the ring would stay whole.
+#[gpui::test]
+fn a_ring_of_a_control_disabled_in_focus_only_goes(cx: &mut TestAppContext) {
+    let r = ringed(linear(), None);
+    type Made = fn(bool) -> AnyElement;
+    let made: [(&str, Made); 2] = [
+        ("a link", |off| {
+            Link::new("l")
+                .href("https://example.org")
+                .disabled(off)
+                .child("L")
+                .into_any_element()
+        }),
+        ("an expander", |off| {
+            Expander::new("e")
+                .disabled(off)
+                .item(ExpanderItem::new("Details").child("Content"))
+                .into_any_element()
+        }),
+    ];
+    for (what, control) in made {
+        let mut app = cx.clone();
+        let off = Rc::new(Cell::new(false));
+        let is_off = off.clone();
+        let build: Build = Box::new(move |_, _| control(is_off.get()));
+        let cx = window_with_preset_resolved(&mut app, &r, build);
+        enters(cx);
+        pass(cx, LASTS);
+        stands_at(cx, 1.0, &format!("{what}: in"));
+
+        off.set(true);
+        repaint(cx);
+        let mut before = 1.0;
+        for step in 0..4 {
+            let [outer, _] = shares(cx);
+            assert!(
+                outer <= before,
+                "{what}, step {step}: {outer} drawn after {before}"
+            );
+            before = outer;
+            pass(cx, LASTS / 4);
+        }
+        assert!(before < 0.3, "{what}: on its way, {before} drawn");
+        stands_at(cx, 0.0, &format!("{what}: gone"));
+    }
+}
+
 /// A ring whose time has passed since the last key press goes over the
 /// transition too, and comes back over it with the next key. Without the
 /// transition read there the ring is gone at the end of its time.

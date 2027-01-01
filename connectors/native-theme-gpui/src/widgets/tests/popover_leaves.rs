@@ -503,6 +503,48 @@ fn a_popover_opened_as_it_leaves_goes_on_from_where_it_stands(cx: &mut TestAppCo
     assert_eq!(page.inside.get(), inside + 1, "it hears again");
 }
 
+/// Its two ways as unlike as a theme may state them, 200 ms at an even pace
+/// in and 400 ms beginning slowly out, it turns round at the share it stands
+/// at, out of the way in and into it again. Taken over from one motion to the
+/// other by the time passed, the share would jump at both turns.
+#[gpui::test]
+fn a_popover_turns_round_between_two_unlike_motions(cx: &mut TestAppContext) {
+    let mut r = fading();
+    let out = Transition {
+        duration_ms: 400,
+        delay_ms: 0,
+        timing: Timing::CubicBezier(0.42, 0., 1., 1.),
+    };
+    let patch = PopoverPatch::new().exit_transition(out);
+    r.apply_patch(&ThemePatch::new().widgets(native_theme::WidgetPatchMap::new().popover(patch)));
+    let (cx, _page) = page(cx, &r);
+    let trigger = bounds(cx, "trigger").center();
+    click(cx, trigger);
+    later(cx, 100);
+    let panel = bounds(cx, PANEL);
+    let share =
+        |cx: &mut VisualTestContext| alpha(cx, &r, panel).expect("the panel's fill is painted");
+    let coming = share(cx);
+    assert!((coming - 0.5).abs() < 0.01, "half way in: {coming}");
+
+    activate_key(cx, "escape");
+    redraw(cx);
+    let turned = share(cx);
+    assert!((turned - coming).abs() < 0.01, "out from {turned}");
+    later(cx, 50);
+    let going = share(cx);
+    assert!(going > 0. && going < turned, "on its way out: {going}");
+
+    click(cx, trigger);
+    let back = share(cx);
+    assert!((back - going).abs() < 0.01, "in again from {back}");
+    later(cx, 50);
+    let on = share(cx);
+    assert!(on > back && on < 1., "on its way in: {on}");
+    settle(cx);
+    assert_eq!(alpha(cx, &r, panel), Some(1.), "whole");
+}
+
 /// Under reduced motion, and under a theme that states no way out, a closed
 /// popover is gone in the next frame, which asks for none.
 #[gpui::test]
