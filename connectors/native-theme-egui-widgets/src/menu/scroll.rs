@@ -177,6 +177,10 @@ impl Kept {
 #[derive(Clone, Debug, Default)]
 struct Laid(Vec<(egui::Id, egui::Rect, bool)>);
 
+/// How far a key asked the rows in egui's area to be scrolled, for the next pass to lay them.
+#[derive(Clone, Copy, Debug, Default)]
+struct Asked(f32);
+
 /// The id the state of the [`scrolled`] menu is kept under in whose rows `ui` lies.
 fn key_of(ui: &egui::Ui) -> Option<egui::Id> {
     ui.stack()
@@ -187,8 +191,14 @@ fn key_of(ui: &egui::Ui) -> Option<egui::Id> {
 /// Scrolls GTK's menu whose row lies in `ui` by the keys among `keys`, where it is longer than its
 /// window: End to its end and Home to its start, Page Down and Page Up by [`PAGE`] of what shows.
 /// The current row stays (GN-89.15).
+///
+/// The rows are laid there by the next pass ([`Asked`]): egui's area lays its rows before it takes
+/// up what `Ui::scroll_with_delta` asked for, a pass late, and asks for no pass that would show it.
 pub(super) fn by_keys(ui: &egui::Ui, keys: &[egui::Event]) {
-    let kept = key_of(ui).and_then(|key| ui.data(|d| d.get_temp::<Kept>(key)));
+    let Some(key) = key_of(ui) else {
+        return;
+    };
+    let kept = ui.data(|d| d.get_temp::<Kept>(key));
     let Some((kept, view, natural)) =
         kept.and_then(|kept| Some((kept.offset, kept.view?.height(), kept.natural?)))
     else {
@@ -204,9 +214,8 @@ pub(super) fn by_keys(ui: &egui::Ui, keys: &[egui::Event]) {
     .find(|(key, _)| crate::keyboard::presses(keys, *key));
     if let Some((_, to)) = to {
         let to = to.clamp(0.0, (natural - view).max(0.0));
-        // egui counts down as the rows move
-        let by = egui::vec2(0.0, kept - to);
-        ui.scroll_with_delta_animation(by, egui::style::ScrollAnimation::none());
+        ui.data_mut(|d| d.insert_temp(key, Asked(to)));
+        ui.request_repaint();
     }
 }
 
@@ -268,8 +277,10 @@ pub fn scrolled<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R
     // a pass between the last one that laid the menu and this one, or the menu opened at
     // another point: the menu was closed
     let opened_at = egui::Popup::position_of_id(ui.ctx(), ui.layer_id().id);
+    let mut asked = ui.ctx().data_mut(|d| d.remove_temp::<Asked>(key));
     if kept.pass.saturating_add(1) < now || kept.opened_at != opened_at {
         kept = kept.reopened();
+        asked = None;
     }
     kept.pass = now;
     kept.opened_at = opened_at;
@@ -285,13 +296,16 @@ pub fn scrolled<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R
     let room = room.max(0.0);
     scope::stated_edge_fade(ui);
     let Some(look) = look else {
-        let out = egui::ScrollArea::vertical()
+        let mut area = egui::ScrollArea::vertical()
             .id_salt(key)
             .max_height(room)
             // egui sizes a new popup in a room of its own (`Spacing::default_area_size`), which
             // the area would keep to
-            .min_scrolled_height(room)
-            .show(ui, |ui| ui.scope_builder(tagged, add));
+            .min_scrolled_height(room);
+        if let Some(Asked(to)) = asked {
+            area = area.vertical_scroll_offset(to);
+        }
+        let out = area.show(ui, |ui| ui.scope_builder(tagged, add));
         // that pass lays no scroll bar, so the room the bar takes is added to the rows' width,
         // which else would break to give it up; in whole pixels, to which the area rounds its
         // room, down too
