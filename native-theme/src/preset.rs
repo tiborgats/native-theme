@@ -2519,17 +2519,19 @@ mod tests {
 
     /// The design ruling on the class (d) items, items 19 and 18: kde-breeze states that its busy
     /// bar's stripes move whatever the motion preference is (kde-more.md K56, K110), in the
-    /// reading direction (K56; K532) and that a full-screen window has no title bar (K107); no
-    /// other bundled preset states any of them.
+    /// reading direction (K56; K532) and that a full-screen window has no title bar (K107); the
+    /// macOS presets that their busy bar runs on under Reduce Motion (macos.md E49); no other
+    /// bundled preset states any of them.
     #[test]
-    fn only_kde_breeze_states_the_busy_bar_s_motion_and_the_full_screen_title_bar() {
+    fn the_busy_bar_s_motion_and_the_full_screen_title_bar_are_stated_where_read() {
         for preset in Preset::ALL {
             for ctx in [ThemeContext::light(), ThemeContext::dark()] {
                 let t = Theme::preset(*preset).resolve(&ctx);
                 let kde = *preset == Preset::KdeBreeze;
+                let macos = matches!(preset, Preset::MacosMonterey | Preset::MacosTahoe);
                 assert_eq!(
                     t.progress_bar.indeterminate_ignores_motion,
-                    kde.then_some(true),
+                    (kde || macos).then_some(true),
                     "{preset:?}"
                 );
                 assert_eq!(
@@ -2547,21 +2549,21 @@ mod tests {
     }
 
     /// The row reveal wait is KDE's measured rule (K503), stated wherever the double-click
-    /// interval and the extra are: of the bundled presets only kde-breeze states them, 400 ms
-    /// (K83) and 100 ms, and so the wait, 500 ms. Another preset does not take the interval a reader's overrides
+    /// interval and the extra are: of the bundled presets only kde-breeze states both, 400 ms
+    /// (K83) and 100 ms, and so the wait, 500 ms; the macOS presets state the interval alone,
+    /// 500 ms (macos.md E16). Another preset does not take the interval a reader's overrides
     /// carry, so KDE's rule reaches no other platform's theme.
     #[test]
     fn only_kde_breeze_states_the_row_reveal_wait() -> Result<(), Box<dyn std::error::Error>> {
         for preset in Preset::ALL {
             for ctx in [ThemeContext::light(), ThemeContext::dark()] {
                 let t = Theme::preset(*preset).resolve(&ctx);
-                let kde = *preset == Preset::KdeBreeze;
                 assert_eq!(
                     (t.timings.double_click_ms, t.timings.row_reveal_wait_ms()),
-                    if kde {
-                        (Some(400), Some(500))
-                    } else {
-                        (None, None)
+                    match preset {
+                        Preset::KdeBreeze => (Some(400), Some(500)),
+                        Preset::MacosMonterey | Preset::MacosTahoe => (Some(500), None),
+                        _ => (None, None),
                     },
                     "{preset:?}"
                 );
