@@ -1521,6 +1521,35 @@ fn the_toolbar_button_takes_its_measured_states() -> TestResult {
     Ok(())
 }
 
+/// A toolbar button keeps its measured room beside its title (MAC-60.59), in
+/// every state, and states none above and below it: round the title "Button",
+/// 41 wide, it is as wide as AppKit's (MAC-17.1, MAC-57.16).
+#[test]
+fn the_toolbar_button_keeps_its_room_beside_its_title() {
+    for (preset, scheme) in every_scheme() {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let width = match preset {
+            Preset::MacosMonterey => 55.0,
+            Preset::MacosTahoe => 57.0,
+            _ => 65.0,
+        };
+        for state in [
+            WidgetState::NONE,
+            WidgetState::PRESSED,
+            WidgetState::CHECKED,
+            WidgetState::DISABLED,
+        ] {
+            let button = theme.toolbar.button(state);
+            let room = button.padding;
+            assert_eq!(room.left, room.right, "{preset:?} {state:?}");
+            assert_eq!(room.left + 41.0 + room.right, width, "{preset:?} {state:?}");
+            let stated = button.stated;
+            assert!(stated.contains(PartStated::PADDING_LEFT | PartStated::PADDING_RIGHT));
+            assert!(!stated.intersects(PartStated::PADDING_TOP | PartStated::PADDING_BOTTOM));
+        }
+    }
+}
+
 /// `macos-monterey`'s checked toolbar button keeps its grey fills, label and
 /// icon under a custom accent the reader reads: under the red accent the
 /// on toggle reads as under the default one (os-probe run 45663039135,

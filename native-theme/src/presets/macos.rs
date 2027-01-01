@@ -3223,6 +3223,8 @@ struct Generation {
     /// A toolbar button's corners.
     toolbar_button_corners: Corners,
     toolbar_button_min_height: f32,
+    /// A toolbar button's room on either side of its title.
+    toolbar_button_padding_horizontal: f32,
     toolbar_item_gap: Option<f32>,
     toolbar_padding_vertical: Option<f32>,
     toolbar_padding_horizontal: Option<f32>,
@@ -3669,6 +3671,9 @@ const MONTEREY: Generation = Generation {
     toolbar_button_corners: Corners::uniform(5.0),
     // `toolbar.button.min_size`: 22 (measured, macos.md E21, measured/macos-rows.md MAC-17.1)
     toolbar_button_min_height: 22.0,
+    // `toolbar.button.padding`, left and right: 7, beside a title; an image alone has 12 and 11
+    // (measured, measured/macos-rows.md MAC-60.59)
+    toolbar_button_padding_horizontal: 7.0,
     // `toolbar.item_gap`: platform-facts.md (§2.13): AppKit 8
     toolbar_item_gap: Some(8.0),
     // `toolbar.border.padding.top`, `toolbar.border.padding.bottom`: platform-facts.md (§2.13): 0,
@@ -4186,6 +4191,9 @@ const TAHOE: Generation = Generation {
     toolbar_button_corners: Corners::pill(),
     // `toolbar.button.min_size`: 36 (measured, macos.md E21, measured/macos-rows.md MAC-17.1)
     toolbar_button_min_height: 36.0,
+    // `toolbar.button.padding`, left and right: 8, beside a title and beside an image alone
+    // (measured, measured/macos-rows.md MAC-60.59)
+    toolbar_button_padding_horizontal: 8.0,
     // `toolbar.item_gap`: 16 from one button to the next (measured, measured/macos-rows.md
     // MAC-57.16)
     toolbar_item_gap: Some(16.0),
@@ -4364,6 +4372,9 @@ const GOLDEN_GATE: Generation = Generation {
     // `window.title_bar.stroke`: the line is the first row below the 32 (measured,
     // measured/macos-rows.md MAC-58.26)
     title_bar_line_align: StrokeAlign::Outside,
+    // `toolbar.button.padding`, left and right: 12, beside a title; with an image alone the button
+    // is a circle of 36 (measured, measured/macos-rows.md MAC-57.16, MAC-60.59)
+    toolbar_button_padding_horizontal: 12.0,
     // `toolbar.item_gap`: 8 (measured, measured/macos-rows.md MAC-57.16)
     toolbar_item_gap: Some(8.0),
     ..TAHOE
@@ -8140,6 +8151,11 @@ fn toolbar(
         .base([
             PartProp::Corners(g.toolbar_button_corners),
             PartProp::MinSize([None, Some(g.toolbar_button_min_height)]),
+            // Above and below unstated: the content stands in the middle of the least height.
+            PartProp::PaddingSides(
+                Edges::symmetric(0.0, g.toolbar_button_padding_horizontal),
+                EdgeFlags::LEFT | EdgeFlags::RIGHT,
+            ),
             rest_fill.clone(),
         ])
         .base(c.toolbar_button_edge.map(|edge| edge.stroke(1.0)))

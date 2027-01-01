@@ -1453,6 +1453,12 @@ reason = "the bar is the window's title bar: its line is window.title_bar's and 
 
 [[reason]]
 presets = ["macos-*"]
+properties = ["toolbar.button.padding.{bottom,top}"]
+row = "measured/macos-rows.md MAC-60.59"
+reason = "the button is min_size high and what it holds stands in its middle: on 26, 10 above and below a title and 8 above and below an image"
+
+[[reason]]
+presets = ["macos-*"]
 properties = ["toolbar.button.margin"]
 row = "measured/macos-rows.md MAC-57.16"
 reason = "the room between two buttons is toolbar.item_gap"
@@ -1552,7 +1558,6 @@ properties = [
   "button.icon",
   "combo_box.arrow_area_width",
   "combo_box.field.padding.right",
-  "toolbar.button.padding",
   "tag.container.padding",
   "expander.{content_indent,header.padding}",
   "list.{icon_size,icon_text_gap,item_icon}",
