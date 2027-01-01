@@ -1581,6 +1581,10 @@ struct ButtonWidget<'a, Message, Renderer> {
     /// The room round the box it draws, inside its bounds, which take the
     /// pointer: Qt's tool button is hovered over its whole widget box.
     margin: Padding,
+    /// Whether it is drawn by `toolbar.button`, which is a circle where the
+    /// box is square and its corners reach half its side
+    /// ([`Look::circle_in`]).
+    circle: bool,
     /// What the icon draws by, set before the content draws.
     icon: Rc<Cell<ButtonPaint>>,
     /// Whether the icon keeps its own colours, at rest and hovered or
@@ -2110,16 +2114,20 @@ where
             ..state.focus
         };
         let bounds = layout.bounds().shrink(self.margin);
+        let circle = |look: Look| match self.circle {
+            true => look.circle_in(bounds.size()),
+            false => look,
+        };
         crate::scale::with_widget(layout.bounds(), || {
             paint_part(
                 renderer,
                 bounds,
-                &faded_look(
+                &circle(faded_look(
                     self.look.fades.as_ref(),
                     &state.fades,
                     self.flags(status, focus),
                     |flags| self.body(theme, flags),
-                ),
+                )),
             );
         });
         let over = matches!(status, Status::Hovered | Status::Pressed);
@@ -2365,6 +2373,7 @@ where
             look: *button.look,
             padding,
             margin: button.margin,
+            circle: button.kind == ButtonKind::Toolbar && button.tool.is_none(),
             icon: paint,
             own_colors,
             accepts: button.kind == ButtonKind::Default,

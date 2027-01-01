@@ -32,6 +32,10 @@ pub(crate) mod pixels;
 
 use self::pixels::whole_length;
 
+/// How far off each other, in logical pixels, a layout's sums leave two
+/// lengths that are the same ([`Look::circle_in`]).
+const CIRCLE_TOLERANCE: f32 = 0.01;
+
 /// What [`paint_part`] draws of a part, read from its style
 /// ([`Look::of`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -609,6 +613,23 @@ impl Look {
     pub(crate) fn radius(&self) -> f32 {
         let [top_left, ..] = self.radii;
         top_left
+    }
+
+    /// This look as it fills a box of `size`: where that is as wide as high
+    /// and every corner reaches half its side, a circle, its corners
+    /// circular whatever curve they state; the continuous curve, cut at half
+    /// the height, is none in a square.
+    pub(crate) fn circle_in(self, size: Size) -> Self {
+        let half = size.height / 2.0;
+        let square = (size.width - size.height).abs() < CIRCLE_TOLERANCE;
+        let is_circle = square
+            && (self.radii)
+                .iter()
+                .all(|radius| *radius > half - CIRCLE_TOLERANCE);
+        Self {
+            continuous: self.continuous && !is_circle,
+            ..self
+        }
     }
 
     /// This look with its fill, where it has one, composited over `under`,

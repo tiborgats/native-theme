@@ -1417,7 +1417,9 @@ let controls: Column<'_, Message> = column![
   (adwaita's 34 x 34 round a 16 px icon, GN-51), and one showing its icon
   alone is `toolbar.image_button_width` wide where the theme states it, the
   icon in its middle, no padding beside it and wider only for a wider icon
-  (MAC-60.59: 40 on macOS 15, 36 on 27); a tool button pads its
+  (MAC-60.59: 40 on macOS 15, 36 on 27), and one of `widgets::Button` as wide
+  as it is high whose corners reach half its side is a circle, whatever curve
+  they state; a tool button pads its
   content by `toolbar.button(NONE).padding` inside its line and draws its
   box inside `toolbar.button(NONE).margin`, which takes the pointer, as
   Breeze's 34 x 34 tool button draws a 32 x 32 frame (K149), so a
