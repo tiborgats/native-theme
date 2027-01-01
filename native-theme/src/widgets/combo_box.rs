@@ -517,11 +517,14 @@ impl ComboBoxWidget {
 
     /// The style for `query` of the box behind the chevron, asked with the
     /// chevron's flags: its fill, line and corners, its size the `min_size`,
-    /// which the `max_size` equals, centred in the field's height, its
-    /// `margin` the room on its sides within the arrow's column. The column,
-    /// whose width the label leaves free, stays
-    /// [`arrow_area_width`](Self::arrow_area_width)'s. Where it states
-    /// neither fill nor line, the field shows behind the chevron.
+    /// which the `max_size` equals, centred in the field's height. The
+    /// arrow's column, whose width the label leaves free, stays
+    /// [`arrow_area_width`](Self::arrow_area_width)'s whatever the box's own:
+    /// the box is centred in what its `margin` at the two sides leaves of the
+    /// column. The chevron stands in the middle of the box, or of the column
+    /// where the box states neither a size, a fill nor a line; the field then
+    /// shows behind it. An editable combo box has the same box behind its
+    /// arrow (macOS's button, macos-rows.md MAC-RTL-2.4).
     #[must_use]
     pub fn arrow_area(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.arrow_area.eval(&query.into())
