@@ -1913,8 +1913,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `window::Settings` holds whether the window has one and its icon, no more,
   so `ThemeContext::decoration_direction` is not read, nor what the theme's
   `window` states of the title bar and the frame: `title_place`,
-  `caption_layout`, `window_icon_rule`, `frame_borders`, `tiled` and
-  `fullscreen_title_bar`.
+  `caption_layout`, `window_icon_rule`, `frame_borders`, `tiled` with its
+  `line` and `line_inset`, `inactive_content_opacity` and
+  `fullscreen_title_bar`; `widgets::window_states_unmapped` names what the
+  theme states of an inactive and of a tiled window, for an application that
+  draws its own title bar and frame.
   `styles::dialog` and `styles::toolbar` style app-built containers with
   iced's one border and one shadow.
 - **Parts not drawn:** four parts the theme states have no widget here that

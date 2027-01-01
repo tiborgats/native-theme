@@ -73,6 +73,7 @@ mod text_area;
 mod text_field;
 mod text_line;
 mod tooltip;
+mod window_states;
 
 pub use crate::paint::part_box;
 pub use crate::scale::{
@@ -174,6 +175,7 @@ pub(crate) use text_field::text_look;
 pub(crate) use text_field::{state_mut, state_of};
 pub use text_line::TextLine;
 pub use tooltip::Tooltip;
+pub use window_states::window_states_unmapped;
 
 /// The colour of a pane grid's lines at rest: `splitter.handle(NONE).fill`,
 /// none where the theme leaves it unstated.
