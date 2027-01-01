@@ -259,17 +259,13 @@ fn under_high_contrast_the_default_border_is_the_text_at_half() {
         let none = StrokeSide::default;
         assert_eq!(
             high.menu_bar.bar(WidgetState::NONE).stroke,
-            Stroke::sides(
-                none(),
-                none(),
-                bar_line.clone(),
-                none(),
-                StrokeAlign::Inside
-            )
+            Stroke::sides(none(), none(), bar_line, none(), StrokeAlign::Inside)
         );
+        // the side bar's edge has a colour of its own (gnome.md 3.22), which no high-contrast rule
+        // changes (1.37)
         assert_eq!(
-            high.sidebar.container(WidgetState::NONE).stroke,
-            Stroke::sides(none(), bar_line, none(), none(), StrokeAlign::Inside)
+            high.sidebar.container(WidgetState::NONE),
+            normal.sidebar.container(WidgetState::NONE)
         );
         for indicator in [
             high.checkbox.indicator(WidgetState::NONE),
@@ -569,7 +565,7 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() -> TestResult {
         // the parts drawn in the default border colour, the separator's, the splitter's or the
         // unchecked outline's line, which
         // `under_high_contrast_the_default_border_is_the_text_at_half` checks: with those line
-        // colours left out (the default border, the separator's, the side bar's edge and the line
+        // colours left out (the default border, the separator's and the line
         // inside a window's edge at normal contrast, the one line at high; the separator's at
         // normal contrast is a groove's fill too, so left out of both) and the ring's, which a
         // check box's and a radio button's container has, the same
@@ -580,7 +576,6 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() -> TestResult {
             let normal_lines = [
                 normal.colors.window.border,
                 Some(normal.separator.color),
-                Some(c.sidebar_border),
                 Some(c.window_inner_line),
                 Some(normal.colors.focus_ring),
             ];
