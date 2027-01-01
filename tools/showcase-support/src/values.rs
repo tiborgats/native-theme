@@ -862,7 +862,10 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 92] = [
+const LENGTHS: [&str; 95] = [
+    "indent",
+    "arrow_icon_gap",
+    "branch_line_arrow_room",
     "track_painted_width",
     "button_stack_gap",
     "button_stack_cancel_gap",
@@ -1067,7 +1070,21 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         ) => Some("px"),
         (Some("swatch"), "radius") => Some("px"),
         (Some("shadows"), "offset_x" | "offset_y" | "blur" | "spread") => Some("px"),
-        (Some("stroke" | "line" | "caret" | "refused_day_strike"), "width") => Some("px"),
+        (
+            Some(
+                "stroke"
+                | "inner_stroke"
+                | "text_button_stroke"
+                | "line"
+                | "area_line"
+                | "branch_line"
+                | "branch_line_disabled"
+                | "indeterminate_stripes"
+                | "caret"
+                | "refused_day_strike",
+            ),
+            "width",
+        ) => Some("px"),
         (Some("travel"), "outer" | "inner") => Some("px"),
         (Some("column"), "width" | "height") => Some("px"),
         (Some("equal"), "min_shares") => None,
@@ -2086,6 +2103,13 @@ mod tests {
             ("dialog.area_line_shade", Some("px")),
             ("dialog.text_align.start_with_content.body_lines", None),
             ("splitter.grab_width", Some("px")),
+            ("tree.branch_line.width", Some("px")),
+            ("tree.branch_line_disabled.width", Some("px")),
+            ("focus_ring.inner_stroke.width", Some("px")),
+            ("toolbar.text_button_stroke.width", Some("px")),
+            ("dialog.area_line.width", Some("px")),
+            ("progress_bar.indeterminate_stripes.width", Some("px")),
+            ("list.item_label.width", None),
             ("combo_box.item_icon_room", Some("px")),
             ("combo_box.chevron_shape.polyline.points.0.0", None),
             ("expander.arrow_shape.lines.lines.0.0.0", None),
