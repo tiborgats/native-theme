@@ -593,6 +593,10 @@ pub(crate) fn menu_show_delay(read: &RegistryRead<String>) -> Result<Option<u32>
 /// system's settings change, so call this again after each such change, at a
 /// window's activation, and when the application's scheme changes.
 ///
+/// `window` must be a window that still exists. Windows uses the handles of
+/// closed windows again: one it has given to another window since names that
+/// window, whose title bar is then set, and this is no error.
+///
 /// # Errors
 ///
 /// - [`Error::TitleBar`](crate::Error::TitleBar) where Windows refuses the
@@ -644,7 +648,8 @@ fn write_title_bar_scheme(window: std::num::NonZeroIsize, scheme: Scheme) -> cra
         )
     }
     .map_err(|e| crate::Error::TitleBar {
-        reason: e.to_string(),
+        hresult: e.code().0,
+        reason: e.message(),
     })
 }
 
@@ -884,7 +889,7 @@ mod tests {
             let result = set_title_bar_scheme(window, scheme);
             #[cfg(all(target_os = "windows", feature = "windows"))]
             assert!(
-                matches!(result, Err(crate::Error::TitleBar { .. })),
+                matches!(result, Err(crate::Error::TitleBar { hresult, .. }) if hresult < 0),
                 "{result:?}"
             );
             #[cfg(all(target_os = "windows", not(feature = "windows")))]
