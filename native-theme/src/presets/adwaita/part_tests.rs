@@ -5,7 +5,8 @@
 use super::*;
 
 use crate::preset::Theme;
-use crate::query::{ButtonQuery, StatusKind, StatusQuery};
+use crate::query::{ButtonQuery, StatusQuery};
+use crate::roles::StatusKind;
 use crate::style::PartStated;
 use crate::window::WindowState;
 

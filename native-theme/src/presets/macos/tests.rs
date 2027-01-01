@@ -5851,7 +5851,7 @@ fn a_line_lies_under_the_title_bar() {
                 ctx.backdrop_blur = blurred;
                 ctx.window_active = active;
                 let theme = Theme::preset(preset).resolve(&ctx);
-                let bar = theme.window.title_bar(WindowState::Normal);
+                let bar = theme.window.title_bar(WindowState::default());
                 let want = line(hex(color), align);
                 assert_eq!(bar.stroke, want, "{preset:?} {scheme:?} {blurred} {active}");
             }
@@ -5860,7 +5860,7 @@ fn a_line_lies_under_the_title_bar() {
         let under = Theme::preset(preset)
             .with_palette(p.clone())
             .resolve(&ThemeContext::default().with_scheme(scheme));
-        let bar = under.window.title_bar(WindowState::Normal);
+        let bar = under.window.title_bar(WindowState::default());
         assert_eq!(bar.stroke, line(p.border, align), "{preset:?} {scheme:?}");
     }
 }
