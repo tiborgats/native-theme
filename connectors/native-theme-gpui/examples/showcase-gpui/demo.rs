@@ -4142,7 +4142,7 @@ pub(crate) const TAB_PADDING: Rems = rems(0.75);
 /// padding ([`SEGMENT_PADDING`] on a side left unstated) and its own line at
 /// rest, at least as wide as high where the theme says so
 /// ([`SegmentedLook::least_width`]), the `separator_width` line before each segment after the first
-/// where one is drawn, `segment_gap` between neighbours, and the frame's
+/// where one is drawn and no gap is stated, `segment_gap` between neighbours, and the frame's
 /// line width and the track's padding at both ends
 /// ([`SegmentedLook::drawn_track_padding`]), each padding snapped to the
 /// window's device pixel as gpui lays it out. The Basic page's column count
@@ -4209,8 +4209,14 @@ pub(crate) fn segmented_width(
                 .map_or(content, |least| content.max(snapped(least)))
         })
         .sum();
-    // No line between segments and no frame, as upstream's, take no room.
-    let line: f32 = look.separator_line().iter().map(|(_, width)| width).sum();
+    // No line between segments and no frame, as upstream's, take no room, nor
+    // does a line in the middle of a stated gap, 0 included.
+    let line: f32 = look
+        .separator_line()
+        .iter()
+        .filter(|_| look.gap.is_none())
+        .map(|(_, width)| width)
+        .sum();
     let neighbours = count.saturating_sub(1) as f32;
     let lines = neighbours * line;
     // `segment_gap` between neighbours, a negative one their overlap.

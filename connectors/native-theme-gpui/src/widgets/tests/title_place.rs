@@ -135,13 +135,13 @@ fn a_title_stands_in_the_middle_of_the_bar(cx: &mut TestAppContext) {
     }
 }
 
-/// Under a theme that states no place, every preset, the title stands where
-/// a child stood before.
+/// Under a theme that states no place, every preset without its own, the
+/// title stands where a child stood before.
 #[gpui::test]
 fn a_title_without_a_place_is_a_child(cx: &mut TestAppContext) {
     for &preset in Preset::ALL {
-        let r = preset_resolved(preset, &ThemeContext::light());
-        assert_eq!(r.window.title_place, None, "{preset:?}");
+        let mut r = preset_resolved(preset, &ThemeContext::light());
+        r.window.title_place = None;
         for &frame in FRAMES {
             let boxes = |cx: &mut TestAppContext, titled| {
                 let cx = drawn(cx, &r, frame, titled);

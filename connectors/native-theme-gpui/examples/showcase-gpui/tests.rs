@@ -1034,26 +1034,23 @@ fn diff_lines_down_the_middle(cx: &mut VisualTestContext, showcase: &Entity<Show
 /// the page's is one (`support::gutter_scroll`). gpui-component 0.9.1 wraps
 /// each of its scrolling widgets in gpui-base's `ScrollBounce`: in the
 /// capture phase the innermost area under the pointer that can scroll claims
-/// the wheel, scrolls and stops its propagation (gpui-base
-/// `src/scroll_bounce.rs:248-270`, `:556-620`), so the page's listener never
+/// the wheel, scrolls and stops its propagation (gpui-base 1.2.0
+/// `src/scroll_bounce.rs`, `claim_scroll`), so the page's listener never
 /// runs. gpui-base's editor claims it in the capture phase too, and scrolls
 /// and stops it in the bubble phase, before the page's listener, an outer
-/// element's (`src/input/base/element.rs:1411-1434`,
-/// `src/input/base/state.rs:3370-3498`). There is no chaining: at its end the
-/// inner area keeps the wheel, and gpui-base 1.0.0, which rewrote the claim
-/// (`src/scroll_bounce.rs`, `claim_scroll`), still has it stretch or stop
-/// there, never hand over (the same file's tests
-/// `the_innermost_area_takes_the_whole_gesture` and
-/// `a_disabled_inner_area_still_keeps_its_scroll`). An inner area whose
-/// content fits lets it go (`scroll_bounce.rs:570`), so a site here is one
-/// whose content overflows.
+/// element's (`src/input/base/element.rs`, `src/input/base/state.rs`). An
+/// inner area whose content fits, or that stands at the edge it is turned
+/// towards, lets the wheel go on to the page (gpui-base 1.2.0
+/// `src/scroll_bounce.rs`, `takes_wheel`), so a site here is one whose
+/// content overflows, turned away from the edge it opens at first.
 ///
 /// Each site is centred in a 1280 x 720 window, its page scrolled to it, and
-/// turned once towards its end and once back. Neither turn may move the
-/// page, and one of them has to move the site's content while the page had
-/// room to move the same way, or the site proves nothing. The three sites at
-/// the end of their page (the MessageScroller, the Diff, the Settings) leave
-/// the page no room towards the end, so their turn back is that one.
+/// turned once towards its end and once back, the MessageScroller, which
+/// opens at its end, once back and once towards it. Neither turn may move
+/// the page, and one of them has to move the site's content while the page
+/// had room to move the same way, or the site proves nothing. The Diff and
+/// the Settings, at the end of their page, leave the page no room towards
+/// the end, so their turn back is that one.
 #[gpui::test]
 fn a_nested_scroller_keeps_the_wheel_to_itself(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
@@ -1128,7 +1125,8 @@ fn a_nested_scroller_keeps_the_wheel_to_itself(cx: &mut TestAppContext) {
             "{selector}: is not wholly in the content pane {pane:?}, it sits at {site:?}"
         );
         let mut proved = false;
-        for towards_end in [true, false] {
+        let opens_at_end = selector == "data-message-scroller";
+        for towards_end in [!opens_at_end, opens_at_end] {
             let (offset, max) = read(&mut cx, &showcase, |this, _| {
                 (
                     this.content_scroll.offset(),
@@ -7812,22 +7810,26 @@ fn the_questionnaire_asks_its_questions_in_turn(cx: &mut TestAppContext) {
     let current = |cx: &mut VisualTestContext| {
         cx.update(|_, cx| state.read(cx).current_item().map(|name| name.to_string()))
     };
-    let alerts = |cx: &mut VisualTestContext| {
+    let sample = crate::demo::questionnaire::QUESTIONNAIRE;
+    // Whether the first question has an error, and how high the sample is:
+    // the error is a plain element of upstream's, found by no selector, and
+    // its line makes the sample higher.
+    let shown = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
         draw(cx);
-        let sample = bounds_of(cx, crate::demo::questionnaire::QUESTIONNAIRE);
-        cx.update(|window, _| {
-            gpui_kit::test::TestQueryExt::find_all_by_role(window, gpui_kit::Role::Alert)
-                .into_iter()
-                .filter(|alert| sample.contains(&alert.bounds().center()))
-                .count()
-        })
+        let wrong = cx.update(|_, cx| state.read(cx).error("scheme").is_some());
+        (wrong, bounds_of(cx, sample).size.height)
     };
-    assert_eq!(alerts(&mut cx), 0, "an error before any answer");
+    let (wrong, asked) = shown(&mut cx);
+    assert!(!wrong, "an error before any answer");
     cx.update(|window, cx| state.update(cx, |state, cx| state.go_next(window, cx)));
     assert_eq!(current(&mut cx).as_deref(), Some("scheme"));
-    assert_eq!(alerts(&mut cx), 1, "no error for the missing answer");
-    let sample = crate::demo::questionnaire::QUESTIONNAIRE;
+    let (wrong, refused) = shown(&mut cx);
+    assert!(wrong, "no error for the missing answer");
+    assert!(
+        refused > asked,
+        "the sample shows no error: it is {refused:?} high, {asked:?} before"
+    );
     let claimed = settle_on(&mut cx, &showcase, sample).and_then(|info| {
         info.colors
             .iter()
@@ -9272,17 +9274,19 @@ fn a_menu_titles_text_is_the_bars_in_the_windows_state(cx: &mut TestAppContext) 
 
 /// The speech stop button is as wide as an icon-only button, its glyph
 /// between the side padding, and not as wide as the theme's least height:
-/// with that height grown, the width stays.
+/// with that height grown, the width stays. Under adwaita, which states a
+/// least height for its buttons.
 #[test]
 fn the_stop_button_is_not_as_wide_as_the_least_height() {
     use crate::info::inputs::StopSquare;
     use native_theme::{ButtonRule, PartPatch, ThemePatch};
-    let kde = every_next_variant()
+    let adwaita = every_next_variant()
         .into_iter()
-        .find(|(name, ..)| name.starts_with("kde-breeze"));
-    assert!(kde.is_some(), "no kde-breeze variant");
-    let Some((_, mut r, _)) = kde else { return };
+        .find(|(name, ..)| name.starts_with("adwaita"));
+    assert!(adwaita.is_some(), "no adwaita variant");
+    let Some((_, mut r, _)) = adwaita else { return };
     let before = StopSquare::of(&r);
+    assert!(before.is_some(), "adwaita states no least button height");
     r.apply_patch(
         &ThemePatch::new()
             .button(ButtonRule::new().body(PartPatch::new().min_size([None, Some(90.0)]))),
@@ -10229,7 +10233,9 @@ fn the_feedback_spinners_are_the_platforms_at_three_sizes(cx: &mut TestAppContex
 /// A theme-drawn Spinner's info claims the colours the widget draws at the
 /// homes it reads -- the arc and a monochrome bundled set's indicator in
 /// `spinner.color`, a turned icon theme's indicator in
-/// `colors.window.foreground` -- over every bundled preset in both modes;
+/// `colors.window.foreground`, and the arc or the spokes of a theme that
+/// states its spinner's kind in `spinner.color` whatever the set -- over
+/// every bundled preset in both modes;
 /// and where the theme states no value gpui can take at a home the widget
 /// reads, which no bundled preset does, the info names gpui-component's own
 /// Spinner, that home and upstream's colour.
@@ -10254,6 +10260,26 @@ fn a_theme_drawn_spinner_claims_the_homes_it_draws_from() {
     };
     for (name, r, t) in every_next_variant() {
         let colour = stated(r.spinner.color);
+        let own = match r.spinner.kind {
+            Some(native_theme::SpinnerKind::Arc) => true,
+            Some(native_theme::SpinnerKind::Spokes) => r.spinner.spokes.is_some(),
+            _ => false,
+        };
+        if own {
+            for (size, icons) in [
+                (SpinnerKind::Medium, &arc),
+                (SpinnerKind::Small, &tinted),
+                (SpinnerKind::Large, &turned),
+            ] {
+                let info = native_spinner(&r, &t, size, false, icons);
+                assert_eq!(
+                    claim_as(&info, "mark"),
+                    Some(("spinner.color", colour)),
+                    "{name}: {info:?}"
+                );
+            }
+            continue;
+        }
         let info = native_spinner(&r, &t, SpinnerKind::Medium, false, &arc);
         assert_eq!(
             claim_as(&info, "arc"),
@@ -10380,7 +10406,9 @@ fn the_basic_icons_drop_down_and_list_frame_follow_the_installed_theme(cx: &mut 
     );
 }
 
-/// Ruling R-5 (review 34's M1): under adwaita on official GPUI, which clips
+/// Ruling R-5 (review 34's M1): under adwaita, its list frame given the line
+/// of 1 and the corners of 9 it does not state (gnome.md 1.24), on official
+/// GPUI, which clips
 /// to rectangles alone, nothing the Basic List paints shows past its
 /// frame's round inner edge, scrolled to its top, a row and a half down and
 /// to its end, a row under the pointer each time (`widgets::ViewFrame`'s
@@ -11992,11 +12020,11 @@ fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
     sort_button_sorts_the_rows(cx, "kde-breeze");
 }
 
-/// As [`the_tables_sort_button_sorts_its_rows`] under adwaita, which states
-/// no sort arrow, every unsorted column then showing upstream's icon.
+/// As [`the_tables_sort_button_sorts_its_rows`] under windows-11, which
+/// states no sort arrow, every unsorted column then showing upstream's icon.
 #[gpui::test]
 fn the_tables_sort_button_sorts_its_rows_beside_unsorted_icons(cx: &mut TestAppContext) {
-    sort_button_sorts_the_rows(cx, "adwaita");
+    sort_button_sorts_the_rows(cx, "windows-11");
 }
 
 /// The body of [`the_tables_sort_button_sorts_its_rows`] under `preset`.
@@ -13780,6 +13808,9 @@ fn a_tree_row_follows_the_trees_focus_and_shows_its_icon(cx: &mut TestAppContext
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_preset(&mut cx, &showcase, "kde-breeze");
     choose_icon_theme(&mut cx, &showcase, "gpui-component built-in (Lucide)");
+    // A view has the focus in the active window alone, and gpui opens a test
+    // window inactive.
+    cx.update(|window, _| window.activate_window());
     show(&mut cx, &showcase, Page::Data);
     let fill = |cx: &mut VisualTestContext, row: &'static str| {
         settle_on(cx, &showcase, row)
@@ -16369,8 +16400,8 @@ fn toggling_the_collapsible_redraws_it(cx: &mut TestAppContext) {
 
 /// The AlertDialog has its title as its name to a screen reader, its icon is
 /// `dialog.icon`'s size, KDE's 64 and not the 32 of the icons in a dialog's
-/// window, and its two Buttons are the page's own, each as high as the
-/// theme's least height where upstream's own stand 28 high, and each
+/// window, and its two Buttons are the page's own, each as high as the one
+/// that opens the dialog, where upstream's own stand 28 high, and each
 /// answering.
 #[gpui::test]
 fn the_alert_dialog_is_named_and_holds_the_themes_icon_size_and_buttons(cx: &mut TestAppContext) {
@@ -16379,14 +16410,14 @@ fn the_alert_dialog_is_named_and_holds_the_themes_icon_size_and_buttons(cx: &mut
     use_preset(&mut cx, &showcase, "kde-breeze");
     without_motion(&mut cx);
     show(&mut cx, &showcase, Page::Overlays);
-    let (stated, least) = read(&mut cx, &showcase, |_, cx| {
-        crate::support::resolved(cx).map_or((None, None), |r| {
-            (
-                Some(r.dialog.icon.size),
-                r.button.body(native_theme::WidgetState::NONE).min_size[1],
-            )
-        })
+    let stated = read(&mut cx, &showcase, |_, cx| {
+        crate::support::resolved(cx).map(|r| r.dialog.icon.size)
     });
+    let opener = f32::from(bounds_of(&mut cx, PROBE_ALERT_DIALOG).size.height);
+    assert!(
+        (opener - 28.0).abs() > 1.0,
+        "precondition: the page's own button is as high as upstream's in a dialog"
+    );
     for (button, answer) in [(ALERT_KEEP, "Keep"), (ALERT_DISCARD, "Discard")] {
         cx.update(|_, cx| showcase.update(cx, |this, _| this.alert_choice = None));
         click(&mut cx, PROBE_ALERT_DIALOG);
@@ -16406,8 +16437,8 @@ fn the_alert_dialog_is_named_and_holds_the_themes_icon_size_and_buttons(cx: &mut
         );
         let drawn = f32::from(bounds_of(&mut cx, button).size.height);
         assert!(
-            least.is_some_and(|least| drawn >= least),
-            "{button} is {drawn} high, under button.body's least height {least:?}"
+            (drawn - opener).abs() <= 1.0,
+            "{button} is {drawn} high, the page's own button {opener}"
         );
         click(&mut cx, button);
         draw(&mut cx);
@@ -17840,11 +17871,12 @@ fn the_reload_button_draws_the_icon_of_reloading(cx: &mut TestAppContext) {
 
 /// The window's toolbar is a toolbar to a screen reader, and Right moves the
 /// focus from its first button to its second: in a plain row Right does
-/// nothing and no element has the role.
+/// nothing and no element has the role. Under adwaita, whose tool buttons
+/// Tab reaches (`toolbar.button_focus`); kde-breeze's take no focus (K140).
 #[gpui::test]
 fn the_windows_toolbar_has_its_role_and_its_arrow_keys(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
-    use_preset(&mut cx, &showcase, "kde-breeze");
+    use_preset(&mut cx, &showcase, "adwaita");
     let row = bounds_of(&mut cx, CHROME_TOOLBAR);
     let toolbars: Vec<Option<String>> = cx.update(|window, _| {
         gpui_kit::test::TestQueryExt::find_all_by_role(window, gpui_kit::Role::Toolbar)
@@ -19111,13 +19143,28 @@ fn a_tags_painted_fill_is_its_bg_claim(cx: &mut TestAppContext) {
 /// `border` the colour of a quad's edge, the roles that say what a widget
 /// paints at rest. And how many claims of each of the two were held against
 /// the frame. A claim of a transparent colour is not: gpui paints no quad for
-/// it.
+/// it. Nor are those of a control that reports what it opens, a surface not
+/// on screen at rest, and of a target that the Attachments' scrolling row
+/// cuts off, of which gpui paints nothing outside the row.
 fn unpainted_claims(
     cx: &mut VisualTestContext,
     showcase: &Entity<Showcase>,
 ) -> (Vec<String>, [usize; 2]) {
-    let targets = read(cx, showcase, |this, cx| {
+    // The button that pushes the notification (`demo::
+    // unclosable_notification_button`) and the HoverCard's trigger
+    // (`demo::hover_card`).
+    const REPORTS_WHAT_IT_OPENS: [&str; 2] = [FEEDBACK_NOTIFY_UNCLOSABLE, "overlays-hover-card"];
+    let row = crate::demo::chat_kit::ATTACHMENT_GROUP;
+    let mut targets = read(cx, showcase, |this, cx| {
         this.info_ui.read(cx).targets_drawn()
+    });
+    let row_at = targets
+        .iter()
+        .find(|(id, ..)| id == row)
+        .map(|(_, bounds, _)| *bounds);
+    targets.retain(|(id, bounds, _)| {
+        !REPORTS_WHAT_IT_OPENS.contains(&id.as_str())
+            && (!id.starts_with(row) || row_at.is_none_or(|row_at| within(*bounds, row_at)))
     });
     let (quads, scale) = cx.update(|window, _| (scene_quads(window), window.scale_factor()));
     let mut unpainted = Vec::new();
@@ -22339,7 +22386,7 @@ fn the_menu_bar_shows_the_tools_area_under_it(cx: &mut TestAppContext) {
 /// hovered and closed, those for `HOVER`; `menu_bar.item(NONE)`'s padding at
 /// its sides, measured against the title with every padding 0. kde-breeze's
 /// open fill is patched to `colors.window.border` first, a colour of the same
-/// theme apart from its hover fill. Under adwaita light, whose menu bar
+/// theme apart from its hover fill. Under ios-13 light, whose menu bar
 /// states no item look, a hovered title takes the item's:
 /// `menu.item(HOVER).fill` lettered `menu.item_label(HOVER).color`; an open
 /// one is gpui-component's own open title, a selected Ghost button
@@ -22447,7 +22494,7 @@ fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
         "a menu title padded {padded:?} is not its bare {bare:?} grown by menu_bar.item(NONE)'s padding"
     );
 
-    use_light_preset(&mut cx, &showcase, "adwaita");
+    use_light_preset(&mut cx, &showcase, "ios-13");
     let a = theme(&mut cx, &showcase);
     assert!(a.is_some(), "no 0.8.0 theme is installed");
     let Some(a) = a else { return };
@@ -22456,7 +22503,7 @@ fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
             && drawn_state_fill(&a.menu_bar.item(WidgetState::OPEN)).is_none()
             && state_text_color_of(&a.menu_bar.item_label(WidgetState::HOVER)).is_none()
             && state_text_color_of(&a.menu_bar.item_label(WidgetState::OPEN)).is_none(),
-        "adwaita light now states a menu-bar item look, which this test needs unstated"
+        "ios-13 light now states a menu-bar item look, which this test needs unstated"
     );
     let item = drawn_fill(&a.menu.item(WidgetState::HOVER));
     let item_text = text_color_of(&a.menu.item_label(WidgetState::HOVER));
@@ -22482,7 +22529,7 @@ fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
     assert_ne!(
         Some(selected),
         item,
-        "adwaita light's menu.item(HOVER).fill is gpui's secondary_active, so the test could not tell them apart"
+        "ios-13 light's menu.item(HOVER).fill is gpui's secondary_active, so the test could not tell them apart"
     );
     open_menu(&mut cx, &showcase, "theme");
     assert_eq!(
@@ -22500,7 +22547,7 @@ fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
 
 /// The same for a `widgets::MenuBar`'s titles: open, the fill a rule states
 /// for `menu_bar.item(OPEN)`; hovered and closed, `HOVER`'s; the padding
-/// `menu_bar.item(NONE)`'s. Under adwaita light, whose menu bar states no
+/// `menu_bar.item(NONE)`'s. Under ios-13 light, whose menu bar states no
 /// item look, gpui-component's own ghost Button's: `accent` under the
 /// pointer, `secondary_active` open (0.8.0 spec §10 rule 0). The text is
 /// read in the connector's own tests (`a_titles_text_follows_its_fill`).
@@ -22573,14 +22620,14 @@ fn a_menu_title_takes_the_bars_fills_and_padding(cx: &mut TestAppContext) {
         "a menu title padded {padded:?} is not its bare {bare:?} grown by menu_bar.item(NONE)'s padding"
     );
 
-    use_light_preset(&mut cx, &showcase, "adwaita");
+    use_light_preset(&mut cx, &showcase, "ios-13");
     let a = theme(&mut cx, &showcase);
     assert!(
         a.is_some_and(
             |a| drawn_state_fill(&a.menu_bar.item(WidgetState::HOVER)).is_none()
                 && drawn_state_fill(&a.menu_bar.item(WidgetState::OPEN)).is_none()
         ),
-        "adwaita light now states a menu-bar item fill, which this test needs unstated"
+        "ios-13 light now states a menu-bar item fill, which this test needs unstated"
     );
     let own = cx.update(|_, cx| {
         let t = Theme::global(cx);
@@ -24863,7 +24910,7 @@ fn an_unstroked_textarea_draws_no_edge(cx: &mut TestAppContext) {
 /// M9-054): the edge `text_area.field(NONE).stroke.color`, the hovered edge
 /// `text_area.field(HOVER).stroke.color`, and the frame line, with no
 /// claim of upstream's `input` token, which the field's own edge no longer
-/// shows. Under adwaita, whose stroke is 0 wide, they claim neither edge
+/// shows. Under adwaita, whose text area has none, they claim neither edge
 /// and say so.
 #[cfg(feature = "widgets")]
 #[gpui::test]
@@ -24926,7 +24973,7 @@ fn a_textareas_info_claims_its_surfaces_edges(cx: &mut TestAppContext) {
                 .iter()
                 .find(|n| n.what == "edge")
                 .map(|n| n.text.as_str()),
-            Some("none: text_area.field(NONE).stroke.width is 0"),
+            Some("none: text_area.field(NONE).stroke is none"),
             "{field}'s info does not say it strokes no edge: {info:?}"
         );
     }
@@ -25433,12 +25480,15 @@ fn a_hovered_drop_down_stroked_as_none_draws_no_edge(cx: &mut TestAppContext) {
 /// Under the macOS presets, which state no `input.field(FOCUSED)` edge, the
 /// focused number field keeps its edge at rest, not upstream's `ring`: the
 /// frame draws the focused part as the theme resolves it, and the theme's
-/// focus ring marks the focus (`widgets::TextField`).
+/// focus ring marks the focus (`widgets::TextField`). The edges they state,
+/// one outside the field and one of two colours, are given as one line
+/// inside it, the one this test can read over the field's bounds.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_focused_number_field_keeps_its_edge_under_macos(cx: &mut TestAppContext) {
-    use crate::info::{state_stroke_color_of, stroke_color_of, stroke_width_of};
-    use native_theme::WidgetState;
+    use crate::info::{state_stroke_color_of, stroke_color_of};
+    use native_theme::{Color, InputRule, PartPatch, Stroke, ThemePatch, WidgetState};
+    let line = Color::rgb(1.0, 0.0, 0.0);
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     cx.update(|_window, cx| cx.set_reduce_motion(true));
     for preset in ["macos-monterey", "macos-tahoe", "macos-golden-gate"] {
@@ -25446,12 +25496,15 @@ fn a_focused_number_field_keeps_its_edge_under_macos(cx: &mut TestAppContext) {
         show(&mut cx, &showcase, Page::Basic);
         let r = theme(&mut cx, &showcase);
         assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
-        let Some(r) = r else { return };
+        let Some(mut r) = r else { return };
+        let edge = PartPatch::new().stroke(Stroke::uniform(1.0, line));
+        r.apply_patch(&ThemePatch::new().input(InputRule::new().field(edge)));
+        install_next(&mut cx, &r);
         assert!(
             state_stroke_color_of(&r.input.field(WidgetState::FOCUSED)).is_none()
-                && stroke_width_of(&r.input.field(WidgetState::NONE))
-                    .is_some_and(|width| width > 0.0),
-            "{preset} now states a focused field edge, or strokes no field, so this test no longer runs the unstated case"
+                && stroke_color_of(&r.input.field(WidgetState::FOCUSED))
+                    == Some(crate::info::stated(line)),
+            "{preset} now states a focused field edge, so this test no longer runs the unstated case"
         );
         let field = "basic-number";
         click(&mut cx, field);
@@ -33061,13 +33114,14 @@ fn the_synthetic_input_feeds_levels_and_stops_with_the_session(cx: &mut TestAppC
 /// The Inputs page's SpeechIndicator fills a stop button while the synthetic
 /// input captures, as its doc asks a caller to show it
 /// (speech/indicator.rs:45, :52-54), under kde-breeze and adwaita, each with
-/// its 0.8.0 theme installed: none at rest; while capturing, a square whose
-/// side is the installed theme's `button.body(NONE).min_size[1]` and whose
-/// painted fill is rounded by `button.body(NONE).corners` where the theme
-/// states both (adwaita must: it states a 34 px minimum height), and
-/// upstream's `size_8` where not; its info is the indicator's, and its
-/// "square" line names that side and radius, or `size_8`; a click on it stops
-/// the session and takes it away.
+/// its 0.8.0 theme installed: none at rest; while capturing, one as high as
+/// the installed theme's `button.body(NONE).min_size[1]`, as wide as an
+/// icon-only button (`StopSquare::width`) and with a painted fill rounded by
+/// `button.body(NONE).corners` where the theme states both (adwaita must: it
+/// states a 34 px minimum height), and upstream's square `size_8` where not;
+/// its info is the indicator's, and its "square" line names that height,
+/// width and radius, or `size_8`; a click on it stops the session and takes
+/// it away.
 #[gpui::test]
 fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppContext) {
     use gpui_component::speech::SpeechStatus;
@@ -33089,12 +33143,15 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
         cx.run_until_parked();
         draw(&mut cx);
         let stop = bounds_of(&mut cx, STOP);
-        let (body, rem, scale) = cx.update(|window, cx| {
+        let (body, width, rem, scale) = cx.update(|window, cx| {
             (
                 crate::support::resolved(cx).map(|r| {
                     let body = r.button.body(WidgetState::NONE);
                     (body.min_size[1], native_theme_gpui::radius_of(&body))
                 }),
+                crate::support::resolved(cx)
+                    .and_then(crate::info::inputs::StopSquare::of)
+                    .map(|square| square.width),
                 window.rem_size(),
                 window.scale_factor(),
             )
@@ -33124,8 +33181,15 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
              where the theme states it, {stated:?}, and size_8 where not, {upstream:?}"
         );
         assert_eq!(
-            stop.size.width, stop.size.height,
-            "{preset}: the stop button is not square"
+            stated.is_some(),
+            width.is_some(),
+            "{preset}: the square the info names is not stated as the button's is"
+        );
+        let wide = width.map_or(stop.size.height, px);
+        assert!(
+            (stop.size.width - wide).abs() <= px(0.5),
+            "{preset}: the stop button at {stop:?} is not {wide:?} wide, an icon-only button's width \
+             where the theme states one, and square where not"
         );
         if let Some((_, radius)) = stated {
             let painted = quads_inside(&mut cx, STOP)
@@ -33152,17 +33216,22 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
             Some(_) => info.config.iter().find(|n| n.what == "square"),
             None => info.not_themeable.iter().find(|n| n.what == "square"),
         };
-        let names = |text: &str| match stated {
-            Some((side, radius)) => text.starts_with(&format!(
-                "{}px, button.body(NONE).min_size[1], rounded by button.body(NONE).corners, {}px,",
-                crate::info::px_text(side),
-                crate::info::px_text(radius.max(0.))
-            )),
+        let names = |text: &str| match stated.zip(width) {
+            Some(((side, radius), width)) => {
+                text.starts_with(&format!(
+                    "{}px high, button.body(NONE).min_size[1], and {}px wide,",
+                    crate::info::px_text(side),
+                    crate::info::px_text(width)
+                )) && text.contains(&format!(
+                    "rounded by button.body(NONE).corners, {}px,",
+                    crate::info::px_text(radius.max(0.))
+                ))
+            }
             None => text.starts_with("size_8,"),
         };
         assert!(
             square.is_some_and(|n| names(&n.text)),
-            "{preset}: the indicator's square line does not name the side and radius it draws, {stated:?}: {square:?}"
+            "{preset}: the indicator's square line does not name the height, width and radius it draws, {stated:?}, {width:?}: {square:?}"
         );
 
         click(&mut cx, STOP);
@@ -34478,15 +34547,25 @@ fn a_disabled_native_buttons_info_says_that_its_label_is_dimmed() {
 
 /// The info of a theme-drawn link claims its disabled text as it is drawn
 /// and names what dims it: `colors.disabled_opacity` where the theme states
-/// the resting colour for it, else nothing.
+/// the resting colour for it, as adwaita does here, else nothing.
 #[cfg(feature = "widgets")]
 #[test]
 fn a_native_links_info_says_what_dims_a_disabled_one() {
-    use native_theme::WidgetState;
+    use native_theme::{LinkRule, Preset, TextPatch, ThemeContext, ThemePatch, WidgetState};
     use native_theme_gpui::text_color_of;
     use native_theme_gpui::widgets::LinkLook;
+    let mut resting = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let colour = resting.link.label(WidgetState::NONE).color;
+    let rule = LinkRule::new()
+        .states(WidgetState::DISABLED)
+        .label(TextPatch::new().color(colour));
+    resting.apply_patch(&ThemePatch::new().link(rule));
     let mut links = 0usize;
-    for (name, r, _) in every_next_variant() {
+    for (name, r) in every_next_variant()
+        .into_iter()
+        .map(|(name, r, _)| (name, r))
+        .chain([("adwaita at rest".to_owned(), resting)])
+    {
         let Ok(look) = LinkLook::of(&r) else {
             continue;
         };
@@ -36854,10 +36933,12 @@ fn a_tool_buttons_box_keeps_its_size_with_the_outline(cx: &mut TestAppContext) {
             crate::support::geometry(cx, native_theme_gpui::geometry::toolbar_button_rest)
         })
     };
-    assert_eq!(
-        rest(&mut cx),
-        Some(Ok(gpui::StyleRefinement::default())),
-        "with no outline native_theme_gpui::geometry::toolbar_button_rest refines the Copy button"
+    let bare = rest(&mut cx);
+    assert!(
+        bare.as_ref().is_some_and(|s| s
+            .as_ref()
+            .is_ok_and(|s| s.border_widths == gpui::EdgesRefinement::default())),
+        "with no outline native_theme_gpui::geometry::toolbar_button_rest gives the Copy button a border: {bare:?}"
     );
     let button = "basic-icon-copy";
     let plain = bounds_of(&mut cx, button);
@@ -36880,8 +36961,8 @@ fn a_tool_buttons_box_keeps_its_size_with_the_outline(cx: &mut TestAppContext) {
     assert!(
         refined.as_ref().is_some_and(|s| s
             .as_ref()
-            .is_ok_and(|s| *s != gpui::StyleRefinement::default())),
-        "native_theme_gpui::geometry::toolbar_button_rest gives the outlined Copy button nothing, so this test compares nothing: {refined:?}"
+            .is_ok_and(|s| s.border_widths != gpui::EdgesRefinement::default())),
+        "native_theme_gpui::geometry::toolbar_button_rest gives the outlined Copy button no border, so this test compares nothing: {refined:?}"
     );
     assert_eq!(
         bounds_of(&mut cx, button),
@@ -38082,11 +38163,18 @@ fn no_page_spaces_by_a_bare_rem_multiple() {
     const BARE: [&str; 10] = [
         "gap_x_", "gap_y_", "gap_", "px_", "py_", "pt_", "pr_", "pb_", "pl_", "p_",
     ];
-    const INSIDE_A_SAMPLE: [(&str, &[&str], &str); 1] = [(
-        "component_toolbar",
-        &[".gap_1()"],
-        "a ToolbarGroup's gap where toolbar.item_gap is unstated: upstream's own, the gap_1 a Small Toolbar spaces its items by (gpui-component 0.9.1 toolbar.rs:254), which a group, spacing nothing itself (gpui-base 0.9.1 toolbar.rs:266-277), takes from the caller; the sample shows upstream's Toolbar, so it keeps upstream's value and names no constant",
-    )];
+    const INSIDE_A_SAMPLE: [(&str, &[&str], &str); 2] = [
+        (
+            "component_toolbar",
+            &[".gap_1()"],
+            "a ToolbarGroup's gap where toolbar.item_gap is unstated: upstream's own, the gap_1 a Small Toolbar spaces its items by (gpui-component 0.9.1 toolbar.rs:254), which a group, spacing nothing itself (gpui-base 0.9.1 toolbar.rs:266-277), takes from the caller; the sample shows upstream's Toolbar, so it keeps upstream's value and names no constant",
+        ),
+        (
+            "tree_row",
+            &[".gap_x_1()"],
+            "a Tree row's icon's gap where list.icon_text_gap is unstated: upstream's own, the gap_x_1 a ListItem lays between its own parts (gpui-component/list/list_item.rs, ListItem::render), which the row's info names",
+        ),
+    ];
     let sources = showcase_sources();
     let read: Vec<_> = sources
         .iter()
@@ -40580,7 +40668,7 @@ fn icon_side(
 fn a_raster_sets_icons_are_drawn_as_images_on_the_basic_page(cx: &mut TestAppContext) {
     use native_theme::icons::IconRole;
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
-    use_preset(&mut cx, &showcase, "macos-tahoe");
+    use_preset(&mut cx, &showcase, "kde-breeze");
     choose_icon_theme(&mut cx, &showcase, "Material (bundled)");
     // Each Button, the element recording its icon, its role, and the
     // selector of its image (`raster-` and `IconRole::name`).
@@ -40612,7 +40700,7 @@ fn a_raster_sets_icons_are_drawn_as_images_on_the_basic_page(cx: &mut TestAppCon
         &showcase,
         native_theme_gpui::geometry::icon_size_toolbar,
     );
-    assert!(toolbar.is_some(), "macos-tahoe states no toolbar icon size");
+    assert!(toolbar.is_some(), "kde-breeze states no toolbar icon size");
     let Some(toolbar) = toolbar else { return };
     let drawn = read(&mut cx, &showcase, |this, cx| {
         this.info_ui.read(cx).layout_drawn()
@@ -40673,7 +40761,7 @@ fn a_raster_sets_icons_are_drawn_as_images_on_the_basic_page(cx: &mut TestAppCon
     ];
     for (cell, builder) in builders {
         let side = icon_side(&mut cx, &showcase, builder);
-        assert!(side.is_some(), "macos-tahoe states no size for {cell}");
+        assert!(side.is_some(), "kde-breeze states no size for {cell}");
         let frame = bounds_of(&mut cx, cell);
         assert_eq!(
             Some((frame.size.width, frame.size.height)),
@@ -40691,7 +40779,7 @@ fn a_raster_sets_icons_are_drawn_as_images_on_the_basic_page(cx: &mut TestAppCon
     let sizes = &mut r.icons.sizes;
     assert!(
         sizes.small.is_some() && sizes.small != sizes.large,
-        "macos-tahoe's small and large icons are one size: a swap shows nothing"
+        "kde-breeze's small and large icons are one size: a swap shows nothing"
     );
     std::mem::swap(&mut sizes.small, &mut sizes.large);
     let was = |cx: &mut VisualTestContext, cell| bounds_of(cx, cell).size;
@@ -40925,7 +41013,14 @@ fn a_raster_sets_icons_on_the_other_pages(cx: &mut TestAppContext) {
     );
     for (page, frame, name) in [
         (Page::Inputs, "inputs-input-groups", "raster-Search"),
-        (Page::Data, "data-attachment-complete", "raster-Inbox"),
+        // The last picture of the name on the page, which the selector finds:
+        // the first card's of the group below the single Attachments, built as
+        // they are (`demo::attachment_with`).
+        (
+            Page::Data,
+            crate::demo::chat_kit::FILES[0].0,
+            "raster-Inbox",
+        ),
         (Page::Feedback, "feedback-empty", "raster-Inbox"),
         (
             Page::Feedback,
@@ -41124,22 +41219,22 @@ fn a_reading_let_go_is_not_taken(cx: &mut TestAppContext) {
     assert!(taken(false), "the last reading was not taken");
 }
 
-/// Under macos-tahoe, whose `separator.thickness` is 0.5, on a 1x display
-/// -- the macOS runners' -- the Basic page's Separator is one device pixel
-/// thick, as gpui draws the preset's 0.5 px frames, where it took no room
-/// and painted nothing (M9-165); the page row's line, gpui-component's
-/// under a theme that states no `tab.layout`, is 1 px.
+/// Under ios-13, whose `separator.thickness` is 0.5, on a 1x display the
+/// Basic page's Separator is one device pixel thick, as gpui draws the
+/// preset's 0.5 px frames, where it took no room and painted nothing
+/// (M9-165); the page row's line, gpui-component's under a theme that states
+/// no `tab.layout`, is 1 px.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn a_hairline_separator_is_drawn_at_scale_one(cx: &mut TestAppContext) {
     let (showcase, root, mut cx) = open(cx, WINDOW_SIZE);
-    use_preset(&mut cx, &showcase, "macos-tahoe");
+    use_preset(&mut cx, &showcase, "ios-13");
     let width = read(&mut cx, &showcase, |_this, cx| {
         crate::support::value(cx, |r| r.separator.thickness)
     });
     assert!(
         width.is_some_and(|w| w > 0.0 && w < 1.0),
-        "macos-tahoe's separator.thickness is {width:?}, not under one pixel"
+        "ios-13's separator.thickness is {width:?}, not under one pixel"
     );
     cx.simulate_window_scale_factor_change(root, 1.0);
     cx.run_until_parked();
@@ -41336,8 +41431,9 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
 
 /// M9x CI items 11 and 13(b) (M9-165): under macos-tahoe at scale 1 the
 /// Basic page's Separator, the page row's rule (a `widgets::Separator`
-/// under a theme that states no `tab.layout`) and the Basic table's two grid
-/// lines are painted as filled quads at least one device pixel thick, which
+/// under a theme that states no `tab.layout`) and, with `list.grid_shown`
+/// turned on, the Basic table's two grid lines are painted as filled quads
+/// at least one device pixel thick, which
 /// every gpui renderer draws, where the grid lines were boxes
 /// `separator.thickness` 0.5 thick that took no room and the two lines a
 /// border one device pixel thick that no renderer shades (the connector's
@@ -41348,6 +41444,12 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
 fn the_hairlines_are_filled_quads_at_scale_one(cx: &mut TestAppContext) {
     let (showcase, root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "macos-tahoe");
+    // A table view of macOS shows no grid: the theme is asked for one.
+    let r = theme(&mut cx, &showcase);
+    assert!(r.is_some(), "no 0.8.0 theme is installed");
+    let Some(mut r) = r else { return };
+    r.list.grid_shown = Some(true);
+    install_next(&mut cx, &r);
     cx.simulate_window_scale_factor_change(root, 1.0);
     cx.run_until_parked();
     draw(&mut cx);
@@ -43368,19 +43470,19 @@ fn a_rating_star_shows_its_ring_after_tab_not_after_a_click(cx: &mut TestAppCont
 
 /// An upstream Toggle marks its focus only while the last input was the
 /// keyboard (gpui-component/styled.rs, `is_focus_visible`): on the Buttons
-/// page, under kde-breeze and adwaita, a clicked Toggle is painted no mark;
+/// page, under kde-breeze and macos-tahoe, a clicked Toggle is painted no mark;
 /// after a key that moves no focus it is painted the one the installed
 /// theme's `Theme::focus_ring` names, read after the key, since the
 /// connector's `Root` plugin sets it as the focus moves -- the band where it
 /// is on, the line where it is off ([`focus_marks`]); after a pointer move
 /// none. The two presets give both: the focus arrived by a click, so
 /// kde-breeze, which shows its ring for keyboard focus only, has the band
-/// off, and adwaita has it on.
+/// off, and macos-tahoe, which states no such rule, has it on.
 #[gpui::test]
 fn a_toggle_marks_its_focus_after_a_key_only(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     let mut marked = [false; 2];
-    for preset in ["kde-breeze", "adwaita"] {
+    for preset in ["kde-breeze", "macos-tahoe"] {
         use_preset(&mut cx, &showcase, preset);
         show(&mut cx, &showcase, Page::Buttons);
         click(&mut cx, BUTTONS_TOGGLE_STAR);
@@ -43406,8 +43508,8 @@ fn a_toggle_marks_its_focus_after_a_key_only(cx: &mut TestAppContext) {
     }
     assert_eq!(
         marked, [true; 2],
-        "kde-breeze and adwaita did not give the line and the band (in that order), so a mark \
-         went unread"
+        "kde-breeze and macos-tahoe did not give the line and the band (in that order), so a \
+         mark went unread"
     );
 }
 

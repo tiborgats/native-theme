@@ -40,12 +40,16 @@ fn grip(cx: &mut VisualTestContext) -> (Bounds<Pixels>, Option<(Rgba, f32)>) {
     redraw(cx);
     let b = bounds(cx, "native-splitter-grip");
     let drawn = cx.update(|window, _| {
-        let d = b.scale(window.scale_factor());
+        let scale = window.scale_factor();
+        let d = b.scale(scale);
         scene_quads(window)
             .into_iter()
             .rev()
             .filter(|q| q.bounds == d)
-            .find_map(|q| Some((q.background.as_solid()?.to_rgb(), q.corner_radii.top_left.0)))
+            .find_map(|q| {
+                let radius = q.corner_radii.top_left.0 / scale;
+                Some((q.background.as_solid()?.to_rgb(), radius))
+            })
     });
     (b, drawn)
 }
@@ -89,17 +93,18 @@ fn the_grip_stands_in_the_handles_middle(base: &mut TestAppContext) {
     }
 }
 
-/// A theme that states no fill for the grip, as every preset today, draws
-/// none and names nothing; one that states a fill and no size draws none
-/// and names it.
+/// A theme that states no fill for the grip, as kde-breeze, draws none and
+/// names nothing; one that states a fill and no size draws none and names
+/// it.
 #[gpui::test]
 fn a_handle_without_a_stated_grip_has_none(base: &mut TestAppContext) {
-    for &preset in Preset::ALL {
-        let r = preset_resolved(preset, &ThemeContext::light());
-        for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
-            let stated = r.splitter.grip(state).stated;
-            assert!(!stated.contains(native_theme::PartStated::FILL));
-        }
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
+        let stated = r.splitter.grip(state).stated;
+        assert!(
+            !stated.contains(native_theme::PartStated::FILL),
+            "precondition"
+        );
     }
     let unsized_grip = |r: &mut ResolvedTheme| {
         three_fills(r);

@@ -74,8 +74,8 @@ pub fn bubble_group(t: &Theme) -> WidgetInfo {
         .not_themeable("reactions' place", "1.25rem below the bubble and 0.75rem in from its side, literals in rems (gpui-component/bubble.rs, RenderOnce for BubbleReactions); BubbleReactions takes a side and an alignment")
         .not_themeable("gap", "gap_2 between the bubbles, settable: a BubbleGroup applies the caller's refinement last (gpui-component/bubble.rs, RenderOnce for BubbleGroup)")
         .instance("bubbles", "two of one sender, the last with two reactions, plain texts; BubbleReactions::action takes a Button in their place")
-        .instance("room below", "1.25rem, pb_5, the showcase's own: as far as the reactions stand out of the last bubble, so they stay in the group")
-        .instance("gap between the reactions", "0.25rem, gap_1, the showcase's own")
+        .instance("room below", "1.25rem, the showcase's own (demo::chat_kit::REACTIONS_ROOM): as far as the reactions stand out of the last bubble, so they stay in the group")
+        .instance("gap between the reactions", "0.25rem, the showcase's own (demo::chat_kit::REACTIONS_GAP)")
 }
 
 /// The `AttachmentGroup` of `cards` cards

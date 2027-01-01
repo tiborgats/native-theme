@@ -67,7 +67,8 @@ impl Look {
 
 /// A badge of a status kind: `badge.container` of the kind in a
 /// [`PartFrame`], with a [`count`](Self::count), a [`label`](Self::label) or
-/// an [`icon`](Self::icon) in `badge.label`, no narrower than it is high,
+/// an [`icon`](Self::icon) in `badge.label`, as high as the part states
+/// (adwaita: 13 at least, gnome-rows.md GN-60) and no narrower than that,
 /// the icon `badge.icon_text_gap` before the text (kde-breeze: 4, K123),
 /// none where the theme leaves it unstated, as gpui-component's `Tag`.
 /// With children it stands at their top end corner, where gpui-component's
@@ -242,6 +243,11 @@ impl RenderOnce for Badge {
             .font
             .line_height
             .to_pixels(size.into(), window.rem_size());
+        let [least_width, least_height] = look.container.min_size;
+        let [_, most_height] = look.container.max_size;
+        let high = (top + bottom + f32::from(line))
+            .max(least_height.unwrap_or_default())
+            .min(most_height.unwrap_or(f32::INFINITY));
         let badge = shown.then(|| {
             frame
                 .flex_none()
@@ -249,7 +255,9 @@ impl RenderOnce for Badge {
                 .items_center()
                 .justify_center()
                 .when_some(look.gap, |badge, gap| badge.gap(gap))
-                .min_w(px(top + bottom + f32::from(line)))
+                .min_w(px(high.max(least_width.unwrap_or_default())))
+                .when_some(least_height, |badge, least| badge.min_h(px(least)))
+                .when_some(most_height, |badge, most| badge.max_h(px(most)))
                 .pt(px(top))
                 .pr(px(right))
                 .pb(px(bottom))

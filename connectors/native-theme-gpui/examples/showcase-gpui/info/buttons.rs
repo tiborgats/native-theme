@@ -3246,13 +3246,21 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
             "disabled",
             "by the colours the theme states at DISABLED alone: it states no button.disabled_opacity",
         ),
-        (false, true, _) => info.config(
-            "loading",
-            format!(
-                "the theme's spinner in the icon's place, in the icon's colour, the whole button at {}, gpui-component's own fade of a loading button (native-theme-gpui/widgets/button.rs, LOADING_OPACITY)",
-                percent_text(native_theme_gpui::widgets::LOADING_OPACITY)
-            ),
-        ),
+        (false, true, _) => {
+            let mut info = info.config(
+                "loading",
+                format!(
+                    "the theme's spinner in the icon's place, in the icon's colour, the whole button, each colour above so faded, at {}, gpui-component's own fade of a loading button (native-theme-gpui/widgets/button.rs, LOADING_OPACITY)",
+                    percent_text(native_theme_gpui::widgets::LOADING_OPACITY)
+                ),
+            );
+            for claim in &mut info.colors {
+                claim.value = claim
+                    .value
+                    .opacity(native_theme_gpui::widgets::LOADING_OPACITY);
+            }
+            info
+        }
         (false, false, _) => info,
     };
     if disabled {

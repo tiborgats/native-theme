@@ -1325,17 +1325,19 @@ fn assert_round_corners(cx: &mut VisualTestContext, place: Bounds<Pixels>, line:
 }
 
 /// K256's `list.rows_end_at_last_column`: left to right the place ends the
-/// rows at the last column under kde-breeze, which states it `true`, and
-/// under adwaita, which states nothing, the table takes the room, the
-/// columns ending before its right edge; right to left the box ends at the
-/// last column under both (limits.md).
+/// rows at the last column under kde-breeze and adwaita (gnome.md E58),
+/// which state it `true`, and under macos-tahoe, which states nothing, the
+/// table takes the room, the columns ending before its right edge; right to
+/// left the box ends at the last column under each (limits.md).
 #[gpui::test]
 fn the_rows_end_at_the_last_column_where_the_theme_says(base: &mut TestAppContext) {
     for (preset, rtl, ends) in [
         (Preset::KdeBreeze, false, true),
-        (Preset::Adwaita, false, false),
+        (Preset::Adwaita, false, true),
+        (Preset::MacosTahoe, false, false),
         (Preset::KdeBreeze, true, true),
         (Preset::Adwaita, true, true),
+        (Preset::MacosTahoe, true, true),
     ] {
         let room = Room {
             preset,
@@ -5869,7 +5871,8 @@ fn a_press_beside_the_columns_gives_the_table_the_focus(base: &mut TestAppContex
 
 /// Where `list.interaction` is unstated the pointer lights what a click
 /// selects: over a cell and past the last column the whole row, to the
-/// table's end, at rest and selected, in both directions, and in a table
+/// table's end, or the last column's where the theme ends the rows there
+/// (adwaita), at rest and selected, in both directions, and in a table
 /// that selects cells the cell; a disabled row never. Where it is stated,
 /// the cell in either table, and nothing past the last.
 #[gpui::test]
@@ -5910,9 +5913,11 @@ fn the_pointer_lights_what_a_click_selects_or_the_qt_views_cell(cx: &mut TestApp
             cx.update(|window, _| window.activate_window());
             cx.run_until_parked();
             let columns: f32 = WIDTHS.iter().sum();
-            // Right to left the table's own box ends with its columns, the
-            // room past them no part of its rows.
-            let whole = if rtl { columns } else { WIDTH };
+            // Right to left, and where the theme has the rows end there, the
+            // table's own box ends with its columns, the room past them no
+            // part of its rows.
+            let ended = rtl || r.list.rows_end_at_last_column == Some(true);
+            let whole = if ended { columns } else { WIDTH };
             // The widest box of `colour` over the row of `cell`, the pointer
             // at `x` in it, but for what an opaque ground over the whole row
             // covers, component's own hover under a disabled one.
@@ -5948,6 +5953,8 @@ fn the_pointer_lights_what_a_click_selects_or_the_qt_views_cell(cx: &mut TestApp
             let place = bounds(cx, "native-table-place-box");
             let past = if rtl {
                 place.left() - px((WIDTH - columns) / 2.)
+            } else if ended {
+                place.right() + px((WIDTH - columns) / 2.)
             } else {
                 place.right() - px((WIDTH - columns) / 2.)
             };
@@ -5971,7 +5978,7 @@ fn the_pointer_lights_what_a_click_selects_or_the_qt_views_cell(cx: &mut TestApp
                 assert!(near(got, want), "{what}, cells {cells}: {got} for {want}");
                 if !qt {
                     let got = widest(cx, parted_cell(1, 1), past, lit);
-                    let want = if row && !rtl { whole } else { 0. };
+                    let want = if row && !ended { whole } else { 0. };
                     assert!(near(got, want), "{what}, cells {cells}, past: {got}");
                     let off = fill(WidgetState::DISABLED | WidgetState::HOVER);
                     for colour in [Some(lit), off].into_iter().flatten() {
@@ -5990,7 +5997,7 @@ fn the_pointer_lights_what_a_click_selects_or_the_qt_views_cell(cx: &mut TestApp
                 continue;
             }
             let row = whole_cell(cx, parted_cell(1, 1));
-            let at = if rtl { row.center().x } else { past };
+            let at = if ended { row.center().x } else { past };
             cx.simulate_click(point(at, row.center().y), Modifiers::none());
             redraw(cx);
             let selection = cx.update(|_, cx| state.read(cx).selection());

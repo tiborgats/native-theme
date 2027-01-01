@@ -12,10 +12,11 @@ use gpui::{
 };
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, TITLE_BAR_HEIGHT};
 use native_theme::{
-    CaptionButtonKind, Direction, IconStated, IconStyle, Paint, PartStated, PartStyle, WidgetState,
+    CaptionButtonKind, Direction, IconStated, IconStyle, Paint, PartStated, PartStyle, Stroke,
+    WidgetState,
 };
 
-use super::ThemeSource;
+use super::{FrameParts, PartFrame, ThemeSource};
 use crate::{Mapped, Unmapped};
 
 mod faded;
@@ -80,7 +81,8 @@ impl CaptionLabels {
 /// state states apart from the resting one is refused
 /// ([`ButtonLook::from_states`]): gpui-component's `Icon` is drawn at one
 /// size. gpui draws each state's look in the frame it begins, so a stated
-/// change at once (no fades, or a transition of 0 ms) is drawn as stated.
+/// change at once (no fades, or a transition of 0 ms) is drawn as stated; a
+/// fill that changes over a transition is a [`PartFrame`]'s (`faded`).
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct ButtonLook {
     pub(super) size: [[Option<Pixels>; 2]; 3],
@@ -99,6 +101,10 @@ pub(super) struct ButtonLook {
     /// rest, no fill and the resting glyph, as core states the glyph's lit
     /// colour only beside a fill.
     pub(super) kwin: bool,
+    /// The part at rest, under the pointer and pressed, where its pill fill
+    /// changes over a `transition` (adwaita: 200 ms), drawn on the whole box
+    /// in place of `fill`'s; `None` where it changes at once.
+    pub(super) faded: Option<Box<FrameParts>>,
     pub(super) icon_size: Option<Pixels>,
     pub(super) icon_color: [Option<Hsla>; 3],
 }
@@ -140,7 +146,8 @@ impl ButtonLook {
     ///
     /// # Errors
     ///
-    /// As [`from_states`](Self::from_states).
+    /// As [`from_states`](Self::from_states), and at the part's home where
+    /// KWin's circle would change over a transition.
     pub(super) fn of(r: &native_theme::ResolvedTheme, kind: CaptionButtonKind) -> Mapped<Self> {
         let look = Self::from_states(
             |state| r.window.caption_button(kind, state),
@@ -149,6 +156,9 @@ impl ButtonLook {
         )?;
         Ok(
             if r.window.window_icon_rule == Some(native_theme::WindowIconRule::KWinDecoration) {
+                if look.faded.is_some() {
+                    return Err(Unmapped(homes(kind).0));
+                }
                 Self {
                     pill_share: KWIN_LIT_CIRCLE,
                     kwin: true,
@@ -167,9 +177,10 @@ impl ButtonLook {
     ///
     /// [`Unmapped`] at the part's or the icon's home where it states a
     /// property the button does not draw (any but the least size, the
-    /// margin, a solid fill, pill corners, the icon's size and colour, and
-    /// a change at once: no fades, or a transition of 0 ms where no fades
-    /// are stated), corners other than a circular pill, a most size other
+    /// margin, a solid fill, no line, pill corners, the icon's size and
+    /// colour, a change at once: no fades, or a transition of 0 ms where no
+    /// fades are stated, and a transition of a fill stated in a pill in
+    /// every state), corners other than a circular pill, a most size other
     /// than its least, a fill of layers, a size that is not finite and 0 or
     /// more, or an icon size under the pointer or pressed other than the
     /// resting one.
@@ -179,6 +190,7 @@ impl ButtonLook {
         (part_home, icon_home): (&'static str, &'static str),
     ) -> Mapped<Self> {
         let drawn = PartStated::FILL
+            | PartStated::STROKE
             | PartStated::MARGIN_TOP
             | PartStated::MARGIN_RIGHT
             | PartStated::MARGIN_BOTTOM
@@ -210,6 +222,25 @@ impl ButtonLook {
                 Err(Unmapped(home))
             }
         };
+        let [rest, hovered, pressed] = POINTER.map(&part);
+        let parts = FrameParts {
+            rest,
+            hovered,
+            pressed,
+        };
+        let all = [&parts.rest, &parts.hovered, &parts.pressed];
+        let over_time = all.iter().any(|part| !at_once(part))
+            && all.iter().all(|part| {
+                part.stated_fades().is_none()
+                    && part.stated.contains(PartStated::FILL)
+                    && pill(part) == Some(true)
+            });
+        let faded = if over_time {
+            PartFrame::answering("native-caption-lit", &parts, part_home)?;
+            Some(Box::new(parts))
+        } else {
+            None
+        };
         let resting_icon = icon(WidgetState::NONE);
         let icon_size = if resting_icon.stated.contains(IconStated::SIZE) {
             Some(length(resting_icon.size, icon_home)?)
@@ -223,6 +254,7 @@ impl ButtonLook {
             pill: [false; 3],
             pill_share: 1.0,
             kwin: false,
+            faded,
             icon_size,
             icon_color: [None; 3],
         };
@@ -230,7 +262,8 @@ impl ButtonLook {
             let part = part(state);
             let icon = icon(state);
             let undrawn = !part.stated.difference(drawn).is_empty()
-                || !at_once(&part)
+                || (part.stated.contains(PartStated::STROKE) && part.stroke != Stroke::None)
+                || (!at_once(&part) && look.faded.is_none())
                 || pill(&part) == Some(false)
                 || (part.max_size[0].is_some() && part.max_size[0] != part.min_size[0])
                 || (part.max_size[1].is_some() && part.max_size[1] != part.min_size[1]);
@@ -297,7 +330,8 @@ impl ButtonLook {
 /// restore both where it names one), a property the button does not draw
 /// (`ButtonLook::from_states`). Where one is named the bar draws
 /// gpui-component's own controls in place of the theme's. Empty where `r`
-/// states no layout, and under every preset.
+/// states no layout; of the presets that state one, the macOS ones state a
+/// line, which no button here draws.
 #[must_use]
 pub fn caption_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
     let Some(layout) = r.window.caption_layout.as_ref() else {
@@ -431,7 +465,9 @@ type OnClose = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// `Small`). A pill fill is drawn as a circle of 0.9 of the box's shorter
 /// side, centred, where the theme states `KWinDecoration` (kde-breeze: the
 /// hover and press fills and the glyph in the bar's fill while lit, at
-/// once, kde-more.md K1124 to K1128), else on the whole box; the restore
+/// once, kde-more.md K1124 to K1128), else on the whole box, and where the
+/// theme states a transition of it, it goes over it (adwaita: 200 ms,
+/// gnome-rows.md GN-84.9); the restore
 /// glyph stands in a maximised window (K1129). While the window is
 /// inactive the looks are those of the theme given to
 /// [`inactive`](Self::inactive), where one is (K1125: kde-breeze's close
@@ -708,12 +744,14 @@ impl RenderOnce for TitleBar {
             },
             ..Corners::default()
         };
-        // A button whose top margin the theme states stands that far below
-        // the bar's top (kde-more.md K1109), not centred in the bar.
+        // A button whose top margin alone the theme states stands that far
+        // below the bar's top (kde-more.md K1109); one of a margin above and
+        // below is centred in the bar with them (gnome-rows.md GN-19: a box
+        // of 34 at 6 in a bar of 46).
         let from_top = left
             .iter()
             .chain(right.iter())
-            .any(|(_, look)| look.margin[0][0].is_some());
+            .any(|(_, look)| matches!(look.margin[0], [Some(_), _, None, _]));
         let left = buttons(left, &left_corner, cx);
         let right = buttons(right, &right_corner, cx);
         let end = |id: &'static str, buttons: Vec<Stateful<gpui::Div>>| {
@@ -927,21 +965,29 @@ pub(super) fn caption_button(
                 .size_full(),
             )
     };
+    // A pill whose fill changes over a transition is one frame of the three
+    // states, which mixes their colours.
+    let faded = look.faded.as_deref().and_then(|parts| {
+        let frame = PartFrame::answering("native-caption-lit", parts, homes(kind).0).ok()?;
+        let layer = div().absolute().top_0().left_0().size_full();
+        Some(layer.child(frame.size_full()))
+    });
+    let at_once = faded.is_none();
     // Hidden by its opacity, not its visibility: a hidden element registers
     // no listener, the press its `group_active` needs among them, which a
     // div registers only with a hitbox, which a `group_hover` gives it.
-    let rest_lit = rest_fill.filter(|_| rest_pill).map(|fill| {
+    let rest_lit = rest_fill.filter(|_| rest_pill && at_once).map(|fill| {
         layer(fill, "native-caption-lit-rest")
             .group_hover(id, |style| style.opacity(0.))
             .group_active(id, |style| style.opacity(0.))
     });
-    let hover_lit = hover_pill.then(|| {
+    let hover_lit = (hover_pill && at_once).then(|| {
         layer(hover.0, "native-caption-lit-hover")
             .opacity(0.)
             .group_hover(id, |style| style.opacity(1.))
             .group_active(id, |style| style.opacity(0.))
     });
-    let pressed_lit = pressed_pill.then(|| {
+    let pressed_lit = (pressed_pill && at_once).then(|| {
         layer(pressed.0, "native-caption-lit-pressed")
             .opacity(0.)
             .group_hover(id, |style| style.opacity(0.))
@@ -977,6 +1023,7 @@ pub(super) fn caption_button(
                 .bg(if pressed_pill { clear } else { pressed.0 })
                 .text_color(pressed.1)
         })
+        .children(faded)
         .children(rest_lit)
         .children(hover_lit)
         .children(pressed_lit)

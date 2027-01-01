@@ -5,16 +5,16 @@
 use gpui::SharedString;
 use gpui_component::IndexPath;
 use gpui_component::searchable_list::SearchableVec;
-use native_theme::{PartPatch, SidebarRule, Stroke, ThemePatch};
+use native_theme::{ComboBoxRule, PartPatch, SidebarRule, Stroke, ThemePatch};
 
 use super::overlay::settle;
 use super::*;
 use crate::widgets::{DropDown, DropDownState, Sidebar, SidebarItem};
 
-/// The macOS presets' list hangs in a line of 0.5 with no padding: its rows
-/// lie one device pixel inside the panel on every side at scale 1 and at 2.
-/// Without the room at scale 1 they start on the line, and the current row's
-/// fill covers it.
+/// The rows of a list in a line of 0.5 with no padding lie one device pixel
+/// inside the panel on every side at scale 1 and at 2. Without the room at
+/// scale 1 they start on the line, and the current row's fill covers it. No
+/// preset states both: the macOS ones' lists are given them.
 #[gpui::test]
 fn an_open_lists_rows_stand_off_a_line_of_half_a_pixel(base: &mut TestAppContext) {
     for preset in [
@@ -22,7 +22,12 @@ fn an_open_lists_rows_stand_off_a_line_of_half_a_pixel(base: &mut TestAppContext
         Preset::MacosMonterey,
         Preset::MacosGoldenGate,
     ] {
-        let r = preset_resolved(preset, &ThemeContext::light());
+        let mut r = preset_resolved(preset, &ThemeContext::light());
+        let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
+        let thin = PartPatch::new()
+            .stroke(Stroke::uniform(0.5, red))
+            .padding(native_theme::Edges::all(0.0));
+        r.apply_patch(&ThemePatch::new().combo_box(ComboBoxRule::new().list(thin)));
         for scale in [1.0, 2.0] {
             let mut app = base.clone();
             let cx = window_with_preset_resolved(
