@@ -3241,7 +3241,7 @@ mod tests {
             (Preset::KdeBreeze, false),
             (Preset::Windows11, false),
             (Preset::Material3, false),
-            (Preset::Adwaita, true),
+            (Preset::Adwaita, false),
             (Preset::Ios13, true),
         ] {
             let r = resolved_preset(preset, false);
