@@ -124,7 +124,9 @@ pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model, now: u64) {
     if at.is_none() && (elsewhere || !deepest) {
         return;
     }
-    let dropped = keyboard::dropped(ctx);
+    let events = keyboard::events(ctx);
+    let taken_out = events.iter().filter(|(_, left)| !left);
+    let dropped: Vec<Event> = taken_out.map(|(event, _)| event.clone()).collect();
     if let Some(at) = at {
         for (key, stays) in [
             (Key::ArrowUp, model == Model::AppKit && at == 0),
@@ -159,7 +161,7 @@ pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model, now: u64) {
         if let Some(row) = row {
             ctx.data_mut(|d| d.insert_temp(left_at_key(menu), row.row));
         }
-        run_at_release(ui, row, &dropped);
+        run_at_release(ui, row, &events);
     }
     if model == Model::AppKit {
         letters(ctx, menu, &dropped);
@@ -227,15 +229,14 @@ fn held(ctx: &egui::Context) -> Option<(Id, Key)> {
 
 /// WinUI's Enter and Space on the focused `row` of a menu: one that opens a submenu is opened at
 /// the press, as egui opens it; any other is held down by it and runs at its release, a further
-/// press of another key between the two calling it off (E51). `dropped` are the keys of this pass
-/// the menu does not read.
-fn run_at_release(ui: &egui::Ui, row: Option<Row>, dropped: &[Event]) {
+/// press of another key between the two calling it off (E51). `events` are the pass's in the order
+/// they came ([`keyboard::events`]).
+fn run_at_release(ui: &egui::Ui, row: Option<Row>, events: &[(Event, bool)]) {
     let ctx = ui.ctx();
     let on = row.filter(|row| !row.submenu).map(|row| row.row);
     let mut holds = held(ctx);
-    let events = ui.input(|i| i.events.clone());
     let mut runs = false;
-    for event in dropped.iter().chain(&events) {
+    for (event, _) in events {
         let Event::Key {
             key,
             pressed,

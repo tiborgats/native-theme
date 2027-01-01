@@ -580,12 +580,9 @@ pub(super) fn open_keys(
         true
     };
     // AppKit's list has the keyboard, which keeps what is typed for it
-    for event in keyboard::dropped(ctx) {
-        if matches!(event, egui::Event::Text(_)) {
-            answer(&event);
-        }
-    }
-    taken(ctx, answer);
+    keyboard::in_order(ctx, |event, left| {
+        (left || matches!(event, egui::Event::Text(_))) && answer(event)
+    });
     if moved {
         let pointer = ctx.input(|i| i.pointer.latest_pos());
         current.go(row, pointer, ctx.cumulative_pass_nr());

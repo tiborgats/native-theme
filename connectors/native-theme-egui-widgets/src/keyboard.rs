@@ -275,24 +275,46 @@ pub(crate) fn dropped(ctx: &egui::Context) -> Vec<Event> {
 /// [`dropped`], and the events `take` answers `true` for, which are taken out of this pass's input
 /// too, in the order they came.
 pub(crate) fn heard(ctx: &egui::Context, take: impl Fn(&Event) -> bool) -> Vec<Event> {
-    let mut dropped = placed(ctx).into_iter().peekable();
     let mut events = Vec::new();
+    in_order(ctx, |event, left| {
+        let hears = !left || take(event);
+        if hears {
+            events.push(event.clone());
+        }
+        hears
+    });
+    events
+}
+
+/// The events of this pass in the order they came, each with whether it is left in the input,
+/// where it stays; the others are given once, as [`dropped`] gives them.
+pub(crate) fn events(ctx: &egui::Context) -> Vec<(Event, bool)> {
+    let mut events = Vec::new();
+    in_order(ctx, |event, left| {
+        events.push((event.clone(), left));
+        false
+    });
+    events
+}
+
+/// Gives `answer` the events of this pass in the order they came, those taken out of the input
+/// ([`dropped`], given once) among those left in it (`true`), of which it takes the ones it answers
+/// `true` for. It is called under the context's lock, which it must not ask for again.
+pub(crate) fn in_order(ctx: &egui::Context, mut answer: impl FnMut(&Event, bool) -> bool) {
+    let mut dropped = placed(ctx).into_iter().peekable();
     let mut place = 0;
     ctx.input_mut(|i| {
         i.events.retain(|event| {
             while let Some((_, before)) = dropped.next_if(|(at, _)| *at <= place) {
-                events.push(before);
+                answer(&before, false);
             }
             place += 1;
-            let taken = take(event);
-            if taken {
-                events.push(event.clone());
-            }
-            !taken
+            !answer(event, true)
         });
     });
-    events.extend(dropped.map(|(_, event)| event));
-    events
+    for (_, event) in dropped {
+        answer(&event, false);
+    }
 }
 
 /// The events taken out of this pass's input, with their places; given once.

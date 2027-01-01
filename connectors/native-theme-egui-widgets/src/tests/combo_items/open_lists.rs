@@ -321,6 +321,19 @@ fn the_keys_of_one_pass_keep_their_order() {
     assert_eq!((list.selected, list.is_open()), (1, false));
 }
 
+/// So do those on AppKit's list: Down and then "c" go to "Cherry". Were the letters heard before
+/// the arrows, Down would go on from there to "Banana split".
+#[test]
+fn a_letter_after_an_arrow_comes_after_it_in_an_app_kit_list() {
+    let mut list = opened(APP_KIT);
+    let mut keys = pressed(Key::ArrowDown);
+    keys.events.push(egui::Event::Text("c".to_owned()));
+    list.frame(keys);
+    rest(&mut list);
+    list.press(Key::Enter);
+    assert_eq!((list.selected, list.is_open()), (3, false));
+}
+
 /// On WinUI's closed drop-down whose number is no row's Down chooses the first row, as where none
 /// is chosen. Were the number taken for a row past the last one, Down would choose none.
 #[test]
