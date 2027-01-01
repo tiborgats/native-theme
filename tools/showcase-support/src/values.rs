@@ -463,6 +463,7 @@ pub fn ruled_style(
         ("switch", "thumb") => Styled::Part(theme.switch.thumb(q.style()?)),
         ("switch", "label") => Styled::Text(theme.switch.label(q.style()?)),
         ("combo_box", "field") => Styled::Part(theme.combo_box.field(q.style()?)),
+        ("combo_box", "edit_field") => Styled::Part(theme.combo_box.edit_field(q.style()?)),
         ("combo_box", "label") => Styled::Text(theme.combo_box.label(q.style()?)),
         ("combo_box", "chevron") => Styled::Icon(theme.combo_box.chevron(q.style()?)),
         ("combo_box", "list") => Styled::Part(theme.combo_box.list(q.style()?)),

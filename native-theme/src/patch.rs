@@ -1566,6 +1566,7 @@ widget_patch! {
     ruled combo_box: ComboBoxWidget, ComboBoxPatch, ComboBoxRule<()> {
         parts {
             field: PartPatch,
+            edit_field: PartPatch,
             label: TextPatch,
             list: PartPatch as signed,
             item: PartPatch,

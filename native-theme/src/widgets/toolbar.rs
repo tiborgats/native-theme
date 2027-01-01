@@ -249,7 +249,11 @@ impl ToolbarWidget {
         self.bar.eval(&query.into())
     }
 
-    /// A button's style for `query`.
+    /// A button's style for `query`. A button as wide as it is high whose
+    /// corners reach half its side is a circle, whatever
+    /// [`curve`](crate::Corners::curve) they state (macOS 27's button with an
+    /// image alone, macos-rows.md MAC-57.16): the continuous curve, cut at
+    /// half the height, is not one in a square.
     #[must_use]
     pub fn button(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.button.eval(&query.into())

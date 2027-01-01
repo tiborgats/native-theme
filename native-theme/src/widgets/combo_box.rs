@@ -455,6 +455,7 @@ pub struct ComboBoxWidget {
     /// row has a mark.
     pub item_check_placement: Option<RowCheckPlacement>,
     pub(crate) field: PartRules,
+    pub(crate) edit_field: PartRules,
     pub(crate) label: TextRules,
     pub(crate) list: PartRules,
     pub(crate) item: PartRules,
@@ -484,6 +485,8 @@ pub struct ComboBoxWidget {
 pub struct ComboBoxParts {
     /// The field.
     pub field: PartStyle,
+    /// The corners of an editable combo box's field.
+    pub edit_field: PartStyle,
     /// The current choice's text.
     pub label: TextStyle,
     /// The open list.
@@ -544,6 +547,7 @@ impl ComboBoxWidget {
             chevron_shape: None,
             item_check_placement: None,
             field,
+            edit_field: unstated_part(),
             label,
             list: unstated_part(),
             item: unstated_part(),
@@ -623,10 +627,21 @@ impl ComboBoxWidget {
     /// The field's style for `query`. Its least height (`min_size[1]`) is the
     /// least of the frame; the frame grows past it with its content, the
     /// taller of the label's text line and the item's icon, as
-    /// [`height_for`](Self::height_for) gives it.
+    /// [`height_for`](Self::height_for) gives it. An editable combo box's
+    /// corners are [`edit_field`](Self::edit_field)'s where that states them.
     #[must_use]
     pub fn field(&self, query: impl Into<StyleQuery>) -> PartStyle {
         self.field.eval(&query.into())
+    }
+
+    /// The corners of an editable combo box's field, asked as
+    /// [`field`](Self::field) is: its `corners` alone are read. Where it
+    /// states none, as where no source states others, an editable combo box
+    /// has the corners of [`field`](Self::field) (macOS's `NSComboBox`, whose
+    /// corners are not its pop-up button's in every control size, fits.md C8).
+    #[must_use]
+    pub fn edit_field(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.edit_field.eval(&query.into())
     }
 
     /// The label's style for `query`.
@@ -781,6 +796,7 @@ impl ComboBoxWidget {
         let query = query.into();
         ComboBoxParts {
             field: self.field.eval(&query),
+            edit_field: self.edit_field.eval(&query),
             label: self.label.eval(&query),
             list: self.list.eval(&query),
             item: self.item.eval(&query),
@@ -801,6 +817,7 @@ impl ComboBoxWidget {
     pub(crate) fn dead_rules(&self) -> Vec<(&'static str, Vec<usize>)> {
         vec![
             ("combo_box.field", self.field.dead_rules()),
+            ("combo_box.edit_field", self.edit_field.dead_rules()),
             ("combo_box.label", self.label.dead_rules()),
             ("combo_box.list", self.list.dead_rules()),
             ("combo_box.item", self.item.dead_rules()),

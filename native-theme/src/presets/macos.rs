@@ -3110,9 +3110,14 @@ struct Generation {
     /// The plain window's corners.
     corner_radius_lg: f32,
     /// The curve of the corners fitted both as circles and as the continuous
-    /// curve: the push button's and the pop-up button's, the check box's, the
-    /// plain window's, the menu's, the alert's with its buttons' and the
-    /// popover's ([`fitted_corners`]). Every other part's are circles.
+    /// curve, and nearer to the latter on macOS 26: the push button's and the
+    /// pop-up button's, the check box's, the text field's and the editable
+    /// combo box's, the segmented control's with its segments', the list
+    /// highlight's, the card's and the group box's, the slider's groove's with
+    /// its filled part's, the plain window's, the menu's, the alert's with its
+    /// buttons' and the popover's ([`fitted_corners`]). The search field's, the
+    /// tab's and the toolbar button's corners state their own; every other
+    /// part's are circles.
     fitted_curve: CornerCurve,
     border_width: f32,
     border_opacity: f32,
@@ -3163,8 +3168,9 @@ struct Generation {
     input_padding_horizontal: f32,
     input_shadow_enabled: bool,
     input_min_height: f32,
-    /// The text field's least height in each other control size.
-    input_sizes: [(ControlSize, f32); 3],
+    /// The text field's least height in each other control size, and its
+    /// corners where they are not the regular one's.
+    input_sizes: [(ControlSize, f32, Option<f32>); 3],
     /// The search field's least height.
     search_min_height: f32,
     /// The search field's corners.
@@ -3235,9 +3241,6 @@ struct Generation {
     slider_track_height: f32,
     slider_thumb_diameter: f32,
     slider_tick_length: f32,
-    /// The corners of the slider's filled part, less round than its groove
-    /// on macOS 26.
-    slider_fill_radius: f32,
     progress_bar_track_height: f32,
     /// The accent's cap that a bar at the value 0 shows.
     progress_bar_cap_width: f32,
@@ -3274,7 +3277,7 @@ struct Generation {
     tab_padding_vertical: f32,
     tab_padding_horizontal: f32,
     /// The selected tab's corners.
-    tab_corner_radius: f32,
+    tab_corners: Corners,
     /// Whether a selected tab is drawn on the accent, lettered in the
     /// accent's text.
     tab_selected_on_accent: bool,
@@ -3335,6 +3338,8 @@ struct Generation {
     combo_arrow_square: Option<ArrowSquare>,
     /// An editable combo box's arrow, its size and stroke.
     combo_edit_chevron: [f32; 2],
+    /// An editable combo box's corners: mini, small, regular and large.
+    combo_edit_radii: [f32; 4],
     segment_height: f32,
     /// A segment's least height in each other control size, and the track's
     /// corners there where they were read.
@@ -3565,9 +3570,9 @@ const MONTEREY: Generation = Generation {
     // `input.field.min_size` in the other control sizes: 15, 19 and 21 (measured, macos.md E48,
     // measured/macos-rows.md MAC-RDS-1.6)
     input_sizes: [
-        (ControlSize::Mini, 15.0),
-        (ControlSize::Small, 19.0),
-        (ControlSize::Large, 21.0),
+        (ControlSize::Mini, 15.0, None),
+        (ControlSize::Small, 19.0, None),
+        (ControlSize::Large, 21.0, None),
     ],
     // `input.field.min_size`, `input.field.corners`, the search field's: 22 high, corners 5
     // (measured, measured/macos-rows.md MAC-CTL-5.1)
@@ -3656,8 +3661,6 @@ const MONTEREY: Generation = Generation {
     slider_thumb_diameter: 20.0,
     // `slider.tick_mark_length`: 8 (measured, macos.md 73)
     slider_tick_length: 8.0,
-    // `slider.active_track.corners`: 2 (measured, measured/macos-rows.md MAC-60.16)
-    slider_fill_radius: 2.0,
     // `progress_bar.track_height`: 6 (measured, macos.md 74, measured/macos-rows.md MAC-CTL-9.1)
     progress_bar_track_height: 6.0,
     // `progress_bar.fill.min_size`: 6 wide at the value 0 (measured, measured/macos-rows.md
@@ -3718,7 +3721,7 @@ const MONTEREY: Generation = Generation {
     tab_min_height: 22.0,
     // `tab.tab.corners`: 5, the selected segment's, the two drawn alike (measured,
     // measured/macos-rows.md MAC-60.19)
-    tab_corner_radius: 5.0,
+    tab_corners: Corners::uniform(5.0),
     // `tab.border.padding.top`, `tab.border.padding.bottom`: 3, the tab's 22 about the text's 16
     // (macos.md 85)
     tab_padding_vertical: 3.0,
@@ -3848,6 +3851,10 @@ const MONTEREY: Generation = Generation {
     // `combo_box.edit_chevron`: its ink's width, (0.679 - 0.328) × 16 + 1.55 = 7.17, and its stroke
     // (measured, measured/macos-rows.md MAC-60.50)
     combo_edit_chevron: [7.17, 1.55],
+    // `combo_box.edit_field.corners`: 3, 4, 5 and 5, circles (measured, measured/macos-rows.md
+    // MAC-RDS-2.6), the light reading in both schemes: dark reads 2.75, 3.625, 4.75 and 4.75, less
+    // by a quarter and, the small one, by three eighths
+    combo_edit_radii: [3.0, 4.0, 5.0, 5.0],
     // `segmented_control.segment_height`: platform-facts.md (§2.25): intrinsicContentSize 22 high,
     // the alignment rect (probe)
     segment_height: 22.0,
@@ -3936,7 +3943,11 @@ const TAHOE: Generation = Generation {
     // `popover.panel.corners`: the continuous curve, which fits each of them better than a circle
     // (fits.md C1, C2, C4, C5, C6, C7). macOS 27's are the same shapes: the window's contour line
     // by line (measured/macos-rows.md MAC-58.24), the others' within their fits (there, "What
-    // stayed the same")
+    // stayed the same").
+    // `input.field.corners`, `combo_box.edit_field.corners`, `segmented_control.track.corners`,
+    // `segmented_control.segment.corners`, `list.highlight.corners`, `card.container.corners`,
+    // `group_box.container.corners`, `slider.track.corners`, `slider.active_track.corners`: the
+    // same curve, fitted on macOS 26 and 27 (fits.md C8, C9, C10, C14, C16, C22)
     fitted_curve: CornerCurve::Continuous,
     // `defaults.border.line_width`: one pixel (measured, macos.md 42)
     border_width: 1.0,
@@ -4077,7 +4088,7 @@ const TAHOE: Generation = Generation {
     // = 7.34; so x at 0.75 / 7.34 = 0.102, 0.501 and 0.898, y at 0.298 and 0.702, half of
     // 0.185 × 16 to each side of the middle
     arrow_mark: [[0.102, 0.298], [0.501, 0.702], [0.898, 0.298]],
-    // `input.field.corners`: 6 (measured, macos.md 106)
+    // `input.field.corners`: 6 (measured, macos.md 106; fits.md C8)
     input_corner_radius: 6.0,
     // `input.field` focus ring width: measured/macos-rows.md F2F-3.2, its outer edge:
     // the text field's own focus ring, which its mouse-down brings: 4 px wide, from 1 px inside
@@ -4096,20 +4107,26 @@ const TAHOE: Generation = Generation {
     // `input.min_height`: platform-facts.md (§2.4): NSTextField intrinsicContentSize 24 (probe)
     input_min_height: 24.0,
     // `input.field.min_size` in the other control sizes: 19, 22 and 24 (measured, macos.md E48,
-    // measured/macos-rows.md MAC-RDS-1.6)
+    // measured/macos-rows.md MAC-RDS-1.6); `input.field.corners` there: 4, 5 and the regular one's
+    // 6 (fits.md C8)
     input_sizes: [
-        (ControlSize::Mini, 19.0),
-        (ControlSize::Small, 22.0),
-        (ControlSize::Large, 24.0),
+        (ControlSize::Mini, 19.0, Some(4.0)),
+        (ControlSize::Small, 22.0, Some(5.0)),
+        (ControlSize::Large, 24.0, None),
     ],
     // `input.field.min_size`, `input.field.corners`, the search field's: 24 high, a capsule
-    // (measured, measured/macos-rows.md MAC-CTL-5.1)
+    // (measured, measured/macos-rows.md MAC-CTL-5.1) in the continuous curve, cut at half the
+    // height (fits.md C21)
     search_min_height: 24.0,
-    search_corners: Corners::pill(),
+    search_corners: Corners {
+        radius: CornerRadius::Pill,
+        curve: CornerCurve::Continuous,
+    },
     // `link.underline_enabled`: underlined (measured, macos.md 64, measured/macos-rows.md
     // TEXT-2.2)
     link_underline: true,
-    // `list.highlight.corners`: 8 (measured, macos.md 110)
+    // `list.highlight.corners`: 8 (measured, macos.md 110; fits.md C14); `sidebar.item.corners`:
+    // the same radius, a circle's on macOS 26 (fits.md C15)
     list_highlight_radius: 8.0,
     // `list.header_height`: platform-facts.md (§2.15): NSTableHeaderView height 28, .fullWidth,
     // macOS 26 (probe 26)
@@ -4144,7 +4161,7 @@ const TAHOE: Generation = Generation {
     // the knob's whole rect is drawn, 20 of 20 (measured, measured/macos-rows.md MAC-CTL-10.3)
     scrollbar_thumb_end_margin: None,
     // `tooltip.panel.corners`: square (measured, measured/macos.md A29, measured/macos-rows.md
-    // MAC-31.1)
+    // MAC-31.1; fits.md C17)
     tooltip_corner_radius: 0.0,
     // `tooltip.panel.padding`, above and below the text: 2 (macos.md 68; EVENTS-2.2)
     tooltip_padding_vertical: 2.0,
@@ -4185,8 +4202,6 @@ const TAHOE: Generation = Generation {
     slider_thumb_diameter: 16.0,
     // `slider.tick_mark_length`: platform-facts.md (§2.9): rectOfTickMarkAtIndex 2 x 2 (probe)
     slider_tick_length: 2.0,
-    // `slider.active_track.corners`: 2.5 (measured, measured/macos-rows.md MAC-60.16)
-    slider_fill_radius: 2.5,
     // `progress_bar.fill.min_size`: 4 wide at the value 0 (measured, measured/macos-rows.md
     // MAC-CTL-9.4)
     progress_bar_cap_width: 4.0,
@@ -4227,7 +4242,8 @@ const TAHOE: Generation = Generation {
     // `menu.panel.corners`: 12 (measured, measured/macos.md R1, measured/macos-rows.md MENUS-1.3;
     // fits.md C6)
     menu_corner_radius: 12.0,
-    // `menu.item.corners`: 7 (measured, measured/macos.md A28, measured/macos-rows.md MENUS-3.1)
+    // `menu.item.corners`: 7, a circle's (measured, measured/macos.md A28,
+    // measured/macos-rows.md MENUS-3.1; fits.md C13)
     menu_item_radius: 7.0,
     // `menu.border.padding.top`, `menu.border.padding.bottom`: 4, the row's 24 about the text's 16
     // (macos.md 81)
@@ -4248,9 +4264,9 @@ const TAHOE: Generation = Generation {
     menu_hover_open_ms: 221,
     // `tab.min_height`: 24 (measured, macos.md 83)
     tab_min_height: 24.0,
-    // `tab.tab.corners`: 6, the selected segment's, the two drawn alike (measured,
-    // measured/macos-rows.md MAC-60.19, MAC-RDS-2.2)
-    tab_corner_radius: 6.0,
+    // `tab.tab.corners`: 6 in the continuous curve, the selected segment's, the two drawn alike
+    // (measured, measured/macos-rows.md MAC-60.19, MAC-RDS-2.2; fits.md C10, C11)
+    tab_corners: Corners::continuous(6.0),
     // `tab.border.padding.top`, `tab.border.padding.bottom`: 4, the tab's 24 about the text's 16
     // (macos.md 85)
     tab_padding_vertical: 4.0,
@@ -4265,8 +4281,13 @@ const TAHOE: Generation = Generation {
     // 17.75–18.0 px at every corner; the image-only button draws a capsule too, 39 x 36 px;
     // measured, os-probe run 45634379188, macOS 26,
     // `toolbar_bezel_fitted-toolbar_states_sheet.toml`, `*.normal.toolbar_toggle_on` `box`,
-    // `corner_*`, `*.normal.toolbar_image` `box`)
-    toolbar_button_corners: Corners::pill(),
+    // `corner_*`, `*.normal.toolbar_image` `box`), in the continuous curve, which is nearer over
+    // the whole corner, rms 1.97 to the circle's 2.46 of 52; the corner's short side alone is
+    // nearer to the circle (fits.md C20)
+    toolbar_button_corners: Corners {
+        radius: CornerRadius::Pill,
+        curve: CornerCurve::Continuous,
+    },
     // `toolbar.button.min_size`: 36 (measured, macos.md E21, measured/macos-rows.md MAC-17.1)
     toolbar_button_min_height: 36.0,
     // `toolbar.button.padding`, left and right: 8, beside a title and beside an image alone
@@ -4374,15 +4395,19 @@ const TAHOE: Generation = Generation {
     // `combo_box.edit_chevron`: fits.md M14, its ink's width, (0.631 - 0.266) × 16 + 1.5 = 7.34,
     // and its stroke
     combo_edit_chevron: [7.34, 1.5],
+    // `combo_box.edit_field.corners`: 6, 6, 6 and 7, as the mini and the small one are drawn 24 high
+    // (fits.md C8)
+    combo_edit_radii: [6.0, 6.0, 6.0, 7.0],
     // `segmented_control.segment_height`: platform-facts.md (§2.25): intrinsicContentSize 24 high,
     // the alignment rect (probe)
     segment_height: 24.0,
     // `segmented_control.segment.min_size`, `segmented_control.track.corners` in the other control
-    // sizes: 16, 20 and 28 high, rounded 3.875, 4.875 and 14 (measured, macos.md E48,
-    // measured/macos-rows.md MAC-RDS-1.4, MAC-RDS-2.2)
+    // sizes: 16, 20 and 28 high (measured, macos.md E48, measured/macos-rows.md MAC-RDS-1.4), the
+    // continuous curve of 4, 5 and 14 (fits.md C9, C10), which stands over the circles of 3.875 and
+    // 4.875 in macos.md E48 and MAC-RDS-2.2
     segment_sizes: [
-        (ControlSize::Mini, 16.0, Some(3.875)),
-        (ControlSize::Small, 20.0, Some(4.875)),
+        (ControlSize::Mini, 16.0, Some(4.0)),
+        (ControlSize::Small, 20.0, Some(5.0)),
         (ControlSize::Large, 28.0, Some(14.0)),
     ],
     // `segmented_control.separator_width`: 1 (measured, macos.md 95)
@@ -4403,7 +4428,8 @@ const TAHOE: Generation = Generation {
     card_padding_horizontal: 5.0,
     // `card.container.corners`: NSBox's corners, 12.0–12.25 px by the half-coverage edge fit on
     // all four corners (measured, os-probe runs 45198750893 and 45217592058, macOS 26,
-    // `*.normal.box` `corner_edge_*`; no stroke, so the fit's reference is the fill's alpha 8/255)
+    // `*.normal.box` `corner_edge_*`; no stroke, so the fit's reference is the fill's alpha 8/255),
+    // and 12 as the continuous curve (fits.md C16)
     card_corner_radius: 12.0,
     // `card.container.stroke`: none drawn (`card_border`)
     card_border_width: None,
@@ -4431,7 +4457,7 @@ const GOLDEN_GATE: Generation = Generation {
     // selected after the click (measured, measured/macos-rows.md MAC-57.22)
     row_selected_at_press: false,
     // `tooltip.panel.corners`: 5, read in light (measured, measured/macos-rows.md MAC-58.40;
-    // MAC-56.6 with Reduce Transparency on)
+    // MAC-56.6 with Reduce Transparency on); circle and curve are not told apart (fits.md C18)
     tooltip_corner_radius: 5.0,
     // `tooltip.panel.padding`, above and below the text: 3, one more on each side than macOS 26's
     // 2 (measured, measured/macos-rows.md MAC-58.39, MAC-56.6, EVENTS-2.2)
@@ -4446,8 +4472,9 @@ const GOLDEN_GATE: Generation = Generation {
     // `tab.tab.padding`, left and right: 14, as three tabs are 172 wide where macOS 26's, each
     // padded 12, are 160 (measured, measured/macos-rows.md MAC-57.8)
     tab_padding_horizontal: 14.0,
-    // `tab.tab.corners`: 4, read in light (measured, measured/macos-rows.md MAC-60.48)
-    tab_corner_radius: 4.0,
+    // `tab.tab.corners`: 4, read in light (measured, measured/macos-rows.md MAC-60.48); circle and
+    // curve are not told apart (fits.md C12)
+    tab_corners: Corners::uniform(4.0),
     tab_selected_on_accent: false,
     // `window.title_bar.min_size`: 33, the bar's 32, as on macOS 26, and the line's 1 (measured,
     // measured/macos-rows.md MAC-58.26)
@@ -4463,6 +4490,16 @@ const GOLDEN_GATE: Generation = Generation {
     toolbar_image_button_width: Some(36.0),
     // `toolbar.item_gap`: 8 (measured, measured/macos-rows.md MAC-57.16)
     toolbar_item_gap: Some(8.0),
+    // `input.field.min_size` in the other control sizes: macOS 26's 19, 22 and 24 (measured,
+    // macos.md E48, measured/macos-rows.md MAC-RDS-1.6); `input.field.corners` there: 4, 5 and 7
+    // (fits.md C8)
+    input_sizes: [
+        (ControlSize::Mini, 19.0, Some(4.0)),
+        (ControlSize::Small, 22.0, Some(5.0)),
+        (ControlSize::Large, 24.0, Some(7.0)),
+    ],
+    // `combo_box.edit_field.corners`: 4, 5, 6 and 7 (fits.md C8)
+    combo_edit_radii: [4.0, 5.0, 6.0, 7.0],
     ..TAHOE
 };
 
@@ -4786,7 +4823,8 @@ const EXPANDER_ARROW_STROKE: f32 = 1.44;
 /// A check mark's stroke (fits.md M9, M12).
 const CHECK_MARK_STROKE: f32 = 2.0;
 
-/// A token's height and corners (measured/macos.md A17; MAC-CTL-6.1).
+/// A token's height and corners, which are circles on macOS 26 and 27
+/// (measured/macos.md A17; MAC-CTL-6.1; fits.md C19).
 const TAG_HEIGHT: f32 = 15.0;
 const TAG_RADIUS: f32 = 4.0;
 
@@ -5973,13 +6011,6 @@ fn disabled_shadow(layers: Shadow) -> Shadow {
     })
 }
 
-/// A part's corners at the default radius (0.7.2: a widget's
-/// `border.corner_radius` is `defaults.border.corner_radius` where unstated,
-/// `resolve_border_inheritance`).
-fn corners(layout: &LayoutMetrics) -> PartProp {
-    PartProp::Corners(Corners::uniform(layout.corner_radius))
-}
-
 /// Corners of `radius` in the curve fitted to the part's own
 /// ([`Generation::fitted_curve`]).
 fn fitted_corners(g: &Generation, radius: f32) -> PartProp {
@@ -6738,10 +6769,11 @@ fn list(
     };
     let highlight = RuleBuilder::new(PartStyle::default())
         // `list.highlight` margin, corners: 10 in from each of the row's sides and none above or
-        // below it, rounded (measured, macos.md 110)
+        // below it, rounded (measured, macos.md 110), on macOS 26 and 27 in the continuous curve
+        // (fits.md C14)
         .base([
             PartProp::Margin(Edges::symmetric(0.0, LIST_HIGHLIGHT_INSET)),
-            PartProp::Corners(Corners::uniform(g.list_highlight_radius)),
+            fitted_corners(g, g.list_highlight_radius),
             // `list.highlight.stroke`: none (measured, macos.md 110)
             PartProp::Stroke(Stroke::None),
         ])
@@ -7298,22 +7330,24 @@ fn input(
         .base([
             fill(background),
             edge.clone(),
-            PartProp::Corners(Corners::uniform(g.input_corner_radius)),
+            fitted_corners(g, g.input_corner_radius),
             PartProp::Padding(padding),
         ])
         .base(no_shadow(g.input_shadow_enabled))
         .base(min_height.map(|height| PartProp::MinSize([None, Some(height)])))
         .base(focus_ring.map(|ring| PartProp::Focus(Some(Arc::new(ring)))));
-    let sized =
-        g.input_sizes
-            .into_iter()
-            .filter(|_| single_line)
-            .fold(sized, |field, (size, height)| {
-                field.rule(
-                    RuleSelector::on(WidgetState::NONE).size(size),
-                    [PartProp::MinSize([None, Some(height)])],
-                )
-            });
+    let sized = g.input_sizes.into_iter().filter(|_| single_line).fold(
+        sized,
+        |field, (size, height, radius)| {
+            field.rule(
+                RuleSelector::on(WidgetState::NONE).size(size),
+                radius
+                    .map(|r| fitted_corners(g, r))
+                    .into_iter()
+                    .chain([PartProp::MinSize([None, Some(height)])]),
+            )
+        },
+    );
     let field = sized
         .rules(
             single_line.then(|| {
@@ -7462,10 +7496,12 @@ fn slider(
         RuleBuilder::new(PartStyle::default()).base([
             fill(c.slider_track),
             // `slider.track`, `slider.active_track`, stroke, corners: no line but Increase
-            // Contrast's; the groove's ends are half circles (measured, measured/macos-rows.md
-            // MAC-60.16, MAC-60.26)
+            // Contrast's; the corners of the groove and of its filled part are half its height
+            // (measured, measured/macos-rows.md MAC-60.16, MAC-60.26), on macOS 26 and 27 in the
+            // continuous curve, cut there (fits.md C22, which fits the filled end too and stands
+            // over the 2.5 of a circle in MAC-60.16)
             groove_edge.map_or(PartProp::Stroke(Stroke::None), |edge| edge.stroke(1.0)),
-            PartProp::Corners(Corners::uniform(g.slider_track_height / 2.0)),
+            fitted_corners(g, g.slider_track_height / 2.0),
         ]),
         g.slider_track_height,
     )
@@ -7479,7 +7515,7 @@ fn slider(
         .base([
             painted(&paints.slider),
             paints.contrast_stroke(),
-            PartProp::Corners(Corners::uniform(g.slider_fill_radius)),
+            fitted_corners(g, g.slider_track_height / 2.0),
         ])
         .rules(
             paints
@@ -7579,7 +7615,8 @@ fn progress_bar(c: &SchemeColors, g: &Generation, paints: &AccentPaints) -> Prog
                 .progress_bar
                 .map_or(PartProp::Stroke(Stroke::None), |edge| edge.stroke(1.0)),
             // `progress_bar.track.corners`: half the height, 3 and 4 (measured,
-            // measured/macos-rows.md MAC-CTL-9.1, 9.2)
+            // measured/macos-rows.md MAC-CTL-9.1, 9.2); on macOS 26 and 27 circle and curve are
+            // not told apart (fits.md C23)
             PartProp::Corners(Corners::uniform(g.progress_bar_track_height / 2.0)),
             PartProp::Padding(Edges::symmetric(
                 g.progress_bar_padding_vertical,
@@ -7595,7 +7632,8 @@ fn progress_bar(c: &SchemeColors, g: &Generation, paints: &AccentPaints) -> Prog
             painted(&paints.progress),
             // `progress_bar.fill`, stroke, corners, min_size, max_size: no line, as high as the
             // groove, round at both ends wherever it ends, and never shorter than its cap, which an
-            // empty bar shows (measured, measured/macos-rows.md MAC-60.17, MAC-CTL-9.3, 9.4)
+            // empty bar shows (measured, measured/macos-rows.md MAC-60.17, MAC-CTL-9.3, 9.4); its
+            // ends are circles on macOS 26 and 27 too (fits.md C23)
             PartProp::Stroke(Stroke::None),
             PartProp::Corners(Corners::uniform(g.progress_bar_track_height / 2.0)),
             PartProp::MinSize([
@@ -7917,7 +7955,7 @@ fn tab(
                 g.tab_padding_vertical,
                 g.tab_padding_horizontal,
             )),
-            PartProp::Corners(Corners::uniform(g.tab_corner_radius)),
+            PartProp::Corners(g.tab_corners),
         ])
         // Selected, its own shadow, else the selected segment's, its pixels the same (measured,
         // measured/macos-rows.md MAC-60.19, MAC-60.24).
@@ -8053,7 +8091,8 @@ fn sidebar(
     let item = RuleBuilder::new(PartStyle::default())
         // `sidebar.item`, margin, corners, stroke, padding, min_size: the selection 10 in from the
         // pane's sides and 24 high, with no line, the label 8 inside it (measured,
-        // measured/macos-rows.md MAC-60.14, MAC-CTL-12.1)
+        // measured/macos-rows.md MAC-60.14, MAC-CTL-12.1); its corners are circles on macOS 26
+        // (fits.md C15), and on macOS 27 they were not fitted
         .base([
             PartProp::Margin(Edges::symmetric(0.0, LIST_HIGHLIGHT_INSET)),
             PartProp::Corners(Corners::uniform(g.list_highlight_radius)),
@@ -8861,6 +8900,23 @@ fn combo_box(
     combo.edit_chevron = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(size), IconProp::StrokeWidth(Some(stroke))])
         .build();
+    let [mini, small, regular, large] = g.combo_edit_radii;
+    combo.edit_field = [
+        (ControlSize::Mini, mini),
+        (ControlSize::Small, small),
+        (ControlSize::Large, large),
+    ]
+    .into_iter()
+    .fold(
+        RuleBuilder::new(PartStyle::default()).base([fitted_corners(g, regular)]),
+        |field, (size, radius)| {
+            field.rule(
+                RuleSelector::on(WidgetState::NONE).size(size),
+                [fitted_corners(g, radius)],
+            )
+        },
+    )
+    .build();
     combo
 }
 
@@ -8973,8 +9029,9 @@ fn segmented_control(
         .base([
             fill(c.segmented_track),
             track_edge,
-            // `segmented_control.border.corner_radius`: platform-facts.md (§2.25, §2.1.6)
-            corners(layout),
+            // `segmented_control.border.corner_radius`: platform-facts.md (§2.25, §2.1.6), on
+            // macOS 26 and 27 in the continuous curve (fits.md C9)
+            fitted_corners(g, layout.corner_radius),
             // `segmented_control.track.padding`: none: the first segment begins where the control
             // does (measured, measured/macos-rows.md MAC-60.19)
             PartProp::Padding(Edges::all(0.0)),
@@ -8987,7 +9044,7 @@ fn segmented_control(
         .fold(track, |track, (size, radius)| {
             track.rule(
                 RuleSelector::on(WidgetState::NONE).size(size),
-                [PartProp::Corners(Corners::uniform(radius))],
+                [fitted_corners(g, radius)],
             )
         })
         .rules(
@@ -9016,8 +9073,9 @@ fn segmented_control(
             PartProp::Stroke(Stroke::None),
             PartProp::Shadows(None),
             PartProp::Margin(Edges::all(0.0)),
-            // `segmented_control.border.corner_radius`: platform-facts.md (§2.25, §2.1.6)
-            corners(layout),
+            // `segmented_control.border.corner_radius`: platform-facts.md (§2.25, §2.1.6), on
+            // macOS 26 and 27 in the continuous curve (fits.md C10)
+            fitted_corners(g, layout.corner_radius),
             // `segmented_control.segment.transition` (measured, measured/macos-rows.md MAC-60.10)
             PartProp::Transition(Some(AT_ONCE)),
             // `segmented_control.segment.focus`: round the selected one, which has the focus
@@ -9028,7 +9086,7 @@ fn segmented_control(
             segment.rule(
                 RuleSelector::on(WidgetState::NONE).size(size),
                 std::iter::once(PartProp::MinSize([None, Some(height)]))
-                    .chain(radius.map(|radius| PartProp::Corners(Corners::uniform(radius)))),
+                    .chain(radius.map(|radius| fitted_corners(g, radius))),
             )
         },
     );
@@ -9123,7 +9181,7 @@ fn box_frame(
         // `card.background_color`: platform-facts.md (§2.26)
         fill(roles.card.background.unwrap_or(c.card_fill)),
         PartProp::Stroke(stroke),
-        PartProp::Corners(Corners::uniform(g.card_corner_radius)),
+        fitted_corners(g, g.card_corner_radius),
         // `card.container.shadows`, `group_box.container.shadows`: none (measured,
         // measured/macos-rows.md MAC-60.20)
         PartProp::Shadows(None),

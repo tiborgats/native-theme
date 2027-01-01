@@ -73,6 +73,7 @@ fn combo_box_getters_evaluate_their_rule_sets() {
         let query = StyleQuery::new(state);
         assert_eq!(combo_box.field(query), field.eval(&query));
         assert_eq!(combo_box.label(query), label.eval(&query));
+        assert_eq!(combo_box.edit_field(query), PartStyle::default());
         assert_eq!(combo_box.list(query), PartStyle::default());
         assert_eq!(combo_box.item(query), PartStyle::default());
         assert_eq!(combo_box.chevron(query), chevron.eval(&query));
@@ -83,6 +84,7 @@ fn combo_box_getters_evaluate_their_rule_sets() {
             combo_box.parts(query),
             ComboBoxParts {
                 field: combo_box.field(query),
+                edit_field: combo_box.edit_field(query),
                 label: combo_box.label(query),
                 list: combo_box.list(query),
                 item: combo_box.item(query),
@@ -797,27 +799,29 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
         let [r, g, b, a] = rgba.to_be_bytes();
         Color::from_srgb8(r, g, b, a)
     };
-    // Per preset and scheme: the box's fill, its line and its corners, the token's fill.
+    // Per preset and scheme: the box's fill, its line and its corners (their curve: fits.md C16),
+    // the token's fill.
+    let (circle, curve) = (Corners::uniform(5.0), Corners::continuous(12.0));
     let rows = [
         (
             Preset::MacosMonterey,
             [
-                (0x0000_0008, Some(0x0000_0013), 5.0, 0xb2d7_ffff),
-                (0xffff_ff08, Some(0xffff_ff26), 5.0, 0x2491_ff56),
+                (0x0000_0008, Some(0x0000_0013), circle, 0xb2d7_ffff),
+                (0xffff_ff08, Some(0xffff_ff26), circle, 0x2491_ff56),
             ],
         ),
         (
             Preset::MacosTahoe,
             [
-                (0x0000_0008, None, 12.0, 0xb2db_ffff),
-                (0xffff_ff08, None, 12.0, 0x133e_60ff),
+                (0x0000_0008, None, curve, 0xb2db_ffff),
+                (0xffff_ff08, None, curve, 0x133e_60ff),
             ],
         ),
         (
             Preset::MacosGoldenGate,
             [
-                (0x0000_0008, None, 12.0, 0xaad6_ffe5),
-                (0xffff_ff08, None, 12.0, 0x0f3f_65e4),
+                (0x0000_0008, None, curve, 0xaad6_ffe5),
+                (0xffff_ff08, None, curve, 0x0f3f_65e4),
             ],
         ),
     ];
@@ -827,7 +831,7 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
         | PartStated::PADDING_BOTTOM
         | PartStated::PADDING_LEFT;
     for (preset, schemes) in rows {
-        for ((ctx, text, muted), (box_fill, box_line, box_radius, tag_fill)) in [
+        for ((ctx, text, muted), (box_fill, box_line, box_corners, tag_fill)) in [
             (ThemeContext::light(), 0x0000_00d8, 0x0000_007f),
             (ThemeContext::dark(), 0xffff_ffd8, 0xffff_ff8c),
         ]
@@ -850,7 +854,7 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
                     Stroke::uniform_aligned(1.0, srgb8(line), StrokeAlign::Outside)
                 });
                 assert_eq!(container.stroke, line, "{at}");
-                assert_eq!(container.corners, Corners::uniform(box_radius), "{at}");
+                assert_eq!(container.corners, box_corners, "{at}");
                 let title = TextStyle {
                     color: srgb8(text),
                     stated: TextStated::COLOR,

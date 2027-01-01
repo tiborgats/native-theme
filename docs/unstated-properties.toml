@@ -61,6 +61,24 @@ row = 'todo_v0.8.4_desktops-spec.md "| addition | type | filled by | for |"'
 reason = "a part or a rule of GNOME or Windows: the table names who fills each, and macOS is not among them"
 
 [[reason]]
+presets = ["kde-breeze"]
+properties = ["combo_box.edit_field"]
+row = "kde-more.md K905"
+reason = "the plain box's frame and the editable one's fit the same radius, 4.5: combo_box.field's corners hold for both"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["combo_box.edit_field"]
+row = "measured/gnome-rows.md GN-92.28"
+reason = "the entry's corners are 9, those of combo_box.field"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["combo_box.edit_field"]
+row = "windows.md E137; measured/windows-rows.md W-129"
+reason = "one template holds both boxes: the field's corners, 4, are the editable one's"
+
+[[reason]]
 presets = ["windows-11"]
 properties = ["combo_box.arrow_button"]
 row = "measured/windows-rows.md W-129"

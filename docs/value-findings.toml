@@ -38438,8 +38438,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "input.field(NONE).corners"
-value = 6.0
-source = "macos.md 45, 106"
+value = { radius = 6.0, curve = "continuous" }
+source = "macos.md 45, 106; fits.md C8"
 
 [[entry]]
 row = "macOS 45"
@@ -38447,8 +38447,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "input.field(NONE).corners"
-value = 6.0
-source = "macos.md 45, 106"
+value = { radius = 6.0, curve = "continuous" }
+source = "macos.md 45, 106; fits.md C8"
 
 [[entry]]
 row = "macOS 103"
@@ -43329,8 +43329,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "list.highlight(SELECTED).corners"
-value = 8.0
-source = "macos.md 110"
+value = { radius = 8.0, curve = "continuous" }
+source = "macos.md 110; fits.md C14"
 
 [[entry]]
 row = "macOS 110"
@@ -43338,8 +43338,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "list.highlight(SELECTED).corners"
-value = 8.0
-source = "macos.md 110"
+value = { radius = 8.0, curve = "continuous" }
+source = "macos.md 110; fits.md C14"
 
 [[entry]]
 row = "macOS 47"
@@ -44283,8 +44283,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "segmented_control.track(NONE).corners"
-value = 6.0
-source = "measured/macos-rows.md MAC-RDS-2.2 (26 fits 5.875, as 106's 6 does)"
+value = { radius = 6.0, curve = "continuous" }
+source = "measured/macos-rows.md MAC-RDS-2.2 (26 fits 5.875, as 106's 6 does); fits.md C9"
 
 [[entry]]
 row = "macOS 44"
@@ -44292,8 +44292,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "segmented_control.track(NONE).corners"
-value = 6.0
-source = "measured/macos-rows.md MAC-RDS-2.2 (26 fits 5.875, as 106's 6 does)"
+value = { radius = 6.0, curve = "continuous" }
+source = "measured/macos-rows.md MAC-RDS-2.2 (26 fits 5.875, as 106's 6 does); fits.md C9"
 
 [[entry]]
 row = "macOS 111"
@@ -44517,8 +44517,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "group_box.container(NONE).corners"
-value = 12.0
-source = "measured/macos.md A16"
+value = { radius = 12.0, curve = "continuous" }
+source = "measured/macos.md A16; fits.md C16"
 
 [[entry]]
 row = "backlog 829"
@@ -44526,8 +44526,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "group_box.container(NONE).corners"
-value = 12.0
-source = "measured/macos.md A16"
+value = { radius = 12.0, curve = "continuous" }
+source = "measured/macos.md A16; fits.md C16"
 
 [[entry]]
 row = "macOS E34"
@@ -45154,6 +45154,348 @@ reason = "menu.section: the model's section has a line to the item's end, which 
 [[not_taken]]
 row = "macOS E45"
 reason = "no line under composed text: the field, a decoration, has no form for none; the text's own fill has no field"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "input.field(NONE; size=Mini).corners"
+value = { radius = 4.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "input.field(NONE; size=Mini).corners"
+value = { radius = 4.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "input.field(NONE; size=Small).corners"
+value = { radius = 5.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "input.field(NONE; size=Small).corners"
+value = { radius = 5.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "input.field(NONE; size=Large).corners"
+value = { radius = 6.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "input.field(NONE; size=Large).corners"
+value = { radius = 6.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "input.field(NONE; size=Mini).corners"
+value = { radius = 4.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "input.field(NONE; size=Mini).corners"
+value = { radius = 4.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "input.field(NONE; size=Small).corners"
+value = { radius = 5.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "input.field(NONE; size=Small).corners"
+value = { radius = 5.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "input.field(NONE).corners"
+value = { radius = 6.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "input.field(NONE).corners"
+value = { radius = 6.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "input.field(NONE; size=Large).corners"
+value = { radius = 7.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "input.field(NONE; size=Large).corners"
+value = { radius = 7.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.edit_field(NONE; size=Mini).corners"
+value = 3.0
+source = "measured/macos-rows.md MAC-RDS-2.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.edit_field(NONE; size=Mini).corners"
+value = 3.0
+source = "measured/macos-rows.md MAC-RDS-2.6, the light reading; dark reads 2.75"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.edit_field(NONE; size=Small).corners"
+value = 4.0
+source = "measured/macos-rows.md MAC-RDS-2.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.edit_field(NONE; size=Small).corners"
+value = 4.0
+source = "measured/macos-rows.md MAC-RDS-2.6, the light reading; dark reads 3.625"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.edit_field(NONE).corners"
+value = 5.0
+source = "measured/macos-rows.md MAC-RDS-2.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.edit_field(NONE).corners"
+value = 5.0
+source = "measured/macos-rows.md MAC-RDS-2.6, the light reading; dark reads 4.75"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.edit_field(NONE; size=Large).corners"
+value = 5.0
+source = "measured/macos-rows.md MAC-RDS-2.6"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.edit_field(NONE; size=Large).corners"
+value = 5.0
+source = "measured/macos-rows.md MAC-RDS-2.6, the light reading; dark reads 4.75"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.edit_field(NONE; size=Mini).corners"
+value = { radius = 6.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.edit_field(NONE; size=Mini).corners"
+value = { radius = 6.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.edit_field(NONE; size=Small).corners"
+value = { radius = 6.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.edit_field(NONE; size=Small).corners"
+value = { radius = 6.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.edit_field(NONE).corners"
+value = { radius = 6.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.edit_field(NONE).corners"
+value = { radius = 6.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.edit_field(NONE; size=Large).corners"
+value = { radius = 7.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.edit_field(NONE; size=Large).corners"
+value = { radius = 7.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.edit_field(NONE; size=Mini).corners"
+value = { radius = 4.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.edit_field(NONE; size=Mini).corners"
+value = { radius = 4.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.edit_field(NONE; size=Small).corners"
+value = { radius = 5.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.edit_field(NONE; size=Small).corners"
+value = { radius = 5.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.edit_field(NONE).corners"
+value = { radius = 6.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.edit_field(NONE).corners"
+value = { radius = 6.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.edit_field(NONE; size=Large).corners"
+value = { radius = 7.0, curve = "continuous" }
+source = "fits.md C8"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.edit_field(NONE; size=Large).corners"
+value = { radius = 7.0, curve = "continuous" }
+source = "fits.md C8"
 
 [[entry]]
 row = "macOS 6"
@@ -45885,8 +46227,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "segmented_control.track(NONE; size=Mini).corners"
-value = 3.875
-source = "macos.md E48; measured/macos-rows.md MAC-RDS-2.2"
+value = { radius = 4.0, curve = "continuous" }
+source = "fits.md C9, over the circle of 3.875 in macos.md E48 and measured/macos-rows.md MAC-RDS-2.2"
 
 [[entry]]
 row = "macOS E48"
@@ -45894,8 +46236,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "segmented_control.track(NONE; size=Mini).corners"
-value = 3.875
-source = "macos.md E48; measured/macos-rows.md MAC-RDS-2.2"
+value = { radius = 4.0, curve = "continuous" }
+source = "fits.md C9, over the circle of 3.875 in macos.md E48 and measured/macos-rows.md MAC-RDS-2.2"
 
 [[entry]]
 row = "macOS E48"
@@ -45939,8 +46281,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "segmented_control.track(NONE; size=Small).corners"
-value = 4.875
-source = "macos.md E48; measured/macos-rows.md MAC-RDS-2.2"
+value = { radius = 5.0, curve = "continuous" }
+source = "fits.md C9, over the circle of 4.875 in macos.md E48 and measured/macos-rows.md MAC-RDS-2.2"
 
 [[entry]]
 row = "macOS E48"
@@ -45948,8 +46290,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "segmented_control.track(NONE; size=Small).corners"
-value = 4.875
-source = "macos.md E48; measured/macos-rows.md MAC-RDS-2.2"
+value = { radius = 5.0, curve = "continuous" }
+source = "fits.md C9, over the circle of 4.875 in macos.md E48 and measured/macos-rows.md MAC-RDS-2.2"
 
 [[entry]]
 row = "macOS E48"
@@ -45993,8 +46335,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "segmented_control.track(NONE; size=Large).corners"
-value = 14.0
-source = "macos.md E48; measured/macos-rows.md MAC-RDS-2.2"
+value = { radius = 14.0, curve = "continuous" }
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-2.2; fits.md C9"
 
 [[entry]]
 row = "macOS E48"
@@ -46002,8 +46344,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "segmented_control.track(NONE; size=Large).corners"
-value = 14.0
-source = "macos.md E48; measured/macos-rows.md MAC-RDS-2.2"
+value = { radius = 14.0, curve = "continuous" }
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-2.2; fits.md C9"
 
 [[entry]]
 row = "macOS E48"
@@ -81437,8 +81779,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "slider.track(NONE).corners"
-value = 3.0
-source = "measured/macos-rows.md MAC-60.16"
+value = { radius = 3.0, curve = "continuous" }
+source = "measured/macos-rows.md MAC-60.16; fits.md C22"
 
 [[entry]]
 row = "macOS 73"
@@ -81446,8 +81788,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "slider.track(NONE).corners"
-value = 3.0
-source = "measured/macos-rows.md MAC-60.16"
+value = { radius = 3.0, curve = "continuous" }
+source = "measured/macos-rows.md MAC-60.16; fits.md C22"
 
 [[entry]]
 row = "macOS 73"
@@ -81455,8 +81797,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "slider.track(NONE).corners"
-value = 3.0
-source = "measured/macos-rows.md MAC-60.16"
+value = { radius = 3.0, curve = "continuous" }
+source = "measured/macos-rows.md MAC-60.16; fits.md C22"
 
 [[entry]]
 row = "macOS 73"
@@ -81464,8 +81806,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "slider.track(NONE).corners"
-value = 3.0
-source = "measured/macos-rows.md MAC-60.16"
+value = { radius = 3.0, curve = "continuous" }
+source = "measured/macos-rows.md MAC-60.16; fits.md C22"
 
 [[entry]]
 row = "macOS 73"
@@ -81491,8 +81833,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "slider.active_track(NONE).corners"
-value = 2.5
-source = "measured/macos-rows.md MAC-60.16"
+value = { radius = 3.0, curve = "continuous" }
+source = "fits.md C22, over the 2.5 of a circle in measured/macos-rows.md MAC-60.16"
 
 [[entry]]
 row = "macOS 73"
@@ -81500,8 +81842,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "slider.active_track(NONE).corners"
-value = 2.5
-source = "measured/macos-rows.md MAC-60.16"
+value = { radius = 3.0, curve = "continuous" }
+source = "fits.md C22, over the 2.5 of a circle in measured/macos-rows.md MAC-60.16"
 
 [[entry]]
 row = "macOS 73"
@@ -81509,8 +81851,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "slider.active_track(NONE).corners"
-value = 2.5
-source = "measured/macos-rows.md MAC-60.16"
+value = { radius = 3.0, curve = "continuous" }
+source = "fits.md C22, over the 2.5 of a circle in measured/macos-rows.md MAC-60.16"
 
 [[entry]]
 row = "macOS 73"
@@ -81518,8 +81860,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "slider.active_track(NONE).corners"
-value = 2.5
-source = "measured/macos-rows.md MAC-60.16"
+value = { radius = 3.0, curve = "continuous" }
+source = "fits.md C22, over the 2.5 of a circle in measured/macos-rows.md MAC-60.16"
 
 [[entry]]
 row = "macOS 73"
@@ -82031,8 +82373,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "segmented_control.segment(NONE).corners"
-value = 6.0
-source = "measured/macos-rows.md MAC-60.19, MAC-RDS-2.2"
+value = { radius = 6.0, curve = "continuous" }
+source = "measured/macos-rows.md MAC-60.19, MAC-RDS-2.2; fits.md C10"
 
 [[entry]]
 row = "macOS 107"
@@ -82040,8 +82382,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "segmented_control.segment(NONE).corners"
-value = 6.0
-source = "measured/macos-rows.md MAC-60.19, MAC-RDS-2.2"
+value = { radius = 6.0, curve = "continuous" }
+source = "measured/macos-rows.md MAC-60.19, MAC-RDS-2.2; fits.md C10"
 
 [[entry]]
 row = "macOS 107"
@@ -82049,8 +82391,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "segmented_control.segment(NONE).corners"
-value = 6.0
-source = "measured/macos-rows.md MAC-60.19, MAC-RDS-2.2"
+value = { radius = 6.0, curve = "continuous" }
+source = "measured/macos-rows.md MAC-60.19, MAC-RDS-2.2; fits.md C10"
 
 [[entry]]
 row = "macOS 107"
@@ -82058,8 +82400,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "segmented_control.segment(NONE).corners"
-value = 6.0
-source = "measured/macos-rows.md MAC-60.19, MAC-RDS-2.2"
+value = { radius = 6.0, curve = "continuous" }
+source = "measured/macos-rows.md MAC-60.19, MAC-RDS-2.2; fits.md C10"
 
 [[entry]]
 row = "macOS 107"
@@ -82571,8 +82913,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "tab.tab(NONE).corners"
-value = 6.0
-source = "measured/macos-rows.md MAC-60.19"
+value = { radius = 6.0, curve = "continuous" }
+source = "measured/macos-rows.md MAC-60.19; fits.md C10, C11"
 
 [[entry]]
 row = "macOS 109"
@@ -82580,8 +82922,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "tab.tab(NONE).corners"
-value = 6.0
-source = "measured/macos-rows.md MAC-60.19"
+value = { radius = 6.0, curve = "continuous" }
+source = "measured/macos-rows.md MAC-60.19; fits.md C10, C11"
 
 [[entry]]
 row = "macOS 82"
