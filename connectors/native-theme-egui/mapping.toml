@@ -9073,6 +9073,8 @@ homes     = [
   "menu.separator(*).fill",
   "menu.scroller(*).*",
   "menu.scroller_arrow(*).*",
+  "menu.scroll_step_ms",
+  "menu.page_scroll",
   "menu.interaction",
 ]
 verdict   = "unmappable"
