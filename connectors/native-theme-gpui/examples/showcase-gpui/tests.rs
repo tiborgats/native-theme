@@ -17608,7 +17608,7 @@ fn a_widgets_own_icons_are_named_gpui_components(cx: &mut TestAppContext) {
             inputs::speech_indicator(&t, None, None, false),
         ),
         ("DatePicker", inputs::date_picker(&t)),
-        ("Calendar", inputs::calendar(&t)),
+        ("Calendar", inputs::calendar(&t, None)),
         ("preset Combobox", chrome::preset_combobox(&t, None)),
         ("colour-mode Select", chrome::color_mode_select(&t, None)),
         ("icon-theme Select", chrome::icon_set_select(&t, None)),

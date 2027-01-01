@@ -4,8 +4,8 @@
 use gpui::{Hsla, Pixels};
 use gpui_component::theme::Theme;
 #[cfg(feature = "widgets")]
-use native_theme::{FocusTrigger, IconStated, PartStated, Stroke, TextStated, TextStyle};
-use native_theme::{ResolvedTheme as NtTheme, WidgetState};
+use native_theme::{FocusTrigger, IconStated, Stroke, TextStated, TextStyle};
+use native_theme::{PartStated, PartStyle, ResolvedTheme as NtTheme, WidgetState};
 #[cfg(not(feature = "widgets"))]
 use native_theme_gpui::state_fill_of;
 #[cfg(feature = "widgets")]
@@ -3572,14 +3572,46 @@ pub fn date_picker(t: &Theme) -> WidgetInfo {
 }
 
 /// A `Calendar`.
-pub fn calendar(t: &Theme) -> WidgetInfo {
-    WidgetInfo::new("Calendar")
-        .color(claim(
+/// `container` is the installed theme's `calendar.container`, which the
+/// sample is refined by where it states anything.
+pub fn calendar(t: &Theme, container: Option<&PartStyle>) -> WidgetInfo {
+    let states = |bit| container.filter(|part| part.stated.contains(bit));
+    let info = WidgetInfo::new("Calendar");
+    let info = match states(PartStated::STROKE) {
+        Some(part) => info.colors(edge_claim(
+            "border",
+            "calendar.container.stroke.color",
+            stroke_color_of(part),
+            stroke_width_of(part),
+            "showcase",
+        )),
+        None => info.color(claim(
             "border",
             "border",
             t.border,
             "gpui-component/time/calendar.rs:205",
-        ))
+        )),
+    };
+    let info = match states(PartStated::FILL) {
+        Some(part) => info.colors(stated_claim(
+            "fill",
+            "calendar.container.fill",
+            fill_of(part, "calendar.container.fill"),
+            "showcase",
+        )),
+        None => info.not_themeable("fill", "none: a Calendar sets an edge, a radius and a padding but no background, so the window shows through, where calendar.container states no fill (time/calendar.rs, Calendar)"),
+    };
+    let info = match states(PartStated::CORNERS).and_then(radius_of) {
+        Some(radius) => info.config(
+            "border-radius",
+            format!("calendar.container.corners: {radius}px"),
+        ),
+        None => info.config(
+            "border-radius",
+            format!("radius_lg: {}px", t.radius_lg.as_f32()),
+        ),
+    };
+    info
         .color(claim(
             "selected day",
             "primary",
@@ -3598,8 +3630,6 @@ pub fn calendar(t: &Theme) -> WidgetInfo {
             t.foreground,
             "gpui-component/time/calendar.rs:190",
         ))
-        .config("border-radius", format!("radius_lg: {}px", t.radius_lg.as_f32()))
-        .not_themeable("fill", "none: a Calendar sets an edge, a radius and a padding but no background, so the window shows through (time/calendar.rs, Calendar)")
         .not_themeable("month navigation", "ChevronLeft and ChevronRight built inline with no setter (time/calendar.rs, Calendar)")
         .instance("month and year", "the month before the year, or the year first in gpui-component's Japanese, Korean and Chinese locales: it takes the order from its own locale, and the application sets the locale, not the order (gpui-component/time/calendar.rs, year_first)")
         .not_themeable("own icons", super::own_icons("ChevronLeft and ChevronRight on its month buttons (time/calendar.rs, Calendar)"))
@@ -3655,26 +3685,31 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     } else {
         info.config("weekday names, other months, today", "gpui-component's calendar's: the names in its muted colour with no ground and no line, the days with no ground, the other months' days muted, today on its accent; calendar.table_placement does not state KDE's date table, whose roles alone the theme gives for these (native-theme-gpui/widgets/date_field.rs, CalendarLook::of, CalendarLook::upstream)")
     };
+    let info = own_days(info, r, kdate);
+    let (none, selected) = (WidgetState::NONE, WidgetState::SELECTED);
+    let list = |state| text_color_of(&r.list.item_label(state));
+    let own = |state| text_color_of(&r.calendar.day_label(state));
+    let (day_home, day) = match own(none) {
+        Some(own) => ("calendar.day_label(NONE).color", Some(own)),
+        None => ("list.item_label(NONE).color", list(none)),
+    };
+    let (chosen_home, chosen) = match own(selected) {
+        Some(own) => ("calendar.day_label(SELECTED).color", Some(own)),
+        None => ("list.item_label(SELECTED).color", list(selected)),
+    };
+    let chosen_box = r.calendar.day(selected);
+    let (box_home, chosen_box) = if chosen_box.stated.contains(PartStated::FILL) {
+        ("calendar.day(SELECTED).fill", chosen_box)
+    } else {
+        ("list.highlight(SELECTED).fill", r.list.highlight(selected))
+    };
     let info = info
-        .colors(stated_claim(
-            "day",
-            "list.item_label(NONE).color",
-            text_color_of(&r.list.item_label(WidgetState::NONE)),
-            "showcase",
-        ))
-        .colors(stated_claim(
-            "chosen day",
-            "list.item_label(SELECTED).color",
-            text_color_of(&r.list.item_label(WidgetState::SELECTED)),
-            "showcase",
-        ))
+        .colors(stated_claim("day", day_home, day, "showcase"))
+        .colors(stated_claim("chosen day", chosen_home, chosen, "showcase"))
         .colors(stated_claim(
             "chosen day's highlight",
-            "list.highlight(SELECTED).fill",
-            fill_of(
-                &r.list.highlight(WidgetState::SELECTED),
-                "list.highlight(SELECTED).fill",
-            ),
+            box_home,
+            fill_of(&chosen_box, box_home),
             "showcase",
         ))
         .colors(stated_claim(
@@ -3723,6 +3758,56 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
             "lettered as the other days: the theme states no calendar.holiday",
         )
     }
+}
+
+/// `info` with what `r` states of today and of another month's day, over the
+/// list's highlight and text and gpui-component's today: each day's box, and
+/// its number's colour but in KDE's date table (`kdate`), which states
+/// theirs; and the line that tells where the days' own looks come from.
+#[cfg(feature = "widgets")]
+fn own_days(info: WidgetInfo, r: &NtTheme, kdate: bool) -> WidgetInfo {
+    use native_theme::CalendarDay::{InMonth, OtherMonth, Today};
+    let fill = |day, home| fill_of(&r.calendar.day(day), home);
+    let ink = |day| text_color_of(&r.calendar.day_label(day)).filter(|_| !kdate);
+    let info = info
+        .colors(stated_claim(
+            "day's box",
+            "calendar.day(InMonth).fill",
+            fill(InMonth, "calendar.day(InMonth).fill"),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "today's box",
+            "calendar.day(Today).fill",
+            fill(Today, "calendar.day(Today).fill"),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "today's number",
+            "calendar.day_label(Today).color",
+            ink(Today),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "another month's box",
+            "calendar.day(OtherMonth).fill",
+            fill(OtherMonth, "calendar.day(OtherMonth).fill"),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "another month's number",
+            "calendar.day_label(OtherMonth).color",
+            ink(OtherMonth),
+            "showcase",
+        ));
+    let box_size = r.calendar.day(InMonth).min_size;
+    info.config("days' own look", match box_size {
+        [None, None] => "calendar.day and calendar.day_label where they state one, over list.highlight and list.item_label; they state no size, so the box is the cell less the highlight's inset (native-theme-gpui/widgets/date_field/day_look.rs, DayLook)".to_owned(),
+        size => {
+            let [width, height] = size.map(|side| side.map_or_else(|| "the cell's".to_owned(), |v| format!("{}px", px_text(v))));
+            format!("calendar.day and calendar.day_label where they state one, over list.highlight and list.item_label; the box is calendar.day(NONE).min_size, {width} by {height}, centred in a cell that is no smaller (native-theme-gpui/widgets/date_field/day_look.rs, DayLook)")
+        }
+    })
 }
 
 /// The time field `widgets::TextField::time` draws under `r`:

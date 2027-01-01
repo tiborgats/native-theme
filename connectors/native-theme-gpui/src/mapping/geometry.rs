@@ -1032,6 +1032,13 @@ builders! {
     /// Space between major content sections, `layout.section_gap`, as
     /// [`widget_gap`] is read.
     section_gap -> Option<Pixels>;
+    /// `Calendar` (time/calendar.rs, `RenderOnce for Calendar`, which refines
+    /// the caller's style last): `calendar.container`'s stated fill, line,
+    /// corners, shadows and padding sides, a calendar's box on a page. What
+    /// it leaves unstated stays the Calendar's own, and a calendar a date
+    /// field opens lies in the popup's panel instead
+    /// ([`widgets::DateField`](crate::widgets::DateField)).
+    calendar -> StyleRefinement;
 }
 
 /// What [`group_box`] gives a `GroupBox`, part by part.
@@ -1908,10 +1915,10 @@ mod tests {
         names
     }
 
-    /// The fewest builders this file declares: the 61 entries of its
+    /// The fewest builders this file declares: the 62 entries of its
     /// `builders!` invocation and its 12 explicit functions, so a scan that
     /// reads none of either cannot pass.
-    const LEAST_BUILDERS: usize = 73;
+    const LEAST_BUILDERS: usize = 74;
 
     /// 5481: where `rich_text.code` states no fill (adwaita), inline code is
     /// filled in the `Theme::muted` the connector installs, a code block's

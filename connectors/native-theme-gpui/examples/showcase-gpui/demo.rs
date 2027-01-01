@@ -7772,7 +7772,16 @@ pub(crate) fn calendar(
     id: &'static str,
     state: &Entity<CalendarState>,
 ) -> Stateful<Div> {
-    Calendar::new(state).info(ui, id, info::inputs::calendar(cx.theme()))
+    let container = resolved(cx).map(|r| &r.calendar.container);
+    let mut calendar_info = info::inputs::calendar(cx.theme(), container);
+    native_info(
+        Calendar::new(state),
+        cx,
+        native_theme_gpui::geometry::calendar,
+        "calendar",
+        &mut calendar_info,
+    )
+    .info(ui, id, calendar_info)
 }
 
 // ---------------------------------------------------------------------------
