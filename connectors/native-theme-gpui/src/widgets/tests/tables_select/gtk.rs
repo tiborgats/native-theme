@@ -219,7 +219,7 @@ const ONE_KEYS: &[Case] = &[
 fn gnomes_keys_in_a_table(base: &mut TestAppContext) {
     for (mode, cases) in [(SEVERAL, SEVERAL_KEYS), (ONE, ONE_KEYS), (None, ONE_KEYS)] {
         for &(keys, current, selected, row) in cases {
-            let mut base = base.clone();
+            let mut base = base.new_app();
             let (cx, table) = gnome_window(&mut base, mode, &[]);
             click(cx, (2, 1), Modifiers::none());
             key(cx, keys);
@@ -299,7 +299,7 @@ fn gnomes_lost_release_in_a_table(base: &mut TestAppContext) {
 #[gpui::test]
 fn gnomes_dead_presses_in_a_table(base: &mut TestAppContext) {
     for mode in [SEVERAL, None] {
-        let mut base = base.clone();
+        let mut base = base.new_app();
         let (cx, table) = gnome_window(&mut base, mode, &[4]);
         click(cx, (3, 0), Modifiers::none());
         focus_other(cx, &table);
@@ -387,7 +387,7 @@ fn a_table_chooses_when_the_theme_says(base: &mut TestAppContext) {
     ] {
         for at_press in [true, false] {
             let what = format!("{interaction:?}, {mode:?}, {at_press}");
-            let mut base = base.clone();
+            let mut base = base.new_app();
             let (cx, table) = rows_window_with(&mut base, mode, &[], |r| {
                 r.list.interaction = Some(interaction);
                 r.list.selects_at_press = Some(at_press);
@@ -417,7 +417,7 @@ fn a_table_chooses_when_the_theme_says(base: &mut TestAppContext) {
 /// with Control alone turns the row over.
 #[gpui::test]
 fn other_tables_are_not_gnomes(base: &mut TestAppContext) {
-    let mut app = base.clone();
+    let mut app = base.new_app();
     let cells = Some((SelectionMode::Extended, SelectionUnit::Items));
     let (cx, table) = gnome_window(&mut app, cells, &[]);
     click(cx, (2, 1), Modifiers::none());

@@ -44,7 +44,7 @@ fn clicked(
 #[gpui::test]
 fn gnomes_step_leaves_the_caret_before_the_number(base: &mut TestAppContext) {
     {
-        let mut base = base.clone();
+        let mut base = base.new_app();
         let (cx, f) = draw_edited(&mut base, fifty_from_ten, false, gnomes);
         for (key, want) in [("up", 51.0), ("down", 50.0), ("pageup", 60.0)] {
             f.caret(cx, 2);
@@ -58,7 +58,7 @@ fn gnomes_step_leaves_the_caret_before_the_number(base: &mut TestAppContext) {
         assert_eq!((f.value(cx), f.selected(cx)), (61.0, 0..0), "a notch");
     }
     {
-        let mut base = base.clone();
+        let mut base = base.new_app();
         let (cx, f) = draw_edited(&mut base, fifty_from_ten, false, gnomes);
         let (held, _) = clicked(cx, &f, "native-step-up", MouseButton::Left);
         assert_eq!((held, f.selected(cx)), (51.0, 0..0), "an arrow");
@@ -90,7 +90,7 @@ fn gnomes_modifiers_step_by_none_but_to_the_ends(base: &mut TestAppContext) {
         if cfg!(target_os = "macos") && key.starts_with("super") {
             continue;
         }
-        let mut base = base.clone();
+        let mut base = base.new_app();
         let (cx, f) = draw_edited(&mut base, fifty_from_ten, false, gnomes);
         f.caret(cx, 0);
         pressed(cx, key);
@@ -161,7 +161,11 @@ fn gnomes_typed_text_is_read_when_it_is_taken(cx: &mut TestAppContext) {
     assert_eq!(*f.told.borrow(), [42.0, 27.0, 28.0, 42.0, 100.0]);
 }
 
+/// The focus taken away. gpui tells of a focus lost in an active window alone.
 fn blurred(cx: &mut VisualTestContext) {
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    redraw(cx);
     cx.update(|window, cx| window.blur(cx));
     cx.run_until_parked();
     redraw(cx);
@@ -296,7 +300,7 @@ fn gnomes_text_is_the_number_it_begins_with(base: &mut TestAppContext) {
             if leaves && key != "enter" {
                 continue;
             }
-            let mut base = base.clone();
+            let mut base = base.new_app();
             let (cx, f) = draw_edited(&mut base, make, false, gnomes);
             emptied(cx, &f);
             f.typed(cx, text);
@@ -316,7 +320,7 @@ fn gnomes_text_is_the_number_it_begins_with(base: &mut TestAppContext) {
 #[gpui::test]
 fn gnomes_tab_selects_the_number_and_a_click_does_not(base: &mut TestAppContext) {
     {
-        let mut base = base.clone();
+        let mut base = base.new_app();
         let (cx, f) = draw_edited(&mut base, fifty_from_ten, false, gnomes);
         cx.update(|window, _| window.activate_window());
         cx.simulate_keystrokes("tab");

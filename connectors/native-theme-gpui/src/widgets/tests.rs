@@ -8247,6 +8247,12 @@ fn window_with_next<'a>(
     window_with_preset_resolved(cx, &r, build)
 }
 
+/// The application called `gpui_component::init` itself, which the windows
+/// of a test then leave out.
+struct Started;
+
+impl gpui::Global for Started {}
+
 /// A window drawing `build` under the 0.8.0 theme `r`, installed through
 /// `crate::apply`.
 fn window_with_preset_resolved<'a>(
@@ -8255,7 +8261,9 @@ fn window_with_preset_resolved<'a>(
     build: Build,
 ) -> &'a mut VisualTestContext {
     let applied = cx.update(|cx| {
-        gpui_component::init(cx);
+        if !cx.has_global::<Started>() {
+            gpui_component::init(cx);
+        }
         crate::apply(r, cx)
     });
     assert_eq!(applied, Ok(()), "the theme maps");

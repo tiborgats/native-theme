@@ -747,8 +747,11 @@ const SEGMENT_RING: RingHomes = RingHomes {
 struct SegmentRow {
     rtl: bool,
     items: Vec<(AnyElement, Option<FramePointer>, RowLayer)>,
-    /// The segments' Tab stops, in index order ([`SegmentRow::stop`]).
-    stops: Vec<AnyElement>,
+    /// The segments' Tab stops, in index order ([`SegmentRow::stop`]): the
+    /// segment's handle and whether Tab stops at it.
+    stops: Vec<(gpui::FocusHandle, bool)>,
+    /// The boxes of [`Self::stops`], made once the segments are laid out.
+    stop_boxes: Vec<AnyElement>,
 }
 
 /// What an item of a [`SegmentRow`] is painted with, the lowest first.
@@ -769,6 +772,7 @@ impl SegmentRow {
             rtl,
             items: Vec::new(),
             stops: Vec::new(),
+            stop_boxes: Vec::new(),
         }
     }
 
@@ -778,11 +782,21 @@ impl SegmentRow {
     /// group or of a higher index after every other one of the page
     /// (`tab_stop.rs`, `TabStopNode`). So each segment's stop is a box of no
     /// size, painted in index order after all segments: of two places that
-    /// have one handle the last painted is the handle's.
+    /// have one handle the last painted is the handle's. Whether Tab stops at
+    /// a handle is kept with the handle, not with the place, and GPUI Fast
+    /// reads it there as it paints; gpui-base's `Toggle` takes it off as it
+    /// is laid out. So the boxes are made after that.
     fn stop(&mut self, handle: &gpui::FocusHandle, reached: bool) {
-        let handle = handle.clone().tab_index(0).tab_stop(reached);
-        let stop = div().absolute().size_0().track_focus(&handle);
-        self.stops.push(stop.into_any_element());
+        self.stops.push((handle.clone(), reached));
+    }
+
+    fn stop_box((handle, reached): &(gpui::FocusHandle, bool)) -> AnyElement {
+        let handle = handle.clone().tab_index(0).tab_stop(*reached);
+        div()
+            .absolute()
+            .size_0()
+            .track_focus(&handle)
+            .into_any_element()
     }
 
     /// `element`, a segment where `pointer` is its frame's slot, painted
@@ -812,13 +826,15 @@ impl Element for SegmentRow {
         window: &mut Window,
         cx: &mut App,
     ) -> (LayoutId, Self::RequestLayoutState) {
-        let children: Vec<LayoutId> = self
+        let mut children: Vec<LayoutId> = self
             .items
             .iter_mut()
-            .map(|(element, ..)| element)
-            .chain(&mut self.stops)
-            .map(|element| element.request_layout(window, cx))
+            .map(|(element, ..)| element.request_layout(window, cx))
             .collect();
+        self.stop_boxes = self.stops.iter().map(Self::stop_box).collect();
+        for stop in &mut self.stop_boxes {
+            children.push(stop.request_layout(window, cx));
+        }
         let mut style = Style {
             display: gpui::Display::Flex,
             flex_direction: if self.rtl {
@@ -844,7 +860,7 @@ impl Element for SegmentRow {
     ) -> Self::PrepaintState {
         // First, so that the keys of a handle go to its segment, the last
         // element laid out with it.
-        for stop in &mut self.stops {
+        for stop in &mut self.stop_boxes {
             stop.prepaint(window, cx);
         }
         for (element, ..) in &mut self.items {
@@ -879,7 +895,7 @@ impl Element for SegmentRow {
                 }
             }
         }
-        for stop in &mut self.stops {
+        for stop in &mut self.stop_boxes {
             stop.paint(window, cx);
         }
     }

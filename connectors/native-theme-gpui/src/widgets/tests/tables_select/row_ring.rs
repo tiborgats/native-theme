@@ -20,7 +20,7 @@ fn the_row_a_tables_keys_are_at_has_its_ring(base: &mut TestAppContext) {
         ListInteraction::QtItemView,
         ListInteraction::GtkListBox,
     ] {
-        let mut app = base.clone();
+        let mut app = base.new_app();
         let one = Some((SelectionMode::Single, SelectionUnit::Rows));
         let (cx, _) = gtk::rows_window_with(&mut app, one, &[], |r| {
             r.list.interaction = Some(toolkit);
@@ -177,7 +177,7 @@ fn a_table_in_no_place_rings_the_row_it_selected(base: &mut TestAppContext) {
         ListInteraction::QtItemView,
         ListInteraction::GtkListBox,
     ] {
-        let mut app = base.clone();
+        let mut app = base.new_app();
         let (cx, state) = unplaced_window(&mut app, |r| {
             r.list.interaction = Some(toolkit);
             with_global_ring(r);
@@ -262,7 +262,7 @@ fn a_rows_ring_is_kept_with_its_table(base: &mut TestAppContext) {
         ListInteraction::QtItemView,
         ListInteraction::GtkListBox,
     ] {
-        let mut app = base.clone();
+        let mut app = base.new_app();
         let one = Some((SelectionMode::Single, SelectionUnit::Rows));
         let (cx, _) = gtk::rows_window_high(&mut app, one, &[], 200., |r| {
             r.list.interaction = Some(toolkit);
