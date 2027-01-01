@@ -66,12 +66,15 @@ fn nscolor_to_rgba(color: &NSColor, extended_srgb: &NSColorSpace) -> Option<crat
 const OLDEST_MAJOR: u32 = 11;
 
 /// Whether `version` has the calls the reader and the SF Symbols loader make.
+/// 10.16 counts as macOS 11, and the generation table and the insertion point's
+/// colour take it as they take 11: no macOS 10 had that number, 10.15 being
+/// its last, so a system that reports it is a later one.
 #[cfg_attr(
     not(all(target_os = "macos", any(feature = "macos", feature = "system-icons"))),
     allow(dead_code)
 )]
 pub(crate) fn is_supported(version: crate::detect::OsVersion) -> bool {
-    version.major >= OLDEST_MAJOR
+    version.major >= OLDEST_MAJOR || (version.major == 10 && version.minor >= 16)
 }
 
 /// The first macOS major version with `NSColor.textInsertionPointColor`
@@ -685,7 +688,12 @@ mod tests {
     #[test]
     fn macos_is_read_from_version_11() {
         use crate::detect::OsVersion;
+        assert!(!is_supported(OsVersion::new(0, 0, 0)));
         assert!(!is_supported(OsVersion::new(10, 15, 7)));
+        // A number no macOS 10 had: read, and on the path of macOS 11.
+        let compatible = OsVersion::new(10, 16, 0);
+        assert!(is_supported(compatible));
+        assert!(!has_text_insertion_point_color(compatible));
         assert!(is_supported(OsVersion::new(11, 0, 0)));
         assert!(is_supported(OsVersion::new(27, 0, 1)));
     }
