@@ -1795,11 +1795,14 @@ const COMBO_BOX_MIN_WIDTH: f32 = 64.0;
 // the open list: ComboBoxPopupThemeMinWidth 80, ComboBoxDropdownContentMargin 0,4 (windows.md W-11)
 const COMBO_BOX_LIST_MIN_WIDTH: f32 = 80.0;
 const COMBO_BOX_LIST_PADDING: Edges = Edges::symmetric(4.0, 0.0);
-// its rows: ComboBoxItemThemePadding 11,5,11,7, ComboBoxItemCornerRadius 3 (windows.md W-11)
-const COMBO_BOX_ITEM_PADDING: Edges = Edges::new(5.0, 11.0, 7.0, 11.0);
+// its rows: ComboBoxItemThemePadding 11,5,11,7 inside a line of 1 in the fill's own colour
+// (windows-rows.md W-118), ComboBoxItemCornerRadius 3 (windows.md W-11)
+const COMBO_BOX_ITEM_PADDING: Edges = Edges::new(6.0, 12.0, 8.0, 12.0);
 const COMBO_BOX_ITEM_CORNER_RADIUS: f32 = 3.0;
 // ComboBoxItem's LayoutRoot margin 5,2,5,2 (windows-rows.md W-116)
 const COMBO_BOX_ITEM_MARGIN: Edges = Edges::symmetric(2.0, 5.0);
+// the chosen row's bar, inside the row's line (windows-rows.md W-118)
+const COMBO_BOX_SELECTION_BAR_MARGIN: Edges = Edges::new(0.0, 0.0, 0.0, 1.0);
 // the list leaves: its opacity in the last 83 ms of 167 (windows.md E75); its clip, which closes
 // with it, has no field
 const COMBO_BOX_LIST_EXIT: Transition = Transition {
@@ -6052,6 +6055,10 @@ fn combo_box(
         SELECTION_BAR_CORNER_RADIUS,
         hc.highlight.unwrap_or(c.accent_fill),
     )
+    .base([PartProp::Margin(physical_edges(
+        COMBO_BOX_SELECTION_BAR_MARGIN,
+        direction,
+    ))])
     .rule(
         RuleSelector::on(WidgetState::SELECTED | WidgetState::PRESSED)
             .except(WidgetState::DISABLED),

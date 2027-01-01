@@ -695,6 +695,7 @@ fn right_to_left_mirrors_the_unequal_sides() {
                 t.text_area.field(REST).padding,
                 t.toolbar.bar(REST).padding,
                 t.combo_box.field(REST).padding,
+                t.combo_box.selection_indicator(REST).margin,
                 t.expander.header(REST).padding,
                 t.expander.arrow_button(REST).margin,
                 t.tab.close_button(REST).margin,
@@ -709,6 +710,7 @@ fn right_to_left_mirrors_the_unequal_sides() {
                 Edges::new(5.0, 6.0, 6.0, 10.0),
                 Edges::new(0.0, 0.0, 0.0, 4.0),
                 Edges::new(5.0, 0.0, 7.0, 12.0),
+                Edges::new(0.0, 0.0, 0.0, 1.0),
                 Edges::new(0.0, 18.0, 0.0, 16.0),
                 Edges::new(0.0, 8.0, 0.0, 0.0),
                 Edges::new(0.0, 0.0, 0.0, 4.0),
@@ -723,6 +725,7 @@ fn right_to_left_mirrors_the_unequal_sides() {
                 Edges::new(5.0, 10.0, 6.0, 6.0),
                 Edges::new(0.0, 4.0, 0.0, 0.0),
                 Edges::new(5.0, 12.0, 7.0, 0.0),
+                Edges::new(0.0, 1.0, 0.0, 0.0),
                 Edges::new(0.0, 16.0, 0.0, 18.0),
                 Edges::new(0.0, 0.0, 0.0, 8.0),
                 Edges::new(0.0, 4.0, 0.0, 0.0),
@@ -1593,6 +1596,22 @@ fn busy_bars_and_spinners_move_as_winui_s() {
     for t in ContrastTheme::all() {
         let busy = t.resolve().progress_bar.track(WidgetState::INDETERMINATE);
         assert_eq!(busy.stroke, Stroke::uniform(1.0, t.window_text));
+    }
+}
+
+/// A row of a combo box's open list is 37 high with its margin, as the
+/// captured list of three rows, 121 high, has it (windows-rows.md W-118): with
+/// the template's padding alone it would be 35 and the list 115.
+#[test]
+fn a_combo_box_s_row_is_as_high_as_captured() {
+    for theme in both_schemes() {
+        let combo = &theme.combo_box;
+        let item = combo.item(REST);
+        assert_eq!(item.padding, Edges::new(6.0, 12.0, 8.0, 12.0));
+        assert_eq!(item.margin, Edges::new(2.0, 5.0, 2.0, 5.0));
+        let bar = combo.selection_indicator(WidgetState::SELECTED);
+        assert_eq!(bar.margin, Edges::new(0.0, 0.0, 0.0, 1.0));
+        assert_eq!(bar.min_size, [Some(3.0), Some(16.0)]);
     }
 }
 

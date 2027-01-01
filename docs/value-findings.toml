@@ -39337,3 +39337,105 @@ at = "text_area.interaction"
 value = "win_ui_text_box"
 source = "windows.md E67, from the source of WinUI 2.7.2; one variant holds the rows of its control"
 test = "src/presets/windows/tests.rs::lists_menus_and_fields_act_as_winui_s"
+
+# a row of the combo box's open list, read from its capture
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).padding.top"
+value = 6.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).padding.top"
+value = 6.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).padding.right"
+value = 12.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).padding.right"
+value = 12.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).padding.bottom"
+value = 8.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).padding.bottom"
+value = 8.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).padding.left"
+value = 12.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).padding.left"
+value = 12.0
+source = "W-118: the padding 11,5,11,7 inside a line of 1, a row 37 high in the capture"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED).margin.left"
+value = 1.0
+source = "W-118: inside the line of the row"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.selection_indicator(SELECTED).margin.left"
+value = 1.0
+source = "W-118: inside the line of the row"
+test = "src/presets/windows/tests.rs::a_combo_box_s_row_is_as_high_as_captured"
