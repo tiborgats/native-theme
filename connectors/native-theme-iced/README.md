@@ -616,7 +616,7 @@ let controls: Column<'_, Message> = column![
   under the tabs takes no room, the tabs standing over its row; tabs that
   do not fit take one scroll button at each end (`tab.scroll_button`,
   `tab.scroll_arrow`), the bar's full height, each arrow the icon
-  `scroll_arrows` gives (the chosen set's `NavBack` and `NavForward`; none
+  `scroll_arrows` gives (the chosen set's `ChevronStart` and `ChevronEnd`; none
   where none is given) pointing to its own end, and between them only
   whole tabs, widened to fill the room.
   Where it states `tab.interaction` `GtkNotebook` (adwaita, GN-81), a left

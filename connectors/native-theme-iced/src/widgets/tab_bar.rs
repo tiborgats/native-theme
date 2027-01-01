@@ -879,8 +879,10 @@ where
     /// them (`tab.layout` `GtkNotebook`): `left`, an icon pointing left, on
     /// the button at the left end and `right` on the one at the right end,
     /// in both directions of reading, so that each points to its own end;
-    /// the chosen icon set's `IconRole::NavBack` and `IconRole::NavForward`,
-    /// as a page menu's caret is its `IconRole::NavDown`. Each is drawn
+    /// the chosen icon set's `IconRole::ChevronStart` and
+    /// `IconRole::ChevronEnd` (GTK's `pan-start-symbolic` and
+    /// `pan-end-symbolic`, GN-77), as a page menu's caret is its
+    /// `IconRole::NavDown`. Each is drawn
     /// `tab.scroll_arrow`'s size square where stated, else at its own size,
     /// in the arrow's paint for the button's state as a [`Icon`] on a
     /// [`super::Button`] is in the button's. A button whose icon is `None`,

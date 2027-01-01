@@ -5531,7 +5531,7 @@ struct ChromeIcons {
     folders: [Option<IconData>; 3],
     /// `IconRole::NavDown`: the page tabs' menu.
     caret: Option<IconData>,
-    /// `IconRole::NavBack` and `NavForward`: the arrows of GTK's notebook's
+    /// `IconRole::ChevronStart` and `ChevronEnd`: the arrows of GTK's notebook's
     /// scroll buttons, the one pointing left and the one pointing right
     /// (`widgets::TabBar::scroll_arrows`), at `tab.scroll_arrow(NONE).size`
     /// where stated.
@@ -5618,7 +5618,7 @@ fn load_chrome_icons(
         folders: [sizes.small, sizes.toolbar, sizes.large]
             .map(|size| by_role(IconRole::FolderOpen, looked_up_at(size, scale))),
         caret: by_role(IconRole::NavDown, small),
-        arrows: [IconRole::NavBack, IconRole::NavForward].map(|role| {
+        arrows: SCROLL_ARROWS.map(|role| {
             let arrow = r.tab.scroll_arrow(WidgetState::NONE);
             let size = arrow
                 .stated
@@ -7762,10 +7762,14 @@ fn side_panel(state: &State) -> Element<'_, Message> {
     .into()
 }
 
+/// The roles of the scroll buttons' arrows, the one pointing left and the one
+/// pointing right: GTK's `pan-start-symbolic` and `pan-end-symbolic` (GN-77).
+const SCROLL_ARROWS: [IconRole; 2] = [IconRole::ChevronStart, IconRole::ChevronEnd];
+
 /// The arrows of a tab bar's notebook scroll buttons
-/// (`widgets::TabBar::scroll_arrows`): the chosen icon set's `NavBack`,
-/// pointing left, and `NavForward`, pointing right, as the page menu's caret
-/// is its `NavDown` ([`page_menu`]), an OS theme's in their own colours, a
+/// (`widgets::TabBar::scroll_arrows`): the chosen icon set's `ChevronStart`,
+/// pointing left, and `ChevronEnd`, pointing right ([`SCROLL_ARROWS`]), as
+/// the page menu's caret is its `NavDown` ([`page_menu`]), an OS theme's in their own colours, a
 /// bundled set's in the arrow's paint. `None` for one the set lacks or that
 /// is an image: that button draws no arrow.
 fn scroll_arrows(state: &State) -> [Option<native_theme_iced::widgets::Icon>; 2] {
@@ -44903,6 +44907,23 @@ mod tests {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)),
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Right)),
         ]);
+    }
+
+    /// A notebook's scroll buttons show the chevrons GTK's do,
+    /// `pan-start-symbolic` and `pan-end-symbolic` (GN-77), and no arrow of
+    /// the navigation, `go-previous` and `go-next`, as they did before.
+    #[test]
+    fn a_notebooks_scroll_arrows_are_the_chevrons_to_its_ends() {
+        use native_theme::icons::icon_name;
+        let names = |set| SCROLL_ARROWS.map(|role| icon_name(role, set));
+        assert_eq!(
+            names(IconSet::Freedesktop),
+            [Some("pan-start-symbolic"), Some("pan-end-symbolic")]
+        );
+        assert_eq!(
+            names(IconSet::Lucide),
+            [Some("chevron-left"), Some("chevron-right")]
+        );
     }
 
     /// The Extra page's Recent row ends in the arrow of the submenu it opens,
