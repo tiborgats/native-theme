@@ -453,6 +453,46 @@ fn an_application_that_filters_hears_what_is_typed() -> TestResult {
     Ok(())
 }
 
+/// The option a completed text is, is taken however the field loses the
+/// focus, by a press elsewhere or by the application, but not as the window
+/// loses it, and a text that is no option stays the application's. E58 reads
+/// Tab alone: the rest is the connectors' choice. Without it the field would
+/// show Bravo and the application never hear of it.
+#[test]
+fn leaving_the_field_takes_its_option() -> TestResult {
+    let (r, all) = (theme(), names());
+    let away = mouse::Cursor::Unavailable;
+    for by_press in [true, false] {
+        let mut app = App::new(&r, &all, "")?;
+        app.window.focus(ID);
+        let _ = app.send(typed("b"), away)?;
+        let _ = app.send(Event::Window(window::Event::Unfocused), away)?;
+        let _ = app.send(Event::Window(window::Event::Focused), away)?;
+        assert!(app.picked.borrow().is_empty(), "the window's focus");
+        if by_press {
+            let beside = mouse::Cursor::Available(Point::new(1.0, SIZE.height - 1.0));
+            let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+            let _ = app.send(press, beside)?;
+        } else {
+            app.window
+                .operate(&mut widget::operation::focusable::unfocus::<()>());
+            let _ = app.window.redraw_at(Instant::now());
+        }
+        assert_eq!(app.window.focused(), None, "precondition");
+        assert_eq!(*app.picked.borrow(), ["Bravo"], "by a press: {by_press}");
+    }
+
+    let mut app = App::new(&r, &all, "")?;
+    app.window.focus(ID);
+    let _ = app.send(typed("x"), away)?;
+    app.window
+        .operate(&mut widget::operation::focusable::unfocus::<()>());
+    let _ = app.window.redraw_at(Instant::now());
+    assert!(app.picked.borrow().is_empty(), "no option");
+    assert_eq!(*app.typed.borrow(), ["x"]);
+    Ok(())
+}
+
 /// A pasted text is completed by no row: E58 reads that of what is typed.
 /// And once a text that is no option is taken, the option chosen before is
 /// told again when it is taken. Completed by its text alone "B" would become

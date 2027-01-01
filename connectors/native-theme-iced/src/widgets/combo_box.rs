@@ -74,7 +74,8 @@ mod tests;
 /// column, and typing does not: it completes the text with the first option
 /// that begins so, the added part selected. Enter takes the option the text
 /// is, Escape brings back the text there was before, and Tab takes the
-/// option and goes on; a text that is no option stays the application's,
+/// option and goes on, as does every other loss of the focus, the window's
+/// own aside; a text that is no option stays the application's,
 /// told by [`Self::on_input`] alone. While the list is open Down and Up, with
 /// Alt or without, write the row they move to into the text, Enter, F4 and
 /// Tab close the list and take the option the text is, and Escape closes it
@@ -397,16 +398,24 @@ where
     Renderer::Paragraph: 'static,
 {
     /// Takes in, under WinUI's rule, what the focus and the open list did to
-    /// the text in the combo box's `tree`.
-    fn settle(&mut self, tree: &mut Tree) {
+    /// the text in the combo box's `tree`. The focus lost takes the text,
+    /// which `shell` hears of; without one the next event does it.
+    fn settle(&mut self, tree: &mut Tree, shell: Option<&mut Shell<'_, Message>>) {
         let focused = field_focused::<Renderer::Paragraph>(tree);
         let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) else {
             return;
         };
+        if self.edited.is_none() {
+            state.draft = Draft::default();
+        }
         let Some(mut edit) = self.edit(&mut state.draft) else {
             return;
         };
-        edit.follow_focus(focused);
+        if focused {
+            edit.enter();
+        } else if let Some(shell) = shell {
+            edit.leave(shell);
+        }
         if std::mem::take(&mut state.list.wrote)
             && let Some(input) = input_in::<Renderer::Paragraph>(tree)
         {
@@ -605,7 +614,7 @@ where
         let on_column = self.enabled && cursor.is_over(column);
         let rule = self.look.rule_of(ListKeys::Arrows);
         let at_release = rule.is_some_and(Rule::opens_at_release);
-        self.settle(tree);
+        self.settle(tree, Some(&mut *shell));
         if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
             if state.on_column != on_column {
                 state.on_column = on_column;
@@ -836,6 +845,7 @@ where
             input.unfocus();
             shell.request_redraw();
         }
+        self.settle(tree, Some(shell));
     }
 
     fn draw(
@@ -925,7 +935,7 @@ where
         // the focus up as iced's own `ComboBox`'s does, where the list
         // follows the focus as it does ([`ListState::taken`]).
         let follows = self.look.edit_follows_the_focus();
-        self.settle(tree);
+        self.settle(tree, None);
         let focused = field_focused::<Renderer::Paragraph>(tree);
         let state = state_mut::<State<Renderer::Paragraph>>(tree)?;
         let taken = std::mem::take(&mut state.list.taken);

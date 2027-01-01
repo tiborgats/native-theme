@@ -26,7 +26,8 @@ pub(crate) struct Draft {
     /// The row last taken, which tells rows of one text apart.
     taken: Option<Written>,
     /// The text last taken, or the one at the focus, which Escape brings
-    /// back in a closed box; none while the field has no focus.
+    /// back in a closed box; none while the field has no focus, once what was
+    /// typed is taken.
     kept: Option<String>,
     /// The text as the list opened, which Escape brings back in the open
     /// one.
@@ -209,12 +210,20 @@ impl<T: Clone, Message> Edit<'_, T, Message> {
         }
     }
 
-    /// Takes in whether the field holds the focus.
-    pub(crate) fn follow_focus(&mut self, focused: bool) {
-        if !focused {
-            self.draft.kept = None;
-        } else if self.draft.kept.is_none() {
+    /// Takes in that the field holds the focus.
+    pub(crate) fn enter(&mut self) {
+        if self.draft.kept.is_none() {
             self.draft.kept = Some(self.draft.text().to_owned());
+        }
+    }
+
+    /// Takes in that the field does not hold the focus: where it did, it
+    /// takes the option its text is, as Tab does, however it was left. E58
+    /// reads Tab alone; the rest is the connectors' choice.
+    pub(crate) fn leave(&mut self, shell: &mut Shell<'_, Message>) {
+        if self.draft.kept.is_some() {
+            let _ = self.take(shell);
+            self.draft.kept = None;
         }
     }
 }
