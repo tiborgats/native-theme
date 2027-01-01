@@ -47,6 +47,8 @@ mod lists_select;
 mod mask_pixels;
 mod menu;
 mod menu_layers;
+#[cfg(feature = "gpui-fast")]
+mod message_place;
 mod mnemonics;
 mod number_field;
 mod overlay;

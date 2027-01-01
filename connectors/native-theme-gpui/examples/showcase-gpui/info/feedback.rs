@@ -1314,6 +1314,12 @@ pub fn native_message(r: &NtTheme, severity: Severity, closable: bool) -> Option
             .config("drawn by", "native_theme_gpui::widgets::Message: message.container of the kind in a part frame, message.icon and message.label in it (native-theme-gpui/widgets/message.rs, Message)")
             .config("font", format!("message.label(kind): {}, and the title semibold", super::drawn_font(&label, &super::typography::line_box_text(&r.typography, &label))))
             .config("icon", format!("IconRole::for_message of the kind, {}px, from the theme's own icon set in its own colours, message.icon(kind).size, message.icon_text_gap, {}px, before the text (native-theme-gpui/widgets/message.rs, Message)", px_text(icon.size), px_text(gap)))
+            .config("text's place", match r.message.label_align {
+                Some(native_theme::TitleAlign::Center) => "message.label_align: centred between the icon and the close button (native-theme-gpui/widgets/message.rs, Message)",
+                Some(native_theme::TitleAlign::End) => "message.label_align: at the end of the room between the icon and the close button (native-theme-gpui/widgets/message.rs, Message)",
+                Some(_) => "message.label_align: after the icon",
+                None => "after the icon: message.label_align is not stated",
+            })
             .not_themeable("padding", "message.container(kind)'s inside its line, and gpui-component's Alert's on a side the theme leaves unstated (native-theme-gpui/widgets/message.rs, PADDING)"),
     )
 }
