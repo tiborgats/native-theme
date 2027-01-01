@@ -1077,9 +1077,12 @@ fn sidebar(selected: Option<usize>, chosen: &Chosen) -> Build {
                     selected.set(Some(ix));
                 })
         };
+        // The button's shadow, where the theme casts one, falls short of
+        // the items beside it.
         div()
             .size(px(380.))
             .flex()
+            .gap(px(8.))
             .child(
                 Sidebar::new("side")
                     .item(item(0, "Alpha").icon(gpui_component::IconName::Info))
@@ -1143,6 +1146,31 @@ fn a_sidebar_row_has_k167s_geometry(cx: &mut TestAppContext) {
         );
         let next = bounds(cx, ITEMS[0]);
         assert_eq!(row.top(), next.bottom(), "no gap between the items");
+    }
+}
+
+/// An item whose content is lower than the least height the theme states
+/// for it is that high, its margins round it: 42 under adwaita (GN-50), 36
+/// with 2 above and below under windows-11 (W-23); one whose content is
+/// higher is as high as that.
+#[gpui::test]
+fn a_sidebar_item_is_as_high_as_the_theme_states_at_least(cx: &mut TestAppContext) {
+    for (preset, high) in [(Preset::Adwaita, 42.), (Preset::Windows11, 40.)] {
+        let mut r = preset_resolved(preset, &ThemeContext::light());
+        for line in [None, Some(5.)] {
+            if let Some(line) = line {
+                r.typography.line_height_multiplier = line;
+            }
+            let mut app = cx.clone();
+            let cx =
+                window_with_preset_resolved(&mut app, &r, sidebar(Some(1), &Chosen::default()));
+            away(cx);
+            let row = bounds(cx, ITEMS[1]).size.height;
+            match line {
+                None => assert_eq!(row, px(high), "{preset:?}"),
+                Some(_) => assert!(row > px(high), "{preset:?}: {row} with a taller text"),
+            }
+        }
     }
 }
 
@@ -3005,7 +3033,8 @@ fn the_window_icon_lies_in_the_title_bars_direction(cx: &mut TestAppContext) {
 /// leftmost, at the bar's left edge, the bar mirrored whole (K987). Close
 /// calls the bar's `on_close_window`; a right press on it closes nothing and
 /// opens no window menu (the test window's `show_window_menu` panics).
-/// Under adwaita, which states no layout, and in a window the system
+/// Under adwaita the close button stands alone (gnome-rows.md GN-1, GN-19).
+/// Under material-3, which states no layout, and in a window the system
 /// decorates, the bar is gpui-component's with its own controls.
 #[cfg(target_os = "linux")]
 #[gpui::test]
@@ -3020,10 +3049,12 @@ fn the_caption_buttons_follow_the_layout_in_the_title_bars_direction(cx: &mut Te
             Some(true),
         ),
         (Preset::KdeBreeze, ThemeContext::light(), false, None),
-        (Preset::Adwaita, ThemeContext::light(), true, None),
+        (Preset::Adwaita, ThemeContext::light(), true, Some(false)),
+        (Preset::Material3, ThemeContext::light(), true, None),
     ];
     for (preset, context, client, rtl) in cases {
         let r = preset_resolved(preset, &context);
+        let close_alone = preset == Preset::Adwaita;
         let closed = Rc::new(Cell::new(0));
         let count = closed.clone();
         let laid = r.clone();
@@ -3065,7 +3096,7 @@ fn the_caption_buttons_follow_the_layout_in_the_title_bars_direction(cx: &mut Te
                 .count();
             assert_eq!(
                 drawn,
-                usize::from(client),
+                usize::from(client && (!close_alone || label == "Close")),
                 "{preset:?} {context:?}: {label}: {nodes:?}"
             );
         }
@@ -3076,6 +3107,16 @@ fn the_caption_buttons_follow_the_layout_in_the_title_bars_direction(cx: &mut Te
             );
             continue;
         };
+        if close_alone {
+            let drawn = [
+                "native-caption-minimize",
+                "native-caption-maximize",
+                "native-caption-close",
+            ]
+            .map(|name| cx.debug_bounds(name).is_some());
+            assert_eq!(drawn, [false, false, true], "{preset:?}");
+            continue;
+        }
         let bar = bounds(cx, "title-bar");
         let [min, max, close] = [
             "native-caption-minimize",

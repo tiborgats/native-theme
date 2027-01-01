@@ -1717,6 +1717,16 @@ impl RowContext<'_> {
         } else {
             high
         };
+        // The item's least height is its box's, inside its margins.
+        let least = look.rest.min_size[1].and_then(super::length);
+        let high = high + top + bottom;
+        let high = match least {
+            Some(least) => {
+                let [over, _, under, _] = margin;
+                high.max(over + f32::from(least) + under)
+            }
+            None => high,
+        };
         // The focused view's chosen row is the one lettered in the
         // selection's text colour, which the icon takes too.
         let on_selection = selected && self.focused;
@@ -1838,7 +1848,7 @@ impl RowContext<'_> {
             .flex_none()
             .flex_row_dir(cx)
             .items_center()
-            .h(px(high + top + bottom))
+            .h(px(high))
             .pt(px(top))
             .pr(px(right))
             .pb(px(bottom))
