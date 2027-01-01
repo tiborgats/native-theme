@@ -389,6 +389,8 @@ pub(crate) struct MenuLook {
     /// Qt's; under `GtkPopoverMenu` the menus stay while the pointer is off
     /// them, until a press (GN-84.8).
     rule: Option<native_theme::MenuInteraction>,
+    /// `menu.page_scroll`.
+    page_scroll: Option<f32>,
     /// The rings of a row and of a bar's title that has the focus a key
     /// gave, under `WinUiMenuFlyout` ([`winui::rings`]), and the title's
     /// under `GtkPopoverMenu`; no other rule draws one.
@@ -661,6 +663,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         ),
         qt_keys: matches!(m.interaction, Some(native_theme::MenuInteraction::QMenu)),
         rule: m.interaction,
+        page_scroll: scrolled::page_scroll(r),
         rings: match m.interaction {
             Some(native_theme::MenuInteraction::WinUiMenuFlyout) => winui::rings(r)?,
             Some(native_theme::MenuInteraction::GtkPopoverMenu) => {
@@ -5306,7 +5309,8 @@ where
 /// Under `menu.interaction` `GtkPopoverMenu` its keys and presses are a
 /// [`bar`]'s menus' under it, but that Left and Right do nothing on a row
 /// that opens no submenu, and that Home, End and the page keys scroll a menu
-/// cut to its window, its current row kept (gnome-rows.md GN-89.15).
+/// cut to its window, its current row kept (gnome-rows.md GN-89.15), a page
+/// key by the part of its view `menu.page_scroll` states.
 pub struct Context<'a, Message, Renderer> {
     inner: Element<'a, Message, Theme, Renderer>,
     /// Builds the open submenus, and those built, each with the row it

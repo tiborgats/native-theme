@@ -541,7 +541,8 @@ fn a_marked_letter_runs_its_row_without_alt() -> TestResult {
 /// Home and End move the current row.
 #[test]
 fn a_context_menus_end_scrolls_and_keeps_the_row() -> TestResult {
-    let r = gtk();
+    let mut r = gtk();
+    r.menu.page_scroll = Some(0.9);
     let (mut window, _) = opened(&r, false)?;
     for key in [Named::ArrowLeft, Named::ArrowRight] {
         let _ = key_at(&mut window, key, AWAY);
