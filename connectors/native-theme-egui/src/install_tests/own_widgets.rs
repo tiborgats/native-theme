@@ -503,7 +503,9 @@ fn a_sliders_number_box_is_the_push_buttons() -> TestResult {
 }
 
 /// A press on the lower part of a slider's handle moves it, where the handle is drawn under the
-/// place egui laid it (material-3, whose number is higher than its slider).
+/// place egui laid it (material-3, whose number is higher than its slider): the press is off that
+/// place and within `interaction.interact_radius` of it, by which egui finds the slider. The test
+/// guards that; the scope does nothing for it.
 #[test]
 fn a_sliders_handle_is_held_where_it_is_drawn() -> TestResult {
     let mut stage = Stage::of(&Theme::preset(Preset::Material3))?;
