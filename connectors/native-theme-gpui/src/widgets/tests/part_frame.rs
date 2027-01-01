@@ -492,13 +492,13 @@ fn a_side_of_its_own_colour_beside_round_corners_is_drawn_on_its_edge(cx: &mut T
 
 /// The device rows, from the box's top, of each line painted in `colour` by
 /// gpui's border, and the widths of the border.
-fn bordered_rows(cx: &mut VisualTestContext, colour: Color) -> Vec<([f32; 2], [f32; 4])> {
+fn bordered_rows(cx: &mut VisualTestContext, colour: Hsla) -> Vec<([f32; 2], [f32; 4])> {
     let b = bounds(cx, "frame");
     cx.update(|window, _| {
         let top = b.scale(window.scale_factor()).top().0;
         scene_quads(window)
             .iter()
-            .filter(|q| q.border_color == crate::hsla(colour) && q.border_widths.top.0 > 0.0)
+            .filter(|q| q.border_color == colour && q.border_widths.top.0 > 0.0)
             .map(|q| {
                 let shown = q.bounds.intersect(&q.content_mask.bounds);
                 let w = q.border_widths;
@@ -533,13 +533,13 @@ fn a_side_of_its_own_width_beside_round_corners_keeps_it(cx: &mut TestAppContext
         cx.simulate_scale_factor_change(scale);
         repaint(cx);
         let widths = [thin, thin, thick, thin];
-        let red = bordered_rows(cx, RED);
+        let red = bordered_rows(cx, crate::hsla(RED));
         assert!(
             red.iter()
                 .any(|(rows, own)| rows[1] == high - thick && *own == widths),
             "x {scale}: the three sides' line {red:?}"
         );
-        let blue = bordered_rows(cx, BLUE);
+        let blue = bordered_rows(cx, crate::hsla(BLUE));
         assert!(
             !blue.is_empty()
                 && blue
@@ -711,10 +711,13 @@ fn a_round_corner_beside_sides_of_no_one_line_is_unmapped() {
     }
 }
 
-/// windows-11's button body, combo box and text field state a darker
-/// bottom side beside round corners; each maps.
-#[test]
-fn windows_11s_rounded_fields_map() {
+/// windows-11's button body, combo box and text field state one side beside
+/// round corners in a colour of its own, the bottom one or, in dark, the
+/// button's and the combo box's top; each maps, and is drawn with that
+/// colour on its edge's row and its other three sides' on the rest (L27).
+/// Without the side's own colour the prevailing one was drawn on all four.
+#[gpui::test]
+fn windows_11s_rounded_fields_keep_their_odd_edge(cx: &mut TestAppContext) {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let r = preset_resolved(Preset::Windows11, &ctx);
         for (home, part) in [
@@ -733,6 +736,48 @@ fn windows_11s_rounded_fields_map() {
                 PartFrame::new(&part, home).is_ok(),
                 "{home} {:?} does not map",
                 ctx.scheme
+            );
+            let what = format!("{home} {:?}", ctx.scheme);
+            let sides = crate::widgets::stroke_sides_of(&part, home).expect("one colour a side");
+            let [Some(top), Some(side), Some(bottom), Some(_)] = sides else {
+                panic!("{what}: a line on every side: {sides:?}");
+            };
+            // The button's and the combo box's in dark is their upper one.
+            let (edge, at_top) = if top == side {
+                (bottom, false)
+            } else {
+                (top, true)
+            };
+            assert!(
+                edge.0 != side.0 && edge.1 == 1.0 && side.1 == 1.0,
+                "{what}: one edge of 1 in a colour of its own: {sides:?}"
+            );
+            let mut app = cx.clone();
+            let cx = frame_window(&mut app, move || {
+                PartFrame::new(&part, "test.part").expect("maps")
+            });
+            repaint(cx);
+            let high = 40.0 * cx.update(|window, _| window.scale_factor());
+            let wide = cx.update(|window, _| {
+                let scale = window.scale_factor();
+                super::super::frame::snapped_stroke(1.0, scale) * scale
+            });
+            let [side, edge] = [side, edge].map(|(colour, _)| {
+                let rows = bordered_rows(cx, colour).into_iter();
+                rows.map(|(rows, _)| rows).collect::<Vec<_>>()
+            });
+            let (own, rest) = if at_top {
+                ([0.0, wide], [wide, high])
+            } else {
+                ([high - wide, high], [0.0, high - wide])
+            };
+            assert!(
+                !edge.is_empty() && edge.iter().all(|rows| *rows == own),
+                "{what}: the edge's own line {edge:?}, not {own:?}"
+            );
+            assert!(
+                !side.is_empty() && side.iter().all(|rows| *rows == rest),
+                "{what}: the other sides' {side:?}, not {rest:?}"
             );
         }
     }
