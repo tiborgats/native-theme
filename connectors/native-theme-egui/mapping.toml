@@ -509,6 +509,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no way out; h
 sub_tag  = "egui-limited"
 upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's popup is gone in the pass it is not shown"
 
+["combo_box.edit_arrow_area(NONE).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the box behind an editable drop-down's arrow in place of arrow_area's, at the field's trailing end: its size is its min_size, its distance from the field's edges its margin"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox::show_editable; egui has no editable drop-down"
+
 ["combo_box.edit_list_as_plain"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list; whether an editable drop-down's list stands round the field a plain one would have in its place (kde-more.md K981), else round its own"

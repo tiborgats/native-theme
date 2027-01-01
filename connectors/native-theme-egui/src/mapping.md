@@ -13,12 +13,12 @@ The window manager draws the title bar and the frame: `ThemeContext::decoration_
 | Foundation (`colors`, `typography`, `rich_text`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 106 | 29 | 3 | 53 | 21 |
 | Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 230 | 8 | 76 | 53 | 93 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 301 | 15 | 150 | 46 | 90 |
-| Inputs (input, text area, combo box, list) | 226 | 3 | 86 | 57 | 80 |
+| Inputs (input, text area, combo box, list) | 227 | 3 | 86 | 57 | 81 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 132 | 5 | 30 | 29 | 68 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 187 | 0 | 98 | 39 | 50 |
-| **TOTAL** | **1182** | **60** | **443** | **277** | **402** |
+| **TOTAL** | **1183** | **60** | **443** | **277** | **403** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 104, `source-void` 2, `widgets-crate` 296.
+UNMAPPABLE sub-tags (§2): `egui-limited` 104, `source-void` 2, `widgets-crate` 297.
 
 ## Rows
 
@@ -683,6 +683,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 104, `source-void` 2, `widgets-crate` 
 | `combo_box.chevron(NONE).size` | `combo_box.arrow_icon_size` | SCOPED | «combo_box» `spacing.icon_width`; «combo_box» `spacing.icon_spacing` (when: combo_box.arrow_area_width is stated, §6.12) |  |
 | `combo_box.chevron_shape` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: ComboBox, by marks::shape; egui's draws its own triangle from no Style field; a home of the 0.8.0 model alone: new in 0.8.4, a pop-up button's own chevron, in place of marks.arrow and not turned |
 | `combo_box.disabled_opacity` | `combo_box.disabled_opacity` | SCOPED | «combo_box» `visuals.disabled_alpha`; «combo_box:disabled» `visuals.disabled_alpha` |  |
+| `combo_box.edit_arrow_area(NONE).fill` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: combo_box::ComboBox::show_editable; egui has no editable drop-down; a home of the 0.8.0 model alone: new in 0.8.4, the box behind an editable drop-down's arrow in place of arrow_area's, at the field's trailing end: its size is its min_size, its distance from the field's edges its margin |
 | `combo_box.edit_list_as_plain` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: combo_box::ComboBox::show_editable; egui has no editable drop-down; a home of the 0.8.0 model alone: 0.7.2's \[combo_box\] has no open list; whether an editable drop-down's list stands round the field a plain one would have in its place (kde-more.md K981), else round its own |
 | `combo_box.field(DISABLED).fill` | `combo_box.disabled_background` | SCOPED | «combo_box:disabled» `visuals.widgets.inactive.weak_bg_fill` (when: stated; else the resting fill stays); «combo_box:disabled» `visuals.widgets.inactive.bg_stroke.color` (when: the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)) |  |
 | `combo_box.field(DISABLED).stroke.color` | — (a home of the 0.8.0 model alone) | SCOPED | «combo_box:disabled» `visuals.widgets.inactive.bg_stroke.color` (when: a rule states the stroke for DISABLED; else combo_box.field(NONE).stroke.color, composited over a stated disabled fill where translucent and inside) | a home of the 0.8.0 model alone: 0.7.2's \[combo_box\] has no disabled outline; the outline a rule states for DISABLED (mapping::build::variant_source, state_edge), drawn over the disabled fill (style::variants::stated_outline); with none, the resting outline stays, which egui dims by disabled_alpha (0.8.0 spec §10, rule 0); probe `"#ff000080"` |

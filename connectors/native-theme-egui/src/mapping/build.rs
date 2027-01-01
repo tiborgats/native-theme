@@ -2920,7 +2920,18 @@ pub(crate) fn sources(
         frames: frame_source(r, inactive, notes),
         focus_ring: focus_ring_source(r)?,
         part_rings: part_ring_sources(r, notes),
-        edit_ring: edit_ring_source(r, notes),
+        edit_ring: edit_ring_source(
+            r,
+            r.combo_box.edit_focus.as_ref(),
+            &ring_homes!("combo_box.edit_focus", ""),
+            notes,
+        ),
+        edit_arrow_ring: edit_ring_source(
+            r,
+            r.combo_box.edit_arrow_focus.as_ref(),
+            &ring_homes!("combo_box.edit_arrow_focus", ""),
+            notes,
+        ),
         area_rings: area_ring_sources(r, notes),
         carriers: crate::shadow::carrier::CarrierSource::of(r),
         frame_paths: crate::style::frame_paths::FramePathSource::of(r),
@@ -3178,30 +3189,32 @@ fn area_ring_sources(
     })
 }
 
-/// The ring of an editable combo box's field where the theme states one,
-/// `combo_box.edit_focus` (kde-more.md K948), shown as its own trigger says for a focus that
+/// The `ring` of an editable combo box's field where the theme states one,
+/// `combo_box.edit_focus` (kde-more.md K948), and of its arrow, `combo_box.edit_arrow_focus`
+/// (gnome-rows.md GN-92.28), its fields' `homes`, shown as its own trigger says for a focus that
 /// followed a key press and for one that did not: the ring where egui can draw it, none and a
 /// [`Note::Unmapped`] at its home where it cannot, as a part's own ring ([`part_ring_sources`]).
 /// `None` where the theme states none: the field then takes the plain combo box's part's ring,
-/// as the model's `ComboBoxWidget::edit_focus` says.
+/// as the model's `ComboBoxWidget::edit_focus` says, and the arrow the field's.
 fn edit_ring_source(
     r: &ResolvedTheme,
+    ring: Option<&FocusIndicator>,
+    homes: &RingHomes,
     notes: &mut Vec<Note>,
 ) -> Option<crate::plugin::PartRingSource> {
     use crate::plugin::PartRingSource;
-    const HOMES: RingHomes = ring_homes!("combo_box.edit_focus", "");
-    let ring = r.combo_box.edit_focus.as_ref()?;
+    let ring = ring?;
     Some(match &ring.stroke {
         Stroke::Complex(_) => {
             push_note(
                 notes,
                 Note::Unmapped {
-                    path: HOMES.stroke_width,
+                    path: homes.stroke_width,
                 },
             );
             PartRingSource::None
         }
-        _ => match indicator_source(r, ring, &HOMES) {
+        _ => match indicator_source(r, ring, homes) {
             Ok(src) => PartRingSource::Ring(src),
             Err(Unmapped(path)) => {
                 push_note(notes, Note::Unmapped { path });

@@ -130,6 +130,9 @@ pub(crate) struct ScopeLook {
     /// button's corners (`OwnSliders`).
     slider: Option<CornerRadius>,
     rings: PartRings,
+    /// Of an editable combo box's scope the rings round what is no text field in it, its arrow,
+    /// where the theme states them ([`ring_as_editable_combo_box`]).
+    arrow: Option<PartRings>,
     indicator: Option<(Indicator, f32)>,
     /// The caret of a text field in it ([`crate::caret::end_pass`]).
     cursor: egui::style::TextCursorStyle,
@@ -154,6 +157,7 @@ impl ScopeLook {
             slider: (role == crate::Role::Slider)
                 .then_some(base.visuals.widgets.active.corner_radius),
             rings,
+            arrow: None,
             indicator: indicator.map(|kind| (kind, style.spacing.icon_width)),
             cursor: style.visuals.text_cursor,
         }
@@ -173,6 +177,7 @@ impl ScopeLook {
             radius: style.visuals.widgets.active.corner_radius,
             slider: None,
             rings: PartRings::default(),
+            arrow: None,
             indicator: None,
             cursor: style.visuals.text_cursor,
         }
@@ -563,7 +568,11 @@ pub fn register_focus_shape(ctx: &Context, id: Id, rect: Rect, corner_radius: Co
 /// indicator the installed theme states for an editable combo box (`combo_box.edit_focus`,
 /// kde-more.md K948), else with the plain combo box's part's (`combo_box.field`'s focus), as
 /// the model's `ComboBoxWidget::edit_focus` says, in place of the ring of the role whose scope
-/// `ui` is; the ring keeps `ui`'s style's corner radius. Call it on the `Ui` of the field's
+/// `ui` is; the ring keeps `ui`'s style's corner radius. What is focused in `ui` and is no text
+/// field, which keeps an `egui::text_edit::TextEditState`, is its arrow, ringed with
+/// `combo_box.edit_arrow_focus` where the theme states it (gnome-rows.md GN-92.28), else as the
+/// field; the parts the two rings go round are named with [`register_focus_shape`]. Call it on
+/// the `Ui` of the field's
 /// scope ([`NativeThemeUiExt::native_scope`](crate::NativeThemeUiExt::native_scope)), whose
 /// record it replaces for the whole `Ui`, as
 /// [`NativeThemeUiExt::native_set_style`](crate::NativeThemeUiExt::native_set_style) does. With
@@ -573,12 +582,13 @@ pub fn ring_as_editable_combo_box(ui: &egui::Ui) {
         return;
     };
     let styles = atlas.styles(ui.ctx());
-    let look = ScopeLook::of(
+    let mut look = ScopeLook::of(
         crate::Role::Input,
         ui.style(),
         &styles.base,
         styles.edit_rings,
     );
+    look.arrow = styles.edit_arrow_rings;
     record_scope(ui.ctx(), ui.unique_id(), look, true);
 }
 
@@ -2037,7 +2047,10 @@ fn focus_rings(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) -> Vec<rings:
                 .scheme(theme)
                 .part_rings(crate::Role::Button, crate::RoleVariant::Normal)
         },
-        |look| look.rings,
+        |look| {
+            let no_field = || egui::text_edit::TextEditState::load(ctx, id).is_none();
+            look.arrow.filter(|_| no_field()).unwrap_or(look.rings)
+        },
     );
     let styles = atlas.scheme(theme);
     let field = styles.part_rings(crate::Role::Input, crate::RoleVariant::Normal);

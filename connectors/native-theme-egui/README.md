@@ -1179,7 +1179,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   box's field, a text field in a `Role::Input` scope, takes
   `combo_box.edit_focus` where the theme states it, else `combo_box.field`'s
   ring, once its scope's `Ui` is passed to `ring_as_editable_combo_box`, as
-  `native-theme-egui-widgets`' editable `ComboBox` does (K948). A field whose
+  `native-theme-egui-widgets`' editable `ComboBox` does (K948); its arrow there,
+  whatever is no text field, takes `combo_box.edit_arrow_focus` where the theme
+  states it (GN-92.28). A field whose
   frame `text_area_frame` gave takes `text_area.field`'s ring, the global one
   where that states none.
 - **The caret's blink:** egui paints the caret or leaves it out, for ever. Where

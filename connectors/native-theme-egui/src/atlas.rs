@@ -198,6 +198,9 @@ pub(crate) struct SchemeStyles {
     /// `combo_box.edit_focus` where the theme states it, else the plain combo box's part's
     /// (`part_rings`, `Role::ComboBox`, `Normal`), as the model's `ComboBox::edit_focus` says.
     pub(crate) edit_rings: crate::plugin::PartRings,
+    /// The rings of its arrow alone, `combo_box.edit_arrow_focus`; `None` where the theme states
+    /// none.
+    pub(crate) edit_arrow_rings: Option<crate::plugin::PartRings>,
     /// The rings of a text area ([`crate::text_area_frame`]), `text_area.field`'s, in place of
     /// the single-line field's its `Role::Input` scope holds.
     pub(crate) area_rings: crate::plugin::PartRings,

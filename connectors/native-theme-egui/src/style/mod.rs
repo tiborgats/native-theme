@@ -52,6 +52,9 @@ pub(crate) struct Sources {
     /// (`combo_box.edit_focus`, `mapping::build::edit_ring_source`); `None` where it states
     /// none, and the field takes the plain combo box's part's (`part_rings`, `Role::ComboBox`).
     pub edit_ring: Option<crate::plugin::PartRingSource>,
+    /// The ring of its arrow alone where the theme states one (`combo_box.edit_arrow_focus`,
+    /// `mapping::build::edit_ring_source` too).
+    pub edit_arrow_ring: Option<crate::plugin::PartRingSource>,
     /// What `text_area.field` states of its own ring, for a focus that followed no key press and
     /// for one that did (`mapping::build::area_ring_sources`).
     pub area_rings: [crate::plugin::PartRingSource; 2],
@@ -214,15 +217,17 @@ pub(crate) fn compile_from(
                 }),
             })
     });
-    let edit_rings = match &src.edit_ring {
-        Some(ring) => {
-            let ring = ring.build(notes);
-            crate::plugin::PartRings {
-                pointer: ring,
-                keyboard: ring,
-                whole: [None; 2],
-            }
+    let mut stated = |ring: &crate::plugin::PartRingSource| {
+        let ring = ring.build(notes);
+        crate::plugin::PartRings {
+            pointer: ring,
+            keyboard: ring,
+            whole: [None; 2],
         }
+    };
+    let edit_arrow_rings = src.edit_arrow_ring.as_ref().map(&mut stated);
+    let edit_rings = match &src.edit_ring {
+        Some(ring) => stated(ring),
         None => part_rings
             .get(crate::Role::ComboBox.index())
             .and_then(|row| row.get(crate::RoleVariant::Normal.index()))
@@ -245,6 +250,7 @@ pub(crate) fn compile_from(
         focus_ring: crate::plugin::build_focus_ring_from(&src.focus_ring, notes),
         part_rings,
         edit_rings,
+        edit_arrow_rings,
         area_rings,
         menu_bar,
         carriers,
