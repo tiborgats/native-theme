@@ -592,37 +592,36 @@ fn under_high_contrast_the_focus_ring_is_at_alpha_0_8() -> TestResult {
 
 /// The paths at which the widgets whose lines take the default border colour (list, tooltip,
 /// window, sidebar, dialog, menu, menu bar, separator, splitter, segmented control, check box,
-/// radio, combo box, progress bar, tool bar) differ between `a` and `b` once each theme's own line
-/// colours (`a_lines`, `b_lines`), wherever they stand, are left out.
+/// radio, combo box, progress bar, tool bar) differ between `a` and `b`, but where each holds one
+/// of its theme's own line colours (`a_lines`, `b_lines`).
 #[cfg(feature = "serde")]
 fn widgets_but_line_colours_differ(
     (a, a_lines): (&ResolvedTheme, &[Option<Color>]),
     (b, b_lines): (&ResolvedTheme, &[Option<Color>]),
 ) -> Result<Vec<String>, serde_json::Error> {
     use serde_json::Value;
-    fn unlined(value: &mut Value, lines: &[Value]) {
-        match value {
-            Value::Object(map) => map.values_mut().for_each(|item| unlined(item, lines)),
-            Value::Array(items) => items.iter_mut().for_each(|item| unlined(item, lines)),
-            _ if lines.contains(value) => *value = Value::Null,
-            _ => {}
-        }
-    }
-    fn differ(a: &Value, b: &Value, at: &str, found: &mut Vec<String>) {
+    fn differ(
+        (a, a_lines): (&Value, &[Value]),
+        (b, b_lines): (&Value, &[Value]),
+        at: &str,
+        found: &mut Vec<String>,
+    ) {
         match (a, b) {
             (Value::Object(x), Value::Object(y)) => {
                 for key in x.keys().chain(y.keys().filter(|k| !x.contains_key(*k))) {
                     let null = Value::Null;
                     let (p, q) = (x.get(key).unwrap_or(&null), y.get(key).unwrap_or(&null));
-                    differ(p, q, &format!("{at}.{key}"), found);
+                    differ((p, a_lines), (q, b_lines), &format!("{at}.{key}"), found);
                 }
             }
             (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
                 for (i, (p, q)) in x.iter().zip(y).enumerate() {
-                    differ(p, q, &format!("{at}[{i}]"), found);
+                    differ((p, a_lines), (q, b_lines), &format!("{at}[{i}]"), found);
                 }
             }
-            _ if a != b => found.push(format!("{at}: {a} / {b}")),
+            _ if a != b && !(a_lines.contains(a) && b_lines.contains(b)) => {
+                found.push(format!("{at}: {a} / {b}"));
+            }
             _ => {}
         }
     }
@@ -643,12 +642,11 @@ fn widgets_but_line_colours_differ(
         "progress_bar",
         "toolbar",
     ];
-    let (mut x, mut y) = (serde_json::to_value(a)?, serde_json::to_value(b)?);
+    let (x, y) = (serde_json::to_value(a)?, serde_json::to_value(b)?);
     let colours = |lines: &[Option<Color>]| -> Result<Vec<Value>, serde_json::Error> {
         lines.iter().flatten().map(serde_json::to_value).collect()
     };
-    unlined(&mut x, &colours(a_lines)?);
-    unlined(&mut y, &colours(b_lines)?);
+    let (a_lines, b_lines) = (colours(a_lines)?, colours(b_lines)?);
     let mut found = Vec::new();
     for widget in widgets {
         let null = Value::Null;
@@ -656,7 +654,7 @@ fn widgets_but_line_colours_differ(
             x.get(widget).unwrap_or(&null),
             y.get(widget).unwrap_or(&null),
         );
-        differ(p, q, widget, &mut found);
+        differ((p, &a_lines), (q, &b_lines), widget, &mut found);
     }
     Ok(found)
 }
@@ -734,10 +732,10 @@ fn a_disabled_flat_button_link_and_toggle_are_at_0_3() -> TestResult {
                 Theme::preset(Preset::Adwaita).resolve(&ctx.clone().with_contrast(contrast));
             let text = theme.colors.window.foreground.ok_or("no text")?;
             let at = |color: Color, share: f32| {
-                assert_eq!([color.r, color.g, color.b], [text.r, text.g, text.b]);
-                assert!(
-                    (color.a - text.a * share).abs() <= 0.5 / 255.0,
-                    "{contrast:?}: {color:?}"
+                assert_eq!(
+                    color.to_srgb8(),
+                    layer_of(text, share).to_srgb8(),
+                    "{contrast:?}: {share} of {text:?}"
                 );
             };
             assert_eq!(theme.button.disabled_opacity, Some(fade));
