@@ -289,6 +289,13 @@ pub fn themed_group_box(t: &Theme, r: Option<&NtTheme>, title: Option<&str>) -> 
             text_color_of(&r.group_box.title(WidgetState::NONE)),
             "showcase",
         ))
+        .config(
+            "title's place",
+            match r.group_box.title_placement {
+                Some(native_theme::TitlePlacement::Above) => "on the frame, group_box.title_padding above it and from its side: group_box.title_placement Above, the frame the content's (native-theme-gpui/mapping/builders.rs, group_box_of)",
+                _ => "inside the frame: group_box.title_placement does not state Above",
+            },
+        )
     } else {
         info
     };

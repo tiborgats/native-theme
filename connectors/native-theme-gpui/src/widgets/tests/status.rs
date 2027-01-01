@@ -343,10 +343,10 @@ fn a_group_box_title_of_a_colour_alone_keeps_the_components_font() {
         for ctx in schemes() {
             let r = preset_resolved(preset, &ctx);
             let title = r.group_box.title(WidgetState::NONE);
-            assert_eq!(
-                title.stated,
-                TextStated::COLOR,
-                "{preset:?}: the title states more than its colour"
+            let size = title.stated.contains(TextStated::SIZE_PX);
+            assert!(
+                (TextStated::COLOR | TextStated::SIZE_PX).contains(title.stated),
+                "{preset:?}: the title states more than its colour and size"
             );
             let styles = crate::geometry::group_box(&r);
             assert!(styles.is_ok(), "{preset:?}: {:?}", styles.as_ref().err());
@@ -355,10 +355,36 @@ fn a_group_box_title_of_a_colour_alone_keeps_the_components_font() {
             assert_eq!(text.color, Some(crate::hsla(title.color)), "{preset:?}");
             assert_eq!(
                 (text.font_family, text.font_size, text.font_weight),
-                (None, None, None),
+                (None, size.then(|| px(title.size_px).into()), None),
                 "{preset:?}"
             );
         }
+    }
+}
+
+/// macOS 15's and 26's titles stand on the frame, which begins right under
+/// the title's line, or 2 inside it, from `title_padding.left` on
+/// (macos-rows.md MAC-CTL-13.1, 13.2); the content keeps the container's
+/// padding of 5. Read as a title inside, the frame goes round it.
+#[gpui::test]
+fn a_title_above_stands_on_its_frame(cx: &mut TestAppContext) {
+    for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let around = r.group_box.title_padding.expect("a stated padding");
+        let container = r.group_box.container(WidgetState::NONE);
+        let line = crate::stroke_width_of(&container).unwrap_or_default();
+        let cx = window_with_preset_resolved(cx, &r, group_box(&r, true));
+        let (whole, title) = (bounds(cx, "box"), bounds(cx, "title"));
+        let content = bounds(cx, "content");
+        assert_eq!(title.top(), whole.top(), "{preset:?}");
+        assert_eq!(title.left() - whole.left(), px(around.left), "{preset:?}");
+        let top = title.bottom() + px(around.bottom);
+        let frame = Bounds::from_corners(gpui::point(whole.left(), top), whole.bottom_right());
+        let gap = f32::from(content.top() - frame.top());
+        let want = line + container.padding.top;
+        assert!((gap - want).abs() <= 0.5, "{preset:?}: {gap}, not {want}");
+        let drawn = quads_on(cx, frame);
+        assert!(!drawn.is_empty(), "{preset:?}: the frame under the title");
     }
 }
 

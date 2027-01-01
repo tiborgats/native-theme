@@ -1400,7 +1400,7 @@ pub(crate) fn group_box_of(
     homes: [&'static str; 3],
 ) -> Mapped<super::geometry::GroupBoxStyles> {
     use super::geometry::GroupBoxStyles;
-    use native_theme::{Direction, TitleAlign};
+    use native_theme::{Direction, TitleAlign, TitlePlacement};
     let g = &r.group_box;
     let [fill, line, letters] = homes;
     let padding = padding_of(container);
@@ -1429,6 +1429,26 @@ pub(crate) fn group_box_of(
         Some(_) => return Err(Unmapped("group_box.title_align")),
     };
     let content_untitled = geometry::padding(StyleRefinement::default(), padding);
+    match g.title_placement {
+        None | Some(TitlePlacement::Inside) => {}
+        // The frame is the content's, and begins under the title.
+        Some(TitlePlacement::Above) => {
+            let content = geometry::padding(root, padding);
+            return Ok(GroupBoxStyles {
+                root: StyleRefinement::default().gap(px(0.0)),
+                title: match g.title_padding {
+                    Some(around) => lettering
+                        .mr(px(around.right))
+                        .mb(px(around.bottom))
+                        .ml(px(around.left)),
+                    None => lettering,
+                },
+                content_untitled: content.clone(),
+                content,
+            });
+        }
+        Some(_) => return Err(Unmapped("group_box.title_placement")),
+    }
     let Some(around) = g.title_padding else {
         return Ok(GroupBoxStyles {
             // The box's own space round its title stands for what the theme

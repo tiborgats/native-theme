@@ -628,7 +628,10 @@ builders! {
     /// `group_box.title(NONE)`, aligned as `group_box.title_align` says in
     /// the theme's reading direction, `group_box.title_padding` from the
     /// line and from the content; the rest of the content's padding is the
-    /// container's. Whatever the theme leaves unstated stays the group
+    /// container's. Where `group_box.title_placement` is `Above` the title
+    /// stands on the frame, which is then the content's, `title_padding.bottom`
+    /// under the title, and the content keeps the container's padding at its
+    /// top too. Whatever the theme leaves unstated stays the group
     /// box's own, so for a theme that states none of it all four are empty.
     group_box -> GroupBoxStyles;
     /// `Tag` (tag.rs, `RenderOnce for Tag`, which sets the caller's style
@@ -1063,15 +1066,18 @@ builders! {
 #[non_exhaustive]
 pub struct GroupBoxStyles {
     /// The box itself: the frame, and no space of the box's own between the
-    /// title and the content where the theme states theirs.
+    /// title and the content where the theme states theirs; that alone where
+    /// the title stands above the frame.
     pub root: StyleRefinement,
     /// The title, for `GroupBox::title_style`.
     pub title: StyleRefinement,
     /// The content under a title, for `GroupBox::content_style`: at its top
-    /// the theme's distance from the title.
+    /// the theme's distance from the title. Under one above the frame it is
+    /// the frame too, with the container's padding at its top.
     pub content: StyleRefinement,
     /// The content of a box without a title, for `GroupBox::content_style`:
-    /// the container's padding on every side.
+    /// the container's padding on every side, and the frame where a title
+    /// stands above it.
     pub content_untitled: StyleRefinement,
 }
 
