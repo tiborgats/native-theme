@@ -1856,9 +1856,10 @@ colour is a different SVG, and iced's cache keys a handle by its bytes.
 `spinner.diameter`, in the middle of a square of `spinner.room` where the theme
 states one. `Spinner::in_place(side)` puts it in the middle of a square of the
 application's size instead: where the theme states `spinner.max_diameter` it
-fills that up to this size, no smaller than `spinner.min_diameter`, the arc's
-stroke with it where `spinner.stroke_scales` says so; elsewhere it stays as
-large as it is. `spinner.kind` says what it draws:
+fills that up to this size, and where it states none but that the stroke
+grows with the spinner (`spinner.stroke_scales`) all of it, no smaller than
+`spinner.min_diameter`, the arc's stroke with it where `spinner.stroke_scales`
+says so; elsewhere it stays as large as it is. `spinner.kind` says what it draws:
 
 - `Icon`: the icon set's icon of the role `StatusBusy`, in the theme's colours,
   turning;

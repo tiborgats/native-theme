@@ -10,7 +10,8 @@ pub(crate) struct Sizes {
     /// `spinner.min_diameter`.
     least: f32,
     /// `spinner.max_diameter`; `None` where it is unstated, and the spinner
-    /// then keeps its `spinner.diameter` in every place.
+    /// then fills every place where [`scales`](Self::scales), else keeps its
+    /// `spinner.diameter` in each.
     most: Option<f32>,
     /// `spinner.stroke_scales`: the arc's stroke is the same part of its
     /// diameter at every size (`SpinnerWidget::stroke_at`).
@@ -30,20 +31,23 @@ impl Sizes {
 impl Spinner {
     /// This spinner in the middle of a square `side` across, in place of the
     /// theme's `spinner.room`. Where the theme states `spinner.max_diameter`
-    /// it fills the square up to that size, no smaller than
-    /// `spinner.min_diameter`, the arc's stroke growing and shrinking with it
-    /// where `spinner.stroke_scales` says so; elsewhere it stays
-    /// `spinner.diameter` across. A `side` that is no length leaves it as it
-    /// is.
+    /// it fills the square up to that size, and where it states none but
+    /// that the stroke grows with the spinner (`spinner.stroke_scales`) the
+    /// whole square, no smaller than `spinner.min_diameter`, the arc's
+    /// stroke growing and shrinking with it where `spinner.stroke_scales`
+    /// says so; elsewhere it stays `spinner.diameter` across. A `side` that
+    /// is no length leaves it as it is.
     #[must_use]
     pub fn in_place(self, side: f32) -> Self {
         if !side.is_finite() || side < 0.0 {
             return self;
         }
-        let Some(most) = self.sizes.most else {
-            return Self { room: side, ..self };
+        let filled = match self.sizes.most {
+            Some(most) => side.min(most),
+            None if self.sizes.scales => side,
+            None => return Self { room: side, ..self },
         };
-        let diameter = side.min(most).max(self.sizes.least);
+        let diameter = filled.max(self.sizes.least);
         let stroke_width = if self.sizes.scales && self.diameter > 0.0 {
             self.stroke_width * diameter / self.diameter
         } else {
@@ -82,8 +86,9 @@ mod tests {
     /// A spinner fills the place the application gives it up to the theme's
     /// greatest diameter and stands in a larger one at that; no smaller than
     /// the least one; its stroke the model's at that diameter. Where the
-    /// theme states no greatest one it stays at its own size, as it does in
-    /// no such place. Without the reader each is 20 across.
+    /// theme states no greatest one it fills the whole place if its stroke
+    /// grows with it, and stays at its own size if not, as it does in no
+    /// such place. Without the reader each is 20 across.
     #[test]
     fn a_spinner_fills_its_place_up_to_the_greatest_diameter() -> TestResult {
         for (most, scales, side, diameter, stroke) in [
@@ -92,7 +97,9 @@ mod tests {
             (Some(64.0), false, 100.0, 64.0, 2.0),
             (Some(64.0), true, 10.0, 10.0, 1.0),
             (Some(64.0), true, 4.0, 8.0, 0.8),
-            (None, true, 100.0, 20.0, 2.0),
+            (None, true, 100.0, 100.0, 10.0),
+            (None, true, 4.0, 8.0, 0.8),
+            (None, false, 100.0, 20.0, 2.0),
         ] {
             let what = format!("{most:?}, {scales}, in {side}");
             let r = arc(most, scales)?;

@@ -13435,7 +13435,8 @@ fn spinner_route(state: &State, home: &str) -> Option<String> {
         "spinner.stroke_scales" => {
             "not drawn: the page draws the spinner at spinner.diameter; in a place given by \
              Spinner::in_place the arc's stroke grows with it where Some(true) \
-             (SpinnerWidget::stroke_at)"
+             (SpinnerWidget::stroke_at), and it fills the place where \
+             spinner.max_diameter is unstated"
         }
         "spinner.stroke_width" if basic_busy_icon(state) => {
             "not drawn: the icon set's busy icon is drawn (spinner.kind), not the arc"
