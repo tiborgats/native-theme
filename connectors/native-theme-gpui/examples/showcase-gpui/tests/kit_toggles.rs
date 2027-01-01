@@ -74,8 +74,16 @@ fn a_segment_that_is_on_is_drawn_as_the_selected_segment(cx: &mut TestAppContext
     let Some(week) = week else {
         return;
     };
-    assert_eq!(week.border_color, stated(0x3daee9), "Week's line");
-    let edges = &week.border_widths;
+    // gpui paints a box's line as a quad of its own on the box's bounds,
+    // over its fill (gpui `src/style.rs`, `Style::paint`).
+    let line = quads
+        .iter()
+        .find(|q| q.bounds == week.bounds && q.border_color == stated(0x3daee9));
+    assert!(line.is_some(), "no line #3daee9 on Week: {quads:?}");
+    let Some(line) = line else {
+        return;
+    };
+    let edges = &line.border_widths;
     assert!(
         [edges.top, edges.right, edges.bottom, edges.left]
             .iter()

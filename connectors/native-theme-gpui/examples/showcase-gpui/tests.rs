@@ -6296,10 +6296,14 @@ fn the_selected_page_tab_curves_out_where_the_theme_states_it(cx: &mut TestAppCo
     );
     let Ok(look) = look else { return };
     let tab = bounds_of(&mut cx, Page::Basic.tab());
+    // The selected tab's box is drawn over its place's sides by its margin
+    // (windows.md E5; windows-rows.md W-89), and the flares meet the box.
+    let margin = r.tab.tab(native_theme::WidgetState::SELECTED).margin;
+    assert_eq!([margin.left, margin.right], [-1.0; 2], "precondition");
     let w = f32::from(look.border_width);
     let feet = [
-        f32::from(tab.left()) + w - 4.0,
-        f32::from(tab.right()) - w + 4.0,
+        f32::from(tab.left()) + margin.left + w - 4.0,
+        f32::from(tab.right()) - margin.right - w + 4.0,
     ];
     let y = f32::from(tab.bottom()) - 4.0;
     let far = 4.0 * std::f32::consts::SQRT_2 + 1.0;
