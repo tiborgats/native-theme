@@ -3923,35 +3923,53 @@ fn dots_grow_and_the_scroll_bar_waits() {
 /// The scroll bar's indicator and its thumb stand 3 from the groove's outer edge (W-55), the
 /// groove's ends are round at twice the thumb's corners (ScrollBar_themeresources.xaml at
 /// microsoft-ui-xaml 2.7.2): with no margin the indicator of 2 stood in the middle of the 12, and
-/// the groove had each toolkit's own ends. The groove reaches both ends of its view and the handle
-/// stops 15 before them, at rest too (W-133): without it the handle ran under the arrows' places.
+/// the groove had each toolkit's own ends. The groove reaches both ends of its view and keeps 12 at
+/// each, and 3 at each end of the handle are not drawn, at rest too (W-133): without the 12 the
+/// handle ran under the arrows' places, and without the 3 all the 30 of the shortest were drawn.
 #[test]
 fn the_scroll_bar_s_parts_stand_and_end_as_winui_s() {
-    let along_upright = PartStated::MARGIN_TOP | PartStated::MARGIN_BOTTOM;
-    let along_flat = PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT;
+    let along_upright = PartStated::MARGIN_TOP
+        | PartStated::MARGIN_BOTTOM
+        | PartStated::PADDING_TOP
+        | PartStated::PADDING_BOTTOM;
+    let along_flat = PartStated::MARGIN_LEFT
+        | PartStated::MARGIN_RIGHT
+        | PartStated::PADDING_LEFT
+        | PartStated::PADDING_RIGHT;
     for (direction, edge) in [
-        (Direction::Ltr, Edges::new(15.0, 3.0, 15.0, 0.0)),
-        (Direction::Rtl, Edges::new(15.0, 0.0, 15.0, 3.0)),
+        (Direction::Ltr, Edges::new(3.0, 3.0, 3.0, 0.0)),
+        (Direction::Rtl, Edges::new(3.0, 0.0, 3.0, 3.0)),
     ] {
         let theme = Theme::preset(Preset::Windows11)
             .resolve(&ThemeContext::light().with_direction(direction));
         let bar = &theme.scrollbar;
+        // the handle's box, the undrawn 3 at each end counted in
+        assert_eq!(bar.min_thumb_length, 30.0);
         for state in [REST, WidgetState::HOVER_WITHIN] {
             let at =
                 |orientation| -> StyleQuery { StyleQuery::new(state).orientation(orientation) };
             let upright = bar.thumb(at(Orientation::Vertical));
             assert_eq!(upright.margin, edge, "{direction:?} {state:?}");
             let flat = bar.thumb(at(Orientation::Horizontal));
-            assert_eq!(flat.margin, Edges::new(0.0, 15.0, 3.0, 15.0), "{state:?}");
-            for (orientation, ends) in [
-                (Orientation::Vertical, along_upright),
-                (Orientation::Horizontal, along_flat),
+            assert_eq!(flat.margin, Edges::new(0.0, 3.0, 3.0, 3.0), "{state:?}");
+            for (orientation, ends, arrows) in [
+                (
+                    Orientation::Vertical,
+                    along_upright,
+                    Edges::symmetric(12.0, 0.0),
+                ),
+                (
+                    Orientation::Horizontal,
+                    along_flat,
+                    Edges::symmetric(0.0, 12.0),
+                ),
             ] {
                 let track = bar.track(at(orientation));
                 assert!(track.stated.contains(PartStated::CORNERS), "{state:?}");
                 assert_eq!(track.corners, Corners::uniform(6.0), "{state:?}");
                 assert!(track.stated.contains(ends), "{orientation:?} {state:?}");
                 assert_eq!(track.margin, Edges::all(0.0), "{orientation:?} {state:?}");
+                assert_eq!(track.padding, arrows, "{orientation:?} {state:?}");
             }
         }
     }

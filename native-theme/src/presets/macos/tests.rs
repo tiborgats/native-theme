@@ -1697,7 +1697,9 @@ fn the_scroll_handle_follows_the_scroller_s_style() {
 /// on 26 (MAC-60.45, MAC-60.46, MAC-CTL-10.1): unstated, a toolkit's own
 /// corners and the middle of the groove would stand; as a stroke, the line
 /// would take its pixel from the knob. From right to left the bar stands at
-/// the left, so the margin does.
+/// the left, so the margin does. At either end of the bar 1 of macOS 15's
+/// knob is not drawn, 18 of the shortest one's 20, and nothing of 26's is
+/// missing (MAC-CTL-10.3): unstated on 15, the knob would be drawn 2 too long.
 #[test]
 fn the_scroll_handle_is_a_pill_at_its_distance_from_the_edge() {
     for (preset, scheme) in every_scheme() {
@@ -1715,6 +1717,8 @@ fn the_scroll_handle_is_a_pill_at_its_distance_from_the_edge() {
             let bar = with_scrollers(preset, &ctx, overlay).scrollbar;
             let name = format!("{preset:?} {scheme:?} overlay {overlay} {direction:?}");
             let margin = if monterey && overlay { 2.0 } else { 3.0 };
+            let end = if monterey { 1.0 } else { 0.0 };
+            assert_eq!(bar.min_thumb_length, 20.0, "{name}");
             let line = match (monterey, overlay, light) {
                 (false, _, _) | (true, false, true) => None,
                 (true, true, true) => Some(srgb8(0xffff_ff25)),
@@ -1728,11 +1732,11 @@ fn the_scroll_handle_is_a_pill_at_its_distance_from_the_edge() {
                 let upright = bar.thumb(StyleQuery::from(state).orientation(Orientation::Vertical));
                 let flat = bar.thumb(StyleQuery::from(state).orientation(Orientation::Horizontal));
                 let (side, stated_side) = match direction {
-                    Direction::Ltr => (Edges::new(0.0, margin, 0.0, 0.0), PartStated::MARGIN_RIGHT),
-                    Direction::Rtl => (Edges::new(0.0, 0.0, 0.0, margin), PartStated::MARGIN_LEFT),
+                    Direction::Ltr => (Edges::new(end, margin, end, 0.0), PartStated::MARGIN_RIGHT),
+                    Direction::Rtl => (Edges::new(end, 0.0, end, margin), PartStated::MARGIN_LEFT),
                 };
                 assert_eq!(upright.margin, side, "{name} {state:?}");
-                assert_eq!(flat.margin, Edges::new(0.0, 0.0, margin, 0.0), "{name}");
+                assert_eq!(flat.margin, Edges::new(0.0, end, margin, end), "{name}");
                 assert_eq!(upright.corners, Corners::pill(), "{name}");
                 assert_eq!(upright.stroke, Stroke::None, "{name}");
                 assert!(
@@ -1742,10 +1746,17 @@ fn the_scroll_handle_is_a_pill_at_its_distance_from_the_edge() {
                     "{name} {state:?}"
                 );
                 assert!(flat.stated.contains(PartStated::MARGIN_BOTTOM), "{name}");
-                assert!(
-                    !upright.stated.contains(PartStated::MARGIN_BOTTOM),
-                    "{name}"
-                );
+                for (part, ends) in [
+                    (
+                        &upright,
+                        [PartStated::MARGIN_TOP, PartStated::MARGIN_BOTTOM],
+                    ),
+                    (&flat, [PartStated::MARGIN_LEFT, PartStated::MARGIN_RIGHT]),
+                ] {
+                    for side in ends {
+                        assert_eq!(part.stated.contains(side), monterey, "{name} {side:?}");
+                    }
+                }
                 // macOS 15's overlay knob was not read on its own at rest
                 let read = !(monterey && overlay && state == WidgetState::NONE);
                 assert_eq!(upright.stated.contains(PartStated::SHADOWS), read, "{name}");

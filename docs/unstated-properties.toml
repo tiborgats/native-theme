@@ -477,6 +477,12 @@ row = "measured/gnome-rows.md GN-92.30; measured/macos-rows.md MAC-CTL-10.3, MAC
 reason = "the handle runs to both ends of its groove; the sides stated are those at the edge of the view"
 
 [[reason]]
+presets = ["adwaita", "macos-monterey", "macos-tahoe", "macos-golden-gate"]
+properties = ["scrollbar.track.padding"]
+row = "measured/gnome-rows.md GN-92.30; measured/macos-rows.md MAC-CTL-10.3, MAC-60.51, MAC-60.52"
+reason = "the handle goes from one end of its groove to the other: nothing stands there that it keeps clear of"
+
+[[reason]]
 presets = ["kde-breeze", "macos-monterey"]
 properties = ["scrollbar.track.margin"]
 row = "kde-more.md K218; measured/macos-rows.md MAC-60.51"
@@ -1548,11 +1554,6 @@ properties = [
   "tooltip.exit_transition",
 ]
 question = "does the look change at once or over a time here? One recording of a click, a hover and a value for each. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
-
-[[open]]
-presets = ["macos-monterey"]
-properties = ["scrollbar.thumb.margin.{left,top}"]
-question = "does the drawn handle stop 1 before its groove's ends? MAC-CTL-10.3 reads a knob's box of 20 in a slot as long as the scroller's 200, and 18 of it drawn: 1 less at each end, the line of MAC-60.45 in that 1. One captured bar scrolled to its first place and to its last settles it"
 
 [[open]]
 presets = ["macos-monterey"]

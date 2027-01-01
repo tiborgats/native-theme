@@ -3139,6 +3139,9 @@ struct Generation {
     /// The space between either end of the track and the end of its view;
     /// `None` where it reaches it.
     scrollbar_track_end_margin: Option<f32>,
+    /// The part of the scroller's knob at either of its ends that is not
+    /// drawn; `None` where the whole knob is.
+    scrollbar_thumb_end_margin: Option<f32>,
     /// The tooltip's corners.
     tooltip_corner_radius: f32,
     /// The space above and below the tooltip's text.
@@ -3539,6 +3542,10 @@ const MONTEREY: Generation = Generation {
     scrollbar_track_painted_width: None,
     scrollbar_track_corners: Corners::uniform(0.0),
     scrollbar_track_end_margin: None,
+    // `scrollbar.thumb.margin`, at the knob's ends: 1: of a legacy knob's rect of 20 the 18 in the
+    // middle are drawn (measured, measured/macos-rows.md MAC-CTL-10.3), and 30 of an overlay one's
+    // 32 (the same run, MAC-CTL-10.1)
+    scrollbar_thumb_end_margin: Some(1.0),
     // `tooltip.panel.corners`: square (measured, measured/macos.md A29, measured/macos-rows.md
     // MAC-31.1)
     tooltip_corner_radius: 0.0,
@@ -4052,6 +4059,8 @@ const TAHOE: Generation = Generation {
     scrollbar_track_painted_width: Some(11.0),
     scrollbar_track_corners: Corners::pill(),
     scrollbar_track_end_margin: Some(3.0),
+    // the knob's whole rect is drawn, 20 of 20 (measured, measured/macos-rows.md MAC-CTL-10.3)
+    scrollbar_thumb_end_margin: None,
     // `tooltip.panel.corners`: square (measured, measured/macos.md A29, measured/macos-rows.md
     // MAC-31.1)
     tooltip_corner_radius: 0.0,
@@ -4541,7 +4550,8 @@ const TITLE_BAR_LINE_WIDTH: f32 = 1.0;
 /// The caret's width (MAC-60.11).
 const CARET_WIDTH: f32 = 2.0;
 
-/// The shortest scroll knob, in either style (MAC-CTL-10.3).
+/// The shortest scroll knob, in either style, what is not drawn at its ends
+/// counted in (MAC-CTL-10.3).
 const SCROLLBAR_MIN_THUMB_LENGTH: f32 = 20.0;
 
 /// The least height of a check box or a radio button with its label
@@ -6877,6 +6887,11 @@ fn scrollbar(
     let thumb = match overlay_line {
         Some(line) if overlay => thumb.rules(active(), [thumb_line(Some(line))]),
         _ => thumb.base([thumb_line(legacy_line.filter(|_| !overlay))]),
+    };
+    // a flat bar's knob as an upright one's, which alone was read
+    let thumb = match g.scrollbar_thumb_end_margin {
+        Some(end) => from_the_ends(thumb, end),
+        None => thumb,
     };
     let thumb = from_the_edge(across(thumb, rest_width), any, margin, direction)
         .rules(active(), [fill(active_fill)])
