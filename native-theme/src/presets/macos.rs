@@ -6721,19 +6721,27 @@ fn combo_box(
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
-    let mut chevron = RuleBuilder::new(IconStyle::default()).base([
-        IconProp::Size(COMBO_ARROW_SIZE),
-        IconProp::StrokeWidth(Some(g.combo_chevron_stroke)),
-    ]);
-    // On the accent square ([`arrow_area`]) in the accent's text, as the check mark; disabled, in
-    // the disabled text (measured, macos.md 112, measured/macos-rows.md MAC-CTL-3.1).
+    // On the accent square ([`arrow_area`]) in the accent's text, as the check mark; without one in
+    // the label's colour: over the button's fill it gives the #000000db and #ffffffdb read under
+    // every accent (fits-accents.md, 2.2; macos-run-e-accents.toml, `popup_arrow_cell`). Disabled,
+    // in the disabled text (measured, macos.md 112, measured/macos-rows.md MAC-CTL-3.1; macOS 26:
+    // os-probe run 51618929382, `popup_disabled`, whose arrows and label share their strongest
+    // pixel, #00000049 and #ffffff47).
+    let arrows = match g.combo_arrow_square {
+        Some(_) => roles.accent.foreground,
+        None => c.combo_foreground,
+    };
+    let mut chevron = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Size(COMBO_ARROW_SIZE),
+            IconProp::StrokeWidth(Some(g.combo_chevron_stroke)),
+            IconProp::Color(arrows),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [IconProp::Color(roles.disabled_text)],
+        );
     if let Some(square) = g.combo_arrow_square {
-        chevron = chevron
-            .base([IconProp::Color(roles.accent.foreground)])
-            .rule(
-                RuleSelector::on(WidgetState::DISABLED),
-                [IconProp::Color(roles.disabled_text)],
-            );
         for (size, side, _, stroke) in square.sizes {
             if let Some(stroke) = stroke {
                 chevron = chevron.rule(

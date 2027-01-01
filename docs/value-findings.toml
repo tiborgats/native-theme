@@ -42587,6 +42587,42 @@ reason = "the alert's line inside its edge, in dark and in 26's light: no row gi
 row = "macOS E25"
 reason = "the popover's line inside its edge, in dark and in 26's light: no row gives it. The captures of os-probe run 52053201519 (dialogs-rt-on, popover-min_y) read, outermost first: 15 dark #5f5f5f; 26 dark #545454 then #1d1d1d; 26 light #fcfcfc then #f6f6f6"
 
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.chevron(NONE).color"
+value = "#000000d8"
+source = "fits-accents.md, 2.2, and macos-run-e-accents.toml, popup_arrow_cell: #000000db and #ffffffdb in the button's layer under every accent, which the label's colour gives over the button's fill, #00000014 and #ffffff14 (computed)"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.chevron(NONE).color"
+value = "#ffffffd8"
+source = "fits-accents.md, 2.2, and macos-run-e-accents.toml, popup_arrow_cell: #000000db and #ffffffdb in the button's layer under every accent, which the label's colour gives over the button's fill, #00000014 and #ffffff14 (computed)"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.chevron(DISABLED).color"
+value = "#0000003f"
+source = "os-probe run 51618929382, macos-26 controls, controls_more, popup_disabled: the arrows' strongest pixel is the disabled label's, #00000049 and #ffffff47 over the button's fill"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.chevron(DISABLED).color"
+value = "#ffffff3f"
+source = "os-probe run 51618929382, macos-26 controls, controls_more, popup_disabled: the arrows' strongest pixel is the disabled label's, #00000049 and #ffffff47 over the button's fill"
+
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 
 [[entry]]

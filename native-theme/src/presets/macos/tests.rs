@@ -1703,10 +1703,21 @@ fn the_pop_up_button_s_chevron_lies_on_the_accent_square_up_to_macos_15() {
         };
         assert_eq!(square(WidgetState::NONE), accent, "{preset:?} {scheme:?}");
         assert_eq!(square(WidgetState::DISABLED), Paint::None, "{preset:?}");
-        if !tahoe {
-            let chevron = |state| combo.chevron(state).color;
-            assert_eq!(chevron(WidgetState::NONE), hex(0xffffff));
-            assert_ne!(chevron(WidgetState::DISABLED), hex(0xffffff));
+        let chevron = |state| combo.chevron(state);
+        let (rest, disabled) = (chevron(WidgetState::NONE), chevron(WidgetState::DISABLED));
+        assert!(rest.stated.contains(IconStated::COLOR), "{preset:?}");
+        assert_eq!(disabled.color, theme.colors.disabled_text, "{preset:?}");
+        if tahoe {
+            // Without an accent, as read over the button's fill under every accent (MAC-50.3).
+            let fill = solid(&combo.field(WidgetState::NONE).fill);
+            let drawn = fill.map(|fill| rest.color.composite_over(fill));
+            let read = match scheme {
+                Scheme::Light => 0x0000_00db,
+                Scheme::Dark => 0xffff_ffdb,
+            };
+            assert!(within(drawn, read, 1), "{scheme:?} {drawn:?}");
+        } else {
+            assert_eq!(rest.color, hex(0xffffff));
             assert_eq!(combo.arrow_area(WidgetState::NONE).margin.right, 2.0);
         }
         assert_eq!(
