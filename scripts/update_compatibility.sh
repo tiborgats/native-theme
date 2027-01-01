@@ -25,10 +25,13 @@
 # The hash covers the git object ids of that connector's Cargo.toml, src,
 # examples and tests (for egui also mapping.toml, the manifest its showcase
 # embeds, and the egui widgets crate's Cargo.toml and src, which its showcase
-# draws with and its gates test), and for every connector of what its gates
-# build it with: native-theme (its tests too, whose fixtures the connectors'
-# tests read), tools/showcase-support, tools/test-fixtures, the workspace's
-# Cargo.toml and Cargo.lock. A connector whose sources or whose core have
+# draws with and its gates test; for iced also contract-homes.toml and the files
+# of the other two showcases that its showcase embeds), and for every connector
+# of what its gates build it with: native-theme (its tests too, whose fixtures
+# the connectors' tests read), tools/showcase-support, tools/test-fixtures,
+# docs/showcase-elements.toml, the workspace's Cargo.toml and Cargo.lock. The
+# self-test looks for a file the sources compile in and the hash leaves out. A
+# connector whose sources or whose core have
 # changed has not been verified, the rule scripts/update_provenance.sh applies
 # to the sources its screenshots came from. So a change of the core or of the
 # lockfile makes all three claims stale. `git rev-parse HEAD:<path>` yields a tree or blob id, so `check` works
@@ -90,12 +93,21 @@ source_paths() {
                   "$dir/mapping.toml" \
                   connectors/native-theme-egui-widgets/Cargo.toml \
                   connectors/native-theme-egui-widgets/src ;;
+        # The showcase embeds `contract-homes.toml`, and its tests the other
+        # two showcases' Basic pages, whose arrangement they compare.
+        iced) printf '%s\n' "$dir/Cargo.toml" "$dir/src" "$dir/examples" "$dir/tests" \
+                  "$dir/contract-homes.toml" \
+                  connectors/native-theme-gpui/examples/showcase-gpui/demo.rs \
+                  connectors/native-theme-gpui/examples/showcase-gpui/pages/basic.rs \
+                  connectors/native-theme-gpui/examples/showcase-gpui/pages/mod.rs \
+                  connectors/native-theme-egui/examples/showcase-egui/pages/basic.rs ;;
         *)    printf '%s\n' "$dir/Cargo.toml" "$dir/src" "$dir/examples" "$dir/tests" ;;
     esac
-    # What every connector's gates build it with.
+    # What every connector's gates build it with; tools/showcase-support embeds
+    # the list of the showcases' elements.
     printf '%s\n' Cargo.toml Cargo.lock native-theme/Cargo.toml native-theme/build.rs \
         native-theme/icons native-theme/src native-theme/tests \
-        tools/showcase-support tools/test-fixtures
+        tools/showcase-support tools/test-fixtures docs/showcase-elements.toml
 }
 
 readme_of() {
@@ -430,6 +442,36 @@ cmd_hash() {
 
 # ── Self-test ────────────────────────────────────────────────────────────────
 
+# The files that the sources of connector $2 in the tree $1 compile in and
+# `source_paths` does not name, one a line; a macro whose path is no literal
+# too, as it cannot be followed. Left out: the READMEs, compiled as doctests
+# alone, whose Verified line a run rewrites; the stamp, which a run writes; the
+# capture script, read by a test of tools/showcase-support that no gate runs;
+# `concat!(env!(..` paths, which a build script's output holds.
+unlisted() {
+    # shellcheck disable=SC2046  # no path holds a space
+    python3 -I - "$1" $(source_paths "$2") <<'EOF'
+import re
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1]).resolve()
+listed = [root / path for path in sys.argv[2:]]
+apart = {root / "docs/COMPATIBILITY.toml", root / "scripts/capture_window.sh"}
+embeds = re.compile(r'(?:\binclude(?:_str|_bytes|_dir)?!\s*\(|#\[path\s*=)\s*(?!concat!\(env!\()(?:"([^"]*)"|(\S*))')
+found = {path.parent / "build.rs" for path in listed if path.name == "Cargo.toml" and (path.parent / "build.rs").exists()}
+for source in sorted(file for path in listed if path.is_dir() for file in path.rglob("*.rs")):
+    for literal, other in embeds.findall(source.read_text(encoding="utf-8")):
+        if literal:
+            found.add((source.parent / literal).resolve())
+        else:
+            print(f"{source.relative_to(root)}: {other}")
+for file in sorted(found - apart):
+    if file.name != "README.md" and not any(file.is_relative_to(path) for path in listed):
+        print(file.relative_to(root))
+EOF
+}
+
 # This script in a synthetic repository of the three connectors, with a cargo
 # that only records its calls: which connectors a run verifies, what it leaves
 # after a pass and after a failure.
@@ -535,7 +577,7 @@ EOF
 
     # What every connector is built with, each part changed alone.
     for p in native-theme/src/file tools/showcase-support/file tools/test-fixtures/file \
-        Cargo.toml Cargo.lock; do
+        docs/showcase-elements.toml Cargo.toml Cargo.lock; do
         commit "verified before $p"
         echo "# changed" >>"$repo/$p"
         commit "$p alone"
@@ -546,6 +588,20 @@ EOF
             "$(verified_by)" "native-theme-gpui native-theme-iced native-theme-egui"
         out=$(synthetic check) || expect "check after that run" "$out" "exit 0"
     done
+
+    for connector in "${CONNECTORS[@]}"; do
+        expect "files $connector compiles in and the hash leaves out" "$(unlisted "$ROOT" "$connector")" ""
+    done
+    cat >"$repo/connectors/native-theme-iced/examples/a.rs" <<'EOF'
+const A: &str = include_str!("../contract-homes.toml");
+const B: &[u8] = include_bytes!(
+    "../b.bin"
+);
+const C: Dir = include_dir!(WHERE);
+EOF
+    touch "$repo/connectors/native-theme-iced/build.rs"
+    expect "files planted in iced's sources" "$(unlisted "$repo" iced | paste -sd' ' -)" \
+        "connectors/native-theme-iced/examples/a.rs: WHERE); connectors/native-theme-iced/b.bin connectors/native-theme-iced/build.rs"
 
     if [ "$failures" -ne 0 ]; then
         echo "self-test: $failures failure(s)"

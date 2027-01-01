@@ -338,10 +338,13 @@ The upstream versions each connector has been verified against, recorded in
 - `hash <gpui|iced|egui>` prints a connector's sources hash at HEAD: a SHA-256
   over the git object ids of its `Cargo.toml`, `src`, `examples` and `tests`
   — for egui also `mapping.toml` and the egui widgets crate's `Cargo.toml` and
-  `src` — and of what every connector is built with: `native-theme` (its
-  `Cargo.toml`, `build.rs`, `icons`, `src` and `tests`),
-  `tools/showcase-support`, `tools/test-fixtures`, the workspace's `Cargo.toml`
-  and `Cargo.lock`. A change of one of those makes all three claims stale.
+  `src`, for iced also `contract-homes.toml` and the files of the other two
+  showcases that its showcase embeds — and of what every connector is built
+  with: `native-theme` (its `Cargo.toml`, `build.rs`, `icons`, `src` and
+  `tests`), `tools/showcase-support`, `tools/test-fixtures`,
+  `docs/showcase-elements.toml`, the workspace's `Cargo.toml` and `Cargo.lock`.
+  A change of one of those makes all three claims stale. The self-test fails
+  where the sources compile in a file that the hash leaves out.
 
 There is no verb that writes the stamp without the run. `--self-test` runs all
 of them in a synthetic repository with a stub for cargo; `check_release.sh`
