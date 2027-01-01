@@ -101,7 +101,9 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// ```
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 pub struct SpinBox<'a> {
-    value: &'a mut f64,
+    target: Target<'a>,
+    /// The number of `target`, not a number where that is none.
+    value: f64,
     range: RangeInclusive<f64>,
     step: f64,
     large: f64,
@@ -116,6 +118,12 @@ pub struct SpinBox<'a> {
     refused: Option<Fault>,
     /// What its keys and arrows do by the theme, set where it is shown.
     steps: Steps,
+}
+
+/// The application's number a [`SpinBox`] shows and changes.
+enum Target<'a> {
+    Number(&'a mut f64),
+    Optional(&'a mut Option<f64>),
 }
 
 /// What a [`SpinBox`] was given that it cannot take, which [`SpinBox::fault`] reports.
@@ -149,7 +157,30 @@ fn fault_key(id: egui::Id) -> egui::Id {
 impl<'a> SpinBox<'a> {
     /// A spin box of `value` in `range`, stepped by 1 and shown without decimals.
     pub fn new(value: &'a mut f64, range: RangeInclusive<f64>) -> Self {
+        Self::of(*value, Target::Number(value), range)
+    }
+
+    /// [`Self::new`] of a value that may be none, which the field shows as an empty text. Where
+    /// the theme states `input.interaction` `WinUiTextBox`, an emptied text read by Enter's
+    /// release, a step or the focus leaving makes it none, and with none no step steps and both
+    /// arrows are disabled (windows.md E64). Under the other models an emptied field has its last
+    /// number back, as [`Self::new`]'s, and a step from none goes from the range's start.
+    ///
+    /// ```rust,no_run
+    /// use native_theme_egui_widgets::connector::egui;
+    /// use native_theme_egui_widgets::spin_box::SpinBox;
+    ///
+    /// fn limit(ui: &mut egui::Ui, limit: &mut Option<f64>) {
+    ///     ui.add(SpinBox::optional(limit, 1.0..=99.0));
+    /// }
+    /// ```
+    pub fn optional(value: &'a mut Option<f64>, range: RangeInclusive<f64>) -> Self {
+        Self::of(value.unwrap_or(f64::NAN), Target::Optional(value), range)
+    }
+
+    fn of(value: f64, target: Target<'a>, range: RangeInclusive<f64>) -> Self {
         Self {
+            target,
             value,
             range,
             step: 1.0,
@@ -262,6 +293,29 @@ impl<'a> SpinBox<'a> {
         self
     }
 
+    /// Whether the value may be none and is.
+    fn is_none(&self) -> bool {
+        self.value.is_nan() && matches!(self.target, Target::Optional(_))
+    }
+
+    /// Gives the application the value.
+    fn give(&mut self) {
+        let value = self.value;
+        match &mut self.target {
+            Target::Number(number) => **number = value,
+            Target::Optional(number) => **number = Some(value).filter(|value| !value.is_nan()),
+        }
+    }
+
+    /// The text of the value.
+    fn shown(&self) -> String {
+        if self.is_none() {
+            String::new()
+        } else {
+            self.words(self.value)
+        }
+    }
+
     fn words(&self, value: f64) -> String {
         match &self.format {
             Some(format) => format(value),
@@ -318,10 +372,16 @@ impl<'a> SpinBox<'a> {
     }
 
     /// Takes the number `typed` is, the range's end where it lies past it, as WinUI's number box
-    /// reads its text; one that is none leaves the value (windows.md E62, E64).
+    /// reads its text; an empty one is no value where there may be none, and another that is no
+    /// number leaves the value (windows.md E62, E64).
     fn take(&mut self, typed: Option<String>) {
-        if let Some(value) = typed.and_then(|text| self.parsed(&text)) {
-            *self.value = self.fit(value);
+        let Some(text) = typed else {
+            return;
+        };
+        if let Some(value) = self.parsed(&text) {
+            self.value = self.fit(value);
+        } else if text.trim().is_empty() && matches!(self.target, Target::Optional(_)) {
+            self.value = f64::NAN;
         }
     }
 
@@ -331,30 +391,42 @@ impl<'a> SpinBox<'a> {
         typed.is_some_and(|text| !matches!(self.reading(text), Reading::Number(_)))
     }
 
+    /// Whether no step steps: WinUI's number box with no value (E64).
+    fn rests(&self) -> bool {
+        self.steps == Steps::WinUi && self.is_none()
+    }
+
     /// The value `by` on: from the range's start where the value is no number, from 0, or the
     /// end nearest to it, in a range without a start.
     fn stepped(&self, by: Amount) -> f64 {
-        let start = *self.range.start();
-        let from = if !self.value.is_nan() {
-            *self.value
-        } else if start.is_finite() {
-            start
-        } else {
-            self.bound(0.0)
-        };
-        let mut to = from + by.steps * self.step;
+        if self.rests() {
+            return self.value;
+        }
+        let mut to = self.first() + by.steps * self.step;
         if by.large != 0.0 {
             to += by.large * self.large;
         }
         self.fit(to)
     }
 
+    /// The number a step goes from ([`Self::stepped`]).
+    fn first(&self) -> f64 {
+        let start = *self.range.start();
+        if !self.value.is_nan() {
+            self.value
+        } else if start.is_finite() {
+            start
+        } else {
+            self.bound(0.0)
+        }
+    }
+
     /// Lays the field's selection as its model leaves it after a step.
     fn select(&self, ctx: &egui::Context, id: egui::Id) {
         match self.steps.after() {
             After::Kept => {}
-            After::All => field::select_all(ctx, id, &self.words(*self.value)),
-            After::CaretAtEnd => field::cursor_at_end(ctx, id, &self.words(*self.value)),
+            After::All => field::select_all(ctx, id, &self.shown()),
+            After::CaretAtEnd => field::cursor_at_end(ctx, id, &self.shown()),
         }
     }
 
@@ -369,18 +441,42 @@ impl<'a> SpinBox<'a> {
     }
 
     /// egui's own number widget, where no atlas is installed.
-    fn stock(self, ui: &mut egui::Ui) -> egui::Response {
-        let mut drag = egui::DragValue::new(self.value)
-            .range(self.range)
-            .speed(self.step)
-            .fixed_decimals(self.decimals);
-        if let Some(format) = self.format {
+    fn stock(mut self, ui: &mut egui::Ui) -> egui::Response {
+        // it knows no value that is none: it is given the number a step goes from, and no text
+        let none = self.is_none();
+        let mut value = if none { self.first() } else { self.value };
+        let mut given = false;
+        let mut drag = egui::DragValue::from_get_set(|number| {
+            if let Some(number) = number {
+                (value, given) = (number, true);
+            }
+            value
+        })
+        .range(self.range.clone())
+        .speed(self.step)
+        .fixed_decimals(self.decimals);
+        if none {
+            drag = drag.custom_formatter(|_, _| String::new());
+        } else if let Some(format) = self.format.take() {
             drag = drag.custom_formatter(move |value, _| format(value));
         }
-        if let Some(parse) = self.parse {
+        if let Some(parse) = self.parse.take() {
             drag = drag.custom_parser(parse);
         }
-        ui.add_enabled(self.enabled, drag)
+        let mut response = ui.add_enabled(self.enabled, drag);
+        if none {
+            let _ = ui.ctx().accesskit_node_builder(response.id, |node| {
+                node.clear_numeric_value();
+            });
+        }
+        if given {
+            self.value = value;
+            self.give();
+            if none {
+                response.mark_changed();
+            }
+        }
+        response
     }
 }
 
@@ -426,7 +522,7 @@ impl SpinBox<'_> {
         };
         let key = id.with("native_theme_egui_widgets::spin_box::typed");
         let mut typed: Option<String> = ui.ctx().data(|d| d.get_temp(key));
-        let before = *self.value;
+        let before = self.value;
         if self.enabled && ui.is_enabled() {
             let keys = keys::steps_asked(ui.ctx(), id, self.steps);
             let wheel = (r.input.wheel_steps == Some(true) || self.steps.one_a_wheel_event())
@@ -442,7 +538,7 @@ impl SpinBox<'_> {
             let set = value_asked(ui.ctx(), id).map(|value| self.fit(value));
             if self.steps.reads_when_done() {
                 if focus_came(ui.ctx(), id) {
-                    field::select_text(ui.ctx(), id, &self.words(*self.value));
+                    field::select_text(ui.ctx(), id, &self.shown());
                 }
                 match keys::ended(ui.ctx(), id) {
                     Some(Ended::Reverted) => typed = None,
@@ -455,7 +551,7 @@ impl SpinBox<'_> {
             }
             let steps = steps.filter(|_| !self.unfinished(typed.as_deref()));
             if let Some(value) = set.or_else(|| steps.map(|steps| self.stepped(steps))) {
-                *self.value = value;
+                self.value = value;
                 typed = None;
             }
             if keys.is_some() || wheel.is_some() {
@@ -463,7 +559,7 @@ impl SpinBox<'_> {
                 self.select(ui.ctx(), id);
             }
         }
-        let shown = self.words(*self.value);
+        let shown = self.shown();
         let mut text = typed.unwrap_or_else(|| shown.clone());
 
         let column = Column::of(ui, r);
@@ -472,8 +568,8 @@ impl SpinBox<'_> {
             self.words(*self.range.end()),
         ];
         let at = (
-            *self.value >= *self.range.end(),
-            *self.value <= *self.range.start(),
+            self.rests() || self.value >= *self.range.end(),
+            self.rests() || self.value <= *self.range.start(),
         );
         let open = !(self.range.start().is_finite() && self.range.end().is_finite());
         let field = Field {
@@ -512,7 +608,7 @@ impl SpinBox<'_> {
                 self.take(typed.take());
             }
             if !self.unfinished(typed.as_deref()) {
-                *self.value = self.stepped(Amount::steps(asked.steps));
+                self.value = self.stepped(Amount::steps(asked.steps));
             }
             typed = None;
         }
@@ -528,11 +624,11 @@ impl SpinBox<'_> {
             ui.ctx().request_repaint();
         }
         if self.steps.reads_when_done() && focus_came(ui.ctx(), id) {
-            field::select_text(ui.ctx(), id, &self.words(*self.value));
+            field::select_text(ui.ctx(), id, &self.shown());
             ui.ctx().request_repaint();
         }
         if qt && response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-            field::select_all(ui.ctx(), id, &self.words(*self.value));
+            field::select_all(ui.ctx(), id, &self.shown());
         }
         ui.ctx().data_mut(|d| match typed {
             Some(typed) => {
@@ -542,9 +638,10 @@ impl SpinBox<'_> {
         });
         self.speak(ui, id);
         // a number that is none equals nothing, itself included
-        let changed = *self.value != before && !(self.value.is_nan() && before.is_nan());
+        let changed = self.value != before && !(self.value.is_nan() && before.is_nan());
         response.flags.set(egui::response::Flags::CHANGED, changed);
         if changed {
+            self.give();
             // the field was drawn with the number before
             ui.ctx().request_repaint();
         }
@@ -571,7 +668,7 @@ impl SpinBox<'_> {
         }
         if self.parse.is_some() || self.steps != Steps::Qt {
             if let Reading::Number(value) = self.reading(text) {
-                *self.value = value;
+                self.value = value;
             }
             return;
         }
@@ -605,7 +702,7 @@ impl SpinBox<'_> {
                 }
                 *text = tidied;
                 if let Reading::Number(value) = reading {
-                    *self.value = self.fit(value);
+                    self.value = self.fit(value);
                 }
             }
         }
@@ -617,7 +714,9 @@ impl SpinBox<'_> {
         let (low, high) = (*self.range.start(), *self.range.end());
         let _ = ui.ctx().accesskit_node_builder(id, |node| {
             node.set_role(Role::SpinButton);
-            node.set_numeric_value(*self.value);
+            if !self.is_none() {
+                node.set_numeric_value(self.value);
+            }
             node.set_numeric_value_step(self.step);
             if low.is_finite() {
                 node.set_min_numeric_value(low);
@@ -626,10 +725,11 @@ impl SpinBox<'_> {
                 node.set_max_numeric_value(high);
             }
             node.add_action(Action::SetValue);
-            if *self.value < high {
+            let steps = self.is_none() && !self.rests();
+            if steps || self.value < high {
                 node.add_action(Action::Increment);
             }
-            if *self.value > low {
+            if steps || self.value > low {
                 node.add_action(Action::Decrement);
             }
         });

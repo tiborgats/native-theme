@@ -13,10 +13,15 @@ const GTK: &str = "[widgets.input]\ninteraction = \"gtk_entry\"\nwheel_steps = t
 const APPKIT: &str = "[widgets.input]\ninteraction = \"ns_text_field\"\n";
 const WINUI: &str = "[widgets.input]\ninteraction = \"win_ui_text_box\"\n";
 
+mod no_value;
+
 /// A spin box driven pass by pass: of 0 to 100 at 50, its step 1, unless a test sets them.
 struct Number {
     ctx: egui::Context,
     value: f64,
+    /// Of a spin box that may have no value, its value in place of `value`.
+    optional: Option<Option<f64>>,
+    out: egui::FullOutput,
     top: f64,
     step: f64,
     large: Option<f64>,
@@ -30,6 +35,8 @@ impl Number {
         let mut number = Self {
             ctx: installed_still(theme),
             value: 50.0,
+            optional: None,
+            out: egui::FullOutput::default(),
             top: 100.0,
             step: 1.0,
             large: None,
@@ -55,14 +62,19 @@ impl Number {
             ..at(self.time)
         };
         let (top, step, large) = (self.top, self.step, self.large);
-        let value = &mut self.value;
-        let (_, response) = response(&self.ctx, input, |ui| {
-            let spin = SpinBox::new(value, 0.0..=top).step(step).width(140.0);
+        let (value, optional) = (&mut self.value, &mut self.optional);
+        let (out, response) = response(&self.ctx, input, |ui| {
+            let spin = match optional {
+                Some(value) => SpinBox::optional(value, 0.0..=top),
+                None => SpinBox::new(value, 0.0..=top),
+            };
+            let spin = spin.step(step).width(140.0);
             ui.add(match large {
                 Some(large) => spin.large_step(large),
                 None => spin,
             })
         });
+        self.out = out;
         self.id = response.id;
         self.field = response.rect;
     }
@@ -372,7 +384,7 @@ enum By {
 /// WinUI's box reads what was typed at a step, at Enter's release and as the focus leaves, not
 /// before; Escape's release drops it; both keys leave the focus; a number past the range is its
 /// end, and one that is none the value (E62, E64). After a step nothing is selected (E63). That
-/// an empty text is the value too is this connector's: the box holds a number always.
+/// an empty text is the value too is `SpinBox::new`'s, which holds a number always.
 #[test]
 fn a_win_ui_box_reads_typed_text_when_it_is_done() {
     let theme = patched_theme(Preset::Windows11, WINUI);
