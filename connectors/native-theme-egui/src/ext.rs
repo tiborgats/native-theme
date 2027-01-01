@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::atlas::carry_name_keys;
 use crate::caret_typing::TypedCaret;
+use crate::own_progress::OwnProgress;
 use crate::own_slider::OwnSliders;
 use crate::plugin::{ScopeLook, capped, record_scope, window_active};
 use crate::popups::{register_entrance, register_popup};
@@ -72,14 +73,16 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// `Context::begin_pass` rather than `Context::run_ui` gets none, and there its field lets
     /// the focus go at Escape as egui's does.
     ///
-    /// Two roles' scopes lay over what egui painted in them what its style has no slot for, once
-    /// the contents are added. In `Role::Input` the caret of the focused field answers the keys
+    /// Three roles' scopes change what egui painted in them where its style has no slot for it,
+    /// once the contents are added. In `Role::Input` the caret of the focused field answers the keys
     /// as the theme states it, a field of one line `input.caret_typing`, a text area
     /// `text_area.caret_typing`, where egui starts its blink again at a change alone. In
     /// `Role::Slider` egui's `Slider` and `RangeSlider` have `slider.thumb`'s fill and outline,
     /// which egui takes from the rail's and the text's, their rail in the middle of the number
-    /// beside it, and that number's box a push button's corners and size. A scope's style set by
-    /// [`NativeThemeUiExt::native_set_style`] alone has neither: it has no end to lay them at.
+    /// beside it, and that number's box a push button's corners and size. In `Role::ProgressBar`
+    /// the arc egui's `ProgressBar::animate` turns in the end of the filled part, which no theme
+    /// states, is taken away. A scope's style set by [`NativeThemeUiExt::native_set_style`] alone
+    /// has none of it: it has no end to do it at.
     ///
     /// **Does not reach `Area`-based containers** (`Window`, `Popup`, `Tooltip`, `Modal`,
     /// menus, `ComboBox` popups) when wrapped around them: their content `Ui` is built from
@@ -222,6 +225,7 @@ impl NativeThemeUiExt for egui::Ui {
             let slider = r
                 .filter(|_| role == Role::Slider)
                 .map(|r| (r, OwnSliders::begin(child)));
+            let progress = (role == Role::ProgressBar).then(|| OwnProgress::begin(child));
             let first = crate::plugin::widgets_laid(child);
             let inner = add_contents(child);
             if keeps.contains(&true) {
@@ -238,6 +242,9 @@ impl NativeThemeUiExt for egui::Ui {
                     RoleVariant::Disabled | RoleVariant::SelectedDisabled
                 );
                 sliders.finish(child, first, r, &styles.base, disabled);
+            }
+            if let Some(progress) = progress {
+                progress.finish(child, first);
             }
             inner
         })

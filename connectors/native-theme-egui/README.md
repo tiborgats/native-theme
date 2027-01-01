@@ -1105,9 +1105,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   slider is the background's. What egui has no widget for, or paints otherwise,
   `native-theme-egui-widgets`' `Slider`, `Switch` and `SegmentedControl` draw.
 - **Progress bar:** egui's `ProgressBar::animate(true)` draws a small turning
-  arc at the end of its filled part, which in a thin bar is a dot; give it a
-  `corner_radius`, with which egui draws none, or take
-  `native-theme-egui-widgets`' `ProgressBar`.
+  arc at the end of its filled part, which in a thin bar is a dot.
+  `native_scope(Role::ProgressBar, ..)` takes it away once its contents are
+  added, and the fill pulses alone; outside that scope give the bar a
+  `corner_radius`, with which egui draws none.
 - **Drop-down lists:** in egui's own `ComboBox` given
   `role_modifier(ui, Role::ComboBoxList, …)` for its `popup_style`, the chosen
   row is filled and lettered as the list states (`combo_box.item(HOVER)`,

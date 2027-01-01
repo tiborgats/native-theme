@@ -152,8 +152,8 @@ impl ProgressBar {
     }
 
     /// Whether the bar shows egui's busy animation while `progress` is below
-    /// `1.0`, as `egui::ProgressBar::animate`. Under a stated corner radius,
-    /// egui pulses the fill rather than drawing a spinning arc. Under reduced
+    /// `1.0`, as `egui::ProgressBar::animate`: egui pulses the fill, without the
+    /// arc it turns in its end, which the scope takes away. Under reduced
     /// motion (the atlas's `AccessibilityPreferences::reduce_motion`) the bar
     /// holds still, as the crate's [`Spinner`](crate::spinner::Spinner) does.
     pub fn animate(mut self, animate: bool) -> Self {
@@ -780,8 +780,6 @@ fn determinate(
             let place = from_start(drawn);
             let after_track = first.0.saturating_add(1);
             if ui.is_rect_visible(outer) && (rtl || (cut && reached < drawn)) {
-                // the turning arc in the fill's end, which egui draws where no radius is given
-                let arc = rtl && animate && !still && progress < 1.0 && stated.is_none();
                 ui.ctx().graphics_mut(|graphics| {
                     let list = graphics.entry(ui.layer_id());
                     list.mutate_shape(egui::layers::ShapeIdx(after_track), |fill| {
@@ -790,12 +788,6 @@ fn determinate(
                             fill.clip_rect = fill.clip_rect.intersect(filled);
                         }
                     });
-                    if arc {
-                        // from half the height before the fill's right end to as much after its left
-                        let across = place.left() - outer.left() + outer.height() - drawn;
-                        let arc = egui::layers::ShapeIdx(after_track.saturating_add(1));
-                        list.mutate_shape(arc, |arc| arc.shape.translate(egui::vec2(across, 0.0)));
-                    }
                 });
             }
             let mut parts = Parts::default();

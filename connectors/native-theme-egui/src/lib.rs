@@ -101,6 +101,7 @@ mod known_notes;
 mod mapping_doc;
 #[cfg(test)]
 mod mapping_tests;
+mod own_progress;
 mod own_slider;
 pub mod pixels;
 mod plugin;
