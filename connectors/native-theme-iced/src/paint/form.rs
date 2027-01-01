@@ -1,0 +1,303 @@
+//! What a part states of its fill, its line and its corners that iced's quad
+//! has no form for: a gradient, sides of their own round its corners, the
+//! continuous curve. Where the window's scale is stated they are drawn as
+//! cells of their exact cover ([`shadow::draw_formed`]), the same on `wgpu`
+//! and on `tiny-skia`; where it is not, as their stand-ins: the gradient's
+//! middle colour, the line [`Stroke::prevailing`] gives, the circular corner.
+
+use iced_core::{Border, Color, Rectangle};
+use native_theme::{CornerCurve, PartStated, PartStyle, ShadowLayer, Stroke};
+
+use super::{
+    Lines, Look, band, cut_cells, grown, laid_over, lines, mix_lines, on_device, on_item, physical,
+    quad, rgba, shadows_on, sides_of, under_line,
+};
+use crate::Mapped;
+use crate::mapping::ramp::Ramp;
+use crate::opacity::ink;
+use crate::scale::device_scale;
+use crate::shadow::{self, Cells, Formed, Over, Shade, Shape};
+use crate::toolkit::styles::Line;
+
+/// The form of a part's line and corners ([`Form::of`]), for a look a style
+/// function gives, whose border holds neither.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Form {
+    /// The line as stated, each side its own, where it is not one line all
+    /// round.
+    sides: Option<Lines>,
+    /// The line iced's border draws for it, and its width; `None` where it
+    /// draws none.
+    stand_in: Option<(Line, f32)>,
+    /// Whether the corners follow the continuous curve.
+    continuous: bool,
+}
+
+impl Form {
+    /// The form `part` states; a line the painter cannot draw ([`Look::of`])
+    /// is the style function's own.
+    pub(crate) fn of(part: &PartStyle) -> Self {
+        let (line, sides) = stated_lines(part, "").unwrap_or_default();
+        let (stand_in, sides) = match line {
+            Some(Lines::Uniform {
+                width,
+                color,
+                align,
+            }) => {
+                let line = Line {
+                    color,
+                    align,
+                    drawn: true,
+                };
+                (Some((line, width)), sides)
+            }
+            per_side => (None, per_side),
+        };
+        Self {
+            sides,
+            stand_in,
+            continuous: is_continuous(part),
+        }
+    }
+}
+
+/// Whether `part` states its corners on the continuous curve.
+pub(super) fn is_continuous(part: &PartStyle) -> bool {
+    part.stated.contains(PartStated::CORNERS) && part.corners.curve == CornerCurve::Continuous
+}
+
+/// The line `part` states as [`Stroke::prevailing`] reduces it, and, where
+/// that changes a side, the line as stated.
+pub(super) fn stated_lines(
+    part: &PartStyle,
+    home: &'static str,
+) -> Mapped<(Option<Lines>, Option<Lines>)> {
+    if !part.stated.contains(PartStated::STROKE) {
+        return Ok((None, None));
+    }
+    let line = lines(&part.stroke.prevailing(), home)?;
+    let sides = match (&part.stroke, &line) {
+        (Stroke::Complex(_), Some(Lines::Uniform { color, .. })) => {
+            let stated = lines(&part.stroke, home)?;
+            let one = Some(*color);
+            stated.filter(|stated| sides_of(stated).1.iter().any(|side| *side != one))
+        }
+        _ => None,
+    };
+    Ok((line, sides))
+}
+
+impl Look {
+    /// This look, a style function's answer, in the `form` of the part it is
+    /// drawn for: its sides where the style's line is the one `form` has
+    /// iced's border draw for them, over `fill`, the colour the style
+    /// composited it over; another line, a class's or a faded one, stays the
+    /// style's own.
+    pub(crate) fn with_form(self, form: &Form, fill: Color) -> Self {
+        let own = match (&form.stand_in, &self.line) {
+            (Some((line, stated)), Some(Lines::Uniform { width, color, .. })) => {
+                line.width(*stated) == *width && line.over(fill) == *color
+            }
+            (None, None) => true,
+            _ => false,
+        };
+        Self {
+            sides: form.sides.clone().filter(|_| own),
+            continuous: form.continuous,
+            ..self
+        }
+    }
+
+    /// The line as stated: each side's own where the line iced's border
+    /// draws is its stand-in.
+    pub(super) fn whole_line(&self) -> Option<&Lines> {
+        self.sides.as_ref().or(self.line.as_ref())
+    }
+
+    /// The sides of this look with its line mixed of `line`'s looks' lines,
+    /// where one of them has sides of its own ([`Look::mixed`]).
+    pub(super) fn mixed_sides(&self, line: &[(Self, f32)]) -> Option<Lines> {
+        if line.iter().all(|(look, _)| look.sides.is_none()) {
+            return None;
+        }
+        mix_lines(line, Look::whole_line).unwrap_or_else(|| self.sides.clone())
+    }
+
+    /// The gradient mixed of `fill`'s looks' fills ([`Look::mixed`]).
+    pub(super) fn mixed_ramp(fill: &[(Self, f32)]) -> Option<Ramp> {
+        let fills: Vec<_> = (fill.iter())
+            .map(|(look, w)| (look.ramp.as_ref(), look.fill, *w))
+            .collect();
+        Ramp::mixed(&fills)
+    }
+
+    /// Whether the part, its corners of `radii`, is drawn as cells
+    /// ([`paint_formed`]): its scale is stated and iced's quad has no form
+    /// for it. A line of its own on each side that has a stand-in keeps it
+    /// under Qt's raster rule, whose pen [`super::qt_line`] draws.
+    pub(super) fn is_formed(&self, radii: [f32; 4]) -> bool {
+        crate::scale::stated().is_some()
+            && (self.ramp.is_some()
+                || (self.continuous && radii.iter().any(|radius| *radius > 0.0))
+                || (self.sides.is_some() && (self.line.is_none() || !crate::scale::qt_raster())))
+    }
+}
+
+/// `filled` in physical pixels at `scale`, its corners `radii` less by the
+/// wider of the two `insets` (top, right, bottom, left) each joins.
+fn shape_in(
+    filled: Rectangle,
+    radii: [f32; 4],
+    insets: [f32; 4],
+    continuous: bool,
+    scale: f32,
+) -> Shape {
+    let [top, right, bottom, left] = insets;
+    let [top_left, top_right, bottom_right, bottom_left] = radii;
+    let less = |radius: f32, a: f32, b: f32| (radius - a.max(b)).max(0.0);
+    let corners = [
+        less(top_left, left, top),
+        less(top_right, top, right),
+        less(bottom_right, right, bottom),
+        less(bottom_left, bottom, left),
+    ];
+    Shape {
+        continuous,
+        ..physical(filled, corners, scale)
+    }
+}
+
+/// `ramp` along its line through the middle of the box `of`, as long as
+/// CSS's for its angle (CSS Images Module Level 3, §3.1.1).
+fn shade(ramp: &Ramp, of: &Shape) -> Shade {
+    let (width, height) = (of.right - of.left, of.bottom - of.top);
+    let (sin, cos) = f64::from(ramp.angle()).to_radians().sin_cos();
+    let half = ((width * sin).abs() + (height * cos).abs()) / 2.0;
+    let middle = [(of.left + of.right) / 2.0, (of.top + of.bottom) / 2.0];
+    Shade::Ramp {
+        from: [middle[0] - sin * half, middle[1] + cos * half],
+        to: [middle[0] + sin * half, middle[1] - cos * half],
+        stops: (ramp.stops().iter())
+            .map(|(offset, color)| (f64::from(*offset), rgba(*color)))
+            .collect(),
+    }
+}
+
+/// Draws `look` on `bounds`, its corners of `radii`, as cells on whole
+/// physical pixels: its outer shadows `outer`, its fill and its line as one
+/// picture, and between the two its inner shadows `inner` where it has any.
+/// `false`, drawing nothing, where the cells cannot be laid
+/// ([`shadow::TooLarge`]).
+pub(super) fn paint_formed<Renderer: iced_core::Renderer>(
+    renderer: &mut Renderer,
+    bounds: Rectangle,
+    radii: [f32; 4],
+    look: &Look,
+    (inner, outer): (&[ShadowLayer], &[ShadowLayer]),
+    scale: f32,
+) -> bool {
+    let continuous = look.continuous;
+    let insets = match &look.sides {
+        Some(sides) => {
+            let (widths, colors, align) = sides_of(sides);
+            let mut insets = widths.map(|width| under_line(width, align, look.inset));
+            for (inset, color) in insets.iter_mut().zip(colors) {
+                if color.is_none() {
+                    *inset = 0.0;
+                }
+            }
+            insets
+        }
+        None => look.fill_insets(),
+    };
+    let filled = grown(bounds, insets.map(|inset| -inset));
+    let fill = look.fill.filter(|_| look.draws_fill()).map(|flat| {
+        let shape = shape_in(filled, radii, insets, continuous, scale);
+        let shade = match &look.ramp {
+            Some(ramp) => shade(ramp, &shape),
+            None => Shade::Flat(rgba(flat)),
+        };
+        (on_item(filled, shape, scale), shade)
+    });
+    let line = look.whole_line().map(|line| {
+        let (widths, colors, _) = sides_of(line);
+        let mut sides = [[0.0; 4]; 4];
+        let mut insets = [0.0; 4];
+        let each = sides.iter_mut().zip(&mut insets).zip(widths).zip(colors);
+        for (((side, inset), width), color) in each {
+            if let Some(color) = color.filter(|_| width > 0.0) {
+                let (width, share) = band(width, scale);
+                *inset = width;
+                *side = rgba(color.scale_alpha(share));
+            }
+        }
+        let hole = grown(bounds, insets.map(|inset| -inset));
+        (
+            shape_in(bounds, radii, [0.0; 4], continuous, scale),
+            shape_in(hole, radii, insets, continuous, scale),
+            sides,
+        )
+    });
+    let whole = [Formed { fill, line }];
+    let apart;
+    let parts: &[Formed] = match &whole {
+        [Formed { fill, line }] if !inner.is_empty() => {
+            let (fill, line) = (fill.clone(), line.clone());
+            apart = [Formed { fill, line: None }, Formed { fill: None, line }];
+            &apart
+        }
+        whole => whole,
+    };
+    let (s, moved) = (device_scale(scale), crate::scale::scrolled());
+    let mut pictures: [Vec<([i32; 4], Color)>; 2] = [Vec::new(), Vec::new()];
+    for (part, picture) in parts.iter().zip(&mut pictures) {
+        let cut = cut_cells(scale);
+        let laid = shadow::draw_formed(part.clone(), |cells: &Cells| picture.extend(cut(cells)));
+        if laid.is_err() {
+            return false;
+        }
+    }
+    shadows_on(
+        renderer,
+        bounds,
+        (radii, continuous),
+        outer,
+        over_shadows(look, scale),
+    );
+    for (k, picture) in pictures.into_iter().enumerate() {
+        for (edges, color) in picture {
+            renderer.fill_quad(
+                quad(on_device(edges, s, moved), Border::default()),
+                ink(color),
+            );
+        }
+        if k == 0 {
+            // Between the fill and the line, where the part has any.
+            let over = Over::default();
+            shadows_on(renderer, bounds, (radii, continuous), inner, over);
+        }
+    }
+    true
+}
+
+/// What a part drawn by [`paint_formed`] lays over its outer shadows on the
+/// pixels its edge crosses: its fill under its line, one colour on each
+/// pixel, or the line alone where the fill ends inside it; of a line with
+/// sides of its own the one that stands for them.
+fn over_shadows(look: &Look, scale: f32) -> Over {
+    let fill = look.fill.filter(|_| look.draws_fill());
+    let laid = laid_over(look, fill, false, scale);
+    match laid {
+        Over {
+            fill: Some((fill, inset)),
+            line: Some(line),
+        } if inset <= 0.0 => Over {
+            fill: Some((line + fill * (1.0 - line), 0.0)),
+            line: None,
+        },
+        laid => laid,
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -774,8 +774,9 @@ fn one_side_draws_one_quad() {
     assert_eq!(*background, Background::Color(to_color(line)));
 }
 
-/// A per-side stroke on a rounded corner it meets draws no line, and no
-/// error: the fill and its stated corners stay (prep Settled 1; C10).
+/// Where no scale is stated, a per-side stroke on a rounded corner it meets
+/// draws no line, and no error: the fill and its stated corners stay (prep
+/// Settled 1; C10). Where one is, [`super::form`]'s tests draw it.
 #[test]
 fn a_side_meeting_a_rounded_corner_draws_no_line() -> Result<(), Unmapped> {
     let fill = ModelColor::new(0.9, 0.9, 0.9, 1.0);
@@ -4593,6 +4594,7 @@ fn an_opaque_fill_under_an_inside_line_takes_the_whole_shadow() -> Result<(), St
         right: 110.0 * s,
         bottom: 50.0 * s,
         radii: [r; 4],
+        continuous: false,
     };
     let base = part_of(case);
     let qt = Some(RasterRule::QtRaster);

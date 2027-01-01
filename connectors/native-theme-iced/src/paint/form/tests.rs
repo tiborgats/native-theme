@@ -1,0 +1,296 @@
+//! What the painter draws of a gradient, of sides of their own and of the
+//! continuous curve, pixel for pixel.
+
+use std::sync::Arc;
+
+use iced_core::Background;
+use native_theme::{
+    Color as Model, Corners, GradientStop, Paint, PaintLayer, Preset, StrokeAlign, StrokeSide,
+    ThemeContext, WidgetState,
+};
+
+use super::*;
+use crate::Unmapped;
+use crate::paint::paint_part;
+use crate::paint::tests::{Recorder, both_renderers, painted};
+use crate::scale::with_scale;
+use crate::to_color;
+use crate::toolkit::styles::composite_over;
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+const BOUNDS: Rectangle = Rectangle {
+    x: 10.0,
+    y: 10.0,
+    width: 40.0,
+    height: 24.0,
+};
+/// The side of the square canvas [`Picture`] holds.
+const SIDE: usize = 60;
+const FILL: Model = Model::new(0.9, 0.95, 1.0, 1.0);
+const LINE: Model = Model::new(0.0, 0.0, 0.0, 0.1);
+const EDGE: Model = Model::new(0.0, 0.0, 0.0, 0.5);
+
+/// A part filled in [`FILL`] with corners of `radius`.
+fn part(radius: f32) -> PartStyle {
+    let mut part = PartStyle::default();
+    part.fill = Paint::Solid(FILL);
+    part.corners = Corners::uniform(radius);
+    part.stated = PartStated::FILL | PartStated::CORNERS;
+    part
+}
+
+/// [`part`], its corners of 4, with a line of `widths` in `colors`, top,
+/// right, bottom, left.
+fn lined(widths: [f32; 4], colors: [Model; 4], align: StrokeAlign) -> PartStyle {
+    let [top, right, bottom, left] = [0, 1, 2, 3].map(|k: usize| StrokeSide {
+        width: widths[k],
+        paint: Paint::Solid(colors[k]),
+    });
+    let mut part = part(4.0);
+    part.stroke = Stroke::sides(top, right, bottom, left, align);
+    part.stated |= PartStated::STROKE;
+    part
+}
+
+/// The quads `look` paints on [`BOUNDS`] at scale 1.
+fn quads(look: &Look) -> Vec<(iced_core::renderer::Quad, Background)> {
+    let mut recorder = Recorder::default();
+    with_scale(Some(1.0), || paint_part(&mut recorder, BOUNDS, look));
+    recorder.0
+}
+
+/// What a look laid as cells paints at scale 1 on a clear canvas.
+struct Picture(Vec<Color>);
+
+impl Picture {
+    fn of(part: &PartStyle) -> Result<Self, Box<dyn std::error::Error>> {
+        let mut canvas = vec![Color::TRANSPARENT; SIDE * SIDE];
+        for (quad, fill) in quads(&Look::of(part, "test", None)?) {
+            let Background::Color(color) = fill else {
+                return Err("a gradient quad".into());
+            };
+            if quad.border != Border::default() {
+                return Err("a quad with a border, no cell".into());
+            }
+            let b = quad.bounds;
+            for y in b.y as usize..(b.y + b.height) as usize {
+                for x in b.x as usize..(b.x + b.width) as usize {
+                    let under = &mut canvas[y * SIDE + x];
+                    *under = composite_over(color, *under);
+                }
+            }
+        }
+        Ok(Self(canvas))
+    }
+
+    /// The pixel `(x, y)` from the box's corner.
+    fn at(&self, (x, y): (usize, usize)) -> Color {
+        self.0[(BOUNDS.y as usize + y) * SIDE + BOUNDS.x as usize + x]
+    }
+
+    fn alpha(&self, x: usize, y: usize) -> f32 {
+        self.at((x, y)).a
+    }
+
+    /// Asserts that the pixel at `at` is `want` within a step of 255.
+    fn is(&self, at: (usize, usize), want: Color) {
+        let got = self.at(at);
+        let apart = [
+            got.r - want.r,
+            got.g - want.g,
+            got.b - want.b,
+            got.a - want.a,
+        ];
+        // A colour of little alpha keeps fewer steps of its channels.
+        let step = 1.5 / 255.0 / want.a.max(0.1);
+        assert!(
+            apart.iter().all(|d| d.abs() < step),
+            "{at:?}: {got:?}, not {want:?}"
+        );
+    }
+}
+
+/// WinUI's elevation border: a line alike on three sides and darker at the
+/// bottom is drawn with that bottom, its fill under it; without [`Look`]'s
+/// sides the bottom was in the three sides' colour.
+#[test]
+fn a_bottom_edge_of_another_colour_is_drawn_in_it() -> TestResult {
+    let sides = [LINE, LINE, EDGE, LINE];
+    let drawn = Picture::of(&lined([1.0; 4], sides, StrokeAlign::Inside))?;
+    let over = |color| composite_over(to_color(color), to_color(FILL));
+    drawn.is((20, 0), over(LINE));
+    drawn.is((0, 12), over(LINE));
+    drawn.is((39, 12), over(LINE));
+    drawn.is((20, 23), over(EDGE));
+    drawn.is((20, 12), to_color(FILL));
+    drawn.is((20, 22), to_color(FILL));
+    // The round corner crosses this pixel.
+    let corner = drawn.alpha(1, 23);
+    assert!(corner > 0.0 && corner < 1.0, "{corner}");
+    Ok(())
+}
+
+/// The fill ends at the line's inner edge where the line lies outside it:
+/// the line alone over what is under the part, each side in its own colour.
+#[test]
+fn a_line_outside_the_fill_has_none_under_it() -> TestResult {
+    let sides = [LINE, LINE, EDGE, LINE];
+    let drawn = Picture::of(&lined([1.0; 4], sides, StrokeAlign::Outside))?;
+    drawn.is((20, 23), to_color(EDGE));
+    drawn.is((20, 0), to_color(LINE));
+    drawn.is((20, 1), to_color(FILL));
+    Ok(())
+}
+
+/// WinUI's focused field, 1, 1, 2, 1 with an accent bottom, and its selected
+/// tab, 1, 1, 0, 1, open at the bottom, keep their sides round their
+/// corners; both drew no line.
+#[test]
+fn sides_of_their_own_widths_run_round_the_corners() -> TestResult {
+    let accent = Model::new(0.0, 0.4, 0.8, 1.0);
+    let side = composite_over(to_color(LINE), to_color(FILL));
+    let drawn = Picture::of(&lined(
+        [1.0, 1.0, 2.0, 1.0],
+        [LINE, LINE, accent, LINE],
+        StrokeAlign::Inside,
+    ))?;
+    drawn.is((20, 22), to_color(accent));
+    drawn.is((20, 23), to_color(accent));
+    drawn.is((20, 21), to_color(FILL));
+    drawn.is((0, 12), side);
+
+    let open = [1.0, 1.0, 0.0, 1.0];
+    let drawn = Picture::of(&lined(open, [LINE; 4], StrokeAlign::Inside))?;
+    drawn.is((20, 0), side);
+    drawn.is((20, 23), to_color(FILL));
+    Ok(())
+}
+
+/// macOS 15's default button (fits-accents.md G1): each row the mix of its
+/// two colours at the row's middle, alike along the row, on wgpu as on
+/// tiny-skia; iced's own gradient shader dithers on wgpu.
+#[test]
+fn a_gradient_is_each_rows_own_colour_on_both_renderers() -> TestResult {
+    let (top, foot) = (
+        Model::from_srgb8(0x2c, 0x93, 0xff, 255),
+        Model::from_srgb8(0x00, 0x79, 0xff, 255),
+    );
+    let mut part = part(4.0);
+    part.fill = Paint::layers(vec![PaintLayer::LinearGradient {
+        angle_deg: 180.0,
+        stops: Arc::from(
+            [(0.0, top), (1.0, foot)].map(|(offset, color)| GradientStop { offset, color }),
+        ),
+        blend: Default::default(),
+    }]);
+    let look = Look::of(&part, "button.body", None)?;
+    for backend in both_renderers() {
+        let drawn = painted(backend, 1.0, BOUNDS, |renderer| {
+            with_scale(Some(1.0), || paint_part(renderer, BOUNDS, &look));
+        })?;
+        for row in 0..24_usize {
+            let t = (row as f32 + 0.5) / 24.0;
+            let want = [(top.r, foot.r), (top.g, foot.g), (top.b, foot.b)]
+                .map(|(a, b)| ((a + (b - a) * t) * 255.0).round() as u8);
+            let got = drawn.column[10 + row];
+            let alike = got.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 1);
+            assert!(alike, "{backend}, row {row}: {got:?}, {want:?}");
+        }
+        let row = &drawn.row[10..50];
+        assert!(row.windows(2).all(|two| two[0] == two[1]), "{backend}");
+    }
+    Ok(())
+}
+
+/// The continuous curve begins 1.52866 radii from the corner (fits.md C1):
+/// the top row is cut past the radius, where the circle's, iced's own quad,
+/// is not.
+#[test]
+fn a_continuous_corner_starts_before_the_circles() -> TestResult {
+    let mut part = part(8.0);
+    let circle = quads(&Look::of(&part, "popover.panel", None)?);
+    let radii: Vec<_> = circle.iter().map(|(quad, _)| quad.border.radius).collect();
+    assert_eq!(radii, [iced_core::border::Radius::from(8.0)]);
+    part.corners.curve = CornerCurve::Continuous;
+    let drawn = Picture::of(&part)?;
+    // 8 × 1.52866 = 12.2: the row's pixel 8 is cut, pixel 13 is whole.
+    assert!(drawn.alpha(8, 0) < 1.0, "{}", drawn.alpha(8, 0));
+    assert_eq!(drawn.alpha(13, 0), 1.0);
+    // The mirror image about the diagonal.
+    for (x, y) in [(3, 1), (4, 0)] {
+        let apart = (drawn.alpha(x, y) - drawn.alpha(y, x)).abs();
+        assert!(apart < 1.5 / 255.0, "{x}, {y}: {apart}");
+    }
+    Ok(())
+}
+
+/// A shadow round a continuous corner is cut by that curve: over an opaque
+/// layer 2 wider all round, the pixels the curve crosses are opaque, which
+/// a circle's cut-out would leave open.
+#[test]
+fn a_shadow_follows_the_continuous_corner() -> TestResult {
+    let mut part = part(8.0);
+    part.corners.curve = CornerCurve::Continuous;
+    part.shadows = Some(Arc::from([ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 0.0,
+        blur: 0.0,
+        spread: 2.0,
+        color: Model::new(0.0, 0.0, 0.0, 1.0),
+        inset: false,
+    }]));
+    part.stated |= PartStated::SHADOWS;
+    let drawn = Picture::of(&part)?;
+    for x in 3..14 {
+        let alpha = drawn.alpha(x, 0);
+        assert!(alpha > 0.98, "{x}: {alpha}");
+    }
+    Ok(())
+}
+
+/// Where no scale is stated each is its stand-in: the line in the three
+/// sides' colour, the circle.
+#[test]
+fn without_a_scale_the_stand_ins_are_drawn() -> Result<(), Unmapped> {
+    let unstated = |part: &PartStyle| -> Result<_, Unmapped> {
+        let look = Look::of(part, "button.body", None)?;
+        let mut recorder = Recorder::default();
+        paint_part(&mut recorder, BOUNDS, &look);
+        Ok(recorder.0)
+    };
+    let mut edged = lined([1.0; 4], [LINE, LINE, EDGE, LINE], StrokeAlign::Inside);
+    let plain = lined([1.0; 4], [LINE; 4], StrokeAlign::Inside);
+    assert_eq!(unstated(&edged)?, unstated(&plain)?);
+    edged.corners.curve = CornerCurve::Continuous;
+    assert_eq!(unstated(&edged)?, unstated(&plain)?);
+    Ok(())
+}
+
+/// A theme that states none of the three draws as it did: no part of the
+/// presets that state none is laid as cells here.
+#[test]
+fn a_silent_theme_is_drawn_as_before() -> Result<(), Unmapped> {
+    let silent = [
+        Preset::KdeBreeze,
+        Preset::Adwaita,
+        Preset::MacosMonterey,
+        Preset::Material3,
+    ];
+    for preset in silent {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            for (home, part) in [
+                ("button.body", r.button.body(WidgetState::NONE)),
+                ("button.body", r.button.body(WidgetState::DEFAULT)),
+                ("input.field", r.input.field(WidgetState::FOCUSED)),
+                ("tab.tab", r.tab.tab(WidgetState::SELECTED)),
+            ] {
+                let look = Look::of(&part, home, None)?;
+                let formed = with_scale(Some(1.0), || look.is_formed(look.radii));
+                assert!(!formed, "{preset:?} {home}: {look:?}");
+            }
+        }
+    }
+    Ok(())
+}

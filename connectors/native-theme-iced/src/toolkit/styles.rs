@@ -16,6 +16,8 @@ use iced_core::border::Radius;
 use iced_core::theme::Theme;
 use iced_core::{Background, Border, Color, Shadow};
 
+use crate::mapping::ramp::Ramp;
+
 // Every widget module of `iced_widget` shares its name with the helper
 // function that builds that widget, and these functions share it too, so each
 // one imports its own `Status` and `Style` locally rather than the module.
@@ -106,9 +108,12 @@ pub(crate) fn faded_body(
     opacity: f32,
 ) -> iced_widget::button::Style {
     iced_widget::button::Style {
-        background: style
-            .background
-            .map(|fill| Background::Color(faded(painted(Some(fill)), opacity))),
+        background: style.background.map(|fill| match fill {
+            Background::Color(fill) => Background::Color(faded(fill, opacity)),
+            Background::Gradient(fill) => Ramp::of_iced(&fill)
+                .mapped(|color| faded(color, opacity))
+                .background(),
+        }),
         border: faded_border(style.border, opacity),
         ..style
     }
@@ -410,12 +415,13 @@ impl Layer {
     }
 }
 
-/// The colour of a fill iced's own style paints: none where it paints a
-/// gradient or nothing, which no stroke is composited over.
+/// The colour of a fill a style paints, which a stroke is composited over: a
+/// gradient's halfway along, none where it paints nothing.
 pub(crate) fn painted(background: Option<Background>) -> Color {
     match background {
         Some(Background::Color(color)) => color,
-        Some(Background::Gradient(_)) | None => Color::TRANSPARENT,
+        Some(Background::Gradient(gradient)) => Ramp::of_iced(&gradient).middle(),
+        None => Color::TRANSPARENT,
     }
 }
 

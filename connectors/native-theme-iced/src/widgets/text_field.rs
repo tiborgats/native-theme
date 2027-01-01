@@ -28,8 +28,10 @@ use crate::LineAlign;
 use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
 use crate::focus_ring::{FocusRing, RingLook};
 use crate::opacity::{Faded as _, ink};
+use crate::paint::form::Form;
 use crate::paint::{Look, paint_part};
 use crate::styles::disabled_hint;
+use crate::toolkit::styles::painted;
 use crate::widgets::button::line_align_of;
 use crate::{Mapped, RingHomes, Unmapped, part_ring_look, radius_of, text_color_of, to_color};
 
@@ -271,6 +273,10 @@ pub(crate) fn field_status(state: WidgetState) -> Status {
 /// A style function of iced's field.
 type StyleFn<'a> = Rc<dyn Fn(&Theme, Status) -> text_input::Style + 'a>;
 
+/// Where a field's line lies, its centre's inset where the part states it,
+/// and the form of its line and corners.
+type BoxLine = (LineAlign, Option<f32>, Form);
+
 /// The states iced paints a field at ([`field_status`]), each with where
 /// the theme states its line.
 const BOX_STATES: [(WidgetState, &str); 5] = [
@@ -288,18 +294,20 @@ const BOX_STATES: [(WidgetState, &str); 5] = [
 /// where the field's fill ends under an opaque one: kde-breeze's at the
 /// pen's centre line (kde-more.md K215), and how far inside the edge that
 /// centre lies where the part states it (`PartStyle::stroke_inset`: probe
-/// FP's 0.5005).
+/// FP's 0.5005); and its [`Form`], the line under WinUI's focused field
+/// among it.
 ///
 /// # Errors
 ///
 /// [`Unmapped`] where the theme states an alignment iced has no form for,
 /// or an inset core refuses.
-fn box_aligns(r: &ResolvedTheme) -> Mapped<[(LineAlign, Option<f32>); 5]> {
+fn box_aligns(r: &ResolvedTheme) -> Mapped<[BoxLine; 5]> {
     let [rest, hover, focus, both, disabled] = BOX_STATES.map(|(state, home)| {
         let field = r.input.field(state);
         Ok((
             line_align_of(&field, home)?,
             crate::paint::stroke_inset_of(&field, home)?,
+            Form::of(&field),
         ))
     });
     Ok([rest?, hover?, focus?, both?, disabled?])
@@ -311,7 +319,7 @@ fn box_aligns(r: &ResolvedTheme) -> Mapped<[(LineAlign, Option<f32>); 5]> {
 pub(crate) fn box_look(
     style: &StyleFn<'_>,
     fades: &FieldFades,
-    aligns: &[(LineAlign, Option<f32>); 5],
+    aligns: &[BoxLine; 5],
     theme: &Theme,
     progress: &Fades,
     state: WidgetState,
@@ -319,17 +327,17 @@ pub(crate) fn box_look(
     let none: Arc<[ShadowLayer]> = Arc::from([]);
     fades.look(progress, state, |x| {
         let own = style(theme, field_status(x));
-        let (align, inset) = box_align(aligns, x);
-        Look::of_style(Some(own.background), own.border, Arc::clone(&none), align).with_inset(inset)
+        let (align, inset, form) = box_align(aligns, x);
+        let fill = painted(Some(own.background));
+        Look::of_style(Some(own.background), own.border, Arc::clone(&none), *align)
+            .with_inset(*inset)
+            .with_form(form, fill)
     })
 }
 
 /// Of `aligns` ([`box_aligns`]), the one at `state`.
-fn box_align(
-    aligns: &[(LineAlign, Option<f32>); 5],
-    state: WidgetState,
-) -> (LineAlign, Option<f32>) {
-    let [rest, hover, focus, both, disabled] = *aligns;
+fn box_align(aligns: &[BoxLine; 5], state: WidgetState) -> &BoxLine {
+    let [rest, hover, focus, both, disabled] = aligns;
     match field_status(state) {
         Status::Active => rest,
         Status::Hovered => hover,
@@ -443,8 +451,8 @@ where
     style: StyleFn<'a>,
     fades: FieldFades,
     /// Where the field's line lies at each state iced paints it at, and
-    /// its centre's inset where the part states it.
-    aligns: Box<[(LineAlign, Option<f32>); 5]>,
+    /// its centre's inset where the part states it, and its form.
+    aligns: Box<[BoxLine; 5]>,
     look: TextLook,
     /// Where the text and the placeholder stand, where the theme says.
     place: Option<FieldText>,

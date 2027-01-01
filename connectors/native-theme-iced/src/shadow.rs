@@ -66,6 +66,11 @@ pub(crate) fn fits_cells(bytes: usize) -> bool {
     bytes <= CACHE_BOUND
 }
 
+mod curve;
+mod formed;
+
+pub(crate) use formed::{Formed, Shade, draw_formed};
+
 /// The steps per pixel of the grid a box's edges are put on before they
 /// are floored and keyed ([`draw`]): an `f32` place times an `f32` scale
 /// carries noise of up to some 1e-4 of a pixel at 2000 logical px (0.1 of
@@ -101,7 +106,8 @@ pub(crate) struct Layer {
 }
 
 /// A box with rounded corners by its edges, in physical pixels; its radii
-/// top left, top right, bottom right, bottom left.
+/// top left, top right, bottom right, bottom left, each corner a circle's
+/// or, where `continuous`, the continuous curve's ([`curve`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Shape {
     pub left: f64,
@@ -109,6 +115,7 @@ pub(crate) struct Shape {
     pub right: f64,
     pub bottom: f64,
     pub radii: [f64; 4],
+    pub continuous: bool,
 }
 
 /// A rectangle of cells of one colour, in physical pixels.
@@ -211,7 +218,7 @@ pub(crate) fn draw(
     // `as` saturates a box that far out, which is not drawn anyway.
     let anchors = floors.map(|floor| floor as i32);
     let [fl, ft, fr, fb] = anchors;
-    let nine = cut_lines(phases, part.radii, layers).filter(|[cl, ct, cr, cb]| {
+    let nine = cut_lines(phases, part.radii, part.continuous, layers).filter(|[cl, ct, cr, cb]| {
         fl.saturating_add(*cl) < fr.saturating_add(*cr)
             && ft.saturating_add(*ct) < fb.saturating_add(*cb)
     });
@@ -221,9 +228,10 @@ pub(crate) fn draw(
             key.push(0);
             key.extend(phases.map(f64::to_bits));
             key.extend(part.radii.map(f64::to_bits));
+            key.push(u64::from(part.continuous));
             over.push(&mut key);
             push_layers(&mut key, layers);
-            cached(key, || nine_slice(phases, part.radii, layers, over, cuts))
+            cached(key, || nine_slice(phases, part, layers, over, cuts))
         }
         None => {
             let own = Shape {
@@ -231,11 +239,12 @@ pub(crate) fn draw(
                 top: phases[1],
                 right: right - floors[0],
                 bottom: bottom - floors[1],
-                radii: part.radii,
+                ..*part
             };
             key.push(1);
             key.extend([own.left, own.top, own.right, own.bottom].map(f64::to_bits));
             key.extend(part.radii.map(f64::to_bits));
+            key.push(u64::from(part.continuous));
             over.push(&mut key);
             push_layers(&mut key, layers);
             cached(key, || whole(&own, layers, over))
@@ -482,7 +491,7 @@ impl Pass {
                 top: shape.top + by(top, height, dy),
                 right: shape.right + by(right, width, dx),
                 bottom: shape.bottom + by(bottom, height, dy),
-                radii: shape.radii,
+                ..*shape
             }
         };
         Self {
@@ -525,6 +534,7 @@ impl Pass {
                 .map(f64::to_bits),
             );
             key.extend(shape.radii.map(f64::to_bits));
+            key.push(u64::from(shape.continuous));
         }
         key.push(u64::from(self.hole.is_some()));
         key.extend(self.rgba.map(f64::to_bits));
@@ -563,22 +573,12 @@ impl Pass {
 /// bytes, or where core lays nothing for a drawing's path: nothing is
 /// drawn.
 pub(crate) fn draw_own(passes: &[Pass], mut emit: impl FnMut(&Cells)) -> Result<(), TooLarge> {
-    let on_grid = |shape: &Shape| {
-        Shape {
-            left: on_grid(shape.left),
-            top: on_grid(shape.top),
-            right: on_grid(shape.right),
-            bottom: on_grid(shape.bottom),
-            radii: shape.radii,
-        }
-        .fitted()
-    };
     let passes: Vec<Pass> = passes
         .iter()
         .filter(|pass| !pass.shape.is_empty() && pass.rgba[3] > 0.0)
         .map(|pass| Pass {
-            shape: on_grid(&pass.shape),
-            hole: pass.hole.as_ref().map(on_grid),
+            shape: shape_on_grid(&pass.shape),
+            hole: pass.hole.as_ref().map(shape_on_grid),
             rgba: pass.rgba,
             qt: pass.qt,
         })
@@ -703,7 +703,7 @@ fn own_nine(passes: &[Pass], (width, height): (f64, f64), cuts: [i32; 4]) -> Opt
 pub(crate) fn fits(layers: &[Layer], radii: [f64; 4]) -> bool {
     let pill = radii.iter().any(|r| r.is_infinite());
     let cut = if pill { [0.0; 4] } else { radii };
-    let Some([cl, ct, cr, cb]) = cut_edges([0.0; 4], cut, layers) else {
+    let Some([cl, ct, cr, cb]) = cut_edges([0.0; 4], cut, false, layers) else {
         return false;
     };
     let (right, bottom) = (cl.ceil() + 1.0 - cr.floor(), ct.ceil() + 1.0 - cb.floor());
@@ -717,6 +717,7 @@ pub(crate) fn fits(layers: &[Layer], radii: [f64; 4]) -> bool {
         } else {
             radii
         },
+        continuous: false,
     };
     grid_bytes(&least, layers) <= CACHE_BOUND as f64
 }
@@ -724,6 +725,19 @@ pub(crate) fn fits(layers: &[Layer], radii: [f64; 4]) -> bool {
 /// `v` on the grid of [`GRID`] steps per pixel.
 fn on_grid(v: f64) -> f64 {
     (v * GRID).round() / GRID
+}
+
+/// `shape` with its edges on the grid of [`GRID`] steps per pixel and its
+/// radii fitted to them.
+fn shape_on_grid(shape: &Shape) -> Shape {
+    Shape {
+        left: on_grid(shape.left),
+        top: on_grid(shape.top),
+        right: on_grid(shape.right),
+        bottom: on_grid(shape.bottom),
+        ..*shape
+    }
+    .fitted()
 }
 
 /// Each number of `layers` as its bits, onto `key`.
@@ -872,24 +886,43 @@ impl Slices {
 /// begin where neither a rounded corner of the box nor any layer's corner
 /// or perpendicular edge reaches, within the blur's reach. `None` where a
 /// number is not finite.
-fn cut_lines(phases: [f64; 4], radii: [f64; 4], layers: &[Layer]) -> Option<[i32; 4]> {
-    cut_edges(phases, radii, layers).map(|[left, top, right, bottom]| {
+fn cut_lines(
+    phases: [f64; 4],
+    radii: [f64; 4],
+    continuous: bool,
+    layers: &[Layer],
+) -> Option<[i32; 4]> {
+    cut_edges(phases, radii, continuous, layers).map(|[left, top, right, bottom]| {
         [left.ceil(), top.ceil(), right.floor(), bottom.floor()].map(|v| v as i32)
     })
 }
 
 /// [`cut_lines`] before they are put on whole pixels: where the strips may
-/// begin at the earliest, from the box's floored edges.
-fn cut_edges(phases: [f64; 4], radii: [f64; 4], layers: &[Layer]) -> Option<[f64; 4]> {
+/// begin at the earliest, from the box's floored edges. A `continuous`
+/// corner reaches along the edges as far as a box with room for it lets it
+/// ([`curve::REACH`]); a box with less is computed whole.
+fn cut_edges(
+    phases: [f64; 4],
+    radii: [f64; 4],
+    continuous: bool,
+    layers: &[Layer],
+) -> Option<[f64; 4]> {
+    let along = |radius: f64| {
+        if continuous {
+            radius * curve::REACH
+        } else {
+            radius
+        }
+    };
     let [pl, pt, pr, pb] = phases;
-    let [tl, tr, br, bl] = radii;
+    let [tl, tr, br, bl] = radii.map(along);
     let mut left = pl + tl.max(bl);
     let mut top = pt + tl.max(tr);
     let mut right = pr - tr.max(br);
     let mut bottom = pb - br.max(bl);
     for layer in layers {
         let growth = growth(layer);
-        let [gtl, gtr, gbr, gbl] = radii.map(|r| grown_radius(r, growth));
+        let [gtl, gtr, gbr, gbl] = radii.map(|r| along(grown_radius(r, growth)));
         let reach = REACH * layer.blur / 2.0;
         left = left.max(pl - growth + layer.offset_x + gtl.max(gbl) + reach);
         top = top.max(pt - growth + layer.offset_y + gtl.max(gtr) + reach);
@@ -912,13 +945,13 @@ fn growth(layer: &Layer) -> f64 {
     }
 }
 
-/// The nine-slice of a box whose edges lie `phases` past their floors,
-/// under what the box lays `over` them, computed on the smallest such box whose
-/// strips are one pixel long, with the strips' cut lines `cuts`; `None`
-/// where its canvas is too large ([`Grid::of`]).
+/// The nine-slice of a box with `of`'s corners whose edges lie `phases`
+/// past their floors, under what the box lays `over` them, computed on the
+/// smallest such box whose strips are one pixel long, with the strips' cut
+/// lines `cuts`; `None` where its canvas is too large ([`Grid::of`]).
 fn nine_slice(
     phases: [f64; 4],
-    radii: [f64; 4],
+    of: &Shape,
     layers: &[Layer],
     over: Over,
     cuts: [i32; 4],
@@ -933,7 +966,7 @@ fn nine_slice(
         top: phases[1],
         right: f64::from(fr) + phases[2],
         bottom: f64::from(fb) + phases[3],
-        radii,
+        ..*of
     };
     let grid = Grid::of(&part, layers, over)?;
     Some(Slices::Nine(sliced(&grid, cuts, (fr, fb), CLEAR)))
@@ -1057,7 +1090,7 @@ fn grid_bytes(part: &Shape, layers: &[Layer]) -> f64 {
         .filter(|(_, corner)| corner.radius > 0.0)
         .map(|(sigma, corner)| {
             let step = (sigma / 2.0).max(1.0 / 16.0);
-            let nodes = 5.0 * (corner.radius / step).ceil().max(1.0);
+            let nodes = 5.0 * (corner.down / step).ceil().max(1.0);
             lines * (nodes * size_of::<f64>() as f64 + size_of::<Vec<f64>>() as f64)
         })
         .sum();
@@ -1561,6 +1594,7 @@ impl Shape {
             right: self.right + growth,
             bottom: self.bottom + growth,
             radii: self.radii.map(|radius| grown_radius(radius, growth)),
+            continuous: self.continuous,
         }
         .fitted()
     }
@@ -1572,7 +1606,7 @@ impl Shape {
             top: self.top + dy,
             right: self.right + dx,
             bottom: self.bottom + dy,
-            radii: self.radii,
+            ..*self
         }
     }
 
@@ -1582,15 +1616,16 @@ impl Shape {
     /// corners end and from where its bottom corners begin to its bottom
     /// edge.
     fn runs(&self) -> (Runs, Runs) {
-        let [tl, tr, br, bl] = self.radii;
+        let [[tl, tl_down], [tr, tr_down], [br, br_down], [bl, bl_down]] =
+            self.corners().map(|corner| [corner.across, corner.down]);
         (
             [
                 (self.left, self.left + tl.max(bl)),
                 (self.right - tr.max(br), self.right),
             ],
             [
-                (self.top, self.top + tl.max(tr)),
-                (self.bottom - br.max(bl), self.bottom),
+                (self.top, self.top + tl_down.max(tr_down)),
+                (self.bottom - br_down.max(bl_down), self.bottom),
             ],
         )
     }
@@ -1598,12 +1633,18 @@ impl Shape {
     /// The four corners, from the top left clockwise.
     fn corners(&self) -> [Corner; 4] {
         let [tl, tr, br, bl] = self.radii;
-        [
+        let corners = [
             Corner::new(tl, self.left + tl, self.top + tl, -1.0, -1.0),
             Corner::new(tr, self.right - tr, self.top + tr, 1.0, -1.0),
             Corner::new(br, self.right - br, self.bottom - br, 1.0, 1.0),
             Corner::new(bl, self.left + bl, self.bottom - bl, -1.0, 1.0),
-        ]
+        ];
+        if self.continuous {
+            let half = [self.width() / 2.0, self.height() / 2.0];
+            corners.map(|corner| corner.continuous(half))
+        } else {
+            corners
+        }
     }
 
     /// The share of the pixel square from `(x, y)` to `(x + 1, y + 1)` the
@@ -1689,6 +1730,14 @@ struct Corner {
     side_x: f64,
     /// -1 for a top corner, 1 for a bottom one.
     side_y: f64,
+    /// How far from the shape's corner the curve reaches along the
+    /// horizontal edge and along the vertical one: the radius, but for a
+    /// continuous curve.
+    across: f64,
+    down: f64,
+    /// Whether the curve is the continuous one ([`curve`]), a circle's arc
+    /// otherwise.
+    continuous: bool,
 }
 
 impl Corner {
@@ -1699,13 +1748,59 @@ impl Corner {
             cy,
             side_x,
             side_y,
+            across: radius,
+            down: radius,
+            continuous: false,
         }
     }
 
-    /// The square between the arc's centre and the shape's corner.
+    /// This corner on the continuous curve, in a box whose half sides,
+    /// across and down, are `half`.
+    fn continuous(self, half: [f64; 2]) -> Self {
+        let [across, down] = half.map(|half| curve::reach(self.radius, half));
+        Self {
+            across,
+            down,
+            continuous: true,
+            ..self
+        }
+    }
+
+    /// The shape's corner the curve rounds.
+    fn tip(&self) -> (f64, f64) {
+        (
+            self.cx + self.side_x * self.radius,
+            self.cy + self.side_y * self.radius,
+        )
+    }
+
+    /// How far from the vertical edge the continuous curve lies at `depth`
+    /// from the horizontal one, both from the shape's corner inward; 0 past
+    /// its end.
+    fn across_at(&self, depth: f64) -> f64 {
+        curve::across_at(self.radius, [self.across, self.down], depth)
+    }
+
+    /// Whether the continuous curve cuts off the point `depths` from the
+    /// vertical and the horizontal edge.
+    fn cuts_point(&self, [across, down]: [f64; 2]) -> bool {
+        across < self.across_at(down)
+    }
+
+    /// The square between the arc's centre and the shape's corner; for the
+    /// continuous curve the rectangle from that corner as far as it reaches.
     fn square(&self) -> Rect {
-        let (x0, x1) = ordered(self.cx, self.cx + self.side_x * self.radius);
-        let (y0, y1) = ordered(self.cy, self.cy + self.side_y * self.radius);
+        let (tip_x, tip_y) = self.tip();
+        let (in_x, in_y) = if self.continuous {
+            (
+                tip_x - self.side_x * self.across,
+                tip_y - self.side_y * self.down,
+            )
+        } else {
+            (self.cx, self.cy)
+        };
+        let (x0, x1) = ordered(in_x, tip_x);
+        let (y0, y1) = ordered(in_y, tip_y);
         Rect {
             left: x0,
             top: y0,
@@ -1726,6 +1821,13 @@ impl Corner {
         {
             return false;
         }
+        if self.continuous {
+            let (tip_x, tip_y) = self.tip();
+            return self.cuts_point([
+                (tip_x - rect.left).abs().max((tip_x - rect.right).abs()),
+                (tip_y - rect.top).abs().max((tip_y - rect.bottom).abs()),
+            ]);
+        }
         let nearest_x = self.cx.clamp(rect.left, rect.right);
         let nearest_y = self.cy.clamp(rect.top, rect.bottom);
         (nearest_x - self.cx).hypot(nearest_y - self.cy) >= self.radius
@@ -1740,6 +1842,14 @@ impl Corner {
         let Some(common) = rect.meet(&self.square()) else {
             return false;
         };
+        if self.continuous {
+            let (tip_x, tip_y) = self.tip();
+            let nearer = |tip: f64, a: f64, b: f64| (tip - a).abs().min((tip - b).abs());
+            return self.cuts_point([
+                nearer(tip_x, common.left, common.right),
+                nearer(tip_y, common.top, common.bottom),
+            ]);
+        }
         let far_x = farther(self.cx, common.left, common.right);
         let far_y = farther(self.cy, common.top, common.bottom);
         (far_x - self.cx).hypot(far_y - self.cy) > self.radius
@@ -1752,9 +1862,12 @@ impl Corner {
     fn strip(&self, w: f64) -> (f64, f64, f64) {
         let r = self.radius;
         let q = w * w;
-        let edge_y = self.cy + self.side_y * r;
-        let edge_x = self.cx + self.side_x * r;
-        let width = r - w * (2.0 * r - q).max(0.0).sqrt();
+        let (edge_x, edge_y) = self.tip();
+        let width = if self.continuous {
+            self.across_at(q)
+        } else {
+            r - w * (2.0 * r - q).max(0.0).sqrt()
+        };
         let (x0, x1) = ordered(edge_x, edge_x - self.side_x * width);
         (edge_y - self.side_y * q, x0, x1)
     }
@@ -1776,10 +1889,11 @@ impl Corner {
         }
         // Gauss–Legendre on equal pieces of `w` from 0 to √r, as many as
         // the depth `r` holds of half a standard deviation, each at least
-        // 1/16 of a pixel; dq = 2w dw.
+        // 1/16 of a pixel; dq = 2w dw. A continuous curve goes as deep as it
+        // reaches.
         let step = (sigma / 2.0).max(1.0 / 16.0);
         let nodes: Vec<(f64, f64, f64, f64)> =
-            gauss_legendre_nodes(0.0, self.radius.sqrt(), pieces(self.radius, step))
+            gauss_legendre_nodes(0.0, self.down.sqrt(), pieces(self.down, step))
                 .into_iter()
                 .map(|(w, weight)| {
                     let (row, x0, x1) = self.strip(w);
@@ -1829,14 +1943,19 @@ impl Corner {
         let edge_x = self.cx + self.side_x * r;
         let depth = |row: f64| (row - edge_y) * -self.side_y;
         let (near, far) = ordered(depth(y - reach), depth(y + reach));
-        let (from, to) = (near.max(0.0), far.min(r));
+        let (from, to) = (near.max(0.0), far.min(self.down));
         if from >= to {
             return 0.0;
         }
         let mut breaks = vec![from, to, depth(y - 0.5), depth(y + 0.5)];
         for column in [x - 0.5, x + 0.5] {
             let inset = (column - edge_x) * -self.side_x;
-            if inset > 0.0 && inset < r {
+            if self.continuous {
+                if inset > 0.0 && inset < self.across {
+                    // The curve is the same from either edge.
+                    breaks.push(curve::across_at(r, [self.down, self.across], inset));
+                }
+            } else if inset > 0.0 && inset < r {
                 breaks.push(r - (r * r - (r - inset) * (r - inset)).sqrt());
             }
         }

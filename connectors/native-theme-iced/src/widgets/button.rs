@@ -36,6 +36,7 @@ use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
 use crate::focus_ring::{Focus, RingLook, UnderlineLook, lines_stay, rings_stay, text_box};
 use crate::mapping::borders::{line_or_none, stroke_width};
 use crate::opacity::ink;
+use crate::paint::form::Form;
 use crate::paint::{Look, paint_part, shadows_of};
 use crate::toolkit::styles::{Line, painted};
 use crate::{LineAlign, Mapped, RingHomes, part_ring_look};
@@ -284,6 +285,9 @@ pub(crate) struct StateLook {
     /// How far inside the edge the body's line's centre lies, where the
     /// part states it (`PartStyle::stroke_inset`).
     pub(crate) inset: Option<f32>,
+    /// What the body's line and corners are where iced's border has no form
+    /// for them.
+    pub(crate) form: Form,
     /// The icon's paint: in the label's colour where the theme states none,
     /// at iced's own opacity where it states none.
     pub(crate) icon: MarkPaint,
@@ -342,6 +346,7 @@ impl ButtonLook {
             focus_line: None,
             align: LineAlign::Inside,
             inset: None,
+            form: Form::default(),
             icon: MarkPaint::default(),
         };
         Self {
@@ -585,6 +590,11 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             focus_line,
             align: line_align_of(&body, homes.body)?,
             inset: crate::paint::stroke_inset_of(&body, homes.body)?,
+            form: if kind == ButtonKind::Link {
+                Form::default()
+            } else {
+                Form::of(&body)
+            },
             icon: MarkPaint::of(&source.icon(r, flags)),
         })
     };
@@ -1508,9 +1518,14 @@ fn body_look(
         align = line.align;
     }
     let shadows = look.map_or_else(|| Arc::from([]), |look| Arc::clone(&look.shadows));
-    Look::of_style(drawn.background, border, shadows, align)
+    let fill = painted(drawn.background);
+    let body = Look::of_style(drawn.background, border, shadows, align)
         .with_inset(look.and_then(|look| look.inset))
-        .at_opacity(opacity)
+        .at_opacity(opacity);
+    match look {
+        Some(look) => body.with_form(&look.form, fill),
+        None => body,
+    }
 }
 
 /// The status iced's button is drawn in for a body at `state`.

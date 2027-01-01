@@ -24,7 +24,7 @@ palette.
    `tab_flares`, `Spinner`) cover details iced cannot express in `Style`.
 
 A value the theme may leave unstated, or state in a form iced cannot draw
-(gradient-only fills, concentric corners),
+(a fill of two gradients or a radial one, concentric corners),
 comes back as `Mapped<T>`: `Ok(value)`, or `Err(Unmapped)` whose `home()`
 names the theme property (such as `button.body(NONE).stroke.width`). Where the
 theme states nothing for a value iced has a default of its own for, iced's
@@ -1914,16 +1914,34 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   a large rounded part at a high scale) its fill, shadow and line each fade
   on their own, and the fill shows under the line and through the shadow.
   No preset states an inner shadow.
-- **Strokes, corners, fills, shadows:** `Border` holds one colour and width
+- **Strokes, corners, fills, shadows:** what the crate's own widgets and
+  `part_box` paint keeps, where the window's scale is stated
+  (`window_scale`), each side of a stroke in its own width and colour round
+  the corners, two sides meeting on the line from the box's corner to the
+  inner one; a fill of one linear gradient, with plain layers under and over
+  it; and the continuous corner (`CornerCurve::Continuous`): each physical
+  pixel one colour, the same on `wgpu` and `tiny-skia`. In a tree not wrapped
+  they draw the gradient's colour halfway along, the stroke as below and the
+  circular corner. Under Qt's raster rule (kde-breeze) a stroke whose fourth
+  side differs is drawn in the other three's colour by Qt's pen.
+  `[toolkit]` On iced's own widgets (`styles::*`) `Border` holds one colour,
+  one width and circular corners (iced_core 0.14.0 `src/border.rs`)
   (a per-side stroke of one width whose sides are solid, at least three of them
   one colour, is drawn uniform in that colour via `Stroke::prevailing`; any
   other, a line on one edge among them, is drawn as no line, a border 0 wide
   with the stated corners, and never fails the theme; `styles::toolbar`
   draws a stroke of one line all round, or one a per-side stroke reduces to
   so, as its container's border and no rule under the bar, and of any other
-  per-side stroke the rule under the bar is its bottom side). Continuous (squircle) corners render circular; concentric
-  radii return `Unmapped`. Layered fills use their fallback solid colour
-  (gradient-only fills return `Unmapped`). On iced's own widgets (`styles::*`)
+  per-side stroke the rule under the bar is its bottom side), and a continuous
+  corner is circular there. Concentric radii return `Unmapped` everywhere.
+  The styles of iced's button (the plain, default, primary, checked and
+  toolbar's one and a segment), check box, radio button and toggler hand iced
+  a fill's linear gradient of up to the 8 stops iced holds, which `wgpu`
+  draws with noise of its own (iced_wgpu 0.14.0
+  `src/shader/quad/gradient.wgsl`); every other style gives its colour
+  halfway along. Other layered fills use their fallback solid colour, and
+  gradients that come to no one linear gradient (two of them, a radial one)
+  return `Unmapped`. On iced's own widgets
   `Shadow` supports one outset layer without spread (inset and additional
   layers are dropped), and `iced_aw`'s card has none. Borders are
   pre-composited for `wgpu`'s fill clipping; on `tiny-skia`, translucent
@@ -2006,8 +2024,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   report, since iced gives a widget's drawing no way to report (KDE's
   window shadow, K6, is drawn up to a scale of 3, its other shadows up to
   7 and beyond). An opacity other than 1 returns `Unmapped` from
-  `part_box`. A per-side line that does not reduce to one line all round
-  is drawn, by `part_box` and every widget of the crate, where its drawn
+  `part_box`. In a tree not wrapped in `window_scale` a per-side line that
+  does not reduce to one line all round is drawn, by `part_box` and every widget of the crate, where its drawn
   sides meet no rounded corner, or run on round each they meet in one width
   and one colour over an opaque fill (kde-breeze's selected tab, three
   sides and two round corners). Any other is not drawn: the fill, the
