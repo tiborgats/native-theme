@@ -5461,9 +5461,9 @@ fn the_expander_and_the_card_take_the_themes_sizes(cx: &mut TestAppContext) {
 /// track's 9 less that padding, as libadwaita rounds every toggle
 /// (`_toggle-group.scss:29` at libadwaita 1.10.0), read from the scene's
 /// quads; each item of its framed expander is filled with
-/// `expander.container(NONE).fill` and casts the two layers of
-/// `expander.container(NONE).shadows` (§2.27), which its frame paints
-/// round it: in both schemes. The painted shadows are read on GPUI Fast
+/// `expander.container(NONE).fill` and casts the three layers of
+/// `expander.container(NONE).shadows`, the 1 px outline and the two soft
+/// ones (gnome.md 3.21), which its frame paints round it: in both schemes. The painted shadows are read on GPUI Fast
 /// alone, whose scene a test can read them from.
 #[cfg(feature = "widgets")]
 #[gpui::test]
@@ -5543,9 +5543,9 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
             }
         }
         hover(&mut cx, point(px(0.), px(0.)));
-        let (Some(fill), Some(2)) = (expander.fill, expander.shadows.as_ref().map(Vec::len)) else {
+        let (Some(fill), Some(3)) = (expander.fill, expander.shadows.as_ref().map(Vec::len)) else {
             faults.push(format!(
-                "{mode:?}: adwaita states no expander fill or not its two shadow layers: {:?}, {:?}",
+                "{mode:?}: adwaita states no expander fill or not its three shadow layers: {:?}, {:?}",
                 expander.fill, expander.shadows
             ));
             continue;
@@ -5652,34 +5652,33 @@ fn adwaitas_segmented_control_and_expander_are_drawn_as_stated(cx: &mut TestAppC
 /// its `AccordionItem` fills itself (accordion.rs, `RenderOnce for
 /// AccordionItem`): read from the drawn layout and the scene's quads.
 /// windows-11 frames each item on its own (`expander.frame_enabled`).
+/// Its page is taller than [`WINDOW_SIZE`] at its sizes, the expander past
+/// the pane's bottom edge and so not painted there; it is read in
+/// [`TALL_WINDOW`].
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn an_unstated_track_padding_and_expander_fill_are_upstreams(cx: &mut TestAppContext) {
-    unstated_track_padding_and_expander_fill(cx, "windows-11", WINDOW_SIZE, Some(true));
+    unstated_track_padding_and_expander_fill(cx, "windows-11", Some(true));
 }
 
 /// [`an_unstated_track_padding_and_expander_fill_are_upstreams`] where the
 /// theme states no `expander.frame_enabled` either, so the items share
 /// upstream's one frame (`native_expander`'s shared frame): material-3.
-/// Its page is taller than [`WINDOW_SIZE`] at its sizes, the expander
-/// below the window's bottom edge and so not painted there; it is read in
-/// [`TALL_WINDOW`].
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn an_unstated_expander_fill_is_upstreams_in_a_shared_frame(cx: &mut TestAppContext) {
-    unstated_track_padding_and_expander_fill(cx, "material-3", TALL_WINDOW, None);
+    unstated_track_padding_and_expander_fill(cx, "material-3", None);
 }
 
-/// The two tests above under `preset` in a window of `window`, its
-/// expander's `frame_enabled` stated as `frame_enabled`.
+/// The two tests above under `preset`, its expander's `frame_enabled`
+/// stated as `frame_enabled`.
 #[cfg(feature = "widgets")]
 fn unstated_track_padding_and_expander_fill(
     cx: &mut TestAppContext,
     preset: &'static str,
-    window: gpui::Size<Pixels>,
     frame_enabled: Option<bool>,
 ) {
-    let (showcase, _root, mut cx) = open(cx, window);
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_light_preset(&mut cx, &showcase, preset);
     show(&mut cx, &showcase, Page::Basic);
     draw(&mut cx);
@@ -8243,9 +8242,13 @@ fn the_sidebar_toggle_collapses_its_sample(cx: &mut TestAppContext) {
 /// gives, and each reporting that builder and the home it reads. gpui-component's
 /// own set is chosen, so the icon is there to measure.
 ///
+/// Where the theme states no size (adwaita's dialog and panel, gnome.md
+/// 1.13) the icon is upstream's default, `Size::Medium`, 1 rem, and its
+/// size line says so.
+///
 /// A size platform-facts §2.1.8 documents none for on the installed native
 /// preset's platform says it has no platform source: adwaita's dialog and
-/// panel (platform-facts.md:1139-1140), and none of kde-breeze's. The preset
+/// panel given one here, and none of kde-breeze's. The preset
 /// is named the way the preset Combobox names it, which `use_preset`
 /// leaves alone. Under `default` the caveat is the preset's the desktop
 /// theme is built on: `default` standing for adwaita, as it does on GNOME,
@@ -8258,18 +8261,13 @@ fn the_icon_sizes_section_shows_every_icon_size(cx: &mut TestAppContext) {
             this.select_icon_set("gpui-component built-in (Lucide)", window, cx);
         });
     });
-    for (chosen, preset, unsourced) in [
-        ("kde-breeze", "kde-breeze", &[][..]),
-        (
-            "adwaita",
-            "adwaita",
-            &[IconSizeContext::Dialog, IconSizeContext::Panel][..],
-        ),
-        (
-            "default",
-            "adwaita",
-            &[IconSizeContext::Dialog, IconSizeContext::Panel][..],
-        ),
+    let dialog_and_panel = [IconSizeContext::Dialog, IconSizeContext::Panel];
+    // The size given to the dialog's and the panel's icon, where one is.
+    for (chosen, preset, given) in [
+        ("kde-breeze", "kde-breeze", None),
+        ("adwaita", "adwaita", None),
+        ("adwaita", "adwaita", Some(48.0)),
+        ("default", "adwaita", Some(48.0)),
     ] {
         use_preset(&mut cx, &showcase, preset);
         // After the install, which names the theme it installed: `default`
@@ -8280,6 +8278,18 @@ fn the_icon_sizes_section_shows_every_icon_size(cx: &mut TestAppContext) {
                 this.default_preset = preset.to_string();
             });
         });
+        if given.is_some() {
+            let r = theme(&mut cx, &showcase);
+            assert!(r.is_some(), "{preset}: no 0.8.0 theme is installed");
+            let Some(mut r) = r else { return };
+            r.icons.sizes.dialog = given;
+            r.icons.sizes.panel = given;
+            install_next(&mut cx, &r);
+        }
+        // adwaita states no size for the two where none is given them.
+        let unstated = |context: IconSizeContext| {
+            preset == "adwaita" && given.is_none() && dialog_and_panel.contains(&context)
+        };
         let preset = if chosen == preset {
             preset.to_string()
         } else {
@@ -8290,14 +8300,26 @@ fn the_icon_sizes_section_shows_every_icon_size(cx: &mut TestAppContext) {
             let size = read(&mut cx, &showcase, |_this, cx| {
                 crate::support::value(cx, context.builder())
             });
-            let Some(Ok(gpui_component::Size::Size(size))) = size else {
-                panic!("{preset}: the {context:?} builder gives {size:?}, not a size");
+            let side = match size {
+                Some(Ok(gpui_component::Size::Size(size))) if !unstated(context) => Some(size),
+                Some(Ok(gpui_component::Size::Medium)) if unstated(context) => {
+                    Some(cx.update(|window, _| window.rem_size()))
+                }
+                _ => None,
             };
+            assert!(
+                side.is_some(),
+                "{preset}: the {context:?} builder gives {size:?}"
+            );
+            let Some(side) = side else { continue };
             let icon = bounds_of(&mut cx, context.icon_box());
-            assert_eq!(
-                (icon.size.width, icon.size.height),
-                (size, size),
-                "{preset}: the {context:?} icon is laid out at {:?}, its builder gives {size:?}",
+            // Within the device pixel the layout snaps each edge to.
+            let scale = cx.update(|window, _| window.scale_factor());
+            assert!(
+                [icon.size.width, icon.size.height]
+                    .iter()
+                    .all(|got| f32::from(*got - side).abs() * scale <= 1.0),
+                "{preset}: the {context:?} icon is laid out at {:?}, its builder gives {side:?}",
                 icon.size
             );
             let name = context.name();
@@ -8320,16 +8342,21 @@ fn the_icon_sizes_section_shows_every_icon_size(cx: &mut TestAppContext) {
                 "{preset}: the {name} cell does not name its home, {}: {info:?}",
                 context.home()
             );
-            let marked = info
+            let line = info
                 .as_ref()
-                .and_then(|i| i.instance.iter().find(|n| n.what == "size"))
-                .is_some_and(|n| {
-                    n.text.contains("has no platform source")
-                        && n.text.contains("native-theme's adwaita preset")
-                });
+                .and_then(|i| i.instance.iter().find(|n| n.what == "size"));
+            assert_eq!(
+                line.is_some_and(|n| n.text.contains("Size::Medium")),
+                unstated(context),
+                "{preset}: the {name} cell's size line says whose size it is wrongly: {info:?}"
+            );
+            let marked = line.is_some_and(|n| {
+                n.text.contains("has no platform source")
+                    && n.text.contains("native-theme's adwaita preset")
+            });
             assert_eq!(
                 marked,
-                unsourced.contains(&context),
+                given.is_some() && dialog_and_panel.contains(&context),
                 "{preset}: the {name} cell's size line marks an unsourced number wrongly: {info:?}"
             );
         }
@@ -27663,11 +27690,11 @@ fn the_selection_pair_swaps_only_where_the_inactive_fill_differs() {
 /// Where the theme strokes no line, the native number field's and the
 /// Basic table's infos claim none (M9-001, M9-003). Under adwaita light the
 /// field's `input.field(NONE)` stroke is 0 wide: its info claims no edge,
-/// says so, and no edge is painted round it. adwaita strokes its list frame
-/// and states the separator's thickness, so the table's infos run their
-/// 0-width branches on its installed 0.8.0 theme with the frame's stroke
-/// patched to 0 wide and the thickness set to 0: no frame edge, no grid
-/// line.
+/// says so, and no edge is painted round it. adwaita's list frame states no
+/// line (gnome.md 1.24) and its separator states a thickness, so the table's
+/// infos run their 0-width branches on its installed 0.8.0 theme with the
+/// frame's stroke patched to a coloured line 0 wide and the thickness set to
+/// 0: no frame edge, no grid line.
 #[cfg(feature = "widgets")]
 #[gpui::test]
 fn an_unstroked_edge_is_claimed_by_no_native_info(cx: &mut TestAppContext) {
@@ -27719,21 +27746,13 @@ fn an_unstroked_edge_is_claimed_by_no_native_info(cx: &mut TestAppContext) {
     let Some(mut next) = theme(&mut cx, &showcase) else {
         return;
     };
-    let container = next.list.container(native_theme::WidgetState::NONE);
-    let edge = crate::info::stroke_color_of(&container);
-    assert!(
-        edge.is_some() && crate::info::stroke_width_of(&container).is_some_and(|w| w > 0.0),
-        "adwaita no longer strokes its list frame, so the patched 0 width proves nothing"
-    );
+    let edge = next.colors.window.border;
+    assert!(edge.is_some(), "adwaita states no border colour");
     let Some(edge) = edge else { return };
-    let edge = gpui::Rgba::from(edge);
     next.apply_patch(&native_theme::ThemePatch::new().list(
-        native_theme::ListRule::new().container(native_theme::PartPatch::new().stroke(
-            native_theme::Stroke::uniform(
-                0.,
-                native_theme::Color::new(edge.r, edge.g, edge.b, edge.a),
-            ),
-        )),
+        native_theme::ListRule::new().container(
+            native_theme::PartPatch::new().stroke(native_theme::Stroke::uniform(0., edge)),
+        ),
     ));
     next.separator.thickness = 0.0;
     // adwaita shows no grid, which would hide the lines whatever their width.
@@ -32664,8 +32683,9 @@ fn the_row_fill_corner_routes_say_the_fills_are_rounded() {
 
 /// The fill of a row that meets a rounded list frame is rounded where it meets it, by the
 /// frame's inner radius (`list.container(NONE)`'s corner radius less its stroke width), as the egui
-/// (M9c T9) and iced (T9b) Basic pages round theirs, on either core: under adwaita the Basic
-/// table's header fill on its top corners, its last (selected) row's on its bottom corners,
+/// (M9c T9) and iced (T9b) Basic pages round theirs, on either core: under adwaita, its list
+/// frame given a line and round corners (`line_the_list_frame`), the Basic table's header
+/// fill on its top corners, its last (selected) row's on its bottom corners,
 /// and the List's first row, hovered, on its top corners; each square on its other corners.
 /// The fill is the quad of the row's own bounds the frame paints.
 #[gpui::test]
@@ -32673,13 +32693,15 @@ fn the_row_fills_are_rounded_where_they_meet_the_frame(cx: &mut TestAppContext) 
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
     show(&mut cx, &showcase, Page::Basic);
     use_preset(&mut cx, &showcase, "adwaita");
-    without_motion(&mut cx);
+    line_the_list_frame(&mut cx, &showcase);
     let inner = theme(&mut cx, &showcase)
         .and_then(|r| crate::demo::list_inner_radius(&r))
         .map(f32::from);
-    assert!(
-        inner.is_some_and(|inner| inner > 0.0),
-        "adwaita's list frame is rounded inside its line"
+    without_motion(&mut cx);
+    assert_eq!(
+        inner,
+        Some(8.0),
+        "precondition: the corners inside the patched list frame's line"
     );
     let Some(inner) = inner else { return };
     let row = bounds_of(&mut cx, "basic-list-row-0");

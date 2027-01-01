@@ -403,7 +403,7 @@ pub fn icon_size(
                 "size",
                 match size {
                     Some(size) => format!("{}px, {field}{unsourced}", px_text(size)),
-                    None => format!("upstream's own, the inherited text size: no native theme is installed, or it states no {field}, so no builder applies (icon.rs, Icon::into_svg)"),
+                    None => format!("upstream's own default, Size::Medium, size_4, as the theme states no {field}; the inherited text size where no native theme is installed, so no builder applies (icon.rs, Icon::into_svg)"),
                 },
             ),
         // An image keeps its own colours (`chrome_icon_note`), and is drawn
@@ -412,7 +412,7 @@ pub fn icon_size(
             "size",
             match size {
                 Some(size) => format!("{}px, {field}{unsourced}", px_text(size)),
-                None => format!("the inherited text size, as an Icon given no size is drawn (icon.rs, Icon::into_svg): no native theme is installed, or it states no {field}, so no builder applies"),
+                None => format!("the side of an Icon of upstream's own default, Size::Medium, size_4, as the theme states no {field}; the inherited text size, as an Icon given no size is drawn, where no native theme is installed, so no builder applies (icon.rs, Icon::into_svg)"),
             },
         ),
         ChromeIcon::Missing(_) | ChromeIcon::Unlisted(_) => info.instance(
