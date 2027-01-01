@@ -1404,9 +1404,7 @@ fn key_went_down(input: &egui::InputState, before: egui::Modifiers) -> bool {
 /// one moved or chose it, the row the last one chose and whether Ctrl was held for it, and where
 /// a Tab leaves, whether it is a Shift+Tab. Where the table keeps its selection (`acts`, [`Table::selection`]), what
 /// each key does to it, in their order, and Ctrl+A taken too where several lines may be
-/// selected (`all`), which selects nothing while a popup is open over the view: KDE's context
-/// menu has the key and does nothing with it, and the view has it again once the menu is closed
-/// (kde-more.md K1300).
+/// selected (`all`).
 fn take_keys(
     ui: &egui::Ui,
     cursor: &mut Cursor,
@@ -1415,7 +1413,6 @@ fn take_keys(
     (mut acts, all): (Option<&mut Vec<select::Act>>, bool),
 ) -> (bool, Option<(usize, bool)>, Option<bool>) {
     let shape = (rows, cursor.columns, cursor.page, (rtl, list));
-    let behind = popups::open_over(ui);
     let (mut moved_any, mut chosen, mut moving, mut left) = (false, None, false, None);
     ui.input_mut(|i| {
         i.events.retain(|event| {
@@ -1433,7 +1430,7 @@ fn take_keys(
             }
             let plain = !modifiers.alt && !modifiers.shift;
             if all && *key == egui::Key::A && modifiers.ctrl && !modifiers.mac_cmd && plain {
-                if let Some(acts) = acts.as_deref_mut().filter(|_| !behind) {
+                if let Some(acts) = acts.as_deref_mut() {
                     acts.push(select::Act::All);
                 }
                 return false;
@@ -1741,14 +1738,14 @@ fn show_themed<R>(
         let first = (0..rows).find(|row| !disabled_rows.contains(row));
         cursor.current = first.map(|row| (row, 0));
     }
-    // an open menu over the view has the keys there (GN-27, GN-84.8), under Qt's model the focus
-    // as well
-    let behind = walk.is_some() && popups::open_over(ui);
-    let keyed = ui.is_enabled() && holder.is_some() && !behind;
+    // a menu or another popup open over the view has the keys
+    let holder_on = holder.filter(|_| ui.is_enabled());
+    let keyed = holder_on.is_some_and(|holder| !popups::have_keys_of(ui, holder));
     // Escape leaves the view the focus, the current item and the selection, as KDE's view in a
     // window (K381), where egui would take the focus away (`Focus::begin_pass`); the key is not
-    // consumed, so in a dialog it reaches the dialog, which closes, as KDE's (K445)
-    if let Some(holder) = holder.filter(|_| keyed && qt) {
+    // consumed, so in a dialog it reaches the dialog, which closes, as KDE's (K445); behind an
+    // open menu too, which it closes (K1300)
+    if let Some(holder) = holder_on.filter(|_| qt) {
         let escape = egui::EventFilter {
             escape: true,
             ..Default::default()
@@ -4089,10 +4086,12 @@ impl Look {
     /// Whether a key of this pass asks the focused view for its context menu, as the model has it,
     /// taken from egui's input; not one of an open menu over the view.
     fn menu_asked(&self, ctx: &egui::Context) -> bool {
-        if self.qt {
+        if popups::any_open(ctx) {
+            false
+        } else if self.qt {
             views::menu_key_taken(ctx)
         } else {
-            self.walk == Some(Walk::WinUi) && !popups::any_open(ctx) && views::menu_keys_taken(ctx)
+            self.walk == Some(Walk::WinUi) && views::menu_keys_taken(ctx)
         }
     }
 

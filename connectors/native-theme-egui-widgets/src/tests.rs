@@ -87,6 +87,8 @@ mod menu;
 mod menu_bar_disabled;
 mod menu_focus;
 mod menu_keys;
+#[cfg(feature = "tables")]
+mod menu_over_views;
 mod menu_place;
 mod menu_scroll;
 mod menu_shapes;

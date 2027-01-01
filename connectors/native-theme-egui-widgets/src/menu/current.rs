@@ -19,6 +19,7 @@ mod behind;
 mod gtk;
 mod walked;
 
+pub(crate) use behind::view_behind;
 pub(super) use behind::{asked, shows, shows_of_title, watch};
 pub(super) use gtk::let_go;
 pub(super) use walked::{Model, back_from, say, use_keys, use_rows_keys};
@@ -74,6 +75,11 @@ impl Drawn {
             .chain(&self.last_rows)
             .find(|row| row.row == id)
             .copied()
+    }
+
+    /// Whether a row of a menu was drawn in this pass or the one before.
+    fn shown(&self, ctx: &egui::Context) -> bool {
+        self.pass.saturating_add(1) >= ctx.cumulative_pass_nr() && !self.rows.is_empty()
     }
 
     /// Whether `id` is a title of a bar of this pass or the one before.
@@ -287,6 +293,10 @@ fn first_time(ctx: &egui::Context, menu: Id, now: u64) -> bool {
 /// focus puts the focus on the first and runs nothing (K577). Escape in a submenu with no submenu
 /// of its own open closes it alone, its row in the menu below keeping the focus (K578: egui
 /// closes every menu of the chain).
+///
+/// Over a list, a table or a side bar that has kept the focus ([`behind::view_behind`]) the keys
+/// are the menu's all the same (K643): they go on from the row the pointer lights (K1058), from
+/// none as with no widget in focus, and the row they reach takes the focus until the menu closes.
 fn menu_keys(ui: &egui::Ui, menu: Id, now: u64) {
     let ctx = ui.ctx();
     let drawn = Drawn::of(ctx);
@@ -296,12 +306,31 @@ fn menu_keys(ui: &egui::Ui, menu: Id, now: u64) {
         .filter(|row| row.menu == menu)
         .map(|row| row.row)
         .collect();
-    let focused = ui.memory(|m| m.focused());
+    let held = ui.memory(|m| m.focused());
+    let view = held.is_some_and(|id| behind::is_view(ctx, id));
+    let under_pointer = |row: &Id| ctx.read_response(*row).is_some_and(|row| row.hovered());
+    let lit = rows.iter().position(|row| view && under_pointer(row));
+    let lit_row = lit.and_then(|at| rows.get(at)).copied();
+    // what these do egui does on the focused row alone
+    let acts = |row: &Id| {
+        let sides = || pressed(ui, Key::ArrowLeft) || pressed(ui, Key::ArrowRight);
+        pressed(ui, Key::Enter) || drawn.row(*row).is_some_and(|row| row.submenu) && sides()
+    };
+    if let Some(row) = lit_row.filter(acts) {
+        ctx.memory_mut(|m| m.request_focus(row));
+    }
+    let focused = lit_row.or(held);
     let on_row = focused.is_some_and(|id| rows.contains(&id));
     let deepest = MenuState::from_id(ctx, menu, |state| state.open_item).is_none();
-    let free = deepest && focused.is_none_or(|id| drawn.title(id));
+    let free = deepest && !on_row && (view || focused.is_none_or(|id| drawn.title(id)));
     let (first, last) = (rows.first().copied(), rows.last().copied());
-    let to = if pressed(ui, Key::Home) && (on_row || free) {
+    let to = if view && (on_row || free) && pressed(ui, Key::ArrowDown) {
+        let next = lit.and_then(|at| rows.get(at.saturating_add(1)));
+        Some((Key::ArrowDown, next.copied().or(first)))
+    } else if view && (on_row || free) && pressed(ui, Key::ArrowUp) {
+        let next = lit.and_then(|at| rows.get(at.checked_sub(1)?));
+        Some((Key::ArrowUp, next.copied().or(last)))
+    } else if pressed(ui, Key::Home) && (on_row || free) {
         Some((Key::Home, first))
     } else if pressed(ui, Key::End) && (on_row || free) {
         Some((Key::End, last))

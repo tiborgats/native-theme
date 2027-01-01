@@ -832,8 +832,9 @@ fn several_rows_extend_and_turn_over() -> TestResult {
 }
 
 /// K1300: while the context menu a right click opened is open Ctrl+A selects nothing and leaves
-/// the menu open; after Escape, with no click between, it selects every row. Without the check
-/// the list selects its rows behind the menu.
+/// the menu open, and so do the keys that move, which take the focus to neither button; after
+/// Escape, with no click between, it selects every row. Without the check the list selects its
+/// rows behind the menu.
 #[test]
 fn ctrl_a_is_an_open_menus_and_the_lists_once_it_closed() -> TestResult {
     use egui::{Key, Modifiers as M};
@@ -857,6 +858,12 @@ fn ctrl_a_is_an_open_menus_and_the_lists_once_it_closed() -> TestResult {
     window.key_with(M::CTRL, Key::A);
     assert!(open(&window), "Ctrl+A leaves it open");
     assert_eq!(window.selected(), [2], "behind the menu");
+    for key in [Key::ArrowDown, Key::End, Key::PageUp] {
+        window.key(key);
+        assert!(open(&window), "{key:?} leaves it open");
+        assert_eq!(window.selected(), [2], "{key:?} behind the menu");
+        assert!(window.list_focused(), "{key:?}: the focus on no button");
+    }
     window.key(Key::Escape);
     assert!(!open(&window), "Escape closes it");
     assert_eq!(window.selected(), [2], "not kept for later");
