@@ -1,6 +1,6 @@
 //! A dialog's entrance that grows from a stated start scale, and backwards as
-//! it leaves (0.8.4 spec, K5), with the facts' values (fits.md T1 to T3) on a
-//! preset that states no scale, and without one.
+//! it leaves (0.8.4 spec, K5), with the facts' values (fits.md T1 to T3) on
+//! GNOME's preset, its own scale taken out, and without one.
 
 use native_theme::{
     DialogEntranceStyle, DialogPatch, ResolvedTheme, ThemePatch, Timing, Transition, WidgetPatchMap,
@@ -35,6 +35,7 @@ fn gnome() -> DialogPatch {
 fn theme(patch: DialogPatch) -> ResolvedTheme {
     let patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().dialog(patch));
     let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    r.dialog.entrance_scale = None;
     r.apply_patch(&patch);
     r
 }

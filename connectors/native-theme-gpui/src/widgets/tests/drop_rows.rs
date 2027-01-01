@@ -190,7 +190,7 @@ fn an_editable_ones_rows_have_icons(cx: &mut TestAppContext) {
 /// icon, the icon is the list row's.
 #[gpui::test]
 fn a_rows_icon_is_the_combo_boxs_else_the_lists(cx: &mut TestAppContext) {
-    for preset in [Preset::Adwaita, Preset::KdeBreeze] {
+    for preset in [Preset::Material3, Preset::KdeBreeze] {
         let mut r = preset_resolved(preset, &ThemeContext::light());
         let icon = IconPatch::new().color(MAGENTA);
         r.apply_patch(&ThemePatch::new().combo_box(ComboBoxRule::new().item_icon(icon)));
@@ -199,7 +199,7 @@ fn a_rows_icon_is_the_combo_boxs_else_the_lists(cx: &mut TestAppContext) {
         let painted = inked_in(cx, "native-drop-row-icon");
         assert_eq!(rgba8(painted), rgba8(crate::hsla(MAGENTA)), "{preset:?}");
     }
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
     let cx = opened(cx, &r, Some("row-1"));
     assert!(cx.debug_bounds("native-drop-row-icon").is_none());
     assert!(cx.debug_bounds("native-list-row-icon").is_some());
@@ -211,7 +211,7 @@ fn a_rows_icon_is_the_combo_boxs_else_the_lists(cx: &mut TestAppContext) {
 /// `list.item_label`, the row grows with it.
 #[gpui::test]
 fn a_rows_text_is_no_list_views(cx: &mut TestAppContext) {
-    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let mut r = preset_resolved(Preset::Material3, &ThemeContext::light());
     assert!(
         r.combo_box.item_label(WidgetState::NONE).stated.is_empty(),
         "precondition: no text of the drop-down's own"

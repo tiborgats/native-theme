@@ -599,13 +599,16 @@ fn escape_closes_a_popover_and_gives_the_focus_back(cx: &mut TestAppContext) {
 
 /// The popover's place in its parent is the trigger's alone, leaving or not:
 /// in a row it is stretched as high as the row, and its panel stands under
-/// that. In a box of its own beside the leaving layer it would be as high as
-/// the trigger.
+/// that, gpui-component's 0.25 rem from it where the theme states no arrow.
+/// In a box of its own beside the leaving layer it would be as high as the
+/// trigger.
 #[gpui::test]
 fn a_popover_takes_the_room_of_its_trigger(cx: &mut TestAppContext) {
+    let mut r = fading();
+    r.popover.arrow = native_theme::PartStyle::default();
     let cx = window_with_preset_resolved(
         cx,
-        &fading(),
+        &r,
         Box::new(|_, _| {
             div()
                 .flex()

@@ -131,8 +131,8 @@ fn kde_rows_and_texts_stand_on_qts_text_lines(cx: &mut TestAppContext) {
 }
 
 /// Another preset's lines do not move: windows-11's body states its line as
-/// the multiplier times its size, so the line box is the same length laid
-/// either way.
+/// the multiplier times its size, 18.62 (windows.md D2), and its lines are
+/// laid at that, on whole device pixels.
 #[gpui::test]
 fn another_presets_body_line_is_its_multiple(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
@@ -146,17 +146,8 @@ fn another_presets_body_line_is_its_multiple(cx: &mut TestAppContext) {
     }
     let cx = window_with_preset_resolved(cx, &r, page(&r));
     let drawn = bounds(cx, "body").size.height;
-    let one = |cx: &mut VisualTestContext| {
-        cx.update(|window, _| {
-            let style = gpui::TextStyle {
-                font_size: px(body.size_px).into(),
-                line_height: gpui::relative(r.typography.line_height_multiplier),
-                ..Default::default()
-            };
-            style.line_height_in_pixels(window.rem_size())
-        })
-    };
-    assert_eq!(drawn, one(cx) * 3.0, "three lines at the multiple");
+    let one = cx.update(|window, _| window.pixel_snap(px(times)));
+    assert_eq!(drawn, one * 3.0, "three lines at the multiple");
 }
 
 /// A theme-drawn check box's, radio's and switch's label is one line of the

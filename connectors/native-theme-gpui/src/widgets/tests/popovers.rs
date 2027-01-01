@@ -12,8 +12,8 @@ use super::*;
 const ARROW: Color = Color::new(0.0, 0.0, 1.0, 1.0);
 
 /// An open popover anchored by `anchor` to a trigger 80 by 30 in the middle
-/// of a page of 600 by 400, with room on every side, under Adwaita with
-/// `patch`.
+/// of a page of 600 by 400, with room on every side, under Adwaita, its own
+/// arrow taken out, with `patch`.
 fn popover_window(
     cx: &mut TestAppContext,
     patch: PopoverPatch,
@@ -24,7 +24,10 @@ fn popover_window(
         cx,
         Preset::Adwaita,
         ThemeContext::light(),
-        |r| r.apply_patch(&patch),
+        |r| {
+            r.popover.arrow = native_theme::PartStyle::default();
+            r.apply_patch(&patch);
+        },
         Box::new(move |_, _| {
             div()
                 .w(px(600.))

@@ -412,12 +412,12 @@ fn the_open_list_is_the_list_part(cx: &mut TestAppContext) {
     assert_eq!(row.origin.x, panel.origin.x, "rows from the outer edge");
     assert_eq!(f32::from(panel.size.height), 301.0, "ten rows of eleven");
 
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
     assert!(r.combo_box.list(WidgetState::NONE).stated.is_empty());
     let (cx, _) = drop_window(
         cx,
         Setup {
-            preset: Preset::Adwaita,
+            preset: Preset::Material3,
             ..Setup::kde()
         },
     );
@@ -429,7 +429,7 @@ fn the_open_list_is_the_list_part(cx: &mut TestAppContext) {
         quad.background
             .as_solid()
             .is_some_and(|c| same(c, fill_of(&r.popover.panel))),
-        "adwaita: the popover's panel"
+        "material-3: the popover's panel"
     );
 }
 
@@ -542,17 +542,13 @@ fn the_closed_keys_are_qcomboboxs(cx: &mut TestAppContext) {
 }
 
 /// K185's gate: under a theme that states no `combo_box.interaction`
-/// (adwaita), the closed drop-down chooses by no key, and gpui's click on
-/// Space opens it.
+/// (adwaita, its own taken out), the closed drop-down chooses by no key, and
+/// gpui's click on Space opens it.
 #[gpui::test]
 fn without_qcombobox_the_closed_keys_choose_nothing(cx: &mut TestAppContext) {
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
-    assert_eq!(
-        r.combo_box.interaction, None,
-        "precondition: adwaita states no interaction"
-    );
     let setup = Setup {
         preset: Preset::Adwaita,
+        edit: |r| r.combo_box.interaction = None,
         ..Setup::kde()
     };
     let (cx, opened) = drop_window(cx, setup);
@@ -1844,19 +1840,23 @@ fn the_editable_field_is_the_input_part_with_its_arrow(cx: &mut TestAppContext) 
 }
 
 /// Under every preset that states neither the arrow's column nor its inset
-/// for an editable field, its arrow stands as far from the field's trailing
+/// for an editable field, nor another size of it, its arrow stands as far from the field's trailing
 /// edge as a plain drop-down's from its own and is as large, in both
 /// reading directions.
 #[gpui::test]
 fn an_editable_fields_arrow_stands_as_a_plain_ones(cx: &mut TestAppContext) {
-    use native_theme::Direction;
+    use native_theme::{Direction, IconStated};
     let (mut told, mut faults) = (0, Vec::new());
     for &preset in Preset::ALL {
         for direction in [Direction::Ltr, Direction::Rtl] {
             let context = ThemeContext::light().with_direction(direction);
             let r = preset_resolved(preset, &context);
             let combo = &r.combo_box;
-            if combo.arrow_area_width.is_some() || combo.edit_arrow_inset.is_some() {
+            let own = combo.edit_chevron(WidgetState::NONE);
+            if combo.arrow_area_width.is_some()
+                || combo.edit_arrow_inset.is_some()
+                || own.stated.contains(IconStated::SIZE)
+            {
                 continue;
             }
             told += 1;

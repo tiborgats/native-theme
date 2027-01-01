@@ -742,6 +742,13 @@ fn a_disabled_current_row_is_framed(base: &mut TestAppContext) {
                         .into_any_element()
                 }),
             );
+            // A disabled view's row under the pointer is filled with the
+            // frame's colour (`list.highlight`).
+            cx.simulate_mouse_move(
+                gpui::point(px(390.), px(390.)),
+                None,
+                gpui::Modifiers::default(),
+            );
             redraw(cx);
             let want: Hsla = gpui::rgb(colour).into();
             let window = Bounds::new(gpui::point(px(0.), px(0.)), gpui::size(px(400.), px(400.)));

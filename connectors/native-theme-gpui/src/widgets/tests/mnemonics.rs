@@ -168,12 +168,12 @@ fn a_leaving_popovers_button_takes_no_letter(cx: &mut TestAppContext) {
 }
 
 /// Ruling 2 and K595: under a theme that states no mnemonic mode
-/// (`adwaita`) no letter acts, and the labels show without their marks.
+/// (`material-3`) no letter acts, and the labels show without their marks.
 #[gpui::test]
 fn without_a_stated_mode_no_letter_acts(cx: &mut TestAppContext) {
-    let adwaita = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let silent = preset_resolved(Preset::Material3, &ThemeContext::light());
     let (log, shown) = (Log::default(), Rc::new(Shown::default()));
-    let (cx, _) = stage(cx, &adwaita, controls(&log, &shown));
+    let (cx, _) = stage(cx, &silent, controls(&log, &shown));
     for k in ["alt-g", "alt-w", "alt-r", "alt-b"] {
         key(cx, k);
     }

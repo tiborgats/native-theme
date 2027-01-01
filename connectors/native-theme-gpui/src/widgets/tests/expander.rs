@@ -179,16 +179,17 @@ fn no_line_under_kde_breeze(cx: &mut TestAppContext) {
 }
 
 /// An item's content lies inside its frame's line, as a part's content lies
-/// inside its stroke. Under adwaita each item has its own frame, its outline
+/// inside its stroke. Under windows-11 each item has its own frame, its line
 /// 1 px inside it, and its title row lies 1 px in from every edge of it;
-/// under material-3 the items share one in gpui-component's line, 1 px, and
-/// the row lies as far in from the frame's edges alone. kde-breeze, which
-/// draws no frame, lays the rows over the whole items.
+/// under material-3 the items share one of a 1 px line, and the row lies as
+/// far in from the frame's edges alone. adwaita, whose frames have no line,
+/// and kde-breeze, which draws no frame, lay the rows over the whole items.
 #[gpui::test]
 fn a_frames_content_lies_inside_its_line(cx: &mut TestAppContext) {
     for (preset, line, between) in [
-        (Preset::Adwaita, 1.0, 1.0),
+        (Preset::Windows11, 1.0, 1.0),
         (Preset::Material3, 1.0, 0.0),
+        (Preset::Adwaita, 0.0, 0.0),
         (Preset::KdeBreeze, 0.0, 0.0),
     ] {
         let r = preset_resolved(preset, &ThemeContext::light());
@@ -228,16 +229,12 @@ fn a_frames_content_lies_inside_its_line(cx: &mut TestAppContext) {
 }
 
 /// Items in one frame are parted by the frame's own line: at a scale where
-/// it is narrower than a device pixel (the macOS presets' 0.5) the line
-/// between them is as faint as the line round them.
+/// it is narrower than a device pixel (ios-13's 0.5) the line between them
+/// is as faint as the line round them.
 #[gpui::test]
 fn the_line_between_items_is_the_frames(cx: &mut TestAppContext) {
     use super::scene_read::scene_quads;
-    for preset in [
-        Preset::MacosTahoe,
-        Preset::MacosGoldenGate,
-        Preset::Material3,
-    ] {
+    for preset in [Preset::Ios13, Preset::Material3] {
         let r = preset_resolved(preset, &ThemeContext::light());
         let laid: Laid = Rc::default();
         let toggled = Rc::default();
@@ -266,22 +263,19 @@ fn the_line_between_items_is_the_frames(cx: &mut TestAppContext) {
     }
 }
 
-/// The items' fill lies inside the frame's line as it is drawn: the macOS
-/// presets' 0.5 is one device pixel at scale 1, which no fill covers.
+/// The items' fill lies inside the frame's line as it is drawn: ios-13's
+/// 0.5 is one device pixel at scale 1, which no fill covers.
 #[gpui::test]
 fn an_items_fill_does_not_cover_a_line_of_half_a_pixel(cx: &mut TestAppContext) {
     use super::scene_read::scene_quads;
-    for preset in [
-        Preset::MacosTahoe,
-        Preset::MacosMonterey,
-        Preset::MacosGoldenGate,
-    ] {
-        let r = preset_resolved(preset, &ThemeContext::light());
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::Ios13, &context);
+        let scheme = context.scheme;
         let container = r.expander.container(WidgetState::NONE);
         assert_eq!(
             crate::stroke_width_of(&container),
             Some(0.5),
-            "precondition: {preset:?}"
+            "precondition: {scheme:?}"
         );
         let laid: Laid = Rc::default();
         let toggled = Rc::default();
@@ -299,11 +293,11 @@ fn an_items_fill_does_not_cover_a_line_of_half_a_pixel(cx: &mut TestAppContext) 
                 .filter(|fill| fill.intersects(&item))
                 .collect()
         });
-        assert!(!fills.is_empty(), "{preset:?}: no item is filled");
+        assert!(!fills.is_empty(), "{scheme:?}: no item is filled");
         for fill in fills {
-            assert_eq!((fill.left() - item.left()).0, 1.0, "{preset:?}");
-            assert_eq!((item.right() - fill.right()).0, 1.0, "{preset:?}");
-            assert_eq!((fill.top() - item.top()).0, 1.0, "{preset:?}");
+            assert_eq!((fill.left() - item.left()).0, 1.0, "{scheme:?}");
+            assert_eq!((item.right() - fill.right()).0, 1.0, "{scheme:?}");
+            assert_eq!((fill.top() - item.top()).0, 1.0, "{scheme:?}");
         }
     }
 }
