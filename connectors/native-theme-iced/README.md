@@ -241,9 +241,9 @@ let controls: Column<'_, Message> = column![
   size the theme leaves unstated is iced's own `Toggler`'s. Its thumb stands
   `switch.thumb_inset` from the track's end, where unstated half what the
   track is taller. A press toggles
-  it. Held, by the pointer or by a key, its track is drawn as
-  `switch.track(PRESSED)` states it, or `PRESSED` with `CHECKED` while it
-  is on. Where the theme states `button.interaction` `QAbstractButton`
+  it. Held, by the pointer or by a key, its track and its thumb are drawn as
+  `switch.track(PRESSED)` and `switch.thumb(PRESSED)` state them, or
+  `PRESSED` with `CHECKED` while it is on. Where the theme states `button.interaction` `QAbstractButton`
   (kde-breeze, K177) it takes the keyboard focus by Tab and by a press,
   Space and Select toggling it once per key press, at the key's release, as
   Qt's buttons, Escape or the focus leaving

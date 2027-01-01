@@ -2042,12 +2042,12 @@ pub(crate) fn toggler_with(
 
 /// [`toggler_over`]'s look of a pressed switch, on and off (the `bool`),
 /// `also` in `HOVER` under the pointer, or in `FOCUS_VISIBLE` where Space
-/// holds it with the pointer away: the track as `switch.track(PRESSED)`
-/// states it, with `HOVER` only under the pointer (Breeze draws a hover look
-/// only for the pointer, all-lanes item 8a), its lines and the thumb's as
-/// they are pressed in `also`; where the theme states nothing for a pressed
-/// track, the hovered look under the pointer and the one at rest away from
-/// it.
+/// holds it with the pointer away: the track and the thumb as
+/// `switch.track(PRESSED)` and `switch.thumb(PRESSED)` state them, with
+/// `HOVER` only under the pointer (Breeze draws a hover look only for the
+/// pointer, all-lanes item 8a), their lines as they are pressed in `also`;
+/// where the theme states a fill of neither for a pressed switch, the
+/// hovered look under the pointer and the one at rest away from it.
 ///
 /// # Errors
 ///
@@ -2083,9 +2083,34 @@ pub(crate) fn toggler_pressed_over(
         |p| layer(p, "switch.track(PRESSED).fill"),
     )?
     .map(Layer::as_given);
-    let stated = (unchecked.is_some(), checked.is_some());
+    let checked_thumb = flagged(
+        &s.thumb(pressed),
+        &s.thumb(asking(at | WidgetState::CHECKED, pressed)),
+        PartStated::FILL,
+        |p| layer(p, "switch.thumb(PRESSED|CHECKED).fill"),
+    )?
+    .map(Layer::as_given);
+    let unchecked_thumb = flagged(
+        &s.thumb(pressed),
+        &s.thumb(asking(at, pressed)),
+        PartStated::FILL,
+        |p| layer(p, "switch.thumb(PRESSED).fill"),
+    )?
+    .map(Layer::as_given);
+    let stated = (
+        unchecked.is_some() || unchecked_thumb.is_some(),
+        checked.is_some() || checked_thumb.is_some(),
+    );
+    // Away from the pointer a pressed switch that states its thumb alone
+    // keeps the track at rest.
+    if !pointed {
+        source.hovered_checked_background = source.checked_background;
+        source.hovered_unchecked_background = source.unchecked_background;
+    }
     source.hovered_checked_background = checked.or(source.hovered_checked_background);
     source.hovered_unchecked_background = unchecked.or(source.hovered_unchecked_background);
+    source.hovered_thumb = checked_thumb.or(source.hovered_thumb);
+    source.hovered_unchecked_thumb = unchecked_thumb.or(source.hovered_unchecked_thumb);
     let style = old::toggler_from(&source, backdrop);
     let style = shown_toggler(r, backdrop, at, style);
     Ok(move |theme: &Theme, is_toggled: bool| {

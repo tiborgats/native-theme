@@ -2496,6 +2496,39 @@ fn a_switch_thumb_no_hover_rule_states_is_iceds_own() -> TestResult {
     Ok(())
 }
 
+/// A pressed switch's thumb is filled as `switch.thumb(PRESSED)` states it,
+/// or `PRESSED` with `CHECKED` while it is on, held by the pointer and by a
+/// key, its track the hovered one and the one at rest where the theme states
+/// none pressed. Without the code the thumb keeps the hovered fill, and a
+/// key shows no press.
+#[test]
+fn a_pressed_switchs_thumb_is_the_stated_one() -> TestResult {
+    const TRACK: Color = Color::new(0.8, 0.9, 0.7, 1.0);
+    let fill = |color| PartPatch::new().fill(Paint::Solid(color));
+    let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
+    let rule = |states| SwitchRule::new().states(states);
+    let patch = ThemePatch::new()
+        .switch(SwitchRule::new().track(fill(TRACK)))
+        .switch(rule(hover).track(fill(LABEL)))
+        .switch(rule(pressed).thumb(fill(DISTINCT)))
+        .switch(rule(pressed | WidgetState::CHECKED).thumb(fill(LABEL)));
+    for (preset, r) in every_preset_with(&patch) {
+        let theme = to_theme(&r)?;
+        for (also, track) in [(hover, LABEL), (WidgetState::FOCUS_VISIBLE, TRACK)] {
+            let style = super::toggler_pressed_over(&r, IcedColor::WHITE, also)?;
+            for (is_toggled, thumb) in [(false, DISTINCT), (true, LABEL)] {
+                let drawn = style(&theme, is_toggled);
+                assert_eq!(
+                    [drawn.background, drawn.foreground].map(|fill| background_color(Some(fill))),
+                    [track, thumb].map(|color| Some(to_color(color))),
+                    "{preset:?} {also:?} {is_toggled}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A switch's thumb is outlined in the stroke its own state states, on and
 /// off, at rest and under the pointer: a checked thumb's stated outline is
 /// the checked one, not the off thumb's (spec §10, rule 0, per property).
