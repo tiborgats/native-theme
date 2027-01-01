@@ -291,6 +291,12 @@ fn winui(cx: &App) -> bool {
     Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::WinUi)
 }
 
+/// Whether the theme states GNOME's combo box (`combo_box.interaction`
+/// `GtkDropDown`).
+fn gtk(cx: &App) -> bool {
+    Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::Gtk)
+}
+
 /// How long after its last letter the word typed on WinUI 3's combo box ends
 /// (windows.md E57).
 const WORD_ENDS: Duration = Duration::from_millis(1000);
@@ -539,6 +545,9 @@ pub struct DropDownState<D: SearchableListDelegate> {
     /// The focus on a row of GNOME's searched list, which its search field
     /// has given up ([`Self::gtk_key`]).
     rows_focus: FocusHandle,
+    /// The focus on GNOME's editable box's arrow, which its press takes
+    /// ([`Self::arrow_pressed`]).
+    pub(super) arrow_focus: FocusHandle,
     searchable: bool,
     /// The row chosen as WinUI 3's list opened, which Escape brings back
     /// ([`Self::escape`]).
@@ -650,6 +659,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             taken: SharedString::default(),
             untyped: false,
             rows_focus: cx.focus_handle(),
+            arrow_focus: cx.focus_handle(),
             searchable: false,
             before: None,
             escape_held: false,
@@ -853,11 +863,9 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             let cursor = self.selection.first().map(|(ix, _)| *ix);
             // GNOME's list opens at its top with its first row focused,
             // whatever is chosen, and nothing drawn of that (gnome-rows.md
-            // GN-83.6, GN-86.2); a searched one's search field has the focus
-            // (GN-86.3).
-            let gtk = self.edit.is_none()
-                && Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::Gtk);
-            let first = gtk.then(|| self.enabled_rows(cx).first().copied());
+            // GN-83.6, GN-86.2), an editable box's too (GN-92.22); a searched
+            // one's search field has the focus (GN-86.3).
+            let first = gtk(cx).then(|| self.enabled_rows(cx).first().copied());
             let searchable = self.searchable;
             // WinUI 3's with the chosen row focused, the first where none is
             // (windows.md E60).
@@ -928,7 +936,55 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     /// Closes the list without a choice and gives the trigger the focus.
     fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close(window, cx);
+        self.go_back(window, cx);
+    }
+
+    /// Gives the trigger the focus as the list has closed; under GNOME's rules
+    /// all of an editable box's text is selected then (gnome-rows.md
+    /// GN-92.22).
+    fn go_back(&self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus.focus(window, cx);
+        if let Some(input) = self.edit.as_ref().filter(|_| gtk(cx)) {
+            input.update(cx, |input, cx| input.select_all(window, cx));
+        }
+    }
+
+    /// The arrow of an editable box whose list was closed is pressed: under
+    /// GNOME's rules the focus goes to it and the release opens the list
+    /// (gnome-rows.md GN-92.22), under WinUI 3's the release alone does all
+    /// (windows.md E60, W-127), else the press opens it.
+    fn arrow_pressed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if gtk(cx) {
+            self.arrow_focus.focus(window, cx);
+        } else if !winui(cx) {
+            self.toggle(window, cx);
+        }
+    }
+
+    /// The arrow of an editable box opens its list, or has closed it, by a
+    /// click under GNOME's or WinUI 3's rules. WinUI 3's text has the focus
+    /// then and is selected, all of it, or has the caret at its end where a
+    /// finger did it (windows.md W-127).
+    fn arrow_clicked(
+        &mut self,
+        open: bool,
+        by_finger: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if open && !self.disabled {
+            self.set_open(true, window, cx);
+        }
+        if let Some(input) = self.edit.as_ref().filter(|_| winui(cx)) {
+            input.update(cx, |input, cx| {
+                if by_finger {
+                    let end = input.value().len();
+                    input.set_selected_range(end..end, cx);
+                } else {
+                    input.select_all(window, cx);
+                }
+            });
+        }
     }
 
     /// Escape on the open list: it closes without a choice. The row chosen as
@@ -1060,7 +1116,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
                 self.taken = input.read(cx).value();
             }
             if then == Then::Back {
-                self.focus.focus(window, cx);
+                self.go_back(window, cx);
             }
         }
         if !same {
@@ -1743,7 +1799,9 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     /// where Down and Tab go to its first row and Return and Escape do
     /// nothing; Tab past either end goes back there. A multiple choice, which
     /// GNOME does not have, marks none: its keys move the current row, which
-    /// Space and Return turn on or off.
+    /// Space and Return turn on or off. An editable box's list marks none
+    /// either: Up and Down go on from the current row, which Return takes
+    /// (GN-92.22).
     fn gtk_key(&mut self, key: &str, back: bool, window: &mut Window, cx: &mut Context<Self>) {
         let rows = self.rows(cx);
         if self.searchable && !self.rows_focus.is_focused(window) {
@@ -1762,10 +1820,25 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             let list = self.list.read(cx).delegate();
             (list.mark(cx), list.pointed)
         };
-        let mark = if self.multiple { current } else { mark };
+        let editable = self.edit.is_some();
+        let mark = if self.multiple || editable {
+            current
+        } else {
+            mark
+        };
         let to = match key {
             "escape" => return self.dismiss(window, cx),
             "enter" if self.multiple => return self.list_enter(window, cx),
+            // The chosen row too: another text may stand in the box.
+            "enter" if editable => {
+                match pointed.or(current) {
+                    Some(ix) => {
+                        self.choose(ix, window, cx);
+                    }
+                    None => self.dismiss(window, cx),
+                }
+                return;
+            }
             "enter" => return self.take_mark(pointed.or(mark), window, cx),
             "tab" => {
                 let next = Self::neighbour(&rows, at, !back);
@@ -1818,7 +1891,9 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         };
         self.list.update(cx, |list, _| {
             let rows = list.delegate_mut();
-            rows.marked = rows.delegate.item(ix).cloned();
+            if !editable {
+                rows.marked = rows.delegate.item(ix).cloned();
+            }
             rows.pointed = None;
         });
         self.go_to(ix, window, cx);
@@ -3448,7 +3523,8 @@ fn wheel_steps<D: SearchableListDelegate>(
 ///   toolkit's, as a [`DropDown`]'s (K160). `marks.arrow` at its size and stroke, each
 ///   `combo_box.chevron`'s where unstated, else component's chevron, on
 ///   `combo_box.arrow_area`'s box as a [`DropDown`]'s, hovered with the
-///   arrow. A press on the column opens or closes the list.
+///   arrow. A press on the column opens or closes the list, or its release
+///   opens it, as the keys below say.
 /// * **List:** the [`DropDown`]'s panel and rows. A choice sets the text to
 ///   the row's title and gives the field the focus back.
 /// * **Keys** (`QComboBox`, kde-more.md K185): Up and Down choose the row
@@ -3458,9 +3534,16 @@ fn wheel_steps<D: SearchableListDelegate>(
 ///   application. Where `combo_box.interaction` is macOS's, Down opens the
 ///   list and Alt+Down does not (macos-rows.md F2I-5.2); where it is GNOME's,
 ///   which has no such control, or unstated, every key is the text's. On the
-///   open list, as [`DropDown`]'s. Where it is WinUI 3's (windows.md E58,
+///   open list, as [`DropDown`]'s, but GNOME's, which the older
+///   `GtkComboBox` has (gnome-rows.md GN-92.22): the press on the arrow
+///   takes the focus to it, from the text too, and the release opens the
+///   list, its first row the current one, from which Up and Down go on and
+///   which Return takes; as the list closes the focus goes to the text, all
+///   of it selected. Where it is WinUI 3's (windows.md E58,
 ///   E60, E104, E106) Up, Down, with Alt or without, and F4 open the list,
-///   and the arrow does at the release; the wheel over it, while it has the
+///   and the arrow does at the release, the text focused and all of it
+///   selected then, or with a finger the caret at its end (W-127), while
+///   its press moves nothing; the wheel over it, while it has the
 ///   focus, chooses as a [`DropDown`]'s (E122); the text keeps the focus, and what is
 ///   typed in it is completed to the first row that begins so, what follows
 ///   the caret selected, and a text with something taken out, pasted, undone
@@ -3634,26 +3717,39 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
                 (padding.unwrap_or_default(), inset.unwrap_or(within))
             })
             .unwrap_or_default();
-        let toggle = state.clone();
-        let winui = winui(cx);
+        let pressed = state.clone();
+        let (gtk, winui) = (gtk(cx), winui(cx));
+        let arrow_focus = state.read(cx).arrow_focus.clone();
         // Only while closed: on an open list the press outside the panel
         // has closed it already (`on_mouse_down_out`), as on the trigger of
-        // a `DropDown`. WinUI 3's opens at the release (windows.md E60).
+        // a `DropDown`; GNOME's and WinUI 3's then is not the text's under
+        // the arrow either (gnome-rows.md GN-92.22, windows.md W-127). These
+        // two open at the release (GN-92.22, E60).
         let arrow = arrow
             .when_some(column, |a, w| a.w(px(w)).self_stretch())
+            .when(gtk && !disabled, |a| a.track_focus(&arrow_focus))
             .when(!disabled && !open, |a| {
-                let release = toggle.clone();
+                let clicked = pressed.clone();
                 a.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
                     cx.stop_propagation();
                     window.prevent_default();
-                    if !winui {
-                        toggle.update(cx, |s, cx| s.toggle(window, cx));
-                    }
+                    pressed.update(cx, |s, cx| s.arrow_pressed(window, cx));
                 })
-                .when(winui, |a| {
-                    a.on_click(move |_, window, cx| {
-                        release.update(cx, |s, cx| s.toggle(window, cx));
+                .when(gtk || winui, |a| {
+                    a.on_click(move |event, window, cx| {
+                        let by_finger = matches!(event, gpui::ClickEvent::Touch(_));
+                        clicked.update(cx, |s, cx| {
+                            s.arrow_clicked(true, by_finger, window, cx);
+                        });
                     })
+                })
+            })
+            .when((gtk || winui) && !disabled && open, |a| {
+                let closed = state.clone();
+                a.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                    cx.stop_propagation();
+                    window.prevent_default();
+                    closed.update(cx, |s, cx| s.arrow_clicked(false, false, window, cx));
                 })
             });
         // The arrow at the field's inner edge in either direction (K45), as

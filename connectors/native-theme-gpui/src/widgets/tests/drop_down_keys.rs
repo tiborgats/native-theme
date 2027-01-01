@@ -967,6 +967,131 @@ fn windowss_editable_arrow_opens_at_the_release(cx: &mut TestAppContext) {
     assert_eq!(now(cx, &edited.opened).0, None, "a second click closes it");
 }
 
+/// An editable one under `toolkit`, "Cinnamon" (2) chosen and its text, the
+/// caret after its second letter, and the focus in the text where `focused`.
+fn caret_at_two(
+    cx: &mut TestAppContext,
+    toolkit: fn(&mut ResolvedTheme),
+    focused: bool,
+) -> (&mut VisualTestContext, Edited) {
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    toolkit(&mut r);
+    let (cx, edited) = edit_window_under(cx, &r);
+    activate(cx);
+    settle(cx);
+    let (state, input) = (edited.opened.state(), edited.input());
+    cx.update(|window, cx| {
+        state.update(cx, |state, cx| {
+            state.set_selected_value(&"Cinnamon".into(), window, cx);
+        });
+        input.update(cx, |input, cx| input.set_value("Cinnamon", window, cx));
+        if focused {
+            input.read(cx).focus_handle(cx).focus(window, cx);
+        }
+    });
+    settle(cx);
+    cx.update(|_, cx| input.update(cx, |input, cx| input.set_selected_range(2..2, cx)));
+    settle(cx);
+    (cx, edited)
+}
+
+/// What is selected of the text of `edited`.
+fn selected(cx: &mut VisualTestContext, edited: &Edited) -> std::ops::Range<usize> {
+    let input = edited.input();
+    cx.update(|_, cx| input.read(cx).selected_range())
+}
+
+/// GN-92.22: the press on the arrow of GNOME's editable one takes the focus
+/// to the arrow, from the text too, and opens nothing; the release opens the
+/// list, its first row the current one, whichever is chosen, and the caret
+/// stays. As the list closes, by Escape, a second click, a row clicked or one
+/// taken by the keys, the text has the focus, all of it selected.
+#[gpui::test]
+fn gnomes_editable_arrow_takes_the_focus(base: &mut TestAppContext) {
+    let cases: [(&[&str], usize, &str); 6] = [
+        (&["escape"], 2, "Cinnamon"),
+        (&["the arrow"], 2, "Cinnamon"),
+        (&["a row"], 3, "Dracula"),
+        (&["enter"], 0, "Adwaita"),
+        (&["down", "enter"], 1, "Breeze"),
+        (&["down", "down", "enter"], 2, "Cinnamon"),
+    ];
+    for (focused, (ends, chosen, shown)) in [false, true]
+        .into_iter()
+        .flat_map(|focused| cases.iter().map(move |case| (focused, *case)))
+    {
+        let case = format!("{ends:?}, the text focused before: {focused}");
+        let mut base = base.clone();
+        let (cx, edited) = caret_at_two(&mut base, gtk, focused);
+        let at = centre(bounds(cx, "ec-arrow"));
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        settle(cx);
+        assert_eq!(now(cx, &edited.opened), (None, Some(2)), "{case}: pressed");
+        let state = edited.opened.state();
+        let on_arrow = cx.update(|window, cx| state.read(cx).arrow_focus.is_focused(window));
+        assert!(on_arrow, "{case}: pressed");
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+        settle(cx);
+        let open = (Some(0), Some(2));
+        assert_eq!(now(cx, &edited.opened), open, "{case}: released");
+        assert!(!text(cx, &edited).1, "{case}: the focus is the list's");
+        assert_eq!(selected(cx, &edited), 2..2, "{case}: the caret");
+        for end in ends {
+            match *end {
+                "the arrow" => cx.simulate_click(at, Modifiers::default()),
+                "a row" => {
+                    let row = centre(bounds(cx, "native-drop-row-0-3"));
+                    cx.simulate_click(row, Modifiers::default());
+                }
+                key => press(cx, key),
+            }
+            settle(cx);
+        }
+        assert_eq!(now(cx, &edited.opened), (None, Some(chosen)), "{case}");
+        assert_eq!(text(cx, &edited), (shown.to_owned(), true), "{case}");
+        assert_eq!(selected(cx, &edited), 0..shown.len(), "{case}");
+    }
+}
+
+/// W-127: the press on the arrow of WinUI 3's editable one moves neither the
+/// focus nor the caret; the release opens the list with the focus in the
+/// text, all of it selected, and a second click leaves both so.
+#[gpui::test]
+fn windowss_editable_arrow_selects_the_text(base: &mut TestAppContext) {
+    for focused in [false, true] {
+        let mut base = base.clone();
+        let (cx, edited) = caret_at_two(&mut base, winui, focused);
+        let at = centre(bounds(cx, "ec-arrow"));
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        settle(cx);
+        let (shown, has_focus) = text(cx, &edited);
+        assert_eq!(
+            (shown.as_str(), has_focus),
+            ("Cinnamon", focused),
+            "pressed"
+        );
+        assert_eq!(selected(cx, &edited), 2..2, "{focused}: pressed");
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+        settle(cx);
+        for open in [Some(2), None] {
+            assert_eq!(now(cx, &edited.opened).0, open, "{focused}");
+            assert!(text(cx, &edited).1, "{focused}, the row {open:?}");
+            assert_eq!(selected(cx, &edited), 0..8, "{focused}, the row {open:?}");
+            cx.update(|_, cx| {
+                edited
+                    .input()
+                    .update(cx, |input, cx| input.set_selected_range(2..2, cx));
+            });
+            if open.is_some() {
+                cx.simulate_click(at, Modifiers::default());
+                settle(cx);
+            }
+        }
+    }
+}
+
 /// F2I-5.2: Down alone opens macOS's editable one, Alt+Down and a letter do
 /// not, and no key chooses a row; under GNOME's rules, which know no such
 /// control, and a silent theme no key does anything but the text's.

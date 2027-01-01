@@ -1229,8 +1229,12 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `SelectingTree`, a `Sidebar`, a `Menu`, a `MenuBar`, a `DropDown`, an
   `EditableDropDown`, a number field (not macOS's) and a text field (macOS's
   alone) answer the keys and the buttons as measured or read there
-  (gnome-rows.md GN-23, GN-27 to GN-29, GN-83, GN-84, GN-86, GN-89;
-  macos-rows.md F2I, MENUS, MAC-57; windows.md E35 to E67, E103 to E109, E116 to E126). A
+  (gnome-rows.md GN-23, GN-27 to GN-29, GN-83, GN-84, GN-86, GN-89, GN-92.22;
+  macos-rows.md F2I, MENUS, MAC-57; windows.md E35 to E67, E103 to E109, E116 to E126;
+  windows-rows.md W-127). The
+  arrow of an `EditableDropDown` keeps the focus under GNOME's where a press
+  on it is let go elsewhere, which was not measured, and then opens the list
+  by gpui's click on Enter and Space. A
   key of a closed control that was not measured does what it does where the
   theme states nothing; an open menu or list keeps it, an application's
   shortcut alone going on. Only the keys of Windows' and GNOME's menus, the
