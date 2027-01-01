@@ -266,8 +266,14 @@ fn end_frame() {
 fn each_window_has_its_own_frame_end() {
     let idle = frame_watch(1);
     assert!(idle.is_some(), "window 1's frame end");
-    assert!(frame_watch(1).is_none(), "one out for window 1");
     let before = FRAME.with(Cell::get);
+    // A frame asks for each part it casts a shadow of. An end made for the
+    // asking and dropped would end the frame there and give out a second.
+    for _ in 0..2 {
+        assert!(frame_watch(1).is_none(), "one out for window 1");
+    }
+    assert!(watched(1), "and still out");
+    assert_eq!(FRAME.with(Cell::get), before, "its frame goes on");
     let other = frame_watch(2);
     assert!(other.is_some(), "window 2's, while window 1's is out");
     drop(other);
