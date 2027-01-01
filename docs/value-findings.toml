@@ -49615,7 +49615,7 @@ preset = "macos-golden-gate"
 scheme = "light"
 at = "slider.active_track(DISABLED).fill"
 value = "#00000027"
-source = "measured/macos-rows.md MAC-58.51: #d8d8d8 / #3c3c3c read over the window"
+source = "measured/macos-rows.md MAC-58.51: #d8d8d8 / #3c3c3c read over the window; not taken: #00000024 / #ffffff24 of the accent run (macos-run-e-accents.toml, macos-27.blue, slider_disabled_fill), which gives #dbdbdb / #3f3f3f there"
 
 [[entry]]
 row = "macOS 10"
@@ -49624,7 +49624,7 @@ preset = "macos-golden-gate"
 scheme = "dark"
 at = "slider.active_track(DISABLED).fill"
 value = "#ffffff22"
-source = "measured/macos-rows.md MAC-58.51: #d8d8d8 / #3c3c3c read over the window"
+source = "measured/macos-rows.md MAC-58.51: #d8d8d8 / #3c3c3c read over the window; not taken: #00000024 / #ffffff24 of the accent run (macos-run-e-accents.toml, macos-27.blue, slider_disabled_fill), which gives #dbdbdb / #3f3f3f there"
 
 [[entry]]
 row = "macOS E5"
@@ -61983,3 +61983,68 @@ scheme = "dark"
 at = "list.item_label(PRESSED).color"
 value = "#ffffffd8"
 source = "measured/macos-rows.md MAC-57.22: as at rest"
+
+# 0.8.4, unit M3, the review of macOS 27: what it keeps of macOS 26 unread, and what it differs in without a value
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.label(DISABLED|CHECKED).color"
+value = "#ffffff20"
+source = "macos-tahoe's (os-probe run 41006842699); not read on 27: MAC-57.23 gives the body alone"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.label(DISABLED|CHECKED).color"
+value = "#ffffff20"
+source = "macos-tahoe's (os-probe run 41006842699); not read on 27: MAC-57.23 gives the body alone"
+
+[[entry]]
+row = "macOS 70"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tooltip.panel.fill"
+value = "#383838"
+source = "macos-tahoe's; not read on 27: no dark tooltip showed with Reduce Transparency on (MAC-58.58)"
+
+[[not_taken]]
+row = "macOS 34"
+reason = "macos-golden-gate's toolbar item with Reduce Transparency on, #ffffff with the edge #d5d5d5 / #141414 with the edge #0d0d0d (MAC-58.34): the button's hovered, held and disabled looks were read with it off alone (MAC-57.17 to MAC-57.19), and its rest look is stated of the same reading, so that the states keep their distance; macos-tahoe's does the same"
+
+[[not_taken]]
+row = "macOS E1"
+reason = "macos-golden-gate's toolbar button has its focus ring 3.5 outside and 0.5 inside, 3 and 1 on 26 (MAC-57.33): the presets state no ring of a toolbar button's own"
+
+[[not_taken]]
+row = "macOS 40"
+reason = "macos-golden-gate's push button tinted with the accent by its application, disabled, is the accent at alpha 0xb0, 0x6d on 26 (MAC-57.23): the presets' primary button is the default button, and a tinted one has no variant"
+
+[[not_taken]]
+row = "macOS 34"
+reason = "the label of a toolbar button that is switched on reads at most #efffff on 27 (MAC-57.20): antialiased ink, which gives no colour of its own; macos-golden-gate keeps #ffffff"
+
+[[not_taken]]
+row = "macOS 34"
+reason = "a chosen item of a preference-style toolbar (MAC-57.21): no field tells this style from a toolbar button that is switched on"
+
+[[not_taken]]
+row = "macOS 34"
+reason = "the glass button (MAC-57.24, MAC-57.25): the macOS presets state no rule for ButtonVariant::Glass, on 26 neither"
+
+[[not_taken]]
+row = "macOS E16"
+reason = "a click on a half-shown row does not scroll it into view on 27, as it does on 26 after 443 to 662 ms (MAC-57.37, MAC-48.1): timings.row_reveal_extra_ms is a wait after the double-click interval and has no value for no reveal; the macOS presets state none"
+
+[[not_taken]]
+row = "macOS E22"
+reason = "a menu item's symbol is not drawn on 27 (MAC-58.21): whether by a rule or for this symbol was not read, and no field says that a menu shows no icons"
+
+[[not_taken]]
+row = "macOS 113"
+reason = "the arrows of 27's pop-up button and stepper are lighter and softer than 26's (MAC-58.49): a box of ink, not an outline; macos-golden-gate keeps the lines fitted to 26's"
