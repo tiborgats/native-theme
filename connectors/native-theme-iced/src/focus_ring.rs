@@ -26,6 +26,7 @@ use iced_core::{
 };
 use native_theme::WidgetState;
 
+use crate::fade::Motion;
 use crate::opacity::ink;
 use crate::paint::thin_pen;
 use crate::scale::{device_scale, span};
@@ -33,6 +34,7 @@ use crate::scale::{device_scale, span};
 #[cfg(test)]
 mod ring_box_tests;
 mod timeout;
+mod turn;
 
 pub(crate) use timeout::{Stays, lines_stay, rings_stay};
 
@@ -68,6 +70,9 @@ pub struct RingLook {
     /// `focus_ring.timeout_ms`: how long the ring stays after the last key,
     /// in ms ([`timeout`]); `None` where it stays with the focus.
     pub(crate) timeout_ms: Option<u32>,
+    /// `focus_ring.transition`: how the ring comes and goes ([`turn`]);
+    /// `None` at once.
+    pub(crate) motion: Option<Motion>,
 }
 
 /// The look of a ring `width` wide in `color`, `offset` out from the
@@ -97,6 +102,7 @@ pub(crate) fn ring_look_from(
         inner: None,
         corners: None,
         timeout_ms: None,
+        motion: None,
     })
 }
 
@@ -223,6 +229,8 @@ pub(crate) struct UnderlineLook {
     /// How long the line stays after the last key, in ms ([`timeout`]);
     /// `None` where it stays with the focus.
     pub(crate) timeout_ms: Option<u32>,
+    /// How the line comes and goes ([`turn`]); `None` at once.
+    pub(crate) motion: Option<Motion>,
 }
 
 impl UnderlineLook {
@@ -379,6 +387,9 @@ pub(crate) struct Focus {
     /// The time since the last key, where an indicator goes by it
     /// ([`Focus::see`]).
     pub(crate) quiet: timeout::Quiet,
+    /// How far its indicator has come or gone, where one states a transition
+    /// ([`Focus::see`]); `None` before the first frame.
+    pub(crate) turn: Option<turn::Turn>,
 }
 
 /// The flags alone: a widget asks for a frame where its focus changed, and
@@ -431,6 +442,7 @@ impl Default for Focus {
             key_last: false,
             by_key: false,
             quiet: timeout::Quiet::default(),
+            turn: None,
         }
     }
 }
@@ -460,16 +472,10 @@ impl Focus {
     /// The ring drawn: none where the field lacks the focus or the window
     /// the OS's; `key` for a focus that followed a key; else `look`, none
     /// where it shows for keyboard focus only; and none once its time
-    /// without a key has passed ([`timeout`]).
+    /// without a key has passed ([`timeout`]). One that states a transition
+    /// comes and goes along it ([`turn`]).
     pub(crate) fn shown(self, look: Option<RingLook>, key: Option<RingLook>) -> Option<RingLook> {
-        let ring = if !(self.field && self.window) {
-            None
-        } else if self.by_key {
-            key
-        } else {
-            look.filter(|look| !look.keyboard_only)
-        };
-        ring.filter(|ring| !self.quiet.gone(ring.timeout_ms))
+        self.indicated(look, key)
     }
 
     /// The window's gaining or losing the OS's focus. A focus the field
@@ -491,14 +497,13 @@ impl Focus {
         }
     }
 
-    /// Whether an underline shows: the field and the window hold the focus,
-    /// and it followed a key where the line shows for keyboard focus alone,
-    /// until its time without a key has passed ([`timeout`]).
-    pub(crate) fn underlines(self, line: &UnderlineLook) -> bool {
-        self.field
-            && self.window
-            && (self.by_key || !line.keyboard_only)
-            && !self.quiet.gone(line.timeout_ms)
+    /// The underline drawn, of the one for any focus and the one for a
+    /// key's, as [`Self::shown`] picks a ring.
+    pub(crate) fn underlined(
+        self,
+        [look, key]: [Option<UnderlineLook>; 2],
+    ) -> Option<UnderlineLook> {
+        self.indicated(look, key)
     }
 }
 
@@ -707,6 +712,7 @@ where
         {
             focus.field = false;
             focus.by_key = false;
+            focus.turn = None;
         }
     }
 
@@ -1709,6 +1715,7 @@ mod tests {
             offset,
             keyboard_only: false,
             timeout_ms: None,
+            motion: None,
         }
     }
 

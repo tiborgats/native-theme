@@ -450,7 +450,7 @@ impl ContainerLook {
             }
             match part.focus.as_deref() {
                 Some(line) if line.kind == FocusKind::Underline => {
-                    crate::mapping::underline_look(line, &homes).map(ContainerFocus::Line)
+                    crate::mapping::underline_look(r, line, &homes).map(ContainerFocus::Line)
                 }
                 _ => {
                     let radius = container_look(r, control, q)?.radius();
@@ -485,14 +485,6 @@ impl ContainerLook {
                 MIXED.union(PartStated::FOCUS),
             ),
         })
-    }
-
-    /// The line a container at `state` shows.
-    fn underline(&self, state: WidgetState) -> Option<UnderlineLook> {
-        let [pointer, key] = self.underlines;
-        let focus = Focus::of(state);
-        let line = if focus.by_key { key } else { pointer };
-        line.filter(|line| focus.underlines(line))
     }
 }
 
@@ -1508,9 +1500,7 @@ where
             };
             if let Some((line, weight)) =
                 faded_focus(container.fades.as_ref(), &state.container, shown, |state| {
-                    container
-                        .underline(state)
-                        .filter(|line| focus.shown_as(state).underlines(line))
+                    focus.shown_as(state).underlined(container.underlines)
                 })
                 && let Some(quad) = line.quad(text, clip, crate::scale::current())
             {

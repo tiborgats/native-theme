@@ -1242,7 +1242,7 @@ where
             .is_some_and(|(f, _)| f.kind == FocusKind::Underline);
         let (rings, underline) = if underlined {
             let underline = match crate::part_focus(r, &focused, homes) {
-                Some((f, homes)) => crate::mapping::underline_look(f, &homes)?,
+                Some((f, homes)) => crate::mapping::underline_look(r, f, &homes)?,
                 None => None,
             };
             ((None, None), underline)
@@ -1966,7 +1966,7 @@ where
                 renderer.fill_quad(quad, background);
             }
         }
-        if let Some(line) = self.look.underline.filter(|line| focus.underlines(line))
+        if let Some(line) = focus.underlined([self.look.underline; 2])
             && let Some(title) = self
                 .title
                 .and_then(|i| layout.children().next()?.children().nth(i))

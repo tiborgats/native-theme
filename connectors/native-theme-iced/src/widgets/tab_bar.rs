@@ -419,7 +419,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
     let focus = match part_focus(r, &focused, RingHomes::TAB).filter(|_| enabled) {
         None => TabFocus::None,
         Some((f, homes)) => match f.kind {
-            FocusKind::Underline => crate::mapping::underline_look(f, &homes)?
+            FocusKind::Underline => crate::mapping::underline_look(r, f, &homes)?
                 .map_or(TabFocus::None, TabFocus::Underline),
             FocusKind::Ring => {
                 let ring = |flags: WidgetState| -> Mapped<Option<RingLook>> {
@@ -1267,7 +1267,7 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
                 let Some(label) = tab.children().next().map(|label| label.bounds()) else {
                     return Vec::new();
                 };
-                let shown = |flags| focus.shown_as(flags).underlines(&line).then_some(line);
+                let shown = |flags| focus.shown_as(flags).underlined([Some(line); 2]);
                 faded_focus(runs, fades, flags, shown)
                     .and_then(|(line, weight)| {
                         line.quad(text_box(label), layout.bounds(), crate::scale::current())

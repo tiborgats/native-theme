@@ -14,8 +14,8 @@ use native_theme::{
 
 use super::checkbox::Control;
 use super::table::table_query;
-use crate::Unmapped;
 use crate::fade::{Fade, Motion};
+use crate::{RingHomes, Unmapped};
 
 /// The motions a panel comes and goes by, at once where `None`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -300,6 +300,18 @@ fn read_motions(r: &ResolvedTheme) {
     let _ = super::text_field::FieldFades::text_area(r);
     let _ = super::steps::step_arrow_fades(r);
     let _ = crate::mapping::switch_slide(r);
+    let _ = crate::mapping::switch_rings(r);
+    let _ = crate::ring_look(r, 0.0);
+    let _ = crate::mapping::edit_focus_rings(r, 0.0);
+    for (field, homes) in [
+        (r.input.field(WidgetState::FOCUS_VISIBLE), RingHomes::INPUT),
+        (
+            r.text_area.field(WidgetState::FOCUS_VISIBLE),
+            RingHomes::TEXT_AREA,
+        ),
+    ] {
+        let _ = crate::part_ring_look(r, &field, homes, 0.0);
+    }
     let _ = Motion::of(r, r.spinner.fade, "spinner.fade");
     let _ = Comings::popover(r);
     let _ = Comings::tooltip(r);

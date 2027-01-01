@@ -1340,8 +1340,8 @@ fn the_labels_focus_line_is_clipped_to_the_control() -> TestResult {
         (Control::Radio, 1.0),
         (Control::Radio, 2.0),
     ] {
-        let color = ContainerLook::of(&r, which)?
-            .underline(WidgetState::FOCUSED)
+        let color = Focus::of(WidgetState::FOCUSED)
+            .underlined(ContainerLook::of(&r, which)?.underlines)
             .ok_or("no line")?
             .color;
         let want = [color.r, color.g, color.b].map(|c| (c * 255.0).round() as u8);
