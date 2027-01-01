@@ -345,12 +345,12 @@ let controls: Column<'_, Message> = column![
 - `widgets::NumberField` — the number field: one of Rust's integers or
   floats (`widgets::FieldNumber`), written with `decimals` where that is
   asked for, in `widgets::TextField`'s field, with `marks.arrow` up over
-  down in `input.step_column`, each in `input.step_arrow`'s colour for its
-  button's state, fading as that states (where the theme states no column, as
-  wide as the arrow at the field's padding; no arrow, the renderer's
-  chevrons). Where the theme states `input.step_buttons` `Row`, a minus and
-  a plus beside each other, each button as large as `input.step_column`
-  says, the minus first in the reading direction, in the renderer's default
+  down in the column `input.step_buttons` states, each in `input.step_arrow`'s
+  colour for its button's state, fading as that states (where the theme states
+  no buttons, as wide as the arrow at the field's padding; no arrow, the
+  renderer's chevrons). Where the theme states `input.step_buttons` `Row`, a
+  minus and a plus beside each other, each button as large as that says, the
+  minus first in the reading direction, in the renderer's default
   font at `input.step_arrow`'s size; under either glyph the button's box,
   `input.step_button`'s fill and line for its state, inside the field's
   corners, where the theme states one. An opacity stated for an arrow or a
@@ -441,11 +441,10 @@ let controls: Column<'_, Message> = column![
   letters: in `input.step_arrow`'s colour for the button at rest, under the
   pointer, pressed and unable to step, fading as that states, or in the
   field's text colour where the theme leaves it unstated; the buttons stand
-  in `input.step_column`, at the field's left from right to left, where the
-  theme states one, a long number cut where it starts, else where `iced_aw`
-  puts them; where the theme states `input.step_buttons` `Row`, a minus and a
-  plus beside each other there, or at the field's padding where it states no
-  column. Where the theme states `input.interaction`, Escape is left to
+  as `input.step_buttons` says where the theme states it, one over the other
+  (`Column`) or a minus and a plus beside each other (`Row`), at the field's
+  left from right to left, a long number cut where they start, else where
+  `iced_aw` puts them. Where the theme states `input.interaction`, Escape is left to
   what is round it, as Qt's spin box leaves it (K270): the text, the number
   and the focus stay, and a `Dialog` round it closes at the first press,
   where `iced_aw`'s takes the key when it carries its text; elsewhere the

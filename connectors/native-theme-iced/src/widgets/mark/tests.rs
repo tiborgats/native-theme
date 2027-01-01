@@ -795,7 +795,7 @@ fn number_input_draws_two_arrows_and_no_letter() -> TestResult {
     Ok(())
 }
 
-/// K161: the two step buttons stand in `input.step_column`, one column
+/// K161: the two step buttons stand as `input.step_buttons` says, one column
 /// centred in the field's height, the increase button above, each half its
 /// height, the arrow centred in it; iced_aw's own places where the theme
 /// states no column. A press in a button steps.
@@ -804,7 +804,7 @@ fn number_input_draws_two_arrows_and_no_letter() -> TestResult {
 fn a_number_inputs_buttons_stand_in_the_step_column() -> TestResult {
     use iced_aw::widget::NumberInput;
     use iced_core::{Event, Vector};
-    use native_theme::{Direction, Preset, ThemeContext};
+    use native_theme::{Direction, Preset, StepButtons, ThemeContext};
 
     let size = Size::new(160.0, 60.0);
     let input = || {
@@ -822,7 +822,14 @@ fn a_number_inputs_buttons_stand_in_the_step_column() -> TestResult {
         ])
     };
     let r = kde();
-    let [gap, width, height] = r.input.step_column.ok_or("K161's column")?;
+    let Some(StepButtons::Column {
+        inset: gap,
+        width,
+        height,
+    }) = r.input.step_buttons
+    else {
+        return Err("K161's column".into());
+    };
     let mut window = Window::new(number_arrows(&r, input())?, size)?;
     let [field, up, down] = boxes(&window).ok_or("no step buttons")?;
     let column = Rectangle::new(
@@ -879,7 +886,7 @@ fn a_number_inputs_buttons_stand_in_the_step_column() -> TestResult {
     );
 
     let mut own = kde();
-    own.input.step_column = None;
+    own.input.step_buttons = None;
     let theirs = Window::new(input().into(), size)?;
     let own = Window::new(number_arrows(&own, input())?, size)?;
     assert_eq!(boxes(&own), boxes(&theirs));

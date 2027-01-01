@@ -257,7 +257,7 @@ impl StepArrows {
     }
 
     /// The size `renderer` draws the signs at.
-    pub(crate) fn sign_size_in<Renderer: text::Renderer>(&self, renderer: &Renderer) -> Pixels {
+    fn sign_size_in<Renderer: text::Renderer>(&self, renderer: &Renderer) -> Pixels {
         self.sign_size
             .map_or_else(|| renderer.default_size(), Pixels)
     }
@@ -352,11 +352,11 @@ impl StepArrows {
 
 /// Whether `r`'s step buttons stand beside each other
 /// (`input.step_buttons`), not one above the other.
-pub(crate) fn is_row(r: &ResolvedTheme) -> bool {
-    r.input.step_buttons == Some(StepButtons::Row)
+fn is_row(r: &ResolvedTheme) -> bool {
+    matches!(r.input.step_buttons, Some(StepButtons::Row { .. }))
 }
 
-/// Where the two step buttons stand: `input.step_column`'s place.
+/// Where the two step buttons stand: `input.step_buttons`' place.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct StepColumn {
     /// The column's distance, or the row's, from the field's trailing edge.
@@ -374,9 +374,22 @@ pub(crate) struct StepColumn {
 }
 
 impl StepColumn {
-    /// The column of `r`; `None` where it states none.
+    /// The column of `r`, or its row; `None` where it states neither, and
+    /// where it states an arrangement this version does not know.
     pub(crate) fn of(r: &ResolvedTheme) -> Option<Self> {
-        let [gap, width, height] = r.input.step_column?;
+        let (gap, width, height) = match r.input.step_buttons? {
+            StepButtons::Column {
+                inset,
+                width,
+                height,
+            } => (inset, width, height),
+            StepButtons::Row {
+                inset,
+                button_width,
+                button_height,
+            } => (inset, button_width, button_height),
+            _ => return None,
+        };
         Some(Self {
             gap,
             width,
@@ -396,12 +409,6 @@ impl StepColumn {
             row: false,
             rtl,
         }
-    }
-
-    /// These buttons beside each other where `row`, each as wide as the
-    /// column.
-    pub(crate) fn beside(self, row: bool) -> Self {
-        Self { row, ..self }
     }
 
     /// What the buttons take of the field's width: their own and their gap.

@@ -14483,11 +14483,10 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
 
 /// The Number input's "Not themeable" line on its step buttons:
 /// `widgets::NumberField`'s own places where the theme states no
-/// `input.step_column`, up over down, as wide as their arrow. It is
+/// `input.step_buttons`, up over down, as wide as their arrow. It is
 /// `marks.arrow` where `r` states it, at `input.step_arrow(NONE)`'s size and
 /// line, `combo_box.chevron(NONE)`'s where unstated, and the renderer's
-/// chevron otherwise. Where `input.step_buttons` is `Row` they stand beside
-/// each other, a minus and a plus on them.
+/// chevron otherwise.
 fn number_steps_line(r: &native_theme::ResolvedTheme) -> String {
     let own = r.input.step_arrow(WidgetState::NONE);
     let chevron = r.combo_box.chevron(WidgetState::NONE);
@@ -14496,19 +14495,6 @@ fn number_steps_line(r: &native_theme::ResolvedTheme) -> String {
     } else {
         "the field's text colour"
     };
-    if r.input.step_buttons == Some(native_theme::StepButtons::Row) {
-        let home = if own.stated.contains(IconStated::SIZE) {
-            "input.step_arrow(NONE)"
-        } else {
-            "input.text(NONE)"
-        };
-        return format!(
-            "step buttons: widgets::NumberField's places, beside each other \
-             (input.step_buttons), each as high as the field, as wide as its sign's size, \
-             beside the field's trailing padding; a minus and a plus at {home}'s size, in \
-             {colour}"
-        );
-    }
     let (arrow, home) = if own.stated.contains(IconStated::SIZE) {
         (own, "input.step_arrow(NONE)")
     } else {
@@ -14627,9 +14613,9 @@ fn iced_not_themeable(state: &State, element: &ShowcaseElement) -> Vec<Cow<'stat
             )
             .into(),
         ],
-        // Where the theme states `input.step_column`,
+        // Where the theme states `input.step_buttons`,
         // `widgets::NumberField` puts the step buttons there.
-        "Number input" if state.shown().input.step_column.is_none() => {
+        "Number input" if state.shown().input.step_buttons.is_none() => {
             vec![number_steps_line(state.shown()).into()]
         }
         _ => Vec::new(),
@@ -25783,7 +25769,7 @@ fn aw_number_input_info(state: &State) -> String {
             ("text", text.as_str()),
             (
                 "step buttons",
-                "crate::widgets::number_arrows: marks.arrow in input.step_column, in \
+                "crate::widgets::number_arrows: marks.arrow as input.step_buttons says, in \
                  input.step_arrow's colours; iced_aw's own places and letters where unstated",
             ),
         ],
@@ -44705,7 +44691,7 @@ mod tests {
 
     /// M9x CI item I6 (M9-175): the Number input's Widget Info says where
     /// its step buttons stand where the theme does not state it, and says
-    /// nothing of it where `input.step_column` does.
+    /// nothing of it where `input.step_buttons` does.
     #[test]
     fn the_number_inputs_info_says_how_its_steppers_are_laid_out() {
         let Some(number) = elements::element("basic.number_input.field") else {
@@ -44717,7 +44703,7 @@ mod tests {
             ("kde-breeze", true),
         ] {
             let state = loaded(preset, false);
-            assert_eq!(state.shown().input.step_column.is_some(), stated);
+            assert_eq!(state.shown().input.step_buttons.is_some(), stated);
             let lines = iced_not_themeable(&state, number);
             assert_eq!(
                 lines
@@ -44725,14 +44711,6 @@ mod tests {
                     .any(|l| l.starts_with("step buttons") && l.contains("one over the other")),
                 !stated,
                 "{preset}: {lines:?}"
-            );
-            // Stated beside each other, the line says so.
-            let mut r = state.shown().clone();
-            r.input.step_buttons = Some(native_theme::StepButtons::Row);
-            let line = number_steps_line(&r);
-            assert!(
-                line.contains("beside each other") && !line.contains("one over the other"),
-                "{preset}: {line}"
             );
         }
     }
