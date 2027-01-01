@@ -287,6 +287,53 @@ fn the_next_tooltip_waits_the_reshow_delay_within_the_window() -> TestResult {
     Ok(())
 }
 
+/// Where `timings.tooltip_reshow_from` is `Closed` (GNOME's, gnome-rows.md GN-92.12) the window
+/// counts from the last tooltip's closing, however long it stood: one the pointer comes to
+/// within it waits the short delay, also where that ends after the window, and one later the
+/// whole `tooltip_show_ms`; counted from the showing the first would wait that too.
+#[test]
+fn the_short_delay_counts_from_the_closing() -> TestResult {
+    for (from, delay_ms, late) in [
+        ("closed", 61, false),
+        ("closed", 61, true),
+        ("closed", 600, false),
+        ("shown", 61, false),
+    ] {
+        let theme = NtTheme::preset(Preset::KdeBreeze).with_patch(
+            native_theme::ThemePatch::from_toml(&format!(
+                "[timings]\ntooltip_show_ms = 700\ntooltip_reshow_ms = 500\n\
+                 tooltip_reshow_delay_ms = {delay_ms}\ntooltip_linger_ms = 0\n\
+                 tooltip_hide_ms = 10000\ntooltip_reshow_from = \"{from}\"\n"
+            ))?,
+        );
+        let ctx = egui::Context::default();
+        crate::install_tests::theme_atlas(&theme)?.install(&ctx);
+        ctx.set_theme(egui::Theme::Light);
+        let first = first_shown(&ctx, |w| w.a.center(), 0, (0.0, 2.0), None)
+            .ok_or("the first never showed")?;
+        // it stands four times the window, then the pointer leaves
+        let left = first + 2.0;
+        let w = pass(&ctx, left - 0.01, None, false, None);
+        assert!(w.shown[0], "{from}: it stands");
+        let _ = pass(&ctx, left, Some(egui::pos2(700.0, 500.0)), false, None);
+        let _ = pass(&ctx, left + 0.01, None, false, None);
+        let moved = left + if late { 0.6 } else { 0.3 };
+        let _ = pass(&ctx, moved, Some(w.b.center()), false, None);
+        let second = shows_at(&ctx, 1, (moved, moved + 2.0)).ok_or("never shown")?;
+        let want = if from == "closed" && !late {
+            f64::from(delay_ms) / 1000.0
+        } else {
+            0.7
+        };
+        assert!(
+            (second - moved - want).abs() <= 0.0025,
+            "{from}, {delay_ms}, late {late}: the second after {}, not {want}",
+            second - moved
+        );
+    }
+    Ok(())
+}
+
 /// The tooltip of a widget that is drawn no more closes: the next widget's opens after its own
 /// wait, and no pass asks for another at once once it is open.
 #[test]
