@@ -88,6 +88,11 @@ fn lined_parts(theme: &ResolvedTheme) -> Vec<(&'static str, PartStyle)> {
         ("tool bar button hovered", theme.toolbar.button(hover)),
         ("tool bar button checked", theme.toolbar.button(checked)),
         ("title bar button", theme.window.caption_button(close, none)),
+        ("tab's close button hovered", theme.tab.close_button(hover)),
+        (
+            "tab's close button pressed",
+            theme.tab.close_button(pressed),
+        ),
     ]
 }
 

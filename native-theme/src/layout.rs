@@ -703,6 +703,10 @@ pub enum DialogAreaLinePlacement {
     /// GN-92.11, measured at the top, in the middle and at the end: it comes
     /// and goes in one frame).
     FooterOverMore,
+    /// One above the footer alone, always: whether the content scrolls or
+    /// fits, wherever it is scrolled to, and none under the header. WinUI's
+    /// `ContentDialog` (windows-rows.md W-16, W-39).
+    FooterAlways,
 }
 
 /// Where a dialog is placed on the screen.
