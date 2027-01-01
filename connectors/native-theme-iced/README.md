@@ -242,8 +242,11 @@ let controls: Column<'_, Message> = column![
   Qt's buttons, its track drawn as `switch.track(PRESSED)` states it while
   the key holds it with the pointer away, Escape or the focus leaving
   letting it go untoggled, and Enter left to the application, a dialog's
-  default button; elsewhere it takes no key and no focus, Tab passing it,
-  as iced's `Toggler`. It draws
+  default button. Under `GtkButton` (adwaita, GN-89.25, GN-89.26) Tab gives it
+  the focus and a press none; a click changes it at the release, as does a
+  drag let go on the other half, the thumb not following the pointer;
+  Space and Return toggle it at the key's press. Elsewhere it takes no key and
+  no focus, Tab passing it, as iced's `Toggler`. It draws
   the focus ring round its track. Toggled, its thumb slides as
   `switch.thumb`'s transition states, from where it stands when toggled
   back on the way; where the theme states `switch.slide_fill`
@@ -261,9 +264,12 @@ let controls: Column<'_, Message> = column![
   and by a press, and a click, Space and Select toggle once per press,
   at the release, the control drawn pressed while the key is held and let
   go untoggled by Escape or the focus leaving, Enter left to the
-  application; elsewhere a left press toggles, as iced's `checkbox` and
-  `radio`, and no key does nor Tab focuses them (a click on a mixed box asks `true`),
-  and draw the focus ring round the indicator where its part
+  application. Under `GtkButton` (GN-89.25, GN-89.26) a press gives the focus
+  and its release toggles, and Space and Return toggle at the key's press,
+  doing nothing on the chosen radio button. Elsewhere a left press
+  toggles, as iced's `checkbox` and
+  `radio`, and no key does nor Tab focuses them. A click on a mixed box asks
+  `true`. They draw the focus ring round the indicator where its part
   states one, and round the indicator with its label where
   `checkbox.container` or `radio.container` states a ring; where neither
   does, the theme's `focus_ring` round the whole control. `checkbox.container` and
@@ -279,11 +285,20 @@ let controls: Column<'_, Message> = column![
   `BreezeGrow` (K179), else whole or gone from the first frame, and the
   mixed mark standing at their end; on and mixed change at once into each
   other.
+- `widgets::radio_group` — radio buttons in any layout as one group for the
+  arrows, where the theme states `button.interaction` `GtkButton`: Down and
+  Right go from the focused button to the next one and choose it, Up and Left
+  to the one before, Right and Left the other way round from right to left; a
+  disabled one is passed over, and at the group's end the key goes on
+  (GN-89.26). Under any other theme it is its content as it is.
 - `widgets::Segmented` — the segmented control: one segment chosen, each
   enabled segment a Tab stop of its own where the theme states
   `button.interaction` `QAbstractButton` (a click, Space and Select choose
-  it, at the release; elsewhere a left press chooses it at once, no key
-  does and no segment is a Tab stop, as iced's buttons; Enter, Return and the arrow keys are left to the application),
+  it, at the release; Enter, Return and the arrow keys are left to the
+  application) or `GtkButton` (a click chooses it at the release, Space and
+  Return at the key's press, and Right and Left move the focus alone,
+  GN-89.26); elsewhere a left press chooses it at once, no key does and no
+  segment is a Tab stop, as iced's buttons;
   laid from the right where the theme's direction is
   right to left. Where the theme states `segmented_control.segment_gap`,
   each segment draws `segmented_control.segment` at its position and
@@ -318,8 +333,16 @@ let controls: Column<'_, Message> = column![
   Under `GtkEntry` Up and Down step by one and Page Up and Page Down by ten,
   each without a modifier alone, and an arrow that steps gives the field the
   focus; the steps of an arrow or of Up or Down held grow from one to ten as
-  GTK's spin button's do (GN-84.11, GN-84.12); the rest is as where none is
-  stated.
+  GTK's spin button's do (GN-84.11, GN-84.12); Control with Page Up and Page
+  Down goes to the range's largest and smallest number, the middle button on
+  an arrow steps ten and the secondary one goes to the range's end that way
+  at its release (GN-89.28); after a step the caret stands before the number
+  (GN-89.27), and a part of a wheel's notch changes nothing. Any text may be
+  typed, and nothing is sent until a step, Return or the loss of the focus
+  takes it: text that is no number gives way to the number before, the empty
+  text at Return to the range's smallest; Tab into the field selects the
+  number, a press does not (GN-89.29). Not measured, and as under
+  `WinUiTextBox`: a number beyond the range is its end.
   Under `WinUiTextBox` (E62 to E66) Up and Down step by one and Page Up and
   Page Down by the number ten, whatever the step, with Control too, and the
   caret then stands at the text's end; an arrow held does not step while the
@@ -368,8 +391,8 @@ let controls: Column<'_, Message> = column![
   `QLineEdit`, `GtkEntry` and `NsTextField` Escape is left to what is round
   the field, as Qt's spin box (K270) and GTK's (GN-23) keep the focus at it:
   the text, the number and the focus stay, and a `Dialog`
-  round it closes at the first press, the number typed or stepped to
-  already sent.
+  round it closes at the first press, the number stepped to already sent, and
+  the one typed too but under `GtkEntry`, which has not taken it yet.
 - `widgets::number_arrows` (feature `iced_aw`) — for an application that has
   `iced_aw`'s `NumberInput`; `widgets::NumberField` is the platform's whole.
   `iced_aw`'s cannot repeat a held arrow, sum a wheel's parts, take the focus
@@ -425,10 +448,16 @@ let controls: Column<'_, Message> = column![
   (elsewhere `iced_aw`'s own): in an open menu Down, Up, Home, End, Page Up and Page Down move
   the current row, Return triggers it or opens its submenu, the arrows
   open and close submenus and move to the next title, Escape closes one
-  menu. Under `GtkPopoverMenu` the first row is current as a menu opens,
-  Down and Up stop at the ends, Right and Left open and close a submenu
-  and Escape closes every menu, and the pointer only lights a submenu's row
-  where no `menu_hover_open_ms` is stated, a click opening it; under `NsMenu` no row is current at
+  menu. Under `GtkPopoverMenu` (adwaita, GN-89.15 to GN-89.24) the first row is
+  current as a menu opens, Down and Up, and Tab and Shift+Tab, go round the
+  rows, Return and Space run one or open its submenu at their press, Right
+  opens a submenu and Left closes it, and both else go to the neighbouring
+  title's menu; Escape closes every menu and, as a row that ran, gives the
+  title the focus, as F10 gives it to the first title. A title opens at its
+  press and closes at the next, a row runs at the release of any button
+  pressed on it, and stays current when the pointer leaves it; the pointer
+  only lights a submenu's row where no `menu_hover_open_ms` is stated, a
+  click opening it. Under `NsMenu` no row is current at
   first, and a letter makes the first row that begins with it current.
   Under `WinUiMenuFlyout` the first row has the focus as a menu opens,
   its ring showing where a key opened it or moved there; Down and Up wrap,
@@ -711,11 +740,17 @@ let controls: Column<'_, Message> = column![
   label `sidebar.icon_text_gap` after it, section headings between the rows
   (`section`), `sidebar.width` wide where stated. Where the theme states
   `sidebar.interaction` `KPageView` (kde-breeze), the keys, presses, pairing
-  and wait below are KDE's page list's; under `GtkListBox` and
-  `NsOutlineView` they are GTK's and AppKit's, as of a `List` below; under
+  and wait below are KDE's page list's; under `GtkListBox` they are
+  `AdwSidebar`'s (GN-89.13, GN-89.14): a `List`'s below, but that Tab leaves
+  the bar, that Down on the last row and Up on the first give the focus to
+  the next control and the one before, the choice staying (under
+  `window_scale`; else the key goes on), and that the Menu key and Shift+F10
+  open the context menu round the bar at the chosen row; under
+  `NsOutlineView` they are AppKit's, as of a `List` below; under
   `WinUiNavigationView` Up, Down, Home and End move the current row alone,
   Enter and Space choose it, and a click chooses and focuses at its release;
-  elsewhere a left press or a finger
+  `sidebar.selects_at_press` states by itself when a row is chosen, as a
+  list's does; elsewhere a left press or a finger
   on a row chooses it, two pair as iced's own click, and no key is bound
   (Limits). A press chooses a row and
   takes the focus, as a press on its scroll bar does where the theme
@@ -760,10 +795,15 @@ let controls: Column<'_, Message> = column![
   named by code current and unselected, K311).
 - `widgets::List` (`ListRow`) — where the theme states `list.interaction`
   `QtItemView` (kde-breeze), its keys, presses, pairing, current row and wait
-  below, and the table's, are KDE's views'. Under `GtkListBox` a row is
-  chosen at the click's release and a part-shown one shown whole at once;
-  Up, Down, Home, End and the page keys choose, Ctrl+Up and Ctrl+Down move
-  the current row alone and Space chooses it. Under `NsTableView` Up, Down
+  below, and the table's, are KDE's views'. Under `GtkListBox` (GN-89.1 to GN-89.9) a row is
+  chosen at the click's release, which gives the focus and shows a part-shown
+  row whole, and not once the pointer has left the row pressed;
+  Up, Down, Home, End and the page keys choose, with Control they move the
+  current row alone, Space and Enter choose it, Ctrl+Space turns its choice
+  over, and Tab and Shift+Tab choose the next row and the one before, leaving
+  the list at its ends; a list of several rows, and a table, take GTK's list
+  view's keys and presses: a press gives its row the focus, and its release,
+  wherever it is, selects it. Under `NsTableView` Up, Down
   and the letters a row begins with choose, End scrolls alone, Shift and
   Command with a click select several, and a part-shown row pressed is
   shown whole after `row_reveal_wait_ms`, where stated. Under
@@ -776,8 +816,10 @@ let controls: Column<'_, Message> = column![
   chosen row, of several to the first (E41), with none chosen to the row the
   focus left (E107), and
   Shift+F10 and the Menu key's release open the context menu round the list
-  at the current row. Any other key goes on. `list.takes_focus_at_press` `false` lets a press choose without the
-  focus. Elsewhere a left press or a
+  at the current row. Any other key goes on. `list.takes_focus_at_press` `false` lets a press
+  choose without the focus. `list.selects_at_press` states by itself when a
+  row is chosen: `true` at the press, `false` (macOS 27, MAC-57.22) at the
+  release on the same row. Elsewhere a left press or a
   finger on a row chooses it, two pair as iced's own click, the current row
   is the chosen one and no key is bound (Limits). A list view as `list.*` states it: the
   frame `list.container`, its line turning `FOCUSED`'s with the focus and
@@ -1153,7 +1195,9 @@ let controls: Column<'_, Message> = column![
   keyboard focus by Tab (a tool button only where
   `toolbar.button_focus` lets it) and by a press, Space holds it pressed
   and clicks at the key's release, Escape or the focus leaving cancels, as
-  Qt's buttons, and Enter presses it once per key press; elsewhere it
+  Qt's buttons, and Enter presses it once per key press. Under `GtkButton`
+  (adwaita, GN-89.25, GN-89.26) it takes the focus alike, Space and Return
+  click at the key's press and a click at its release; elsewhere it
   answers as iced's `button`, a left press and its release over it, no
   key, and no focus: Tab passes it. It draws the theme's
   focused line and focus ring (`focus_ring.trigger`), its shadow in each
@@ -2262,11 +2306,22 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   goes on to the window, but from an open menu or
   a drop-down's open list, which has the keyboard: there it does nothing,
   and only Ctrl or the logo key with a letter goes on. Some such keys act by
-  the connector's choice, as the platform's own were not read: Enter in the
-  menus of `GtkPopoverMenu` and `NsMenu` and Up in `NsMenu`'s, Enter in
+  the connector's choice, as the platform's own were not read: Enter and Up
+  in the menus of `NsMenu`, Enter in
   `NsPopUpButton`'s open list and Page Up in `GtkDropDown`'s. The time after
   which AppKit's typed letters begin anew is not read either, so a letter begins
   anew where no row goes on with it, or after another key or a press.
+- **GNOME's keys the connector does not copy:** under `GtkListBox` a disabled
+  row is passed over, where GTK gives it the focus and the choice
+  (GN-89.10), and a press held longer than the double-click time still
+  chooses at its release, where GTK's list box forgets it (GN-89.9). Enter on
+  a row has no message of its own. In a `bar`'s menu cut to its window under
+  `GtkPopoverMenu`, Home, End and the page keys do nothing, as `iced_aw`
+  keeps its scroll to itself; a `context` menu scrolls by them. A bar's title
+  takes the focus from the widget that holds it only under `window_scale`.
+  Each radio button of a `widgets::radio_group` is a Tab stop of its own, a
+  radio button outside one takes no arrow, and a switch's thumb does not
+  follow the pointer that drags it.
 - **Fields on Windows:** iced's text field keeps no history of its text and
   this crate adds none, so Ctrl+Z and Ctrl+Y (E67) do nothing under
   `WinUiTextBox`. The page keys of `widgets::NumberField` step by ten,
@@ -2313,12 +2368,14 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the focus up, as iced's; a field's Enter, with any modifier, submits
   and is taken, as iced's `TextInput`'s; a number field is `iced_aw`'s
   127 px wide. A number field typed into checks its text as Qt's spin box does
-  only under `QLineEdit`, and reads it as WinUI's number box only under
-  `WinUiTextBox`; elsewhere it checks it as `iced_aw`'s
+  only under `QLineEdit`, and reads it as it is taken only under `GtkEntry`
+  and `WinUiTextBox`; elsewhere it checks it as `iced_aw`'s
   `NumberInput` does, by `FromStr` and the range, the empty text and a
   `-` alone standing for zero, and it neither selects its number nor puts
   the last one back. The button-like widgets' keys and presses
-  (`button.interaction` `QAbstractButton`) and the tab bar's arrows and
+  (`button.interaction`) are KDE's under `QAbstractButton` and GTK's under
+  `GtkButton` only, but that an expander's header keeps under `GtkButton`
+  what it does without one, GTK's not measured, and the tab bar's arrows and
   wheel (`tab.interaction` `QTabBar`) are KDE's only there too: elsewhere
   a button clicks at a left press and its release, a check box, a radio
   button and a switch toggle at a left press, a segment and an

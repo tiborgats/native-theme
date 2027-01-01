@@ -834,8 +834,9 @@ fn a_list_with_no_interaction_stated_takes_left_presses_over_it_alone() -> TestR
 /// finger's press pairs with a left button's.
 #[test]
 fn with_no_interaction_stated_presses_pair_as_iced_s_click_kinds() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.list.interaction, None);
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.list.interaction = None;
+    r.list.selects_at_press = None;
     let left = mouse::Button::Left;
     let start = Instant::now() + Duration::from_secs(60);
     for (gap, want) in [
