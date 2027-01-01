@@ -801,10 +801,12 @@ let controls: Column<'_, Message> = column![
   at the side `group_box.title_align` names (mirrored from right to left) and
   `group_box.title_padding` in from it, lettered in `typography.body` where
   the theme states no letters for `group_box.title`; `WidgetState::DISABLED`
-  asks for the box of disabled controls. Of a theme that states nothing of a
-  group box (every bundled preset but kde-breeze) it is `iced_aw`'s
-  `LabeledFrame` with the `iced_aw` feature, and the title over the content
-  with no box without it.
+  asks for the box of disabled controls. Where `group_box.title_placement` is
+  `Above` (macos-sequoia, macos-tahoe) the title stands on top of the box,
+  `group_box.title_padding` in from its side and over its edge. Of a theme
+  that states nothing of a group box (ios-13 and material-3) it is
+  `iced_aw`'s `LabeledFrame` with the `iced_aw` feature, and the title over
+  the content with no box without it.
 - `widgets::group_box_checkable` — a group box whose title is a check box of
   the theme, in `group_box.title`'s letters, as Qt's checkable `QGroupBox`:
   it asks for the other state by a click, Space, and Alt with its title's

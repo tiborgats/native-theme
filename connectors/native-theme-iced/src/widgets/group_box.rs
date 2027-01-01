@@ -10,7 +10,9 @@ use iced_core::{
     Widget, mouse, overlay, renderer, svg, text,
 };
 use native_theme::fonts::{MnemonicControl, MnemonicControlKind};
-use native_theme::{Direction, GroupBoxWidget, ResolvedTheme, TitleAlign, WidgetState};
+use native_theme::{
+    Direction, GroupBoxWidget, ResolvedTheme, TitleAlign, TitlePlacement, WidgetState,
+};
 #[cfg(feature = "iced_aw")]
 use native_theme::{PartStated, TextStated};
 
@@ -37,6 +39,11 @@ use crate::{Mapped, Unmapped};
 /// `title_padding.bottom` under the title, in the container's padding at its
 /// other sides. Without a title the container's padding goes round all four
 /// sides. From right to left the title stands mirrored.
+///
+/// Where `group_box.title_placement` is `Above` the title stands on top of
+/// the box, `title_padding`'s left or right in from the box's side, and the
+/// box begins `title_padding.bottom` under it (over it where that is
+/// negative), the content in the container's padding on all four sides.
 ///
 /// Where the theme states no side the title stands where reading starts;
 /// where it states no padding for it, it is the first line inside the
@@ -224,6 +231,7 @@ where
     }
     let line = line_width(&part);
     let padding = padding_inside(&part, Padding::new(line));
+    let above = is_above(g)?;
     let title = match label {
         Some(label) => Some(Title {
             label,
@@ -234,13 +242,21 @@ where
                         Direction::Rtl => (own.right, own.left),
                         _ => (own.left, own.right),
                     };
+                    // Above the frame its distances count from the frame's
+                    // sides, and its own top is the widget's.
+                    let (top, line) = if above {
+                        (0.0, 0.0)
+                    } else {
+                        (own.top + line, line)
+                    };
                     Padding {
-                        top: own.top + line,
+                        top,
                         right: right + line,
                         bottom: own.bottom,
                         left: left + line,
                     }
                 }
+                None if above => Padding::ZERO,
                 None => Padding {
                     bottom: 0.0,
                     ..padding
@@ -249,6 +265,7 @@ where
         }),
         None => None,
     };
+    let (title, over) = if above { (None, title) } else { (title, None) };
     let laid = Element::new(Titled {
         title,
         content,
@@ -260,7 +277,25 @@ where
         "group_box.container(NONE)"
     };
     let dim = part_opacity(r, state, state, |state| g.container(state), home)?;
-    Ok(look_box(Look::of(&part, home, None)?.at_opacity(dim), laid))
+    let framed = look_box(Look::of(&part, home, None)?.at_opacity(dim), laid);
+    Ok(match over {
+        None => framed,
+        title => Element::new(Titled {
+            title,
+            content: framed,
+            padding: Padding::ZERO,
+        }),
+    })
+}
+
+/// Whether the title stands on top of the frame
+/// (`group_box.title_placement`): inside where the theme states none.
+fn is_above(g: &GroupBoxWidget) -> Mapped<bool> {
+    match g.title_placement {
+        None | Some(TitlePlacement::Inside) => Ok(false),
+        Some(TitlePlacement::Above) => Ok(true),
+        Some(_) => Err(Unmapped("group_box.title_placement")),
+    }
 }
 
 /// Whether the theme states nothing of its group box.
@@ -270,6 +305,7 @@ fn is_unstated(g: &GroupBoxWidget) -> bool {
         && g.title(WidgetState::NONE).stated == TextStated::default()
         && g.title_align.is_none()
         && g.title_padding.is_none()
+        && g.title_placement.is_none()
 }
 
 /// Where the title stands on the screen: left, middle or right.
@@ -355,7 +391,9 @@ where
             (node, title.align, title.padding)
         });
         let top = match &title {
-            Some((node, _, padding)) => padding.top + node.size().height + padding.bottom,
+            Some((node, _, padding)) => {
+                (padding.top + node.size().height + padding.bottom).max(0.0)
+            }
             None => self.padding.top,
         };
         let inner = Padding {

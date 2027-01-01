@@ -25542,6 +25542,18 @@ fn group_box_info(state: &State) -> String {
         Some(align) => format!("{align:?}, group_box.title_align"),
         None => "where reading starts: group_box.title_align unstated".to_owned(),
     };
+    let (place, title_room) = if g.title_placement == Some(native_theme::TitlePlacement::Above) {
+        (
+            "on top of the box: group_box.title_placement Above",
+            "group_box.title_padding from the box's side, its bottom down to the box",
+        )
+    } else {
+        (
+            "inside the box, above the content",
+            "group_box.title_padding inside the line, its bottom down to the content; \
+             the container's padding where unstated",
+        )
+    };
     widget_tooltip(
         "Group box (native_theme_iced::widgets::group_box)",
         &colours,
@@ -25551,15 +25563,12 @@ fn group_box_info(state: &State) -> String {
                 "title's font",
                 "group_box.title(NONE)'s, typography.body's where it states none",
             ),
-            (
-                "title's room",
-                "group_box.title_padding inside the line, its bottom down to the content; \
-                 the container's padding where unstated",
-            ),
+            ("title's place", place),
+            ("title's room", title_room),
             (
                 "content's room",
                 "group_box.container(NONE).padding inside the line, on all four sides \
-                 where there is no title",
+                 where there is no title in it",
             ),
             (
                 "unstated",

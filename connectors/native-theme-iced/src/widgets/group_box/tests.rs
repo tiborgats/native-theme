@@ -289,6 +289,42 @@ fn group_box_title_at_three_places() -> TestResult {
     Ok(())
 }
 
+/// Under `TitlePlacement::Above` the title stands on top of the frame,
+/// `title_padding.left` from its side (the right one from right to left), and
+/// the frame begins `title_padding.bottom` under it, over its foot where that
+/// is negative; the frame is as high as one without a title. Unread the title
+/// would stand in the frame.
+#[test]
+fn a_title_stands_on_top_of_the_frame() -> TestResult {
+    let mut r = kde();
+    r.group_box.title_align = Some(TitleAlign::Start);
+    r.group_box.title_placement = Some(TitlePlacement::Above);
+    let (bare, ..) = laid(&r, None)?;
+    for (left, bottom) in [(13.0, 0.0), (11.0, -2.0)] {
+        r.group_box.title_padding = Some(Edges {
+            top: 5.0,
+            right: 0.0,
+            bottom,
+            left,
+        });
+        for direction in [Direction::Ltr, Direction::Rtl] {
+            r.context.direction = direction;
+            let (outer, frame, title) = laid(&r, Some("Title"))?;
+            let title = title.ok_or("no title laid")?;
+            let what = format!("{left}, {bottom}, {direction:?}");
+            assert_eq!(title.y, outer.y, "{what}");
+            assert_eq!(frame.y, outer.y + title.height + bottom, "{what}");
+            assert_eq!(frame.height, bare.height, "{what}");
+            let from_side = match direction {
+                Direction::Rtl => frame.x + frame.width - title.x - title.width,
+                Direction::Ltr => title.x - frame.x,
+            };
+            assert!((from_side - left).abs() < 0.01, "{what}: {from_side}");
+        }
+    }
+    Ok(())
+}
+
 /// A title the theme gives neither a side nor a padding is the first line
 /// inside the container's padding, the content directly under it.
 #[test]
