@@ -2947,7 +2947,9 @@ fn a_palette_s_surfaces_are_the_controls() {
 /// towards the text as the preset's from its button's fill; a tab at rest and
 /// the segmented control's track are the text at the preset's alpha. Kept, AppKit's
 /// quarter-strength white and its greys would letter and fill another theme's
-/// grounds. Under Increase Contrast the fills keep the looks measured there.
+/// grounds. `macos-golden-gate` takes the palette as the other two do. Under
+/// Increase Contrast all of these keep the looks measured there, whose texts a
+/// palette's muted one would make fainter.
 #[test]
 fn a_palette_letters_the_menu_the_tabs_and_the_destructive_button() {
     let none = WidgetState::NONE;
@@ -3061,17 +3063,90 @@ fn a_palette_letters_the_menu_the_tabs_and_the_destructive_button() {
         }
 
         let ctx = ctx.with_contrast(Contrast::Increased);
-        let fills = |theme: &ResolvedTheme| {
+        let measured = |theme: &ResolvedTheme| {
+            let destructive = theme.button.parts(ButtonQuery::destructive());
             [
                 solid(&theme.tab.tab(pressed).fill),
                 solid(&theme.segmented_control.segment(pressed).fill),
+                solid(&theme.toolbar.button(pressed).fill),
+                Some(theme.toolbar.button_label(none).color),
+                Some(theme.menu.shortcut(none).color),
+                Some(theme.menu.section_label.color),
+                Some(destructive.label.color),
             ]
         };
-        assert_eq!(
-            fills(&Theme::preset(preset).with_palette(p).resolve(&ctx)),
-            fills(&Theme::preset(preset).resolve(&ctx)),
-            "{at}"
-        );
+        let plain = Theme::preset(preset).resolve(&ctx);
+        let theme = Theme::preset(preset).with_palette(p.clone()).resolve(&ctx);
+        assert_eq!(measured(&theme), measured(&plain), "{at}");
+        // The destructive button's own tint stays; without one it lies on the surface.
+        let body = |theme: &ResolvedTheme| {
+            solid(&theme.button.parts(ButtonQuery::destructive()).body.fill)
+        };
+        let want = match preset {
+            Preset::MacosMonterey => Some(p.surface_bg),
+            _ => body(&plain),
+        };
+        assert_eq!(body(&theme), want, "{at}");
+    }
+}
+
+/// Under a palette a tool bar's first tile is the surface, the others lie as
+/// far from it towards the text as the preset's do, and their labels and icons
+/// are the text, but for a button on the accent. Kept, Tahoe's `#252525` tiles
+/// and Monterey's `#606060` labels stood on another theme's window.
+#[test]
+fn a_palette_s_tool_bar_is_of_its_surface_and_its_text() {
+    let (none, hover) = (WidgetState::NONE, WidgetState::HOVER);
+    let (pressed, checked) = (WidgetState::PRESSED, WidgetState::CHECKED);
+    for (preset, scheme) in every_scheme() {
+        let p = distinct_palette(scheme);
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let theme = Theme::preset(preset).with_palette(p.clone()).resolve(&ctx);
+        let at = format!("{preset:?} {scheme:?}");
+        let bar = &theme.toolbar;
+        let surface = 0xe8f0_e8ff;
+        // Hovered and pressed, and checked at rest, hovered and pressed where that is not in the
+        // accent.
+        let (moved, on) = match (preset, scheme) {
+            (Preset::MacosMonterey, Scheme::Light) => (
+                [surface, 0xdae1_d9ff],
+                Some([surface, 0xced3_cbff, 0xc0c5_bdff]),
+            ),
+            (Preset::MacosMonterey, Scheme::Dark) => (
+                [surface, 0xd8df_d7ff],
+                Some([surface, 0xc9ce_c6ff, 0xb9bd_b5ff]),
+            ),
+            (Preset::MacosGoldenGate, Scheme::Light) => ([0xdfe6_deff, 0xd5dc_d4ff], None),
+            (Preset::MacosGoldenGate, Scheme::Dark) => ([0xcfd5_cdff, 0xcfd5_cdff], None),
+            (_, Scheme::Light) => ([0xdce3_dbff, 0xd1d7_cfff], None),
+            (_, Scheme::Dark) => ([0xd2d9_d1ff, 0xc2c7_bfff], None),
+        };
+        let rest = solid(&bar.button(none).fill);
+        let want = (preset != Preset::MacosMonterey).then_some(p.surface_bg);
+        assert_eq!(rest, want, "{at}");
+        for (state, want) in [hover, pressed].into_iter().zip(moved) {
+            let got = solid(&bar.button(state).fill);
+            assert!(within(got, want, 1), "{at} {state:?}: {got:?}");
+        }
+        let states = [checked, checked | hover, checked | pressed];
+        for (state, want) in states.into_iter().zip(on.into_iter().flatten()) {
+            let got = solid(&bar.button(state).fill);
+            assert!(within(got, want, 1), "{at} {state:?}: {got:?}");
+        }
+        let text = |state| (bar.button_label(state).color, bar.button_icon(state).color);
+        for state in [none, hover, pressed] {
+            assert_eq!(text(state), (p.foreground, p.foreground), "{at}");
+        }
+        let lettered = if on.is_some() {
+            p.foreground
+        } else {
+            p.accent_fg
+        };
+        for state in states {
+            assert_eq!(text(state), (lettered, lettered), "{at} {state:?}");
+        }
+        let faint = theme.colors.disabled_text;
+        assert_eq!(text(WidgetState::DISABLED), (faint, faint), "{at}");
     }
 }
 
@@ -3193,7 +3268,6 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
                 solid(&t.switch.thumb(none).fill),
                 solid(&t.slider.track(none).fill),
                 solid(&t.progress_bar.track(none).fill),
-                solid(&t.segmented_control.track(none).fill),
                 solid(&t.slider.active_track(WidgetState::DISABLED).fill),
                 Some(t.list.grid_color),
                 Some(t.spinner.color),

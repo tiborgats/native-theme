@@ -55,12 +55,14 @@
 //! window; `surface_bg` states the card's, the dialog's and
 //! the popover's, so their panels, and is the button's and the pop-up
 //! button's (spec §5, "Accent and gradients"), and, as far towards the text
-//! as AppKit's are, a pressed tab's and segment's and a selected one's that is
-//! not in the accent, but under Increase Contrast, where they keep their own.
+//! as AppKit's are, a pressed tab's and segment's, a selected one's that is
+//! not in the accent and a toolbar button's, lettered in `foreground`, which
+//! at AppKit's alpha is a tab at rest and the segmented control's track too;
+//! under Increase Contrast these, the destructive button and the menu's
+//! shortcuts and headings keep their own.
 //! Every other colour keeps the
 //! value of the layers below: the check box's and the switch's fills, the
-//! grooves (the progress bar's, the segmented control's), the tabs at rest, the
-//! toolbar's buttons, the outlines of
+//! grooves (the progress bar's, the slider's), the outlines of
 //! their own, the disabled text, the grid's lines, the title bar's buttons,
 //! the unfocused selection, the status colours' text where it is readable
 //! ([`Palette::text_on`]), the scrim, the search
@@ -4937,10 +4939,14 @@ const DESTRUCTIVE_TINT_ALPHA: f32 = 64.0 / 255.0;
 /// from the button's fill; a tab at rest and the segmented control's track are
 /// the text at the preset's alphas; a disabled one
 /// keeps its part of the alpha ([`dimmed`]), and the placeholder and the
-/// borderless button's label are the text at the preset's alphas. The
+/// borderless button's label are the text at the preset's alphas. A tool
+/// bar's first tile is the surface, from which the others move as the
+/// preset's do, under the text and, disabled, the disabled text. The
 /// destructive button's label is the palette's `error`, which at macOS 26's
 /// alpha is its tint ([`DESTRUCTIVE_TINT_ALPHA`]), and a menu's shortcuts and
-/// headings take the muted text. The slots
+/// headings take the muted text. Under Increase Contrast the tabs, the
+/// segments, the tool bar's buttons, the destructive button and the menu's
+/// shortcuts and headings keep the looks measured there. The slots
 /// that state only their roles are read by [`roles`].
 fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, explicit_accent: bool) {
     let text = p.foreground;
@@ -4955,8 +4961,8 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
     );
     let row_share = share_to_text(c.list_background, c.list_alternate, c.foreground, c.surface);
     let moved = |surface: Color, share| surface.mix_srgb(text.composite_over(surface), share);
-    // Under Increase Contrast the tabs and the segments keep the looks measured there, whose text
-    // stands on fills of their own.
+    // Under Increase Contrast the tabs, the segments, the tool bar's buttons, the destructive one and
+    // the menu's quiet texts keep the looks measured there.
     if ctx.contrast == Contrast::Normal {
         let (rest, own_text, ground) = (c.button_background, c.foreground, c.background);
         let look = |fill| moved(p.surface_bg, share_to_text(rest, fill, own_text, ground));
@@ -4975,16 +4981,37 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
         // AppKit's own layers are black in light and white in dark, as its text is.
         c.tab_fill = text.mul_alpha(c.tab_fill.a);
         c.segmented_track = text.mul_alpha(c.segmented_track.a);
+        // The first tile the tool bar draws, at rest or under the pointer, is the surface's.
+        let tile = c.toolbar_button_rest.unwrap_or(c.toolbar_button_hover);
+        let on_tile = |fill| moved(p.surface_bg, share_to_text(tile, fill, own_text, ground));
+        let ink = |own: Color| text.with_alpha(own.a);
+        let inks = |(rest, hover, pressed)| (ink(rest), ink(hover), ink(pressed));
+        c.toolbar_button_rest = c.toolbar_button_rest.map(|_| p.surface_bg);
+        c.toolbar_button_hover = on_tile(c.toolbar_button_hover);
+        c.toolbar_button_pressed = on_tile(c.toolbar_button_pressed);
+        c.toolbar_label = ink(c.toolbar_label);
+        c.toolbar_label_hover = c.toolbar_label_hover.map(ink);
+        c.toolbar_label_pressed = ink(c.toolbar_label_pressed);
+        c.toolbar_label_disabled = c.disabled_text;
+        c.toolbar_icon = (ink(c.toolbar_icon.0), ink(c.toolbar_icon.1));
+        c.toolbar_icon_pressed = c.toolbar_icon_pressed.map(ink);
+        c.toolbar_icon_disabled = c.disabled_text;
+        if let Some((rest, hover, pressed)) = c.toolbar_checked_off_accent {
+            c.toolbar_checked_off_accent = Some((on_tile(rest), on_tile(hover), on_tile(pressed)));
+            c.toolbar_checked_label = inks(c.toolbar_checked_label);
+            c.toolbar_checked_icon = inks(c.toolbar_checked_icon);
+        }
+        c.button_destructive_foreground = p.error;
+        c.button_destructive = c
+            .button_destructive
+            .map(|_| p.error.mul_alpha(DESTRUCTIVE_TINT_ALPHA));
+        c.menu_quiet_foreground = Some(p.foreground_muted);
     }
     c.button_disabled = dimmed(p.surface_bg, c.button_background, c.button_disabled);
     c.button_background = p.surface_bg;
     c.button_pressed = button_share.map(|share| moved(p.surface_bg, share));
     c.button_foreground = text;
     c.button_pressed_foreground = None;
-    c.button_destructive_foreground = p.error;
-    c.button_destructive = c
-        .button_destructive
-        .map(|_| p.error.mul_alpha(DESTRUCTIVE_TINT_ALPHA));
     c.button_flat_foreground = c.button_flat_foreground.map(|(rest, pressed, disabled)| {
         (
             text.with_alpha(rest.a),
@@ -5010,7 +5037,6 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
     c.list_alternate = moved(p.view_bg, row_share);
     c.background = p.window_bg;
     c.menu_background = p.window_bg;
-    c.menu_quiet_foreground = Some(p.foreground_muted);
     c.title_inactive = None;
     if c.contrast_edges.control.is_none() {
         lay_border_over(c, p.border);
