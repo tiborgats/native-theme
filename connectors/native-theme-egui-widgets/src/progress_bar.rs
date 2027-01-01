@@ -86,11 +86,11 @@ const WHOLE: f32 = 100.0;
 /// every form its AccessKit node is a `ProgressIndicator` with no value: egui's bar reports its
 /// progress, which a busy bar has not.
 ///
-/// Where `progress_bar.busy_motion` states how the fill moves, the bar is painted here whatever
-/// stripes are stated: the groove as above (under `BusyMotion::Segments` only where
-/// `progress_bar.track(INDETERMINATE)` states a fill), and over it each piece
-/// `ProgressBarWidget::busy_spans` gives at the context's time, from the bar's leading end, in
-/// `progress_bar.fill(INDETERMINATE)`'s fill, corners and line. Standing still, under reduced
+/// Where `progress_bar.indeterminate_motion` states how the fill moves, the bar is painted here
+/// whatever stripes are stated: the groove as above (under `IndeterminateMotion::Segments` only
+/// where `progress_bar.track(INDETERMINATE)` states a fill), and over it each piece
+/// `ProgressBarWidget::indeterminate_spans` gives at the context's time, from the bar's leading
+/// end, in `progress_bar.fill(INDETERMINATE)`'s fill, corners and line. Standing still, under reduced
 /// motion as the stripes do or at a period of 0, it is filled whole. A motion without a period
 /// or with a curve that is none is noted ([`crate::fills_unmapped`]), and the bar is the one
 /// drawn without it.

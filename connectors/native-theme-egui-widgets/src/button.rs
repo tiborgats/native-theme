@@ -6,9 +6,8 @@ use native_theme_egui::native_theme::fonts::{
     MnemonicControlKind, MnemonicEffect, MnemonicLineHost,
 };
 use native_theme_egui::native_theme::{
-    ButtonFocus, ButtonQuery, Direction, IconStyle, PartStated, PartStyle,
-    ResolvedTheme as NtResolvedTheme, StyleQuery, TextStated, TextStyle, WholePixelCentring,
-    WidgetState,
+    ButtonQuery, Direction, IconStyle, PartStated, PartStyle, ResolvedTheme as NtResolvedTheme,
+    StyleQuery, TextStated, TextStyle, ToolbarButtonFocus, WholePixelCentring, WidgetState,
 };
 use native_theme_egui::stroke_color_over;
 use native_theme_egui::{Note, Role, ThemeAtlas};
@@ -578,7 +577,7 @@ impl egui::Widget for Button<'_> {
             .toolbar
             .button_focus
             .filter(|_| kind == ButtonKind::Tool && !tab_stop);
-        let skips_tab = focus == Some(ButtonFocus::Never);
+        let skips_tab = focus == Some(ToolbarButtonFocus::Never);
         // a bar's button of a text and no image drawn as a push button where the theme says so
         // (`toolbar.text_button_as_push_button`, GN-51): the push button's scope, look, padding,
         // margin and least size, still the bar's in its keys, focus and place in the bar
@@ -829,7 +828,7 @@ impl egui::Widget for Button<'_> {
                             ui.add(button)
                         }
                     });
-                    if !tool || r.toolbar.button_focus == Some(ButtonFocus::TabAndClick) {
+                    if !tool || r.toolbar.button_focus == Some(ToolbarButtonFocus::TabAndClick) {
                         keys::focus_at_press(&response, r);
                     }
                     let _ = keys::click_let_go(&mut response, r, false);
@@ -929,15 +928,15 @@ impl egui::Widget for Button<'_> {
 /// What a press on a tool bar's button does to the keyboard focus (`toolbar.button_focus`): it
 /// goes to the button, or stays where it is, as in the field the button acts on; where the theme
 /// states nothing egui's own, which takes it from the widget that had it and gives it to none.
-fn focus_at_press(ui: &egui::Ui, focus: Option<ButtonFocus>, button: &egui::Response) {
+fn focus_at_press(ui: &egui::Ui, focus: Option<ToolbarButtonFocus>, button: &egui::Response) {
     if !button.enabled() {
         return;
     }
     match focus {
-        Some(ButtonFocus::Never | ButtonFocus::Tab) => {
+        Some(ToolbarButtonFocus::Never | ToolbarButtonFocus::Tab) => {
             native_theme_egui::keep_focus_at_press(ui.ctx(), button.id);
         }
-        Some(ButtonFocus::TabAndClick) => {
+        Some(ToolbarButtonFocus::TabAndClick) => {
             // a press and its release in one pass are a click already
             let on_it = button.is_pointer_button_down_on() || button.clicked();
             if on_it && ui.input(|i| i.pointer.primary_pressed()) {

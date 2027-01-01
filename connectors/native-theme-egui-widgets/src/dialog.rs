@@ -1853,7 +1853,7 @@ pub enum Choice {
 /// `false` (kde-breeze, K833), which keeps them in one row.
 ///
 /// Where the theme states `dialog.button_row_shares` `Equal`, each is as wide as an equal share of
-/// the row; one that needs more has what it needs, and those after it share the rest; more buttons than `dialog.button_row_most` stand in a column, each
+/// the row; one that needs more has what it needs, and those after it share the rest; more buttons than `dialog.button_row_max` stand in a column, each
 /// as wide as the row, the accepting one on top and the rejecting one last; a column of either
 /// kind has `dialog.button_stack_gap` between its buttons, where stated. What `dialog.button`
 /// states stands in place of `button.body`'s in every state.
@@ -2018,7 +2018,7 @@ struct Laid {
     /// Whether it narrows to its share of the footer (`dialog.button_row_shares`): a standard
     /// button does, an action of the application's own does not (K1070).
     narrows: bool,
-    /// Its place in a column that a count of buttons makes (`dialog.button_row_most`), from the
+    /// Its place in a column that a count of buttons makes (`dialog.button_row_max`), from the
     /// top: by its role, then in the application's order.
     place: (i8, usize),
 }

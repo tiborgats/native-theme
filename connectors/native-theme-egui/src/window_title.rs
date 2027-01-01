@@ -1,4 +1,4 @@
-//! The place of a window's title along its title bar (`window.title_place`), which egui's
+//! The place of a window's title along its title bar (`window.title_align`), which egui's
 //! `Window` centres between its two buttons (`egui-0.38.1/src/containers/window.rs`, `title_ui`).
 
 use egui::collapsing_header::CollapsingState;
@@ -6,7 +6,7 @@ use egui::{Align2, Atom, AtomKind, Atoms, Color32, ContainerAtom, RichText, Vec2
 use native_theme::{Direction, ResolvedTheme, TitleAlign};
 
 /// `title` for `egui::Window::new`, standing along the window's title bar where the theme states
-/// it (`window.title_place`): at the leading end of the room between egui's two buttons or at
+/// it (`window.title_align`): at the leading end of the room between egui's two buttons or at
 /// the trailing one, in the theme's reading direction, or as egui itself has it, in the middle;
 /// egui's own where the theme states none. A title longer than that room is cut there, an
 /// ellipsis at its end, as egui's own, and a collapsed window is as wide as its title and
@@ -26,7 +26,7 @@ use native_theme::{Direction, ResolvedTheme, TitleAlign};
 #[must_use]
 pub fn window_title(r: &ResolvedTheme, title: impl Into<RichText>) -> Atoms<'static> {
     let title = title.into();
-    let trailing = match r.window.title_place {
+    let trailing = match r.window.title_align {
         Some(TitleAlign::Start) => false,
         Some(TitleAlign::End) => true,
         _ => return Atoms::new(title),

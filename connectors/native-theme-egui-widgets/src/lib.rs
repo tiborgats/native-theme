@@ -288,8 +288,8 @@ pub use scope::row_room;
 /// not finite, left out ([`marks::shape`]). The busy [`progress_bar::ProgressBar`] notes
 /// `progress_bar.fill(INDETERMINATE).fill` stated as gradients alone, where it draws egui's own
 /// bar (a period of 0 is the theme's own still stripes, not noted), and a
-/// `progress_bar.busy_motion` with no period or no curve to move by, where it is the bar without
-/// one; a [`spinner::Spinner`] whose kind the theme states a `spinner.period_ms` of 0, where it
+/// `progress_bar.indeterminate_motion` with no period or no curve to move by, where it is the bar
+/// without one; a [`spinner::Spinner`] whose kind the theme states a `spinner.period_ms` of 0, where it
 /// stands still, a `spinner.spokes` that is no wheel under that kind and a `spinner.arc_motion`
 /// with no period. A [`popover::show`] notes `popover.arrow.fill` stated as gradients alone, where
 /// it draws no arrow; a [`dialog::Dialog`] that is to grow in a `dialog.entrance_scale` that is no

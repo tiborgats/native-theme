@@ -12,7 +12,8 @@ const HOVER: egui::Color32 = egui::Color32::from_rgb(0x40, 0x50, 0x60);
 fn in_a_row() -> NtTheme {
     patched_theme(
         Preset::KdeBreeze,
-        "[widgets.input]\nstep_buttons = \"row\"\nstep_column = [2.0, 30.0, 20.0]\n\n\
+        "[widgets.input]\nstep_buttons = { row = { inset = 2.0, button_width = 30.0, \
+         button_height = 20.0 } }\n\n\
          [[widgets.input.rules]]\nstep_button.fill = \"#102030\"\n\
          step_button.stroke = { top = { width = 0.0, paint = \"none\" }, \
          right = { width = 0.0, paint = \"none\" }, bottom = { width = 0.0, paint = \"none\" }, \
@@ -125,8 +126,9 @@ fn a_disabled_buttons_opacity_is_its_own_under_the_fields() -> TestResult {
         let theme = patched_theme(
             Preset::KdeBreeze,
             &format!(
-                "[widgets.input]\ndisabled_opacity = 0.5\nstep_buttons = \"row\"\n\
-                 step_column = [2.0, 30.0, 20.0]\n\n\
+                "[widgets.input]\ndisabled_opacity = 0.5\n\
+                 step_buttons = {{ row = {{ inset = 2.0, button_width = 30.0, \
+                 button_height = 20.0 }} }}\n\n\
                  [[widgets.input.rules]]\nstep_button.fill = \"#102030\"\n{sides}#708090{end}\n\
                  [[widgets.input.rules]]\nstates = [\"disabled\"]\n{stated}"
             ),
@@ -156,7 +158,8 @@ fn a_disabled_buttons_opacity_is_its_own_under_the_fields() -> TestResult {
 fn a_button_at_the_fields_end_keeps_inside_its_line_and_corners() -> TestResult {
     let theme = patched_theme(
         Preset::Adwaita,
-        "[widgets.input]\nstep_buttons = \"row\"\nstep_column = [0.0, 33.0, 60.0]\n\n\
+        "[widgets.input]\nstep_buttons = { row = { inset = 0.0, button_width = 33.0, \
+         button_height = 60.0 } }\n\n\
          [[widgets.input.rules]]\nstates = []\nfield.corners = { radius = 9.0 }\n\
          field.stroke = { width = 1.0, color = \"#708090\", align = \"inside\" }\n\
          step_button.fill = \"#102030\"\n",

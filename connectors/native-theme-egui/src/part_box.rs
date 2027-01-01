@@ -20,17 +20,17 @@ use crate::shadow::curve::{FAR, MIDDLE, NEAR, OUTER, REACH};
 #[cfg(test)]
 mod tests;
 
-/// The pixels a box is painted on: the scale and the context's tessellation options, whose soft
+/// The pixel grid a box is painted on: the scale and the context's tessellation options, whose soft
 /// edge and pixel rounding egui's own rectangles take.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Pixels {
+pub struct PixelGrid {
     /// Physical pixels per point.
     pub pixels_per_point: f32,
     /// The context's options (`Context::tessellation_options`).
     pub options: TessellationOptions,
 }
 
-impl Pixels {
+impl PixelGrid {
     /// `ctx`'s in the pass it runs.
     #[must_use]
     pub fn of(ctx: &egui::Context) -> Self {
@@ -72,7 +72,7 @@ const AT_THE_MIDDLE: f32 = 0.05;
 /// Whether `part` states of its box what egui's one rectangle cannot hold and [`part_box`]
 /// draws: a continuous corner, a fill with a linear gradient, or sides whose lines differ.
 #[must_use]
-pub fn states_more(part: &PartStyle) -> bool {
+pub fn needs_part_box(part: &PartStyle) -> bool {
     continuous(part) || gradient_of(part).is_some() || uneven(part)
 }
 
@@ -113,7 +113,7 @@ pub(crate) fn same_box(a: &PartStyle, b: &PartStyle) -> bool {
     fills(a) == fills(b)
         && corners(a) == corners(b)
         && uneven(a) == uneven(b)
-        && (!states_more(a) || lines(a) == lines(b))
+        && (!needs_part_box(a) || lines(a) == lines(b))
 }
 
 /// Whether two colours are one but for the last step of a fade's rounding.
@@ -479,7 +479,7 @@ fn continuous_corner(radius: f32, half: Vec2, pixels_per_point: f32) -> Vec<(Vec
 
 /// The shapes that draw `part`'s box in place of `painted`, the rectangle egui would paint for
 /// it with its stroke inside; `None` where the part states nothing egui's rectangle cannot hold
-/// ([`states_more`]), or `painted` is turned, blurred, textured or stroked elsewhere, and egui's
+/// ([`needs_part_box`]), or `painted` is turned, blurred, textured or stroked elsewhere, and egui's
 /// rectangle stays.
 ///
 /// - The corners are on the continuous curve where the part states it, at the radius it states, a
@@ -494,13 +494,18 @@ fn continuous_corner(radius: f32, half: Vec2, pixels_per_point: f32) -> Vec<(Vec
 ///
 /// `opacity` is the fade `painted`'s colours have taken, which the stated ones then take.
 #[must_use]
-pub fn part_box(painted: &RectShape, part: &PartStyle, on: Pixels, opacity: f32) -> Option<Shape> {
+pub fn part_box(
+    painted: &RectShape,
+    part: &PartStyle,
+    on: PixelGrid,
+    opacity: f32,
+) -> Option<Shape> {
     use egui::emath::GuiRounding as _;
     if painted.angle != 0.0
         || painted.blur_width != 0.0
         || painted.brush.is_some()
         || (painted.stroke_kind != StrokeKind::Inside && !painted.stroke.is_empty())
-        || !states_more(part)
+        || !needs_part_box(part)
         || !painted.rect.is_positive()
         || !(painted.rect.is_finite() && on.pixels_per_point.is_finite())
     {
@@ -580,7 +585,7 @@ pub fn part_box(painted: &RectShape, part: &PartStyle, on: Pixels, opacity: f32)
 /// The lines of `part`'s sides on `rect`, where they differ and a corner is round, which straight
 /// rectangles would overrun: round the corners as [`part_box`] draws them; `None` where the sides
 /// are alike or every corner is square.
-pub(crate) fn round_sides(rect: Rect, part: &PartStyle, on: Pixels) -> Option<Shape> {
+pub(crate) fn round_sides(rect: Rect, part: &PartStyle, on: PixelGrid) -> Option<Shape> {
     use egui::emath::GuiRounding as _;
     let radii = crate::corners_of(part)?;
     if !uneven(part) || radii.iter().all(|r| *r <= 0.0) || !rect.is_positive() {
@@ -611,7 +616,7 @@ fn stated_as(own: u8, stated: Option<f32>) -> Option<f32> {
 pub fn shadow_corners(own: CornerRadius, part: &PartStyle) -> ([f32; 4], CornerCurve) {
     let own = [own.nw, own.ne, own.se, own.sw];
     let mut corners = own.map(f32::from);
-    if !states_more(part) {
+    if !needs_part_box(part) {
         return (corners, CornerCurve::Circular);
     }
     if let Some(stated) = crate::corners_of(part) {
@@ -696,7 +701,7 @@ fn gradient_mesh(
     points: Vec<Pos2>,
     rect: Rect,
     layers: &[Layer],
-    on: Pixels,
+    on: PixelGrid,
     opacity: f32,
 ) -> Shape {
     let mut cover = Mesh::default();
@@ -813,7 +818,7 @@ fn share_of(width: f32, feather: f32) -> f32 {
 /// wide as its side's and in its colour, in a round corner from the one side's width to the
 /// other's. The colour changes in the middle of the corner, or, where one of the two sides has no
 /// line, at its end, where the line has run out.
-fn sides_mesh(samples: &[Sample], sides: [Option<Stroke>; 4], on: Pixels) -> Shape {
+fn sides_mesh(samples: &[Sample], sides: [Option<Stroke>; 4], on: PixelGrid) -> Shape {
     let feather = on.feather();
     let widths = sides.map(|side| side.map(|line| line.width).unwrap_or_default());
     let mut mesh = Mesh::default();

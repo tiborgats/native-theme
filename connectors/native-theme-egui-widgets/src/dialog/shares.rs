@@ -1,5 +1,5 @@
 //! A dialog's button row whose buttons have their width from the row, not from their labels:
-//! equal shares (`dialog.button_row_shares` `Equal`) and a column (`dialog.button_row_most`).
+//! equal shares (`dialog.button_row_shares` `Equal`) and a column (`dialog.button_row_max`).
 
 use native_theme_egui::convert::clamp_length;
 use native_theme_egui::native_theme::{DialogButtonRole, DialogButtonShares, ResolvedTheme};
@@ -15,10 +15,10 @@ impl Shares {
     /// Those of a row of `buttons` under `r`, `gap` apart; `None` where the theme states no equal
     /// ones.
     pub(super) fn of(r: Option<&ResolvedTheme>, buttons: usize, gap: f32) -> Option<Self> {
-        let Some(DialogButtonShares::Equal { least }) = r?.dialog.button_row_shares else {
+        let Some(DialogButtonShares::Equal { min_shares }) = r?.dialog.button_row_shares else {
             return None;
         };
-        let least = usize::try_from(least).unwrap_or(usize::MAX);
+        let least = usize::try_from(min_shares).unwrap_or(usize::MAX);
         let count = u16::try_from(buttons.max(least).max(1)).unwrap_or(u16::MAX);
         Some(Self { count, gap })
     }
@@ -54,7 +54,7 @@ impl Shares {
 
 /// Whether `buttons` are more than the theme lets stand side by side.
 pub(super) fn is_column(r: Option<&ResolvedTheme>, buttons: usize) -> bool {
-    let most = r.and_then(|r| r.dialog.button_row_most);
+    let most = r.and_then(|r| r.dialog.button_row_max);
     most.is_some_and(|most| usize::try_from(most).is_ok_and(|most| buttons > most))
 }
 

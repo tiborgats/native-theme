@@ -225,7 +225,7 @@ fn add_circle(
     let more = [WidgetState::NONE, WidgetState::CHECKED]
         .into_iter()
         .map(|check| radio.indicator(state | check))
-        .any(|part| indicator::circle_states_more(&part) || layers::stated(&part));
+        .any(|part| indicator::circle_needs_part_box(&part) || layers::stated(&part));
     if !indicator::stated(&rest, stated) && !more {
         let (response, down) = add(ui, text);
         let parts = radio_parts(ui, &response, (checked, room), (label, down));

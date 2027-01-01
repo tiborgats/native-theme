@@ -144,9 +144,9 @@ fn round(part: &PartStyle) -> PartStyle {
 }
 
 /// Whether `part`, whose box is a circle, states of it what egui's circle cannot hold
-/// ([`native_theme_egui::states_more`]).
-pub(crate) fn circle_states_more(part: &PartStyle) -> bool {
-    native_theme_egui::states_more(&round(part))
+/// ([`native_theme_egui::needs_part_box`]).
+pub(crate) fn circle_needs_part_box(part: &PartStyle) -> bool {
+    native_theme_egui::needs_part_box(&round(part))
 }
 
 /// Whether `part` states rounder corners than `own`, the ones egui would draw: egui cuts a check
@@ -352,7 +352,7 @@ impl Outline {
         let painted =
             egui::epaint::RectShape::new(rect, corners, filled, line, egui::StrokeKind::Inside)
                 .with_round_to_pixels(false);
-        let on = native_theme_egui::Pixels::of(painter.ctx());
+        let on = native_theme_egui::PixelGrid::of(painter.ctx());
         // whole: a painter fades what it is given
         let shape = |part| crate::part_boxes::shape(&painted, part, on, 1.0);
         if circle {

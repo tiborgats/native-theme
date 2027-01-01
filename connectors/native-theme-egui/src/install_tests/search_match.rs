@@ -1,4 +1,4 @@
-//! A search's matches on the theme's colour (`colors.find_highlight`, `crate::mark_matches`).
+//! A search's matches on the theme's colour (`colors.find_highlight`, `crate::highlight_matches`).
 
 use egui::text::{LayoutJob, TextFormat};
 use egui::{Color32, FontId, Rect, pos2, vec2};
@@ -39,12 +39,12 @@ fn sections(job: &LayoutJob) -> Vec<(&str, Color32, Color32)> {
 
 /// Each match is on the stated colour whatever its case, through a change of the text's own
 /// format and beside a letter of two bytes, the letters in their own colour; the rest is on
-/// nothing, and the sections still cover the text. Without the reader nothing is marked.
+/// nothing, and the sections still cover the text. Without the reader nothing is highlighted.
 #[test]
 fn a_searchs_matches_are_on_the_stated_colour() -> TestResult {
     let r = stated()?;
-    let mut marked = job("Öl FOo, fo", 5);
-    crate::mark_matches(&r, &mut marked, "fo");
+    let mut highlighted = job("Öl FOo, fo", 5);
+    crate::highlight_matches(&r, &mut highlighted, "fo");
     let none = Color32::TRANSPARENT;
     let want = [
         ("Öl ", Color32::BLACK, none),
@@ -53,16 +53,20 @@ fn a_searchs_matches_are_on_the_stated_colour() -> TestResult {
         ("o, ", Color32::RED, none),
         ("fo", Color32::RED, PINK),
     ];
-    assert_eq!(sections(&marked), want);
-    let spaces: Vec<f32> = marked.sections.iter().map(|s| s.leading_space).collect();
+    assert_eq!(sections(&highlighted), want);
+    let spaces: Vec<f32> = highlighted
+        .sections
+        .iter()
+        .map(|s| s.leading_space)
+        .collect();
     assert_eq!(spaces, [5.0, 0.0, 0.0, 0.0, 0.0]);
     Ok(())
 }
 
-/// The colour is painted: the galley of a label of the marked text has it, that of the same text
-/// without a match has not.
+/// The colour is painted: the galley of a label of the highlighted text has it, that of the same
+/// text without a match has not.
 #[test]
-fn a_marked_label_is_painted_on_the_colour() -> TestResult {
+fn a_highlighted_label_is_painted_on_the_colour() -> TestResult {
     let r = stated()?;
     for (query, want) in [("world", true), ("moon", false), ("", false)] {
         let ctx = egui::Context::default();
@@ -72,7 +76,7 @@ fn a_marked_label_is_painted_on_the_colour() -> TestResult {
         };
         let out = pass(&ctx, input, |ui| {
             let mut text = job("Hello world", 6);
-            crate::mark_matches(&r, &mut text, query);
+            crate::highlight_matches(&r, &mut text, query);
             ui.label(text);
         });
         let painted = out.shapes.iter().any(|clipped| match &clipped.shape {
@@ -89,11 +93,11 @@ fn a_marked_label_is_painted_on_the_colour() -> TestResult {
 
 /// A theme that states no colour leaves the text as it is.
 #[test]
-fn a_silent_theme_marks_nothing() -> TestResult {
+fn a_silent_theme_highlights_nothing() -> TestResult {
     let r = patched(Preset::Adwaita, "")?.resolve(&ThemeContext::light());
     assert_eq!(r.colors.find_highlight, None, "the case");
     let mut text = job("Hello world", 6);
-    crate::mark_matches(&r, &mut text, "world");
+    crate::highlight_matches(&r, &mut text, "world");
     assert_eq!(text, job("Hello world", 6));
     Ok(())
 }

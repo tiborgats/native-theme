@@ -18,11 +18,11 @@ use native_theme::ResolvedTheme;
 /// let font = egui::TextStyle::Body.resolve(ui.style());
 /// let color = ui.visuals().text_color();
 /// let mut job = egui::text::LayoutJob::simple(text.to_owned(), font, color, ui.available_width());
-/// native_theme_egui::mark_matches(theme, &mut job, query);
+/// native_theme_egui::highlight_matches(theme, &mut job, query);
 /// ui.label(job);
 /// # }
 /// ```
-pub fn mark_matches(r: &ResolvedTheme, job: &mut LayoutJob, query: &str) {
+pub fn highlight_matches(r: &ResolvedTheme, job: &mut LayoutJob, query: &str) {
     let Some(color) = r.colors.find_highlight.map(crate::to_color32) else {
         return;
     };

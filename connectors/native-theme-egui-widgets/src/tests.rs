@@ -29,7 +29,6 @@ use crate::spinner::Spinner;
 use crate::switch::Switch;
 
 mod busy;
-mod busy_motion;
 mod button;
 mod caret_fade;
 mod combo_check;
@@ -70,6 +69,7 @@ mod group_box;
 mod group_box_mnemonic;
 #[cfg(feature = "tables")]
 mod hebrew_title;
+mod indeterminate_motion;
 mod indicator;
 mod kept_widths;
 mod keys;

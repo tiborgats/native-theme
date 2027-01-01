@@ -124,14 +124,14 @@ fn straight(part: &PartStyle) -> bool {
 /// What of `part` egui's one rectangle cannot hold, for the plugin to draw in the frame's place,
 /// its lines only where the frame strokes the part's prevailing one (`stroked`) or leaves them to
 /// the plugin (`lines`, a surface's [`sided`] ones); `None` where that leaves nothing
-/// ([`crate::states_more`]).
+/// ([`crate::needs_part_box`]).
 fn more_of(part: &PartStyle, lines: bool, stroked: bool) -> Option<PartStyle> {
     let drawn = match part.stroke.prevailing() {
         Stroke::Complex(_) => lines && sided(part),
         _ => stroked,
     };
     let part = crate::part_box::without(part, (false, !drawn));
-    crate::states_more(&part).then_some(part)
+    crate::needs_part_box(&part).then_some(part)
 }
 
 /// The parts of one theme the carriers draw, read once when the theme is compiled, and the
@@ -505,7 +505,7 @@ pub(crate) fn draw_carried(
         0.0
     };
     let pixels_per_point = output.pixels_per_point;
-    let on = crate::Pixels {
+    let on = crate::PixelGrid {
         pixels_per_point,
         options,
     };
@@ -641,7 +641,7 @@ fn drawn(
     entry: &Entry,
     carried: &egui::epaint::RectShape,
     frame: &egui::epaint::RectShape,
-    (fade, on, raster): (f32, crate::Pixels, Option<native_theme::RasterRule>),
+    (fade, on, raster): (f32, crate::PixelGrid, Option<native_theme::RasterRule>),
     under: Under,
 ) -> Vec<egui::Shape> {
     use egui::emath::GuiRounding as _;

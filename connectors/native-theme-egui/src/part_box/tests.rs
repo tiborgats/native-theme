@@ -13,8 +13,8 @@ use native_theme::{CornerRadius, Corners, Stroke as Line, StrokeAlign, StrokeSid
 use super::*;
 
 /// One pixel a point, epaint's own options.
-fn on() -> Pixels {
-    Pixels {
+fn on() -> PixelGrid {
+    PixelGrid {
         pixels_per_point: 1.0,
         options: TessellationOptions::default(),
     }
@@ -124,7 +124,7 @@ fn a_part_that_states_no_more_keeps_eguis_rectangle() {
         round(4.0, CornerCurve::Circular),
     );
     let frame = painted(4, Color32::RED, Stroke::new(1.0, Color32::BLACK));
-    assert!(!states_more(&plain));
+    assert!(!needs_part_box(&plain));
     assert!(part_box(&frame, &plain, on(), 1.0).is_none());
     assert!(part_box(&frame, &PartStyle::default(), on(), 1.0).is_none());
 }
@@ -232,7 +232,7 @@ fn a_small_box_with_a_continuous_corner_is_whole() {
             let frame = RectShape::new(rect, own, Color32::RED, *stroke, StrokeKind::Inside);
             for pixels_per_point in [1.0, 1.25, 1.5, 2.0] {
                 let what = format!("{look}, {w} by {h}, at {pixels_per_point}");
-                let on = Pixels {
+                let on = PixelGrid {
                     pixels_per_point,
                     ..on()
                 };
@@ -286,7 +286,7 @@ fn a_continuous_corners_line_is_whole_pixels() {
     );
     let frame = painted(10, Color32::RED, Stroke::new(1.0, Color32::BLACK));
     for (pixels_per_point, pixels) in [(1.0, 1.0), (1.25, 1.0), (1.5, 2.0)] {
-        let on = Pixels {
+        let on = PixelGrid {
             pixels_per_point,
             ..on()
         };
@@ -415,7 +415,11 @@ fn only_a_linear_gradient_laid_plainly_is_drawn() {
         blend: BlendMode::Multiply,
     }]);
     assert_eq!(halfway(&multiplied), None);
-    assert!(!states_more(&part(multiplied, Line::None, Corners::NONE)));
+    assert!(!needs_part_box(&part(
+        multiplied,
+        Line::None,
+        Corners::NONE
+    )));
     let grey = halfway(&linear(0.0, &[(0.0, BLACK), (1.0, Color::WHITE)])).expect("a colour");
     assert_eq!(to_color32(grey), Color32::from_gray(128));
 }

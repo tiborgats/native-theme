@@ -1,4 +1,4 @@
-//! A window's title at the theme's place along its title bar (`window.title_place`,
+//! A window's title at the theme's place along its title bar (`window.title_align`,
 //! `crate::window_title`).
 
 use egui::{Color32, Rect, pos2, vec2};
@@ -12,7 +12,7 @@ fn placed(
     direction: Direction,
 ) -> Result<ResolvedTheme, Box<dyn std::error::Error>> {
     let patch = match place {
-        Some(place) => format!("[window]\ntitle_place = \"{place}\"\n"),
+        Some(place) => format!("[window]\ntitle_align = \"{place}\"\n"),
         None => String::new(),
     };
     let theme = patched(Preset::KdeBreeze, &patch)?;
@@ -101,7 +101,7 @@ fn a_windows_title_stands_where_the_theme_says() -> TestResult {
 #[test]
 fn a_silent_theme_leaves_the_title_to_egui() -> TestResult {
     let r = patched(Preset::Material3, "")?.resolve(&ThemeContext::light());
-    assert_eq!(r.window.title_place, None, "the case");
+    assert_eq!(r.window.title_align, None, "the case");
     assert_eq!(room(&r, false)?, room(&r, true)?);
     Ok(())
 }

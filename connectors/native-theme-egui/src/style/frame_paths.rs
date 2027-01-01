@@ -568,7 +568,7 @@ fn box_of<'a>(frame: &Drawing<'a>, drawings: &[Drawing<'a>]) -> &'a PartStyle {
 }
 
 /// The table of one scheme's frames whose parts state of their boxes what egui's rectangle
-/// cannot hold ([`crate::states_more`]), which the install plugin draws in their place
+/// cannot hold ([`crate::needs_part_box`]), which the install plugin draws in their place
 /// ([`FrameLooks::redraw`]): each by the line, the corners and the fill egui draws it with, and
 /// by whether it is a text field's and the focused one's, which the plugin tells by its place
 /// ([`super::frame_looks::field_rects`]). Two frames alike in those whose boxes differ
@@ -586,7 +586,7 @@ pub(crate) fn frame_looks(
         // egui's own line where the part's is not the one it drew
         let part = crate::part_box::without(own, (false, one.stroke.is_empty()));
         let seen = !one.stroke.is_empty() || one.fill != egui::Color32::TRANSPARENT;
-        if !seen || !crate::states_more(&part) {
+        if !seen || !crate::needs_part_box(&part) {
             continue;
         }
         let other = drawings.iter().find(|other| {

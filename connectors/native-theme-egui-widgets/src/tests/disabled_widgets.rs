@@ -471,7 +471,7 @@ fn cases() -> Vec<Case> {
                 let ink = |state| reads::icon_ink(&arrow(state));
                 let by_opacity = ink(S::NONE).is_some() && ink(S::NONE) == ink(S::DISABLED);
                 // beside each other they are signs in buttons of their own, each with its line
-                let row = r.input.step_buttons == Some(StepButtons::Row);
+                let row = matches!(r.input.step_buttons, Some(StepButtons::Row { .. }));
                 parts.push(mark("arrows", S::NONE, arrow, own).map(|part| Part {
                     kind: if row { Kind::Sign } else { part.kind },
                     own: part.own.filter(|_| !by_opacity),

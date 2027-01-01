@@ -1,10 +1,11 @@
-//! The busy bar whose fill moves as the theme states (`progress_bar.busy_motion`).
+//! The busy bar whose fill moves as the theme states (`progress_bar.indeterminate_motion`).
 
 use std::time::Duration;
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    BusyMotion, Direction, ProgressBarWidget, ResolvedTheme as NtResolvedTheme, WidgetState,
+    Direction, IndeterminateMotion, ProgressBarWidget, ResolvedTheme as NtResolvedTheme,
+    WidgetState,
 };
 use native_theme_egui::{Note, Role};
 
@@ -15,7 +16,7 @@ use crate::{reads, scope};
 use super::{AsOne, BUSY_FILL_HOME, Bar, OwnBusy, groove, least_width, shown};
 
 /// The home of the motion.
-const HOME: &str = "progress_bar.busy_motion";
+const HOME: &str = "progress_bar.indeterminate_motion";
 
 /// What the busy bar reads of a theme that states how its fill moves.
 #[derive(Clone, Copy, Debug)]
@@ -56,13 +57,14 @@ impl Moving {
 /// Whether the stated motion can be drawn: with a period of 0, which stands still as the stripes
 /// do, or one its pieces are known in.
 fn drawable(bar: &ProgressBarWidget) -> bool {
-    bar.busy_motion.is_some()
-        && (bar.indeterminate_period_ms == Some(0) || bar.busy_spans(Duration::ZERO).is_some())
+    bar.indeterminate_motion.is_some()
+        && (bar.indeterminate_period_ms == Some(0)
+            || bar.indeterminate_spans(Duration::ZERO).is_some())
 }
 
 /// [`Moving`]'s notes for `r`: the fill's, and one at the motion where it cannot be drawn.
 pub(super) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
-    if r.progress_bar.busy_motion.is_none() {
+    if r.progress_bar.indeterminate_motion.is_none() {
         return;
     }
     for enabled in [true, false] {
@@ -111,9 +113,11 @@ fn paint(
     rect: egui::Rect,
 ) {
     let track = r.progress_bar.track(look.state);
-    let bare = matches!(r.progress_bar.busy_motion, Some(BusyMotion::Segments(_)))
-        && reads::fill(&track, HOME, &mut Vec::new())
-            .is_none_or(|fill| fill == egui::Color32::TRANSPARENT);
+    let bare = matches!(
+        r.progress_bar.indeterminate_motion,
+        Some(IndeterminateMotion::Segments(_))
+    ) && reads::fill(&track, HOME, &mut Vec::new())
+        .is_none_or(|fill| fill == egui::Color32::TRANSPARENT);
     let own = look.own;
     let under = if bare {
         as_one.map(AsOne::faded)
@@ -123,7 +127,7 @@ fn paint(
     let time = ui.input(|i| i.time);
     let elapsed = Duration::try_from_secs_f64(time).unwrap_or_default();
     let moved = (!still)
-        .then(|| r.progress_bar.busy_spans(elapsed))
+        .then(|| r.progress_bar.indeterminate_spans(elapsed))
         .flatten();
     if moved.is_some() {
         ask(ui.ctx(), &r.progress_bar, elapsed);
@@ -142,7 +146,10 @@ fn paint(
     let whole = RoundBox::of(painter, rect, bar.radius_in(rect));
     // a segment goes on past the bar's end, which cuts it; the other motions stop there
     let goes_on = moved.is_some()
-        && matches!(r.progress_bar.busy_motion, Some(BusyMotion::Segments(_)))
+        && matches!(
+            r.progress_bar.indeterminate_motion,
+            Some(IndeterminateMotion::Segments(_))
+        )
         && rect.width() > 0.0;
     for [from, to] in moved.unwrap_or_else(|| vec![[0.0, 1.0]]) {
         let past = |cut: bool| {
@@ -262,9 +269,10 @@ impl RoundBox {
 /// no segment is under way, the one in which the next starts.
 fn ask(ctx: &egui::Context, bar: &ProgressBarWidget, elapsed: Duration) {
     let seconds = |ms: u32| Duration::from_millis(u64::from(ms)).as_secs_f64();
-    if let (Some(BusyMotion::Segments(segments)), Some(period)) =
-        (&bar.busy_motion, bar.indeterminate_period_ms.map(seconds))
-    {
+    if let (Some(IndeterminateMotion::Segments(segments)), Some(period)) = (
+        &bar.indeterminate_motion,
+        bar.indeterminate_period_ms.map(seconds),
+    ) {
         let at = elapsed.as_secs_f64().rem_euclid(period);
         let under_way = segments
             .iter()

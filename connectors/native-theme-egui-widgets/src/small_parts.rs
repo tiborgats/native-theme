@@ -222,12 +222,12 @@ pub(crate) fn paint_bar(
     on.painter.extend(bar(&on, row, of, part));
 }
 
-/// The place of the box `combo_box.arrow_area` states behind the chevron of `field`, whose arrow
+/// The place of the box `combo_box.arrow_button` states behind the chevron of `field`, whose arrow
 /// stands in `column`: of its stated size, as wide as the room where it states no width and as
 /// high as the field where no height, in the middle of the field's height and of what its margins
 /// at the two sides leave of the column, the two exchanged where `exchanged`. `None` where it
 /// states neither a size, a fill nor a line.
-pub(crate) fn arrow_area(
+pub(crate) fn arrow_button(
     part: &PartStyle,
     column: egui::Rangef,
     field: egui::Rect,
@@ -253,7 +253,7 @@ pub(crate) fn arrow_area(
     place.is_positive().then_some(place)
 }
 
-/// The place of the box `combo_box.edit_arrow_area` states behind the arrow of an editable
+/// The place of the box `combo_box.edit_arrow_button` states behind the arrow of an editable
 /// drop-down in its whole `frame`: `part`'s margins from the frame's edges, its stated width at
 /// the trailing edge, the left one from right to left (`rtl`), and its stated height in the middle
 /// of what the margins leave, else all of that. `None` where it states no width.
@@ -280,7 +280,7 @@ fn graded(part: &PartStyle) -> bool {
     let mut filled = PartStyle::default();
     filled.fill = part.fill.clone();
     filled.stated = PartStated::FILL;
-    part.stated.contains(PartStated::FILL) && native_theme_egui::states_more(&filled)
+    part.stated.contains(PartStated::FILL) && native_theme_egui::needs_part_box(&filled)
 }
 
 /// A [`Note::Unmapped`] in `unmapped` at the home of each of the theme `r`'s small parts whose
@@ -306,8 +306,8 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
             "sidebar.selection_indicator(SELECTED).fill",
         ),
         (
-            r.combo_box.arrow_area(rest),
-            "combo_box.arrow_area(NONE).fill",
+            r.combo_box.arrow_button(rest),
+            "combo_box.arrow_button(NONE).fill",
         ),
         (r.slider.thumb_dot(rest), "slider.thumb_dot(NONE).fill"),
         (r.dialog.button_row.clone(), "dialog.button_row.fill"),

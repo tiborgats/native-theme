@@ -513,7 +513,7 @@ impl ComboBox {
                 let arrow_box = std::rc::Rc::new(std::cell::Cell::new(None));
                 let painted = std::rc::Rc::clone(&arrow_box);
                 // the box behind the chevron, asked with its flags, painted once the field is laid
-                let area = resolved.map(|r| r.combo_box.arrow_area(state));
+                let area = resolved.map(|r| r.combo_box.arrow_button(state));
                 let shows_area = area.as_ref().is_some_and(small_parts::shows);
                 combo = combo.icon(move |ui, rect, visuals, _open| {
                     // the button's edge as near as the icon's box tells it; placed on the
@@ -672,7 +672,7 @@ impl ComboBox {
                         egui::Rangef::new(centre - 0.5 * width, centre + 0.5 * width)
                     });
                     let column = column.unwrap_or(place.x_range());
-                    Some((small_parts::arrow_area(&area, column, button, rtl)?, area))
+                    Some((small_parts::arrow_button(&area, column, button, rtl)?, area))
                 });
                 let centre = boxed.as_ref().map(|(at, _)| at.center().x).or(centre);
                 let arrow = arrow_box.get().map(|(place, at, _)| {
@@ -693,7 +693,7 @@ impl ComboBox {
                     let at = if rtl { mirrored(at, button) } else { at };
                     if let Some((_, _, Some(under))) = arrow_box.get() {
                         let own = resolved
-                            .map(|r| small_parts::own(state, |q| r.combo_box.arrow_area(q)));
+                            .map(|r| small_parts::own(state, |q| r.combo_box.arrow_button(q)));
                         let on = small_parts::Unfaded::of(ui.painter(), caller.taken(ui));
                         let shapes = on.shapes(at, &part, own.unwrap_or_default());
                         on.painter.set(under, egui::Shape::Vec(shapes));
@@ -790,7 +790,7 @@ impl ComboBox {
                     parts.push("arrow", placed(arrow));
                 }
                 if let Some(boxed) = boxed {
-                    parts.push("arrow_area", boxed);
+                    parts.push("arrow_button", boxed);
                 }
                 if let Some(color) = color {
                     // the label's room: inside the field's padding, before the arrow's column
@@ -888,8 +888,8 @@ fn mirror(ui: &egui::Ui, first: egui::layers::ShapeIdx, field: egui::Rect) {
 /// `combo_box.item_icon_room` (KDE's row with a 16 px icon is 32 high). A drop-down's open list is
 /// high enough for its rows with icons where its own text has one ([`ComboBox::selected_image`]).
 ///
-/// Where the theme states `combo_box.item_check_place`, the chosen row shows `marks.check` there,
-/// in the middle of its height, in `combo_box.item_check`'s colour, where unstated in the row's
+/// Where the theme states `combo_box.item_check_placement`, the chosen row shows `marks.check`
+/// there, in the middle of its height, in `combo_box.item_check`'s colour, where unstated in the row's
 /// text's, and every row keeps its room.
 ///
 /// Under every theme the chosen row is scrolled into view as the list opens, and not again while

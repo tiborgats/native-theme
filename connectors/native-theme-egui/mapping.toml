@@ -113,7 +113,7 @@ tested_by = "T18(a)"
 
 ["colors.find_highlight"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2 has no colour of a search match; native_theme_egui::mark_matches sets a text's matches on it (kde-more.md K71)"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no colour of a search match; native_theme_egui::highlight_matches sets a text's matches on it (kde-more.md K71)"
 sub_tag  = "egui-limited"
 upstream = "egui has no search and no Style field of a match; the ground of a part of a text is the application's (epaint's TextFormat::background)"
 
@@ -535,9 +535,9 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no way out; h
 sub_tag  = "egui-limited"
 upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's popup is gone in the pass it is not shown"
 
-["combo_box.edit_arrow_area(NONE).fill"]
+["combo_box.edit_arrow_button(NONE).fill"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: new in 0.8.4, the box behind an editable drop-down's arrow in place of arrow_area's, at the field's trailing end: its size is its min_size, its distance from the field's edges its margin"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the box behind an editable drop-down's arrow in place of arrow_button's, at the field's trailing end: its size is its min_size, its distance from the field's edges its margin"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: combo_box::ComboBox::show_editable; egui has no editable drop-down"
 
@@ -1032,7 +1032,7 @@ leaf    = "dialog.button_order"
 verdict   = "derived"
 tested_by = "T18(e)"
 
-["dialog.button_row_most"]
+["dialog.button_row_max"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no such count; more buttons than this stand in a column, the accepting one on top, the rejecting one last"
 sub_tag  = "widgets-crate"
@@ -2275,7 +2275,7 @@ sinks   = [
 ]
 note    = "one home read in two contexts: the active window's title bar (0.7.2 window.title_bar_background) is egui's open widget fill, the inactive window's (0.7.2 window.inactive_title_bar_background) the window_title_bar frame's fill; a window without the keyboard focus is drawn in the styles of the themes for an inactive window (E9), whose open widget fill and window_title_bar frame fill are both the inactive window's"
 
-["window.title_place"]
+["window.title_align"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [window] has no place of the title; native_theme_egui::window_title places the title of an egui Window, in the middle where unstated; the application's own window's title is the window system's"
 sub_tag  = "egui-limited"
@@ -4471,9 +4471,9 @@ leaf    = "combo_box.arrow_area_width"
 verdict = "derived"
 sinks   = [{ path = "spacing.icon_spacing", scope = "combo_box" }]
 
-["combo_box.arrow_area(NONE).fill"]
+["combo_box.arrow_button(NONE).fill"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: new in 0.8.4, the box behind the chevron, its line and its corners; its size is arrow_area's min_size, its room in the arrow's column its margin"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the box behind the chevron, its line and its corners; its size is arrow_button's min_size, its room in the arrow's column its margin"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: ComboBox, the editable one too; egui's ComboBox paints its icon on the field alone"
 
@@ -4901,7 +4901,7 @@ note     = "a home of the 0.8.0 model alone: as combo_box.item_check(NONE).color
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: combo_box::row and a ComboBox that knows its rows (combo_box/check); egui's rows, selectable Buttons, have no mark"
 
-["combo_box.item_check_place"]
+["combo_box.item_check_placement"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no mark; where the chosen row's mark stands and the room every row leaves for it; unstated, no row has a mark"
 sub_tag  = "widgets-crate"
@@ -5282,7 +5282,7 @@ upstream = "native-theme-egui-widgets: spin_box::SpinBox; egui's DragValue has n
 
 ["input.step_buttons"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [input] has no step button; Row: a number field's two buttons beside each other, touching, a minus before a plus in the reading direction, in input.step_column's distance, width and height of one button; Column or unstated: an arrow up above one down"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [input] has no step button; Row: a number field's two buttons beside each other, touching, a minus before a plus in the reading direction, the row its inset from the field's trailing edge, each button its button_width and button_height; Column: an arrow up above one down in a column of its inset, width and height; unstated: that column at the field's own padding, as wide as the arrow"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: spin_box::SpinBox; egui's DragValue has no buttons"
 
@@ -6072,15 +6072,15 @@ verdict  = "unmappable"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: ProgressBar (docs/archive/todo_egui-widgets-spec.md §4.9)"
 
-["progress_bar.busy_motion"]
+["progress_bar.indeterminate_motion"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; how the busy bar's fill moves from the bar's leading edge: a block, a fill that grows and shrinks, or segments (ProgressBarWidget::busy_spans), in place of the stripes; one that cannot be drawn is noted (fills_unmapped)"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; how the busy bar's fill moves from the bar's leading edge: a block, a fill that grows and shrinks, or segments (ProgressBarWidget::indeterminate_spans), in place of the stripes; one that cannot be drawn is noted (fills_unmapped)"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: ProgressBar::busy (progress_bar/moving); egui's pulses its fill and turns an arc"
 
 ["progress_bar.indeterminate_period_ms"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the time one pair of the busy bar's bands takes to pass (K56: 800), and one cycle of progress_bar.busy_motion; unstated, the bands stand still; 0 stands still and is noted (fills_unmapped)"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the time one pair of the busy bar's bands takes to pass (K56: 800), and one cycle of progress_bar.indeterminate_motion; unstated, the bands stand still; 0 stands still and is noted (fills_unmapped)"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21); egui's busy animation has its own clock (time.cos())"
 
@@ -8797,19 +8797,18 @@ upstream  = "native-theme-egui: caret_typing, which the install plugin hides and
 homes     = [
   "input.step_button(*).*",
   "input.step_arrow(*).*",
-  "input.step_column",
   "input.wheel_steps",
 ]
 verdict   = "unmappable"
 sub_tag   = "widgets-crate"
-upstream  = "native-theme-egui-widgets: SpinBox: the two step buttons, their arrows, their column and the wheel; egui's DragValue has no buttons"
+upstream  = "native-theme-egui-widgets: SpinBox: the two step buttons, their arrows and the wheel; egui's DragValue has no buttons"
 
 [[groups]]
 homes     = [
   "combo_box.field(*).*",
   "combo_box.label(*).color",
   "combo_box.chevron(*).*",
-  "combo_box.arrow_area(*).*",
+  "combo_box.arrow_button(*).*",
   "combo_box.arrow_inset",
   "combo_box.text_end_room",
   "combo_box.interaction",
@@ -8829,7 +8828,7 @@ sub_tag   = "widgets-crate"
 upstream  = "native-theme-egui-widgets: ComboBox::show_editable: its height, its arrow and how far in it stands; egui has no editable drop-down"
 
 [[groups]]
-homes     = ["combo_box.edit_arrow_area(*).*"]
+homes     = ["combo_box.edit_arrow_button(*).*"]
 verdict   = "unmappable"
 sub_tag   = "widgets-crate"
 upstream  = "native-theme-egui-widgets: ComboBox::show_editable: the box behind its arrow in each of the arrow's states; egui has no editable drop-down"

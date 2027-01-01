@@ -74,7 +74,7 @@ fn with_width(width: &str) -> Result<Theme, Box<dyn std::error::Error>> {
 /// the width the panel opens at alone, the panel would stay as wide as in the first window.
 #[test]
 fn a_side_bars_share_of_the_window_follows_the_window() -> TestResult {
-    let share = "{ fraction = { of_window = 0.25, least = 180.0, greatest = 280.0 } }";
+    let share = "{ fraction = { of_window = 0.25, min = 180.0, max = 280.0 } }";
     let window = Window::of(&with_width(share)?)?;
     assert_eq!(window.panel(1000.0, 0.0, vec![]), 250.0);
     assert_eq!(window.panel(1000.0, 0.0, vec![]), 250.0);
@@ -92,7 +92,7 @@ fn a_side_bars_share_of_the_window_follows_the_window() -> TestResult {
 /// as given in a pass egui did not lay the panel out in, the width would be the old window's.
 #[test]
 fn a_hidden_side_bar_takes_the_new_windows_share() -> TestResult {
-    let share = "{ fraction = { of_window = 0.25, least = 180.0, greatest = 280.0 } }";
+    let share = "{ fraction = { of_window = 0.25, min = 180.0, max = 280.0 } }";
     let window = Window::of(&with_width(share)?)?;
     let time = std::cell::Cell::new(0.0);
     let frame = |width: f32, mut open: bool| {

@@ -5420,6 +5420,60 @@ fn the_themes_are_resolved_at_the_window_s_scale() {
     }
 }
 
+/// The display backend is the one of the window's handle: X11 for both of X11's handles, Wayland
+/// for Wayland's, none for another system's. Were the handle read as the session's type is, a
+/// window through Xwayland would be told Wayland.
+#[test]
+fn the_display_backend_is_the_window_handles() {
+    use native_theme::DisplayBackend;
+    use raw_window_handle::{
+        RawWindowHandle, WaylandWindowHandle, Win32WindowHandle, XcbWindowHandle, XlibWindowHandle,
+    };
+    use std::num::{NonZeroIsize, NonZeroU32};
+    use std::ptr::NonNull;
+    let cases: [(RawWindowHandle, Option<DisplayBackend>); 4] = [
+        (XlibWindowHandle::new(7).into(), Some(DisplayBackend::X11)),
+        (
+            XcbWindowHandle::new(NonZeroU32::MIN).into(),
+            Some(DisplayBackend::X11),
+        ),
+        (
+            WaylandWindowHandle::new(NonNull::dangling()).into(),
+            Some(DisplayBackend::Wayland),
+        ),
+        (Win32WindowHandle::new(NonZeroIsize::MIN).into(), None),
+    ];
+    for (window, want) in cases {
+        assert_eq!(crate::app::display_backend(window), want, "{window:?}");
+    }
+}
+
+/// Both schemes' themes are resolved with the window's display backend
+/// (`ThemeContext::with_display_backend`): on X11, whose font size holds the desktop's text scale
+/// of 1.5 already, the text is not scaled again, on Wayland it is. Were the backend not told, the
+/// two would be alike, as the session's type decides for both.
+#[test]
+fn the_text_is_not_scaled_twice_on_x11() -> Result<(), String> {
+    use native_theme::DisplayBackend;
+    let preset = native_theme::Preset::from_name(TEST_PRESET).ok_or("no 0.8.0 preset")?;
+    let mut os = native_theme::ThemeContext::light().with_text_scale(1.5);
+    os.x11_font_text_scale = Some(1.5);
+    let system = Ok(Box::new(
+        native_theme::Theme::preset(preset).with_context(os),
+    ));
+    for (backend, want) in [(DisplayBackend::X11, 1.0), (DisplayBackend::Wayland, 1.5)] {
+        let mut settings = Settings::for_tests();
+        settings.theme = ThemeChoice::Preset(TEST_PRESET.to_owned());
+        settings.display_backend = Some(backend);
+        let (built, _) = App::rebuild_atlas(&settings, &system).map_err(|e| e.to_string())?;
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            let resolved = built.resolved_for(theme).ok_or("no theme")?;
+            assert_eq!(resolved.context.text_scale, want, "{backend:?} {theme:?}");
+        }
+    }
+    Ok(())
+}
+
 /// Preferences' text-scaling field is the gpui showcase's: 1.0 to 2.25 in steps of 0.25; a drag
 /// installs once, when it ends, not on every pass it moves the value.
 #[test]
@@ -14785,8 +14839,8 @@ fn side_panel_sidebar_width() -> Result<(), String> {
         SidebarWidth::Fixed(260.0),
         SidebarWidth::Fraction {
             of_window: 0.25,
-            least: 180.0,
-            greatest: None,
+            min: 180.0,
+            max: None,
         },
     ] {
         let (mut harness, r) = open_patched(Page::Basic, egui::Theme::Light, "kde-breeze", |_| {

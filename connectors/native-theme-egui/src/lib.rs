@@ -54,7 +54,9 @@
 //! ```
 //!
 //! The OS theme is installed the same way from `Theme::from_system_or_default()`, resolved
-//! in each scheme with the context it carries (`Theme::context`).
+//! in each scheme with the context it carries (`Theme::context`), told the window's scale and,
+//! on Linux, its display backend (`ThemeContext::with_display_scale`, `with_display_backend`),
+//! as the README's Quick start does.
 //!
 //! The crate's README covers the rest: the OS theme in both schemes, the window background
 //! under eframe, the per-widget geometry, fonts and icons, the features, accessibility, the
@@ -129,7 +131,7 @@ pub use atlas::{Builder, ThemeAtlas};
 pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
 pub use fades::{Blend, FlagFades, Motion, fade, fade_from};
 pub use mapping::*;
-pub use part_box::{Pixels, part_box, shadow_corners, states_more};
+pub use part_box::{PixelGrid, needs_part_box, part_box, shadow_corners};
 pub use plugin::{
     focus_as_before_press, focus_by_key, focus_in_time, focus_item_moved, register_focus_container,
     register_focus_item, register_focus_shape, ring_as_editable_combo_box,
@@ -141,7 +143,7 @@ pub use popups::{
 pub use press_focus::keep_focus_at_press;
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
 pub use scroll::{ScrollBars, press_focuses_view, scroll_bar_focuses_view};
-pub use search_match::mark_matches;
+pub use search_match::highlight_matches;
 pub use shadow::{Under, corners_of, edge_cover, shadow_shape, shadow_shape_on};
 pub use side_panel::sidebar_panel;
 pub use splitter::splitter_grip;

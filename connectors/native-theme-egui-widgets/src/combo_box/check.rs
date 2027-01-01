@@ -2,15 +2,15 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    IconStyle, MarkShape, ResolvedTheme as NtResolvedTheme, RowCheckPlace, WidgetState,
+    IconStyle, MarkShape, ResolvedTheme as NtResolvedTheme, RowCheckPlacement, WidgetState,
 };
 
 use crate::{fade, menu, reads, scope};
 
-/// The mark `combo_box.item_check` in its place, `combo_box.item_check_place`.
+/// The mark `combo_box.item_check` in its place, `combo_box.item_check_placement`.
 pub(super) struct Check<'t> {
     r: &'t NtResolvedTheme,
-    place: RowCheckPlace,
+    place: RowCheckPlacement,
     shape: Option<&'t MarkShape>,
 }
 
@@ -20,7 +20,7 @@ impl<'t> Check<'t> {
         let r = r?;
         Some(Self {
             r,
-            place: r.combo_box.item_check_place?,
+            place: r.combo_box.item_check_placement?,
             shape: r.marks.check.as_ref(),
         })
     }
@@ -40,7 +40,7 @@ impl<'t> Check<'t> {
         use egui::AtomExt as _;
         let room = |width: f32| egui::Atom::default().atom_size(egui::vec2(width, 0.0));
         match self.place {
-            RowCheckPlace::Leading { room: stated, .. } => {
+            RowCheckPlacement::Leading { room: stated, .. } => {
                 if let Some(stated) = scope::length(stated) {
                     atoms.push_left(room((stated - ui.spacing().icon_spacing).max(0.0)));
                 }
@@ -67,7 +67,7 @@ impl<'t> Check<'t> {
         let side = menu::check_side(ui, [&own, &box_s]);
         // from the row's leading edge, as from its left
         let from_left = match self.place {
-            RowCheckPlace::Leading { inset, .. } => inset,
+            RowCheckPlacement::Leading { inset, .. } => inset,
             _ => row.width() - ui.spacing().button_padding.x - side,
         };
         let left = if rtl {
