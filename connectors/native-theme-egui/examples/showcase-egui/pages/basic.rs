@@ -1604,10 +1604,7 @@ fn icon_buttons(
                 if pushed {
                     reg.pushed_tool_last(RoleVariant::Normal);
                 } else if !on {
-                    let filled = r
-                        .and_then(|r| demo::drawn_fill(&r.toolbar.button(NtState::NONE)))
-                        .is_some();
-                    reg.tool_rest_last(filled);
+                    reg.tool_rest_last(demo::tool_rest_fill(r).is_some());
                 }
                 unsized_note(reg);
                 if on {

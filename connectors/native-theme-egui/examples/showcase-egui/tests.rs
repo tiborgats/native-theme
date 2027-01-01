@@ -22872,7 +22872,8 @@ fn the_basic_edit_button_takes_the_checked_toolbar_buttons_hovered_and_pressed_l
 /// a pill, egui's largest radius (os-probe run 45634379188, macOS 26, toolbar states sheet,
 /// `aqua.normal.toolbar_button` `fill`, `*.normal.toolbar_image` `box`;
 /// native-theme/src/presets/macos.rs, `toolbar_button_rest`, `toolbar_button_corners`),
-/// not the Ghost's transparent one; kde-breeze, which states no rest fill, keeps the Ghost.
+/// not the Ghost's transparent one; kde-breeze, which states its rest fill as none
+/// (kde-more.md K268), keeps the Ghost.
 #[test]
 fn a_toolbar_button_at_rest_is_the_stated_capsule() -> Result<(), String> {
     let capsule = |harness: &Harness<'_, App>, id: &str| {
@@ -22914,7 +22915,7 @@ fn a_toolbar_button_at_rest_is_the_stated_capsule() -> Result<(), String> {
     for id in ids {
         assert!(
             !capsule(&harness, id),
-            "kde-breeze light: {id} at rest is filled, though the theme states no rest fill"
+            "kde-breeze light: {id} at rest is filled, though the theme states none there"
         );
         assert!(
             every_record_notes(&harness, id, &[crate::demo::GHOST_NOTE.0]),

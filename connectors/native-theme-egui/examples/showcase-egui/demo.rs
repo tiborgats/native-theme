@@ -2515,17 +2515,25 @@ pub(crate) fn tool_separator(ui: &mut egui::Ui, items: egui::Rangef) -> egui::Re
 /// the theme states it, else from `button.body(NONE).padding`, with the line's width
 /// (`native-theme-egui` style/base.rs, `button_padding_of`), outlined under the pointer and pressed
 /// as the scope states (0.8.0 spec §10, rule 0), filled at rest in `toolbar.button(NONE).fill` where the installed 0.8.0
-/// theme `r` states it ([`drawn_fill`]), as the connector's toolbar cell fills the scope's resting
-/// entry, and transparent where it states none. Returns whether it is filled at rest, so
+/// theme `r` states it ([`tool_rest_fill`]), as the connector's toolbar cell fills the scope's
+/// resting entry, and transparent where it states none. Returns whether it is filled at rest, so
 /// that a `Button::frame_when_inactive(false)` is framed at rest there. Its corners are the
 /// scope's, `toolbar.button(NONE).corners` where stated.
 pub(crate) fn toolbar_button(ui: &mut egui::Ui, r: Option<&native_theme::ResolvedTheme>) -> bool {
     ghost(ui);
-    let rest = r.and_then(|r| drawn_fill(&r.toolbar.button(native_theme::WidgetState::NONE)));
+    let rest = tool_rest_fill(r);
     if let Some(fill) = rest {
         ui.visuals_mut().widgets.inactive.weak_bg_fill = fill;
     }
     rest.is_some()
+}
+
+/// The fill `toolbar.button(NONE).fill` of the installed 0.8.0 theme `r` states for a toolbar
+/// button at rest ([`drawn_fill`]), where it shows: one stated as none (kde-breeze,
+/// kde-more.md K268) is no fill, as the widgets crate's tool button reads it.
+pub(crate) fn tool_rest_fill(r: Option<&native_theme::ResolvedTheme>) -> Option<egui::Color32> {
+    r.and_then(|r| drawn_fill(&r.toolbar.button(native_theme::WidgetState::NONE)))
+        .filter(|fill| fill.a() > 0)
 }
 
 /// `button`, a toolbar button the showcase lays itself (an `egui::Button` inside
@@ -2620,7 +2628,8 @@ pub(crate) const PUSHED_TOOL_NOTE: (&str, &str) = (
 /// scope's resting entry, which egui draws a disabled button in,
 /// `toolbar.button(DISABLED).fill` where a rule states it for the state, else the Normal cell's
 /// `toolbar.button(NONE).fill`, wherever the installed 0.8.0 theme `r` states a fill for
-/// `DISABLED` ([`drawn_fill`]), and Ghost, transparent, where it states none. Returns whether it
+/// `DISABLED` that shows ([`drawn_fill`]), and Ghost, transparent, where it states none, or one as
+/// none (kde-breeze, kde-more.md K223). Returns whether it
 /// is filled. Its corners are the scope's, `toolbar.button(DISABLED).corners` where a rule states
 /// it for the state, else `toolbar.button(NONE).corners` where stated; egui fades it all by the
 /// scope's `disabled_alpha` (`Ui::disable`), 1 where the theme states a disabled label of its own
@@ -2633,7 +2642,7 @@ pub(crate) fn disabled_toolbar_button(
     ghost(ui);
     let filled = r
         .and_then(|r| drawn_fill(&r.toolbar.button(native_theme::WidgetState::DISABLED)))
-        .is_some();
+        .is_some_and(|fill| fill.a() > 0);
     if filled {
         ui.visuals_mut().widgets.inactive.weak_bg_fill = cell;
     }
