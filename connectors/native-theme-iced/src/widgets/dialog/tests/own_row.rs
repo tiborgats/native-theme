@@ -312,6 +312,7 @@ fn a_bodys_text_stands_as_the_theme_aligns_it() {
     use iced_core::alignment::Horizontal;
     use native_theme::DialogTextAlign::{Center, Start, StartWithBody};
     let mut r = kde();
+    r.dialog.text_align = None;
     assert_eq!(dialog_text_align(&r, true), None);
     let (left, middle, right) = (Horizontal::Left, Horizontal::Center, Horizontal::Right);
     for (align, has_body_text, ltr, rtl) in [

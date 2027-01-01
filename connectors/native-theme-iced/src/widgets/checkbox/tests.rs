@@ -890,14 +890,51 @@ fn a_radio_dot_under_no_rule_is_snapped_as_iceds_own() -> TestResult {
     Ok(())
 }
 
-/// The switch takes the focus at a press, draws the ring while focused by
-/// a key, toggles at the release of Space or Select and lets Enter go on,
-/// and a disabled one holds none.
+/// The colour of a focused switch's track's line, which shows the focus
+/// under kde-breeze (kde-more.md K1010, K1294).
+fn focus_line(r: &ResolvedTheme) -> Result<Color, String> {
+    match &r.switch.track(WidgetState::FOCUS_VISIBLE).stroke {
+        native_theme::Stroke::Uniform { color, .. } => Ok(to_color(*color)),
+        other => Err(format!("{other:?}")),
+    }
+}
+
+/// A switch focused by a key is ringed where the theme rings one:
+/// material-3, whose ring is the theme's own.
 #[test]
-fn switch_takes_focus_and_ring() -> TestResult {
-    let r = kde();
+fn a_switch_has_the_theme_s_ring() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
     let (_, by_key) = crate::mapping::switch_rings(&r)?;
-    let ring = by_key.ok_or("kde-breeze rings a switch")?;
+    let ring = by_key.ok_or("material-3 rings a switch")?;
+    let switch = crate::switch::<(), iced::Renderer>(&r, false, Some(()))?;
+    let mut window = Window::new(framed(switch), SIZE)?;
+    let all = 0..SIZE.width as u32;
+    let shot = window.shot(1.0);
+    assert_eq!(
+        count_in(&window, &shot, all.clone(), ring.color),
+        0,
+        "at rest"
+    );
+    let _ = window.event(
+        key_press(key::Named::Tab, false),
+        mouse::Cursor::Unavailable,
+    );
+    window.operate_chained(focusable::focus_next());
+    let shot = window.shot(1.0);
+    assert!(
+        count_in(&window, &shot, all, ring.color) > 0,
+        "focused by a key"
+    );
+    Ok(())
+}
+
+/// The switch takes the focus at a press, shows it in its track's line
+/// while focused by a key, toggles at the release of Space or Select and
+/// lets Enter go on, and a disabled one holds none.
+#[test]
+fn switch_takes_focus_and_its_line() -> TestResult {
+    let r = kde();
+    let line = focus_line(&r)?;
     let switch = |enabled: bool| -> Mapped<El<'static>> {
         Ok(framed(crate::switch::<(), iced::Renderer>(
             &r,
@@ -916,7 +953,7 @@ fn switch_takes_focus_and_ring() -> TestResult {
     let _ = window.event(key_press(key::Named::Tab, false), none);
     window.operate_chained(focusable::focus_next());
     let shot = window.shot(1.0);
-    assert!(count_in(&window, &shot, 0..SIZE.width as u32, ring.color) > 0);
+    assert!(count_in(&window, &shot, 0..SIZE.width as u32, line) > 0);
     assert_eq!(
         window
             .event(key_press(key::Named::Space, false), none)
@@ -947,16 +984,13 @@ fn switch_takes_focus_and_ring() -> TestResult {
     let mut window = Window::new(switch(false)?, SIZE)?;
     window.operate_chained(focusable::focus_next());
     let shot = window.shot(1.0);
-    assert_eq!(
-        count_in(&window, &shot, 0..SIZE.width as u32, ring.color),
-        0
-    );
+    assert_eq!(count_in(&window, &shot, 0..SIZE.width as u32, line), 0);
     Ok(())
 }
 
-/// Under kde-breeze a check box and a switch ringed for a focus by Tab
-/// draw no ring once the window is made inactive and active again, the
-/// focus kept (K949; K1009 a `QCheckBox`, K1010 Kirigami's
+/// Under kde-breeze a check box ringed for a focus by Tab draws no ring,
+/// and a switch no focus' line, once the window is made inactive and active
+/// again, the focus kept (K949; K1009 a `QCheckBox`, K1010 Kirigami's
 /// `Switch`); a radio button keeps its ring, as its behaviour is not
 /// measured.
 #[test]
@@ -991,8 +1025,7 @@ fn the_window_s_focus_regained_takes_a_toggle_s_ring() -> TestResult {
         );
     }
 
-    let (_, by_key) = crate::mapping::switch_rings(&r)?;
-    let ring = by_key.ok_or("kde-breeze rings a switch")?;
+    let line = focus_line(&r)?;
     let switch = framed(crate::switch::<(), iced::Renderer>(&r, false, Some(()))?);
     let mut window = Window::new(switch, SIZE)?;
     let _ = window.event(key_press(key::Named::Tab, false), none);
@@ -1000,13 +1033,13 @@ fn the_window_s_focus_regained_takes_a_toggle_s_ring() -> TestResult {
     let all = 0..SIZE.width as u32;
     let shot = window.shot(1.0);
     assert!(
-        count_in(&window, &shot, all.clone(), ring.color) > 0,
+        count_in(&window, &shot, all.clone(), line) > 0,
         "the switch"
     );
     reactivate(&mut window);
     let shot = window.shot(1.0);
     assert_eq!(
-        count_in(&window, &shot, all, ring.color),
+        count_in(&window, &shot, all, line),
         0,
         "the switch: the window active again"
     );
