@@ -272,7 +272,7 @@ pub(crate) fn qt_width(
     // the same name: where its bytes lie, which every `FontData` of them shares, a family an
     // atlas named having new ones at each call, and what of it a width depends on
     let defs = native_theme_egui::fonts::family_definitions(ctx, &font.family)?;
-    let faces = defs.families.get(&font.family)?.clone();
+    let faces = defs.families.get(&font.family)?;
     let data: Vec<_> = faces
         .iter()
         .filter_map(|name| defs.font_data.get(name))
