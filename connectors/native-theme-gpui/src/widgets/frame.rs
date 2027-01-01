@@ -49,7 +49,6 @@ use motion::mix;
 pub(crate) use motion::{Fade, Motion};
 pub(crate) use passes::Passes;
 use ring::{Ring, device_mask};
-pub(super) use sized::cover;
 pub(crate) use spot::{Ground, Place, Spot};
 
 use crate::{Mapped, StrokeSides, Unmapped};
@@ -520,7 +519,8 @@ impl PartFrame {
     }
 
     /// Painted at `size` of its size about its middle, its content laid as
-    /// ever and cut off at the box ([`sized`]); at its full size where `None`.
+    /// ever and painted cut off at the box ([`sized`]), the pointer where
+    /// both are laid; at its full size where `None`.
     #[must_use]
     pub(super) fn sized(mut self, size: Option<f32>) -> Self {
         self.size = size;
@@ -1127,8 +1127,7 @@ impl Element for PartFrame {
             }
             _ => None,
         };
-        let mask = sized::mask(bounds, self.size, window);
-        window.with_content_mask(mask, |window| laid.content.prepaint(window, cx));
+        laid.content.prepaint(window, cx);
         Colours(colours)
     }
 

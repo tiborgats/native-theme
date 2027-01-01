@@ -1,9 +1,9 @@
 //! A frame at a part of its size: a dialog on its way in from a smaller one
 //! (0.8.4 spec, K5). gpui scales no element, so the box is painted smaller or
 //! larger about its middle, and the content, laid at its full size, shows
-//! where the box is.
+//! where the box is. The pointer finds both where they are laid.
 
-use gpui::{Bounds, ContentMask, HitboxBehavior, IntoElement, Pixels, Styled as _, Window, canvas};
+use gpui::{Bounds, ContentMask, Pixels, Window};
 
 use super::{Look, from_sides, sides_of, snapped};
 
@@ -30,8 +30,9 @@ pub(super) fn painted(
     }
 }
 
-/// What shows of the content of a frame laid on `bounds`: all of it at the
-/// frame's full size, else what lies in its box.
+/// What is painted of the content of a frame laid on `bounds`: all of it at
+/// the frame's full size, else what lies in its box. Not for its prepaint,
+/// where gpui cuts the content's hitboxes at the mask.
 pub(super) fn mask(
     bounds: Bounds<Pixels>,
     size: Option<f32>,
@@ -40,22 +41,6 @@ pub(super) fn mask(
     size.is_some().then(|| ContentMask {
         bounds: painted(bounds, size, window),
     })
-}
-
-/// Blocks the pointer from what lies behind the box that a frame as large as
-/// the parent is painted on at `size`, and from nothing beside it.
-pub(in crate::widgets) fn cover(size: f32) -> impl IntoElement {
-    canvas(
-        move |bounds, window, _| {
-            let bounds = painted(bounds, Some(size), window);
-            window.insert_hitbox(bounds, HitboxBehavior::BlockMouse);
-        },
-        |_, _, _, _| {},
-    )
-    .absolute()
-    .top_0()
-    .left_0()
-    .size_full()
 }
 
 impl Look {

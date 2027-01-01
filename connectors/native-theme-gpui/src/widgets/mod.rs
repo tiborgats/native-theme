@@ -374,9 +374,9 @@ struct FocusRing {
     /// How long it stays after the last key press, `focus_ring.timeout_ms`, as
     /// [`ThemeSource::ring`] reads it; `None` where it stays.
     stay: Option<ring_stay::Stay>,
-    /// How it comes and goes, `focus_ring.transition`, drawn by
-    /// [`ring_fade::RingFade`]; `None`: at once.
-    motion: Option<frame::Motion>,
+    /// How it comes, `focus_ring.transition`, and how it goes, its
+    /// `exit_transition` ([`ring_fade::RingFade`]); `None`: at once.
+    motion: [Option<frame::Motion>; 2],
 }
 
 impl FocusRing {
@@ -431,7 +431,7 @@ impl FocusRing {
             inner,
             corners,
             stay: None,
-            motion: frame::Motion::drawn(f.transition),
+            motion: [f.transition, f.exit_transition].map(frame::Motion::drawn),
         }))
     }
 
@@ -1689,7 +1689,7 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         WidgetState::OPEN,
         WidgetState::DISABLED,
     ];
-    const PARTS: [(&str, Part); 19] = [
+    const PARTS: [(&str, Part); 20] = [
         ("toolbar.button.transition", |r, s| r.toolbar.button(s)),
         ("input.field.transition", |r, s| r.input.field(s)),
         ("text_area.field.transition", |r, s| r.text_area.field(s)),
@@ -1702,6 +1702,7 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         }),
         ("radio.indicator.transition", |r, s| r.radio.indicator(s)),
         ("radio.dot.transition", |r, s| r.radio.dot(s)),
+        ("switch.track.transition", |r, s| r.switch.track(s)),
         ("switch.thumb.transition", |r, s| r.switch.thumb(s)),
         ("segmented_control.segment.transition", |r, s| {
             r.segmented_control.segment(s)
@@ -1736,8 +1737,13 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         ("tooltip.panel.transition", r.tooltip.panel.transition),
         ("tooltip.exit_transition", r.tooltip.exit_transition),
         ("dialog.entrance_transition", r.dialog.entrance_transition),
+        (
+            "dialog.entrance_fade_transition",
+            r.dialog.entrance_fade_transition,
+        ),
         ("dialog.exit_transition", r.dialog.exit_transition),
         ("focus_ring.transition", r.focus_ring.transition),
+        ("focus_ring.exit_transition", r.focus_ring.exit_transition),
     ];
     let button = BUTTON_VARIANTS
         .into_iter()
@@ -1754,6 +1760,30 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         )
         .map(Unmapped)
         .collect()
+}
+
+/// The sizes `r` states an overlay grows from as it opens, and shrinks to as
+/// it closes, which gpui cannot draw as stated, by their homes: a popover's
+/// (`popover.entrance_scale`) and, where its entrance is a `ScaleFade`, a
+/// dialog's (`dialog.entrance_scale`), other than its full one. gpui scales
+/// no element: `Window::paint_glyph` paints every glyph at its own size. So
+/// the popover keeps its size and fades over the transition the growth has,
+/// and the dialog's box alone grows, its content at its full size and cut off
+/// at the box; empty where the theme states none.
+#[must_use]
+pub fn entrance_scales_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
+    let grows = r.dialog.entrance == Some(native_theme::DialogEntranceStyle::ScaleFade);
+    [
+        ("popover.entrance_scale", r.popover.entrance_scale),
+        (
+            "dialog.entrance_scale",
+            r.dialog.entrance_scale.filter(|_| grows),
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, scale)| scale.is_some_and(|scale| scale != 1.0))
+    .map(|(home, _)| Unmapped(home))
+    .collect()
 }
 
 /// The fades of `r` a widget does not draw as stated (`PartStyle::fades`,
@@ -1815,6 +1845,7 @@ pub fn fades_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         ("radio.container.fades", r.radio.container(REST), focus),
         ("radio.dot.fades", r.radio.dot(REST), none),
         ("slider.thumb.fades", r.slider.thumb(REST), look),
+        ("switch.track.fades", r.switch.track(REST), none),
         ("switch.thumb.fades", r.switch.thumb(REST), none),
         (
             "segmented_control.segment.fades",
@@ -1903,7 +1934,7 @@ into_element!(TitleBar);
 // How long a focus ring or line stays after a key press (`FocusIndicator::timeout_ms`).
 mod ring_stay;
 
-// How a focus ring comes and goes (`FocusIndicator::transition`).
+// How a focus ring comes and goes (`FocusIndicator::transition` and `exit_transition`).
 mod ring_fade;
 
 pub(crate) use ring_stay::hear_presses;

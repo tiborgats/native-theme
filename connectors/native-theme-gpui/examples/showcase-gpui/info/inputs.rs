@@ -1604,7 +1604,7 @@ pub(crate) fn focus_ring(
     info.config(
         "focus ring",
         format!(
-            "{at}.stroke.width {}px wide outward from the base line, the {part}'s edge moved {}px out by {at}.offset, its corners {corners}{}, painted over the {part}, inside its edge too (native-theme-gpui/widgets/mod.rs, FocusRing::draw){}",
+            "{at}.stroke.width {}px wide outward from the base line, the {part}'s edge moved {}px out by {at}.offset, its corners {corners}{}, painted over the {part}, inside its edge too (native-theme-gpui/widgets/mod.rs, FocusRing::draw), coming over {at}.transition and going over {at}.exit_transition by its colours, at once where that one is unstated or 0ms long (native-theme-gpui/widgets/ring_fade.rs, RingFade){}",
             px_text(width),
             px_text(offset),
             match inner {
@@ -2485,7 +2485,7 @@ pub fn native_switch(
         .config(
             "thumb",
             format!(
-                "{thumb_home}: {}, centred on the track's axis",
+                "{thumb_home}: {}, centred on the track's axis, over the switch.thumb.shadows of its state (native-theme-gpui/widgets/frame.rs, PartFrame)",
                 length_text(look.thumb)
             ),
         )
@@ -2496,6 +2496,13 @@ pub fn native_switch(
                 outline(look.track_border, look.track_border_colors, look.track_border_width, "switch.track(NONE).stroke.width"),
                 outline(look.thumb_border, look.thumb_border_colors, look.thumb_border_width, "switch.thumb(NONE).stroke.width"),
             ),
+        )
+        .config(
+            "motion",
+            match r.switch.slide_fill {
+                Some(native_theme::SlideFill::BreezeTrack) => "the thumb slides over switch.thumb.transition; switch.slide_fill BreezeTrack: the checked fill lies over the track up to the thumb as it slides, and the track's line changes at once (native-theme-gpui/widgets/switch.rs, Switch::row, Frames::of)",
+                _ => "the thumb slides over switch.thumb.transition and the track goes from colour to colour over switch.track.transition, each as stated for the state it goes to, at once where the track states none (native-theme-gpui/widgets/switch.rs, Switch::row, Frames::of)",
+            },
         )
         .config("label font", switch_label_font_text(font.ok().as_ref()))
         .config(
@@ -2638,7 +2645,7 @@ pub fn native_slider(r: &NtTheme, vertical: bool, range: bool) -> WidgetInfo {
         .config(
             "thumb",
             format!(
-                "slider.thumb(NONE).min_size[0]: {}; its centre travels the width less a radius at each end",
+                "slider.thumb(NONE).min_size[0]: {}; its centre travels the width less a radius at each end; over the slider.thumb.shadows of its state (native-theme-gpui/widgets/frame.rs, PartFrame)",
                 length_text(look.thumb)
             ),
         )

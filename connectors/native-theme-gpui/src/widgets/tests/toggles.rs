@@ -1318,6 +1318,102 @@ fn without_slide_fill_the_track_is_the_states_at_once(cx: &mut TestAppContext) {
     );
 }
 
+/// macos-rows.md MAC-60.39, MAC-60.40: a switch's track goes from colour to
+/// colour over `switch.track`'s transition of the state it goes to, not of
+/// the one it leaves; a press whose transition is stated at once is drawn in
+/// its first frame. At its end no frame is asked for, and under reduced
+/// motion the track is the state's at once. Without the transition read it
+/// was so always. Half way from white to a blue it is the lighter blue
+/// between them; mixed by the hue it was green.
+#[gpui::test]
+fn a_switchs_track_goes_by_its_own_transition(cx: &mut TestAppContext) {
+    use native_theme::{Color, Paint, PartPatch, SwitchRule, ThemePatch, Timing, Transition};
+    let [off, on, between, pressed] = [
+        Color::new(1.0, 1.0, 1.0, 1.0),
+        Color::new(0.2, 0.6, 1.0, 1.0),
+        Color::new(0.6, 0.8, 1.0, 1.0),
+        Color::new(0.5, 1.0, 0.0, 1.0),
+    ];
+    let track = |colour: Color, duration_ms: u32| {
+        PartPatch::new()
+            .fill(Paint::Solid(colour))
+            .transition(Some(Transition {
+                duration_ms,
+                delay_ms: 0,
+                timing: Timing::Linear,
+            }))
+    };
+    let mut r = breeze();
+    r.switch.slide_fill = None;
+    r.apply_patch(
+        &ThemePatch::new()
+            .switch(SwitchRule::new().track(track(off, 200)))
+            .switch(
+                SwitchRule::new()
+                    .states(WidgetState::CHECKED)
+                    .track(track(on, 100)),
+            )
+            .switch(
+                SwitchRule::new()
+                    .states(WidgetState::PRESSED)
+                    .track(track(pressed, 0)),
+            ),
+    );
+    let [off, on, between, pressed] = [off, on, between, pressed].map(crate::hsla);
+    for reduced in [false, true] {
+        let mut app = cx.clone();
+        app.update(|cx| cx.set_reduce_motion(reduced));
+        let flag = Rc::new(Cell::new(false));
+        let shown = flag.clone();
+        let sw = window_with_preset_resolved(
+            &mut app,
+            &r,
+            Box::new(move |_, _| switch(shown.get(), shown.clone())),
+        );
+        let b = bounds(sw, "native-switch-track");
+        assert!(fades::filled(sw, b, off), "reduced {reduced}: off at rest");
+        for (to, goes, ms) in [(true, on, 100), (false, off, 200)] {
+            flag.set(to);
+            sw.update(|window, _| window.refresh());
+            redraw(sw);
+            after(sw, ms / 2);
+            let drawn = if reduced { goes } else { between };
+            assert!(
+                fades::filled(sw, b, drawn),
+                "reduced {reduced}, to {to}: after half its {ms} ms"
+            );
+            after(sw, ms);
+            assert!(
+                fades::filled(sw, b, goes),
+                "reduced {reduced}, to {to}: its end"
+            );
+            after(sw, 400);
+            assert_eq!(next_frame(sw), 0, "reduced {reduced}, to {to}: still");
+            redraw(sw);
+        }
+        sw.simulate_mouse_move(centre(b), None, Modifiers::default());
+        after(sw, 400);
+        sw.simulate_mouse_down(centre(b), MouseButton::Left, Modifiers::default());
+        after(sw, 0);
+        assert!(
+            fades::filled(sw, b, pressed),
+            "reduced {reduced}: pressed at once"
+        );
+    }
+    cx.update(|cx| cx.set_reduce_motion(false));
+    let undrawable = PartPatch::new().transition(Some(Transition {
+        duration_ms: 200,
+        delay_ms: 0,
+        timing: Timing::Steps(0),
+    }));
+    r.apply_patch(&ThemePatch::new().switch(SwitchRule::new().track(undrawable)));
+    let homes: Vec<_> = crate::widgets::transitions_unmapped(&r)
+        .iter()
+        .map(crate::Unmapped::home)
+        .collect();
+    assert_eq!(homes, ["switch.track.transition"]);
+}
+
 /// Qt's buttons act on Space, on its release, and leave Enter to the
 /// dialog: Space toggles the check box, the radio and the switch on its
 /// release, not on its press; Enter toggles none, and its press and its

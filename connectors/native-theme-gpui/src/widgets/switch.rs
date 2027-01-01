@@ -728,7 +728,9 @@ fn outline_width(part: &native_theme::PartStyle, home: &'static str) -> Mapped<O
 /// is inert, and it reports itself as a switch with its toggled state. The
 /// thumb slides over `switch.thumb`'s `transition` at the state it goes to
 /// (kde-more.md K54), at once where its curve cannot be drawn, and where the
-/// theme states none on gpui-component's spring (switch.rs:240-254).
+/// theme states none on gpui-component's spring (switch.rs:240-254); the
+/// track goes from colour to colour over `switch.track`'s, at the state it
+/// goes to.
 /// The track's and the thumb's lines are also those the theme states with the
 /// pointer on the row and with the keyboard's focus (kde.md D39).
 /// While focused, the track draws the theme's focus ring
@@ -1072,14 +1074,17 @@ impl Frames {
     /// it `fades`, by the theme's opacity or as gpui-component's own disabled
     /// switch ([`kit_disabled`]), lined so too; else in the lines the parts
     /// state, hovered with the pointer over `pointer`'s hitbox. The thumb is
-    /// round, the track rounded as `look` says. No colour is mixed on its
-    /// way: `switch.thumb`'s transition moves the thumb and nothing else
-    /// (kde-more.md K190). While it `slides` (with the switch's disabled
-    /// flag and its ground), where the theme states `switch.slide_fill`
-    /// `BreezeTrack`, the track is filled as an unchecked one and the
-    /// checked one's fill lies over it up to the thumb, the line the state's
-    /// over both; elsewhere the track is the state's at once, as
-    /// gpui-component's (`switch.rs`, the track's colour by state).
+    /// round, the track rounded as `look` says. The thumb's colours change at
+    /// once: `switch.thumb`'s transition moves the thumb and nothing else
+    /// (kde-more.md K190). The track's are mixed over `switch.track`'s
+    /// transition of the state it goes to (macOS' by whether it is checked,
+    /// a press at once: macos-rows.md MAC-60.39, MAC-60.40), and change at
+    /// once where the theme states none, as gpui-component's (`switch.rs`,
+    /// the track's colour by state). Where it states `switch.slide_fill`
+    /// `BreezeTrack` they change at once too: while the thumb `slides` (with
+    /// the switch's disabled flag and its ground) the track is filled as an
+    /// unchecked one and the checked one's fill lies over it up to the
+    /// thumb, the line the state's over both.
     fn of(
         r: &native_theme::ResolvedTheme,
         look: &SwitchLook,
@@ -1089,17 +1094,19 @@ impl Frames {
         slides: Option<(bool, Hsla)>,
     ) -> Mapped<Self> {
         use native_theme::{Corners, PartStated, PartStyle, WidgetState};
-        let parts = |part: &dyn Fn(WidgetState) -> PartStyle, radius: f32| {
+        let parts = |part: &dyn Fn(WidgetState) -> PartStyle, radius: f32, mixes: bool| {
             FrameParts::pointed(state, |state| {
                 let mut part = part(state);
                 part.corners = Corners::uniform(radius);
                 part.stated |= PartStated::CORNERS;
-                part.transition = None;
+                part.transition = part.transition.filter(|_| mixes);
                 part
             })
         };
-        let track = parts(&|s| r.switch.track(s), f32::from(look.track_radius));
-        let thumb = parts(&|s| r.switch.thumb(s), f32::from(look.thumb) / 2.);
+        let breeze = r.switch.slide_fill == Some(native_theme::SlideFill::BreezeTrack);
+        let track = f32::from(look.track_radius);
+        let track = parts(&|s| r.switch.track(s), track, !breeze);
+        let thumb = parts(&|s| r.switch.thumb(s), f32::from(look.thumb) / 2., false);
         let lined = |frame: PartFrame, line: Option<Hsla>, sides: Option<[Hsla; 4]>| match sides {
             _ if !fades => frame,
             Some(sides) => frame.lined_by_side(sides),
@@ -1133,7 +1140,6 @@ impl Frames {
             ),
         )?;
         let thumb = lined(thumb, look.thumb_border, look.thumb_border_colors);
-        let breeze = r.switch.slide_fill == Some(native_theme::SlideFill::BreezeTrack);
         let Some((disabled, ground)) = slides.filter(|_| breeze) else {
             let fills = pointed_fills(
                 |s| r.switch.track(s),
@@ -1175,7 +1181,7 @@ impl Frames {
                     part.stated.difference(PartStated::FILL) | (own.stated & PartStated::FILL);
                 part
             };
-            let track = parts(&filled, f32::from(look.track_radius));
+            let track = parts(&filled, f32::from(look.track_radius), false);
             Ok(frame(id, &track, "switch.track", fills)?.lined(|_| gpui::transparent_black()))
         };
         let line = PartFrame::answering("track-line", &track, "switch.track")?

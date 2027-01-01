@@ -23,10 +23,10 @@ use gpui_base::{
     LayoutDirection, ScrollBounce, Scrollbar as BaseScrollbar, ScrollbarAxis, ScrollbarHandle,
     ScrollbarMode, StyledExt as _,
 };
-use native_theme::{Orientation, PartStated, ResolvedTheme, StyleQuery, WidgetState};
+use native_theme::{Edges, Orientation, PartStated, ResolvedTheme, StyleQuery, WidgetState};
 
 use super::dim::Dim;
-use super::frame::{Fading, or_filled, or_rounded};
+use super::frame::{Fading, or_filled, or_rounded, theme_shown};
 use super::{FrameLook, FrameParts, PartFrame, ThemeSource, WheelChain, finite, length};
 use crate::toolkit::base_layer::{UPSTREAM_THUMB_WIDTH, UPSTREAM_TRACK_WIDTH};
 use crate::{Mapped, fill_of};
@@ -71,24 +71,32 @@ const CORNER: &str = "native-scroll-bar-corner";
 /// It goes from look to look by the fades the theme states for it
 /// (`PartStyle::stated_fades`), else over the look's `transition`. Each is
 /// as thick as its part's least size across the bar states, gpui-base's own
-/// widths where it states none, the handle centred; where that differs by
-/// state (GNOME's floating bar widens under the pointer), it goes from
-/// width to width over the part's `transition`, at once where the theme
-/// states none or the application asks for less motion. In a floating bar
-/// that is as wide under the pointer as at rest (windows-11's), the thinner
-/// handle at rest stays as far from the view's edge as the centred one under
-/// the pointer. A floating track goes from look to look over its
-/// `transition` too. The track is asked
+/// widths where it states none; the handle stands as far from the view's
+/// edge as its `margin` on that side states, in the middle of the track where
+/// it states none. Where a width or that distance differs by state (GNOME's
+/// floating bar widens under the pointer), it goes from one to the other over
+/// the part's `transition`, at once where the theme states none or the
+/// application asks for less motion. A floating track goes from look to look
+/// over its `transition` too. The track is asked
 /// `HOVER` and `HOVER_WITHIN` while the pointer is on the bar, and
 /// `HOVER_WITHIN` and `PRESSED` while the handle is held, wherever the
 /// pointer is; one laid out by its parent keeps its box's width. Where the
 /// theme states `scrollbar.track_painted_width` narrower than the track, the
 /// track's fill and line are painted that wide in its middle; the handle and
-/// the pointer keep the whole.
+/// the pointer keep the whole. Where it states the track's `margin` at the
+/// ends of the bar (the top and the bottom one, a horizontal bar's left and
+/// right one), the track is painted from that far inside one end to that far
+/// inside the other, and the handle runs between them; the pointer keeps the
+/// whole. The track's `padding` there is room inside the track the handle
+/// does not enter, and the handle's own `margin` there is a part of its length,
+/// its least one too, that is not drawn: a press in it is on the handle.
 ///
 /// A press on the handle holds it, in a floating bar one beside it too, at
-/// any place across the bar; a press on the track moves the handle's
-/// middle to the press, as gpui-base's bar does. Where the theme states
+/// any place across the bar and, where the handle stands at an end of the
+/// track, in the track's margin there, but for a track with a `padding` at
+/// that end, whose room parts the two; a press on the track moves the handle's
+/// middle to the press, as gpui-base's bar does, and a handle as long as its
+/// track, which has nowhere to go, scrolls nothing. Where the theme states
 /// `scrollbar.interaction` `QScrollBar`, that press then holds it, as Qt's
 /// does (kde-more.md K345, K923: the handle jumps under the pointer), a
 /// press on the bar gives its view the focus (K212), and a press of any
@@ -257,6 +265,7 @@ impl RenderOnce for ScrollBar {
             end: self.end,
             qt,
             floats,
+            rtl: LayoutDirection::global(cx).is_rtl(),
             reveal,
         };
         let drawn = ThemeSource::of(cx).and_then(|t| t.look(|r| bar.drawn(r)));
@@ -276,14 +285,62 @@ struct Metrics {
     /// The width the groove's fill and line are painted in, in the middle
     /// of its own, where the theme states one (`scrollbar.track_painted_width`).
     painted: Option<Pixels>,
-    /// The handle's width under the pointer, which keeps its distance from
-    /// the view's edge at rest ([`Width::widened`]); `None` where the handle
-    /// is in the middle of the track, as in every bar that does not float.
-    widened: Option<Pixels>,
+    /// How far inside the bar's start and its end the groove begins and
+    /// ends, its `margin` there, none where unstated.
+    ends: [Pixels; 2],
+    /// The room inside the groove's start and its end the handle does not
+    /// enter, the groove's `padding` there, none where unstated.
+    room: [Pixels; 2],
+    /// The handle's own room at its start and its end, its `margin` there,
+    /// which belongs to its length and is not drawn, none where unstated.
+    undrawn: [Pixels; 2],
     /// Whether the handle keeps as far from the groove's ends as from its
     /// side at the view's edge, gpui-base's (`scrollbar.rs`,
-    /// `ThumbGeometry`), where the theme states no corners of it.
+    /// `ThumbGeometry`), where the theme states no corners of it and no
+    /// margin at that end.
     inset: bool,
+}
+
+/// What is left of `region` along `axis` without `ends` at its start and its
+/// end.
+fn within(region: Bounds<Pixels>, axis: Axis, [start, end]: [Pixels; 2]) -> Bounds<Pixels> {
+    let whole = along(region.size, axis);
+    let start = start.min(whole);
+    let long = px((less(whole, start) - f32::from(end)).max(0.));
+    match axis {
+        Axis::Vertical => Bounds::new(
+            point(region.left(), region.top() + start),
+            size(region.size.width, long),
+        ),
+        Axis::Horizontal => Bounds::new(
+            point(region.left() + start, region.top()),
+            size(long, region.size.height),
+        ),
+    }
+}
+
+/// The lengths `edges` holds at the start and the end of a bar along `axis`,
+/// none at one whose side, of `sides` (top, right, bottom, left), is not
+/// `stated`.
+fn at_ends(
+    axis: Axis,
+    stated: PartStated,
+    sides: [PartStated; 4],
+    edges: Edges,
+    home: &'static str,
+) -> Mapped<[Pixels; 2]> {
+    let [top, right, bottom, left] = sides;
+    let end = |side: PartStated, room: f32| {
+        if stated.contains(side) {
+            finite(length(room), home)
+        } else {
+            Ok(Pixels::ZERO)
+        }
+    };
+    Ok(match axis {
+        Axis::Vertical => [end(top, edges.top)?, end(bottom, edges.bottom)?],
+        Axis::Horizontal => [end(left, edges.left)?, end(right, edges.right)?],
+    })
 }
 
 impl Metrics {
@@ -295,10 +352,44 @@ impl Metrics {
             Axis::Vertical => width,
             Axis::Horizontal => height,
         };
-        let groove = across(s.track(query(WidgetState::NONE, axis)).min_size);
+        let track = s.track(query(WidgetState::NONE, axis));
+        let groove = across(track.min_size);
         let handle = s.thumb(query(WidgetState::NONE, axis));
         let thumb = across(handle.min_size);
+        let margins = [
+            PartStated::MARGIN_TOP,
+            PartStated::MARGIN_RIGHT,
+            PartStated::MARGIN_BOTTOM,
+            PartStated::MARGIN_LEFT,
+        ];
+        let paddings = [
+            PartStated::PADDING_TOP,
+            PartStated::PADDING_RIGHT,
+            PartStated::PADDING_BOTTOM,
+            PartStated::PADDING_LEFT,
+        ];
         Ok(Self {
+            ends: at_ends(
+                axis,
+                track.stated,
+                margins,
+                track.margin,
+                "scrollbar.track.margin",
+            )?,
+            room: at_ends(
+                axis,
+                track.stated,
+                paddings,
+                track.padding,
+                "scrollbar.track.padding",
+            )?,
+            undrawn: at_ends(
+                axis,
+                handle.stated,
+                margins,
+                handle.margin,
+                "scrollbar.thumb.margin",
+            )?,
             inset: !handle.stated.contains(PartStated::CORNERS),
             groove: finite(
                 length(groove.unwrap_or(UPSTREAM_TRACK_WIDTH)),
@@ -313,11 +404,6 @@ impl Metrics {
                 .track_painted_width
                 .map(|width| finite(length(width), "scrollbar.track_painted_width"))
                 .transpose()?,
-            widened: if s.overlay_mode {
-                Width::widened(r, axis)?
-            } else {
-                None
-            },
         })
     }
 }
@@ -362,16 +448,17 @@ pub(crate) fn handle_span(
 
 /// How far a content scrolls whose handle starts `start` from its track's
 /// start, on a track `track` long with a handle `length` long, the content
-/// `extent` longer than its view.
-fn scrolled_at(start: Pixels, track: Pixels, length: Pixels, extent: Pixels) -> Pixels {
+/// `extent` longer than its view; `None` where the handle fills its track and
+/// its place tells nothing.
+fn scrolled_at(start: Pixels, track: Pixels, length: Pixels, extent: Pixels) -> Option<Pixels> {
     let [start, track, length, extent] = [start, track, length, extent].map(f32::from);
     let travel = track - length;
-    if travel > 0. {
-        px(extent * (start / travel).clamp(0., 1.))
-    } else {
-        Pixels::ZERO
-    }
+    (travel > 0.).then(|| px(extent * (start / travel).clamp(0., 1.)))
 }
+
+/// How far from its track's end, in logical pixels, `f32`'s rounding may
+/// leave a handle that stands there.
+const ROUNDING: f32 = 1e-3;
 
 /// How far `handle`'s content is longer than its view along `axis`.
 fn extent(handle: &dyn ScrollbarHandle, axis: Axis) -> Pixels {
@@ -429,6 +516,8 @@ struct Bar {
     /// Whether the theme's bar floats over the content
     /// (`scrollbar.overlay_mode`).
     floats: bool,
+    /// Whether the layout reads right to left.
+    rtl: bool,
     /// What shows it, where the theme states that and the caller no mode.
     reveal: Option<Reveal>,
 }
@@ -452,8 +541,10 @@ struct Memory {
     shown: Shown,
     /// A redraw is asked for when the bar is to hide.
     timer: bool,
-    /// The track's width and the handle's.
-    across: [Glide; 2],
+    /// The track's width, the handle's and its distance from the view's edge.
+    across: [Glide; 3],
+    /// The theme these were last drawn under ([`theme_shown`]).
+    theme: Option<(u64, bool)>,
 }
 
 impl Memory {
@@ -517,10 +608,15 @@ pub struct Laid {
     visible: bool,
     track: Option<AnyElement>,
     thumb: Option<AnyElement>,
-    /// The track's bounds, the handle's start from them and its length.
-    region: Bounds<Pixels>,
+    /// What the handle runs in, its start from there and its length.
+    run: Bounds<Pixels>,
     start: Pixels,
     length: Pixels,
+    /// Whether the handle reaches the track's start at its first place, and
+    /// the track's end at its last.
+    reaches: [bool; 2],
+    /// Where the pointer is on the handle: as it is drawn, and in its own
+    /// margin at its ends.
     thumb_bounds: Bounds<Pixels>,
 }
 
@@ -626,9 +722,10 @@ impl Bar {
         (track, rest, look)
     }
 
-    /// The widths `r` states for the track and the handle, for a pointer
-    /// `memory` tells of.
-    fn across(&self, r: &ResolvedTheme, memory: Memory) -> Mapped<[Width; 2]> {
+    /// The widths `r` states for the track and the handle, and the handle's
+    /// distance from the view's edge where it states one
+    /// ([`Width::from_edge`]), for a pointer `memory` tells of.
+    fn across(&self, r: &ResolvedTheme, memory: Memory) -> Mapped<([Width; 2], Option<Width>)> {
         let (track, rest, look) = self.asked(memory);
         let thumb = match look {
             FrameLook::Pressed if self.qt => rest | WidgetState::HOVER | WidgetState::PRESSED,
@@ -636,7 +733,10 @@ impl Bar {
             FrameLook::Hovered => rest | WidgetState::HOVER,
             FrameLook::Rest => rest,
         };
-        Width::of(r, self.axis, track, thumb)
+        Ok((
+            Width::of(r, self.axis, track, thumb)?,
+            Width::from_edge(r, self.axis, thumb, self.rtl)?,
+        ))
     }
 
     /// The track and the handle `r` states for this bar, for a pointer
@@ -733,7 +833,7 @@ impl Element for Bar {
             (memory.clone(), memory)
         });
         let axis = self.axis;
-        let rtl = LayoutDirection::global(cx).is_rtl();
+        let rtl = self.rtl;
         let handle = self.handle.as_ref();
         let extent = extent(handle, axis);
         let mut bar = memory.get();
@@ -796,15 +896,26 @@ impl Element for Bar {
         } else {
             bar
         };
-        let mut asked = source.look(|r| self.across(r, pointer))?;
+        let (mut asked, mut edge) = source.look(|r| self.across(r, pointer))?;
         if hidden || cx.reduce_motion() {
             asked = asked.map(Width::at_once);
+            edge = edge.map(Width::at_once);
         }
-        let ([groove, thumb], [grooves, thumbs]) = (asked, &mut bar.across);
+        // A new theme is drawn at once, its widths not gone to.
+        let theme = theme_shown(cx);
+        if bar.theme != theme {
+            bar.across = [Glide::default(); 3];
+            bar.theme = theme;
+        }
+        let ([groove, thumb], [grooves, thumbs, edges]) = (asked, &mut bar.across);
         let (groove, groove_moves) = grooves.sample(groove, now);
         let (thumb, thumb_moves) = thumbs.sample(thumb, now);
+        let edge = edge.map(|edge| edges.sample(edge, now));
+        if edge.is_none() {
+            *edges = Glide::default();
+        }
         (metrics.groove, metrics.thumb) = (groove, thumb);
-        if groove_moves || thumb_moves {
+        if groove_moves || thumb_moves || edge.is_some_and(|(_, moves)| moves) {
             window.request_animation_frame();
         }
         let region = self.region(bounds, metrics.groove, rtl);
@@ -829,7 +940,11 @@ impl Element for Bar {
                 .detach();
         }
 
-        let track_len = along(region.size, axis);
+        // The pointer keeps the whole region.
+        let whole = region;
+        let region = within(whole, axis, metrics.ends);
+        let run = within(region, axis, metrics.room);
+        let track_len = along(run.size, axis);
         let view_len = along(handle.viewport_bounds().size, axis);
         let content_len = along(handle.content_size(), axis);
         let (start, length) =
@@ -839,36 +954,43 @@ impl Element for Bar {
             Axis::Horizontal => region.size.height,
         };
         let thumb_across = metrics.thumb.min(thickness);
-        // From the view's edge.
-        let widest = metrics
-            .widened
-            .map_or(thumb_across, |widened| widened.max(thumb_across));
-        let inset = less(thickness, widest.min(thickness)) / 2.;
+        // From the view's edge, and never past the track's other side.
+        let spare = less(thickness, thumb_across);
+        let inset = edge.map_or(spare / 2., |(edge, _)| f32::from(edge).min(spare));
         let beside = if axis == Axis::Vertical && rtl {
             inset
         } else {
-            less(thickness, thumb_across) - inset
+            spare - inset
         };
-        let (left, top) = (f32::from(region.left()), f32::from(region.top()));
+        let (left, top) = (f32::from(run.left()), f32::from(run.top()));
         // The handle travels at its whole length and is drawn shorter.
-        let ends = if metrics.inset {
-            inset.clamp(0., f32::from(length) / 2.)
+        let half = f32::from(length) / 2.;
+        let undrawn = metrics
+            .undrawn
+            .map(|margin| f32::from(margin).clamp(0., half));
+        let own = if metrics.inset {
+            inset.clamp(0., half)
         } else {
             0.
         };
-        let start_at = f32::from(start) + ends;
-        let drawn = px(f32::from(length) - ends - ends);
-        let thumb_bounds = match axis {
-            Axis::Vertical => Bounds::new(
-                point(px(left + beside), px(top + start_at)),
-                size(thumb_across, drawn),
-            ),
-            Axis::Horizontal => Bounds::new(
-                point(px(left + start_at), px(top + beside)),
-                size(drawn, thumb_across),
-            ),
+        let placed_less = |[before, after]: [f32; 2]| {
+            let start_at = f32::from(start) + before;
+            let long = px(f32::from(length) - before - after);
+            match axis {
+                Axis::Vertical => Bounds::new(
+                    point(px(left + beside), px(top + start_at)),
+                    size(thumb_across, long),
+                ),
+                Axis::Horizontal => Bounds::new(
+                    point(px(left + start_at), px(top + beside)),
+                    size(long, thumb_across),
+                ),
+            }
         };
-        // The pointer keeps the whole region.
+        let thumb_bounds =
+            placed_less(undrawn.map(|margin| if margin > 0. { margin } else { own }));
+        // Its margin is on it for the pointer, gpui-base's inset is not.
+        let taken = placed_less(undrawn.map(|margin| if margin > 0. { 0. } else { own }));
         let painted = match metrics.painted.filter(|painted| *painted < thickness) {
             Some(painted) => {
                 let beside = px(less(thickness, painted) / 2.);
@@ -907,7 +1029,7 @@ impl Element for Bar {
         let view = reveal
             .filter(|reveal| reveal.place == Place::View)
             .map(|_| window.insert_hitbox(handle.viewport_bounds(), HitboxBehavior::Normal));
-        let hitbox = window.insert_hitbox(region, HitboxBehavior::Normal);
+        let hitbox = window.insert_hitbox(whole, HitboxBehavior::Normal);
         let watched = reveal
             .filter(|reveal| reveal.place != Place::None)
             .map(|_| Watched {
@@ -921,10 +1043,11 @@ impl Element for Bar {
             visible: opacity > 0.,
             track,
             thumb,
-            region,
+            run,
             start,
             length,
-            thumb_bounds,
+            reaches: metrics.room.map(|room| room <= Pixels::ZERO),
+            thumb_bounds: taken,
         })
     }
 
@@ -984,12 +1107,12 @@ fn placed(
 fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
     let view = window.current_view();
     let axis = bar.axis;
-    let region = laid.region;
-    let track_len = along(region.size, axis);
-    let origin = at(region.origin, axis);
+    let track_len = along(laid.run.size, axis);
+    let origin = at(laid.run.origin, axis);
     let length = laid.length;
     let start = laid.start;
     let thumb_bounds = laid.thumb_bounds;
+    let [to_start, to_end] = laid.reaches;
     {
         let hitbox = laid.hitbox.clone();
         let memory = laid.memory.clone();
@@ -1012,9 +1135,10 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
                 cx.stop_propagation();
                 let extent = extent(handle.as_ref(), axis);
                 let moved = px(less(at(event.position, axis), origin) - f32::from(grab));
-                let scrolled = scrolled_at(moved, track_len, length, extent);
-                let offset = scrolled_to(handle.offset(), axis, scrolled);
-                if offset != handle.offset() {
+                let offset = scrolled_at(moved, track_len, length, extent)
+                    .map(|scrolled| scrolled_to(handle.offset(), axis, scrolled))
+                    .filter(|offset| *offset != handle.offset());
+                if let Some(offset) = offset {
                     handle.set_offset(offset);
                     changed = true;
                 }
@@ -1067,16 +1191,22 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
             let pressed = less(at(event.position, axis), origin);
             let from_start = pressed - f32::from(start);
             // A floating bar's handle, thinner than the bar, is taken across
-            // all of it.
+            // all of it, and where it reaches an end of its track to the
+            // bar's end.
+            let first = to_start && f32::from(start) <= ROUNDING;
+            let last = to_end && f32::from(start) + ROUNDING >= less(track_len, length);
             let on_thumb = thumb_bounds.contains(&event.position)
-                || (floats && (0. ..f32::from(length)).contains(&from_start));
+                || (floats
+                    && (first || from_start >= 0.)
+                    && (last || from_start < f32::from(length)));
             let grab = if on_thumb {
                 px(from_start)
             } else {
                 let grab = f32::from(length) / 2.;
                 let extent = extent(handle.as_ref(), axis);
-                let scrolled = scrolled_at(px(pressed - grab), track_len, length, extent);
-                handle.set_offset(scrolled_to(handle.offset(), axis, scrolled));
+                if let Some(scrolled) = scrolled_at(px(pressed - grab), track_len, length, extent) {
+                    handle.set_offset(scrolled_to(handle.offset(), axis, scrolled));
+                }
                 px(grab)
             };
             // A press on the track holds the handle that jumped under it

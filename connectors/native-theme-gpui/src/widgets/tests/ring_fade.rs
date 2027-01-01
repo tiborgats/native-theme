@@ -1,6 +1,6 @@
-//! A focus ring that comes and goes over a stated transition
-//! (`FocusIndicator::transition`), on the test clock moved by hand. No preset
-//! states one: a theme patch does.
+//! A focus ring that comes and goes over stated transitions
+//! (`FocusIndicator::transition` and `exit_transition`), on the test clock
+//! moved by hand, each stated by a theme patch.
 
 use std::sync::Arc;
 
@@ -21,9 +21,9 @@ const LASTS: u64 = 200;
 /// How long it stays after the last key press, where a time is stated.
 const STAYS: u32 = 3000;
 
-/// adwaita with one ring for the controls of [`controls`], which comes and
-/// goes over `transition` and stays `timeout_ms`.
-fn ringed(transition: Option<Transition>, timeout_ms: Option<u32>) -> ResolvedTheme {
+/// adwaita with one ring for the controls of [`controls`], which comes over
+/// the first transition and goes over the second, and stays `timeout_ms`.
+fn ringed([comes, goes]: [Option<Transition>; 2], timeout_ms: Option<u32>) -> ResolvedTheme {
     let mut ring = FocusIndicator::new(
         FocusKind::Ring,
         Stroke::uniform(2.0, OUTER),
@@ -32,7 +32,7 @@ fn ringed(transition: Option<Transition>, timeout_ms: Option<u32>) -> ResolvedTh
         None,
         None,
     );
-    ring.transition = transition;
+    (ring.transition, ring.exit_transition) = (comes, goes);
     ring.timeout_ms = timeout_ms;
     let ring = PartPatch::new().focus(Some(Arc::new(ring)));
     let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
@@ -54,11 +54,16 @@ fn ringed(transition: Option<Transition>, timeout_ms: Option<u32>) -> ResolvedTh
 /// Over [`LASTS`] at an even pace, so that half of the time is half of the
 /// ring.
 fn linear() -> Option<Transition> {
-    Some(Transition {
-        duration_ms: LASTS as u32,
+    Some(even(LASTS as u32))
+}
+
+/// Over `duration_ms` at an even pace.
+fn even(duration_ms: u32) -> Transition {
+    Transition {
+        duration_ms,
         delay_ms: 0,
         timing: Timing::Linear,
-    })
+    }
 }
 
 /// One control of each way a ring is held: one focus handle with one ring or
@@ -172,7 +177,7 @@ fn leaves(cx: &mut VisualTestContext) {
 /// transition read it is whole in the first frame and gone with the focus.
 #[gpui::test]
 fn a_ring_comes_and_goes_over_its_transition(cx: &mut TestAppContext) {
-    let r = ringed(linear(), None);
+    let r = ringed([linear(); 2], None);
     for (what, build) in controls() {
         let cx = window_with_preset_resolved(cx, &r, build);
         enters(cx);
@@ -207,7 +212,7 @@ fn a_ring_comes_and_goes_over_its_transition(cx: &mut TestAppContext) {
 /// again for as long as it is shown.
 #[gpui::test]
 fn a_ring_asks_for_no_frame_after_its_end(cx: &mut TestAppContext) {
-    let r = ringed(linear(), None);
+    let r = ringed([linear(); 2], None);
     let cx = window_with_preset_resolved(
         cx,
         &r,
@@ -225,17 +230,73 @@ fn a_ring_asks_for_no_frame_after_its_end(cx: &mut TestAppContext) {
     assert_eq!(pass(cx, LASTS), 0, "gone");
 }
 
+/// A ring whose theme states a going of 0 ms, or none, comes over its
+/// transition and is gone in the frame the focus leaves in, from half its way
+/// too; one that states a going alone is whole at once and goes over it. Both
+/// by the one transition it comes over, the ring went over 200 ms in the
+/// first two, and at once in the third.
+#[gpui::test]
+fn a_ring_goes_by_its_own_transition(cx: &mut TestAppContext) {
+    for (why, goes) in [("0 ms", Some(even(0))), ("unstated", None)] {
+        let r = ringed([linear(), goes], None);
+        for (what, build) in controls() {
+            let mut app = cx.clone();
+            let cx = window_with_preset_resolved(&mut app, &r, build);
+            enters(cx);
+            stands_at(cx, 0.0, &format!("{what}, {why}: as the focus comes"));
+            pass(cx, LASTS / 2);
+            stands_at(cx, 0.5, &format!("{what}, {why}: half way in"));
+            leaves(cx);
+            assert!(
+                cx.debug_bounds(FOCUS_RING_SELECTOR).is_none(),
+                "{what}, {why}: gone"
+            );
+        }
+    }
+    let r = ringed([None, linear()], None);
+    for (what, build) in controls() {
+        let mut app = cx.clone();
+        let cx = window_with_preset_resolved(&mut app, &r, build);
+        enters(cx);
+        stands_at(cx, 1.0, &format!("{what}: in at once"));
+        leaves(cx);
+        pass(cx, LASTS / 2);
+        stands_at(cx, 0.5, &format!("{what}: half way out"));
+        enters(cx);
+        stands_at(cx, 1.0, &format!("{what}: back at once"));
+    }
+}
+
+/// A ring whose time has passed goes by its own transition too, and comes
+/// back by the other. By the one it comes over it went over 200 ms.
+#[gpui::test]
+fn a_ring_whose_time_has_passed_goes_by_its_own_transition(cx: &mut TestAppContext) {
+    let r = ringed([linear(), Some(even(0))], Some(STAYS));
+    let cx = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(|_, _| Checkbox::new("c").label("Label").into_any_element()),
+    );
+    enters(cx);
+    pass(cx, LASTS);
+    pass(cx, u64::from(STAYS) - LASTS);
+    stands_at(cx, 0.0, "gone as its time ends");
+    a_key_that_moves_no_focus(cx);
+    redraw(cx);
+    pass(cx, LASTS / 2);
+    stands_at(cx, 0.5, "half way back with the next key");
+}
+
 /// Under reduced motion, and where the theme states no transition, a ring is
 /// whole in the frame the focus comes in and gone in the one it leaves in.
-/// Without the first read the ring would still come in 200 ms; the second is
-/// every theme's ring until it states a transition.
+/// Without the first read the ring would still come in 200 ms.
 #[gpui::test]
 fn a_ring_without_a_motion_is_there_and_gone_at_once(cx: &mut TestAppContext) {
     for (why, transition, reduced) in [
         ("reduced motion", linear(), true),
         ("no transition", None, false),
     ] {
-        let r = ringed(transition, None);
+        let r = ringed([transition; 2], None);
         for (what, build) in controls() {
             let mut app = cx.clone();
             app.update(|cx| cx.set_reduce_motion(reduced));
@@ -258,7 +319,7 @@ fn a_ring_without_a_motion_is_there_and_gone_at_once(cx: &mut TestAppContext) {
 /// Were it still counted as in focus the ring would stay whole.
 #[gpui::test]
 fn a_ring_of_a_control_disabled_in_focus_only_goes(cx: &mut TestAppContext) {
-    let r = ringed(linear(), None);
+    let r = ringed([linear(); 2], None);
     type Made = fn(bool) -> AnyElement;
     let made: [(&str, Made); 2] = [
         ("a link", |off| {
@@ -307,7 +368,7 @@ fn a_ring_of_a_control_disabled_in_focus_only_goes(cx: &mut TestAppContext) {
 /// transition read there the ring is gone at the end of its time.
 #[gpui::test]
 fn a_ring_whose_time_has_passed_goes_over_its_transition(cx: &mut TestAppContext) {
-    let r = ringed(linear(), Some(STAYS));
+    let r = ringed([linear(); 2], Some(STAYS));
     let cx = window_with_preset_resolved(
         cx,
         &r,
@@ -336,7 +397,7 @@ fn a_ring_whose_time_has_passed_goes_over_its_transition(cx: &mut TestAppContext
 /// left would be whole in the next frame and go over its 200 ms.
 #[gpui::test]
 fn a_ring_gone_by_its_time_stays_gone_as_tab_leaves(cx: &mut TestAppContext) {
-    let r = ringed(linear(), Some(STAYS));
+    let r = ringed([linear(); 2], Some(STAYS));
     let after = cx.update(|cx| cx.focus_handle().tab_stop(true));
     let next = after.clone();
     let cx = window_with_preset_resolved(
@@ -410,7 +471,7 @@ fn a_sidebars_ring_stays_with_its_item_as_one_is_put_in(cx: &mut TestAppContext)
         "native-sidebar-item-2",
         "native-sidebar-item-3",
     ];
-    let r = ringed(linear(), None);
+    let r = ringed([linear(); 2], None);
     let more = Rc::new(Cell::new(false));
     let has_more = more.clone();
     let cx = window_with_preset_resolved(
@@ -461,7 +522,7 @@ fn a_segments_ring_goes_over_its_neighbours(cx: &mut TestAppContext) {
     use native_theme::{Color, Paint, SegmentedControlRule};
 
     const FILL: Color = Color::new(0.2, 0.7, 0.3, 1.0);
-    let mut r = ringed(linear(), None);
+    let mut r = ringed([linear(); 2], None);
     let mut ring = FocusIndicator::new(
         FocusKind::Ring,
         Stroke::uniform(2.0, OUTER),
@@ -470,7 +531,7 @@ fn a_segments_ring_goes_over_its_neighbours(cx: &mut TestAppContext) {
         None,
         None,
     );
-    ring.transition = linear();
+    (ring.transition, ring.exit_transition) = (linear(), linear());
     let segment = PartPatch::new()
         .focus(Some(Arc::new(ring)))
         .fill(Paint::Solid(FILL));

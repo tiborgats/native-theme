@@ -101,3 +101,83 @@ fn each_small_part_casts_the_shadow_its_theme_states(cx: &mut TestAppContext) {
         assert!(inked(cx, &r, widget) > 0, "{what}: the stated shadow");
     }
 }
+
+/// Whether `part` states a shadow outside its box.
+fn casts(part: &native_theme::PartStyle) -> bool {
+    part.shadows
+        .as_deref()
+        .is_some_and(|layers| layers.iter().any(|layer| !layer.inset))
+}
+
+/// macos-rows.md MAC-60.42 to MAC-60.44: a macOS slider's and switch's knob
+/// casts the shadow its preset states, at rest and held, and none where it
+/// states none, disabled or on macOS 12's light switch. Were the knobs
+/// painted without their part's shadows, no ink lay below them.
+#[gpui::test]
+fn a_knob_casts_its_shadow_in_the_states_that_state_it(base: &mut TestAppContext) {
+    use super::cast::cut_shadow;
+    use gpui::{Modifiers, MouseButton};
+    let mut seen = [false; 2];
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = preset_resolved(preset, &ctx);
+            for (knob, disabled) in [
+                ("native-slider-thumb", false),
+                ("native-slider-thumb", true),
+                ("native-switch-thumb", false),
+                ("native-switch-thumb", true),
+            ] {
+                let slides = knob == "native-slider-thumb";
+                let part = |state| {
+                    if slides {
+                        r.slider.thumb(state)
+                    } else {
+                        r.switch.thumb(state)
+                    }
+                };
+                let what = format!("{preset:?} {:?} {knob} disabled {disabled}", ctx.scheme);
+                let mut app = base.clone();
+                let slider = app.new(|_| SliderState::new().default_value(50.));
+                let cx = window_with_preset_resolved(
+                    &mut app,
+                    &r,
+                    Box::new(move |_, _| {
+                        let widget = if slides {
+                            let slider = Slider::new(&slider).disabled(disabled);
+                            slider.w(px(140.)).into_any_element()
+                        } else {
+                            Switch::new("w").disabled(disabled).into_any_element()
+                        };
+                        div()
+                            .w(px(200.))
+                            .p(px(40.))
+                            .child(widget)
+                            .into_any_element()
+                    }),
+                );
+                repaint(cx);
+                let b = bounds(cx, knob);
+                let (below, _) = cut_shadow(cx, b);
+                let at = crate::widgets::checked_disabled(false, disabled);
+                let want = casts(&part(at));
+                assert_eq!(below.is_some(), want, "{what}: at rest");
+                seen[usize::from(want)] = true;
+                if disabled {
+                    continue;
+                }
+                cx.simulate_mouse_move(centre(b), None, Modifiers::default());
+                cx.simulate_mouse_down(centre(b), MouseButton::Left, Modifiers::default());
+                repaint(cx);
+                let b = bounds(cx, knob);
+                let (below, _) = cut_shadow(cx, b);
+                let held = WidgetState::HOVER | WidgetState::PRESSED;
+                assert_eq!(below.is_some(), casts(&part(held)), "{what}: held");
+            }
+        }
+    }
+    assert_eq!(seen, [true; 2], "precondition: both stated and not");
+}
