@@ -10329,6 +10329,8 @@ pub(crate) enum LabelKind {
     /// With the given secondary text after it.
     Secondary(&'static str),
     Masked,
+    /// One that joins the window's text selection (`Label::selectable`).
+    Selectable,
 }
 
 impl LabelKind {
@@ -10337,6 +10339,7 @@ impl LabelKind {
             Self::Plain => "plain",
             Self::Secondary(_) => "with secondary",
             Self::Masked => "masked",
+            Self::Selectable => "selectable",
         }
     }
 }
@@ -10354,6 +10357,7 @@ pub(crate) fn gallery_label(
         LabelKind::Plain => label,
         LabelKind::Secondary(secondary) => label.secondary(secondary),
         LabelKind::Masked => label.masked(true),
+        LabelKind::Selectable => label.selectable(true),
     };
     label
         .info(

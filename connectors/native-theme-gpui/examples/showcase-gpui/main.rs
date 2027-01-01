@@ -563,12 +563,19 @@ pub(crate) const FEEDBACK_CIRCLE_LOADING: &str = "feedback-circle-loading";
 /// `the_count_button_raises_the_live_regions_count` presses.
 pub(crate) const FEEDBACK_LIVE_REGION: &str = "feedback-live-region";
 pub(crate) const FEEDBACK_LIVE_BUTTON: &str = "feedback-live-button";
+/// The id and debug selector of the Feedback page's button that pushes a
+/// Notification without a close button, which
+/// `the_unclosable_notification_stays_on_a_middle_click` presses.
+pub(crate) const FEEDBACK_NOTIFY_UNCLOSABLE: &str = "feedback-notify-unclosable";
 
 /// The ids and debug selectors of the Typography page's plain Label and its
 /// Label with secondary text, which
 /// `a_plain_label_and_a_secondary_one_show_different_infos` hovers.
 pub(crate) const TYPOGRAPHY_LABEL_PLAIN: &str = "typography-label-plain";
 pub(crate) const TYPOGRAPHY_LABEL_SECONDARY: &str = "typography-label-secondary";
+/// The id and debug selector of the Typography page's selectable Label,
+/// which `a_drag_across_the_selectable_label_selects_its_text` drags across.
+pub(crate) const TYPOGRAPHY_LABEL_SELECTABLE: &str = "typography-label-selectable";
 /// The ids and debug selectors of the Typography page's first two heading
 /// levels, which `two_heading_levels_show_different_infos` hovers.
 pub(crate) const TYPOGRAPHY_H1: &str = "typography-h1";

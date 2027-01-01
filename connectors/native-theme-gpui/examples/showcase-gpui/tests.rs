@@ -64,7 +64,7 @@ use crate::{
     PROBE_COMBOBOX, PROBE_ICON_THEME, PROBE_NOTIFICATION, PROBE_PAGINATION, PROBE_PALETTE,
     PROBE_RATING, PROBE_SETTINGS_ROW, PROBE_STEPPER, Page, STATUS_ENVIRONMENT, STATUS_HOVERED,
     STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN,
-    TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
+    TYPOGRAPHY_LABEL_SECONDARY, TYPOGRAPHY_LABEL_SELECTABLE, WINDOW_SIZE, WINDOW_TITLE,
 };
 use native_theme::icons::IconSetChoice;
 
@@ -13797,6 +13797,36 @@ fn a_plain_label_and_a_secondary_one_show_different_infos(cx: &mut TestAppContex
         ),
         (Some(false), Some(true)),
         "only the secondary Label paints muted_foreground"
+    );
+}
+
+/// A drag across the Typography page's selectable Label paints the theme's
+/// `selection` behind its text, the colour its info claims. Without
+/// `Label::selectable(true)` the drag paints nothing there.
+#[gpui::test]
+fn a_drag_across_the_selectable_label_selects_its_text(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    let claimed = settle_on(&mut cx, &showcase, TYPOGRAPHY_LABEL_SELECTABLE)
+        .and_then(|info| claim_of(&info, "selection"));
+    let selection = read(&mut cx, &showcase, |_, cx| Theme::global(cx).selection);
+    assert_eq!(claimed, Some(selection), "the Label's info");
+
+    let label = bounds_of(&mut cx, TYPOGRAPHY_LABEL_SELECTABLE);
+    let selected = |cx: &mut VisualTestContext| {
+        let label = cx.update(|window, _| label.scale(window.scale_factor()));
+        quads_filled(cx, selection)
+            .into_iter()
+            .filter(|quad| quad.intersects(&label))
+            .count()
+    };
+    assert_eq!(selected(&mut cx), 0, "nothing is selected before the drag");
+    let y = label.center().y;
+    drag_handle(&mut cx, label.left() + px(1.), y, label.size.width - px(2.));
+    draw(&mut cx);
+    assert!(
+        selected(&mut cx) > 0,
+        "the drag across {label:?} painted no selection {selection:?}"
     );
 }
 

@@ -9,16 +9,21 @@ use crate::pages::page_root;
 use crate::support::{MARKDOWN_SAMPLE, metric, with_gap};
 use crate::{
     TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_KBD_LABEL, TYPOGRAPHY_LABEL_PLAIN,
-    TYPOGRAPHY_LABEL_SECONDARY,
+    TYPOGRAPHY_LABEL_SECONDARY, TYPOGRAPHY_LABEL_SELECTABLE,
 };
 
 /// The Labels above the masked one, as `(id, kind, text)`.
-const LABELS: [(&str, LabelKind, &str); 2] = [
+const LABELS: [(&str, LabelKind, &str); 3] = [
     (TYPOGRAPHY_LABEL_PLAIN, LabelKind::Plain, "Regular label"),
     (
         TYPOGRAPHY_LABEL_SECONDARY,
         LabelKind::Secondary("(secondary text)"),
         "Label with secondary",
+    ),
+    (
+        TYPOGRAPHY_LABEL_SELECTABLE,
+        LabelKind::Selectable,
+        "Selectable label: drag across it to select its text",
     ),
 ];
 
