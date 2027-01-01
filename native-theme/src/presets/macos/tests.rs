@@ -4364,7 +4364,7 @@ fn increase_contrast_draws_a_line_round_the_controls() {
                 theme.button.body(ButtonQuery::new(state)).stroke,
                 "{at} {state:?}"
             );
-            let flat = ButtonQuery::new(state).variant(ButtonVariant::Flat);
+            let flat = ButtonQuery::flat().state(state);
             assert_eq!(theme.button.body(flat).stroke, Stroke::None, "{at}");
         }
         for state in [WidgetState::HOVER, WidgetState::PRESSED] {
