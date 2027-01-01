@@ -337,6 +337,32 @@ fn a_press_of_any_button_gives_the_focus() -> TestResult {
     Ok(())
 }
 
+/// GN-93.3: the focus a press gives shows its ring only where the last input
+/// before the press was a key: after Tab alone, not after a second press, and
+/// a press after the pointer takes the ring of a focus by Tab away. Without
+/// the rule no press shows one, and one shown stays.
+#[test]
+fn a_press_shows_the_ring_where_a_key_was_before_it() -> TestResult {
+    let r = gtk(false);
+    let seen = Rc::new(Cell::new(0.0));
+    let mut window = Window::new(framed(scale(&r, 50.0, &seen)?), WIDE)?;
+    let b = bounds(&window).ok_or("no slider")?;
+    let at = mouse::Cursor::Available(Point::new(b.x + 110.0, b.center_y()));
+    let by_key = |window: &Window<'_>| {
+        state_of::<State>(&window.tree).map(|state| (state.focus.field, state.focus.by_key))
+    };
+    let _ = window.event(button(Left, true), at);
+    let _ = window.event(button(Left, false), at);
+    assert_eq!(by_key(&window), Some((true, false)), "no key before it");
+    let _ = window.event(press(Key::Named(key::Named::Tab), Modifiers::empty()), at);
+    let _ = window.event(button(Left, true), at);
+    let _ = window.event(button(Left, false), at);
+    assert_eq!(by_key(&window), Some((true, true)), "a key before it");
+    let _ = window.event(button(Left, true), at);
+    assert_eq!(by_key(&window), Some((true, false)), "a press before it");
+    Ok(())
+}
+
 /// GN-93.3: Shift with the left button, and the middle button, beside the
 /// handle move the value one page towards the pointer; held with Shift, again
 /// after 750 ms and then every 250 ms, up to the range's end and past the

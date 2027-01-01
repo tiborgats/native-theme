@@ -1500,7 +1500,8 @@ let controls: Column<'_, Message> = column![
   wheel nothing. Under `NsSlider` Tab alone focuses it, Left and Right then
   move it by 5 % of the range and Page Up and Page Down go to its ends; the
   rest is iced's own. Under `GtkScale` (adwaita, GN-93.1 to GN-93.3) Tab and a
-  press of any of the three buttons focus it. The arrows, `+` and `-` move it
+  press of any of the three buttons focus it, the press's focus showing its
+  ring only where the last input before it was a key. The arrows, `+` and `-` move it
   by `single_step` (`step` where unset), with Ctrl by `page_step` (ten steps
   where unset), Page Up and Page Down by `page_step`, with Ctrl towards their
   side, and Home and End go to its ends; from right to left Left raises the

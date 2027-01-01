@@ -378,7 +378,8 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
 /// is not measured), Page Up goes to the greatest value and Page Down to the
 /// least.
 ///
-/// Under `GtkScale` (GN-93.1 to GN-93.3) a press of any button focuses it.
+/// Under `GtkScale` (GN-93.1 to GN-93.3) a press of any button focuses it,
+/// its ring shown for the press only where the last input before it was a key.
 /// The arrows, `+` and `-` move it by [`Slider::single_step`]
 /// ([`Slider::step`] where unset), with Ctrl by [`Slider::page_step`] (ten
 /// steps where unset), as Page Up and Page Down do, Home and End to the
@@ -1384,7 +1385,10 @@ where
         } else if !shell.is_event_captured() {
             match rule {
                 SliderAnswers::Qt => self.qt_update(state, &geometry, event, cursor, shell),
-                SliderAnswers::Gtk => self.gtk_update(state, &geometry, event, cursor, shell),
+                SliderAnswers::Gtk => {
+                    let event = (event, before.key_last);
+                    self.gtk_update(state, &geometry, event, cursor, shell);
+                }
                 SliderAnswers::Toolkit | SliderAnswers::WinUi | SliderAnswers::Ns => {
                     self.iced_update(state, &geometry, event, cursor, shell);
                 }

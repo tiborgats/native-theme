@@ -528,6 +528,18 @@ impl Focus {
         }
     }
 
+    /// Takes the focus by a press, or keeps it there, by a key where
+    /// `after_key`: the press's own rule says what came before it, as the
+    /// press itself is the pointer's.
+    pub(crate) fn pressed(&mut self, after_key: bool) {
+        self.field = true;
+        if after_key {
+            self.by_key = true;
+        } else {
+            self.keyless();
+        }
+    }
+
     /// Takes in that the focus follows no key, whatever gave it before.
     pub(crate) fn keyless(&mut self) {
         self.by_key = false;
