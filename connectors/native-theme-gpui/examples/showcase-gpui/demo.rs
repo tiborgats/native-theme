@@ -486,11 +486,15 @@ pub(crate) fn title_bar(
         // Linux only: upstream drops the handler on every other platform
         // (title_bar.rs:115-124). On Windows the OS acts on the X itself; macOS
         // draws its own controls.
-        .on_close_window(|_, window, cx| window.dispatch_action(Box::new(Quit), cx))
-        .child(icon_and_title(cx, lead, label))
-        .when(holds_menus, |bar| {
-            bar.child(app_menus(ui, cx, info::MenuHost::TitleBar, menus))
-        });
+        .on_close_window(|_, window, cx| window.dispatch_action(Box::new(Quit), cx));
+    let title = icon_and_title(cx, lead, label);
+    #[cfg(feature = "widgets")]
+    let bar = bar.title(title);
+    #[cfg(not(feature = "widgets"))]
+    let bar = bar.child(title);
+    let bar = bar.when(holds_menus, |bar| {
+        bar.child(app_menus(ui, cx, info::MenuHost::TitleBar, menus))
+    });
     bar.info(ui, "chrome-title-bar", bar_info)
 }
 

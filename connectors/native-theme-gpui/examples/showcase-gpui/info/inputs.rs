@@ -2848,7 +2848,7 @@ fn drop_down_field(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
 #[cfg(feature = "widgets")]
 pub fn drop_down(r: &NtTheme) -> native_theme_gpui::Mapped<WidgetInfo> {
     let (info, home) = drop_down_closed(r)?;
-    let info = info.config("open list", format!("{home}, touching the field and as wide as it less the part's side margins, its rows from combo_box.item where stated with combo_box.row_padding, at most combo_box.max_rows of them, the pointer moving the current row; gpui-component's List inside it, its own search field where searchable (native-theme-gpui/widgets/drop_down.rs, panel)"));
+    let info = info.config("open list", format!("{home}, touching the field and as wide as it less the part's side margins, its rows from combo_box.item where stated with combo_box.row_padding, at most combo_box.max_rows of them, the pointer moving the current row, an icon before a row's text where the application gives one (DropDown::row_icon), none here; gpui-component's List inside it, its own search field where searchable (native-theme-gpui/widgets/drop_down.rs, panel)"));
     // The rows are drawn from `combo_box.item` where the theme states
     // anything on it in a row's states, else as a list's rows
     // (native-theme-gpui/widgets/drop_down.rs, DropRow).

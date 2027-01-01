@@ -54,6 +54,13 @@ pub fn title_bar(
         Some(false) if cfg!(feature = "widgets") => info.config("full screen", "the connector's widgets::TitleBar draws no bar in a full-screen window: window.fullscreen_title_bar is false (kde-more.md K107)"),
         _ => info,
     };
+    let info = match native.and_then(|r| r.window.title_place) {
+        Some(place) if cfg!(feature = "widgets") => info.config(
+            "title place",
+            format!("window.title_place: {place:?}, by the connector's widgets::TitleBar (native-theme-gpui/widgets/caption_bar/title.rs, Titled::row)"),
+        ),
+        _ => info,
+    };
     info.instance("window", window)
     .instance(
         "label",

@@ -86,6 +86,7 @@ mod text_field_press;
 mod text_fields;
 #[cfg(feature = "gpui-fast")]
 mod text_fields_off;
+mod title_place;
 mod toggles;
 mod toolkit_trials;
 mod tooltips;

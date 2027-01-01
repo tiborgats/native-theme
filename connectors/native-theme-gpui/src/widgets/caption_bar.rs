@@ -18,10 +18,15 @@ use native_theme::{
 use super::ThemeSource;
 use crate::{Mapped, Unmapped};
 
-/// gpui-component's title bar's left padding on Linux, where the
-/// application states none (title_bar.rs, `TITLE_BAR_LEFT_PADDING`): the
-/// buttons at the bar's left end stand after it.
+mod title;
+
+/// gpui-component's title bar's left padding, where the application states
+/// none (title_bar.rs, `TITLE_BAR_LEFT_PADDING`): the buttons at the bar's
+/// left end stand after it, and on macOS the system's lie over it.
+#[cfg(not(target_os = "macos"))]
 const OWN_LEFT_PADDING: Pixels = px(12.);
+#[cfg(target_os = "macos")]
+const OWN_LEFT_PADDING: Pixels = px(80.);
 
 /// The names assistive technology reads for the caption buttons, which
 /// have only an icon. English, as gpui-component's own `en` labels
@@ -393,7 +398,8 @@ type OnClose = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// layout is the application's child, [`window_icon`](crate::icons::window_icon).
 /// The children stand between the two ends, spaced as gpui-component's bar
 /// spaces them (`justify_between`): one group at the start and one at the
-/// end, so the icon and the title are given as one child.
+/// end, so the icon and the title are given as one child. A title given
+/// with [`title`](Self::title) stands where `window.title_place` says.
 ///
 /// Each button's size, margin and fill at rest, under the pointer and
 /// pressed are `window.caption_button(kind, state)`'s, its icon's colour
@@ -433,6 +439,8 @@ pub struct TitleBar {
     labels: CaptionLabels,
     inactive: Option<Rc<native_theme::ResolvedTheme>>,
     title_text_invalid: [bool; 2],
+    /// The title and how many children were given before it.
+    title: Option<(usize, AnyElement)>,
 }
 
 impl Default for TitleBar {
@@ -452,6 +460,7 @@ impl TitleBar {
             labels: CaptionLabels::default(),
             inactive: None,
             title_text_invalid: [false; 2],
+            title: None,
         }
     }
 
@@ -491,6 +500,20 @@ impl TitleBar {
         f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_close_window = Some(Rc::new(f));
+        self
+    }
+
+    /// The window's title, where the theme places it
+    /// (`window.title_place`): at the leading end, after the caption buttons
+    /// there and the children given before this call; in the middle of the
+    /// bar; or at the trailing end, before the buttons there. The children
+    /// given after this call stand at the trailing end. Between
+    /// gpui-component's own controls, which no padding of the bar tells, the
+    /// middle is that of the room they leave. Under a theme that states no
+    /// place it is a child among the others, as `child` gives it.
+    #[must_use]
+    pub fn title(mut self, title: impl IntoElement) -> Self {
+        self.title = Some((self.children.len(), title.into_any_element()));
         self
     }
 
@@ -548,8 +571,51 @@ impl RenderOnce for TitleBar {
         if let Some(close) = self.on_close_window.clone() {
             bar = bar.on_close_window(move |event, window, cx| close(event, window, cx));
         }
+        // Where the title stands and its bar's direction, as the theme states
+        // them; elsewhere it is one of the children.
+        let place = ThemeSource::of(cx)
+            .and_then(|t| {
+                t.look(|r| {
+                    let rtl = r.context.title_bar_direction() == Direction::Rtl;
+                    Ok(r.window.title_place.map(|place| (place, rtl)))
+                })
+            })
+            .flatten();
+        let mut children = self.children;
+        let titled = match (self.title, place) {
+            (Some((at, title)), Some((place, rtl))) => {
+                let after = children.split_off(at.min(children.len()));
+                let before = std::mem::take(&mut children);
+                let titled = title::Titled {
+                    before,
+                    title,
+                    after,
+                    place,
+                };
+                Some((titled, rtl))
+            }
+            (Some((at, title)), None) => {
+                children.insert(at.min(children.len()), title);
+                None
+            }
+            (None, _) => None,
+        };
         let Some(caption) = caption else {
-            return bar.children(self.children).into_any_element();
+            let Some((titled, rtl)) = titled else {
+                return bar.children(children).into_any_element();
+            };
+            // Component pads the start edge, on Linux and macOS the left one.
+            let padded = !rtl || cfg!(any(target_os = "linux", target_os = "macos"));
+            let edges = title::Edges {
+                inset: if padded {
+                    left_inset(&mut bar, window)
+                } else {
+                    Pixels::ZERO
+                },
+                left: None,
+                right: None,
+            };
+            return bar.child(titled.row(rtl, edges)).into_any_element();
         };
         let radii = gpui_component::window_corner_radii(window, cx);
         let rtl = caption.direction == Direction::Rtl;
@@ -568,10 +634,7 @@ impl RenderOnce for TitleBar {
         if rtl && !left.is_empty() {
             bar = bar.pl(px(0.));
         }
-        let left_inset = match bar.style().padding.left {
-            Some(DefiniteLength::Absolute(length)) => length.to_pixels(window.rem_size()),
-            _ => OWN_LEFT_PADDING,
-        };
+        let left_inset = left_inset(&mut bar, window);
         let left_count = left.len();
         let right_count = right.len();
         let buttons = |kinds: Vec<(CaptionButtonKind, ButtonLook)>,
@@ -634,10 +697,18 @@ impl RenderOnce for TitleBar {
                 .h_full()
                 .children(buttons)
         };
-        bar.window_controls(false)
-            .when(left_count > 0, |bar| {
-                bar.child(end("native-caption-left", left))
-            })
+        let left = (left_count > 0).then(|| end("native-caption-left", left));
+        let right = (right_count > 0).then(|| end("native-caption-right", right));
+        let bar = bar.window_controls(false);
+        if let Some((titled, _)) = titled {
+            let edges = title::Edges {
+                inset: left_inset,
+                left: left.map(IntoElement::into_any_element),
+                right: right.map(IntoElement::into_any_element),
+            };
+            return bar.child(titled.row(rtl, edges)).into_any_element();
+        }
+        bar.children(left)
             .child(
                 div()
                     .flex()
@@ -646,12 +717,19 @@ impl RenderOnce for TitleBar {
                     .h_full()
                     .items_center()
                     .justify_between()
-                    .children(self.children),
+                    .children(children),
             )
-            .when(right_count > 0, |bar| {
-                bar.child(end("native-caption-right", right))
-            })
+            .children(right)
             .into_any_element()
+    }
+}
+
+/// How far gpui-component's title bar `bar` stands off its left edge: the
+/// padding the application states, else component's own.
+fn left_inset(bar: &mut gpui_component::TitleBar, window: &Window) -> Pixels {
+    match bar.style().padding.left {
+        Some(DefiniteLength::Absolute(length)) => length.to_pixels(window.rem_size()),
+        _ => OWN_LEFT_PADDING,
     }
 }
 
