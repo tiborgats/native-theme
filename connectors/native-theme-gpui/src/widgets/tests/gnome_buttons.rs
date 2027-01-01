@@ -16,10 +16,10 @@ const QT: ButtonInteraction = ButtonInteraction::QAbstractButton;
 
 /// What a control asked for, in order: a click of the button as `true`, the
 /// index of a segment as whether it is the second.
-type Asked = Rc<RefCell<Vec<bool>>>;
+pub(super) type Asked = Rc<RefCell<Vec<bool>>>;
 
 /// A control, chosen or not, that notes what it asks for.
-type Control = fn(bool, Asked) -> AnyElement;
+pub(super) type Control = fn(bool, Asked) -> AnyElement;
 
 fn button(_: bool, asked: Asked) -> AnyElement {
     Button::new("control")
@@ -28,7 +28,7 @@ fn button(_: bool, asked: Asked) -> AnyElement {
         .into_any_element()
 }
 
-fn check_box(on: bool, asked: Asked) -> AnyElement {
+pub(super) fn check_box(on: bool, asked: Asked) -> AnyElement {
     Checkbox::new("c")
         .label("Label")
         .checked(on)
@@ -53,7 +53,7 @@ fn switch(on: bool, asked: Asked) -> AnyElement {
 }
 
 /// Two segments, the second chosen where `on`, else none.
-fn segments(on: bool, asked: Asked) -> AnyElement {
+pub(super) fn segments(on: bool, asked: Asked) -> AnyElement {
     SegmentedControl::new("seg")
         .segments([
             Segment::new("One").debug_selector(|| "first".into()),
@@ -65,7 +65,7 @@ fn segments(on: bool, asked: Asked) -> AnyElement {
 }
 
 /// Every control with the selector of what a press lands on.
-const CONTROLS: [(Control, &str); 5] = [
+pub(super) const CONTROLS: [(Control, &str); 5] = [
     (button, "control"),
     (check_box, "native-checkbox-row"),
     (radio, "native-checkbox-row"),
@@ -74,7 +74,7 @@ const CONTROLS: [(Control, &str); 5] = [
 ];
 
 /// A window of `build`'s control, `on` or not, under `interaction`.
-fn control_window(
+pub(super) fn control_window(
     cx: &mut TestAppContext,
     interaction: ButtonInteraction,
     build: Control,
@@ -101,11 +101,11 @@ fn control_window(
 const NOTHING: [bool; 0] = [];
 
 /// What was asked since the last look.
-fn said(asked: &Asked) -> Vec<bool> {
+pub(super) fn said(asked: &Asked) -> Vec<bool> {
     std::mem::take(&mut *asked.borrow_mut())
 }
 
-fn has_focus(cx: &mut VisualTestContext) -> bool {
+pub(super) fn has_focus(cx: &mut VisualTestContext) -> bool {
     cx.update(|window, cx| window.focused(cx).is_some())
 }
 

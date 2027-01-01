@@ -108,8 +108,11 @@ type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// first and the last, choosing none; Enter and Space choose the focused
 /// one by gpui's click at the key's release, and no press is drawn from a
 /// key; under `GtkButton` both choose at the key's press and do nothing on
-/// the chosen segment (gnome-rows.md GN-89.26). A disabled segment, or every
-/// segment of a disabled control, is no Tab stop.
+/// the chosen segment (gnome-rows.md GN-89.26); under `WinUiButton` both hold
+/// it down, drawn pressed, until their release, which chooses, another key
+/// between the two lifting it; under `NsButton` a press of the pointer gives
+/// no focus. A disabled segment, or every segment of a disabled control, is
+/// no Tab stop, nor is any where `button.takes_tab` is false.
 ///
 /// **Look.** Each segment is a [`PartFrame`] of
 /// `segmented_control.segment` at its state (`SELECTED` for the chosen one,
@@ -340,7 +343,12 @@ impl RenderOnce for SegmentedControl {
         // items 1 and 8), where the theme states `button.interaction`.
         let qt = super::button::qbutton(cx);
         let gtk = super::button::gtk_button(cx);
-        if gtk {
+        // A segment answers as a toggle button, which Enter presses in WinUI.
+        let holder = super::button::Holder::of(true, cx);
+        let winui = super::button::winui_button(cx);
+        let by_tab = super::button::no_press_focus(cx);
+        let takes_tab = super::interaction::takes_tab(cx);
+        if gtk || winui {
             super::keys::claim(cx);
         }
         let holds: Vec<_> = handles
@@ -606,15 +614,21 @@ impl RenderOnce for SegmentedControl {
                 });
             let on_change = on_change.clone();
             if qt && (!disabled || handle.is_focused(window)) {
-                row.stop(&handle, !disabled);
+                row.stop(&handle, !disabled && takes_tab);
             }
             let toggle = super::checkbox::space_only(Toggle::new(("native-segment", ix)), qt);
-            let toggle = match holds.get(ix) {
-                Some((hold, _)) if !disabled && qt => {
-                    super::button::space_held_row(toggle, hold, &handle)
+            let toggle = match holds.get(ix).zip(holder) {
+                Some(((hold, _), holder)) if !disabled => {
+                    super::button::held_row(toggle, holder, hold, &handle)
                 }
                 _ => toggle,
-            };
+            }
+            .when(winui && !disabled, |toggle| {
+                toggle.key_context(super::keys::LINK)
+            })
+            .when(by_tab, |toggle| {
+                toggle.on_any_mouse_down(|_, window, _| window.prevent_default())
+            });
             // GNOME's keys act at their press, on the chosen one nothing
             // (gnome-rows.md GN-89.26).
             let by_key = on_change.clone().filter(|_| ix != self.selected);
@@ -632,7 +646,7 @@ impl RenderOnce for SegmentedControl {
                 toggle
             }
             .track_focus(&handle)
-            .tab_stop(!qt)
+            .tab_stop(!qt && takes_tab)
             .pressed(ix == self.selected)
             .disabled(disabled)
             .accessibility_label(segment.label)

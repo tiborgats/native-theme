@@ -538,7 +538,7 @@ without an `on_click` handler, and `TabBar::track_scroll` takes the
 application's own `ScrollHandle`. A `RadioGroup` is one Tab stop, which Tab
 enters on the checked radio, and the arrow keys move the focus and the
 selection to the next or previous enabled radio in it. Where the theme
-states `button.interaction` a `SegmentedControl` makes every enabled segment
+states `button.interaction` `QAbstractButton` a `SegmentedControl` makes every enabled segment
 a Tab stop of its own, in order, as Kirigami's segments are; Space chooses
 the focused one, at its release, and the arrow keys move nothing; elsewhere
 it is one Tab stop, as gpui-base's `ToggleGroup`, the arrow keys moving the
@@ -548,7 +548,14 @@ its release, goes on to the window. Where the theme states
 `button.interaction` `GtkButton` (adwaita), Space and Enter act on all four
 and on a `Button` at the key's press, a held key's repeats and its release
 doing nothing, and a press of the pointer gives all but the `Switch` the
-focus (gnome-rows.md GN-89.25, GN-89.26). The `Slider` and the number field
+focus (gnome-rows.md GN-89.25, GN-89.26). Under `WinUiButton` Space holds each
+of them down from the key's press and acts at its release, another key between
+the two dropping it, Enter does the same on a `Button` and a segment and
+nothing on the others, a left press gives the focus, the keypad's `+` and `-`
+check and uncheck a `Checkbox`, and a `RadioGroup`'s arrows stop at its ends
+and with Control move the focus alone. Under `NsButton` a press of the pointer
+gives none of them the focus. Where `button.takes_tab` is false, Tab passes
+all of them by, and a `Slider` and a `DropDown` too. The `Slider` and the number field
 (`TextField::number` and `TextField::number_field`, which draw no text of
 their own to be named by) take an `accessibility_label`, the name a screen
 reader announces.
@@ -1214,7 +1221,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   back (windows-rows.md W-79, W-99), which no field of the model states; a
   held slider thumb is drawn pressed only under
   `slider.interaction` `QSlider`, hovered as gpui-component's elsewhere,
-  and only under it a slider of one value takes the wheel over it, three
+  but that WinUI's (`WinUiSlider`) takes the focus and the thumb at a left
+  press anywhere on it and no page key, and AppKit's (`NsSlider`) takes the
+  focus at no press, moves a twentieth of its range by Left and Right, no less
+  than one step, and goes to its ends by Page Up and Page Down;
+  and only under `QSlider` a slider of one value takes the wheel over it, three
   single steps a notch, a page step with Control or Shift, sideways too, and
   no touchpad's turn in pixels (K919, K1013), gives the focus at every
   press, pages towards a left press on the rail and on to the range's end
@@ -1278,6 +1289,16 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `Sidebar`'s items have no menu and no disabled state, so the Menu key,
   Shift+F10 and the secondary button open nothing there (GN-89.14). A
   `Switch` is not dragged (GN-89.25).
+- **Where the WinUI and AppKit buttons are not theirs:** gpui names the
+  keypad's `+` and `-` apart from the main keyboard's on Linux alone
+  (`gpui_platform_linux` 0.3.0 `src/linux/platform.rs`, `keystroke_from_xkb`;
+  `gpui_platform_windows` 0.3.0 `src/keyboard.rs`, `get_key_from_vkey`), so on
+  Windows and macOS the main keyboard's check and uncheck a `Checkbox` under
+  `WinUiButton` too. A modifier key pressed alone while Space or Enter is held
+  does not drop the press, as gpui tells it as no key's press. Which key works
+  a focused button under `NsButton`, and a slider's Up, Down, Home, End and the
+  press on its rail under `NsSlider`, were not measured, nor any of a slider's
+  keys but Right under `GtkScale`: gpui's and gpui-base's own stand.
 - **A selected row's edge tints:** a selected alternate row of a striped
   `TableMirror` table tints the device row its edge cuts by
   `list.selected_edge_fill` (kde-breeze, K747 to K752) only where Qt and gpui

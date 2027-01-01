@@ -12,8 +12,10 @@
 //! alone, as the connector's keys move it; the value set and the events
 //! emitted on an `Entity<SliderState>` from outside it.
 
-use gpui::{App, Entity, Keystroke, Window};
+use gpui::{App, Entity, Keystroke, Modifiers, Window};
 use gpui_base::slider::{SliderEvent, SliderState, SliderValue};
+
+use crate::widgets::interaction::Toolkit;
 
 /// Steps Page Up and Page Down move the thumb.
 pub(super) const PAGE_STEPS: f32 = 10.;
@@ -43,6 +45,53 @@ pub(super) fn key_delta(
         "home" => Some(-range),
         "end" => Some(range),
         _ => None,
+    }
+}
+
+/// The part of its range an arrow moves AppKit's slider by (native-theme
+/// `SliderInteraction::NsSlider`).
+const APPKIT_ARROW: f32 = 0.05;
+
+/// [`key_delta`] under the slider rules of `of` (`slider.interaction`):
+/// WinUI 3's slider takes no Page Up and no Page Down; AppKit's moves by a
+/// twentieth of the range with Left and Right, with Option as without it, and
+/// by no less than one step, as the value stands on the steps, and goes to
+/// its ends with Page Up and Page Down. Every other toolkit's keys, and those
+/// of these two no row reads, are gpui-base's.
+pub(super) fn key_delta_of(
+    of: Option<Toolkit>,
+    keystroke: &Keystroke,
+    vertical: bool,
+    rtl: bool,
+    step: f32,
+    range: f32,
+) -> Option<f32> {
+    let own = || key_delta(keystroke, vertical, rtl, step, range);
+    let key = keystroke.key.as_str();
+    match of {
+        Some(Toolkit::WinUi) if matches!(key, "pageup" | "pagedown") => None,
+        Some(Toolkit::AppKit) => match key {
+            "left" | "right" => {
+                let plain = Keystroke {
+                    modifiers: Modifiers {
+                        alt: false,
+                        ..keystroke.modifiers
+                    },
+                    ..keystroke.clone()
+                };
+                key_delta(
+                    &plain,
+                    vertical,
+                    rtl,
+                    (range * APPKIT_ARROW).max(step),
+                    range,
+                )
+            }
+            "pageup" if !keystroke.modifiers.modified() => Some(range),
+            "pagedown" if !keystroke.modifiers.modified() => Some(-range),
+            _ => own(),
+        },
+        _ => own(),
     }
 }
 

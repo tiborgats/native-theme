@@ -524,6 +524,10 @@ impl RenderOnce for Expander {
             parts,
             style,
         } = self;
+        let (takes_tab, by_tab) = (
+            super::interaction::takes_tab(cx),
+            super::button::no_press_focus(cx),
+        );
         let hover_key = SharedString::from(format!("{id}-hovered"));
         let items: Vec<AnyElement> = items
             .into_iter()
@@ -671,11 +675,12 @@ impl RenderOnce for Expander {
                 };
                 let on_toggle = on_toggle.clone();
                 let trigger = AccordionTrigger::new((id.clone(), ix))
-                    .track_focus(&focus.tab_stop(!disabled))
-                    // A press on a disabled title row moves no focus: gpui
-                    // focuses a tracked element at any press whose default
-                    // is not prevented.
-                    .when(disabled, |trigger| {
+                    .track_focus(&focus.tab_stop(!disabled && takes_tab))
+                    // A press on a disabled title row, or on any under
+                    // AppKit's buttons, moves no focus: gpui focuses a
+                    // tracked element at any press whose default is not
+                    // prevented.
+                    .when(disabled || by_tab, |trigger| {
                         trigger.capture_any_mouse_down(|_, window, _| window.prevent_default())
                     })
                     .open(open)

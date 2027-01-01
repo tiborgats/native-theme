@@ -3494,7 +3494,9 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                     keys::WIN_BOX
                 })
             })
-            .when(!disabled, |t| t.track_focus(&focus.clone().tab_stop(true)))
+            .when(!disabled, |t| {
+                t.track_focus(&focus.clone().tab_stop(super::interaction::takes_tab(cx)))
+            })
             .on_prepaint({
                 let state = state.clone();
                 move |bounds, _, cx| state.update(cx, |s, _| s.trigger = bounds)

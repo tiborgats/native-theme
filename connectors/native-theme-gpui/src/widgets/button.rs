@@ -781,7 +781,10 @@ type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// pressed and it acts at the release; Escape while held lifts it without
 /// acting, as does the focus leaving (`QAbstractButton`); where the theme
 /// states `button.interaction` `GtkButton`, Enter and Space act at their
-/// press instead (gnome-rows.md GN-89.26). A toggled button is drawn in the
+/// press instead (gnome-rows.md GN-89.26); under `WinUiButton` both hold it
+/// down and act at their release, any other key between the two lifting it;
+/// under `NsButton` a press of the pointer gives it no focus. Where
+/// `button.takes_tab` is false it is no Tab stop. A toggled button is drawn in the
 /// CHECKED state and still answers the pointer, hovered and pressed over its
 /// checked look, and tells a screen reader its toggled state. A toolbar's
 /// button reads `toolbar.button*`, one showing its label alone keeping
@@ -1240,13 +1243,15 @@ impl Button {
     /// gpui-component's own in its place as the error where it draws that
     /// one.
     pub(super) fn built(
-        self,
+        mut self,
         menu: Option<&ButtonMenu>,
         window: &mut Window,
         cx: &mut App,
     ) -> Result<gpui_base::Button, AnyElement> {
         keys::claim(cx);
         let toolbar = self.toolbar;
+        // A toolbar's are `toolbar.button_focus`'s.
+        self.tab_stop &= toolbar || super::interaction::takes_tab(cx);
         let refuses = toolbar && !self.takes_focus;
         // Whether it takes no focus, and whether the Tab key alone gives it.
         let Some([no_focus, by_tab]) = ThemeSource::of(cx).map(|ThemeSource::Next(r)| {
@@ -1255,6 +1260,7 @@ impl Button {
         }) else {
             return Err(self.fallback(menu));
         };
+        let by_tab = by_tab || no_press_focus(cx);
         let focus = window
             .use_keyed_state((self.id.clone(), "focus"), cx, |_, cx| cx.focus_handle())
             .read(cx)
@@ -1358,6 +1364,8 @@ impl Button {
         };
         let inert = self.disabled || self.loading;
         let (qt, gtk) = (qbutton(cx), gtk_button(cx));
+        // The keys that hold it down until their release.
+        let holder = Holder::of(true, cx).filter(|_| !inert && menu.is_none());
         // Down while its menu is open (K1080).
         let held = !inert && (open || focused && held_now);
         let home = if toolbar {
@@ -1809,7 +1817,9 @@ impl Button {
             .when(by_tab, |base| {
                 base.on_any_mouse_down(|_, window, _| window.prevent_default())
             })
-            .when(!inert, |base| base.key_context(keys::button(qt || gtk)))
+            .when(!inert, |base| {
+                base.key_context(keys::button(qt || gtk || holder.is_some()))
+            })
             .when_some(at_key, |base, click| {
                 acts_at_press(base, &focus, move |button, window, cx| {
                     let bounds = clicked_at.get().unwrap_or_default();
@@ -1817,17 +1827,19 @@ impl Button {
                     click(&event, window, cx);
                 })
             })
-            .when(!inert && menu.is_none() && qt, |base| {
-                space_held(base, &hold, &focus)
-            })
+            .when_some(holder, |base, holder| key_held(base, holder, &hold, &focus))
             .when_some(on_click.filter(|_| !inert && menu.is_none()), |base, f| {
                 base.on_click(move |event, window, cx| {
                     if keys::enter_pressed_in_kirigami(event, window) {
                         return;
                     }
                     if let ClickEvent::Keyboard(key) = event
-                        && matches!(key.button, KeyboardButton::Space)
-                        && qt
+                        && holder.is_some_and(|holder| {
+                            holder.takes(match key.button {
+                                KeyboardButton::Space => "space",
+                                KeyboardButton::Enter => "enter",
+                            })
+                        })
                     {
                         let armed = hold.read(cx).armed;
                         hold.update(cx, |hold, _| hold.armed = false);
@@ -1855,19 +1867,58 @@ impl Button {
     }
 }
 
-/// A Space press on a focused button, as `QAbstractButton` takes it (K177:
-/// Space presses it; K166: a check box drawn down while Space is held; K1059,
-/// K1060, K1071): down while Space is held, acting at its release;
-/// Escape while it is held lifts it without acting, and so does the focus
-/// leaving, which gpui's keyboard click already refuses
-/// (`ClickEvent::Keyboard` needs the press and the release under one
-/// focus).
+/// A press of a key on a focused button that is held down by it
+/// ([`Holder`]): down while the key is held, acting at its release; what
+/// lifts it does so without acting, and so does the focus leaving, which
+/// gpui's keyboard click already refuses (`ClickEvent::Keyboard` needs the
+/// press and the release under one focus).
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct SpaceHold {
-    /// Space is held: the button is drawn pressed.
+    /// The key is held: the button is drawn pressed.
     held: bool,
-    /// A Space press began and was not lifted by Escape: its release acts.
+    /// A press of the key began and was not lifted: its release acts.
     armed: bool,
+}
+
+/// Whose keys hold a button-like control down ([`SpaceHold`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Holder {
+    /// `QAbstractButton`'s: Space (kde-more.md K177: Space presses it; K166:
+    /// a check box drawn down while Space is held; K1059, K1060, K1071),
+    /// lifted by Escape, which goes no further.
+    Qt,
+    /// WinUI 3's: Space, and Enter where `enter`, a push button's and a
+    /// toggle button's, lifted by the press of any other key (native-theme
+    /// `ButtonInteraction::WinUiButton`).
+    WinUi {
+        /// Whether Enter holds it too.
+        enter: bool,
+    },
+}
+
+impl Holder {
+    /// What holds a control down under the installed theme's
+    /// `button.interaction`, `enter` whether Enter presses it in WinUI;
+    /// `None` where no key does.
+    pub(super) fn of(enter: bool, cx: &App) -> Option<Self> {
+        use super::interaction::Toolkit;
+        match Toolkit::installed(cx, Toolkit::button)? {
+            Toolkit::Qt => Some(Self::Qt),
+            Toolkit::WinUi => Some(Self::WinUi { enter }),
+            Toolkit::Gtk | Toolkit::AppKit => None,
+        }
+    }
+
+    /// Whether the key named `key` holds the control down.
+    fn takes(self, key: &str) -> bool {
+        key == "space" || key == "enter" && self == Self::WinUi { enter: true }
+    }
+
+    /// Whether the press of `key`, which does not hold the control down,
+    /// lifts it.
+    fn lifted_by(self, key: &str) -> bool {
+        self != Self::Qt || key == "escape"
+    }
 }
 
 /// Whether the installed theme states Qt's buttons (`button.interaction`
@@ -1875,7 +1926,8 @@ pub(super) struct SpaceHold {
 /// held down by Space and acting at its release ([`SpaceHold`]), a check
 /// box, a radio, a switch and a segment leaving Enter to the dialog
 /// (`super::checkbox::space_only`), and a push button or a link pressed by
-/// Enter in a dialog. Where it states GNOME's, [`gtk_button`]; where it
+/// Enter in a dialog. Where it states GNOME's, [`gtk_button`], WinUI's,
+/// [`winui_button`], AppKit's, [`no_press_focus`]; where it
 /// states none, gpui's own: the click at the
 /// release of Enter or Space with no pressed look from a key (gpui 0.3.0
 /// `elements/div.rs`), gpui-base's `Checkbox`, `Radio`, `Switch` and
@@ -1892,6 +1944,24 @@ pub(super) fn qbutton(cx: &App) -> bool {
 pub(super) fn gtk_button(cx: &App) -> bool {
     use super::interaction::Toolkit;
     Toolkit::installed(cx, Toolkit::button) == Some(Toolkit::Gtk)
+}
+
+/// Whether the installed theme states WinUI 3's buttons
+/// (`button.interaction` `WinUiButton`): held down by Space, a push and a
+/// toggle button by Enter too ([`Holder::WinUi`]), a check box, a radio and a
+/// switch leaving Enter alone (`super::checkbox::space_only`), and a left
+/// press giving any of them the focus.
+pub(super) fn winui_button(cx: &App) -> bool {
+    use super::interaction::Toolkit;
+    Toolkit::installed(cx, Toolkit::button) == Some(Toolkit::WinUi)
+}
+
+/// Whether the installed theme states AppKit's buttons (`button.interaction`
+/// `NsButton`), to which a press of the pointer gives no focus (macos-rows.md
+/// F2F-2.1). Which keys work a focused one is not measured: gpui's own.
+pub(super) fn no_press_focus(cx: &App) -> bool {
+    use super::interaction::Toolkit;
+    Toolkit::installed(cx, Toolkit::button) == Some(Toolkit::AppKit)
 }
 
 /// `row`, a control whose click gpui fires at the release of Enter or Space,
@@ -1924,8 +1994,8 @@ pub(super) fn acts_at_press<E: gpui::InteractiveElement>(
     })
 }
 
-/// The Space hold of the control keyed `id` and whether it is drawn
-/// pressed: held while it has the focus (`focused`) and takes Space
+/// The key's hold of the control keyed `id` and whether it is drawn
+/// pressed: held while it has the focus (`focused`) and takes the key
 /// (`live`); a hold the focus left is let go ([`SpaceHold`]).
 pub(super) fn space_hold(
     id: impl Into<ElementId>,
@@ -1942,23 +2012,24 @@ pub(super) fn space_hold(
     (hold, held)
 }
 
-/// `row`, a control whose click gpui fires at the release of Space, held
-/// down by Space as [`space_held`] holds a button; a release that Escape
-/// lifted, or that no press of Space on it began, has its default
-/// prevented in the capture phase, so no click follows (gpui
+/// `row`, a control whose click gpui fires at the release of Enter or Space,
+/// held down by `holder`'s keys as [`key_held`] holds a button; a release
+/// whose press was lifted, or that no press of the key on it began, has its
+/// default prevented in the capture phase, so no click follows (gpui
 /// `elements/div.rs`, `Interactivity::paint`, clicks only where the
 /// event's default is not prevented). Only while `focus`, the control's own
-/// handle, has the focus: Space on a button inside it is that button's.
-pub(super) fn space_held_row<E: gpui::InteractiveElement>(
+/// handle, has the focus: a key on a button inside it is that button's.
+pub(super) fn held_row<E: gpui::InteractiveElement>(
     row: E,
+    holder: Holder,
     hold: &gpui::Entity<SpaceHold>,
     focus: &FocusHandle,
 ) -> E {
     let gate = hold.clone();
     let own = focus.clone();
-    space_held(row, hold, focus).capture_key_up(move |event: &KeyUpEvent, window, cx| {
+    key_held(row, holder, hold, focus).capture_key_up(move |event: &KeyUpEvent, window, cx| {
         let stroke = &event.keystroke;
-        if stroke.key == "space" && !stroke.modifiers.modified() && own.is_focused(window) {
+        if holder.takes(&stroke.key) && !stroke.modifiers.modified() && own.is_focused(window) {
             let armed = gate.read(cx).armed;
             gate.update(cx, |hold, _| hold.armed = false);
             if !armed {
@@ -1968,10 +2039,13 @@ pub(super) fn space_held_row<E: gpui::InteractiveElement>(
     })
 }
 
-/// `base` held down by Space and lifted by its release or by Escape
-/// ([`SpaceHold`]) while `focus`, its own handle, has the focus.
-fn space_held<E: gpui::InteractiveElement>(
+/// `base` held down by `holder`'s keys and lifted by their release or by the
+/// key that lifts it ([`SpaceHold`]) while `focus`, its own handle, has the
+/// focus. A modifier key pressed alone is no `KeyDownEvent` in gpui, so it
+/// lifts nothing.
+fn key_held<E: gpui::InteractiveElement>(
     base: E,
+    holder: Holder,
     hold: &gpui::Entity<SpaceHold>,
     focus: &FocusHandle,
 ) -> E {
@@ -1979,29 +2053,29 @@ fn space_held<E: gpui::InteractiveElement>(
     let own = focus.clone();
     base.on_key_down(move |event: &KeyDownEvent, window, cx| {
         let key = &event.keystroke;
-        if key.modifiers.modified() || !own.is_focused(window) {
+        let plain = !key.modifiers.modified();
+        // A key held down repeats its press; the first alone counts
+        // (kde-more.md K177: down at the key's press, not auto-repeated).
+        if event.is_held || !own.is_focused(window) || !plain && holder == Holder::Qt {
             return;
         }
-        match key.key.as_str() {
-            // A key held down repeats its press; Qt takes the first alone
-            // (kde-more.md K177: down at the key's press, not auto-repeated).
-            "space" if !event.is_held => {
-                down.update(cx, |hold, _| {
-                    hold.held = true;
-                    hold.armed = true;
-                });
-                window.refresh();
-            }
-            "escape" if down.read(cx).held => {
-                down.update(cx, |hold, _| *hold = SpaceHold::default());
-                window.refresh();
+        let held = down.read(cx).held;
+        if plain && holder.takes(&key.key) && (!held || holder == Holder::Qt) {
+            down.update(cx, |hold, _| {
+                hold.held = true;
+                hold.armed = true;
+            });
+            window.refresh();
+        } else if held && holder.lifted_by(&key.key) {
+            down.update(cx, |hold, _| *hold = SpaceHold::default());
+            window.refresh();
+            if holder == Holder::Qt {
                 cx.stop_propagation();
             }
-            _ => {}
         }
     })
     .on_key_up(move |event: &KeyUpEvent, window, cx| {
-        if event.keystroke.key == "space" && up.read(cx).held {
+        if holder.takes(&event.keystroke.key) && up.read(cx).held {
             up.update(cx, |hold, _| hold.held = false);
             window.refresh();
         }

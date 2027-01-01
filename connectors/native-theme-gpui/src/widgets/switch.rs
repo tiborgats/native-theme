@@ -11,6 +11,7 @@ use gpui::{
 use gpui_base::{LogicalStyledExt as _, Switch as BaseSwitch, SwitchThumb, SwitchTrack, spring};
 use gpui_component::{ActiveTheme as _, Disableable as _, FocusableExt as _, StyledExt as _};
 
+use super::button::Holder;
 use super::frame::{
     FramePointer, LayerFade, painted_fill as fill, painted_state_fill as state_fill_of,
 };
@@ -753,7 +754,10 @@ fn outline_width(part: &native_theme::PartStyle, home: &'static str) -> Mapped<O
 ///
 /// Where the theme states `button.interaction` `GtkButton`, Space and Enter
 /// change it at their press and a press of the pointer gives it no focus
-/// (gnome-rows.md GN-89.25, GN-89.26).
+/// (gnome-rows.md GN-89.25, GN-89.26). Under `WinUiButton` Space holds it
+/// down, drawn pressed, and changes it at its release, another key between
+/// the two lifts it, and Enter does nothing. Under `NsButton` a press gives
+/// it no focus. Where `button.takes_tab` is false Tab passes it by.
 ///
 /// Controlled: [`Switch::on_change`] receives the requested value. Its
 /// `Styled` style refines the row, after the widget's own: the row's layout,
@@ -983,9 +987,24 @@ impl Switch {
             });
         let ring = super::ring_fade::RingFade::of((self.id.clone(), "focus-ring"), window, cx)
             .drawn(ring, window, cx);
+        // Held down by Space until its release under WinUI 3's buttons.
+        let holder = Holder::of(false, cx)
+            .filter(|holder| !disabled && matches!(holder, Holder::WinUi { .. }));
+        let (hold, held) = super::button::space_hold(
+            (self.id.clone(), "space"),
+            focus_handle.is_focused(window),
+            holder.is_some(),
+            window,
+            cx,
+        );
         // The whole row is the control the pointer hovers.
         let pointer = FramePointer::default();
-        let state = at | seen.map_or(native_theme::WidgetState::NONE, super::focus_state);
+        let pressed = if held {
+            native_theme::WidgetState::PRESSED
+        } else {
+            native_theme::WidgetState::NONE
+        };
+        let state = at | pressed | seen.map_or(native_theme::WidgetState::NONE, super::focus_state);
         let slides = (thumb_left != look.thumb_left(checked)).then_some((disabled, ground));
         let frames = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
             Frames::of(r, &look, state, fades, &pointer, slides).ok()
@@ -994,10 +1013,11 @@ impl Switch {
             return Err(Box::new(self));
         };
         let track = self.track(&look, frames, ring, thumb_left, window, cx);
-        let qt = super::button::qbutton(cx);
+        let space_alone = super::button::qbutton(cx) || super::button::winui_button(cx);
         // GNOME's keys act at their press, and its press takes no focus
-        // (gnome-rows.md GN-89.25, GN-89.26).
+        // (gnome-rows.md GN-89.25, GN-89.26), nor does AppKit's.
         let gtk = !disabled && super::button::gtk_button(cx);
+        let by_tab = gtk || super::button::no_press_focus(cx);
         let by_key = self.on_change.clone().filter(|_| gtk);
         if gtk {
             super::keys::claim(cx);
@@ -1006,9 +1026,12 @@ impl Switch {
             .checked(checked)
             .disabled(self.disabled)
             .track_focus(&focus_handle)
-            .tab_stop(self.tab_stop)
+            .tab_stop(self.tab_stop && super::interaction::takes_tab(cx))
             .tab_index(self.tab_index)
-            .map(|switch| super::checkbox::space_only(switch, qt))
+            .map(|switch| super::checkbox::space_only(switch, space_alone))
+            .when_some(holder, |switch, holder| {
+                super::button::held_row(switch, holder, &hold, &focus_handle)
+            })
             .when_some(by_key, |switch, on_change| {
                 super::button::acts_at_press(
                     switch.key_context(super::keys::LINK),
@@ -1016,7 +1039,7 @@ impl Switch {
                     move |_, window, cx| on_change(&!checked, window, cx),
                 )
             })
-            .when(gtk, |switch| {
+            .when(by_tab, |switch| {
                 switch.on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             })
             .when_some(
@@ -1201,8 +1224,9 @@ impl Frames {
 /// The fills of a switch's part at `state`, under the pointer and pressed
 /// there: `own` at rest, `hovered` under the pointer where the look read one,
 /// else what the part states there, and pressed what it states at HOVER and
-/// PRESSED, as `FrameParts::pointed` reads the rest of the part. A disabled
-/// switch keeps `own`.
+/// PRESSED, as `FrameParts::pointed` reads the rest of the part; at a
+/// `state` with PRESSED, a switch a key holds down, what the part states
+/// pressed in all three. A disabled switch keeps `own`.
 fn pointed_fills(
     part: impl Fn(native_theme::WidgetState) -> native_theme::PartStyle,
     state: native_theme::WidgetState,
@@ -1215,7 +1239,13 @@ fn pointed_fills(
         return Ok([own; 3]);
     }
     let over = state | WidgetState::HOVER;
-    let under_pointer = match hovered {
+    let pressed = state.contains(WidgetState::PRESSED);
+    let own = if pressed {
+        fill(&part(state), home)?
+    } else {
+        own
+    };
+    let under_pointer = match hovered.filter(|_| !pressed) {
         Some(hovered) => hovered,
         None => fill(&part(over), home)?,
     };

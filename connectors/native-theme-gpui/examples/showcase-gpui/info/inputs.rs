@@ -2189,7 +2189,7 @@ pub fn native_radio_column(
     focus_ring(
         container_focus(info, unmapped.map(|unmapped| unmapped.home()))
             .instance("selected", chosen)
-            .instance("keyboard", "the group is one Tab stop, and the arrow keys move the focus and the selection to the next or previous enabled radio (gpui-base/radio_group.rs, RadioGroup)"),
+            .instance("keyboard", radio_keys(r)),
         r,
         RingControl::Radio,
         "row",
@@ -2570,7 +2570,7 @@ pub fn native_switch(
 #[cfg(feature = "widgets")]
 pub(crate) fn slider_by_upstream(info: WidgetInfo, home: &str, range: bool) -> WidgetInfo {
     let info = info.config("drawn by", format!("gpui-component's own Slider, in upstream's colours and sizes: the theme states no value gpui can take at {home}, so widgets::Slider draws upstream's in its place (native-theme-gpui/widgets/slider.rs, Slider::render)"));
-    slider_keys(info, range)
+    slider_keys(info, range, None)
 }
 
 /// A theme-drawn `widgets::Slider` (gpui-widgets spec §2.4) under the installed 0.8.0
@@ -2723,7 +2723,7 @@ pub fn native_slider(r: &NtTheme, vertical: bool, range: bool) -> WidgetInfo {
     } else {
         info
     };
-    slider_keys(info, range)
+    slider_keys(info, range, Some(r))
 }
 
 /// A theme-drawn slider's thumb outline in `info`, as the widget draws it
@@ -2774,14 +2774,45 @@ pub(crate) fn upstream_thumb_outline(info: WidgetInfo, unstated: Option<&str>) -
 /// A theme-drawn slider's `info` with its keyboard line, a `range` one's
 /// or a single thumb's.
 #[cfg(feature = "widgets")]
-fn slider_keys(info: WidgetInfo, range: bool) -> WidgetInfo {
-    if range {
-        info.instance("keyboard", "Left/Down and Right/Up step the range's end, Home takes it down to the start, End to the maximum; the start stays")
+fn slider_keys(info: WidgetInfo, range: bool, r: Option<&NtTheme>) -> WidgetInfo {
+    use native_theme::SliderInteraction;
+    let keys = match (range, r.and_then(|r| r.slider.interaction)) {
+        (true, _) => {
+            "Left/Down and Right/Up step the range's end, Home takes it down to the start, End to the maximum; the start stays"
+        }
+        (false, Some(SliderInteraction::WinUiSlider)) => {
+            "Left/Down and Right/Up step it, Home and End go to the ends, Page Up and Page Down do nothing (slider.interaction WinUiSlider)"
+        }
+        (false, Some(SliderInteraction::NsSlider)) => {
+            "Left and Right move it a twentieth of its range and no less than a step, with Option too, Down and Up step it, Page Up and Page Down, End and Home go to the ends (slider.interaction NsSlider)"
+        }
+        (false, _) => "Left/Down and Right/Up step it, Home and End go to the ends",
+    };
+    let info = info.instance("keyboard", keys);
+    if r.is_some_and(|r| r.button.takes_tab == Some(false)) {
+        info.instance("Tab", TAB_PASSES)
     } else {
-        info.instance(
-            "keyboard",
-            "Left/Down and Right/Up step it, Home and End go to the ends",
-        )
+        info
+    }
+}
+
+/// What a control says that Tab does not reach.
+#[cfg(feature = "widgets")]
+const TAB_PASSES: &str = "passes it by: button.takes_tab false";
+
+/// The keys of a theme-drawn `widgets::RadioGroup` under the theme `r`.
+#[cfg(feature = "widgets")]
+fn radio_keys(r: &NtTheme) -> &'static str {
+    if r.button.takes_tab == Some(false) {
+        return "Tab passes the group by (button.takes_tab false); in it the arrow keys move the focus and the selection to the next or previous enabled radio (native-theme-gpui/widgets/checkbox.rs, RadioGroup)";
+    }
+    match r.button.interaction {
+        Some(native_theme::ButtonInteraction::WinUiButton) => {
+            "the group is one Tab stop, and the arrow keys move the focus and the selection to the next or previous enabled radio, stopping at the ends, with Control the focus alone (button.interaction WinUiButton; native-theme-gpui/widgets/checkbox.rs, RadioGroup)"
+        }
+        _ => {
+            "the group is one Tab stop, and the arrow keys move the focus and the selection to the next or previous enabled radio (gpui-base/radio_group.rs, RadioGroup)"
+        }
     }
 }
 

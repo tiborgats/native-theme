@@ -19,6 +19,7 @@ use super::frame::{
     Fading, FramePointer, Place, Spot, has_gradients, painted_fill as fill,
     painted_state_fill as state_fill_of,
 };
+use super::interaction::{Toolkit, takes_tab};
 use super::{
     A11yDisabled, FrameParts, KIT_DISABLED, Part, PartBounds, PartFrame, ThemeSource, faded,
     length, over, part_bounds,
@@ -371,6 +372,13 @@ struct SliderReads {
 /// towards the pointer and, held, repeats after 500 ms and every 50 ms to
 /// the range's end; a middle press puts the thumb under the pointer and
 /// holds it. A press anywhere on the thumb's square box holds the thumb.
+///
+/// Under `WinUiSlider` a left press anywhere on it gives it the focus and
+/// puts a single thumb under the pointer, one on the thumb too, and Page Up
+/// and Page Down do nothing. Under `NsSlider` no press gives it the focus,
+/// Left and Right, with Option too, move a twentieth of the range and no less
+/// than a step, and Page Up and Page Down go to the ends. Under `GtkScale`
+/// it answers as above. Where `button.takes_tab` is false Tab passes it by.
 ///
 /// The thumb takes `slider.thumb(HOVER)` (kde-breeze's focused look, K1115)
 /// with the pointer anywhere on its square box, the corners outside the
@@ -1044,7 +1052,7 @@ impl RenderOnce for Slider {
         let (rail_line, fill_line) = (line(rail), line(over(rail, look.fill)));
         let look = look.faded_over(ground);
         let ThemeSource::Next(r) = theme;
-        let qslider = r.slider.interaction == Some(native_theme::SliderInteraction::QSlider);
+        let toolkit = Toolkit::slider(r);
         let at = native_theme::StyleQuery::new(super::checked_disabled(false, disabled))
             .orientation(if vertical {
                 native_theme::Orientation::Vertical
@@ -1130,7 +1138,7 @@ impl RenderOnce for Slider {
         // Under `QSlider` the wheel and the presses are Qt's
         // (`slider/qt.rs`); a range, which no `QSlider` has, keeps
         // gpui-base's.
-        let qt_layer = (qslider && !disabled && !range).then(|| {
+        let qt_layer = (toolkit == Some(Toolkit::Qt) && !disabled && !range).then(|| {
             let held =
                 window.use_keyed_state((id.clone(), "qt-held"), cx, |_, _| qt::Held::default());
             let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
@@ -1173,6 +1181,21 @@ impl RenderOnce for Slider {
         )
         .debug_selector(|| "native-slider-thumb".into())
         .children(observer.map(|o| part_bounds(Part::Thumb, o, px(0.))))
+        // WinUI 3's thumb goes under the pointer where it is pressed itself,
+        // as gpui-base's goes at a press beside it.
+        .when(
+            toolkit == Some(Toolkit::WinUi) && !disabled && !range,
+            |thumb| {
+                let pressed = state.clone();
+                thumb.capture_any_mouse_down(move |event, window, cx| {
+                    if event.button == MouseButton::Left {
+                        pressed.update(cx, |s, cx| {
+                            s.update_value_by_position(axis, event.position, false, window, cx);
+                        });
+                    }
+                })
+            },
+        )
         .when_some(ring, |thumb, ring| ring.draw(thumb, window));
         let start_thumb = range.then(|| {
             thumb(
@@ -1312,13 +1335,28 @@ impl RenderOnce for Slider {
                 let increment = state.clone();
                 let decrement = state.clone();
                 let set = state.clone();
-                root.on_key_down(move |event: &KeyDownEvent, window, cx| {
+                let own = focus_handle.clone();
+                root.when(
+                    matches!(toolkit, Some(Toolkit::WinUi | Toolkit::AppKit)),
+                    |root| {
+                        root.capture_any_mouse_down(move |event, window, cx| {
+                            if toolkit == Some(Toolkit::AppKit) {
+                                // gpui gives the focus at a press whose
+                                // default is not prevented.
+                                window.prevent_default();
+                            } else if event.button == MouseButton::Left {
+                                window.focus(&own, cx);
+                            }
+                        })
+                    },
+                )
+                .on_key_down(move |event: &KeyDownEvent, window, cx| {
                     let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
                     let s = keys.read(cx);
                     let range = s.max_value() - s.min_value();
                     let step = s.accessibility_step();
                     let Some(delta) =
-                        steps::key_delta(&event.keystroke, vertical, rtl, step, range)
+                        steps::key_delta_of(toolkit, &event.keystroke, vertical, rtl, step, range)
                     else {
                         return;
                     };
@@ -1357,7 +1395,7 @@ impl RenderOnce for Slider {
         A11yDisabled::new(root, disabled)
             .test_support()
             .when(!disabled, |root| {
-                root.track_focus(&focus_handle.tab_stop(true))
+                root.track_focus(&focus_handle.tab_stop(takes_tab(cx)))
             })
             .into_any_element()
     }
