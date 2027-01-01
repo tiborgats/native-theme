@@ -271,9 +271,9 @@ pub(crate) fn keep_clock(
     let ends = |range: CCursorRange| (range.primary.index, range.secondary.index);
     let times = last.map_or(new, |last| {
         let was = last.modifiers;
-        // by its two ends: a click leaves the rest of egui's range (the column a next arrow up or
-        // down keeps to) otherwise in the pass after it
-        let moved = last.range.map(ends) != range.map(ends);
+        // the first range egui gives a field the focus came to is no change of it: the blink goes
+        // on from the focus
+        let moved = last.range.is_some() && last.range.map(ends) != range.map(ends);
         let what = Happened {
             pressed,
             released: released
