@@ -21,7 +21,7 @@ on:
   workflow_dispatch:
     inputs:
       jobs:
-        description: "The jobs to run, comma-separated without spaces (probe, ios-host, switch-label); empty runs every job"
+        description: "The jobs to run, comma-separated without spaces (probe, ios-host, switch-label, appkit-host); empty runs every job"
         required: false
         default: ""
       passes:
@@ -2260,3 +2260,91 @@ jobs:
         with:
           name: switch-label-${{ matrix.os }}
           path: switch-label-out
+
+  # The controls the Rust probe does not measure (the 0.8.4 run 2b):
+  # tools/appkit-host, a small AppKit program of a few Swift files, built with
+  # the image's default Xcode's swiftc and run once a case, in aqua and
+  # darkAqua (Host.swift's header says how; each case's probe.toml holds its
+  # method). Screen recording, Accessibility and PostEvent access are granted
+  # as the switch-label job grants them. A case that fails is tried once more,
+  # its first try kept as <case>-attempt-1; the other cases run all the same.
+  # run.log's last line is the result; the step fails where a case failed
+  # twice or the build did, and the upload still runs.
+  appkit-host:
+    name: AppKit host (${{ matrix.os }})
+    if: inputs.jobs == '' || contains(format(',{0},', inputs.jobs), ',appkit-host,')
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'xcode-27' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.images) }}
+    steps:
+      - uses: actions/checkout@v6
+        if: runner.os == 'macOS'
+      - name: Build and run
+        if: runner.os == 'macOS'
+        timeout-minutes: 45
+        run: |
+          set +e
+          out=appkit-host-out
+          host="$RUNNER_TEMP/appkit-host"
+          mkdir -p "$out"
+          {
+            sw_vers; echo "sw_vers: exit $?"
+            xcode-select -p; echo "xcode-select -p: exit $?"
+            xcodebuild -version; echo "xcodebuild -version: exit $?"
+            echo "xcrun SDK: $(xcrun --show-sdk-version) build $(xcrun --show-sdk-build-version)"
+            swiftc --version; echo "swiftc --version: exit $?"
+          } > "$out/environment.txt" 2>&1
+          cat "$out/environment.txt"
+          swiftc -parse-as-library -O -swift-version 5 tools/appkit-host/*.swift -o "$host" > "$out/build.log" 2>&1
+          status=$?
+          cat "$out/build.log"
+          echo "swiftc: exit $status" | tee -a "$out/environment.txt"
+          if [ $status -ne 0 ]; then
+            echo "the run's result: 1 (not built)" | tee "$out/run.log"
+            exit 1
+          fi
+          for service in kTCCServiceScreenCapture kTCCServiceAccessibility kTCCServicePostEvent; do
+            for client in /bin/bash /bin/zsh "$host"; do
+              sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+                "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version) \
+                 VALUES ('$service', '$client', 1, 2, 4, 1);"
+              echo "grant $service to $client: exit $?" | tee -a "$out/environment.txt"
+            done
+          done
+          keyboard="$(defaults read -g AppleKeyboardUIMode 2>/dev/null)"
+          : > "$out/run.log"
+          failed=""
+          count=0
+          for case in $("$host" --list); do
+            count=$((count + 1))
+            # A DisclosureGroup takes the focus by Tab only with keyboard navigation on.
+            if [ "$case" = expander ]; then defaults write -g AppleKeyboardUIMode -int 2; fi
+            for try in 1 2; do
+              "$host" "$out" "$case" >> "$out/run.log" 2>&1
+              status=$?
+              echo "$case, try $try: exit $status" | tee -a "$out/run.log"
+              if [ $status -eq 0 ]; then break; fi
+              if [ $try -eq 1 ]; then mv "$out/$case" "$out/$case-attempt-1"; else failed="$failed $case"; fi
+            done
+            if [ "$case" = expander ]; then
+              if [ -n "$keyboard" ]; then
+                defaults write -g AppleKeyboardUIMode -int "$keyboard"
+              else
+                defaults delete -g AppleKeyboardUIMode
+              fi
+            fi
+          done
+          result=0
+          if [ -n "$failed" ] || [ $count -eq 0 ]; then result=1; fi
+          echo "the run's result: $result ($count cases, failed:${failed:- none})" >> "$out/run.log"
+          cat "$out/run.log"
+          exit $result
+      - name: Upload the numbers and the pictures
+        if: always() && runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: appkit-host-${{ matrix.os }}
+          path: appkit-host-out
