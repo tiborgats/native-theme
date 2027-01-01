@@ -1017,7 +1017,13 @@ fn bare_row<'a>(
         };
         let qt = lights_one_row(r);
         let state = if !qt {
-            pass::pass_state(ui, id)
+            // the chosen row has a look of its own beside the pointer's, where the theme states it
+            let chosen = if selected {
+                WidgetState::SELECTED
+            } else {
+                WidgetState::NONE
+            };
+            pass::pass_state(ui, id) | chosen
         } else if !ui.is_enabled() {
             WidgetState::DISABLED
         } else if is_current
@@ -1752,7 +1758,9 @@ impl RowLook {
 
 /// `combo_box.item(state).fill`'s home, for a fill egui cannot paint.
 fn item_home(state: WidgetState) -> &'static str {
-    if state.contains(WidgetState::DISABLED) {
+    if state.contains(WidgetState::SELECTED) {
+        "combo_box.item(SELECTED).fill"
+    } else if state.contains(WidgetState::DISABLED) {
         "combo_box.item(DISABLED).fill"
     } else if state.contains(WidgetState::PRESSED) {
         "combo_box.item(HOVER|PRESSED).fill"
@@ -1774,6 +1782,9 @@ pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
             WidgetState::DISABLED,
         ] {
             let _ = RowLook::of(r, state, unmapped);
+            if !lights_one_row(r) {
+                let _ = RowLook::of(r, state | WidgetState::SELECTED, unmapped);
+            }
         }
     }
     color::noted(r, unmapped);
