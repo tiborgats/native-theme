@@ -105,6 +105,11 @@ where
     /// `None`; the panel's round corners stay clear of it. A theme that
     /// states no arrow, and [`Position::FollowCursor`], draw none and keep no
     /// room.
+    ///
+    /// The popover does not know where its anchor is: an application that
+    /// puts it on the other side for want of room names that side here, and
+    /// leaves this out where the panel lies over the anchor, so that no
+    /// arrow points away from it.
     #[must_use]
     pub fn beside(mut self, position: Position, along: Option<f32>) -> Self {
         self.beside = Some((position, along));

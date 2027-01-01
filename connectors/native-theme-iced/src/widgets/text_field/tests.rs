@@ -7,6 +7,8 @@ use native_theme::{PartPatch, Preset, ThemeContext, ThemePatch};
 
 use super::*;
 
+mod typing;
+
 pub(crate) type TestResult = Result<(), Box<dyn std::error::Error>>;
 pub(crate) type El<'a> = Element<'a, (), Theme, iced::Renderer>;
 type Paragraph = <iced::Renderer as text::Renderer>::Paragraph;

@@ -928,7 +928,9 @@ let controls: Column<'_, Message> = column![
   holds the caret as they state (kde-breeze: the field's blink starting
   again, shown, at each key's press, a repeat's too, and at each release, a
   modifier's press leaving its phase, K806, K954, K955; the area's shown at a
-  press, its blink keeping its phase, K807); elsewhere the
+  press, its blink keeping its phase, K807), or leaves it alone
+  (`Unaffected`: the blink goes on through the keys, a key putting off its
+  end, and a press of the pointer starts it again); elsewhere the
   blink starts again at each change of text, cursor or focus, as iced's.
   `TextArea::read_only` takes no edit (no key, paste, cut or input method
   changes its text) and draws no caret where the theme states

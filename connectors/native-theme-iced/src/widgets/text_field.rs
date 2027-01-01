@@ -13,7 +13,7 @@ use iced_core::time::Instant;
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
     Background, Border, Clipboard, Color, Element, Event, Length, Padding, Pixels, Point,
-    Rectangle, Shell, Size, Theme, Vector, Widget, input_method, keyboard, mouse, window,
+    Rectangle, Shell, Size, Theme, Vector, Widget, input_method, keyboard, mouse, touch, window,
 };
 use iced_widget::text_input::{self, Status, TextInput, Value, cursor};
 use native_theme::{
@@ -399,7 +399,8 @@ where
 /// caret as it states: the blink starting again, shown, at each key's
 /// press, a repeat's too, and at each release, a modifier's press leaving
 /// its phase; or shown at a press, the blink keeping its phase
-/// (`ShownAtPress`, K807). The field has no read-only state: iced's
+/// (`ShownAtPress`, K807); or left as it is by every key until the pointer
+/// places the caret (`Unaffected`). The field has no read-only state: iced's
 /// `TextInput` has none, and one with no [`Self::on_input`] is disabled and
 /// takes no focus, so `caret.shown_in_read_only` reaches no field of this
 /// crate's. While the window is in the background a
@@ -1083,9 +1084,8 @@ where
             && let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree)
         {
             let now = Instant::now();
-            if state.typed.key(self.typing, key, now) {
-                state.changed = now;
-            }
+            let (blink, typed) = (self.look.blink, &mut state.typed);
+            state.changed = blink.key(state.changed, typed, self.typing, key, now);
             shell.request_redraw();
             matches!(key, keyboard::Event::KeyPressed { .. })
                 && !Typed::restarts_at_press(self.typing)
@@ -1178,6 +1178,20 @@ where
             return;
         };
         state.observe(input, published, typed);
+        // A press that places the caret starts a blink keys leave alone
+        // again, also where the caret stood there already.
+        if self.typing == Some(CaretTyping::Unaffected)
+            && state.seen.0
+            && matches!(
+                event,
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                    | Event::Touch(touch::Event::FingerPressed { .. })
+            )
+            && pointer.is_over(layout.bounds())
+        {
+            state.changed = Instant::now();
+            shell.request_redraw();
+        }
         match event {
             Event::InputMethod(input_method::Event::Opened | input_method::Event::Closed) => {
                 state.composing = false;

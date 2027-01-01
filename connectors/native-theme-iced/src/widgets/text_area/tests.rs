@@ -373,6 +373,37 @@ fn a_key_shows_the_areas_caret_and_its_blink_keeps_its_phase() -> TestResult {
     Ok(())
 }
 
+/// Under `text_area.caret_typing` `Unaffected` a key 600 ms into the blink,
+/// in its hidden half, changes nothing of it: hidden at 700, where a press
+/// that shows the caret or starts the blink again would show it; a press of
+/// the pointer starts it again, shown.
+#[test]
+fn a_key_leaves_the_areas_blink_alone_and_a_press_starts_it_again() -> TestResult {
+    let mut r = kde();
+    r.text_area.caret_typing = Some(CaretTyping::Unaffected);
+    let content = Content::with_text("");
+    let mut window = Window::new(area(&r, &content)?, SIZE)?;
+    window.focus(ID);
+    let start = Instant::now()
+        .checked_sub(Duration::from_millis(600))
+        .ok_or("no clock")?;
+    state_mut::<State>(&mut window.tree)
+        .ok_or("no state")?
+        .changed = start;
+    let d = keyboard::Key::Character("d".into());
+    let _ = window.event(key_event(d, Some("d"), false), mouse::Cursor::Unavailable);
+    let at = |ms| start + Duration::from_millis(ms);
+    assert!(!area_caret_shown(&mut window, &r, at(700))?, "at 700");
+    assert!(area_caret_shown(&mut window, &r, at(1100))?, "at 1100");
+
+    let over = window.node.bounds().center();
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let _ = window.event(press, mouse::Cursor::Available(over));
+    let pressed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
+    assert!(pressed > start, "the press starts the blink again");
+    Ok(())
+}
+
 /// A read-only area takes no edit, and under kde-breeze's
 /// `caret.shown_in_read_only` `false` (K803) draws no caret, where an
 /// editable one shows it 250 ms after the focus; with the datum unstated,

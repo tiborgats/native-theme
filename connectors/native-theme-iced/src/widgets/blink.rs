@@ -9,6 +9,7 @@ use iced_core::time::{Duration, Instant};
 use native_theme::{CaretSpec, CaretTyping};
 
 mod fade;
+mod keys;
 
 /// How long iced shows its caret in a blink and hides it, 500 ms each
 /// (iced_widget 0.14.2 `src/text_input.rs`, `CURSOR_BLINK_INTERVAL_MILLIS`;
@@ -45,8 +46,15 @@ impl Blink {
     }
 
     /// Whether the caret shows `since` the last change of text or cursor.
-    pub(crate) fn shown(self, since: Duration) -> bool {
-        match self.cycle(since, since) {
+    #[cfg(test)]
+    fn shown(self, since: Duration) -> bool {
+        self.shown_quiet(since, since)
+    }
+
+    /// Whether the caret shows `since` its clock's start, the time-out
+    /// counted over `quiet`.
+    fn shown_quiet(self, since: Duration, quiet: Duration) -> bool {
+        match self.cycle(since, quiet) {
             None => true,
             Some((phase, _)) => phase < u128::from(self.on),
         }
@@ -84,7 +92,7 @@ impl Blink {
     pub(crate) fn shown_at(self, started: Instant, typed: Typed, now: Instant) -> bool {
         let since = now.saturating_duration_since(started);
         match typed.pressed.filter(|at| *at >= started) {
-            None => self.shown(since),
+            None => self.shown_quiet(since, typed.quiet(started, now)),
             Some(at) => self.shown_after_press(since, now.saturating_duration_since(at)),
         }
     }
@@ -148,6 +156,9 @@ pub(crate) struct Typed {
     /// The last key's press that showed the caret and left its clock
     /// running ([`CaretTyping::ShownAtPress`]).
     pressed: Option<Instant>,
+    /// The last key's press that left the blink as it was
+    /// ([`CaretTyping::Unaffected`]), for the time-out alone.
+    kept: Option<Instant>,
 }
 
 /// Whether `key` is a modifier: one of the modifier keys of iced's keys,
@@ -188,13 +199,9 @@ impl Typed {
     /// starting it again (kde-more.md K806: no hide between presses 150 ms
     /// apart, the first hide 479 to 652 ms after the release; K954: the
     /// first hide 490 to 623 ms after a held key's press, none after its
-    /// first repeat; K955: Shift's press keeps the phase).
-    pub(crate) fn key(
-        &mut self,
-        typing: Option<CaretTyping>,
-        event: &keyboard::Event,
-        now: Instant,
-    ) -> bool {
+    /// first repeat; K955: Shift's press keeps the phase). What a key does
+    /// to a blink that has ended, [`Blink::key`] adds.
+    fn key(&mut self, typing: Option<CaretTyping>, event: &keyboard::Event, now: Instant) -> bool {
         match (typing, event) {
             (Some(CaretTyping::SolidUntilRelease), keyboard::Event::KeyPressed { key, .. }) => {
                 !is_modifier(key)
@@ -204,22 +211,33 @@ impl Typed {
                 self.pressed = Some(now);
                 false
             }
+            (Some(CaretTyping::Unaffected), keyboard::Event::KeyPressed { .. }) => {
+                self.kept = Some(now);
+                false
+            }
             _ => false,
         }
     }
 
     /// Whether the change a key's press made restarts the clock under
     /// `typing`: not under [`CaretTyping::ShownAtPress`], whose blink keeps
-    /// its own phase while keys come (K807).
+    /// its own phase while keys come (K807), nor under
+    /// [`CaretTyping::Unaffected`], whose blink keeps all of it.
     pub(crate) fn restarts_at_press(typing: Option<CaretTyping>) -> bool {
-        typing != Some(CaretTyping::ShownAtPress)
+        !matches!(
+            typing,
+            Some(CaretTyping::ShownAtPress | CaretTyping::Unaffected)
+        )
     }
 
     /// How long at `now` nothing has changed the caret, for its time-out:
     /// from the later of its clock's start, `started`, and the last press
     /// that left it running.
     fn quiet(self, started: Instant, now: Instant) -> Duration {
-        let last = self.pressed.map_or(started, |at| at.max(started));
+        let last = [self.pressed, self.kept]
+            .into_iter()
+            .flatten()
+            .fold(started, Instant::max);
         now.saturating_duration_since(last)
     }
 
