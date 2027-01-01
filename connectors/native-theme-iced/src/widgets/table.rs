@@ -53,7 +53,9 @@ use super::selection::{
 };
 use super::text_field::{state_mut, state_of};
 use super::text_line::TextLine;
-use crate::fade::{FadedPart, Fades, MIXED, frame_parts};
+use crate::fade::{
+    FadedPart, Fades, MIXED, PartFade, PartFades, PartMoves, ShownPart, frame_parts,
+};
 use crate::focus_ring::Focus;
 use crate::opacity::ink;
 use crate::paint::{Look, PenAt, paint_part, pen_drawn, thin_pen};
@@ -502,6 +504,15 @@ pub(crate) struct SortArrows {
     pub(crate) descending: Written,
 }
 
+impl TableLook {
+    /// A header in `state` ([`header_state`]).
+    fn header_at(&self, state: WidgetState) -> Option<&HeaderPaint> {
+        let pointer = HEADER_POINTER.iter().rposition(|at| state.contains(*at))?;
+        let selected = state.contains(WidgetState::SELECTED);
+        self.headers.get(header_index(selected, pointer)?)
+    }
+}
+
 /// What a [`Table`] reads of the theme, once ([`table_look`]).
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TableLook {
@@ -559,6 +570,8 @@ pub(crate) struct TableLook {
     pub(crate) headers: Vec<HeaderPaint>,
     /// The headers' fades, where the theme states them.
     header_fades: Option<FadedPart>,
+    /// How a header that states none goes from one look to the next.
+    header_moves: Option<PartMoves>,
     /// The room between a header's edge and its title: `list.header(NONE)`'s
     /// padding, on a side it leaves unstated `list.row(NONE)`'s, else
     /// [`ICED_CELL_PADDING`], plus its line on each side.
@@ -689,7 +702,10 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
         r,
         always,
         frame_homes,
-        "list.container(NONE; table).fades",
+        (
+            "list.container(NONE; table).transition",
+            "list.container(NONE; table).fades",
+        ),
         |flags| l.container(q(pointed(flags, qt))),
     )?;
     let (inset, inner_radius) = frame_room(
@@ -982,6 +998,12 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
                 Ok(look.at_opacity(dim))
             },
         )?,
+        header_moves: PartMoves::by_transition(
+            r,
+            "list.header(NONE; table).transition",
+            header_states().into_iter().map(|(flags, _)| flags),
+            |flags| header_part(at(flags)),
+        ),
         header_padding: Padding {
             top: stated.top + line_top,
             right: stated.right + line_right,
@@ -2084,8 +2106,10 @@ struct State {
     pressed: Option<usize>,
     scrolled: f32,
     shown: Option<(Option<usize>, Option<usize>)>,
-    frame: Fades,
+    frame: PartFade,
     headers: Vec<Fades>,
+    /// The headers' ways by their transition.
+    header_ways: PartFades,
     current: Current,
     led: Led,
     column: usize,
@@ -2638,8 +2662,9 @@ where
             pressed: None,
             scrolled: 0.0,
             shown: None,
-            frame: Fades::default(),
+            frame: PartFade::default(),
             headers: Vec::new(),
+            header_ways: PartFades::default(),
             current: Current::default(),
             led: Led::default(),
             column: 0,
@@ -3429,12 +3454,23 @@ where
                 // A theme that states no interval ends a wait another started.
                 (None, _) => state.current.unwait(),
             }
-            if let Some(part) = &self.look.header_fades {
+            let (fades, moves) = (&self.look.header_fades, self.look.header_moves.as_ref());
+            if fades.is_some() || moves.is_some() {
                 let states: Vec<WidgetState> = (0..count)
                     .map(|i| header_state(self.has_selection(i), state.header_pointer(i, hovered)))
                     .collect();
-                state.headers.resize_with(count, Fades::default);
-                if frame_parts(&mut state.headers, &part.runs, &states, *now) {
+                if let Some(part) = fades {
+                    state.headers.resize_with(count, Fades::default);
+                    if frame_parts(&mut state.headers, &part.runs, &states, *now) {
+                        shell.request_redraw();
+                    }
+                }
+                let parts = (states.iter().enumerate()).map(|(index, state)| ShownPart {
+                    index,
+                    state: *state,
+                    moves,
+                });
+                if state.header_ways.frame(WidgetState::NONE, parts, *now) {
                     shell.request_redraw();
                 }
             }
@@ -3615,17 +3651,23 @@ where
                             continue;
                         };
                         let section = node.bounds();
-                        let part = match (&look.header_fades, state.headers.get(i)) {
-                            (Some(part), Some(fades)) => &Fitted {
-                                look: part.look(
-                                    fades,
-                                    header_state(selected, pointer),
-                                    &paint.part.look,
-                                ),
-                                corners: paint.part.corners,
-                            },
-                            _ => &paint.part,
+                        let flags = header_state(selected, pointer);
+                        let way = match (&look.header_fades, state.headers.get(i)) {
+                            (Some(part), Some(fades)) => {
+                                Some(part.look(fades, flags, &paint.part.look))
+                            }
+                            _ => {
+                                let moves = look.header_moves.as_ref();
+                                (state.header_ways).look(i, moves, flags, |flags| {
+                                    look.header_at(flags).unwrap_or(paint).part.look.clone()
+                                })
+                            }
                         };
+                        let way = way.map(|look| Fitted {
+                            look,
+                            corners: paint.part.corners,
+                        });
+                        let part = way.as_ref().unwrap_or(&paint.part);
                         let shift = one_right;
                         let drawn = Rectangle {
                             x: section.x + shift,

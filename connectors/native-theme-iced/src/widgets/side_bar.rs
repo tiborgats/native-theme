@@ -130,10 +130,13 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             super::rows::row_homes!("sidebar.item", "|DISABLED"),
         )
     };
-    let fades = "sidebar.container(NONE).fades";
+    let motion = (
+        "sidebar.container(NONE).transition",
+        "sidebar.container(NONE).fades",
+    );
     let rtl = r.context.direction == Direction::Rtl;
     let container = |flags| edged(s.container(pointed(flags, qt)), rtl);
-    let frame = FrameLook::of(r, always, frame_homes, fades, container)?;
+    let frame = FrameLook::of(r, always, frame_homes, motion, container)?;
     // The rows keep the room of the line as stated, on every side it has one.
     let rest = s.container(WidgetState::NONE);
     let (inset, _) = frame_room(&rest, "sidebar.container(NONE)")?;

@@ -633,6 +633,51 @@ fn the_cells_go_along_their_transition() -> TestResult {
     Ok(())
 }
 
+/// The header the pointer comes to goes along its transition, the other one
+/// resting, and so does the frame round the table. Without the code each
+/// changes in the frame of the pointer's move, and no list names it.
+#[test]
+fn a_header_and_the_frame_go_along_their_transition() -> TestResult {
+    use crate::widgets::text_field::tests::reddened;
+
+    let hover = WidgetState::HOVER;
+    let header = reddened(Preset::Adwaita, hover, |patch, states, part| {
+        patch.list(ListRule::new().states(states).header(part))
+    });
+    let frame = reddened(Preset::Adwaita, hover, |patch, states, part| {
+        patch.list(ListRule::new().states(states).container(part))
+    });
+    let (white, red) = ([255; 3], [255, 0, 0]);
+    let steps = [(1000, 0.0), (1050, 0.5), (1200, 1.0)];
+    let pixel = |point: Point| (point.x as u32, point.y as u32);
+
+    let mut t = followed(&header)?;
+    let (_, headers, _) = nodes(&t.window);
+    let [a, b] = headers.as_slice() else {
+        return Err("two headers".into());
+    };
+    // Above the titles.
+    let [a, b] = [a, b].map(|header| Point::new(header.center_x(), header.y + 2.0));
+    assert_eq!(t.at(0, mouse::Cursor::Unavailable).px(pixel(a)), white);
+    for (ms, share) in steps {
+        let shown = t.at(ms, at(a));
+        let what = format!("the header at {ms}");
+        assert_between(shown.px(pixel(a)), white, red, share, &what);
+        assert_eq!(shown.px(pixel(b)), white, "the other at {ms}");
+        assert_eq!(shown.redraw, share < 1.0, "{what}");
+    }
+
+    let mut t = followed(&frame)?;
+    // Below the one row.
+    let inside = Point::new(20.0, 90.0);
+    assert_eq!(t.at(0, mouse::Cursor::Unavailable).px(pixel(inside)), white);
+    for (ms, share) in steps {
+        let shown = t.at(ms, at(inside));
+        assert_between(shown.px(pixel(inside)), white, red, share, "the frame");
+    }
+    Ok(())
+}
+
 /// Over all presets the pointer lights what a press there selects, the row,
 /// the column or, where it selects nothing, nothing, but where the theme
 /// states how the view behaves (kde-breeze, K217) the cell alone; over a

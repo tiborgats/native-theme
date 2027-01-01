@@ -159,9 +159,12 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
             super::rows::row_homes!("list.highlight", "|DISABLED"),
         )
     };
-    let fades = "list.container(NONE).fades";
+    let motion = (
+        "list.container(NONE).transition",
+        "list.container(NONE).fades",
+    );
     let container = |flags| l.container(pointed(flags, qt));
-    let frame = FrameLook::of(r, always, frame_homes, fades, container)?;
+    let frame = FrameLook::of(r, always, frame_homes, motion, container)?;
     let (inset, inner_radius) =
         frame_room(&l.container(WidgetState::NONE), "list.container(NONE)")?;
     let [radius, _, _, _] = frame.rest().radii();

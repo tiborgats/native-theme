@@ -36,7 +36,7 @@ use super::selection::{
     press_change,
 };
 use super::text_field::{state_mut, state_of};
-use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
+use crate::fade::{PartFade, PartMoves};
 use crate::focus_ring::Focus;
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part};
@@ -982,14 +982,15 @@ pub(crate) const FRAME: [WidgetState; 4] = [
 pub(crate) struct FrameLook {
     /// By [`FRAME`]: at rest, under the pointer, with the focus, and both.
     pub(crate) looks: [Look; 4],
-    /// The frame's fades, where the theme states them.
-    runs: Option<FlagRuns>,
+    /// How the frame goes from one of them to the next.
+    moves: Option<PartMoves>,
 }
 
 impl FrameLook {
     /// The frame of `r` in the states of [`FRAME`], each asked with `always`
-    /// beside it, the part `part` gives for each, at `homes`, with its fades
-    /// at `fades`; dimmed in a disabled view as [`part_opacity`] says.
+    /// beside it, the part `part` gives for each, at `homes`, with its
+    /// transition and its fades at `motion`; dimmed in a disabled view as
+    /// [`part_opacity`] says.
     ///
     /// # Errors
     ///
@@ -999,7 +1000,7 @@ impl FrameLook {
         r: &ResolvedTheme,
         always: WidgetState,
         homes: [&'static str; 4],
-        fades: &'static str,
+        motion: (&'static str, &'static str),
         part: impl Fn(WidgetState) -> native_theme::PartStyle,
     ) -> crate::Mapped<Self> {
         let [rest, hovered, focused, both] = homes;
@@ -1015,7 +1016,7 @@ impl FrameLook {
                 look(s2, focused)?,
                 look(s3, both)?,
             ],
-            runs: FlagRuns::of(r, part(s0 | always).stated_fades(), fades, MIXED),
+            moves: PartMoves::of(r, motion, FRAME, |state| part(state | always)),
         })
     }
 
@@ -1026,38 +1027,33 @@ impl FrameLook {
     }
 
     /// The frame at `now` of a view with the focus or not, the pointer over
-    /// it or not: its fades turned, the next frame asked for while one is
-    /// drawn.
+    /// it or not: `way` taken on, the next frame asked for while it runs.
     pub(crate) fn frame<Message>(
         &self,
-        fades: &mut Fades,
+        way: &mut PartFade,
         (focused, over): (bool, bool),
         now: Instant,
         shell: &mut Shell<'_, Message>,
     ) {
-        if let Some(runs) = &self.runs
-            && fades.frame(runs, frame_state(focused, over), now).1
-        {
+        if way.frame(self.moves.as_ref(), frame_state(focused, over), now) {
             shell.request_redraw();
         }
     }
 
     /// The frame of a view with the focus or not, the pointer over it or
-    /// not, drawn by `fades`.
-    pub(crate) fn look(&self, fades: &Fades, focused: bool, over: bool) -> Look {
-        faded_look(
-            self.runs.as_ref(),
-            fades,
-            frame_state(focused, over),
-            |state| {
-                FRAME
-                    .iter()
-                    .zip(&self.looks)
-                    .find_map(|(at, look)| (*at == state).then_some(look))
-                    .unwrap_or_else(|| self.rest())
-                    .clone()
-            },
-        )
+    /// not, as `way` shows it.
+    pub(crate) fn look(&self, way: &PartFade, focused: bool, over: bool) -> Look {
+        let look = |state| {
+            FRAME
+                .iter()
+                .zip(&self.looks)
+                .find_map(|(at, look)| (*at == state).then_some(look))
+                .unwrap_or_else(|| self.rest())
+                .clone()
+        };
+        let state = frame_state(focused, over);
+        way.look(self.moves.as_ref(), state, &look)
+            .unwrap_or_else(|| look(state))
     }
 }
 
@@ -1648,7 +1644,7 @@ struct Panel<'a, Message, Renderer> {
 struct State {
     focus: Focus,
     over: bool,
-    fades: Fades,
+    frame: PartFade,
     current: Current,
     led: Led,
     /// A side bar's chosen row whose selection Ctrl+Space or a Ctrl+click
@@ -2001,7 +1997,7 @@ where
         tree::State::new(State {
             focus: Focus::default(),
             over: false,
-            fades: Fades::default(),
+            frame: PartFade::default(),
             current: Current::default(),
             led: Led::default(),
             deselected: None,
@@ -2585,7 +2581,7 @@ where
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.ringed = self.ringed(state);
             let shown = (focus.field && focus.window, over);
-            self.look.frame.frame(&mut state.fades, shown, *now, shell);
+            self.look.frame.frame(&mut state.frame, shown, *now, shell);
             match (self.look.double_click, self.look.reveal_wait) {
                 (Some(interval), wait) => {
                     // Where no wait follows a press, the frames still tell
@@ -2666,7 +2662,7 @@ where
         self.view
             .deselected
             .set(state.deselected.is_some() && state.deselected == self.selected);
-        let frame_look = look.frame.look(&state.fades, focused, state.over);
+        let frame_look = look.frame.look(&state.frame, focused, state.over);
         self.view.ground.set(
             frame_look
                 .fill()
