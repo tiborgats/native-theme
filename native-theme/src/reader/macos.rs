@@ -21,7 +21,7 @@ use super::{
 use crate::detect::OsVersion;
 #[cfg(all(target_os = "macos", feature = "macos"))]
 use crate::error::Error;
-use crate::macos::{AppearanceColors, MacosSettings};
+use crate::macos::{AppearanceColors, MacosSettings, NumberDefault};
 use crate::preset::Preset;
 use crate::query::{Contrast, MotionPreference, Scheme, ThemeContext};
 use crate::roles::SurfaceColors;
@@ -114,7 +114,7 @@ pub(crate) fn context_from_settings(settings: &MacosSettings) -> ThemeContext {
         .with_contrast(contrast(settings))
         .with_reduced_transparency(on(flags.reduce_transparency))
         .with_differentiate_without_color(on(flags.differentiate_without_color))
-        .with_button_shapes(on(settings.unwatched.toolbar_button_shapes));
+        .with_button_shapes(on(is_on(settings.unwatched.toolbar_button_shapes)));
     if on(flags.reduce_motion) {
         context.motion = MotionPreference::Reduced;
     }
@@ -130,11 +130,20 @@ pub(crate) fn context_from_settings(settings: &MacosSettings) -> ThemeContext {
 /// `text_rendering.smoothing`, where the user default is set; full keyboard
 /// access ([`full_keyboard_access`]); and the three the 0.7.2 reader always
 /// sets: `scheme`, `theme_name` ([`THEME_NAME`]) and `font_dpi`
-/// (`macos::FONT_DPI`).
+/// (`macos::FONT_DPI`). A user default that holds no number is not stated,
+/// and a diagnostic names it.
 pub(crate) fn overrides_from_settings(settings: &MacosSettings) -> SystemOverrides {
     let contrast = contrast(settings);
-    let (full_keyboard_access, unknown_mode) =
-        full_keyboard_access(settings.unwatched.keyboard_ui_mode);
+    let unwatched = settings.unwatched;
+    let (full_keyboard_access, unknown_mode) = full_keyboard_access(unwatched.keyboard_ui_mode);
+    let odd = [
+        ("AppleKeyboardUIMode", unwatched.keyboard_ui_mode),
+        ("AppleFontSmoothing", unwatched.font_smoothing),
+        ("showToolbarButtonShapes", unwatched.toolbar_button_shapes),
+    ]
+    .into_iter()
+    .filter(|(_, value)| *value == NumberDefault::NotANumber)
+    .map(|(name, _)| DiagnosticEntry::new(SOURCE, format!("{name}: its value is not a number")));
     let color_schemes = [
         (Scheme::Light, settings.light.as_ref()),
         (Scheme::Dark, settings.dark.as_ref()),
@@ -157,25 +166,34 @@ pub(crate) fn overrides_from_settings(settings: &MacosSettings) -> SystemOverrid
         font_dpi: Some(crate::macos::FONT_DPI),
         overlay_scrollbars: scrollbar.map(|s| s.overlay_mode),
         scrollbar_width_px: scrollbar.map(|s| s.groove_width),
-        text_rendering: settings
-            .unwatched
-            .font_smoothing
+        text_rendering: is_on(unwatched.font_smoothing)
             .map(|smoothing| TextRendering::new(None, None, None, Some(smoothing))),
         full_keyboard_access,
-        diagnostics: unknown_mode.into_iter().collect(),
+        diagnostics: unknown_mode.into_iter().chain(odd).collect(),
         ..SystemOverrides::default()
+    }
+}
+
+/// Whether the switch the user default `value` stands for is on: off at 0, on
+/// at another number, not stated where it holds none.
+fn is_on(value: NumberDefault) -> Option<bool> {
+    match value {
+        NumberDefault::Number(number) => Some(number != 0),
+        NumberDefault::Absent | NumberDefault::NotANumber => None,
     }
 }
 
 /// Whether full keyboard access is on by the user default
 /// `AppleKeyboardUIMode`: on at 2, off at 0 and where the default is absent
-/// (measured/macos-rows.md MAC-21.1, MAC-30.1). Another value has no reading:
-/// it is not stated, and the diagnostic names it.
-fn full_keyboard_access(mode: Option<isize>) -> (Option<bool>, Option<DiagnosticEntry>) {
+/// (measured/macos-rows.md MAC-21.1, MAC-30.1). Another number has no
+/// reading: it is not stated, and the diagnostic names it; nor has what is no
+/// number, which [`overrides_from_settings`] reports.
+fn full_keyboard_access(mode: NumberDefault) -> (Option<bool>, Option<DiagnosticEntry>) {
     match mode {
-        Some(FULL_KEYBOARD_ACCESS) => (Some(true), None),
-        None | Some(0) => (Some(false), None),
-        Some(mode) => (
+        NumberDefault::Number(FULL_KEYBOARD_ACCESS) => (Some(true), None),
+        NumberDefault::Absent | NumberDefault::Number(0) => (Some(false), None),
+        NumberDefault::NotANumber => (None, None),
+        NumberDefault::Number(mode) => (
             None,
             Some(DiagnosticEntry::new(
                 SOURCE,

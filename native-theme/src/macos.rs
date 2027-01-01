@@ -66,12 +66,15 @@ fn nscolor_to_rgba(color: &NSColor, extended_srgb: &NSColorSpace) -> Option<crat
 const OLDEST_MAJOR: u32 = 11;
 
 /// Whether `version` has the calls the reader and the SF Symbols loader make.
+/// 10.16 counts as macOS 11, and the generation table and the insertion point's
+/// colour take it as they take 11: no macOS 10 had that number, 10.15 being
+/// its last, so a system that reports it is a later one.
 #[cfg_attr(
     not(all(target_os = "macos", any(feature = "macos", feature = "system-icons"))),
     allow(dead_code)
 )]
 pub(crate) fn is_supported(version: crate::detect::OsVersion) -> bool {
-    version.major >= OLDEST_MAJOR
+    version.major >= OLDEST_MAJOR || (version.major == 10 && version.minor >= 16)
 }
 
 /// The first macOS major version with `NSColor.textInsertionPointColor`
@@ -272,7 +275,7 @@ fn read_scrollbar(mtm: objc2::MainThreadMarker) -> Scrollbar {
 /// The running macOS version, from `NSProcessInfo.operatingSystemVersion`
 /// (a safe binding in objc2-foundation 0.3.2), for the generation table.
 /// AppKit's components are never negative; one that were would read as 0, and
-/// a version of 0.0.0 gets `macos-monterey` with `VersionMatch::PresetNewer`.
+/// a version of 0.0.0 is not supported ([`is_supported`]).
 /// Early macOS 26 betas reported 16 here to a binary built against the macOS
 /// 15 SDK; `detect::generation::MACOS_GENERATIONS` gives the sources and the mapping.
 #[cfg(all(target_os = "macos", any(feature = "macos", feature = "system-icons")))]
@@ -327,9 +330,24 @@ fn read_accessibility() -> AccessibilityOptions {
     }
 }
 
+/// What a user default that holds a number holds: macOS writes a number or a
+/// Boolean, which is a number too, and anything else has no reading, where
+/// `integerForKey` and `boolForKey` would give 0 for most of it.
+#[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum NumberDefault {
+    /// The user default is not set.
+    #[default]
+    Absent,
+    /// The number; 1 for a Boolean that is on, 0 for one that is off.
+    Number(isize),
+    /// Another object, a text that spells a number among them.
+    NotANumber,
+}
+
 /// The settings the reader reads whose change no notification is known to
-/// report, each `None` where the user default is absent: `watch`'s
-/// `UnwatchedSettings` on macOS, and a part of [`MacosSettings`].
+/// report: `watch`'s `UnwatchedSettings` on macOS, and a part of
+/// [`MacosSettings`].
 #[cfg_attr(not(all(target_os = "macos", feature = "macos")), allow(dead_code))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct UnwatchedMacosSettings {
@@ -338,16 +356,25 @@ pub(crate) struct UnwatchedMacosSettings {
     /// reader does not ask `NSApplication` for it: the call creates the
     /// process's application object, and a toolkit that makes one of its own
     /// class later finds the wrong one.
-    pub(crate) keyboard_ui_mode: Option<isize>,
-    /// The global user default `AppleFontSmoothing`, as `boolForKey` reads
-    /// it: `false` for 0, `true` for another number.
-    pub(crate) font_smoothing: Option<bool>,
+    pub(crate) keyboard_ui_mode: NumberDefault,
+    /// The global user default `AppleFontSmoothing`: 0 while it is off.
+    pub(crate) font_smoothing: NumberDefault,
     /// The user default `showToolbarButtonShapes` of
     /// `com.apple.universalaccess`, 1 while the shapes of toolbar buttons are
     /// shown, on macOS 15 and 26 (measured/macos-rows.md MAC-54.1, MAC-56.4).
     /// That macOS lets an application read it is not verified; where it does
     /// not, the default reads as absent.
-    pub(crate) toolbar_button_shapes: Option<bool>,
+    pub(crate) toolbar_button_shapes: NumberDefault,
+}
+
+/// What the object `value` of a user default holds.
+#[cfg(all(target_os = "macos", feature = "macos"))]
+fn number_default(value: &objc2::runtime::AnyObject) -> NumberDefault {
+    value
+        .downcast_ref::<NSNumber>()
+        .map_or(NumberDefault::NotANumber, |number| {
+            NumberDefault::Number(number.integerValue())
+        })
 }
 
 /// Read [`UnwatchedMacosSettings`] from the user defaults.
@@ -355,28 +382,26 @@ pub(crate) struct UnwatchedMacosSettings {
 pub(crate) fn read_unwatched_settings() -> UnwatchedMacosSettings {
     use objc2::AnyThread as _;
 
-    /// The default `key` of `defaults` as a Boolean.
-    fn boolean(defaults: &NSUserDefaults, key: &str) -> Option<bool> {
-        let key = NSString::from_str(key);
+    /// The default `key` of `defaults`.
+    fn number(defaults: &NSUserDefaults, key: &str) -> NumberDefault {
         defaults
-            .objectForKey(&key)
-            .map(|_| defaults.boolForKey(&key))
+            .objectForKey(&NSString::from_str(key))
+            .map_or(NumberDefault::Absent, |value| number_default(&value))
     }
 
     let defaults = NSUserDefaults::standardUserDefaults();
-    let keyboard_ui_mode = NSString::from_str("AppleKeyboardUIMode");
     let accessibility = NSUserDefaults::initWithSuiteName(
         NSUserDefaults::alloc(),
         Some(&NSString::from_str("com.apple.universalaccess")),
     );
     UnwatchedMacosSettings {
-        keyboard_ui_mode: defaults
-            .objectForKey(&keyboard_ui_mode)
-            .map(|_| defaults.integerForKey(&keyboard_ui_mode)),
-        font_smoothing: boolean(&defaults, "AppleFontSmoothing"),
+        keyboard_ui_mode: number(&defaults, "AppleKeyboardUIMode"),
+        font_smoothing: number(&defaults, "AppleFontSmoothing"),
         toolbar_button_shapes: accessibility
             .as_deref()
-            .and_then(|defaults| boolean(defaults, "showToolbarButtonShapes")),
+            .map_or(NumberDefault::Absent, |defaults| {
+                number(defaults, "showToolbarButtonShapes")
+            }),
     }
 }
 
@@ -663,7 +688,12 @@ mod tests {
     #[test]
     fn macos_is_read_from_version_11() {
         use crate::detect::OsVersion;
+        assert!(!is_supported(OsVersion::new(0, 0, 0)));
         assert!(!is_supported(OsVersion::new(10, 15, 7)));
+        // A number no macOS 10 had: read, and on the path of macOS 11.
+        let compatible = OsVersion::new(10, 16, 0);
+        assert!(is_supported(compatible));
+        assert!(!has_text_insertion_point_color(compatible));
         assert!(is_supported(OsVersion::new(11, 0, 0)));
         assert!(is_supported(OsVersion::new(27, 0, 1)));
     }
@@ -690,6 +720,26 @@ mod tests {
     #[test]
     fn two_reads_of_the_user_defaults_are_equal() {
         assert_eq!(read_unwatched_settings(), read_unwatched_settings());
+    }
+
+    /// A user default is read as the number it holds, a Boolean too; a text,
+    /// which `defaults write` makes where no type is given, is none, where
+    /// `boolForKey` reads "2" as off and `integerForKey` "on" as 0.
+    #[cfg(all(target_os = "macos", feature = "macos"))]
+    #[test]
+    fn a_user_default_is_a_number_or_none() {
+        for (value, want) in [
+            (NSNumber::new_isize(2), 2),
+            (NSNumber::new_isize(0), 0),
+            (NSNumber::new_bool(true), 1),
+            (NSNumber::new_bool(false), 0),
+        ] {
+            assert_eq!(number_default(&value), NumberDefault::Number(want));
+        }
+        for text in ["2", "on"] {
+            let text = NSString::from_str(text);
+            assert_eq!(number_default(&text), NumberDefault::NotANumber);
+        }
     }
 
     /// A colour outside sRGB keeps its numbers: Display P3's red is above 1.0

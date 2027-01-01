@@ -515,8 +515,8 @@ pub(crate) fn macos_cases() -> Vec<(
 )> {
     use crate::detect::OsVersion;
     use crate::macos::{
-        AccessibilityOptions, AppearanceColors, MacosSettings, UnwatchedMacosSettings,
-        WidgetFontData,
+        AccessibilityOptions, AppearanceColors, MacosSettings, NumberDefault,
+        UnwatchedMacosSettings, WidgetFontData,
     };
     use crate::preset::Preset;
     let base = default_macos_settings;
@@ -693,9 +693,9 @@ pub(crate) fn macos_cases() -> Vec<(
             "full keyboard access, no font smoothing, toolbar button shapes",
             MacosSettings {
                 unwatched: UnwatchedMacosSettings {
-                    keyboard_ui_mode: Some(2),
-                    font_smoothing: Some(false),
-                    toolbar_button_shapes: Some(true),
+                    keyboard_ui_mode: NumberDefault::Number(2),
+                    font_smoothing: NumberDefault::Number(0),
+                    toolbar_button_shapes: NumberDefault::Number(1),
                 },
                 ..base()
             },

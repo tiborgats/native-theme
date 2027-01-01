@@ -198,7 +198,8 @@ impl OnLook {
     /// with its line #000024 / #cfffff, the slider's #0039c6 / #287bd7
     /// (measured/macos-rows.md MAC-CTC-3.5, MAC-57.27), the disabled toggle's
     /// #0036bd7a / #3586df78, macOS 27's #0036bebe / #3585debc, which over
-    /// the window is the disabled switch's too (MAC-57.28, MAC-58.50). What
+    /// the window is the disabled switch's too, but for macOS 27's in light
+    /// ([`golden_gate`]; MAC-57.28, MAC-58.50). What
     /// was not read there, the pressed fills and the switch that is on, keeps
     /// its weight.
     fn new(scheme: Scheme, contrast: Contrast) -> Self {
@@ -237,12 +238,14 @@ fn mixed_in(scheme: Scheme) -> Color {
     }
 }
 
-/// Each channel of `accent`, of 0 to 255, times `slope` plus `offset`.
+/// Each channel of `accent`, of 0 to 255, times `slope` plus `offset`, held
+/// within sRGB, or within the accent's own channel where that lies outside it.
 fn line(accent: Color, slope: f32, offset: f32) -> Color {
     let channel = |v: f32| {
-        ((v * 255.0).round() * slope + offset)
+        let level = (v * 255.0).round();
+        (level * slope + offset)
             .round()
-            .clamp(0.0, 255.0)
+            .clamp(level.min(0.0), level.max(255.0))
             / 255.0
     };
     Color::rgb(channel(accent.r), channel(accent.g), channel(accent.b))
@@ -386,9 +389,13 @@ pub(super) fn golden_gate(accent: Color, scheme: Scheme, contrast: Contrast) -> 
             line(accent, 1.0, 20.0),
         ),
     };
-    let switch_disabled = match contrast {
-        Contrast::Normal => switch_disabled,
-        _ => disabled,
+    // Under Increase Contrast over the window #4169cb, which the switched on button's mix misses by
+    // 2 levels of blue, and #2e69aa, which it gives: the switch's own reading and the later one
+    // (derived, macos-rows.md MAC-58.50; the button's, MAC-57.28).
+    let switch_disabled = match (contrast, scheme) {
+        (Contrast::Normal, _) => switch_disabled,
+        (_, Scheme::Light) => accent.mix_srgb(with, 0.16).with_alpha(disabled_alpha),
+        (_, Scheme::Dark) => disabled,
     };
     AccentPaints {
         // macOS 26's mix at another alpha: #0075f5b3 and #0b80ffb4 on the default accent (measured,
