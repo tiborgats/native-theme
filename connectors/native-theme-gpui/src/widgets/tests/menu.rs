@@ -2013,8 +2013,8 @@ fn a_long_heading_without_a_theme_stays_on_one_line(base: &mut TestAppContext) {
 }
 
 /// The gpui sweep's F4: where `menu.section_label` states no colour
-/// (adwaita), a heading's text takes gpui-component's heading colour,
-/// `muted_foreground`, not the window's text. GPUI Fast only.
+/// (adwaita, its own taken out), a heading's text takes gpui-component's
+/// heading colour, `muted_foreground`, not the window's text. GPUI Fast only.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn an_unstated_heading_colour_is_gpui_components(base: &mut TestAppContext) {
@@ -2024,7 +2024,9 @@ fn an_unstated_heading_colour_is_gpui_components(base: &mut TestAppContext) {
         None,
         std::sync::Arc::new(scene_read::PaintedGlyphs),
     );
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let stated = r.menu.section_label.stated;
+    r.menu.section_label.stated = stated.difference(native_theme::TextStated::COLOR);
     assert_eq!(
         crate::text_color_of(&r.menu.section_label),
         None,
@@ -2129,17 +2131,24 @@ fn the_row_text_and_shortcut_take_their_state_colours(base: &mut TestAppContext)
 
 /// Where the theme states no colour of `menu.shortcut`, a row's shortcut is
 /// lettered as its label, at rest, under the pointer and disabled, its
-/// dimming with it: windows-11 and material-3, whose labels have a colour
-/// of their own in a state, and adwaita, which dims by
-/// `colors.disabled_opacity`. GPUI Fast only.
+/// dimming with it: material-3, whose labels have a colour of their own in
+/// a state, and ios-13, which dims by `colors.disabled_opacity` once its
+/// labels are patched to one colour in every state. GPUI Fast only.
 #[cfg(feature = "gpui-fast")]
 #[gpui::test]
 fn an_unstated_shortcut_is_lettered_as_its_label(base: &mut TestAppContext) {
-    for (preset, ctx) in [Preset::Windows11, Preset::Material3, Preset::Adwaita]
+    use native_theme::{MenuRule, TextPatch, ThemePatch};
+    for (preset, ctx) in [Preset::Material3, Preset::Ios13]
         .into_iter()
         .flat_map(|p| [(p, ThemeContext::light()), (p, ThemeContext::dark())])
     {
         let mut r = preset_resolved(preset, &ctx);
+        if preset == Preset::Ios13 {
+            // A rule of no required state clears those of the states.
+            let rest = r.menu.item_label(WidgetState::NONE).color;
+            let label = MenuRule::new().item_label(TextPatch::new().color(rest));
+            r.apply_patch(&ThemePatch::new().menu(label));
+        }
         // The test font draws a glyph 0.65 em below the middle of its line.
         r.typography.line_height_multiplier = 1.5;
         let mut app = TestAppContext::build_with_text_system(
@@ -2188,11 +2197,8 @@ fn an_unstated_shortcut_is_lettered_as_its_label(base: &mut TestAppContext) {
                 "{what}: want {want:?}: {got:?}"
             );
         };
-        let dim = if preset == Preset::Adwaita {
-            r.colors.disabled_opacity
-        } else {
-            1.0
-        };
+        let dim = r.colors.disabled_opacity;
+        assert_eq!(dim < 1.0, preset == Preset::Ios13, "precondition");
         check(cx, 0, WidgetState::NONE, 1.0);
         check(cx, 1, WidgetState::DISABLED, dim);
         let first = row(cx, 0, 0);

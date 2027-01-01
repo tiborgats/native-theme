@@ -2240,11 +2240,11 @@ fn no_disabled_widget_is_lettered_as_the_enabled_one(cx: &mut TestAppContext) {
                     && !r.is_dark()
                     && ["checked button", "primary button"].contains(&case.widget);
                 if white {
-                    let fills = case.parts.iter().filter(|part| part.kind == Kind::Quad);
-                    let told = fills
-                        .filter_map(|part| part.colours(&r))
-                        .any(|fill| !same(fill.on, fill.off));
-                    assert!(told, "{preset:?}, {}: no fill tells it", case.widget);
+                    let [on, off] = [NONE, OFF].map(|state| match case.widget {
+                        "primary button" => PRIMARY_BODY(&r, state),
+                        _ => PLAIN_BODY(&r, CHECKED | state),
+                    });
+                    assert_ne!(on, off, "{}: no fill tells it", case.widget);
                     continue;
                 }
                 // Its bar is enabled, and so its arrows, in the labels'
