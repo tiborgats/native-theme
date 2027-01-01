@@ -366,11 +366,14 @@ fn a_lists_keys_are_its_toolkits(base: &mut TestAppContext) {
             r.list.interaction = Some(toolkit);
         });
         if from > 2 {
-            // Out of the view at first.
+            // Out of the view at first. The List's setter tells gpui of no
+            // change, as gpui-component leaves that to who calls it: GPUI
+            // Fast, which draws changed views alone, keeps the list as it was.
             click(cx, 0, Modifiers::none(), true);
             cx.update(|window, cx| {
                 list.state.update(cx, |list, cx| {
                     list.set_selected_index(Some(IndexPath::default().row(from)), window, cx);
+                    cx.notify();
                 });
             });
         } else {
