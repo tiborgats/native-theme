@@ -18,6 +18,7 @@ use iced_widget::text_input;
 use native_theme::{ResolvedTheme, WidgetState};
 use num_traits::{Bounded, Num, NumAssignOps};
 
+use super::super::row::over_the_parts;
 use super::super::steps::{StepArrows, StepColors, StepColumn};
 use super::super::text_field::{FieldFades, field_state, field_status, state_mut, state_of};
 use crate::fade::Fades;
@@ -345,14 +346,19 @@ where
             .as_widget()
             .draw(child, renderer, theme, style, layout, cursor, viewport);
         if let Some(buttons) = Self::buttons(layout) {
-            self.arrows.draw(
-                renderer,
-                buttons,
-                &state.arrows,
-                shown.buttons,
-                style.text_color,
-                *viewport,
-            );
+            let states = shown.buttons;
+            let bounds = layout.bounds();
+            let cornered = (self.arrows).draw_boxes(renderer, buttons, states, bounds, *viewport);
+            over_the_parts(renderer, cornered, *viewport, |renderer| {
+                self.arrows.draw(
+                    renderer,
+                    buttons,
+                    &state.arrows,
+                    states,
+                    style.text_color,
+                    *viewport,
+                );
+            });
         }
     }
 
@@ -388,7 +394,8 @@ where
 /// further in `input.text(DISABLED).color`, faded by `input.disabled_opacity`
 /// where that is the one at rest; the text colour handed down where the
 /// theme states none.
-/// The buttons have no fill of their own. They stand in `input.step_column`
+/// The buttons have the fill and the line of `input.step_button` where the
+/// theme states them, else none of their own. They stand in `input.step_column`
 /// where the theme states one, a long number cut where it starts, else in
 /// iced_aw's own places; from right to left that column stands at the
 /// field's left. Where the theme states `input.step_buttons` `Row` they
@@ -423,8 +430,8 @@ where
 ///
 /// # Errors
 ///
-/// [`crate::Unmapped`] where the theme states the field or a fade in a form
-/// iced cannot draw; a value the arrows cannot be drawn in leaves iced_aw's
+/// [`crate::Unmapped`] where the theme states the field, a fade or a step
+/// button's box in a form iced cannot draw; a value the arrows cannot be drawn in leaves iced_aw's
 /// letters.
 pub fn number_arrows<'a, T, Message, Renderer>(
     r: &ResolvedTheme,
@@ -435,7 +442,7 @@ where
     Message: 'a + Clone,
     Renderer: 'a + text::Renderer<Font = iced_core::Font> + svg::Renderer,
 {
-    let arrows = StepArrows::of(r);
+    let arrows = StepArrows::of(r)?;
     let column = StepColumn::of(r);
     let style: FieldStyle = Rc::new(crate::styles::text_input(r)?);
     let fades = FieldFades::input(r);

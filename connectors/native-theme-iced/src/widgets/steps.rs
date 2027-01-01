@@ -1,5 +1,5 @@
-//! A number field's two step buttons: where the theme puts them and the
-//! arrows, or the plus and minus, drawn in them, for [`super::NumberField`]
+//! A number field's two step buttons: where the theme puts them, their boxes
+//! and the arrows, or the plus and minus, drawn in them, for [`super::NumberField`]
 //! and `number_arrows`.
 
 use iced_core::{
@@ -7,10 +7,13 @@ use iced_core::{
 };
 use native_theme::{Direction, IconStated, IconStyle, ResolvedTheme, StepButtons, WidgetState};
 
+use self::boxes::StepBoxes;
 use super::mark::{MarkPaint, Turn, Written, faded_paint};
 use crate::fade::{Fades, FlagRuns};
 use crate::opacity::ink;
-use crate::text_color_of;
+use crate::{Mapped, text_color_of};
+
+mod boxes;
 
 /// The step buttons' arrows' colours: `input.step_arrow`'s in each state,
 /// and where the theme leaves that unstated the field's text colour, at rest
@@ -110,14 +113,22 @@ pub(crate) struct StepArrows {
     sign_size: Option<f32>,
     pub(crate) colors: StepColors,
     fades: Option<FlagRuns<IconStated>>,
+    /// `input.step_button`, where the theme states a box to draw.
+    boxes: Option<StepBoxes>,
 }
 
 impl StepArrows {
     /// `r`'s.
-    pub(crate) fn of(r: &ResolvedTheme) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where the theme states the buttons' boxes in a
+    /// form iced cannot draw.
+    pub(crate) fn of(r: &ResolvedTheme) -> Mapped<Self> {
         let signs = is_row(r);
         let own = r.input.step_arrow(WidgetState::NONE);
-        Self {
+        Ok(Self {
+            boxes: StepBoxes::of(r)?,
             marks: if signs { None } else { step_arrows(r) },
             signs,
             sign_size: Some(own.size)
@@ -127,7 +138,22 @@ impl StepArrows {
                 .or_else(|| super::drop_down::text_size(&r.input.text(WidgetState::NONE))),
             colors: StepColors::of(r),
             fades: step_arrow_fades(r),
-        }
+        })
+    }
+
+    /// Paints the boxes of `buttons` at `states` in the field at `field`.
+    /// Whether their glyphs need a layer made after them
+    /// ([`super::row::over_the_parts`]).
+    pub(crate) fn draw_boxes<Renderer: iced_core::Renderer>(
+        &self,
+        renderer: &mut Renderer,
+        buttons: [Rectangle; 2],
+        states: [WidgetState; 2],
+        field: Rectangle,
+        clip: Rectangle,
+    ) -> bool {
+        (self.boxes.as_ref())
+            .is_some_and(|boxes| boxes.draw(renderer, buttons, states, field, clip))
     }
 
     /// Whether [`Self::draw`] draws the buttons' glyphs: the theme's arrows

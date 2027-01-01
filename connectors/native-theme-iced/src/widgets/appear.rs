@@ -420,7 +420,14 @@ const POINTERS: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, Widge
 /// a radio button's dot ([`RADIO_DOT`]), a message's box
 /// ([`MESSAGE_KINDS`]) and the parts only `iced_aw`'s widgets draw, read
 /// beside them.
-const STILL_PARTS: [((&str, &str), Part); 45] = [
+const STILL_PARTS: [((&str, &str), Part); 46] = [
+    (
+        (
+            "input.step_button(NONE).transition",
+            "input.step_button(NONE).fades",
+        ),
+        |r, s| r.input.step_button(s),
+    ),
     (
         (
             "card.container(NONE).transition",

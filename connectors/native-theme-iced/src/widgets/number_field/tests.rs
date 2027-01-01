@@ -20,6 +20,7 @@ use crate::widgets::text_field::tests::{
 use crate::widgets::window_scale;
 
 mod row;
+mod step_button;
 
 const ID: &str = "number";
 const SIZE: Size = Size::new(160.0, 60.0);
@@ -1432,7 +1433,7 @@ fn the_arrows_fade_each_by_itself() -> TestResult {
             .children
             .first()
             .and_then(state_of::<State<P>>);
-        let arrows = StepArrows::of(&app.r);
+        let arrows = StepArrows::of(&app.r).ok()?;
         state.and_then(|state| {
             let shown = state.shown?.get(index).copied()?;
             arrows

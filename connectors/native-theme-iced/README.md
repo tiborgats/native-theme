@@ -307,7 +307,9 @@ let controls: Column<'_, Message> = column![
   chevrons). Where the theme states `input.step_buttons` `Row`, a minus and
   a plus beside each other, each button as large as `input.step_column`
   says, the minus first in the reading direction, in the renderer's default
-  font at `input.step_arrow`'s size. Where the theme states
+  font at `input.step_arrow`'s size; under either glyph the button's box,
+  `input.step_button`'s fill and line for its state, inside the field's
+  corners, where the theme states one. Where the theme states
   `input.interaction`, as wide as its
   range needs (K161), else `iced_aw`'s 127, unless `width` says otherwise;
   from right to left the column at its left. An arrow steps at the press and
@@ -1924,7 +1926,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   groove, fill and ticks, a scroll bar's and a progress bar's groove, a
   switch's track, a splitter's handle, a card, a group box, a dialog's
   panel, a link's box, a tool bar, a status bar, rich text's code blocks,
-  bullets and quotes, a message's box (`styles::container_status`'s
+  bullets and quotes, a number field's step buttons' boxes, a message's box
+  (`styles::container_status`'s
   success, warning and danger), the window's frame and its tools area, and
   with `iced_aw` the date picker's panel (`calendar.popup`) and a badge. A
   radio button's dot is one too, but where the theme states

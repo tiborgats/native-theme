@@ -1,0 +1,160 @@
+//! The boxes of the step buttons (`input.step_button`), as GNOME's two have
+//! them (gnome.md E22, gnome-rows.md GN-39).
+
+use native_theme::{Paint, PartPatch, StepButtons, Stroke, StrokeAlign, StrokeSide};
+
+use super::*;
+
+const RED: native_theme::Color = native_theme::Color::rgb(1.0, 0.0, 0.0);
+const GREEN: native_theme::Color = native_theme::Color::rgb(0.0, 1.0, 0.0);
+const BLUE: native_theme::Color = native_theme::Color::rgb(0.0, 0.0, 1.0);
+const BLACK: native_theme::Color = native_theme::Color::rgb(0.0, 0.0, 0.0);
+
+/// kde-breeze with the two buttons beside each other, from `gap` off the
+/// field's trailing edge, 33 wide and `height` high, and, where `boxed`, a
+/// green line at each one's start side, a red fill under the pointer, a
+/// black one pressed and a blue one disabled.
+fn theme(direction: Direction, [gap, height]: [f32; 2], boxed: bool) -> ResolvedTheme {
+    let button = || InputRule::new();
+    let fill = |color| PartPatch::new().fill(Paint::Solid(color));
+    let line = Stroke::sides(
+        StrokeSide::default(),
+        StrokeSide::default(),
+        StrokeSide::default(),
+        StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(GREEN),
+        },
+        StrokeAlign::Inside,
+    );
+    let row = InputPatch::new().step_buttons(StepButtons::Row);
+    let mut patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().input(row));
+    if boxed {
+        patch = patch
+            .input(button().step_button(PartPatch::new().stroke(line)))
+            .input(button().step_button(fill(RED)).states(WidgetState::HOVER))
+            .input(
+                button()
+                    .step_button(fill(BLACK))
+                    .states(WidgetState::PRESSED),
+            )
+            .input(
+                button()
+                    .step_button(fill(BLUE))
+                    .states(WidgetState::DISABLED),
+            );
+    }
+    let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light().with_direction(direction));
+    r.input.step_column = Some([gap, 33.0, height]);
+    r
+}
+
+/// The colour `right` and `down` of `button`'s top left corner.
+fn at(app: &mut App<i32>, button: Rectangle, right: f32, down: f32) -> Option<[u8; 3]> {
+    let shot = app.window.shot(1.0);
+    let (x, y) = (button.x + right, button.y + down);
+    app.window.pixel(&shot, 1.0, x as u32, y as u32)
+}
+
+/// Each button's box is filled by its own state, and its line stands on its
+/// start side, the left one from left to right and the right one from right
+/// to left: the decrease button's against the number and the increase
+/// button's between the two. Without the reader no pixel is in those
+/// colours.
+#[test]
+fn a_step_button_has_the_stated_box() -> TestResult {
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let r = theme(direction, [2.0, 28.0], true);
+        let mut app = App::new(&r, 99, 0..=100, |field| field.width(140.0))?;
+        let [up, down] = app.arrows();
+        let (start, end) = if direction == Direction::Rtl {
+            (32.0, 0.0)
+        } else {
+            (0.0, 32.0)
+        };
+        let is = |color, pixel| near(pixel, crate::to_color(color), 2.0);
+        let _ = app.at(0, NONE)?;
+        for button in [up, down] {
+            assert!(
+                is(GREEN, at(&mut app, button, start, 14.0)),
+                "{direction:?}"
+            );
+            assert!(!is(GREEN, at(&mut app, button, end, 14.0)), "{direction:?}");
+            assert!(!is(RED, at(&mut app, button, 4.0, 4.0)), "{direction:?}");
+        }
+        let _ = app.at(100, over(up))?;
+        assert!(is(RED, at(&mut app, up, 4.0, 4.0)), "{direction:?}");
+        assert!(!is(RED, at(&mut app, down, 4.0, 4.0)), "{direction:?}");
+        let _ = app.event(press(), over(down))?;
+        let _ = app.at(200, over(down))?;
+        assert!(is(BLACK, at(&mut app, down, 4.0, 4.0)), "{direction:?}");
+        let _ = app.event(release(), over(down))?;
+        // Two steps reach the range's end, where the increase button steps
+        // no further.
+        for _ in 0..2 {
+            let _ = app.event(press(), over(up))?;
+            let _ = app.event(release(), over(up))?;
+        }
+        assert_eq!(app.value, 100, "{direction:?}");
+        let _ = app.at(5000, over(up))?;
+        assert!(is(BLUE, at(&mut app, up, 4.0, 4.0)), "{direction:?}");
+    }
+    Ok(())
+}
+
+/// A box that fills the field's end stays inside its round corner.
+#[test]
+fn a_box_keeps_inside_the_field_s_corner() -> TestResult {
+    let r = theme(Direction::Ltr, [1.0, 30.0], true);
+    let mut app = App::new(&r, 5, 0..=100, |field| field.width(140.0))?;
+    let [up, _] = app.arrows();
+    let _ = app.at(0, over(up))?;
+    let red = crate::to_color(RED);
+    assert!(near(at(&mut app, up, 32.0, 15.0), red, 2.0), "its edge");
+    for down in [0.0, 29.0] {
+        assert!(!near(at(&mut app, up, 32.0, down), red, 60.0), "{down}");
+    }
+    Ok(())
+}
+
+/// Where the theme states no box the pointer fills nothing.
+#[test]
+fn an_unstated_box_is_none() -> TestResult {
+    let r = theme(Direction::Ltr, [2.0, 28.0], false);
+    let mut app = App::new(&r, 5, 0..=100, |field| field.width(140.0))?;
+    let [up, _] = app.arrows();
+    let _ = app.at(0, NONE)?;
+    let rest = at(&mut app, up, 4.0, 4.0);
+    assert_eq!(rest, at(&mut app, up, 0.0, 14.0), "a line");
+    let _ = app.at(100, over(up))?;
+    assert_eq!(at(&mut app, up, 4.0, 4.0), rest);
+    Ok(())
+}
+
+/// iced_aw's number input has the boxes under its glyphs too.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn iced_aw_s_step_buttons_have_the_box_too() -> TestResult {
+    use iced_aw::widget::NumberInput;
+
+    let r = theme(Direction::Ltr, [2.0, 28.0], true);
+    let input = NumberInput::new(&5_i32, 0..=10, |_| ())
+        .padding(8.0)
+        .width(140.0);
+    let mut window = Window::new(crate::widgets::number_arrows(&r, input)?, SIZE)?;
+    let whole = Layout::new(&window.node);
+    let steps = whole.children().nth(1).ok_or("no buttons")?;
+    let up = steps.children().next().ok_or("no button")?.bounds();
+    let cursor = over(up);
+    let _ = window.frame(Instant::now(), cursor);
+    let shot = window.shot_under(1.0, cursor);
+    let pixel = |x: f32| window.pixel(&shot, 1.0, x as u32, up.center_y() as u32);
+    assert!(near(pixel(up.x), crate::to_color(GREEN), 2.0), "its line");
+    assert!(
+        near(pixel(up.x + 4.0), crate::to_color(RED), 2.0),
+        "its fill"
+    );
+    Ok(())
+}
