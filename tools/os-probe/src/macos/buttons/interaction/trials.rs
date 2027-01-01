@@ -251,13 +251,28 @@ fn tip_trial(
         out::put(&mut one, "moved", out::boolean(move_to(at)));
         let mut nudged = n == 1;
         let mut shown = None;
+        let mut refused = None;
         while shown.is_none() && start.elapsed() < TIP_WAIT {
             pump_for(pass.app, POLL);
-            if !nudged && start.elapsed() >= TIP_NUDGE {
-                nudged = true;
-                let _ = move_to(NSPoint::new(at.x + 1.0, at.y));
-            }
             shown = tip_window(pass.app);
+            if shown.is_none() && !nudged && start.elapsed() >= TIP_NUDGE {
+                nudged = true;
+                let to = NSPoint::new(at.x + 1.0, at.y);
+                refused = pass.posts_error(window, &[to], false);
+                if refused.is_some() {
+                    break;
+                }
+                let _ = move_to(to);
+            }
+        }
+        if let Some(reason) = refused {
+            out::put(
+                &mut one,
+                "error",
+                out::unavailable(format!("before the 1 pt move: {reason}")),
+            );
+            tries.push(Value::Table(one));
+            continue;
         }
         if let Some(tip) = shown {
             out::put(
@@ -592,6 +607,15 @@ pub(in crate::macos::buttons) fn cmd_click_table(pass: &Pass<'_>) -> Table {
         let made_first = post_click(at, flags, first);
         let counts = pump_clicks(pass.app, gap.saturating_sub(start.elapsed()));
         out::put_table(&mut r, "after_first", state(between, counts));
+        if let Some(reason) = pass.posts_error(&window, &[at], false) {
+            out::put(
+                &mut r,
+                "error",
+                out::unavailable(format!("before the second click: {reason}")),
+            );
+            out::put_table(&mut t, pair.name, r);
+            continue;
+        }
         out::put(
             &mut r,
             "second_after_ms",
@@ -847,6 +871,14 @@ fn type_trial(
     }
     while start.elapsed() < pause {
         pump_for(pass.app, POLL);
+    }
+    if let Some(reason) = pass.posts_error(window, &[], true) {
+        out::put(
+            &mut row,
+            "error",
+            out::unavailable(format!("before \"e\": {reason}")),
+        );
+        return (row, None);
     }
     let sent = start.elapsed().as_secs_f64() * 1000.0;
     let made_e = shots::post_key(KEY_E, NO_FLAGS);
