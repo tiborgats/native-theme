@@ -11,6 +11,8 @@ use gpui_component::input::InputState;
 
 use super::*;
 
+mod gtk;
+
 /// The field's wrapper's debug selector.
 const FIELD: &str = "number-field";
 
@@ -526,8 +528,10 @@ fn the_page_keys_and_the_step_modifier_step_by_ten(cx: &mut TestAppContext) {
 
 /// Each key, the wheel and an arrow's press by `input.interaction`, from 50,
 /// as the numbers they give: GNOME's Page keys are ten steps and take no
-/// modifier, and its notch is one step with Ctrl or Shift held too
-/// (gnome-rows.md GN-23, GN-83.21), where Qt's with Ctrl are ten (K243).
+/// modifier but Ctrl, which gives the range's end, and its notch is one step
+/// with Ctrl or Shift held too
+/// (gnome-rows.md GN-23, GN-83.21, GN-89.28), where Qt's with Ctrl are ten
+/// (K243).
 /// Windows' Page keys move by 10 and Ctrl changes nothing (windows.md E62);
 /// its keys with Shift were not read. macOS's stepper was not measured, so it is as where the theme states
 /// none. Under Qt's rules GNOME's row would read 60 at the Ctrl keys, and
@@ -546,7 +550,7 @@ fn a_number_fields_keys_are_its_toolkits(base: &mut TestAppContext) {
         "shift-pageup",
         "shift-up",
     ];
-    let gtk = [51.0, 49.0, 60.0, 40.0, 50.0, 50.0, 50.0, 50.0, 50.0];
+    let gtk = [51.0, 49.0, 60.0, 40.0, 50.0, 50.0, 100.0, 50.0, 50.0];
     let silent = [51.0, 49.0, 50.0, 50.0, 50.0, 50.0, 50.0, 50.0, 50.0];
     let winui = [51.0, 49.0, 60.0, 40.0, 51.0, 49.0, 60.0, 50.0, 50.0];
     for (toolkit, want, held) in [
