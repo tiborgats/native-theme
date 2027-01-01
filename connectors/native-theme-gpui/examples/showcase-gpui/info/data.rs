@@ -1585,8 +1585,8 @@ pub fn list_row(
 #[cfg(feature = "widgets")]
 /// The claims of a disabled row of an enabled `view`, drawn by `drawn_in`,
 /// under `r`, in a view without the focus where `unfocused`: its label, and
-/// under the pointer, where the theme states `list.interaction`, its
-/// highlight and label, asked with `DISABLED`, never `SELECTED`
+/// under the pointer, where the theme states `list.interaction`
+/// `QtItemView`, its highlight and label, asked with `DISABLED`, never `SELECTED`
 /// (kde-more.md K275 (1)); its ground the view's; the keys and presses
 /// pass it over.
 fn disabled_row_claims(
