@@ -94311,3 +94311,39 @@ scheme = "dark"
 at = "list.striped_highlight_fills_row"
 value = true
 source = "measured/macos-rows.md MAC-60.58: with both stripes and grid lines"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "toolbar.text_button_stroke.width"
+value = 1.0
+source = "measured/macos-rows.md MAC-17.2, MAC-54.2: 1 px"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "toolbar.text_button_stroke.width"
+value = 1.0
+source = "measured/macos-rows.md MAC-17.2, MAC-54.2: 1 px"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "toolbar.text_button_stroke.color"
+value = "#dfdfdf"
+source = "measured/macos-rows.md MAC-54.2: the outline a titled button has at rest"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "toolbar.text_button_stroke.color"
+value = "#414141"
+source = "measured/macos-rows.md MAC-54.2: the outline a titled button has at rest"

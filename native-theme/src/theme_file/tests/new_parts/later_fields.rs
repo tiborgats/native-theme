@@ -251,6 +251,18 @@ a_field_is_read_back! {
 }
 
 a_field_is_read_back! {
+    /// `toolbar.text_button_stroke`; the button's own line states none.
+    a_titled_tool_button_s_line_is_read_back:
+    toolbar.text_button_stroke = Stroke::uniform(1.0, RED);
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .toolbar(ToolbarPatch::new().text_button_stroke(Stroke::uniform(1.0, RED))),
+    );
+    "[widgets.toolbar]\ntext_button_stroke = { width = 1.0, color = \"#ff0000\" }\n";
+    "[widgets.toolbar]\nbutton.stroke = { width = 1.0, color = \"#ff0000\" }\n"
+}
+
+a_field_is_read_back! {
     /// `list.striped_highlight_fills_row`; the stripes alone state none.
     a_highlight_among_stripes_is_read_back:
     list.striped_highlight_fills_row = true;

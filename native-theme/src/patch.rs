@@ -1578,6 +1578,7 @@ widget_patch! {
             menu_arrow_room: f32 => size,
             image_button_width: f32 => size,
             text_button_as_push_button: bool => none,
+            text_button_stroke: Stroke => stroke,
         }
     }
 }

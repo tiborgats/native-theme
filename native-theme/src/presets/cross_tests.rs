@@ -9,7 +9,7 @@ use crate::paint::Paint;
 use crate::preset::{Preset, Theme};
 use crate::query::{MotionPreference, Scheme, ThemeContext, WidgetState};
 use crate::reader::SystemOverrides;
-use crate::style::{FocusTravel, PartStyle};
+use crate::style::{FocusTravel, PartStated, PartStyle};
 use crate::widgets::{ButtonInteraction, MarkReveal, ResolvedTheme, SliderInteraction};
 
 /// The macOS presets, oldest first.
@@ -187,6 +187,39 @@ fn stated_by_macos<T: Copy + PartialEq + std::fmt::Debug>(
 #[test]
 fn macos_menus_linger() {
     stated_by_macos([118, 116, 125], |theme| theme.timings.menu_linger_ms);
+}
+
+/// A tool button of macOS 15 that shows a title has a line at rest, which one with an image alone
+/// has not (macos-rows.md MAC-54.2, MAC-17.2); hovered, held and checked the whole body is filled.
+#[test]
+fn montereys_titled_tool_button_has_a_line() {
+    for (preset, theme) in every_theme() {
+        let toolbar = &theme.toolbar;
+        if preset != Preset::MacosMonterey {
+            assert_eq!(toolbar.text_button_stroke, None, "{preset:?}");
+            continue;
+        }
+        let grey = if theme.context.scheme == Scheme::Dark {
+            0x41
+        } else {
+            0xdf
+        };
+        let line = Stroke::uniform(1.0, Color::from_srgb8(grey, grey, grey, 0xff));
+        assert_eq!(toolbar.text_button_stroke, Some(line));
+        let stroke = PartStated::STROKE;
+        for state in [WidgetState::NONE, WidgetState::DISABLED] {
+            assert!(!toolbar.button(state).stated.contains(stroke), "{state:?}");
+        }
+        for state in [
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::CHECKED,
+        ] {
+            let button = toolbar.button(state);
+            assert!(button.stated.contains(stroke), "{state:?}");
+            assert_eq!(button.stroke, Stroke::None, "{state:?}");
+        }
+    }
 }
 
 /// In a table of macOS with stripes and grid lines the chosen row is square and as wide as the

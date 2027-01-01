@@ -1544,7 +1544,7 @@ reason = "the command bar's buttons were read with their label, below the icon o
 presets = ["macos-monterey"]
 properties = ["toolbar.button.stroke.rest"]
 row = "measured/macos-rows.md MAC-17.2"
-reason = "a line of #0000000d round a button with a title and none round an image; the part does not know which it holds"
+reason = "none round an image; the line round a button with a title is toolbar.text_button_stroke"
 
 [[reason]]
 presets = ["macos-tahoe"]
@@ -1995,3 +1995,15 @@ presets = ["kde-breeze", "adwaita", "windows-11"]
 properties = ["list.striped_highlight_fills_row"]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
 reason = "no row of this platform names it: the highlight is as in a list without stripes"
+
+[[reason]]
+presets = ["macos-tahoe", "macos-golden-gate"]
+properties = ["toolbar.text_button_stroke"]
+row = "measured/macos-rows.md MAC-54.3, MAC-57.17"
+reason = "a button has the same look with a title and with an image"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita", "windows-11"]
+properties = ["toolbar.text_button_stroke"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names a line of its own for a button with a text"

@@ -560,8 +560,8 @@ struct SchemeColors {
     /// not stated.
     toolbar_button_edge: Option<FieldEdge>,
     /// The line of a toolbar button that is not checked where the user has
-    /// the shapes of toolbar buttons shown; `None` where the setting changes
-    /// nothing.
+    /// the shapes of toolbar buttons shown, and of one with a title without
+    /// the setting too; `None` where the setting changes nothing.
     toolbar_button_shape: Option<Color>,
     /// A toolbar button's label disabled.
     toolbar_label_disabled: Color,
@@ -5275,6 +5275,7 @@ fn lay_border_over(c: &mut SchemeColors, border: Color) {
     }
     c.tab_selected_edge = c.tab_selected_edge.map(|edge| edge.recoloured(border));
     c.toolbar_button_edge = c.toolbar_button_edge.map(|edge| edge.recoloured(border));
+    c.toolbar_button_shape = c.toolbar_button_shape.map(|_| border);
 }
 
 /// Gives the line outside the menu, the popover and the alert its black under
@@ -5296,8 +5297,8 @@ fn lay_outer_lines_over(c: &mut SchemeColors) {
 /// Gives a toolbar button that is not checked the line it has while the user
 /// has the shapes of toolbar buttons shown, where the setting brings one
 /// ([`SchemeColors::toolbar_button_shape`]): the outline a button with a title
-/// has without the setting too, which no field tells from a button with an
-/// icon alone (measured/macos-rows.md MAC-54.2).
+/// has without the setting too, `toolbar.text_button_stroke`
+/// (measured/macos-rows.md MAC-54.2).
 fn show_button_shapes(c: &mut SchemeColors) {
     if let Some(color) = c.toolbar_button_shape {
         c.toolbar_button_edge = Some(FieldEdge::all(color));
@@ -8310,6 +8311,17 @@ fn toolbar(
     let rest_fill = c
         .toolbar_button_rest
         .map_or(PartProp::Fill(Paint::None), fill);
+    // `toolbar.text_button_stroke`: 1 wide inside, #dfdfdf and #414141 (measured,
+    // measured/macos-rows.md MAC-54.2)
+    let titled = c
+        .toolbar_button_shape
+        .map(|line| Stroke::uniform(1.0, line));
+    // `toolbar.button(HOVER)`, `(PRESSED)` stroke: the whole body filled, a title or none
+    // (measured, measured/macos-rows.md MAC-17.2): no line of the titled button's there
+    let filled = titled
+        .as_ref()
+        .filter(|_| c.toolbar_button_edge.is_none())
+        .map(|_| PartProp::Stroke(Stroke::None));
     let button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::Corners(g.toolbar_button_corners),
@@ -8323,11 +8335,11 @@ fn toolbar(
         .base(c.toolbar_button_edge.map(|edge| edge.stroke(1.0)))
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
-            [fill(c.toolbar_button_hover)],
+            std::iter::once(fill(c.toolbar_button_hover)).chain(filled.clone()),
         )
         .rule(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
-            [fill(c.toolbar_button_pressed)],
+            std::iter::once(fill(c.toolbar_button_pressed)).chain(filled),
         )
         .rule(
             checked(WidgetState::NONE),
@@ -8359,6 +8371,7 @@ fn toolbar(
         g.toolbar_item_gap,
     );
     toolbar.image_button_width = g.toolbar_image_button_width;
+    toolbar.text_button_stroke = titled;
     // `toolbar.button_focus`: no Tab stop until Full Keyboard Access is on, and a click leaves the
     // focus where it is (measured, measured/macos-rows.md MAC-30.1, F2F-2.1)
     toolbar.button_focus = Some(if full_keyboard_access(system) {
