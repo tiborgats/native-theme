@@ -1913,7 +1913,11 @@ a_patch_states! {
     menu.shortcut_gap = 3.0;
     widgets(WidgetPatchMap::new().menu(MenuPatch::new().label_inset(4.0)));
     widgets(WidgetPatchMap::new().menu(MenuPatch::new().shortcut_gap(3.0)));
-    also: [Windows11 => 24.0]
+    also: [
+        Windows11 => 24.0,
+        // gnome-rows.md GN-83.2
+        Adwaita => 12.0,
+    ]
 }
 
 a_patch_states! {
@@ -2090,7 +2094,9 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().dialog(
         DialogPatch::new().title_placement(DialogTitlePlacement::RoundedHalfUp),
     ));
-    widgets(WidgetPatchMap::new().dialog(DialogPatch::new().title_close_gap(4.0)))
+    widgets(WidgetPatchMap::new().dialog(DialogPatch::new().title_close_gap(4.0)));
+    // gnome-rows.md GN-83.13
+    also: [Adwaita => 6.0]
 }
 
 a_patch_states! {
@@ -2144,7 +2150,9 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().progress_bar(ProgressBarPatch::new().label_gap(4.0)));
     widgets(WidgetPatchMap::new().progress_bar(
         ProgressBarPatch::new().label_layout(crate::ProgressLabelLayout::QProgressBar),
-    ))
+    ));
+    // gnome-rows.md GN-44
+    also: [Adwaita => crate::ProgressLabelLayout::GtkProgressBar]
 }
 
 a_patch_states! {
@@ -2192,7 +2200,9 @@ a_patch_states! {
     a_patch_states_the_rich_text_block_spacing:
     rich_text.block_spacing = 6.0;
     widgets(WidgetPatchMap::new().rich_text(RichTextPatch::new().bullet_gap(3.0)));
-    widgets(WidgetPatchMap::new().rich_text(RichTextPatch::new().block_spacing(6.0)))
+    widgets(WidgetPatchMap::new().rich_text(RichTextPatch::new().block_spacing(6.0)));
+    // gnome.md E32
+    also: [Adwaita => 0.0]
 }
 
 a_patch_states! {
@@ -2202,7 +2212,9 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().input(InputPatch::new().wheel_steps(true)));
     widgets(WidgetPatchMap::new().input(
         InputPatch::new().caret_typing(crate::CaretTyping::SolidUntilRelease),
-    ))
+    ));
+    // gnome-rows.md GN-34, GN-74
+    also: [Adwaita => crate::CaretTyping::Unaffected]
 }
 
 a_patch_states! {
@@ -2218,7 +2230,9 @@ a_patch_states! {
     a_patch_states_the_long_press_clicks:
     timings.long_press_clicks = true;
     ThemePatch::new().timings(TimingsPatch::new().row_reveal_extra_ms(100));
-    ThemePatch::new().timings(TimingsPatch::new().long_press_clicks(true))
+    ThemePatch::new().timings(TimingsPatch::new().long_press_clicks(true));
+    // macos.md E16
+    also: [MacosMonterey => true, MacosTahoe => true]
 }
 
 a_patch_states! {

@@ -5382,6 +5382,51 @@ fn right_to_left_is_left_to_right_mirrored() {
             assert_eq!(rtl.tab.bar(query), padded(ltr.tab.bar(query)), "{scheme:?}");
         }
         assert_ne!(rtl.tab, ltr.tab, "{scheme:?}");
+        // kde-more.md K1283: an unselected end tab's round corner is at its bar's end: a tab's
+        // upper left corner right to left is its upper right one left to right, alone in its bar
+        // and selected too; nothing else of it differs.
+        for state in [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::SELECTED,
+            WidgetState::DISABLED,
+        ] {
+            for position in [
+                GroupPosition::Single,
+                GroupPosition::First,
+                GroupPosition::Middle,
+                GroupPosition::Last,
+            ] {
+                let query = TabQuery::new(state).position(position);
+                let tab = ltr.tab.tab(query);
+                let radius = match tab.corners.radius {
+                    CornerRadius::PerCorner {
+                        top_left,
+                        top_right,
+                        bottom_right,
+                        bottom_left,
+                    } => CornerRadius::PerCorner {
+                        top_left: top_right,
+                        top_right: top_left,
+                        bottom_right: bottom_left,
+                        bottom_left: bottom_right,
+                    },
+                    even => even,
+                };
+                let mirrored = PartStyle {
+                    corners: Corners {
+                        radius,
+                        ..tab.corners
+                    },
+                    ..tab
+                };
+                assert_eq!(
+                    rtl.tab.tab(query),
+                    mirrored,
+                    "{scheme:?} {state:?} {position:?}"
+                );
+            }
+        }
         // kde-more.md K972: the title bar lies in its own direction, which is the application's
         // where `decoration_direction` is none, so the icon's margin swaps as every per-side
         // value does.
@@ -5415,6 +5460,7 @@ fn right_to_left_is_left_to_right_mirrored() {
         rest.list.item_check = rtl.list.item_check.clone();
         rest.window.caption_button = rtl.window.caption_button.clone();
         rest.tab.bar = rtl.tab.bar.clone();
+        rest.tab.tab = rtl.tab.tab.clone();
         rest.expander = rtl.expander.clone();
         rest.context = rtl.context.clone();
         rest.checkbox = rtl.checkbox.clone();
@@ -13903,7 +13949,11 @@ fn the_caret_beyond_its_blink_is_qt_s() {
                 gnome.then_some(CaretTyping::Unaffected),
                 "{preset:?}"
             );
-            assert_eq!(theme.text_area.caret_typing, None, "{preset:?}");
+            assert_eq!(
+                theme.text_area.caret_typing,
+                gnome.then_some(CaretTyping::RestartsAtPress),
+                "{preset:?}"
+            );
         }
     }
 }
@@ -22762,7 +22812,8 @@ fn a_title_bar_colour_the_reader_does_not_read_is_not_stated() {
                 .window
                 .caption_icon(CaptionButtonKind::Minimize, state);
             assert!(!glyph.stated.contains(IconStated::COLOR), "{background}");
-            // A disabled button is not lit under the pointer: its glyph as at rest
+            // A disabled button is not lit under the pointer: its glyph as at rest, though stated
+            // by a rule of its own, which `from_state` tells
             let glyph = |state| {
                 active
                     .window
@@ -22770,7 +22821,10 @@ fn a_title_bar_colour_the_reader_does_not_read_is_not_stated() {
             };
             assert_eq!(
                 glyph(WidgetState::DISABLED | state),
-                glyph(WidgetState::NONE),
+                IconStyle {
+                    from_state: IconStated::COLOR | IconStated::FADES,
+                    ..glyph(WidgetState::NONE)
+                },
                 "{background}"
             );
             assert!(glyph(WidgetState::NONE).stated.contains(IconStated::COLOR));
