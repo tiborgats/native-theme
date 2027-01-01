@@ -349,19 +349,17 @@ impl Appear {
 /// motion `r` was resolved for; and where `r` was resolved for
 /// `MotionPreference::Full`, of a part the widgets draw without motion
 /// that states no fades, a `transition` of more than 0 ms in any state (a
-/// segmented control's segment, a menu's panel and items, a list's rows
-/// and highlight, with the `iced_aw` feature the date picker's panel,
-/// `calendar.popup`, …), and `menu.exit_transition`, as a menu comes and
-/// goes at once. Under less motion a connector animates nothing, so none
-/// of these is named. A radio button's dot is drawn without motion but
+/// segmented control's segment, a menu's items, a list's rows and
+/// highlight, with the `iced_aw` feature the date picker's panel,
+/// `calendar.popup`, …). Under less motion a connector animates nothing, so
+/// none of these is named. A radio button's dot is drawn without motion but
 /// where the theme states `radio.dot_reveal` `BreezeGrow` and the dot's
 /// transition is its indicator's in every state: the dot then grows and
 /// fades by the indicator's transition. A part with one changes at once
 /// and keeps the rest of its look. Under `kde-breeze` at
 /// `MotionPreference::Full`: `segmented_control.segment(NONE).transition`
-/// (100 ms, kde-more.md K34), `menu.panel(NONE).transition`,
-/// `menu.exit_transition` and, with `iced_aw`, `calendar.popup.transition`
-/// (K859).
+/// (100 ms, kde-more.md K34) and, with `iced_aw`,
+/// `calendar.popup.transition` (K859).
 ///
 /// Requires the `widgets` feature (on by default).
 #[must_use]
@@ -379,12 +377,12 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 /// not mix, such as its corners or its padding (under less motion a
 /// connector animates nothing, so that is no gap), and the list
 /// of a part drawn by its `transition` alone, which draws none of it: the
-/// popover's, the tooltip's and the drop-down list's panel, a switch's
-/// track and thumb, a progress bar's fill. Every part and icon the widgets draw
-/// without motion mixes nothing, so where `r` was resolved for
+/// popover's, the tooltip's, the drop-down list's and a menu's panel, a
+/// switch's track and thumb, a progress bar's fill. Every part and icon the
+/// widgets draw without motion mixes nothing, so where `r` was resolved for
 /// `MotionPreference::Full` any fade of it that names a property is named:
-/// a combo box's field, rows and arrow, a menu's panel, items, separators
-/// and icons, a menu bar's bar and items, a segmented control's segments,
+/// a combo box's field, rows and arrow, a menu's items, separators and
+/// icons, a menu bar's bar and items, a segmented control's segments,
 /// an expander's frame, header and arrow, a list's and a table's rows,
 /// highlight and focus frame, a radio button's dot, a splitter's handle, a
 /// slider's and a scroll bar's groove, a tool bar, a status bar, a
@@ -494,7 +492,6 @@ fn read_motions(r: &ResolvedTheme) {
     for (home, icon) in STILL_ICONS {
         crate::fade::icon_drawn_at_once(r, &icon(r, WidgetState::NONE), home);
     }
-    crate::fade::transition_not_drawn(r, r.menu.exit_transition, "menu.exit_transition");
 }
 
 /// The homes of a radio button's dot's transition and fades, a part drawn
@@ -588,7 +585,7 @@ const POINTERS: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, Widge
 /// a radio button's dot ([`RADIO_DOT`]), a message's box
 /// ([`MESSAGE_KINDS`]) and the parts only `iced_aw`'s widgets draw, read
 /// beside them.
-const STILL_PARTS: [((&str, &str), Part); 46] = [
+const STILL_PARTS: [((&str, &str), Part); 45] = [
     (
         (
             "input.step_button(NONE).transition",
@@ -737,10 +734,6 @@ const STILL_PARTS: [((&str, &str), Part); 46] = [
             "list.header_rest(NONE; table).fades",
         ),
         |r, s| r.list.header_rest(table_query(s, false)),
-    ),
-    (
-        ("menu.panel(NONE).transition", "menu.panel(NONE).fades"),
-        |r, s| r.menu.panel(s),
     ),
     (
         ("menu.item(NONE).transition", "menu.item(NONE).fades"),
@@ -1136,14 +1129,11 @@ mod tests {
     }
 
     /// The transitions kde-breeze states on what the widgets draw without
-    /// motion, sorted: the segment's (K34), the menu's panel's and exit, and
-    /// with `iced_aw` the date picker's panel's (K859).
+    /// motion, sorted: the segment's (K34) and with `iced_aw` the date
+    /// picker's panel's (K859).
     fn breeze_still() -> Vec<&'static str> {
-        let mut homes = vec![
-            "menu.exit_transition",
-            "menu.panel(NONE).transition",
-            "segmented_control.segment(NONE).transition",
-        ];
+        #[allow(unused_mut, reason = "the iced_aw part is added with its feature")]
+        let mut homes = vec!["segmented_control.segment(NONE).transition"];
         #[cfg(feature = "iced_aw")]
         homes.push("calendar.popup.transition");
         homes.sort_unstable();
@@ -1183,6 +1173,7 @@ mod tests {
         broken(&mut r.dialog.entrance_transition);
         broken(&mut r.dialog.entrance_fade_transition);
         broken(&mut r.dialog.exit_transition);
+        broken(&mut r.menu.exit_transition);
         let named = transitions_unmapped(&r);
         for home in [
             "popover.panel.transition",
@@ -1195,10 +1186,20 @@ mod tests {
             "dialog.entrance_fade_transition",
             "dialog.scrim_transition",
             "dialog.exit_transition",
+            "menu.exit_transition",
         ] {
             assert!(named.contains(&Unmapped(home)), "{home} in {named:?}");
         }
-        assert_eq!(named.len(), 10 + still.len());
+        assert_eq!(named.len(), 11 + still.len());
+        let panel = PartPatch::new().transition(Some(Transition {
+            duration_ms: 150,
+            delay_ms: 0,
+            timing: Timing::CubicBezier(2.0, 0.0, 0.5, 1.0),
+        }));
+        let r = patched(ThemePatch::new().menu(MenuRule::new().panel(panel)));
+        let named = transitions_unmapped(&r);
+        let panel = Unmapped("menu.panel(NONE).transition");
+        assert!(named.contains(&panel), "{named:?}");
     }
 
     /// adwaita's editable combo box's arrow changes at once, its 200 ms
@@ -1219,8 +1220,8 @@ mod tests {
     /// A part or an icon the widgets draw without motion names every fade
     /// it states that names a property, and, where it states none, its
     /// transition: a segment's fade, which keeps its K34 transition unread,
-    /// the menu's panel's, drawn at once by the menu though the drop-down's
-    /// list is kde-breeze's own, and the fades of a combo box's field and
+    /// the menu's panel's, which comes by its transition alone, at once where
+    /// it states fades, and the fades of a combo box's field and
     /// arrow, a radio button's dot, a list's highlight, a menu bar's item,
     /// an expander's header and a splitter's handle; a splitter's handle
     /// with a transition and no fades names the transition.

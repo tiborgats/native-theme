@@ -752,6 +752,8 @@ let controls: Column<'_, Message> = column![
   theme states none. Each slides out from its opening edge where
   `content_moves` says so, else only the cut moves; its place and what the
   pointer and the keys meet are the whole panel's from the first frame.
+  Each menu fades in over `menu.panel`'s transition and out over
+  `menu.exit_transition`, taking no input on its way out.
 - Where the theme states `timings.menu_linger_ms`, the menus of
   `widgets::menu::bar` and `widgets::menu::context` and the list of
   `widgets::DropDown` stay that long after a click ran a row, from the next
@@ -2577,19 +2579,21 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the view no longer holds: a popover or a dialog the application takes out
   of its view, rather than closing it by `Popover::open(false)` or
   `Dialog::open(false)`, is gone at once.
-- **Menus do not fade:** `iced_aw` 0.14.1 draws a menu's panel whole
-  in the first frame and no more in the one that closes it, so
-  `menu.panel`'s transition and `menu.exit_transition` are not drawn;
-  `menu.unroll` and `menu.submenu_unroll` are. Only the menu of
-  `widgets::menu::panel`, which an application's own bar opens, unrolls by
-  neither and comes at once, as nothing of it lives on between frames.
+- **The menu of an application's own bar does not fade:** the menu of
+  `widgets::menu::panel`, which an `iced_aw` bar of the application opens,
+  comes and goes at once and does not unroll, as nothing of it lives on
+  between frames: `menu.panel`'s transition, `menu.exit_transition`,
+  `menu.unroll` and `menu.submenu_unroll` are drawn by
+  `widgets::menu::bar`'s and `widgets::menu::context`'s menus alone. What
+  fades out there is a picture of the closed menu: it is gone at once where
+  the window changes its size.
 - **The theme's motion tokens:** `motion_tokens` reach nothing: iced 0.14's
   theme carries colours alone, and iced's own widgets change their looks at
   once. This crate's widgets take each part's own transition.
 - **Parts drawn without motion:** a widget or a style here changes these
   parts' looks at once, and draws none of their `transition` and `fades`:
   a combo box's field, rows and arrow and the box behind an editable one's
-  arrow, a menu's panel, items, separators, scrollers, icons, submenu arrows and scroller arrows, a menu bar's bar
+  arrow, a menu's items, separators, scrollers, icons, submenu arrows and scroller arrows, a menu bar's bar
   and items, a segmented control's track, segments and separators, an
   expander's frame, header and arrow, a list's rows, highlight, focus
   frame, check and icons, a table's rows, highlight, focus frame, header
@@ -2608,8 +2612,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   indicator's: it then grows and fades by that transition (kde-breeze).
   Where the theme was resolved for full motion
   `widgets::transitions_unmapped` names such a transition (kde-breeze: the
-  segment's 100 ms, K34, the menu's panel's, `menu.exit_transition` and,
-  with `iced_aw`, the date picker panel's, K859; adwaita: that of
+  segment's 100 ms, K34, and, with `iced_aw`, the date picker panel's,
+  K859; adwaita: that of
   the box behind an editable combo box's arrow too) and
   `widgets::fades_unmapped` such fades; under less motion a connector
   animates nothing, and neither names them.

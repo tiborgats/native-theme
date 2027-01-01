@@ -17,10 +17,11 @@ use iced_core::{
 };
 use native_theme::{IconStated, ResolvedTheme, WidgetState};
 
-use super::{MenuLook, Spots};
+use super::leave::Kept;
+use super::{MenuLook, Spots, at_opacity};
 use crate::Mapped;
-use crate::opacity::ink;
-use crate::widgets::appear::unroll;
+use crate::opacity::{faded, ink};
+use crate::widgets::appear::unroll::{self, Cut};
 use crate::widgets::mark::{MarkPaint, Turn, Written};
 
 /// How much less than its window's height a menu cut to it is, where its
@@ -808,15 +809,68 @@ where
             Ok(scroll) => scroll.boxes_at(bounds, self.look.inset),
             Err(_) => return,
         };
-        let shift = (self.spots.try_borrow().ok())
-            .and_then(|record| record.moves.get(self.depth).copied().flatten());
-        let (window, cut) = match self.spots.try_borrow() {
+        let (shift, window, cut, opacity) = match self.spots.try_borrow() {
             Ok(record) => (
+                record.moves.get(self.depth).copied().flatten(),
                 record.menus.get(self.depth).copied().flatten(),
                 record.cuts.get(self.depth).copied().flatten(),
+                record.opacities.get(self.depth).copied().flatten(),
             ),
-            Err(_) => (None, None),
+            Err(_) => (None, None, None, None),
         };
+        let shown = ShownScrollers {
+            scrollers: Rc::clone(scrollers),
+            look: Rc::clone(&self.look),
+            boxes: boxes.map(|rect| match (rect, shift) {
+                (Some(rect), Some(shift)) => Some(shift.shown(rect)),
+                _ => rect,
+            }),
+            window,
+            cut,
+        };
+        shown.paint(renderer, theme, style.text_color, opacity);
+        let drawings = (self.spots.try_borrow().ok()).and_then(|record| record.drawings.clone());
+        if let Some(drawings) = drawings {
+            (drawings.borrow_mut()).push(Kept::scrollers(self.depth, shown));
+        }
+    }
+}
+
+/// A scrolled menu's scrollers as one frame draws them.
+pub(super) struct ShownScrollers {
+    scrollers: Rc<Scrollers>,
+    look: Rc<MenuLook>,
+    /// The top one's box and the bottom one's, where each is shown.
+    boxes: [Option<Rectangle>; 2],
+    /// The menu's panel, laid as a window.
+    window: Option<Rectangle>,
+    cut: Option<Cut>,
+}
+
+impl ShownScrollers {
+    /// Paints them, at `opacity` where their menu fades, an arrow whose
+    /// colour the theme does not state in `text_color`.
+    pub(super) fn paint<Renderer>(
+        &self,
+        renderer: &mut Renderer,
+        theme: &Theme,
+        text_color: Color,
+        opacity: Option<f32>,
+    ) where
+        Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer,
+    {
+        let text_color = match opacity {
+            Some(opacity) => text_color.scale_alpha(opacity),
+            None => text_color,
+        };
+        at_opacity(opacity, || self.paint_in(renderer, theme, text_color));
+    }
+
+    fn paint_in<Renderer>(&self, renderer: &mut Renderer, theme: &Theme, text_color: Color)
+    where
+        Renderer: text::Renderer<Font = iced_core::Font> + svg::Renderer,
+    {
+        let scrollers = &*self.scrollers;
         let ground = match scrollers.fill {
             Some(fill) => Background::Color(fill),
             None => {
@@ -833,22 +887,23 @@ where
             .first()
             .copied()
             .flatten()
-            .map_or(style.text_color, ink);
+            .map_or(text_color, ink);
         let color = scrollers.paint.over(text);
-        let [top, bottom] = boxes;
+        let [top, bottom] = self.boxes;
         for (up, rect) in [(true, top), (false, bottom)] {
             let Some(rect) = rect else {
                 continue;
             };
-            let rect = shift.map_or(rect, |shift| shift.shown(rect));
-            unroll::drawn(cut, renderer, window.unwrap_or(rect), rect, |renderer| {
-                renderer.fill_quad(
+            let window = self.window.unwrap_or(rect);
+            unroll::drawn(self.cut, renderer, window, rect, |renderer| {
+                let (quad, ground) = faded((
                     renderer::Quad {
                         bounds: rect,
                         ..renderer::Quad::default()
                     },
                     ground,
-                );
+                ));
+                renderer.fill_quad(quad, ground);
                 let (written, centre) = scrollers.arrow(rect, up);
                 match written {
                     Some(arrow) => {
