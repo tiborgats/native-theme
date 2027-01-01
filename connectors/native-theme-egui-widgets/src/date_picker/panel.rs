@@ -2,7 +2,7 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{PartStyle, ResolvedTheme, WidgetState};
-use native_theme_egui::{Note, padding_of, stroke_width_of};
+use native_theme_egui::{Note, padding_of, stroke_color_over, stroke_width_of};
 
 use crate::{reads, scope};
 
@@ -17,14 +17,21 @@ pub(super) fn of(mut frame: egui::Frame, r: Option<&ResolvedTheme>) -> egui::Fra
     };
     let (own, menu) = (&r.calendar.popup, r.menu.panel(WidgetState::NONE));
     let fill = |part: &PartStyle| reads::fill(part, FILL_HOME, &mut Vec::new());
-    if let Some(color) = fill(own).filter(|color| fill(&menu) != Some(*color)) {
+    let (own_fill, menu_fill) = (fill(own), fill(&menu));
+    if let Some(color) = own_fill.filter(|color| menu_fill != Some(*color)) {
         frame.fill = color;
     }
-    let line = |part: &PartStyle| {
+    // over the fill it lies on, as egui fills a frame inside its line
+    let line = |part: &PartStyle, fill: Option<egui::Color32>| {
         let width = stroke_width_of(part).and_then(scope::length)?;
-        Some(egui::Stroke::new(width, reads::stroke_color_of(part)?))
+        if width <= 0.0 {
+            return Some(egui::Stroke::NONE);
+        }
+        let color = stroke_color_over(part, reads::stroke_color_of(part)?, fill);
+        Some(egui::Stroke::new(width, color))
     };
-    if let Some(stroke) = line(own).filter(|stroke| line(&menu) != Some(*stroke)) {
+    let own_line = line(own, own_fill.or(menu_fill));
+    if let Some(stroke) = own_line.filter(|stroke| line(&menu, menu_fill) != Some(*stroke)) {
         frame.stroke = stroke;
     }
     let radius = |part: &PartStyle| reads::radius(part, None, None);

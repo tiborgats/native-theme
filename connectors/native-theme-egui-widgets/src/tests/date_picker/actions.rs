@@ -77,14 +77,49 @@ fn a_theme_without_the_rows_has_the_calendar_alone() {
 }
 
 /// The largest rectangle of `fill` round the calendar's day of today.
-fn panel(picker: &Picker, fill: egui::Color32) -> Result<egui::Rect, String> {
+fn panel(
+    picker: &Picker,
+    fill: egui::Color32,
+) -> Result<native_theme_egui::egui::epaint::RectShape, String> {
     let (cell, _) = picker.day(TODAY)?;
     rects(&picker.out)
         .into_iter()
         .filter(|shape| shape.fill == fill && shape.rect.contains_rect(cell))
-        .map(|shape| shape.rect)
-        .max_by(|a, b| a.area().total_cmp(&b.area()))
+        .max_by(|a, b| a.rect.area().total_cmp(&b.rect.area()))
         .ok_or_else(|| format!("no panel of {fill:?}"))
+}
+
+/// Read by its width and colour alone, a line stated as none would leave the menu's, and a
+/// translucent one would show what is behind the panel, not its fill.
+#[test]
+fn the_calendars_panel_has_its_own_line_or_none() -> TestResult {
+    let fill = egui::Color32::from_rgb(0x10, 0x20, 0x30);
+    let green = egui::Color32::from_rgb(0, 0xff, 0);
+    let half = egui::Color32::from_rgba_unmultiplied(0xff, 0, 0, 0x80);
+    for (own, want) in [
+        ("", egui::Stroke::new(2.0, green)),
+        (", stroke = \"none\"", egui::Stroke::NONE),
+        (
+            ", stroke = { width = 3.0, color = \"#ff000080\", align = \"inside\" }",
+            egui::Stroke::new(3.0, fill.blend(half)),
+        ),
+    ] {
+        let theme = patched_theme(
+            Preset::Adwaita,
+            &format!(
+                "[widgets.calendar]\npopup = {{ fill = \"#102030\"{own} }}\n\n\
+                 [[widgets.menu.rules]]\nstates = []\n\
+                 panel.stroke = {{ width = 2.0, color = \"#00ff00\", align = \"inside\" }}\n"
+            ),
+        );
+        let picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+        let line = panel(&picker, fill)?.stroke;
+        assert!(
+            line == want || line.is_empty() && want.is_empty(),
+            "{own}: {line:?}"
+        );
+    }
+    Ok(())
 }
 
 /// Without its reader the panel would keep the menu's fill and its room of 3 at the side.
@@ -100,7 +135,7 @@ fn the_calendars_panel_is_its_own_where_stated() -> TestResult {
             ),
         );
         let picker = Picker::open(&theme, egui::Theme::Light, TODAY);
-        Ok(picker.day(date(2026, 12, 14))?.0.left() - panel(&picker, fill)?.left())
+        Ok(picker.day(date(2026, 12, 14))?.0.left() - panel(&picker, fill)?.rect.left())
     };
     let (narrow, wide) = (stated(3.0)?, stated(13.0)?);
     assert!((wide - narrow - 10.0).abs() < 0.05, "{narrow} {wide}");
