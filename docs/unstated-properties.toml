@@ -452,9 +452,9 @@ reason = "every arrow of Breeze is the one marks.arrow states"
 
 [[reason]]
 presets = ["kde-breeze"]
-properties = ["list.row.focus"]
-row = "kde-more.md K450"
-reason = "the focus rectangle of a row is list.item_focus"
+properties = ["list.row.focus", "sidebar.item.focus"]
+row = "kde-more.md K450, K278"
+reason = "the focus rectangle of a row is list.item_focus, a side bar's sidebar.item_focus"
 
 [[reason]]
 presets = ["kde-breeze"]
@@ -1009,6 +1009,12 @@ properties = [
 ]
 row = "kde-more.md K130, K222, K344"
 reason = "stated by the orientation, which every bar and every slider has"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["slider.{track,active_track}.transition"]
+row = "kde-more.md K195, K1113"
+reason = "the fades are the handle's: neither the pointer nor the focus changes the groove's look"
 
 [[reason]]
 presets = ["kde-breeze"]
