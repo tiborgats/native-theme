@@ -8,6 +8,7 @@ use crate::layout::{ArrowSide, DialogButtonOrder, DialogButtonRole, LabelSide, T
 use crate::motion::DialogEntranceStyle;
 use crate::query::StatusQuery;
 use crate::roles::StatusKind;
+use crate::rules::Patched;
 use std::sync::Arc;
 
 #[test]
@@ -256,6 +257,74 @@ fn dialog_holds_its_parts_and_metrics() {
     assert_eq!(dialog.button_gap, 12.0);
     assert_eq!(dialog.button_order, Some(DialogButtonOrder::PrimaryLeft));
     assert_eq!(dialog.entrance, Some(DialogEntranceStyle::FadeRise));
+}
+
+/// `content_padding`: where the header and the footer state theirs, the content's own sides between
+/// the two, and at an end without its area at least that area's outer side; else the one padding
+/// round the whole. A side left unstated stays so. Without the rule, kde-breeze's and macOS'
+/// dialogs without buttons would end at their text.
+#[test]
+fn a_dialog_s_content_ends_it_where_an_area_is_missing() {
+    let sides = |panel, header, footer| {
+        let mut dialog = DialogWidget::unstated(WidgetOrigin::Native);
+        dialog.panel.apply(&PartProp::Padding(panel));
+        dialog.header_padding = header;
+        dialog.footer_padding = footer;
+        [(true, true), (false, true), (true, false), (false, false)]
+            .map(|(header, footer)| dialog.content_padding(header, footer))
+    };
+    let (own, head, foot) = (
+        Edges::new(1.0, 2.0, 3.0, 4.0),
+        Edges::new(10.0, 20.0, 30.0, 40.0),
+        Edges::new(50.0, 60.0, 70.0, 80.0),
+    );
+    let round = |top, bottom| [Some(top), Some(2.0), Some(bottom), Some(4.0)];
+    assert_eq!(
+        sides(own, Some(head), Some(foot)),
+        [
+            round(1.0, 3.0),
+            round(10.0, 3.0),
+            round(1.0, 70.0),
+            round(10.0, 70.0)
+        ]
+    );
+    assert_eq!(sides(own, Some(head), None), [round(1.0, 3.0); 4]);
+    assert_eq!(sides(own, None, None), [round(1.0, 3.0); 4]);
+    let larger = Edges::new(90.0, 2.0, 91.0, 4.0);
+    assert_eq!(
+        sides(larger, Some(head), Some(foot)),
+        [round(90.0, 91.0); 4]
+    );
+    let mut dialog = DialogWidget::unstated(WidgetOrigin::Native);
+    dialog.header_padding = Some(head);
+    dialog.footer_padding = Some(foot);
+    assert_eq!(dialog.content_padding(false, false), [None; 4]);
+}
+
+/// Of each preset, the room between a dialog's text and its buttons' boxes, a line's own row aside,
+/// and the room round a text with neither title nor buttons: kde-breeze 8 (kde-more.md K136: 0
+/// below the content where there are buttons), adwaita 21 (gnome-rows.md GN-92.18), macOS 16
+/// (macos-rows.md F2D-2.3), windows-11 48 (windows-rows.md W-39). Without the content's lower side
+/// over a footer, adwaita's were 12 and windows-11's 24.
+#[test]
+fn each_preset_s_text_and_buttons_are_apart_as_measured() {
+    for (preset, between, round) in [
+        (Preset::KdeBreeze, 8.0, [8.0, 8.0, 8.0, 8.0]),
+        (Preset::Adwaita, 21.0, [32.0, 24.0, 24.0, 24.0]),
+        (Preset::MacosMonterey, 16.0, [20.0, 16.0, 16.0, 16.0]),
+        (Preset::MacosTahoe, 16.0, [20.0, 16.0, 16.0, 16.0]),
+        (Preset::MacosGoldenGate, 16.0, [20.0, 16.0, 16.0, 16.0]),
+        (Preset::Windows11, 48.0, [24.0, 24.0, 24.0, 24.0]),
+    ] {
+        let dialog = crate::Theme::preset(preset)
+            .resolve(&ThemeContext::light())
+            .dialog;
+        let [_, _, below, _] = dialog.content_padding(true, true);
+        let apart = below.zip(dialog.footer_padding).map(|(own, f)| own + f.top);
+        assert_eq!(apart, Some(between), "{preset:?}");
+        let alone = dialog.content_padding(false, false);
+        assert_eq!(alone, round.map(Some), "{preset:?}");
+    }
 }
 
 /// `button_places`: by `button_roles` where it names every role in use, the application's order
@@ -806,6 +875,7 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
                 let breadcrumb = theme.breadcrumb.parts(state);
                 let mut nothing = PartStyle::default();
                 nothing.stated = frame | PartStated::SHADOWS | padding;
+                nothing.corners = Corners::uniform(0.0);
                 assert_eq!(breadcrumb.item, nothing, "{at}");
                 nothing.min_size = [None, Some(22.0)];
                 assert_eq!(breadcrumb.container, nothing, "{at}");

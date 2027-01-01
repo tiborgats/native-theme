@@ -691,7 +691,15 @@ class Judge:
         return bool(stops) and not grey(stops[-1])
 
     def derived(self, row: Row) -> str | None:
-        return DERIVED.get((row.pair, None)) or DERIVED.get((row.pair, dict(row.axes).get("variant")))
+        """The slot of `DERIVED`; a variant's only where the preset's text
+        there is not the one of every variant (a destructive button that is on
+        has the accent's)."""
+        axes = dict(row.axes)
+        slot = DERIVED.get((row.pair, axes.get("variant")))
+        if slot and axes.get("variant") and row.below is not None:
+            common = self.plain.place(row.pair, row.below, row.states, {**axes, "variant": "standard"})[0]
+            slot = None if common == self.without(row) else slot
+        return DERIVED.get((row.pair, None)) or slot
 
     def holds(self, row: Row, slot: str) -> bool:
         """The text has the slot's colour, or is another shade of it than the
@@ -1285,6 +1293,25 @@ def self_test() -> int:
         plain["colors"]["link_visited"], over_it["colors"]["link_visited"] = own, mine
         row = next(row for row in Theme("one+own", "light", over_it).read().rows if row.pair == "colors.link_visited")
         return Judge(Theme("one", "light", plain).read(), slots).way(Theme("one+own", "light", over_it), row)
+
+    def destructive(own: str) -> str | None:
+        """How a destructive button that is on, the palette's text of the
+        accent on a shade of it, is right, the preset's text there `own`."""
+        read_as = []
+        for name, text, rest, shade in (("one", own, "#88aaee", "#2266cc"), ("one+own", "#ffffff", "#2266cc", "#5588dd")):
+            on = {"states": ["checked"], "label": {"color": "#ffffff"}, "body": {"fill": shade}}
+            red = {"states": ["checked"], "variant": "destructive", "label": {"color": text}}
+            button = {
+                "body": {"base": {"fill": rest}, "rules": [{k: on[k] for k in ("states", "body")}]},
+                "label": {"base": {"color": "#ffffff"}, "rules": [{k: on[k] for k in ("states", "label")}, red]},
+            }
+            read_as.append(Theme(name, "light", snapshot(button=button)).read())
+        plain, over_it = read_as
+        row = next(row for row in over_it.rows if row.pair == "button.label" and row.at == "destructive checked")
+        return Judge(plain, slots).way(over_it, row)
+
+    check("the accent's text on a destructive button that is on", destructive("#ffffff"), "share")
+    check("the accent's text where the preset's is its error's", destructive("#cc0000"), None)
 
     check("a visited link in the palette's link", visited("#9b59b6", "#2266cc"), "pair")
     check("the preset's own visited link", visited("#9b59b6", "#9b59b6"), None)

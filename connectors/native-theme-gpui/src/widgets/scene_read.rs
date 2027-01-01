@@ -12,10 +12,14 @@
 //! these read `painted_scene()` (src/fast/rounded_clip.rs:266-271) and the
 //! scene of every frame with `tile_size == 0` (src/fast/layers/scene.rs:80-93,
 //! `LayerContent::scene` :186), clip groups inside clip groups included.
-//! Tiled frames, the composited scroll layers, are not followed: every clip
-//! group's scene holds a copy of them (rounded_clip_scene.rs, `new_scene`),
-//! so their content would be counted more than once; an absence test over
-//! a composited scroll layer therefore still sees none of its content.
+//! A tiled frame, a composited scroll layer (an area that scrolled on two
+//! frames in a row, src/fast/layers/policy.rs), is read too, once: in the
+//! scene its tiles are composited in, moved to where they show and cut to the
+//! area's viewport ([`layer_place`], [`shown`]). Every clip group's scene holds a copy of
+//! each tiled frame (rounded_clip_scene.rs, `new_scene`), but the tiles of
+//! its own alone. What a layer draws over its tiles, its paths among it, is in
+//! that scene already (src/fast/layers/overlay.rs). [`painted_place`] and
+//! [`scene_place`] alone look into no scroll layer.
 //!
 //! Both cores record a quad with a border or a corner radius as pieces: an
 //! interior with no border and no corner radius, its mask cut to the
@@ -35,7 +39,7 @@ pub(super) fn scene_quads(window: &gpui::Window) -> Vec<gpui::Quad> {
     #[cfg(feature = "gpui-fast")]
     {
         let mut quads = Vec::new();
-        for_each_clip_group_scene(window.painted_scene(), &mut |scene| {
+        for_each_scene(window.painted_scene(), &mut |scene| {
             quads.extend(rebuild_quads(&scene.quads))
         });
         quads
@@ -136,7 +140,7 @@ pub(super) fn scene_quad_pieces(window: &gpui::Window) -> Vec<gpui::Quad> {
     #[cfg(feature = "gpui-fast")]
     {
         let mut quads = Vec::new();
-        for_each_clip_group_scene(window.painted_scene(), &mut |scene| {
+        for_each_scene(window.painted_scene(), &mut |scene| {
             quads.extend(scene.quads.iter().cloned())
         });
         quads
@@ -154,7 +158,7 @@ pub(super) fn scene_underlines(window: &gpui::Window) -> Vec<gpui::Underline> {
     #[cfg(feature = "gpui-fast")]
     {
         let mut underlines = Vec::new();
-        for_each_clip_group_scene(window.painted_scene(), &mut |scene| {
+        for_each_scene(window.painted_scene(), &mut |scene| {
             underlines.extend(scene.underlines.iter().cloned())
         });
         underlines
@@ -180,7 +184,7 @@ pub(super) fn scene_glyphs(
     window: &gpui::Window,
 ) -> Vec<(gpui::Bounds<gpui::ScaledPixels>, gpui::Hsla)> {
     let mut glyphs = Vec::new();
-    for_each_clip_group_scene(window.painted_scene(), &mut |scene| {
+    for_each_scene(window.painted_scene(), &mut |scene| {
         glyphs.extend(scene.monochrome_sprites.iter().map(|s| (s.bounds, s.color)))
     });
     glyphs
@@ -284,7 +288,7 @@ impl gpui::PlatformTextSystem for PaintedGlyphs {
 #[allow(dead_code, reason = "the showcase's tests read no turn")]
 pub(super) fn scene_sprite_turns(window: &gpui::Window) -> Vec<[[f32; 2]; 2]> {
     let mut turns = Vec::new();
-    for_each_clip_group_scene(window.painted_scene(), &mut |scene| {
+    for_each_scene(window.painted_scene(), &mut |scene| {
         turns.extend(
             scene
                 .monochrome_sprites
@@ -302,7 +306,7 @@ pub(super) fn scene_sprite_turns(window: &gpui::Window) -> Vec<[[f32; 2]; 2]> {
 #[allow(dead_code, reason = "the showcase's tests read no image")]
 pub(super) fn scene_images(window: &gpui::Window) -> Vec<(gpui::Bounds<gpui::ScaledPixels>, f32)> {
     let mut images = Vec::new();
-    for_each_clip_group_scene(window.painted_scene(), &mut |scene| {
+    for_each_scene(window.painted_scene(), &mut |scene| {
         images.extend(
             scene
                 .polychrome_sprites
@@ -321,7 +325,7 @@ pub(super) fn scene_images(window: &gpui::Window) -> Vec<(gpui::Bounds<gpui::Sca
 #[allow(dead_code, reason = "the widget tests read the scene's own shadows")]
 pub(super) fn scene_shadows(window: &gpui::Window) -> Vec<gpui::Shadow> {
     let mut shadows = Vec::new();
-    for_each_clip_group_scene(window.painted_scene(), &mut |scene| {
+    for_each_scene(window.painted_scene(), &mut |scene| {
         shadows.extend(scene.shadows.iter().cloned())
     });
     shadows
@@ -340,7 +344,7 @@ pub(super) fn scene_paths(
     window: &gpui::Window,
 ) -> Vec<(gpui::Bounds<gpui::ScaledPixels>, Option<gpui::Hsla>)> {
     let mut paths = Vec::new();
-    for_each_clip_group_scene(window.painted_scene(), &mut |scene| {
+    for_each_scene(window.painted_scene(), &mut |scene| {
         for path in &scene.paths {
             let mut paints = Vec::new();
             path.append_to(&mut paints, &mut Vec::new(), &mut Vec::new());
@@ -457,17 +461,96 @@ fn scene_place_in(
         })
 }
 
-/// `scene`, then the scene of each of its clip-group frames, depth first.
+/// `scene`, then, depth first, the scene of each of its clip-group frames and
+/// of each scroll layer composited in it, the layer's as it shows.
 #[cfg(feature = "gpui-fast")]
-fn for_each_clip_group_scene(scene: &gpui::Scene, f: &mut impl FnMut(&gpui::Scene)) {
+fn for_each_scene(scene: &gpui::Scene, f: &mut dyn FnMut(&gpui::Scene)) {
     f(scene);
     for frame in &scene.layers.frames {
-        if frame.tile_size == 0
-            && let Some(group) = frame.content.scene()
-        {
-            for_each_clip_group_scene(group, f);
+        let Some(content) = frame.content.scene() else {
+            continue;
+        };
+        if frame.tile_size == 0 {
+            for_each_scene(content, f);
+        } else if let Some((moved, viewport)) = layer_place(scene, frame) {
+            for_each_scene(content, &mut |part| f(&shown(part, moved, viewport)));
         }
     }
+}
+
+/// How far `scene` moves the content of the scroll layer `frame`, and the
+/// viewport it shows in; `None` where `scene` composites no tile of it, as in
+/// a clip group's scene that only holds its copy.
+///
+/// The content is stored where it lies before scrolling. A tile's sprite says
+/// how far it is moved, its place less the tile's own, and its mask is the
+/// viewport (gpui-fast 0.1.25 src/fast/layers/paint.rs, `insert_tile_quads`).
+#[cfg(feature = "gpui-fast")]
+fn layer_place(
+    scene: &gpui::Scene,
+    frame: &gpui::LayerFrame,
+) -> Option<(
+    gpui::Point<gpui::ScaledPixels>,
+    gpui::Bounds<gpui::ScaledPixels>,
+)> {
+    scene.polychrome_sprites.iter().find_map(|sprite| {
+        let (layer, tile) = gpui::decode_layer_tile(sprite.tile.texture_id, sprite.tile.tile_id)?;
+        (layer == frame.key).then(|| {
+            (
+                sprite.bounds.origin - frame.tile_bounds(tile).origin,
+                sprite.content_mask.bounds,
+            )
+        })
+    })
+}
+
+/// What shows of `content`, a scene of a scroll layer's content, moved by
+/// `moved` and seen through `viewport`: the primitives the readers of this
+/// file read. More of the content is painted than shows; a primitive none of
+/// which shows is left out, as a frame without the layer leaves it out
+/// (gpui-fast 0.1.25 src/scene.rs, `Scene::try_insert_primitive`).
+#[cfg(feature = "gpui-fast")]
+fn shown(
+    content: &gpui::Scene,
+    moved: gpui::Point<gpui::ScaledPixels>,
+    viewport: gpui::Bounds<gpui::ScaledPixels>,
+) -> gpui::Scene {
+    // Moves a primitive's bounds and its mask; whether any of it shows.
+    let place = |bounds: &mut gpui::Bounds<gpui::ScaledPixels>,
+                 mask: &mut gpui::ContentMask<gpui::ScaledPixels>| {
+        bounds.origin = bounds.origin + moved;
+        mask.bounds.origin = mask.bounds.origin + moved;
+        mask.bounds = mask.bounds.intersect(&viewport);
+        !bounds.intersect(&mask.bounds).is_empty()
+    };
+    let mut shown = gpui::Scene::default();
+    for mut quad in content.quads.iter().copied() {
+        if place(&mut quad.bounds, &mut quad.content_mask) {
+            shown.quads.push(quad);
+        }
+    }
+    for mut underline in content.underlines.iter().copied() {
+        if place(&mut underline.bounds, &mut underline.content_mask) {
+            shown.underlines.push(underline);
+        }
+    }
+    for mut shadow in content.shadows.iter().copied() {
+        if place(&mut shadow.bounds, &mut shadow.content_mask) {
+            shadow.shape_bounds.origin = shadow.shape_bounds.origin + moved;
+            shown.shadows.push(shadow);
+        }
+    }
+    for mut sprite in content.monochrome_sprites.iter().copied() {
+        if place(&mut sprite.bounds, &mut sprite.content_mask) {
+            shown.monochrome_sprites.push(sprite);
+        }
+    }
+    for mut sprite in content.polychrome_sprites.iter().copied() {
+        if place(&mut sprite.bounds, &mut sprite.content_mask) {
+            shown.polychrome_sprites.push(sprite);
+        }
+    }
+    shown
 }
 
 /// A quad of [`rebuild_quads_checked`]: one as it was recorded, or one put
