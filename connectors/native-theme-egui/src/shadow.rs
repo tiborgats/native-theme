@@ -44,7 +44,9 @@ use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI};
 use std::sync::Arc;
 
 use egui::epaint::{Color32, Mesh, Pos2};
-use native_theme::{CornerRadius, PartStated, PartStyle, ShadowLayer};
+use native_theme::{CornerCurve, CornerRadius, PartStated, PartStyle, ShadowLayer};
+
+use curve::CurvedCorner;
 
 /// How far from a pixel, in standard deviations of the blur, the formula still looks: the
 /// Gaussian's share beyond is `Φ(−5)`, 2.9e-7, far below one step of 255 (the iced connector's
@@ -142,6 +144,21 @@ pub fn shadow_shape(
     inset: bool,
     under: Under,
 ) -> egui::Shape {
+    let corners = (corners, CornerCurve::Circular);
+    shadow_shape_on(rect, corners, layers, inset, under)
+}
+
+/// [`shadow_shape`] of a box whose corners, `corners`' radii, lie on the curve beside them: on the
+/// continuous one the layers' own boxes, grown by their spreads, have it too, and the layers begin
+/// where the part's fill ends ([`crate::part_box()`]). [`crate::shadow_corners`] gives both of a
+/// part's box.
+pub fn shadow_shape_on(
+    rect: egui::Rect,
+    corners: ([f32; 4], CornerCurve),
+    layers: &[ShadowLayer],
+    inset: bool,
+    under: Under,
+) -> egui::Shape {
     match placed(rect, corners, layers, inset, under, Cuts::Tabulated) {
         Some(mesh) if !mesh.is_empty() => egui::Shape::Mesh(mesh),
         _ => egui::Shape::Noop,
@@ -201,7 +218,7 @@ enum Cuts {
 /// two physical pixels, and moved to its whole pixels.
 fn placed(
     rect: egui::Rect,
-    corners: [f32; 4],
+    (corners, curve): ([f32; 4], CornerCurve),
     layers: &[ShadowLayer],
     inset: bool,
     under: Under,
@@ -241,6 +258,7 @@ fn placed(
         right: right - origin.0,
         bottom: bottom - origin.1,
         radii,
+        continuous: curve == CornerCurve::Continuous,
     }
     .fitted();
     let feather = f64::from(under.feather);
@@ -303,6 +321,7 @@ fn placed(
         0,
         u64::from(inset),
         u64::from(cuts == Cuts::Tabulated),
+        u64::from(part.continuous),
         u64::from(plan.ringed),
         feather.to_bits(),
         cover.to_bits(),
@@ -492,7 +511,9 @@ impl Plan {
         };
         let deepest = 0.5 * part.width().min(part.height());
         let near = celled(false);
-        let start = ring_start(part, if inset { bound - near } else { bound + near }, inset);
+        // the rings are the circular corners' ([`Shape::ring`]): they begin past the curve
+        let past = near + part.gap();
+        let start = ring_start(part, if inset { bound - past } else { bound + past }, inset);
         let ringed =
             layers.iter().any(|layer| layer.sigma() >= RINGS_FROM) && !(inset && -start >= deepest);
         let cell_bytes = |pixels: f64| (pixels + edge) * CELL_BYTES as f64;
@@ -619,27 +640,28 @@ fn ring_end(layer: &Layer, from: f64, inset: bool, deepest: f64) -> f64 {
 fn side_spans(part: &Shape, cast: &Shape, sigma: f64) -> [(f64, f64, (f64, f64)); 4] {
     let flat = 0.5 + REACH * sigma;
     let [p0, p1, p2, p3] = part.radii;
-    let [c0, c1, c2, c3] = cast.radii;
+    // how far each of the cast's corners reaches along the horizontal and the vertical side
+    let [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = cast.corners().map(|corner| corner.reaches);
     [
         (
             part.left + p0,
             part.right - p1,
-            (cast.left + c0 + flat, cast.right - c1 - flat),
+            (cast.left + x0 + flat, cast.right - x1 - flat),
         ),
         (
             part.top + p1,
             part.bottom - p2,
-            (cast.top + c1 + flat, cast.bottom - c2 - flat),
+            (cast.top + y1 + flat, cast.bottom - y2 - flat),
         ),
         (
             part.right - p2,
             part.left + p3,
-            (cast.left + c3 + flat, cast.right - c2 - flat),
+            (cast.left + x3 + flat, cast.right - x2 - flat),
         ),
         (
             part.bottom - p3,
             part.top + p0,
-            (cast.top + c0 + flat, cast.bottom - c3 - flat),
+            (cast.top + y0 + flat, cast.bottom - y3 - flat),
         ),
     ]
 }
@@ -705,7 +727,8 @@ impl Built<'_> {
                 (false, true) => (bound, ring_start),
                 (false, false) => (bound, bound + width),
             };
-            self.cells(&mut mesh, &fields, lo, hi);
+            let rings = ringed.then_some(ring_start);
+            self.cells(&mut mesh, &fields, (lo, hi), rings);
         }
         if ringed {
             self.rings(&mut mesh, &fields, ring_start);
@@ -891,11 +914,18 @@ impl Built<'_> {
         }
     }
 
-    /// Cells: each pixel whose centre's signed distance from the outline lies from `lo` up to
-    /// `hi`, holding the layers' means over it laid over each other.
-    fn cells(&self, mesh: &mut Mesh, fields: &[(Layer, Field)], lo: f64, hi: f64) {
+    /// Cells: each pixel whose centre's signed distance from the outline lies from the first up to
+    /// the second of `ends`, the one that is `rings`, where the rings begin, measured from the
+    /// circular corners as they are, holding the layers' means over it laid over each other.
+    fn cells(
+        &self,
+        mesh: &mut Mesh,
+        fields: &[(Layer, Field)],
+        ends: (f64, f64),
+        rings: Option<f64>,
+    ) {
         let mut runs = Runs::default();
-        self.part.band(lo, hi, self.window, |px, py, _| {
+        self.part.band(ends, rings, self.window, |px, py, _| {
             let (x, y) = (f64::from(px) + 0.5, f64::from(py) + 0.5);
             let laid = self.laid(fields, |_, field| field.coverage(x, y));
             runs.push(px, py, laid_premultiplied(laid));
@@ -911,7 +941,7 @@ impl Built<'_> {
         let half = self.edge_half();
         let mut runs = Runs::default();
         self.part
-            .band(-half, self.bound(), self.window, |px, py, d| {
+            .band((-half, self.bound()), None, self.window, |px, py, d| {
                 let (x, y) = (f64::from(px) + 0.5, f64::from(py) + 0.5);
                 let c = (0.5 - d / self.feather).clamp(0.0, 1.0);
                 let kept = (1.0 - c) / (1.0 - c * self.cover);
@@ -983,7 +1013,8 @@ impl Runs {
 }
 
 /// A box with rounded corners by its edges, in physical pixels; its radii top left, top right,
-/// bottom right, bottom left.
+/// bottom right, bottom left, each corner a circle's or, where `continuous`, the continuous
+/// curve's ([`curve`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Shape {
     left: f64,
@@ -991,6 +1022,7 @@ struct Shape {
     right: f64,
     bottom: f64,
     radii: [f64; 4],
+    continuous: bool,
 }
 
 /// A corner's radius when its box grows by `growth` (shrinks where negative): CSS Backgrounds 3, section 6.1.1.
@@ -1164,6 +1196,7 @@ impl Shape {
             right: self.right + growth,
             bottom: self.bottom + growth,
             radii: self.radii.map(|radius| grown_radius(radius, growth)),
+            ..*self
         }
         .fitted()
     }
@@ -1175,22 +1208,69 @@ impl Shape {
             top: self.top + dy,
             right: self.right + dx,
             bottom: self.bottom + dy,
-            radii: self.radii,
+            ..*self
         }
     }
 
     /// The four corners, from the top left clockwise.
     fn corners(&self) -> [Corner; 4] {
         let [tl, tr, br, bl] = self.radii;
-        [
+        let corners = [
             Corner::new(tl, self.left + tl, self.top + tl, -1.0, -1.0),
             Corner::new(tr, self.right - tr, self.top + tr, 1.0, -1.0),
             Corner::new(br, self.right - br, self.bottom - br, 1.0, 1.0),
             Corner::new(bl, self.left + bl, self.bottom - bl, -1.0, 1.0),
-        ]
+        ];
+        if !self.continuous {
+            return corners;
+        }
+        let halves = [0.5 * self.width(), 0.5 * self.height()];
+        corners.map(|corner| corner.curved(halves))
     }
 
-    /// The signed distance of `(x, y)` from the outline: positive outside, negative inside.
+    /// How far its outline and the one of the same radii's circles lie apart at most.
+    fn gap(&self) -> f64 {
+        if self.continuous {
+            curve::GAP * self.radii.iter().fold(0.0_f64, |m, r| m.max(*r))
+        } else {
+            0.0
+        }
+    }
+
+    /// Its corners to measure distances from the outline by, where it is continuous.
+    fn curves(&self) -> Option<[Option<(Corner, CurvedCorner)>; 4]> {
+        self.continuous.then(|| {
+            self.corners().map(|corner| {
+                (corner.radius > 0.0)
+                    .then(|| (corner, CurvedCorner::new(corner.radius, corner.reaches)))
+            })
+        })
+    }
+
+    /// The signed distance of `(x, y)` from the outline whose corners are `curves`
+    /// ([`Self::curves`]): [`Self::distance`] but at a continuous corner.
+    fn distance_by(
+        &self,
+        curves: Option<&[Option<(Corner, CurvedCorner)>; 4]>,
+        x: f64,
+        y: f64,
+    ) -> f64 {
+        let Some(curves) = curves else {
+            return self.distance(x, y);
+        };
+        for (corner, curve) in curves.iter().flatten() {
+            let (u, v) = corner.local(x, y);
+            if let Some(distance) = curve.distance(corner.radius - u, corner.radius - v) {
+                return distance;
+            }
+        }
+        let dx = (self.left - x).max(x - self.right);
+        let dy = (self.top - y).max(y - self.bottom);
+        dx.max(dy)
+    }
+
+    /// The signed distance of `(x, y)` from the outline with circular corners: positive outside,
+    /// negative inside.
     fn distance(&self, x: f64, y: f64) -> f64 {
         for corner in self.corners() {
             let (u, v) = (
@@ -1297,15 +1377,18 @@ impl Shape {
     /// bottom]`) where given, handed to `visit`
     /// with `d`, row by row from the top, each row from the left. Each row looks only at the
     /// pixels a pixel or less from its stretch closer than `hi` ([`Self::span`]) that lie not
-    /// more than a pixel inside its stretch closer than `lo`.
+    /// more than a pixel inside its stretch closer than `lo`, either widened by how far a
+    /// continuous corner lies from the circle ([`Self::gap`]). Of an end that is `rings` the
+    /// distance is the one from the circular corners' outline, on which the rings lie.
     fn band(
         &self,
-        lo: f64,
-        hi: f64,
+        (lo, hi): (f64, f64),
+        rings: Option<f64>,
         window: Option<[f64; 4]>,
         mut visit: impl FnMut(i32, i32, f64),
     ) {
         let pixel = |v: f64| v.floor() as i32;
+        let (curves, gap) = (self.curves(), self.gap());
         let [wl, wt, wr, wb] = window.unwrap_or([
             f64::NEG_INFINITY,
             f64::NEG_INFINITY,
@@ -1318,20 +1401,28 @@ impl Shape {
         );
         for py in rows.0..=rows.1 {
             let y = f64::from(py) + 0.5;
-            let Some((from, to)) = self.span(hi, y) else {
+            let Some((from, to)) = self.span(hi + gap, y) else {
                 continue;
             };
             let (x0, x1) = (pixel((from - 1.0).max(wl)), pixel((to + 1.0).min(wr)));
             let inner = if lo.is_finite() {
-                self.span(lo, y)
+                self.span(lo - gap, y)
                     .map(|(a, b)| (pixel(a + 1.0), pixel(b - 1.0)))
                     .filter(|(a, b)| a < b)
             } else {
                 None
             };
             let mut look = |px: i32| {
-                let d = self.distance(f64::from(px) + 0.5, y);
-                if d >= lo && d < hi {
+                let x = f64::from(px) + 0.5;
+                let d = self.distance_by(curves.as_ref(), x, y);
+                let of = |end: f64| {
+                    if rings == Some(end) {
+                        self.distance(x, y)
+                    } else {
+                        d
+                    }
+                };
+                if of(lo) >= lo && of(hi) < hi {
                     visit(px, py, d);
                 }
             };
@@ -1426,6 +1517,9 @@ enum Cut {
     Fine,
     /// Summed on the rows within the blur's reach of the place ([`Corner::near_cut`]).
     Near,
+    /// As [`Self::Near`], of a continuous corner, on rows laid once for every place
+    /// ([`Corner::nodes`]), as a row's end on the curve is found by halving.
+    Rows(Vec<Node>),
     /// Read from the corner's table.
     Table(Arc<Table>),
 }
@@ -1441,8 +1535,10 @@ impl Field {
             .map(|corner| {
                 let cut = if sigma < FINE {
                     Cut::Fine
-                } else if cuts == Cuts::Tabulated && Table::fits(corner.radius, sigma) {
-                    Cut::Table(table(corner.radius, sigma))
+                } else if cuts == Cuts::Tabulated && Table::fits(corner.reach(), sigma) {
+                    Cut::Table(table(&corner, sigma))
+                } else if corner.continuous {
+                    Cut::Rows(corner.nodes(sigma))
                 } else {
                     Cut::Near
                 };
@@ -1452,7 +1548,9 @@ impl Field {
             })
             .collect();
         let profile = (cuts == Cuts::Tabulated && sigma >= FINE).then(|| Profile::new(sigma));
-        let summed_near = corners.iter().any(|(_, cut, _)| matches!(cut, Cut::Near));
+        let summed_near = corners
+            .iter()
+            .any(|(_, cut, _)| matches!(cut, Cut::Near | Cut::Rows(_)));
         Self {
             cast,
             sigma,
@@ -1497,8 +1595,8 @@ impl Field {
         if self.summed_near {
             // Every point of the pixel lies farther than the blur's reach from the box's outline:
             // the box, which is convex, holds at most Φ(−5) of the blur there, or leaves at most
-            // e^(−12.5) of it, whatever its corners.
-            let far = FRAC_1_SQRT_2 + REACH * sigma;
+            // e^(−12.5) of it, whatever its corners. The distance is the circular corners'.
+            let far = FRAC_1_SQRT_2 + REACH * sigma + cast.gap();
             let d = cast.distance(x, y);
             if d > far {
                 return 0.0;
@@ -1518,6 +1616,7 @@ impl Field {
                 match cut {
                     Cut::Fine => corner.fine_cut(sigma, u, v),
                     Cut::Near => corner.near_cut(sigma, u, v, self.profile.as_ref()),
+                    Cut::Rows(rows) => corner.rows_cut(rows, sigma, (u, v), self.profile.as_ref()),
                     Cut::Table(table) => table.at(u, v),
                 }
             })
@@ -1546,9 +1645,15 @@ struct Corner {
     side_x: f64,
     /// -1 for a top corner, 1 for a bottom one.
     side_y: f64,
+    /// How far from the box's corner it reaches along the horizontal and the vertical side: the
+    /// radius, a continuous one's further ([`curve::reach`]).
+    reaches: [f64; 2],
+    /// Whether it lies on the continuous curve, not on the arc.
+    continuous: bool,
 }
 
 impl Corner {
+    /// The circular corner of `radius`.
     fn new(radius: f64, cx: f64, cy: f64, side_x: f64, side_y: f64) -> Self {
         Self {
             radius,
@@ -1556,7 +1661,25 @@ impl Corner {
             cy,
             side_x,
             side_y,
+            reaches: [radius; 2],
+            continuous: false,
         }
+    }
+
+    /// This corner on the continuous curve, in a box whose half width and half height are
+    /// `halves`.
+    fn curved(self, halves: [f64; 2]) -> Self {
+        Self {
+            reaches: halves.map(|half| curve::reach(self.radius, half)),
+            continuous: true,
+            ..self
+        }
+    }
+
+    /// The farther of its two reaches.
+    fn reach(&self) -> f64 {
+        let [across, down] = self.reaches;
+        across.max(down)
     }
 
     /// `(x, y)` from the arc's centre towards the corner: the corner's square is `0..r` on both.
@@ -1568,8 +1691,24 @@ impl Corner {
     /// of `w` from 0 to √r, as many as the radius holds of half a standard deviation, each at least
     /// 1/16 of a pixel (the iced connector's `Corner::cut`). A row lies at the depth `q = w²` from
     /// the box's edge, so that the strip's width `r − w·√(2r − q)` is smooth in `w`; `dq = 2w dw`.
+    /// A continuous corner's run from 0 to the end of its curve at the depth `q = w³`, as its
+    /// strip's width goes by the cube root of the depth at its start ([`curve::across_at`]).
     fn nodes(&self, sigma: f64) -> Vec<Node> {
         let r = self.radius;
+        if self.continuous {
+            let [_, down] = self.reaches;
+            return gauss_legendre_nodes(0.0, down.cbrt(), Self::node_pieces(down, sigma))
+                .into_iter()
+                .map(|(w, weight)| {
+                    let q = w * w * w;
+                    Node {
+                        weight: 3.0 * w * w * weight,
+                        v: r - q,
+                        u: r - curve::across_at(r, self.reaches, q),
+                    }
+                })
+                .collect();
+        }
         gauss_legendre_nodes(0.0, r.sqrt(), Self::node_pieces(r, sigma))
             .into_iter()
             .map(|(w, weight)| {
@@ -1592,19 +1731,51 @@ impl Corner {
     fn reaches(&self, sigma: f64, u: f64, v: f64) -> bool {
         let reach = 0.5 + REACH * sigma;
         let r = self.radius;
-        u + reach > 0.0 && u - reach < r && v + reach > 0.0 && v - reach < r
+        let [across, down] = self.reaches;
+        u + reach > r - across && u - reach < r && v + reach > r - down && v - reach < r
     }
 
     /// The box `[left, top, right, bottom]` of the corner's square grown by `reach`: a place
     /// outside it is no nearer than `reach` to the square.
     fn region(&self, reach: f64) -> [f64; 4] {
-        let ends = |c: f64, side: f64| {
-            let (a, b) = (c - side * reach, c + side * (self.radius + reach));
+        let ends = |c: f64, side: f64, long: f64| {
+            let from = long - self.radius + reach;
+            let (a, b) = (c - side * from, c + side * (self.radius + reach));
             ordered(a, b)
         };
-        let (left, right) = ends(self.cx, self.side_x);
-        let (top, bottom) = ends(self.cy, self.side_y);
+        let [across, down] = self.reaches;
+        let (left, right) = ends(self.cx, self.side_x, across);
+        let (top, bottom) = ends(self.cy, self.side_y, down);
         [left, top, right, bottom]
+    }
+
+    /// What a continuous corner cuts off the pixel centred on `(u, v)` of a box blurred by
+    /// `sigma`, summed on those of its `rows` ([`Self::nodes`]) within the blur's reach of it.
+    fn rows_cut(
+        &self,
+        rows: &[Node],
+        sigma: f64,
+        (u, v): (f64, f64),
+        profile: Option<&Profile>,
+    ) -> f64 {
+        if !self.reaches(sigma, u, v) {
+            return 0.0;
+        }
+        let reach = 0.5 + REACH * sigma;
+        rows.iter()
+            .filter(|row| (v - row.v).abs() <= reach)
+            .map(|row| {
+                let d = v - row.v;
+                let (down, across) = match profile {
+                    Some(profile) => (profile.density(d), profile.share(u, row.u, self.radius)),
+                    None => (
+                        vertical_density(sigma, d),
+                        pixel_share(sigma, u, row.u, self.radius),
+                    ),
+                };
+                row.weight * down * across
+            })
+            .sum()
     }
 
     /// What the corner cuts off the pixel centred on `(u, v)` of a box blurred by `sigma`, summed
@@ -1631,7 +1802,8 @@ impl Corner {
         let reach = 0.5 + REACH * sigma;
         let depth = |row: f64| r - row;
         let (near, far) = ordered(depth(v - reach), depth(v + reach));
-        let (from, to) = (near.max(0.0), far.min(r));
+        let [across, down] = self.reaches;
+        let (from, to) = (near.max(0.0), far.min(down));
         if from >= to {
             return 0.0;
         }
@@ -1639,7 +1811,10 @@ impl Corner {
         if fine {
             breaks.extend([depth(v - 0.5), depth(v + 0.5)]);
             for column in [u - 0.5, u + 0.5] {
-                if column > 0.0 && column < r {
+                if self.continuous {
+                    // the curve is the same from either side
+                    breaks.push(curve::across_at(r, [down, across], r - column));
+                } else if column > 0.0 && column < r {
                     breaks.push(r - (r * r - column * column).sqrt());
                 }
             }
@@ -1652,21 +1827,31 @@ impl Corner {
         } else {
             (sigma / 2.0).max(1.0 / 16.0)
         };
+        // the depth by a root of it, as [`Self::nodes`] lays the rows
+        let root = |q: f64| {
+            if self.continuous { q.cbrt() } else { q.sqrt() }
+        };
         breaks
             .windows(2)
             .flat_map(|pair| match pair {
-                [a, b] => gauss_legendre_nodes(a.sqrt(), b.sqrt(), pieces(b - a, step)),
+                [a, b] => gauss_legendre_nodes(root(*a), root(*b), pieces(b - a, step)),
                 _ => Vec::new(),
             })
             .map(|(w, weight)| {
-                let q = w * w;
-                let arc = w * (2.0 * r - q).max(0.0).sqrt();
+                let (q, by, arc) = if self.continuous {
+                    let q = w * w * w;
+                    let arc = r - curve::across_at(r, self.reaches, q);
+                    (q, 3.0 * w * w, arc)
+                } else {
+                    let q = w * w;
+                    (q, 2.0 * w, w * (2.0 * r - q).max(0.0).sqrt())
+                };
                 let d = v - (r - q);
                 let (row, column) = match profile {
                     Some(profile) => (profile.density(d), profile.share(u, arc, r)),
                     None => (vertical_density(sigma, d), pixel_share(sigma, u, arc, r)),
                 };
-                2.0 * w * weight * row * column
+                by * weight * row * column
             })
             .sum()
     }
@@ -1708,13 +1893,20 @@ impl Table {
 
     /// The table of a corner of radius `r` under `sigma`: each node's vertical share once per
     /// row, its horizontal share once per column, the cut at each place their products summed.
+    #[cfg(test)]
     fn new(r: f64, sigma: f64) -> Self {
-        let corner = Corner::new(r, 0.0, 0.0, 1.0, 1.0);
+        Self::of(&Corner::new(r, 0.0, 0.0, 1.0, 1.0), sigma)
+    }
+
+    /// The table of `corner` under `sigma`, a continuous one's over as much as its curve reaches
+    /// along the longer of its two sides.
+    fn of(corner: &Corner, sigma: f64) -> Self {
+        let (r, long) = (corner.radius, corner.reach());
         let nodes = corner.nodes(sigma);
         let reach = 0.5 + REACH * sigma;
         let step = TABLE_STEP * sigma;
-        let from = -reach;
-        let count = (pieces(r + 2.0 * reach, step) as usize).saturating_add(1);
+        let from = r - long - reach;
+        let count = (pieces(long + 2.0 * reach, step) as usize).saturating_add(1);
         let place = |i: usize| from + step * i as f64;
         let rows: Vec<Vec<f64>> = (0..count)
             .map(|j| {
@@ -1913,12 +2105,16 @@ fn cached(key: Vec<u64>, make: impl FnOnce() -> Kept) -> Kept {
     kept
 }
 
-/// The table of a corner of radius `r` under `sigma`, from this thread's cache.
-fn table(r: f64, sigma: f64) -> Arc<Table> {
-    let key = vec![1, r.to_bits(), sigma.to_bits()];
-    match cached(key, || Kept::Table(Arc::new(Table::new(r, sigma)))) {
+/// The table of `corner` under `sigma`, from this thread's cache: the same for every corner of
+/// its radius, of its reaches too where it is continuous.
+fn table(corner: &Corner, sigma: f64) -> Arc<Table> {
+    let mut key = vec![1, corner.radius.to_bits(), sigma.to_bits()];
+    if corner.continuous {
+        key.extend(corner.reaches.map(f64::to_bits));
+    }
+    match cached(key, || Kept::Table(Arc::new(Table::of(corner, sigma)))) {
         Kept::Table(table) => table,
-        Kept::Mesh(_) => Arc::new(Table::new(r, sigma)),
+        Kept::Mesh(_) => Arc::new(Table::of(corner, sigma)),
     }
 }
 
@@ -2056,6 +2252,7 @@ impl Cache {
 }
 
 pub(crate) mod carrier;
+pub(crate) mod curve;
 
 #[cfg(test)]
 mod tests;

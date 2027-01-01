@@ -182,6 +182,44 @@ fn a_continuous_corner_lies_on_the_fitted_curve() {
     assert!((highest - 24.0).abs() < 1.0e-3, "{highest}");
 }
 
+/// The line beside a continuous corner is whole pixels wide at a fractional scale, one at 1.25 and
+/// two at 1.5, and the shadows take the same curve at the stated radius, 10.4 where egui's own
+/// corner is 10. At its exact width it covered a quarter of the next pixel too.
+#[test]
+fn a_continuous_corners_line_is_whole_pixels() {
+    let line = Line::Uniform {
+        width: 1.0,
+        color: BLACK,
+        align: StrokeAlign::Inside,
+    };
+    let stated = part(
+        Paint::Solid(RED),
+        line,
+        round(10.4, CornerCurve::Continuous),
+    );
+    let frame = painted(10, Color32::RED, Stroke::new(1.0, Color32::BLACK));
+    for (pixels_per_point, pixels) in [(1.0, 1.0), (1.25, 1.0), (1.5, 2.0)] {
+        let on = Pixels {
+            pixels_per_point,
+            ..on()
+        };
+        let Some(Shape::Path(path)) = part_box(&frame, &stated, on, 1.0) else {
+            panic!("one path on the curve at {pixels_per_point}");
+        };
+        let wide = path.stroke.width * pixels_per_point;
+        assert!((wide - pixels).abs() < 1e-3, "{pixels_per_point}: {wide}");
+    }
+    let corners = shadow_corners(frame.corner_radius, &stated);
+    assert_eq!(corners, ([10.4; 4], CornerCurve::Continuous));
+    let circular = part(
+        Paint::Solid(RED),
+        Line::NONE,
+        round(10.4, CornerCurve::Circular),
+    );
+    let corners = shadow_corners(frame.corner_radius, &circular);
+    assert_eq!(corners, ([10.0; 4], CornerCurve::Circular));
+}
+
 /// The line on a continuous corner is the frame's, along the inside of the curve, and a corner
 /// egui draws square stays square.
 #[test]

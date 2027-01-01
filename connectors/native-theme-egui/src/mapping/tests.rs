@@ -3990,6 +3990,9 @@ fn paint_edges_puts_each_band_on_whole_pixels() -> Result<(), Box<dyn std::error
                 "{band:?}: {edge} off the grid"
             );
         }
+        // each as wide as the others: with every edge rounded by itself the bottom's is one
+        let wide = band.width().min(band.height()) * ppp;
+        assert!((wide - 2.0).abs() < 1e-3, "{band:?}: {wide} pixels");
     }
     Ok(())
 }

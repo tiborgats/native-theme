@@ -8,6 +8,11 @@
 
 use egui::Rect;
 
+mod whole;
+
+pub(crate) use whole::whole_line;
+pub use whole::{whole_length, whole_rect};
+
 /// `pixels_per_point`, egui's device scale, as the double the platform states it: the shortest
 /// decimal that gives back egui's `f32` (0.9, not 0.89999997615814209), which Qt holds as a
 /// double. A rule of whole device pixels taken from KDE needs it: at a product such as 0.9 × 60

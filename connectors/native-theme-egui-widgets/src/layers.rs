@@ -4,8 +4,8 @@
 //! layers painted over its knob.
 
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::{PartStated, PartStyle, ShadowLayer};
-use native_theme_egui::{Under, edge_cover, shadow_shape};
+use native_theme_egui::native_theme::{CornerCurve, PartStated, PartStyle, ShadowLayer};
+use native_theme_egui::{Under, edge_cover, shadow_corners, shadow_shape_on};
 
 /// The box a widget draws: its rectangle and corners, the fill and stroke it draws over its own
 /// edge, whether the tessellator puts its edges on whole pixels (a rectangle drawn with its
@@ -21,6 +21,8 @@ pub(crate) struct Drawn {
     /// tessellator ends one, unless [`Self::filled_to`] says otherwise.
     fill_end: f32,
     snapped: bool,
+    /// Whether the box is a circle, whatever corners the part states.
+    circle: bool,
     opacity: Option<f32>,
 }
 
@@ -35,6 +37,7 @@ impl Drawn {
             stroke: visuals.bg_stroke,
             fill_end: visuals.bg_stroke.width,
             snapped: true,
+            circle: false,
             opacity: None,
         }
     }
@@ -52,6 +55,7 @@ impl Drawn {
             stroke: egui::Stroke::NONE,
             fill_end: 0.0,
             snapped: true,
+            circle: false,
             opacity: None,
         }
     }
@@ -66,6 +70,7 @@ impl Drawn {
             stroke: frame.stroke,
             fill_end: frame.stroke.width,
             snapped: true,
+            circle: false,
             opacity: None,
         }
     }
@@ -80,6 +85,7 @@ impl Drawn {
             stroke,
             fill_end: stroke.width,
             snapped: false,
+            circle: true,
             opacity: None,
         }
     }
@@ -171,15 +177,19 @@ pub(crate) fn paint_inner(ui: &egui::Ui, part: &PartStyle, drawn: Drawn) {
 fn shape(ui: &egui::Ui, part: &PartStyle, drawn: Drawn, inset: bool) -> Option<egui::Shape> {
     use egui::emath::GuiRounding as _;
     let layers = layers_of(part)?;
-    let r = drawn.corners;
-    let corners = [r.nw, r.ne, r.se, r.sw].map(f32::from);
+    // the layers on the curve the box is drawn on; a handle is a circle
+    let corners = if drawn.circle {
+        ([f32::INFINITY; 4], CornerCurve::Circular)
+    } else {
+        shadow_corners(drawn.corners, part)
+    };
     let snapped = drawn.snapped && ui.ctx().tessellation_options(|o| o.round_rects_to_pixels);
     let rect = if snapped {
         drawn.rect.round_to_pixels(ui.pixels_per_point())
     } else {
         drawn.rect
     };
-    let mut shape = shadow_shape(rect, corners, layers, inset, under(ui, drawn));
+    let mut shape = shadow_shape_on(rect, corners, layers, inset, under(ui, drawn));
     if matches!(shape, egui::Shape::Noop) {
         return None;
     }

@@ -502,13 +502,19 @@ fn fade_of(
 
 /// `frame` on `rect`, its box as drawn, with its fill ending under the lines of `part`, which
 /// are drawn side by side over it, where their stroke says ([`crate::fill_insets_of`]), each
-/// corner's radius less by the wider of the two sides it joins.
+/// corner's radius less by the wider of the two sides it joins. Where the lines are drawn in whole
+/// pixels ([`crate::mapping::edge_shapes`]), at so many per point as `whole`, the fill ends under
+/// them as they are drawn.
 pub(super) fn within_sides(
     frame: &egui::epaint::RectShape,
     rect: egui::Rect,
     part: &PartStyle,
+    whole: Option<f32>,
 ) -> egui::epaint::RectShape {
-    let insets = crate::mapping::fill_insets_of(part);
+    let insets = match whole {
+        Some(pixels_per_point) => crate::mapping::fill_insets_on(part, pixels_per_point),
+        None => crate::mapping::fill_insets_of(part),
+    };
     let mut frame = frame.clone();
     if insets == [0.0; 4] {
         return frame;
@@ -551,7 +557,14 @@ fn drawn(
     } else {
         frame.rect
     };
-    let corners = corners_of_box(frame.corner_radius);
+    // the layers on the curve the box is drawn on
+    let corners = match &entry.more {
+        Some(part) => crate::shadow_corners(frame.corner_radius, part),
+        None => (
+            corners_of_box(frame.corner_radius),
+            native_theme::CornerCurve::Circular,
+        ),
+    };
     let faded = |mut shape: egui::Shape| {
         if fade < 1.0 {
             egui::epaint::shape_transform::adjust_colors(&mut shape, move |c| {
@@ -562,7 +575,7 @@ fn drawn(
     };
     let mut shapes = Vec::new();
     match &entry.layers {
-        Some(layers) => shapes.push(faded(super::shadow_shape(
+        Some(layers) => shapes.push(faded(super::shadow_shape_on(
             rect, corners, layers, false, under,
         ))),
         None => shapes.push(egui::Shape::Rect(carried.clone())),
@@ -581,11 +594,15 @@ fn drawn(
     });
     shapes.push(match (own, lined) {
         (Some(own), _) => own,
-        (None, Some(part)) => egui::Shape::Rect(within_sides(frame, rect, part)),
+        (None, Some(part)) => {
+            let whole = (raster != Some(native_theme::RasterRule::QtRaster))
+                .then_some(under.pixels_per_point);
+            egui::Shape::Rect(within_sides(frame, rect, part, whole))
+        }
         (None, None) => egui::Shape::Rect(frame.clone()),
     });
     if let Some(layers) = &entry.layers {
-        shapes.push(faded(super::shadow_shape(
+        shapes.push(faded(super::shadow_shape_on(
             rect, corners, layers, true, under,
         )));
     }

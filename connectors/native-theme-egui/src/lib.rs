@@ -124,7 +124,7 @@ pub use caret::caret_blink_from;
 pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
 pub use fades::{Blend, FlagFades, Motion, fade, fade_from};
 pub use mapping::*;
-pub use part_box::{Pixels, part_box, states_more};
+pub use part_box::{Pixels, part_box, shadow_corners, states_more};
 pub use plugin::{focus_by_key, focus_in_time, register_focus_shape, ring_as_editable_combo_box};
 pub use popups::{
     consume_outside_press, context_menu_place, context_menu_place_by_key, draw_layer_at,
@@ -132,7 +132,7 @@ pub use popups::{
 };
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
 pub use scroll::{ScrollBars, press_focuses_view, scroll_bar_focuses_view};
-pub use shadow::{Under, corners_of, edge_cover, shadow_shape};
+pub use shadow::{Under, corners_of, edge_cover, shadow_shape, shadow_shape_on};
 pub use tooltip::{NativeThemeResponseExt, native_tooltip};
 #[cfg(feature = "watch")]
 pub use watch::{RebuildError, ThemeWatcher};

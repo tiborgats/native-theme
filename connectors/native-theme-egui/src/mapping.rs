@@ -292,7 +292,9 @@ pub fn edge_strokes_of(part: &PartStyle) -> [Option<egui::Stroke>; 4] {
 /// lines run the whole length of the box, the left and right ones between them, so no two
 /// overlap. Each rectangle's edges are rounded to the painter's physical pixels
 /// (`GuiRounding::round_to_pixels`), so a line ends on a pixel's edge, not a fraction of one
-/// into its neighbour's, and two that meet share their edge; a line narrower than a pixel is
+/// into its neighbour's, and two that meet share their edge; where the installed theme states no
+/// `QtRaster` the box's edges and the line's width are rounded, so a line is as wide on every side
+/// and wherever the box stands ([`crate::pixels::whole_length`]); a line narrower than a pixel is
 /// one physical pixel wide at that share of its alpha, by Qt's thin pen where the installed
 /// theme states `layout.raster_rule` `QtRaster` (K252, [`crate::pixels::ThinPen`]). Where the
 /// lines of the sides differ and the part states a round corner, they follow the corners instead,
@@ -339,6 +341,18 @@ pub fn fill_insets_of(part: &PartStyle) -> [f32; 4] {
     })
 }
 
+/// [`fill_insets_of`] under `part`'s lines as they are drawn at `pixels_per_point`, each as wide
+/// as [`crate::pixels::whole_line`] makes it.
+pub(crate) fn fill_insets_on(part: &PartStyle, pixels_per_point: f32) -> [f32; 4] {
+    let mut insets = fill_insets_of(part);
+    for (inset, line) in insets.iter_mut().zip(edge_strokes_of(part)) {
+        if let Some(line) = line.filter(|line| line.width > 0.0) {
+            *inset *= crate::pixels::whole_line(line.width, pixels_per_point) / line.width;
+        }
+    }
+    insets
+}
+
 /// The rectangles [`paint_edges`] paints, rounded to the physical pixels of `pixels_per_point`:
 /// for a place with no `Painter`, the install plugin's output hook (the 0.8.3 spec, E10). A
 /// line narrower than a pixel is one pixel at Qt's thin pen's share of its alpha where `raster`
@@ -359,10 +373,20 @@ pub(crate) fn edge_shapes(
                     pixel,
                     line.color.gamma_multiply(line.width * pixels_per_point),
                 ),
-                None => line,
+                None if qt => line,
+                None => egui::Stroke::new(
+                    crate::pixels::whole_line(line.width, pixels_per_point),
+                    line.color,
+                ),
             },
         )
     });
+    // where Qt's raster rule does not hold, as wide on the one side as on the other
+    let rect = if qt {
+        rect
+    } else {
+        rect.round_to_pixels(pixels_per_point)
+    };
     // a side with no line has no band
     let [in_t, in_r, in_b, in_l] =
         strokes.map(|stroke| stroke.map(|line| line.width).unwrap_or_default());

@@ -8,13 +8,14 @@
 //! itself. A part that states none of the three keeps egui's rectangle, untouched.
 
 use egui::epaint::{PathShape, PathStroke, RectShape, TessellationOptions, Tessellator};
-use egui::{Color32, Mesh, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, pos2, vec2};
+use egui::{Color32, CornerRadius, Mesh, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2, pos2, vec2};
 use native_theme::{
     BlendMode, Color, CornerCurve, GradientStop, Paint, PaintLayer, PartStated, PartStyle,
 };
 
-use crate::mapping::{edge_strokes_of, fill_insets_of, to_color32};
-use crate::pixels::{EPAINT_CORNER_TWEAK, EPAINT_MIN_INSIDE_CORNER};
+use crate::mapping::{edge_strokes_of, fill_insets_of, fill_insets_on, to_color32};
+use crate::pixels::{EPAINT_CORNER_TWEAK, EPAINT_MIN_INSIDE_CORNER, whole_line};
+use crate::shadow::curve::{FAR, MIDDLE, NEAR, OUTER, REACH};
 
 #[cfg(test)]
 mod tests;
@@ -371,32 +372,31 @@ fn circular_corner(radius: f32, pixels_per_point: f32) -> Vec<(Vec2, Vec2)> {
         .collect()
 }
 
-/// How far along its side macOS 26's corner of radius 1 starts
-/// (docs/todo_v0.8.3_correct-values-facts/fits.md C1).
-const REACH: f32 = 1.52866;
-
-/// The three cubics of macOS 26's corner of radius 1, by the distances from the vertical and the
-/// horizontal side (fits.md C1), the first's start and the last's end held to the middle of a
-/// side shorter than they reach.
+/// The three cubics of macOS 26's corner of radius 1 ([`crate::shadow::curve`]), by the distances
+/// from the vertical and the horizontal side, the first's start and the last's end held to the
+/// middle of a side shorter than they reach.
 fn continuous_cubics(radius: f32, half: Vec2) -> [[Vec2; 4]; 3] {
-    let held = |side: f32| REACH.min(side / radius);
+    let held = |side: f32| (REACH as f32).min(side / radius);
+    let [outer, inner] = OUTER.map(|at| at as f32);
+    let [far, near] = MIDDLE.map(|at| at as f32);
+    let (joint, beyond) = (NEAR as f32, FAR as f32);
     [
         [
             vec2(0.0, held(half.y)),
-            vec2(0.0, 1.08849),
-            vec2(0.0, 0.86841),
-            vec2(0.07491, 0.63149),
+            vec2(0.0, outer),
+            vec2(0.0, inner),
+            vec2(joint, beyond),
         ],
         [
-            vec2(0.07491, 0.63149),
-            vec2(0.16906, 0.37282),
-            vec2(0.37282, 0.16906),
-            vec2(0.63149, 0.07491),
+            vec2(joint, beyond),
+            vec2(near, far),
+            vec2(far, near),
+            vec2(beyond, joint),
         ],
         [
-            vec2(0.63149, 0.07491),
-            vec2(0.86841, 0.0),
-            vec2(1.08849, 0.0),
+            vec2(beyond, joint),
+            vec2(inner, 0.0),
+            vec2(outer, 0.0),
             vec2(held(half.x), 0.0),
         ],
     ]
@@ -463,10 +463,9 @@ pub fn part_box(painted: &RectShape, part: &PartStyle, on: Pixels, opacity: f32)
     {
         return None;
     }
-    let rect = if painted
-        .round_to_pixels
-        .unwrap_or(on.options.round_rects_to_pixels)
-    {
+    // one that is not to be rounded is handed on rounded already
+    let rects_on_pixels = on.options.round_rects_to_pixels;
+    let rect = if painted.round_to_pixels.unwrap_or(rects_on_pixels) {
         painted.rect.round_to_pixels(on.pixels_per_point)
     } else {
         painted.rect
@@ -475,24 +474,39 @@ pub fn part_box(painted: &RectShape, part: &PartStyle, on: Pixels, opacity: f32)
     let inside =
         |insets: Sides| -> Vec<Pos2> { samples.iter().map(|s| s.inside(insets)).collect() };
     let layers = gradient_of(part).filter(|_| painted.fill != Color32::TRANSPARENT);
+    // the lines round a continuous corner, and those of sides that differ, in whole pixels, where
+    // the box is on them; else as egui's own
+    let whole = rects_on_pixels && (continuous(part) || uneven(part));
+    let wide = |width: f32| {
+        if whole {
+            whole_line(width, on.pixels_per_point)
+        } else {
+            width
+        }
+    };
     if layers.is_none() && !uneven(part) {
         // one colour and one line on the continuous curve: epaint ends the fill at the line
         return Some(Shape::Path(PathShape {
             points: inside([0.0; 4]),
             closed: true,
             fill: painted.fill,
-            stroke: PathStroke::new(painted.stroke.width, painted.stroke.color).inside(),
+            stroke: PathStroke::new(wide(painted.stroke.width), painted.stroke.color).inside(),
         }));
     }
-    let sides = edge_strokes_of(part)
-        .map(|side| side.map(|line| Stroke::new(line.width, line.color.gamma_multiply(opacity))));
+    let sides = edge_strokes_of(part).map(|side| {
+        side.map(|line| Stroke::new(wide(line.width), line.color.gamma_multiply(opacity)))
+    });
     let [top, ..] = sides;
     let line = match top {
         Some(stated) if !uneven(part) && !painted.stroke.is_empty() => stated,
-        _ => painted.stroke,
+        _ => Stroke::new(wide(painted.stroke.width), painted.stroke.color),
     };
     let insets = if uneven(part) || Some(line) == top {
-        fill_insets_of(part)
+        if whole {
+            fill_insets_on(part, on.pixels_per_point)
+        } else {
+            fill_insets_of(part)
+        }
     } else {
         [line.width; 4]
     };
@@ -527,7 +541,34 @@ pub(crate) fn round_sides(rect: Rect, part: &PartStyle, on: Pixels) -> Option<Sh
         continuous: continuous(part),
     };
     let samples = outline.samples(on.pixels_per_point);
-    Some(sides_mesh(&samples, edge_strokes_of(part), on))
+    let sides = edge_strokes_of(part).map(|side| {
+        side.map(|line| Stroke::new(whole_line(line.width, on.pixels_per_point), line.color))
+    });
+    Some(sides_mesh(&samples, sides, on))
+}
+
+/// The `stated` radius where `own`, a corner egui paints, is that one in whole points.
+fn stated_as(own: u8, stated: Option<f32>) -> Option<f32> {
+    let whole = f32::from(own);
+    stated.filter(|stated| (stated - whole).abs() <= 0.5 || (own == u8::MAX && *stated >= whole))
+}
+
+/// The corners the shadows of `part`'s box are laid on, as [`crate::shadow_shape_on`] takes them,
+/// where egui paints the box with the corners `own`: those on the circle, or, where the part
+/// states the continuous curve, on it, at the radii [`part_box`] draws.
+#[must_use]
+pub fn shadow_corners(own: CornerRadius, part: &PartStyle) -> ([f32; 4], CornerCurve) {
+    let own = [own.nw, own.ne, own.se, own.sw];
+    if !continuous(part) {
+        return (own.map(f32::from), CornerCurve::Circular);
+    }
+    let mut corners = own.map(f32::from);
+    if let Some(stated) = crate::corners_of(part) {
+        for ((corner, own), stated) in corners.iter_mut().zip(own).zip(stated) {
+            *corner = stated_as(own, Some(stated)).unwrap_or(*corner);
+        }
+    }
+    (corners, CornerCurve::Continuous)
 }
 
 /// The outline of `painted` on `rect`: each corner at the radius `part` states where `painted`'s
@@ -537,9 +578,7 @@ fn outline_of(painted: &RectShape, part: &PartStyle, rect: Rect) -> Outline {
     let continuous = continuous(part);
     let corner = |own: u8, stated: Option<f32>| {
         let whole = f32::from(own);
-        let stated = stated
-            .filter(|stated| (stated - whole).abs() <= 0.5 || (own == u8::MAX && *stated >= whole));
-        match stated {
+        match stated_as(own, stated) {
             Some(stated) => stated,
             None if own == 0 || continuous => whole,
             None => {
