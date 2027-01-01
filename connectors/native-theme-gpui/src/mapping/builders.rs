@@ -452,7 +452,7 @@ pub(crate) fn select(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
 pub(crate) fn combobox(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     Ok(geometry::combobox_from(
         &combo_frame(r)?,
-        &uncoloured_font(
+        &font(
             &r.combo_box.label(WidgetState::NONE),
             "combo_box.label(NONE)",
         )?,

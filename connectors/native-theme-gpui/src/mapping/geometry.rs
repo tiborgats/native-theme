@@ -52,29 +52,29 @@
 //! [`data_table_size`] and [`list_header_height`], which compute the growth
 //! themselves, a `Size` being a fixed height.
 //!
-//! Geometry, with one exception that is not geometry: thirteen builders also
+//! Geometry, with one exception that is not geometry: fourteen builders also
 //! carry the platform's text colour. A builder carries it only where the
 //! carried colour actually reaches the text and upstream's state colours
 //! (disabled, muted) still win — either because upstream labels the very
 //! element the refinement lands on with a token of its own one refinement
 //! earlier and applies its state colours after the refinement or on a child,
+//! or dims the disabled control by an opacity,
 //! or because upstream sets no colour on that element at all, so there is
 //! nothing to displace. [`status_bar`] and [`dialog_description`] displace
-//! `muted_foreground`, [`tooltip`] displaces `popover_foreground`; eight
+//! `muted_foreground`, [`tooltip`] displaces `popover_foreground`; nine
 //! displace `foreground`: [`input`], [`text_area`], [`text_area_xsmall`],
-//! [`list_item`], [`radio`], [`select`], [`accordion_title`] and
+//! [`list_item`], [`radio`], [`select`], [`combobox`], [`accordion_title`] and
 //! [`title_bar`], whose bar upstream labels with it before it
 //! refines, its window controls inheriting it (`title_bar.rs:522-525`); [`dialog_title`]
 //! and [`toolbar`] displace nothing (`dialog/title.rs:39-46` and
 //! `toolbar.rs:243-257` set no colour). They carry it so a source that
 //! states a colour of its own is honoured rather than silently overridden.
 //!
-//! [`checkbox`] and [`combobox`] are the two upstream paints from `foreground`
-//! that still take no colour, because the second half of the rule fails for
-//! them: a `Checkbox::label` is re-coloured by its own wrapper and both apply
-//! their disabled colour before the refinement, so a carried colour would
-//! either never arrive or displace the disabled one (`checkbox.rs:406-411` and
-//! `:316-320`, `input/input.rs:212-216` through `combobox.rs:1044`).
+//! [`checkbox`] is the one upstream paints from `foreground` that still takes
+//! no colour, because the first half of the rule fails for it: a
+//! `Checkbox::label` is re-coloured by its own wrapper, so a carried colour
+//! would never arrive (gpui-component 1.2.0 checkbox.rs, `RenderOnce for
+//! Checkbox`).
 //!
 //! `tests/seams.rs` lays real gpui-component widgets out headlessly, with and
 //! without a builder's refinement, and checks what arrives: the heights of
@@ -689,10 +689,8 @@ builders! {
     /// No colour, although upstream does label the row with `foreground`
     /// (`:340`) before this refinement: a `Checkbox::label` is wrapped in a
     /// div that sets `foreground` itself (`:406-411`), so a carried colour
-    /// would never reach it, and the disabled hook applies `muted_foreground`
-    /// and only *then* the refinement (`:316-320`), so a carried colour would
-    /// displace the disabled colour of custom children. [`radio`], whose
-    /// label child sets no colour of its own, carries it.
+    /// would never reach it. [`radio`], whose label child sets no colour of
+    /// its own, carries it.
     ///
     /// The platform's line height lands on the row, over upstream's
     /// `relative(1.)` (`:339`); the label column sets its own
@@ -710,8 +708,8 @@ builders! {
     ///
     /// The colour is carried for the same reason as [`list_item`]: upstream
     /// labels the row with `foreground` (`:229`) before applying this
-    /// refinement, and its disabled muting is on the label child
-    /// (`:275-276`), which wins over whatever the row carries. The line
+    /// refinement, and dims a disabled one's label by an opacity on the label
+    /// column (gpui-component 1.2.0 radio.rs, `RenderOnce for Radio`). The line
     /// height, as for [`checkbox`], lands on the row (over `:231`), and the
     /// label column keeps its own `relative(1.25)` (`:269`).
     radio -> StyleRefinement;
@@ -762,28 +760,23 @@ builders! {
     /// The colour is carried for the same reason as [`list_item`]: upstream
     /// labels the trigger with `foreground` through `input_style`
     /// (`src/input/input.rs:218`, applied at `select.rs:569`) before applying
-    /// this refinement. It is safe here although the same helper's disabled
-    /// branch returns `muted_foreground` before the refinement too
-    /// (`src/input/input.rs:212-216`), because `Select` re-mutes its title
-    /// *child* when disabled (`select.rs:496-498`) and a child wins over the
-    /// trigger.
+    /// this refinement, and dims a disabled one by an opacity, which
+    /// [`combo_box_fill`] replaces with the platform's own and its text
+    /// colour (gpui-component 1.2.0 select.rs, `Render for SelectState`).
     select -> StyleRefinement;
     /// `Combobox` (`src/combobox.rs:1027-1043` → `:1044`): [`select`]'s
-    /// metrics, and `combo_box.label(NONE)`'s font without the colour
-    /// [`select`] can take but this cannot.
+    /// metrics, and `combo_box.label(NONE)`'s font, its colour included.
     ///
     /// The metrics are the height and the padding sides, and the right side
     /// follows the same rule: beside a stated `combo_box.arrow_area_width` it
     /// is upstream's own, because the caret sits inside the padded trigger
     /// (`combobox.rs:688-689`, in the row at `:1055-1075`).
     ///
-    /// Upstream labels the trigger with the same `input_style` `foreground`
-    /// (`:1037`), but its disabled branch (`src/input/input.rs:212-216`)
-    /// delivers `muted_foreground` through that same call, before the
-    /// refinement at `combobox.rs:1044`, and the selected-title child (`:617-623`) sets
-    /// no colour to re-mute with — so a carried colour would beat the
-    /// disabled colour instead of yielding to it. A disabled trigger takes
-    /// the platform's disabled text colour from [`combo_box_fill`] instead.
+    /// The colour is carried as [`select`]'s: upstream labels the trigger with
+    /// `foreground` before the refinement and dims a disabled one by an
+    /// opacity (gpui-component 1.2.0 combobox.rs, `render_trigger_container`),
+    /// for which [`combo_box_fill`] has the platform's own and its text
+    /// colour.
     combobox -> StyleRefinement;
     /// `TitleBar` (`src/title_bar.rs:500` → `:525`): the normal window's
     /// title font, `window.title(normal)`, its colour included; the bar's

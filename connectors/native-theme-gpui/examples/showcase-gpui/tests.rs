@@ -10889,6 +10889,37 @@ fn the_height_only_fields_note_follows_the_native_theme(cx: &mut TestAppContext)
     assert!(height(false).is_some_and(|t| t.starts_with("upstream's own")));
 }
 
+/// Under a native theme `geometry::combobox` letters the preset Combobox's
+/// trigger in `combo_box.label(NONE).color`, which iOS states of its own, so
+/// its info names that home and claims no upstream `foreground`; without a
+/// native theme it claims upstream's. The info would name upstream's token
+/// under a theme that displaces it otherwise.
+#[cfg(not(feature = "widgets"))]
+#[gpui::test]
+fn the_preset_comboboxs_info_names_the_trigger_text_it_is_lettered_in(cx: &mut TestAppContext) {
+    use crate::info::chrome;
+    use native_theme::{Preset, Theme as NtTheme, ThemeContext};
+    let r = NtTheme::preset(Preset::Ios13).resolve(&ThemeContext::light());
+    let t = cx.update(|cx| {
+        gpui_kit::init(cx);
+        assert_eq!(native_theme_gpui::apply(&r, cx), Ok(()), "ios-13 maps");
+        Theme::global(cx).clone()
+    });
+    let named = |info: &WidgetInfo| {
+        info.instance.iter().any(|n| {
+            n.what == "trigger text"
+                && n.text.contains("combo_box.label(NONE).color")
+                && n.text.contains("geometry::combobox")
+        })
+    };
+    let native = chrome::preset_combobox(&t, Some(&r));
+    assert!(named(&native), "{native:?}");
+    assert_eq!(claim_of(&native, "foreground"), None, "{native:?}");
+    let plain = chrome::preset_combobox(&t, None);
+    assert!(!named(&plain), "{plain:?}");
+    assert_eq!(claim_of(&plain, "foreground"), Some(t.foreground));
+}
+
 /// The preset Combobox's swatches are the colours it paints: its fill is
 /// `combo_box.field(NONE).fill`, which the showcase paints under the
 /// trigger over upstream's `input_background()`, and a hovered row is
