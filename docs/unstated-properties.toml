@@ -471,6 +471,12 @@ row = "kde-more.md K218"
 reason = "the groove has no fill of its own, only a line on one straight edge: there is no corner to round"
 
 [[reason]]
+presets = ["kde-breeze", "macos-monterey"]
+properties = ["scrollbar.track.margin"]
+row = "kde-more.md K218; measured/macos-rows.md MAC-60.51"
+reason = "the groove fills its whole box, to both ends of its view"
+
+[[reason]]
 presets = ["windows-11", "macos-monterey"]
 properties = ["scrollbar.track_painted_width"]
 row = "measured/windows-rows.md W-55; measured/macos-rows.md MAC-60.47"
@@ -1536,6 +1542,11 @@ properties = [
   "tooltip.exit_transition",
 ]
 question = "does the look change at once or over a time here? One recording of a click, a hover and a value for each. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+
+[[open]]
+presets = ["adwaita", "windows-11"]
+properties = ["scrollbar.track.margin"]
+question = "how far from the ends of its view does the groove under the pointer begin and end? GN-84.19 gives GNOME's 282 long without its view's height, W-55 and W-79 read WinUI's across the bar alone. The dump asked for below (GNOME), one column of a captured bar (Windows) give it"
 
 [[open]]
 presets = ["adwaita"]

@@ -475,10 +475,8 @@ pub(super) fn monterey(accent: Color, scheme: Scheme, contrast: Contrast) -> Acc
 
 /// What macOS 15 paints under Increase Contrast from the default's accent
 /// there, the only one read; each gradient within 2 of 255 of the rows read,
-/// but for those the part's line lies on (fitted, run 51667813609
-/// (macos-15) controls-contrast,
-/// `controls/{normal,highlighted,clicked-switch_on}-layer.png`, read
-/// 2027-01-01). The default button, a toggle and the disabled switch are in
+/// but for those the part's line lies on (fitted, measured/macos-rows.md
+/// MAC-60.57). The default button, a toggle and the disabled switch are in
 /// no capture there.
 struct Contrasted {
     accent: u32,
@@ -489,8 +487,8 @@ struct Contrasted {
     switch_pressed: Stops,
     /// The filled part of a slider and of a progress bar; with it the square
     /// behind a pop-up button's arrows is the box's. `None` in light, where
-    /// one window holds a bar in #001f98 and another in #0057ad
-    /// (`controls_more/normal-layer.png`), and the square is a third blue.
+    /// one window holds a bar in #001f98 and another in #0057ad, and the
+    /// square is a third blue.
     filled: Option<u32>,
 }
 
