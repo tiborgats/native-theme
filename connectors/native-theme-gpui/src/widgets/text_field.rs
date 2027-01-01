@@ -24,7 +24,7 @@ use super::frame::{Fading, Tint};
 use super::text_row::{Laid, TextRow, on_row};
 use super::{
     FocusRing, FrameParts, Mark, MenuBuilder, OwnTrigger, PartFrame, RingHomes, ThemeSource,
-    at_opacity, colour_at, focus_seen, focus_state,
+    at_opacity, caret, colour_at, focus_seen, focus_state,
 };
 use crate::icons::OwnColours;
 
@@ -55,7 +55,16 @@ use crate::icons::OwnColours;
 ///   `readonly`) where `caret.shown_in_read_only` is false (K803); where
 ///   `input.caret_typing` is `SolidUntilRelease`, a single-line field's
 ///   blink starts again, shown, at each key's press and release (K806).
-///   Elsewhere gpui-base's own.
+///   Where the theme states another width than gpui-base's 1 px
+///   (`caret.width`), a fade (`caret.fade_ms`) or unequal times
+///   (`caret.blink_on_ms`, `caret.blink_off_ms`), a caret of the field's own
+///   in gpui-base's place: as wide as stated, on whole device pixels, shown
+///   and hidden for the stated times, fading at the end of each, and shown
+///   for good `caret.blink_timeout_ms` after the last key, edit, movement or
+///   focus; its blink starts again at each of these. A text area with
+///   several carets keeps gpui-base's, and so does an application that set
+///   `Theme::cursor_blink` itself, but for the width. Elsewhere gpui-base's
+///   own.
 /// * **The text's row** in a single-line, a number and a time field: where
 ///   the theme states `input.text_box_height` and the text's
 ///   `centre_baseline`, the baseline they give, the placeholder's by its
@@ -288,6 +297,11 @@ trait FieldState: 'static + Sized {
     fn restart_blink(&mut self, window: &mut Window, cx: &mut Context<Self>);
     fn selection_focused(&self, window: &Window, cx: &App) -> bool;
     fn selected(&self) -> std::ops::Range<usize>;
+    /// What starts the caret's blink again; not whether the field is enabled
+    /// and its window active.
+    fn caret_seen(&self, window: &Window, cx: &App) -> caret::Seen;
+    /// Where gpui-base laid the caret in this frame, once it laid the field.
+    fn caret_box(&self) -> Option<caret::CaretBox>;
     /// Whether the field is empty, so that its placeholder is drawn.
     fn shows_placeholder(&self) -> bool;
     /// The placeholder the field draws itself ([`placeholder_apart`]).
@@ -330,6 +344,18 @@ impl FieldState for InputState {
     }
     fn selected(&self) -> std::ops::Range<usize> {
         self.selected_range()
+    }
+    fn caret_seen(&self, window: &Window, cx: &App) -> caret::Seen {
+        caret::Seen {
+            focused: self.focus_handle(cx).is_focused(window),
+            selected: self.selected_range(),
+            length: self.text().len(),
+            carets: self.selections().len(),
+        }
+    }
+    fn caret_box(&self) -> Option<caret::CaretBox> {
+        self.prepaint_caret_geometry()
+            .map(|caret| (caret.cursor_bounds(), caret.input_bounds()))
     }
     fn shows_placeholder(&self) -> bool {
         self.text().len() == 0
@@ -374,6 +400,18 @@ impl FieldState for TextareaState {
     }
     fn selected(&self) -> std::ops::Range<usize> {
         self.selected_range()
+    }
+    fn caret_seen(&self, window: &Window, cx: &App) -> caret::Seen {
+        caret::Seen {
+            focused: self.focus_handle(cx).is_focused(window),
+            selected: self.selected_range(),
+            length: self.text().len(),
+            carets: self.selections().len(),
+        }
+    }
+    fn caret_box(&self) -> Option<caret::CaretBox> {
+        self.prepaint_caret_geometry()
+            .map(|caret| (caret.cursor_bounds(), caret.input_bounds()))
     }
     fn shows_placeholder(&self) -> bool {
         self.text().len() == 0
@@ -1908,7 +1946,14 @@ fn layered<S: FieldState>(
     let mut style = letters.style(cx);
     // A focused read-only field draws no caret where the theme states so
     // (`caret.shown_in_read_only`, kde-more.md K803); gpui-base draws one.
-    if r.caret.shown_in_read_only == Some(false) && state.read(cx).is_read_only() {
+    let caretless = r.caret.shown_in_read_only == Some(false) && state.read(cx).is_read_only();
+    // The caret drawn here where gpui-base's cannot be the theme's; gpui-base
+    // draws several carets itself.
+    let mut seen = state.read(cx).caret_seen(window, cx);
+    seen.focused &= !off && window.is_window_active();
+    let look = caret::Look::of(r, cx).filter(|_| !caretless && seen.carets == 1);
+    let own_caret = look.map(|look| (look, seen, style.caret));
+    if caretless || own_caret.is_some() {
         style.caret = gpui::transparent_black();
     }
     // gpui-base draws its placeholder in the style's muted colour, halved
@@ -1926,6 +1971,21 @@ fn layered<S: FieldState>(
     let decorations = own.decorations;
     let field = build(Some(&letters));
     let released = state.downgrade();
+    let (clock, caret) = match own_caret {
+        Some((look, seen, colour)) => {
+            let laid = state.clone();
+            let caret_box = move |cx: &App| laid.read(cx).caret_box();
+            let (clock, caret) = caret::own(look, &id, seen, colour, caret_box, window, cx);
+            (Some(clock.downgrade()), caret)
+        }
+        None => (None, None),
+    };
+    let restart = move |window: &mut Window, cx: &mut App| {
+        restart_blink(&released, window, cx);
+        if let Some(clock) = &clock {
+            caret::restart(clock, cx);
+        }
+    };
     let state = state.clone();
     let editor = canvas(
         move |_, window, cx| {
@@ -1954,9 +2014,9 @@ fn layered<S: FieldState>(
                 .flex_1()
                 .min_w_0()
                 .when(typing, |field| {
-                    let (lifted, held) = (released.clone(), Rc::new(Cell::new(window.modifiers())));
+                    let (lifted, held) = (restart.clone(), Rc::new(Cell::new(window.modifiers())));
                     field
-                        .on_key_up(move |_, window, cx| restart_blink(&released, window, cx))
+                        .on_key_up(move |_, window, cx| restart(window, cx))
                         .on_modifiers_changed(move |event, window, cx| {
                             let before = held.replace(event.modifiers);
                             let let_go = [
@@ -1969,12 +2029,13 @@ fn layered<S: FieldState>(
                             .iter()
                             .any(|(was, is)| *was && !*is);
                             if let_go {
-                                restart_blink(&lifted, window, cx);
+                                lifted(window, cx);
                             }
                         })
                 })
                 .child(field),
         )
+        .children(caret)
         .children(menu);
     ringed(framed, ring, window)
 }

@@ -1,0 +1,284 @@
+//! The caret a text field draws in gpui-base's place (0.8.4 spec, K3): its
+//! width, its fade inside the blink's two times and its end, on the test
+//! clock moved by hand, read from the painted quads. The blink's share at
+//! each time is tested beside it (`widgets/caret.rs`).
+
+use std::time::Duration;
+
+use gpui_base::input::CursorBlink;
+use gpui_component::input::{Input, InputState, Textarea, TextareaState};
+use native_theme::{CaretPatch, ResolvedTheme, ThemePatch};
+
+use super::*;
+
+/// The field's wrapper's debug selector.
+const FIELD: &str = "field";
+
+/// A field under kde-breeze with `edit`'s changes, holding "Text": a text
+/// area where `area`, else a single line, `read_only` or not, focused in an
+/// active window, its blink just started.
+fn caret_field(
+    cx: &mut TestAppContext,
+    (area, read_only): (bool, bool),
+    edit: impl FnOnce(&mut ResolvedTheme),
+) -> &mut VisualTestContext {
+    let handle: Rc<RefCell<Option<gpui::FocusHandle>>> = Rc::default();
+    let kept = handle.clone();
+    let cx = window_with_resolved(
+        cx,
+        Preset::KdeBreeze,
+        ThemeContext::light(),
+        edit,
+        Box::new(move |window, cx| {
+            let field = if area {
+                let state = window.use_keyed_state("area-state", cx, |window, cx| {
+                    TextareaState::new(window, cx).default_value("Text")
+                });
+                *kept.borrow_mut() = Some(gpui::Focusable::focus_handle(state.read(cx), cx));
+                TextField::area(&state, Textarea::new(&state).readonly(read_only))
+            } else {
+                let state = window.use_keyed_state("field-state", cx, |window, cx| {
+                    InputState::new(window, cx).default_value("Text")
+                });
+                *kept.borrow_mut() = Some(gpui::Focusable::focus_handle(state.read(cx), cx));
+                TextField::input(&state, Input::new(&state).readonly(read_only))
+            };
+            div()
+                .w(px(200.))
+                .debug_selector(|| FIELD.into())
+                .child(field)
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    let handle = handle.borrow().clone().expect("the field was built");
+    cx.update(|window, cx| {
+        window.activate_window();
+        handle.focus(window, cx);
+    });
+    cx.run_until_parked();
+    redraw(cx);
+    redraw(cx);
+    cx
+}
+
+/// The carets painted in the field, each its box in device pixels and its
+/// share of `colors.caret`'s alpha; gpui-base's own where it is not seen is
+/// not among them.
+fn carets(cx: &mut VisualTestContext) -> Vec<(Bounds<gpui::ScaledPixels>, f32)> {
+    let caret = crate::hsla(
+        preset_resolved(Preset::KdeBreeze, &ThemeContext::light())
+            .colors
+            .caret,
+    );
+    let field = bounds(cx, FIELD);
+    cx.update(|window, _| {
+        let b = field.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.bounds.size.width.0 <= 8.0 && q.bounds.size.height.0 >= 16.0)
+            .filter(|q| b.contains(&q.bounds.center()))
+            .filter_map(|q| {
+                let painted = q.background.as_solid().filter(|c| c.a > 0.0)?;
+                let share = painted.a / caret.a;
+                (gpui::Hsla {
+                    a: caret.a,
+                    ..painted
+                } == caret)
+                    .then_some((q.bounds, share))
+            })
+            .collect()
+    })
+}
+
+/// Lets `ms` pass, a frame asked for meanwhile given, and draws the frame
+/// then.
+fn pass(cx: &mut VisualTestContext, ms: u64) {
+    cx.executor().advance_clock(Duration::from_millis(ms));
+    cx.run_until_parked();
+    cx.update(|window, cx| window.simulate_next_frame(cx));
+    redraw(cx);
+}
+
+/// The caret's share of its colour, 0 where none is painted.
+fn share(cx: &mut VisualTestContext) -> f32 {
+    let carets = carets(cx);
+    assert!(carets.len() <= 1, "one caret at most: {carets:?}");
+    carets.first().map(|(_, share)| *share).unwrap_or_default()
+}
+
+fn assert_share(cx: &mut VisualTestContext, want: f32, what: &str) {
+    let share = share(cx);
+    assert!((share - want).abs() < 0.01, "{what}: {share}, want {want}");
+}
+
+/// A blink of `on` and `off` that fades `fade` and ends after `timeout`.
+fn blink(r: &mut ResolvedTheme, on: u32, off: u32, fade: Option<u32>, timeout: Option<u32>) {
+    r.caret.blink_on_ms = Some(on);
+    r.caret.blink_off_ms = Some(off);
+    r.caret.fade_ms = fade;
+    r.caret.blink_timeout_ms = timeout;
+}
+
+/// The caret is as wide as the theme states, on whole device pixels, where
+/// gpui-base lays its own; one only. Without the width read each is
+/// gpui-base's, 1 logical px wide.
+#[gpui::test]
+fn a_caret_is_as_wide_as_the_theme_states(cx: &mut TestAppContext) {
+    for area in [false, true] {
+        let mut at = None;
+        for (width, device) in [
+            (Some(1.0), 2.0),
+            (None, 2.0),
+            (Some(1.6), 3.0),
+            (Some(2.0), 4.0),
+        ] {
+            let cx = caret_field(cx, (area, false), move |r| r.caret.width = width);
+            let scale = cx.update(|window, _| window.scale_factor());
+            assert_eq!(scale, 2.0, "the test window's scale");
+            let what = format!("text area {area}, {width:?}");
+            let carets = carets(cx);
+            let [(caret, share)] = carets.as_slice() else {
+                panic!("{what}: {carets:?}");
+            };
+            assert_eq!((caret.size.width.0, *share), (device, 1.0), "{what}");
+            let place = (caret.origin, caret.size.height);
+            assert_eq!(*at.get_or_insert(place), place, "{what}: its place");
+        }
+    }
+}
+
+/// The caret fades inside the blink's two times: 600 shown and 600 hidden,
+/// 300 at each edge. Without the fade it is whole at 450 and gone at 1050.
+#[gpui::test]
+fn a_caret_fades_as_the_theme_states(cx: &mut TestAppContext) {
+    let cx = caret_field(cx, (false, false), |r| {
+        blink(r, 600, 600, None, None);
+        r.apply_patch(&ThemePatch::new().caret(CaretPatch::new().fade_ms(300)));
+    });
+    assert_share(cx, 1.0, "focused");
+    for (ms, want, what) in [
+        (300, 1.0, "300: the fade begins"),
+        (75, 0.75, "375"),
+        (75, 0.5, "450: its middle"),
+        (150, 0.0, "600: gone"),
+        (300, 0.0, "900: it comes back"),
+        (150, 0.5, "1050: its middle"),
+        (150, 1.0, "1200: whole"),
+    ] {
+        pass(cx, ms);
+        assert_share(cx, want, what);
+    }
+}
+
+/// Two unequal times are kept as stated, 650 and 350, not as two halves of
+/// their sum.
+#[gpui::test]
+fn a_caret_hides_for_its_own_time(cx: &mut TestAppContext) {
+    let cx = caret_field(cx, (false, false), |r| blink(r, 650, 350, None, None));
+    for (ms, want, what) in [
+        (600, 1.0, "600"),
+        (100, 0.0, "700"),
+        (250, 0.0, "950"),
+        (100, 1.0, "1050"),
+    ] {
+        pass(cx, ms);
+        assert_share(cx, want, what);
+    }
+}
+
+/// The blink ends, shown, at the time-out after the last start; a key
+/// starts it again.
+#[gpui::test]
+fn a_caret_stays_after_the_blinks_time_out(cx: &mut TestAppContext) {
+    let cx = caret_field(cx, (false, false), |r| {
+        blink(r, 600, 600, Some(100), Some(1000));
+    });
+    pass(cx, 700);
+    assert_share(cx, 0.0, "700: hidden");
+    pass(cx, 300);
+    assert_share(cx, 1.0, "1000: the time-out");
+    for _ in 0..4 {
+        pass(cx, 400);
+        assert_share(cx, 1.0, "shown for good");
+    }
+    super::button::key_down(cx, "a", false);
+    super::button::key_up(cx, "a");
+    cx.run_until_parked();
+    pass(cx, 0);
+    assert_share(cx, 1.0, "the key");
+    pass(cx, 700);
+    assert_share(cx, 0.0, "700 after the key: it blinks again");
+}
+
+/// A key's press starts the blink again, shown; under kde-breeze's
+/// `SolidUntilRelease` so does its release, and where the theme states no
+/// rule the release leaves it.
+#[gpui::test]
+fn a_key_starts_the_blink_again(cx: &mut TestAppContext) {
+    for release_starts in [true, false] {
+        let cx = caret_field(cx, (false, false), move |r| {
+            blink(r, 600, 600, Some(100), None);
+            if !release_starts {
+                r.input.caret_typing = None;
+            }
+        });
+        pass(cx, 700);
+        assert_share(cx, 0.0, "hidden");
+        super::button::key_down(cx, "a", false);
+        cx.run_until_parked();
+        pass(cx, 400);
+        assert_share(cx, 1.0, "400 after the press");
+        super::button::key_up(cx, "a");
+        cx.run_until_parked();
+        pass(cx, 300);
+        let want = if release_starts { 1.0 } else { 0.0 };
+        assert_share(cx, want, "700 after the press, 300 after the release");
+    }
+}
+
+/// A read-only field whose theme draws no caret there draws none of its own
+/// either; an application's own blink (`Theme::cursor_blink`) is kept, with
+/// the theme's width.
+#[gpui::test]
+fn a_caret_of_the_fields_own_keeps_the_other_rules(cx: &mut TestAppContext) {
+    {
+        let cx = caret_field(cx, (false, true), |r| r.caret.width = Some(2.0));
+        assert_share(cx, 0.0, "read-only");
+    }
+    let cx = caret_field(cx, (false, false), |r| r.caret.width = Some(2.0));
+    cx.update(|window, cx| {
+        gpui_component::Theme::global_mut(cx).cursor_blink = CursorBlink::steady();
+        window.refresh();
+    });
+    for ms in [0, 600, 600, 600] {
+        pass(cx, ms);
+        assert_share(cx, 1.0, "a steady caret");
+        let carets = carets(cx);
+        assert!(
+            carets.iter().all(|(caret, _)| caret.size.width.0 == 4.0),
+            "{carets:?}"
+        );
+    }
+}
+
+/// The presets that state neither a width other than gpui-base's, a fade nor
+/// unequal times keep gpui-base's caret, kde-breeze's among them.
+#[gpui::test]
+fn gpui_bases_caret_stays_where_it_is_the_themes(cx: &mut TestAppContext) {
+    cx.update(gpui_component::init);
+    for preset in [
+        Preset::KdeBreeze,
+        Preset::Adwaita,
+        Preset::Windows11,
+        Preset::Material3,
+        Preset::MacosTahoe,
+    ] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let look = cx.update(|cx| {
+            assert_eq!(crate::apply(&r, cx), Ok(()), "{preset:?}");
+            crate::widgets::caret::Look::of(&r, cx)
+        });
+        assert_eq!(look, None, "{preset:?}");
+    }
+}
