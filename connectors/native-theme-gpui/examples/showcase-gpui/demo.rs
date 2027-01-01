@@ -2472,8 +2472,8 @@ pub(crate) struct PanelToggle<'a> {
 /// `button.label(CHECKED; variant=Flat).color` where a rule states each for
 /// the state, since upstream fills a selected custom variant with its
 /// `active` colour and letters it in its `foreground` (gpui-component 0.10.0
-/// `button/button.rs:1332-1360`, `selected`). Where none does, each stays the
-/// ghost's, gpui-component's own selected ghost's (`secondary_active`,
+/// `button/button.rs:1332-1360`, `selected`). Where none does, each is
+/// gpui-component's own selected ghost's (`secondary_active`,
 /// `secondary_foreground`), as `native_theme_gpui::geometry::toolbar_button_checked` takes
 /// it for the checked tool button, never another state's stated value. With
 /// it, the two colours it took, which the toggle's info claims.
@@ -2492,10 +2492,7 @@ fn ghost_checked_variant(
         Some(fill) => variant.active(fill),
         None => variant,
     };
-    let variant = match text {
-        Some(color) => variant.foreground(color),
-        None => variant,
-    };
+    let variant = variant.foreground(text.unwrap_or(cx.theme().secondary_foreground));
     Ok((variant, GhostChecked::Checked { fill, text }))
 }
 
@@ -7654,7 +7651,8 @@ pub(crate) fn speech_indicator(
     keyboard_focused: bool,
 ) -> Stateful<Div> {
     let stated = resolved(cx).and_then(info::inputs::StopSquare::of);
-    let mut indicator_info = info::inputs::speech_indicator(cx.theme(), stated, keyboard_focused);
+    let mut indicator_info =
+        info::inputs::speech_indicator(cx.theme(), resolved(cx), stated, keyboard_focused);
     let square = stated.map(|s| (px(s.side), px(s.radius.max(0.))));
     let glyph = if keyboard_focused {
         None

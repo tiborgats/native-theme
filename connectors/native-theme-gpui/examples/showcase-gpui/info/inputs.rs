@@ -3481,10 +3481,15 @@ impl StopSquare {
 
 /// The `SpeechIndicator` the Inputs page shows while its synthetic input
 /// captures: the only child of a selected Ghost Button that stops the
-/// session, a square of `native`'s side where the installed 0.8.0 theme
-/// states one. `keyboard` is whether the Button has keyboard focus, under
-/// which it shows its name in place of the indicator.
-pub fn speech_indicator(t: &Theme, native: Option<StopSquare>, keyboard: bool) -> WidgetInfo {
+/// session, a square of `square`'s side where the installed 0.8.0 theme,
+/// `native`, states one. `keyboard` is whether the Button has keyboard
+/// focus, under which it shows its name in place of the indicator.
+pub fn speech_indicator(
+    t: &Theme,
+    native: Option<&NtTheme>,
+    square: Option<StopSquare>,
+    keyboard: bool,
+) -> WidgetInfo {
     let info = super::buttons::native_ghost_selected(
         WidgetInfo::new("SpeechIndicator").variant(if keyboard {
             "in a stop Button, keyboard focus"
@@ -3492,6 +3497,7 @@ pub fn speech_indicator(t: &Theme, native: Option<StopSquare>, keyboard: bool) -
             "in a stop Button"
         }),
         t,
+        native,
     )
     .instance("signal", "the showcase's own synthetic level envelope (speech.rs), no microphone; the Button is shown only while that input captures, which is what the indicator is for (speech/indicator.rs:45, SpeechState)")
     .instance("click", "stops the session")
@@ -3506,7 +3512,7 @@ pub fn speech_indicator(t: &Theme, native: Option<StopSquare>, keyboard: bool) -
     } else {
         "with no padding, so the indicator fills the Button as its doc asks (speech/indicator.rs:52-54, SpeechButton)"
     };
-    let square = match native {
+    let square = match square {
         Some(s) => info.config(
             "square",
             format!(
