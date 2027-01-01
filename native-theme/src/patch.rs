@@ -18,14 +18,15 @@ use super::error::Error;
 use super::geometry::{CornerRadius, Corners, Cursor, Edges, ShadowLayer, Stroke, Transform};
 use super::layout::LayoutMetrics;
 use super::layout::{
-    ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTextAlign,
+    ArrowSide, ContextMenuDismissal, DialogAreaLinePlacement, DialogButtonAlign, DialogButtonOrder,
+    DialogButtonRole, DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTextAlign,
     DialogTitlePlacement, HeaderLinePlacement, LabelSide, MenuCheckStyle, OverlayDialogPlacement,
     PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign, WholePixelCentring,
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{
-    CaretSpec, DialogEntranceStyle, DragRule, Timing, TooltipCharTime, Transition, UiTimings,
+    CaretSpec, DialogEntranceStyle, DragRule, Timing, TooltipCharTime, TooltipReshowFrom,
+    Transition, UiTimings,
 };
 use super::paint::{BlendMode, GradientStop, Paint, PaintLayer};
 use super::query::{
@@ -1130,6 +1131,8 @@ sparse! {
     pub struct TimingsPatch {
         /// `drag_rule`.
         drag_rule: opt DragRule,
+        /// `tooltip_reshow_from`.
+        tooltip_reshow_from: opt TooltipReshowFrom,
         /// `tooltip_reshow_delay_ms`.
         tooltip_reshow_delay_ms: opt u32,
         /// `tooltip_linger_ms`.
@@ -1155,6 +1158,7 @@ impl TimingsPatch {
     /// The timings it states written.
     fn apply_to(&self, timings: &mut UiTimings) {
         set_some(&mut timings.drag_rule, self.drag_rule);
+        set_some(&mut timings.tooltip_reshow_from, self.tooltip_reshow_from);
         set_some(
             &mut timings.tooltip_reshow_delay_ms,
             self.tooltip_reshow_delay_ms,
@@ -1770,7 +1774,10 @@ widget_patch! {
     static popover: PopoverWidget, PopoverPatch {
         parts { panel: PartPatch, arrow: PartPatch, text: TextPatch }
         set {}
-        opt { exit_transition: Transition => transition }
+        opt {
+            entrance_scale: f32 => size,
+            exit_transition: Transition => transition,
+        }
     }
 }
 
@@ -1794,6 +1801,7 @@ widget_patch! {
             entrance_distance: f32 => size,
             entrance_scale: f32 => positive,
             entrance_transition: Transition => transition,
+            entrance_fade_transition: Transition => transition,
             exit_transition: Transition => transition,
             window_margin: f32 => size,
             width_from_content: bool => none,
@@ -1803,6 +1811,7 @@ widget_patch! {
             footer_padding: Edges => padding,
             header_footer_from_outer_edge: bool => none,
             area_line: Stroke => stroke,
+            area_line_placement: DialogAreaLinePlacement => none,
             close_button: bool => none,
             title_placement: DialogTitlePlacement => none,
             title_close_gap: f32 => size,
@@ -2091,6 +2100,7 @@ finite_without_numbers!(
     ButtonFocus,
     StepButtons,
     DragRule,
+    TooltipReshowFrom,
     TooltipCharTime,
     TabIndicatorSide,
     ArrowSide,
@@ -2102,6 +2112,7 @@ finite_without_numbers!(
     DialogButtonShares,
     DialogTextAlign,
     DialogEntranceStyle,
+    DialogAreaLinePlacement,
     DialogPlacement,
     DialogTitlePlacement,
     HeaderLinePlacement,
@@ -2384,6 +2395,7 @@ impl Finite for FocusIndicator {
             && self.offset_sides.all_finite()
             && self.corners.all_finite()
             && self.transition.all_finite()
+            && self.exit_transition.all_finite()
     }
 }
 
@@ -4076,8 +4088,11 @@ pub(crate) mod check {
         if let Some(c) = &focus.corners {
             corners(&format!("{path}.corners"), c)?;
         }
-        match &focus.transition {
-            Some(value) => transition(&format!("{path}.transition"), value),
+        if let Some(value) = &focus.transition {
+            transition(&format!("{path}.transition"), value)?;
+        }
+        match &focus.exit_transition {
+            Some(value) => transition(&format!("{path}.exit_transition"), value),
             None => Ok(()),
         }
     }

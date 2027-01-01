@@ -491,12 +491,6 @@ colours = ["unstated"]
 row = 'kde-more.md K133, K187'
 reason = "a day is drawn as a list's row, in list.item_label's colours, where the calendar states nothing of its own"
 
-[[open]]
-presets = ["adwaita"]
-pairs = ["combo_box.placeholder"]
-colours = ["unstated"]
-question = "what a GtkDropDown shows while nothing is chosen, and in which colour: no row reads it (the table \"To measure\" in reports/A4-gnome.md)"
-
 [[reason]]
 presets = ["macos-*"]
 pairs = ["message.label"]

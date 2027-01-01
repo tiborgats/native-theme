@@ -386,10 +386,12 @@ pub struct CheckboxWidget {
     /// source states it, read as `Some(false)`: the line is recoloured. Read
     /// by [`indicator_passes`](crate::indicator_passes).
     pub hover_line_over: Option<bool>,
-    /// How the check mark comes as the box is checked; `None` where no source
-    /// states it (the toolkit's own). A connector draws the mark by the
-    /// stated rule whatever the mark's shape and the indicator's fade, and
-    /// not where it is `None`.
+    /// How the check mark comes as the box is checked. A connector draws the
+    /// mark by the stated rule whatever the mark's shape and the indicator's
+    /// fade. `None` where nothing is revealed: beside an indicator whose
+    /// [`transition`](PartStyle::transition) is stated the mark is whole in
+    /// its first frame and gone at once, however long the box behind it
+    /// fades; where that is unstated too, the mark comes as the toolkit's own.
     pub check_reveal: Option<MarkReveal>,
     pub(crate) indicator: PartRules,
     pub(crate) checkmark: IconRules,
@@ -539,10 +541,12 @@ pub struct RadioWidget {
     /// source states it, read as `Some(false)`: the line is recoloured. Read
     /// by [`indicator_passes`](crate::indicator_passes).
     pub hover_line_over: Option<bool>,
-    /// How the dot comes and goes as the button is checked and unchecked;
-    /// `None` where no source states it (the toolkit's own). A connector
-    /// draws the dot by the stated rule whatever the dot's look and the
-    /// indicator's fade, and not where it is `None`.
+    /// How the dot comes and goes as the button is checked and unchecked. A
+    /// connector draws the dot by the stated rule whatever the dot's look and
+    /// the indicator's fade. `None` where nothing is revealed: a dot whose
+    /// [`transition`](PartStyle::transition) takes no time is whole in its
+    /// first frame and gone at once; where that is unstated too, the dot
+    /// comes and goes as the toolkit's own.
     pub dot_reveal: Option<DotReveal>,
     pub(crate) indicator: PartRules,
     pub(crate) dot: PartRules,
@@ -713,6 +717,12 @@ pub enum ScrollbarReveal {
 
 /// A scroll bar. The groove's thickness is exact: `track.min_size` equals
 /// `max_size` across the bar's axis; the thumb's likewise on `thumb`.
+///
+/// The handle stands across the bar where its `margin` says: the distance
+/// between it and the groove's side at the edge of the view, of which that
+/// one side is stated ([`PartStated`](crate::PartStated)): the right one of
+/// an upright bar, the left one from right to left, and the bottom one of a
+/// flat bar. Where none is stated the handle is centred in the groove.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ScrollbarWidget {
