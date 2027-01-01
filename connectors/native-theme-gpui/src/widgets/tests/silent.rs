@@ -871,7 +871,7 @@ mod shadows {
             });
             let want = ink.opacity(share * share.powi(3));
             if share < 1.0 {
-                let panel = Bounds::new(point(px(40.)), size(px(100.), px(60.)));
+                let panel = Bounds::new(point(px(40.), px(40.)), size(px(100.), px(60.)));
                 let (below, under) = super::super::cast::cut_shadow(&mut cx, panel);
                 let left = below.map(|alpha| alpha / want.a);
                 assert!(
