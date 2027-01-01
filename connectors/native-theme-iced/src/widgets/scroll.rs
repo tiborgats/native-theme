@@ -256,6 +256,9 @@ pub(crate) struct BarLook {
     /// middle of it, where the theme states one narrower than a groove of
     /// [`Self::grooves`] (`scrollbar.track_painted_width`).
     pub(crate) painted: Option<f32>,
+    /// How far inside the bar's start and end the painted groove begins and
+    /// ends, the handle running within it ([`end_margins`]).
+    pub(crate) ends: [f32; 2],
     /// The handle's thickness by [`POINTER`]'s index.
     pub(crate) handles: [Width; 4],
     /// How far the handle stands from the groove's side at the area's edge
@@ -282,20 +285,40 @@ impl BarLook {
         ])
     }
 
-    /// Where the groove at `groove` of a bar, `vertical` or not, is painted.
-    fn strip(&self, groove: Rectangle, vertical: bool) -> Rectangle {
+    /// Where the groove of a bar, `vertical` or not, is painted of its
+    /// `run` ([`Self::run`]).
+    fn strip(&self, run: Rectangle, vertical: bool) -> Rectangle {
         match self.painted {
-            Some(width) if vertical && width < groove.width => Rectangle {
-                x: groove.x + (groove.width - width) / 2.0,
+            Some(width) if vertical && width < run.width => Rectangle {
+                x: run.x + (run.width - width) / 2.0,
                 width,
-                ..groove
+                ..run
             },
-            Some(height) if !vertical && height < groove.height => Rectangle {
-                y: groove.y + (groove.height - height) / 2.0,
+            Some(height) if !vertical && height < run.height => Rectangle {
+                y: run.y + (run.height - height) / 2.0,
                 height,
-                ..groove
+                ..run
             },
-            _ => groove,
+            _ => run,
+        }
+    }
+
+    /// The groove at `groove` of a bar, `vertical` or not, less
+    /// [`Self::ends`].
+    fn run(&self, groove: Rectangle, vertical: bool) -> Rectangle {
+        let [start, end] = self.ends;
+        if vertical {
+            Rectangle {
+                y: groove.y + start,
+                height: (groove.height - start - end).max(0.0),
+                ..groove
+            }
+        } else {
+            Rectangle {
+                x: groove.x + start,
+                width: (groove.width - start - end).max(0.0),
+                ..groove
+            }
         }
     }
 }
@@ -407,6 +430,37 @@ fn handle_margin(thumb: &PartStyle, vertical: bool, direction: Direction) -> Opt
         (false, _) => (PartStated::MARGIN_BOTTOM, margin.bottom),
     };
     thumb.stated.contains(side).then_some(distance)
+}
+
+/// The margins `track` states at the two ends of a bar, vertical or not: the
+/// top and the bottom one of a vertical bar, the left and the right one of a
+/// horizontal bar. One it leaves unstated is none.
+///
+/// # Errors
+///
+/// [`Unmapped`] where one is below 0 or not finite.
+fn end_margins(track: &PartStyle, vertical: bool) -> Mapped<[f32; 2]> {
+    let margin = &track.margin;
+    let ends = if vertical {
+        [
+            (PartStated::MARGIN_TOP, margin.top),
+            (PartStated::MARGIN_BOTTOM, margin.bottom),
+        ]
+    } else {
+        [
+            (PartStated::MARGIN_LEFT, margin.left),
+            (PartStated::MARGIN_RIGHT, margin.right),
+        ]
+    };
+    let ends = ends.map(|(side, distance)| {
+        let stated = track.stated.contains(side).then_some(distance);
+        stated.unwrap_or_default()
+    });
+    if ends.iter().all(|end| end.is_finite() && *end >= 0.0) {
+        Ok(ends)
+    } else {
+        Err(Unmapped("scrollbar.track(NONE).margin"))
+    }
 }
 
 /// How far the line of the groove `track` of a bar, vertical or not, reaches
@@ -593,6 +647,7 @@ fn scroll_look_with(
             fades,
             grooves,
             painted,
+            ends: end_margins(&s.track(q(WidgetState::NONE)), vertical)?,
             handles,
             margins,
         })
@@ -637,7 +692,10 @@ fn scroll_look_with(
 /// pointer): a bar grows from the area's edge over the content, whose room
 /// stays what the bar at rest leaves it. The handle stands as far from the
 /// area's edge as `scrollbar.thumb`'s margin on that side says in each of
-/// these states, in the middle of the groove where it is unstated. A
+/// these states, in the middle of the groove where it is unstated. The
+/// groove begins and ends `scrollbar.track`'s margins at the bar's two ends
+/// inside them, and the handle runs within it; the pointer finds the bar to
+/// its very ends. A
 /// floating bar's groove goes to its state's look by its transition. A press
 /// on the handle holds it where it was pressed, in a floating bar one beside
 /// it too, at any place across the bar; a press on the groove moves
@@ -804,32 +862,35 @@ where
 /// One scroll bar where it stands.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Bar {
+    /// The whole groove, which takes the pointer.
     groove: Rectangle,
+    /// The groove less its ends, in which it is painted and the handle runs
+    /// ([`BarLook::run`]).
+    run: Rectangle,
     handle: Rectangle,
     vertical: bool,
-    /// The handle's room along the groove: the groove's length less the
-    /// handle's.
+    /// The handle's room along the run: the run's length less the handle's.
     travel: f32,
     /// The furthest offset: the content's length less the view's.
     reach: f32,
 }
 
 impl Bar {
-    /// How far along the groove, from its start, `point` lies.
+    /// How far along the run, from its start, `point` lies.
     fn along(&self, point: Point) -> f32 {
         if self.vertical {
-            point.y - self.groove.y
+            point.y - self.run.y
         } else {
-            point.x - self.groove.x
+            point.x - self.run.x
         }
     }
 
-    /// Where the handle starts along the groove.
+    /// Where the handle starts along the run.
     fn start(&self) -> f32 {
         if self.vertical {
-            self.handle.y - self.groove.y
+            self.handle.y - self.run.y
         } else {
-            self.handle.x - self.groove.x
+            self.handle.x - self.run.x
         }
     }
 
@@ -842,7 +903,7 @@ impl Bar {
         }
     }
 
-    /// Whether the handle stands `along` the groove.
+    /// Whether the handle stands `along` the run.
     fn in_line(&self, along: f32) -> bool {
         (self.start()..self.start() + self.length()).contains(&along)
     }
@@ -1131,8 +1192,9 @@ where
 
     /// The bar in `groove` with a handle `thumb` thick, `margin` from the
     /// groove's side at the area's edge, for a view `view` long over content
-    /// `content` long at `offset`: the handle its share of the groove, at
-    /// least the least length and at most the groove, placed by the offset.
+    /// `content` long at `offset`: the handle its share of the groove less its
+    /// ends ([`BarLook::run`]), at least the least length and at most all of
+    /// it, placed in it by the offset.
     fn bar(
         &self,
         groove: Rectangle,
@@ -1140,12 +1202,14 @@ where
         (view, content, offset): (f32, f32, f32),
         vertical: bool,
     ) -> Bar {
+        let [v_look, h_look] = &*self.look.bars;
+        let look = if vertical { v_look } else { h_look };
+        let run = look.run(groove, vertical);
         let (length, across) = if vertical {
-            (groove.height, groove.width)
+            (run.height, run.width)
         } else {
-            (groove.width, groove.height)
+            (run.width, run.height)
         };
-        let length = length.max(0.0);
         let share = if content > 0.0 {
             length * view / content
         } else {
@@ -1166,17 +1230,18 @@ where
         };
         let handle = if vertical {
             Rectangle::new(
-                Point::new(groove.x + over, groove.y + start),
+                Point::new(run.x + over, run.y + start),
                 Size::new(thumb, handle),
             )
         } else {
             Rectangle::new(
-                Point::new(groove.x + start, groove.y + over),
+                Point::new(run.x + start, run.y + over),
                 Size::new(handle, thumb),
             )
         };
         Bar {
             groove,
+            run,
             handle,
             vertical,
             travel,
@@ -1724,7 +1789,7 @@ where
                 // The scroll bar is a widget of its own, which KDE clips
                 // its painting to.
                 crate::scale::with_widget(bar.groove, || {
-                    let strip = bar_look.strip(bar.groove, bar.vertical);
+                    let strip = bar_look.strip(bar.run, bar.vertical);
                     part(renderer, strip, track);
                     let (Some(thumb), Some(shown)) = (
                         look.thumb(bar_look, at, fades),
@@ -1745,9 +1810,10 @@ where
                     });
                 });
             }
-            // Two grooves painted narrower than they are end before the
-            // corner between them, and leave it empty.
-            let corner = bars.corner.filter(|_| v_look.painted.is_none());
+            // Two grooves painted narrower or shorter than they are end
+            // before the corner between them, and leave it empty.
+            let whole = v_look.painted.is_none() && v_look.ends == [0.0; 2];
+            let corner = bars.corner.filter(|_| whole);
             let [track, ..] = &v_look.tracks;
             if let (Some(corner), Some(fill)) = (corner, track.fill()) {
                 let (frame, radius) = self

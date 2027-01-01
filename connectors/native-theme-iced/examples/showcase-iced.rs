@@ -6440,7 +6440,8 @@ fn list_frame_room(r: &native_theme::ResolvedTheme) -> f32 {
 /// Where the vertical scroll bar of the Basic list, laid out at `list`, is
 /// drawn at rest, its content at the start, and where its handle is, as the
 /// connector's `widgets::scroll` places them: the groove in the room the
-/// scroll area keeps beside the rows' view, the handle as long as the view's
+/// scroll area keeps beside the rows' view, less `scrollbar.track`'s margins
+/// at its top and its bottom, the handle in it as long as the view's
 /// share of the rows, at least `scrollbar.min_thumb_length`, and
 /// [`bar_widths`] wide, `scrollbar.thumb`'s margin from the view's edge, or
 /// centred in the groove inside its line where that is unstated. `None` where
@@ -6460,14 +6461,23 @@ fn list_bar_parts(
     if width <= 0.0 {
         return None;
     }
+    let upright = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
+    let track = r.scrollbar.track(upright);
+    let end = |side: PartStated, margin: f32| {
+        let stated = track.stated.contains(side).then_some(margin);
+        stated.unwrap_or_default()
+    };
+    let top = end(PartStated::MARGIN_TOP, track.margin.top);
+    let bottom = end(PartStated::MARGIN_BOTTOM, track.margin.bottom);
     let groove = iced::Rectangle {
         x: if r.context.direction == Direction::Rtl {
             area.x
         } else {
             view.x + view.width
         },
+        y: area.y + top,
         width,
-        ..area
+        height: (area.height - top - bottom).max(0.0),
     };
     let (_, thumb) = bar_widths(r);
     let (before, after) = groove_line(r);
