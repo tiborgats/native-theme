@@ -2294,6 +2294,11 @@ pub struct TreeSelection {
     rows: RowSelection,
     /// The tree's entries' ids, in their order, when it was last drawn.
     ids: Vec<SharedString>,
+    /// Whether a row has drawn its [`TreeArrow`].
+    arrows: bool,
+    /// The row whose arrow the last press was on, and whether that press was
+    /// let go there.
+    arrow: Option<(usize, bool)>,
 }
 
 impl TreeSelection {
@@ -2305,7 +2310,21 @@ impl TreeSelection {
         Self {
             rows,
             ids: Vec::new(),
+            arrows: false,
+            arrow: None,
         }
+    }
+
+    /// Whether the press held now is on the arrow of row `row`.
+    fn on_arrow(&self, row: usize) -> bool {
+        self.arrow == Some((row, false))
+    }
+
+    /// Whether a click that ends on row `row` turns its folder, where only
+    /// the arrow does: in a tree whose rows draw none each click does, as
+    /// the pointer would reach no folder else.
+    fn turned_by_click(&mut self, row: usize) -> bool {
+        !self.arrows || self.arrow.take() == Some((row, true))
     }
 
     /// The current row and the selection, by the tree's visible rows.
@@ -2474,7 +2493,8 @@ fn change_tree<T>(
 /// whose plain Left and Right do nothing (gnome-rows.md GN-89.11): plus,
 /// asterisk and Shift with the key towards the row's end open the current
 /// folder, minus and Shift with the other close it, Control with Space turns
-/// it over. Under another theme the tree as gpui-component's, each row
+/// it over; a click turns it on its [`TreeArrow`] alone where the rows draw
+/// one (GN-89.12). Under another theme the tree as gpui-component's, each row
 /// marked as it marks it.
 #[derive(IntoElement)]
 pub struct SelectingTree {
@@ -2527,6 +2547,58 @@ impl SelectingTree {
             open: Rc::new(open),
         });
         self
+    }
+}
+
+/// The arrow of a folder's row in a [`SelectingTree`], which the application
+/// draws and lays in the row it gives: where the theme states GNOME's item
+/// views (`list.interaction` `GtkListBox`) a click on it alone opens or
+/// closes the folder, at the release, the focus coming to the row at the
+/// press and the selection staying (gnome-rows.md GN-89.12). A press on it
+/// let go elsewhere does nothing. Under another theme it is a part of its
+/// row like the rest.
+#[derive(IntoElement)]
+pub struct TreeArrow {
+    selection: WeakEntity<TreeSelection>,
+    row: usize,
+    arrow: AnyElement,
+}
+
+impl TreeArrow {
+    /// `arrow`, that of row `row` of the tree `selection` is of.
+    pub fn new(selection: &Entity<TreeSelection>, row: usize, arrow: impl IntoElement) -> Self {
+        Self {
+            selection: selection.downgrade(),
+            row,
+            arrow: arrow.into_any_element(),
+        }
+    }
+}
+
+impl RenderOnce for TreeArrow {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let Self {
+            selection,
+            row,
+            arrow,
+        } = self;
+        // An error is a selection gone, and the tree with it.
+        let _ = selection.update(cx, |selection, _| selection.arrows = true);
+        let clicked = selection.clone();
+        div()
+            .id(("native-tree-arrow", row))
+            .flex_none()
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                let _ = selection.update(cx, |selection, _| {
+                    selection.arrow = Some((row, false));
+                });
+            })
+            .on_click(move |_, _, cx| {
+                let _ = clicked.update(cx, |selection, _| {
+                    selection.arrow = Some((row, true));
+                });
+            })
+            .child(arrow)
     }
 }
 
@@ -2859,10 +2931,15 @@ impl RenderOnce for SelectingTree {
             let any_press = rows_selection.clone();
             let (pressed_selection, pressed_tree) = (rows_selection.clone(), rows_tree.clone());
             let (released_selection, released_tree) = (rows_selection.clone(), rows_tree.clone());
+            let clicked = rows_selection.clone();
             menu_passed(ListItem::from(drawn))
-                .on_click(|event, _, cx| {
+                .on_click(move |event, _, cx| {
                     let modifiers = event.modifiers();
-                    if modifiers.shift || modifiers.secondary(cx) {
+                    let turns = toolkit != Toolkit::Gtk
+                        || clicked
+                            .update(cx, |selection, _| selection.turned_by_click(ix))
+                            .is_ok_and(|turns| turns);
+                    if !turns || modifiers.shift || modifiers.secondary(cx) {
                         cx.stop_propagation();
                     }
                 })
@@ -2886,6 +2963,14 @@ impl RenderOnce for SelectingTree {
                         tree.update(cx, |tree, cx| tree.focus(window, cx));
                     } else {
                         window.prevent_default();
+                    }
+                    // GN-89.12: the focus comes to the row, the selection
+                    // stays.
+                    if gnome && selection.read(cx).on_arrow(ix) {
+                        change_tree(&selection, &tree, cx, |rows, _, _| {
+                            rows.current.chosen(ix, 0);
+                        });
+                        return;
                     }
                     let double = selection
                         .update(cx, |selection, cx| selection.rows.press_on(ix, event, cx));
@@ -2995,6 +3080,7 @@ impl RenderOnce for SelectingTree {
             .capture_action(move |_: &SelectLeft, window, cx| enter_left(false, window, cx))
             .capture_any_mouse_down(move |event: &MouseDownEvent, _, cx| {
                 let _ = pressed.update(cx, |selection, cx| {
+                    selection.arrow = None;
                     selection.rows.press_seen(event, toolkit, cx);
                 });
             })

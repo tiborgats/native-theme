@@ -5504,9 +5504,16 @@ fn opened_for<S: 'static>(
     (menu, dismissed)
 }
 
-impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let state = window.use_keyed_state(self.id.clone(), cx, |_, _| ContextState::default());
+/// The context menus of one element, of which one is open at a time: a
+/// [`NativeContextMenu`]'s, and those of a view's items that the view opens
+/// itself ([`super::SidebarItem::context_menu`]).
+#[derive(Clone)]
+pub(super) struct ItemMenus(Entity<ContextState>);
+
+impl ItemMenus {
+    /// Those whose state is kept under `id`.
+    pub(super) fn of(id: impl Into<ElementId>, window: &mut Window, cx: &mut App) -> Self {
+        let state = window.use_keyed_state(id, cx, |_, _| ContextState::default());
         if super::popup::leaving() {
             state.update(cx, |state, cx| {
                 if let Some(open) = state.menu.take() {
@@ -5515,10 +5522,48 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
                 }
             });
         }
-        let rtl = LayoutDirection::global(cx).is_rtl();
-        let held = state.read(cx);
-        let layers: Vec<OpenMenu> = held
-            .leaving
+        Self(state)
+    }
+
+    /// Whether one is open, which has the focus then and hands it back.
+    pub(super) fn is_open(&self, cx: &App) -> bool {
+        self.0.read(cx).menu.is_some()
+    }
+
+    /// Opens `build`'s by a right press at `at`, which no element outside
+    /// answers any more.
+    pub(super) fn open_by_press(
+        &self,
+        build: &Build,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        cx.stop_propagation();
+        PassedPress::forget(cx);
+        open_context(&self.0, build, at, (Opened::Pointer, false), window, cx);
+    }
+
+    /// Opens `build`'s by a key, at the top start corner of `on`.
+    pub(super) fn open_by_key(
+        &self,
+        build: &Build,
+        on: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let at = if LayoutDirection::global(cx).is_rtl() {
+            on.top_right()
+        } else {
+            on.origin
+        };
+        open_context(&self.0, build, at, (Opened::Corner, true), window, cx);
+    }
+
+    /// The open menu and those on their way out, to be drawn in the element.
+    pub(super) fn layers(&self, cx: &App) -> Vec<AnyElement> {
+        let held = self.0.read(cx);
+        held.leaving
             .shown(cx)
             .into_iter()
             .map(|(menu, (at, opened, drawn))| (context_at(menu, at, false, opened, cx), drawn))
@@ -5526,22 +5571,32 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
                 let (at, opened, drawn) = open.place.clone();
                 (context_at(open.menu.clone(), at, true, opened, cx), drawn)
             }))
-            .map(|(menu, drawn)| OpenMenu {
-                menu,
-                drawn,
-                draws: None,
+            .map(|(menu, drawn)| {
+                OpenMenu {
+                    menu,
+                    drawn,
+                    draws: None,
+                }
+                .into_any_element()
             })
-            .collect();
+            .collect()
+    }
+}
+
+impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let menus = ItemMenus::of(self.id.clone(), window, cx);
+        let layers = menus.layers(cx);
         // This element's bounds as last painted.
         let bounds: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::default();
         let recorded = bounds.clone();
         let record = recorder(move |own| recorded.set(Some(own)));
         if let Some(slot) = &self.slot {
-            *slot.0.borrow_mut() = Some((state.downgrade(), self.build.clone()));
+            *slot.0.borrow_mut() = Some((menus.0.downgrade(), self.build.clone()));
         }
         let (by_pointer, by_key) = (self.build.clone(), self.build);
-        let (pointer_state, key_state) = (state.clone(), state);
-        let (kept_state, kept_build) = (pointer_state.clone(), by_pointer.clone());
+        let (kept_state, kept_build) = (menus.0.clone(), by_pointer.clone());
+        let pointer_menus = menus.clone();
         div()
             .id(self.id)
             .relative()
@@ -5556,24 +5611,13 @@ impl<E: IntoElement + 'static> RenderOnce for NativeContextMenu<E> {
             .on_mouse_down(
                 MouseButton::Right,
                 move |event: &MouseDownEvent, window, cx| {
-                    cx.stop_propagation();
-                    PassedPress::forget(cx);
-                    open_context(
-                        &pointer_state,
-                        &by_pointer,
-                        event.position,
-                        (Opened::Pointer, false),
-                        window,
-                        cx,
-                    );
+                    pointer_menus.open_by_press(&by_pointer, event.position, window, cx);
                 },
             )
             .on_action(
                 move |_: &gpui_component::menu::ShowContextMenu, window, cx| {
                     if let Some(on) = bounds.get() {
-                        let at = if rtl { on.top_right() } else { on.origin };
-                        let opened = (Opened::Corner, true);
-                        open_context(&key_state, &by_key, at, opened, window, cx);
+                        menus.open_by_key(&by_key, on, window, cx);
                     }
                 },
             )

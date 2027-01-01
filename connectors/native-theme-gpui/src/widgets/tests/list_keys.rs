@@ -326,6 +326,7 @@ const KEYS: &[Case] = &[
     (GTK, 2, "secondary-down shift-enter", 3, &[2], "GN-89.5"),
     (GTK, 2, CTRL_DOWN_ENTER, 3, &[2], "GN-89.5"),
     (GTK, 2, "secondary-a", 2, &[2], "GN-89.6: one row"),
+    (GTK, 2, "secondary-shift-a", 2, &[], "GN-89.6: unselected"),
     (GTK, 2, "b", 2, &[2], "GN-89.6"),
     (GTK, 2, "tab", 3, &[3], "GN-89.7"),
     (GTK, 2, "shift-tab", 1, &[1], "GN-89.7"),
@@ -1050,6 +1051,16 @@ fn outline_window_of(
     mode: SelectionMode,
     edit: impl FnOnce(&mut ResolvedTheme),
 ) -> (&mut VisualTestContext, Outline) {
+    outline_window_drawn(base, (mode, false), edit)
+}
+
+/// [`outline_window_of`], its folder's row with a [`TreeArrow`] of 10 px
+/// where `arrows`.
+fn outline_window_drawn(
+    base: &mut TestAppContext,
+    (mode, arrows): (SelectionMode, bool),
+    edit: impl FnOnce(&mut ResolvedTheme),
+) -> (&mut VisualTestContext, Outline) {
     let held: Rc<RefCell<Option<Outline>>> = Rc::default();
     let kept = held.clone();
     let cx = window_with_resolved(
@@ -1070,11 +1081,20 @@ fn outline_window_of(
             let selection =
                 window.use_keyed_state("outline-rows", cx, |_, _| TreeSelection::new(mode));
             *kept.borrow_mut() = Some((state.clone(), selection.clone()));
-            let tree = SelectingTree::new(&state, &selection, |ix, entry, _, _| {
+            let arrow_of = selection.clone();
+            let tree = SelectingTree::new(&state, &selection, move |ix, entry, _, _| {
+                let arrow = (arrows && entry.is_folder()).then(|| {
+                    let arrow = div()
+                        .size(px(10.))
+                        .debug_selector(move || format!("outline-arrow-{ix}"));
+                    TreeArrow::new(&arrow_of, ix, arrow)
+                });
                 ListRow::new(("outline-row", ix)).child(
-                    div()
-                        .debug_selector(move || format!("outline-row-{ix}"))
-                        .child(entry.item().label.clone()),
+                    div().flex().children(arrow).child(
+                        div()
+                            .debug_selector(move || format!("outline-row-{ix}"))
+                            .child(entry.item().label.clone()),
+                    ),
                 )
             });
             div().w(px(300.)).h(px(HIGH)).child(tree).into_any_element()

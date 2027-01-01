@@ -23,7 +23,7 @@ enum Stroke {
     TurnOver,
     /// Ctrl+A.
     All,
-    /// Ctrl+Shift+A: no row is selected.
+    /// Ctrl+Shift+A: no row is selected, in a list of one too (GN-89.6).
     Clear,
     /// Tab: to the next row, with Shift to the one before.
     Tab { back: bool },
@@ -81,7 +81,7 @@ fn stroke(event: &KeyDownEvent, boxed: bool, window: &Window, cx: &App) -> Optio
         return Some(Stroke::All);
     }
     if event.keystroke.key == "a" && m.secondary(cx) && m.shift && !m.alt {
-        return (!boxed).then_some(Stroke::Clear);
+        return Some(Stroke::Clear);
     }
     if let Some(key) = keeping_key(event, cx) {
         // GN-89.3: with Control and Shift a `GtkListBox` moves the focus
@@ -192,7 +192,13 @@ pub(super) fn list_typed<D: SelectingListDelegate>(
         Stroke::All => list.update(cx, |list, cx| list_all(list, Toolkit::Gtk, window, cx)),
         Stroke::Clear => {
             list.update(cx, |list, cx| {
-                change_list(list, window, cx, |rows, _, _| rows.selection.emptied());
+                change_list(list, window, cx, |rows, _, _| {
+                    if boxed {
+                        rows.selection.clear();
+                    } else {
+                        rows.selection.emptied();
+                    }
+                });
             });
             true
         }

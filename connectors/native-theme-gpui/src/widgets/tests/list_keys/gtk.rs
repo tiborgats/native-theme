@@ -561,6 +561,70 @@ fn gnomes_tree_opens_and_closes(base: &mut TestAppContext) {
     }
 }
 
+/// GN-89.12: a click on a folder's arrow opens and closes it at the release,
+/// the focus at its row from the press and the selection where it was; a
+/// press on it let go beside it, one on the row's text and one of another
+/// button open nothing, and the text's selects its row. Under KDE's rules
+/// the whole row opens it, and under GNOME's too where no row has an arrow.
+#[gpui::test]
+fn gnomes_arrow_alone_turns_its_folder(base: &mut TestAppContext) {
+    const ARROW: &str = "outline-arrow-0";
+    const TEXT: &str = "outline-row-0";
+    let up = |cx: &mut VisualTestContext, at: gpui::Point<Pixels>| {
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+    };
+    let down = |cx: &mut VisualTestContext, at: gpui::Point<Pixels>, button: MouseButton| {
+        // No press makes a double click with the one before.
+        cx.executor()
+            .advance_clock(std::time::Duration::from_secs(10));
+        cx.simulate_mouse_move(at, None, Modifiers::none());
+        cx.simulate_mouse_down(at, button, Modifiers::none());
+    };
+    let mut app = base.new_app();
+    let of = (SelectionMode::Single, true);
+    let (cx, outline) = outline_window_drawn(&mut app, of, |r| r.list.interaction = Some(GTK));
+    let other = centre(bounds(cx, "outline-row-1"));
+    down(cx, other, MouseButton::Left);
+    up(cx, other);
+    assert_eq!(tree_state(cx, &outline), (2, Some(1), vec![1]));
+    let (arrow, text) = (centre(bounds(cx, ARROW)), centre(bounds(cx, TEXT)));
+    down(cx, arrow, MouseButton::Left);
+    assert_eq!(tree_state(cx, &outline), (2, Some(0), vec![1]), "held");
+    up(cx, arrow);
+    assert_eq!(tree_state(cx, &outline), (4, Some(0), vec![3]), "opened");
+    down(cx, arrow, MouseButton::Left);
+    up(cx, text);
+    assert_eq!(tree_state(cx, &outline).0, 4, "let go beside it");
+    down(cx, arrow, MouseButton::Right);
+    cx.simulate_mouse_up(arrow, MouseButton::Right, Modifiers::none());
+    assert_eq!(
+        tree_state(cx, &outline),
+        (4, Some(0), vec![3]),
+        "the other button"
+    );
+    down(cx, arrow, MouseButton::Left);
+    up(cx, arrow);
+    assert_eq!(tree_state(cx, &outline), (2, Some(0), vec![1]), "closed");
+    down(cx, text, MouseButton::Left);
+    up(cx, text);
+    assert_eq!(tree_state(cx, &outline), (2, Some(0), vec![0]), "its text");
+    for (toolkit, arrows) in [(ListInteraction::QtItemView, true), (GTK, false)] {
+        let mut app = base.new_app();
+        let (cx, outline) = outline_window_drawn(&mut app, (SelectionMode::Single, arrows), |r| {
+            r.list.interaction = Some(toolkit);
+        });
+        let text = centre(bounds(cx, TEXT));
+        down(cx, text, MouseButton::Left);
+        up(cx, text);
+        assert_eq!(
+            tree_state(cx, &outline).0,
+            4,
+            "{toolkit:?}, arrows: {arrows}"
+        );
+    }
+}
+
 /// GN-89.11, GN-89.4, GN-89.7 in a tree of one selectable row: Control with
 /// Down moves the focus alone, Space selects the focused row and never
 /// unselects it, Tab moves the focus alone and Down selects.

@@ -1574,7 +1574,7 @@ pub use list_row::ListRow;
 pub(crate) use list_row::ListRowLook;
 pub use list_select::{
     RowKeyAct, RowSelection, SelectRow, SelectingList, SelectingListDelegate, SelectingTree,
-    TreeSelection,
+    TreeArrow, TreeSelection,
 };
 pub use table::{TableLayer, TablePlace};
 pub use table_mirror::{TableCx, TableMirror, TableSource};

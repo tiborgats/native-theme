@@ -12,6 +12,7 @@ use gpui::{
     Styled, Window, canvas, div, point, prelude::FluentBuilder as _, px,
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
+use gpui_component::menu::ShowContextMenu;
 use gpui_component::{ActiveTheme as _, Collapsible, Side, StyledExt as _, window_paddings};
 use native_theme::{
     Color, IconStated, IconStyle, Paint, PartStated, PartStyle, ResolvedTheme, SidebarWidth,
@@ -29,10 +30,12 @@ use super::interaction::Toolkit;
 use super::list_keys::{RowAsk, TypedLetters, hear_keys, leave, letter_in, letter_of};
 use super::list_row::margin_of;
 use super::list_select::{reveal_left, stroke_key, watched};
+use super::menu::{Build, ItemMenus};
+use super::table::is_menu_key;
 use super::{
-    A11yDisabled, BUTTON_ICON_SIZE, ButtonIcon, CurrentKey, FrameParts, LabelFont, PartFrame,
-    RingHomes, ThemeSource, at_opacity, colour_at, focus_seen, item_icon_opacity, item_opacity,
-    item_own_colours, scroll_area,
+    A11yDisabled, BUTTON_ICON_SIZE, ButtonIcon, CurrentKey, FrameParts, LabelFont, MenuBuilder,
+    PartFrame, RingHomes, ThemeSource, at_opacity, colour_at, focus_seen, item_icon_opacity,
+    item_opacity, item_own_colours, scroll_area,
 };
 use crate::icons::OwnColours;
 use crate::{Mapped, Unmapped};
@@ -85,6 +88,8 @@ pub struct SidebarItem {
     label: SharedString,
     icon: Option<ButtonIcon>,
     selected: bool,
+    disabled: bool,
+    menu: Option<Build>,
     on_click: Option<ClickHandler>,
 }
 
@@ -96,8 +101,33 @@ impl SidebarItem {
             label: label.into(),
             icon: None,
             selected: false,
+            disabled: false,
+            menu: None,
             on_click: None,
         }
+    }
+
+    /// Whether it is disabled: drawn at its state with DISABLED, and neither
+    /// a click, a key nor a typed letter chooses it or opens its menu. The
+    /// keys pass over it.
+    #[must_use]
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Its context menu, which `f` builds each time it opens: at the
+    /// pointer by a press of the right button, and at the item's top start
+    /// corner by Shift+F10. Where the theme states GNOME's side bar
+    /// (`sidebar.interaction` `GtkListBox`) Shift+F10, and the Menu key too,
+    /// open the chosen item's, wherever Control has moved the focus
+    /// (gnome-rows.md GN-89.14); elsewhere Shift+F10 opens the current
+    /// item's. Closed, it gives the focus back to the item that had it.
+    /// gpui-component's `Sidebar`, where it stands in, opens none.
+    #[must_use]
+    pub fn context_menu(mut self, f: impl Fn(MenuBuilder) -> MenuBuilder + 'static) -> Self {
+        self.menu = Some(Rc::new(f));
+        self
     }
 
     /// An icon before the text. An element is not shown where
@@ -167,8 +197,11 @@ struct Section {
 /// Enter choose the focused item; the focus coming back goes to the chosen
 /// one; an item clicked that is shown in part is scrolled whole at once, a
 /// click gives the focus as it chooses, a press dragged off its item and
-/// back chooses nothing, and the other buttons move no focus. No item has a
-/// menu or can be disabled. Where it states macOS's
+/// back chooses nothing, and the other buttons move no focus; Shift+F10 and
+/// the Menu key open the chosen item's menu
+/// ([`SidebarItem::context_menu`]). A disabled item
+/// ([`SidebarItem::disabled`]) is passed over, where `AdwSidebar`'s keys
+/// choose it while the focus stays. Where it states macOS's
 /// outline view Up and Down choose, End scrolls to the last item and
 /// chooses nothing, a letter chooses the first item that begins with the
 /// letters typed, a press chooses, and an item pressed that is shown in part
@@ -324,7 +357,7 @@ impl Sidebar {
                 SidebarMenuItem::new(item.label)
                     .id((id, ix))
                     .active(item.selected)
-                    .disable(self.disabled)
+                    .disable(self.disabled || item.disabled)
                     .when_some(
                         item.icon.and_then(|icon| icon.upstream().ok()),
                         |row, icon| row.icon(icon),
@@ -1014,6 +1047,23 @@ fn page_items(view: f32, row: f32, gap: f32) -> usize {
     page_rows(view + gap, row + gap)
 }
 
+/// The item a key that asks for the item `target`, `forward` or back, goes
+/// to from `current` among items of which `off` says which are disabled: the
+/// first enabled one from `target` on, past the last one the nearest before
+/// it, `current` where there is none.
+fn enabled_at(target: usize, forward: bool, current: usize, off: &[bool]) -> usize {
+    let on = |ix: &usize| off.get(*ix) == Some(&false);
+    let (ahead, short) = if forward {
+        (
+            (target..off.len()).find(on),
+            (current..target).rev().find(on),
+        )
+    } else {
+        ((0..=target).rev().find(on), (target..=current).find(on))
+    };
+    ahead.or(short).unwrap_or(current)
+}
+
 /// What a key does in a side bar of another toolkit's than Qt's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Walked {
@@ -1025,7 +1075,8 @@ struct Walked {
     chooses: bool,
 }
 
-/// What the key `event` does in a side bar of `count` items, `current` the
+/// What the key `event` does in a side bar whose items are disabled as `off`
+/// says, which the key passes over ([`enabled_at`]), `current` the
 /// current one and `page` the rows a page moves, as `toolkit`'s list asks
 /// ([`Toolkit::row_ask`]); `None` for a key that list does not take. At an
 /// end no key goes round, and one that moves nothing chooses nothing.
@@ -1042,11 +1093,11 @@ struct Walked {
 fn walked_by(
     toolkit: Toolkit,
     event: &KeyDownEvent,
-    (current, count): (usize, usize),
+    (current, off): (usize, &[bool]),
     page: &dyn Fn() -> Option<usize>,
     cx: &App,
 ) -> Option<Walked> {
-    let last = count.saturating_sub(1);
+    let last = off.len().saturating_sub(1);
     let plain = !event.keystroke.modifiers.modified();
     let enter = toolkit
         .enter_asks()
@@ -1061,14 +1112,20 @@ fn walked_by(
             toolkit.row_ask(key, shift)?
         }
     };
-    let reached = |key| match key {
-        CurrentKey::Up => current.saturating_sub(1),
-        CurrentKey::Down => current.saturating_add(1).min(last),
-        CurrentKey::Home => 0,
-        CurrentKey::End => last,
-        CurrentKey::PageUp => current.saturating_sub(page().unwrap_or_default()),
-        CurrentKey::PageDown => current.saturating_add(page().unwrap_or_default()).min(last),
-        _ => current,
+    let reached = |key| {
+        let (target, forward) = match key {
+            CurrentKey::Up => (current.saturating_sub(1), false),
+            CurrentKey::Down => (current.saturating_add(1).min(last), true),
+            CurrentKey::Home => (0, true),
+            CurrentKey::End => (last, false),
+            CurrentKey::PageUp => (current.saturating_sub(page().unwrap_or_default()), false),
+            CurrentKey::PageDown => {
+                let page = page().unwrap_or_default();
+                (current.saturating_add(page).min(last), true)
+            }
+            _ => return current,
+        };
+        enabled_at(target, forward, current, off)
     };
     Some(match ask {
         RowAsk::Move(key, _) => {
@@ -1106,14 +1163,14 @@ fn walked_by(
     })
 }
 
-/// Whether `event` is a key that moves past an end of GNOME's side bar of
-/// `count` items, `current` the current one, back past the first where
-/// `true`: the focus then goes to the next control that way and the choice
-/// stays (gnome-rows.md GN-89.13). With Control, which is not measured
-/// there, it stays.
-fn past_the_end(event: &KeyDownEvent, (current, count): (usize, usize), cx: &App) -> Option<bool> {
-    let first = current == 0;
-    let last = current.saturating_add(1) >= count;
+/// Whether `event` is a key that moves past an end of GNOME's side bar whose
+/// items are disabled as `off` says, `current` the current one, back past
+/// the first enabled one where `true`: the focus then goes to the next
+/// control that way and the choice stays (gnome-rows.md GN-89.13). With
+/// Control, which is not measured there, it stays.
+fn past_the_end(event: &KeyDownEvent, (current, off): (usize, &[bool]), cx: &App) -> Option<bool> {
+    let first = off.iter().take(current).all(|off| *off);
+    let last = off.iter().skip(current.saturating_add(1)).all(|off| *off);
     match stroke_key(event, false, cx)?.0 {
         CurrentKey::Up | CurrentKey::PageUp if first => Some(true),
         CurrentKey::Down | CurrentKey::PageDown if last => Some(false),
@@ -1222,8 +1279,10 @@ impl RenderOnce for Sidebar {
         let focused = !disabled && focus.is_focused(window);
         let by_key = focus_seen((id.clone(), "focus-visible"), focused, window, cx) == Some(true);
         let items = || sections.iter().flat_map(|section| &section.items);
-        let handlers: Vec<Option<ClickHandler>> =
-            items().map(|item| item.on_click.clone()).collect();
+        let off: Vec<bool> = items().map(|item| item.disabled).collect();
+        let handlers: Vec<Option<ClickHandler>> = items()
+            .map(|item| item.on_click.clone().filter(|_| !item.disabled))
+            .collect();
         let count = handlers.len();
         places.borrow_mut().resize(count, Bounds::default());
         let chosen = items().position(|item| item.selected);
@@ -1241,13 +1300,17 @@ impl RenderOnce for Sidebar {
             at.unselected = false;
             at.among = (chosen, count);
         }
+        let menus = ItemMenus::of((id.clone(), "item-menu"), window, cx);
         if !focused {
-            at.shown = None;
             // The focus comes back to WinUI 3's chosen item (windows.md E49),
             // and where none is chosen no item is remembered (E108); to
-            // GNOME's chosen one too (gnome-rows.md GN-89.13).
-            if matches!(look.toolkit, Some(Toolkit::WinUi | Toolkit::Gtk)) {
-                at.current = None;
+            // GNOME's chosen one too (gnome-rows.md GN-89.13); from an
+            // item's menu to the item that had it (GN-89.14).
+            if !menus.is_open(cx) {
+                at.shown = None;
+                if matches!(look.toolkit, Some(Toolkit::WinUi | Toolkit::Gtk)) {
+                    at.current = None;
+                }
             }
         } else if look.toolkit == Some(Toolkit::WinUi)
             && !last.focused
@@ -1255,13 +1318,40 @@ impl RenderOnce for Sidebar {
             && by_key
             && window.modifiers().shift
         {
-            at.current = count.checked_sub(1);
+            at.current = off.iter().rposition(|off| !off);
         }
         at.focused = focused;
         if at != last {
             walk.update(cx, |walk, _| *walk = at);
         }
-        let current = at.current.or(chosen).unwrap_or_default();
+        let current = at
+            .current
+            .or(chosen)
+            .or_else(|| off.iter().position(|off| !off))
+            .unwrap_or_default();
+        // GN-89.14: GNOME's the chosen item's.
+        let asked = if look.toolkit == Some(Toolkit::Gtk) {
+            chosen
+        } else {
+            Some(current)
+        };
+        let opens = {
+            let menu = asked.and_then(|ix| {
+                let item = items().nth(ix).filter(|item| !item.disabled)?;
+                Some((ix, item.menu.clone()?))
+            });
+            let (menus, places) = (menus.clone(), places.clone());
+            move |window: &mut Window, cx: &mut App| {
+                let Some((ix, menu)) = &menu else {
+                    return false;
+                };
+                let Some(on) = places.borrow().get(*ix).copied() else {
+                    return false;
+                };
+                menus.open_by_key(menu, on, window, cx);
+                true
+            }
+        };
         let wait = window.use_keyed_state((id.clone(), "wait"), cx, |_, _| Wait::default());
         // A scroll since the press ends the wait with nothing scrolled.
         let now = Some(scroll.offset());
@@ -1286,6 +1376,7 @@ impl RenderOnce for Sidebar {
             wait: &wait,
             scroll: &scroll,
             places: &places,
+            menus: &menus,
             focused,
             disabled,
             marked: shown.then_some(current),
@@ -1305,7 +1396,9 @@ impl RenderOnce for Sidebar {
             });
         }
         let labels: Vec<Option<SharedString>> = if letters {
-            items().map(|item| Some(item.label.clone())).collect()
+            items()
+                .map(|item| (!item.disabled).then(|| item.label.clone()))
+                .collect()
         } else {
             Vec::new()
         };
@@ -1338,6 +1431,7 @@ impl RenderOnce for Sidebar {
             let (walk, scroll, places) = (walk.clone(), scroll.clone(), places.clone());
             let (wait, page_view) = (wait.clone(), look.page_view);
             let other = look.toolkit.filter(|toolkit| *toolkit != Toolkit::Qt);
+            let opens = opens.clone();
             move |event: &KeyDownEvent, window: &mut Window, cx: &mut App| {
                 // Any key the sidebar receives ends the wait a press
                 // started, with nothing scrolled (kde-more.md K363).
@@ -1367,7 +1461,11 @@ impl RenderOnce for Sidebar {
                     row.map(|row| page_items(view, row, gap))
                 };
                 if let Some(toolkit) = other {
-                    let past = past_the_end(event, (current, count), cx)
+                    if toolkit == Toolkit::Gtk && is_menu_key(event) && opens(window, cx) {
+                        cx.stop_propagation();
+                        return;
+                    }
+                    let past = past_the_end(event, (current, &off), cx)
                         .filter(|_| toolkit == Toolkit::Gtk);
                     if let Some(back) = past {
                         cx.stop_propagation();
@@ -1392,7 +1490,7 @@ impl RenderOnce for Sidebar {
                             cx.stop_propagation();
                             return;
                         }
-                        None => walked_by(toolkit, event, (current, count), &page, cx),
+                        None => walked_by(toolkit, event, (current, &off), &page, cx),
                     };
                     // A key no row measured is gpui-component's, below.
                     if let Some(walked) = walked {
@@ -1435,20 +1533,21 @@ impl RenderOnce for Sidebar {
                 if modifiers.modified() && !(either && control) {
                     return;
                 }
-                let target = match key {
-                    "up" => current.saturating_sub(1),
-                    "down" => current.saturating_add(1).min(count.saturating_sub(1)),
-                    "home" => 0,
-                    "end" => count.saturating_sub(1),
+                let last = count.saturating_sub(1);
+                let (target, forward) = match key {
+                    "up" => (current.saturating_sub(1), false),
+                    "down" => (current.saturating_add(1).min(last), true),
+                    "home" => (0, true),
+                    "end" => (last, false),
                     "pageup" | "pagedown" if page_view => {
                         let Some(page) = page() else {
                             cx.stop_propagation();
                             return;
                         };
                         if key == "pageup" {
-                            current.saturating_sub(page)
+                            (current.saturating_sub(page), false)
                         } else {
-                            current.saturating_add(page).min(count.saturating_sub(1))
+                            (current.saturating_add(page).min(last), true)
                         }
                     }
                     // A list with a current item keeps Left and Right and
@@ -1486,6 +1585,7 @@ impl RenderOnce for Sidebar {
                     }
                     _ => return,
                 };
+                let target = enabled_at(target, forward, current, &off);
                 cx.stop_propagation();
                 // A key that cannot move leaves the item as it was, unselected
                 // too (kde-more.md K301).
@@ -1535,7 +1635,14 @@ impl RenderOnce for Sidebar {
             .role(Role::Tree)
             .track_focus(&focus.tab_stop(count > 0 && !disabled))
             .when(!disabled, |panel| {
-                panel.key_context(super::keys::SIDEBAR).on_key_down(keys)
+                panel
+                    .key_context(super::keys::SIDEBAR)
+                    .on_key_down(keys)
+                    .on_action(move |_: &ShowContextMenu, window, cx| {
+                        if !opens(window, cx) {
+                            cx.propagate();
+                        }
+                    })
             })
             // A press on a disabled sidebar moves no focus: gpui focuses a
             // tracked element at any press whose default is not prevented.
@@ -1566,6 +1673,7 @@ impl RenderOnce for Sidebar {
                     .pl(line_left)
                     .child(list),
             )
+            .children(menus.layers(cx))
             .refine_style(&style);
         A11yDisabled::new(root, disabled).into_any_element()
     }
@@ -1609,6 +1717,7 @@ struct RowContext<'a> {
     wait: &'a gpui::Entity<Wait>,
     scroll: &'a ScrollHandle,
     places: &'a Places,
+    menus: &'a ItemMenus,
     /// Whether the sidebar has the focus.
     focused: bool,
     /// Whether the sidebar is disabled.
@@ -1637,6 +1746,7 @@ impl RowContext<'_> {
             .icon_gap
             .unwrap_or_else(|| ICON_GAP.to_pixels(window.rem_size()));
         let marked = self.marked == Some(ix);
+        let disabled = self.disabled || item.disabled;
         let selected = item.selected && self.unselected != Some(ix);
         let mut state = WidgetState::NONE;
         if selected {
@@ -1645,7 +1755,7 @@ impl RowContext<'_> {
         if !self.focused {
             state |= WidgetState::UNFOCUSED_VIEW;
         }
-        if self.disabled {
+        if disabled {
             state |= WidgetState::DISABLED;
         }
         let fade = super::ring_fade::RingFade::of(
@@ -1669,7 +1779,6 @@ impl RowContext<'_> {
                 ItemLook::of(r, state, panel).or_else(|_| ItemLook::of(r, WidgetState::NONE, panel))
             })
         });
-        let disabled = self.disabled;
         let Some(look) = look else {
             return div().into_any_element();
         };
@@ -1837,7 +1946,11 @@ impl RowContext<'_> {
         let handler = item.on_click;
         let (at, chosen) = self.at;
         let page_view = self.look.page_view;
-        div()
+        let menu = item.menu.filter(|_| !disabled);
+        // GNOME's disabled item takes nothing (gnome-rows.md GN-89.13), the
+        // focus neither.
+        let inert = item.disabled && self.look.toolkit == Some(Toolkit::Gtk);
+        let row = div()
             .id(id)
             .debug_selector(move || format!("native-sidebar-item-{ix}"))
             .role(Role::TreeItem)
@@ -1857,6 +1970,20 @@ impl RowContext<'_> {
             .pb(px(bottom))
             .pl(px(left))
             .gap(icon_gap)
+            // gpui tells an element's listeners last added first, so the
+            // press has done what it does to the items before.
+            .when_some(menu, |row, menu| {
+                let (menus, focus) = (self.menus.clone(), self.focus.clone());
+                row.on_mouse_down(gpui::MouseButton::Right, move |event, window, cx| {
+                    if !window.default_prevented() {
+                        window.focus(&focus, cx);
+                    }
+                    menus.open_by_press(&menu, event.position, window, cx);
+                })
+            })
+            .when(inert, |row| {
+                row.on_any_mouse_down(|_, window, _| window.prevent_default())
+            })
             .when(!disabled, |row| {
                 let doubled = self.wait.clone();
                 let (toolkit, clicked) = (self.look.toolkit, pressed.clone());
@@ -2000,8 +2127,8 @@ impl RowContext<'_> {
                     .group_hover(GROUP, move |s| s.text_color(hovered))
                     .group_active(GROUP, move |s| s.text_color(held))
                     .child(item.label),
-            )
-            .into_any_element()
+            );
+        A11yDisabled::new(row, item.disabled).into_any_element()
     }
 }
 

@@ -15,6 +15,16 @@ fn between(
     first: Option<usize>,
     toolkit: SidebarInteraction,
 ) -> (&mut VisualTestContext, Choice, Beside) {
+    between_of(cx, first, toolkit, |_, item| item)
+}
+
+/// [`between`], each item, given its number, as `dress` makes it.
+fn between_of(
+    cx: &mut TestAppContext,
+    first: Option<usize>,
+    toolkit: SidebarInteraction,
+    dress: impl Fn(usize, SidebarItem) -> SidebarItem + 'static,
+) -> (&mut VisualTestContext, Choice, Beside) {
     let choice = Choice {
         at: Rc::new(Cell::new(first)),
         told: Rc::default(),
@@ -39,7 +49,7 @@ fn between(
                             held.at.set(Some(ix));
                             held.told.set(held.told.get() + 1);
                         });
-                    side.item(item)
+                    side.item(dress(ix, item))
                 });
             div()
                 .w(px(300.))
@@ -91,6 +101,123 @@ fn gnomes_side_bar_hands_the_focus_on(base: &mut TestAppContext) {
         let told = usize::from(from == 10);
         assert_eq!(choice.told.get(), told, "{what}: the choice");
     }
+}
+
+/// The items 0, 3, 4 and 11 of 12 disabled: every toolkit's keys pass over
+/// them, GNOME's past the last enabled one give the focus on, and a letter
+/// finds none; a click on one tells no handler, and under GNOME's moves no
+/// focus (GN-89.13).
+#[gpui::test]
+fn a_disabled_item_is_passed_over(base: &mut TestAppContext) {
+    const OFF: [usize; 4] = [0, 3, 4, 11];
+    fn window(
+        base: &mut TestAppContext,
+        first: usize,
+        toolkit: SidebarInteraction,
+    ) -> (&mut VisualTestContext, Choice, Beside) {
+        between_of(base, Some(first), toolkit, |ix, item| {
+            item.disabled(OFF.contains(&ix))
+        })
+    }
+    for (toolkit, from, keys, chosen, to) in [
+        (GTK, 2, "down", 5, None),
+        (GTK, 5, "up", 2, None),
+        (GTK, 5, "home", 1, None),
+        (GTK, 5, "end", 10, None),
+        (GTK, 10, "down", 10, Some(1)),
+        (GTK, 1, "up", 1, Some(0)),
+        (APPKIT, 2, "down", 5, None),
+        (APPKIT, 2, "c", 2, None),
+        (WINUI, 5, "up enter", 2, None),
+        (WINUI, 5, "home enter", 1, None),
+        (WINUI, 5, "end enter", 10, None),
+        (SidebarInteraction::KPageView, 2, "down", 5, None),
+        (SidebarInteraction::KPageView, 10, "down", 10, None),
+    ] {
+        let mut app = base.new_app();
+        let (cx, choice, beside) = window(&mut app, from, toolkit);
+        press(cx, keys);
+        let what = format!("{toolkit:?}: {keys} from {from}");
+        assert_eq!(choice.at.get(), Some(chosen), "{what}");
+        assert_eq!(beside_focused(cx, &beside), to, "{what}");
+    }
+    for (toolkit, focused) in [(GTK, Some(0)), (SidebarInteraction::KPageView, None)] {
+        let mut app = base.new_app();
+        let (cx, choice, beside) = window(&mut app, 2, toolkit);
+        cx.update(|window, cx| beside[0].focus(window, cx));
+        redraw(cx);
+        let on = centre(bounds(cx, ITEMS[3]));
+        cx.simulate_mouse_down(on, MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_up(on, MouseButton::Left, Modifiers::none());
+        redraw(cx);
+        assert_eq!(choice.told.get(), 0, "{toolkit:?}");
+        assert_eq!(beside_focused(cx, &beside), focused, "{toolkit:?}");
+    }
+}
+
+/// GN-89.14: the secondary button opens the pressed item's menu at the
+/// press, choosing nothing; the Menu key and Shift+F10 the chosen item's,
+/// also where Control moved the focus to another, which has it again once
+/// Escape closed the menu. Elsewhere Shift+F10 opens the current item's and
+/// the Menu key nothing; an item without a menu and a disabled one open
+/// none.
+#[gpui::test]
+fn an_items_menu(base: &mut TestAppContext) {
+    const ROW: &str = "native-menu-row-0-0";
+    fn window<'a>(
+        base: &'a mut TestAppContext,
+        toolkit: SidebarInteraction,
+        off: Option<usize>,
+        opened: &Rc<Cell<Option<usize>>>,
+    ) -> (&'a mut VisualTestContext, Choice, Beside) {
+        let opened = opened.clone();
+        between_of(base, Some(2), toolkit, move |ix, item| {
+            let opened = opened.clone();
+            let item = item.disabled(off == Some(ix));
+            if ix == 7 {
+                return item;
+            }
+            item.context_menu(move |menu| {
+                opened.set(Some(ix));
+                menu.item(MenuItem::new("Open"))
+            })
+        })
+    }
+    let opened = Rc::new(Cell::new(None));
+    let secondary = |cx: &mut VisualTestContext, ix: usize| {
+        let on = centre(bounds(cx, ITEMS[ix]));
+        cx.simulate_mouse_down(on, MouseButton::Right, Modifiers::none());
+        cx.run_until_parked();
+        redraw(cx);
+    };
+    for key in ["menu", "shift-f10"] {
+        let mut app = base.new_app();
+        let (cx, choice, _) = window(&mut app, GTK, None, &opened);
+        press(cx, "secondary-down secondary-down");
+        press(cx, key);
+        assert_eq!(opened.take(), Some(2), "{key}: the chosen item's");
+        assert!(cx.debug_bounds(ROW).is_some(), "{key}: shown");
+        press(cx, "escape");
+        assert!(cx.debug_bounds(ROW).is_none(), "{key}: closed");
+        press(cx, "down");
+        assert_eq!(choice.at.get(), Some(5), "{key}: the focus was on 4");
+    }
+    for (key, item) in [("shift-f10", Some(4)), ("menu", None)] {
+        let mut app = base.new_app();
+        let (cx, _, _) = window(&mut app, WINUI, None, &opened);
+        press(cx, "down down");
+        press(cx, key);
+        assert_eq!(opened.take(), item, "under WinUI's, {key}");
+    }
+    let mut app = base.new_app();
+    let (cx, choice, _) = window(&mut app, GTK, Some(5), &opened);
+    secondary(cx, 5);
+    secondary(cx, 7);
+    assert_eq!(opened.take(), None, "disabled, and without one");
+    secondary(cx, 4);
+    assert_eq!(opened.take(), Some(4), "the pressed item's");
+    assert!(cx.debug_bounds(ROW).is_some(), "at the press");
+    assert_eq!((choice.at.get(), choice.told.get()), (Some(2), 0));
 }
 
 /// GN-89.13: the focus coming back goes to the chosen item, not to the one
