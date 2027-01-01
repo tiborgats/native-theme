@@ -305,8 +305,9 @@ impl ProgressBarWidget {
     /// out, so the list may be empty. `None` where the theme states no
     /// `busy_motion` or no
     /// [`indeterminate_period_ms`](Self::indeterminate_period_ms), or one of
-    /// no length, or where the curve of a segment in its time draws none (a
-    /// Bézier that is no function of time, a spring without mass, no steps).
+    /// no length, or where the curve of any segment draws none, at every
+    /// moment of the cycle alike (a Bézier that is no function of time, a
+    /// spring without mass, no steps).
     #[must_use]
     pub fn busy_spans(&self, elapsed: Duration) -> Option<Vec<[f32; 2]>> {
         let motion = self.busy_motion.as_ref()?;
@@ -331,6 +332,12 @@ impl ProgressBarWidget {
                 });
             }
             BusyMotion::Segments(segments) => {
+                if segments
+                    .iter()
+                    .any(|segment| segment.timing.eased(0.0, 0.0).is_none())
+                {
+                    return None;
+                }
                 for segment in segments.iter() {
                     let [start, end] = [segment.start_ms, segment.end_ms].map(f64::from);
                     if at < start || at >= end {

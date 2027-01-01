@@ -796,6 +796,58 @@ fn a_motion_that_cannot_be_drawn_is_refused() -> TestResult {
     Ok(())
 }
 
+/// A curve no point of which can be drawn is refused wherever a transition or a segment states it:
+/// a Bézier whose `x1` or `x2` lies outside 0 to 1, a spring without mass or stiffness or with a
+/// negative damping. Their edges, an overshooting Bézier and an undamped spring are read.
+#[test]
+fn a_curve_that_cannot_be_drawn_is_refused() -> TestResult {
+    let fade = |timing: &str| {
+        format!(
+            "[widgets.spinner]\nfade = {{ duration_ms = 100, delay_ms = 0, timing = {timing} }}"
+        )
+    };
+    let segment = |timing: &str| {
+        format!(
+            "[widgets.progress_bar]\nbusy_motion = {{ segments = [{{ length = 0.5, from = 0.0, \
+             to = 1.0, start_ms = 0, end_ms = 9, timing = {timing} }}] }}"
+        )
+    };
+    let bezier = |x1: &str, x2: &str| format!("{{ cubic_bezier = [{x1}, -0.5, {x2}, 1.5] }}");
+    let spring = |mass: &str, stiffness: &str, damping: &str| {
+        format!("{{ spring = {{ mass = {mass}, stiffness = {stiffness}, damping = {damping} }} }}")
+    };
+    for refused in [
+        bezier("-0.1", "0.5"),
+        bezier("0.5", "1.1"),
+        bezier("nan", "0.5"),
+        spring("0.0", "100.0", "10.0"),
+        spring("1.0", "0.0", "10.0"),
+        spring("1.0", "-1.0", "10.0"),
+        spring("1.0", "100.0", "-1.0"),
+        spring("1.0", "100.0", "inf"),
+    ] {
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&fade(&refused)))?,
+            "widgets.spinner.fade.timing",
+            "{refused}"
+        );
+        assert_eq!(
+            invalid(ThemePatch::from_toml(&segment(&refused)))?,
+            "widgets.progress_bar.busy_motion.segments[0].timing",
+            "{refused}"
+        );
+    }
+    for read in [
+        bezier("0.0", "1.0"),
+        bezier("1.0", "0.0"),
+        spring("1.0", "100.0", "0.0"),
+    ] {
+        ThemePatch::from_toml(&fade(&read))?;
+        ThemePatch::from_toml(&segment(&read))?;
+    }
+    Ok(())
+}
+
 /// The new numbers are checked: a scale above zero, a width that is a size.
 #[test]
 fn the_new_numbers_are_checked() -> TestResult {

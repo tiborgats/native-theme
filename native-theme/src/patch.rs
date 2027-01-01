@@ -3529,8 +3529,8 @@ impl ThemePatch {
 
     /// The strict check: every number finite, every size (a scale, a radius,
     /// a width, a blur, a padding, a gap, a font or icon size) `>= 0.0`, every
-    /// opacity (a colour's alpha included) in `0.0..=1.0`. The first value
-    /// that fails is returned as [`Error::InvalidTheme`], its path as a TOML
+    /// opacity (a colour's alpha included) in `0.0..=1.0`, every timing a
+    /// curve that can be drawn. The first value that fails is returned as [`Error::InvalidTheme`], its path as a TOML
     /// file would name it (`widgets.button.rules[0].body.opacity`).
     ///
     /// A static widget's entry holds no rule, so a state selector on a static
@@ -3988,17 +3988,20 @@ pub(crate) mod check {
                 for value in [x1, y1, x2, y2] {
                     finite(path, value)?;
                 }
-                Ok(())
+                if [x1, x2].iter().all(|x| (0.0..=1.0).contains(*x)) {
+                    Ok(())
+                } else {
+                    Err(invalid(path, "x1 or x2 outside 0 to 1 draws no curve"))
+                }
             }
             Timing::Spring {
                 mass,
                 stiffness,
                 damping,
             } => {
-                for value in [mass, stiffness, damping] {
-                    finite(path, value)?;
-                }
-                Ok(())
+                positive(path, mass)?;
+                positive(path, stiffness)?;
+                size(path, damping)
             }
             Timing::Steps(0) => Err(invalid(path, "0 steps draw no curve")),
             _ => Ok(()),
