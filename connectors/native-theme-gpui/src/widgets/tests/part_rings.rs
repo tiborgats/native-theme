@@ -39,7 +39,11 @@ pub(super) fn with_global_ring(r: &mut ResolvedTheme) {
 /// The boxes of the rings in [`OUTER`] the last frame painted, in window
 /// pixels, each at its outer edge.
 pub(super) fn rings(cx: &mut VisualTestContext) -> Vec<Bounds<Pixels>> {
-    let colour = crate::hsla(OUTER);
+    rings_in(cx, crate::hsla(OUTER))
+}
+
+/// [`rings`] of a ring in `colour`.
+fn rings_in(cx: &mut VisualTestContext, colour: gpui::Hsla) -> Vec<Bounds<Pixels>> {
     cx.update(|window, _| {
         let scale = window.scale_factor();
         scene_quads(window)
@@ -68,6 +72,21 @@ pub(super) fn is_round(
         && near(drawn.right(), f32::from(part.right()) + sides)
         && near(drawn.top(), f32::from(part.top()) - out)
         && near(drawn.bottom(), f32::from(part.bottom()) + out)
+}
+
+/// The ring `part` states as its own focus, which it must state.
+pub(super) fn own_ring(part: &native_theme::PartStyle) -> FocusRing {
+    let stated = part.focus.as_deref().expect("the part states a ring");
+    FocusRing::indicator(stated, &RingHomes::GLOBAL)
+        .ok()
+        .flatten()
+        .expect("a ring the controls draw")
+}
+
+/// How far out of its part the outer edge of `ring` lies, above and below
+/// and at the sides, as [`is_round`] takes it.
+pub(super) fn reach(ring: &FocusRing) -> [f32; 2] {
+    [ring.offset + ring.width, ring.sides + ring.width]
 }
 
 /// The window left for another and made active again, and drawn.
@@ -123,6 +142,16 @@ fn focused_slider<'a>(
     r: &ResolvedTheme,
     range: bool,
 ) -> &'a mut VisualTestContext {
+    focused_slider_along(cx, r, range, gpui::Axis::Horizontal)
+}
+
+/// [`focused_slider`], 140 long along `axis`.
+fn focused_slider_along<'a>(
+    cx: &'a mut TestAppContext,
+    r: &ResolvedTheme,
+    range: bool,
+    axis: gpui::Axis,
+) -> &'a mut VisualTestContext {
     let build: Build = Box::new(move |window, cx| {
         let state = window.use_keyed_state("slider-state", cx, |_, _| {
             let state = SliderState::new().min(0.).max(100.).step(1.);
@@ -132,9 +161,13 @@ fn focused_slider<'a>(
                 state.default_value(50.)
             }
         });
+        let slider = Slider::new(&state).axis(axis);
         div()
             .p(px(30.))
-            .child(Slider::new(&state).w(px(140.)))
+            .child(match axis {
+                gpui::Axis::Horizontal => slider.w(px(140.)),
+                gpui::Axis::Vertical => slider.h(px(140.)),
+            })
             .into_any_element()
     });
     let cx = window_with_preset_resolved(cx, r, build);
@@ -222,6 +255,68 @@ fn a_sliders_two_rings_stand_by_themselves(cx: &mut TestAppContext) {
             "{what}: {drawn:?} round {slider:?}"
         );
     }
+}
+
+/// Windows' own slider, nothing of its theme changed: one ring, round the
+/// whole control by the two offsets the preset states, and both its lines
+/// clear of the handle, lying flat and upright. In a box as thick as the
+/// handle alone the lines would cross it.
+#[gpui::test]
+fn windows_own_ring_goes_round_the_slider_and_clear_of_its_handle(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    for (axis, orientation) in [
+        (
+            gpui::Axis::Horizontal,
+            native_theme::Orientation::Horizontal,
+        ),
+        (gpui::Axis::Vertical, native_theme::Orientation::Vertical),
+    ] {
+        let at = native_theme::StyleQuery::new(WidgetState::FOCUSED).orientation(orientation);
+        let ring = own_ring(&r.slider.container(at));
+        let (_, inner) = ring.inner.expect("Windows' second line");
+        let cx = focused_slider_along(cx, &r, false, axis);
+        let slider = bounds(cx, "native-slider");
+        let drawn = rings_in(cx, ring.color);
+        assert_eq!(drawn.len(), 1, "{axis:?}: {drawn:?}");
+        assert!(
+            is_round(drawn[0], slider, reach(&ring)),
+            "{axis:?}: {drawn:?} round {slider:?}"
+        );
+        let thumb = bounds(cx, "native-slider-thumb");
+        let lines = px(ring.width + inner);
+        let clear = [
+            thumb.top() - drawn[0].top(),
+            drawn[0].bottom() - thumb.bottom(),
+            thumb.left() - drawn[0].left(),
+            drawn[0].right() - thumb.right(),
+        ];
+        assert!(
+            clear.iter().all(|&room| room > lines),
+            "{axis:?}: {drawn:?}, its lines {lines:?}, round {thumb:?}"
+        );
+    }
+}
+
+/// GNOME's own slider, nothing of its theme changed: the ring stands round
+/// the handle by the offset the preset states for it, not by the theme's
+/// own, which lies further in.
+#[gpui::test]
+fn gnomes_own_ring_goes_round_the_sliders_handle(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let ring = own_ring(&r.slider.thumb(WidgetState::FOCUSED));
+    let cx = focused_slider(cx, &r, false);
+    // The ring's own transition over.
+    for _ in 0..2 {
+        fades::pass(cx, 300);
+    }
+    let (drawn, thumb) = (
+        bounds(cx, FOCUS_RING_SELECTOR),
+        bounds(cx, "native-slider-thumb"),
+    );
+    assert!(
+        is_round(drawn, thumb, reach(&ring)),
+        "{drawn:?} round {thumb:?}"
+    );
 }
 
 /// A slider whose container states it has no focus look, the handle stating

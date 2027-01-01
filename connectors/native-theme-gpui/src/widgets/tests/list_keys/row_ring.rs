@@ -5,7 +5,7 @@ use native_theme::{ListRule, PartPatch, ThemePatch};
 
 use super::*;
 use crate::widgets::tests::part_rings::{
-    WIDE, is_round, ring_out, rings, switch_window, wheel, with_global_ring,
+    WIDE, is_round, own_ring, reach, ring_out, rings, switch_window, wheel, with_global_ring,
 };
 
 /// `toolkit`'s lists, each row ringed `offset` out, the view stating none,
@@ -60,6 +60,44 @@ fn a_lists_current_row_has_its_ring(base: &mut TestAppContext) {
     }
     // Two pixels further out at each side.
     assert!((wide[2] - wide[0] - 4.0).abs() < 0.6, "{wide:?}");
+}
+
+/// Windows' own list and GNOME's, nothing of their themes changed: the ring
+/// stands round the row a key made current, as high as the row and the
+/// offset the preset states for `list.row` make it, not as the theme's own
+/// ring would be. GNOME's states it from the 0.8.4 core's `list.row` on.
+#[gpui::test]
+fn the_presets_own_ring_goes_round_the_row(base: &mut TestAppContext) {
+    for preset in [Preset::Windows11, Preset::Adwaita] {
+        let mut app = base.clone();
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let ring = own_ring(&r.list.row(WidgetState::FOCUSED));
+        let (cx, list) = list_window(&mut app, SelectionMode::Single, move |theme| *theme = r);
+        click(cx, 0, Modifiers::none(), true);
+        press(cx, "down");
+        assert_eq!(rows_of(cx, &list).0, Some(1), "{preset:?}: precondition");
+        // The ring's own transition over.
+        for _ in 0..2 {
+            fades::pass(cx, 300);
+        }
+        let high = bounds(cx, NAMES[1]).top() - bounds(cx, NAMES[0]).top();
+        let (drawn, view) = (bounds(cx, FOCUS_RING_SELECTOR), bounds(cx, VIEW));
+        let text = bounds(cx, NAMES[1]);
+        assert!(
+            drawn.contains(&centre(text)),
+            "{preset:?}: {drawn:?} round {text:?}"
+        );
+        let [out, _] = reach(&ring);
+        let want = f32::from(high) + 2.0 * out;
+        assert!(
+            (f32::from(drawn.size.height) - want).abs() < 0.6,
+            "{preset:?}: {drawn:?}, {want} high"
+        );
+        assert!(
+            drawn.left() >= view.left() && drawn.right() <= view.right(),
+            "{preset:?}: {drawn:?} in {view:?}"
+        );
+    }
 }
 
 /// A press on the ringed row itself takes its ring, of the left button and
