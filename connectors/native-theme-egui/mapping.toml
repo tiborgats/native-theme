@@ -1124,7 +1124,7 @@ upstream = "native-theme-egui-widgets: dialog::Dialog, and for a Window NativeTh
 
 ["dialog.entrance_fade_transition"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no time of its entrance; how long and by what curve a dialog's opacity, its scrim's with it, comes in beside its growth or its rise; unstated, along dialog.entrance_transition, held at 1"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no time of its entrance; how long and by what curve a dialog's opacity, and its scrim's where dialog.scrim_transition is unstated, comes in beside its growth or its rise; unstated, along dialog.entrance_transition, held at 1"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog, and for a Window NativeThemeUiExt::native_entrance; egui's Area fades in over animation_time"
 
@@ -1239,6 +1239,12 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no place; centred over its window, the one place the model names, which is where the widget and egui's own Modal stand"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog, centred over its window; egui's Modal has no other place"
+
+["dialog.scrim_transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.4 model alone: 0.7.2's [dialog] has no time of its scrim; how long and by what curve it comes, from nothing to whole; unstated, with the panel's opacity; it goes with the panel"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog, by egui's Modal::backdrop_color; egui's Modal dims at once"
 
 ["dialog.text_align"]
 verdict  = "unmappable"

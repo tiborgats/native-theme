@@ -79,7 +79,8 @@ use width::{Needs, Width};
 ///
 /// **Coming and going.** Call it every pass with [`Self::open`], as `egui::Window::open`: it
 /// comes in by `dialog.entrance` over `dialog.entrance_transition`, its opacity over
-/// `dialog.entrance_fade_transition` where the theme states that, and leaves the same way back
+/// `dialog.entrance_fade_transition` where the theme states that, its scrim's with it or over
+/// `dialog.scrim_transition` where the theme states that, and leaves the same way back
 /// over `dialog.exit_transition`, its scrim's opacity with its own, and [`Self::show`] answers
 /// `None` from the pass it is gone. While it leaves it takes no click, no key and no focus, and
 /// neither does the window under it, which gets back the focus it had when the dialog opened once
@@ -761,12 +762,14 @@ fn from_outer_edge(padding: egui::Margin, width: f32, end: End) -> egui::Margin 
 }
 
 /// How the dialog enters and leaves: the distance it rises, its rise's or growth's motion, its
-/// opacity's as it enters, and the one both leave by; `None` where the theme states no way in.
+/// opacity's and its scrim's as it enters, and the one all leave by; `None` where the theme
+/// states no way in.
 #[derive(Clone, Copy, Debug)]
 struct Way {
     rise: Option<f32>,
     entrance: Option<Motion>,
     fade: Option<Motion>,
+    scrim: Option<Motion>,
     exit: Option<Motion>,
 }
 
@@ -780,13 +783,12 @@ impl Way {
         };
         // one whose timing draws no curve is noted by `crate::fills_unmapped`
         let motion = |transition, home| Motion::of(r, transition, home).ok().flatten();
+        let fades = d.entrance_fade_transition.or(d.entrance_transition);
         Some(Self {
             rise,
             entrance: motion(d.entrance_transition, "dialog.entrance_transition"),
-            fade: motion(
-                d.entrance_fade_transition.or(d.entrance_transition),
-                "dialog.entrance_fade_transition",
-            ),
+            fade: motion(fades, "dialog.entrance_fade_transition"),
+            scrim: motion(d.scrim_transition.or(fades), "dialog.scrim_transition"),
             exit: motion(d.exit_transition, "dialog.exit_transition"),
         })
     }
@@ -926,6 +928,7 @@ impl<'a> Dialog<'a> {
             ctx.cumulative_pass_nr(),
         );
         let opacity_key = key.with("opacity");
+        let scrim_key = key.with("scrim");
         let layer = egui::Modal::default_area(self.id).layer();
         let last = ctx
             .data(|d| d.get_temp::<Kept>(key))
@@ -953,20 +956,22 @@ impl<'a> Dialog<'a> {
             // it comes from nothing
             let _: f32 = fade(ctx, key, 0.0, None);
             let _: f32 = fade(ctx, opacity_key, 0.0, None);
+            let _: f32 = fade(ctx, scrim_key, 0.0, None);
             Kept::new(pass)
         });
         kept.pass = pass;
         stack::shown(ctx, key, !self.open);
         let way = r.and_then(Way::of);
         let (end, motions) = if self.open {
-            (1.0, way.map(|way| [way.entrance, way.fade]))
+            (1.0, way.map(|way| [way.entrance, way.fade, way.scrim]))
         } else {
-            (0.0, way.map(|way| [way.exit; 2]))
+            (0.0, way.map(|way| [way.exit; 3]))
         };
-        let [moves, fades] = motions.unwrap_or_default();
+        let [moves, fades, dims] = motions.unwrap_or_default();
         // past its ends where the curve overshoots them
         let gone = fade(ctx, key, end, moves);
         let opacity = fade(ctx, opacity_key, end, fades).clamp(0.0, 1.0);
+        let dimmed = fade(ctx, scrim_key, end, dims).clamp(0.0, 1.0);
         // gone where it has faded out, but under a theme not in the pass it leaves in: that one
         // lays it out unseen once, after its focus is given up, so a field in it sees the focus
         // leave and sets what was typed, as KDE's spin box does as its dialog closes
@@ -1092,7 +1097,7 @@ impl<'a> Dialog<'a> {
         if let Some(scrim) = r.and_then(|r| r.colors.scrim) {
             modal.backdrop_color = reads::to_color32(scrim);
         }
-        modal.backdrop_color = modal.backdrop_color.gamma_multiply(opacity);
+        modal.backdrop_color = modal.backdrop_color.gamma_multiply(dimmed);
         // `Modal::show` paints the scrim into the dialog's own layer first
         let painted = ctx.graphics(|g| g.get(layer).map(|list| list.next_idx().0));
         let from = egui::layers::ShapeIdx(painted.unwrap_or_default().saturating_add(1));
