@@ -230,6 +230,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
         qt,
         rule,
         press_focuses: l.takes_focus_at_press != Some(false),
+        selects_at_press: l.selects_at_press,
         double_click,
         double_distance,
         reveal_wait: super::rows::reveal_wait(r, qt || rule.is_some_and(Rule::waits)),
@@ -362,10 +363,13 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// shows it whole and gives the focus, the press not; the right button
 /// gives a row the focus alone; the focus, gone and come back, is on the
 /// chosen row, with none chosen on the one it left (E107); Shift with a key
-/// does nothing of its own (E109); Shift+F10 at its press and the Menu key at its release open
-/// the context menu round the list at the current row. Any other key goes
-/// on. Where `list.takes_focus_at_press` is `false`
-/// a press chooses and gives no focus.
+/// does nothing of its own (E109); Shift+F10 at its press and the Menu key
+/// at its release open the context menu round the list at the current row.
+/// Any other key goes on. Where `list.takes_focus_at_press` is `false` a
+/// press chooses and gives no focus. `list.selects_at_press` states by
+/// itself when a row is chosen: `true` at the press, `false` (macOS 27,
+/// macos-rows.md MAC-57.22) at the release on the same row, the row held
+/// drawn as at rest and the one chosen before as it was.
 ///
 /// The list fills the width it is given; its height is `height()`, the
 /// rows' by default.

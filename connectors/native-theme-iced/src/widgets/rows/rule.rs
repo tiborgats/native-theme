@@ -74,8 +74,9 @@ impl Rule {
     }
 
     /// Whether the release of a press on a row chooses it, the press not
-    /// (GN-29; windows.md E40, E48).
-    pub(crate) fn chooses_at_release(self) -> bool {
+    /// (GN-29; windows.md E40, E48), where the theme does not state it
+    /// ([`chooses_at_release`]).
+    fn chooses_at_release(self) -> bool {
         self != Self::Ns
     }
 
@@ -195,6 +196,15 @@ impl Rule {
             Self::Ns => Focus::default(),
         }
     }
+}
+
+/// Whether the release of a press on a row chooses it, the press not: as
+/// `stated`, `list.selects_at_press` or `sidebar.selects_at_press`, says,
+/// else as the view's `rule` does, a view without one choosing at the press.
+pub(crate) fn chooses_at_release(stated: Option<bool>, rule: Option<Rule>) -> bool {
+    stated.map_or(rule.is_some_and(Rule::chooses_at_release), |at_press| {
+        !at_press
+    })
 }
 
 /// What a key does to the rows of a view.

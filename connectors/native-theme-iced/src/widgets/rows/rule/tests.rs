@@ -81,6 +81,7 @@ const WIN_BAR: View = View::SideBar(Some(SidebarInteraction::WinUiNavigationView
 
 mod changed;
 mod gtk;
+mod moment;
 mod winui;
 
 /// In a case, the row PageDown from row 1 reaches: the whole rows in view

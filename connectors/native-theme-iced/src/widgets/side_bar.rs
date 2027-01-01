@@ -225,6 +225,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
             qt,
             rule,
             press_focuses: true,
+            selects_at_press: s.selects_at_press,
             double_click,
             double_distance,
             reveal_wait: super::rows::reveal_wait(r, qt || rule.is_some_and(Rule::waits)),
@@ -344,6 +345,8 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// held; the release of a click chooses its row and gives the focus; the
 /// focus, gone and come back, is on the chosen row, and with none chosen on
 /// the first row, by Shift+Tab on the last (E108). Any other key goes on.
+/// `sidebar.selects_at_press` states by itself when a row is chosen, as a
+/// list's does.
 ///
 /// A section header is the caller's element, laid like a row without an
 /// icon, in `sidebar.section_header(NONE)`'s colour where the theme states

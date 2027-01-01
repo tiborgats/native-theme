@@ -16,6 +16,11 @@ fn five(
 ) -> Result<(Window<'static>, Log), Box<dyn std::error::Error>> {
     let mut r = kde();
     r.list.interaction = interaction;
+    five_of(&r)
+}
+
+/// [`five`]'s table under `r`.
+fn five_of(r: &ResolvedTheme) -> Result<(Window<'static>, Log), Box<dyn std::error::Error>> {
     let log: Log = Rc::default();
     let push = Rc::clone(&log);
     let columns = ["Name", "Kind"]
@@ -26,7 +31,7 @@ fn five(
         .map(|name| vec![label(name), label("x")])
         .into_iter()
         .collect();
-    let table = Table::new(&r, columns, rows, Some(1), move |i| {
+    let table = Table::new(r, columns, rows, Some(1), move |i| {
         push.borrow_mut().push(Sent::Row(i));
     })?
     .id(widget::Id::new(ID));
@@ -262,6 +267,41 @@ fn a_press_keeps_its_row_where_the_rows_change() -> TestResult {
             let _ = send(&mut window, release(), at(over));
             assert_eq!(*log.borrow(), sent, "{interaction:?}: {keys:?}, over {row}");
         }
+    }
+    Ok(())
+}
+
+/// `list.selects_at_press` in a table, AppKit's and GTK's: `false` chooses
+/// at the release on the row pressed, the press giving the focus, `true` at
+/// the press; unstated each its own, GTK's column view choosing the row
+/// pressed though let go beside it (gnome-rows.md GN-89.9). Without the
+/// field the first two cases would choose at the press and the fourth at the
+/// release.
+#[test]
+fn a_press_chooses_when_the_table_states() -> TestResult {
+    let (ns, gtk) = (ListInteraction::NsTableView, ListInteraction::GtkListBox);
+    for (interaction, stated, beside, pressed, released) in [
+        (ns, Some(false), false, vec![], vec![Sent::Row(2)]),
+        (ns, Some(false), true, vec![], vec![]),
+        (ns, None, false, vec![Sent::Row(2)], vec![]),
+        (gtk, Some(true), false, vec![Sent::Row(2)], vec![]),
+        (gtk, None, false, vec![], vec![Sent::Row(2)]),
+        (gtk, None, true, vec![], vec![Sent::Row(2)]),
+    ] {
+        let what = format!("{interaction:?}, {stated:?}, beside: {beside}");
+        let mut r = kde();
+        r.list.interaction = Some(interaction);
+        r.list.selects_at_press = stated;
+        let (mut window, log) = five_of(&r)?;
+        let (_, _, rows) = nodes(&window);
+        let two = rows.get(2).and_then(|row| row.first()).ok_or("no cell")?;
+        let over = rows.get(if beside { 3 } else { 2 });
+        let over = over.and_then(|row| row.first()).ok_or("no cell")?;
+        let _ = send(&mut window, press(), at(two.center()));
+        assert_eq!(log.take(), pressed, "{what}: the press");
+        assert!(window.holds_focus(), "{what}: the press");
+        let _ = send(&mut window, release(), at(over.center()));
+        assert_eq!(log.take(), released, "{what}: the release");
     }
     Ok(())
 }

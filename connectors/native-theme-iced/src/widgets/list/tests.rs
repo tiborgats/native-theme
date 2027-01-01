@@ -87,7 +87,7 @@ fn nodes<'w>(window: &'w Window<'_>) -> (Rectangle, Vec<Layout<'w>>) {
 }
 
 /// The pixel at logical `(x, y)` of a scale 1 shot.
-fn px(window: &Window<'_>, shot: &[u8], x: f32, y: f32) -> Option<[u8; 3]> {
+pub(crate) fn px(window: &Window<'_>, shot: &[u8], x: f32, y: f32) -> Option<[u8; 3]> {
     window.pixel(shot, 1.0, x as u32, y as u32)
 }
 
@@ -100,7 +100,7 @@ fn press() -> Event {
 }
 
 /// The window drawn at scale 1 over white with the pointer at `cursor`.
-fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
+pub(crate) fn shot_at(window: &mut Window<'_>, cursor: mouse::Cursor) -> Vec<u8> {
     let viewport = Rectangle::with_size(window.size);
     shot_within(window, cursor, viewport)
 }
