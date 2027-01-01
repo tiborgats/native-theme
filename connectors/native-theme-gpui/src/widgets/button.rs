@@ -68,9 +68,9 @@ pub(super) const GROUP: &str = "native-button";
 /// several colours or in one that is not the text's (Breeze's red trash
 /// can), in its own, the second but on a fill of the widget's own (a primary
 /// or destructive button's, a badge's), where it takes the label's;
-/// gpui-component's `Icon`, sized and tinted the same way; a picture of the application's ([`IconData`]), in its own
-/// colours; or any element, in a square of the icon's size, taken as a
-/// picture in its own colours.
+/// gpui-component's `Icon`, sized and tinted the same way; a picture of the
+/// application's ([`IconData`]), in its own colours; or any element, in a
+/// square of the icon's size, taken as a picture in its own colours.
 /// What keeps its own follows the part's icon too: its opacity, its greys
 /// under `Grayscale` (kde-breeze's disabled control), lightened under
 /// `Lightened` (kde-breeze's hovered or pressed tool button); an element,
