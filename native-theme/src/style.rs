@@ -319,7 +319,7 @@ impl RippleSpec {
 ///   [`fade_states`].
 /// - Mixed: a colour by the premultiplied colour mix in gamma-encoded sRGB,
 ///   Breeze's own (kde-more.md K199, measured: `KColorUtils::mix`
-///   premultiplied; `kde-breeze` is the one preset that states fades),
+///   premultiplied; `windows-11` states fades too, of a button's fill),
 ///   [`Color::mix_weighted_srgb`] over the states and weights
 ///   [`fade_states`] gives (for two, [`Color::mix_srgb`]), never in linear
 ///   light or another colour space; a number linearly; a line per side, its width a number and its colour a colour; an end with

@@ -4,7 +4,7 @@ use crate::preset::Theme;
 use crate::query::{
     ButtonQuery, CalendarQuery, ListQuery, MotionPreference, StatusQuery, StyleQuery,
 };
-use crate::style::PartStated;
+use crate::style::{PartStated, fade_states};
 use crate::window::WindowState;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -3962,19 +3962,60 @@ fn change(transition: Option<Transition>) -> Option<(u32, u32, bool)> {
     })
 }
 
-/// What fades and what changes at once (windows.md E132): a button's fill in 83 ms, a field's, a
-/// row's and a box's in one frame. Unstated, a toolkit's own fade, or its jump, would stay.
+/// The fill of a push button, a tool button and a segment goes to the next state's in 83 ms,
+/// their line and text at once (windows.md E132): a fade per state, of the fill alone, and no
+/// transition of the whole part. A release that checks the button starts at the pressed fill, and
+/// under no motion nothing fades.
 #[test]
-fn a_button_fades_and_a_row_changes_at_once() {
+fn winui_fades_the_fill_alone() -> TestResult {
+    let parts = |theme: &ResolvedTheme| {
+        [
+            (
+                theme.button.body(ButtonQuery::new(REST)),
+                WidgetState::CHECKED,
+            ),
+            (theme.toolbar.button(REST), WidgetState::CHECKED),
+            (theme.segmented_control.segment(REST), WidgetState::SELECTED),
+        ]
+    };
     for theme in both_schemes() {
-        for (name, part) in [
-            ("button", theme.button.body(ButtonQuery::new(REST))),
-            ("tool button", theme.toolbar.button(REST)),
-            ("segment", theme.segmented_control.segment(REST)),
-            ("switch", theme.switch.track(REST)),
-        ] {
-            assert_eq!(change(part.transition), Some((83, 0, false)), "{name}");
+        for (part, chosen) in parts(&theme) {
+            assert_eq!(part.transition, None, "{chosen:?}");
+            let fades = part.stated_fades().ok_or("no fades")?;
+            assert_eq!(
+                fades.iter().map(|fade| fade.flags).collect::<Vec<_>>(),
+                [HOVER, PRESSED, chosen, DISABLED]
+            );
+            for fade in fades {
+                assert_eq!(fade.properties, PartStated::FILL);
+                assert_eq!(fade.drawn, FadeDrawn::Both);
+                assert_eq!(change(Some(fade.transition)), Some((83, 0, false)));
+            }
+            let released = [None, Some(1.0), Some(0.0), None];
+            let states = fade_states(fades, HOVER | chosen, PartStated::FILL, &released)
+                .ok_or("one property")?;
+            let whole = states.iter().filter(|(_, weight)| *weight == 1.0);
+            assert_eq!(
+                whole.map(|(state, _)| *state).collect::<Vec<_>>(),
+                [HOVER | PRESSED]
+            );
         }
+    }
+    let still = ThemeContext::light().with_motion(MotionPreference::None);
+    for (part, _) in parts(&Theme::preset(Preset::Windows11).resolve(&still)) {
+        let fades = part.stated_fades().ok_or("no fades")?;
+        assert!(fades.iter().all(|fade| !fade.runs(true, 0.0)));
+    }
+    Ok(())
+}
+
+/// What fades and what changes at once (windows.md E132): the switch's track in 83 ms, a field's,
+/// a row's and a box's look in one frame. Unstated, a toolkit's own fade, or its jump, would stay.
+#[test]
+fn a_switch_fades_and_a_row_changes_at_once() {
+    for theme in both_schemes() {
+        let track = theme.switch.track(REST);
+        assert_eq!(change(track.transition), Some((83, 0, false)));
         for (name, part) in [
             ("check box", theme.checkbox.indicator(REST)),
             ("radio button", theme.radio.indicator(REST)),

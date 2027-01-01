@@ -262,8 +262,9 @@ use crate::rules::{
     ButtonMatcher, IconProp, PartProp, Patched, RuleBuilder, RuleSelector, RuleSet, TextProp,
 };
 use crate::style::{
-    DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle,
-    IconRenderingMode, IconStyle, PartStyle, TextDecoration, TextStated, TextStyle,
+    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FocusTrigger, FontSize,
+    FontStyle, IconRenderingMode, IconStyle, PartStated, PartStyle, TextDecoration, TextStated,
+    TextStyle,
 };
 use crate::typography::{Antialiasing, MnemonicUnderline, TextCoverage, TextRendering, Typography};
 use crate::widgets::{
@@ -3387,6 +3388,30 @@ fn outside_stroke(width: f32, color: Color) -> PartProp {
     PartProp::Stroke(Stroke::uniform_aligned(width, color, StrokeAlign::Outside))
 }
 
+/// The fades of a button's fill, whose line and text change at once: one each
+/// for the pointer, the press, `chosen` (checked or selected) and disabled.
+/// Each is layered over the others, so that a release that checks the button
+/// starts at the pressed fill.
+// windows.md E132 (measured): the brush transition, 83 ms, from each state's fill to the next's
+fn fill_fades(chosen: WidgetState, motion: Motion) -> PartProp {
+    let fade = |flag: WidgetState| {
+        FlagFade::new(
+            flag,
+            WidgetState::NONE,
+            PartStated::FILL,
+            FadeDrawn::Both,
+            transition(BRUSH_TRANSITION, motion),
+        )
+        .layered()
+    };
+    PartProp::Fades(Some(Arc::new([
+        fade(WidgetState::HOVER),
+        fade(WidgetState::PRESSED),
+        fade(chosen),
+        fade(WidgetState::DISABLED),
+    ])))
+}
+
 /// The focused text field's outline (`TextControlElevationBorderFocusedBrush`
 /// in `TextControlBorderThemeThicknessFocused` 1,1,1,2; windows.md D22, X12):
 /// `color` on three sides, `width` wide, and `accent` below,
@@ -3670,11 +3695,10 @@ fn button(
             // No least width: a button is as wide as its content (windows.md D3); no shadow (X9).
             PartProp::MinSize([None, Some(BUTTON_MIN_HEIGHT)]),
             PartProp::Shadows(None),
-            // No room round it, and its fill fades to the next state's; its outline and its text
-            // change at once, which the part's one transition does not tell apart (windows.md
-            // E132, E133).
+            // No room round it, and its fill alone fades to the next state's; its outline and its
+            // text change at once (windows.md E132, E133).
             PartProp::Margin(Edges::ZERO),
-            PartProp::Transition(Some(transition(BRUSH_TRANSITION, motion))),
+            fill_fades(WidgetState::CHECKED, motion),
         ])
         // At rest and in every state but disabled, ButtonBorderBrush's edge
         // (ControlElevationBorderBrush, `elevation_edge`); disabled, ButtonBorderBrushDisabled is
@@ -6139,7 +6163,7 @@ fn toolbar(
             // AppBarButtonBorderBrush are transparent in every scheme (windows.md E140).
             PartProp::Fill(Paint::None),
             PartProp::Stroke(Stroke::None),
-            PartProp::Transition(Some(transition(BRUSH_TRANSITION, motion))),
+            fill_fades(WidgetState::CHECKED, motion),
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
@@ -7187,7 +7211,7 @@ fn segmented_control(
             PartProp::Shadows(None),
             // An item has no margin; the 1 between two is SEGMENT_GAP (windows.md E133).
             PartProp::Margin(Edges::ZERO),
-            PartProp::Transition(Some(transition(BRUSH_TRANSITION, motion))),
+            fill_fades(WidgetState::SELECTED, motion),
         ])
         // PART_Hover, which the pointer fills, inside an item that is not selected (windows.md
         // E16; windows-rows.md W-14, W-53, measured: 55 x 24 at 2, 4 in 59 x 32).

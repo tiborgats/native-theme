@@ -66809,54 +66809,54 @@ row = "Windows E132"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "button.body(NONE).transition"
-value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
-source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+at = "button.body(NONE).fades"
+value = [{ flags = ["hover"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["pressed"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["checked"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["disabled"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }]
+source = "windows.md E132: BrushTransition 0:0:0.083, linear, of the fill alone; the outline and the text at once"
 
 [[entry]]
 row = "Windows E132"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "button.body(NONE).transition"
-value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
-source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+at = "button.body(NONE).fades"
+value = [{ flags = ["hover"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["pressed"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["checked"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["disabled"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }]
+source = "windows.md E132: BrushTransition 0:0:0.083, linear, of the fill alone; the outline and the text at once"
 
 [[entry]]
 row = "Windows E132"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "toolbar.button(NONE).transition"
-value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
-source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+at = "toolbar.button(NONE).fades"
+value = [{ flags = ["hover"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["pressed"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["checked"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["disabled"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }]
+source = "windows.md E132: BrushTransition 0:0:0.083, linear, of the fill alone; the outline and the text at once"
 
 [[entry]]
 row = "Windows E132"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "toolbar.button(NONE).transition"
-value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
-source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+at = "toolbar.button(NONE).fades"
+value = [{ flags = ["hover"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["pressed"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["checked"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["disabled"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }]
+source = "windows.md E132: BrushTransition 0:0:0.083, linear, of the fill alone; the outline and the text at once"
 
 [[entry]]
 row = "Windows E132"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "segmented_control.segment(NONE).transition"
-value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
-source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+at = "segmented_control.segment(NONE).fades"
+value = [{ flags = ["hover"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["pressed"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["selected"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["disabled"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }]
+source = "windows.md E132: BrushTransition 0:0:0.083, linear, of the fill alone; the outline and the text at once"
 
 [[entry]]
 row = "Windows E132"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "segmented_control.segment(NONE).transition"
-value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
-source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+at = "segmented_control.segment(NONE).fades"
+value = [{ flags = ["hover"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["pressed"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["selected"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }, { flags = ["disabled"], unless = [], properties = ["fill"], drawn = "both", transition = { duration_ms = 83, delay_ms = 0, timing = "linear" }, layered = true }]
+source = "windows.md E132: BrushTransition 0:0:0.083, linear, of the fill alone; the outline and the text at once"
 
 [[entry]]
 row = "Windows E132"

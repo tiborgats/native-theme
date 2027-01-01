@@ -2002,3 +2002,9 @@ presets = ["kde-breeze", "adwaita", "windows-11"]
 properties = ["toolbar.text_button_stroke"]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
 reason = "no row of this platform names a line of its own for a button with a text"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["button.body.transition", "toolbar.button.transition", "segmented_control.segment.transition"]
+row = "windows.md E132"
+reason = "the fill alone fades, by the part's fades, and everything else changes at once"
