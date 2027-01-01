@@ -41382,8 +41382,9 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
 
 /// M9x CI items 11 and 13(b) (M9-165): under macos-tahoe at scale 1 the
 /// Basic page's Separator, the page row's rule (a `widgets::Separator`
-/// under a theme that states no `tab.layout`) and the Basic table's two grid
-/// lines are painted as filled quads at least one device pixel thick, which
+/// under a theme that states no `tab.layout`) and, with `list.grid_shown`
+/// turned on, the Basic table's two grid lines are painted as filled quads
+/// at least one device pixel thick, which
 /// every gpui renderer draws, where the grid lines were boxes
 /// `separator.thickness` 0.5 thick that took no room and the two lines a
 /// border one device pixel thick that no renderer shades (the connector's
@@ -41394,6 +41395,12 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
 fn the_hairlines_are_filled_quads_at_scale_one(cx: &mut TestAppContext) {
     let (showcase, root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "macos-tahoe");
+    // A table view of macOS shows no grid: the theme is asked for one.
+    let r = theme(&mut cx, &showcase);
+    assert!(r.is_some(), "no 0.8.0 theme is installed");
+    let Some(mut r) = r else { return };
+    r.list.grid_shown = Some(true);
+    install_next(&mut cx, &r);
     cx.simulate_window_scale_factor_change(root, 1.0);
     cx.run_until_parked();
     draw(&mut cx);
