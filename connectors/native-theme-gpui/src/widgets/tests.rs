@@ -1203,14 +1203,14 @@ fn the_check_mark_asks_the_applications_icon_resolver(cx: &mut TestAppContext) {
     use gpui_component::{IconName, IconNamed as _};
     use native_theme::{Preset, ThemeContext};
     let light = ThemeContext::light();
-    let look = CheckboxLook::of(&preset_resolved(Preset::MacosMonterey, &light), true, false);
-    assert!(look.is_ok(), "macos-monterey draws the connector's box");
+    let look = CheckboxLook::of(&preset_resolved(Preset::Ios13, &light), true, false);
+    assert!(look.is_ok(), "ios-13 draws the connector's box");
     assert_eq!(look.ok().and_then(|l| l.mark_stroke), None);
     let check = IconName::Check.path().to_string();
 
     let window = window_with_next(
         cx,
-        Preset::MacosMonterey,
+        Preset::Ios13,
         &light,
         Box::new(|_, _| {
             Checkbox::new("c")
@@ -1551,8 +1551,8 @@ impl Render for TabPaddings {
 /// gpui-component 1.0.0 pads a tab of its default size 0.75 rem on each
 /// side (tab/tab.rs, `TabVariant::inner_paddings`), and `Root` sets the rem
 /// to `Theme::font_size`: the connector's tab, where the theme states no
-/// side padding, is padded the same. The theme is macos-tahoe's light one,
-/// which states no `tab.tab(NONE).padding` and whose font, 13 px, is not
+/// side padding, is padded the same. The theme is ios-13's light one,
+/// which states no `tab.tab(NONE).padding` and whose font, 17 px, is not
 /// gpui's 16 px rem, so a padding taken at 16 px would differ; its tab's
 /// least width is set to 0 so it does not bind. Upstream's padding is its
 /// child's offset in its tab less the tab's 1 px start border, which a tab
@@ -1562,18 +1562,18 @@ impl Render for TabPaddings {
 #[gpui::test]
 fn an_unstated_tab_padding_is_three_quarters_of_a_rem(cx: &mut TestAppContext) {
     use native_theme::{PartPatch, TabRule, ThemePatch};
-    let mut r = preset_resolved(Preset::MacosTahoe, &ThemeContext::light());
+    let mut r = preset_resolved(Preset::Ios13, &ThemeContext::light());
     r.apply_patch(
         &ThemePatch::new().tab(TabRule::new().tab(PartPatch::new().min_size([Some(0.), None]))),
     );
-    let look = mapped(TabLook::of(&r), "macos-tahoe's tab bar");
+    let look = mapped(TabLook::of(&r), "ios-13's tab bar");
     let Some(look) = look else {
         return;
     };
     assert_eq!(
         (look.padding_left_stated, look.padding_right_stated),
         (None, None),
-        "macos-tahoe states no tab side padding"
+        "ios-13 states no tab side padding"
     );
     assert_eq!(
         (look.padding_left, look.padding_right),
@@ -1593,7 +1593,7 @@ fn an_unstated_tab_padding_is_three_quarters_of_a_rem(cx: &mut TestAppContext) {
     redraw(cx);
     let font_size = cx.update(|_, cx| gpui_component::Theme::global(cx).font_size);
     assert!(
-        (f32::from(font_size) - 16.).abs() > 1.,
+        (f32::from(font_size) - 16.).abs() >= 1.,
         "the font is not gpui's default rem: {font_size:?}"
     );
     let rem = 0.75 * f32::from(font_size);
@@ -2390,11 +2390,21 @@ fn a_bottom_indicator_reaches_the_bottom_of_a_tab_that_curves_out(cx: &mut TestA
     assert_flares_painted(cx, &tab_bar::flare_quads(two, &look), "with a bottom line");
 }
 
-/// With the radius unstated: no flare, the selected tab's outline has its
-/// bottom edge `w` wide, and the first tab starts at the row's start.
+/// With the radius unstated: no flare, the selected tab's outline has the
+/// bottom edge the theme states, `w` wide as the others (windows-11 states
+/// none there, so the line round the tab is patched whole), and the first tab
+/// starts at the row's start.
 #[gpui::test]
 fn without_the_radius_the_selected_tab_keeps_its_bottom_edge(cx: &mut TestAppContext) {
-    let (cx, look) = folder_window(cx, None, |_| {}, Rc::new(RefCell::new(Vec::new())));
+    use native_theme::{Color, PartPatch, Stroke, TabRule, ThemePatch};
+    let whole = |r: &mut native_theme::ResolvedTheme| {
+        let line = Stroke::uniform(1.0, Color::from_srgb8(0x12, 0x34, 0x56, 0xff));
+        let selected = TabRule::new()
+            .states(WidgetState::SELECTED)
+            .tab(PartPatch::new().stroke(line));
+        r.apply_patch(&ThemePatch::new().tab(selected));
+    };
+    let (cx, look) = folder_window(cx, None, whole, Rc::new(RefCell::new(Vec::new())));
     let Ok(look) = look else { return };
     let (bar, one, two) = (
         bounds(cx, "native-tab-bar"),
@@ -2450,17 +2460,20 @@ fn the_separator_is_the_stated_thickness(cx: &mut TestAppContext) {
 /// made opaque over some ground first; and the colour gpui-component's own
 /// widgets take for their borders (`ThemeColor::border`) is the stated
 /// `colors.window.border`, its alpha kept too. Light and dark, at normal
-/// contrast and High. A list's frame and a splitter's line are painted in
-/// their stated colours too.
+/// contrast and High. A splitter's line is painted in its stated colour too,
+/// and a list's frame, which GNOME's has not (gnome.md 1.24), in the
+/// separator's, patched in.
 #[gpui::test]
 fn adwaitas_translucent_lines_are_painted_translucent(base: &mut TestAppContext) {
     use button::{quads_within, same};
     use gpui_component::ActiveTheme as _;
-    use native_theme::Contrast;
+    use native_theme::{Contrast, ListRule, PartPatch, Stroke, ThemePatch};
     for scheme in [ThemeContext::light(), ThemeContext::dark()] {
         for contrast in [Contrast::Normal, Contrast::High] {
             let ctx = scheme.clone().with_contrast(contrast);
-            let r = preset_resolved(Preset::Adwaita, &ctx);
+            let mut r = preset_resolved(Preset::Adwaita, &ctx);
+            let framed = PartPatch::new().stroke(Stroke::uniform(1.0, r.separator.color));
+            r.apply_patch(&ThemePatch::new().list(ListRule::new().container(framed)));
             let line = crate::hsla(r.separator.color);
             assert!(
                 line.a > 0.0 && line.a < 1.0,
@@ -2482,7 +2495,7 @@ fn adwaitas_translucent_lines_are_painted_translucent(base: &mut TestAppContext)
             let handle = crate::fill_color(&r.splitter.handle(WidgetState::NONE));
             assert!(
                 frame_line.is_some() && handle.is_some(),
-                "precondition: {ctx:?}: adwaita states the list frame's line and the splitter's"
+                "precondition: {ctx:?}: the list frame's line and the splitter's are stated"
             );
             let mut app = base.clone();
             let cx = window_with_preset_resolved(
@@ -2617,21 +2630,21 @@ fn a_vertical_separator_takes_its_rows_height(cx: &mut TestAppContext) {
     }
 }
 
-/// A line thinner than a device pixel -- macos-tahoe's `separator.thickness`
+/// A line thinner than a device pixel -- ios-13's `separator.thickness`
 /// 0.5, on a 1x display -- is drawn one device pixel thick, where a box of
 /// its height took no room (M9-165).
 #[gpui::test]
 fn a_separator_thinner_than_a_device_pixel_is_one_device_pixel(cx: &mut TestAppContext) {
     use native_theme::{Preset, ThemeContext};
-    let r = preset_resolved(Preset::MacosTahoe, &ThemeContext::light());
+    let r = preset_resolved(Preset::Ios13, &ThemeContext::light());
     assert!(
         r.separator.thickness > 0.0 && r.separator.thickness < 1.0,
-        "macos-tahoe's separator.thickness is {}, not under one pixel, so this case tests none",
+        "ios-13's separator.thickness is {}, not under one pixel, so this case tests none",
         r.separator.thickness
     );
     let cx = window_with_next(
         cx,
-        Preset::MacosTahoe,
+        Preset::Ios13,
         &ThemeContext::light(),
         Box::new(|_, _| {
             div()
@@ -2863,14 +2876,14 @@ fn a_separator_is_painted_as_a_filled_line_at_scale_one(cx: &mut TestAppContext)
 }
 
 /// Part B's review, item 14(g): at scale 2 the 0.5 px separator of
-/// macos-tahoe is its stated thickness, 0.5 logical px, one device pixel:
+/// ios-13 is its stated thickness, 0.5 logical px, one device pixel:
 /// the device-pixel floor takes the line no thicker where the theme's
 /// thickness is a whole device pixel already.
 #[gpui::test]
 fn a_hairline_separator_is_its_stated_thickness_at_scale_two(cx: &mut TestAppContext) {
     let cx = window_with_next(
         cx,
-        native_theme::Preset::MacosTahoe,
+        native_theme::Preset::Ios13,
         &native_theme::ThemeContext::light(),
         Box::new(|_, _| {
             div()
@@ -5646,7 +5659,7 @@ fn a_band_without_a_colour_takes_the_thumbs_hover(cx: &mut TestAppContext) {
     drop(state);
 }
 
-/// E8: under adwaita, which states no thumb outline width, the thumb keeps
+/// E8: under material-3, which states no thumb outline, the thumb keeps
 /// gpui-component's ring: the fill colour at half alpha round the disc.
 #[gpui::test]
 fn without_a_stated_width_the_thumb_keeps_upstreams_ring(cx: &mut TestAppContext) {
@@ -5654,15 +5667,15 @@ fn without_a_stated_width_the_thumb_keeps_upstreams_ring(cx: &mut TestAppContext
     let s = state.clone();
     let cx = window_with(
         cx,
-        Some((Preset::Adwaita, ThemeContext::light())),
+        Some((Preset::Material3, ThemeContext::light())),
         Box::new(move |_, _| Slider::new(&s).w(px(140.)).into_any_element()),
     );
-    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let r = preset_resolved(Preset::Material3, &ThemeContext::light());
     let thumb = bounds(cx, "native-slider-thumb");
     assert_eq!(
         painted_fill(cx, thumb),
         SliderLook::of(&r, false).ok().map(|l| l.fill.opacity(0.5)),
-        "adwaita: gpui-component's ring"
+        "material-3: gpui-component's ring"
     );
     drop(state);
 }
@@ -6449,13 +6462,13 @@ fn an_indeterminate_checkbox_draws_the_checked_box_and_a_dash(cx: &mut TestAppCo
 fn the_dash_asks_the_applications_icon_resolver(cx: &mut TestAppContext) {
     use gpui_component::{IconName, IconNamed as _};
     let look = CheckboxLook::mixed(
-        &preset_resolved(Preset::MacosMonterey, &ThemeContext::light()),
+        &preset_resolved(Preset::Ios13, &ThemeContext::light()),
         false,
     );
     assert_eq!(look.map(|l| l.mark_stroke), Ok(None));
     let window = window_with(
         cx,
-        Some((Preset::MacosMonterey, ThemeContext::light())),
+        Some((Preset::Ios13, ThemeContext::light())),
         Box::new(|_, _| {
             Checkbox::new("m")
                 .label("M")
@@ -8477,7 +8490,7 @@ fn a_focused_control_draws_a_next_themes_ring(cx: &mut TestAppContext) {
 }
 
 /// FR4's ring of a part's own: 2 px of [`OUTER`], 1 px out from the part's
-/// edge, the second ring 1 px of [`INNER`], unlike adwaita's global ring.
+/// edge, the second ring 1 px of [`INNER`], unlike any preset's global ring.
 fn own_ring() -> std::sync::Arc<native_theme::FocusIndicator> {
     use native_theme::{FocusIndicator, FocusKind, Stroke};
     std::sync::Arc::new(FocusIndicator::new(
@@ -8490,8 +8503,9 @@ fn own_ring() -> std::sync::Arc<native_theme::FocusIndicator> {
     ))
 }
 
-/// adwaita, patched to state `focus` on the check box's indicator, the
-/// switch's track and the slider's thumb: `own` for each.
+/// material-3, which states no part's ring, patched to state `focus` on the
+/// check box's indicator, the switch's track and the slider's thumb: `own`
+/// for each.
 fn with_own_rings(
     own: Option<std::sync::Arc<native_theme::FocusIndicator>>,
 ) -> native_theme::ResolvedTheme {
@@ -8499,7 +8513,7 @@ fn with_own_rings(
         CheckboxRule, PartPatch, Preset, SliderRule, SwitchRule, Theme as NtTheme, ThemeContext,
         ThemePatch,
     };
-    let mut r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let mut r = NtTheme::preset(Preset::Material3).resolve(&ThemeContext::light());
     let focus = || PartPatch::new().focus(own.clone());
     r.apply_patch(
         &ThemePatch::new()
@@ -8522,7 +8536,7 @@ fn with_own_rings(
 fn a_part_that_states_its_own_ring_draws_it(cx: &mut TestAppContext) {
     let r = with_own_rings(Some(own_ring()));
     let global = FocusRing::of(&r).ok().flatten();
-    assert!(global.is_some(), "adwaita states a global ring");
+    assert!(global.is_some(), "material-3 states a global ring");
     assert_ne!(
         global.map(|ring| ring.color),
         Some(crate::hsla(OUTER)),
@@ -8575,7 +8589,8 @@ fn a_part_that_states_its_own_ring_draws_it(cx: &mut TestAppContext) {
 }
 
 /// A mixed check box reads its indicator's focus ring at `INDETERMINATE` where
-/// a rule for `INDETERMINATE` states one: adwaita patched to state the
+/// a rule for `INDETERMINATE` states one: material-3, which states no part's
+/// ring (adwaita rings the row, gnome-rows.md GN-32), patched to state the
 /// indicator's own ring for `INDETERMINATE` alone, the focused mixed box draws
 /// it round the indicator, and a focused checked box keeps the global ring
 /// round its row.
@@ -8584,7 +8599,7 @@ fn a_mixed_box_draws_the_ring_stated_for_the_indeterminate_state(cx: &mut TestAp
     use native_theme::{
         CheckboxRule, PartPatch, Preset, Theme as NtTheme, ThemeContext, ThemePatch, WidgetState,
     };
-    let mut r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let mut r = NtTheme::preset(Preset::Material3).resolve(&ThemeContext::light());
     r.apply_patch(
         &ThemePatch::new().checkbox(
             CheckboxRule::new()
@@ -8593,7 +8608,7 @@ fn a_mixed_box_draws_the_ring_stated_for_the_indeterminate_state(cx: &mut TestAp
         ),
     );
     let global = FocusRing::of(&r).ok().flatten();
-    assert!(global.is_some(), "adwaita states a global ring");
+    assert!(global.is_some(), "material-3 states a global ring");
     let cx = window_with_preset_resolved(
         cx,
         &r,
@@ -8894,12 +8909,15 @@ fn a_tab_ring_is_drawn_in_its_stated_corners(cx: &mut TestAppContext) {
 /// it for `DISABLED` (material-3: surface, `_md-comp-checkbox.scss:50`;
 /// kde-breeze: the Disabled View text; macos-tahoe: the measured mark), not in
 /// the label's disabled colour, and a radio button's dot likewise; a theme
-/// that states none (macos-monterey dark, whose mark was not read) gets
-/// gpui-component's own disabled mark, the checked mark at half its opacity
-/// (0.8.0 spec §10, rule 0).
+/// that states none (macos-monterey dark, patched) gets gpui-component's own
+/// disabled mark, the checked mark at half its opacity (0.8.0 spec §10, rule
+/// 0).
 #[test]
 fn a_disabled_mark_is_read_at_its_own_home() -> crate::Mapped<()> {
-    use native_theme::{IconStated, Preset, Theme as NtTheme, ThemeContext, WidgetState};
+    use native_theme::{
+        CheckboxRule, IconPatch, IconStated, Preset, Theme as NtTheme, ThemeContext, ThemePatch,
+        WidgetState,
+    };
     let disabled = WidgetState::DISABLED | WidgetState::CHECKED;
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         for preset in [Preset::Material3, Preset::KdeBreeze, Preset::MacosTahoe] {
@@ -8913,7 +8931,12 @@ fn a_disabled_mark_is_read_at_its_own_home() -> crate::Mapped<()> {
         let dot = crate::fill(&kde.radio.dot(disabled), "radio.dot(DISABLED|CHECKED).fill")?;
         assert_eq!(CheckboxLook::radio(&kde, true, true)?.mark, dot, "{ctx:?}");
     }
-    let mac = NtTheme::preset(Preset::MacosMonterey).resolve(&ThemeContext::dark());
+    let mut mac = NtTheme::preset(Preset::MacosMonterey).resolve(&ThemeContext::dark());
+    // A rule of no required state clears the `DISABLED` one's.
+    let mark = mac.checkbox.checkmark(WidgetState::NONE).color;
+    mac.apply_patch(
+        &ThemePatch::new().checkbox(CheckboxRule::new().checkmark(IconPatch::new().color(mark))),
+    );
     assert!(
         !mac.checkbox
             .checkmark(WidgetState::DISABLED)
@@ -9129,14 +9152,51 @@ fn disabled_look_unstated(r: &mut native_theme::ResolvedTheme) {
     );
 }
 
+/// `r` with the labels and marks of its check box and radio, its switch's
+/// track and its tab's label stated for no state but the chosen one, by
+/// rules of no required state that restate each as it is at rest, a mark as
+/// it is checked ([`disabled_look_unstated`] says why that clears them).
+fn soft_states_unstated(r: &mut native_theme::ResolvedTheme) {
+    use native_theme::{
+        CheckboxRule, IconPatch, PartPatch, RadioRule, SwitchRule, TabRule, TextPatch, ThemePatch,
+        WidgetState,
+    };
+    let (rest, on) = (WidgetState::NONE, WidgetState::CHECKED);
+    let patch = ThemePatch::new()
+        .checkbox(
+            CheckboxRule::new()
+                .label(TextPatch::new().color(r.checkbox.label(rest).color))
+                .checkmark(IconPatch::new().color(r.checkbox.checkmark(on).color)),
+        )
+        .radio(
+            RadioRule::new()
+                .label(TextPatch::new().color(r.radio.label(rest).color))
+                .dot(PartPatch::new().fill(r.radio.dot(on).fill)),
+        )
+        .switch(SwitchRule::new().track(PartPatch::new().fill(r.switch.track(rest).fill)))
+        .switch(
+            SwitchRule::new()
+                .states(on)
+                .track(PartPatch::new().fill(r.switch.track(on).fill)),
+        )
+        .tab(TabRule::new().label(TextPatch::new().color(r.tab.label(rest).color)))
+        .tab(
+            TabRule::new()
+                .states(WidgetState::SELECTED)
+                .label(TextPatch::new().color(r.tab.label(WidgetState::SELECTED).color)),
+        );
+    r.apply_patch(&patch);
+}
+
 /// A disabled check box and radio, checked or not, are filled with the fill
 /// a rule states for `DISABLED` (0.8.0 spec §2, `from_state`), read at the
 /// control's checked state, and where no rule does with gpui-component's
 /// own disabled fill (0.8.0 spec §10, rule 0), the enabled fill at half
 /// alpha, or the enabled one where the theme's opacity dims the control, so
-/// that it is dimmed once. Adwaita, its disabled fill unstated
-/// ([`disabled_look_unstated`]); patched to state a sentinel fill for each
-/// control's `DISABLED`, that fill.
+/// that it is dimmed once. Adwaita, its empty box given a fill, which GNOME's
+/// has not (gnome-rows.md GN-13: an outline alone), and its disabled fill
+/// unstated ([`disabled_look_unstated`]); patched to state a sentinel fill
+/// for each control's `DISABLED`, that fill.
 #[test]
 fn a_disabled_indicator_takes_the_fill_stated_for_the_disabled_state() -> crate::Mapped<()> {
     use native_theme::{
@@ -9151,6 +9211,20 @@ fn a_disabled_indicator_takes_the_fill_stated_for_the_disabled_state() -> crate:
         }
     };
     let mut r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let boxed = PartPatch::new().fill(Paint::Solid(Color::from_srgb8(0xee, 0xee, 0xee, 0xff)));
+    r.apply_patch(
+        &ThemePatch::new()
+            .checkbox(
+                CheckboxRule::new()
+                    .not_states(WidgetState::CHECKED)
+                    .indicator(boxed.clone()),
+            )
+            .radio(
+                RadioRule::new()
+                    .not_states(WidgetState::CHECKED)
+                    .indicator(boxed),
+            ),
+    );
     disabled_look_unstated(&mut r);
     assert!(
         !r.checkbox
@@ -9220,8 +9294,9 @@ fn a_disabled_indicator_takes_the_fill_stated_for_the_disabled_state() -> crate:
 /// disabled check box's and radio's label and mark and a disabled switch's
 /// track the enabled ones at half strength (`KitDisabled`), or as they are
 /// where the theme's opacity dims the control, and a hovered tab's label the
-/// selected tab's (`tab_active_foreground`). At least one case on the seven
-/// presets differs from the value at rest.
+/// selected tab's (`tab_active_foreground`). Every preset states these states
+/// now, so each is patched to state none ([`soft_states_unstated`]). At least
+/// one case differs from the value at rest.
 #[test]
 fn an_unstated_state_takes_gpui_components_own_treatment() -> crate::Mapped<()> {
     use native_theme::{
@@ -9230,7 +9305,8 @@ fn an_unstated_state_takes_gpui_components_own_treatment() -> crate::Mapped<()> 
     let (mut checked_cases, mut differing) = (0, 0);
     for preset in Preset::ALL {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = NtTheme::preset(*preset).resolve(&ctx);
+            let mut r = NtTheme::preset(*preset).resolve(&ctx);
+            soft_states_unstated(&mut r);
             let name = format!("{preset:?} {:?}", ctx.scheme);
             for radio in [false, true] {
                 let look = |checked, disabled| {
@@ -9513,8 +9589,10 @@ fn a_hovered_checked_box_draws_the_fill_resolved_for_its_state() -> crate::Mappe
                     resolved.filter(|hover| *hover != on),
                     "{name}"
                 );
-                if let Some(unchecked) =
-                    state_fill_of(&indicator(WidgetState::HOVER), "indicator(HOVER)")?
+                // macos-monterey's dark empty box is a gradient alone
+                // (macos-rows.md), no colour the checked fill could be.
+                if let Ok(Some(unchecked)) =
+                    state_fill_of(&indicator(WidgetState::HOVER), "indicator(HOVER)")
                 {
                     assert_ne!(
                         resolved,
