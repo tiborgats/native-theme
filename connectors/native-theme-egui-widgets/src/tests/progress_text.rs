@@ -203,6 +203,42 @@ fn the_text_takes_its_box_where_the_theme_states_the_layout() -> TestResult {
     Ok(())
 }
 
+/// The text stands above the groove, the stated gap between them, from the bar's start, and the
+/// groove keeps the bar's whole length and its own height; from right to left the text ends at
+/// the bar's right end. Without the layout's reader egui writes the text over the bar.
+#[test]
+fn the_text_stands_above_the_groove_where_the_theme_says_so() -> TestResult {
+    let toml = "[widgets.progress_bar]\nlabel_layout = \"gtk_progress_bar\"\nlabel_gap = 6.0\n\
+                label_end_inset = 9.0\n";
+    let theme = patched_theme(Preset::Adwaita, toml);
+    for (direction, rtl) in [(Direction::Ltr, false), (Direction::Rtl, true)] {
+        let ctx = installed_atlas(&atlas_of(&theme, |ctx| ctx.with_direction(direction)));
+        let bare = |ui: &mut egui::Ui| ui.add(ProgressBar::new(0.4).desired_width(WIDTH));
+        let (_, r) = response(&ctx, at(0.5), bare);
+        let high = r.rect.height();
+        let (out, r) = response(&ctx, at(1.0), forty);
+        assert_eq!(r.rect.width(), WIDTH, "{direction:?}");
+        let parts = Parts::of(&r).ok_or("no parts")?;
+        let groove = parts.get("groove").ok_or("no groove")?;
+        let label = parts.get("label").ok_or("no label")?;
+        assert_eq!(groove.x_range(), r.rect.x_range(), "{direction:?}");
+        assert!((groove.height() - high).abs() < 0.01, "{groove:?}, {high}");
+        assert!((groove.bottom() - r.rect.bottom()).abs() < 0.01);
+        assert!((groove.top() - label.bottom() - 6.0).abs() < 0.01);
+        assert_eq!(label.top(), r.rect.top(), "{direction:?}");
+        let text = painted_text(&out, "40%")?;
+        let (left, right) = (text.pos.x, text.pos.x + text.galley.size().x);
+        let apart = if rtl {
+            right - r.rect.right()
+        } else {
+            left - r.rect.left()
+        };
+        assert!(apart.abs() < 1.0, "{direction:?}: {apart}");
+        assert!(text.pos.y + text.galley.size().y < groove.top() + 1.0);
+    }
+    Ok(())
+}
+
 /// The text's baseline is on the row Qt puts it on, from the bar's middle, at three sizes of the
 /// system's font.
 #[test]

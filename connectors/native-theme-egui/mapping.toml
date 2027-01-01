@@ -5495,9 +5495,9 @@ upstream = "native-theme-egui-widgets: ProgressBar::show_percentage and text: pa
 
 ["progress_bar.label_gap"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2 has no text of a progress bar; from the groove to the text's box (K237: 4); unstated, the text is egui's own over the bar"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no text of a progress bar; from the groove to the text's box beside it (K237: 4) or above it (GN-44), as progress_bar.label_layout says; unstated, the text is egui's own over the bar"
 sub_tag  = "widgets-crate"
-upstream = "native-theme-egui-widgets: ProgressBar::show_percentage and text: painted beside the groove"
+upstream = "native-theme-egui-widgets: ProgressBar::show_percentage and text: painted beside the groove or above it"
 
 ["scrollbar.min_thumb_length"]
 leaf    = "scrollbar.min_thumb_length"

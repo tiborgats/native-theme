@@ -45,13 +45,14 @@ const WHOLE: f32 = 100.0;
 /// but the width.
 ///
 /// **Its text** ([`Self::show_percentage`], [`Self::text`]; **tier P** where the theme states
-/// `progress_bar.label_gap`): at the bar's trailing end, as Breeze draws it
-/// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K237), in `progress_bar.label`'s font and
-/// colour at `NONE` or `DISABLED`, centred in a box as wide as the wider of itself and "100%",
-/// `label_end_inset` before the bar's edge. The bar stays as wide as without it: its groove ends
-/// `label_gap` before the box, and the bar is as high as the text where that is higher than the
-/// groove, which lies in its middle. Where the theme states no gap, the text is egui's own, over
-/// the bar.
+/// `progress_bar.label_layout` and `label_gap`), in `progress_bar.label`'s font and colour at
+/// `NONE` or `DISABLED`, the bar as wide as without it. `QProgressBar`: at the bar's trailing end,
+/// as Breeze draws it (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K237), centred in a box
+/// as wide as the wider of itself and "100%", `label_end_inset` before the bar's edge; the groove
+/// ends `label_gap` before the box, and the bar is as high as the text where that is higher than
+/// the groove, which lies in its middle. `GtkProgressBar`: above the groove, `label_gap` between
+/// them, from the bar's start, the groove as long as the bar. Where the theme states no layout or
+/// no gap, the text is egui's own, over the bar.
 ///
 /// From right to left (`context.direction`) the bar fills from its right end and its text stands
 /// at the left one.
@@ -584,26 +585,35 @@ fn next_step(time: f64, period: f64, n: usize) -> f64 {
     ((time / step).floor() + 1.0) * step - time
 }
 
-/// The text beside a bar's groove, laid out where the theme states its place (K237).
+/// The text outside a bar's groove, laid out where the theme states its place.
 struct Label {
     galley: Arc<egui::Galley>,
     /// The style it is laid in.
     style: TextStyle,
-    /// The width of its box: the wider of itself and "100%", in whole points.
-    width: f32,
-    /// From the groove to the box.
+    stands: Stands,
+    /// From the groove to the text's box.
     gap: f32,
-    /// From the box to the bar's edge.
-    inset: f32,
+}
+
+/// Where a [`Label`] stands.
+enum Stands {
+    /// At the bar's end (K237).
+    Beside {
+        /// The width of its box: the wider of itself and "100%", in whole points.
+        width: f32,
+        /// From the box to the bar's edge.
+        inset: f32,
+    },
+    /// Over the groove, from the bar's start, where egui starts the text it writes over the bar
+    /// (the theme states no place along the bar).
+    Above,
 }
 
 impl Label {
     /// `words` as `r` states the text of a bar in `ui`; `None` where it states no
-    /// `progress_bar.label_layout` `QProgressBar` or no `progress_bar.label_gap`.
+    /// `progress_bar.label_layout` or no `progress_bar.label_gap`.
     fn of(ui: &egui::Ui, atlas: &ThemeAtlas, r: &NtResolvedTheme, words: String) -> Option<Self> {
-        if r.progress_bar.label_layout != Some(ProgressLabelLayout::QProgressBar) {
-            return None;
-        }
+        let layout = r.progress_bar.label_layout?;
         let gap = r.progress_bar.label_gap.and_then(scope::length)?;
         let inset = r.progress_bar.label_end_inset.and_then(scope::length);
         let style = r.progress_bar.label(if ui.is_enabled() {
@@ -613,20 +623,60 @@ impl Label {
         });
         let lay = |words| text::line(ui, text::rich(ui, atlas, &style, words), f32::INFINITY);
         let galley = lay(words);
-        let full = lay(Shown::Percentage.words(1.0));
+        let stands = match layout {
+            ProgressLabelLayout::QProgressBar => {
+                let full = lay(Shown::Percentage.words(1.0));
+                Stands::Beside {
+                    width: galley.size().x.max(full.size().x).ceil(),
+                    inset: inset.unwrap_or_default(),
+                }
+            }
+            ProgressLabelLayout::GtkProgressBar => Stands::Above,
+            _ => return None,
+        };
         Some(Self {
-            width: galley.size().x.max(full.size().x).ceil(),
             galley,
-            gap,
-            inset: inset.unwrap_or_default(),
             style,
+            stands,
+            gap,
         })
     }
 
-    /// Paints it in a bar at `whole`, at its right end, the left one where `rtl`.
+    /// The height of a bar whose groove is `high`.
+    fn height(&self, high: f32) -> f32 {
+        let text = self.galley.size().y;
+        match self.stands {
+            Stands::Beside { .. } => high.max(text),
+            Stands::Above => text + self.gap + high,
+        }
+    }
+
+    /// The groove, `high`, of a bar at `whole`.
+    fn groove(&self, whole: egui::Rect, high: f32, rtl: bool) -> egui::Rect {
+        match self.stands {
+            Stands::Beside { width, inset } => {
+                // the groove ends where the bar does at the end the text is not at
+                let long = (whole.width() - width - self.gap - inset).max(0.0);
+                egui::Rect::from_center_size(
+                    at_end(whole, 0.0, long, !rtl).center(),
+                    egui::vec2(long, high),
+                )
+            }
+            Stands::Above => {
+                egui::Rect::from_x_y_ranges(whole.x_range(), whole.bottom() - high..=whole.bottom())
+            }
+        }
+    }
+
+    /// Paints it in a bar at `whole`: at its right end, or from its left one over the groove;
+    /// mirrored where `rtl`.
     fn paint(&self, ui: &egui::Ui, whole: egui::Rect, rtl: bool) -> egui::Rect {
-        let place = at_end(whole, self.inset, self.width, rtl);
-        let top = text::centred(ui.ctx(), &self.galley, whole.center().y, Some(&self.style));
+        let size = self.galley.size();
+        let place = match self.stands {
+            Stands::Beside { width, inset } => at_end(whole, inset, width, rtl),
+            Stands::Above => at_end(whole, 0.0, size.x, !rtl).with_max_y(whole.top() + size.y),
+        };
+        let top = text::centred(ui.ctx(), &self.galley, place.center().y, Some(&self.style));
         // started at Qt's pen across its box where the theme states Qt's metrics (K325, K350)
         let left = text::centred_x(ui.ctx(), &self.galley, place);
         ui.painter().galley(
@@ -728,21 +778,14 @@ fn determinate(
                     let width = desired_width
                         .unwrap_or_else(|| ui.available_size_before_wrap().x.max(least));
                     let high = ui.spacing().interact_size.y;
-                    let height = high.max(label.galley.size().y);
-                    let (_, whole) = ui.allocate_space(egui::vec2(width, height));
-                    let taken = label.width + label.gap + label.inset;
-                    // the groove ends where the bar does at the end the text is not at
-                    let long = (whole.width() - taken).max(0.0);
-                    let groove = egui::Rect::from_center_size(
-                        at_end(whole, 0.0, long, !rtl).center(),
-                        egui::vec2(long, high),
-                    );
+                    let (_, whole) = ui.allocate_space(egui::vec2(width, label.height(high)));
+                    let groove = label.groove(whole, high, rtl);
                     let mut inner = ui.new_child(
                         egui::UiBuilder::new()
                             .max_rect(groove)
                             .layout(egui::Layout::top_down(egui::Align::Min)),
                     );
-                    let response = egui_paints(&mut inner, bar.desired_width(long));
+                    let response = egui_paints(&mut inner, bar.desired_width(groove.width()));
                     if let Some(Shown::Text(words)) = shown {
                         response.widget_info(|| {
                             let mut info = egui::WidgetInfo::labeled(
