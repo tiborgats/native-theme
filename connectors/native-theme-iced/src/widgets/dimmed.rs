@@ -1513,7 +1513,7 @@ fn a_disabled_widget_does_not_light_up_under_the_pointer() -> TestResult {
                 continue;
             }
             // A busy bar moves by itself.
-            r.progress_bar.busy_motion = None;
+            r.progress_bar.indeterminate_motion = None;
             for (widget, make) in &cases {
                 let content = Text::with_text("Value");
                 let element = make(&r, false, &content).map_err(|e| format!("{e:?}"))?;

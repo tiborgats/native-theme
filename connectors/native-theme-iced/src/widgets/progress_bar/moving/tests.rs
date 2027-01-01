@@ -1,6 +1,6 @@
 use iced_core::{Size, mouse, window};
 use native_theme::{
-    BusySegment, Color, Corners, Direction, Paint, PartPatch, Preset, ProgressBarPatch,
+    Color, Corners, Direction, IndeterminateSegment, Paint, PartPatch, Preset, ProgressBarPatch,
     ProgressBarRule, Stroke, Theme, ThemeContext, ThemePatch, Timing, WidgetPatchMap,
 };
 
@@ -92,7 +92,9 @@ fn pieces(window: &mut Timed<'_>, ms: u64, ground: [u8; 3]) -> Vec<(u32, u32)> {
 #[test]
 fn a_stated_block_slides_there_and_back() -> TestResult {
     let light = ThemeContext::light();
-    let slide = || ProgressBarPatch::new().busy_motion(BusyMotion::Slide { length: 0.25 });
+    let slide = || {
+        ProgressBarPatch::new().indeterminate_motion(IndeterminateMotion::Slide { length: 0.25 })
+    };
     let r = stated(slide(), blue(), &light);
     let mut window = busy(&r)?;
     let places = [
@@ -120,7 +122,7 @@ fn a_stated_block_slides_there_and_back() -> TestResult {
 /// stripes.
 #[test]
 fn a_stated_fill_grows_and_shrinks() -> TestResult {
-    let patch = ProgressBarPatch::new().busy_motion(BusyMotion::GrowShrink);
+    let patch = ProgressBarPatch::new().indeterminate_motion(IndeterminateMotion::GrowShrink);
     let mut window = busy(&stated(patch, blue(), &ThemeContext::light()))?;
     let places = [
         (250, (0, 100)),
@@ -138,10 +140,10 @@ fn a_stated_fill_grows_and_shrinks() -> TestResult {
 /// Two pieces, each in its own time, the second setting off half a second
 /// after the first has gone.
 fn two() -> ProgressBarPatch {
-    ProgressBarPatch::new().busy_motion(BusyMotion::Segments(
+    ProgressBarPatch::new().indeterminate_motion(IndeterminateMotion::Segments(
         [
-            BusySegment::new(0.4, -0.4, 1.0, 0, 1_000, Timing::Linear),
-            BusySegment::new(0.2, 0.0, 0.8, 1_500, 2_000, Timing::Linear),
+            IndeterminateSegment::new(0.4, -0.4, 1.0, 0, 1_000, Timing::Linear),
+            IndeterminateSegment::new(0.2, 0.0, 0.8, 1_500, 2_000, Timing::Linear),
         ]
         .into(),
     ))
@@ -178,9 +180,9 @@ fn a_short_piece_stays_in_the_round_ends() -> TestResult {
     // circle and one of a long bar fall one apart.
     const STEP: u8 = 16;
     let light = ThemeContext::light();
-    let grow = || ProgressBarPatch::new().busy_motion(BusyMotion::GrowShrink);
-    let beside = ProgressBarPatch::new().busy_motion(BusyMotion::Segments(
-        [BusySegment::new(
+    let grow = || ProgressBarPatch::new().indeterminate_motion(IndeterminateMotion::GrowShrink);
+    let beside = ProgressBarPatch::new().indeterminate_motion(IndeterminateMotion::Segments(
+        [IndeterminateSegment::new(
             0.01,
             0.005,
             0.005,
@@ -228,8 +230,16 @@ fn the_next_piece_is_waited_for_to_its_start() -> TestResult {
     assert_eq!(wait(&r, 1_000), Some(Duration::from_millis(500)));
     assert_eq!(wait(&r, 5_499), Some(Duration::from_millis(1)));
     assert_eq!(wait(&r, 1_500), None);
-    r.progress_bar.busy_motion = Some(BusyMotion::Segments(
-        [BusySegment::new(0.4, 0.0, 0.6, 500, 1_000, Timing::Linear)].into(),
+    r.progress_bar.indeterminate_motion = Some(IndeterminateMotion::Segments(
+        [IndeterminateSegment::new(
+            0.4,
+            0.0,
+            0.6,
+            500,
+            1_000,
+            Timing::Linear,
+        )]
+        .into(),
     ));
     assert_eq!(wait(&r, 1_200), Some(Duration::from_millis(1_300)));
     Ok(())
@@ -263,7 +273,7 @@ fn less_motion_fills_the_bar_and_asks_no_frame() -> TestResult {
 #[test]
 fn a_list_of_no_piece_stands_still() -> TestResult {
     let mut r = stated(two(), blue(), &ThemeContext::light());
-    r.progress_bar.busy_motion = Some(BusyMotion::Segments([].into()));
+    r.progress_bar.indeterminate_motion = Some(IndeterminateMotion::Segments([].into()));
     let mut window = busy(&r)?;
     assert_eq!(pieces(&mut window, 500, BLUE), [(0, 200)]);
     assert_eq!(window.asked, window::RedrawRequest::Wait);
@@ -300,15 +310,15 @@ fn a_way_that_cannot_be_drawn_is_reported_and_a_silent_theme_has_none() -> TestR
     let light = ThemeContext::light();
     let mut r = stated(two(), blue(), &light);
     let curve = Timing::CubicBezier(2.0, 0.0, 0.5, 1.0);
-    r.progress_bar.busy_motion = Some(BusyMotion::Segments(
-        [BusySegment::new(0.4, 0.0, 0.6, 0, 1_000, curve)].into(),
+    r.progress_bar.indeterminate_motion = Some(IndeterminateMotion::Segments(
+        [IndeterminateSegment::new(0.4, 0.0, 0.6, 0, 1_000, curve)].into(),
     ));
     let mut window = busy(&r)?;
     assert_eq!(pieces(&mut window, 500, BLUE), [(0, 200)], "still");
     assert_eq!(window.asked, window::RedrawRequest::Wait);
-    let home = crate::Unmapped("progress_bar.busy_motion");
+    let home = crate::Unmapped("progress_bar.indeterminate_motion");
     assert!(crate::widgets::transitions_unmapped(&r).contains(&home));
-    r.progress_bar.busy_motion = Some(BusyMotion::GrowShrink);
+    r.progress_bar.indeterminate_motion = Some(IndeterminateMotion::GrowShrink);
     assert!(!crate::widgets::transitions_unmapped(&r).contains(&home));
     for preset in &[Preset::Ios13, Preset::Material3] {
         for context in [&light, &ThemeContext::dark()] {
