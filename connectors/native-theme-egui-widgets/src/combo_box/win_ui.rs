@@ -1,6 +1,9 @@
 //! The drop-down under WinUI's model (`combo_box.interaction` `WinUiComboBox`, windows.md E56 to
 //! E61 and E103 to E106): its keys, closed and open, plain and editable, and the wheel.
 
+use icu_normalizer::properties::{
+    CanonicalCombiningClassMapBorrowed, CanonicalDecompositionBorrowed, Decomposed,
+};
 use native_theme_egui::egui::text::{CCursor, CCursorRange};
 use native_theme_egui::egui::{self, Event, FocusDirection, Id, Key, Modifiers};
 
@@ -43,7 +46,8 @@ impl Word {
 
     /// Adds `text` typed at `now` and answers the enabled row of `items` that begins with the
     /// word, round the end, from the row `from`, with a new word from the one after it (E57,
-    /// E105); `None` where none does, and for a space that is no letter of an open word.
+    /// E105); `None` where none does, and for a space that is no letter of an open word or an
+    /// accent typed before any letter.
     fn find(
         &mut self,
         (text, now): (&str, f64),
@@ -58,6 +62,9 @@ impl Word {
             }
         }
         self.letters.push_str(&folded(text));
+        if self.letters.is_empty() {
+            return None;
+        }
         self.last = now;
         let after = |row: &usize| match from {
             Some(from) if goes_on => *row >= from,
@@ -70,8 +77,30 @@ impl Word {
     }
 }
 
-/// `text` as a search compares it: the case of its letters not counted, nor the width of the
-/// Latin ones (U+FF01 to U+FF5E are U+0021 to U+007E in full width).
+/// The least combining class (Unicode's `Canonical_Combining_Class`) of a mark that stands over,
+/// under or on a letter of any script; the marks of a smaller one are some script's own signs.
+const ACCENTS_FROM: u8 = 200;
+
+/// `letter` without its accents, by Unicode's canonical decomposition; none of an accent alone.
+fn plain(letter: char) -> Option<char> {
+    let classes = CanonicalCombiningClassMapBorrowed::new();
+    let parts = CanonicalDecompositionBorrowed::new();
+    let accent = |c: char| classes.get_u8(c) >= ACCENTS_FROM;
+    if accent(letter) {
+        return None;
+    }
+    let mut left = letter;
+    loop {
+        left = match parts.decompose(left) {
+            Decomposed::Expansion(base, mark) if accent(mark) => base,
+            Decomposed::Singleton(same) => same,
+            _ => return Some(left),
+        };
+    }
+}
+
+/// `text` as a search compares it: the case and the accents of its letters not counted, nor the
+/// width of the Latin ones (U+FF01 to U+FF5E are U+0021 to U+007E in full width).
 fn folded(text: &str) -> String {
     let narrow = |c: char| match u32::from(c) {
         code @ 0xFF01..=0xFF5E => char::from_u32(code - 0xFEE0).unwrap_or(c),
@@ -80,6 +109,7 @@ fn folded(text: &str) -> String {
     text.chars()
         .map(narrow)
         .flat_map(char::to_lowercase)
+        .filter_map(plain)
         .collect()
 }
 
@@ -623,10 +653,10 @@ pub(super) fn complete(ctx: &egui::Context, id: Id, items: &[Item], text: &mut S
     let Some(typed) = state.cursor.char_range().map(|range| range.primary) else {
         return;
     };
-    if text.trim().is_empty() {
+    let letters = folded(text);
+    if letters.trim().is_empty() {
         return;
     }
-    let letters = folded(text);
     let begins = |item: &&Item| folded(&item.text).starts_with(&letters);
     let Some(item) = items.iter().find(begins) else {
         return;
@@ -663,6 +693,47 @@ mod tests {
         ] {
             let found = word.find((text, now), &items, from);
             assert_eq!(found, want, "{text:?} at {now} from {from:?}");
+        }
+    }
+
+    /// E57: a letter finds the one with an accent, and the other way, where the accents counted
+    /// only the same would be found; an accent alone finds nothing, where a word of no letters
+    /// would begin every row.
+    #[test]
+    fn letters_find_those_with_an_accent() {
+        let items = ["Zürich", "Évora", "Eger", "Ångström", "Ấn Độ", "ÍNDIA"].map(Item::from);
+        for (text, from, want) in [
+            ("e", None, Some(1)),
+            ("e", Some(1), Some(2)),
+            ("é", Some(1), Some(2)),
+            ("a", None, Some(3)),
+            ("ang", None, Some(3)),
+            ("a", Some(3), Some(4)),
+            ("i", None, Some(5)),
+            ("zu", None, Some(0)),
+            ("\u{301}", None, None),
+        ] {
+            let found = Word::default().find((text, 10.0), &items, from);
+            assert_eq!(found, want, "{text:?} from {from:?}");
+        }
+    }
+
+    /// An accent written with its letter or behind it is the same, several on one letter too;
+    /// what Unicode names no accent of a letter stays: the stroke of an `ø`, the voicing of a
+    /// kana, a Hangul syllable's parts.
+    #[test]
+    fn a_letters_accents_are_dropped() {
+        for (text, want) in [
+            ("Őő", "oo"),
+            ("o\u{30b}", "o"),
+            ("ẤçŠ", "acs"),
+            ("\u{ff25}\u{301}", "e"),
+            ("Ώ\u{1f71}", "ωα"),
+            ("ø", "ø"),
+            ("が", "が"),
+            ("각", "각"),
+        ] {
+            assert_eq!(folded(text), want, "{text:?}");
         }
     }
 }

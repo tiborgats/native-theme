@@ -743,9 +743,9 @@ egui_extras' own `TableBuilder::striped`.
   drop-down that may have none (`ComboBox::show_index_optional`, E59). An undo, a
   paste and a deletion complete nothing, a letter completes the text wherever the
   cursor is, with a disabled row's too (E123), and a text taken that is no row's
-  leaves no row chosen. Not
-  done: letters with an accent as those without (the width and the
-  case of letters are not counted, as in WinUI). Chosen here: a page is the
+  leaves no row chosen. The width, the case and the accents of letters are not counted, as in
+  WinUI (E57); an accent is a mark Unicode's canonical decomposition takes off a letter, so that
+  `ø` and `ł` are letters of their own, where WinUI's answer was not read. Chosen here: a page is the
   rows whole in view, and Home and End in an editable one's open list are the text's.
 - An open list under these three has the keyboard alone, as a menu has (below), and
   the Escape that closes it closes nothing round it (GN-86.4); under WinUI's it does
