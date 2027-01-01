@@ -13,6 +13,7 @@ use crate::date_picker::{
 use crate::reads;
 
 mod actions;
+mod days;
 
 /// A week's days, the calendar's columns.
 const COLUMNS: f32 = 7.0;

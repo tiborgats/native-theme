@@ -20,6 +20,7 @@ use crate::combo_box::ComboBox;
 use crate::{dialog, field, menu, popups, scope, text};
 
 mod actions;
+mod day;
 mod grid;
 mod panel;
 mod year_box;
@@ -1086,5 +1087,6 @@ pub(crate) fn weeks_of(date: Date) -> Vec<Date> {
 pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
     grid::noted(r, unmapped);
     panel::noted(r, unmapped);
+    day::noted(r, unmapped);
     year_box::noted(r, unmapped);
 }

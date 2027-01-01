@@ -6,14 +6,15 @@ use jiff::civil::{Date, Weekday};
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    DateTablePlacement, DevicePixels, Direction, ListQuery, ListWidget, PartStyle, ResolvedTheme,
-    StyleQuery, TextStated, TextStyle, WidgetState, qt_aliased_rect,
+    CalendarDay, DateTablePlacement, DevicePixels, Direction, ListQuery, ListWidget, PartStyle,
+    ResolvedTheme, StyleQuery, TextStated, TextStyle, WidgetState, qt_aliased_rect,
 };
 use native_theme_egui::pixels::{device_scale, device_span_at};
 use native_theme_egui::{
     Note, ThemeAtlas, disabled_label, padding_of, register_focus_shape, to_color32,
 };
 
+use super::day::{Day, Days};
 use crate::highlight::Highlight;
 use crate::{fade, reads, scope, text};
 
@@ -445,6 +446,8 @@ pub(super) struct Look {
     /// the groups [`Self::apart`].
     table: Option<DateTablePlacement>,
     rtl: bool,
+    /// The theme's own look of a day.
+    days: Option<Days>,
 }
 
 /// The look of a day of the plain list at `q`, the grid asking as a list with the focus
@@ -619,6 +622,7 @@ impl Look {
             },
             table,
             rtl: r.is_some_and(|r| r.context.direction == Direction::Rtl),
+            days: Days::of(atlas, r),
             day,
         }
     }
@@ -669,7 +673,18 @@ impl Look {
             .map(|name| self.names.size(ui, name).x)
             .fold(0.0, f32::max);
         let column = self.extra.map_or(widest, |extra| widest + extra);
-        egui::vec2(column.max(self.day.size(ui, "88").x), self.row)
+        let cell = egui::vec2(column.max(self.day.size(ui, "88").x), self.row);
+        let day = self.days.as_ref().map(Days::size).unwrap_or_default();
+        egui::vec2(cell.x.max(day.x), cell.y)
+    }
+
+    /// The colour `calendar.day_label` states for `day`, the day `which` of the month; `None`
+    /// where another rule's holds: a date table's placement for today and another month's days,
+    /// the holiday colour for a `free` day.
+    fn stated_color(&self, day: &Day, which: CalendarDay, free: bool) -> Option<egui::Color32> {
+        let placed = self.table.is_some() && which != CalendarDay::InMonth;
+        let holiday = self.holiday.is_some() && free && which != CalendarDay::OtherMonth;
+        day.color().filter(|_| !placed && !holiday)
     }
 
     /// The colour of `date`'s text in the month of `shown`, `known` telling the days that can be
@@ -958,11 +973,33 @@ pub(super) fn show(
             if response.clicked() {
                 act = Some(Act::Accept(date));
             }
-            if chosen {
-                // a focus ring goes round the day the keys move, not round the whole month
-                register_focus_shape(ui.ctx(), id, look.inside(cell), look.chosen.corners);
-            }
             let over = response.hovered();
+            let in_month = date.month() == month.shown.month();
+            let which = if month.today == Some(date) {
+                CalendarDay::Today
+            } else if in_month {
+                CalendarDay::InMonth
+            } else {
+                CalendarDay::OtherMonth
+            };
+            let mut state = WidgetState::NONE;
+            if chosen {
+                state |= WidgetState::SELECTED;
+            }
+            if !known {
+                state |= WidgetState::DISABLED;
+            } else if over {
+                state |= WidgetState::HOVER;
+                if response.is_pointer_button_down_on() {
+                    state |= WidgetState::PRESSED;
+                }
+            }
+            // a day that cannot be chosen has the fill the theme states for those
+            let refused = !known && !chosen && look.refused.is_some();
+            let own = look.days.as_ref().map(|days| days.at(which, state));
+            let own = own.as_ref().filter(|_| !refused);
+            let inside = look.inside(cell);
+            let place = own.map_or(inside, |day| day.place(cell, inside));
             let lit = match (chosen, known && over) {
                 (true, true) => Some(&look.chosen_hovered),
                 (true, false) => Some(&look.chosen),
@@ -972,16 +1009,32 @@ pub(super) fn show(
                     refused.map(|(rest, lit)| if over { lit } else { rest })
                 }
             };
-            if let Some(lit) = lit {
-                lit.paint(ui, look.inside(cell));
+            let lit = match own {
+                Some(day) => day.highlight(lit.copied(), look.chosen.corners),
+                None => lit.copied(),
+            };
+            if chosen {
+                // a focus ring goes round the day the keys move, not round the whole month
+                let corners = lit.map_or(look.chosen.corners, |lit| lit.corners);
+                register_focus_shape(ui.ctx(), id, place, corners);
             }
-            let in_month = date.month() == month.shown.month();
+            if let Some(lit) = lit {
+                lit.paint(ui, place);
+            }
+            if let Some(day) = own {
+                day.paint_lines(ui, place);
+            }
             let letters = if in_month && month.today == Some(date) {
                 &look.today
             } else {
                 &look.day
             };
-            let color = look.color(date, month.shown, month.today, known);
+            let stated = look.days.as_ref().zip(own);
+            let stated = stated.and_then(|(days, day)| days.letters(ui, day, letters));
+            let letters = stated.as_ref().unwrap_or(letters);
+            let free = date.weekday() == Weekday::Sunday;
+            let color = own.and_then(|day| look.stated_color(day, which, free));
+            let color = color.unwrap_or_else(|| look.color(date, month.shown, month.today, known));
             letters.paint(ui, cell, &date.day().to_string(), color, look.text_less());
         }
     }
