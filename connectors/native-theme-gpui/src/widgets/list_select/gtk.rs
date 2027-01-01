@@ -6,7 +6,7 @@
 
 use gpui::MouseMoveEvent;
 
-use super::super::list_keys::view_ask;
+use super::super::list_keys::{leave, view_ask};
 use super::*;
 
 /// What a key asks of GNOME's rows.
@@ -124,15 +124,6 @@ fn fold_of(event: &KeyDownEvent, cx: &App) -> Option<Fold> {
         "+" | "*" => Some(Fold::Open),
         "-" => Some(Fold::Close),
         _ => None,
-    }
-}
-
-/// The focus given to the next control, `back` to the one before.
-pub(super) fn leave(back: bool, window: &mut Window, cx: &mut App) {
-    if back {
-        window.focus_prev(cx);
-    } else {
-        window.focus_next(cx);
     }
 }
 

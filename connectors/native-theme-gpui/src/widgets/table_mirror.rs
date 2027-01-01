@@ -46,6 +46,10 @@ use gpui_component::table::{
 };
 use gpui_component::{ActiveTheme as _, Icon, IconName, Sizable as _, Size, h_flex};
 
+mod gtk;
+
+pub(super) use gtk::GnomeRoom;
+
 use super::{
     CurrentAct, CurrentKey, CurrentView, HeaderSection, ItemSelection, KeyMenu, SelectMove,
     SelectPress, SelectionMode, SelectionUnit,
@@ -240,8 +244,12 @@ pub trait TableSource: Sized + 'static {
     /// for [`SelectionUnit::Items`] alone, so that component selects nothing
     /// itself; and draws rows and cells selected by its own selection
     /// through [`super::TableParts::row`] and [`super::TableParts::cell`],
-    /// whatever the application passes them. Elsewhere the table is
-    /// component's, which selects as its flags say.
+    /// whatever the application passes them. So it does for a table of
+    /// [`SelectionUnit::Rows`] under GNOME's lists (`GtkListBox`), by the
+    /// rules of GTK's column view ([`super::TablePlace`]), which has one
+    /// mode that selects several: `Extended` and `Multi` are both that one,
+    /// and `Contiguous` holds one range. Elsewhere the table is component's,
+    /// which selects as its flags say.
     fn selection_mode(&self, cx: &App) -> Option<(SelectionMode, SelectionUnit)> {
         None
     }
@@ -557,6 +565,8 @@ pub struct TableMirror<S: TableSource> {
     /// The table's box as its [`super::TablePlace`] last painted it, the
     /// view whose middle the Menu key opens at with no current cell.
     view: Rc<Cell<Option<gpui::Bounds<Pixels>>>>,
+    /// What GNOME's rules keep, where the table answers by them.
+    rows: gtk::GnomeRows,
 }
 
 /// component's flags of what a table selects, as the application set them.
@@ -686,6 +696,7 @@ impl<S: TableSource> TableMirror<S> {
             selection: Cell::default(),
             flags: Cell::new(None),
             view: Rc::default(),
+            rows: gtk::GnomeRows::default(),
         }
     }
 
@@ -920,7 +931,8 @@ impl<S: TableSource> TableMirror<S> {
             presses.last = None;
         }
         mirror.presses.set(presses);
-        let Some((row, col)) = reached.filter(|_| kept) else {
+        // GNOME's row selected under a widget's press is not measured.
+        let Some((row, col)) = reached.filter(|_| kept && !mirror.gnome()) else {
             return;
         };
         if mirror.source.row_disabled(row, cx)
@@ -1091,6 +1103,7 @@ impl<S: TableSource> TableMirror<S> {
     /// taken as where the next frame stands (kde-more.md K362: rows
     /// inserted or removed during the wait do not end it).
     fn rows_changed(table: &mut TableState<Self>) {
+        table.delegate().gnome_rows_changed();
         if let Some(wait) = table.delegate_mut().wait.as_mut() {
             wait.seen.forget();
         }
@@ -1471,6 +1484,14 @@ impl<S: TableSource> TableMirror<S> {
             presses.last = presses.last.map(|seen| seen.on((row, col)));
         }
         mirror.presses.set(presses);
+        let double = if super::current_item::PressSeen::stated(&Self::timings(cx)) {
+            presses.last.is_some_and(|seen| seen.doubled())
+        } else {
+            press.click_count == 2
+        };
+        if mirror.gnome() {
+            return Self::gnome_pressed(table, (row, col), (press, double), window, cx);
+        }
         if mirror.source.row_disabled(row, cx) {
             table.focus_handle(cx).focus(window, cx);
             return true;
@@ -1479,11 +1500,6 @@ impl<S: TableSource> TableMirror<S> {
             return false;
         }
         let laid = mirror.column_at(col, cx);
-        let double = if super::current_item::PressSeen::stated(&Self::timings(cx)) {
-            presses.last.is_some_and(|seen| seen.doubled())
-        } else {
-            press.click_count == 2
-        };
         // Content that took the focus, or declined it, prevented the
         // press's default, as gpui's focusable elements do: the focus is
         // then the content's (K731).
@@ -1609,7 +1625,8 @@ impl<S: TableSource> TableMirror<S> {
         cx: &mut TableCx<'_, S>,
     ) {
         let mirror = table.delegate();
-        if mirror.owned.get().is_none() {
+        // GTK's column title selects nothing.
+        if mirror.owned.get().is_none() || mirror.gnome() {
             return;
         }
         let rows = mirror.source.rows_count(cx);
@@ -2868,6 +2885,9 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
                 .is_some_and(|focus| focus.contains_focused(window, cx));
         let rows = self.source.rows_count(cx);
         self.laid.set(rows);
+        if let Some(row) = self.gnome_tabbed_into(window, cx) {
+            cx.defer_in(window, move |table, _, cx| Self::reveal(table, row, cx));
+        }
         let held = self.held.get();
         let source = &self.source;
         self.with_current(|current| {
@@ -2928,10 +2948,11 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         let col = self.column_at(col_ix, cx);
         // Where the mirror keeps the selection itself, the section of a
         // column that holds a selected item is drawn selected, every one
-        // with rows selected (kde-more.md K248, K1172, K1182).
+        // with rows selected (kde-more.md K248, K1172, K1182); not GNOME's.
         let head = self
             .owned
             .get()
+            .filter(|_| !self.gnome())
             .map(|_| self.change_selection(|selection| selection.touches_column(col)));
         let content = super::table_parts::with_head(head, || {
             self.source.render_th(col, window, cx).into_any_element()

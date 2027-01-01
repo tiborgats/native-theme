@@ -230,6 +230,11 @@ pub(super) const TABLE_KEYS: &str = "NativeTableKeys NativeItemView";
 /// Control and Shift too (kde-more.md K1275).
 pub(super) const TABLE_SELECTS: &str = "NativeTableKeys NativeTableSelects NativeItemView";
 
+/// What holds a table of rows under GNOME's rules
+/// ([`super::TablePlace`]), which hears every key its rows answer
+/// (gnome-rows.md GN-89.1 to GN-89.7).
+pub(super) const TABLE_GNOME: &str = "NativeTableKeys NativeGtkRows";
+
 /// What holds a list or a tree whose selection is a
 /// [`super::ListSelection`] ([`super::SelectingList`],
 /// [`super::SelectingTree`]): Qt's opens no menu at Shift+F10
@@ -250,7 +255,7 @@ pub(super) fn item_rows(toolkit: Toolkit) -> &'static str {
 /// 1.2.0), and those that move a list's or a tree's one selected row or
 /// select several its own way (`list/list.rs`, `init`; gpui-base `tree.rs`,
 /// `init`).
-const SELECTING_VIEWS: [(&str, &[&str]); 7] = [
+const SELECTING_VIEWS: [(&str, &[&str]); 8] = [
     // No view, but macOS's text field ([`MAC_FIELD`]).
     ("NativeMacField > Input", &["home", "end"]),
     // No view, but the number field's text field ([`SPIN_STEPS`]).
@@ -285,6 +290,27 @@ const SELECTING_VIEWS: [(&str, &[&str]); 7] = [
             "secondary-shift-tab",
             "left",
             "right",
+        ],
+    ),
+    (
+        "NativeGtkRows > DataTable",
+        &[
+            "up",
+            "down",
+            "left",
+            "right",
+            "home",
+            "end",
+            "pageup",
+            "pagedown",
+            "shift-up",
+            "shift-down",
+            "shift-home",
+            "shift-end",
+            "shift-pageup",
+            "shift-pagedown",
+            "enter",
+            "secondary-a",
         ],
     ),
 ];

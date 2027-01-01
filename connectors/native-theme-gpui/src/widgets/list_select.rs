@@ -1061,7 +1061,7 @@ pub(super) fn stroke_key(event: &KeyDownEvent, list: bool, cx: &App) -> Option<(
 
 /// The moving key that `event` is with both Shift and Control, by which
 /// WinUI 3's `ListView` adds a range (windows.md E43).
-fn keeping_key(event: &KeyDownEvent, cx: &App) -> Option<CurrentKey> {
+pub(super) fn keeping_key(event: &KeyDownEvent, cx: &App) -> Option<CurrentKey> {
     let m = event.keystroke.modifiers;
     if m.alt || !m.shift || !m.secondary(cx) {
         return None;
@@ -1532,7 +1532,9 @@ fn list_released<D: ListSelection>(
 
 /// `seen` told of each button's release in the window, over the view or not.
 /// Painted after the rows, it hears one after them.
-fn releases(seen: impl Fn(MouseButton, &mut Window, &mut App) + 'static) -> impl IntoElement {
+pub(super) fn releases(
+    seen: impl Fn(MouseButton, &mut Window, &mut App) + 'static,
+) -> impl IntoElement {
     canvas(
         |_, _, _| {},
         move |_, (), window, _| {

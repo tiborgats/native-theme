@@ -194,6 +194,15 @@ impl Toolkit {
     }
 }
 
+/// The focus given to the next control, `back` to the one before.
+pub(super) fn leave(back: bool, window: &mut Window, cx: &mut App) {
+    if back {
+        window.focus_prev(cx);
+    } else {
+        window.focus_next(cx);
+    }
+}
+
 /// `heard` told each key pressed in `window`, but a modifier's alone, before
 /// anything acts on it, as long as what asks by `id` is drawn: a key bound to
 /// an action, the application's own too, reaches no key listener.
