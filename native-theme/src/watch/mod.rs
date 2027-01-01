@@ -41,6 +41,14 @@
 //! the caches are cleared, and the OS read takes its icon theme and desktop
 //! from them.
 //!
+//! # Settings no event reports
+//!
+//! Some settings the reader reads change without an event, on Windows the
+//! animation switch and the caret's blink time among them.
+//! [`UnwatchedSettings`] holds them: an application compares it at each
+//! activation of a window of its own, and reads the theme again where it
+//! differs.
+//!
 //! # Example
 //!
 //! ```no_run
@@ -70,6 +78,10 @@ mod macos;
 
 #[cfg(all(feature = "watch", feature = "windows", target_os = "windows"))]
 mod windows;
+
+mod unwatched;
+
+pub use unwatched::UnwatchedSettings;
 
 use std::sync::mpsc;
 use std::thread::JoinHandle;
@@ -455,9 +467,10 @@ impl Debounce {
 /// and `org.gnome.desktop.a11y.interface` keys the reader reads; on macOS
 /// the appearance, system-colour, scroller-style and accessibility-display
 /// notifications; on Windows `UISettings::ColorValuesChanged`,
-/// `TextScaleFactorChanged`, `AnimationsEnabledChanged` and
-/// `AdvancedEffectsEnabledChanged` (a change of high contrast is announced to
-/// top-level windows only, and the watcher has none). One change can raise several of them, so the
+/// `TextScaleFactorChanged`, `AdvancedEffectsEnabledChanged` and
+/// `AutoHideScrollBarsChanged`, by which a change of high contrast arrives
+/// too. The settings no event reports are [`UnwatchedSettings`]', which an
+/// application compares at each activation. One change can raise several notifications, so the
 /// callback fires once per burst, 300 ms after the last, and at the latest 2000 ms after the
 /// first should they never pause for 300 ms.
 ///
@@ -781,19 +794,21 @@ mod tests {
             "UISettings.TextScaleFactor",
             "TextScaleFactorChanged",
         ),
-        // `UISettings.AnimationsEnabled` and SPI_GETCLIENTAREAANIMATION read
-        // the same on the three Windows probe images; no page says they are
-        // one setting.
-        (
-            "windows",
-            "SPI_GETCLIENTAREAANIMATION",
-            "AnimationsEnabledChanged",
-        ),
         (
             "windows",
             "UISettings.AdvancedEffectsEnabled",
             "AdvancedEffectsEnabledChanged",
         ),
+        (
+            "windows",
+            "UISettings.AutoHideScrollBars",
+            "AutoHideScrollBarsChanged",
+        ),
+        // A contrast theme changes the system's colours: the watcher was
+        // called back for it on both images measured (row W-100 of the 0.8.3
+        // facts), by this event as far as can be told.
+        ("windows", "SPI_GETHIGHCONTRAST", "ColorValuesChanged"),
+        ("windows", "GetSysColor", "ColorValuesChanged"),
     ];
 
     /// Each reader's module source, whose docs list its sources.

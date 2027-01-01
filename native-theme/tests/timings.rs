@@ -46,6 +46,19 @@ fn system_readers() {
     println!("timing accessibility cached, after from_system: first {first:?}, then {cached:?}");
 }
 
+/// The read an application makes at each activation of a window.
+#[cfg(feature = "watch")]
+#[test]
+#[ignore = "timing probe; run with --ignored --nocapture"]
+fn unwatched_settings() {
+    use native_theme::watch::UnwatchedSettings;
+    let start = Instant::now();
+    let _ = std::hint::black_box(UnwatchedSettings::read());
+    let first = start.elapsed();
+    let warm = median(101, UnwatchedSettings::read);
+    println!("timing unwatched settings: first {first:?}, then {warm:?}");
+}
+
 /// The GNOME reader through `from_system`, which selects it on GNOME: on another desktop with
 /// gsettings, run it as `XDG_CURRENT_DESKTOP=GNOME cargo test ... -- --ignored --exact gnome_reader`.
 #[cfg(all(target_os = "linux", feature = "portal"))]

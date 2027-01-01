@@ -2654,27 +2654,24 @@ mod tests {
     /// The row reveal wait is KDE's measured rule (K503), stated wherever the double-click
     /// interval and the extra are: of the bundled presets only kde-breeze states both, 400 ms
     /// (K83) and 100 ms, and so the wait, 500 ms; windows-11 and the macOS presets state the
-    /// interval alone, 500 ms (windows.md W-31, macos.md E16). Another preset does not take the interval a reader's overrides
-    /// carry, so KDE's rule reaches no other platform's theme.
+    /// interval alone, 500 ms (windows.md W-31, macos.md E16). Another preset does not take the
+    /// interval a reader's overrides carry, so KDE's rule reaches no other platform's theme.
     #[test]
     fn only_kde_breeze_states_the_row_reveal_wait() -> Result<(), Box<dyn std::error::Error>> {
         for preset in Preset::ALL {
             for ctx in [ThemeContext::light(), ThemeContext::dark()] {
                 let t = Theme::preset(*preset).resolve(&ctx);
                 assert_eq!(
-                                    (t.timings.double_click_ms, t.timings.row_reveal_wait_ms()),
-                                    match preset {
-                                        Preset::KdeBreeze => (Some(400), Some(500)),
-                <<<<<<< HEAD
-                                        // windows.md W-31; no wait (E42)
-                                        Preset::Windows11 => (Some(500), None),
-                =======
-                                        Preset::MacosMonterey | Preset::MacosTahoe => (Some(500), None),
-                >>>>>>> v0.8.4-core-m1
-                                        _ => (None, None),
-                                    },
-                                    "{preset:?}"
-                                );
+                    (t.timings.double_click_ms, t.timings.row_reveal_wait_ms()),
+                    match preset {
+                        Preset::KdeBreeze => (Some(400), Some(500)),
+                        // windows.md W-31; no wait (E42)
+                        Preset::Windows11 => (Some(500), None),
+                        Preset::MacosMonterey | Preset::MacosTahoe => (Some(500), None),
+                        _ => (None, None),
+                    },
+                    "{preset:?}"
+                );
             }
         }
         let overrides = SystemOverrides {
