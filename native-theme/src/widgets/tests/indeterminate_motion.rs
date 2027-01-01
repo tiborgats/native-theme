@@ -171,6 +171,58 @@ fn a_growing_fill_shrinks_into_the_other_end_and_comes_back() {
     }
 }
 
+/// With a rest at each end (macos-rows.md MAC-49.1) a sliding segment leaves the bar there, and the
+/// piece without length stays in the list for the dot that is drawn: at 0, in the rest, half way, in
+/// the second rest and on the way back. Without a rest the same list is empty or whole.
+#[test]
+fn a_busy_bar_rests_at_its_ends() {
+    let mut slide = bar(Some(IndeterminateMotion::Slide { length: 0.2 }), Some(1000));
+    let mut grow = bar(Some(IndeterminateMotion::GrowShrink), Some(1000));
+    for bar in [&mut slide, &mut grow] {
+        bar.indeterminate_rest_ms = Some(100);
+    }
+    for (bar, rows) in [
+        (
+            &slide,
+            [
+                (0, [0.0, 0.0]),
+                (99, [0.0, 0.0]),
+                (150, [0.0, 0.15]),
+                (300, [0.4, 0.6]),
+                (599, [1.0, 1.0]),
+                (800, [0.4, 0.6]),
+                (1050, [0.0, 0.0]),
+            ],
+        ),
+        (
+            &grow,
+            [
+                (0, [0.0, 0.0]),
+                (99, [0.0, 0.0]),
+                (150, [0.0, 0.25]),
+                (300, [0.0, 1.0]),
+                (599, [1.0, 1.0]),
+                (650, [0.75, 1.0]),
+                (1050, [0.0, 0.0]),
+            ],
+        ),
+    ] {
+        for (at, span) in rows {
+            let drawn = bar.indeterminate_spans(ms(at));
+            assert!(
+                drawn.as_deref().is_some_and(|drawn| close(drawn, &[span])),
+                "{at}: {drawn:?}"
+            );
+        }
+    }
+    for rest in [500, 501, u32::MAX] {
+        for bar in [&mut slide, &mut grow] {
+            bar.indeterminate_rest_ms = Some(rest);
+            assert_eq!(bar.indeterminate_spans(ms(50)), None, "{rest}");
+        }
+    }
+}
+
 /// windows.md E69: two segments, 0.4 and 0.6 of the bar, in one cycle of 2000 ms, cut to the bar
 /// and out of sight outside their times.
 #[test]

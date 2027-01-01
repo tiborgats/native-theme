@@ -93969,3 +93969,57 @@ scheme = "dark"
 at = "calendar.refused_day_strike.side_em"
 value = 1.25
 source = "windows.md E147; windows-rows.md W-27"
+
+[[entry]]
+row = "macOS E50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "progress_bar.indeterminate_rest_ms"
+value = 175
+source = "measured/macos-rows.md MAC-49.1: about 150 to 200, the middle"
+
+[[entry]]
+row = "macOS E50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "progress_bar.indeterminate_rest_ms"
+value = 175
+source = "measured/macos-rows.md MAC-49.1: about 150 to 200, the middle"
+
+[[entry]]
+row = "macOS E50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "progress_bar.indeterminate_rest_ms"
+value = 122
+source = "measured/macos-rows.md MAC-49.1: about 95 to 150, the middle"
+
+[[entry]]
+row = "macOS E50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "progress_bar.indeterminate_rest_ms"
+value = 122
+source = "measured/macos-rows.md MAC-49.1: about 95 to 150, the middle"
+
+[[entry]]
+row = "macOS E50"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "progress_bar.indeterminate_rest_ms"
+value = 122
+source = "measured/macos-rows.md MAC-49.1: about 95 to 150, the middle"
+
+[[entry]]
+row = "macOS E50"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "progress_bar.indeterminate_rest_ms"
+value = 122
+source = "measured/macos-rows.md MAC-49.1: about 95 to 150, the middle"

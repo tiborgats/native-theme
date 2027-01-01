@@ -219,6 +219,17 @@ a_field_is_read_back! {
     "[widgets.calendar]\nrefused_day_fill = \"#ff0000\"\n"
 }
 
+a_field_is_read_back! {
+    /// `progress_bar.indeterminate_rest_ms`; the motion alone states none.
+    a_busy_bar_s_rest_is_read_back:
+    progress_bar.indeterminate_rest_ms = 122;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().progress_bar(ProgressBarPatch::new().indeterminate_rest_ms(122)),
+    );
+    "[widgets.progress_bar]\nindeterminate_rest_ms = 122\n";
+    "[widgets.progress_bar]\nindeterminate_motion = \"grow_shrink\"\nindeterminate_period_ms = 2000\n"
+}
+
 /// `calendar.weekday_label`: the title and the days keep their own.
 #[test]
 fn the_weekdays_names_are_read_back() -> TestResult {

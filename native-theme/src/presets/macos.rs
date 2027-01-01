@@ -3211,6 +3211,8 @@ struct Generation {
     /// The indeterminate bar's sliding segment, as a part of the bar; `None`
     /// where the fill grows from one end and shrinks into the other.
     progress_bar_slide: Option<f32>,
+    /// How long the indeterminate bar's fill rests at each end.
+    progress_bar_rest_ms: u32,
     progress_bar_padding_vertical: f32,
     progress_bar_padding_horizontal: f32,
     progress_bar_shadow_enabled: bool,
@@ -3638,9 +3640,11 @@ const MONTEREY: Generation = Generation {
     // measured/macos-rows.md MAC-49.1)
     progress_bar_period_ms: 2670,
     // `progress_bar.indeterminate_motion`: a segment about 40 of the bar's 150 long goes to and fro
-    // (measured, macos.md E50, measured/macos-rows.md MAC-49.1); there it shortens to 6 at each
-    // end, which the model does not say
+    // (measured, macos.md E50, measured/macos-rows.md MAC-49.1)
     progress_bar_slide: Some(40.0 / 150.0),
+    // `progress_bar.indeterminate_rest_ms`: 175 (measured, measured/macos-rows.md MAC-49.1): 6
+    // long at each end for about 150 to 200 ms, here the middle
+    progress_bar_rest_ms: 175,
     // `progress_bar.border.padding.top`, `progress_bar.border.padding.bottom`: the fill covers the
     // track (measured, macos.md 76)
     progress_bar_padding_vertical: 0.0,
@@ -4185,6 +4189,9 @@ const TAHOE: Generation = Generation {
     // `progress_bar.indeterminate_motion`: the fill grows from one end and shrinks into the other
     // (measured, macos.md E50, measured/macos-rows.md MAC-49.1)
     progress_bar_slide: None,
+    // `progress_bar.indeterminate_rest_ms`: 122 (measured, measured/macos-rows.md MAC-49.1): a dot
+    // of 4 at each end for about 95 to 150 ms, here the middle
+    progress_bar_rest_ms: 122,
     // `progress_bar.border.padding.top`, `progress_bar.border.padding.bottom`: the fill covers the
     // track (measured, macos.md 76)
     progress_bar_padding_vertical: 0.0,
@@ -7641,6 +7648,7 @@ fn progress_bar(c: &SchemeColors, g: &Generation, paints: &AccentPaints) -> Prog
                 IndeterminateMotion::Slide { length }
             }),
     );
+    bar.indeterminate_rest_ms = Some(g.progress_bar_rest_ms);
     bar.indeterminate_ignores_motion = Some(true);
     bar
 }

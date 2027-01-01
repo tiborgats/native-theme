@@ -1425,7 +1425,7 @@ ruled_widget! {
     ProgressBarWidget {
         origin, indeterminate_period_ms, indeterminate_stripes, indeterminate_ignores_motion,
         indeterminate_reversed, label_gap, label_end_inset, label_layout, short_fill,
-        indeterminate_motion;
+        indeterminate_motion, indeterminate_rest_ms;
         track, fill, label
     }
     ScrollbarWidget {

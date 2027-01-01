@@ -1397,6 +1397,7 @@ widget_patch! {
             label_layout: ProgressLabelLayout => none,
             short_fill: ProgressShortFill => none,
             indeterminate_motion: IndeterminateMotion => indeterminate_motion,
+            indeterminate_rest_ms: u32 => none,
         }
     }
 }

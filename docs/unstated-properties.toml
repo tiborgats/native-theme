@@ -1899,3 +1899,21 @@ presets = ["adwaita"]
 properties = ["calendar.{weekday_label,refused_day_strike}"]
 row = "gnome-rows.md GN-83.15"
 reason = "GtkCalendar's weekday names and a day it refuses have no row of their own"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["progress_bar.indeterminate_rest_ms"]
+row = "kde-more.md K237"
+reason = "Breeze's busy bar has stripes and no segment that could rest"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["progress_bar.indeterminate_rest_ms"]
+row = "gnome-rows.md GN-84.17"
+reason = "the block goes to and fro without a rest"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["progress_bar.indeterminate_rest_ms"]
+row = "windows.md E69"
+reason = "its segments run through the bar and do not rest"

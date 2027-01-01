@@ -188,6 +188,28 @@ fn macos_menus_linger() {
     stated_by_macos([118, 116, 125], |theme| theme.timings.menu_linger_ms);
 }
 
+/// The busy bar of macOS rests at each end, its fill as long as an empty bar's (macos-rows.md
+/// MAC-49.1, MAC-CTL-9.4).
+#[test]
+fn macos_busy_bars_rest_at_their_ends() {
+    stated_by_macos([175, 122, 122], |theme| {
+        theme.progress_bar.indeterminate_rest_ms
+    });
+    for (preset, theme) in every_theme() {
+        if !MACOS.contains(&preset) {
+            continue;
+        }
+        let bar = &theme.progress_bar;
+        let spans = bar.indeterminate_spans(std::time::Duration::ZERO);
+        assert_eq!(spans, Some(vec![[0.0, 0.0]]), "{preset:?}");
+        let fill = bar.fill(WidgetState::INDETERMINATE);
+        assert!(
+            fill.min_size[0].is_some_and(|least| least > 0.0),
+            "{preset:?}"
+        );
+    }
+}
+
 /// The dimming behind a macOS sheet takes longer to come than the sheet's own opacity, 133 ms
 /// (macos-rows.md MAC-60.37); under Reduce Motion it is there at once (MAC-28.1).
 #[test]
