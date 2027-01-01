@@ -174,8 +174,16 @@ pub(super) const TABLE_SELECTS: &str = "NativeTableKeys NativeTableSelects Nativ
 
 /// What holds a list or a tree whose selection is a
 /// [`super::ListSelection`] ([`super::SelectingList`],
-/// [`super::SelectingTree`]).
-pub(super) const ITEM_ROWS: &str = "NativeItemRows NativeItemView";
+/// [`super::SelectingTree`]): `qt`'s opens no menu at Shift+F10
+/// ([`ITEM_VIEW`]), another toolkit's, where the key is not measured, keeps
+/// gpui-component's.
+pub(super) fn item_rows(qt: bool) -> &'static str {
+    if qt {
+        "NativeItemRows NativeItemView"
+    } else {
+        "NativeItemRows"
+    }
+}
 
 /// The views in them and the keys taken from gpui-component's own bindings
 /// there, which then reach the room round the view: the keys a table's

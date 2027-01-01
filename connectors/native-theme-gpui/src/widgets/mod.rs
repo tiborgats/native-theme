@@ -1430,6 +1430,7 @@ pub use diff::diff_sized;
 // List rows and tables (0.8.3 spec, the gpui part, G7).
 mod current_item;
 mod item_selection;
+mod list_keys;
 mod list_row;
 mod list_select;
 mod table;
