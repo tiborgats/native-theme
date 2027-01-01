@@ -234,9 +234,11 @@ fn a_dialogs_button_has_its_own_look() -> TestResult {
 }
 
 /// The title in the middle of the panel where the theme centres it, and
-/// where it centres one that stands alone and the content takes no room;
-/// else at the header's leading end. Without the reader it stands there
-/// always.
+/// where it centres one without a body text and the application says there
+/// is none, whatever room its content takes; else at the header's leading
+/// end. Without the reader it stands there always; read off the content's
+/// width instead of the application's word, a control 40 wide puts it there
+/// and a body text that takes no width in the middle.
 #[test]
 fn the_title_stands_as_the_theme_aligns_it() -> TestResult {
     use native_theme::DialogTextAlign::{Center, Start, StartWithBody};
@@ -244,6 +246,7 @@ fn the_title_stands_as_the_theme_aligns_it() -> TestResult {
     fn title(
         r: &ResolvedTheme,
         size: f32,
+        has_body_text: bool,
     ) -> Result<(Rectangle, Rectangle), Box<dyn std::error::Error>> {
         let mut r = r.clone();
         r.dialog.close_button = None;
@@ -251,7 +254,9 @@ fn the_title_stands_as_the_theme_aligns_it() -> TestResult {
         let app = App::new(r, Content::Box(size, size));
         let stage = Stage::new(app)?;
         let app = &stage.app;
-        let dialog = Dialog::new(&app.r, app.window()?, app.body()?)?.title("Title");
+        let dialog = Dialog::new(&app.r, app.window()?, app.body()?)?
+            .title("Title")
+            .body_text(has_body_text);
         let mut view: View<'_> = dialog.into();
         let mut tree = Tree::new(&view);
         let node = view.as_widget_mut().layout(
@@ -263,17 +268,19 @@ fn the_title_stands_as_the_theme_aligns_it() -> TestResult {
         let title = panel.children().get(1).ok_or("a title")?;
         Ok((title.bounds(), panel.bounds()))
     }
-    for (align, size, centred) in [
-        (Some(Center), 40.0, true),
-        (Some(Center), 0.0, true),
-        (Some(StartWithBody), 0.0, true),
-        (Some(StartWithBody), 40.0, false),
-        (Some(Start), 0.0, false),
-        (None, 0.0, false),
+    for (align, size, has_body_text, centred) in [
+        (Some(Center), 40.0, true, true),
+        (Some(Center), 0.0, false, true),
+        (Some(StartWithBody), 0.0, false, true),
+        (Some(StartWithBody), 40.0, false, true),
+        (Some(StartWithBody), 40.0, true, false),
+        (Some(StartWithBody), 0.0, true, false),
+        (Some(Start), 0.0, false, false),
+        (None, 0.0, false, false),
     ] {
         let mut r = kde();
         r.dialog.text_align = align;
-        let (title, panel) = title(&r, size)?;
+        let (title, panel) = title(&r, size, has_body_text)?;
         assert_about(panel.width, 300.0);
         let start = Paddings::of(&r).laid(true, false)[0].left;
         let want = if centred {
@@ -286,24 +293,30 @@ fn the_title_stands_as_the_theme_aligns_it() -> TestResult {
     Ok(())
 }
 
-/// Where the content's own text stands: in the middle for `Center` alone,
-/// else at the start, the right side from right to left.
+/// Where the content's own text and icon stand: in the middle for `Center`,
+/// and for `StartWithBody` in a dialog without a body text; else at the
+/// start, the right side from right to left. Without the argument an icon
+/// under a title alone stands at the start.
 #[test]
 fn a_bodys_text_stands_as_the_theme_aligns_it() {
     use crate::widgets::dialog_text_align;
     use iced_core::alignment::Horizontal;
     use native_theme::DialogTextAlign::{Center, Start, StartWithBody};
     let mut r = kde();
-    assert_eq!(dialog_text_align(&r), None);
-    for (align, ltr, rtl) in [
-        (Center, Horizontal::Center, Horizontal::Center),
-        (Start, Horizontal::Left, Horizontal::Right),
-        (StartWithBody, Horizontal::Left, Horizontal::Right),
+    assert_eq!(dialog_text_align(&r, true), None);
+    let (left, middle, right) = (Horizontal::Left, Horizontal::Center, Horizontal::Right);
+    for (align, has_body_text, ltr, rtl) in [
+        (Center, true, middle, middle),
+        (Center, false, middle, middle),
+        (Start, true, left, right),
+        (Start, false, left, right),
+        (StartWithBody, true, left, right),
+        (StartWithBody, false, middle, middle),
     ] {
         r.dialog.text_align = Some(align);
         r.context.direction = Direction::Ltr;
-        assert_eq!(dialog_text_align(&r), Some(ltr));
+        assert_eq!(dialog_text_align(&r, has_body_text), Some(ltr));
         r.context.direction = Direction::Rtl;
-        assert_eq!(dialog_text_align(&r), Some(rtl));
+        assert_eq!(dialog_text_align(&r, has_body_text), Some(rtl));
     }
 }

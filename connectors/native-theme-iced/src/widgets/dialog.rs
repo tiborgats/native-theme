@@ -342,12 +342,13 @@ pub(super) fn title_half_up(r: &ResolvedTheme) -> bool {
     )
 }
 
-/// Whether `align` centres a dialog's title, body text and icon in a dialog
-/// that has its title alone or, where not `is_alone`, more under it.
-fn centres_text(align: Option<DialogTextAlign>, is_alone: bool) -> bool {
+/// Whether `align` centres the title, body text and icon of a dialog that
+/// has a body text, or the check box that keeps it from being shown again,
+/// where `has_body_text`.
+fn centres_text(align: Option<DialogTextAlign>, has_body_text: bool) -> bool {
     match align {
         Some(DialogTextAlign::Center) => true,
-        Some(DialogTextAlign::StartWithBody) => is_alone,
+        Some(DialogTextAlign::StartWithBody) => !has_body_text,
         _ => false,
     }
 }
@@ -355,14 +356,20 @@ fn centres_text(align: Option<DialogTextAlign>, is_alone: bool) -> bool {
 /// Where a dialog's body text and its icon stand along the dialog
 /// (`dialog.text_align`), for `text(..).align_x(..)` of a text as wide as
 /// its room and for a container's `align_x`: `None` where the theme states
-/// none. The start is the right side under a right-to-left theme. A
-/// [`Dialog`] puts its title there itself; its content is the application's
-/// widget, whose lines iced lets nothing outside it place.
+/// none. `has_body_text` says whether the dialog has a body text under its
+/// title, or the check box that keeps it from being shown again, as
+/// [`Dialog::body_text`]; an icon or another control does not count. The
+/// start is the right side under a right-to-left theme. A [`Dialog`] puts
+/// its title there itself; its content is the application's widget, whose
+/// lines iced lets nothing outside it place.
 #[must_use]
-pub fn dialog_text_align(r: &ResolvedTheme) -> Option<iced_core::alignment::Horizontal> {
+pub fn dialog_text_align(
+    r: &ResolvedTheme,
+    has_body_text: bool,
+) -> Option<iced_core::alignment::Horizontal> {
     use iced_core::alignment::Horizontal;
     let align = r.dialog.text_align?;
-    Some(if centres_text(Some(align), false) {
+    Some(if centres_text(Some(align), has_body_text) {
         Horizontal::Center
     } else if r.context.direction == Direction::Rtl {
         Horizontal::Right
@@ -504,6 +511,9 @@ pub struct Dialog<'a, Message, Renderer> {
     /// The theme of the close button still to be made, where it states one.
     close: Option<Box<ResolvedTheme>>,
     has_title: bool,
+    /// Whether the content is, or has, a body text or the check box that
+    /// keeps the dialog from being shown again ([`Dialog::body_text`]).
+    has_body_text: bool,
     has_close: bool,
     has_footer: bool,
     id: Option<widget::Id>,
@@ -561,6 +571,7 @@ where
                 .color_maybe(text_color_of(&r.dialog.title)),
             close,
             has_title: false,
+            has_body_text: true,
             has_close: false,
             has_footer: false,
             id: None,
@@ -572,12 +583,24 @@ where
     /// The title, in `dialog.title` on one line, its end "…" where it is
     /// wider than the panel: at the header's leading end, or in the middle
     /// of the panel, clear of the close button, as `dialog.text_align`
-    /// states.
+    /// states ([`Self::body_text`]).
     #[must_use]
     pub fn title(mut self, title: impl Into<String>) -> Self {
         let [_, _, slot, _, _] = &mut self.parts;
         *slot = Element::new(self.heading.with_content(title.into()));
         self.has_title = true;
+        self
+    }
+
+    /// Whether the content has a body text under the title, or the check box
+    /// that keeps the dialog from being shown again, as it has unless the
+    /// application says otherwise: where the theme states
+    /// `dialog.text_align` `StartWithBody` the title stands at the header's
+    /// leading end with one and in the middle without. An icon or another
+    /// control in the content is neither.
+    #[must_use]
+    pub fn body_text(mut self, has_body_text: bool) -> Self {
+        self.has_body_text = has_body_text;
         self
     }
 
@@ -1158,9 +1181,7 @@ where
         let beside_top = |part: f32, odd_above: bool| {
             above.top + title_down(head - above.y() - part, odd_above, half_up)
         };
-        // A dialog whose content takes no room has the title alone.
-        let is_alone = self.natural.get() <= 0.0;
-        let title_x = if centres_text(look.text_align, is_alone) {
+        let title_x = if centres_text(look.text_align, self.has_body_text) {
             let wide = title.size().width;
             let (before, after) = if look.rtl {
                 (above.left + beside, above.right)

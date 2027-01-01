@@ -131,9 +131,10 @@ fn side(align: Horizontal) -> &'static str {
     }
 }
 
-/// Where a dialog's title and body text stand (`dialog.text_align`).
+/// Where the title and the body text of a dialog with one stand
+/// (`dialog.text_align`).
 pub fn dialog_text(r: &ResolvedTheme) -> String {
-    match (r.dialog.text_align, widgets::dialog_text_align(r)) {
+    match (r.dialog.text_align, widgets::dialog_text_align(r, true)) {
         (Some(align), Some(body)) => format!(
             "dialog.text_align {align:?}: the title by widgets::Dialog, the body {} \
              (widgets::dialog_text_align)",

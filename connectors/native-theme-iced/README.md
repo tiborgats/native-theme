@@ -1350,8 +1350,10 @@ let controls: Column<'_, Message> = column![
   `dialog_button_theme(r)`, the theme with what `dialog.button` states in the
   place of `button.body`'s; make the buttons of `Dialog::footer` with it. The
   title stands along the dialog as `dialog.text_align` states;
-  `dialog_text_align(r)` gives the same place for the content's own text and
-  icon, which are the application's widgets.
+  `dialog_text_align(r, has_body_text)` gives the same place for the content's own text and
+  icon, which are the application's widgets. `StartWithBody` asks whether the dialog has a body text, or the check
+  box that keeps it from being shown again: the application says so, there and by `Dialog::body_text(false)` for one
+  that has neither.
 - `dialog_button_icon(r, accept)` — the icon of a dialog's accepting or
   cancelling button (`dialog-ok`, `dialog-cancel` of the icon theme) where
   `dialog.button_icons` states one; `Ok(None)` elsewhere, and
