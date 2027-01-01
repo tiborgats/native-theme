@@ -46756,11 +46756,11 @@ mod tests {
                 };
                 // The tab's outer left edge, its fill's being the open tab's
                 // stroke width in.
-                let line = native_theme_iced::stroke_width_of(
-                    &state.shown().tab.tab(WidgetState::SELECTED),
-                )
-                .ok_or("windows-11 states no tab.tab(SELECTED).stroke")?;
-                let x0 = mid_left as f32 / scale - line;
+                let Stroke::Complex(line) = state.shown().tab.tab(WidgetState::SELECTED).stroke
+                else {
+                    return Err("windows-11 states no open tab.tab(SELECTED).stroke".to_owned());
+                };
+                let x0 = mid_left as f32 / scale - line.left.width;
                 let room = ((x0 - 3.5) * scale).floor() as u32;
                 assert!(
                     is(&image, room, mid_y, bar_fill),
