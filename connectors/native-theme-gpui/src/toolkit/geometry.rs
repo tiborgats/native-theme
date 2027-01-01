@@ -511,16 +511,19 @@ pub(crate) fn dialog_footer_from(gap: f32) -> StyleRefinement {
 }
 
 /// [`crate::geometry::list`] of the edge `border` ([`bordered`]), corners of
-/// `radius` and the fill `background`.
+/// `radius`, left unset where the theme states none, and the fill
+/// `background`.
 pub(crate) fn list_from(
     border: Option<(f32, Hsla)>,
-    radius: f32,
+    radius: Option<f32>,
     background: Hsla,
 ) -> StyleRefinement {
-    bordered(StyleRefinement::default(), border)
-        .rounded(px(radius))
-        .bg(background)
-        .overflow_hidden()
+    let frame = bordered(StyleRefinement::default(), border);
+    let frame = match radius {
+        Some(radius) => frame.rounded(px(radius)),
+        None => frame,
+    };
+    frame.bg(background).overflow_hidden()
 }
 
 /// [`crate::geometry::progress`] of the track's height, corner radius and

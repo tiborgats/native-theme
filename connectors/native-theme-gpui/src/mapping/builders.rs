@@ -171,7 +171,11 @@ pub(crate) fn list(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let container = r.list.container(WidgetState::NONE);
     Ok(geometry::list_from(
         line_of(&container, "list.container(NONE).stroke.color"),
-        radius(&container, "list.container(NONE).corners")?,
+        if container.stated.contains(PartStated::CORNERS) {
+            Some(radius(&container, "list.container(NONE).corners")?)
+        } else {
+            None
+        },
         fill(&container, "list.container(NONE).fill")?,
     ))
 }

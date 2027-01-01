@@ -813,10 +813,11 @@ pub(crate) fn slice_colors(r: &ResolvedTheme) -> Mapped<SliceColors> {
             &l.header_label(WidgetState::NONE),
             "list.header_label(NONE).color",
         )?,
-        alternate_row: fill(
+        alternate_row: fill_of(
             &l.row(ListQuery::new(WidgetState::NONE).alternate(true)),
             "list.row(NONE; alternate=true).fill",
-        )?,
+        )?
+        .unwrap_or_else(|| upstream_colors(r).list_even),
         scrollbar_track: fill(&s.track(WidgetState::NONE), "scrollbar.track(NONE).fill")?,
         scrollbar_thumb: thumb_at_rest(r)?,
         scrollbar_thumb_hover: fill(&s.thumb(WidgetState::HOVER), "scrollbar.thumb(HOVER).fill")?,

@@ -1348,9 +1348,10 @@ fn a_kerned_mark_is_drawn_in_pieces(base: &mut TestAppContext) {
 /// A control `make` makes, at `scale`, under a text system that kerns `AV`
 /// by `kern`, with Alt held: the line quads painted only then under the
 /// label `label` (as wide again on each side as the kern), their content
-/// masks' right edges, the label's box and the box of `rect`. The theme
-/// states no `typography.text_metrics`: a push button's label would start
-/// where the system's own face, which the kern is not in, puts it.
+/// masks' right edges, the label's box and the box of `rect`. For the
+/// push button `go` the theme states no `typography.text_metrics`: its label
+/// would start where the system's own face, which the kern is not in, puts
+/// it.
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
@@ -1368,7 +1369,9 @@ fn control_line(
         std::sync::Arc::new(FontsTold(std::sync::Mutex::default(), Kern(kern))),
     );
     let mut r = kde();
-    r.typography.text_metrics = None;
+    if rect == "go" {
+        r.typography.text_metrics = None;
+    }
     let (cx, _) = stage(&mut app, &r, move |_, _| make());
     cx.simulate_scale_factor_change(scale);
     redraw(cx);
