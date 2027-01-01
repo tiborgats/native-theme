@@ -161,10 +161,10 @@ fn a_tool_bars_separator_is_the_themes_line() -> TestResult {
 }
 
 /// A theme that states no line for its tool bar has its separator's there:
-/// windows-11, whose two states are one.
+/// material-3, whose two states are one.
 #[test]
 fn an_unstated_tool_separator_is_the_themes_separator() -> TestResult {
-    let r = Model::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let r = Model::preset(Preset::Material3).resolve(&ThemeContext::light());
     let part = r.toolbar.separator(WidgetState::NONE);
     assert!(!part.stated.contains(native_theme::PartStated::FILL));
     let row = iced_widget::row![

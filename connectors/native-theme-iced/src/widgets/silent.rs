@@ -177,11 +177,9 @@ fn unstated_corners_are_the_styles_own() -> text_field::tests::TestResult {
 #[test]
 fn an_unstated_line_is_the_styles_own() -> text_field::tests::TestResult {
     let (width, grey) = AW_TAB_LINE;
-    let macos = Some(0.0);
-    let over_pages = [None, macos, macos, macos, None, None, Some(0.0)];
-    // macos-golden-gate states a selected tab's.
-    let own = Some(width);
-    let alone = [None, own, own, None, None, None, own];
+    // Every preset but ios-13 states a tab's.
+    let over_pages = [None, None, None, None, None, None, Some(0.0)];
+    let alone = [None, None, None, None, None, None, Some(width)];
     let table: [(&str, Read, [Option<f32>; PRESETS.len()]); 5] = [
         (
             "tab bar alone, unselected tab",

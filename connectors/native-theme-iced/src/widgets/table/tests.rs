@@ -1787,7 +1787,7 @@ fn no_cell_of_a_table_is_cut_by_a_hovered_cells_layer() -> TestResult {
 }
 
 /// Where the frame's rounded inside touches the headers and the cells,
-/// adwaita with no padding in its frame, its corners 12 round and its
+/// material-3 with no padding in its frame, its corners 12 round and its
 /// headers red, their fills are rounded with it: the headers' at its top,
 /// the last row's at its foot. The first row is square under the headers,
 /// where no corner of the frame lies.
@@ -1799,7 +1799,7 @@ fn headers_and_cells_are_rounded_only_at_the_frames_corners() -> TestResult {
     let red = native_theme::Paint::solid(native_theme::Color::rgb(1.0, 0.0, 0.0));
     let header = native_theme::PartPatch::new().fill(red);
     let rule = ListRule::new().container(frame).header(header);
-    let r = native_theme::Theme::preset(Preset::Adwaita)
+    let r = native_theme::Theme::preset(Preset::Material3)
         .with_patch(native_theme::ThemePatch::new().list(rule))
         .resolve(&ThemeContext::light());
     let highlight = r

@@ -1386,14 +1386,16 @@ mod tests {
         );
     }
 
-    /// The ring follows the focus as `update` moves it: under macos-tahoe a
-    /// field focused by a left press is ringed, a pointer move asks nothing
-    /// and changes nothing, and while the window has lost the OS's focus
-    /// (`window::Event::Unfocused`) no ring is drawn though the field keeps
-    /// its own, until the window has it back (`Focused`).
+    /// The ring follows the focus as `update` moves it: under ios-13, whose
+    /// ring shows any focus, a field focused by a left press is ringed, a
+    /// pointer move asks nothing and changes nothing, and while the window
+    /// has lost the OS's focus (`window::Event::Unfocused`) no ring is drawn
+    /// though the field keeps its own, until the window has it back
+    /// (`Focused`).
     #[test]
     fn the_ring_follows_the_focus_through_update() -> TestResult {
-        let r = light(Preset::MacosTahoe);
+        let r = light(Preset::Ios13);
+        assert_eq!(r.focus_ring.trigger, Some(FocusTrigger::Always));
         let mut element: Element<'_, (), Theme, Recorder> =
             focus_ring(&r, 4.0, Element::new(Clicked))?;
         let mut tree = Tree::new(&element);

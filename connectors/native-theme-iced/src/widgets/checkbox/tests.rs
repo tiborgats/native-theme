@@ -900,10 +900,12 @@ fn focus_line(r: &ResolvedTheme) -> Result<Color, String> {
 }
 
 /// A switch focused by a key is ringed where the theme rings one:
-/// material-3, whose ring is the theme's own.
+/// material-3, whose ring is the theme's own, given an interaction, without
+/// which a switch takes no focus.
 #[test]
 fn a_switch_has_the_theme_s_ring() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
+    let mut r = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
+    r.button.interaction = Some(native_theme::ButtonInteraction::QAbstractButton);
     let (_, by_key) = crate::mapping::switch_rings(&r)?;
     let ring = by_key.ok_or("material-3 rings a switch")?;
     let switch = crate::switch::<(), iced::Renderer>(&r, false, Some(()))?;

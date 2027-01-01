@@ -1192,7 +1192,7 @@ fn every_list_keeps_inside_its_frames_corners() -> TestResult {
 /// A highlight with no corners of its own is rounded where it meets a
 /// corner of the frame's inside and nowhere else: not beside a scroll bar,
 /// which stands between it and the frame, nor where what holds the list
-/// cuts it. adwaita's list, its bar beside the rows and its frame 12 round.
+/// cuts it. material-3's list, its bar beside the rows and its frame 12 round.
 #[test]
 fn a_highlight_is_rounded_only_at_the_frames_corners() -> TestResult {
     let frame = native_theme::PartPatch::new()
@@ -1202,7 +1202,7 @@ fn a_highlight_is_rounded_only_at_the_frames_corners() -> TestResult {
             native_theme::Color::BLACK,
         ))
         .padding(native_theme::Edges::all(0.0));
-    let mut r = native_theme::Theme::preset(Preset::Adwaita)
+    let mut r = native_theme::Theme::preset(Preset::Material3)
         .with_patch(native_theme::ThemePatch::new().list(ListRule::new().container(frame)))
         .resolve(&ThemeContext::light());
     r.scrollbar.overlay_mode = false;

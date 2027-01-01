@@ -331,11 +331,23 @@ fn a_page_of_gtks_list_is_its_rows_less_one() -> TestResult {
 /// none, as it did at its opening (GN-28, GN-83.6: the focused row draws
 /// nothing); Enter takes the row last under the pointer all the same.
 /// Without the rule the chosen row would be lit at once and the pointer's
-/// stay so.
+/// stay so. The theme gives a chosen row away from the pointer no look of its
+/// own, as GTK's has none.
 #[test]
 fn gtks_list_lights_the_pointers_row_alone() -> TestResult {
     let all = names();
-    let r = theme(GTK);
+    let chosen = ComboBoxRule::new()
+        .states(WidgetState::SELECTED)
+        .not_states(WidgetState::HOVER)
+        .item(
+            PartPatch::new()
+                .fill(native_theme::Paint::None)
+                .stroke(native_theme::Stroke::None),
+        );
+    let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(ThemePatch::new().combo_box(chosen))
+        .resolve(&ThemeContext::light());
+    r.combo_box.interaction = GTK;
     let picked = Picked::default();
     let ours = drop_down(&r, &all, all.get(2), &picked)?;
     let mut window = Window::new(framed(ours, None), SIZE)?;

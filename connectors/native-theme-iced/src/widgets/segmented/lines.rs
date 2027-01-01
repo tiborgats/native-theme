@@ -280,7 +280,8 @@ mod tests {
 
     /// Under every preset but adwaita, which states its separator by the
     /// segments' states, and windows-11, which draws none, it is the one of a
-    /// control at rest in every state:
+    /// control at rest in every state, but none beside a chosen segment where
+    /// the theme states none there, as macOS' do:
     /// in the style function's colour, as high as stated, else as the
     /// segments; no segment has an indicator, but windows-11's.
     #[test]
@@ -300,7 +301,12 @@ mod tests {
                 let style =
                     crate::styles::segment_separator(&r, disabled)?(&iced_core::Theme::Light);
                 let drawn = separator.color.map(iced_core::Background::Color);
-                assert_eq!(drawn, style.background, "{preset:?} {state:?}");
+                let part = r.segmented_control.separator(state);
+                let none = state.contains(WidgetState::SELECTED)
+                    && part.stated.contains(native_theme::PartStated::FILL)
+                    && part.fill == native_theme::Paint::None;
+                let want = style.background.filter(|_| !none);
+                assert_eq!(drawn, want, "{preset:?} {state:?}");
                 assert_eq!(separator.height, height, "{preset:?} {state:?}");
             }
         }

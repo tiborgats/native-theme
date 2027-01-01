@@ -1346,9 +1346,11 @@ fn a_disabled_side_bar_asks_every_part_so() -> TestResult {
                 let color = crate::text_color_of(&s.item_label(flags));
                 (layer(panel, &s.item(flags))?, color)
             } else {
-                let color = crate::text_color_of(&s.section_header(disabled))
-                    .or_else(|| crate::text_color_of(&s.item_label(disabled)));
-                (panel, color)
+                // kde-breeze states a header no disabled look (K1298): it
+                // takes the theme's disabled text.
+                let [rest, off] = [WidgetState::NONE, disabled].map(|q| s.section_header(q));
+                assert_eq!(rest.color, off.color);
+                (panel, Some(crate::to_color(r.colors.disabled_text)))
             };
             let color = color.ok_or("no label colour")?;
             let got = px(&window, &shot, row.x + 3.0, row.center_y());

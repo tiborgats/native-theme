@@ -15,7 +15,7 @@ use super::text_field::tests::{El, Swatch, TestResult, Window};
 use super::*;
 use crate::Mapped;
 
-const SIZE: Size = Size::new(300.0, 160.0);
+const SIZE: Size = Size::new(300.0, 200.0);
 const SCALE: f32 = 2.0;
 const OPTIONS: &[&str] = &["Alpha", "Beta"];
 /// How far a channel may lie from the colour worked out, each layer rounded
@@ -1596,7 +1596,8 @@ fn a_disabled_widget_looks_disabled_under_every_preset() -> TestResult {
 
 /// Under kde-breeze, which states another look for every disabled part, the
 /// theme's opacity and those of its widgets are 1, and were they another
-/// they would dim nothing.
+/// they would dim nothing. A disabled side bar's heading, which was not read
+/// (kde-more.md K1298), is given one here.
 #[test]
 fn a_part_with_a_disabled_look_of_its_own_takes_no_opacity() -> TestResult {
     let mut wrong = Vec::new();
@@ -1604,7 +1605,14 @@ fn a_part_with_a_disabled_look_of_its_own_takes_no_opacity() -> TestResult {
         ("light", ThemeContext::light()),
         ("dark", ThemeContext::dark()),
     ] {
-        let r = theme(Preset::KdeBreeze, &ctx);
+        let mut r = theme(Preset::KdeBreeze, &ctx);
+        let heading = native_theme::SidebarRule::new()
+            .states(WidgetState::DISABLED)
+            .section_header(native_theme::TextPatch::new().color(r.colors.disabled_text));
+        r.sidebar = native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_patch(native_theme::ThemePatch::new().sidebar(heading))
+            .resolve(&ctx)
+            .sidebar;
         assert_eq!(r.colors.disabled_opacity, 1.0);
         let mut faint = r.clone();
         faint.colors.disabled_opacity = 0.5;

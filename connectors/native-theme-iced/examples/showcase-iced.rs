@@ -54213,7 +54213,7 @@ mod tests {
     fn a_covered_control_holds_no_focus() {
         let window = |covered: bool, page: usize| {
             under_dialog::under_dialog(
-                text_input("", "").on_input(Message::TextInputChanged),
+                iced::widget::TextInput::new("", "").on_input(Message::TextInputChanged),
                 covered,
                 page,
             )
