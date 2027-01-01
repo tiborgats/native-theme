@@ -3169,7 +3169,7 @@ struct Generation {
     /// the bar.
     title_bar_line_align: StrokeAlign,
     /// Where the title stands in the plain window's title bar.
-    title_place: TitleAlign,
+    title_align: TitleAlign,
     /// A caption button's diameter.
     caption_button_diameter: f32,
     /// The space between two caption buttons, and before and above the first.
@@ -3579,8 +3579,8 @@ const MONTEREY: Generation = Generation {
     // `window.title_bar.stroke`: the line is the first row below the 28 (measured,
     // measured/macos-rows.md F2W-4.4, MAC-60.12)
     title_bar_line_align: StrokeAlign::Outside,
-    // `window.title_place`: centred (measured, macos.md E14, measured/macos-rows.md F2W-3.1)
-    title_place: TitleAlign::Center,
+    // `window.title_align`: centred (measured, macos.md E14, measured/macos-rows.md F2W-3.1)
+    title_align: TitleAlign::Center,
     // `window.caption_button` min_size, margin: circles 12 across and 20 apart, the first 8 from
     // the window's leading edge and from its top (measured, macos.md E15, measured/macos-rows.md
     // F2W-2.1)
@@ -4099,9 +4099,9 @@ const TAHOE: Generation = Generation {
     // `window.title_bar.stroke`: the line is the bar's last row (measured,
     // measured/macos-rows.md MAC-58.26, MAC-60.12)
     title_bar_line_align: StrokeAlign::Inside,
-    // `window.title_place`: after the three buttons (measured, macos.md E14,
+    // `window.title_align`: after the three buttons (measured, macos.md E14,
     // measured/macos-rows.md F2W-3.2)
-    title_place: TitleAlign::Start,
+    title_align: TitleAlign::Start,
     // `window.caption_button` min_size, margin: circles 14 across and 23 apart, the first 9 from
     // the window's leading edge and from its top (measured, macos.md E15, measured/macos-rows.md
     // F2W-2.2)
@@ -7142,7 +7142,7 @@ fn window(
         caption_button.build(),
         RuleBuilder::new(IconStyle::default()).build(),
     );
-    window.title_place = Some(g.title_place);
+    window.title_align = Some(g.title_align);
     window
 }
 

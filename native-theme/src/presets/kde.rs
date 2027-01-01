@@ -12314,9 +12314,9 @@ fn window(
     // could not read (`SystemOverrides::caption_layout_unread`), which K986 shows KWin draws as
     // the user wrote it, not as this one
     chrome.caption_layout = caption_layout;
-    // `window.title_place`: kde-more.md K915 (measured, default kwinrc): the caption's ink 256 to
+    // `window.title_align`: kde-more.md K915 (measured, default kwinrc): the caption's ink 256 to
     // 381 of a window 640 wide, its middle; K1051 (measured): the same in a maximized window
-    chrome.title_place = Some(TitleAlign::Center);
+    chrome.title_align = Some(TitleAlign::Center);
     chrome
 }
 

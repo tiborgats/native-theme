@@ -2939,12 +2939,12 @@ fn the_controls_answer_as_app_kit_s() {
             Some(MnemonicUnderline::NoMnemonics),
             "{preset:?}"
         );
-        let place = if preset == Preset::MacosMonterey {
+        let align = if preset == Preset::MacosMonterey {
             TitleAlign::Center
         } else {
             TitleAlign::Start
         };
-        assert_eq!(theme.window.title_place, Some(place), "{preset:?}");
+        assert_eq!(theme.window.title_align, Some(align), "{preset:?}");
         let width = theme.sidebar.width;
         assert_eq!(width.map(|w| w.in_window(800.0)), Some(140.0));
         assert_eq!(width.map(|w| w.in_window(2000.0)), Some(300.0));

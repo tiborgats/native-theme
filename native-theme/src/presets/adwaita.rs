@@ -4686,8 +4686,8 @@ fn window(
     // (measured): the header bar's whole content at 0.5
     window.inactive_content_opacity = Some(BACKDROP_OPACITY);
     window.fullscreen_title_bar = Some(true);
-    // `window.title_place`: gnome-rows.md GN-20 (measured): the title centred
-    window.title_place = Some(TitleAlign::Center);
+    // `window.title_align`: gnome-rows.md GN-20 (measured): the title centred
+    window.title_align = Some(TitleAlign::Center);
     window
 }
 

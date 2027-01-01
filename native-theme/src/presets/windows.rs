@@ -4957,7 +4957,7 @@ fn window(
         RuleBuilder::new(IconStyle::default()).build(),
     );
     // After the window's icon (windows-rows.md W-124, measured).
-    window.title_place = Some(TitleAlign::Start);
+    window.title_align = Some(TitleAlign::Start);
     window
 }
 

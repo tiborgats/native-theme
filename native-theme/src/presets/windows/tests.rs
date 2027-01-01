@@ -4446,7 +4446,7 @@ fn the_title_bar_is_as_measured() {
         let bar = window.title_bar(WindowState::default());
         assert!(bar.stated.contains(PartStated::STROKE));
         assert_eq!(bar.stroke, Stroke::None);
-        assert_eq!(window.title_place, Some(TitleAlign::Start));
+        assert_eq!(window.title_align, Some(TitleAlign::Start));
         assert_eq!(window.title_bar_height(maximized), None);
         let bar = window.title_bar(maximized);
         assert!(bar.stated.contains(PartStated::CORNERS));

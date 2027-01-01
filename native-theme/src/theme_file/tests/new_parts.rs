@@ -827,11 +827,11 @@ a_field_is_read_back! {
 }
 
 a_field_is_read_back! {
-    /// `window.title_place`; a group box's title states none.
+    /// `window.title_align`; a group box's title states none.
     the_window_title_s_place_is_read_back:
-    window.title_place = TitleAlign::Center;
-    ThemePatch::new().window(WindowPatch::new().title_place(TitleAlign::Center));
-    "[window]\ntitle_place = \"center\"\n";
+    window.title_align = TitleAlign::Center;
+    ThemePatch::new().window(WindowPatch::new().title_align(TitleAlign::Center));
+    "[window]\ntitle_align = \"center\"\n";
     "[widgets.group_box]\ntitle_align = \"start\"\n"
 }
 
@@ -945,7 +945,7 @@ a_field_is_read_back! {
     window.inactive_content_opacity = 0.5;
     ThemePatch::new().window(WindowPatch::new().inactive_content_opacity(0.5));
     "[window]\ninactive_content_opacity = 0.5\n";
-    "[window]\ntitle_place = \"center\"\n"
+    "[window]\ntitle_align = \"center\"\n"
 }
 
 a_field_is_read_back! {

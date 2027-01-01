@@ -1199,8 +1199,8 @@ sparse! {
     /// A sparse [`WindowChrome`]: the title's place and the application's
     /// content in an inactive window's title bar it states.
     pub struct WindowPatch {
-        /// `title_place`.
-        title_place: opt TitleAlign,
+        /// `title_align`.
+        title_align: opt TitleAlign,
         /// `inactive_content_opacity`, in `0.0..=1.0`.
         inactive_content_opacity: opt f32,
     }
@@ -1217,7 +1217,7 @@ impl WindowPatch {
 
     /// What it states written, a number where finite.
     fn apply_to(&self, window: &mut WindowChrome) {
-        set_some(&mut window.title_place, self.title_place);
+        set_some(&mut window.title_align, self.title_align);
         set_some(
             &mut window.inactive_content_opacity,
             self.inactive_content_opacity.filter(Finite::all_finite),
