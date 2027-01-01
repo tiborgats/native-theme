@@ -1109,7 +1109,8 @@ fn under_none_a_short_progress_fill_is_shown_whole() -> TestResult {
 }
 
 /// A progress bar's track stroked on one side alone, 1 and 2 px wide, is that line along that
-/// side inside the bar and no outline round it (0.8.3 spec, the egui part, E8).
+/// side inside the bar and no outline round it (0.8.3 spec, the egui part, E8); the bar's corners
+/// are square here, as a line on a round one runs out round it.
 #[test]
 fn a_progress_bar_track_lined_on_one_side_has_that_line_alone() -> TestResult {
     let magenta = egui::Color32::from_rgb(255, 0, 255);
@@ -1123,7 +1124,8 @@ fn a_progress_bar_track_lined_on_one_side_has_that_line_alone() -> TestResult {
                 }
             });
             let patch = format!(
-                "[[widgets.progress_bar.rules]]\nstates = []\ntrack.stroke = {{ {} }}\n",
+                "[[widgets.progress_bar.rules]]\nstates = []\ntrack.corners = 0.0\n\
+                 track.stroke = {{ {} }}\n",
                 sides.join(", ")
             );
             let ctx = patched_installed(Preset::KdeBreeze, &patch)?;

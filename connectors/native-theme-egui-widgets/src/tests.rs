@@ -2768,13 +2768,13 @@ fn the_progress_bar_draws_its_lines_as_breeze() -> TestResult {
 }
 
 /// With no `desired_width`, the bar is the `Ui`'s available width, at least
-/// `progress_bar.track(NONE)`'s minimum width, where egui's own floor is 96: macos-monterey's
-/// is wider than a 50-point column, kde-breeze's not.
+/// `progress_bar.track(NONE)`'s minimum width, where egui's own floor is 96: adwaita's 150 is
+/// wider than a 50-point column, kde-breeze's not.
 #[test]
 fn the_progress_bar_is_at_least_its_min_width() -> TestResult {
     let column = 50.0;
     let mut wider = 0;
-    for preset in [Preset::MacosMonterey, Preset::KdeBreeze] {
+    for preset in [Preset::Adwaita, Preset::KdeBreeze] {
         let theme = NtTheme::preset(preset);
         let min = crate::progress_bar::Bar::of(&light(&theme))
             .min_width
