@@ -46,6 +46,7 @@ mod lists;
 mod lists_select;
 mod mask_pixels;
 mod menu;
+mod menu_keys;
 mod menu_layers;
 mod mnemonics;
 mod number_field;

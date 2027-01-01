@@ -2,9 +2,9 @@
 
 use gpui::Pixels;
 use gpui_component::theme::Theme;
+use native_theme::{ResolvedTheme as NtTheme, WidgetState};
 #[cfg(feature = "widgets")]
-use native_theme::TabIndicatorSide;
-use native_theme::{ResolvedTheme as NtTheme, SidebarInteraction, WidgetState};
+use native_theme::{SidebarInteraction, TabIndicatorSide};
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::ring_stroke_color_of;
 #[cfg(feature = "widgets")]

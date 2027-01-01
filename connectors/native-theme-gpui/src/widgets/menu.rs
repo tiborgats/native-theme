@@ -41,6 +41,7 @@ use super::button::bands_inside;
 use super::dim::Dim;
 use super::frame::{Fade, Motion, or_rounded, padding_inside};
 use super::interaction::Toolkit;
+use super::list_keys::letter_of;
 use super::mnemonic::{mnemonic_key, mnemonic_keys_on};
 use super::popup::QtPlaced;
 use super::{
@@ -584,6 +585,16 @@ fn placed_as_kdes(cx: &App) -> bool {
 /// click.
 fn qmenu(cx: &App) -> bool {
     Toolkit::installed(cx, Toolkit::menu) == Some(Toolkit::Qt)
+}
+
+/// Whether the pointer on a submenu's row opens the submenu: in GNOME's menu
+/// only where the theme states the time it does after
+/// (`timings.menu_hover_open_ms`), as a sliding submenu's row is only lit
+/// (gnome-rows.md GN-27, GN-84.7); in every other one.
+fn opens_by_pointer(cx: &App) -> bool {
+    let skin = Skin::of(cx);
+    skin.look()
+        .is_none_or(|look| look.toolkit != Some(Toolkit::Gtk) || look.hover_open.is_some())
 }
 
 /// Whether the theme has a press outside an open context menu close it and
@@ -1356,8 +1367,14 @@ pub enum MenuEvent {
 /// drawn in gpui-component's tokens.
 ///
 /// Where the theme leaves `menu.interaction` unstated, a menu and a menu
-/// bar answer no key, a click choosing a row; the keys below are where it
-/// states `QMenu` (kde-breeze).
+/// bar answer no key but Escape, which closes them, a click choosing a row.
+/// Where it states GNOME's menu or macOS's, the keys are theirs
+/// (`Menu::key_of`): in both Up and Down go to the enabled row before and
+/// after, not round, Enter runs the highlighted one, Right and Left open and
+/// close a submenu and Escape closes the menu; GNOME's opens with its first
+/// row highlighted, and macOS's with none, where a letter goes to the first
+/// row that begins with it. The keys below are where it states `QMenu`
+/// (kde-breeze).
 ///
 /// Keys, as `QMenu` takes them under Breeze: Up and Down (Tab and
 /// Shift+Tab alike, not measured) move the highlight over the enabled rows,
@@ -1523,6 +1540,9 @@ impl Menu {
             }
             menu.context = true;
             menu.popover = Some(GlobalState::register_deferred_popover(cx));
+            menu.highlighted = menu
+                .highlighted
+                .or_else(|| menu.current_at_opening(false, cx));
             menu
         });
         menu.read(cx).focus.clone().focus(window, cx);
@@ -1671,6 +1691,44 @@ impl Menu {
         next.and_then(|at| enabled.get(at).copied())
     }
 
+    /// The row highlighted as the menu opens, `by_key` where a key opened
+    /// it: GNOME's first, however it opened (gnome-rows.md GN-27), a
+    /// submenu's by a key alone, as it is not measured; none in macOS's
+    /// (macos-rows.md F2I-11.1, MENUS-4.7); else the first by a key alone.
+    fn current_at_opening(&self, by_key: bool, cx: &App) -> Option<usize> {
+        let first = match Toolkit::installed(cx, Toolkit::menu) {
+            Some(Toolkit::Gtk) => by_key || self.depth == 0,
+            Some(Toolkit::AppKit) => false,
+            Some(Toolkit::Qt) | None => by_key,
+        };
+        first.then(|| self.next(None, true)).flatten()
+    }
+
+    /// The enabled row after the highlighted one, or before it, which at an
+    /// end is none (macos-rows.md F2I-11.1, MENUS-4.7: Down stops at the
+    /// last item); the first or the last where none is highlighted.
+    fn beside(&self, forward: bool) -> Option<usize> {
+        let Some(from) = self.highlighted else {
+            return self.next(None, forward);
+        };
+        let mut enabled = self.enabled().into_iter();
+        if forward {
+            enabled.find(|&ix| ix > from)
+        } else {
+            enabled.rfind(|&ix| ix < from)
+        }
+    }
+
+    /// The first enabled row whose label begins with `letter`, lower-cased.
+    fn beginning_with(&self, letter: &str) -> Option<usize> {
+        self.enabled().into_iter().find(|&ix| {
+            self.rows
+                .get(ix)
+                .and_then(Row::item)
+                .is_some_and(|item| self.shown(&item.label).to_lowercase().starts_with(letter))
+        })
+    }
+
     /// The menu at the root of this one's chain, where this one is a
     /// submenu.
     fn root(&self, cx: &App) -> Option<Entity<Self>> {
@@ -1777,7 +1835,8 @@ impl Menu {
     }
 
     /// Opens the submenu of row `ix`, if it is an enabled one, its first
-    /// row highlighted where `by_key`.
+    /// row highlighted where `by_key`, but in macOS's menu
+    /// ([`Menu::current_at_opening`]).
     fn open_submenu(
         &mut self,
         ix: usize,
@@ -1791,7 +1850,8 @@ impl Menu {
             let menu = menu.clone();
             menu.update(cx, |menu, cx| {
                 if by_key {
-                    menu.highlight_first(cx);
+                    menu.highlighted = menu.current_at_opening(true, cx);
+                    cx.notify();
                 }
                 menu.focus.focus(window, cx);
             });
@@ -1823,8 +1883,8 @@ impl Menu {
             }
             menu.context = context;
             menu.label = Some(label);
-            if by_key {
-                menu.highlighted = menu.next(None, true);
+            if let Some(row) = menu.current_at_opening(by_key, cx) {
+                menu.highlighted = Some(row);
             }
             menu
         });
@@ -2017,6 +2077,11 @@ impl Menu {
     /// mnemonics were asked already, the menu offering itself to the
     /// window's interceptor as it is drawn (`mnemonic::offer_menu`).
     fn key_pressed(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let toolkit = Toolkit::installed(cx, Toolkit::menu);
+        if let Some(toolkit) = toolkit.filter(|toolkit| *toolkit != Toolkit::Qt) {
+            self.key_of(toolkit, event, window, cx);
+            return;
+        }
         let held = event.keystroke.modifiers;
         let key = event.keystroke.key.as_str();
         let back = gpui::Modifiers::shift();
@@ -2041,6 +2106,73 @@ impl Menu {
             _ if self.inline => return,
             "tab" => self.highlight(self.next(self.highlighted, held != back), cx),
             "escape" => self.escape(window, cx),
+            _ if keys::stays(key, window) => {}
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
+    /// A key pressed in the menu of `toolkit`, another than Qt's. Measured:
+    ///
+    /// * GNOME's `GtkPopoverMenu` (gnome-rows.md GN-27): Up and Down go to
+    ///   the item before and after, Home and End do not move, Right opens a
+    ///   submenu and Left closes it, Escape closes the menu, the focus back
+    ///   where it was.
+    /// * macOS's `NSMenu` (macos-rows.md F2I-11.1 to F2I-11.4, MENUS-4.7):
+    ///   Down goes to the first item where none is highlighted, else to the
+    ///   next one that is enabled, and stops at the last; a letter goes to
+    ///   the first item that begins with it; Right opens a submenu, its item
+    ///   staying highlighted and none in the submenu; Left closes it; Escape
+    ///   closes the menu.
+    ///
+    /// What neither row says is as gpui-component's `PopupMenu`
+    /// (`menu/popup_menu.rs`): Enter runs the highlighted item, or does
+    /// nothing with none; macOS's Home and End go to the first and the last;
+    /// Escape in a submenu closes every menu; but at an end no key goes
+    /// round. Every other key a popup keeps, and it does nothing.
+    fn key_of(
+        &mut self,
+        toolkit: Toolkit,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if toolkit == Toolkit::AppKit
+            && !self.inline
+            && let Some(letter) = letter_of(event)
+        {
+            let row = self.beginning_with(&letter);
+            if row.is_some() {
+                self.highlight(row, cx);
+            }
+            cx.stop_propagation();
+            return;
+        }
+        if event.keystroke.modifiers.modified() {
+            return;
+        }
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let key = event.keystroke.key.as_str();
+        match key {
+            "up" | "down" => {
+                let row = self.beside(key == "down");
+                if row.is_some() {
+                    self.highlight(row, cx);
+                }
+            }
+            "enter" => {
+                if let Some(ix) = self.highlighted {
+                    self.choose(ix, true, window, cx);
+                }
+            }
+            "left" => self.sideways(rtl, window, cx),
+            "right" => self.sideways(!rtl, window, cx),
+            "home" | "end" if toolkit == Toolkit::Gtk => {}
+            "home" => self.highlight(self.next(None, true), cx),
+            "end" => self.highlight(self.next(None, false), cx),
+            "escape" if self.inline && self.submenu.is_some() => self.close_submenu(window, cx),
+            _ if self.inline => return,
+            "escape" => self.kit_escape(window, cx),
             _ if keys::stays(key, window) => {}
             _ => return,
         }
@@ -2274,7 +2406,8 @@ impl Menu {
         let open_at = self.submenu.as_ref().map(|(at, ..)| *at);
         let wants = row
             .and_then(|ix| self.rows.get(ix))
-            .is_some_and(|row| matches!(row, Row::Submenu(..)));
+            .is_some_and(|row| matches!(row, Row::Submenu(..)))
+            && opens_by_pointer(cx);
         if row.is_some() && open_at == row {
             self.hover_task = None;
             self.sloppy_task = None;
@@ -2331,7 +2464,9 @@ impl Menu {
     fn settle_hover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.hover_task = None;
         match self.highlighted {
-            Some(ix) if matches!(self.rows.get(ix), Some(Row::Submenu(..))) => {
+            Some(ix)
+                if matches!(self.rows.get(ix), Some(Row::Submenu(..))) && opens_by_pointer(cx) =>
+            {
                 self.open_submenu(ix, false, window, cx);
             }
             _ => {
@@ -2636,7 +2771,7 @@ impl Render for Menu {
             super::mnemonic::offer_menu(cx.weak_entity(), cx);
         }
         let skin = Skin::of(cx);
-        let qmenu = skin.look().and_then(|look| look.toolkit) == Some(Toolkit::Qt);
+        let answers = skin.look().is_some_and(|look| look.toolkit.is_some());
         // The panel's padding from its line's inner edge (K88: Breeze's
         // items 3 inside the 1 px line); the frame paints the line without
         // taking room in the layout.
@@ -2909,7 +3044,7 @@ impl Render for Menu {
         });
         menu.role(Role::Menu)
             .when_some(self.label.clone(), |menu, label| menu.aria_label(label))
-            .when(qmenu, |menu| {
+            .when(answers, |menu| {
                 menu.key_context(match (self.inline, self.submenu.is_some()) {
                     (false, _) => keys::LIST,
                     (true, false) => keys::INLINE_MENU,
@@ -2917,7 +3052,7 @@ impl Render for Menu {
                 })
                 .on_key_down(cx.listener(Self::key_pressed))
             })
-            .when(!qmenu && !self.inline, |menu| {
+            .when(!answers && !self.inline, |menu| {
                 menu.on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                     if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
                         cx.stop_propagation();
@@ -3838,8 +3973,8 @@ impl MenuBar {
         let title = self.shown_title(ix).unwrap_or(title);
         let menu = cx.new(|cx| {
             let mut menu = Menu::with(rows, cx.focus_handle(), restore, None, 0);
-            if by_key {
-                menu.highlighted = menu.next(None, true);
+            if let Some(row) = menu.current_at_opening(by_key, cx) {
+                menu.highlighted = Some(row);
             }
             if mnemonics.is_some() {
                 menu.mnemonics = mnemonics;
