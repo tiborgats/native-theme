@@ -1828,6 +1828,7 @@ where
             *self.selected = Some(row);
             shell.publish((self.on_select)(option.clone()));
         }
+        self.marked.set(Some(row));
         *self.taken = true;
         self.close(shell);
     }
