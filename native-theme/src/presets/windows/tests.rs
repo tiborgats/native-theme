@@ -1,7 +1,7 @@
 use super::*;
 
 use crate::preset::Theme;
-use crate::query::{ButtonQuery, ListQuery, MotionPreference};
+use crate::query::{ButtonQuery, ListQuery, MotionPreference, StatusQuery};
 use crate::style::PartStated;
 use crate::window::WindowState;
 
@@ -100,15 +100,15 @@ fn the_default_button_and_the_text_field_fill_to_the_outline_s_inner_edge() {
 fn a_primary_button_is_the_accent_until_disabled() {
     for (theme, c) in both_schemes()
         .iter()
-        .zip([constants(Scheme::Light), constants(Scheme::Dark)])
+        .zip([expected(Scheme::Light), expected(Scheme::Dark)])
     {
         let accent_fill = theme
             .button
             .body(ButtonQuery::new(WidgetState::CHECKED))
             .fill;
         for (state, opacity) in [
-            (WidgetState::HOVER, ACCENT_FILL_SECONDARY_OPACITY),
-            (WidgetState::PRESSED, ACCENT_FILL_TERTIARY_OPACITY),
+            (WidgetState::HOVER, HOVERED_ACCENT),
+            (WidgetState::PRESSED, PRESSED_ACCENT),
             (WidgetState::CHECKED, 1.0),
         ] {
             let query = ButtonQuery::primary().state(state);
@@ -149,12 +149,17 @@ fn a_primary_button_is_the_accent_until_disabled() {
 fn a_checked_indicator_keeps_its_fill_under_the_pointer_and_its_own_when_disabled() {
     let [light, dark] = both_schemes();
     for (theme, accent_disabled, mark_disabled, colors) in [
-        (light, [0, 0, 0, 0x37], [0xff, 0xff, 0xff, 0xff], &LIGHT),
+        (
+            light,
+            [0, 0, 0, 0x37],
+            [0xff, 0xff, 0xff, 0xff],
+            expected(Scheme::Light),
+        ),
         (
             dark,
             [0xff, 0xff, 0xff, 0x28],
             [0xff, 0xff, 0xff, 0x87],
-            &DARK,
+            expected(Scheme::Dark),
         ),
     ] {
         let checked = WidgetState::CHECKED;
@@ -233,10 +238,7 @@ fn the_hovered_switch_and_check_box_are_whole_fills() {
                 .track(WidgetState::HOVER | WidgetState::CHECKED)
                 .fill,
         );
-        assert_eq!(
-            on_hover,
-            on.map(|c| c.mul_alpha(ACCENT_FILL_SECONDARY_OPACITY))
-        );
+        assert_eq!(on_hover, on.map(|c| c.mul_alpha(HOVERED_ACCENT)));
         for hovered in [
             theme.checkbox.indicator(WidgetState::HOVER).fill,
             theme.radio.indicator(WidgetState::HOVER).fill,
@@ -301,7 +303,7 @@ fn a_selected_item_wins_over_the_pointer() {
 fn a_checked_push_button_hovered_or_pressed_keeps_its_checked_look() {
     for (theme, c) in both_schemes()
         .iter()
-        .zip([constants(Scheme::Light), constants(Scheme::Dark)])
+        .zip([expected(Scheme::Light), expected(Scheme::Dark)])
     {
         let body = |state| theme.button.body(ButtonQuery::new(state));
         let label = |state| theme.button.label(ButtonQuery::new(state)).color;
@@ -312,14 +314,14 @@ fn a_checked_push_button_hovered_or_pressed_keeps_its_checked_look() {
         );
         assert_eq!(
             body(checked | hover).fill,
-            Paint::Solid(c.accent_fill.mul_alpha(ACCENT_FILL_SECONDARY_OPACITY))
+            Paint::Solid(c.accent_fill.mul_alpha(HOVERED_ACCENT))
         );
         assert_eq!(body(checked | hover).stroke, body(checked).stroke);
         assert_eq!(label(checked | hover), label(checked));
         let checked_pressed = body(checked | pressed);
         assert_eq!(
             checked_pressed.fill,
-            Paint::Solid(c.accent_fill.mul_alpha(ACCENT_FILL_TERTIARY_OPACITY))
+            Paint::Solid(c.accent_fill.mul_alpha(PRESSED_ACCENT))
         );
         assert_eq!(checked_pressed.stroke, Stroke::None);
         assert_ne!(body(pressed).stroke, Stroke::None);
@@ -419,7 +421,7 @@ fn the_accent_elevation_border_is_control_stroke_color_on_accent_default() {
             };
             let push = |state| theme.button.body(ButtonQuery::new(state)).stroke;
             let tool = |state| theme.toolbar.button(state).stroke;
-            let tool_edge = Stroke::uniform(TOOLBAR_TOGGLE_BORDER_WIDTH, on_accent);
+            let tool_edge = Stroke::uniform(1.0, on_accent);
             for state in [WidgetState::NONE, WidgetState::HOVER] {
                 assert_eq!(primary(state).prevailing(), edge, "{scheme:?} {state:?}");
                 assert_eq!(
@@ -501,13 +503,7 @@ fn the_elevation_borders_state_their_edge_per_side() {
         let elevated = edge_stroke(width, neutral, neutral_edge, top, outside);
         let text = edge_stroke(width, neutral, text_edge, false, outside);
         let accent = edge_stroke(width, on_accent, accent_edge, false, inside);
-        let tool_accent = edge_stroke(
-            TOOLBAR_TOGGLE_BORDER_WIDTH,
-            on_accent,
-            accent_edge,
-            false,
-            inside,
-        );
+        let tool_accent = edge_stroke(1.0, on_accent, accent_edge, false, inside);
         let flat = Stroke::uniform_aligned(width, neutral, outside);
         let push = |state| theme.button.body(ButtonQuery::new(state)).stroke;
         let primary = |state| {
@@ -547,10 +543,7 @@ fn the_elevation_borders_state_their_edge_per_side() {
             (&elevated, Stroke::uniform_aligned(width, neutral, outside)),
             (&text, Stroke::uniform_aligned(width, neutral, outside)),
             (&accent, Stroke::uniform(width, on_accent)),
-            (
-                &tool_accent,
-                Stroke::uniform(TOOLBAR_TOGGLE_BORDER_WIDTH, on_accent),
-            ),
+            (&tool_accent, Stroke::uniform(1.0, on_accent)),
         ] {
             assert_eq!(got.prevailing(), three, "{scheme:?}");
         }
@@ -631,8 +624,8 @@ fn a_checked_toolbar_button_keeps_the_accent_under_the_pointer() {
     for theme in both_schemes() {
         let checked = theme.toolbar.button(WidgetState::CHECKED);
         for (state, opacity) in [
-            (WidgetState::HOVER, ACCENT_FILL_SECONDARY_OPACITY),
-            (WidgetState::PRESSED, ACCENT_FILL_TERTIARY_OPACITY),
+            (WidgetState::HOVER, HOVERED_ACCENT),
+            (WidgetState::PRESSED, PRESSED_ACCENT),
         ] {
             assert_ne!(theme.toolbar.button(state), checked, "{state:?}");
             assert_eq!(
@@ -694,21 +687,49 @@ fn right_to_left_mirrors_the_unequal_sides() {
         let theme = Theme::preset(Preset::Windows11);
         let ltr = theme.resolve(&ctx);
         let rtl = theme.resolve(&ctx.clone().with_direction(Direction::Rtl));
-        let mirrored = |e: Edges| Edges::new(e.top, e.left, e.bottom, e.right);
-        let row = ListQuery::new(WidgetState::NONE);
-        assert_eq!(ltr.list.row(row).padding.left, LIST_ROW_PADDING_LEFT);
+        // Top, right, bottom, left, left to right and right to left.
+        let sides = |t: &ResolvedTheme| {
+            [
+                t.list.row(ListQuery::new(REST)).padding,
+                t.input.field(REST).padding,
+                t.text_area.field(REST).padding,
+                t.toolbar.bar(REST).padding,
+                t.combo_box.field(REST).padding,
+                t.expander.header(REST).padding,
+                t.expander.arrow_button(REST).margin,
+                t.tab.close_button(REST).margin,
+                t.message.container(StatusQuery::new(REST)).padding,
+            ]
+        };
         assert_eq!(
-            rtl.list.row(row).padding,
-            mirrored(ltr.list.row(row).padding)
+            sides(&ltr),
+            [
+                Edges::new(0.0, 12.0, 0.0, 16.0),
+                Edges::new(5.0, 6.0, 6.0, 10.0),
+                Edges::new(5.0, 6.0, 6.0, 10.0),
+                Edges::new(0.0, 0.0, 0.0, 4.0),
+                Edges::new(5.0, 0.0, 7.0, 12.0),
+                Edges::new(0.0, 18.0, 0.0, 16.0),
+                Edges::new(0.0, 8.0, 0.0, 0.0),
+                Edges::new(0.0, 0.0, 0.0, 4.0),
+                Edges::new(0.0, 0.0, 0.0, 16.0),
+            ]
         );
         assert_eq!(
-            rtl.input.field(WidgetState::NONE).padding,
-            mirrored(ltr.input.field(WidgetState::NONE).padding)
+            sides(&rtl),
+            [
+                Edges::new(0.0, 16.0, 0.0, 12.0),
+                Edges::new(5.0, 10.0, 6.0, 6.0),
+                Edges::new(5.0, 10.0, 6.0, 6.0),
+                Edges::new(0.0, 4.0, 0.0, 0.0),
+                Edges::new(5.0, 12.0, 7.0, 0.0),
+                Edges::new(0.0, 16.0, 0.0, 18.0),
+                Edges::new(0.0, 0.0, 0.0, 8.0),
+                Edges::new(0.0, 4.0, 0.0, 0.0),
+                Edges::new(0.0, 16.0, 0.0, 0.0),
+            ]
         );
-        assert_eq!(
-            rtl.toolbar.bar(WidgetState::NONE).padding,
-            mirrored(ltr.toolbar.bar(WidgetState::NONE).padding)
-        );
+        // And nothing else differs.
         let mut same = rtl.clone();
         same.context = ltr.context.clone();
         same.list = ltr.list.clone();
@@ -789,7 +810,8 @@ fn reduced_motion_ends_every_change_at_once() {
     };
     assert_eq!(
         exits(&resolve(MotionPreference::Full)),
-        [MENU_EXIT, COMBO_BOX_LIST_EXIT, DIALOG_EXIT,].map(|t| Some((t.duration_ms, t.delay_ms)))
+        // windows.md E74, E75, E18
+        [Some((83, 0)), Some((83, 84)), Some((167, 0))]
     );
     for motion in [MotionPreference::None, MotionPreference::Reduced] {
         let theme = resolve(motion);
@@ -944,7 +966,7 @@ fn a_high_contrast_check_box_takes_the_system_colours() {
     let normal = theme.resolve(&ThemeContext::light());
     assert_eq!(
         normal.checkbox.indicator(WidgetState::HOVER).fill,
-        solid(LIGHT.alt_fill_tertiary)
+        solid(srgb8(0x0000_000f))
     );
 }
 
@@ -986,8 +1008,8 @@ fn a_checked_or_mixed_box_hovered_and_pressed_takes_the_accent_s_secondary_and_t
         let rest_mark = theme.checkbox.checkmark(WidgetState::CHECKED).color;
         for state in [WidgetState::CHECKED, WidgetState::INDETERMINATE] {
             for (extra, opacity) in [
-                (WidgetState::HOVER, ACCENT_FILL_SECONDARY_OPACITY),
-                (WidgetState::PRESSED, ACCENT_FILL_TERTIARY_OPACITY),
+                (WidgetState::HOVER, HOVERED_ACCENT),
+                (WidgetState::PRESSED, PRESSED_ACCENT),
             ] {
                 let expected = accent.mul_alpha(opacity);
                 let part = theme.checkbox.indicator(state | extra);
@@ -1009,8 +1031,8 @@ fn a_checked_or_mixed_box_hovered_and_pressed_takes_the_accent_s_secondary_and_t
         }
         let rest_dot = theme.radio.dot(WidgetState::CHECKED).fill;
         for (extra, opacity) in [
-            (WidgetState::HOVER, ACCENT_FILL_SECONDARY_OPACITY),
-            (WidgetState::PRESSED, ACCENT_FILL_TERTIARY_OPACITY),
+            (WidgetState::HOVER, HOVERED_ACCENT),
+            (WidgetState::PRESSED, PRESSED_ACCENT),
         ] {
             let expected = accent.mul_alpha(opacity);
             let state = WidgetState::CHECKED | extra;
@@ -1065,7 +1087,7 @@ fn a_high_contrast_hovered_on_switch_is_the_button_face() {
             .switch
             .track(WidgetState::HOVER | WidgetState::CHECKED)
             .fill,
-        Paint::Solid(accent.mul_alpha(ACCENT_FILL_SECONDARY_OPACITY))
+        Paint::Solid(accent.mul_alpha(HOVERED_ACCENT))
     );
 }
 
@@ -1249,14 +1271,11 @@ fn a_high_contrast_button_takes_the_system_colours() {
     for state in [WidgetState::NONE, hover, pressed] {
         assert_eq!(
             toolbar_edge(checked | state),
-            Stroke::uniform(TOOLBAR_TOGGLE_BORDER_WIDTH, highlight),
+            Stroke::uniform(1.0, highlight),
             "{state:?}"
         );
     }
-    assert_eq!(
-        toolbar_edge(checked | disabled),
-        Stroke::uniform(TOOLBAR_TOGGLE_BORDER_WIDTH, gray)
-    );
+    assert_eq!(toolbar_edge(checked | disabled), Stroke::uniform(1.0, gray));
     let toolbar = |state: WidgetState| high.toolbar.button(state).fill;
     assert_eq!(toolbar(hover), Paint::Solid(highlight));
     assert_eq!(toolbar(pressed), Paint::Solid(highlight));
@@ -1946,10 +1965,7 @@ fn contrast_themes_colour_switch_slider_and_scroll_bar() {
             theme.switch.track(CHECKED).stroke,
             Stroke::uniform(width, t.highlight)
         );
-        assert_eq!(
-            theme.slider.track(REST).min_size,
-            [None, Some(HIGH_CONTRAST_SLIDER_TRACK_HEIGHT)]
-        );
+        assert_eq!(theme.slider.track(REST).min_size, [None, Some(2.0)]);
     }
 }
 
@@ -2377,11 +2393,83 @@ fn distinct_palette(scheme: Scheme) -> Palette {
     }
 }
 
-/// The preset's constants of `scheme`.
-fn constants(scheme: Scheme) -> SchemeColors {
-    match scheme {
-        Scheme::Light => LIGHT,
-        Scheme::Dark => DARK,
+/// `AccentFillColorSecondary` and `…Tertiary`: the accent's fill at 0.9 and
+/// at 0.8 (Common_themeresources_any.xaml, `AccentFillColorSecondaryBrush`
+/// and `AccentFillColorTertiaryBrush`).
+const HOVERED_ACCENT: f32 = 0.9;
+const PRESSED_ACCENT: f32 = 0.8;
+
+/// The colours the tests expect of a scheme, written out rather than read
+/// from the preset.
+struct Expected {
+    accent_fill: Color,
+    accent_fill_disabled: Color,
+    accent_text_secondary: Color,
+    accent_text_disabled: Color,
+    strong_stroke_disabled: Color,
+    status_foreground: Color,
+    selection_foreground: Color,
+    focus_ring: Color,
+    disabled_text: Color,
+    link_disabled: Color,
+    shadow: Color,
+}
+
+/// The expected colours of `scheme`.
+fn expected(scheme: Scheme) -> Expected {
+    let [
+        accent_fill,
+        accent_fill_disabled,
+        accent_text_secondary,
+        accent_text_disabled,
+        strong_stroke_disabled,
+        status_foreground,
+        selection_foreground,
+        focus_ring,
+        disabled_text,
+        link_disabled,
+        shadow,
+    ] = match scheme {
+        Scheme::Light => [
+            0x0067_c0ff,
+            0x0000_0037,
+            0xffff_ffb3,
+            0xffff_ffff,
+            0x0000_0037,
+            0xffff_ffff,
+            0xffff_ffff,
+            0x0000_00e4,
+            0x0000_005c,
+            0x0000_005c,
+            0x0000_0024,
+        ],
+        Scheme::Dark => [
+            0x4cc2_ffff,
+            0xffff_ff28,
+            0x0000_0080,
+            0xffff_ff87,
+            0xffff_ff28,
+            0x0000_00e4,
+            0xffff_ffff,
+            0xffff_ffff,
+            0xffff_ff5d,
+            0xffff_ff5d,
+            0x0000_0045,
+        ],
+    }
+    .map(srgb8);
+    Expected {
+        accent_fill,
+        accent_fill_disabled,
+        accent_text_secondary,
+        accent_text_disabled,
+        strong_stroke_disabled,
+        status_foreground,
+        selection_foreground,
+        focus_ring,
+        disabled_text,
+        link_disabled,
+        shadow,
     }
 }
 
@@ -2489,7 +2577,7 @@ fn an_explicit_accent_is_written_as_given() {
         assert_eq!(link_trio(&theme), link_trio(&preset), "{scheme:?}");
         let mut want = preset.colors.clone();
         want.accent.fill = accent;
-        want.accent.foreground = text_on_accent(accent, scheme);
+        want.accent.foreground = srgb8(0xffff_ffff);
         want.info.fill = accent;
         want.info.origin = RoleOrigin::Custom;
         want.selection.background = accent;
@@ -2610,7 +2698,7 @@ fn a_palette_states_its_roles() {
         );
         assert_eq!(colors.link, p.link);
         assert_eq!(colors.caret, p.caret);
-        let c = constants(scheme);
+        let c = expected(scheme);
         for (status, fill) in [
             (colors.error, p.error),
             (colors.warning, p.warning),
@@ -2739,7 +2827,7 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
                     .track(WidgetState::HOVER | WidgetState::CHECKED)
                     .fill
             ),
-            Some(p.accent.mul_alpha(ACCENT_FILL_SECONDARY_OPACITY)),
+            Some(p.accent.mul_alpha(HOVERED_ACCENT)),
             "{scheme:?}"
         );
     }
@@ -2761,10 +2849,10 @@ fn an_explicit_accent_replaces_the_palette_s_accent_slots() {
         let palette_only = Theme::preset(Preset::Windows11)
             .with_palette(p.clone())
             .resolve(&ctx);
-        let c = constants(scheme);
+        let c = expected(scheme);
         let colors = &theme.colors;
         assert_eq!(colors.accent.fill, accent);
-        assert_eq!(colors.accent.foreground, text_on_accent(accent, scheme));
+        assert_eq!(colors.accent.foreground, srgb8(0xffff_ffff));
         assert_eq!(
             colors.selection,
             SelectionColors::new(
