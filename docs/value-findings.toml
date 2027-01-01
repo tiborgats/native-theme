@@ -38503,7 +38503,7 @@ source = "U33, W-116: OverlayCornerRadius at the top, in every state"
 test = "src/presets/windows/tests.rs::every_tab_has_round_upper_corners"
 
 [[entry]]
-row = "Windows E17"
+row = "Windows E15"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
@@ -38512,7 +38512,7 @@ value = 2.0
 source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
 
 [[entry]]
-row = "Windows E17"
+row = "Windows E15"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
@@ -38521,7 +38521,7 @@ value = 2.0
 source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
 
 [[entry]]
-row = "Windows E17"
+row = "Windows E15"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
@@ -38530,7 +38530,7 @@ value = 5.0
 source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
 
 [[entry]]
-row = "Windows E17"
+row = "Windows E15"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
@@ -38539,7 +38539,7 @@ value = 5.0
 source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
 
 [[entry]]
-row = "Windows E17"
+row = "Windows E15"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
@@ -38548,7 +38548,7 @@ value = 2.0
 source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
 
 [[entry]]
-row = "Windows E17"
+row = "Windows E15"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
@@ -38557,7 +38557,7 @@ value = 2.0
 source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
 
 [[entry]]
-row = "Windows E17"
+row = "Windows E15"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
@@ -38566,7 +38566,7 @@ value = 5.0
 source = "W-116: ComboBoxItem LayoutRoot margin 5,2,5,2"
 
 [[entry]]
-row = "Windows E17"
+row = "Windows E15"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"

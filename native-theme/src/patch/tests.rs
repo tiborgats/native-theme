@@ -1527,20 +1527,32 @@ fn a_patch_states_the_dialog_title_placement() {
     );
 }
 
-/// A test that a datum kde-breeze alone states is stated by kde-breeze, by no other preset, by a
-/// patch over a preset that states none, and not by an empty patch or by `$other`, a neighbouring
-/// field alone.
+/// A test that a datum is stated by kde-breeze, by no other preset but windows-11 where
+/// `windows` gives its value, by a patch over a preset that states none, and not by an empty patch
+/// or by `$other`, a neighbouring field alone.
 macro_rules! a_patch_states {
     ($(#[$doc:meta])* $name:ident: $($field:ident).+ = $value:expr; $other:expr; $stating:expr) => {
+        a_patch_states! {
+            $(#[$doc])*
+            $name: $($field).+ = $value; $other; $stating; windows: None
+        }
+    };
+    (
+        $(#[$doc:meta])* $name:ident: $($field:ident).+ = $value:expr; $other:expr; $stating:expr;
+        windows: $windows:expr
+    ) => {
         $(#[$doc])*
         #[test]
         fn $name() {
             assert_eq!(patched([]).$($field).+, Some($value));
             for &preset in Preset::ALL {
-                if !matches!(preset, Preset::KdeBreeze | Preset::Windows11) {
-                    let theme = Theme::preset(preset).resolve_current();
-                    assert_eq!(theme.$($field).+, None, "{preset:?}");
-                }
+                let want = match preset {
+                    Preset::KdeBreeze => Some($value),
+                    Preset::Windows11 => $windows,
+                    _ => None,
+                };
+                let theme = Theme::preset(preset).resolve_current();
+                assert_eq!(theme.$($field).+, want, "{preset:?}");
             }
             let adwaita = |patch: ThemePatch| {
                 Theme::preset(Preset::Adwaita)
@@ -1866,11 +1878,13 @@ a_patch_states! {
 }
 
 a_patch_states! {
-    /// `menu.shortcut_gap` (K816, K902): a label inset alone states no shortcut gap.
+    /// `menu.shortcut_gap` (K816, K902; on Windows 11 24, W-2): a label inset alone states no
+    /// shortcut gap.
     a_patch_states_the_menu_shortcut_gap:
     menu.shortcut_gap = 3.0;
     widgets(WidgetPatchMap::new().menu(MenuPatch::new().label_inset(4.0)));
-    widgets(WidgetPatchMap::new().menu(MenuPatch::new().shortcut_gap(3.0)))
+    widgets(WidgetPatchMap::new().menu(MenuPatch::new().shortcut_gap(3.0)));
+    windows: Some(24.0)
 }
 
 a_patch_states! {
