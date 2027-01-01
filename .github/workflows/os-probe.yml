@@ -1156,11 +1156,14 @@ jobs:
       # contrast/ (Increase contrast pressed, "Show borders" as System
       # Settings then leaves it), contrast-borders-<on|off>/ (the same with
       # "Show borders" the other way) and borders/ (Increase contrast off
-      # again, "Show borders" on). An image without that switch (macOS 15 and
+      # again, "Show borders" on); a state whose switches the pane does not
+      # read as named is left out, and a case whose process reads another
+      # Increase Contrast or Reduce Transparency is a failure. Where the pane
+      # cannot be read, contrast-by-default/ alone runs, Increase Contrast
+      # written as a user default. An image without that switch (macOS 15 and
       # 26) runs baseline/ and contrast/ alone. Reduce Transparency is
       # written off before baseline/ and again after the last press of each
-      # state; what System Settings and the probe's process then read of it is
-      # recorded, and is no failure. Each press compares the user defaults
+      # state; what System Settings then reads of it is recorded. Each press compares the user defaults
       # before and after (<state>-defaults.txt). Every case is a process of
       # its own, given 1800 s and a second try (the first's output is kept as
       # <case>-attempt-1/), and none stops the next; after 5 hours the rest is
@@ -1209,7 +1212,11 @@ jobs:
           }
           # run_case <state> <case>: the case (or the pass specimens, dialogs
           # or menus) into <root>/<state>/<case>/, a second time where the
-          # first fails.
+          # first fails; the probe's process must read Increase Contrast and
+          # Reduce Transparency as `want_contrast` and `want_transparency`
+          # say, or the case is a failure.
+          want_contrast=false
+          want_transparency=false
           run_case() {
             out="$root/$1/$2"
             case "$2" in
@@ -1228,7 +1235,12 @@ jobs:
               if [ $attempt -eq 1 ]; then mv "$out" "$out-attempt-1"; fi
             done
             if [ $status -ne 0 ]; then fail "$1/$2: the probe failed twice"; fi
-            say "$1/$2: $(grep -E '^accessibilityDisplayShould(IncreaseContrast|ReduceTransparency) = ' "$out/probe.toml" 2>/dev/null | tr '\n' ' ')"
+            for line in "accessibilityDisplayShouldIncreaseContrast = $want_contrast" \
+                        "accessibilityDisplayShouldReduceTransparency = $want_transparency"; do
+              if ! grep -qx "$line" "$out/probe.toml"; then
+                fail "$1/$2: the probe does not read $line: $(grep "^${line%% *} = " "$out/probe.toml" | sort -u | tr '\n' ' ')"
+              fi
+            done
           }
           # write_bool <key> <true or false> <read-back>
           write_bool() {
@@ -1265,6 +1277,7 @@ jobs:
               run_case rt-off "$case"
             done
             if write_bool reduceTransparency true 1; then
+              want_transparency=true
               for case in tooltip destructive; do run_case rt-on "$case"; done
             fi
           else
@@ -1371,9 +1384,18 @@ jobs:
               say "$1: defaults lines changed that name contrast, border or transparency: $(grep -iE 'contrast|border|transparen' "$root/$1-defaults.txt" | tr '\n' ' ')"
               return $read_pane
             }
-            # state <name>: the state's cases, Reduce Transparency written off
-            # first (a press of Increase contrast may have turned it on).
+            # state <name> <contrast 0 or 1> <borders 0 or 1>: the state's
+            # cases, Reduce Transparency written off first (a press of
+            # Increase contrast may have turned it on); left out, and a
+            # failure, where the pane last read another value of either
+            # switch (`missing` passes for a Show borders an image has not,
+            # where the pane was read: Increase contrast is then not missing).
             state() {
+              if [ "$contrast" != "$2" ] || { [ "$borders" != "$3" ] && [ "$borders" != missing ]; }; then
+                fail "$1 is left out: the pane reads Increase contrast $contrast, Show borders $borders, not $2 and $3"
+                return 1
+              fi
+              if [ "$2" = 1 ]; then want_contrast=true; else want_contrast=false; fi
               write_bool reduceTransparency false 0
               quit_apps
               for case in specimens sizes destructive disabled tooltip; do run_case "$1" "$case"; done
@@ -1381,35 +1403,34 @@ jobs:
             }
             pane baseline AX_INCREASE_CONTRAST 0 || fail "the Display pane was not read"
             image_borders="$borders"
-            if [ "$image_borders" = 1 ]; then pane baseline-borders-off AX_SHOW_BORDERS 0 || fail "the Display pane was not read"; fi
-            state baseline
-            # An unread pane leaves the switches to the user default, which
-            # the contrast passes write; it says nothing of Show borders.
+            if [ "$image_borders" = 1 ]; then pane baseline-borders-off AX_SHOW_BORDERS 0; fi
+            state baseline 0 0
             pane contrast AX_INCREASE_CONTRAST 1
-            if [ "$contrast" != 1 ]; then
-              fail "Increase contrast was not set in System Settings: written as a user default instead"
-              write_bool increaseContrast true 1
+            if [ "$contrast" = missing ]; then
+              # An unread pane leaves the switch to the user default, which
+              # the contrast passes write; it says nothing of Show borders.
+              fail "the Display pane was not read: Increase contrast is written as a user default instead"
+              if write_bool increaseContrast true 1; then contrast=1; state contrast-by-default 1 "$borders"; fi
+            elif [ "$borders" = missing ]; then
+              state contrast 1 0
+              say "the pane has no switch Show borders: the states with it are left out"
+            else
+              with="$borders"
+              state contrast 1 "$with"
+              if [ "$with" = 1 ]; then
+                pane contrast-borders-off AX_SHOW_BORDERS 0
+                state contrast-borders-off 1 0
+              else
+                pane contrast-borders-on AX_SHOW_BORDERS 1
+                state contrast-borders-on 1 1
+              fi
+              pane contrast-off AX_INCREASE_CONTRAST 0
+              say "Show borders after Increase contrast was turned off: $borders"
+              if [ "$borders" = 0 ]; then pane borders AX_SHOW_BORDERS 1; fi
+              state borders 0 1
+              pane restored AX_SHOW_BORDERS "$image_borders"
+              if [ "$borders" != "$image_borders" ]; then fail "Show borders reads $borders at the end, not the image's $image_borders"; fi
             fi
-            state contrast
-            case "$borders" in
-              0) pane contrast-borders-on AX_SHOW_BORDERS 1
-                 if [ "$borders" = 1 ]; then state contrast-borders-on; else fail "Show borders was not turned on beside Increase contrast"; fi ;;
-              1) pane contrast-borders-off AX_SHOW_BORDERS 0
-                 if [ "$borders" = 0 ]; then state contrast-borders-off; else fail "Show borders was not turned off beside Increase contrast"; fi ;;
-              *) say "the pane has no switch Show borders: the states with it are left out" ;;
-            esac
-            pane contrast-off AX_INCREASE_CONTRAST 0
-            say "Show borders after Increase contrast was turned off: $borders"
-            case "$borders" in
-              0) pane borders AX_SHOW_BORDERS 1 ;;
-            esac
-            case "$borders" in
-              1) if [ "$contrast" = 0 ]; then state borders; else fail "Increase contrast was not turned off: Show borders alone is left out"; fi ;;
-              0) fail "Show borders was not turned on" ;;
-            esac
-            case "$image_borders" in
-              0|1) pane restored AX_SHOW_BORDERS "$image_borders" ;;
-            esac
             restore increaseContrast
           fi
           restore reduceTransparency
