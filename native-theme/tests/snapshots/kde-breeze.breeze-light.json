@@ -339,7 +339,7 @@
           ]
         ]
       ],
-      "round_ends": false
+      "round": false
     },
     "mixed": {
       "boxes": [
@@ -381,7 +381,7 @@
           ]
         ]
       ],
-      "round_ends": false
+      "round": false
     }
   },
   "window": {
