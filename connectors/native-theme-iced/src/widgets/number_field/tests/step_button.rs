@@ -171,6 +171,103 @@ fn a_disabled_box_fades_as_the_field_does() -> TestResult {
     Ok(())
 }
 
+/// GN-89.31: an opacity the theme states for an arrow that cannot step is
+/// the button's own, 0.3 at the range's end, and the field's 0.5 comes over
+/// it in a disabled field. An arrow in a disabled colour of its own is at no
+/// other opacity than it states, and one that looks as at rest at the
+/// field's. Were the stated one final everywhere, the disabled field's
+/// arrow would be at 0.3.
+#[test]
+fn an_arrows_own_opacity_is_dimmed_in_a_disabled_field() {
+    use crate::widgets::steps::StepPaints;
+    let none = IconPatch::new;
+    for (rest, disabled, at_end, field_disabled) in [
+        (none(), none().opacity(0.3), Some(0.3), Some(0.3 * 0.5)),
+        (none(), none(), Some(0.5), Some(0.5)),
+        (none(), none().color(BLUE), None, None),
+        (
+            none(),
+            none().color(BLUE).opacity(0.3),
+            Some(0.3),
+            Some(0.3),
+        ),
+        (
+            none().opacity(0.8),
+            none().opacity(0.8),
+            Some(0.8 * 0.5),
+            Some(0.8 * 0.5),
+        ),
+    ] {
+        let what = format!("{rest:?}, {disabled:?}");
+        let patch = ThemePatch::new()
+            .input(InputRule::new().step_arrow(rest.color(RED)))
+            .input(
+                InputRule::new()
+                    .step_arrow(none().color(RED))
+                    .states(WidgetState::DISABLED),
+            )
+            .input(
+                InputRule::new()
+                    .step_arrow(disabled)
+                    .states(WidgetState::DISABLED),
+            );
+        let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light());
+        r.input.disabled_opacity = Some(0.5);
+        let paints = StepPaints::of(&r);
+        for (off, opacity) in [(false, at_end), (true, field_disabled)] {
+            let paint = paints.at(WidgetState::DISABLED, off);
+            assert_eq!(paint.opacity, opacity, "{what}, a disabled field: {off}");
+        }
+    }
+}
+
+/// The same of a button's box (GN-89.31). Did the box not read its own
+/// opacity, the theme would be one iced cannot draw.
+#[test]
+fn a_boxs_own_opacity_is_dimmed_in_a_disabled_field() -> TestResult {
+    let row = || InputPatch::new().step_buttons(StepButtons::Row);
+    let plain = ThemePatch::new().widget_rules(WidgetPatchMap::new().input(row()));
+    let boxed = (plain.clone())
+        .input(InputRule::new().step_button(PartPatch::new().fill(Paint::Solid(BLUE))))
+        .input(
+            InputRule::new()
+                .step_button(PartPatch::new().opacity(0.3))
+                .states(WidgetState::DISABLED),
+        );
+    let fill = crate::to_color(BLUE);
+    for (off, opacity) in [(false, 0.3), (true, 0.3 * 0.5)] {
+        let change: Change<i32> = if off {
+            |field| field.width(140.0).enabled(false)
+        } else {
+            |field| field.width(140.0)
+        };
+        let corner = |patch: &ThemePatch| -> Result<Option<[u8; 3]>, Box<dyn std::error::Error>> {
+            let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+                .with_patch(patch.clone())
+                .resolve(&ThemeContext::light());
+            r.input.step_column = Some([2.0, 33.0, 28.0]);
+            r.input.disabled_opacity = Some(0.5);
+            // At the range's end, where the increase button steps no
+            // further.
+            let mut app = App::new(&r, 100, 0..=100, change)?;
+            let _ = app.at(0, NONE)?;
+            let [up, _] = app.arrows();
+            Ok(at(&mut app, up, 4.0, 4.0))
+        };
+        let [red, green, blue] = corner(&plain)?.ok_or("no pixel")?;
+        let ground = Color::from_rgb8(red, green, blue);
+        let want = crate::widgets::drop_down::tests::over(ground, fill.scale_alpha(opacity));
+        let got = corner(&boxed)?;
+        assert!(
+            near(got, want, 2.0),
+            "a disabled field: {off}: {got:?}, not {want:?}"
+        );
+    }
+    Ok(())
+}
+
 /// iced_aw's number input has the boxes under its glyphs too.
 #[cfg(feature = "iced_aw")]
 #[test]

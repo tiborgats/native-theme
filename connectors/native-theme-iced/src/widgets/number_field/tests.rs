@@ -5,7 +5,7 @@ use std::rc::Rc;
 use iced_core::keyboard::{Key, Modifiers, key::Named};
 use iced_core::widget::operation::text_input::select_all as select_all_of;
 use iced_core::widget::operation::{Focusable, TextInput as Text, focusable};
-use iced_core::{Padding, Point};
+use iced_core::{Color, Padding, Point};
 use native_theme::{
     FontSize, IconPatch, InputPatch, InputRule, OsFont, Preset, SystemOverrides, ThemeContext,
     ThemePatch, WidgetPatchMap,
@@ -1449,7 +1449,7 @@ fn the_arrows_fade_each_by_itself() -> TestResult {
         state.and_then(|state| {
             let shown = state.shown?.get(index).copied()?;
             arrows
-                .paint(state.arrows.get(index)?, shown, Color::BLACK)
+                .paint(state.arrows.get(index)?, shown, false, Color::BLACK)
                 .color
         })
     };

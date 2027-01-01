@@ -342,7 +342,10 @@ let controls: Column<'_, Message> = column![
   says, the minus first in the reading direction, in the renderer's default
   font at `input.step_arrow`'s size; under either glyph the button's box,
   `input.step_button`'s fill and line for its state, inside the field's
-  corners, where the theme states one. Where the theme states
+  corners, where the theme states one. An opacity stated for an arrow or a
+  box that cannot step is the button's own, as at the range's end; in a
+  disabled field `input.disabled_opacity` comes over it, unless the disabled
+  arrow or box has a look of its own (GN-89.31). Where the theme states
   `input.interaction` `QLineEdit`, as wide as its
   range needs (K161), else `iced_aw`'s 127, unless `width` says otherwise;
   from right to left the column at its left. An arrow steps at the press and

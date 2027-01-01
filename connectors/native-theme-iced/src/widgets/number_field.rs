@@ -8,8 +8,8 @@ use iced_core::text::{self, Paragraph as _, paragraph};
 use iced_core::time::{Duration, Instant};
 use iced_core::widget::{self, Operation, Tree, tree};
 use iced_core::{
-    Clipboard, Color, Element, Event, Length, Pixels, Rectangle, Shell, Size, Theme, Widget,
-    alignment, keyboard, mouse, renderer, svg, touch, window,
+    Clipboard, Element, Event, Length, Pixels, Rectangle, Shell, Size, Theme, Widget, alignment,
+    keyboard, mouse, renderer, svg, touch, window,
 };
 use iced_widget::text_input::{self, cursor};
 use native_theme::{Direction, IconStated, ResolvedTheme, WidgetState};
@@ -17,7 +17,7 @@ use native_theme::{Direction, IconStated, ResolvedTheme, WidgetState};
 pub use self::numbers::FieldNumber;
 use self::numbers::{Numbers, Reading};
 use super::row::over_the_parts;
-use super::steps::{StepArrows, StepColumn, is_row};
+use super::steps::{StepArrows, StepColumn, is_row, letter_color};
 use super::text_field::{TextField, input_of, state_mut, state_of};
 use crate::Mapped;
 use crate::fade::Fades;
@@ -89,7 +89,11 @@ const ICED_AW_WIDTH: f32 = 127.0;
 /// renderer's default font in place of the arrows. Where the theme states
 /// `input.step_button` each button's box has its fill and its line under
 /// the glyph, inside the field's own line and corners, a line stated by
-/// sides mirrored from right to left; its look changes at once.
+/// sides mirrored from right to left; its look changes at once. Where an
+/// arrow or a box that cannot step looks as at rest but for its opacity,
+/// that opacity is the button's own, and in a disabled field
+/// `input.disabled_opacity` comes over it, which stands alone where the
+/// theme states none (gnome-rows.md GN-89.31).
 ///
 /// A step moves the number by [`Self::step`], no further than the range's
 /// end, and, where the theme states `input.interaction` `QLineEdit` (K243),
@@ -1516,10 +1520,12 @@ where
             .unwrap_or_else(|| self.button_states(state.empty, None, None));
         let text = ink(self.field.text_color(theme));
         let arrows = &self.look.arrows;
-        let cornered = arrows.draw_boxes(renderer, buttons, shown, layout.bounds(), *viewport);
+        let (off, bounds) = (!self.enabled, layout.bounds());
+        let cornered = arrows.draw_boxes(renderer, buttons, shown, off, bounds, *viewport);
         over_the_parts(renderer, cornered, *viewport, |renderer| {
             if arrows.has_glyphs() {
-                arrows.draw(renderer, buttons, &state.arrows, shown, text, *viewport);
+                let fades = &state.arrows;
+                arrows.draw(renderer, buttons, fades, shown, off, text, *viewport);
                 return;
             }
             let size = Pixels(
@@ -1531,8 +1537,7 @@ where
             for (((icon, button), shown), fades) in
                 icons.iter().zip(buttons).zip(shown).zip(&state.arrows)
             {
-                let paint = arrows.paint(fades, shown, text);
-                let color: Color = paint.color.unwrap_or(text);
+                let color = letter_color(arrows.paint(fades, shown, off, text), text);
                 renderer.fill_text(
                     text::Text {
                         content: icon.to_string(),

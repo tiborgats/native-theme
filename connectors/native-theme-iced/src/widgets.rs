@@ -167,7 +167,7 @@ pub(crate) use side_bar::{row_states as side_row_states, side_bar_look};
 pub(crate) use slider::slider_look;
 pub use slider::{Slider, TickSide};
 #[cfg(all(test, feature = "iced_aw"))]
-pub(crate) use steps::{StepColors, StepColumn};
+pub(crate) use steps::{StepColumn, StepPaints};
 pub use tab_bar::TabBar;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use tab_bar::{tab_bar_look, tab_states};

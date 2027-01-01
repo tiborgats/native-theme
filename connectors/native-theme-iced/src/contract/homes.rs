@@ -1338,7 +1338,7 @@ impl Reading {
         }
         x.accessor(
             "crate::widgets::NumberField, number_arrows (arrows)",
-            crate::widgets::StepColors::of(r),
+            crate::widgets::StepPaints::of(r),
         );
         x.accessor(
             "crate::widgets::NumberField, number_arrows (step buttons)",
