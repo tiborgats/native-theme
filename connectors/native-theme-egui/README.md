@@ -1169,7 +1169,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   of `native-theme-egui-widgets`' `Slider` and `RangeSlider`; egui's own
   `Slider` is ringed whole, as it tells nobody where its handle is, with the
   corners of a widget in no scope. `slider.container`'s goes round the whole
-  slider, egui's own too, from either handle of a `RangeSlider`. `list.row`'s
+  slider, egui's own too, from either handle of a `RangeSlider`, and is at
+  least as far apart across the rail as that part's `min_size` and the ring's
+  offset make it: egui lays its own slider thinner. `list.row`'s
   goes round the whole current row of `native-theme-egui-widgets`' `Table` and
   `List`, `sidebar.item`'s round the current item of its `Sidebar`; where that
   part says nothing and the container states any focus, none included, the

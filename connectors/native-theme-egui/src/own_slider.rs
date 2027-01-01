@@ -71,6 +71,34 @@ impl Rail {
         };
         off.abs() < SAME && longer < SAME && place.expand(SAME).contains(middle)
     }
+
+    /// The box of the whole slider as `r` states it: egui's, across the rail at least
+    /// `slider.container`'s least size thick where that is stated, the rail in its middle. egui
+    /// makes the handle, the way it goes and the box of the number from the height it lays the
+    /// slider at, so the layout stays egui's and this box may reach past it.
+    fn control(&self, r: &ResolvedTheme) -> Rect {
+        let laid = self.widget.rect;
+        let container = |orientation| {
+            let query = StyleQuery::new(S::NONE).orientation(orientation);
+            r.slider.container(query).min_size
+        };
+        let (least, own) = if self.vertical {
+            let [width, _] = container(Orientation::Vertical);
+            (width, laid.width())
+        } else {
+            let [_, height] = container(Orientation::Horizontal);
+            (height, laid.height())
+        };
+        let Some(least) = least.filter(|least| least.is_finite() && *least > own) else {
+            return laid;
+        };
+        let side = 0.5 * (least - own);
+        laid.expand2(if self.vertical {
+            Vec2::new(side, 0.0)
+        } else {
+            Vec2::new(0.0, side)
+        })
+    }
 }
 
 impl OwnSliders {
@@ -139,10 +167,10 @@ impl OwnSliders {
             }
         }
         for rail in &rails {
-            // the ring `slider.container` states goes round the whole slider, also from the
-            // handle of a `RangeSlider` that has the focus
+            // the ring `slider.container` states goes round the whole slider, as thick as that
+            // states it, also from the handle of a `RangeSlider` that has the focus
             let lowered = Vec2::new(0.0, rail.down.unwrap_or_default());
-            let slider = rail.widget.rect.translate(lowered);
+            let slider = rail.control(r).translate(lowered);
             for widget in std::iter::once(&rail.widget).chain(&rail.handles) {
                 crate::register_focus_container(ctx, widget.id, slider, ui.clip_rect());
             }
