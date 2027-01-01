@@ -249,6 +249,7 @@
     "tooltip_hide_ms": null,
     "tooltip_hide_per_char": null,
     "tooltip_reshow_ms": null,
+    "tooltip_reshow_from": null,
     "tooltip_reshow_delay_ms": null,
     "tooltip_linger_ms": null,
     "double_click_ms": null,
@@ -286,7 +287,8 @@
     "corners": null,
     "trigger": "always",
     "timeout_ms": null,
-    "transition": null
+    "transition": null,
+    "exit_transition": null
   },
   "caret": {
     "width": null,
@@ -2219,6 +2221,7 @@
     "list_enter_reaches_parent": null,
     "edit_list_as_plain": null,
     "edit_focus": null,
+    "edit_arrow_focus": null,
     "interaction": null,
     "chevron_shape": null,
     "item_check_place": null,
@@ -2342,6 +2345,9 @@
       "base": {}
     },
     "arrow_area": {
+      "base": {}
+    },
+    "edit_arrow_area": {
       "base": {}
     },
     "item_icon": {
@@ -2541,6 +2547,7 @@
   },
   "popover": {
     "origin": "native",
+    "entrance_scale": null,
     "exit_transition": null,
     "panel": {
       "fill": "#1c1c1e",
@@ -2576,6 +2583,7 @@
     "entrance_distance": null,
     "entrance_scale": null,
     "entrance_transition": null,
+    "entrance_fade_transition": null,
     "exit_transition": null,
     "window_margin": null,
     "width_from_content": null,
@@ -2585,6 +2593,7 @@
     "footer_padding": null,
     "header_footer_from_outer_edge": null,
     "area_line": null,
+    "area_line_placement": null,
     "close_button": null,
     "title_placement": null,
     "title_close_gap": null,

@@ -147,8 +147,9 @@ fn the_caret_is_1_wide_on_a_line_of_18_and_2_on_one_of_27() {
 }
 
 /// An entry's ring is shown after a click too and has no time of its own (GN-32), a button's only
-/// after a key and goes 3 s after the last; each takes 200 ms, and none without motion. With the
-/// button's ring on it, an entry clicked into would show none.
+/// after a key and goes 3 s after the last; each takes 200 ms to come and to go (GN-84.13,
+/// GN-92.16), and none without motion. With the button's ring on it, an entry clicked into would
+/// show none; with no time of its going, a ring would vanish in one frame.
 #[test]
 fn an_entry_s_ring_comes_with_a_click_too() -> TestResult {
     let theme = light();
@@ -157,11 +158,13 @@ fn an_entry_s_ring_comes_with_a_click_too() -> TestResult {
     assert_eq!(ring.trigger, Some(FocusTrigger::Always));
     assert_eq!(ring.timeout_ms, None);
     assert_eq!(ring.transition, Some(STATE_TRANSITION));
+    assert_eq!(ring.exit_transition, Some(STATE_TRANSITION));
     assert_eq!(theme.focus_ring.trigger, Some(FocusTrigger::KeyboardOnly));
     assert_eq!(theme.focus_ring.timeout_ms, Some(3000));
-    let still = at(&ThemeContext::light().with_motion(MotionPreference::None));
-    let duration = still.focus_ring.transition.map(|t| t.duration_ms);
-    assert_eq!(duration, Some(0));
+    assert_eq!(theme.focus_ring.exit_transition, Some(STATE_TRANSITION));
+    let still = at(&ThemeContext::light().with_motion(MotionPreference::None)).focus_ring;
+    let durations = [still.transition, still.exit_transition].map(|t| t.map(|t| t.duration_ms));
+    assert_eq!(durations, [Some(0); 2]);
     Ok(())
 }
 
@@ -376,6 +379,13 @@ fn a_dialog_comes_and_goes_on_a_spring() {
     assert_eq!(still.exit_transition, Some(spring(0)));
 }
 
+/// A popover is at its full size from its first frame on (GN-84.1). Unstated, a connector could
+/// not tell it from one whose growth was not read.
+#[test]
+fn a_popover_keeps_its_size_as_it_opens() {
+    assert_eq!(light().popover.entrance_scale, Some(1.0));
+}
+
 /// The popover, the menu, the drop-down's list and the calendar's popup are one panel: the
 /// popover's fill, corners of 15 and its three shadows, the first a line round it, with no outline
 /// (gnome.md 3.21, E5, E60; GN-83.6); the menu's and the list's padding is 6 and the calendar's 8.
@@ -419,6 +429,53 @@ fn a_drop_down_s_chosen_row_has_no_fill() {
             Some(Edges::symmetric(9.0, 12.0))
         );
     }
+}
+
+/// An editable drop-down's arrow is a button of 36 beside the entry (GN-92.28): over the window and
+/// the entry's fill it comes to the colours read there, hovered, and pressed or with the list open,
+/// each within the step of 8 bits the two layers round by. Without the part the arrow kept the
+/// entry's fill in each state.
+#[test]
+fn an_editable_drop_down_s_arrow_has_a_button_s_fills() -> TestResult {
+    const HOVER: WidgetState = WidgetState::HOVER;
+    const PRESSED: WidgetState = WidgetState::PRESSED;
+    const OPEN: WidgetState = WidgetState::OPEN;
+    for (theme, [hovered, pressed]) in both_schemes()
+        .into_iter()
+        .zip([[0xdddd_ddff, 0xbebe_c0ff], [0x4343_46ff, 0x6464_67ff]])
+    {
+        let area = |state: WidgetState| theme.combo_box.edit_arrow_area(state);
+        let window = theme.colors.window.background.ok_or("no window")?;
+        let Paint::Solid(entry) = theme.input.field(WidgetState::NONE).fill else {
+            return Err("the entry has no fill".into());
+        };
+        let below = entry.composite_over(window);
+        for (state, want) in [
+            (HOVER, hovered),
+            (HOVER | PRESSED, pressed),
+            (OPEN, pressed),
+            (OPEN | HOVER, pressed),
+        ] {
+            let Paint::Solid(layer) = area(state).fill else {
+                return Err(format!("no fill at {state:?}").into());
+            };
+            let got = layer.composite_over(below).to_srgb8();
+            let want = srgb8(want).to_srgb8();
+            let near = got
+                .iter()
+                .zip(want)
+                .all(|(got, want)| got.abs_diff(want) <= 1);
+            assert!(near, "{state:?}: {got:?}, not {want:?}");
+        }
+        for state in [WidgetState::NONE, WidgetState::DISABLED | HOVER] {
+            assert_eq!(area(state).fill, Paint::None, "{state:?}");
+        }
+        let rest = area(WidgetState::NONE);
+        assert_eq!(rest.min_size, [Some(36.0), None]);
+        assert_eq!(rest.max_size, rest.min_size);
+        assert_eq!(rest.margin, Edges::ZERO);
+    }
+    Ok(())
 }
 
 /// The chosen row's check is the check box's path in the text's colour at the row's end, and the

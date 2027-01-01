@@ -1469,9 +1469,10 @@ ruled_widget! {
         row_padding, first_row_padding, item_icon_text_gap, item_icon_room, max_rows, swatch,
         list_exit_transition,
         list_enter_reaches_parent,
-        edit_list_as_plain, edit_focus, interaction, chevron_shape, item_check_place;
+        edit_list_as_plain, edit_focus, edit_arrow_focus, interaction, chevron_shape,
+        item_check_place;
         field, label, list, item, item_label, chevron, edit_chevron, placeholder, arrow_area,
-        item_icon, item_check, selection_indicator
+        edit_arrow_area, item_icon, item_check, selection_indicator
     }
     SegmentedControlWidget {
         origin, separator_width, disabled_opacity, segment_gap, segment_at_least_square, wraps;

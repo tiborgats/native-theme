@@ -436,3 +436,17 @@ at `78ee0efd`, which cites libadwaita 1.10.0 and GTK 4.24.1 for each of its rows
 | E144 | `tab.close_button`: stroke, shadows, focus | unstated | no line and no shadow in any state; under high contrast a line of 1 px inside the edge, the text at 50 %, hovered and pressed alone; no ring: the keys pass over the button, and the ring is on the tab | GN-83.14, GN-92.10, .17 | UNSTATED | N3 |
 | E145 | `timings.tooltip_linger_ms` | unstated | 0: the tooltip is gone in the frame after the pointer leaves its control | GN-84.2, GN-84.3 | UNSTATED | N3 |
 | E146 | `dialog.{header_padding,panel.padding,footer_padding,header_footer_from_outer_edge}` | one padding round the whole, 32, 24, 24, 24 | the heading 32, 24, 10, 24; the body 0, 24, 9, 24; the buttons 12, 24, 24, 24; the heading and the buttons counted from the panel's own edge. So 21 stand between the text and the buttons, and 32 and 24 above and below an alert without a heading or without buttons as before | GN-92.18 | DISPUTED | N3 |
+
+### Measured on 1 January 2027: what closes a tooltip (GN-92.19 to .21)
+
+| # | home | today | read or measured | source | verdict | unit |
+|---|---|---|---|---|---|---|
+| E147 | `tooltip.dismissal` | unstated; `TooltipDismissal` has `QToolTip` alone | a press of either button, any key and the wheel close the tooltip at once; the window's loss of the focus does not. None of them ends the time in which the next one comes sooner (500 ms from the closing), and the control's own comes back at the pointer's next move on it | GN-92.19, GN-92.20, GN-92.21 | UNSTATED | N4 |
+
+### The editable combo box (written 2027-01-01 by `date`)
+
+`GtkDropDown` has no entry; the facts are the deprecated `GtkComboBox`'s.
+
+| # | home | today | read or measured | source | verdict | unit |
+|---|---|---|---|---|---|---|
+| E148 | `combo_box.{edit_focus,edit_arrow_focus,edit_arrow_area}`, `combo_box.interaction` of an editable box | one ring round the whole box; a list opened at the arrow's press or by a `GtkDropDown`'s keys | a ring 2 wide inside the entry's own edge whenever it has the focus, and one inside the arrow's where the keyboard shows it, none while the list is open; the arrow filled as a button of its own, hovered #dddddd L / #434346 D, pressed and with the list open #bebec0 L / #646467 D; the arrow takes the focus at the press and opens at the release on it; Alt+Down opens, Down and Up take the next and the previous word; Page Up and Page Down the first and the last; a typed text is no row's, from which Down takes the first and Up the last; a row is taken at the press, and a press outside closes the list and reaches nothing else | GN-92.22 to GN-92.29, GN-92.31 to GN-92.35 | UNSTATED | N5, N6 |

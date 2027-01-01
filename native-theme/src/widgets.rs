@@ -717,12 +717,39 @@ pub enum ScrollbarReveal {
 
 /// A scroll bar. The groove's thickness is exact: `track.min_size` equals
 /// `max_size` across the bar's axis; the thumb's likewise on `thumb`.
+///
+/// The handle stands across the bar where its `margin` says: the distance
+/// between it and the groove's side at the edge of the view, of the two sides
+/// across the bar the one stated ([`PartStated`](crate::PartStated)): the
+/// right one of an upright bar, the left one from right to left, and the
+/// bottom one of a flat bar. Where neither is stated the handle is centred in
+/// the groove.
+///
+/// Along the bar the groove's own `margin` is the space between each end of
+/// the groove and the end of its view: top and bottom of an upright bar, left
+/// and right of a flat one. Where it is unstated the groove has the view's
+/// whole length. The handle runs within the groove, whether the groove is
+/// painted or not:
+///
+/// - The groove's `padding` at those two ends is the room in the groove that
+///   the handle does not enter (WinUI's bar keeps its arrows' there,
+///   windows-rows.md W-133). The groove's length less that padding is the
+///   handle's run, from one end of which to the other it goes.
+/// - The handle's length is the part of its run that the view is of the
+///   content, and at least [`min_thumb_length`](Self::min_thumb_length).
+/// - The handle's `margin` at those two ends is room of the handle's own that
+///   is not drawn, and it counts in that length: what is drawn is the length
+///   less the margin, and a press within the margin is one on the handle.
+///
+/// Where the padding or the margin is unstated there it is 0.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ScrollbarWidget {
     /// Native or synthesized.
     pub origin: WidgetOrigin,
-    /// The thumb's least length along the bar, in logical pixels.
+    /// The thumb's least length along the bar, in logical pixels, its `margin`
+    /// at the bar's ends counted in: what is drawn of it is that much shorter
+    /// (WinUI's is 30 long and 24 of it drawn, windows-rows.md W-133).
     pub min_thumb_length: f32,
     /// Whether the bar overlays the content instead of taking layout space.
     pub overlay_mode: bool,
@@ -1801,6 +1828,55 @@ pub enum TooltipDismissal {
     ///
     /// Not measured: a window switch under Plasma's own window manager.
     QToolTip,
+    /// GTK 4's tooltip, as GNOME runs it (gnome-rows.md GN-92.19 to
+    /// GN-92.21):
+    ///
+    /// * **What closes it**, at once: a press of the left or the right button
+    ///   on its control, any key at its press (a modifier alone, Escape and
+    ///   Tab too, whichever control has the focus), and a step of the wheel,
+    ///   whether anything scrolls or not.
+    /// * **The window losing the focus** closes nothing, and the next
+    ///   control's tooltip comes in that window too.
+    /// * **The same control** is, after such a closing, as one the pointer has
+    ///   just come onto: the pointer's next move on it starts the wait for
+    ///   its tooltip, and without a move none comes back.
+    /// * **The time in which the next tooltip comes sooner**
+    ///   ([`UiTimings::tooltip_reshow_ms`](crate::UiTimings::tooltip_reshow_ms))
+    ///   counts from the closing, whatever closed it: a press, a key or the
+    ///   wheel does not end it.
+    ///
+    /// Not measured: a touch, another button, a click or a key off the
+    /// control, what each does to a tooltip that is still waiting to be
+    /// shown, a change of the focus by the application, whether a first
+    /// tooltip comes in a window without the focus, the window getting the
+    /// focus back, and the window's focus under GNOME's own compositor.
+    GtkTooltip,
+    /// WinUI 3's `ToolTip`, as the source of WinUI 2.7.2 has it
+    /// (windows-rows.md W-125, W-126):
+    ///
+    /// * **What closes it**: the press of the left button on its control,
+    ///   where the control captures the pointer as a button does, and not the
+    ///   right button's; of the keys Ctrl alone, at its release, with no Alt,
+    ///   Shift or Windows key, and the keyboard focus leaving its control, as
+    ///   Tab makes it; the wheel only where it moves the control, by more
+    ///   than half a pixel, and not where nothing scrolls.
+    /// * **The window losing the focus** closes it where its control has the
+    ///   keyboard focus, as the focus leaves that too, and not elsewhere.
+    /// * **The same control** has no tooltip after such a closing before the
+    ///   pointer has left it and come back. Where it lies in a container with
+    ///   a tooltip of its own, the pointer's next move starts the wait for
+    ///   the container's, after every such closing but Ctrl's: until the
+    ///   pointer leaves the control, neither comes after Ctrl.
+    /// * **The time in which the next tooltip comes sooner**
+    ///   ([`UiTimings::tooltip_reshow_ms`](crate::UiTimings::tooltip_reshow_ms))
+    ///   counts from the closing, whatever closed it: a press, a key or a
+    ///   scroll does not end it.
+    ///
+    /// Not read: how soon after a step of the wheel the moved control closes
+    /// it, whether the release of a press or a scroll under a pointer at rest
+    /// counts as the pointer coming onto the control anew, and what a key
+    /// does to a tooltip that is still waiting to be shown. Nothing was run.
+    WinUiToolTip,
 }
 
 /// A tooltip. Its greatest width is `panel.max_size[0]`.
@@ -1824,6 +1900,11 @@ pub struct TooltipWidget {
     /// the audited toolkits, egui hides a tooltip only after a click or a
     /// scroll, `containers/tooltip.rs` `should_show_tooltip`; gpui's and
     /// iced's were not recorded).
+    ///
+    /// The macOS presets state none: on macOS the pointer alone was moved,
+    /// and no press, key, wheel or loss of the focus tried on a shown
+    /// tooltip (macos-rows.md EVENTS-1.1 to EVENTS-1.4). ios-13 and
+    /// material-3 state none, as no row was read for them.
     pub dismissal: Option<TooltipDismissal>,
     /// The panel.
     pub panel: PartStyle,

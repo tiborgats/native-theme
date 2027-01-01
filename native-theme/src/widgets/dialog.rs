@@ -229,6 +229,12 @@ pub struct DialogWidget {
     pub entrance_scale: Option<f32>,
     /// The entrance's duration and curve; `None` where no source states it.
     pub entrance_transition: Option<Transition>,
+    /// The duration and curve of the entrance's fade, its opacity from 0 to
+    /// 1, where it runs apart from the growth or the move
+    /// [`entrance_transition`](Self::entrance_transition) times; both begin
+    /// together. `None` where no source states it: the fade runs along
+    /// `entrance_transition`, held at 1 where that passes it.
+    pub entrance_fade_transition: Option<Transition>,
     /// How the dialog leaves: its entrance run backwards over this
     /// transition; `None` where no source states it (it is gone at once).
     pub exit_transition: Option<Transition>,
@@ -371,6 +377,7 @@ impl DialogWidget {
             entrance_distance: None,
             entrance_scale: None,
             entrance_transition: None,
+            entrance_fade_transition: None,
             exit_transition: None,
             window_margin: None,
             width_from_content: None,

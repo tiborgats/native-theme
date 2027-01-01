@@ -111,13 +111,11 @@ fn entry<T: Copy>(table: &Table<T>, accent: Color, scheme: Scheme) -> Option<T> 
 }
 
 /// A gradient's stops from the top (0) to the bottom (1), or one colour.
-pub(super) type Stops = &'static [(f32, u32)];
+type Stops = &'static [(f32, u32)];
 
 /// The paint of `stops`, at `alpha` in place of its own where given: one
-/// colour for one stop, else the gradient, over its middle colour where it is
-/// opaque, which stands for it where no gradient is drawn
-/// ([`Paint::fallback_color`]).
-pub(super) fn gradient(stops: Stops, alpha: Option<u8>) -> Paint {
+/// colour for one stop, else the gradient ([`down`]).
+fn gradient(stops: Stops, alpha: Option<u8>) -> Paint {
     let color = |rgba: u32| {
         let color = srgb8(rgba);
         alpha.map_or(color, |a| color.with_alpha(f32::from(a) / 255.0))
@@ -125,13 +123,39 @@ pub(super) fn gradient(stops: Stops, alpha: Option<u8>) -> Paint {
     if let [(_, only)] = stops {
         return Paint::Solid(color(*only));
     }
-    let stops: Arc<[GradientStop]> = stops
-        .iter()
-        .map(|&(offset, rgba)| GradientStop {
-            offset,
-            color: color(rgba),
-        })
-        .collect();
+    down(
+        stops
+            .iter()
+            .map(|&(offset, rgba)| GradientStop {
+                offset,
+                color: color(rgba),
+            })
+            .collect(),
+    )
+}
+
+/// The paint of a fill from `top` to `bottom`: one colour where the two are
+/// the same, else the gradient ([`down`]).
+pub(super) fn top_to_bottom([top, bottom]: [Color; 2]) -> Paint {
+    if top == bottom {
+        return Paint::Solid(top);
+    }
+    down(Arc::new([
+        GradientStop {
+            offset: 0.0,
+            color: top,
+        },
+        GradientStop {
+            offset: 1.0,
+            color: bottom,
+        },
+    ]))
+}
+
+/// The gradient of `stops` from the top down, over its middle colour where
+/// it is opaque, which stands for it where no gradient is drawn
+/// ([`Paint::fallback_color`]).
+fn down(stops: Arc<[GradientStop]>) -> Paint {
     let opaque = stops.iter().all(|stop| stop.color.a >= 1.0);
     let middle = stops.windows(2).find_map(|pair| match pair {
         [a, b] if b.offset >= 0.5 && b.offset > a.offset => {
@@ -140,7 +164,7 @@ pub(super) fn gradient(stops: Stops, alpha: Option<u8>) -> Paint {
         }
         _ => None,
     });
-    let down = PaintLayer::LinearGradient {
+    let gradient = PaintLayer::LinearGradient {
         // from the top to the bottom, as CSS counts the angle
         angle_deg: 180.0,
         stops,
@@ -152,9 +176,9 @@ pub(super) fn gradient(stops: Stops, alpha: Option<u8>) -> Paint {
                 color: color.with_alpha(1.0),
                 blend: BlendMode::Normal,
             },
-            down,
+            gradient,
         ]),
-        None => Paint::layers([down]),
+        None => Paint::layers([gradient]),
     }
 }
 
@@ -445,10 +469,73 @@ pub(super) fn golden_gate(accent: Color, scheme: Scheme, contrast: Contrast) -> 
     }
 }
 
-/// macOS 12 to 15, read on 15 (fits-accents.md, 3), at normal contrast: what
-/// it paints from the darker accent of Increase Contrast was not read, and no
-/// table holds that accent.
-pub(super) fn monterey(accent: Color, scheme: Scheme, _: Contrast) -> AccentPaints {
+/// macOS 12 to 15, read on 15 (fits-accents.md, 3); under Increase Contrast
+/// the parts [`Contrasted`] holds, from the one accent read there.
+pub(super) fn monterey(accent: Color, scheme: Scheme, contrast: Contrast) -> AccentPaints {
+    let paints = monterey_at_normal_contrast(accent, scheme);
+    let read = match scheme {
+        Scheme::Light => &CONTRASTED_LIGHT,
+        Scheme::Dark => &CONTRASTED_DARK,
+    };
+    if contrast == Contrast::Normal || srgb8(read.accent).to_srgb8() != accent.to_srgb8() {
+        return paints;
+    }
+    let filled = read.filled.map(|color| Paint::Solid(srgb8(color)));
+    let check = gradient(read.check, None);
+    AccentPaints {
+        arrow_square: match filled {
+            Some(_) => Some(check.clone()),
+            None => paints.arrow_square,
+        },
+        check,
+        check_pressed: gradient(read.check_pressed, None),
+        switch: gradient(read.switch, None),
+        switch_pressed: gradient(read.switch_pressed, None),
+        slider: filled.clone().unwrap_or(paints.slider),
+        progress: filled.unwrap_or(paints.progress),
+        ..paints
+    }
+}
+
+/// What macOS 15 paints under Increase Contrast from the default's accent
+/// there, the only one read; each gradient within 2 of 255 of the rows read,
+/// but for those the part's line lies on (fitted, measured/macos-rows.md
+/// MAC-60.57). The default button, a toggle and the disabled switch are in
+/// no capture there.
+struct Contrasted {
+    accent: u32,
+    /// The box and the circle, on.
+    check: Stops,
+    check_pressed: Stops,
+    switch: Stops,
+    switch_pressed: Stops,
+    /// The filled part of a slider and of a progress bar; with it the square
+    /// behind a pop-up button's arrows is the box's. `None` in light, where
+    /// one window holds a bar in #001f98 and another in #0057ad, and the
+    /// square is a third blue.
+    filled: Option<u32>,
+}
+
+const CONTRASTED_LIGHT: Contrasted = Contrasted {
+    accent: 0x0040_ddff,
+    check: &[(0.0, 0x0162_c5ff), (1.0, 0x004b_96ff)],
+    check_pressed: &[(0.0, 0x013b_76ff), (1.0, 0x002e_5aff)],
+    switch: &[(0.0, 0x004a_95ff), (1.0, 0x0061_c2ff)],
+    switch_pressed: &[(0.0, 0x002d_59ff), (1.0, 0x003a_74ff)],
+    filled: None,
+};
+
+const CONTRASTED_DARK: Contrasted = Contrasted {
+    accent: 0x1774_daff,
+    check: &[(0.0, 0x127d_ebff), (1.0, 0x106c_cdff)],
+    check_pressed: &[(0.0, 0x218e_f8ff), (1.0, 0x1981_e6ff)],
+    switch: &[(0.0, 0x106c_cbff), (1.0, 0x127c_eaff)],
+    switch_pressed: &[(0.0, 0x1a81_e5ff), (1.0, 0x1f8d_f7ff)],
+    filled: Some(0x127b_e7ff),
+};
+
+/// What [`monterey`] paints where [`Contrasted`] holds nothing.
+fn monterey_at_normal_contrast(accent: Color, scheme: Scheme) -> AccentPaints {
     // The disabled toggle holds no accent: white at 0xe5 and at half alpha (os-probe run
     // 41006842699, the captures MAC-50.9 names, `regular-toggle_on` disabled, read 2027-01-01).
     let (tables, toggle_disabled) = match scheme {
