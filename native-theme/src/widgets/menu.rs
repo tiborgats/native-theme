@@ -5,6 +5,7 @@ use super::{
 };
 use crate::geometry::Edges;
 use crate::layout::{MenuCheckStyle, WholePixelCentring};
+use crate::marks::MarkShape;
 use crate::motion::Transition;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
@@ -277,6 +278,17 @@ pub struct MenuWidget {
     /// holds an icon's or an indicator's size and the spacing beside it.
     /// `None` where no source states it (the toolkit's own width).
     pub width_columns: Option<[f32; 2]>,
+    /// The shape of a checked item's check mark, in place of
+    /// [`Marks::check`](crate::Marks::check) in a menu alone (WinUI's menu
+    /// has a thinner glyph than its check box, fits.md M6). `None` where no
+    /// source states it: `Marks::check`.
+    pub check_shape: Option<MarkShape>,
+    /// The shape of a submenu's arrow, pointing down and turned as
+    /// [`Marks::arrow`](crate::Marks::arrow) is, drawn in its place by
+    /// [`submenu_arrow`](Self::submenu_arrow)'s size, colour and stroke
+    /// width (WinUI's glyph E974). `None` where no source states it:
+    /// `Marks::arrow`.
+    pub submenu_arrow_shape: Option<MarkShape>,
     pub(crate) panel: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
@@ -345,6 +357,8 @@ impl MenuWidget {
             shortcut_gap: None,
             trailing_padding_without_shortcuts: None,
             width_columns: None,
+            check_shape: None,
+            submenu_arrow_shape: None,
             panel,
             item,
             item_label,

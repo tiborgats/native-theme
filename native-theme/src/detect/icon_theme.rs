@@ -11,7 +11,10 @@ use crate::preset::Preset;
 /// - Windows: [`IconSet::SegoeFluent`]
 /// - Android: [`IconSet::Material`]
 /// - Linux and every other system: [`IconSet::Freedesktop`], as the BSDs run
-///   the desktops of Linux
+///   the desktops of Linux. The loader of freedesktop icons is compiled on
+///   Linux alone, so on another system
+///   [`IconSetChoice::System`](crate::icons::IconSetChoice::System) draws no
+///   icon: name a bundled set there
 ///
 /// # Examples
 ///
