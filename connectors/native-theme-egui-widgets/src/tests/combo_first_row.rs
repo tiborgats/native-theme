@@ -11,7 +11,7 @@ use crate::combo_box;
 
 /// The rows of a list in the style an open one is laid in, the first chosen, `input` the last of
 /// four passes: what is drawn and each row's response.
-fn rows_of(
+pub(super) fn rows_of(
     theme: &NtTheme,
     input: egui::RawInput,
 ) -> Result<(egui::FullOutput, [egui::Response; 3]), String> {

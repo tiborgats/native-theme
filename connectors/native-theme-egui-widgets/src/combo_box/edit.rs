@@ -8,8 +8,8 @@ use native_theme_egui::{
 
 use super::items::{Item, close, closed_keys, grab, hold_focus, items, open_keys, opening, rows};
 use super::{
-    ComboBox, EndRoom, Sides, arrow_box, field_end, forget_rows, list_role, popup_id, q_combo_box,
-    qt_list_inside, qt_rows, rows_width, shown_height,
+    ComboBox, EndRoom, Sides, arrow_box, check, field_end, forget_rows, list_role, popup_id,
+    q_combo_box, qt_list_inside, qt_rows, rows_width, shown_height,
 };
 use crate::field::{Field, cursor_at_end};
 use crate::keys;
@@ -170,7 +170,9 @@ impl ComboBox {
             });
             let height = r
                 .zip(list_style.as_ref())
-                .and_then(|(r, style)| shown_height(ui, style, r, None))
+                .and_then(|(r, style)| {
+                    check::rows_within(Some(r), style, shown_height(ui, style, r, None))
+                })
                 .unwrap_or(ui.spacing().combo_height);
             // the list's room round the field, or round a plain box's field in the same widget
             // where the theme states it so (K909, K981)

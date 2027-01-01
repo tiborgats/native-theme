@@ -32,6 +32,7 @@ mod busy;
 mod busy_motion;
 mod button;
 mod caret_fade;
+mod combo_check;
 mod combo_color;
 mod combo_first_row;
 mod combo_icon;
