@@ -22,7 +22,7 @@ pub(in crate::menu) enum Model {
 }
 
 /// The keys a menu of these models reads: egui's own of a menu.
-const KEYS: [Key; 7] = [
+const KEYS: &[Key] = &[
     Key::ArrowDown,
     Key::ArrowUp,
     Key::ArrowLeft,
@@ -51,7 +51,7 @@ impl Model {
 
 /// Gives the menu of `ui` the keyboard of the next pass.
 pub(super) fn own_keyboard(ui: &egui::Ui) {
-    keyboard::own(ui.ctx(), ui.layer_id(), None, &KEYS);
+    keyboard::own(ui.ctx(), ui.layer_id(), None, KEYS);
 }
 
 /// Takes the keys a menu reads, which has been shown in this pass with its submenus, so that the
@@ -61,7 +61,7 @@ pub(in crate::menu) fn use_keys(ctx: &egui::Context) {
     if Model::in_ctx(ctx).is_some() {
         ctx.input_mut(|i| {
             for key in KEYS {
-                i.consume_key(egui::Modifiers::NONE, key);
+                i.consume_key(egui::Modifiers::NONE, *key);
             }
         });
     }

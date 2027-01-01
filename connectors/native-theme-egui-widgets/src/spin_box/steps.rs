@@ -15,8 +15,9 @@ const PAGE: f64 = 10.0;
 const ONES_OF_AN_ARROW: u32 = 8;
 const ONES_OF_A_KEY: u32 = 6;
 
-/// How often it then goes by each size from 2 on, and the size it grows to (GN-84.11, GN-84.12:
-/// six times each of 2 to 9, then 10).
+/// The size it goes by next, how often by each from there on, and the size it grows to (GN-84.11,
+/// GN-84.12: six times each of 2 to 9, then 10).
+const SECOND: f64 = 2.0;
 const TIMES_EACH: u32 = 6;
 const LARGEST: f64 = 10.0;
 
@@ -170,7 +171,7 @@ impl Steps {
 fn grown(made: u32, ones: u32) -> f64 {
     match made.checked_sub(ones) {
         None => 1.0,
-        Some(past) => (2.0 + f64::from(past / TIMES_EACH)).min(LARGEST),
+        Some(past) => (SECOND + f64::from(past / TIMES_EACH)).min(LARGEST),
     }
 }
 
