@@ -521,7 +521,8 @@ pub(crate) struct Showcase {
     /// the key listeners and the input handler, and a stopped keystroke
     /// reaches none of them (gpui-pre 0.3.12 `src/app.rs`,
     /// `App::intercept_keystrokes`; `src/window.rs`, `dispatch_key_event` and
-    /// `dispatch_keystroke`).
+    /// `dispatch_keystroke`). On macOS the system's own keys pass it: ⌘Q, ⌘W,
+    /// ⌘H, ⌥⌘H and ⌘M (`crate::passes_the_shield`).
     ///
     /// Its limit: an input method's commit of more than one character is no
     /// keystroke. gpui hands it straight to the focused field's input handler
@@ -638,6 +639,8 @@ pub(crate) struct Showcase {
     /// The Inputs page's Select and Combobox with rows of their own heights
     /// and its DatePicker of another time zone.
     pub(crate) inputs_kit: demo::inputs_kit::InputsKit,
+    /// The Inputs page's Questionnaire.
+    pub(crate) questionnaire: demo::questionnaire::QuestionnaireKit,
     pub(crate) checkbox_a: bool,
     pub(crate) checkbox_b: bool,
     pub(crate) checkbox_c: bool,
@@ -674,6 +677,8 @@ pub(crate) struct Showcase {
     /// `demo::SampleInlayHints` and the popovers and highlights of
     /// `demo::editor::SampleLanguage`.
     pub(crate) editor_state: Entity<EditorState>,
+    /// The Typography page's editor of tagged diagnostics.
+    pub(crate) diagnosed_state: Entity<EditorState>,
     /// The Typography page's `Diff`, over `DIFF_SAMPLE`.
     pub(crate) diff_state: Entity<DiffState>,
     /// The Typography page's second `Diff`, over
@@ -687,6 +692,11 @@ pub(crate) struct Showcase {
     /// The Data page's tables, List and Tree of several selected cells and
     /// rows.
     pub(crate) data_kit: demo::data_kit::DataKit,
+    /// The Data page's List with a separator and its table, which the Load
+    /// button sets loading.
+    pub(crate) list_kit: demo::list_kit::ListKit,
+    /// Which files of the Data page's `AttachmentGroup` are pinned.
+    pub(crate) chat_kit: demo::chat_kit::ChatKit,
     /// The page the `Pagination` is on, written by its `on_click`.
     pub(crate) page: usize,
     /// The chat thread the `MessageScroller` renders. The data stays with the
@@ -694,6 +704,8 @@ pub(crate) struct Showcase {
     pub(crate) chat_messages: Vec<ChatMessage>,
     pub(crate) chat_scroller: Entity<MessageScrollerState>,
     /// The status the third `Attachment` card is in; clicking it advances.
+    /// It starts at one upstream draws still: a card under way animates, and
+    /// the page would draw on with nothing pressed.
     pub(crate) attachment_status: AttachmentStatus,
     /// The checkable list's checks, a row's box toggling its own, and the
     /// row selected (`demo::check_list`).
@@ -890,6 +902,14 @@ const BASIC_TEXTAREA_TEXT: &str = "Line one\nLine two\nLine three";
 const BASIC_LIST_ROWS: usize = 8;
 const BASIC_LIST_SELECTED: usize = 1;
 const BASIC_LIST_DISABLED: usize = 2;
+
+/// `list` with its own scroll handed to its delegate
+/// (`SampleListDelegate::scroll`).
+fn list_scroll(mut list: ListState<SampleListDelegate>) -> ListState<SampleListDelegate> {
+    let scroll = list.scroll_handle().base_handle().clone();
+    list.delegate_mut().scroll = Some(scroll);
+    list
+}
 
 /// `list` with its own focus handed to its delegate, whose rows are drawn as
 /// a view's without the focus while the list has none.
@@ -2042,6 +2062,7 @@ impl Showcase {
         // Calendar state
         let calendar_state = cx.new(|cx| gpui_component::calendar::CalendarState::new(window, cx));
         let inputs_kit = demo::inputs_kit::InputsKit::new(window, cx);
+        let questionnaire = demo::questionnaire::QuestionnaireKit::new(window, cx);
 
         // What the inspector shows. Created before the Data page's states:
         // their delegates build rows that report themselves to it.
@@ -2120,6 +2141,7 @@ impl Showcase {
                     "Archive".into(),
                 ],
                 selected: None,
+                scroll: None,
                 #[cfg(feature = "widgets")]
                 focus: None,
                 #[cfg(feature = "widgets")]
@@ -2134,7 +2156,7 @@ impl Showcase {
                 unselect: None,
                 disabled: None,
             };
-            let list = ListState::new(delegate, window, cx);
+            let list = list_scroll(ListState::new(delegate, window, cx));
             #[cfg(feature = "widgets")]
             let list = list_focus(list, cx);
             list
@@ -2147,6 +2169,7 @@ impl Showcase {
                     .map(|n| SharedString::from(format!("Item {n}")))
                     .collect(),
                 selected: Some(BASIC_LIST_SELECTED),
+                scroll: None,
                 #[cfg(feature = "widgets")]
                 focus: None,
                 #[cfg(feature = "widgets")]
@@ -2161,7 +2184,7 @@ impl Showcase {
                 unselect: None,
                 disabled: Some(BASIC_LIST_DISABLED),
             };
-            let mut state = ListState::new(delegate, window, cx);
+            let mut state = list_scroll(ListState::new(delegate, window, cx));
             state.set_selected_index(
                 Some(gpui_component::IndexPath::default().row(BASIC_LIST_SELECTED)),
                 window,
@@ -2189,6 +2212,7 @@ impl Showcase {
         });
 
         let data_kit = demo::data_kit::DataKit::new(&info_ui, window, cx);
+        let list_kit = demo::list_kit::ListKit::new(&info_ui, window, cx);
         let dock_kit = demo::dock_kit::DockKit::new(window, cx);
 
         let carousel_state = cx.new(|_cx| CarouselState::new(CAROUSEL_SLIDES.len()));
@@ -2216,6 +2240,7 @@ impl Showcase {
             state.set_scrollbar_renderer(demo::editor_scroll_bar(focus));
             state
         });
+        let diagnosed_state = cx.new(|cx| demo::editor::diagnosed_state(window, cx));
         let diff_state =
             cx.new(|cx| DiffState::new(DiffFile::parse(DIFF_SAMPLE).unwrap_or_default(), cx));
         let split_diff_state = cx.new(demo::diff::split_diff_state);
@@ -2386,6 +2411,7 @@ impl Showcase {
             spelling_input_state,
             calendar_state,
             inputs_kit,
+            questionnaire,
             checkbox_a: true,
             checkbox_b: false,
             checkbox_c: false,
@@ -2404,16 +2430,19 @@ impl Showcase {
             grid_layout_state,
             settings_state,
             editor_state,
+            diagnosed_state,
             diff_state,
             split_diff_state,
             table_state,
             list_state,
             tree_state,
             data_kit,
+            list_kit,
+            chat_kit: demo::chat_kit::ChatKit::default(),
             page: 5,
             chat_messages: initial_chat,
             chat_scroller,
-            attachment_status: AttachmentStatus::Uploading,
+            attachment_status: AttachmentStatus::Pending,
             check_rows: ([true, false, false], Some(1)),
             toggle_bold: false,
             toggle_italic: false,

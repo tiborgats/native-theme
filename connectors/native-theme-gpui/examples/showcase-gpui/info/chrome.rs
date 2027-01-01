@@ -713,12 +713,29 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
     // bar's hover colours under the pointer, else those; while open, the
     // bar's open ones, else gpui-component's own open title
     // (demo::MenuLook).
+    let title_stated = text_color_of(&r.menu_bar.item_label(WidgetState::NONE)).is_some();
+    let info = info.colors(stated_claim(
+        "title text",
+        "menu_bar.item_label(NONE).color",
+        text_color_of(&r.menu_bar.item_label(WidgetState::NONE)),
+        "showcase",
+    ));
     let info = match text_color_of(&r.menu.item_label(WidgetState::NONE)) {
         Some(_) => info.colors(stated_claim(
-            "title and item text",
+            if title_stated {
+                "item text"
+            } else {
+                "title and item text"
+            },
             "menu.item_label(NONE).color",
             text_color_of(&r.menu.item_label(WidgetState::NONE)),
             "showcase",
+        )),
+        None if title_stated => info.color(claim(
+            "item text, none stated: the popup's own",
+            "popover_foreground",
+            t.popover_foreground,
+            "gpui-component/styled.rs:325",
         )),
         None => info
             .color(claim(
@@ -729,9 +746,13 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
             ))
             .not_themeable(
                 "title text",
-                "the menu bar's own: the theme states no menu.item_label(NONE).color",
+                "the menu bar's own: the theme states neither menu_bar.item_label(NONE).color nor menu.item_label(NONE).color",
             ),
     };
+    let info = info.instance(
+        "inactive window",
+        "a title at rest is lettered in menu_bar.item_label(NONE).color of the theme resolved for an inactive window, where it states one (support::inactive), and the row behind it filled by that theme's menu_bar.bar(NONE).fill",
+    );
     // A hovered item's fill and text where a rule states them for the hover
     // state, else what gpui-component paints, the accent the connector
     // writes (demo::menu_hover_of).
@@ -855,6 +876,12 @@ fn menu_look(info: WidgetInfo, t: &Theme, r: &NtTheme) -> WidgetInfo {
             "open title's text",
             "menu_bar.item_label(OPEN).color",
             state_text_color_of(&r.menu_bar.item_label(WidgetState::OPEN)),
+            "showcase",
+        )),
+        (None, _) if title_stated => info.colors(stated_claim(
+            "open title's text, none stated: the title's at rest",
+            "menu_bar.item_label(NONE).color",
+            text_color_of(&r.menu_bar.item_label(WidgetState::NONE)),
             "showcase",
         )),
         (None, Some(_)) => info.colors(stated_claim(
@@ -1219,8 +1246,8 @@ pub(super) fn widget_menu(
 
 /// What every `PopupMenu` the showcase opens paints -- the Overlays page's
 /// ContextMenu's and its dropdown menu's -- and what cannot
-/// be given to it. Its menus hold plain items and separators, so every row
-/// is one `MenuItemElement` of upstream's.
+/// be given to it. Its menus hold plain items, separators and a submenu, so
+/// every row is one `MenuItemElement` of upstream's.
 pub(super) fn popup_menu(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     info.color(claim(
         "menu bg",
@@ -1337,7 +1364,7 @@ pub fn toolbar(
     WidgetInfo::new("Toolbar")
         .not_themeable(
             "widget",
-            "the application's own h_flex, not gpui-component's Toolbar, which the Buttons page shows (rationale K12): native_theme_gpui::geometry::toolbar gives it the height, gap, fill and padding sides the theme states, and the showcase pads the sides and spaces the items where the theme leaves them unstated, which the padding and gap lines below name",
+            "gpui-base's Toolbar, which draws nothing of its own (gpui-base/toolbar.rs, Toolbar), not gpui-component's, which sizes its items and which the Buttons page shows (rationale K12): native_theme_gpui::geometry::toolbar gives it the height, gap, fill and padding sides the theme states, and the showcase pads the sides and spaces the items where the theme leaves them unstated, which the padding and gap lines below name",
         )
         .config(
             "edge",
@@ -1358,6 +1385,14 @@ pub fn toolbar(
         .instance(
             "items",
             "icon Buttons for the command palette, a theme reload and the Preferences sheet",
+        )
+        .instance(
+            "keys",
+            "Tab goes through the items; Left and Right move the focus between them, round at either end, and Home and End go to the first and the last. These are gpui-base's, as the model states no keys for a tool bar (gpui-base/toolbar.rs, Toolbar)",
+        )
+        .instance(
+            "screen reader",
+            "a toolbar, by the name \"Main toolbar\" (gpui-base/toolbar.rs, Toolbar)",
         )
 }
 

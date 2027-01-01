@@ -500,6 +500,15 @@ pub fn input_groups(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     } else {
         info.config("focus ring", NO_BAND)
     };
+    let info = match native {
+        Some(r) => info.colors(stated_claim(
+            "fill of the single-line groups",
+            "input.field(NONE).fill",
+            fill_of(&r.input.field(WidgetState::NONE), "input.field(NONE).fill"),
+            "showcase",
+        )),
+        None => info,
+    };
     let info = match super::buttons::ghost_outline(native) {
         Some((colour, width)) => info.config(
             "addon button outline",
@@ -3118,7 +3127,7 @@ pub fn match_highlight(info: WidgetInfo, t: &Theme, native: bool) -> WidgetInfo 
         .not_themeable("search field", "at the top of its open list, with a rule in border under it: gpui-component's own Input without its frame, led by a Search icon in muted_foreground, gpui-component's own whichever icon theme is chosen, and cleanable (gpui-component/list/list.rs:1514-1534, query_input)");
     if native {
         info.config("match colour", "list_highlight_foreground, which the connector fills with the window's text colour, colors.window.foreground: the model states no colour for a match (native-theme-gpui/mapping.rs, slice_colors; native-theme-gpui/colors.rs, assign_list_table_slice). So the match reads as the rest of the row at rest only: a hovered row and the selected row alike are lettered accent_foreground, which the connector fills with menu.item_label(HOVER).color (native-theme-gpui/mapping.rs, widget_colors; native-theme-gpui/colors.rs, assign_core; gpui-component/searchable_list/item.rs, SearchableListItemElement), and on both the match stands out in the resting colour")
-            .not_themeable("match limit", "no one colour reads in all three row states on every preset: this one never falls below a contrast of 1.5 at rest or hovered, and does on the selected row in 7 of the 34 bundled preset and mode combinations, against 20 for the info colour, 10 of them invisible. Upstream's highlight replaces the row's text colour with the one colour; SearchableListItem::render_highlighted is the way to draw a match that keeps the row's text colour")
+            .not_themeable("match limit", "no one colour reads in all three row states on every preset: this one is the resting row's own text colour, which reads there, and nothing says it reads on the selected row's fill too, so there a match can be hard to see. Upstream's highlight replaces the row's text colour with the one colour; SearchableListItem::render_highlighted is the way to draw a match that keeps the row's text colour")
     } else {
         info.not_themeable("match colour", "list_highlight_foreground, gpui-component's own: no native theme is installed, so its built-in theme's, blue-600 in light mode and blue-400 in dark (gpui-component/theme/default-theme.json), where a theme that states none falls back to its blue (gpui-component/theme/schema.rs, apply_config)")
     }
@@ -3483,6 +3492,10 @@ pub fn speech_button(t: &Theme, capturing: bool) -> WidgetInfo {
 pub(crate) struct StopSquare {
     /// `button.body(NONE).min_size[1]`.
     pub(crate) side: f32,
+    /// An icon-only button's width: the glyph's, `toolbar.button_icon(NONE)
+    /// .size`, between `button.body(NONE)`'s side padding; the side where the
+    /// theme leaves one of the three unstated.
+    pub(crate) width: f32,
     /// `button.body(NONE).corners`, as one radius.
     pub(crate) radius: f32,
 }
@@ -3492,8 +3505,19 @@ impl StopSquare {
     /// radius for the resting button body.
     pub(crate) fn of(r: &NtTheme) -> Option<Self> {
         let body = r.button.body(WidgetState::NONE);
+        let side = body.min_size[1]?;
+        let [_, right, _, left] = native_theme_gpui::padding_of(&body);
+        let glyph = match native_theme_gpui::geometry::icon_size_toolbar(r) {
+            Ok(gpui_component::Size::Size(glyph)) => Some(glyph.as_f32()),
+            _ => None,
+        };
+        let width = match (left, glyph, right) {
+            (Some(left), Some(glyph), Some(right)) => left + glyph + right,
+            _ => side,
+        };
         Some(Self {
-            side: body.min_size[1]?,
+            side,
+            width,
             radius: super::radius_of(&body)?,
         })
     }
@@ -3536,8 +3560,9 @@ pub fn speech_indicator(
         Some(s) => info.config(
             "square",
             format!(
-                "{}px, button.body(NONE).min_size[1], rounded by button.body(NONE).corners, {}px, {padding}; the showcase sets them on the Button (demo::speech_indicator)",
+                "{}px high, button.body(NONE).min_size[1], and {}px wide, the glyph's toolbar.button_icon(NONE).size between button.body(NONE)'s side padding where the theme states them, else the height, rounded by button.body(NONE).corners, {}px, {padding}; the showcase sets them on the Button (demo::speech_indicator)",
                 px_text(s.side),
+                px_text(s.width),
                 px_text(s.radius.max(0.))
             ),
         ),

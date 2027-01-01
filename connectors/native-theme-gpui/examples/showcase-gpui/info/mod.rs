@@ -13,6 +13,7 @@ use crate::support::{refined, value};
 
 pub mod buttons;
 pub mod charts;
+pub mod chat_kit;
 pub mod chrome;
 pub mod code;
 pub mod data;
@@ -26,7 +27,9 @@ pub mod inputs_kit;
 pub mod layout;
 pub mod layout_kit;
 pub mod leaves;
+pub mod list_kit;
 pub mod overlays;
+pub mod questionnaire;
 pub mod registry;
 pub mod text;
 pub mod theme_map;

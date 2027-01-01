@@ -10,12 +10,12 @@ use super::{
 };
 use crate::demo::{ListRowState, selected_row_shaped};
 
-/// What either of `demo::data_kit`'s `DataTable`s paints of `columns`
-/// columns and `rows` rows, whatever is selected in it; `striped` as
-/// `support::data_table_stripes` says, its Size, its text, its frame and its
-/// scroll bars by the installed theme `native`. Its geometry lines are
+/// What a `DataTable` of `demo::data_kit` or `demo::list_kit` paints of
+/// `columns` columns and `rows` rows, whatever is selected in it; `striped`
+/// as `support::data_table_stripes` says, its Size, its text, its frame and
+/// its scroll bars by the installed theme `native`. Its geometry lines are
 /// recorded where the builders are applied.
-fn kit_table(
+pub(super) fn kit_table(
     t: &Theme,
     [columns, rows]: [usize; 2],
     striped: bool,
@@ -139,6 +139,9 @@ pub fn rows_table(
             t.selection,
             "gpui-component/table/state.rs:4403",
         ))
+        .not_themeable("frozen row", "drawn as any other row: the theme states no row that stays in place (gpui-component/table/state.rs, TableState::frozen_rows)")
+        .not_themeable("a column's own header fill", "TableDelegate::th_bg gives one header cell a fill of the caller's, which no theme states, so this table gives none (gpui-component/table/delegate.rs, TableDelegate::th_bg)")
+        .instance("frozen row", "the first, which stays under the header while the others scroll; where the table is not tall enough for it and another row, it scrolls too (gpui-component/table/state.rs, frozen_row_count_for)")
         .instance("selection", "a click selects one row, Ctrl+click (Cmd+click on macOS) adds or removes one, Shift+click and Shift with Up and Down select a range, Ctrl+A (Cmd+A on macOS) every row, Escape none (gpui-component/table/state.rs, TableState::multiple)")
 }
 
@@ -182,7 +185,9 @@ pub fn pick_row(
 /// report themselves (`data::tree_row`).
 pub fn pick_tree(native: Option<&NtTheme>) -> WidgetInfo {
     let info = tree(native);
-    let info = if native.is_some_and(selected_row_shaped) {
+    // With the `widgets` feature the rows are `widgets::ListRow`s under a
+    // theme, which keep their corners.
+    let info = if cfg!(not(feature = "widgets")) && native.is_some_and(selected_row_shaped) {
         info.not_themeable("selected neighbours", "the corners list.highlight(SELECTED) states are square where two selected rows meet: the Tree tells each row of its selected neighbours after its closure built the row, and the row squares the corners between them over the style it was given (gpui-component/tree.rs, RenderOnce for Tree; gpui-component/list/list_item.rs, ListItem::render)")
     } else {
         info

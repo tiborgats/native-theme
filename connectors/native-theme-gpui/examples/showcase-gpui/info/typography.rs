@@ -8,42 +8,8 @@ use super::{
     chrome::{GhostContent, ghost_colours},
     claim, px_text, stated_claim,
 };
-use crate::demo::{DecorationKind, HeadingLevel, TextSize, WeightKind};
+use crate::demo::{DecorationKind, TextSize, WeightKind};
 use crate::support::{DIFF_DECORATED_LINE, DIFF_SPAN_LINE, DIFF_SPAN_RANGE};
-
-/// One level of the showcase's own heading ladder: plain text in a div, no
-/// widget, at a rem size and a weight the showcase sets.
-pub fn heading_level(t: &Theme, level: HeadingLevel) -> WidgetInfo {
-    let rem = t.font_size.as_f32();
-    WidgetInfo::new("Text")
-        .variant(level.name())
-        // A div paints no colour of its own: the text takes the one the
-        // showcase sets on its window.
-        .color(claim(
-            "text, inherited",
-            "foreground",
-            t.foreground,
-            "showcase",
-        ))
-        .config("font", format!("font_family: {}", t.font_family))
-        .config(
-            "size",
-            format!(
-                "{}px: {} rem at a font_size of {}px",
-                px_text(level.rems() * rem),
-                level.rems(),
-                px_text(rem)
-            ),
-        )
-        .not_themeable("size", "a rem ladder of this showcase's own -- 1.875 / 1.5 / 1.25 / 1.125 / 1 / 0.875 -- so it follows the platform: gpui-component's WindowState root plugin sets the rem to Theme::font_size (gpui-component/root.rs, WindowState::prepare set_rem_size), which this connector fills from font.size times the text-scaling factor (native-theme-gpui/lib.rs, to_theme). What is unused is text_scale: the model states four named roles, each with its own size, weight and line height, and this demo states six of its own")
-        .instance(
-            "weight",
-            format!(
-                "FontWeight::{}, a gpui constant the showcase sets",
-                level.weight().1
-            ),
-        )
-}
 
 /// One sample of the Font Weights list: plain text in a div at `weight`.
 pub fn weight(t: &Theme, weight: WeightKind) -> WidgetInfo {
@@ -556,14 +522,25 @@ pub struct MarkdownRefined {
 }
 
 /// The Markdown `TextView`, refined as `refined` says on the installed
-/// 0.8.0 theme `r`.
+/// 0.8.0 theme `r`; `html` for the sample of HTML tags
+/// (`support::MARKDOWN_HTML_SAMPLE`).
 pub fn markdown(
     t: &Theme,
     r: Option<&native_theme::ResolvedTheme>,
     refined: MarkdownRefined,
+    html: bool,
 ) -> WidgetInfo {
     use native_theme_gpui::{fill_of, text_color_of};
-    let mut info = markdown_upstream(t, r.filter(|_| refined.inline_code));
+    let info = markdown_upstream(t, r.filter(|_| refined.inline_code));
+    let mut info = if html {
+        info.instance("inline tags", "<code>, <kbd> and <samp> are drawn as inline code, <ins> underlined, <var> italic and <a href> as a link (gpui-base/text/format/markdown.rs, inline_html_mark)")
+            .instance("blocks", "a paragraph centred by its align, and a <dl> whose <dt> and <dd> are paragraphs, the <dd>'s indented (gpui-base/text/format/html.rs, block_align and parse_node)")
+            .not_themeable("broken image", "an image that cannot be had shows a crossed picture frame as large as the text, in the text's colour at 75%, and its alt text beside it: literals (gpui-base/text/inline_flow.rs, broken_image)")
+    } else {
+        info.instance("footnote", "the reference is its footnote's number, raised as a superscript and lettered in the link's colours; the notes are listed at the end of the text, each with a ↩ back to its reference (gpui-base/text/format/markdown.rs, footnote_list)")
+            .instance("task boxes", "not clickable: the showcase sets no on_task_toggle, so they are drawn as upstream draws them by default (gpui-component/text/compat.rs, TextView::on_task_toggle)")
+            .instance("table hover", "a body row under the pointer is filled table_hover; the header keeps table_head (gpui-base/text/node.rs:4740-4744)")
+    };
     if let Some(r) = r.filter(|_| refined.marker) {
         info = info.colors(stated_claim(
             "list marker",
@@ -702,9 +679,6 @@ fn markdown_upstream(t: &Theme, code: Option<&native_theme::ResolvedTheme>) -> W
         .not_themeable("task check mark", "white in a light theme and black in a dark one, an SVG gpui-base embeds and draws as an image, so neither a theme colour nor an icon set or resolver reaches it (gpui-base/text/node.rs:41-42, CHECK_SVG_LIGHT and CHECK_SVG_DARK; :4151-4155)")
         .not_themeable("task box", "a 0.9375 rem square, rounded 4px, with a 1.5px edge and a 0.75 rem mark (gpui-base/text/node.rs:4167-4171, :4185): literals; the edge is the list's text colour where a list style sets one, and gpui-component's sets none (gpui-base/text/node.rs:4172-4178; gpui-component/text/mod.rs, base_text_view_style)")
         .not_themeable("sub- and superscript", "0.75 of the text's size, raised 0.5 em or lowered 0.25 em: literals (gpui-base/text/node.rs, mark_highlight)")
-        .instance("footnote", "the reference is its footnote's number, raised as a superscript and lettered in the link's colours; the notes are listed at the end of the text, each with a ↩ back to its reference (gpui-base/text/format/markdown.rs, footnote_list)")
-        .instance("task boxes", "not clickable: the showcase sets no on_task_toggle, so they are drawn as upstream draws them by default (gpui-component/text/compat.rs, TextView::on_task_toggle)")
-        .instance("table hover", "a body row under the pointer is filled table_hover; the header keeps table_head (gpui-base/text/node.rs:4740-4744)")
 }
 
 /// The `Diff` over the showcase's one-file patch, its hovered line and line

@@ -249,6 +249,22 @@ The model's lengths are logical pixels (px<sub>logical</sub>), its areas px<sup>
 - [ ] Apply it with `native_theme_gpui::apply`
 "#;
 
+/// The Markdown source of the HTML tags gpui-base reads in Markdown, under
+/// [`MARKDOWN_SAMPLE`]; its picture is not there, so its alt text shows.
+pub(crate) const MARKDOWN_HTML_SAMPLE: &str = r#"HTML in Markdown: <code>code</code>, <kbd>Ctrl+C</kbd>, <samp>sample output</samp>, <ins>inserted</ins>, a <var>variable</var> and <a href="https://github.com/tiborgats/native-theme">a link</a>.
+
+<p align="center">A centred paragraph</p>
+
+<dl>
+<dt>Preset</dt>
+<dd>The theme of one platform</dd>
+<dt>Connector</dt>
+<dd>The crate that applies a theme to a toolkit</dd>
+</dl>
+
+![A picture that is not there](no-such-picture.png)
+"#;
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -1817,6 +1833,7 @@ sample_table_delegate! {
             .and_then(|row| row.get(col_ix))
             .cloned()
             .unwrap_or_default();
+        let text = cell_middle(format!("data-table-cell-{row_ix}-{col_ix}"), text);
         // Plain text, not a Label: `Label::render` paints foreground and
         // this showcase's text_sm on its own element (label.rs:244), over what
         // the table gives the row. With the `widgets` feature, in a cell of
@@ -1829,6 +1846,29 @@ sample_table_delegate! {
         );
         text
     }
+}
+
+/// `content` in the middle of its table cell's height: gpui-component's cell
+/// lays what a delegate gives it at the top, under the padding of the
+/// table's Size, whatever the row's height (table/state.rs,
+/// `TableState::render_cell`), so a row taller than its line and paddings
+/// would show its text high. `id` is its place's debug selector, its
+/// content's that with `-text` after it.
+pub(crate) fn cell_middle(id: String, content: impl IntoElement) -> Div {
+    use gpui::{InteractiveElement as _, ParentElement as _};
+    let text = format!("{id}-text");
+    gpui::div()
+        .size_full()
+        .flex()
+        .items_center()
+        .debug_selector(move || id)
+        .child(
+            gpui::div()
+                .w_full()
+                .min_w_0()
+                .debug_selector(move || text)
+                .child(content),
+        )
 }
 
 /// The Layout page's disabled `DataTable`: two columns of two rows, every
@@ -1922,6 +1962,7 @@ impl native_theme_gpui::widgets::TableSource for DisabledTableDelegate {
             .and_then(|row| row.get(col_ix))
             .copied()
             .unwrap_or_default();
+        let text = cell_middle(format!("disabled-table-cell-{row_ix}-{col_ix}"), text);
         self.parts.cell(text, row_ix == 0)
     }
 }
@@ -2071,6 +2112,7 @@ impl native_theme_gpui::widgets::TableSource for ModeTableDelegate {
             .and_then(|row| row.get(col_ix))
             .copied()
             .unwrap_or_default();
+        let text = cell_middle(format!("mode-table-cell-{row_ix}-{col_ix}"), text);
         self.parts.cell(text, false)
     }
 }
@@ -2201,6 +2243,11 @@ pub(crate) struct SampleListDelegate {
     pub(crate) id_prefix: &'static str,
     pub(crate) items: Vec<SharedString>,
     pub(crate) selected: Option<usize>,
+    /// The List's scroll, which says whether its rows are more than it
+    /// shows: only then does its last row end at the frame
+    /// (`demo::ListRow::at_edges`), and above empty room it is as the
+    /// others.
+    pub(crate) scroll: Option<gpui::ScrollHandle>,
     /// The List's focus, whose absence draws its rows as a view without
     /// the focus does (`demo::ListRow::view_focused`).
     #[cfg(feature = "widgets")]
@@ -2465,8 +2512,13 @@ impl ListDelegate for SampleListDelegate {
     ) -> Option<Self::Item> {
         let label = self.items.get(ix.row)?.clone();
         let disabled = self.disabled == Some(ix.row);
+        let filled = self
+            .scroll
+            .as_ref()
+            .is_some_and(|scroll| scroll.max_offset().y > px(0.));
+        let last = filled && Some(ix.row) == self.items.len().checked_sub(1);
         let row = demo::ListRow::new(&self.ui, self.id_prefix, ix.row, label)
-            .at_edges(ix.row == 0, Some(ix.row) == self.items.len().checked_sub(1))
+            .at_edges(ix.row == 0, last)
             .selected(!disabled && self.selected == Some(ix.row))
             .disabled(disabled);
         // The current row is framed while the List has the focus; with none

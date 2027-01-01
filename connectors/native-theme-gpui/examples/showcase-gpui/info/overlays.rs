@@ -19,7 +19,7 @@ use super::{
 };
 #[cfg(not(feature = "widgets"))]
 use crate::demo::{ButtonKind, FrameFrom, MenuRowsLook, MenuRowsParts};
-use crate::demo::{ButtonState, Overlay, SAMPLE_MENU, SheetSide};
+use crate::demo::{ButtonState, Overlay, SAMPLE_MENU, SAMPLE_SUBMENU, SheetSide};
 use crate::support::SampleIcon;
 #[cfg(not(feature = "widgets"))]
 use crate::support::{drawn_fill, drawn_state_fill};
@@ -27,10 +27,15 @@ use crate::support::{drawn_fill, drawn_state_fill};
 /// The page's Button that opens `overlay`, refined by `geometry::button`
 /// from `native` where given; its geometry line is recorded by
 /// `native_info` where `demo::overlay_button` applies the builder.
-pub fn trigger(t: &Theme, overlay: Overlay, native: Option<&NtTheme>) -> WidgetInfo {
+pub fn trigger(
+    t: &Theme,
+    overlay: Overlay,
+    kind: ButtonKind,
+    native: Option<&NtTheme>,
+) -> WidgetInfo {
     buttons::button(
         t,
-        overlay.button_kind(),
+        kind,
         ButtonState::Idle,
         false,
         false,
@@ -207,12 +212,6 @@ pub fn alert_dialog(
         t.muted_foreground,
         "gpui-component/dialog/description.rs:50",
     ))
-    .color(claim(
-        "confirm button",
-        "button_danger",
-        t.button_danger,
-        "gpui-component/button/button.rs:1134",
-    ))
     .not_themeable(
         "surface",
         if styled {
@@ -223,7 +222,7 @@ pub fn alert_dialog(
     )
     .not_themeable(
         "footer",
-        "right-aligned, and built from button_props when none is given (dialog/alert_dialog.rs, AlertDialog::build_surface; dialog/footer.rs, DialogFooter::render justify_end)",
+        "right-aligned (dialog/footer.rs, DialogFooter::render justify_end), and the page's own: one upstream builds from button_props holds its own Buttons, 28px high, which no theme reaches (dialog/alert_dialog.rs, AlertDialog::build_surface)",
     )
     .not_themeable(
         "dismissal",
@@ -235,7 +234,7 @@ pub fn alert_dialog(
     )
     .instance(
         "buttons",
-        "Keep, of the Default variant, and Discard, of the Danger variant: upstream builds both from the button props (dialog/dialog.rs, DialogButtonProps::render_ok), so they show no info of their own and report here. Enter presses the focused button, Keep as the alert opens (dialog/dialog.rs, enter_cancels_an_alert_with_a_danger_ok_button), and Escape cancels",
+        "Keep, the standard Button, and Discard, the destructive one, the page's own through AlertDialog::footer, which report themselves and run the alert's Cancel and Confirm. Enter presses the focused button, Keep as the alert opens, its first tab stop, and Escape cancels",
     )
     .instance(
         "icon",
@@ -247,7 +246,7 @@ pub fn alert_dialog(
     )
     .instance(
         "name",
-        "upstream names a dialog for assistive technology from a plain-text title (gpui-component/dialog/dialog.rs, Dialog::title); the showcase's titles are elements, which carry their Widget Info, so its dialogs have no such name",
+        "to a screen reader, its title, which is plain text and so reports nothing here: upstream names a dialog from no other (gpui-component/dialog/alert_dialog.rs, AlertDialog::title)",
     )
 }
 
@@ -566,12 +565,13 @@ pub fn hover_card(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
         )
 }
 
-/// What the page's two menus hold, as `SAMPLE_MENU` lists it, the danger
-/// item made by `danger_by`.
+/// What the page's two menus hold, as `SAMPLE_MENU` and `SAMPLE_SUBMENU`
+/// list it, the danger item made by `danger_by`.
 fn menu_items(danger_by: &str) -> String {
     let (first, last, danger) = SAMPLE_MENU;
+    let (submenu, item) = SAMPLE_SUBMENU;
     format!(
-        "{}, a separator, then {last}, a second separator, then {danger}, a danger item ({danger_by}); each runs gpui::NoAction, so choosing one only closes the menu",
+        "{}, a separator, then {last} and {submenu}, which opens a menu of its own holding {item}, a second separator, then {danger}, a danger item ({danger_by}); each item runs gpui::NoAction, so choosing one only closes the menu",
         first.join(", ")
     )
 }
@@ -579,10 +579,17 @@ fn menu_items(danger_by: &str) -> String {
 /// What makes a `PopupMenu`'s danger item.
 const POPUP_DANGER: &str = "gpui-component/menu/popup_menu.rs, PopupMenuItem::danger";
 
-/// What the page's two menus paint for their danger item, `SAMPLE_MENU`'s
-/// third part, over what every `PopupMenu` paints.
-fn danger_item(info: WidgetInfo, t: &Theme) -> WidgetInfo {
+/// What the page's two menus paint for the arrow of their submenu and for
+/// their danger item, `SAMPLE_MENU`'s third part, over what every
+/// `PopupMenu` paints.
+fn submenu_and_danger_item(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     info.color(claim(
+        "submenu arrow",
+        "muted_foreground",
+        t.muted_foreground,
+        "gpui-component/menu/popup_menu.rs:1861",
+    ))
+    .color(claim(
         "danger item text",
         "danger",
         t.danger,
@@ -656,7 +663,7 @@ pub fn context_menu(t: &Theme, _: Option<&NtTheme>) -> WidgetInfo {
             "showcase",
         ))
         .color(claim("area frame", "border", t.border, "showcase"));
-    danger_item(popup_menu(info, t), t)
+    submenu_and_danger_item(popup_menu(info, t), t)
         .not_themeable(
             "surface",
             "a ContextMenu is a PopupMenu wrapper and reads no theme field itself (menu/context_menu.rs)",
@@ -706,7 +713,7 @@ pub fn dropdown_menu(t: &Theme) -> WidgetInfo {
 
 /// [`dropdown_menu`]'s lines every build gives.
 fn dropdown_popup_menu(t: &Theme) -> WidgetInfo {
-    danger_item(
+    submenu_and_danger_item(
         popup_menu(
             WidgetInfo::new("PopupMenu").variant("Button::dropdown_menu"),
             t,

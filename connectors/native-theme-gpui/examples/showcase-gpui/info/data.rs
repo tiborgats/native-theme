@@ -12,7 +12,7 @@ use super::{
     stroke_color_of, stroke_width_of,
 };
 use crate::demo::{
-    BodyRow, BubbleKind, GRID_HIDDEN, HeadState, ListRowState, TableLineWidths,
+    AvatarKind, BodyRow, BubbleKind, GRID_HIDDEN, HeadState, ListRowState, TableLineWidths,
     inactive_selection_differs,
 };
 use crate::support::SampleIcon;
@@ -615,6 +615,49 @@ pub fn table_row(t: &Theme, first: bool, cells: &str) -> WidgetInfo {
         ))
     };
     info.instance("cells", cells.to_string())
+}
+
+/// The declarative `Table`'s `TableFooter`, its one row reading `cells`.
+pub fn table_footer(t: &Theme, cells: &str) -> WidgetInfo {
+    WidgetInfo::new("TableFooter")
+        .color(claim(
+            "footer bg",
+            "table_foot",
+            t.table_foot,
+            "gpui-component/table/table.rs:428",
+        ))
+        .color(claim(
+            "footer text",
+            "table_foot_foreground",
+            t.table_foot_foreground,
+            "gpui-component/table/table.rs:429",
+        ))
+        .color(claim(
+            "top border",
+            "table_row_border",
+            t.table_row_border,
+            "gpui-component/table/table.rs:431",
+        ))
+        .instance("cells", cells.to_string())
+}
+
+/// The declarative `Table`'s `TableCaption`, reading `caption`.
+pub fn table_caption(t: &Theme, caption: &str) -> WidgetInfo {
+    WidgetInfo::new("TableCaption")
+        .color(claim(
+            "bg, the table's",
+            "table",
+            t.table,
+            "gpui-component/table/table.rs:135",
+        ))
+        .color(claim(
+            "text",
+            "muted_foreground",
+            t.muted_foreground,
+            "gpui-component/table/table.rs:775",
+        ))
+        .not_themeable("text", "text_sm, centred: rems, so the platform's font, and settable, a TableCaption applying the caller's refinement last; native-theme states no caption of a table (table/table.rs, RenderOnce for TableCaption)")
+        .instance("text", caption.to_string())
 }
 
 /// The Basic page's table frame the showcase draws as the installed 0.8.0
@@ -2069,8 +2112,8 @@ pub fn check_row(
 /// themselves (`tree_row`).
 pub fn tree(native: Option<&NtTheme>) -> WidgetInfo {
     list_fill(WidgetInfo::new("Tree"), native, false)
-        .not_themeable("indent", "none here, and none upstream: Tree::new takes a render_item closure and tree.rs draws no row content of its own (gpui-component/tree.rs, Tree), so a row's indent is whatever the application's closure applies -- this demo's applies none")
-        .not_themeable("disclosure icon", "the same: tree.rs contains no icon, so a chevron would be the closure's to draw. The panel used to claim a hardcoded ChevronRight, which is in neither this demo nor upstream")
+        .not_themeable("indent", "none here, and none upstream: Tree::new takes a render_item closure and tree.rs draws no row content of its own (gpui-component/tree.rs, Tree), so a row's indent is whatever the application's closure applies -- this demo's applies none, as native-theme states no tree indentation")
+        .not_themeable("disclosure icon", "the same: tree.rs contains no icon, so a chevron would be the closure's to draw, and native-theme states neither its size nor the room before a tree's row; a folder's own icon, open or closed, says it here")
         .instance("frame", "a tree is a list view and the model gives it no theme of its own, so its frame is the list's: the box around it")
         .instance("rows", "a file structure with src open; each row reports itself")
 }
@@ -2094,23 +2137,109 @@ pub fn tree_row(
         .instance("click", "a full click, the press released on the row, selects it and opens or closes a folder; a press dragged off the row does neither (gpui-base/tree.rs, TreeState::on_entry_click)")
 }
 
-/// The notes every Avatar of the page shares: each has a name and no image.
-fn avatar_notes(info: WidgetInfo) -> WidgetInfo {
-    info.not_themeable("colours", "none from the theme: a named Avatar takes its fill, initials and edge from three OKLCH literals picked by a hash of its initials -- twelve hues, a light and a dark set -- and only the mode is the theme's (avatar/avatar.rs, IdentityColor::from_hue). secondary, background and border paint an avatar with no name and no image, which this demo does not show")
+/// `info`, a [`tree_row`]'s, with the size of the icon it shows and the
+/// space after it, as `demo::tree_row` takes them from the installed theme
+/// `native`.
+pub fn tree_row_icon(info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo {
+    let size = match native.and_then(|r| r.list.icon_size) {
+        Some(size) => format!("{}px, list.icon_size", px_text(size)),
+        None => "the row's text size, which an Icon given no size takes: nothing states list.icon_size (gpui-component/icon.rs, Icon::into_svg)".to_string(),
+    };
+    let gap = match native.and_then(|r| r.list.icon_text_gap) {
+        Some(gap) => format!("{}px to the label, list.icon_text_gap", px_text(gap)),
+        None => "0.25rem to the label, the gap_x_1 a ListItem lays between its own parts: nothing states list.icon_text_gap (gpui-component/list/list_item.rs, ListItem::render)".to_string(),
+    };
+    info.config("icon size", size).config("icon gap", gap)
+}
+
+/// A row of the Tree reading `label`, `selected` or not, as
+/// `native_theme_gpui::widgets::ListRow` draws it under `r` in a Tree without
+/// the focus where `unfocused`, keeping `gutter` clear for the scrollbar.
+#[cfg(feature = "widgets")]
+pub fn native_tree_row(
+    r: &NtTheme,
+    label: &str,
+    selected: bool,
+    unfocused: bool,
+    gutter: Option<gpui::Pixels>,
+) -> WidgetInfo {
+    let info = WidgetInfo::new("ListRow").variant(if selected {
+        format!("{label}, selected")
+    } else {
+        label.to_string()
+    });
+    list_row_claims(info, r, selected, unfocused)
+        .config("highlight", "list.highlight at the row's state, inset in the row's rectangle by its margin, with its corners and its line, hovered and pressed while the pointer is on the row; the row's height, padding and font are list.row(NONE)'s and list.item_label(NONE)'s, and its icon's size and gap list.icon_size and list.icon_text_gap, so no state changes its size (native-theme-gpui/widgets/list_row.rs, ListRow)")
+        .not_themeable("right-click", "a 1px outline in selection, the Tree's own: it marks the ListItem the row is given to it in, after the row is built (gpui-component/tree.rs, RenderOnce for Tree; list/list_item.rs, ListItem::render). The row's hovered fill and text still follow the pointer")
+        .instance("right margin", scrollbar_room(true, gutter))
+        .instance("click", "a full click, the press released on the row, selects it and opens or closes a folder; a press dragged off the row does neither (gpui-base/tree.rs, TreeState::on_entry_click)")
+}
+
+/// The colours of an Avatar with a name and no picture.
+const INITIALS_COLOURS: &str = "none from the theme: a named Avatar with no picture takes its fill, initials and edge from three OKLCH literals picked by a hash of its initials -- twelve hues, a light and a dark set -- and only the mode is the theme's (avatar/avatar.rs, IdentityColor::from_hue)";
+
+/// The notes every Avatar of the page shares, `colours` saying where its
+/// colours come from.
+fn avatar_notes(info: WidgetInfo, colours: &'static str) -> WidgetInfo {
+    info.not_themeable("colours", colours)
         .not_themeable("corner radius", "a circle, through radius_full() -- and square where the theme's radius is 0, since radius_full() follows it (theme/mod.rs, Theme::radius_full)")
         .not_themeable("size", "configurable via Size enum")
 }
 
 /// An `Avatar` named `name`.
 pub fn avatar(name: &str) -> WidgetInfo {
-    avatar_notes(WidgetInfo::new("Avatar").variant(name.to_string()))
-        .instance("name", name.to_string())
+    avatar_notes(
+        WidgetInfo::new("Avatar").variant(name.to_string()),
+        INITIALS_COLOURS,
+    )
+    .instance("name", name.to_string())
+}
+
+/// The `Avatar` named `name` of a picture, of one that is not there, or of a
+/// size of its own, as `kind` says.
+pub fn avatar_of(t: &Theme, name: &str, kind: AvatarKind) -> WidgetInfo {
+    let (variant, colours) = match kind {
+        AvatarKind::Picture => (
+            "picture",
+            "the picture's own, over all of the circle but its edge, which is the theme's (avatar/avatar.rs, Avatar::render)",
+        ),
+        AvatarKind::FailedPicture => (
+            "picture that is not there",
+            "the fill and the initials are not the theme's but two OKLCH literals picked by a hash of the initials, as with no picture (avatar/avatar.rs, IdentityColor::from_hue); the edge is the theme's",
+        ),
+        AvatarKind::OwnSize => ("a size of its own", INITIALS_COLOURS),
+    };
+    let info = avatar_notes(WidgetInfo::new("Avatar").variant(variant), colours)
+        .instance("name", name.to_string());
+    let edge = claim(
+        "border",
+        "border",
+        t.border,
+        "gpui-component/avatar/avatar.rs:101",
+    );
+    match kind {
+        AvatarKind::Picture => info.color(edge).instance(
+            "picture",
+            "half as high again as it is wide, drawn by the showcase in primary, primary_foreground and muted: it covers the circle and is cropped to its middle, the muted bands above and below left out (avatar/avatar.rs, Avatar::render, ObjectFit::Cover)",
+        ),
+        AvatarKind::FailedPicture => info.color(edge).instance(
+            "picture",
+            "an asset the showcase does not have: the initials show in its place, as with no picture, while the edge stays the theme's border, a picture's (avatar/avatar.rs, Avatar::render, with_fallback)",
+        ),
+        AvatarKind::OwnSize => info.instance(
+            "size",
+            format!(
+                "{}px on a side, given as Size::Size, the showcase's own; the initials are 0.4 of it, a literal (avatar/mod.rs, avatar_text_size)",
+                px_text(crate::demo::AVATAR_OWN_SIZE.as_f32())
+            ),
+        ),
+    }
 }
 
 /// An `AvatarGroup` of Avatars named `names`, showing `limit` of them, which
 /// report through the group.
 pub fn avatar_group(names: &[&str], limit: usize) -> WidgetInfo {
-    avatar_notes(WidgetInfo::new("AvatarGroup"))
+    avatar_notes(WidgetInfo::new("AvatarGroup"), INITIALS_COLOURS)
         .not_themeable("limit", match names.len().checked_sub(limit) {
             Some(dropped) if dropped > 0 => format!("{limit} shown and {dropped} dropped with no marker: the overflow marker is an Avatar named ⋯, not a +N count, and only AvatarGroup::ellipsis adds it, which this demo does not call (avatar/avatar_group.rs, AvatarGroup::ellipsis)"),
             _ => format!("all {} shown: the limit, {limit}, drops none (avatar/avatar_group.rs, AvatarGroup::limit)", names.len()),
@@ -2150,7 +2279,7 @@ fn bubble_colours(t: &Theme, kind: BubbleKind) -> Vec<ColorClaim> {
             ),
         ],
         BubbleKind::Muted => vec![
-            claim("bg", "muted", t.muted, "gpui-component/bubble.rs:225"),
+            claim("bg", "muted", t.muted, "gpui-component/bubble.rs:231"),
             claim(
                 "text",
                 "foreground",

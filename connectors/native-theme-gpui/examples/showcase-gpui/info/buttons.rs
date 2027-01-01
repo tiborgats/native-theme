@@ -370,6 +370,10 @@ fn edge(t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> Vec<ColorClaim
     if kind == ButtonKind::Ghost && ghost_outline(native).is_some() {
         return Vec::new();
     }
+    // Without an edge in any state (`demo::ButtonKind::at_rest`).
+    if matches!(kind, ButtonKind::Link | ButtonKind::Text) {
+        return Vec::new();
+    }
     let width = native.and_then(|r| stroke_width_of(&r.button.body(WidgetState::NONE)));
     if width.is_some_and(|width| width <= 0.0) {
         return Vec::new();
@@ -422,6 +426,51 @@ fn edge(t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> Vec<ColorClaim
     rest.into_iter().chain(hovered).collect()
 }
 
+/// `info`, [`button`]'s for a Default Button at rest under `native`, with the
+/// one fill and the one text colour a selected Button paints in every state,
+/// in place of those at rest, hovered and pressed: `button.body(CHECKED).fill`
+/// and `button.label(CHECKED).color` where a rule states each and
+/// `native_theme_gpui::geometry::button_checked` applies, else upstream's
+/// selected fill and the text at rest (gpui-component/button/button.rs,
+/// ButtonVariant::selected).
+fn selected_look(mut info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
+    let applied = native.filter(|r| native_theme_gpui::geometry::button_checked(r).is_ok());
+    let fill = applied.and_then(|r| {
+        state_fill_of(
+            &r.button.body(WidgetState::CHECKED),
+            "button.body(CHECKED).fill",
+        )
+        .ok()
+        .flatten()
+    });
+    let text = applied.and_then(|r| state_text_color_of(&r.button.label(WidgetState::CHECKED)));
+    info.colors
+        .retain(|c| c.role.starts_with("border") || (c.role == "text" && text.is_none()));
+    let info = info.color(match fill {
+        Some(fill) => claim(
+            "bg",
+            "button.body(CHECKED).fill",
+            fill,
+            "native-theme-gpui/mapping/builders.rs:125",
+        ),
+        None => claim(
+            "bg",
+            "button_active",
+            t.button_active,
+            "gpui-component/button/button.rs:1439",
+        ),
+    });
+    match text {
+        Some(text) => info.color(claim(
+            "text",
+            "button.label(CHECKED).color",
+            text,
+            "native-theme-gpui/mapping/builders.rs:122",
+        )),
+        None => info,
+    }
+}
+
 /// `info`, [`button`]'s for a Default Button at rest under `native`, made the
 /// toggle that is on (`demo::toggle_button`): a selected Button, refined by
 /// `native_theme_gpui::geometry::button_checked` where it applies. Its edge claims and
@@ -431,8 +480,10 @@ fn edge(t: &Theme, kind: ButtonKind, native: Option<&NtTheme>) -> Vec<ColorClaim
 /// rest. A selected Button takes no hover style, and no press style but the
 /// caller's `Button::active_style`, which the showcase gives none
 /// (gpui-component/button/button.rs, RenderOnce for Button), so no hovered
-/// or pressed edge is claimed.
-pub(crate) fn checked_toggle(mut info: WidgetInfo, native: Option<&NtTheme>) -> WidgetInfo {
+/// or pressed edge is claimed. Its fill and its text are a selected Button's
+/// ([`selected_look`]).
+pub(crate) fn checked_toggle(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
+    let mut info = selected_look(info, t, native);
     let Some(r) = native else {
         return info;
     };
@@ -702,6 +753,7 @@ pub fn button(
     let info = if styled {
         info.not_themeable("edge", match (state, native) {
                 (_, native) if kind == ButtonKind::Ghost && ghost_outline(native).is_some() => "none at rest: native_theme_gpui::geometry::ghost_button_rest, refined after geometry::button, replaces its border with a transparent one of the hovered flat body's stroke width, which upstream replays over the selected and disabled styles; under the pointer and pressed the variant's colour, button.body(HOVER; variant=Flat).stroke.color (button/button.rs, ButtonVariant::border_color, Custom arm; RenderOnce for Button)".to_string(),
+                _ if matches!(kind, ButtonKind::Link | ButtonKind::Text) => "none in any state: the showcase makes geometry::button's border, a push button's, transparent at rest, as upstream's hover and press styles paint it on a button of its text alone (button/button.rs, ButtonVariant::border_color); its width stays in the button's size".to_string(),
                 (_, Some(r)) if stroke_width_of(&r.button.body(WidgetState::NONE)).is_some_and(|width| width <= 0.0) => "none in any state: button.body(NONE).stroke.width is 0, and geometry::button's width replaces upstream's border_1, whose hover and press styles only recolour (button/button.rs, RenderOnce for Button)".to_string(),
                 (ButtonState::Idle, _) => format!("button.body(NONE).stroke.color at rest: geometry::button gives every variant a border, and upstream's hover and press styles repaint it {} -- gpui applies a hover style after the refinement (gpui/elements/div.rs, hover_style)", match kind {
                     ButtonKind::Default | ButtonKind::DefaultOutline => "input",
@@ -711,6 +763,7 @@ pub fn button(
                     ButtonKind::Success => "button_success",
                     ButtonKind::Warning => "button_warning",
                     ButtonKind::Info => "button_info",
+                    // A Link's and a Text's is transparent at rest already, above.
                     ButtonKind::Ghost | ButtonKind::Link | ButtonKind::Text => "transparent, so it vanishes under the pointer",
                     ButtonKind::Bordered => "button.body(HOVER).stroke.color, the colour variants::bordered_button gives its custom variant (native-theme-gpui/mapping/builders.rs, hover_border)",
                 }),

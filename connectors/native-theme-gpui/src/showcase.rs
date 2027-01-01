@@ -38,6 +38,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         include_str!("../examples/showcase-gpui/demo/charts.rs"),
     ),
     (
+        "demo/chat_kit.rs",
+        include_str!("../examples/showcase-gpui/demo/chat_kit.rs"),
+    ),
+    (
         "demo/data_kit.rs",
         include_str!("../examples/showcase-gpui/demo/data_kit.rs"),
     ),
@@ -62,6 +66,14 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         include_str!("../examples/showcase-gpui/demo/layout_kit.rs"),
     ),
     (
+        "demo/list_kit.rs",
+        include_str!("../examples/showcase-gpui/demo/list_kit.rs"),
+    ),
+    (
+        "demo/questionnaire.rs",
+        include_str!("../examples/showcase-gpui/demo/questionnaire.rs"),
+    ),
+    (
         "elements.rs",
         include_str!("../examples/showcase-gpui/elements.rs"),
     ),
@@ -77,6 +89,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
     (
         "info/charts.rs",
         include_str!("../examples/showcase-gpui/info/charts.rs"),
+    ),
+    (
+        "info/chat_kit.rs",
+        include_str!("../examples/showcase-gpui/info/chat_kit.rs"),
     ),
     (
         "info/chrome.rs",
@@ -135,12 +151,20 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         include_str!("../examples/showcase-gpui/info/leaves/tests.rs"),
     ),
     (
+        "info/list_kit.rs",
+        include_str!("../examples/showcase-gpui/info/list_kit.rs"),
+    ),
+    (
         "info/mod.rs",
         include_str!("../examples/showcase-gpui/info/mod.rs"),
     ),
     (
         "info/overlays.rs",
         include_str!("../examples/showcase-gpui/info/overlays.rs"),
+    ),
+    (
+        "info/questionnaire.rs",
+        include_str!("../examples/showcase-gpui/info/questionnaire.rs"),
     ),
     (
         "info/registry.rs",

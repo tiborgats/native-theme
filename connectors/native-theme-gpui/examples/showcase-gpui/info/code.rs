@@ -117,6 +117,19 @@ pub fn split_diff(t: &Theme, sized: bool) -> WidgetInfo {
         )
 }
 
+/// What the editor of tagged diagnostics (`demo::editor::diagnosed_state`)
+/// shows, added to its `info`.
+pub fn diagnosed(info: WidgetInfo) -> WidgetInfo {
+    info.not_themeable(
+        "tagged diagnostics",
+        "an unnecessary part's text faded by a half and a deprecated one's struck through by a 1px line in the text's colour, literals; a hint with either tag has no wavy underline (gpui-base/input/base/element.rs, diagnostic_highlight_style)",
+    )
+    .instance(
+        "diagnostics",
+        "two hints the showcase gives the editor for its text: unused is unnecessary and old_name deprecated, each with its message while the pointer rests on it (demo::editor::DIAGNOSED); an edit of the text clears both (gpui-base/input/editor/diagnostics.rs, DiagnosticSet::reset)",
+    )
+}
+
 /// What the code editor draws for the caret's place and in the popovers
 /// `demo::editor::SampleLanguage` answers for, added to its `info`.
 pub fn editor_language(info: WidgetInfo, t: &Theme) -> WidgetInfo {
