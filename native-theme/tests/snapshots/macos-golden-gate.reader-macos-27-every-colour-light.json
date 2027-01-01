@@ -3699,7 +3699,9 @@
         },
         "corners": "pill",
         "padding": {
+          "top": 0.0,
           "right": 12.0,
+          "bottom": 0.0,
           "left": 12.0
         },
         "min_size": [

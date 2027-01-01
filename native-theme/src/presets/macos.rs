@@ -8163,11 +8163,10 @@ fn toolbar(
         .base([
             PartProp::Corners(g.toolbar_button_corners),
             PartProp::MinSize([None, Some(g.toolbar_button_min_height)]),
-            // Above and below unstated: the content stands in the middle of the least height.
-            PartProp::PaddingSides(
-                Edges::symmetric(0.0, g.toolbar_button_padding_horizontal),
-                EdgeFlags::LEFT | EdgeFlags::RIGHT,
-            ),
+            // `toolbar.button.padding`, above and below: 0. The button has one height, `min_size`,
+            // whatever it holds, a title or an image: its content adds nothing to it and stands in
+            // its middle (measured, measured/macos-rows.md MAC-17.1, MAC-57.16, MAC-60.59)
+            PartProp::Padding(Edges::symmetric(0.0, g.toolbar_button_padding_horizontal)),
             rest_fill.clone(),
         ])
         .base(c.toolbar_button_edge.map(|edge| edge.stroke(1.0)))

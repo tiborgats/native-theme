@@ -4602,7 +4602,9 @@
         "fill": "none",
         "corners": 5.0,
         "padding": {
+          "top": 0.0,
           "right": 7.0,
+          "bottom": 0.0,
           "left": 7.0
         },
         "min_size": [
