@@ -2606,6 +2606,13 @@ pub(super) fn snapped_line(at: f32, width: f32, scale: f32) -> (f32, f32) {
     (from / scale, (from + device_stroke(width, scale)) / scale)
 }
 
+/// [`snapped_line`] for a line whose far edge lies at `at`: that edge is the
+/// one rounded.
+pub(super) fn snapped_line_to(at: f32, width: f32, scale: f32) -> (f32, f32) {
+    let to = round_half_toward_zero(at * scale);
+    ((to - device_stroke(width, scale)) / scale, to / scale)
+}
+
 /// How far inside its part's edge a line `width` wide keeps what is drawn
 /// beside it at `scale`: its width, or the one device pixel it is drawn in
 /// ([`device_stroke`]) where its width would put an edge on no pixel of its

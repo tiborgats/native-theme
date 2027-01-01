@@ -7,6 +7,7 @@ use gpui_base::LayoutDirection;
 use native_theme::{PartStated, PartStyle};
 
 use super::{FrameLook, FrameParts, FramePointer, Look, from_sides, sides_of};
+use super::{snapped_line, snapped_line_to};
 use crate::{Mapped, Unmapped};
 
 /// Where a [`Spot`] lies in its box.
@@ -65,8 +66,15 @@ impl Shown {
 
     /// The part's box in `bounds`, its leading side the right one where
     /// `rtl`; its margin's sides are the resolved theme's, the left one the
-    /// left one either way.
-    fn placed(&self, place: Place, rtl: bool, bounds: Bounds<Pixels>) -> Bounds<Pixels> {
+    /// left one either way. A stated length is as many device pixels of
+    /// `scale` wherever the box stands.
+    fn placed(
+        &self,
+        place: Place,
+        rtl: bool,
+        bounds: Bounds<Pixels>,
+        scale: f32,
+    ) -> Bounds<Pixels> {
         let [left, top, right, bottom] = sides_of(bounds);
         let [above, after, below, before] = self.margin;
         let [width, height] = self.size;
@@ -76,8 +84,8 @@ impl Shown {
             Place::Start => (At::Start, At::of(above, below)),
             Place::Foot => (At::Middle, At::End),
         };
-        let (left, right) = across.within([left, right], [before, after], width);
-        let (top, bottom) = down.within([top, bottom], [above, below], height);
+        let (left, right) = across.within([left, right], [before, after], width, scale);
+        let (top, bottom) = down.within([top, bottom], [above, below], height, scale);
         from_sides(left, top, right, bottom)
     }
 }
@@ -101,20 +109,26 @@ impl At {
     }
 
     /// Where a length of `size`, all of the room where `None`, lies between
-    /// `edges` less the `margins` at both.
-    fn within(self, edges: [f32; 2], margins: [Option<f32>; 2], size: Option<f32>) -> (f32, f32) {
+    /// `edges` less the `margins` at both; the end it is held to, in the
+    /// middle its near one, on a device pixel of `scale`.
+    fn within(
+        self,
+        edges: [f32; 2],
+        margins: [Option<f32>; 2],
+        size: Option<f32>,
+        scale: f32,
+    ) -> (f32, f32) {
         let [before, after] = margins.map(Option::unwrap_or_default);
         let (from, to) = (edges[0] + before, edges[1] - after);
         let room = (to - from).max(0.0);
         let Some(size) = size else {
             return (from, from + room);
         };
-        let from = match self {
-            Self::Start => from,
-            Self::Middle => from + (room - size) / 2.0,
-            Self::End => from + room - size,
-        };
-        (from, from + size)
+        match self {
+            Self::Start => snapped_line(from, size, scale),
+            Self::Middle => snapped_line(from + (room - size) / 2.0, size, scale),
+            Self::End => snapped_line_to(from + room, size, scale),
+        }
     }
 }
 
@@ -245,7 +259,7 @@ impl Spot {
         };
         if let Some(shown) = shown {
             let rtl = LayoutDirection::global(cx).is_rtl();
-            let bounds = shown.placed(self.place, rtl, bounds);
+            let bounds = shown.placed(self.place, rtl, bounds, window.scale_factor());
             shown.look.paint(bounds, None, None, window);
         }
     }
@@ -271,12 +285,7 @@ mod tests {
 
     use super::*;
 
-    fn placed(
-        size: [Option<f32>; 2],
-        margin: [Option<f32>; 4],
-        place: Place,
-        rtl: bool,
-    ) -> [f32; 4] {
+    fn shown(size: [Option<f32>; 2], margin: [Option<f32>; 4]) -> Shown {
         let sides = [
             PartStated::MARGIN_TOP,
             PartStated::MARGIN_RIGHT,
@@ -298,8 +307,52 @@ mod tests {
             left,
         };
         let shown = Shown::of(&part, "test.part", false).expect("maps");
-        let shown = shown.expect("a fill is stated");
-        sides_of(shown.placed(place, rtl, from_sides(10.0, 20.0, 110.0, 60.0)))
+        shown.expect("a fill is stated")
+    }
+
+    fn placed(
+        size: [Option<f32>; 2],
+        margin: [Option<f32>; 4],
+        place: Place,
+        rtl: bool,
+    ) -> [f32; 4] {
+        let room = from_sides(10.0, 20.0, 110.0, 60.0);
+        sides_of(shown(size, margin).placed(place, rtl, room, 1.0))
+    }
+
+    /// A bar 3 wide is as many device pixels wide wherever its row stands, its
+    /// edges on them, and 4 from the row's rounded edge within a pixel. Each
+    /// of its edges rounded on its own, it was 4 pixels at 1.25 here and 3
+    /// there.
+    #[test]
+    fn a_spot_is_as_wide_wherever_it_stands() {
+        let margins = [None, Some(4.0), None, Some(4.0)];
+        let bar = shown([Some(3.0), Some(16.0)], margins);
+        for (scale, wide, high) in [(1.25, 4.0, 20.0), (1.5, 4.0, 24.0), (1.75, 5.0, 28.0)] {
+            for step in 0..40_u8 {
+                let at = f32::from(step) * 0.37;
+                let row = from_sides(at, at, at + 100.0, at + 40.0);
+                let ways = [Place::Start, Place::Foot, Place::Middle]
+                    .into_iter()
+                    .flat_map(|place| [(place, false), (place, true)]);
+                for (place, rtl) in ways {
+                    let what = format!("{place:?}, {rtl}, at {at} x {scale}");
+                    let found = bar.placed(place, rtl, row, scale);
+                    let [left, top, right, bottom] = sides_of(found).map(|edge| edge * scale);
+                    for edge in [left, top, right, bottom] {
+                        assert!((edge - edge.round()).abs() < 1e-3, "{what}: {edge}");
+                    }
+                    assert!((right - left - wide).abs() < 1e-3, "{what}: {left} {right}");
+                    assert!((bottom - top - high).abs() < 1e-3, "{what}: {top} {bottom}");
+                    let from_edge = match (place, rtl) {
+                        (Place::Start, false) => left / scale - at,
+                        (Place::Start, true) => at + 100.0 - right / scale,
+                        _ => continue,
+                    };
+                    assert!((from_edge - 4.0).abs() <= 0.51 / scale, "{what}");
+                }
+            }
+        }
     }
 
     /// Left, top, right and bottom in a box from 10, 20 to 110, 60.

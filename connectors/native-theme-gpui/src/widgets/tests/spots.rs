@@ -21,6 +21,8 @@ use crate::widgets::{
     ListRow, Segment, SegmentedControl, Sidebar, SidebarItem, Slider, TableParts,
 };
 
+mod scaled;
+
 const INK: Color = Color::rgb(1.0, 0.0, 1.0);
 
 /// A part filled with [`INK`], `width` by `height`.
