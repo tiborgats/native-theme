@@ -5138,7 +5138,7 @@
     "origin": "native",
     "glides": false,
     "exit_transition": null,
-    "dismissal": null,
+    "dismissal": "gtk_tooltip",
     "panel": {
       "fill": "#000006cc",
       "stroke": {

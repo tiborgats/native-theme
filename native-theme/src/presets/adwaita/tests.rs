@@ -1468,8 +1468,23 @@ fn a_palette_states_its_roles() {
             (colors.info, p.info, c.accent_foreground),
         ] {
             assert_eq!(status.fill, fill, "{scheme:?}");
-            assert_eq!(status.foreground, foreground, "{scheme:?}");
+            assert_eq!(status.foreground, p.text_on(fill, foreground), "{scheme:?}");
+            assert_eq!(
+                status.standalone,
+                Some(standalone(fill, scheme)),
+                "{scheme:?}"
+            );
             assert_eq!(status.origin, RoleOrigin::Custom, "{scheme:?}");
+        }
+        assert_eq!(colors.view.foreground_muted, Some(p.foreground_muted));
+        // A disabled icon keeps its text's colour and fades by its opacity.
+        for icon in [
+            theme
+                .button
+                .icon(ButtonQuery::flat().state(WidgetState::DISABLED)),
+            theme.toolbar.button_icon(WidgetState::DISABLED),
+        ] {
+            assert_eq!(icon.color, p.foreground, "{scheme:?}");
         }
         assert!(!theme.states(RequiredValue::ShadowColor), "{scheme:?}");
         assert_eq!(theme.name.as_ref(), "distinct");
@@ -1617,6 +1632,14 @@ fn a_palette_recolours_the_widgets_of_its_colours() {
                     .to_srgb8()
             ),
             "{scheme:?} pressed toggle"
+        );
+        assert_eq!(
+            solid(&theme.segmented_control.segment(WidgetState::SELECTED).fill),
+            Some(match scheme {
+                Scheme::Light => p.view_bg,
+                Scheme::Dark => p.foreground.mul_alpha(DARK.segment_selected.a),
+            }),
+            "{scheme:?} selected toggle"
         );
         assert_eq!(
             theme.input.placeholder(none).color,

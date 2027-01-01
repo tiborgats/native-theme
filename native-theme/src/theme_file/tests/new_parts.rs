@@ -11,7 +11,7 @@ use crate::patch::{
     DialogPatch, ExpanderPatch, ExpanderRule, InputPatch, InputRule, ListPatch, ListRule,
     MenuPatch, MenuRule, MessagePatch, ProgressBarPatch, RadioRule, ScrollbarPatch,
     SegmentedControlRule, SidebarPatch, SidebarRule, SliderRule, SpinnerPatch, SplitterPatch,
-    SplitterRule, TabRule, TimingsPatch, ToolbarPatch, WindowPatch,
+    SplitterRule, TabRule, TimingsPatch, ToolbarPatch, TooltipPatch, WindowPatch,
 };
 use crate::query::CalendarDay;
 use crate::style::{PartStyle, TextStated};
@@ -676,6 +676,30 @@ a_field_is_read_back! {
         .timings(TimingsPatch::new().tooltip_reshow_from(crate::TooltipReshowFrom::Closed));
     "[timings]\ntooltip_reshow_from = \"closed\"\n";
     "[timings]\ntooltip_reshow_delay_ms = 30\n"
+}
+
+a_field_is_read_back! {
+    /// `tooltip.dismissal`, GTK's; a tooltip that does not glide states none.
+    gtk_s_rule_for_a_tooltip_is_read_back:
+    tooltip.dismissal = crate::TooltipDismissal::GtkTooltip;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .tooltip(TooltipPatch::new().dismissal(crate::TooltipDismissal::GtkTooltip)),
+    );
+    "[widgets.tooltip]\ndismissal = \"gtk_tooltip\"\n";
+    "[widgets.tooltip]\nglides = false\n"
+}
+
+a_field_is_read_back! {
+    /// `tooltip.dismissal`, WinUI's; a tooltip that does not glide states none.
+    win_ui_s_rule_for_a_tooltip_is_read_back:
+    tooltip.dismissal = crate::TooltipDismissal::WinUiToolTip;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new()
+            .tooltip(TooltipPatch::new().dismissal(crate::TooltipDismissal::WinUiToolTip)),
+    );
+    "[widgets.tooltip]\ndismissal = \"win_ui_tool_tip\"\n";
+    "[widgets.tooltip]\nglides = false\n"
 }
 
 a_field_is_read_back! {

@@ -210,8 +210,8 @@ fn the_side_bar_s_selection_never_follows_the_accent() {
 }
 
 /// A palette keeps the link and the selection it brings, in every state of a
-/// row, its hovered and visited link derived from its own link; an accent
-/// given beside it replaces them with the accent's.
+/// row, its hovered and visited link derived from its own link where that is
+/// readable on the palette ([`Palette::link_shade`]); an accent given beside it replaces them with the accent's.
 #[test]
 fn a_palette_s_link_and_selection_give_way_to_an_accent_beside_it_alone() {
     for scheme in SCHEMES {
@@ -230,11 +230,11 @@ fn a_palette_s_link_and_selection_give_way_to_an_accent_beside_it_alone() {
             assert_eq!(theme.colors.link, p.link, "{scheme:?}");
             assert_eq!(
                 theme.link.label(WidgetState::HOVER).color,
-                layer_of(link_hovered(p.link), 1.0)
+                p.link_shade(layer_of(link_hovered(p.link), 1.0))
             );
             assert_eq!(
                 theme.colors.link_visited,
-                Some(layer_of(p.link.mix_srgb(p.foreground, 0.2), 1.0))
+                Some(p.link_shade(layer_of(p.link.mix_srgb(p.foreground, 0.2), 1.0)))
             );
             for state in [WidgetState::SELECTED, hovered] {
                 assert_eq!(

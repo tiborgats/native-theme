@@ -30,6 +30,7 @@ pub(super) struct TranslucentLook {
     pub(super) dialog_rim: PanelRim,
     pub(super) title_bar_background: Color,
     pub(super) title_bar_inactive_background: Option<Color>,
+    pub(super) title_bar_line: Color,
 }
 
 /// A line read at a panel's top and its left side. Its right side is taken as
@@ -66,6 +67,7 @@ pub(super) fn lay_translucent_over(c: &mut SchemeColors) {
         dialog_rim,
         title_bar_background,
         title_bar_inactive_background,
+        title_bar_line,
     } = c.translucent;
     c.menu_background = menu_background;
     c.menu_rim = menu_rim;
@@ -76,6 +78,7 @@ pub(super) fn lay_translucent_over(c: &mut SchemeColors) {
     c.dialog_rim = dialog_rim;
     c.title_bar_background = title_bar_background;
     c.title_bar_inactive_background = title_bar_inactive_background;
+    c.title_bar_line = title_bar_line;
 }
 
 /// `macos-monterey`'s light scheme, read on macOS 15.
@@ -98,6 +101,9 @@ pub(super) const MONTEREY_LIGHT: TranslucentLook = TranslucentLook {
     // measured/macos-rows.md F2W-4.1)
     title_bar_background: srgb8(0xecec_ecff),
     title_bar_inactive_background: Some(srgb8(0xe4e4_e4ff)),
+    // `window.title_bar.stroke`, its lower side, of the active window and of an inactive one
+    // (measured, measured/macos-rows.md F2W-4.4)
+    title_bar_line: srgb8(0xc4c4_c4ff),
 };
 
 /// `macos-monterey`'s dark scheme, each value from [`MONTEREY_LIGHT`]'s row.
@@ -114,6 +120,7 @@ pub(super) const MONTEREY_DARK: TranslucentLook = TranslucentLook {
     dialog_rim: lit_top(0x7b7b_7bbd, 0x6767_67b5),
     title_bar_background: srgb8(0x3434_34ff),
     title_bar_inactive_background: Some(srgb8(0x2424_24ff)),
+    title_bar_line: srgb8(0x0000_00ff),
 };
 
 /// `macos-tahoe`'s light scheme.
@@ -137,6 +144,8 @@ pub(super) const TAHOE_LIGHT: TranslucentLook = TranslucentLook {
     // `window.title_bar.fill`, active or not (measured, measured/macos-rows.md F2W-4.3, MAC-58.25)
     title_bar_background: srgb8(0xffff_ffff),
     title_bar_inactive_background: None,
+    // `window.title_bar.stroke`, its lower side (measured, measured/macos-rows.md F2W-4.4)
+    title_bar_line: srgb8(0xe6e6_e6ff),
 };
 
 /// `macos-tahoe`'s dark scheme, each value from [`TAHOE_LIGHT`]'s row.
@@ -152,6 +161,7 @@ pub(super) const TAHOE_DARK: TranslucentLook = TranslucentLook {
     dialog_rim: lit_top(0x7171_71b6, 0x7070_70b9),
     title_bar_background: srgb8(0x1b1b_1bff),
     title_bar_inactive_background: None,
+    title_bar_line: srgb8(0x2323_23ff),
 };
 
 /// `macos-golden-gate`'s light scheme. In dark a panel's top is lit over some
@@ -174,6 +184,8 @@ pub(super) const GOLDEN_GATE_LIGHT: TranslucentLook = TranslucentLook {
     // `window.title_bar.fill`, active or not (measured, measured/macos-rows.md MAC-58.25)
     title_bar_background: srgb8(0xffff_ffff),
     title_bar_inactive_background: None,
+    // `window.title_bar.stroke`, its lower side (measured, measured/macos-rows.md MAC-58.27)
+    title_bar_line: srgb8(0xe5e5_e5ff),
 };
 
 /// `macos-golden-gate`'s dark scheme, each value from [`GOLDEN_GATE_LIGHT`]'s
@@ -189,4 +201,5 @@ pub(super) const GOLDEN_GATE_DARK: TranslucentLook = TranslucentLook {
     dialog_rim: lit_ends(0x8080_80b5, 0x5050_50aa),
     title_bar_background: srgb8(0x2323_23ff),
     title_bar_inactive_background: None,
+    title_bar_line: srgb8(0x2b2b_2bff),
 };
