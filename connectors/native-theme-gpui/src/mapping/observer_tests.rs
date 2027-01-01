@@ -953,19 +953,19 @@ fn apply_accessibility_keeps_the_stored_next_variant(cx: &mut TestAppContext) {
     }
 }
 
-/// kde-breeze, adwaita and macos-monterey, light: a theme that states
-/// `timings.tooltip_show_ms`, a second that states another, and one that
-/// states none.
+/// kde-breeze, adwaita and macos-monterey, light, the last without its
+/// tooltip's times: a theme that states `timings.tooltip_show_ms`, a second
+/// that states another, and one that states none.
 fn tooltip_delay_themes() -> [ResolvedTheme; 3] {
     let light = ThemeContext::light();
-    let (breeze, adwaita, monterey) = (
+    let (breeze, adwaita, mut monterey) = (
         resolved(Preset::KdeBreeze, &light),
         resolved(Preset::Adwaita, &light),
         resolved(Preset::MacosMonterey, &light),
     );
     assert_eq!(breeze.timings.tooltip_show_ms, Some(700), "precondition");
     assert_eq!(adwaita.timings.tooltip_show_ms, Some(500), "precondition");
-    assert_eq!(monterey.timings.tooltip_show_ms, None, "precondition");
+    monterey.timings.tooltip_show_ms = None;
     [breeze, adwaita, monterey]
 }
 
@@ -1412,16 +1412,17 @@ fn apply_keeps_the_applications_own_settings(cx: &mut TestAppContext) {
     }
 }
 
-/// adwaita and macos-monterey, light: a theme that states a caret blink
-/// with a time-out, and one that states none.
+/// adwaita and macos-monterey, light, the second without its caret's blink:
+/// a theme that states a blink with a time-out, and one that states none.
 fn caret_blink_themes() -> [ResolvedTheme; 2] {
     let light = ThemeContext::light();
     let adwaita = resolved(Preset::Adwaita, &light);
-    let monterey = resolved(Preset::MacosMonterey, &light);
+    let mut monterey = resolved(Preset::MacosMonterey, &light);
+    monterey.caret.blink_on_ms = None;
+    monterey.caret.blink_off_ms = None;
     assert_eq!(adwaita.caret.blink_on_ms, Some(600), "precondition");
     assert_eq!(adwaita.caret.blink_off_ms, Some(600), "precondition");
     assert_eq!(adwaita.caret.blink_timeout_ms, Some(10000), "precondition");
-    assert_eq!(monterey.caret.blink_off_ms, None, "precondition");
     [adwaita, monterey]
 }
 

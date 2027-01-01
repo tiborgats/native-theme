@@ -9701,7 +9701,7 @@ pub(crate) const AVATAR_OWN_SIZE: Pixels = px(36.);
 /// The picture of [`AvatarKind::Picture`]: a head over shoulders in the
 /// theme's primary colours, its top and bottom sixths striped off in the
 /// muted one, which the crop to the middle square leaves out.
-fn avatar_picture(t: &Theme) -> std::sync::Arc<gpui::Image> {
+fn avatar_picture(t: &gpui_component::theme::Theme) -> std::sync::Arc<gpui::Image> {
     let css = |colour: Hsla| {
         let c = gpui::Rgba::from(colour);
         let [r, g, b] = [c.r, c.g, c.b].map(|channel| (channel * 255.).round());

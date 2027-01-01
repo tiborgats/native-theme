@@ -17,9 +17,9 @@ use super::{
     chrome::{ThemedEntrance, dialog_surface, popup_menu, sheet_surface},
     claim, edge_claim, px_text, stated_claim, stroke_color_of, stroke_width_of,
 };
+use crate::demo::{ButtonKind, ButtonState, Overlay, SAMPLE_MENU, SAMPLE_SUBMENU, SheetSide};
 #[cfg(not(feature = "widgets"))]
-use crate::demo::{ButtonKind, FrameFrom, MenuRowsLook, MenuRowsParts};
-use crate::demo::{ButtonState, Overlay, SAMPLE_MENU, SAMPLE_SUBMENU, SheetSide};
+use crate::demo::{FrameFrom, MenuRowsLook, MenuRowsParts};
 use crate::support::SampleIcon;
 #[cfg(not(feature = "widgets"))]
 use crate::support::{drawn_fill, drawn_state_fill};

@@ -17891,7 +17891,7 @@ fn the_windows_toolbar_has_its_role_and_its_arrow_keys(cx: &mut TestAppContext) 
 /// keeps ⌘Q from quitting a window that is being captured.
 #[test]
 fn the_systems_own_keys_pass_the_keyboard_shield_on_macos() {
-    let passes = |keys: &str, mac: bool| {
+    let passes = |keys: &'static str, mac: bool| {
         gpui::Keystroke::parse(keys)
             .ok()
             .map(|keystroke| crate::passes_the_shield(&keystroke, mac))
