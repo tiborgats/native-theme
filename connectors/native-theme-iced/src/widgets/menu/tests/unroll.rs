@@ -63,9 +63,9 @@ impl Menu {
         })
     }
 
-    /// The pixel rows from the top of the menu's entries' box in the frame at
-    /// `now` that are drawn, and the one among them that is blue, down a line
-    /// past the texts.
+    /// How many pixel rows of the menu's entries' box are the panel's or the
+    /// separator's in the frame at `now`, not its shadow's, and the one from
+    /// its top that is blue, down a line past the texts.
     fn at(&mut self, now: Instant) -> (usize, Option<usize>) {
         let redraw = Event::Window(window::Event::RedrawRequested(now));
         let _ = send(&mut self.window, redraw, at(self.point));
@@ -76,7 +76,9 @@ impl Menu {
             .filter_map(|row| self.window.pixel(&shot, 1.0, x, top + row))
             .collect();
         (
-            column.iter().filter(|p| **p != [u8::MAX; 3]).count(),
+            (column.iter())
+                .filter(|pixel| near(**pixel, RED) || near(**pixel, BLUE))
+                .count(),
             column.iter().position(|pixel| near(*pixel, BLUE)),
         )
     }

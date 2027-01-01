@@ -589,9 +589,12 @@ mod tests {
                 let _ = window.redraw_at(Instant::now());
                 Ok(window)
             };
-            let plain = window(false)?.shot(1.0);
+            // The outline's sides are drawn where the window's scale is stated.
+            let shot =
+                |window: &mut Window<'_>| crate::scale::with_scale(Some(1.0), || window.shot(1.0));
+            let plain = shot(&mut window(false)?);
             let mut window = window(true)?;
-            let marked = window.shot(1.0);
+            let marked = shot(&mut window);
             let layout = Layout::new(&window.node);
             let bar = layout.children().next().ok_or("no bar")?;
             let tabs: Vec<Rectangle> = bar.children().map(|tab| tab.bounds()).collect();

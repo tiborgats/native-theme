@@ -164,10 +164,24 @@ fn a_groove_goes_to_its_look_by_its_transition() -> TestResult {
 #[test]
 fn a_handle_without_fades_goes_along_its_transition() -> TestResult {
     use crate::widgets::text_field::tests::reddened;
+    // The groove, which goes along its own, is at once.
+    let at_once = Transition {
+        duration_ms: 0,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
     let r = reddened(
         Preset::Adwaita,
         WidgetState::HOVER,
-        |patch, states, part| patch.scrollbar(ScrollbarRule::new().states(states).thumb(part)),
+        |patch, states, part| {
+            let groove = PartPatch::new().transition(Some(at_once));
+            patch.scrollbar(
+                ScrollbarRule::new()
+                    .states(states)
+                    .thumb(part)
+                    .track(groove),
+            )
+        },
     );
     let look = scroll_look(&r, WidgetState::NONE)?;
     let [bar, _] = &*look.bars;

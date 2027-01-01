@@ -10,6 +10,8 @@ use super::*;
 use crate::widgets::drop_down::tests::{drawn, px, send};
 use crate::widgets::text_field::tests::{El, Window, assert_between};
 
+const WHITE: [u8; 3] = [255; 3];
+
 /// What the frame at `at` shows at `points`.
 fn frame(
     window: &mut Window<'_>,
@@ -27,16 +29,14 @@ fn frame(
     Ok([a.ok_or("no pixel")?, b.ok_or("no pixel")?])
 }
 
-/// The calendar's panel, in the theme's colour, is half there half way
-/// through its popup's transition, and its button, in the window's, half
-/// over it; the one opened after it was closed begins anew. Without the code
-/// both are whole in the first frame.
-#[test]
-fn a_calendar_fades_in() -> TestResult {
-    const WHITE: [u8; 3] = [255; 3];
-    const RED: [u8; 3] = [255, 0, 0];
+/// A pixel of a calendar's panel, filled `panel`, and one of its button over
+/// a white window, half way through the popup's transition of 200 ms and at
+/// its end, and half way again after the calendar was closed.
+fn opened_twice(
+    panel: native_theme::Color,
+) -> Result<[[[u8; 3]; 2]; 3], Box<dyn std::error::Error>> {
     let mut r = theme(Preset::KdeBreeze, Direction::Ltr);
-    r.calendar.popup.fill = Paint::solid(native_theme::Color::rgb(1.0, 0.0, 0.0));
+    r.calendar.popup.fill = Paint::solid(panel);
     r.calendar.popup.transition = Some(Transition {
         duration_ms: 200,
         delay_ms: 0,
@@ -74,17 +74,32 @@ fn a_calendar_fades_in() -> TestResult {
     assert_eq!(first, [WHITE; 2], "the first frame");
     let half = frame(&mut window, at(100), points)?;
     let whole = frame(&mut window, at(200), points)?;
-    assert_between(half[0], WHITE, RED, 0.5, "the panel half way");
-    assert_eq!(whole[0], RED, "the panel");
-    assert_ne!(whole[1], RED, "the button has its own fill");
-    assert_between(half[1], half[0], whole[1], 0.5, "the button half way");
-
     window.rebuild(made(false)?);
     let closed = frame(&mut window, at(300), points)?;
     assert_eq!(closed, [WHITE; 2], "closed at once");
     window.rebuild(made(true)?);
     let _ = frame(&mut window, at(400), points)?;
-    let half = frame(&mut window, at(500), points)?;
-    assert_between(half[0], WHITE, RED, 0.5, "opened again");
+    let again = frame(&mut window, at(500), points)?;
+    Ok([half, whole, again])
+}
+
+/// The calendar's panel, in the theme's colour, is half there half way
+/// through its popup's transition, and its button half over it; the one
+/// opened after it was closed begins anew. Without the code both are whole
+/// in the first frame.
+#[test]
+fn a_calendar_fades_in() -> TestResult {
+    let red = [255, 0, 0];
+    let [half, whole, again] = opened_twice(native_theme::Color::rgb(1.0, 0.0, 0.0))?;
+    assert_between(half[0], WHITE, red, 0.5, "the panel half way");
+    assert_eq!(whole[0], red, "the panel");
+    assert_between(again[0], WHITE, red, 0.5, "opened again");
+
+    // Breeze's button lets the panel through: on a white one over the white
+    // window its pixel goes evenly from white.
+    let [half, whole, _] = opened_twice(native_theme::Color::rgb(1.0, 1.0, 1.0))?;
+    assert_eq!(whole[0], WHITE, "the white panel");
+    assert_ne!(whole[1], WHITE, "the button has its own fill");
+    assert_between(half[1], WHITE, whole[1], 0.5, "the button half way");
     Ok(())
 }

@@ -39,7 +39,11 @@ fn a_tab_its_indicator_and_a_scroll_button_go_along_their_transitions() -> TestR
     assert_reddens(&mut window, inside, "the tab")?;
 
     let line = reddened(Preset::Adwaita, hover, |patch, states, part| {
-        patch.tab(TabRule::new().states(states).indicator(part))
+        // A tab at rest may have no indicator: the red comes in over the tab,
+        // white with the pointer on it too.
+        let white = native_theme::Paint::Solid(native_theme::Color::rgb(1.0, 1.0, 1.0));
+        let under = PartPatch::new().fill(white).transition(None);
+        patch.tab(TabRule::new().states(states).tab(under).indicator(part))
     });
     let (mut window, _) = three(&line, 1)?;
     let first = *nodes(&window).1.first().ok_or("no tab")?;

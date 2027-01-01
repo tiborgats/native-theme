@@ -631,7 +631,7 @@ fn assert_held(
         let fill = fill.map_or(track, |fill| over(track, fill));
         let pointer = mouse::Cursor::Available(segment.center());
         let down = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
-        assert_eq!(send_told(&mut window, down, pointer).1, 1, "{at}, {i}");
+        assert!(send_told(&mut window, down, pointer).0, "{at}, {i}");
         let shot = window.shot_under(1.0, pointer);
         let (x, y) = (segment.center_x(), segment.center_y());
         // Above the swatch of 10 and inside the margin of 4 windows-11

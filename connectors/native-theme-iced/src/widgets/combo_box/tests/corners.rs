@@ -74,7 +74,9 @@ fn an_editable_box_has_its_own_corners() -> TestResult {
         let mut window = Window::new(framed(combo, None), SIZE)?;
         let at = field(&window).ok_or("no field")?;
         let shot = shot(&mut window);
-        assert_eq!(px(&shot, at.x + 0.5, at.y + 0.5), Some([255; 3]), "{own:?}");
+        // A corner of 3 covers a trace of its first pixel.
+        let corner = px(&shot, at.x + 0.5, at.y + 0.5).ok_or("no pixel")?;
+        assert!(corner.iter().all(|channel| *channel > 230), "{own:?}");
         let inside = px(&shot, at.x + 60.0, at.y + 2.5);
         assert_eq!(inside, Some([255, 0, 0]), "{own:?}");
     }
@@ -107,7 +109,8 @@ fn its_own_corners_bring_their_curve() -> TestResult {
     ] {
         let combo = combo_box(&r, &options, "", &typed, &picked)?;
         let mut window = Window::new(framed(combo, None), SIZE)?;
-        drawn.push(shot(&mut window));
+        // The curve is drawn where the window's scale is stated.
+        drawn.push(crate::scale::with_scale(Some(1.0), || shot(&mut window)));
     }
     let [own, text_fields, circular] = drawn.as_slice() else {
         return Err("three boxes".into());

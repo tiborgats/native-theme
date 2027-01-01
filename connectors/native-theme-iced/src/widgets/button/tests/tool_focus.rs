@@ -46,6 +46,8 @@ fn a_tool_button_takes_the_focus_as_the_theme_states_it() -> TestResult {
     use native_theme::ToolbarButtonFocus::{Never, Tab, TabAndClick};
     for preset in Preset::ALL {
         let mut r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+        // macOS states that Tab passes every button by.
+        r.button.takes_tab = None;
         for interaction in [None, kde().button.interaction] {
             r.button.interaction = interaction;
             for icon in [true, false] {

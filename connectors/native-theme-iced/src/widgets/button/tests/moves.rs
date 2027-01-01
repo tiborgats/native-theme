@@ -33,17 +33,19 @@ fn assert_reddens(
     Ok(())
 }
 
-/// A push button's body, which windows-11 and adwaita give a transition and no
-/// fades, and a tool button's. At once, each is red at its first frame.
+/// A push button's body, which adwaita gives a transition and no fades, and a
+/// tool button's. At once, each is red at its first frame.
 #[test]
 fn a_body_goes_along_its_transition() -> TestResult {
     let hover = WidgetState::HOVER;
-    let push = reddened(Preset::Windows11, hover, |patch, states, part| {
+    let push = reddened(Preset::Adwaita, hover, |patch, states, part| {
         patch.button(ButtonRule::new().states(states).body(part))
     });
-    let tool = reddened(Preset::Windows11, hover, |patch, states, part| {
+    let mut tool = reddened(Preset::Adwaita, hover, |patch, states, part| {
         patch.toolbar(ToolbarRule::new().states(states).button(part))
     });
+    // With a text it is drawn as a tool button all the same.
+    tool.toolbar.text_button_as_push_button = None;
     for (r, kind) in [(push, ButtonKind::Plain), (tool, ButtonKind::Toolbar)] {
         let mut b = Followed::new(labelled(&r, kind, true)?)?;
         assert_reddens(&mut b.timed, b.fill, b.over, &format!("{kind:?}"))?;

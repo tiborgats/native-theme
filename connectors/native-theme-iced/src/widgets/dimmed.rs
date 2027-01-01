@@ -261,8 +261,19 @@ fn views() -> [(&'static str, WidgetState, Label, Under, Chosen); 7] {
             WidgetState::NONE,
             |r, x| r.list.header_label(table_query(x, false)),
             |r, x| {
-                let [container, header] = [whole(x), x].map(|x| table_query(x, false));
-                vec![r.list.container(container), r.list.header(header)]
+                let container = |x| r.list.container(table_query(x, false));
+                let header = r.list.header(table_query(x, false));
+                let opaque = |part: &PartStyle| {
+                    crate::fill_of(part, "a part").is_ok_and(|f| f.is_some_and(|f| f.a >= 1.0))
+                };
+                let (rest, off) = (WidgetState::NONE, WidgetState::DISABLED);
+                // A header that hides a container dimmed with it is faded
+                // over what lies under both.
+                if container(rest) == container(off) && opaque(&container(off)) && opaque(&header) {
+                    vec![header]
+                } else {
+                    vec![container(whole(x)), header]
+                }
             },
             |r, on, chosen| {
                 // Wider than its label, whose neighbour lies clear of it.

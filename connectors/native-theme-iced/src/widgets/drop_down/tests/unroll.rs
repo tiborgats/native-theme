@@ -75,7 +75,12 @@ fn a_list_unrolls_from_its_field() -> TestResult {
         let (rows, want) = (drawn_rows(&shot, panel), panel.height * 0.75);
         assert!((rows - want).abs() <= 2.0, "going: {rows} of {want}");
         let shot = frame(&mut window, ms(1200));
-        assert_eq!(drawn_rows(&shot, panel), 0.0, "gone");
+        // The field's own edge may reach into the place the list had.
+        let is_red = |row| {
+            let (x, y) = (panel.x + panel.width - 8.0, panel.y + row as f32);
+            px(&shot, x, y) == Some([u8::MAX, 0, 0])
+        };
+        assert!(!(0..panel.height as u32).any(is_red), "gone");
     }
     Ok(())
 }

@@ -1,7 +1,7 @@
 //! A menu's rows and a bar's titles go along `menu.item`'s and
 //! `menu_bar.item`'s transitions.
 
-use native_theme::{MenuBarRule, MenuRule};
+use native_theme::{MenuBarRule, MenuRule, PartPatch};
 
 use super::*;
 use crate::widgets::text_field::tests::{assert_between, reddened};
@@ -26,30 +26,45 @@ fn pixel_at(
     (window.pixel(&shot, 1.0, point.x as u32, point.y as u32)).ok_or("no pixel")
 }
 
-/// A row the pointer comes onto goes from white to red over 100 ms. At once,
-/// it is red at the first frame.
+/// `part` with a transition of 100 hours: where the pointer moves in an open
+/// menu `iced_aw` hands the rows and the titles a frame at the time it reads
+/// itself, beside which the test's own frames lie hours ahead.
+fn slowly(part: PartPatch) -> PartPatch {
+    part.transition(Some(native_theme::Transition {
+        duration_ms: 100 * 3_600_000,
+        delay_ms: 0,
+        timing: native_theme::Timing::Linear,
+    }))
+}
+
+/// `hours` after `start`.
+fn hours_after(start: Instant, hours: u64) -> Instant {
+    start + Duration::from_secs(3600 * hours)
+}
+
+/// A row the pointer comes onto goes from white to red over its transition.
+/// At once, it is red at the first frame.
 #[test]
 fn a_row_goes_along_its_transition() -> TestResult {
     let r = reddened(
         Preset::Adwaita,
         WidgetState::HOVER,
-        |patch, states, part| patch.menu(MenuRule::new().states(states).item(part)),
+        |patch, states, part| patch.menu(MenuRule::new().states(states).item(slowly(part))),
     );
     let (mut window, _, menu) = opened(&r)?;
     let row = *menu.rows.first().ok_or("no row")?;
     // Above the row's text.
     let point = Point::new(row.center_x(), row.y + 4.0);
-    let start = Instant::now() + Duration::from_secs(1);
+    let start = Instant::now();
     let over = at(row.center());
-    for (ms, cursor, share) in [
+    for (hours, cursor, share) in [
         (0, mouse::Cursor::Unavailable, 0.0),
-        (1000, over, 0.0),
-        (1050, over, 0.5),
-        (1200, over, 1.0),
+        (0, over, 0.0),
+        (50, over, 0.5),
+        (200, over, 1.0),
     ] {
-        let now = start + Duration::from_millis(ms);
-        let shown = pixel_at(&mut window, now, cursor, point)?;
-        assert_between(shown, WHITE, RED, share, &format!("{ms}"));
+        let shown = pixel_at(&mut window, hours_after(start, hours), cursor, point)?;
+        assert_between(shown, WHITE, RED, share, &format!("{hours} hours"));
     }
     Ok(())
 }
@@ -64,16 +79,16 @@ fn a_row_lit_after_a_tick_asks_for_its_frames() -> TestResult {
     let r = reddened(
         Preset::Adwaita,
         WidgetState::HOVER,
-        |patch, states, part| patch.menu(MenuRule::new().states(states).item(part)),
+        |patch, states, part| patch.menu(MenuRule::new().states(states).item(slowly(part))),
     );
     // A context menu, which has no title on its way.
     let mut window = context_window(&r)?;
     right_click(&mut window, Point::new(100.0, 80.0));
     let (_, rows) = context_open(&mut window).ok_or("not open")?;
-    // The separator, under which no row is lit.
+    // On the separator GTK's first row stays the current one, lit.
     let between = rows.get(2).ok_or("no separator")?.center();
-    let row = rows.first().ok_or("no row")?.center();
-    let start = Instant::now() + Duration::from_secs(1);
+    let row = rows.get(1).ok_or("no second row")?.center();
+    let start = Instant::now();
     let mut frame = |ms, point| {
         let moved = Event::Mouse(mouse::Event::CursorMoved { position: point });
         let _ = send(&mut window, moved, at(point));
@@ -89,7 +104,8 @@ fn a_row_lit_after_a_tick_asks_for_its_frames() -> TestResult {
         assert_eq!(frame(tick, between), window::RedrawRequest::Wait, "{tick}");
     }
     assert_eq!(frame(1016, row), window::RedrawRequest::NextFrame);
-    assert_eq!(frame(1200, row), window::RedrawRequest::Wait);
+    let gone = 200 * 3_600_000;
+    assert_eq!(frame(gone, row), window::RedrawRequest::Wait);
     Ok(())
 }
 
@@ -98,15 +114,8 @@ fn a_row_lit_after_a_tick_asks_for_its_frames() -> TestResult {
 /// stands at the first frame of its way until something else is drawn.
 #[test]
 fn a_title_moves_on_under_its_open_menu() -> TestResult {
-    // So long that the test ends on the way, `iced_aw` taking the time itself.
     let r = reddened(Preset::Adwaita, WidgetState::OPEN, |patch, states, part| {
-        let hour = native_theme::Transition {
-            duration_ms: 3_600_000,
-            delay_ms: 0,
-            timing: native_theme::Timing::Linear,
-        };
-        let part = part.transition(Some(hour));
-        patch.menu_bar(MenuBarRule::new().states(states).item(part))
+        patch.menu_bar(MenuBarRule::new().states(states).item(slowly(part)))
     });
     let mut window = bar_of(&r, file_rows(&r))?;
     let redraw = || Event::Window(window::Event::RedrawRequested(Instant::now()));
@@ -122,36 +131,48 @@ fn a_title_moves_on_under_its_open_menu() -> TestResult {
 }
 
 /// A bar's title the pointer comes onto goes from the bar's own colour to
-/// red, and one whose menu opens from white to red, each over 100 ms. At
-/// once, each is red at the first frame.
+/// red, and one whose menu opens from white to red, each over its transition.
+/// At once, each is red at the first frame.
 #[test]
 fn a_title_goes_along_its_transition() -> TestResult {
-    let of = |state| {
-        reddened(Preset::Adwaita, state, |patch, states, part| {
-            patch.menu_bar(MenuBarRule::new().states(states).item(part))
-        })
-    };
-    let r = of(WidgetState::HOVER);
+    let r = reddened(
+        Preset::Adwaita,
+        WidgetState::HOVER,
+        |patch, states, part| patch.menu_bar(MenuBarRule::new().states(states).item(slowly(part))),
+    );
     let mut window = bar_of(&r, file_rows(&r))?;
     let file = *titles(&window).first().ok_or("no title")?;
     // Beside the title's text.
     let point = Point::new(file.x + 3.0, file.center_y());
-    let start = Instant::now() + Duration::from_secs(1);
-    let after = |ms| start + Duration::from_millis(ms);
+    let start = Instant::now();
     let over = at(file.center());
-    let rest = pixel_at(&mut window, after(0), mouse::Cursor::Unavailable, point)?;
-    for (ms, share) in [(1000, 0.0), (1050, 0.5), (1200, 1.0)] {
-        let shown = pixel_at(&mut window, after(ms), over, point)?;
-        assert_between(shown, rest, RED, share, &format!("hovered, {ms}"));
+    let rest = pixel_at(&mut window, start, mouse::Cursor::Unavailable, point)?;
+    for (hours, share) in [(0, 0.0), (50, 0.5), (200, 1.0)] {
+        let shown = pixel_at(&mut window, hours_after(start, hours), over, point)?;
+        assert_between(shown, rest, RED, share, &format!("hovered, {hours} hours"));
     }
 
-    let r = of(WidgetState::OPEN);
-    let (mut window, _, _) = opened(&r)?;
-    let start = Instant::now() + Duration::from_secs(1);
-    for (ms, share) in [(0, 0.0), (50, 0.5), (200, 1.0)] {
-        let now = start + Duration::from_millis(ms);
-        let shown = pixel_at(&mut window, now, over, point)?;
-        assert_between(shown, WHITE, RED, share, &format!("open, {ms}"));
+    // Under an open menu a title has `iced_aw`'s own frames alone, at the
+    // time it reads: at once after the click next to nothing of 100 hours is
+    // gone, and all of 1 ms once the clock has gone on by more.
+    for (slow, end) in [(true, WHITE), (false, RED)] {
+        let r = reddened(Preset::Adwaita, WidgetState::OPEN, |patch, states, part| {
+            let part = if slow {
+                slowly(part)
+            } else {
+                part.transition(Some(native_theme::Transition {
+                    duration_ms: 1,
+                    delay_ms: 0,
+                    timing: native_theme::Timing::Linear,
+                }))
+            };
+            patch.menu_bar(MenuBarRule::new().states(states).item(part))
+        });
+        let (mut window, _, _) = opened(&r)?;
+        let _ = pixel_at(&mut window, Instant::now(), over, point)?;
+        std::thread::sleep(Duration::from_millis(5));
+        let shown = pixel_at(&mut window, Instant::now(), over, point)?;
+        assert_between(shown, WHITE, end, 1.0, &format!("open, slow: {slow}"));
     }
     Ok(())
 }

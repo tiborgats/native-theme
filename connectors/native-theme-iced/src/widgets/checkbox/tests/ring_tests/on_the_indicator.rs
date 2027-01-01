@@ -6,7 +6,7 @@ use super::*;
 /// macOS 26's theme, the indicators of its check box and its radio button
 /// with a red ring 2 wide, 1 out on every side, their containers as
 /// `container` states them while focused, and which takes the focus: the
-/// preset states no `button.interaction`.
+/// preset states no `button.interaction`, and that Tab passes them by.
 fn on_the_indicator(container: PartPatch) -> ResolvedTheme {
     let own = FocusIndicator::new(
         FocusKind::Ring,
@@ -37,6 +37,7 @@ fn on_the_indicator(container: PartPatch) -> ResolvedTheme {
         .with_patch(patch)
         .resolve(&ThemeContext::light());
     r.button.interaction = Some(native_theme::ButtonInteraction::QAbstractButton);
+    r.button.takes_tab = None;
     r
 }
 

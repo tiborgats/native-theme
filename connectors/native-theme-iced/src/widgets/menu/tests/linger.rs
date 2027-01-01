@@ -122,8 +122,12 @@ fn an_open_submenu_goes_at_once_after_a_click() -> TestResult {
             let _ = shot(&mut window, mouse::Cursor::Unavailable);
             let menus = rows_of(&mut window, bar);
             let opener = menus.get(depth).and_then(|rows| rows.get(1));
-            let on = opener.ok_or("no row that opens a submenu")?.center();
+            let on = opener.ok_or_else(|| format!("{says}: no opener at {depth}: {menus:?}"))?;
+            let on = on.center();
             assert_eq!(click(&mut window, on), 0, "{says}: it only opens");
+            // GTK's rule opens it at the frame the click asked for.
+            let redraw = Event::Window(window::Event::RedrawRequested(Instant::now()));
+            let _ = send(&mut window, redraw, at(on));
         }
         let _ = shot(&mut window, mouse::Cursor::Unavailable);
         let menus = rows_of(&mut window, bar);

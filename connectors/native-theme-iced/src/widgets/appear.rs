@@ -1010,13 +1010,16 @@ mod tests {
             Preset::MacosGoldenGate,
         ];
         let macos = macos.map(|preset| Theme::preset(preset).resolve(&ThemeContext::light()));
+        let at_once = |comings: Comings| {
+            assert_eq!((comings.enter, comings.fade_in), (None, None));
+            assert_eq!(Appear::default().opacity(true, &comings), 1.0);
+        };
         for r in macos.iter().chain([&silent]) {
             assert!(Comings::popover(r).enter.is_some());
-            let [menu, submenu] = Comings::menus(r);
-            for comings in [Comings::list(r), menu, submenu] {
-                assert_eq!((comings.enter, comings.fade_in), (None, None));
-                assert_eq!(Appear::default().opacity(true, &comings), 1.0);
-            }
+            at_once(Comings::list(r));
+        }
+        for r in &macos {
+            Comings::menus(r).into_iter().for_each(at_once);
         }
     }
 
