@@ -4840,9 +4840,10 @@ pub struct Context<'a, Message, Renderer> {
     keys: Rc<[KeyEntry]>,
     titles: Rc<[MnemonicItem]>,
     id: Option<widget::Id>,
-    /// The theme states Qt's item view model (`list.interaction`
-    /// `QtItemView`), whose view chooses a row at a right press before the
-    /// context menu opens (kde-more.md K300).
+    /// The theme states an item view that takes the right press before the
+    /// context menu opens (`list.interaction`): `QtItemView`, which chooses
+    /// the row under it (kde-more.md K300), or `WinUiListView`, which gives
+    /// it the focus (windows.md E40).
     item_view: bool,
     /// Set while the press that opens the menu goes to the underlay
     /// ([`Uncaptured`]).
@@ -4936,7 +4937,13 @@ where
         keys: keys.into(),
         titles: titles.into(),
         id: None,
-        item_view: r.list.interaction == Some(native_theme::ListInteraction::QtItemView),
+        item_view: matches!(
+            r.list.interaction,
+            Some(
+                native_theme::ListInteraction::QtItemView
+                    | native_theme::ListInteraction::WinUiListView
+            )
+        ),
         opening,
         scroll,
     })
@@ -5339,7 +5346,7 @@ where
         shell: &mut Shell<'_, Message>,
         viewport: &Rectangle,
     ) {
-        let menu_key = crate::scale::is_menu_key(event);
+        let menu_key = crate::scale::asks_for_menu(event);
         if menu_key {
             let _ = crate::scale::take_menu_key_at();
             let _ = crate::scale::take_menu_key_closing();
@@ -5355,8 +5362,8 @@ where
                 && cursor.is_over(layout.bounds())
             {
                 // The press that opens the menu reaches the underlay as one
-                // no widget took, where the theme states Qt's item view,
-                // whose view chooses the row under it first (K300).
+                // no widget took, where the theme states an item view that
+                // takes the row under it first ([`Self::item_view`]).
                 self.opening.set(self.item_view && !wait.open);
                 *wait = ContextWait {
                     open: !wait.open,
@@ -5376,7 +5383,8 @@ where
         }
         self.opening.set(false);
         // The Menu key a list or table under it took (`list.interaction`
-        // `QtItemView`, kde-more.md K1185, K1218): the menu opened at the
+        // `QtItemView`, kde-more.md K1185, K1218), or `WinUiListView`'s
+        // Shift+F10 or Menu key's release (windows.md E44): the menu opened at the
         // point the view states, its current item's centre, also out of view, or
         // its middle, by a press of the right button there, as `iced_aw`
         // opens it, the press kept inside the bounds `iced_aw` opens at and

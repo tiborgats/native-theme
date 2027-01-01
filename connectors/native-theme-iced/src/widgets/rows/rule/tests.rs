@@ -76,6 +76,10 @@ const GTK_LIST: View = View::List(Some(ListInteraction::GtkListBox));
 const GTK_BAR: View = View::SideBar(Some(SidebarInteraction::GtkListBox));
 const NS_LIST: View = View::List(Some(ListInteraction::NsTableView));
 const NS_BAR: View = View::SideBar(Some(SidebarInteraction::NsOutlineView));
+const WIN_LIST: View = View::List(Some(ListInteraction::WinUiListView));
+const WIN_BAR: View = View::SideBar(Some(SidebarInteraction::WinUiNavigationView));
+
+mod winui;
 
 /// In a case, the row PageDown from row 1 reaches: the whole rows in view
 /// less one further (GN-29: 8 of 22 px in 200; GN-83.19).
@@ -240,14 +244,16 @@ fn appkits_end_scrolls_alone() -> TestResult {
     Ok(())
 }
 
-/// GN-29: a click chooses GTK's row at its release, over the row pressed
-/// alone, a lost finger none; AppKit's and a view's with no interaction
-/// stated at the press.
+/// GN-29, windows.md E40, E48: a click chooses GTK's and WinUI's row at its
+/// release, over the row pressed alone, a lost finger none; AppKit's and a
+/// view's with no interaction stated at the press.
 #[test]
 fn a_click_chooses_at_the_platforms_moment() -> TestResult {
     for (view, at_release) in [
         (GTK_LIST, true),
         (GTK_BAR, true),
+        (WIN_LIST, true),
+        (WIN_BAR, true),
         (NS_LIST, false),
         (View::List(None), false),
         (View::SideBar(None), false),
@@ -285,8 +291,9 @@ fn a_click_chooses_at_the_platforms_moment() -> TestResult {
     Ok(())
 }
 
-/// Row 3, cut in the middle by the view's foot, clicked: GTK's view shows
-/// it whole at once (GN-83.22); AppKit's only after the wait the theme
+/// Row 3, cut in the middle by the view's foot, clicked: GTK's view and
+/// WinUI's list show it whole at once (GN-83.22, windows.md E42), its
+/// navigation view, which is not read, never; AppKit's only after the wait the theme
 /// gives (MAC-48.1: 443 to 662 ms; here 500), and not at all where it
 /// gives none.
 #[test]
@@ -294,6 +301,8 @@ fn a_part_shown_row_is_shown_whole() -> TestResult {
     for (view, extra, whole_at_once) in [
         (GTK_LIST, None, true),
         (GTK_BAR, None, true),
+        (WIN_LIST, None, true),
+        (WIN_BAR, None, false),
         (NS_LIST, Some(200), false),
         (NS_BAR, Some(200), false),
         (NS_LIST, None, false),

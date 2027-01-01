@@ -346,7 +346,17 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// choose, End shows the last row and keeps the choice, letters choose the
 /// first row whose text begins with them, and a part-shown row pressed is
 /// shown whole after `UiTimings::row_reveal_wait_ms` where the theme gives
-/// it. Any other key goes on. Where `list.takes_focus_at_press` is `false`
+/// it. Under `WinUiListView` (windows.md E36 to E44) Up, Down, Home and End
+/// choose, at an end scroll what is left of the view and go on; the page
+/// keys go to the last or the first row wholly shown, from there on by a
+/// page; with Control each moves the current row alone; Space and Enter
+/// choose it, and Ctrl+Space turns its choice over; the release of a click
+/// chooses its row, or with Control clears the choice of the chosen one,
+/// shows it whole and gives the focus, the press not; the right button
+/// gives a row the focus alone; the focus, gone and come back, is on the
+/// chosen row; Shift+F10 at its press and the Menu key at its release open
+/// the context menu round the list at the current row. Any other key goes
+/// on. Where `list.takes_focus_at_press` is `false`
 /// a press chooses and gives no focus.
 ///
 /// The list fills the width it is given; its height is `height()`, the
@@ -505,7 +515,12 @@ where
     /// macOS) adds its row (macos-rows.md F2I-3.4), and a key selects its
     /// row alone; under `GtkListBox`, whose several rows are not measured,
     /// a click and a moving key select their row alone and Space adds the
-    /// current one; where no `list.interaction` is stated the keys are not
+    /// current one; under `WinUiListView`, as in WinUI's mode Extended
+    /// (windows.md E43), a click, a moving key and Space select their row
+    /// alone, Shift with a click or a moving key the range from the anchor
+    /// alone, or with Control beside the rest, Control with a click or Space
+    /// turns a row over and Ctrl+A selects every row, or none where every
+    /// one is selected; where no `list.interaction` is stated the keys are not
     /// the list's and every press selects its row alone.
     #[must_use]
     pub fn selection(

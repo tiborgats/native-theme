@@ -172,6 +172,13 @@ pub(crate) enum Change {
     /// selects that alone; K1273: columns 0 and 2 selected by code, 2
     /// current, Space selects column 2 alone, Ctrl+Space leaves column 0).
     One(bool),
+    /// The range from the anchor to the item reached, the rest cleared, or
+    /// kept where `true`: WinUI's Shift, with Control too, in a view that
+    /// selects as its mode Extended does (windows.md E43).
+    Range(bool),
+    /// Every item not disabled selected, none where every one is already,
+    /// the anchor kept: WinUI's Ctrl+A (E43).
+    AllOrNone,
 }
 
 /// What a view keeps of its selection between events: the anchor a Shift
@@ -318,6 +325,24 @@ impl Anchor {
                     now.iter().copied().filter(|item| *item != to).collect()
                 } else {
                     std::iter::once(to).filter(enabled).collect()
+                }
+            }
+            Change::Range(keep) => {
+                let anchor = *self.at.get_or_insert(from.unwrap_or(to));
+                self.kept.clear();
+                let rest = now.iter().copied().filter(|_| keep);
+                (anchor.min(to)..=anchor.max(to))
+                    .chain(rest)
+                    .filter(enabled)
+                    .collect()
+            }
+            Change::AllOrNone => {
+                self.kept.clear();
+                let all: BTreeSet<usize> = (0..count).filter(enabled).collect();
+                if all.is_subset(now) {
+                    BTreeSet::new()
+                } else {
+                    all
                 }
             }
         }

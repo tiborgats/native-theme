@@ -23341,12 +23341,15 @@ fn disabled_row_table_info(state: &State) -> String {
          ({}), a label on an opaque fill so faded as one with it, another is drawn as stated",
         next.colors.disabled_opacity
     );
+    let stated = l.interaction.is_some();
     let pointer = if lit {
         "the hovered cell alone, asked with HOVER beside DISABLED, as list.interaction is stated"
+    } else if stated {
+        "the disabled row looks as away from it"
     } else {
         "the disabled row looks as away from it: the theme states no list.interaction"
     };
-    let keys = if lit {
+    let keys = if stated {
         "a press on the disabled row chooses nothing, and Up and Down pass over it"
     } else {
         "a press on the disabled row chooses nothing; none is bound: the theme states no \
@@ -24666,6 +24669,10 @@ fn side_bar_keys(r: &native_theme::ResolvedTheme) -> &'static str {
         Some(native_theme::SidebarInteraction::NsOutlineView) => {
             "A press on a row chooses it and gives the side bar the focus; Up, Down and the \
              letters a row begins with then choose and scroll it into view."
+        }
+        Some(native_theme::SidebarInteraction::WinUiNavigationView) => {
+            "A click on a row chooses it and gives the side bar the focus; Up, Down, Home and \
+             End then move the focus alone, and Enter or Space chooses its row."
         }
         Some(_) => {
             "A press on a row chooses it and gives the side bar the focus; Up, Down, Home and \

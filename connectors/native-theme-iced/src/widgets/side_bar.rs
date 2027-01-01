@@ -334,7 +334,11 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// Under `GtkListBox` they are a [`super::List`]'s under its `GtkListBox`,
 /// Return and Ctrl+Space choosing the current row too (gnome-rows.md
 /// GN-83.19; Tab leaves the side bar, as an `AdwSidebar`'s does), and under
-/// `NsOutlineView` a list's under `NsTableView`.
+/// `NsOutlineView` a list's under `NsTableView`. Under `WinUiNavigationView`
+/// (windows.md E45 to E49) Up, Down, Home and End move the current row
+/// alone, the page staying; Enter and Space choose it, not again while
+/// held; the release of a click chooses its row and gives the focus; the
+/// focus, gone and come back, is on the chosen row. Any other key goes on.
 ///
 /// A section header is the caller's element, laid like a row without an
 /// icon, in `sidebar.section_header(NONE)`'s colour where the theme states

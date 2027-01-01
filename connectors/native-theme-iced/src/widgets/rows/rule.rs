@@ -1,8 +1,10 @@
 //! The keys and presses of a list, a table or a side bar where the theme
 //! states an interaction other than Qt's, whose own are the views' code:
-//! GTK's list box and AppKit's table view (`list.interaction` `GtkListBox`,
-//! `NsTableView`; `sidebar.interaction` `GtkListBox`, `NsOutlineView`). A
-//! key no source reads goes on, as under a theme that states none.
+//! GTK's list box, AppKit's table view and WinUI's list and navigation
+//! views (`list.interaction` `GtkListBox`, `NsTableView`, `WinUiListView`;
+//! `sidebar.interaction` `GtkListBox`, `NsOutlineView`,
+//! `WinUiNavigationView`). A key no source reads goes on, as under a theme
+//! that states none.
 
 use iced_core::keyboard::key::Named;
 use iced_core::keyboard::{self, Modifiers};
@@ -12,7 +14,11 @@ use native_theme::{ListInteraction, SidebarInteraction};
 
 use super::{Current, Keys, Move, RowSet, is_disabled, key_move};
 use crate::focus_ring::Focus;
+use crate::scale::is_menu_key;
+use crate::widgets::selection::{Change, press_change};
 use crate::widgets::typed::{Prefix, begins_with};
+
+mod winui;
 
 /// Whose keys and presses a view has, where they are not Qt's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +31,11 @@ pub(crate) enum Rule {
     /// An `NSTableView` or `NSOutlineView` (macos-rows.md F2I-3.1 to
     /// F2I-3.4, MAC-48.1).
     Ns,
+    /// A `ListView`, its mode Extended where it selects several rows
+    /// (windows.md E35 to E44).
+    WinList,
+    /// A `NavigationView`'s pane (E45 to E49).
+    WinSideBar,
 }
 
 impl Rule {
@@ -33,6 +44,7 @@ impl Rule {
         match interaction? {
             ListInteraction::GtkListBox => Some(Self::GtkList),
             ListInteraction::NsTableView => Some(Self::Ns),
+            ListInteraction::WinUiListView => Some(Self::WinList),
             _ => None,
         }
     }
@@ -42,21 +54,47 @@ impl Rule {
         match interaction? {
             SidebarInteraction::GtkListBox => Some(Self::GtkSideBar),
             SidebarInteraction::NsOutlineView => Some(Self::Ns),
+            SidebarInteraction::WinUiNavigationView => Some(Self::WinSideBar),
             _ => None,
         }
     }
 
     /// Whether the release of a press on a row chooses it, the press not
-    /// (GN-29).
+    /// (GN-29; windows.md E40, E48).
     pub(crate) fn chooses_at_release(self) -> bool {
-        matches!(self, Self::GtkList | Self::GtkSideBar)
+        self != Self::Ns
+    }
+
+    /// Whether the release that chooses a row also gives the view the
+    /// focus, a press on a row not (E40, E48).
+    pub(crate) fn focuses_at_release(self) -> bool {
+        matches!(self, Self::WinList | Self::WinSideBar)
+    }
+
+    /// Whether the right button gives a row the focus, choosing nothing
+    /// (E40); a navigation view's is not read.
+    pub(crate) fn right_press_focuses(self) -> bool {
+        self == Self::WinList
+    }
+
+    /// Whether Control with a click on the one chosen row clears its choice
+    /// (E40).
+    pub(crate) fn turns_over(self) -> bool {
+        self == Self::WinList
     }
 
     /// Whether a row shown in part is shown whole as it is chosen by the
-    /// pointer (GN-83.22); AppKit's waits (MAC-48.1:
-    /// [`super::RowsLook::reveal_wait`]).
+    /// pointer (GN-83.22, E42); AppKit's waits (MAC-48.1:
+    /// [`super::RowsLook::reveal_wait`]), and a navigation view's is not
+    /// read.
     pub(crate) fn reveals_at_once(self) -> bool {
-        self.chooses_at_release()
+        matches!(self, Self::GtkList | Self::GtkSideBar | Self::WinList)
+    }
+
+    /// Whether `event` asks for the context menu of the focused row: the
+    /// press of Shift+F10 and the release of the Menu key (E44).
+    pub(crate) fn asks_for_menu(self, event: &Event) -> bool {
+        self == Self::WinList && crate::scale::asks_for_menu(event) && !is_menu_key(event)
     }
 
     /// Whether a part-shown row pressed waits before it is shown whole.
@@ -66,21 +104,45 @@ impl Rule {
 
     /// The modifiers a press on one of several rows is read with: AppKit's
     /// Shift the range and Command the row added (F2I-3.4), Command being
-    /// the key `iced` names so, Control off macOS; GTK's are not read.
+    /// the key `iced` names so, Control off macOS; WinUI's Shift and Control
+    /// (E43); GTK's are not read.
     pub(crate) fn press_modifiers(self, held: Modifiers) -> Modifiers {
         let mut read = Modifiers::empty();
-        if self == Self::Ns {
-            read.set(Modifiers::SHIFT, held.shift());
-            read.set(Modifiers::CTRL, held.command());
+        match self {
+            Self::Ns => {
+                read.set(Modifiers::SHIFT, held.shift());
+                read.set(Modifiers::CTRL, held.command());
+            }
+            Self::WinList => read = held & (Modifiers::SHIFT | Modifiers::CTRL),
+            Self::GtkList | Self::GtkSideBar | Self::WinSideBar => {}
         }
         read
     }
 
+    /// How a press or the release that ends one, `event`, changes several
+    /// selected rows, the row pressed `selected` or not, with the
+    /// `modifiers` [`Self::press_modifiers`] reads: [`press_change`], but
+    /// WinUI's Shift, whose range leaves no row of an earlier Control press
+    /// beside it, and keeps every one with Control held too (E43).
+    pub(crate) fn press_change(
+        self,
+        event: &Event,
+        modifiers: Modifiers,
+        selected: bool,
+    ) -> Change {
+        if self == Self::WinList && modifiers.shift() {
+            Change::Range(modifiers.control())
+        } else {
+            press_change(event, modifiers, selected, false)
+        }
+    }
+
     /// The focus the view's [`Current`] is told: AppKit's gives no row by
-    /// itself.
+    /// itself. WinUI's always lies on a row; which, where none is chosen, is
+    /// not read, and here the first.
     fn focus(self, focus: &Focus) -> Focus {
         match self {
-            Self::GtkList | Self::GtkSideBar => *focus,
+            Self::GtkList | Self::GtkSideBar | Self::WinList | Self::WinSideBar => *focus,
             Self::Ns => Focus::default(),
         }
     }
@@ -102,6 +164,48 @@ pub(crate) enum Act {
     Focus(usize),
     /// The row at this index scrolled into view, nothing else changing.
     Show(usize),
+    /// The choice of the row at this index, the current one, turned over.
+    Toggle(usize),
+    /// The row at this index made current and, of several rows, the range
+    /// from the anchor to it selected, the rest kept where `true`.
+    Range(usize, bool),
+    /// Every row selected, or none where every one is.
+    AllOrNone,
+    /// The view scrolled to its foot where `true`, else to its top, and the
+    /// key goes on.
+    Rest(bool),
+}
+
+/// The rows of a view as a key finds them, where they are laid out before
+/// the view scrolls them.
+pub(crate) struct Laid<'a> {
+    /// Each row's box.
+    pub(crate) rows: &'a [Rectangle],
+    /// The box round everything the view scrolls.
+    pub(crate) content: Rectangle,
+    /// The part of it the view shows.
+    pub(crate) view: Option<Rectangle>,
+    /// The rows' texts ([`labels`]).
+    pub(crate) labels: &'a [String],
+    /// Whether the view selects several rows.
+    pub(crate) several: bool,
+}
+
+impl Laid<'_> {
+    /// What is scrolled into view with the row at `row`, which `event`
+    /// reached under `rule`: its span from the content's top where that is
+    /// more than the row's own.
+    pub(crate) fn span(&self, rule: Rule, event: &Event, row: usize) -> Option<(f32, f32)> {
+        let row = self.rows.get(row).filter(|_| rule == Rule::WinList)?;
+        winui::page_span(event, *row, self)
+    }
+
+    /// The content's very top or foot ([`Act::Rest`]), as [`Self::span`]
+    /// gives a span.
+    pub(crate) fn end(&self, foot: bool) -> (f32, f32) {
+        let y = if foot { self.content.height } else { 0.0 };
+        (y, y)
+    }
 }
 
 /// The application's chosen row as last seen, with its key where the rows
@@ -154,7 +258,9 @@ impl Led {
     }
 
     /// Takes in an event's outcome as [`Current::follow`] does. A removed
-    /// current row chooses none in its place, which no source reads.
+    /// current row chooses none in its place, which no source reads. While
+    /// the focus is away WinUI's chosen row is current again, so that Tab
+    /// comes back to it (E41, E49).
     pub(crate) fn follow(
         &mut self,
         rule: Rule,
@@ -173,6 +279,11 @@ impl Led {
         let _ = current.take_chosen();
         if !focus.field {
             self.typed.clear();
+            if rule.focuses_at_release()
+                && let Some(row) = selected.filter(|row| rows.enabled(*row))
+            {
+                current.set(row);
+            }
         }
     }
 
@@ -182,17 +293,22 @@ impl Led {
     }
 
     /// What `event` does in a view under `rule` whose current row is
-    /// `from`, among the rows at `rows` in a view `page` high, those
-    /// `disabled` passed over; `labels` the rows' texts ([`labels`]). No
-    /// move wraps round (not read: as KDE's views, the plain case).
+    /// `from`, its rows lying as `laid` says, those `disabled` passed over.
+    /// No move wraps round (read of WinUI alone: as KDE's views, the plain
+    /// case).
     pub(crate) fn act(
         &mut self,
         rule: Rule,
         event: &Event,
         from: Option<usize>,
-        (rows, page): (&[Rectangle], Option<f32>),
-        (disabled, labels): (&[bool], &[String]),
+        laid: &Laid<'_>,
+        disabled: &[bool],
     ) -> Act {
+        if matches!(rule, Rule::WinList | Rule::WinSideBar) {
+            return winui::act(rule, event, from, laid, disabled);
+        }
+        let Laid { rows, labels, .. } = *laid;
+        let page = laid.view.map(|view| view.height);
         let Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) = event else {
             return Act::PassOn;
         };

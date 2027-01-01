@@ -1,5 +1,5 @@
-//! The keys and presses of a table under GTK's list box and AppKit's table
-//! view, the list's own ([`super::super::super::rows::rule`]) with the
+//! The keys and presses of a table under GTK's list box, AppKit's table
+//! view and WinUI's list view, the list's own ([`super::super::super::rows::rule`]) with the
 //! current cell's column kept.
 
 use iced_core::keyboard::Modifiers;
@@ -48,7 +48,8 @@ fn cell(window: &Window<'_>) -> Option<(Option<usize>, usize)> {
 
 /// Keys in turn after a click on row 2's second cell, the application
 /// keeping row 1 chosen: what each sends and the row it leaves current,
-/// the column kept (GN-29, F2I-3.1, F2I-3.3). Without the rules no key
+/// the column kept (GN-29, F2I-3.1, F2I-3.3, windows.md E36, E38, E39).
+/// Without the rules no key
 /// would be taken, as where no interaction is stated.
 #[test]
 fn a_tables_keys_are_the_lists() -> TestResult {
@@ -79,6 +80,16 @@ fn a_tables_keys_are_the_lists() -> TestResult {
         (plain(Space), None, 0, false),
         (plain(Tab), None, 0, false),
     ];
+    let win: Vec<Case> = vec![
+        (plain(ArrowDown), Some(3), 3, true),
+        (key(ArrowDown, Modifiers::CTRL), None, 4, true),
+        (plain(Space), Some(4), 4, true),
+        (plain(ArrowDown), None, 4, false),
+        (plain(Home), Some(0), 0, true),
+        (typed("a"), None, 0, false),
+        (plain(End), Some(4), 4, true),
+        (plain(Tab), None, 4, false),
+    ];
     let none: Vec<Case> = vec![
         (plain(ArrowDown), None, 2, false),
         (typed("a"), None, 2, false),
@@ -86,6 +97,7 @@ fn a_tables_keys_are_the_lists() -> TestResult {
     for (interaction, cases) in [
         (Some(ListInteraction::GtkListBox), gtk),
         (Some(ListInteraction::NsTableView), ns),
+        (Some(ListInteraction::WinUiListView), win),
         (None, none),
     ] {
         let (mut window, log) = five(interaction)?;
@@ -96,7 +108,10 @@ fn a_tables_keys_are_the_lists() -> TestResult {
         let _ = send(&mut window, press(), at(point));
         let pressed = log.borrow().len();
         let _ = send(&mut window, release(), at(point));
-        let at_release = interaction == Some(ListInteraction::GtkListBox);
+        let at_release = matches!(
+            interaction,
+            Some(ListInteraction::GtkListBox | ListInteraction::WinUiListView)
+        );
         assert_eq!(
             pressed,
             usize::from(!at_release),

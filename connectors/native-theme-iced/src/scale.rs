@@ -87,6 +87,26 @@ pub(crate) fn is_menu_key(event: &Event) -> bool {
     )
 }
 
+/// Whether `event` is one an item view may ask the context menu round it at
+/// ([`menu_key_at`]): a press of the Menu key ([`is_menu_key`]), its
+/// release, or a press of Shift+F10. Which of them opens it is the view's.
+pub(crate) fn asks_for_menu(event: &Event) -> bool {
+    use keyboard::key::Named;
+    is_menu_key(event)
+        || match event {
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: keyboard::Key::Named(Named::F10),
+                modifiers,
+                ..
+            }) => *modifiers == keyboard::Modifiers::SHIFT,
+            Event::Keyboard(keyboard::Event::KeyReleased {
+                key: keyboard::Key::Named(Named::ContextMenu),
+                ..
+            }) => true,
+            _ => false,
+        }
+}
+
 /// States `point`, in the window, as where the context menu round the item
 /// view that takes the Menu key now opens, as Qt's item view opens it at
 /// the current item's centre (kde-more.md K1185); read and cleared by the
@@ -153,12 +173,12 @@ pub(crate) fn take_menu_key_closing() -> Option<Rc<Cell<bool>>> {
 
 /// What an item view stated at the Menu key for the context menu round it
 /// ([`menu_key_at`], [`menu_key_closing`]) cleared at an `event` other than
-/// the Menu key, which no view states anything at: where no context menu
-/// round the view took it at the Menu key's own event, none being round
-/// it or the one round it being open already, it is nobody's after that
-/// event.
+/// the Menu key's and Shift+F10 ([`asks_for_menu`]), which no view states
+/// anything at: where no context menu round the view took it at that key's
+/// own event, none being round it or the one round it being open already,
+/// it is nobody's after that event.
 pub(crate) fn menu_key_settle(event: &Event) {
-    if !is_menu_key(event) {
+    if !asks_for_menu(event) {
         let _ = take_menu_key_at();
         let _ = take_menu_key_closing();
     }

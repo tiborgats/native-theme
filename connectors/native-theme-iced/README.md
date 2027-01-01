@@ -663,7 +663,9 @@ let controls: Column<'_, Message> = column![
   (`section`), `sidebar.width` wide where stated. Where the theme states
   `sidebar.interaction` `KPageView` (kde-breeze), the keys, presses, pairing
   and wait below are KDE's page list's; under `GtkListBox` and
-  `NsOutlineView` they are GTK's and AppKit's, as of a `List` below;
+  `NsOutlineView` they are GTK's and AppKit's, as of a `List` below; under
+  `WinUiNavigationView` Up, Down, Home and End move the current row alone,
+  Enter and Space choose it, and a click chooses and focuses at its release;
   elsewhere a left press or a finger
   on a row chooses it, two pair as iced's own click, and no key is bound
   (Limits). A press chooses a row and
@@ -715,8 +717,14 @@ let controls: Column<'_, Message> = column![
   the current row alone and Space chooses it. Under `NsTableView` Up, Down
   and the letters a row begins with choose, End scrolls alone, Shift and
   Command with a click select several, and a part-shown row pressed is
-  shown whole after `row_reveal_wait_ms`, where stated. Any other key goes
-  on. `list.takes_focus_at_press` `false` lets a press choose without the
+  shown whole after `row_reveal_wait_ms`, where stated. Under
+  `WinUiListView` the same keys as GTK's choose, a page being the rows
+  shown, Control with them moves the current row alone, Space and Enter
+  choose it and Ctrl+Space turns its choice over; a click chooses, shows the
+  row whole and gives the focus at its release, the right button gives the
+  focus alone, several rows are selected as in WinUI's mode Extended, and
+  Shift+F10 and the Menu key's release open the context menu round the list
+  at the current row. Any other key goes on. `list.takes_focus_at_press` `false` lets a press choose without the
   focus. Elsewhere a left press or a
   finger on a row chooses it, two pair as iced's own click, the current row
   is the chosen one and no key is bound (Limits). A list view as `list.*` states it: the
@@ -2184,9 +2192,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `false` a list and a table take no focus at a press, but a text field
   that holds it still lets it go: iced's `TextInput` drops its focus at any
   press beside it, whatever the press falls on.
-- **Keys no reading gives on GNOME and macOS:** under `GtkListBox`,
-  `NsTableView`, `NsOutlineView`, `GtkPopoverMenu`, `NsMenu`, `GtkDropDown`
-  (the open list's Escape and arrows among them) and `NsPopUpButton` a key the
+- **Keys no reading gives on GNOME, macOS and Windows:** under `GtkListBox`,
+  `NsTableView`, `NsOutlineView`, `WinUiListView`, `WinUiNavigationView`,
+  `GtkPopoverMenu`, `NsMenu`, `GtkDropDown` (the open list's Escape and
+  arrows among them) and `NsPopUpButton` a key the
   platform was not read with goes on to the window; the time after which
   AppKit's typed letters begin anew is not read either, so a letter begins
   anew where no row goes on with it, or after another key or a press.
