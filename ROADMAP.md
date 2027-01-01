@@ -339,8 +339,8 @@ also states how a platform's controls answer the pointer and the keys (Qt's
 item views, menus, combo boxes, line edits, sliders and tab bars, Kirigami's
 dialogs), what Alt and a letter do on labels with mnemonics, and Qt's raster
 rules for lines and fills below and above scale 1 (`layout.raster_rule`);
-only kde-breeze states them, and the connectors keep their toolkit's own
-behaviour under the other presets. The KDE reader reads
+in 0.8.3 only kde-breeze states them, and the connectors keep their toolkit's own
+behaviour under the other presets (0.8.4 states GNOME's, macOS' and Windows'). The KDE reader reads
 the colour scheme files (with Plasma's automatic switch of global themes, the
 other global theme's too), `kwinrc`'s window border size and button order,
 `breezerc`'s animation settings and fontconfig's hint
@@ -386,7 +386,7 @@ keeps the name `gpui-pre`) or, with `gpui-fast`, on GPUI Fast 0.1.24; Rust
 came out during the release and replaced it, as the connector does not build
 on 1.0.0). An application on GPUI Kit 0.13 stays on the connector's 0.8.2.
 The showcase shows GPUI Kit 1.0.0's new parts; the widgets and variants 1.1.0
-adds are not themed or shown yet, which 0.8.4 does. An application that also
+adds are themed and shown from 0.8.4 on. An application that also
 uses egui 0.38 cannot resolve with GPUI Kit 1.1.0 until upstream releases its
 fix of `gpui_platform_web` (the connector's README, *Compatibility*).
 
@@ -394,6 +394,49 @@ A release check stops a release while an error or a measurement of
 [`docs/todo.md`](docs/todo.md) for its version or an earlier one is open
 (`scripts/check_known_errors.py`, run by `scripts/check_release.sh`, the
 release script and the publish workflow).
+
+## v0.8.4 — GNOME, Windows and macOS, and GPUI Kit 1.2.0
+
+**Status:** built, not released yet.
+
+The second of the three releases that fix every known error: what was wrong in
+an application under `adwaita`, `windows-11` and the macOS presets, the errors
+0.8.3's reviews found that 0.8.2 already had, and what was wrong only in the
+showcases, documents and scripts. The presets state the values of each
+platform's own sources, or what was measured on it where no source states one:
+GNOME's controls drawn as a black box, Windows' and macOS' on their runner
+images. None of their values is cited without a source. What moves in a layout,
+and the way back to Windows' 12 px text, is in the [CHANGELOG](CHANGELOG.md).
+
+- **A preset for macOS 27**, `macos-golden-gate`, the eighth; the macOS reader
+  and `Preset::detect` choose it there.
+- **The model** states what the three platforms draw and do and KDE does not: the
+  arc, ring and spokes of their spinners and the motion of their busy bars, the
+  boxes, dots and lines inside a slider, a segment, a tab and a combo box, a side
+  bar that is a part of its window, the calendar's days by state, dialogs' button
+  rows, and how lists, menus, drop-downs, fields and tooltips answer the pointer
+  and the keys on each (`ListInteraction`, `MenuInteraction` and their like).
+- **Contrast and transparency:** macOS' Increase Contrast, GNOME's high contrast
+  and Windows' contrast themes; the translucent panels of macOS only where the
+  application blurs what lies behind them (`ThemeContext::backdrop_blur`).
+- **The readers** read the settings they left out: GNOME's pointer, title bar
+  buttons, hinting and drag distance, Windows' scroll bar hiding, tooltip, submenu
+  and double-click times, macOS' keyboard access and font smoothing. Cinnamon,
+  MATE, Xfce and LXQt give their text scale and are watched.
+  `watch::UnwatchedSettings` holds what no event reports, and
+  `set_title_bar_scheme` sets the scheme of a title bar on Windows.
+- **The connectors** draw these parts, gradients, lines of different sides,
+  continuous corners and every shadow layer, move them as the theme states and
+  answer the keys by its rules. Popovers with an arrow are new in all three. In
+  the gpui connector tables, lists and trees select several rows, columns or
+  cells, and tabs are dragged into another order.
+- **GPUI Kit 1.2.0**, on GPUI 0.3.0 or GPUI Fast 0.1.25, its new charts and 1.1.0's
+  variants shown in the showcase. An application on GPUI Kit 1.1.0 stays on the
+  connector's 0.8.3.
+
+Detailed design: [spec](docs/todo_v0.8.4_desktops-spec.md) and
+[plan](docs/todo_v0.8.4_desktops-plan.md), and for the gpui connector the
+[survey of GPUI Kit 1.2.0](docs/todo_v0.8.4_gpui-kit-1.2.0-survey.md).
 
 ## Model completeness: what native-theme does not carry
 
@@ -411,7 +454,8 @@ variant axes, control sizes, surfaces, per-corner and continuous corners,
 complex strokes and paints, and the window's chrome. What it does not have yet
 is the data: a preset states a value only where a source gives it, so many of
 these places are empty in the bundled presets (motion tokens and the shadows
-of most parts are stated by kde-breeze alone, since 0.8.3), and filling them is the work
+of most parts are stated by kde-breeze since 0.8.3, by adwaita, windows-11 and the
+macOS presets since 0.8.4, by material-3 and ios-13 not yet), and filling them is the work
 of the 0.8.x releases, one measured or cited step at a time. The model has no
 flavor and no density axis (KDE Kirigami, Material 3 Expressive, compact or
 touch density) and no control beyond its 34 widgets; each comes with its
@@ -531,6 +575,8 @@ each, framed as theming flexibility:
   content element shadows it; since 0.7.1 the Medium label is `text_sm`);
 - `ColorSelect` applying the caller's refinement to its framed field;
 - `DataTable` as `Styled`, or with a text-size setter;
+- a hover colour of its own for `SidebarMenuItem`, and a fill for `InputGroup` in light;
+- a setter for the gamma and the contrast gpui lays over its text;
 - an iterable `IconName::ALL` generated by `icon_named!`;
 - public base-palette fields on `ThemeConfigColors` (`blue` … `yellow_light`,
   `theme/schema.rs:660-694` at gpui-component 0.10.0), so a config can carry the whole palette and the
@@ -554,9 +600,9 @@ each, framed as theming flexibility:
 
 Gap analysis with citations: [`docs/todo_gpui-full-theme.md`](docs/todo_gpui-full-theme.md).
 
-## Next: v0.8.4 and v0.8.5 — every known error fixed
+## Next: v0.8.5 — every known error fixed
 
-0.8.2 shows wrong values and has drawing errors that are on record. 0.8.3 and the next two releases
+0.8.2 showed wrong values and had drawing errors that are on record. 0.8.3, 0.8.4 and 0.8.5
 fix all of them, what most users meet first. Each has its specification and its plan; why, by which
 rules and in which order is in the
 [rationale](docs/todo_v0.8.3_correct-values-rationale.md), and every single error, with its source
@@ -565,23 +611,10 @@ and its release, in the [fact files](docs/todo_v0.8.3_correct-values-facts/).
 | release | fixes | specification | plan | status |
 |---|---|---|---|---|
 | **v0.8.3 — KDE** | what is wrong in an application under `kde-breeze`, shared connector code included | [spec](docs/archive/todo_v0.8.3_kde-spec.md), with a part for [gpui](docs/archive/todo_v0.8.3_kde-spec-gpui.md), [egui](docs/archive/todo_v0.8.3_kde-spec-egui.md) and [iced](docs/archive/todo_v0.8.3_kde-spec-iced.md) | [plan](docs/archive/todo_v0.8.3_kde-plan.md) | delivered (above) |
-| **v0.8.4 — the other desktops** | GNOME, Windows and macOS, a preset for macOS 27; the errors 0.8.3 found that 0.8.2 already had; what is wrong only in showcases, documents and scripts | [spec](docs/todo_v0.8.4_desktops-spec.md) | [plan](docs/todo_v0.8.4_desktops-plan.md) | planned, next; checked against the released 0.8.3, approved 2027-01-01, being built |
-| **v0.8.5 — iOS and Android** | `ios-13`, `material-3` on Compose 1.5.0, a preset for iOS 26, the user's settings read on both systems | [spec](docs/todo_v0.8.5_phones-spec.md) | [plan](docs/todo_v0.8.5_phones-plan.md) | planned; looked through again once 0.8.4 is out |
+| **v0.8.4 — the other desktops** | GNOME, Windows and macOS, a preset for macOS 27; the errors 0.8.3 found that 0.8.2 already had; what is wrong only in showcases, documents and scripts | [spec](docs/todo_v0.8.4_desktops-spec.md) | [plan](docs/todo_v0.8.4_desktops-plan.md) | built, not released yet (above) |
+| **v0.8.5 — iOS and Android** | `ios-13`, `material-3` on Compose 1.5.0, a preset for iOS 26, the user's settings read on both systems | [spec](docs/todo_v0.8.5_phones-spec.md) | [plan](docs/todo_v0.8.5_phones-plan.md) | planned, next; looked through again once 0.8.4 is out |
 
-Until v0.8.5 is out, the presets a release has not reached yet keep the errors 0.8.2 has.
-
-### v0.8.4 — the other desktops
-
-- GNOME's selection colours, menus and dialogs; Windows' text size, scroll bars and focused fields;
-  macOS's progress bar, rows and fields; each with its shadows and marks, measured where no source
-  states them.
-- Windows' contrast themes, GNOME's high contrast and macOS's Increase Contrast.
-- The settings of the readers that are not read yet, and the accessibility settings that change nothing
-  today.
-- The errors 0.8.3's reviews found that 0.8.2 already had, and the gpui connector's selection modes and
-  tab drag as KDE's (written during 0.8.3, not yet compiled), each a `[error 0.8.4]` entry of
-  [`docs/todo.md`](docs/todo.md).
-- GPUI Kit 1.2.0, its new widgets and variants and 1.1.0's themed and shown in the gpui showcase.
+Until v0.8.5 is out, `material-3` and `ios-13` keep the errors 0.8.2 has.
 
 ### v0.8.5 — iOS and Android
 
