@@ -4,7 +4,7 @@
 use std::ops::RangeInclusive;
 
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::{Direction, ResolvedTheme, WidgetState};
+use native_theme_egui::native_theme::{Direction, ResolvedTheme, StepButtons, WidgetState};
 use native_theme_egui::{Note, ThemeAtlas};
 
 use crate::combo_box::{arrow_box, field_end};
@@ -36,17 +36,17 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 ///
 /// **Tier C.** egui's `DragValue` is a number dragged in a button and has no arrows. Here an
 /// egui `TextEdit` stands in `input.field`'s frame, its line fading as the field's
-/// ([`connector::input_frame`](native_theme_egui::input_frame)), and the arrows in
-/// `input.step_column`: the column's distance from the field's trailing edge, its width and its
-/// height, the arrow up in its upper half and the one down in its lower. Each is `marks.arrow`
-/// in `input.step_arrow`'s size, pen and colour of its own state, `DISABLED` where the number
-/// stands at that end of the range, the colour fading as `input.step_arrow` states. An opacity
-/// stated for `DISABLED` is the arrow's own, and a disabled field's fade comes over it
+/// ([`connector::input_frame`](native_theme_egui::input_frame)), and the arrows in the column
+/// `input.step_buttons` `Column` states: its distance from the field's trailing edge, its width
+/// and its height, the arrow up in its upper half and the one down in its lower. Each is
+/// `marks.arrow` in `input.step_arrow`'s size, pen and colour of its own state, `DISABLED` where
+/// the number stands at that end of the range, the colour fading as `input.step_arrow` states. An
+/// opacity stated for `DISABLED` is the arrow's own, and a disabled field's fade comes over it
 /// (gnome-rows.md GN-89.31); a colour of its own for it is final, as any part's.
 ///
 /// Where the theme states `input.step_buttons` `Row`, the two stand beside each other and touch,
-/// the one that steps down first in the reading direction: `input.step_column` is then the row's
-/// distance from the field's trailing edge, one button's width and its height. Each is a box of
+/// the one that steps down first in the reading direction, the row at its stated distance from
+/// the field's trailing edge, each button of its stated width and height. Each is a box of
 /// `input.step_button`'s fill and line of its own state with a minus or a plus in it, in
 /// `input.step_arrow`'s colour and the text's font at its size; an opacity or a colour stated for
 /// `DISABLED` is the box's own as the arrow's is.
@@ -107,7 +107,7 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<f64> + 'a>;
 /// application's: a number where that reads one of the range, else unfinished. The response is
 /// `changed()` where the number changed.
 ///
-/// Where the theme states no `step_column`, the column stands at the field's own padding, as wide
+/// Where the theme states no `step_buttons`, the column stands at the field's own padding, as wide
 /// as `input.step_arrow`, or where that is unstated too as the drop-down's arrow, with egui's
 /// spacing before it. With no atlas installed, it is egui's own `DragValue`.
 ///
@@ -867,11 +867,28 @@ struct Column {
 
 impl Column {
     fn of(ui: &egui::Ui, r: &ResolvedTheme) -> Self {
-        let stated = r.input.step_column.and_then(|[distance, width, height]| {
-            let one = scope::length(width)?;
+        let stated = r.input.step_buttons.and_then(|stated| {
+            let (inset, width, height) = match stated {
+                StepButtons::Column {
+                    inset,
+                    width,
+                    height,
+                    ..
+                } => (inset, scope::length(width)?, height),
+                StepButtons::Row {
+                    inset,
+                    button_width,
+                    button_height,
+                    ..
+                } => {
+                    let one = scope::length(button_width)?;
+                    (inset, one + one, button_height)
+                }
+                _ => return None,
+            };
             Some(Self {
-                distance: scope::length(distance)?,
-                width: if buttons::in_a_row(r) { one + one } else { one },
+                distance: scope::length(inset)?,
+                width,
                 height: Some(scope::length(height)?),
                 gap: 0.0,
             })

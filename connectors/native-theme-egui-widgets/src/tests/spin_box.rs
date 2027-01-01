@@ -888,7 +888,7 @@ fn a_very_narrow_spin_box_still_steps() -> TestResult {
 #[test]
 fn without_a_stated_column_the_arrows_stand_in_the_field() -> TestResult {
     let theme = NtTheme::preset(Preset::Ios13);
-    assert_eq!(light(&theme).input.step_column, None, "the case");
+    assert_eq!(light(&theme).input.step_buttons, None, "the case");
     let mut number = Number::of(installed_still(&theme), 5.0);
     let (up, down) = (number.arrow("up")?, number.arrow("down")?);
     assert!(number.field.contains_rect(up) && number.field.contains_rect(down));
@@ -906,7 +906,7 @@ fn without_a_stated_column_the_arrows_stand_in_the_field() -> TestResult {
     Ok(())
 }
 
-/// Over every preset that states no `step_column`, from left to right and from right to left, the
+/// Over every preset that states no `step_buttons`, from left to right and from right to left, the
 /// arrows' column ends at the field's own padding with its line, the drop-down's arrow wide, not
 /// at the button's padding a check box wide; an editable drop-down's arrow stands as far from its
 /// field's edge as the plain one's from its own, or where that states no padding at the field's.
@@ -921,7 +921,7 @@ fn the_arrows_stand_at_the_fields_own_padding() -> TestResult {
             let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
             let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
             let r = atlas.resolved(&ctx).ok_or("no theme")?;
-            if r.input.step_column.is_some() {
+            if r.input.step_buttons.is_some() {
                 continue;
             }
             unstated += 1;

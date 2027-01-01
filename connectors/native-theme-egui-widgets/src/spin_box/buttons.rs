@@ -21,7 +21,7 @@ const MINUS: char = '−';
 
 /// Whether the buttons stand beside each other.
 pub(super) fn in_a_row(r: &ResolvedTheme) -> bool {
-    r.input.step_buttons == Some(StepButtons::Row)
+    matches!(r.input.step_buttons, Some(StepButtons::Row { .. }))
 }
 
 /// The places of the button that steps up and of the one that steps down in `place`, all the

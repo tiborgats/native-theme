@@ -5282,7 +5282,7 @@ upstream = "native-theme-egui-widgets: spin_box::SpinBox; egui's DragValue has n
 
 ["input.step_buttons"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [input] has no step button; Row: a number field's two buttons beside each other, touching, a minus before a plus in the reading direction, in input.step_column's distance, width and height of one button; Column or unstated: an arrow up above one down"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [input] has no step button; Row: a number field's two buttons beside each other, touching, a minus before a plus in the reading direction, the row its inset from the field's trailing edge, each button its button_width and button_height; Column: an arrow up above one down in a column of its inset, width and height; unstated: that column at the field's own padding, as wide as the arrow"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: spin_box::SpinBox; egui's DragValue has no buttons"
 
@@ -8797,12 +8797,11 @@ upstream  = "native-theme-egui: caret_typing, which the install plugin hides and
 homes     = [
   "input.step_button(*).*",
   "input.step_arrow(*).*",
-  "input.step_column",
   "input.wheel_steps",
 ]
 verdict   = "unmappable"
 sub_tag   = "widgets-crate"
-upstream  = "native-theme-egui-widgets: SpinBox: the two step buttons, their arrows, their column and the wheel; egui's DragValue has no buttons"
+upstream  = "native-theme-egui-widgets: SpinBox: the two step buttons, their arrows and the wheel; egui's DragValue has no buttons"
 
 [[groups]]
 homes     = [
