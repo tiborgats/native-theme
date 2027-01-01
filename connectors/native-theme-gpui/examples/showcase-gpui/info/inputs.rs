@@ -2480,7 +2480,7 @@ pub fn native_switch(
         .config(
             "thumb",
             format!(
-                "{thumb_home}: {}, centred on the track's axis",
+                "{thumb_home}: {}, centred on the track's axis, over the switch.thumb.shadows of its state (native-theme-gpui/widgets/frame.rs, PartFrame)",
                 length_text(look.thumb)
             ),
         )
@@ -2640,7 +2640,7 @@ pub fn native_slider(r: &NtTheme, vertical: bool, range: bool) -> WidgetInfo {
         .config(
             "thumb",
             format!(
-                "slider.thumb(NONE).min_size[0]: {}; its centre travels the width less a radius at each end",
+                "slider.thumb(NONE).min_size[0]: {}; its centre travels the width less a radius at each end; over the slider.thumb.shadows of its state (native-theme-gpui/widgets/frame.rs, PartFrame)",
                 length_text(look.thumb)
             ),
         )

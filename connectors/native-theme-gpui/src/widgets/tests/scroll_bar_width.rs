@@ -353,6 +353,59 @@ fn a_macos_handle_keeps_its_stated_distance(base: &mut TestAppContext) {
     }
 }
 
+/// macOS 12's floating handle has its line outside it with the pointer on
+/// it, a layer of its shadow of spread 1 without blur: the pixel beside the
+/// handle is in its colour, the one beyond it bare; at rest, where the
+/// preset states none, both are. Were the handle painted without its
+/// shadows, no pixel beside it had ink.
+#[gpui::test]
+fn a_macos_handle_has_its_line_outside_it(base: &mut TestAppContext) {
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = preset_resolved(Preset::MacosMonterey, &ctx);
+        assert!(r.scrollbar.overlay_mode, "precondition: the floating bar");
+        let mut app = base.clone();
+        let cx = area(&mut app, |theme| *theme = r.clone());
+        for on_it in [false, true] {
+            let what = format!("{:?}, the pointer on it {on_it}", ctx.scheme);
+            let mut state = WidgetState::UNFOCUSED_VIEW;
+            if on_it {
+                state |= WidgetState::HOVER;
+                let handle = bounds(cx, THUMB).center();
+                cx.simulate_mouse_move(handle, None, Modifiers::default());
+                settle(cx);
+            }
+            repaint(cx);
+            let query = StyleQuery::<()>::new(state).orientation(Orientation::Vertical);
+            let part = r.scrollbar.thumb(query);
+            let line = part.shadows.as_deref().and_then(|layers| layers.first());
+            assert_eq!(line.is_some(), on_it, "precondition, {what}");
+            if let Some(line) = line {
+                assert_eq!([line.spread, line.blur], [1., 0.], "precondition, {what}");
+            }
+            let b = bounds(cx, THUMB);
+            let ink = |cx: &mut VisualTestContext, off: f32| {
+                let at = point(b.left() - px(off), b.center().y);
+                cx.update(|window, _| {
+                    let scale = window.scale_factor();
+                    let (at, middle) = (at.scale(scale), b.scale(scale).center());
+                    scene_quads(window)
+                        .into_iter()
+                        .filter(|quad| quad.bounds.contains(&at) && !quad.bounds.contains(&middle))
+                        .filter_map(|quad| Some(quad.background.as_solid()?.a))
+                        .find(|alpha| *alpha > 0.)
+                })
+            };
+            let (drawn, want) = (ink(cx, 0.5), line.map(|line| line.color.a));
+            let alike = match (drawn, want) {
+                (Some(drawn), Some(want)) => (drawn - want).abs() < 0.01,
+                (drawn, want) => drawn == want,
+            };
+            assert!(alike, "{what}: {drawn:?} beside it, {want:?} stated");
+            assert_eq!(ink(cx, 1.5), None, "{what}: beyond it");
+        }
+    }
+}
+
 /// A floating bar's handle is taken at the very edge of the view, 1 from it
 /// and beside the handle as drawn: it stays where it is and goes with the
 /// pointer. Without the code the press moved the handle's middle there and
