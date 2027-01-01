@@ -18,6 +18,8 @@ use gpui::{
 use gpui_base::actions::Confirm;
 use gpui_component::menu::ShowContextMenu;
 
+use super::interaction::Toolkit;
+
 /// A closed drop-down's trigger.
 pub(super) const DROP_DOWN: &str = "NativeOpens NativeSteps NativeJumps";
 /// That of a multiple choice, which has no value to step from.
@@ -230,14 +232,15 @@ pub(super) const TABLE_SELECTS: &str = "NativeTableKeys NativeTableSelects Nativ
 
 /// What holds a list or a tree whose selection is a
 /// [`super::ListSelection`] ([`super::SelectingList`],
-/// [`super::SelectingTree`]): `qt`'s opens no menu at Shift+F10
+/// [`super::SelectingTree`]): Qt's opens no menu at Shift+F10
 /// ([`ITEM_VIEW`]), another toolkit's, where the key is not measured, keeps
-/// gpui-component's.
-pub(super) fn item_rows(qt: bool) -> &'static str {
-    if qt {
-        "NativeItemRows NativeItemView"
-    } else {
-        "NativeItemRows"
+/// gpui-component's; GNOME's keeps Tab, and confirms nothing by Control with
+/// Enter (gnome-rows.md GN-89.5, GN-89.7).
+pub(super) fn item_rows(toolkit: Toolkit) -> &'static str {
+    match toolkit {
+        Toolkit::Qt => "NativeItemRows NativeItemView",
+        Toolkit::Gtk => "NativeItemRows NativeGtkRows",
+        Toolkit::AppKit | Toolkit::WinUi => "NativeItemRows",
     }
 }
 
@@ -247,7 +250,7 @@ pub(super) fn item_rows(qt: bool) -> &'static str {
 /// 1.2.0), and those that move a list's or a tree's one selected row or
 /// select several its own way (`list/list.rs`, `init`; gpui-base `tree.rs`,
 /// `init`).
-const SELECTING_VIEWS: [(&str, &[&str]); 5] = [
+const SELECTING_VIEWS: [(&str, &[&str]); 7] = [
     // No view, but macOS's text field ([`MAC_FIELD`]).
     ("NativeMacField > Input", &["home", "end"]),
     // No view, but the number field's text field ([`SPIN_STEPS`]).
@@ -261,6 +264,29 @@ const SELECTING_VIEWS: [(&str, &[&str]); 5] = [
     ),
     ("NativeItemRows > List", ROW_KEYS),
     ("NativeItemRows > Tree", ROW_KEYS),
+    (
+        "NativeGtkRows > List",
+        &[
+            "tab",
+            "shift-tab",
+            "secondary-tab",
+            "secondary-shift-tab",
+            "secondary-enter",
+        ],
+    ),
+    // Left and Right, which open and close nothing there (gnome-rows.md
+    // GN-89.11).
+    (
+        "NativeGtkRows > Tree",
+        &[
+            "tab",
+            "shift-tab",
+            "secondary-tab",
+            "secondary-shift-tab",
+            "left",
+            "right",
+        ],
+    ),
 ];
 const ROW_KEYS: &[&str] = &[
     "up",

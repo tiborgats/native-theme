@@ -6,6 +6,7 @@ use gpui::{App, ElementId, KeyDownEvent, Keystroke, MouseButton, SharedString, W
 
 use super::CurrentKey;
 use super::interaction::Toolkit;
+use super::item_selection::RowPick;
 
 /// What a key asks of a list's rows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,6 +35,12 @@ pub(super) enum RowAsk {
     ChooseShifted { keep: bool },
     /// The current row's selection is turned over.
     TurnOver,
+    /// The current row moves as by this key, one without Control, and the
+    /// row it reaches is selected as the second says, whatever the mode
+    /// (GNOME's view of several rows, [`view_ask`]).
+    Step(CurrentKey, RowPick),
+    /// The current row is selected as this says.
+    Take(RowPick),
 }
 
 /// What the selection does as a [`RowAsk::Go`] moves the current row.
@@ -49,6 +56,40 @@ pub(super) enum GoHow {
     Range { keep: bool },
 }
 
+/// The moving key without Control that `key` is, and whether it is held with
+/// Control; `None` for a key that moves no row.
+fn moving(key: CurrentKey) -> Option<(CurrentKey, bool)> {
+    use CurrentKey as K;
+    Some(match key {
+        K::Up | K::Down | K::Home | K::End | K::PageUp | K::PageDown => (key, false),
+        K::ControlUp => (K::Up, true),
+        K::ControlDown => (K::Down, true),
+        K::ControlHome => (K::Home, true),
+        K::ControlEnd => (K::End, true),
+        K::ControlPageUp => (K::PageUp, true),
+        K::ControlPageDown => (K::PageDown, true),
+        _ => return None,
+    })
+}
+
+/// What `key`, with Shift where `shift`, asks of the rows of GNOME's
+/// `GtkListView` and `GtkColumnView`, which a list of several selectable
+/// rows, a tree and a table answer as: the moving keys select the row they
+/// reach alone, with Shift the range from the anchor in place of the rest
+/// (gnome-rows.md GN-89.3), with Control move the focus alone (GN-89.2), with
+/// both as with Shift; Space, with Control too, turns the row over, and
+/// selects it where one row is selected (GN-89.4). `None` for another key.
+pub(super) fn view_ask(key: CurrentKey, shift: bool) -> Option<RowAsk> {
+    if matches!(key, CurrentKey::Space | CurrentKey::ControlSpace) {
+        return Some(RowAsk::Take(RowPick::TurnOver));
+    }
+    Some(match moving(key)? {
+        (key, _) if shift => RowAsk::Step(key, RowPick::Range { keep: false }),
+        (key, true) => RowAsk::MoveAlone(key),
+        (key, false) => RowAsk::Step(key, RowPick::Alone),
+    })
+}
+
 impl Toolkit {
     /// What `key`, with Shift where `shift`, asks of a list's or a tree's
     /// rows; `None` for a key the view does not take. A key no row measured
@@ -56,10 +97,12 @@ impl Toolkit {
     /// what it does there.
     ///
     /// * Qt's item view takes every one ([`super::RowSelection::key`]).
-    /// * `GtkListBox`: the keys without Control move and select; Control with
-    ///   Up and Down moves the focus alone; Space selects the focused row
-    ///   (gnome-rows.md GN-29), and with Control too (GN-83.19, read on a
-    ///   side bar's list box); Left and Right do nothing (GN-29).
+    /// * `GtkListBox`, a list of one selectable row and a side bar: the moving
+    ///   keys move and select (gnome-rows.md GN-29), Shift changing nothing,
+    ///   but with Control, with Shift too, move the focus alone (GN-89.2,
+    ///   GN-89.3); Space selects the focused row, never unselecting it, and
+    ///   Control with Space turns it over (GN-89.4); Left and Right do nothing
+    ///   (GN-29). A list of several rows, a tree and a table: [`view_ask`].
     /// * `NSTableView`: Up and Down move and select (macos-rows.md F2I-3.1);
     ///   End scrolls to the end, the selection staying (F2I-3.2); Home, which
     ///   is not measured, as gpui-component's.
@@ -72,13 +115,15 @@ impl Toolkit {
         match self {
             Self::Qt => Some(RowAsk::Move(key, shift)),
             Self::Gtk => match key {
-                K::Up | K::Down | K::Home | K::End | K::PageUp | K::PageDown => {
-                    Some(RowAsk::Move(key, shift))
-                }
-                K::ControlUp => Some(RowAsk::MoveAlone(K::Up)),
-                K::ControlDown => Some(RowAsk::MoveAlone(K::Down)),
-                K::Space | K::ControlSpace => Some(RowAsk::Select),
-                _ => None,
+                K::Space => Some(RowAsk::Select),
+                K::ControlSpace => Some(RowAsk::TurnOver),
+                _ => moving(key).map(|(key, control)| {
+                    if control {
+                        RowAsk::MoveAlone(key)
+                    } else {
+                        RowAsk::Move(key, shift)
+                    }
+                }),
             },
             Self::AppKit => match key {
                 K::Up | K::Down => Some(RowAsk::Move(key, shift)),
@@ -90,14 +135,7 @@ impl Toolkit {
                 let (key, control) = match key {
                     K::Space => return Some(RowAsk::Choose),
                     K::ControlSpace => return Some(RowAsk::TurnOver),
-                    K::Up | K::Down | K::Home | K::End | K::PageUp | K::PageDown => (key, false),
-                    K::ControlUp => (K::Up, true),
-                    K::ControlDown => (K::Down, true),
-                    K::ControlHome => (K::Home, true),
-                    K::ControlEnd => (K::End, true),
-                    K::ControlPageUp => (K::PageUp, true),
-                    K::ControlPageDown => (K::PageDown, true),
-                    _ => return None,
+                    _ => moving(key)?,
                 };
                 let how = match (control, shift) {
                     (keep, true) => GoHow::Range { keep },
@@ -131,8 +169,9 @@ impl Toolkit {
     }
 
     /// What Enter asks of the rows before it confirms the current one
-    /// (gnome-rows.md GN-83.19, read on a side bar's list box; windows.md
-    /// E38).
+    /// (gnome-rows.md GN-89.5, a `GtkListBox`'s and a side bar's; a
+    /// `GtkListView`'s selection stays, [`super::RowSelection::boxed`];
+    /// windows.md E38).
     pub(super) fn enter_asks(self) -> Option<RowAsk> {
         match self {
             Self::Gtk => Some(RowAsk::Select),

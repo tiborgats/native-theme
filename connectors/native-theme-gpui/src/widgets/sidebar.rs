@@ -1041,7 +1041,9 @@ fn walked_by(
             moves: true,
             chooses: false,
         },
-        RowAsk::Select => Walked {
+        // GNOME's item is never turned back: what Ctrl+Space does on the
+        // chosen one is not measured (gnome-rows.md GN-89.13).
+        RowAsk::Select | RowAsk::TurnOver => Walked {
             target: current,
             moves: true,
             chooses: true,
@@ -1051,9 +1053,11 @@ fn walked_by(
             moves: false,
             chooses: false,
         },
-        RowAsk::Go(..) | RowAsk::Choose | RowAsk::ChooseShifted { .. } | RowAsk::TurnOver => {
-            return None;
-        }
+        RowAsk::Go(..)
+        | RowAsk::Choose
+        | RowAsk::ChooseShifted { .. }
+        | RowAsk::Step(..)
+        | RowAsk::Take(_) => return None,
     })
 }
 

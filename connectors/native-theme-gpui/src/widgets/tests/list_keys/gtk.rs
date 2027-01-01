@@ -1,0 +1,453 @@
+//! What GNOME's lists and trees do alone (gnome-rows.md GN-89.1 to
+//! GN-89.12): the presses and Tab of a list of one selectable row
+//! (`GtkListBox`), a list of several (`GtkListView`), and a tree's folders.
+
+use super::*;
+
+/// A list under GNOME's rules, with `off` disabled.
+fn gnome(
+    cx: &mut TestAppContext,
+    mode: SelectionMode,
+    off: &'static [usize],
+) -> (&mut VisualTestContext, Drawn) {
+    cx.update(|cx| {
+        cx.bind_keys([
+            gpui::KeyBinding::new("tab", ToList, Some(OTHER_KEYS)),
+            gpui::KeyBinding::new("shift-tab", ToList, Some(OTHER_KEYS)),
+        ]);
+    });
+    list_window_in(cx, mode, Some(With::Disabled(off)), |r| {
+        r.list.interaction = Some(GTK);
+    })
+}
+
+fn other_focused(cx: &mut VisualTestContext, list: &Drawn) -> bool {
+    cx.update(|window, _| list.other.is_focused(window))
+}
+
+fn focus_other(cx: &mut VisualTestContext, list: &Drawn) {
+    cx.update(|window, cx| list.other.focus(window, cx));
+    redraw(cx);
+}
+
+/// The pointer moved to `row` with the left button held.
+fn drag(cx: &mut VisualTestContext, row: usize) {
+    let at = centre(bounds(cx, NAMES[row]));
+    cx.simulate_mouse_move(at, MouseButton::Left, Modifiers::none());
+}
+
+fn let_go(cx: &mut VisualTestContext, row: usize) {
+    let at = centre(bounds(cx, NAMES[row]));
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    redraw(cx);
+}
+
+/// GN-89.4, GN-89.5: Space and Enter activate the focused row of a list of
+/// one, Control with Space where it is then selected, and neither with
+/// Control or Shift beside Enter. Without the activation Space would only
+/// select; without the keys taken from the List, Control with Enter would
+/// confirm.
+#[gpui::test]
+fn gnomes_keys_activate(base: &mut TestAppContext) {
+    for (keys, confirmed) in [
+        ("secondary-down space", vec![Some(2)]),
+        ("space", vec![Some(1)]),
+        ("secondary-space", vec![]),
+        ("secondary-space secondary-space", vec![Some(1)]),
+        ("secondary-down enter", vec![Some(2)]),
+        ("secondary-down secondary-enter", vec![]),
+        ("secondary-down shift-enter", vec![]),
+    ] {
+        let mut base = base.clone();
+        let (cx, list) = gnome(&mut base, SelectionMode::Single, &[]);
+        click(cx, 1, Modifiers::none(), true);
+        list.confirmed.borrow_mut().clear();
+        press(cx, keys);
+        assert_eq!(*list.confirmed.borrow(), confirmed, "{keys}");
+    }
+}
+
+/// GN-89.7: Tab off the last row and Shift+Tab off the first leave a list,
+/// Control with Tab from any; a Tab that moved did not. Left to the window,
+/// every Tab would leave.
+#[gpui::test]
+fn gnomes_tab_leaves_at_an_end(base: &mut TestAppContext) {
+    for mode in [SelectionMode::Single, SelectionMode::Extended] {
+        for (to, key, leaves) in [
+            ("end", "tab", true),
+            ("home", "shift-tab", true),
+            ("home", "tab", false),
+            ("home", "secondary-tab", true),
+            ("end", "secondary-shift-tab", true),
+        ] {
+            let mut base = base.clone();
+            let (cx, list) = gnome(&mut base, mode, &[]);
+            click(cx, 1, Modifiers::none(), true);
+            press(cx, to);
+            let chosen = rows_of(cx, &list).1;
+            press(cx, key);
+            assert_eq!(other_focused(cx, &list), leaves, "{mode:?}: {to}, {key}");
+            if leaves {
+                assert_eq!(rows_of(cx, &list).1, chosen, "{mode:?}: {to}, {key}");
+            }
+        }
+    }
+}
+
+/// GN-89.7: Tab into a list of one goes to the selected row, else selects the
+/// first, Shift+Tab the last; into one of several to the first, whatever is
+/// selected, and Shift+Tab to the last where the focus was in it before, and
+/// nothing is selected by either. Given by code the focus changes neither.
+#[gpui::test]
+fn gnomes_tab_into_a_list(base: &mut TestAppContext) {
+    use SelectionMode::{Extended, Single};
+    type Case = (SelectionMode, bool, &'static str, usize, &'static [usize]);
+    let cases: [Case; 8] = [
+        (Single, false, "tab", 0, &[0]),
+        (Single, false, "shift-tab", 11, &[11]),
+        (Single, true, "tab", 2, &[2]),
+        (Single, true, "shift-tab", 2, &[2]),
+        (Extended, false, "tab", 0, &[]),
+        (Extended, false, "shift-tab", 0, &[]),
+        (Extended, true, "tab", 0, &[2]),
+        (Extended, true, "shift-tab", 11, &[2]),
+    ];
+    for (mode, clicked, key, current, selected) in cases {
+        let mut base = base.clone();
+        let (cx, list) = gnome(&mut base, mode, &[]);
+        if clicked {
+            click(cx, 2, Modifiers::none(), true);
+            press(cx, "secondary-down");
+        }
+        focus_other(cx, &list);
+        press(cx, key);
+        redraw(cx);
+        assert!(!other_focused(cx, &list), "precondition: the list's");
+        assert_eq!(
+            rows_of(cx, &list),
+            (Some(current), selected.to_vec()),
+            "{mode:?}, {key}, clicked before: {clicked}"
+        );
+    }
+    let (cx, list) = gnome(base, Single, &[]);
+    cx.update(|window, cx| list.state.update(cx, |list, cx| list.focus(window, cx)));
+    redraw(cx);
+    assert_eq!(rows_of(cx, &list), (None, Vec::new()), "by code");
+}
+
+/// GN-89.8: a list of one takes the focus at the release, one of several at
+/// the press, whose row is then current; either selects at the release alone.
+#[gpui::test]
+fn gnomes_focus_at_a_press(base: &mut TestAppContext) {
+    for (mode, held) in [
+        (SelectionMode::Single, true),
+        (SelectionMode::Extended, false),
+    ] {
+        let mut base = base.clone();
+        let (cx, list) = gnome(&mut base, mode, &[]);
+        click(cx, 1, Modifiers::none(), true);
+        focus_other(cx, &list);
+        click(cx, 3, Modifiers::none(), false);
+        assert_eq!(other_focused(cx, &list), held, "{mode:?}: held");
+        let current = if held { 1 } else { 3 };
+        assert_eq!(rows_of(cx, &list), (Some(current), vec![1]), "{mode:?}");
+        let_go(cx, 3);
+        assert!(!other_focused(cx, &list), "{mode:?}: released");
+        assert_eq!(rows_of(cx, &list), (Some(3), vec![3]), "{mode:?}");
+    }
+}
+
+/// GN-89.9: a press dragged off its row and back selects and activates
+/// nothing in a list of one; in one of several the row pressed is selected
+/// wherever the button is let go. Without hearing the pointer leave, the
+/// release over the row would select it.
+#[gpui::test]
+fn gnomes_dragged_press(base: &mut TestAppContext) {
+    for (mode, back, selected) in [
+        (SelectionMode::Single, true, 1),
+        (SelectionMode::Single, false, 1),
+        (SelectionMode::Extended, true, 3),
+        (SelectionMode::Extended, false, 3),
+    ] {
+        let mut base = base.clone();
+        let (cx, list) = gnome(&mut base, mode, &[]);
+        click(cx, 1, Modifiers::none(), true);
+        list.confirmed.borrow_mut().clear();
+        click(cx, 3, Modifiers::none(), false);
+        drag(cx, 5);
+        if back {
+            drag(cx, 3);
+        }
+        let_go(cx, if back { 3 } else { 5 });
+        assert_eq!(rows_of(cx, &list).1, [selected], "{mode:?}, back: {back}");
+        assert!(list.confirmed.borrow().is_empty(), "{mode:?}, back: {back}");
+    }
+    // A press that stayed on its row is a click.
+    let (cx, list) = gnome(base, SelectionMode::Single, &[]);
+    click(cx, 3, Modifiers::none(), false);
+    drag(cx, 3);
+    let_go(cx, 3);
+    assert_eq!(rows_of(cx, &list).1, [3]);
+    assert_eq!(*list.confirmed.borrow(), [Some(3)]);
+}
+
+/// GN-89.9: the other buttons select nothing and move no focus. Under the
+/// List's own rules a press of any button would take it.
+#[gpui::test]
+fn gnomes_other_buttons(base: &mut TestAppContext) {
+    for mode in [SelectionMode::Single, SelectionMode::Extended] {
+        for button in [MouseButton::Right, MouseButton::Middle] {
+            let mut base = base.clone();
+            let (cx, list) = gnome(&mut base, mode, &[]);
+            click(cx, 1, Modifiers::none(), true);
+            focus_other(cx, &list);
+            let at = centre(bounds(cx, NAMES[3]));
+            cx.simulate_mouse_move(at, None, Modifiers::none());
+            cx.simulate_mouse_down(at, button, Modifiers::none());
+            cx.simulate_mouse_up(at, button, Modifiers::none());
+            let what = format!("{mode:?}, {button:?}");
+            assert_eq!(rows_of(cx, &list), (Some(1), vec![1]), "{what}");
+            assert!(other_focused(cx, &list), "{what}");
+        }
+    }
+}
+
+/// GN-89.10 as the connector has it: a disabled row is passed over at once
+/// by the keys and Tab, its click does nothing, the focus staying, and
+/// neither a range nor Ctrl+A takes it.
+#[gpui::test]
+fn gnomes_disabled_rows(base: &mut TestAppContext) {
+    for mode in [SelectionMode::Single, SelectionMode::Extended] {
+        let mut base = base.clone();
+        let (cx, list) = gnome(&mut base, mode, &[0, 3, 11]);
+        click(cx, 2, Modifiers::none(), true);
+        press(cx, "down");
+        assert_eq!(rows_of(cx, &list), (Some(4), vec![4]), "{mode:?}: Down");
+        press(cx, "shift-tab");
+        assert_eq!(rows_of(cx, &list).0, Some(2), "{mode:?}: Shift+Tab");
+        press(cx, "home");
+        assert_eq!(rows_of(cx, &list), (Some(1), vec![1]), "{mode:?}: Home");
+        press(cx, "up");
+        assert_eq!(rows_of(cx, &list), (Some(1), vec![1]), "{mode:?}: Up");
+        focus_other(cx, &list);
+        click(cx, 3, Modifiers::none(), true);
+        assert_eq!(rows_of(cx, &list), (Some(1), vec![1]), "{mode:?}: a click");
+        assert!(other_focused(cx, &list), "{mode:?}: its focus");
+    }
+    let (cx, list) = gnome(base, SelectionMode::Extended, &[0, 3, 11]);
+    click(cx, 2, Modifiers::none(), true);
+    press(cx, "shift-down");
+    assert_eq!(rows_of(cx, &list).1, [2, 4], "the range");
+    press(cx, "secondary-a");
+    assert_eq!(rows_of(cx, &list).1.len(), TEXTS.len() - 3, "Ctrl+A");
+}
+
+/// The keys of a list of several rows, from a click on row 2: the keys, the
+/// current row, the selected ones and the fact row. Under Qt's rules Shift
+/// after a Control move would range from the focused row, Space would never
+/// turn a row over and Tab would leave.
+const SEVERAL: &[(&str, usize, &[usize], &str)] = &[
+    ("down", 3, &[3], "GN-89.1"),
+    ("shift-down shift-down", 4, &[2, 3, 4], "GN-89.3"),
+    ("shift-down shift-down shift-up", 3, &[2, 3], "GN-89.3"),
+    ("shift-down down", 4, &[4], "GN-89.3"),
+    ("secondary-down secondary-down", 4, &[2], "GN-89.2"),
+    ("secondary-end", 11, &[2], "GN-89.2"),
+    (
+        "secondary-down shift-down",
+        4,
+        &[2, 3, 4],
+        "the anchor stays",
+    ),
+    ("secondary-shift-down", 3, &[2, 3], "GN-89.3"),
+    ("secondary-down space", 3, &[2, 3], "GN-89.4"),
+    ("secondary-down secondary-space", 3, &[2, 3], "GN-89.4"),
+    ("space", 2, &[], "GN-89.4"),
+    ("secondary-space", 2, &[], "GN-89.4"),
+    ("secondary-down enter", 3, &[2], "GN-89.5"),
+    ("secondary-down secondary-enter", 3, &[2], "GN-89.5"),
+    (
+        "secondary-a",
+        2,
+        &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        "GN-89.6",
+    ),
+    (
+        "secondary-a secondary-a",
+        2,
+        &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        "GN-89.6",
+    ),
+    ("secondary-a secondary-shift-a", 2, &[], "GN-89.6"),
+    ("tab", 3, &[2], "GN-89.7"),
+    ("shift-tab", 1, &[2], "GN-89.7"),
+    ("left", 2, &[2], "GN-89.6"),
+    ("b", 2, &[2], "GN-89.6"),
+];
+
+#[gpui::test]
+fn gnomes_several_rows(base: &mut TestAppContext) {
+    // GTK has one mode that selects several, which both are.
+    for mode in [SelectionMode::Extended, SelectionMode::Multi] {
+        for &(keys, current, selected, row) in SEVERAL {
+            let mut base = base.clone();
+            let (cx, list) = gnome(&mut base, mode, &[]);
+            click(cx, 2, Modifiers::none(), true);
+            press(cx, keys);
+            assert_eq!(
+                rows_of(cx, &list),
+                (Some(current), selected.to_vec()),
+                "{mode:?}: {keys} ({row})"
+            );
+        }
+    }
+}
+
+/// GN-89.5: Enter in a list of several rows activates the focused row.
+#[gpui::test]
+fn gnomes_enter_of_several_rows(base: &mut TestAppContext) {
+    let (cx, list) = gnome(base, SelectionMode::Extended, &[]);
+    click(cx, 2, Modifiers::none(), true);
+    press(cx, "secondary-down");
+    press(cx, "enter");
+    assert_eq!(*list.confirmed.borrow(), [Some(3)]);
+    assert_eq!(rows_of(cx, &list).1, [2], "the selection stays");
+}
+
+/// GN-89.8: a click selects the row alone, Control turns it over, Shift
+/// selects the range from the anchor in place of the rest, both add it. Under
+/// Qt's rules Shift would keep the row turned over before.
+#[gpui::test]
+fn gnomes_clicks_of_several_rows(base: &mut TestAppContext) {
+    let (cx, list) = gnome(base, SelectionMode::Extended, &[]);
+    let control = cx.update(|_, cx| Modifiers::secondary_key(cx));
+    let both = Modifiers {
+        shift: true,
+        ..control
+    };
+    click(cx, 1, Modifiers::none(), true);
+    click(cx, 3, control, true);
+    assert_eq!(rows_of(cx, &list).1, [1, 3], "Control");
+    click(cx, 5, Modifiers::shift(), true);
+    assert_eq!(rows_of(cx, &list).1, [3, 4, 5], "Shift");
+    click(cx, 7, control, true);
+    click(cx, 6, both, true);
+    assert_eq!(rows_of(cx, &list).1, [3, 4, 5, 6, 7], "both");
+    click(cx, 4, control, true);
+    assert_eq!(rows_of(cx, &list).1, [3, 5, 6, 7], "taken out");
+    click(cx, 6, Modifiers::none(), true);
+    assert_eq!(rows_of(cx, &list).1, [6], "a click alone");
+}
+
+/// A press held past the double-click time still selects at its release, not
+/// as GTK's `GtkListBox` (GN-89.9).
+#[gpui::test]
+fn gnomes_long_press(base: &mut TestAppContext) {
+    let (cx, list) = gnome(base, SelectionMode::Single, &[]);
+    click(cx, 3, Modifiers::none(), false);
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(3));
+    let_go(cx, 3);
+    assert_eq!(rows_of(cx, &list), (Some(3), vec![3]));
+}
+
+/// The rows the tree shows, its current one and its selected ones.
+fn tree_state(
+    cx: &mut VisualTestContext,
+    (state, selection): &Outline,
+) -> (usize, Option<usize>, Vec<usize>) {
+    redraw(cx);
+    cx.update(|_, cx| {
+        let count = (0..).map_while(|ix| state.read(cx).entry(ix)).count();
+        let rows = selection.read(cx).rows();
+        (count, rows.current(), rows.rows())
+    })
+}
+
+/// GN-89.11: the signs, Shift with Left and Right and Control with Space open
+/// and close a folder (4 rows open, 2 closed), plain Left and Right never; a
+/// key for the state it is in leaves it, where gpui-base's own would go to
+/// another entry. Right to left Shift with Left opens.
+#[gpui::test]
+fn gnomes_tree_opens_and_closes(base: &mut TestAppContext) {
+    use gpui_base::LayoutDirection::{Ltr, Rtl};
+    for (direction, keys, rows) in [
+        (Ltr, "right", 2),
+        (Ltr, "+", 4),
+        (Ltr, "+ left", 4),
+        (Ltr, "+ -", 2),
+        (Ltr, "add subtract", 2),
+        (Ltr, "* *", 4),
+        (Ltr, "multiply", 4),
+        (Ltr, "-", 2),
+        (Ltr, "shift-right", 4),
+        (Ltr, "shift-right shift-right", 4),
+        (Ltr, "shift-right shift-left", 2),
+        (Ltr, "shift-left", 2),
+        (Ltr, "secondary-space", 4),
+        (Ltr, "secondary-space secondary-space", 2),
+        (Rtl, "left", 2),
+        (Rtl, "+", 4),
+        (Rtl, "shift-right", 2),
+        (Rtl, "shift-left", 4),
+        (Rtl, "shift-left shift-right", 2),
+        (Rtl, "secondary-space", 4),
+    ] {
+        let mut base = base.clone();
+        base.update(|cx| direction.set_global(cx));
+        let (cx, outline) = outline_window(&mut base, GTK);
+        press(cx, keys);
+        assert_eq!(
+            tree_state(cx, &outline),
+            (rows, Some(0), vec![0]),
+            "{direction:?}: {keys}"
+        );
+    }
+}
+
+/// GN-89.11, GN-89.4, GN-89.7 in a tree of one selectable row: Control with
+/// Down moves the focus alone, Space selects the focused row and never
+/// unselects it, Tab moves the focus alone and Down selects.
+#[gpui::test]
+fn gnomes_trees_rows(base: &mut TestAppContext) {
+    for (keys, current, selected) in [
+        ("down", 1, 1),
+        ("secondary-down", 1, 0),
+        ("secondary-down space", 1, 1),
+        ("secondary-down secondary-space", 1, 1),
+        ("space", 0, 0),
+        ("tab", 1, 0),
+    ] {
+        let mut base = base.clone();
+        let (cx, outline) = outline_window(&mut base, GTK);
+        press(cx, keys);
+        assert_eq!(
+            tree_state(cx, &outline),
+            (2, Some(current), vec![selected]),
+            "{keys}"
+        );
+    }
+}
+
+/// KDE's list and tree keep their own rules: Control with Space on the
+/// selected row of one, Shift after a Control move, and Right in a tree.
+#[gpui::test]
+fn kdes_list_and_tree_keep_their_own(base: &mut TestAppContext) {
+    for (keys, current, selected) in [
+        ("tab", 2, vec![2]),
+        ("secondary-down shift-down", 4, vec![3, 4]),
+        ("space", 2, vec![2]),
+    ] {
+        let mut base = base.clone();
+        let (cx, list) = list_window(&mut base, SelectionMode::Extended, |_| {});
+        click(cx, 2, Modifiers::none(), false);
+        assert_eq!(rows_of(cx, &list).1, [2], "at the press");
+        let_go(cx, 2);
+        press(cx, keys);
+        assert_eq!(rows_of(cx, &list), (Some(current), selected), "{keys}");
+    }
+    let (cx, outline) = outline_window(base, ListInteraction::QtItemView);
+    press(cx, "right");
+    assert_eq!(tree_state(cx, &outline), (4, Some(0), vec![0]));
+}
