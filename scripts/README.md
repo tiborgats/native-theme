@@ -933,7 +933,9 @@ dependency is in the graph; gpui-component's widgets by their `RenderOnce` /
 deriving `IntoPlot`, and the gpui-base widgets gpui-component makes public by
 a `pub use gpui_base::…`, followed through gpui-base's own modules), then
 requires each one to be either shown in the showcase or listed with a reason
-in `docs/showcase-exceptions.toml`. Exits 0 when clean, 1 on a missing widget
+in `docs/showcase-exceptions.toml`. Shown means built: naming or importing a
+widget is no proof, and in the iced showcase neither is code only some builds
+compile (a test's, or a feature's the example does not require). Exits 0 when clean, 1 on a missing widget
 or a stale exception, 2 when a toolkit's package is absent from the metadata,
 the discovery finds no widget in it, a file the rules read has moved upstream,
 or the re-export rule no longer matches gpui-base's layout. `--self-test` runs
