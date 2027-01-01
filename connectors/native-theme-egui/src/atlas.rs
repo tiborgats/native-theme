@@ -168,6 +168,9 @@ pub(crate) struct FocusRing {
     /// How long, in seconds, the ring of a focus that followed a key stays after the last key
     /// press, where the theme states a time.
     pub(crate) timeout: Option<f64>,
+    /// How far outside their place its outer and its inner edge begin as it comes, and where they
+    /// go as it goes, each by the share of its opacity.
+    pub(crate) travel: [f32; 2],
     /// How the ring comes; `None`: at once.
     pub(crate) motion: Option<crate::Motion>,
     /// How it goes; `None`: at once.

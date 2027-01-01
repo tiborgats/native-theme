@@ -1,6 +1,6 @@
 //! The focus rings as the install plugin paints them: each there and gone at once, or coming and
 //! going along the transitions its theme states (`FocusIndicator::transition`, its
-//! `exit_transition`).
+//! `exit_transition`), its edges from as far outside as it states (`FocusIndicator::travel`).
 
 use egui::{Context, CornerRadius, Id, Pos2, Rect, StrokeKind, Vec2};
 
@@ -25,6 +25,8 @@ pub(super) struct Laid {
     /// Where what it goes round is shown, in place of the widget and its parent: a row, a control
     /// the widget is a part of.
     pub(super) shown: Option<Rect>,
+    /// How far outside their place its outer and its inner edge begin as it comes.
+    pub(super) travel: [f32; 2],
     /// How it comes; `None`: at once.
     pub(super) motion: Option<Motion>,
     /// How it goes; `None`: at once.
@@ -39,15 +41,20 @@ impl Laid {
             .with(("native_theme_egui::focus_ring", self.whole))
     }
 
+    /// How far outside their place its outer and its inner edge stand at `share` of its way in.
+    fn travelled(&self, share: f32) -> [f32; 2] {
+        self.travel.map(|by| by * (1.0 - share).max(0.0))
+    }
+
     /// Where the ring whose inner edge is `rect` may be painted, round an item or a control shown in
-    /// `shown`: past it by its reach at each side the item stands within, and not at one that cuts
+    /// `shown`: past it by its `reach` at each side the item stands within, and not at one that cuts
     /// it. `None` where nothing of the item is shown.
-    fn clip_in(&self, rect: Rect, shown: Rect) -> Option<Rect> {
+    fn clip_in(&self, rect: Rect, shown: Rect, reach: Vec2) -> Option<Rect> {
         let item = rect.shrink2(self.reach - Vec2::splat(self.stroke.width));
         if !item.intersect(shown).is_positive() {
             return None;
         }
-        let Vec2 { x, y } = self.reach.max(Vec2::ZERO);
+        let Vec2 { x, y } = reach.max(Vec2::ZERO);
         // half a point: what rounding a place to egui's grid and to pixels moves it by at most
         let past = |over: f32, reach: f32| if over <= 0.5 { reach } else { 0.0 };
         Some(Rect::from_min_max(
@@ -62,9 +69,11 @@ impl Laid {
         ))
     }
 
-    /// Paints it at `share` of its opacity, moved with its widget since it was laid. Whether its
-    /// widget is there in this pass: else nothing is painted. A widget that can take no focus is
-    /// another one, which egui gave the same automatic id as it stands in the place of the first.
+    /// Paints it at `share` of its opacity and of its way in, moved with its widget since it was
+    /// laid: its outer and its inner edge as far outside as they have still to come, the line
+    /// between them, and none where the inner one stands outside the outer. Whether its widget is
+    /// there in this pass: else nothing is painted. A widget that can take no focus is another one,
+    /// which egui gave the same automatic id as it stands in the place of the first.
     fn paint(&self, ctx: &Context, share: f32) -> bool {
         let (id, from) = self.widget;
         let found = ctx.viewport(|viewport| {
@@ -86,9 +95,11 @@ impl Laid {
         };
         let by = egui::vec2(widget.rect.min.x - from.x, widget.rect.min.y - from.y);
         let rect = self.rect.translate(by);
+        let [outer, inner] = self.travelled(share);
+        let reach = self.reach + Vec2::splat(outer);
         let clip = match self.shown {
-            Some(shown) => self.clip_in(rect, shown),
-            None => Some(shown.expand2(self.reach.max(Vec2::ZERO))),
+            Some(shown) => self.clip_in(rect, shown, reach),
+            None => Some(shown.expand2(reach.max(Vec2::ZERO))),
         };
         let Some(clip) = clip else {
             return true; // scrolled out of its view
@@ -97,10 +108,20 @@ impl Laid {
         if share < 1.0 {
             painter.set_opacity(share);
         }
-        painter.rect_stroke(rect, self.corners, self.stroke, StrokeKind::Outside);
+        let corners = if inner > 0.0 {
+            super::grow(self.corners, inner, rect)
+        } else {
+            self.corners
+        };
+        let rect = rect.expand(inner);
+        let stroke = egui::Stroke {
+            width: (self.stroke.width + outer - inner).max(0.0),
+            ..self.stroke
+        };
+        painter.rect_stroke(rect, corners, stroke, StrokeKind::Outside);
         // the second ring inside the first, its outer edge the first's inner edge
         if let Some(inner) = self.inner {
-            painter.rect_stroke(rect, self.corners, inner, StrokeKind::Inside);
+            painter.rect_stroke(rect, corners, inner, StrokeKind::Inside);
         }
         true
     }

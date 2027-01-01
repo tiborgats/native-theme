@@ -276,6 +276,11 @@ verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: how long and by what curve the ring goes, from the opacity it has (FocusIndicator::exit_transition); a part's own ring by the one it states; unstated or 0 ms: gone in the frame it is no longer shown in"
 tested_by = "T14(b)"
 
+["focus_ring.travel"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how far outside their place the ring's two edges begin as it comes, and where they go as it goes (FocusIndicator::travel), each by the share the ring's opacity has; a part's own ring by the one it states; unstated: the edges stand"
+tested_by = "T14(b)"
+
 ["focus_ring.trigger"]
 leaf    = "defaults.focus_ring_keyboard_only"
 verdict   = "derived"

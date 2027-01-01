@@ -1255,7 +1255,8 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `transition`, its opacity comes along it, and where it states an
   `exit_transition`, it goes along that one, the ring of the widget the focus
   leaves as the next one's comes; with none, or one of 0 ms (macOS's going), it
-  is there or gone at once. A ring whose widget is no longer drawn is gone at
+  is there or gone at once. Where it states a `travel`, its two edges come from
+  that far outside their place, and go back there, by the same share. A ring whose widget is no longer drawn is gone at
   once, as every ring is under reduced motion. The parts:
 
   | Role | Part |

@@ -40,6 +40,8 @@ pub(crate) struct FocusRingSource {
     pub around: Option<(RingCorners, &'static str)>,
     /// How long the ring stays after the last key press, where the theme states it.
     pub timeout_ms: Option<u32>,
+    /// How far outside their place its outer and its inner edge begin, where the theme states it.
+    pub travel: Option<([f32; 2], &'static str)>,
     /// How it comes, as [`Motion::of`] reads the transition.
     pub motion: Mapped<Option<Motion>>,
     /// And how it goes.
@@ -256,6 +258,14 @@ pub(crate) fn build_focus_ring_from(
             None
         }
     });
+    // edges that come from nowhere finite stand in their place, reported
+    let travel = src.travel.and_then(|(travel, path)| {
+        let finite = travel.iter().all(|by| by.is_finite());
+        if !finite {
+            push_note(notes, Note::ValueSanitised { path });
+        }
+        finite.then_some(travel.map(clamp_length))
+    });
     Some(FocusRing {
         stroke: egui::Stroke::new(width, to_color32(color)),
         offset,
@@ -265,6 +275,7 @@ pub(crate) fn build_focus_ring_from(
         corners,
         around,
         timeout: src.timeout_ms.map(|ms| f64::from(ms) / 1000.0),
+        travel: travel.unwrap_or_default(),
         motion,
         exit,
     })
@@ -2280,6 +2291,7 @@ fn focus_rings(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) -> Vec<rings:
             } else {
                 item.map(|(_, _, _, shown)| *shown)
             },
+            travel: ring.travel,
             motion: ring.motion,
             exit: ring.exit,
         });
