@@ -219,26 +219,42 @@ fn edit_arrow_button(
 ) -> Option<Mapped<Option<Spot>>> {
     let parts = arrow_parts(state, |s| {
         let part = dim.part(s, |s| r.combo_box.edit_arrow_button(s));
-        at_fields_end(part, &r.combo_box.edit_field(s), rtl)
+        at_fields_end(part, edit_corners(r, s), rtl)
     });
     let stated = !parts.rest.stated.is_empty();
     stated.then(|| Spot::boxed(&parts, "combo_box.edit_arrow_button", Place::End))
 }
 
+/// The corners of an editable combo box at `state`: `combo_box.edit_field`'s
+/// where that states them, else `combo_box.field`'s; `None` where the theme
+/// states neither.
+pub(super) fn edit_corners(r: &ResolvedTheme, state: WidgetState) -> Option<native_theme::Corners> {
+    [r.combo_box.edit_field(state), r.combo_box.field(state)]
+        .into_iter()
+        .find(|part| part.stated.contains(PartStated::CORNERS))
+        .map(|part| part.corners)
+}
+
 /// `part`, the box behind an editable combo box's arrow, rounded at the
-/// field's end as `field`, `combo_box.edit_field`, where that states corners
-/// and the box none of its own.
-fn at_fields_end(mut part: PartStyle, field: &PartStyle, rtl: bool) -> PartStyle {
+/// field's end as the `field` is, where the box states no corners of its own.
+fn at_fields_end(
+    mut part: PartStyle,
+    field: Option<native_theme::Corners>,
+    rtl: bool,
+) -> PartStyle {
     let corners = PartStated::CORNERS;
-    if part.stated.is_empty() || part.stated.contains(corners) || !field.stated.contains(corners) {
+    let Some(field) = field else {
+        return part;
+    };
+    if part.stated.is_empty() || part.stated.contains(corners) {
         return part;
     }
-    let Ok(radii) = super::ring_corners(&field.corners, "combo_box.edit_field.corners") else {
+    let Ok(radii) = super::ring_corners(&field, "combo_box.edit_field.corners") else {
         return part;
     };
     let [top_left, top_right, bottom_right, bottom_left] = radii;
     let at = |end: bool, radius: f32| if end { radius } else { 0.0 };
-    part.corners = field.corners;
+    part.corners = field;
     part.corners.radius = native_theme::CornerRadius::PerCorner {
         top_left: at(rtl, top_left),
         top_right: at(!rtl, top_right),

@@ -666,8 +666,8 @@ fn dimming_fades(
 #[derive(Clone, Copy)]
 enum Kind {
     Line,
-    /// An editable combo box's: the line's, with the corners
-    /// `combo_box.edit_field` states.
+    /// An editable combo box's: the line's, with its own corners
+    /// (`super::drop_down::edit_corners`).
     Edit,
     Area,
 }
@@ -678,11 +678,9 @@ impl Kind {
             Self::Line => r.input.field(state),
             Self::Edit => {
                 let mut part = r.input.field(state);
-                let own = r.combo_box.edit_field(state);
-                let corners = native_theme::PartStated::CORNERS;
-                if own.stated.contains(corners) {
-                    part.corners = own.corners;
-                    part.stated |= corners;
+                if let Some(own) = super::drop_down::edit_corners(r, state) {
+                    part.corners = own;
+                    part.stated |= native_theme::PartStated::CORNERS;
                 }
                 part
             }

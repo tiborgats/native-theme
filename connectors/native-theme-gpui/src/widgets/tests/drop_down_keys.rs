@@ -1638,11 +1638,21 @@ fn gnomes_editable_ring_lies_over_the_outline(cx: &mut TestAppContext) {
 }
 
 /// The frame of an editable one, the box behind its arrow and the ring round
-/// it have the corners a theme states for `combo_box.edit_field`, the box at
-/// the field's end alone. Without it read the frame's are `input.field`'s,
-/// the box is square and the ring follows the frame's.
+/// it have the corners a theme states for `combo_box.edit_field`, else
+/// `combo_box.field`'s, the box at the field's end alone. Without them read
+/// the frame's are `input.field`'s, the box is square and the ring follows
+/// the frame's.
 #[gpui::test]
 fn an_editable_ones_corners_are_its_own(cx: &mut TestAppContext) {
+    for of_the_plain in [false, true] {
+        corners_of_an_editable_one(cx, of_the_plain);
+    }
+}
+
+/// [`an_editable_ones_corners_are_its_own`], its corners stated for
+/// `combo_box.edit_field` beside others for `combo_box.field`, or for
+/// `combo_box.field` alone.
+fn corners_of_an_editable_one(cx: &mut TestAppContext, of_the_plain: bool) {
     use native_theme::{
         Color, ComboBoxRule, Corners, FocusIndicator, FocusKind, FocusTrigger, Paint, PartPatch,
         Stroke, ThemePatch,
@@ -1658,16 +1668,22 @@ fn an_editable_ones_corners_are_its_own(cx: &mut TestAppContext) {
         None,
         Some(FocusTrigger::Always),
     ));
+    let round = |radius: f32| PartPatch::new().corners(Corners::uniform(radius));
+    let fields = if of_the_plain {
+        ComboBoxRule::new().field(round(11.0))
+    } else {
+        ComboBoxRule::new()
+            .field(round(2.0))
+            .edit_field(round(11.0))
+    };
     r.apply_patch(
         &ThemePatch::new().combo_box(
-            ComboBoxRule::new()
-                .edit_field(PartPatch::new().corners(Corners::uniform(11.0)))
-                .edit_arrow_button(
-                    PartPatch::new()
-                        .fill(Paint::Solid(behind))
-                        .min_size([Some(24.0), None])
-                        .max_size([Some(24.0), None]),
-                ),
+            fields.edit_arrow_button(
+                PartPatch::new()
+                    .fill(Paint::Solid(behind))
+                    .min_size([Some(24.0), None])
+                    .max_size([Some(24.0), None]),
+            ),
         ),
     );
     let field = r.input.field(WidgetState::NONE).corners;
