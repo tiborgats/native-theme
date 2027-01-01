@@ -174,8 +174,8 @@ impl RoleRow {
     }
 }
 
-/// What [`open_dialog`]'s closure is given and returns: a title, a body
-/// (its children), an accepting and a rejecting button.
+/// What [`open_dialog`]'s closure is given and returns: a title, a body (its
+/// text and its children), an accepting and a rejecting button.
 ///
 /// The theme draws it from `dialog.*` and `colors.scrim`. Escape and the
 /// close button reject it, as its rejecting button does. Its keys and its
@@ -205,6 +205,7 @@ impl RoleRow {
 #[derive(Default)]
 pub struct Dialog {
     title: Option<SharedString>,
+    text: Option<AnyElement>,
     body: Vec<AnyElement>,
     accept: Option<DialogButton>,
     reject: Option<DialogButton>,
@@ -213,7 +214,7 @@ pub struct Dialog {
     close_label: Option<SharedString>,
     width: Option<Pixels>,
     fixed: bool,
-    textless: bool,
+    as_text: bool,
 }
 
 impl Dialog {
@@ -221,6 +222,17 @@ impl Dialog {
     #[must_use]
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = Some(title.into());
+        self
+    }
+
+    /// The text its body begins with, its children under it: a string, or
+    /// an element that shows one, an icon beside it. It stands where the
+    /// theme places the title and the text (`dialog.text_align`), each of
+    /// its lines in the middle where they stand there, so it holds no
+    /// control; the children stand at the leading edge.
+    #[must_use]
+    pub fn text(mut self, text: impl IntoElement) -> Self {
+        self.text = Some(text.into_any_element());
         self
     }
 
@@ -291,14 +303,14 @@ impl Dialog {
         self
     }
 
-    /// Whether its body has a text, or the check box that keeps the dialog
-    /// from being shown again, which decide where the title stands under
-    /// `dialog.text_align` `StartWithBody`. A body with any child has one
-    /// unless told here: a child does not say what it is, so a dialog whose
-    /// body is an icon or another control alone says `false`.
+    /// Whether a child counts as its body's text, as the check box that keeps
+    /// the dialog from being shown again does: the title then stands at the
+    /// leading edge under `dialog.text_align` `StartWithBody`, as over a
+    /// [`text`](Self::text). None does unless told here: a child does not
+    /// say what it is.
     #[must_use]
-    pub fn body_text(mut self, text: bool) -> Self {
-        self.textless = !text;
+    pub fn body_text(mut self, counts: bool) -> Self {
+        self.as_text = counts;
         self
     }
 
@@ -364,6 +376,7 @@ impl Dialog {
             .when_some(self.on_close, |dialog, f| {
                 dialog.on_close(move |_, window, cx| f(window, cx))
             })
+            .children(self.text)
             .children(self.body)
             .when_some(footer, |dialog, footer| dialog.footer(footer))
     }
@@ -1845,6 +1858,7 @@ impl Panel<'_> {
         let look = self.look;
         let Dialog {
             title,
+            text,
             body,
             accept,
             reject,
@@ -1852,15 +1866,15 @@ impl Panel<'_> {
             close_label,
             width,
             fixed,
-            textless,
+            as_text,
             on_close: _,
         } = self.dialog;
         let closes = look.close_button && !fixed;
         let titled = title.is_some();
-        // Whether the title and the body's text stand in the middle.
+        // Whether the title and the text stand in the middle.
         let middled = match look.text_align {
             Some(DialogTextAlign::Center) => true,
-            Some(DialogTextAlign::StartWithBody) => textless || body.is_empty(),
+            Some(DialogTextAlign::StartWithBody) => text.is_none() && !as_text,
             _ => false,
         };
         let header = titled || closes;
@@ -1975,11 +1989,20 @@ impl Panel<'_> {
                 .children(close)
                 .children(line("native-dialog-header-line").map(|line| line.bottom_0()))
         });
+        // The text alone stands in the middle: gpui hands its alignment down,
+        // to a control's label too.
+        let text = text.map(|text| {
+            div()
+                .debug_selector(|| "native-dialog-text".into())
+                .when(middled, |place| {
+                    place.flex().flex_col().items_center().text_center()
+                })
+                .child(div().max_w_full().child(text))
+        });
         let content = look
             .body
             .text()
             .when_some(look.body_colour, |text, colour| text.text_color(colour))
-            .when(middled, |text| text.text_center())
             .debug_selector(|| "native-dialog-body".into())
             // The Tab order: the body, the buttons, the title's close button
             // (K234, K933; gpui-component's dialog's too, the close button
@@ -1997,7 +2020,7 @@ impl Panel<'_> {
                 scroll_area(
                     "native-dialog-body",
                     self.body,
-                    padded(div(), middle).children(body),
+                    padded(div(), middle).children(text).children(body),
                 )
                 .min_h_0(),
             );

@@ -12910,7 +12910,7 @@ pub(crate) fn confirm_dialog(
             widgets::DialogButton::new("OK"),
             widgets::DialogButton::new("Cancel"),
         )
-        .child(
+        .text(
             with_gap(
                 h_flex(),
                 metric(cx, native_theme_gpui::geometry::widget_gap),
@@ -12970,7 +12970,7 @@ pub(crate) fn role_dialog(
                 widgets::DialogButton::new("Cancel").icon("dialog-cancel"),
             ),
         ])
-        .child(
+        .text(
             div()
                 .child("Help and Apply keep the dialog open.")
                 .info(ui, OVERLAYS_ROLE_DIALOG_CONTENT, body_info)

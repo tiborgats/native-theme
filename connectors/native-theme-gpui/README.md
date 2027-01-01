@@ -936,9 +936,11 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   states no scale, and in gpui-component's dialog. How far a
   sheet reaches into the window is the application's to say, as no field of
   the model states it, and gpui-component's own extent where it does not.
-  Under `dialog.text_align` `StartWithBody` a dialog with any child is taken
-  for one with a body text, as a child does not say what it is; the
-  application says where it has none (`Dialog::body_text`). A dialog of
+  `dialog.text_align` places a dialog's title and its text (`Dialog::text`);
+  its children stand at the leading edge, as a child does not say what it is.
+  Under `StartWithBody` only the application can say that a child counts as
+  the text, as the check box that keeps the dialog from being shown again
+  does (`Dialog::body_text`). A dialog of
   gpui-component's own reads none of `dialog.button`,
   `dialog.button_row_shares`, `dialog.button_row_most`,
   `dialog.button_stack_gap` and `dialog.text_align`.

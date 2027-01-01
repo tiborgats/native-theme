@@ -174,24 +174,40 @@ fn a_dialogs_button_has_its_own_corners() {
     assert_eq!(got.fill, under.fill);
 }
 
+/// What a dialog holds under its title.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Holds {
+    Nothing,
+    /// A text ([`Dialog::text`]).
+    Text,
+    /// A child alone.
+    Child,
+    /// A child the application counts as a text ([`Dialog::body_text`]).
+    Counted,
+}
+
 /// Where the title's box stands in the panel, from its middle: 0 in the
 /// middle, beside the close button or not; `StartWithBody` there only where
-/// the dialog has no body, or one the application says has no text
-/// ([`Dialog::body_text`]); unstated and `Start` at the leading edge.
-/// Without the reader every title stands at the leading edge.
+/// the dialog has no text and no child the application counts as one;
+/// unstated and `Start` at the leading edge. The text, 40 wide, stands where
+/// the title does, and a child at the leading edge always. Without the
+/// reader every title stands at the leading edge.
 #[gpui::test]
 fn the_title_stands_where_the_theme_says(cx: &mut TestAppContext) {
     use DialogTextAlign::{Center, Start, StartWithBody};
-    // The body: none, or one that has a text or not.
-    let (none, text, control) = (None, Some(true), Some(false));
+    use Holds::{Child, Counted, Nothing, Text};
     for (align, body, middle) in [
-        (None, text, false),
-        (Some(Start), none, false),
-        (Some(Center), text, true),
-        (Some(Center), none, true),
-        (Some(StartWithBody), text, false),
-        (Some(StartWithBody), none, true),
-        (Some(StartWithBody), control, true),
+        (None, Text, false),
+        (None, Child, false),
+        (Some(Start), Nothing, false),
+        (Some(Start), Text, false),
+        (Some(Center), Text, true),
+        (Some(Center), Child, true),
+        (Some(Center), Nothing, true),
+        (Some(StartWithBody), Text, false),
+        (Some(StartWithBody), Nothing, true),
+        (Some(StartWithBody), Child, true),
+        (Some(StartWithBody), Counted, false),
     ] {
         for closes in [true, false] {
             let mut r = kde();
@@ -200,17 +216,29 @@ fn the_title_stands_where_the_theme_says(cx: &mut TestAppContext) {
             let (mut cx, _) = themed(cx, &r);
             open(&mut cx, move |dialog| {
                 let dialog = dialog.title("Title").width(px(400.));
+                let held = || div().debug_selector(|| "held".into()).w(px(40.)).h(px(20.));
                 match body {
-                    Some(true) => dialog.child("Body"),
-                    Some(false) => dialog.child(div().size(px(20.))).body_text(false),
-                    None => dialog,
+                    Nothing => dialog,
+                    Text => dialog.text(held()),
+                    Child => dialog.child(held()),
+                    Counted => dialog.child(held()).body_text(true),
                 }
             });
             settle(&mut cx);
             let panel = bounds(&mut cx, "native-dialog-0");
             let title = bounds(&mut cx, "native-dialog-title");
             let off = f32::from(title.center().x - panel.center().x);
-            let what = format!("{align:?}, a body's text {body:?}, a close button {closes}");
+            let what = format!("{align:?}, {body:?}, a close button {closes}");
+            if body != Nothing {
+                let held = bounds(&mut cx, "held");
+                let (got, want) = if middle && body == Text {
+                    (held.center().x, panel.center().x)
+                } else {
+                    (held.left() - panel.left(), px(8.))
+                };
+                let off = f32::from(got - want);
+                assert!(off.abs() <= 1.0, "{what}: {held:?} in {panel:?}");
+            }
             if middle {
                 assert!(off.abs() <= 1.0, "{what}: {off}");
                 assert!(title.size.width < px(200.), "{what}: {title:?}");
@@ -220,4 +248,60 @@ fn the_title_stands_where_the_theme_says(cx: &mut TestAppContext) {
             }
         }
     }
+}
+
+/// The labels of a check box, in two lines, and of a drop-down 200 wide
+/// stand in a dialog whose title is in the middle where they stand in one
+/// whose title is not, glyph by glyph. With the alignment handed down to the
+/// children the shorter line and the drop-down's text move to their middles.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_centred_dialogs_controls_keep_their_labels(base: &mut TestAppContext) {
+    use super::scene_read::{PaintedGlyphs, scene_glyphs};
+    use crate::widgets::{DropDown, DropDownState};
+    use gpui_component::searchable_list::SearchableVec;
+
+    const ROW: &str = "native-checkbox-row";
+    let glyphs = |align| {
+        let mut r = kde();
+        r.dialog.text_align = align;
+        let mut app = TestAppContext::build_with_text_system(
+            base.dispatcher.clone(),
+            None,
+            std::sync::Arc::new(PaintedGlyphs),
+        );
+        let (mut cx, _) = themed(&mut app, &r);
+        let cx = &mut cx;
+        let list = cx.update(|window, cx| {
+            let rows = SearchableVec::new(vec!["Adwaita", "Breeze"]);
+            cx.new(|cx| DropDownState::new(rows, Vec::new(), window, cx))
+        });
+        open(cx, move |dialog| {
+            dialog
+                .title("Title")
+                .width(px(400.))
+                .child(Checkbox::new("c").label("Not\nshown another time"))
+                .child(
+                    DropDown::new(&list)
+                        .id("dd")
+                        .placeholder("Pick")
+                        .w(px(200.)),
+                )
+        });
+        settle(cx);
+        [ROW, "dd-label"].map(|control| {
+            let at = bounds(cx, control);
+            cx.update(|window, _| {
+                let area = at.scale(window.scale_factor());
+                scene_glyphs(window)
+                    .into_iter()
+                    .filter(|(glyph, _)| area.contains(&glyph.center()))
+                    .map(|(glyph, _)| [glyph.origin.x.0, glyph.origin.y.0])
+                    .collect::<Vec<_>>()
+            })
+        })
+    };
+    let (start, middle) = (glyphs(None), glyphs(Some(DialogTextAlign::Center)));
+    assert!(start.iter().all(|label| !label.is_empty()), "{start:?}");
+    assert_eq!(middle, start);
 }
