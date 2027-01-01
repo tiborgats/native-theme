@@ -1606,6 +1606,7 @@ widget_patch! {
             arrow_gap: f32 => size,
             content_indent: f32 => size,
             frame_enabled: bool => none,
+            arrow_shape: MarkShape => mark,
         }
     }
 }
@@ -2325,6 +2326,7 @@ impl Finite for FocusIndicator {
             && self.offset.is_finite()
             && self.offset_sides.all_finite()
             && self.corners.all_finite()
+            && self.transition.all_finite()
     }
 }
 
@@ -3967,8 +3969,11 @@ pub(crate) mod check {
         if let Some(sides) = &focus.offset_sides {
             finite(&format!("{path}.offset_sides"), sides)?;
         }
-        match &focus.corners {
-            Some(c) => corners(&format!("{path}.corners"), c),
+        if let Some(c) = &focus.corners {
+            corners(&format!("{path}.corners"), c)?;
+        }
+        match &focus.transition {
+            Some(value) => transition(&format!("{path}.transition"), value),
             None => Ok(()),
         }
     }

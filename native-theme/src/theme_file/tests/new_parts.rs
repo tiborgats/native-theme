@@ -7,10 +7,10 @@ use crate::geometry::StrokeAlign;
 use crate::layout::TitleAlign;
 use crate::motion::DragRule;
 use crate::patch::{
-    CaretPatch, CheckboxRule, ComboBoxPatch, ComboBoxRule, DialogPatch, ExpanderRule, InputPatch,
-    InputRule, ListPatch, ListRule, ProgressBarPatch, RadioRule, ScrollbarPatch,
-    SegmentedControlRule, SidebarPatch, SidebarRule, SliderRule, SpinnerPatch, SplitterPatch,
-    SplitterRule, TabRule, TimingsPatch, ToolbarPatch, WindowPatch,
+    CaretPatch, CheckboxRule, ComboBoxPatch, ComboBoxRule, DialogPatch, ExpanderPatch,
+    ExpanderRule, InputPatch, InputRule, ListPatch, ListRule, ProgressBarPatch, RadioRule,
+    ScrollbarPatch, SegmentedControlRule, SidebarPatch, SidebarRule, SliderRule, SpinnerPatch,
+    SplitterPatch, SplitterRule, TabRule, TimingsPatch, ToolbarPatch, WindowPatch,
 };
 use crate::style::PartStyle;
 use crate::typography::MnemonicUnderline;
@@ -236,7 +236,37 @@ fn a_combo_box_s_chevron_shape_is_read_back() -> TestResult {
     Ok(())
 }
 
-/// A ring of WinUI's shape round a whole control, with GTK's time-out: test inputs.
+/// An expander's own arrow beats `marks.arrow` for that part alone; it is checked as a mark is.
+#[test]
+fn an_expander_s_arrow_shape_is_read_back() -> TestResult {
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    assert_eq!(base.expander.arrow_shape, None);
+    let shape = MarkShape::Lines {
+        lines: Arc::from([Arc::from([[0.3, 0.4], [0.5, 0.6], [0.7, 0.4]])]),
+        round: true,
+    };
+    let patch = ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().expander(ExpanderPatch::new().arrow_shape(shape.clone())),
+    );
+    let theme = read_back(
+        &patch,
+        "[widgets.expander]\narrow_shape = { lines = [[[0.3, 0.4], [0.5, 0.6], [0.7, 0.4]]], \
+         round = true }\n",
+    )?;
+    assert_eq!(theme.expander.arrow_shape, Some(shape));
+    assert_eq!(theme.marks.arrow, base.marks.arrow);
+    assert_eq!(theme.combo_box.chevron_shape, None);
+    assert!(
+        invalid(ThemePatch::from_toml(
+            "[widgets.expander]\narrow_shape = { lines = [[[0.3, inf]]], round = true }\n",
+        ))?
+        .starts_with("widgets.expander.arrow_shape")
+    );
+    Ok(())
+}
+
+/// A ring of WinUI's shape round a whole control, with GTK's time-out and its 200 ms: test
+/// inputs.
 fn container_ring() -> FocusIndicator {
     let mut ring = FocusIndicator::new(
         FocusKind::Ring,
@@ -248,13 +278,19 @@ fn container_ring() -> FocusIndicator {
     );
     ring.offset_sides = Some(5.0);
     ring.timeout_ms = Some(3000);
+    ring.transition = Some(Transition {
+        duration_ms: 200,
+        delay_ms: 0,
+        timing: Timing::CubicBezier(0.25, 0.5, 0.5, 1.0),
+    });
     ring
 }
 
 const CONTAINER_RING: &str = "states = [\"focus_visible\"]\n\
      container.focus = { kind = \"ring\", stroke = { width = 2.0, color = \"#ff0000\" }, \
      inner_stroke = { width = 1.0, color = \"#00ff00\" }, offset = 1.0, offset_sides = 5.0, \
-     corners = 4.0, timeout_ms = 3000 }\n";
+     corners = 4.0, timeout_ms = 3000, transition = { duration_ms = 200, delay_ms = 0, \
+     timing = { cubic_bezier = [0.25, 0.5, 0.5, 1.0] } } }\n";
 
 /// A ring on a check box's and a radio button's container, its offset at the sides and its
 /// time-out: stated by the state rule alone, and only on the container.
@@ -302,8 +338,8 @@ fn a_container_ring_is_read_back() -> TestResult {
     Ok(())
 }
 
-/// An indicator that states neither its offset at the sides nor a time-out is written without
-/// them, and a file without them reads as unstated.
+/// An indicator that states no offset at the sides, no time-out and no transition is written
+/// without them, and a file without them reads as unstated.
 #[test]
 fn an_indicator_without_a_time_out_is_written_without_one() -> TestResult {
     let ring = FocusIndicator::new(
@@ -314,12 +350,16 @@ fn an_indicator_without_a_time_out_is_written_without_one() -> TestResult {
         None,
         None,
     );
-    assert_eq!((ring.offset_sides, ring.timeout_ms), (None, None));
+    assert_eq!(
+        (ring.offset_sides, ring.timeout_ms, ring.transition),
+        (None, None, None)
+    );
     let patch = ThemePatch::new()
         .checkbox(CheckboxRule::new().container(PartPatch::new().focus(Some(Arc::new(ring)))));
     let written = toml::to_string(&patch)?;
     assert!(!written.contains("timeout_ms"), "{written}");
     assert!(!written.contains("offset_sides"), "{written}");
+    assert!(!written.contains("transition"), "{written}");
     assert_eq!(ThemePatch::from_toml(&written)?, patch);
     Ok(())
 }
@@ -338,6 +378,13 @@ fn an_indicator_s_new_fields_are_checked() -> TestResult {
     assert_eq!(
         invalid(ThemePatch::from_toml(&focus(", offset_sides = inf")))?,
         "widgets.radio.rules[0].container.focus.offset_sides"
+    );
+    assert_eq!(
+        invalid(ThemePatch::from_toml(&focus(
+            ", transition = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.2, \
+             inf, 0.5, 1.0] } }"
+        )))?,
+        "widgets.radio.rules[0].container.focus.transition.timing"
     );
     for refused in [", timeout_ms = -1", ", timeout_ms = 2.5", ", timeout = 3"] {
         assert!(ThemePatch::from_toml(&focus(refused)).is_err(), "{refused}");
