@@ -6719,6 +6719,7 @@ fn menu(
     let icon = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(g.menu_icon_size)])
         .build();
+    // `menu.disabled_text_color`: platform-facts.md (§2.6, §2.1.3), or a palette's muted text
     let quiet = c.menu_quiet_foreground.unwrap_or(roles.disabled_text);
     // `menu.shortcut.color`: disabledControlTextColor at rest (measured, measured/macos.md A5,
     // measured/macos-rows.md MENUS-4.1); on the hovered item it was not read
