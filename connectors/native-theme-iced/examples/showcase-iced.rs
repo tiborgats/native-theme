@@ -21987,6 +21987,12 @@ fn tooltip_info(state: &State) -> String {
             "timings.tooltip_reshow_ms",
         ),
         (
+            "that window counts from",
+            t.tooltip_reshow_from
+                .map(|from| format!("the last one {from:?}, timings.tooltip_reshow_from")),
+            "timings.tooltip_reshow_from",
+        ),
+        (
             "short delay",
             time(t.tooltip_reshow_delay_ms, "tooltip_reshow_delay_ms"),
             "timings.tooltip_reshow_delay_ms",

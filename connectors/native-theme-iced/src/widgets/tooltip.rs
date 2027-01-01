@@ -15,7 +15,7 @@ use iced_core::{
 };
 use iced_widget::container;
 use iced_widget::tooltip::Position;
-use native_theme::{ResolvedTheme, TooltipCharTime, TooltipDismissal};
+use native_theme::{ResolvedTheme, TooltipCharTime, TooltipDismissal, TooltipReshowFrom};
 
 use super::appear::{Appear, Comings, overlay_index};
 use super::drop_down::moved;
@@ -43,8 +43,12 @@ thread_local! {
 #[derive(Clone, Copy)]
 struct Showings {
     /// When the last one was shown; none after a press, a key, the wheel or
-    /// the window's loss of the focus.
+    /// the window's loss of the focus, as the two below.
     last: Option<Instant>,
+    /// When it was hidden, where it is.
+    closed: Option<Instant>,
+    /// The number of the one that stands.
+    standing: Option<u64>,
     /// How many there were, which numbers them: the last is the only one
     /// drawn, so one before it goes without fading (K97).
     count: u64,
@@ -53,6 +57,8 @@ struct Showings {
 impl Showings {
     const NONE: Self = Self {
         last: None,
+        closed: None,
+        standing: None,
         count: 0,
     };
 
@@ -61,15 +67,31 @@ impl Showings {
         let count = SHOWINGS.get().count.wrapping_add(1);
         SHOWINGS.set(Self {
             last: Some(now),
+            closed: None,
+            standing: Some(count),
             count,
         });
         count
+    }
+
+    /// The tooltip numbered `number` is hidden at `now`.
+    fn close(number: u64, now: Instant) {
+        let showings = SHOWINGS.get();
+        if showings.standing == Some(number) {
+            SHOWINGS.set(Self {
+                closed: Some(now),
+                standing: None,
+                ..showings
+            });
+        }
     }
 
     /// The next tooltip waits its whole delay again.
     fn forget() {
         SHOWINGS.set(Self {
             last: None,
+            closed: None,
+            standing: None,
             ..SHOWINGS.get()
         });
     }
@@ -89,6 +111,9 @@ struct Times {
     /// `timings.tooltip_reshow_ms` and `tooltip_reshow_delay_ms`, where the
     /// theme states both.
     reshow: Option<(Duration, Duration)>,
+    /// `timings.tooltip_reshow_from` `Closed`: the first of them counts from
+    /// the last tooltip's hiding, not its showing.
+    from_closing: bool,
     /// `timings.tooltip_linger_ms`.
     linger: Duration,
     /// `timings.tooltip_hide_ms`, longer by `tooltip_hide_per_char` for a
@@ -111,6 +136,7 @@ impl Times {
                 .tooltip_reshow_ms
                 .map(ms)
                 .zip(t.tooltip_reshow_delay_ms.map(ms)),
+            from_closing: t.tooltip_reshow_from == Some(TooltipReshowFrom::Closed),
             linger: t.tooltip_linger_ms.map(ms).unwrap_or_default(),
             hide: t.tooltip_hide_ms.map(|hide| {
                 ms(hide).saturating_add(t.tooltip_hide_per_char.map(longer).unwrap_or_default())
@@ -118,9 +144,19 @@ impl Times {
         }
     }
 
-    /// Whether a tooltip at `now` comes within the window of the last.
+    /// Whether a tooltip at `now` comes within the window of the last, which
+    /// has not begun while that one stands where it counts from its hiding.
     fn within(&self, now: Instant) -> bool {
-        match (self.reshow, SHOWINGS.get().last) {
+        let showings = SHOWINGS.get();
+        if self.from_closing && self.reshow.is_some() && showings.standing.is_some() {
+            return true;
+        }
+        let from = if self.from_closing {
+            showings.closed
+        } else {
+            showings.last
+        };
+        match (self.reshow, from) {
             (Some((window, _)), Some(last)) => now.saturating_duration_since(last) < window,
             _ => false,
         }
@@ -333,10 +369,20 @@ impl State {
             _ => None,
         };
         if self.is_open() && next.is_some_and(|at| at <= now) {
+            Showings::close(self.number, now);
             self.phase = if over { Phase::Spent } else { Phase::Away };
             return None;
         }
         next
+    }
+}
+
+/// A control taken out of the view takes its shown tip with it.
+impl Drop for State {
+    fn drop(&mut self) {
+        if self.is_open() {
+            Showings::close(self.number, Instant::now());
+        }
     }
 }
 
@@ -349,7 +395,8 @@ impl State {
 /// The theme's times rule it (`timings.tooltip_*`). It shows once the
 /// pointer has rested on the control for `tooltip_show_ms`, or for
 /// `tooltip_reshow_delay_ms` where another tooltip was shown less than
-/// `tooltip_reshow_ms` before. It goes `tooltip_linger_ms` after the pointer
+/// `tooltip_reshow_ms` before, or hidden less than that before where
+/// `tooltip_reshow_from` is `Closed`. It goes `tooltip_linger_ms` after the pointer
 /// has left, and `tooltip_hide_ms` after it was shown, later by
 /// `tooltip_hide_per_char` for a long text; a press, a key, the wheel or the
 /// window's loss of the focus hides it at once, and it then stays away until
