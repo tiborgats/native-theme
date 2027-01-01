@@ -132,6 +132,90 @@ fn a_tables_keys_are_the_lists() -> TestResult {
     Ok(())
 }
 
+/// A table's presses and menu keys are the list's (windows.md E40, E44):
+/// under WinUI's rule a click gives the focus at its release over the row
+/// pressed alone, a right press gives it at once and chooses nothing,
+/// Control with a click clears the one choice, and Shift+F10's press and the
+/// Menu key's release ask for the menu in the current cell. GTK's gives the
+/// focus at the press and reads none of the others. Each is the table's own
+/// code, which the list's tests do not reach.
+#[test]
+fn a_tables_presses_are_winuis_lists() -> TestResult {
+    let right = || Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right));
+    let named = |named, modifiers| held_key(keyboard::Key::Named(named), None, false, modifiers);
+    let menu_up = || {
+        Event::Keyboard(keyboard::Event::KeyReleased {
+            key: keyboard::Key::Named(Named::ContextMenu),
+            modified_key: keyboard::Key::Named(Named::ContextMenu),
+            physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+            location: keyboard::Location::Standard,
+            modifiers: Modifiers::empty(),
+        })
+    };
+    for (interaction, winui) in [
+        (ListInteraction::WinUiListView, true),
+        (ListInteraction::GtkListBox, false),
+    ] {
+        let what = format!("{interaction:?}");
+        let (mut window, log) = five(Some(interaction))?;
+        let (_, _, rows) = nodes(&window);
+        let [_, one, two, three, _] = &rows[..] else {
+            return Err("not five rows".into());
+        };
+        let none = mouse::Cursor::Unavailable;
+
+        let _ = send(&mut window, press(), at(two[1].center()));
+        assert_eq!(window.holds_focus(), !winui, "{what}: the press");
+        if winui {
+            let _ = send(&mut window, release(), at(three[1].center()));
+            assert!(!window.holds_focus(), "{what}: let go beside the row");
+            assert!(log.borrow().is_empty(), "{what}: let go beside the row");
+            let _ = send(&mut window, press(), at(two[1].center()));
+        }
+        let _ = send(&mut window, release(), at(two[1].center()));
+        assert!(window.holds_focus(), "{what}: the release");
+        assert_eq!(log.take(), [Sent::Row(2)], "{what}: the release");
+
+        let (mut window, log) = five(Some(interaction))?;
+        let _ = send(&mut window, right(), at(three[1].center()));
+        assert_eq!(window.holds_focus(), winui, "{what}: the right button");
+        assert!(log.borrow().is_empty(), "{what}: the right button");
+        if winui {
+            assert_eq!(cell(&window), Some((Some(3), 1)), "{what}");
+        }
+
+        let mut r = kde();
+        r.list.interaction = Some(interaction);
+        let columns = vec![Column::new(label("Name")).width(Length::Fixed(80.0))];
+        let cells = (0..5).map(|_| vec![label("x")]).collect();
+        let table = Table::new(&r, columns, cells, Some(1), |_| ())?
+            .on_deselect(())
+            .id(widget::Id::new(ID));
+        let mut window = Window::new(table.into(), SIZE)?;
+        let changed = keyboard::Event::ModifiersChanged(Modifiers::CTRL);
+        let _ = send(&mut window, Event::Keyboard(changed), none);
+        let _ = send(&mut window, press(), at(one[0].center()));
+        let (_, told) = send_told(&mut window, release(), at(one[0].center()));
+        assert_eq!(told, usize::from(winui), "{what}: Control and a click");
+
+        window.focus(ID);
+        for (event, asks) in [
+            (named(Named::F10, Modifiers::SHIFT), winui),
+            (named(Named::ContextMenu, Modifiers::empty()), false),
+            (menu_up(), winui),
+        ] {
+            let what = format!("{what}: {event:?}");
+            let _ = send(&mut window, event, none);
+            let point = crate::scale::take_menu_key_at();
+            assert_eq!(point.is_some(), asks, "{what}");
+            if let Some(point) = point {
+                assert!(one[0].contains(point), "{what}: at {point:?}");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A keyed table whose rows change between a click's press on row 0 and its
 /// release chooses the row pressed, found by its key, and none where that
 /// is gone; by its number the row come first would be chosen.
