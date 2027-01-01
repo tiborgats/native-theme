@@ -16151,7 +16151,8 @@ fn the_tab_bars_draw_the_themes_lines() -> Result<(), String> {
     Ok(())
 }
 
-/// Without an outline (`tab.tab(SELECTED)`'s stroke none on the installed 0.8.0 theme), each
+/// Without an outline (`tab.tab(SELECTED)`'s stroke none on the installed 0.8.0 theme, and with
+/// it none of the margin that lays windows-11's side lines over the neighbours, W-89), each
 /// flare is the fill alone, an annulus from the radius, 4, to `4 * sqrt(2) + 1`, in a square at
 /// the tab's outer edge, and no strip covers a bottom edge the tab does not have.
 #[test]
@@ -16160,9 +16161,11 @@ fn without_an_outline_the_fill_begins_at_the_radius() -> Result<(), String> {
     let harness = open_curving_out(egui::Theme::Light, Some(4.0), |r| {
         r.apply_patch(
             &ThemePatch::new().tab(
-                TabRule::new()
-                    .states(WidgetState::SELECTED)
-                    .tab(PartPatch::new().stroke(Stroke::None)),
+                TabRule::new().states(WidgetState::SELECTED).tab(
+                    PartPatch::new()
+                        .stroke(Stroke::None)
+                        .margin(native_theme::Edges::all(0.0)),
+                ),
             ),
         );
     })?;
@@ -26571,10 +26574,25 @@ fn scrolled_to_above_the_status_bar(
                 }
             }
         }
+        let what = harness
+            .query_all(By::new().predicate(move |n| n.locate().0 == id))
+            .next()
+            .map(|n| {
+                format!(
+                    "{:?} {:?}",
+                    n.accesskit_node().role(),
+                    n.accesskit_node().label()
+                )
+            })
+            .unwrap_or_default();
         let Some((before, after)) = scroll_to(&mut harness, id) else {
             continue;
         };
-        let rect = after.ok_or_else(|| format!("node {id:?} is gone after its scroll"))?;
+        let rect = after.ok_or_else(|| {
+            format!(
+                "node {id:?} ({what}, {kind:?}), at {before:?} before, is gone after its scroll"
+            )
+        })?;
         nested += usize::from(inner);
         let out = |r: egui::Rect| r.top() < top - 0.5 || r.bottom() > status.top() + 0.5;
         hidden += usize::from(inner && out(before));
