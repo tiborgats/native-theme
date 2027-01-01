@@ -1935,10 +1935,11 @@ impl Indicator {
     }
 }
 
-/// `r` stating none of the spinner's `kind`, `room`, `period_ms` and `fade`,
-/// so that the spinner built of it is the icon set's own indicator at its own
-/// pace, no larger than it is drawn.
+/// `r` stating none of the spinner's `kind`, `room`, `period_ms`, `fade` and
+/// `ignores_motion`, so that the spinner built of it is the icon set's own
+/// indicator at its own pace, no larger than it is drawn.
 fn indicator_alone(r: &mut native_theme::ResolvedTheme) {
+    r.spinner.ignores_motion = None;
     r.spinner.kind = None;
     r.spinner.room = None;
     r.spinner.period_ms = None;
@@ -28070,9 +28071,13 @@ fn subscription(state: &State) -> Subscription<Message> {
     // Animation tick: the Icons page's animated icons, and the Basic page's
     // spinner, which animates with the time since `animation_start`.
     let icons_animate = state.active_tab == Tab::Icons && state.indicator.is_some();
+    // Under reduced motion it goes on only where the theme states so.
+    let goes_on = state.active_tab == Tab::Basic
+        && (state.basic_spinner.as_ref())
+            .is_some_and(|spinner| spinner.is_moving(state.motion_reduced()));
     // A hover waiting out INFO_SETTLE is promoted on the next tick: the
     // animation's where it runs, else one of the same period.
-    if (icons_animate || state.active_tab == Tab::Basic) && !state.motion_reduced() {
+    if goes_on || (icons_animate || state.active_tab == Tab::Basic) && !state.motion_reduced() {
         subs.push(iced::time::every(TICK).map(|_| Message::AnimationTick));
     } else if state.pending.is_some() {
         subs.push(iced::time::every(TICK).map(|_| Message::InfoSettleTick));

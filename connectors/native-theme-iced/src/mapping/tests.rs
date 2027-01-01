@@ -101,23 +101,23 @@ const INNER: Color = Color::new(0.9, 0.8, 0.1, 1.0);
 fn the_spinner_turns_once_per_stated_period() -> TestResult {
     for (preset, mut r) in every_preset() {
         assert_eq!(
-            super::spinner_look(&r)?.period_ms,
-            r.spinner.period_ms.and_then(std::num::NonZeroU32::new),
+            super::spinner_look(&r)?.period.is_some(),
+            r.spinner.period_ms.is_some(),
             "{preset:?}"
         );
         if preset == Preset::KdeBreeze {
             assert_eq!(
-                super::spinner_look(&r)?.period_ms,
-                std::num::NonZeroU32::new(2_000)
+                super::spinner_look(&r)?.period,
+                Some(std::time::Duration::from_secs(2))
             );
         }
-        r.spinner.period_ms = Some(1_200);
+        r.spinner.period_ms = Some(1_200.0);
         assert_eq!(
-            super::spinner_look(&r)?.period_ms,
-            std::num::NonZeroU32::new(1_200),
+            super::spinner_look(&r)?.period,
+            Some(std::time::Duration::from_millis(1_200)),
             "{preset:?}"
         );
-        r.spinner.period_ms = Some(0);
+        r.spinner.period_ms = Some(0.0);
         assert_eq!(
             super::spinner_look(&r).err(),
             Some(Unmapped("spinner.period_ms")),

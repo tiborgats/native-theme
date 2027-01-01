@@ -2330,7 +2330,8 @@ where
 }
 
 /// What [`spinner`] reads: its kind, diameter, room, stroke width, colour,
-/// period and fade (`spinner`), and the window's text colour
+/// ring, arc, wheel, period, fade and whether it goes on under less motion
+/// (`spinner`), and the window's text colour
 /// (`colors.window.foreground`) for a freedesktop indicator's
 /// `currentColor`.
 #[cfg(feature = "spinner")]
@@ -2343,10 +2344,18 @@ pub(crate) fn spinner_look(r: &ResolvedTheme) -> Mapped<crate::spinner::Look> {
         None => Wanted::Indicator,
         Some(SpinnerKind::Icon) => Wanted::Icon,
         Some(SpinnerKind::Arc) => Wanted::Arc,
+        Some(SpinnerKind::Spokes) => {
+            Wanted::Spokes(crate::spinner::Wheel::of(s).ok_or(Unmapped("spinner.spokes"))?)
+        }
         Some(_) => return Err(Unmapped("spinner.kind")),
     };
-    let period_ms = match s.period_ms {
-        Some(ms) => Some(std::num::NonZeroU32::new(ms).ok_or(Unmapped("spinner.period_ms"))?),
+    let period = match s.period_ms {
+        Some(ms) => Some(
+            std::time::Duration::try_from_secs_f64(f64::from(ms) / 1000.0)
+                .ok()
+                .filter(|period| !period.is_zero())
+                .ok_or(Unmapped("spinner.period_ms"))?,
+        ),
         None => None,
     };
     Ok(crate::spinner::Look {
@@ -2356,15 +2365,18 @@ pub(crate) fn spinner_look(r: &ResolvedTheme) -> Mapped<crate::spinner::Look> {
         stroke_width: s.stroke_width,
         color: to_color(s.color),
         current_color: to_color(text),
-        period_ms,
+        arc: crate::spinner::ArcLook::of(s),
+        period,
         fade: crate::fade::Motion::of(r, s.fade, "spinner.fade"),
+        ignores_motion: s.ignores_motion == Some(true),
     })
 }
 
 /// The spinner of the theme's kind (`spinner.kind`) from `icon_set` (for
 /// `IconSet::Freedesktop` from `icon_theme`, the system's icon theme where
 /// `None`, never another theme's): the icon of the role
-/// `IconRole::StatusBusy`, turned; or an arc at the theme's stroke; where
+/// `IconRole::StatusBusy`, turned; or an arc at the theme's stroke; or the
+/// theme's wheel of spokes; where
 /// the theme states no kind, the set's animated indicator. A set with no
 /// such icon or indicator gets the arc. What turns, turns once per
 /// `spinner.period_ms` where the theme states it, else once a second or, an
@@ -2373,8 +2385,8 @@ pub(crate) fn spinner_look(r: &ResolvedTheme) -> Mapped<crate::spinner::Look> {
 /// # Errors
 ///
 /// [`Unmapped`] where the theme states no window text colour, a period of
-/// 0, a kind this crate does not know, or a fade whose curve cannot be
-/// drawn.
+/// 0, the kind `Spokes` without `spinner.spokes` or with a wheel that cannot
+/// be drawn, or a kind this crate does not know.
 #[cfg(feature = "spinner")]
 pub fn spinner(
     r: &ResolvedTheme,

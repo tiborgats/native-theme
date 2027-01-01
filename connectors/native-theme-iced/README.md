@@ -1780,11 +1780,16 @@ states one. `spinner.kind` says what it draws:
 
 - `Icon`: the icon set's icon of the role `StatusBusy`, in the theme's colours,
   turning;
-- `Arc`: an arc in `spinner.color`, turning;
+- `Arc`: an arc in `spinner.color` with round ends, turning, and growing and
+  shrinking as it turns where the theme states `spinner.arc_motion`;
+- `Spokes`: the wheel of spokes `spinner.spokes` states, in `spinner.color`,
+  turning;
 - unstated: the icon set's animated indicator.
 
 A set without the icon or the indicator (SF Symbols and Segoe have no
-indicator) gets the arc. What turns, turns once per `spinner.period_ms` where
+indicator) gets the arc. Under an arc lies, where the theme states
+`spinner.ring_color`, the full ring of its circle. What turns, turns once per
+`spinner.period_ms` where
 the theme states it, else once a second or, an indicator, at its set's pace. An
 SVG that turns is rasterised once and its pixels turned, at the window's scale
 where `window_scale` states it, raised to a whole one. iced's software renderer
@@ -1796,8 +1801,12 @@ It fades in over `spinner.fade` when it appears. `running(false)` fades it out
 and keeps its room empty; an application that leaves it out of its view takes
 it away at once.
 
+Under less motion it stands still, an arc that grows at its longest, and
+appears and goes at once; where the theme states `spinner.ignores_motion` it
+turns on. `Spinner::is_moving` says whether it needs the timer.
+
 `spinner` is `Unmapped` where the theme states no window text colour, a period
-of 0, or a kind or a fade the connector cannot draw. Build it once per theme
+of 0, or a kind or a wheel the connector cannot draw. Build it once per theme
 and icon set, and redraw on a timer while it shows:
 
 ```rust,no_run
