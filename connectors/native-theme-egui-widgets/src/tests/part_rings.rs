@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use super::focus_ring::{both_ways, rings, row, tab_events};
+use super::focus_ring::{both_ways, ring_of, rings, row, tab_events};
 use super::motion::Scene;
 use super::*;
 
@@ -103,6 +103,102 @@ fn a_whole_slider_s_ring_goes_round_it() -> TestResult {
                 "{name}, rtl {rtl}"
             );
         }
+    }
+    Ok(())
+}
+
+/// windows-11 as it is: a slider and a range slider are 32 across their rail, the least
+/// `slider.container` states, a label beside them, a vertical one 32 wide, the knob in the middle
+/// of it; and the ring of a horizontal one, 2 in above and below and 5 out at the sides with its
+/// inner line within, goes round every knob and touches none. Were that least thickness not read,
+/// the box would be the knob's 22 and the ring would cross the knob.
+#[test]
+fn windows_slider_ring_clears_the_knob() -> TestResult {
+    let theme = NtTheme::preset(Preset::Windows11);
+    let r = light(&theme);
+    let part = r.slider.container(S::FOCUS_VISIBLE);
+    let ring = ring_of(&part)?;
+    let focus = part.focus.as_ref().ok_or("the slider states no ring")?;
+    let sides = focus.offset_sides.ok_or("no offset at the sides")?;
+    let Stroke::Uniform { width: inner, .. } = focus.inner_stroke else {
+        return Err("the ring has an inner line".into());
+    };
+    assert_eq!((ring.0, ring.2, sides, inner), (2.0, -2.0, 5.0, 1.0));
+    type Add = fn(&mut egui::Ui) -> egui::Response;
+    let ways: [(&str, Add, usize, &[&str]); 3] = [
+        (
+            "a slider",
+            |ui| ui.add(Slider::new(&mut 30.0, 0.0..=100.0)),
+            1,
+            &["thumb"],
+        ),
+        (
+            "the low knob",
+            |ui| ui.add(RangeSlider::new(&mut 20.0, &mut 70.0, 0.0..=100.0)),
+            1,
+            &["thumb_low", "thumb_high"],
+        ),
+        (
+            "the high knob",
+            |ui| ui.add(RangeSlider::new(&mut 20.0, &mut 70.0, 0.0..=100.0)),
+            2,
+            &["thumb_low", "thumb_high"],
+        ),
+    ];
+    for (rtl, theme) in both_ways(&theme) {
+        for (name, add, tabs, knobs) in ways {
+            let case = format!("{name}, rtl {rtl}");
+            let mut scene = Scene::new(&theme, row(rtl, add));
+            let mut shown = scene.at(0.0, vec![]);
+            for i in 0..tabs {
+                shown = scene.at(f64::from(u8::try_from(i)?), tab_events());
+            }
+            let (out, widget) = shown;
+            assert_eq!(widget.rect.height(), 32.0, "{case}");
+            let at = widget.rect.expand2(egui::vec2(sides, ring.2));
+            let drawn: Vec<_> = rings(&out, ring).into_iter().map(|(at, _)| at).collect();
+            assert_eq!(drawn, [at], "{case}");
+            let parts = Parts::of(&widget).ok_or("no parts")?;
+            for &knob in knobs {
+                let knob = parts.get(knob).ok_or("no knob")?;
+                assert!(
+                    (knob.center().y - widget.rect.center().y).abs() <= 0.5,
+                    "{case}: {knob:?} in {:?}",
+                    widget.rect
+                );
+                // the ring's two lines lie outside what is left
+                let clear = at.shrink(inner);
+                assert!(
+                    clear.top() < knob.top()
+                        && knob.bottom() < clear.bottom()
+                        && clear.contains_rect(knob),
+                    "{case}: {knob:?} touches the ring {at:?}"
+                );
+            }
+        }
+    }
+    let upright: [(&str, Add, &str); 2] = [
+        (
+            "a vertical slider",
+            |ui| ui.add(Slider::new(&mut 30.0, 0.0..=100.0).vertical()),
+            "thumb",
+        ),
+        (
+            "a vertical range slider",
+            |ui| ui.add(RangeSlider::new(&mut 20.0, &mut 70.0, 0.0..=100.0).vertical()),
+            "thumb_low",
+        ),
+    ];
+    for (name, add, knob) in upright {
+        let (_, widget) = Scene::new(&theme, add).at(0.0, vec![]);
+        assert_eq!(widget.rect.width(), 32.0, "{name}");
+        let knob = Parts::of(&widget).and_then(|parts| parts.get(knob));
+        let knob = knob.ok_or("no knob")?;
+        assert!(
+            (knob.center().x - widget.rect.center().x).abs() <= 0.5,
+            "{name}: {knob:?} in {:?}",
+            widget.rect
+        );
     }
     Ok(())
 }

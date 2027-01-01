@@ -225,7 +225,8 @@ impl Ticks {
 ///   space, Breeze's 20 for an 18 px handle: its end marks 10 in, kde-more.md K130).
 /// * The width is egui's `Spacing::slider_width` of the `Ui` it is added to, read before the
 ///   slider scope opens, so an application sizes it as it sizes egui's own; the height is the
-///   larger of the knob's with its margin across and the rail's, and the room its tick marks
+///   largest of the knob's with its margin across, the rail's and `slider.container`'s least one
+///   (Windows' 32 for a 22 px handle), rail and knob in its middle, and the room its tick marks
 ///   take ([`Self::ticks`]). No value field is drawn.
 /// * `.enabled(false)` paints `slider.track`, `slider.active_track` and `slider.thumb`'s fills
 ///   at `DISABLED` where a rule states them (else the enabled ones), faded as one widget over
@@ -692,8 +693,10 @@ impl GrooveLine {
 }
 
 /// The knob and rail sizes, the slider's width, the knob's outline width where the theme
-/// states one (`slider.thumb(NONE)`'s stroke width) and the room round the knob in its space
-/// (`slider.thumb(NONE)`'s margin, top, right, bottom, left, 0 where unstated), every one
+/// states one (`slider.thumb(NONE)`'s stroke width), the room round the knob in its space
+/// (`slider.thumb(NONE)`'s margin, top, right, bottom, left, 0 where unstated) and the least
+/// thickness of the whole slider across its rail (`slider.container(NONE)`'s least height of a
+/// horizontal one, then its least width of a vertical one, 0 where unstated), every one
 /// finite; a knob or rail size `None` is egui's own.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Geometry {
@@ -702,6 +705,7 @@ pub(crate) struct Geometry {
     pub(crate) width: f32,
     pub(crate) outline: Option<f32>,
     pub(crate) room: Room,
+    pub(crate) least: (f32, f32),
 }
 
 /// The room round a slider's knob in its space, on each side.
@@ -716,8 +720,9 @@ pub(crate) struct Room {
 impl Geometry {
     /// The sizes of a slider of a 0.8.0 theme, `width` wide: `slider.thumb(NONE)`'s minimum
     /// width, `slider.track(NONE)`'s minimum height, the thumb's outline width where it is
-    /// stated as one stroke, or as none, a width of 0 (spec §10, rule 2), and the thumb's
-    /// margin, each where stated.
+    /// stated as one stroke, or as none, a width of 0 (spec §10, rule 2), the thumb's
+    /// margin, and the container's least size across the rail, asked with the slider's
+    /// orientation, each where stated.
     pub(crate) fn of(r: &NtResolvedTheme, width: f32) -> Option<Self> {
         let sl = &r.slider;
         let thumb = sl.thumb(WidgetState::NONE);
@@ -732,10 +737,20 @@ impl Geometry {
         };
         let mut g = Self::checked(diameter, rail, width, reads::stroke_width_of(&thumb))?;
         g.room = room;
+        let container = |axis: Axis| {
+            sl.container(StyleQuery::new(WidgetState::NONE).orientation(axis.orientation()))
+                .min_size
+        };
+        let ([_, high], [wide, _]) = (container(Axis::Horizontal), container(Axis::Vertical));
+        g.least = (
+            high.map_or(Some(0.0), scope::length)?,
+            wide.map_or(Some(0.0), scope::length)?,
+        );
         Some(g)
     }
 
-    /// The sizes, `None` where one is not finite; no room round the knob.
+    /// The sizes, `None` where one is not finite; no room round the knob and no least
+    /// thickness.
     fn checked(
         thumb: Option<f32>,
         rail: Option<f32>,
@@ -752,7 +767,17 @@ impl Geometry {
             width: scope::length(width)?,
             outline: finite(outline)?,
             room: Room::default(),
+            least: (0.0, 0.0),
         })
+    }
+
+    /// The least thickness across its rail of a slider along `axis`.
+    fn least(&self, axis: Axis) -> f32 {
+        let (high, wide) = self.least;
+        match axis {
+            Axis::Horizontal => high,
+            Axis::Vertical => wide,
+        }
     }
 
     /// The room round the knob before and after it along the rail, the room before and after
@@ -871,7 +896,9 @@ impl Sizes {
     /// (`paint_rail`), and the slider as tall as the body text's row, at least
     /// `interact_size.y` (`SliderGeometry::desired_size`), its knob a radius of that height
     /// over `EGUI_HANDLE_DIVISOR` (`SliderGeometry::handle_radius`). A stated knob's row is the
-    /// knob and its room across ([`Geometry::room`]). Each side that has `marks` adds what they
+    /// knob and its room across ([`Geometry::room`]). The row is at least as thick as the theme
+    /// states the whole slider ([`Geometry::least`]), rail and knob in its middle. Each side that
+    /// has `marks` adds what they
     /// reach beyond the knob's row; marks before the rail alone ([`TickGeometry::before`]) leave
     /// the slider as large as the same marks after it.
     fn of(ui: &egui::Ui, g: Geometry, marks: Option<(TickSide, TickGeometry)>, axis: Axis) -> Self {
@@ -889,6 +916,7 @@ impl Sizes {
                 (radius + radius, thickness.max(rail))
             }
         };
+        let height = height.max(g.least(axis));
         let (before, after) = match marks {
             Some((side, t)) => {
                 let beyond = |length: f32| (t.reach(rail, length) - 0.5 * height).max(0.0);
