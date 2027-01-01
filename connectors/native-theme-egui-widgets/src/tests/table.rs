@@ -9,6 +9,8 @@ use native_theme_egui::native_theme::{
     ListInteraction, ListKind, ListQuery, ListVariant, PartStyle, WidgetState as S,
 };
 
+mod filled;
+
 /// A part of a table in `state`, of an `alternate` row or not.
 fn q(state: S, alternate: bool) -> ListQuery {
     ListQuery::new(state).variant(ListKind {

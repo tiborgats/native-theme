@@ -5609,6 +5609,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [list] says nothing of wher
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: table::Table lays them across the view where it is Some(false); egui_extras ends them at the last column, its own where unstated"
 
+["list.striped_highlight_fills_row"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] says nothing of it; whether the highlight is the row's whole box with square corners in a list or a table that shows alternate rows or grid lines (MAC-60.58); unstated, as in any other"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Table and list::List (Look::highlight); egui_extras fills a selected row whole in every table"
+
 ["list.header_separator(NONE).min_size[0]"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2 had no width of the line between two column titles (core round 62, kde-more.md K818: 1 logical px); never the line under the header, which is list.header(NONE)'s bottom stroke (kde.md B22)"
