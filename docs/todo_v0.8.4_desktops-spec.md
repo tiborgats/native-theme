@@ -247,7 +247,7 @@ The size is the builder's; the reader's caption, message, menu and status fonts 
 | tooltip delay (backlog 5467) | twice `UISettings::MouseHoverTime`; the next tip after once | `tooltip_show_ms`, `tooltip_reshow_delay_ms`; the window in which it holds is the preset's, from A26 |
 | double click (backlog 5892) | `UISettings::DoubleClickTime` | `double_click_ms` |
 | drag distance (L181) | `SM_CXDRAG` through `logical_system_metric` | `drag_threshold_px` |
-| the caret's rules (V9) | `SM_CARETBLINKINGENABLED` the same way; the time-out computed: the whole blink periods in 5 s, at least 3 | the caret's three fields |
+| the caret's rules (V9) | `SM_CARETBLINKINGENABLED` the same way; the time-out computed: the whole blink periods (on and off) that fit in 5 s, and 3 only where none fits, as WinUI's code has it | the caret's three fields |
 | the accent on title bars (V13) | `ColorPrevalence` under `HKCU\Software\Microsoft\Windows\DWM`, with the safe `windows-registry` crate | the active title bar: the plain accent, white text, in both schemes; the inactive one does not change (W-86, W-97) |
 | a submenu's delay (E22) | `MenuShowDelay`, the registry the same way | `menu_hover_open_ms` |
 
