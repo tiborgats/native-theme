@@ -1662,6 +1662,12 @@ const MENU_SUBMENU_ARROW_ALPHA: f32 = 0.3;
 // 12 ($menu_padding); 0
 const MENU_ITEM_PADDING_HORIZONTAL: f32 = 12.0;
 
+/// Where a check mark's square stands in a menu item, and the room a menu with
+/// one adds before every label.
+// `menu.check_column`: gnome-rows.md GN-47 (measured): the mark's path at 12.9 from the item's edge,
+// 3.9 inside its square of 20 (GN-17), and labels at 34 in place of 12 (gnome.md E59)
+const MENU_CHECK_COLUMN: [f32; 2] = [9.0, 22.0];
+
 /// A menu item's padding above and below.
 // `menu.border.padding.top`, `menu.border.padding.bottom`: 0.7.2 adwaita.toml (uncited)
 const MENU_ITEM_PADDING_VERTICAL: f32 = 0.0;
@@ -2185,16 +2191,11 @@ const BADGE_PADDING_HORIZONTAL: f32 = 4.0;
 // `badge.label` size: gnome.md E67; gnome-rows.md GN-60 (measured): 6.6 pt of 11
 const BADGE_FONT_FACTOR: f32 = 0.6;
 
-/// The alpha of a calendar's frame and of the line under today.
-// `calendar.container` stroke, `calendar.day` stroke: gnome.md E31; gnome-rows.md GN-61, GN-83.15
-// (measured): fg 15 %, #0000061f and #ffffff26
-const CALENDAR_LINE_ALPHA: f32 = 0.15;
-
 /// The width of a calendar's frame.
 // `calendar.container` stroke: gnome.md E31; gnome-rows.md GN-61 (measured): 1
 const CALENDAR_FRAME_WIDTH: f32 = 1.0;
 
-/// The box of a calendar's day.
+/// The least box of a calendar's day, read at text scale 1.
 // `calendar.day` size: gnome.md E31; gnome-rows.md GN-61 (measured): the chosen day's fill 37 x 24;
 // GN-83.15: today's line 37 wide
 const CALENDAR_DAY_SIZE: [Option<f32>; 2] = [Some(37.0), Some(24.0)];
@@ -4786,9 +4787,10 @@ fn menu(
     // `menu.check_style`: gnome-rows.md GN-47 (measured): a check mark with no box, a radio item's
     // dot in its ring
     menu.check_style = Some(MenuCheckStyle::Mark);
-    // `menu.check`: fits.md M1 (fitted to gnome-rows.md GN-41's picture): the check box's path;
-    // its colour was not read
+    // `menu.check`: fits.md M1; gnome-rows.md GN-17 (measured): the check box's path, in fg, the
+    // colour of the item's text, which a mark that states none takes
     menu.check = RuleBuilder::new(check_icon()).build();
+    menu.check_column = Some(MENU_CHECK_COLUMN);
     menu.shortcut_gap = Some(MENU_SHORTCUT_GAP);
     // `menu.section_label`: gnome.md E59; gnome-rows.md GN-47 (measured): Bold 11 at 0.55
     menu.section_label = button_label(typography, dimmed);
@@ -6112,8 +6114,9 @@ fn calendar(
     // `calendar.popup`: gnome.md E60 (measured): the popover's panel, 8 of padding
     calendar.popup = popover_panel(c, layout);
     // `calendar.container`: gnome.md E31; gnome-rows.md GN-61 (measured): a frame of fg 15 % on the
-    // view's background; in a popover a calendar has neither (E60)
-    let line = layer_of(c.window_foreground, CALENDAR_LINE_ALPHA);
+    // view's background; in a popover a calendar has neither (E60). Under high contrast, not read
+    // (GN-83.15), derived: fg 15 % is $border_color, 50 % there (gnome.md 1.37)
+    let line = layer_of(c.window_foreground, c.contrast.border);
     for prop in [fill(c.view_background), stroke(CALENDAR_FRAME_WIDTH, line)] {
         calendar.container.apply(&prop);
     }
@@ -6128,7 +6131,6 @@ fn calendar(
     calendar.day = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::MinSize(CALENDAR_DAY_SIZE),
-            PartProp::MaxSize(CALENDAR_DAY_SIZE),
             corners(CALENDAR_DAY_CORNER_RADIUS),
         ])
         .rule(chosen, [fill(roles.accent.fill)])

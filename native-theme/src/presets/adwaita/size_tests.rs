@@ -436,6 +436,8 @@ fn a_drop_down_s_chosen_row_and_a_menu_s_checked_item_have_a_check() {
             assert_eq!((icon.size, icon.stroke_width), (20.0, Some(2.0)));
         }
         assert!(!menu.stated.contains(IconStated::COLOR));
+        // the mark's path at 12.9, labels at 34 (GN-47)
+        assert_eq!(theme.menu.check_column, Some([9.0, 22.0]));
         assert_eq!(
             theme.combo_box.item_check_place,
             Some(RowCheckPlace::Trailing)
@@ -465,7 +467,9 @@ fn a_calendar_s_days_are_marked() {
 
         let chosen = calendar.parts(WidgetState::SELECTED);
         assert_eq!(chosen.day.fill, Paint::Solid(theme.colors.accent.fill));
+        // a least size: at a larger text a greatest one would cut the accent under the number
         assert_eq!(chosen.day.min_size, [Some(37.0), Some(24.0)]);
+        assert_eq!(chosen.day.max_size, [None; 2]);
         assert_eq!(chosen.day.corners, Corners::uniform(9.0));
         assert_eq!(chosen.day_label.color, theme.colors.accent.foreground);
 

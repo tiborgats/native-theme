@@ -344,6 +344,27 @@ fn the_outlines_round_panels_and_cards_are_stronger_under_high_contrast() {
     }
 }
 
+/// A calendar's frame and the line under today, `$border_color`'s 15 % of the
+/// text, are its 50 % under high contrast (gnome.md 1.37, derived: GN-83.15
+/// did not read them). At a share of their own they stayed faint beside every
+/// other frame.
+#[test]
+fn a_calendar_s_lines_are_stronger_under_high_contrast() {
+    for (scheme, colour) in SCHEMES.into_iter().zip([0x0000_0666, 0xffff_ff80]) {
+        let calendar = preset(scheme, Contrast::High).calendar;
+        assert_eq!(
+            line(&calendar.container),
+            Some((1.0, rgba(colour))),
+            "{scheme:?}"
+        );
+        assert_eq!(
+            PartProp::Stroke(calendar.day(CalendarDay::Today).stroke),
+            bottom_line(2.0, srgb8(colour)),
+            "{scheme:?}"
+        );
+    }
+}
+
 /// What high contrast leaves alone: the selected row's tint, the accent's
 /// fills, the spinner, the tooltip and the veil under a dialog. A share raised
 /// for every layer of the text would change the spinner's ring.

@@ -1918,8 +1918,7 @@ const BREADCRUMB_ARROW_ROOM: f32 = 16.0;
 
 // a day 40 by 40 with 1 round it; the month's text 14 SemiBold (windows.md W-27)
 const CALENDAR_DAY_SIZE: f32 = 40.0;
-// a chosen today's second line: 1 wide, 1 inside the day's own line of 1 (EnsureInnerBorder of
-// CalendarViewBaseItemChrome at winui3/release/1.5-stable)
+// a chosen today's second line: 1 wide, 1 inside the day's edge (windows.md E130)
 const CALENDAR_TODAY_LINE_INSET: f32 = 1.5;
 const CALENDAR_CELL_HEIGHT: f32 = 42.0;
 const CALENDAR_DAY_MARGIN: Edges = Edges::all(1.0);
@@ -6693,9 +6692,8 @@ fn calendar(
     calendar
 }
 
-/// A day's box (CalendarViewBaseItemChrome at winui3/release/1.5-stable, the
-/// brushes of CalendarView_themeresources_21h1.xaml at microsoft-ui-xaml
-/// 2.7.2; windows-rows.md W-27): a circle, filled and outlined alike under the
+/// A day's box (windows-rows.md W-27; windows.md E130, which holds the keys,
+/// the high contrast and the order): a circle, filled and outlined alike under the
 /// pointer; the chosen day outlined in the accent; today filled with it and
 /// without an outline, chosen or not, a chosen today with a second line inside
 /// its edge in the text's colour.
@@ -6719,7 +6717,6 @@ fn calendar_day(
             PartProp::Stroke(Stroke::None),
             PartProp::Corners(Corners::pill()),
             PartProp::MinSize([Some(CALENDAR_DAY_SIZE); 2]),
-            PartProp::MaxSize([Some(CALENDAR_DAY_SIZE); 2]),
         ])
         // CalendarViewOutOfScopeBackground is transparent outside high contrast
         .rules(
@@ -6786,7 +6783,7 @@ fn calendar_day(
         .build()
 }
 
-/// A day's number, its brushes from the same file ([`calendar_day`]). The
+/// A day's number, its brushes from the same rows ([`calendar_day`]). The
 /// chosen day's under a press is AccentTextFillColorTertiary, the accent's
 /// fill.
 fn calendar_day_label(

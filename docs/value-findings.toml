@@ -55223,7 +55223,7 @@ preset = "adwaita"
 scheme = "dark"
 at = "calendar.day(NONE).min_size[0]"
 value = 37.0
-source = "GN-61, GN-83.15: 37 x 24"
+source = "GN-61, GN-83.15: 37 x 24; GN-61 read light alone, the dark one derived"
 
 [[entry]]
 row = "GNOME E31"
@@ -55241,7 +55241,7 @@ preset = "adwaita"
 scheme = "dark"
 at = "calendar.day(NONE).min_size[1]"
 value = 24.0
-source = "GN-61, GN-83.15: 37 x 24"
+source = "GN-61, GN-83.15: 37 x 24; GN-61 read light alone, the dark one derived"
 
 [[entry]]
 row = "GNOME E31"
@@ -55259,7 +55259,7 @@ preset = "adwaita"
 scheme = "dark"
 at = "calendar.day(SELECTED).corners"
 value = 9.0
-source = "GN-61: radius 9"
+source = "GN-61: radius 9; GN-61 read light alone, the dark one derived"
 
 [[entry]]
 row = "GNOME E31"
@@ -55277,7 +55277,7 @@ preset = "adwaita"
 scheme = "dark"
 at = "calendar.day(SELECTED).fill"
 value = "#3584e4"
-source = "GN-61: the accent"
+source = "GN-61: the accent; GN-61 read light alone, the dark one derived"
 
 [[entry]]
 row = "GNOME E31"
@@ -55313,7 +55313,7 @@ preset = "adwaita"
 scheme = "dark"
 at = "calendar.day_label(NONE; variant=OtherMonth).color"
 value = "#ffffff4d"
-source = "GN-61: fg 30 %"
+source = "GN-61: fg 30 %; GN-61 read light alone, the dark one derived"
 
 [[entry]]
 row = "GNOME E31"
@@ -55331,7 +55331,7 @@ preset = "adwaita"
 scheme = "dark"
 at = "calendar.container.stroke.color"
 value = "#ffffff26"
-source = "GN-61: a frame of 1, fg 15 %"
+source = "GN-61: a frame of 1, fg 15 %; GN-61 read light alone, the dark one derived"
 
 [[entry]]
 row = "GNOME E31"
@@ -55349,7 +55349,7 @@ preset = "adwaita"
 scheme = "dark"
 at = "calendar.container.fill"
 value = "#1d1d20"
-source = "GN-61: on the view's background"
+source = "GN-61: on the view's background, whose dark colour this is: GN-61 read light alone, derived"
 
 [[entry]]
 row = "GNOME E36"
@@ -56270,3 +56270,215 @@ reason = "partly: the list of an editable combo box (NSComboBox), whether its ch
 [[not_taken]]
 row = "macOS E16"
 reason = "partly: whether a move of the pointer elsewhere in the view shows the overlay knob was not read; scrollbar.reveal states the scroll and the bar itself"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(HOVER; variant=Today).fill"
+value = "#0067c0e6"
+source = "W-27: AccentFillColorSecondary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(HOVER; variant=Today).fill"
+value = "#4cc2ffe6"
+source = "W-27: AccentFillColorSecondary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(PRESSED; variant=Today).fill"
+value = "#0067c0cc"
+source = "W-27: AccentFillColorTertiary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(PRESSED; variant=Today).fill"
+value = "#4cc2ffcc"
+source = "W-27: AccentFillColorTertiary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(PRESSED).fill"
+value = "#00000006"
+source = "W-27: SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(PRESSED).fill"
+value = "#ffffff0a"
+source = "W-27: SubtleFillColorTertiary"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(DISABLED; variant=Today).fill"
+value = "#00000037"
+source = "W-27: AccentFillColorDisabled"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(DISABLED; variant=Today).fill"
+value = "#ffffff28"
+source = "W-27: AccentFillColorDisabled"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(SELECTED|DISABLED).stroke.color"
+value = "#00000037"
+source = "E130: AccentFillColorDisabled"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(SELECTED|DISABLED).stroke.color"
+value = "#ffffff28"
+source = "E130: AccentFillColorDisabled"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day_label(DISABLED).color"
+value = "#0000005c"
+source = "E130: TextFillColorDisabled"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day_label(DISABLED).color"
+value = "#ffffff5d"
+source = "E130: TextFillColorDisabled"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(SELECTED; variant=Today).stroke.color"
+value = "#ffffff"
+source = "E130: the second line of a chosen today, TextOnAccentFillColorPrimary"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(SELECTED; variant=Today).stroke.color"
+value = "#000000"
+source = "E130: the second line of a chosen today, TextOnAccentFillColorPrimary"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "calendar.day(SELECTED; variant=Today).stroke_inset"
+value = 1.5
+source = "E130: a line of 1, 1 inside the edge: its middle 1.5"
+
+[[entry]]
+row = "Windows E130"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "calendar.day(SELECTED; variant=Today).stroke_inset"
+value = 1.5
+source = "E130: a line of 1, 1 inside the edge: its middle 1.5"
+
+[[entry]]
+row = "GNOME E59"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.check_column[0]"
+value = 9.0
+source = "GN-47: the mark's path at 12.9, GN-17: 3.9 inside its square of 20"
+
+[[entry]]
+row = "GNOME E59"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.check_column[0]"
+value = 9.0
+source = "GN-47: the mark's path at 12.9, GN-17: 3.9 inside its square of 20"
+
+[[entry]]
+row = "GNOME E59"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.check_column[1]"
+value = 22.0
+source = "GN-47, E59: labels at 34 in place of 12"
+
+[[entry]]
+row = "GNOME E59"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.check_column[1]"
+value = 22.0
+source = "GN-47, E59: labels at 34 in place of 12"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.container.stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "derived: fg 15 % is $border_color, 50 % under high contrast (1.37); the calendar was not read there (GN-83.15)"
+
+[[entry]]
+row = "GNOME E31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.container.stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "derived: fg 15 % is $border_color, 50 % under high contrast (1.37); the calendar was not read there (GN-83.15)"
+
+[[not_taken]]
+row = "GNOME E31"
+reason = "partly: a chosen today, a marked day (an accent fill at 30 % in the day's box, GN-83.15) and the whole size, 285 x 229: the first was not read, for the others the model has no field"
+
+[[not_taken]]
+row = "GNOME E16"
+reason = "partly: a tiled window's line under high contrast was not read; window.tiled.line keeps its normal colour there"
+
+[[not_taken]]
+row = "Windows E12"
+reason = "partly: the week-day names' SemiBold and a refused day's strike line (W-27) have no field"

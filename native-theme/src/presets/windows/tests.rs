@@ -1612,7 +1612,7 @@ fn a_calendar_s_days_are_marked() {
                 .contains(PartStated::FILL | PartStated::STROKE)
         );
         assert_eq!(plain.day.min_size, [Some(40.0); 2]);
-        assert_eq!(plain.day.max_size, [Some(40.0); 2]);
+        assert_eq!(plain.day.max_size, [None; 2]);
         assert_eq!(plain.day.corners, Corners::pill());
         assert_eq!(plain.day_label.color, c.window_foreground);
         let hovered = day(HOVER, CalendarDay::InMonth).day;
