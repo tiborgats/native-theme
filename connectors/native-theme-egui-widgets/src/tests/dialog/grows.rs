@@ -1,0 +1,136 @@
+//! A dialog that grows in from `dialog.entrance_scale` (fits.md T1 to T3) and shrinks back.
+
+use super::*;
+
+use native_theme_egui::native_theme::{DialogEntranceStyle, MotionPreference, Timing, Transition};
+
+/// kde-breeze, whose panel has a line, entering as GNOME's dialog does (fits.md T2), from `scale`
+/// of its size, and leaving evenly in 100 ms.
+fn grows(scale: Option<f32>) -> NtTheme {
+    NtTheme::preset(Preset::KdeBreeze).with_transform(move |r| {
+        let d = &mut r.dialog;
+        d.entrance = Some(DialogEntranceStyle::ScaleFade);
+        d.entrance_scale = scale;
+        d.entrance_transition = Some(Transition {
+            duration_ms: 333,
+            delay_ms: 0,
+            timing: Timing::Spring {
+                mass: 1.0,
+                stiffness: 505.0,
+                damping: 28.0,
+            },
+        });
+        d.exit_transition = Some(Transition {
+            duration_ms: 100,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        });
+    })
+}
+
+/// The panel's alpha and its place as drawn, where the dialog paints one.
+fn panel(shown: &Frame) -> Option<(f32, egui::Rect)> {
+    let place = shown.panel?;
+    shown.out.shapes.iter().find_map(|clipped| {
+        flat_shape(clipped.shape.clone())
+            .into_iter()
+            .find_map(|shape| match shape {
+                egui::Shape::Rect(r) if r.rect == place && r.stroke.width > 0.0 => {
+                    let drawn = clipped.transform_after_tessellation * r.rect;
+                    Some((f32::from(r.fill.a()) / 255.0, drawn))
+                }
+                _ => None,
+            })
+    })
+}
+
+/// Whether the panel of `shown` is drawn `scale` of its size, about its middle, at `alpha`.
+fn check(shown: &Frame, scale: f32, alpha: f32) -> Result<(), String> {
+    let place = shown.place()?;
+    let (seen, drawn) = panel(shown).ok_or("no panel painted")?;
+    let times = drawn.width() / place.width();
+    let down = drawn.height() / place.height();
+    let moved = (drawn.center() - place.center()).length();
+    if (times - scale).abs() < 1e-3
+        && (down - scale).abs() < 1e-3
+        && moved < 0.01
+        && (seen - alpha).abs() <= 1.0 / 255.0
+    {
+        return Ok(());
+    }
+    Err(format!(
+        "{times} by {down} of its size, {moved} off, at {seen}; not {scale} at {alpha}"
+    ))
+}
+
+/// GNOME's spring from 0.8 (fits.md T2): the panel grows about its middle, past its size and
+/// back, its opacity on the same curve held at 1, while the scrim keeps its place; at 333 ms it
+/// stands at its size and nothing asks for a frame. Without the code it fades at its full size.
+#[test]
+fn the_dialog_grows_in_on_gnomes_spring() -> TestResult {
+    let stage = Stage::of(&grows(Some(0.8)));
+    // the pass egui measures it in
+    let _ = stage.pass(0.0, vec![]);
+    // 1 - e^(-14 t) (cos wt + 14/w sin wt), w = sqrt(505 - 14^2): the spring's closed form
+    for (ms, gone) in [
+        (50.0, 0.378_635),
+        (100.0, 0.852_884),
+        (150.0, 1.060_01),
+        (200.0, 1.074_302),
+        (300.0, 1.002_132),
+        (333.0, 1.0),
+    ] {
+        let shown = stage.pass(ms, vec![]);
+        check(&shown, 0.8 + 0.2 * gone, f32::min(gone, 1.0)).map_err(|e| format!("{ms}: {e}"))?;
+        let scrim = shown.out.shapes.iter().find(|clipped| {
+            flat_shape(clipped.shape.clone()).iter().any(|shape| {
+                matches!(shape, egui::Shape::Rect(r)
+                    if r.rect.min == egui::Pos2::ZERO && r.fill.a() > 0 && r.fill.a() < 255)
+            })
+        });
+        let moved = scrim.ok_or("no scrim")?.transform_after_tessellation;
+        assert_eq!(moved, egui::emath::TSTransform::IDENTITY, "{ms}: the scrim");
+        if ms < 333.0 {
+            assert!(super::super::busy::repaint_delay(&shown.out)?.is_zero());
+        }
+    }
+    // egui paints one frame more than it is asked for
+    let _ = stage.pass(340.0, vec![]);
+    let still = super::super::busy::repaint_delay(&stage.pass(350.0, vec![]).out)?;
+    assert!(!still.is_zero(), "nothing changes any more");
+    Ok(())
+}
+
+/// Closed, it shrinks to the same scale as it fades, over its own transition, and is gone.
+/// Without the code it fades at its full size.
+#[test]
+fn the_dialog_shrinks_as_it_leaves() -> TestResult {
+    let stage = Stage::of(&grows(Some(0.8)));
+    let _ = stage.settled();
+    stage.open.set(false);
+    let _ = stage.pass(0.0, vec![]);
+    for (ms, left) in [(25.0, 0.75), (50.0, 0.5), (75.0, 0.25)] {
+        let shown = stage.pass(ms, vec![]);
+        check(&shown, 0.8 + 0.2 * left, left).map_err(|e| format!("{ms}: {e}"))?;
+    }
+    let _ = stage.pass(100.0, vec![]);
+    assert!(stage.pass(110.0, vec![]).panel.is_none(), "gone");
+    Ok(())
+}
+
+/// Under less motion the dialog is there at its size at once; where the theme states no scale it
+/// fades at its size. Without the limit to what is stated it would shrink to nothing.
+#[test]
+fn the_dialog_keeps_its_size_without_motion_or_a_scale() -> TestResult {
+    for motion in [MotionPreference::Reduced, MotionPreference::None] {
+        let atlas = atlas_of(&grows(Some(0.8)), |c| c.with_motion(motion));
+        let stage = Stage::on(installed_atlas(&atlas));
+        let _ = stage.pass(0.0, vec![]);
+        check(&stage.pass(50.0, vec![]), 1.0, 1.0).map_err(|e| format!("{motion:?}: {e}"))?;
+    }
+    let stage = Stage::of(&grows(None));
+    let _ = stage.pass(0.0, vec![]);
+    check(&stage.pass(50.0, vec![]), 1.0, 0.378_635)?;
+    check(&stage.pass(150.0, vec![]), 1.0, 1.0)?;
+    Ok(())
+}

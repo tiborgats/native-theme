@@ -19,7 +19,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{
     IconProvider, IconRole, IconSet, Motion, NativeThemeUiExt as _, Role, RoleVariant, Surface,
-    ThemeAtlas, draw_layer_at, fade, icon_size,
+    ThemeAtlas, dialog_scale, draw_layer_scaled_at, fade, icon_size,
 };
 
 use crate::button::{Button, ButtonKind, in_icon_square, tool_margin};
@@ -75,7 +75,9 @@ use width::{Needs, Width};
 /// pass it is gone. While it leaves it takes no click, no key and no focus, and neither does the
 /// window under it, which gets back the focus it had when the dialog opened once the dialog is
 /// gone; where one dialog takes another's place, once the last of them is.
-/// `ScaleFade` is drawn as `Fade`: the model states no scale to start from. Under less motion
+/// Under `ScaleFade` it grows from `dialog.entrance_scale` of its size about its middle, past its
+/// size where the curve overshoots, its scrim as large as ever; where the theme states no such
+/// scale it fades alone. Under less motion
 /// than full it is there, and gone, at once. A dialog called only while it is open has no way
 /// out.
 ///
@@ -907,7 +909,9 @@ impl<'a> Dialog<'a> {
         } else {
             (0.0, way.and_then(|way| way.exit))
         };
-        let opacity = fade(ctx, key, end, motion).clamp(0.0, 1.0);
+        // past its ends where the curve overshoots them
+        let gone = fade(ctx, key, end, motion);
+        let opacity = gone.clamp(0.0, 1.0);
         // gone where it has faded out, but under a theme not in the pass it leaves in: that one
         // lays it out unseen once, after its focus is given up, so a field in it sees the focus
         // leave and sets what was typed, as KDE's spin box does as its dialog closes
@@ -1109,13 +1113,17 @@ impl<'a> Dialog<'a> {
             Some(at) => egui::vec2(sub_pixel(at.x - laid.x), sub_pixel(at.y - laid.y)),
             None => egui::Vec2::ZERO,
         };
-        if opacity < 1.0 || off_pixel != egui::Vec2::ZERO {
+        let size = (way.is_some() && gone != 1.0)
+            .then(|| dialog_scale(r?, gone))
+            .flatten()
+            .map(|scale| (response.inner.1.center(), scale));
+        if opacity < 1.0 || off_pixel != egui::Vec2::ZERO || size.is_some() {
             let rise = way.and_then(|way| way.rise).filter(|_| opacity < 1.0);
             let offset = rise.map_or(egui::Vec2::ZERO, |rise| {
                 egui::vec2(0.0, (1.0 - opacity) * rise)
             });
             let offset = egui::vec2(offset.x + off_pixel.x, offset.y + off_pixel.y);
-            draw_layer_at(ctx, layer, from, opacity, offset);
+            draw_layer_scaled_at(ctx, (layer, from), opacity, offset, size);
         }
         if ctx.input(|i| i.pointer.any_pressed()) {
             kept.popup_pressed = response.any_popup_open;

@@ -9,6 +9,8 @@ use super::*;
 use crate::dialog::{Choice, Dialog, DialogButton, buttons, role_buttons};
 use native_theme_egui::native_theme::{DialogButtonRole, DialogButtonShares, Direction};
 
+mod grows;
+
 /// A window of 800 x 600 with one button, and a dialog over it.
 struct Stage {
     ctx: egui::Context,
@@ -933,8 +935,8 @@ fn a_dialog_opened_again_turns_back() -> TestResult {
 
 /// Under less motion than full, and where the theme states no way, the dialog is there in the
 /// first pass egui draws it in, unseen in the one it is closed in, which lays it out once so
-/// that a field in it sees the focus leave (kde-more.md K270), and gone in the next. `ScaleFade`, which no
-/// preset states a transition of, is drawn as a fade where a theme does.
+/// that a field in it sees the focus leave (kde-more.md K270), and gone in the next. `ScaleFade`
+/// with no scale stated is drawn as a fade.
 #[test]
 fn no_motion_and_a_fade_alone() -> TestResult {
     let theme = NtTheme::preset(Preset::KdeBreeze);
