@@ -651,10 +651,11 @@ fn own_column(cx: &mut VisualTestContext, state: &PicksState) -> Option<usize> {
 }
 
 /// KQ-65.4 and KQ-72.1 (K1185, K1218): the Menu key tells the source the
-/// current cell and the centre of its box, `QRect::center` in the body's
-/// viewport (x + (w − 1) / 2 truncated), the selection and the current
-/// cell kept; Shift+F10 opens no menu and goes on to what holds the place
-/// (K1221).
+/// current cell and the centre of its box, which holds no grid line (K1185:
+/// 99 x 29 for a cell of 100 x 30), `QRect::center` in the body's viewport
+/// (x + (w − 1) / 2 truncated), the selection and the current cell kept;
+/// Shift+F10 opens no menu and goes on to what holds the place (K1221).
+/// Scrolled out above, the cell's centre is still the point (K1185).
 #[gpui::test]
 fn the_menu_key_opens_at_the_current_cells_centre(base: &mut TestAppContext) {
     let mode = Some((SelectionMode::Extended, SelectionUnit::Rows));
@@ -667,14 +668,14 @@ fn the_menu_key_opens_at_the_current_cells_centre(base: &mut TestAppContext) {
     assert_eq!(menu.item, Some((2, 1)));
     assert!(!menu.ends_at, "left to right");
     // The body's top left corner is row 0's, nothing scrolled; column 1
-    // starts 120 in, 90 wide.
+    // starts 120 in, 90 wide, its line 1 wide at its right and below.
     let first = bounds(cx, ROW_NAMES[0]);
     let high = f32::from(first.size.height);
-    let x = qt_centre(f32::from(first.left()), f32::from(first.left()) + 120., 90.);
+    let x = qt_centre(f32::from(first.left()), f32::from(first.left()) + 120., 89.);
     let y = qt_centre(
         f32::from(first.top()),
         f32::from(first.top()) + 2. * high,
-        high,
+        high - 1.,
     );
     assert_eq!(menu.at, gpui::point(px(x), px(y)));
     assert_eq!(current_of(cx, &state), Some((2, 1)), "kept current");
@@ -687,6 +688,28 @@ fn the_menu_key_opens_at_the_current_cells_centre(base: &mut TestAppContext) {
     key(cx, "shift-f10");
     assert_eq!(seen.menus.borrow().len(), 1, "Shift+F10 tells no menu");
     assert_eq!(*seen.passed.borrow(), ["menu", "f10"]);
+
+    cx.update(|_, cx| {
+        state.update(cx, |table, cx| {
+            table.delegate_mut().source_mut().rows = 4 * ROWS;
+            cx.notify();
+        });
+    });
+    redraw(cx);
+    cx.update(|_, cx| state.update(cx, |table, cx| table.scroll_to_row(2 * ROWS, cx)));
+    redraw(cx);
+    redraw(cx);
+    let scrolled = cx.update(|_, cx| {
+        let scroll = state.read(cx).vertical_scroll_handle.0.borrow();
+        scroll.base_handle.offset().y
+    });
+    assert!(scrolled < px(-3. * high), "row 2 above the view");
+    key(cx, "menu");
+    let above = seen.menus.borrow().last().copied().expect("a menu");
+    assert_eq!(above.item, Some((2, 1)));
+    assert_eq!(above.at.x, px(x));
+    let off = f32::from(above.at.y - scrolled) - y;
+    assert!(off.abs() <= 1., "{above:?} not at row 2, out of view");
 }
 
 /// KQ-72.3 (K1220): with no current cell the Menu key opens at the middle

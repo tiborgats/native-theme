@@ -2096,7 +2096,7 @@ impl<S: TableSource> TableMirror<S> {
 
     /// Where the Menu key opens `table`'s context menu, in the window
     /// (kde-more.md K1185, K1218 to K1220, K1223): at the centre of the
-    /// current cell's box by [`super::qt_centre`], in the body's viewport,
+    /// current cell's box by [`super::cell_centre`], in the body's viewport,
     /// below the header and past the strip of row headers, wherever the
     /// cell lies, in view or not, the body not scrolled; with no current
     /// cell at the middle of the table's box ([`super::view_middle`]); right
@@ -2116,9 +2116,8 @@ impl<S: TableSource> TableMirror<S> {
                     let scroll = table.vertical_scroll_handle.0.try_borrow().ok()?;
                     (scroll.base_handle.bounds(), scroll.base_handle.offset().y)
                 };
-                let high = f32::from(mirror.source.size(cx).table_row_height());
-                let top = f32::from(body.top());
-                let y = super::qt_centre(top, top + row as f32 * high + f32::from(down), high);
+                let high = mirror.source.size(cx).table_row_height();
+                let top = f32::from(body.top() + down) + row as f32 * f32::from(high);
                 let widths = Self::laid_widths(table, cx);
                 let laid = mirror.column_at(col, cx);
                 let before: f32 = widths.iter().take(laid).sum();
@@ -2130,8 +2129,12 @@ impl<S: TableSource> TableMirror<S> {
                 };
                 let origin = f32::from(body.left()) + lead;
                 let left = origin + before + f32::from(table.horizontal_scroll_handle.offset().x);
-                let x = super::qt_centre(origin, left, width);
-                gpui::point(px(x), px(y))
+                super::cell_centre(
+                    gpui::point(px(origin), body.top()),
+                    Bounds::new(gpui::point(px(left), px(top)), gpui::size(px(width), high)),
+                    super::table_parts::grid_line_width(cx),
+                    mirror.rtl,
+                )
             }
             None => {
                 let view = mirror.view.get()?;

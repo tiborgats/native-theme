@@ -809,6 +809,39 @@ pub(super) fn qt_centre(origin: f32, start: f32, length: f32) -> f32 {
     origin + ((own + last) / 2.0).trunc()
 }
 
+/// The centre of a table's cell whose place in the window, its grid lines
+/// with it, is `cell`, in a viewport whose top left corner lies at `view`,
+/// as KDE's table gives it ([`qt_centre`] on each axis): of the cell less
+/// its lines, where it has any, each `line` wide, along its lower edge and
+/// down its right, where `rtl` its left (kde-more.md K1185: a cell 100 wide
+/// and 30 high has the box 99 x 29 in both directions).
+#[must_use]
+pub(super) fn cell_centre(
+    view: Point<Pixels>,
+    mut cell: gpui::Bounds<Pixels>,
+    line: Option<f32>,
+    rtl: bool,
+) -> Point<Pixels> {
+    if let Some(line) = line.map(px) {
+        if rtl {
+            cell.origin.x += line;
+        }
+        cell.size.width -= line;
+        cell.size.height -= line;
+    }
+    let along = |view: Pixels, start: Pixels, length: Pixels| {
+        px(qt_centre(
+            f32::from(view),
+            f32::from(start),
+            f32::from(length),
+        ))
+    };
+    gpui::point(
+        along(view.x, cell.origin.x, cell.size.width),
+        along(view.y, cell.origin.y, cell.size.height),
+    )
+}
+
 /// The middle of a view of `size`, from its top left corner `origin`, where
 /// the Menu key opens a view's menu with no current item: `(w / 2,
 /// (h − 1) / 2)` rounded down, in both directions (kde-more.md K1220: a view
@@ -1316,6 +1349,30 @@ mod tests {
         // at (2, 2): (159, 85).
         assert_eq!(qt_centre(2.0, 2.0, 315.0), 159.0);
         assert_eq!(qt_centre(2.0, 74.0, 24.0), 85.0);
+    }
+
+    /// KQ-65.4 (K1185): cells of 100 x 30 with a grid line of 1, the
+    /// viewport at (30, 32) of the view, right to left at (23, 32): cell
+    /// (5, 1), cell (17, 2) with the table scrolled to its end, and cell
+    /// (5, 1) scrolled out above. With the line in the box cell (5, 1)'s
+    /// centre would be (218, 196) right to left.
+    #[test]
+    fn the_menu_keys_point_in_a_table_leaves_the_grid_line_out() {
+        let at = |view: (f32, f32), cell: (f32, f32), rtl: bool| {
+            let view = gpui::point(px(view.0), px(view.1));
+            let cell = gpui::Bounds::new(
+                view + gpui::point(px(cell.0), px(cell.1)),
+                gpui::size(px(100.), px(30.)),
+            );
+            let at = cell_centre(view, cell, Some(1.0), rtl);
+            (f32::from(at.x), f32::from(at.y))
+        };
+        let (ltr, rtl) = ((30., 32.), (23., 32.));
+        assert_eq!(at(ltr, (100., 150.), false), (179., 196.));
+        assert_eq!(at(rtl, (146., 150.), true), (219., 196.));
+        assert_eq!(at(ltr, (200., 218.), false), (279., 264.));
+        assert_eq!(at(rtl, (46., 218.), true), (119., 264.));
+        assert_eq!(at(ltr, (100., -142.), false), (179., -96.));
     }
 
     /// KQ-72.3 (K1220): the view's middle with no current item.

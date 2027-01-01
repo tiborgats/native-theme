@@ -202,6 +202,14 @@ const ROW_GROUP: &str = "native-table-row";
 /// [`TableParts::header`] stands on.
 const GRID_LINE: f32 = 1.0;
 
+/// How wide the lines of the theme's grid are, which a table's cells hold
+/// along their lower edge and down their far one ([`TableLook::grid_width`]);
+/// `None` where it states no grid shown (`list.grid_shown`).
+pub(super) fn grid_line_width(cx: &App) -> Option<f32> {
+    let ThemeSource::Next(r) = ThemeSource::of(cx)?;
+    (r.list.grid_shown == Some(true)).then(|| r.list.grid_width.unwrap_or(GRID_LINE))
+}
+
 /// How far right of its column a reversed `QHeaderView` draws a section,
 /// in pixels (kde-more.md K246 measured it: the separator in a section's
 /// second column; K454: one column right of its mirrored place), its title

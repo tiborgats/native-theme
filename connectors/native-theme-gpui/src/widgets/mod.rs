@@ -1434,7 +1434,7 @@ pub use current_item::{CurrentAct, CurrentItem, CurrentKey, CurrentView, PressSe
 pub use item_selection::{
     HeaderSection, ItemSelection, KeyMenu, SelectMove, SelectPress, SelectionMode, SelectionUnit,
 };
-use item_selection::{pointer_near, qt_centre, view_middle};
+use item_selection::{cell_centre, pointer_near, qt_centre, view_middle};
 pub use list_row::ListRow;
 #[cfg(test)]
 pub(crate) use list_row::ListRowLook;
