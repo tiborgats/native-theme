@@ -199,6 +199,11 @@ pub(crate) mod reader_names {
         )]
         GNOME_WATCHER = "gnome-watcher";
         #[cfg_attr(
+            not(all(feature = "watch", feature = "portal", target_os = "linux")),
+            allow(dead_code)
+        )]
+        DESKTOP_WATCHER = "desktop-watcher";
+        #[cfg_attr(
             not(all(feature = "watch", feature = "windows", target_os = "windows")),
             allow(dead_code)
         )]

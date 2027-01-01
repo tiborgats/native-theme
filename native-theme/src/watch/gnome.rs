@@ -67,6 +67,20 @@ fn is_watched(signal: &ashpd::zbus::Message) -> bool {
 pub(crate) fn watch_gnome(
     callback: impl Fn(ThemeChangeEvent) + Send + 'static,
 ) -> crate::Result<super::ThemeSubscription> {
+    watch_portal(crate::reader_names::GNOME_WATCHER, |_| {}, callback)
+}
+
+/// Watch the portal as [`watch_gnome`] does, its errors under the name
+/// `reader`, and with it what `beside` starts: a source of its own that
+/// sends a message into the same debounce for each change it sees. What
+/// `beside` returns is kept until the watcher ends and is then dropped,
+/// which has to end that source. `beside` runs on the watcher thread, before
+/// this returns.
+pub(super) fn watch_portal<S>(
+    reader: &'static str,
+    beside: impl FnOnce(mpsc::Sender<()>) -> S + Send + 'static,
+    callback: impl Fn(ThemeChangeEvent) + Send + 'static,
+) -> crate::Result<super::ThemeSubscription> {
     let (shutdown_tx, shutdown_rx) = mpsc::channel::<()>();
 
     // The thread hands its bus connection back once it is subscribed, so
@@ -75,7 +89,7 @@ pub(crate) fn watch_gnome(
 
     let thread = std::thread::spawn(move || {
         let setup_failed = |step: &str, err: ashpd::zbus::Error| crate::Error::ReaderFailed {
-            reader: crate::reader_names::GNOME_WATCHER,
+            reader,
             message: format!("{step} failed: {err}"),
         };
 
@@ -112,11 +126,13 @@ pub(crate) fn watch_gnome(
             }
         };
 
+        let (changed_tx, changed_rx) = mpsc::channel::<()>();
+        let beside = beside(changed_tx.clone());
+
         if ready_tx.send(Ok(conn.clone())).is_err() {
             return;
         }
 
-        let (changed_tx, changed_rx) = mpsc::channel::<()>();
         // Ends when the connection is closed from `ThemeSubscription::drop`:
         // the closed socket ends zbus's message stream, and the iterator
         // returns `None`.
@@ -127,8 +143,10 @@ pub(crate) fn watch_gnome(
                 }
             }
         });
-        // Returns when the signal thread ends or the subscription is dropped.
+        // Returns when the signal thread and what `beside` started have both
+        // ended, or when the subscription is dropped.
         super::fire_debounced(&changed_rx, &shutdown_rx, |()| true, &callback);
+        drop(beside);
         drop(changed_rx);
         let _ = signal_thread.join();
     });
@@ -143,8 +161,8 @@ pub(crate) fn watch_gnome(
         Err(_) => {
             let _ = thread.join();
             return Err(crate::Error::ReaderFailed {
-                reader: crate::reader_names::GNOME_WATCHER,
-                message: "failed to start GNOME theme watcher thread".to_owned(),
+                reader,
+                message: "failed to start the theme watcher thread".to_owned(),
             });
         }
     };

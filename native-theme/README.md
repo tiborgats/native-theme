@@ -276,6 +276,11 @@ fn main() -> native_theme::Result<()> {
 
 Keep `_subscription` alive; dropping it stops the watcher.
 
+On a Linux desktop without a reader the watcher needs the `portal` feature. On
+Cinnamon, MATE and Xfce it also keeps the desktop's own tool running
+(`gsettings monitor`, `xfconf-query -m`) until the subscription is dropped, as
+the portal does not forward their text scale.
+
 ## Icon sets
 
 | Material spinner | Lucide spinner |
@@ -342,7 +347,7 @@ Connectors provide playback helpers (see the `native-theme-gpui` and
 | `linux-kde` / `linux-portal` | no | Aliases for `kde` and `portal` |
 | `linux` | no | Meta-feature: `linux-kde` + `linux-portal` |
 | `native` | no | Meta-feature: `linux` + `macos` + `windows` (target-gated per OS) |
-| `watch` | no | Runtime OS theme-change watcher (`watch::on_theme_change`) for enabled readers |
+| `watch` | no | Runtime OS theme-change watcher (`watch::on_theme_change`) for enabled readers, and with `portal` for the Linux desktops without one |
 | `system-icons` | no | Platform icon loaders (freedesktop, SF Symbols, Segoe Fluent / stock icons); also enables `material-icons` |
 | `material-icons` / `lucide-icons` | no | Bundled Material Symbols and Lucide SVG icon sets |
 | `svg-rasterize` | no | Rasterize SVG icons to RGBA via `resvg` |
