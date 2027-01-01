@@ -7102,6 +7102,8 @@ fn menu(
         .build();
     let rest_label = laid_over(label(&typography.body, None), os, units);
     let heading = standing(rest_label.clone(), g.menu_heading_baseline);
+    // `menu.shortcut.color`, `menu.section_label.color`: disabledControlTextColor (measured,
+    // measured/macos.md A5, measured/macos-rows.md MENUS-4.1, MAC-58.18)
     let quiet = c.menu_quiet_foreground.unwrap_or(roles.disabled_text);
     // `menu.shortcut`, font: the menu's, 13 pt (measured, measured/macos-rows.md MENUS-2.3); its
     // baseline is the label's (MAC-60.7)
@@ -7116,9 +7118,9 @@ fn menu(
             [TextProp::Color(c.menu_hover_foreground)],
         )
         .rules(
-            // `menu.disabled_text_color`: platform-facts.md (§2.6, §2.1.3)
             c.menu_quiet_foreground
                 .map(|_| RuleSelector::on(WidgetState::DISABLED)),
+            // `menu.disabled_text_color`: platform-facts.md (§2.6, §2.1.3)
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
