@@ -949,13 +949,17 @@ where
             }
             // GTK's middle button steps ten at the press, and its secondary
             // one goes to the range's end at the release (GN-89.28); the
-            // focus is given as the primary's step gives it, and a release
-            // off the arrow does nothing, which were not measured.
+            // focus is given as the primary's step gives it, where it is
+            // taken from another widget, which iced's fields give up at the
+            // primary alone, and a release off the arrow does nothing, which
+            // were not measured.
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Middle))
                 if self.look.gtk && over.is_some() =>
             {
                 if self.step(over == Some(0), LONG, state, field, shell) {
-                    give_focus::<Renderer::Paragraph>(field);
+                    if crate::scale::keeps_one_focus() {
+                        give_focus::<Renderer::Paragraph>(field);
+                    }
                     caret_before::<Renderer::Paragraph>(field);
                 }
                 shell.capture_event();
@@ -974,7 +978,9 @@ where
             {
                 let pressed = state.secondary.take();
                 if self.look.gtk && pressed == over {
-                    give_focus::<Renderer::Paragraph>(field);
+                    if crate::scale::keeps_one_focus() {
+                        give_focus::<Renderer::Paragraph>(field);
+                    }
                     self.go_to_end(over == Some(0), state, field, shell);
                 }
                 shell.capture_event();

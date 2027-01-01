@@ -161,6 +161,23 @@ fn the_other_buttons_step_ten_and_go_to_the_end() -> TestResult {
     Ok(())
 }
 
+/// The middle and the secondary button on an arrow give the focus under
+/// `window_scale` alone, which takes it from another field: iced's own give
+/// it up at the primary button's press only, and both would take the keys.
+#[test]
+fn the_other_buttons_focus_only_under_window_scale() -> TestResult {
+    for button in [mouse::Button::Middle, mouse::Button::Right] {
+        let mut app = App::new(&gtk(), 50, 10..=90, |field| field)?;
+        let _ = click_up(&mut app, button, None)?;
+        assert_ne!(app.value, 50, "{button:?}: it steps");
+        assert!(!app.focused(), "{button:?}: without window_scale");
+        let mut app = App::scaled(&gtk(), 50, 10..=90, |field| field)?;
+        let _ = click_up(&mut app, button, None)?;
+        assert!(app.focused(), "{button:?}: under window_scale");
+    }
+    Ok(())
+}
+
 /// What is typed is sent only as it is taken, at Return, as the focus leaves
 /// and at a step, which goes on from it (GN-89.29): the number the text
 /// begins with, blanks before it skipped, else zero, brought into the range,
