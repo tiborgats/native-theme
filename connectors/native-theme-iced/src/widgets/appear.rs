@@ -282,7 +282,7 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 /// a drop-down's arrow and the box behind it, a menu's panel, items, separators
 /// and icons, a menu bar's bar and items, a segmented control's track, an
 /// expander's frame and arrow, a radio button's dot, a
-/// slider's and a scroll bar's groove, a tool bar, a status bar, a
+/// slider's tick marks, a scroll bar's groove, a tool bar, a status bar, a
 /// dialog's panel, a link's box, the window's frame, with the `iced_aw`
 /// feature the date picker's panel and a badge, and every other part a
 /// widget draws whose look no fade or transition changes, each asked at
@@ -486,7 +486,7 @@ const POINTERS: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, Widge
 /// a radio button's dot ([`RADIO_DOT`]), a message's box
 /// ([`MESSAGE_KINDS`]) and the parts only `iced_aw`'s widgets draw, read
 /// beside them.
-const STILL_PARTS: [((&str, &str), Part); 31] = [
+const STILL_PARTS: [((&str, &str), Part); 29] = [
     (
         (
             "card.container(NONE).transition",
@@ -636,17 +636,6 @@ const STILL_PARTS: [((&str, &str), Part); 31] = [
             "segmented_control.separator(NONE).fades",
         ),
         |r, s| r.segmented_control.separator(s),
-    ),
-    (
-        ("slider.track(NONE).transition", "slider.track(NONE).fades"),
-        |r, s| r.slider.track(s),
-    ),
-    (
-        (
-            "slider.active_track(NONE).transition",
-            "slider.active_track(NONE).fades",
-        ),
-        |r, s| r.slider.active_track(s),
     ),
     (
         ("slider.tick(NONE).transition", "slider.tick(NONE).fades"),

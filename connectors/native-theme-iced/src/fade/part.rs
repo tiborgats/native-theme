@@ -181,12 +181,34 @@ impl PartFade {
                 Some(faded_look(Some(runs), &self.fades, state, look))
             }
             PartMoves::Transition(_) => {
-                let turn = (self.turn.as_ref())
-                    .filter(|turn| turn.state == state && turn.fade.is_running(turn.shown))?;
-                let shown = looks(&turn.fade.look(turn.shown).0, &look);
+                let shown = looks(&self.turning(state)?.0, &look);
                 Some(look(state).mixed(&shown, &shown))
             }
         }
+    }
+
+    /// A length of the part, `length` giving its at any state, on its way as
+    /// [`Self::look`]: `None` too where the part goes by its fades, which
+    /// change none.
+    pub(crate) fn length(
+        &self,
+        moves: Option<&PartMoves>,
+        state: WidgetState,
+        length: impl Fn(WidgetState) -> f32,
+    ) -> Option<f32> {
+        let PartMoves::Transition(_) = moves? else {
+            return None;
+        };
+        let shares = self.turning(state)?.0;
+        Some(shares.iter().map(|(at, share)| length(*at) * share).sum())
+    }
+
+    /// The states shown at the last frame on the way to `state` by the
+    /// transition; `None` where it is there.
+    fn turning(&self, state: WidgetState) -> Option<Shares<WidgetState>> {
+        let turn = (self.turn.as_ref())
+            .filter(|turn| turn.state == state && turn.fade.is_running(turn.shown))?;
+        Some(turn.fade.look(turn.shown))
     }
 
     /// Whether nothing of it moves on, also what is not drawn.

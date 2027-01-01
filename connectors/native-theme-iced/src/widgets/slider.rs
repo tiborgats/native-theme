@@ -19,7 +19,7 @@ use num_traits::FromPrimitive;
 
 use super::part_rings::{Rings, slider_rings};
 use super::text_field::{state_mut, state_of};
-use crate::fade::{FadedPart, Fades, MIXED};
+use crate::fade::{FadedPart, Fades, MIXED, PartFade, PartMoves};
 use crate::focus_ring::{Focus, rings_stay};
 use crate::opacity::ink;
 use crate::paint::bar::Bar;
@@ -130,6 +130,9 @@ pub(crate) struct SliderLook {
     pub(crate) states: [[PartsLook; 3]; 3],
     /// The handle's fades, where the theme states them.
     thumb: Option<FadedPart>,
+    /// How the groove, the filled part, the handle where it states no fades
+    /// and its dot go from one state's look to the next's.
+    moves: [Option<PartMoves>; 4],
     /// The parts while disabled.
     pub(crate) disabled: PartsLook,
     /// The handle's size along the slider and across it.
@@ -174,6 +177,17 @@ pub(crate) struct SliderLook {
     /// A right-to-left context, along either orientation: under `qt`, Left
     /// raises the value and Right lowers it (K246, K918).
     keys_rtl: bool,
+}
+
+impl SliderLook {
+    /// The parts in an enabled slider's `state`, one of [`POINTER`]'s with
+    /// one of [`FOCUS`]'s; `None` in another.
+    fn enabled_at(&self, state: WidgetState) -> Option<&PartsLook> {
+        (self.states.iter().zip(POINTER)).find_map(|(row, pointer)| {
+            (row.iter().zip(FOCUS))
+                .find_map(|(parts, focus)| (pointer | focus == state).then_some(parts))
+        })
+    }
 }
 
 /// The [`SliderLook`] of a slider of `r` along `orientation`, each part
@@ -279,6 +293,41 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
             parts(pointer | FOCUS[2])?,
         ])
     };
+    let states = || {
+        let enabled = POINTER
+            .into_iter()
+            .flat_map(|pointer| FOCUS.map(|focus| pointer | focus));
+        enabled.chain([WidgetState::DISABLED])
+    };
+    let moves = [
+        PartMoves::of(
+            r,
+            ("slider.track(NONE).transition", "slider.track(NONE).fades"),
+            states(),
+            |flags| s.track(q(flags)),
+        ),
+        PartMoves::of(
+            r,
+            (
+                "slider.active_track(NONE).transition",
+                "slider.active_track(NONE).fades",
+            ),
+            states(),
+            |flags| s.active_track(q(flags)),
+        ),
+        PartMoves::by_transition(r, "slider.thumb(NONE).transition", states(), |flags| {
+            s.thumb(q(flags))
+        }),
+        PartMoves::of(
+            r,
+            (
+                "slider.thumb_dot(NONE).transition",
+                "slider.thumb_dot(NONE).fades",
+            ),
+            states(),
+            |flags| s.thumb_dot(q(flags)),
+        ),
+    ];
     let fade = s
         .disabled_opacity
         .filter(|opacity| opacity.is_finite() && *opacity < 1.0)
@@ -292,6 +341,7 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
             &THUMB_FLAGS,
             |flags| Look::of(&thumb(flags), "slider.thumb", None),
         )?,
+        moves,
         disabled: parts(WidgetState::DISABLED)?,
         handle,
         space,
@@ -336,8 +386,10 @@ pub(crate) fn slider_look(r: &ResolvedTheme, orientation: Orientation) -> Mapped
 /// takes no other key.
 /// The handle shows hovered while the pointer is over it, under `QSlider`
 /// over its whole square box, the corners outside the round knob included
-/// (K1113, K1114), the other parts while it is over the slider. With [`Slider::ticks`] it draws marks
-/// beside the groove. From right to left a horizontal one starts at its
+/// (K1113, K1114), the other parts while it is over the slider; each part goes from one
+/// state's look to the next's by the fades it states, else by its
+/// transition, the dot's size with it. With [`Slider::ticks`] it draws marks
+/// beside the groove, which change at once. From right to left a horizontal one starts at its
 /// right end.
 pub struct Slider<'a, T, Message> {
     range: RangeInclusive<T>,
@@ -592,6 +644,8 @@ struct State {
     pointer: Option<[usize; 2]>,
     /// The handle's fades.
     fades: Fades,
+    /// The ways of the parts of [`SliderLook::moves`].
+    ways: [PartFade; 4],
 }
 
 /// A left press held on the groove under `QSlider`.
@@ -615,12 +669,15 @@ fn focused(focus: Focus) -> usize {
     }
 }
 
-/// The state of the handle with the pointer's index into [`POINTER`].
-fn thumb_state(enabled: bool, pointer: usize, focus: Focus) -> WidgetState {
-    match (POINTER.get(pointer), FOCUS.get(focused(focus))) {
-        (Some(pointer), Some(focus)) if enabled => *pointer | *focus,
-        _ => WidgetState::DISABLED,
-    }
+/// The states of the slider and of its handle with the pointer's indices into
+/// [`POINTER`].
+fn part_states(enabled: bool, pointer: [usize; 2], focus: Focus) -> [WidgetState; 2] {
+    pointer.map(
+        |pointer| match (POINTER.get(pointer), FOCUS.get(focused(focus))) {
+            (Some(pointer), Some(focus)) if enabled => *pointer | *focus,
+            _ => WidgetState::DISABLED,
+        },
+    )
 }
 
 impl<T, Message> Slider<'_, T, Message>
@@ -1132,6 +1189,7 @@ where
             focus: Focus::default(),
             pointer: None,
             fades: Fades::default(),
+            ways: Default::default(),
         })
     }
 
@@ -1254,10 +1312,14 @@ where
         (state.focus).come_and_go(event, &stays, shell);
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.pointer = Some(pointer);
-            if let Some(thumb) = self.look().and_then(|look| look.thumb.as_ref()) {
-                let [_, handle] = pointer;
-                let shown = thumb_state(self.enabled, handle, state.focus);
-                let (_, running) = state.fades.frame(&thumb.runs, shown, *now);
+            if let Some(look) = self.look() {
+                let [slider, handle] = part_states(self.enabled, pointer, state.focus);
+                let mut running = (look.thumb.as_ref())
+                    .is_some_and(|thumb| state.fades.frame(&thumb.runs, handle, *now).1);
+                let states = [slider, slider, handle, handle];
+                for ((way, moves), shown) in state.ways.iter_mut().zip(&look.moves).zip(states) {
+                    running |= way.frame(moves.as_ref(), shown, *now);
+                }
                 if running {
                     shell.request_redraw();
                 }
@@ -1293,34 +1355,39 @@ where
             ..state.focus
         };
         let [slider, handle] = state.pointer.unwrap_or_default();
-        let at = |pointer: usize| {
-            look.states
-                .get(pointer)
-                .and_then(|row| row.get(focused(focus)))
-        };
-        let (parts, thumb, dot) = if self.enabled {
-            let (Some(parts), Some(held)) = (at(slider), at(handle)) else {
-                return;
-            };
-            let thumb = match &look.thumb {
-                Some(thumb) => {
-                    thumb.look(&state.fades, thumb_state(true, handle, focus), &held.thumb)
-                }
-                None => held.thumb.clone(),
-            };
-            (parts.clone(), thumb, held.dot.clone())
-        } else {
+        let at = |state: WidgetState| -> PartsLook {
+            if let Some(parts) = look.enabled_at(state) {
+                return parts.clone();
+            }
             let [[rest, ..], ..] = &look.states;
-            let disabled = match look.fade {
+            match look.fade {
                 Some((opacity, window)) => match self.backdrop.or(window) {
                     Some(backdrop) => look.disabled.dimmed_over(rest, backdrop, opacity),
                     None => look.disabled.clone(),
                 },
                 None => look.disabled.clone(),
-            };
-            let (thumb, dot) = (disabled.thumb.clone(), disabled.dot.clone());
-            (disabled, thumb, dot)
+            }
         };
+        let [slider, handle] = part_states(self.enabled, [slider, handle], focus);
+        let (mut parts, held) = (at(slider), at(handle));
+        let [track, active_track, knob, dot] = &state.ways;
+        let [track_moves, active_moves, knob_moves, dot_moves] = &look.moves;
+        let moved = |way: &PartFade, moves: &Option<PartMoves>, part: fn(PartsLook) -> Look| {
+            way.look(moves.as_ref(), slider, |state| part(at(state)))
+        };
+        if let Some(way) = moved(track, track_moves, |parts| parts.track) {
+            parts.track = way;
+        }
+        if let Some(way) = moved(active_track, active_moves, |parts| parts.active_track) {
+            parts.active_track = way;
+        }
+        let thumb = match &look.thumb {
+            Some(thumb) if self.enabled => thumb.look(&state.fades, handle, &held.thumb),
+            _ => (knob.look(knob_moves.as_ref(), handle, |state| at(state).thumb))
+                .unwrap_or(held.thumb),
+        };
+        let dot = (held.dot)
+            .map(|own| own.on_its_way(dot, dot_moves.as_ref(), handle, |state| at(state).dot));
         let value: f64 = self.value.into();
         let Some(centre) = self.position(&geometry, value) else {
             return;

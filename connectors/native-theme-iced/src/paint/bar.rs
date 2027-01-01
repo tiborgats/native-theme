@@ -3,11 +3,12 @@
 //! the dot in a slider's handle.
 
 use iced_core::{Color, Rectangle};
-use native_theme::{Edges, Paint, PartStated, PartStyle};
+use native_theme::{Edges, Paint, PartStated, PartStyle, WidgetState};
 
 use super::pixels::{whole_rows, whole_span};
 use super::{Look, paint_part};
 use crate::Mapped;
+use crate::fade::{PartFade, PartMoves};
 
 /// The part, its least size and its distance from the box's edges.
 #[derive(Clone, Debug, PartialEq)]
@@ -54,6 +55,46 @@ impl Bar {
         Self {
             look,
             ..self.clone()
+        }
+    }
+
+    /// This bar at `state` as `fade` shows it on its way there by `moves`,
+    /// `bar` giving it at any state: its look, its size and its corners; one
+    /// without a size there, as large as at `state`.
+    pub(crate) fn on_its_way(
+        self,
+        fade: &PartFade,
+        moves: Option<&PartMoves>,
+        state: WidgetState,
+        bar: impl Fn(WidgetState) -> Option<Self>,
+    ) -> Self {
+        let cleared = || self.look.clone().cleared();
+        let look = fade.look(moves, state, |at| {
+            bar(at).map_or_else(cleared, |bar| bar.look)
+        });
+        let Some(look) = look else {
+            return self;
+        };
+        let length = |own: f32, of: &dyn Fn(Self) -> Option<f32>| {
+            fade.length(moves, state, |at| bar(at).and_then(of).unwrap_or(own))
+                .unwrap_or(own)
+        };
+        let [width, height] = self.size;
+        let size = [
+            width.map(|own| length(own, &|bar| bar.size[0])),
+            height.map(|own| length(own, &|bar| bar.size[1])),
+        ];
+        let [top_left, top_right, bottom_right, bottom_left] = self.look.radii();
+        let radii = [
+            length(top_left, &|bar| Some(bar.look.radii()[0])),
+            length(top_right, &|bar| Some(bar.look.radii()[1])),
+            length(bottom_right, &|bar| Some(bar.look.radii()[2])),
+            length(bottom_left, &|bar| Some(bar.look.radii()[3])),
+        ];
+        Self {
+            look: look.with_radii(radii),
+            size,
+            ..self
         }
     }
 
