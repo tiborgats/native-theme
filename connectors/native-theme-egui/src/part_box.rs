@@ -597,21 +597,26 @@ fn stated_as(own: u8, stated: Option<f32>) -> Option<f32> {
 }
 
 /// The corners the shadows of `part`'s box are laid on, as [`crate::shadow_shape_on`] takes them,
-/// where egui paints the box with the corners `own`: those on the circle, or, where the part
-/// states the continuous curve, on it, at the radii [`part_box`] draws.
+/// where egui paints the box with the corners `own`: those, or, where [`part_box`] draws the box,
+/// the radii it draws, on the curve it draws them on.
 #[must_use]
 pub fn shadow_corners(own: CornerRadius, part: &PartStyle) -> ([f32; 4], CornerCurve) {
     let own = [own.nw, own.ne, own.se, own.sw];
-    if !continuous(part) {
-        return (own.map(f32::from), CornerCurve::Circular);
-    }
     let mut corners = own.map(f32::from);
+    if !states_more(part) {
+        return (corners, CornerCurve::Circular);
+    }
     if let Some(stated) = crate::corners_of(part) {
         for ((corner, own), stated) in corners.iter_mut().zip(own).zip(stated) {
             *corner = stated_as(own, Some(stated)).unwrap_or(*corner);
         }
     }
-    (corners, CornerCurve::Continuous)
+    let curve = if continuous(part) {
+        CornerCurve::Continuous
+    } else {
+        CornerCurve::Circular
+    };
+    (corners, curve)
 }
 
 /// The outline of `painted` on `rect`: each corner at the radius `part` states where `painted`'s

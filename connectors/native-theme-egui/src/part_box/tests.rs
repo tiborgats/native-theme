@@ -262,8 +262,7 @@ fn a_small_box_with_a_continuous_corner_is_whole() {
 }
 
 /// The line beside a continuous corner is whole pixels wide at a fractional scale, one at 1.25 and
-/// two at 1.5, and the shadows take the same curve at the stated radius, 10.4 where egui's own
-/// corner is 10. At its exact width it covered a quarter of the next pixel too.
+/// two at 1.5. At its exact width it covered a quarter of the next pixel too.
 #[test]
 fn a_continuous_corners_line_is_whole_pixels() {
     let line = Line::Uniform {
@@ -288,15 +287,34 @@ fn a_continuous_corners_line_is_whole_pixels() {
         let wide = path.stroke.width * pixels_per_point;
         assert!((wide - pixels).abs() < 1e-3, "{pixels_per_point}: {wide}");
     }
-    let corners = shadow_corners(frame.corner_radius, &stated);
-    assert_eq!(corners, ([10.4; 4], CornerCurve::Continuous));
-    let circular = part(
-        Paint::Solid(RED),
-        Line::NONE,
-        round(10.4, CornerCurve::Circular),
-    );
-    let corners = shadow_corners(frame.corner_radius, &circular);
-    assert_eq!(corners, ([10.0; 4], CornerCurve::Circular));
+}
+
+/// The shadows lie on the corners the box is drawn with: at the stated 10.4, on the continuous
+/// curve and on the circle, where [`part_box`] draws it, and at egui's whole 10 where egui does. A
+/// gradient's box and its shadow stood on corners of their own.
+#[test]
+fn a_shadow_has_its_boxs_corners() {
+    let (circular, continuous) = (CornerCurve::Circular, CornerCurve::Continuous);
+    let graded = || linear(180.0, &[(0.0, RED), (1.0, BLUE)]);
+    let lower = || {
+        Line::sides(
+            StrokeSide::default(),
+            StrokeSide::default(),
+            side(1.0, BLACK),
+            StrokeSide::default(),
+            StrokeAlign::Inside,
+        )
+    };
+    for (fill, line, curve, radius) in [
+        (Paint::Solid(RED), Line::None, continuous, 10.4),
+        (graded(), Line::None, circular, 10.4),
+        (Paint::Solid(RED), lower(), circular, 10.4),
+        (Paint::Solid(RED), Line::None, circular, 10.0),
+    ] {
+        let stated = part(fill, line, round(10.4, curve));
+        let corners = shadow_corners(Radius::same(10), &stated);
+        assert_eq!(corners, ([radius; 4], curve), "{stated:?}");
+    }
 }
 
 /// The line on a continuous corner is the frame's, along the inside of the curve, and a corner
