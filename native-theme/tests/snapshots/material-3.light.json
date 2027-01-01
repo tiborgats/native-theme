@@ -276,14 +276,17 @@
     },
     "inner_stroke": "none",
     "offset": 2.0,
+    "offset_sides": null,
     "corners": null,
-    "trigger": "keyboard_only"
+    "trigger": "keyboard_only",
+    "timeout_ms": null
   },
   "caret": {
     "width": null,
     "blink_on_ms": 500,
     "blink_off_ms": 500,
     "blink_timeout_ms": null,
+    "fade_ms": null,
     "shape": null,
     "shown_in_read_only": null,
     "direction_mark": null
