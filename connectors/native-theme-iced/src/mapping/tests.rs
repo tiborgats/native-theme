@@ -102,7 +102,9 @@ fn the_spinner_turns_once_per_stated_period() -> TestResult {
     for (preset, mut r) in every_preset() {
         assert_eq!(
             super::spinner_look(&r)?.period_ms,
-            r.spinner.period_ms.and_then(std::num::NonZeroU32::new),
+            r.spinner
+                .period_ms
+                .and_then(|ms| std::num::NonZeroU32::new(ms as u32)),
             "{preset:?}"
         );
         if preset == Preset::KdeBreeze {
@@ -111,13 +113,13 @@ fn the_spinner_turns_once_per_stated_period() -> TestResult {
                 std::num::NonZeroU32::new(2_000)
             );
         }
-        r.spinner.period_ms = Some(1_200);
+        r.spinner.period_ms = Some(1_200.0);
         assert_eq!(
             super::spinner_look(&r)?.period_ms,
             std::num::NonZeroU32::new(1_200),
             "{preset:?}"
         );
-        r.spinner.period_ms = Some(0);
+        r.spinner.period_ms = Some(0.0);
         assert_eq!(
             super::spinner_look(&r).err(),
             Some(Unmapped("spinner.period_ms")),

@@ -1400,7 +1400,7 @@ ruled_widget! {
     InputWidget {
         origin, disabled_opacity, step_column, step_buttons, text_box_height, wheel_steps,
         interaction, caret_typing, password_mask, password_reveal_ms;
-        field, text, placeholder, helper_text, step_arrow
+        field, text, placeholder, helper_text, step_arrow, step_button
     }
     CheckboxWidget {
         origin, label_gap, disabled_opacity, checked_fill_alpha, hover_line_over, check_reveal;
@@ -1425,7 +1425,7 @@ ruled_widget! {
         track, fill, label
     }
     ScrollbarWidget {
-        origin, min_thumb_length, overlay_mode, idle_line_weight, interaction;
+        origin, min_thumb_length, overlay_mode, idle_line_weight, track_painted_width, interaction;
         track, thumb
     }
     TabWidget {
