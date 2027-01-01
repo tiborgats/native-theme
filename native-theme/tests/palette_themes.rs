@@ -94,6 +94,28 @@ fn a_status_text_is_readable_on_every_palette_s_colour() -> TestResult {
     Ok(())
 }
 
+/// An explicit accent over a palette is the informational fill on Windows and
+/// GNOME. Its text there is chosen as on the palette's own colour: white would
+/// stand on this yellow at 1.67.
+#[test]
+fn an_information_text_is_readable_on_an_explicit_accent() -> TestResult {
+    for name in Palette::BUNDLED_NAMES {
+        let palette = Palette::from_name(name).ok_or("a bundled name without a palette")?;
+        let ctx = ThemeContext::default().with_scheme(palette.scheme);
+        for preset in Preset::ALL {
+            let theme = Theme::preset(*preset)
+                .with_palette(palette.clone())
+                .with_accent(Color::from_srgb8(0xf5, 0xc2, 0x11, 0xff))
+                .resolve(&ctx);
+            let info = theme.colors.info;
+            let fill = info.fill.composite_over(palette.window_bg);
+            let ratio = info.foreground.composite_over(fill).contrast_ratio(fill);
+            assert!(ratio >= 4.5, "{}+{name}: {ratio}", preset.as_str());
+        }
+    }
+    Ok(())
+}
+
 /// Kirigami moves a badge's text towards its fill through the colours between
 /// the two: over Tokyo Night Day's warning that would be a light blue at 1.56.
 #[test]
@@ -163,8 +185,8 @@ fn solid(fill: &Paint) -> Option<Color> {
     }
 }
 
-/// On Windows a palette's `surface_bg` is the ground of the flyouts, which
-/// have to stand apart from the window's: by their ground or their line.
+/// On Windows a flyout's ground is the palette's `surface_bg` inside its
+/// `border`, and by one of the two it stands apart from the window.
 #[test]
 fn a_windows_flyout_stands_apart_from_every_palette_s_window() -> TestResult {
     for name in Palette::BUNDLED_NAMES {
@@ -172,21 +194,23 @@ fn a_windows_flyout_stands_apart_from_every_palette_s_window() -> TestResult {
         let ctx = ThemeContext::default().with_scheme(palette.scheme);
         let window = palette.window_bg;
         let theme = Theme::preset(Preset::Windows11)
-            .with_palette(palette)
+            .with_palette(palette.clone())
             .resolve(&ctx);
         for (part, panel) in [
             ("menu", theme.menu.panel(WidgetState::NONE)),
             ("drop-down list", theme.combo_box.list(WidgetState::NONE)),
             ("popover", theme.popover.panel.clone()),
         ] {
-            let ground = solid(&panel.fill).ok_or("a flyout without a ground")?;
             let line = match panel.stroke {
                 Stroke::Uniform { width, color, .. } if width > 0.0 => Some(color),
                 _ => None,
             };
+            let ground = solid(&panel.fill);
+            assert_eq!(ground, Some(palette.surface_bg), "{name}: the {part}");
+            assert_eq!(line, Some(palette.border), "{name}: the {part}'s line");
             assert!(
-                ground != window || line.is_some_and(|line| line != window),
-                "{name}: the {part}'s ground {ground:?} and line {line:?} on {window:?}"
+                ground != Some(window) || line != Some(window),
+                "{name}: the {part} is the window's colour, {window:?}"
             );
         }
     }

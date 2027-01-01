@@ -43,7 +43,8 @@
 //! ground under the palette's text, nor its black or white a layer over the
 //! palette's ground: the menu, the drop-down list, the scroll bar's groove
 //! and the selected and the pressed tab take `surface_bg`, the focused text
-//! field and the calendar `view_bg`; the layer of a hovered, pressed or
+//! field and the calendar `view_bg`; an inactive window's title is
+//! `foreground_muted`; the layer of a hovered, pressed or
 //! selected row, button or tab (`SubtleFillColor*`) is `foreground`, the text
 //! on a pressed accent fill (`TextOnAccentFillColorSecondary`) `accent_fg`,
 //! each at WinUI's alpha ([`lay_palette_layers_over`]). Every other colour
@@ -365,6 +366,8 @@ struct SchemeColors {
     sidebar_background: Color,
     /// The active window's title; a palette's `foreground` replaces it.
     title: Color,
+    /// An inactive window's title; a palette's `foreground_muted` replaces it
+    /// outside high contrast.
     inactive_title: Color,
     error_background: Color,
     warning_background: Color,
@@ -2777,11 +2780,12 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, explicit_accent: bool) {
     c.selection_foreground = p.selection_fg;
 }
 
-/// Lay the palette `p` over `c`'s grounds and layers that no slot names: the
-/// flyouts' and the selected and the pressed tab's ground on `surface_bg`,
-/// the focused text field's and the calendar's on `view_bg`, the subtle fills
-/// in `foreground`, the text on a pressed accent fill in `accent_fg` unless
-/// an explicit accent (`explicit_accent`) replaces it, each at WinUI's alpha.
+/// Lay the palette `p` over `c`'s grounds, layers and fainter texts that no
+/// slot names: the flyouts' and the selected and the pressed tab's ground on
+/// `surface_bg`, the focused text field's and the calendar's on `view_bg`, the
+/// title of an inactive window in `foreground_muted`, the subtle fills in
+/// `foreground`, the text on a pressed accent fill in `accent_fg` unless an
+/// explicit accent (`explicit_accent`) replaces it, each at WinUI's alpha.
 /// Under high contrast they stay the system's.
 fn lay_palette_layers_over(c: &mut SchemeColors, p: &Palette, explicit_accent: bool) {
     c.acrylic_fill = p.surface_bg;
@@ -2789,6 +2793,7 @@ fn lay_palette_layers_over(c: &mut SchemeColors, p: &Palette, explicit_accent: b
     c.tab_selected = p.surface_bg;
     c.tab_pressed = p.surface_bg.mul_alpha(c.tab_pressed.a);
     c.input_active_fill = p.view_bg.mul_alpha(c.input_active_fill.a);
+    c.inactive_title = p.foreground_muted;
     for layer in [
         &mut c.subtle_fill,
         &mut c.subtle_fill_pressed,
@@ -3038,8 +3043,9 @@ fn roles(
         error: status(c.error),
         warning: status(c.warning),
         success: status(c.success),
-        // An explicit accent is the informational fill ([`lay_explicit_accent_over`]).
-        info: if explicit_accent {
+        // An explicit accent is the informational fill ([`lay_explicit_accent_over`]); over a
+        // palette its text is chosen as on the palette's own.
+        info: if explicit_accent && palette.is_none() {
             StatusColors {
                 foreground: c.status_foreground,
                 origin: RoleOrigin::Custom,

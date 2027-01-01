@@ -2974,10 +2974,13 @@ fn roles(
         error: status(c.error, c.error_foreground),
         warning: status(c.warning, c.warning_foreground),
         success: status(c.success, c.success_foreground),
-        info: accent_slots.map_or_else(
-            || status(c.accent, c.accent_foreground),
-            |p| status(p.info, p.text_on(p.info, c.accent_foreground)),
-        ),
+        // An explicit accent is the informational fill; over a palette its text is chosen as on
+        // the palette's own ([`Palette::text_on`]).
+        info: {
+            let fill = accent_slots.map_or(c.accent, |p| p.info);
+            let own = c.accent_foreground;
+            status(fill, palette.map_or(own, |p| p.text_on(fill, own)))
+        },
     }
 }
 

@@ -681,6 +681,38 @@ fn a_pressed_link_wins_over_the_pointer_and_a_disabled_one_over_both() {
     }
 }
 
+/// Under a palette the title of an inactive window is its muted text; WinUI's
+/// grey stood at 2.44 on Tokyo Night Day's window. High contrast keeps the
+/// system's grey text.
+#[test]
+fn a_palette_letters_an_inactive_window_s_title() {
+    let state = WindowState::default();
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let p = distinct_palette(scheme);
+        let ctx = ThemeContext::default()
+            .with_scheme(scheme)
+            .with_window_active(false);
+        let theme = Theme::preset(Preset::Windows11)
+            .with_palette(p.clone())
+            .resolve(&ctx);
+        assert_eq!(theme.window.title(state).color, p.foreground_muted);
+    }
+    let gray = Color::from_srgb8(0, 0, 5, 0xff);
+    let ctx = ThemeContext::light()
+        .with_contrast(Contrast::High)
+        .with_window_active(false);
+    let kept = Theme::preset(Preset::Windows11)
+        .with_system_overrides(high_contrast_system(
+            Color::from_srgb8(0, 0, 2, 0xff),
+            None,
+            gray,
+        ))
+        .with_palette(distinct_palette(Scheme::Light))
+        .preserve_palette_in_high_contrast(true)
+        .resolve(&ctx);
+    assert_eq!(kept.window.title(state).color, gray);
+}
+
 #[test]
 fn an_inactive_window_has_the_inactive_title() {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
