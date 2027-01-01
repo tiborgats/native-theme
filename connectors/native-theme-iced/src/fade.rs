@@ -374,7 +374,7 @@ impl Motion {
 
 /// A look on its way from one to another: `left` at position 0, `goes_to`
 /// at position 1, the position at `mark` and the way it moves from there.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Fade<T> {
     left: T,
     goes_to: T,

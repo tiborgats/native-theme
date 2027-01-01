@@ -8,12 +8,13 @@ use iced_core::{Event, Shell, window};
 
 use super::timeout::Stays;
 use super::{Focus, RingLook, UnderlineLook};
-use crate::fade::{Crossing, Motion};
+use crate::fade::{Fade, Motion};
 
 /// An indicator's way in or out, as of the last frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Turn {
-    crossing: Crossing,
+    /// How whole it is: 1 in, 0 gone.
+    weight: Fade<f32>,
     /// Whether the focus it last showed followed a key, which says which of
     /// two indicators leaves.
     by_key: bool,
@@ -102,8 +103,9 @@ impl Focus {
         let shown = self.field
             && self.window
             && of(self.by_key).any(|stay| !self.quiet.gone(stay.timeout_ms));
+        let end = if shown { 1.0 } else { 0.0 };
         let turn = self.turn.get_or_insert(Turn {
-            crossing: Crossing::settled(shown, now),
+            weight: Fade::new(end, now),
             by_key: self.by_key,
             now,
         });
@@ -111,11 +113,9 @@ impl Focus {
             turn.by_key = self.by_key;
         }
         let motion = of(turn.by_key).find_map(|stay| stay.motion);
-        turn.crossing.go(shown, motion, now);
+        turn.weight.go(end, motion, now);
         turn.now = now;
-        if turn.crossing.running(now).is_some() {
-            shell.request_redraw();
-        }
+        turn.weight.request_frames(now, shell);
     }
 
     /// The indicator drawn: none where the field lacks the focus or the
@@ -134,17 +134,14 @@ impl Focus {
         };
         let shown = of(self.by_key)
             .filter(|own| self.field && self.window && !self.quiet.gone(own.timeout_ms()));
-        let running = self
-            .turn
-            .and_then(|turn| turn.crossing.running(turn.now).map(|at| (turn, at)));
-        let Some((turn, at)) = running else {
+        let Some(turn) = self.turn.filter(|turn| turn.weight.is_running(turn.now)) else {
             return shown;
         };
         let own = shown.or_else(|| of(turn.by_key).filter(|own| own.motion().is_some()))?;
         if own.motion().is_none() {
             return Some(own);
         }
-        let weight = at.clamp(0.0, 1.0);
+        let weight = turn.weight.look(turn.now).clamp(0.0, 1.0);
         (weight > 0.0).then(|| own.at(weight))
     }
 }

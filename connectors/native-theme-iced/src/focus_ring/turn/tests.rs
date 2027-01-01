@@ -97,6 +97,28 @@ fn a_ring_comes_and_goes_along_its_transition() -> TestResult {
     Ok(())
 }
 
+/// The ring leaves along its curve read forward, fast first where the curve
+/// is: half-way through a quart-out 1/16 of it is left, as 15/16 of it was
+/// there half-way in. Read backwards 15/16 would be left.
+#[test]
+fn a_ring_leaves_along_its_curve_read_forward() -> TestResult {
+    let own = ring(&theme(MotionPreference::Full, Some(Timing::QuartOut)), None)?;
+    let rings = (Some(own), Some(own));
+    let start = Instant::now();
+    let at = |ms| start + Duration::from_millis(ms);
+    let mut focus = Focus::default();
+    let _ = frame(&mut focus, rings, at(0));
+    focus.focus();
+    let _ = frame(&mut focus, rings, at(0));
+    assert_frame(frame(&mut focus, rings, at(100)), Some(0.9375), true);
+    assert_frame(frame(&mut focus, rings, at(200)), Some(1.0), false);
+    focus.unfocus();
+    let _ = frame(&mut focus, rings, at(300));
+    assert_frame(frame(&mut focus, rings, at(400)), Some(0.0625), true);
+    assert_frame(frame(&mut focus, rings, at(500)), None, false);
+    Ok(())
+}
+
 /// The ring that leaves is the one the focus showed: a key's, where the
 /// theme shows none for a click; and one that is gone by its time without a
 /// key leaves along its transition too.
