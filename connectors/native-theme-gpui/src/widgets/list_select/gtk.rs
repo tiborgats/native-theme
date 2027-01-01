@@ -159,7 +159,7 @@ fn confirm(window: &mut Window, cx: &mut App) {
 
 /// The key `event` in `list`, which has the focus: whether the list took it.
 /// A repeat of a held key activates and turns over nothing more.
-pub(super) fn list_typed<D: ListSelection>(
+pub(super) fn list_typed<D: SelectingListDelegate>(
     list: &WeakEntity<ListState<D>>,
     event: &KeyDownEvent,
     window: &mut Window,
@@ -401,7 +401,7 @@ pub(super) struct Stray {
 
 impl Stray {
     /// Of the list's row `row`.
-    pub(super) fn of<D: ListSelection>(row: usize, cx: &Context<ListState<D>>) -> Self {
+    pub(super) fn of<D: SelectingListDelegate>(row: usize, cx: &Context<ListState<D>>) -> Self {
         let (left, over) = (cx.entity().downgrade(), cx.entity().downgrade());
         Self {
             left: Rc::new(move |cx: &mut App| {

@@ -1,9 +1,9 @@
 //! The chosen row's mark where the theme places it
-//! (`combo_box.item_check`, `combo_box.item_check_place`) and the open
+//! (`combo_box.item_check`, `combo_box.item_check_placement`) and the open
 //! list's greatest height (`combo_box.list(NONE).max_size[1]`).
 
 use gpui_base::LayoutDirection;
-use native_theme::{CheckboxRule, MarkShape, RowCheckPlace};
+use native_theme::{CheckboxRule, MarkShape, RowCheckPlacement};
 
 use super::*;
 
@@ -12,7 +12,7 @@ const MARK: &str = "native-drop-row-check";
 /// `preset`'s light theme with a check mark that is its whole square, rows
 /// padded 8 above, 12 right, 8 below and 16 left, the first one 14 below,
 /// and the mark at `place` as `icon` states it.
-fn placed(preset: Preset, place: RowCheckPlace, icon: IconPatch) -> ResolvedTheme {
+fn placed(preset: Preset, place: RowCheckPlacement, icon: IconPatch) -> ResolvedTheme {
     let mut r = preset_resolved(preset, &ThemeContext::light());
     r.marks.check = Some(MarkShape::Boxes {
         boxes: [[0.0, 0.0, 1.0, 1.0]].into(),
@@ -20,7 +20,7 @@ fn placed(preset: Preset, place: RowCheckPlace, icon: IconPatch) -> ResolvedThem
     });
     r.combo_box.row_padding = Some(Edges::new(8.0, 12.0, 8.0, 16.0));
     r.combo_box.first_row_padding = Some(Edges::new(8.0, 12.0, 14.0, 16.0));
-    r.combo_box.item_check_place = Some(place);
+    r.combo_box.item_check_placement = Some(place);
     r.apply_patch(&ThemePatch::new().combo_box(ComboBoxRule::new().item_check(icon)));
     r
 }
@@ -38,7 +38,7 @@ fn a_leading_mark_has_its_column_in_every_row(cx: &mut TestAppContext) {
     };
     for preset in [Preset::Adwaita, Preset::KdeBreeze] {
         let lefts = |room: f32| {
-            let place = RowCheckPlace::Leading { inset: 5.0, room };
+            let place = RowCheckPlacement::Leading { inset: 5.0, room };
             let r = placed(preset, place, icon());
             let mut app = cx.clone();
             let cx = opened(&mut app, &r, None);
@@ -63,7 +63,7 @@ fn a_leading_mark_has_its_column_in_every_row(cx: &mut TestAppContext) {
 /// from it. Without the margin the mark stands 5 from the row's edge.
 #[gpui::test]
 fn a_leading_mark_counts_from_inside_the_items_box(cx: &mut TestAppContext) {
-    let place = RowCheckPlace::Leading {
+    let place = RowCheckPlacement::Leading {
         inset: 5.0,
         room: 20.0,
     };
@@ -84,7 +84,7 @@ fn a_leading_mark_counts_from_inside_the_items_box(cx: &mut TestAppContext) {
 /// Right to left the mark counts from the right edge.
 #[gpui::test]
 fn a_leading_mark_counts_from_the_reading_side(cx: &mut TestAppContext) {
-    let place = RowCheckPlace::Leading {
+    let place = RowCheckPlacement::Leading {
         inset: 5.0,
         room: 20.0,
     };
@@ -104,7 +104,11 @@ fn a_leading_mark_counts_from_the_reading_side(cx: &mut TestAppContext) {
 /// row higher.
 #[gpui::test]
 fn a_trailing_mark_ends_at_the_rows_padding(cx: &mut TestAppContext) {
-    let mut r = placed(Preset::KdeBreeze, RowCheckPlace::Trailing, IconPatch::new());
+    let mut r = placed(
+        Preset::KdeBreeze,
+        RowCheckPlacement::Trailing,
+        IconPatch::new(),
+    );
     let checkmark = IconPatch::new().color(MAGENTA);
     r.apply_patch(&ThemePatch::new().checkbox(CheckboxRule::new().checkmark(checkmark)));
     let size = r.checkbox.checkmark(WidgetState::NONE).size;

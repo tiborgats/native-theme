@@ -3074,11 +3074,11 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
     .instance("items", format!("{labels}, the last under a section header; a click chooses one. The Sidebar draws its items itself, so it reports for them"))
     .instance("width", match native.and_then(|r| r.sidebar.width) {
         Some(native_theme::SidebarWidth::Fixed(width)) => format!("{}px, sidebar.width", px_text(width)),
-        Some(native_theme::SidebarWidth::Fraction { of_window, least, greatest }) => format!(
+        Some(native_theme::SidebarWidth::Fraction { of_window, min, max }) => format!(
             "{} of the window's width, {}px at least{}, sidebar.width",
             px_text(of_window),
-            px_text(least),
-            greatest.map_or_else(String::new, |greatest| format!(" and {}px at most", px_text(greatest))),
+            px_text(min),
+            max.map_or_else(String::new, |max| format!(" and {}px at most", px_text(max))),
         ),
         _ => "the sample's own, as the theme states no sidebar.width: a caller's style sets it over SIDEBAR_WIDTH, the Sidebar's own there (native-theme-gpui/widgets/sidebar.rs, SIDEBAR_WIDTH)".to_string(),
     })

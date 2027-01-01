@@ -94,7 +94,7 @@ impl ListDelegate for Rows {
     }
 }
 
-impl ListSelection for Rows {
+impl SelectingListDelegate for Rows {
     fn row_selection(&self) -> &RowSelection {
         &self.rows
     }
@@ -107,7 +107,12 @@ impl ListSelection for Rows {
         TEXTS.get(row).map(|text| SharedString::from(*text))
     }
 
-    fn menu_key(&mut self, _: KeyMenu, _: &mut Window, _: &mut Context<ListState<Self>>) -> bool {
+    fn menu_key(
+        &mut self,
+        _: KeyMenuPlace,
+        _: &mut Window,
+        _: &mut Context<ListState<Self>>,
+    ) -> bool {
         self.menus.set(self.menus.get() + 1);
         true
     }

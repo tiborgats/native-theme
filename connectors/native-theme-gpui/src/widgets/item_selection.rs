@@ -1,8 +1,8 @@
 //! [`ItemSelection`]: the selected items of a list or a table view that
 //! may select several, kept as a Qt item view keeps them under its
 //! selection mode (kde-more.md K1172, K1173, K1182 to K1184, K1258 to
-//! K1279); and [`KeyMenu`], where such a view's Menu key opens its context
-//! menu (K1185, K1218 to K1223).
+//! K1279); and [`KeyMenuPlace`], where such a view's Menu key opens its
+//! context menu (K1185, K1218 to K1223).
 
 use std::collections::BTreeSet;
 
@@ -896,7 +896,7 @@ impl ItemSelection {
 /// and on which side of it the menu opens right to left. Shift+F10 opens no
 /// menu in such a view (K1185, K1221).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct KeyMenu {
+pub struct KeyMenuPlace {
     /// The point the menu opens at, in the window: the current item's
     /// centre, wherever it lies, in view or scrolled out of it, the view not
     /// scrolled; with no current item the view's middle.

@@ -52,7 +52,7 @@ use crate::mapping::builders;
 /// use native_theme_gpui::native_theme::{ResolvedTheme, WidgetState};
 /// use native_theme_gpui::widgets::{Checkbox, group_box_mnemonic};
 ///
-/// # fn f(resolved: &ResolvedTheme) -> native_theme_gpui::Mapped<gpui::AnyElement> {
+/// # fn f(resolved: &ResolvedTheme) -> native_theme_gpui::Mapped<gpui_kit::AnyElement> {
 /// let wrap = Checkbox::new("wrap").label("Wrap lines");
 /// group_box_mnemonic(resolved, WidgetState::NONE, "&Appearance", wrap)
 /// # }

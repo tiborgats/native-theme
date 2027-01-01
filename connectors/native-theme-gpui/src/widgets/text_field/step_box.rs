@@ -2,8 +2,8 @@
 //! `Row`) and the box of each (`input.step_button`), under its glyph.
 
 use gpui::{
-    App, InteractiveElement as _, IntoElement, Length, ParentElement as _, RenderOnce, Styled as _,
-    Window, div, px, relative, rems,
+    App, InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, Styled as _, Window,
+    div, px, relative,
 };
 use gpui_base::Placement;
 use native_theme::{
@@ -21,39 +21,29 @@ const HOME: &str = "input.step_button";
 
 /// Whether `r` states the step buttons beside each other.
 pub(super) fn is_row(r: &ResolvedTheme) -> bool {
-    r.input.step_buttons == Some(StepButtons::Row)
+    matches!(r.input.step_buttons, Some(StepButtons::Row { .. }))
 }
 
-/// The room the two take from the value at the trailing end, `column` being
-/// `input.step_column`: both widths and their distance from the field's
-/// edge, else two of component's `min_w_8`.
-pub(super) fn room(column: Option<[f32; 3]>) -> Length {
-    match column {
-        Some([from_edge, width, _]) => px(from_edge + width + width).into(),
-        None => rems(4.).into(),
-    }
-}
-
-/// `button` beside the other one, touching it, at the trailing end of the
-/// field, the left where `rtl`: the increment (`to` the top) at the end and
-/// the decrement before it, each as large as `column` states, in the middle
-/// of the field's height, else `w_8` wide and as high as the field.
+/// `button` beside the other one, touching it, `inset` from the trailing end
+/// of the field, the left where `rtl`: the increment (`to` the top) at the
+/// end and the decrement before it, each `width` by `height`, in the middle
+/// of the field's height.
 pub(super) fn beside(
     button: gpui_base::Button,
     to: Placement,
     rtl: bool,
-    column: Option<[f32; 3]>,
+    [inset, width, height]: [f32; 3],
 ) -> gpui_base::Button {
     let last = to == Placement::Top;
-    let button = button.absolute().top_0().bottom_0();
-    let (end, button): (Length, _) = match column {
-        Some([from_edge, width, height]) => {
-            let end = if last { from_edge } else { from_edge + width };
-            let button = button.w(px(width)).h(px(height)).max_h(relative(1.));
-            (px(end).into(), button.my_auto())
-        }
-        None => (rems(if last { 0. } else { 2. }).into(), button.w_8()),
-    };
+    let end = px(if last { inset } else { inset + width });
+    let button = button
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .w(px(width))
+        .h(px(height))
+        .max_h(relative(1.))
+        .my_auto();
     if rtl {
         button.left(end)
     } else {
@@ -163,11 +153,17 @@ pub(super) fn at_bound<S: gpui::Styled>(style: S) -> S {
 fn outer_radius(r: &ResolvedTheme) -> Option<f32> {
     let field = r.input.field(WidgetState::NONE);
     let radius = crate::radius_of(&field).filter(|radius| radius.is_finite())?;
-    let Some([from_edge, _, height]) = r.input.step_column else {
-        return Some(radius);
+    let (inset, height) = match r.input.step_buttons {
+        Some(StepButtons::Column { inset, height, .. }) => (inset, height),
+        Some(StepButtons::Row {
+            inset,
+            button_height,
+            ..
+        }) => (inset, button_height),
+        _ => return Some(radius),
     };
     let above = (field.min_size[1]? - height) / 2.0;
-    let left = radius - from_edge.max(above);
+    let left = radius - inset.max(above);
     (left > 0.0).then_some(left)
 }
 

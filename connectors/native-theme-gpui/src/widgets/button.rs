@@ -1250,7 +1250,7 @@ impl Button {
         let refuses = toolbar && !self.takes_focus;
         // Whether it takes no focus, and whether the Tab key alone gives it.
         let Some([no_focus, by_tab]) = ThemeSource::of(cx).map(|ThemeSource::Next(r)| {
-            use native_theme::ButtonFocus::{Never, Tab};
+            use native_theme::ToolbarButtonFocus::{Never, Tab};
             [Never, Tab].map(|by| refuses && r.toolbar.button_focus == Some(by))
         }) else {
             return Err(self.fallback(menu));

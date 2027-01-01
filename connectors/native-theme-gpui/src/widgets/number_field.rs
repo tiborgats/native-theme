@@ -34,10 +34,10 @@ const GROUPED_FROM: f64 = 1000.0;
 /// as Qt's spin boxes count them (kde-more.md K243).
 const LONG: u32 = 10;
 
-/// By how much Page Up and Page Down move the number under WinUI 3's rules,
-/// whose `NumberBox` has it beside the step (windows.md E62, `LargeChange`'s
-/// default).
-const LARGE_CHANGE: f64 = 10.0;
+/// By how much Page Up and Page Down move the number under WinUI 3's rules
+/// where [`NumberFieldState::large_step`] sets nothing (windows.md E62,
+/// `LargeChange`'s default).
+const LARGE: f64 = 10.0;
 
 /// How many steps of GNOME's spin button are of one before they grow, its
 /// arrow held (gnome-rows.md GN-84.11) and its Up or Down key held
@@ -86,9 +86,9 @@ pub(super) fn whole_notches(turned: &mut f32, event: &ScrollEvent) -> i32 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum NumberFieldEvent {
-    /// The new number; NaN, no number, where WinUI 3's text was emptied
-    /// (windows.md E64).
-    Change(f64),
+    /// The new number; `None`, no number, where the field was emptied, as
+    /// WinUI 3's may be (windows.md E64).
+    Change(Option<f64>),
 }
 
 /// What a [`NumberFieldState`] was given that it cannot take, which
@@ -157,15 +157,15 @@ pub enum NumberFieldFault {
 /// (windows.md E62 to E66), any text may be typed, and it is read by Enter at
 /// the key's release, by a step and as the focus leaves: brought into the
 /// range, a text that is no number replaced by the number's, and an empty
-/// one no number ([`value`](Self::value) NaN); Escape at its release brings
-/// back the number's text, and both keys go no further; Page Up and Page
-/// Down move the number by 10, Control changes no step, a step leaves the
-/// caret at the end and nothing selected, every focus selects the text, the
-/// wheel steps once an event and only with the focus, and a held arrow rests
-/// while the pointer is off it. An arrow steps at the
-/// press and, held, again after `timings.spin_repeat_delay_ms` and then every
-/// `timings.spin_repeat_interval_ms`, once where the theme leaves either
-/// unstated; the hold ends where the pointer moves off both arrows, the
+/// one no number ([`value`](Self::value) `None`); Escape at its release
+/// brings back the number's text, and both keys go no further; Page Up and
+/// Page Down move the number by [`large_step`](Self::large_step), Control
+/// changes no step, a step leaves the caret at the end and nothing selected,
+/// every focus selects the text, the wheel steps once an event and only with
+/// the focus, and a held arrow rests while the pointer is off it. An arrow
+/// steps at the press and, held, again after `timings.spin_repeat_delay_ms`
+/// and then every `timings.spin_repeat_interval_ms`, once where the theme
+/// leaves either unstated; the hold ends where the pointer moves off both arrows, the
 /// button comes up anywhere, or the field is disabled or no longer drawn,
 /// and the pointer moved straight onto the other arrow steps the other way
 /// at once and repeats from there (kde-more.md K243). A press on an arrow
@@ -193,6 +193,8 @@ pub struct NumberFieldState {
     /// The value [`new`](Self::new) was given, which each setting after it
     /// rounds and brings into the range again.
     asked: f64,
+    /// What Page Up and Page Down move the number by under WinUI 3's rules.
+    large: f64,
     /// The part of a notch the wheel turned since its last whole notch.
     wheel: f32,
     /// The steps gpui-base asked for in the event being handled, up above
@@ -328,6 +330,7 @@ impl NumberFieldState {
             judge,
             value,
             asked,
+            large: LARGE,
             wheel: 0.0,
             asked_steps: 0,
             stale: true,
@@ -352,6 +355,22 @@ impl NumberFieldState {
             return self;
         }
         self.with(|n| n.step = step)
+    }
+
+    /// What Page Up and Page Down move the number by where the theme states
+    /// `input.interaction` `WinUiTextBox`, WinUI's `LargeChange` (windows.md
+    /// E62): an amount of its own, 10 unless set, whatever
+    /// [`step`](Self::step) is. Under the other models a page is ten steps.
+    /// Above zero; with another the two keys move nothing, and one that is
+    /// not finite is refused ([`fault`](Self::fault)).
+    #[must_use]
+    pub fn large_step(mut self, step: f64) -> Self {
+        if step.is_finite() {
+            self.large = step;
+        } else {
+            self.refused = Some(NumberFieldFault::Step(step));
+        }
+        self
     }
 
     /// How many digits stand after the separator, as
@@ -453,10 +472,11 @@ impl NumberFieldState {
         self
     }
 
-    /// The number; NaN where the field holds none, as [`new`](Self::new)
-    /// says.
-    pub fn value(&self) -> f64 {
-        self.value
+    /// The number; `None` where the field holds none: it was given none, as
+    /// [`new`](Self::new) says, or was emptied under WinUI 3's rules
+    /// (windows.md E64).
+    pub fn value(&self) -> Option<f64> {
+        self.value.is_finite().then_some(self.value)
     }
 
     /// Sets the number, brought into the range, and shows it. One that is
@@ -569,7 +589,7 @@ impl NumberFieldState {
             self.value = f64::NAN;
             self.set(f64::NAN, false, window, cx);
             if told {
-                cx.emit(NumberFieldEvent::Change(f64::NAN));
+                cx.emit(NumberFieldEvent::Change(None));
             }
             return;
         }
@@ -622,7 +642,7 @@ impl NumberFieldState {
         });
         if value != self.value && value.is_finite() {
             self.value = value;
-            cx.emit(NumberFieldEvent::Change(value));
+            cx.emit(NumberFieldEvent::Change(Some(value)));
         }
         cx.notify();
     }
@@ -778,7 +798,7 @@ impl NumberFieldState {
                     && number != self.value
                 {
                     self.value = number;
-                    cx.emit(NumberFieldEvent::Change(number));
+                    cx.emit(NumberFieldEvent::Change(Some(number)));
                 }
             }
         }
@@ -1048,8 +1068,8 @@ impl NumberFieldState {
     /// GN-89.28), Up and Down held [`grown`] (GN-84.12), but for Control with
     /// Page Up and Page Down, which go to the range's ends
     /// ([`to_end`](Self::to_end)); under WinUI 3's with Control or without,
-    /// Page Up and Page Down by [`LARGE_CHANGE`] (windows.md E62; Shift and
-    /// Alt were not read).
+    /// Page Up and Page Down by [`large_step`](Self::large_step) (windows.md
+    /// E62; Shift and Alt were not read).
     pub(crate) fn key(
         &mut self,
         event: &KeyDownEvent,
@@ -1085,8 +1105,15 @@ impl NumberFieldState {
                 match stroke.key.as_str() {
                     "up" | "down" => self.step_by(up_key, 1, window, cx),
                     "pageup" | "pagedown" => {
-                        let by = if up_key { LARGE_CHANGE } else { -LARGE_CHANGE };
-                        self.read_and_step(|numbers, value| numbers.fitted(value + by), window, cx);
+                        let step = self.large;
+                        let page = move |numbers: &Numbers, value: f64| {
+                            let numbers = Numbers {
+                                step,
+                                ..numbers.clone()
+                            };
+                            numbers.moved(value, up_key, 1)
+                        };
+                        self.read_and_step(page, window, cx);
                     }
                     _ => return false,
                 }

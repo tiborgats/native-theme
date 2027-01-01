@@ -1,6 +1,6 @@
 //! What gives a toolbar's button the focus (`toolbar.button_focus`).
 
-use native_theme::ButtonFocus;
+use native_theme::ToolbarButtonFocus;
 
 use super::button::{key_down, key_up};
 use super::*;
@@ -12,7 +12,7 @@ const TOOL: &str = "tool";
 /// button; how often it was pressed.
 fn tool(
     cx: &mut TestAppContext,
-    by: Option<ButtonFocus>,
+    by: Option<ToolbarButtonFocus>,
 ) -> (&mut VisualTestContext, Rc<Cell<usize>>) {
     let clicks = Rc::new(Cell::new(0));
     let heard = clicks.clone();
@@ -46,9 +46,9 @@ fn focused(cx: &mut VisualTestContext) -> bool {
 #[gpui::test]
 fn a_press_gives_a_tool_button_the_focus_where_the_theme_says(cx: &mut TestAppContext) {
     for (by, takes) in [
-        (Some(ButtonFocus::Never), false),
-        (Some(ButtonFocus::Tab), false),
-        (Some(ButtonFocus::TabAndClick), true),
+        (Some(ToolbarButtonFocus::Never), false),
+        (Some(ToolbarButtonFocus::Tab), false),
+        (Some(ToolbarButtonFocus::TabAndClick), true),
         (None, true),
     ] {
         let (cx, clicks) = tool(cx, by);
@@ -70,9 +70,9 @@ fn a_press_gives_a_tool_button_the_focus_where_the_theme_says(cx: &mut TestAppCo
 #[gpui::test]
 fn the_tab_key_reaches_a_tool_button_where_the_theme_says(cx: &mut TestAppContext) {
     for (by, takes) in [
-        (Some(ButtonFocus::Never), false),
-        (Some(ButtonFocus::Tab), true),
-        (Some(ButtonFocus::TabAndClick), true),
+        (Some(ToolbarButtonFocus::Never), false),
+        (Some(ToolbarButtonFocus::Tab), true),
+        (Some(ToolbarButtonFocus::TabAndClick), true),
         (None, true),
     ] {
         let (cx, clicks) = tool(cx, by);

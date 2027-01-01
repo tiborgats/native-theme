@@ -14,7 +14,7 @@ use gpui_component::ActiveTheme as _;
 #[cfg(feature = "gpui-fast")]
 use gpui_component::Sizable as _;
 use gpui_component::input::{Input, InputState};
-use native_theme::WidgetState;
+use native_theme::{StepButtons, WidgetState};
 
 use super::*;
 
@@ -581,23 +581,23 @@ fn the_text_areas_text_sits_6_in_across_and_down(base: &mut TestAppContext) {
 }
 
 /// A number field 84 wide under kde-breeze, in a box 32 high:
-/// `input.step_column` places one column of the two step buttons (K161: 20
+/// `input.step_buttons` places one column of the two step buttons (K161: 20
 /// wide, each 10 high, up above down, its right edge 2 from the field's
 /// outer edge), centred down the field, which `geometry::input` makes
 /// `input.field(NONE).min_size[1]` high.
 #[gpui::test]
-fn the_step_column_stands_where_input_step_column_places_it(cx: &mut TestAppContext) {
-    step_column_at_the_trailing_end(cx, false);
+fn a_column_of_step_buttons_stands_where_the_theme_places_it(cx: &mut TestAppContext) {
+    column_at_the_trailing_end(cx, false);
 }
 
-/// Right to left the step column stands at the field's left, its left edge
-/// 2 from the field's outer edge, as Breeze mirrors a spin box's
+/// Right to left the column of step buttons stands at the field's left, its
+/// left edge 2 from the field's outer edge, as Breeze mirrors a spin box's
 /// sub-controls (`spinBoxSubControlRect` gives `visualRect`), and the text
 /// keeps clear of it.
 #[gpui::test]
-fn right_to_left_the_step_column_stands_at_the_left(cx: &mut TestAppContext) {
+fn right_to_left_a_column_of_step_buttons_stands_at_the_left(cx: &mut TestAppContext) {
     cx.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
-    step_column_at_the_trailing_end(cx, true);
+    column_at_the_trailing_end(cx, true);
 }
 
 /// K246: a line edit's and a spin box's text stands at the side of its own
@@ -803,11 +803,16 @@ fn an_empty_fields_hebrew_placeholder_stands_where_hebrew_text_does(base: &mut T
     }
 }
 
-/// The step column's place under kde-breeze, at the trailing end: the
-/// right, or the left where `rtl`.
-fn step_column_at_the_trailing_end(cx: &mut TestAppContext, rtl: bool) {
+/// The place of the column of step buttons under kde-breeze, at the trailing
+/// end: the right, or the left where `rtl`.
+fn column_at_the_trailing_end(cx: &mut TestAppContext, rtl: bool) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
-    assert_eq!(r.input.step_column, Some([2.0, 20.0, 20.0]), "K161");
+    let stated = StepButtons::Column {
+        inset: 2.0,
+        width: 20.0,
+        height: 20.0,
+    };
+    assert_eq!(r.input.step_buttons, Some(stated), "K161");
     let cx = window_with(
         cx,
         Some((Preset::KdeBreeze, ThemeContext::light())),
@@ -880,11 +885,11 @@ fn a_step_glyph_fits_its_step(cx: &mut TestAppContext) {
         .map(|(height, line)| (height - line - line) / 2.0);
     assert!(
         !TextField::step_arrow_unmapped(&r).is_empty()
-            && r.input.step_column.is_none()
+            && r.input.step_buttons.is_none()
             && step
                 .zip(r.icons.sizes.small)
                 .is_some_and(|(step, small)| step < small),
-        "macos-tahoe now states its step arrows or a step column, or a step as tall as a small icon, so this test no longer runs the capped case"
+        "macos-tahoe now states its step arrows or its step buttons' place, or a step as tall as a small icon, so this test no longer runs the capped case"
     );
     step_glyphs_fit(cx, step, |_| {});
 }
@@ -896,7 +901,7 @@ fn a_step_glyph_fits_its_step(cx: &mut TestAppContext) {
 /// `marks.arrow` and a `combo_box.chevron` size and stroke patched in, but
 /// no `input.step_arrow` size or stroke, the steps are still component's
 /// chevrons, not the mark at the combo box's size; with steps 40 tall
-/// (`input.step_column` 80 high) the chevrons stay their own size, under the
+/// (a column of `input.step_buttons` 80 high) the chevrons stay their own size, under the
 /// step's height. Each case is named by `TextField::step_arrow_unmapped`;
 /// kde-breeze names none.
 #[gpui::test]
@@ -908,17 +913,14 @@ fn the_step_arrows_are_their_own_size_within_the_step(cx: &mut TestAppContext) {
     );
     let mut small = preset_resolved(Preset::Material3, &ThemeContext::light());
     let field = small.input.field(WidgetState::NONE);
-    let step = small.input.step_column.map_or_else(
-        || {
-            field.min_size[1]
-                .zip(crate::stroke_width_of(&field))
-                .map(|(height, line)| (height - line - line) / 2.0)
-        },
-        |[_, _, height]| Some(height / 2.0),
-    );
+    let step = field.min_size[1]
+        .zip(crate::stroke_width_of(&field))
+        .map(|(height, line)| (height - line - line) / 2.0);
     assert!(
-        small.marks.arrow.is_none() && step.is_some_and(|step| step > 4.0),
-        "material-3 states an arrow mark or no step taller than 4: {step:?}"
+        small.marks.arrow.is_none()
+            && small.input.step_buttons.is_none()
+            && step.is_some_and(|step| step > 4.0),
+        "material-3 states an arrow mark, its step buttons or no step taller than 4: {step:?}"
     );
     small.icons.sizes.small = Some(4.0);
     let mut marked = small.clone();
@@ -944,7 +946,11 @@ fn the_step_arrows_are_their_own_size_within_the_step(cx: &mut TestAppContext) {
         "the patched combo box states no chevron size and stroke apart from the step's: {chevron:?}"
     );
     let mut tall = small.clone();
-    tall.input.step_column = Some([0.0, 16.0, 80.0]);
+    tall.input.step_buttons = Some(StepButtons::Column {
+        inset: 0.0,
+        width: 16.0,
+        height: 80.0,
+    });
     let own = [
         "marks.arrow",
         "input.step_arrow(NONE).size",

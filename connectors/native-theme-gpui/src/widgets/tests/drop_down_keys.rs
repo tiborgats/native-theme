@@ -1643,7 +1643,7 @@ fn gnomes_editable_ring_lies_over_the_outline(cx: &mut TestAppContext) {
 #[gpui::test]
 fn gnomes_editable_arrow_has_its_fills(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
-    let fill = |state| fill_of(&r.combo_box.edit_arrow_area(state));
+    let fill = |state| fill_of(&r.combo_box.edit_arrow_button(state));
     let hover = fill(WidgetState::HOVER);
     let pressed = fill(WidgetState::HOVER | WidgetState::PRESSED);
     let open = fill(WidgetState::OPEN);
@@ -1692,7 +1692,7 @@ fn gnomes_editable_arrow_has_its_fills(cx: &mut TestAppContext) {
 #[gpui::test]
 fn windowss_editable_arrow_has_its_box(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
-    let fill = |state| fill_of(&r.combo_box.edit_arrow_area(state));
+    let fill = |state| fill_of(&r.combo_box.edit_arrow_button(state));
     let hover = fill(WidgetState::HOVER);
     let pressed = fill(WidgetState::HOVER | WidgetState::PRESSED);
     let (cx, _edited) = edit_window_under(cx, &r);

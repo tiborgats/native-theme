@@ -1155,13 +1155,14 @@ fn escape_in_a_dialogs_number_field_closes_it_and_keeps_the_number(base: &mut Te
         let held = |cx: &mut VisualTestContext| {
             cx.update(|_, cx| (input.read(cx).value().to_string(), state.read(cx).value()))
         };
-        assert_eq!(held(cx), (text.clone(), value), "{change:?}: the change");
+        let want = (text, Some(value));
+        assert_eq!(held(cx), want, "{change:?}: the change");
         press(cx, "escape");
         assert!(
             !shown(cx, "native-dialog-0"),
             "{change:?}: the first Escape leaves the dialog open"
         );
-        assert_eq!(held(cx), (text, value), "{change:?}: after Escape");
+        assert_eq!(held(cx), want, "{change:?}: after Escape");
     }
 }
 

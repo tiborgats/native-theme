@@ -1564,14 +1564,16 @@ mod view_frame;
 
 pub use current_item::{CurrentAct, CurrentItem, CurrentKey, CurrentView, PressSeen, ScrollSeen};
 pub use item_selection::{
-    HeaderSection, ItemSelection, KeyMenu, SelectMove, SelectPress, SelectionMode, SelectionUnit,
+    HeaderSection, ItemSelection, KeyMenuPlace, SelectMove, SelectPress, SelectionMode,
+    SelectionUnit,
 };
 use item_selection::{cell_centre, pointer_near, qt_centre, view_middle};
 pub use list_row::ListRow;
 #[cfg(test)]
 pub(crate) use list_row::ListRowLook;
 pub use list_select::{
-    ListSelection, RowKeyAct, RowSelection, SelectRow, SelectingList, SelectingTree, TreeSelection,
+    RowKeyAct, RowSelection, SelectRow, SelectingList, SelectingListDelegate, SelectingTree,
+    TreeSelection,
 };
 pub use table::{TableLayer, TablePlace};
 pub use table_mirror::{TableCx, TableMirror, TableSource};

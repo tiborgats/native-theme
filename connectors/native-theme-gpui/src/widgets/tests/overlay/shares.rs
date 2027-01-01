@@ -15,8 +15,8 @@ fn even() -> ResolvedTheme {
     let mut r = kde();
     r.dialog.button_gap = 12.0;
     r.dialog.button_row_stacks = Some(true);
-    r.dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 2 });
-    r.dialog.button_row_most = Some(2);
+    r.dialog.button_row_shares = Some(DialogButtonShares::Equal { min_shares: 2 });
+    r.dialog.button_row_max = Some(2);
     r.dialog.button_stack_gap = Some(6.0);
     r
 }
@@ -84,7 +84,7 @@ fn two_buttons_halve_the_row_and_one_has_its_trailing_half(cx: &mut TestAppConte
         assert_eq!(along(panel, lone, rtl), [156., 136.], "{direction:?}");
     }
     let mut whole = r.clone();
-    whole.dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 1 });
+    whole.dialog.button_row_shares = Some(DialogButtonShares::Equal { min_shares: 1 });
     let (panel, [lone]) = laid(cx, &whole, [(Role::Accept, "OK")]);
     assert_eq!(along(panel, lone, false), [8., 284.]);
 }
@@ -182,7 +182,7 @@ enum Holds {
     Text,
     /// A child alone.
     Child,
-    /// A child the application counts as a text ([`Dialog::body_text`]).
+    /// A child the application counts as a text ([`Dialog::has_body_text`]).
     Counted,
 }
 
@@ -221,7 +221,7 @@ fn the_title_stands_where_the_theme_says(cx: &mut TestAppContext) {
                     Nothing => dialog,
                     Text => dialog.text(held()),
                     Child => dialog.child(held()),
-                    Counted => dialog.child(held()).body_text(true),
+                    Counted => dialog.child(held()).has_body_text(true),
                 }
             });
             settle(&mut cx);

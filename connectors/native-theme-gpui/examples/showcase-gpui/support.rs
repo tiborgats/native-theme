@@ -2095,7 +2095,7 @@ impl native_theme_gpui::widgets::TableSource for ModeTableDelegate {
     /// computes (kde-more.md K1185, K1186, K1218 to K1223).
     fn menu_key(
         &mut self,
-        menu: native_theme_gpui::widgets::KeyMenu,
+        menu: native_theme_gpui::widgets::KeyMenuPlace,
         window: &mut Window,
         cx: &mut native_theme_gpui::widgets::TableCx<'_, Self>,
     ) -> bool {
@@ -2239,7 +2239,7 @@ impl ListDelegate for SelectListDelegate {
 }
 
 #[cfg(feature = "widgets")]
-impl native_theme_gpui::widgets::ListSelection for SelectListDelegate {
+impl native_theme_gpui::widgets::SelectingListDelegate for SelectListDelegate {
     fn row_selection(&self) -> &native_theme_gpui::widgets::RowSelection {
         &self.rows
     }
@@ -2252,7 +2252,7 @@ impl native_theme_gpui::widgets::ListSelection for SelectListDelegate {
     /// (kde-more.md K1218 to K1223).
     fn menu_key(
         &mut self,
-        menu: native_theme_gpui::widgets::KeyMenu,
+        menu: native_theme_gpui::widgets::KeyMenuPlace,
         window: &mut Window,
         cx: &mut Context<ListState<Self>>,
     ) -> bool {

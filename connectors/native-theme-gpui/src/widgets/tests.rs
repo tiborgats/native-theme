@@ -121,7 +121,7 @@ mod text_fields;
 #[cfg(feature = "gpui-fast")]
 mod text_fields_off;
 mod thin_lines;
-mod title_place;
+mod title_align;
 mod toggles;
 mod tool_focus;
 mod toolkit_trials;
@@ -3736,7 +3736,8 @@ fn loading_window(
     );
     let r = preset_resolved(Preset::Material3, &ThemeContext::light());
     assert!(
-        r.progress_bar.indeterminate_stripes.is_none() && r.progress_bar.busy_motion.is_none(),
+        r.progress_bar.indeterminate_stripes.is_none()
+            && r.progress_bar.indeterminate_motion.is_none(),
         "material-3 states no stripes and no motion"
     );
     let look = ProgressBarLook::of(&r);

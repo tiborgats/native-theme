@@ -54,7 +54,7 @@ pub(super) use gtk::GnomeRoom;
 use super::list_select::selects_at_press;
 use super::part_rings::RowFocus;
 use super::{
-    CurrentAct, CurrentKey, CurrentView, HeaderSection, ItemSelection, KeyMenu, SelectMove,
+    CurrentAct, CurrentKey, CurrentView, HeaderSection, ItemSelection, KeyMenuPlace, SelectMove,
     SelectPress, SelectionMode, SelectionUnit,
 };
 
@@ -264,10 +264,15 @@ pub trait TableSource: Sized + 'static {
     /// The Menu key pressed in a [`super::TablePlace`] holding the table,
     /// under a theme stating Qt's item views, while the table has the
     /// focus: where and for which item the application opens its context
-    /// menu ([`KeyMenu`]; kde-more.md K1185, K1218 to K1223). Whether it
+    /// menu ([`KeyMenuPlace`]; kde-more.md K1185, K1218 to K1223). Whether it
     /// opened one; else the key goes on to what holds the place. The
     /// default opens none.
-    fn menu_key(&mut self, menu: KeyMenu, window: &mut Window, cx: &mut TableCx<'_, Self>) -> bool {
+    fn menu_key(
+        &mut self,
+        menu: KeyMenuPlace,
+        window: &mut Window,
+        cx: &mut TableCx<'_, Self>,
+    ) -> bool {
         false
     }
 
@@ -824,7 +829,7 @@ impl<S: TableSource> TableMirror<S> {
     /// The selection mode and the unit of the selection the mirror keeps
     /// itself, where the [`super::TablePlace`] holding the table keeps it
     /// there ([`TableSource::selection_mode`]).
-    pub fn owned(&self) -> Option<(SelectionMode, SelectionUnit)> {
+    pub fn selection_mode(&self) -> Option<(SelectionMode, SelectionUnit)> {
         self.owned.get()
     }
 
@@ -2259,7 +2264,11 @@ impl<S: TableSource> TableMirror<S> {
     /// (`TableState::col_fixed`) is reckoned where it would lie unpinned
     /// (not handled). `None` while the body's scroll is borrowed, or with no
     /// current cell before the place painted the table.
-    pub(super) fn key_menu(table: &TableState<Self>, window: &Window, cx: &App) -> Option<KeyMenu> {
+    pub(super) fn key_menu(
+        table: &TableState<Self>,
+        window: &Window,
+        cx: &App,
+    ) -> Option<KeyMenuPlace> {
         let mirror = table.delegate();
         let item = mirror.current.get().get();
         let at = match item {
@@ -2293,7 +2302,7 @@ impl<S: TableSource> TableMirror<S> {
                 super::view_middle(view.origin, view.size)
             }
         };
-        Some(KeyMenu {
+        Some(KeyMenuPlace {
             at,
             item,
             ends_at: mirror.rtl && super::pointer_near(window.mouse_position(), at),

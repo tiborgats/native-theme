@@ -3278,7 +3278,7 @@ pub(crate) fn native_button(r: &NtTheme, button: NativeButton, look: &ButtonLook
     }
     let focused = query.state(query.state | WidgetState::FOCUSED);
     if toolbar {
-        if r.toolbar.button_focus == Some(native_theme::ButtonFocus::Never) {
+        if r.toolbar.button_focus == Some(native_theme::ToolbarButtonFocus::Never) {
             return info.config(
                 "focus ring",
                 "none: the theme says a toolbar's button takes no focus, toolbar.button_focus, so it is no Tab stop and a press leaves the focus where it is (native-theme-gpui/widgets/button.rs, Button)",

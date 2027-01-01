@@ -1210,7 +1210,7 @@ fn a_toolbar_button_takes_no_focus_under_kde(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
     assert_eq!(
         r.toolbar.button_focus,
-        Some(native_theme::ButtonFocus::Never)
+        Some(native_theme::ToolbarButtonFocus::Never)
     );
     let clicks: Rc<RefCell<usize>> = Rc::default();
     let c = clicks.clone();

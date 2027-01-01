@@ -2,7 +2,7 @@
 //! gpui-base's, where the theme states one gpui-base cannot draw: another
 //! width (`caret.width`), a blink that fades (`caret.fade_ms`) or whose two
 //! times differ (`caret.blink_on_ms`, `caret.blink_off_ms`), or one that
-//! answers keys as GTK's do (`CaretTyping::Unaffected`, `RestartsAtPress`).
+//! answers keys as GTK's do (`CaretTyping::Unaffected`, `RestartsAtKey`).
 //! gpui-base draws a caret 1 px wide that goes and comes at once in equal phases and rests
 //! at a key, and keeps its blink's phase to itself (gpui-base 1.1.0
 //! `src/input/base/blink_cursor.rs`), so the caret here has a clock of its
@@ -183,7 +183,7 @@ impl Look {
 pub(super) fn press_leaves(typing: Option<CaretTyping>) -> bool {
     matches!(
         typing,
-        Some(CaretTyping::Unaffected | CaretTyping::RestartsAtPress)
+        Some(CaretTyping::Unaffected | CaretTyping::RestartsAtKey)
     )
 }
 
@@ -272,7 +272,7 @@ impl Clock {
         match self.look.typing {
             Some(CaretTyping::ShownAtPress) => self.show(cx),
             Some(CaretTyping::Unaffected) => self.start_ended(cx),
-            Some(CaretTyping::RestartsAtPress) => self.start_at_key(cx),
+            Some(CaretTyping::RestartsAtKey) => self.start_at_key(cx),
             _ => self.start(cx),
         }
     }

@@ -275,7 +275,7 @@ fn framed(info: WidgetInfo, home: &str) -> WidgetInfo {
     info.config("drawn by", "native_theme_gpui::widgets::TextField, a layer round gpui-component's field: the field is drawn without its own fill, line or focus line (bordered(false), focus_bordered(false)), and the layer's frame and ring go round it (native-theme-gpui/widgets/text_field.rs)")
         .config("frame", format!("{home} at rest, focused or disabled, each with its hovered and pressed look, as the theme states it: fill, line and shadows (native-theme-gpui/widgets/frame.rs, PartFrame::answering)"))
         .config("letters", "the editor's style set once more after the field's render: the placeholder in the part's placeholder colour, the caret in colors.caret, a misspelled word's wave in colors.spelling_error where stated; the selected text one decoration over the selection in colors.text_selection.foreground (native-theme-gpui/widgets/text_field.rs, Letters)")
-        .config("caret and keys", "what a key and a press do to the caret's blink, as input.caret_typing and text_area.caret_typing state it; under Unaffected and RestartsAtPress, and where caret.width, caret.fade_ms or two unequal blink times are stated, the field draws the caret in gpui-base's place (native-theme-gpui/widgets/caret.rs, Clock)")
+        .config("caret and keys", "what a key and a press do to the caret's blink, as input.caret_typing and text_area.caret_typing state it; under Unaffected and RestartsAtKey, and where caret.width, caret.fade_ms or two unequal blink times are stated, the field draws the caret in gpui-base's place (native-theme-gpui/widgets/caret.rs, Clock)")
 }
 
 /// What a field takes of the installed 0.8.0 theme, for its info.
@@ -616,7 +616,10 @@ pub fn framed_number(r: &NtTheme, bounded: bool) -> WidgetInfo {
             state_icon_color_of(&r.input.step_arrow(WidgetState::DISABLED)),
             "showcase",
         ));
-    let row = r.input.step_buttons == Some(native_theme::StepButtons::Row);
+    let row = matches!(
+        r.input.step_buttons,
+        Some(native_theme::StepButtons::Row { .. })
+    );
     let mark = match (&r.marks.arrow, step_arrow_size(r)) {
         _ if row => "a plus and a minus, gpui-component's Plus and Minus through the application's icon resolver, in input.step_arrow's size where stated (native-theme-gpui/widgets/text_field.rs, Steps::letter), on input.step_button's box: input.step_buttons is Row".to_string(),
         (Some(_), Some((size, stroke))) => format!(
@@ -626,21 +629,28 @@ pub fn framed_number(r: &NtTheme, bounded: bool) -> WidgetInfo {
         ),
         _ => "gpui-component's ChevronUp and ChevronDown through the application's icon resolver: the theme states no marks.arrow, or no size or stroke for it at input.step_arrow or combo_box.chevron (native-theme-gpui/widgets/text_field.rs, Steps::letter)".to_string(),
     };
-    let column = match r.input.step_column {
-        Some([from_edge, width, height]) if row => format!(
-            "input.step_column: each button {}px wide, {}px tall, the two {}px in from the trailing edge, the decrement before the increment (native-theme-gpui/widgets/text_field/step_box.rs, beside)",
+    let place = match r.input.step_buttons {
+        Some(native_theme::StepButtons::Row {
+            inset,
+            button_width,
+            button_height,
+        }) => format!(
+            "input.step_buttons, a Row: each button {}px wide, {}px tall, the two {}px in from the trailing edge, the decrement before the increment (native-theme-gpui/widgets/text_field/step_box.rs, beside)",
+            px_text(button_width),
+            px_text(button_height),
+            px_text(inset)
+        ),
+        Some(native_theme::StepButtons::Column {
+            inset,
+            width,
+            height,
+        }) => format!(
+            "input.step_buttons, a Column: {}px wide, {}px tall, {}px in from the trailing edge, the increment above the decrement",
             px_text(width),
             px_text(height),
-            px_text(from_edge)
+            px_text(inset)
         ),
-        None if row => "each button w_8 and the field's height, the decrement before the increment at the trailing end (native-theme-gpui/widgets/text_field/step_box.rs, beside), the theme stating no input.step_column".to_string(),
-        Some([from_edge, width, height]) => format!(
-            "input.step_column: {}px wide, {}px tall, {}px in from the trailing edge, the increment above the decrement",
-            px_text(width),
-            px_text(height),
-            px_text(from_edge)
-        ),
-        None => "each arrow w_8 and half the field's height, the increment above the decrement at the trailing end (native-theme-gpui/widgets/text_field.rs, Steps::letter), the theme stating no input.step_column".to_string(),
+        _ => "each arrow w_8 and half the field's height, the increment above the decrement at the trailing end (native-theme-gpui/widgets/text_field.rs, Steps::letter), the theme stating no input.step_buttons".to_string(),
     };
     let repeat = match (
         r.timings.spin_repeat_delay_ms,
@@ -657,7 +667,7 @@ pub fn framed_number(r: &NtTheme, bounded: bool) -> WidgetInfo {
         "goes on to what is round the field: the theme does not state input.wheel_steps true (native-theme-gpui/widgets/text_field.rs, TextField::number_field)"
     };
     info.config("step arrows", mark)
-        .config("step column", column)
+        .config("step buttons", place)
         .config("step arrow colours", "input.step_arrow at the arrow's state: at rest, under the pointer, pressed, and DISABLED where the number stands at that end of its range or the field is disabled, whose input.disabled_opacity then lies over an opacity stated there (native-theme-gpui/widgets/text_field.rs, spin_arrow); where it states none, gpui-component's step button: button.label's colour, dimmed by button.disabled_opacity at a bound, on the field's line at 40% under the pointer and at 60% pressed (native-theme-gpui/widgets/text_field.rs, StepGround)")
         .config("value", "geometry::input's refinement on the value, the field's padding, height and font (native-theme-gpui/widgets/text_field.rs, TextField::number_field)")
         .config("typing", match r.input.interaction {
@@ -669,7 +679,7 @@ pub fn framed_number(r: &NtTheme, bounded: bool) -> WidgetInfo {
         .config("keys", match r.input.interaction {
             Some(InputInteraction::QLineEdit) => "Up and Down a step, Page Up and Page Down ten, Control with Up, Down, an arrow or the wheel ten; each step and a focus by Tab select the number (native-theme-gpui/widgets/number_field.rs, NumberFieldState::key)",
             Some(InputInteraction::GtkEntry) => "GtkSpinButton's: Up and Down a step, Page Up and Page Down ten, none with Ctrl, Alt, Shift or Super, but Ctrl with Page Up and Page Down the largest and the smallest value; the wheel a step a notch with Ctrl or Shift too; each step puts the caret before the number, a focus by Tab selects it; held, an arrow or the key takes ever more steps, to ten; the middle button on an arrow ten, the secondary the range's end (gnome-rows.md GN-83.21, GN-84.11, GN-84.12, GN-89.27 to GN-89.29; native-theme-gpui/widgets/number_field.rs, NumberFieldState::key)",
-            Some(InputInteraction::WinUiTextBox) => "NumberBox's: Up and Down a step, Page Up and Page Down ten, Control changing neither; the wheel a step a turn, only with the focus; each step puts the caret at the end; any text may be typed, Enter reads it and Escape brings the number back, both at their release (windows.md E62 to E66; native-theme-gpui/widgets/number_field.rs, NumberFieldState::key)",
+            Some(InputInteraction::WinUiTextBox) => "NumberBox's: Up and Down a step, Page Up and Page Down the field's large step, 10 unless the application sets it, Control changing neither; the wheel a step a turn, only with the focus; each step puts the caret at the end; any text may be typed, Enter reads it and Escape brings the number back, both at their release (windows.md E62 to E66; native-theme-gpui/widgets/number_field.rs, NumberFieldState::key)",
             _ => "gpui-base's, the theme stating no number field's keys: Up and Down a step, Page Up and Page Down ten, none with Control; each step and a focus by Tab select the number (native-theme-gpui/widgets/number_field.rs, NumberFieldState::step_asked)",
         })
         .config("held arrow", repeat)
@@ -2968,10 +2978,10 @@ pub fn drop_down(r: &NtTheme) -> native_theme_gpui::Mapped<WidgetInfo> {
             ),
             None => "by its rows: the theme states no combo_box.list(NONE).max_size[1]".to_string(),
         })
-        .config("chosen row's mark", match r.combo_box.item_check_place {
-            Some(native_theme::RowCheckPlace::Leading { inset, room }) => format!("marks.check at combo_box.item_check, its square {}px inside the item's box, in a room of {}px before every row's text: combo_box.item_check_place", px_text(inset), px_text(room)),
-            Some(_) => "marks.check at combo_box.item_check, its square ending at the row's trailing padding: combo_box.item_check_place".to_string(),
-            None => "none: the theme states no combo_box.item_check_place, and only a list of several chosen values marks its rows".to_string(),
+        .config("chosen row's mark", match r.combo_box.item_check_placement {
+            Some(native_theme::RowCheckPlacement::Leading { inset, room }) => format!("marks.check at combo_box.item_check, its square {}px inside the item's box, in a room of {}px before every row's text: combo_box.item_check_placement", px_text(inset), px_text(room)),
+            Some(_) => "marks.check at combo_box.item_check, its square ending at the row's trailing padding: combo_box.item_check_placement".to_string(),
+            None => "none: the theme states no combo_box.item_check_placement, and only a list of several chosen values marks its rows".to_string(),
         });
     Ok(if own_rows {
         let info = info.colors(stated_claim(
@@ -3130,7 +3140,7 @@ fn color_rows(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
 #[cfg(feature = "widgets")]
 pub fn editable_select(native: Option<&NtTheme>) -> WidgetInfo {
     let info = WidgetInfo::new("EditableDropDown")
-        .config("drawn by", "native_theme_gpui::widgets::EditableDropDown: gpui-component's Input drawn as a TextField (input.field's frame and ring, the editor's letters), with the arrow in its own column combo_box.arrow_area_width wide, combo_box.edit_arrow_inset from the trailing edge where stated, else, without a column, inside the trailing padding of a plain drop-down's field, as large as combo_box.chevron where edit_chevron states no size, on combo_box.edit_arrow_area's box at the field's end where stated, a ring of its own where combo_box.edit_arrow_focus is, and the open list of a DropDown below it (native-theme-gpui/widgets/drop_down.rs, EditableDropDown)")
+        .config("drawn by", "native_theme_gpui::widgets::EditableDropDown: gpui-component's Input drawn as a TextField (input.field's frame and ring, the editor's letters), with the arrow in its own column combo_box.arrow_area_width wide, combo_box.edit_arrow_inset from the trailing edge where stated, else, without a column, inside the trailing padding of a plain drop-down's field, as large as combo_box.chevron where edit_chevron states no size, on combo_box.edit_arrow_button's box at the field's end where stated, a ring of its own where combo_box.edit_arrow_focus is, and the open list of a DropDown below it (native-theme-gpui/widgets/drop_down.rs, EditableDropDown)")
         .config("keys", match native.and_then(|r| r.combo_box.interaction) {
             Some(ComboBoxInteraction::QComboBox) => "the editor's own, and QComboBox's while closed: Up and Down choose the next row, Alt+Down and F4 open the list (native-theme-gpui/widgets/drop_down.rs, DropDownState::edit_key)",
             Some(ComboBoxInteraction::NsPopUpButton) => "the editor's own, and NSComboBox's while closed: Down opens the list, and Alt+Down does not (macos-rows.md F2I-5.2; native-theme-gpui/widgets/drop_down.rs, EditableDropDown)",

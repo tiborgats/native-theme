@@ -70,15 +70,16 @@ fn lines(cx: &mut VisualTestContext) -> usize {
 }
 
 /// Each mode, the lines at rest and with Alt held, and whether Alt and the
-/// letter press the button: `Never` draws none and keeps the keys, `Off`
-/// (macOS) has neither, and a theme that states none changes nothing.
+/// letter press the button: `Never` draws none and keeps the keys,
+/// `NoMnemonics` (macOS) has neither, and a theme that states none changes
+/// nothing.
 #[gpui::test]
 fn the_mode_says_when_the_line_and_the_keys_are(base: &mut TestAppContext) {
     for (mode, rest, held, acts) in [
         (Some(MnemonicUnderline::WhileAltHeld), 0, 2, 1),
         (Some(MnemonicUnderline::Always), 2, 2, 1),
         (Some(MnemonicUnderline::Never), 0, 0, 1),
-        (Some(MnemonicUnderline::Off), 0, 0, 0),
+        (Some(MnemonicUnderline::NoMnemonics), 0, 0, 0),
         (None, 0, 0, 0),
     ] {
         let mut app = base.new_app();

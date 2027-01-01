@@ -261,9 +261,10 @@ struct ProgressBarReads {
 /// `transition` where the theme states one (on KDE none: it jumps, K55),
 /// else on gpui-component's eased transition (progress/progress.rs:126-133).
 /// A [`loading`](Self::loading) bar is indeterminate: where the theme states
-/// `progress_bar.busy_motion`, its fill in `progress_bar.fill(INDETERMINATE)`
-/// moves as that says (`ProgressBarWidget::busy_spans`), over no groove where
-/// its motion is `Segments` and `progress_bar.track(INDETERMINATE)` shows no
+/// `progress_bar.indeterminate_motion`, its fill in
+/// `progress_bar.fill(INDETERMINATE)` moves as that says
+/// (`ProgressBarWidget::indeterminate_spans`), over no groove where its
+/// motion is `Segments` and `progress_bar.track(INDETERMINATE)` shows no
 /// fill; else where it states `indeterminate_stripes`, the stripes fill the
 /// bar and move (`Stripes`, K56); else its fill sweeps across the track on
 /// gpui-component's motion.
@@ -365,8 +366,8 @@ impl ProgressBar {
     }
 
     /// Whether the bar is indeterminate. The value is then ignored: the fill
-    /// moves as the theme's `busy_motion` states, or its stripes move over
-    /// the bar where it states them; both stand still, the former as the
+    /// moves as the theme's `indeterminate_motion` states, or its stripes move
+    /// over the bar where it states them; both stand still, the former as the
     /// whole bar, where the theme's period is 0, and under reduced motion
     /// unless the theme states `indeterminate_ignores_motion`
     /// (kde-breeze's, K56, K110); else the fill, in the theme's colours and

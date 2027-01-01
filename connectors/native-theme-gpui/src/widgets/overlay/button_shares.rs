@@ -1,6 +1,6 @@
 //! A dialog's buttons each as wide as its part of the row: in equal shares of
 //! it (`dialog.button_row_shares` `Equal`), or in a column, each the row's
-//! whole width (`dialog.button_row_most`).
+//! whole width (`dialog.button_row_max`).
 
 use std::rc::Rc;
 

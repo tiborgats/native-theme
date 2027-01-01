@@ -305,14 +305,15 @@ impl Dialog {
         self
     }
 
-    /// Whether a child counts as its body's text, as the check box that keeps
-    /// the dialog from being shown again does: the title then stands at the
-    /// leading edge under `dialog.text_align` `StartWithBody`, as over a
-    /// [`text`](Self::text). None does unless told here: a child does not
-    /// say what it is.
+    /// Whether the dialog has a text under its title, which alone decides
+    /// where the title stands under `dialog.text_align` `StartWithBody`: with
+    /// one at the leading edge, without in the middle. By default it has one
+    /// where [`text`](Self::text) gave it alone: a child may be any element
+    /// and does not say what it is, so it is no text unless told so here. The
+    /// check box that keeps the dialog from being shown again counts as one.
     #[must_use]
-    pub fn body_text(mut self, counts: bool) -> Self {
-        self.as_text = counts;
+    pub fn has_body_text(mut self, has: bool) -> Self {
+        self.as_text = has;
         self
     }
 
@@ -425,7 +426,7 @@ pub struct DialogLook {
     /// those of a row with an action of the application's own do.
     narrow: Narrow,
     narrow_with_action: Narrow,
-    /// `dialog.button_row_most`: more buttons stand in a column.
+    /// `dialog.button_row_max`: more buttons stand in a column.
     most: Option<u32>,
     /// `dialog.button_stack_gap`, `dialog.button_gap` where unstated.
     stack_gap: f32,
@@ -657,7 +658,7 @@ impl DialogLook {
             button_gap: length(d.button_gap, "dialog.button_gap")?,
             narrow: Narrow::of(d, false),
             narrow_with_action: Narrow::of(d, true),
-            most: d.button_row_most,
+            most: d.button_row_max,
             stack_gap: length(
                 d.button_stack_gap.unwrap_or(d.button_gap),
                 "dialog.button_stack_gap",

@@ -698,7 +698,10 @@ const CASES: &[Case] = &[
                 .dim(INPUT),
             // A row's plus and minus are svgs, which no scene shows.
             part("step arrows", Kind::Ink, |r, s| {
-                let row = r.input.step_buttons == Some(native_theme::StepButtons::Row);
+                let row = matches!(
+                    r.input.step_buttons,
+                    Some(native_theme::StepButtons::Row { .. })
+                );
                 icon_at(r.input.step_arrow(s)).filter(|_| !row)
             })
             .on(FIELD, &[])
@@ -1543,7 +1546,7 @@ fn the_ring_of_a_control_disabled_with_the_focus_is_dimmed_once(cx: &mut TestApp
         let ring = ring.expect("every preset here states a ring");
         for (widget, draw, dim) in cases {
             if widget == "tool button"
-                && theme.toolbar.button_focus == Some(native_theme::ButtonFocus::Never)
+                && theme.toolbar.button_focus == Some(native_theme::ToolbarButtonFocus::Never)
             {
                 continue;
             }
