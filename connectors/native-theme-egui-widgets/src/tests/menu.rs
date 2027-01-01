@@ -2390,7 +2390,7 @@ fn three_items_the_last_checkable_share_one_text_column() {
 }
 
 /// egui's own check mark of a pass, relative to the middle of the smallest box drawn round its
-/// middle, and that box, relative too.
+/// middle, a rectangle or the mesh of a gradient (macOS' checked box), and that box, relative too.
 fn own_tick(out: &egui::FullOutput) -> Option<(egui::Rect, egui::Rect)> {
     let tick = flat(&out.shapes).into_iter().find_map(|s| match s {
         egui::Shape::Path(p) if p.points.len() == 3 && !p.closed => {
@@ -2399,10 +2399,17 @@ fn own_tick(out: &egui::FullOutput) -> Option<(egui::Rect, egui::Rect)> {
         _ => None,
     })?;
     let area = |rect: &egui::Rect| rect.area();
+    // a mesh's soft edge reaches half a pixel past its box
+    let meshes = flat(&out.shapes).into_iter().filter_map(|s| match s {
+        egui::Shape::Mesh(m) => Some(m.calc_bounds().shrink(0.5)),
+        _ => None,
+    });
+    let square = |rect: &egui::Rect| (rect.width() - rect.height()).abs() < 0.01;
     let around = boxes(out)
         .into_iter()
         .map(|s| s.rect)
-        .filter(|rect| rect.contains(tick.center()) && rect.width() == rect.height())
+        .chain(meshes)
+        .filter(|rect| rect.contains(tick.center()) && square(rect))
         .min_by(|a, b| area(a).total_cmp(&area(b)))?;
     let by = -around.center().to_vec2();
     Some((tick.translate(by), around.translate(by)))
@@ -2412,7 +2419,8 @@ fn own_tick(out: &egui::FullOutput) -> Option<(egui::Rect, egui::Rect)> {
 /// in a checked item's box and in a [`CheckRow`](crate::list::CheckRow)'s the one of the
 /// [`CheckBox`](crate::check_box::CheckBox): as large, as far from the box's middle, and inside
 /// the box; and a chosen item's dot is a [`RadioButton`](crate::radio_button::RadioButton)'s.
-/// Without the themes' `menu.check_style`, whose marks alone have no box.
+/// Without the themes' `menu.check_style`, whose marks alone have no box, and their
+/// `menu.check_shape`, a menu's own mark.
 #[test]
 fn an_items_own_mark_is_its_check_boxs() -> TestResult {
     type Add<'a> = &'a dyn Fn(&mut egui::Ui) -> egui::Response;
@@ -2427,6 +2435,7 @@ fn an_items_own_mark_is_its_check_boxs() -> TestResult {
         let theme = NtTheme::preset(preset).with_transform(|r| {
             r.marks.check = None;
             r.menu.check_style = None;
+            r.menu.check_shape = None;
         });
         let shown = |add: Add<'_>| {
             let ctx = installed_still(&theme);
