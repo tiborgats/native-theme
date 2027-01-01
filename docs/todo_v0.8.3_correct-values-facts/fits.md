@@ -107,3 +107,16 @@ and in macOS 26. The model does not draw it today.
 
 Not fitted: the submenu arrows of Windows (glyph E974) and macOS, which are other shapes than their `marks.arrow`. GNOME's is the
 row's arrow turned (the same pixel values).
+
+## 4. The springs of two dialogs
+
+The differences are in the scale the dialog is drawn at, and in pixels of its width. `dialog.entrance_scale` is the scale it
+starts from.
+
+| fit | platform, part | value in the model's terms | script | greatest difference | used by |
+|---|---|---|---|---|---|
+| T1 | GNOME, dialog coming in (GN-84.4) | `entrance_scale` **0.8**; `CubicBezier(0.33, 0.71, 0.27, 1.305)` over **266 ms**. The opacity runs on the same curve from 0 to 1 (its seven samples differ from the scale's progress by 0.0018 at most), held at 1 where the curve passes it | `fit_springs.py`, "GNOME" | 0.003 of the scale, 1.1 px of 360 (rms 0.0014), against 20 samples. The curve's start is 26 ms after the call, the platform's 17 ms; the platform is within 0.0006 of rest from 317 ms on. Left free, the start scale comes out 0.738 with the same difference, so 0.8 comes from the spring (T2), not from the curve | K5, P1, E1, I1, the GNOME preset |
+| T2 | the same, as the model's `Timing::Spring` | mass 1, stiffness **505**, damping **28**, from scale 0.8, `duration_ms` 333 (from its start at 17 ms to the first plain frame at 350 ms) | the same, "Spring" | **0.0011** of the scale, 0.4 px (rms 0.0004), no free start: left free, the start scale is 0.799. It is the better of the two, and the model has it already | the same |
+| T3 | macOS 26, sheet coming in (MAC-28.3, MAC-37.2) | `entrance_scale` 0.84 (the button's first width, 0.839 in one recording, 0.891 in the other); **no curve: the duration alone, 217 ms** (from the button's first frame to the sheet at rest: 217 ms light, 216 ms dark, run 52059484392) | the same, "macOS 26" | Not settled. One recording alone is met to 0.2 to 1.0 px of 261 by a curve of its own, but the four curves are not one: x1 stands at its bound of 1 in two, and the scale at the first sample had to be left free. One curve for all four leaves 3.3 px and wants its start 150 to 200 ms before the first sample; held to 50 ms (the button shows 33), 6.4 px. A spring leaves 2.6 to 4.6 px alone and 6.2 px for all | K5, the macOS preset |
+
+T3 needs a recording in which the sheet's first frames are readable, over a ground without the parent's own fading.
