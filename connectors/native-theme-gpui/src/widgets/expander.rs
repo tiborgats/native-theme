@@ -17,10 +17,15 @@ use native_theme::{
     ArrowSide, IconStated, IconStyle, MarkShape, PartStated, TextStyle, WidgetState,
 };
 
+use arrow_box::ArrowBox;
+
 use super::dim::Dim;
-use super::frame::under_pointer;
+use super::frame::{FramePointer, under_pointer};
 use super::{FrameParts, Mark, Part, PartBounds, PartFrame, ThemeSource, part_bounds};
 use crate::Mapped;
+
+// The box round the arrow.
+mod arrow_box;
 
 /// A title row's side padding where `expander.header(NONE)` states no
 /// side, and its body's: gpui-component's `AccordionItem` at the default
@@ -293,7 +298,10 @@ type OnToggle = Rc<dyn Fn(usize, bool, &mut Window, &mut App)>;
 /// * its arrow `marks.arrow` at `expander.arrow`'s size, line and colour, on
 ///   the `arrow_side` the theme states, `arrow_gap` from the title, pointing
 ///   at the title while closed and down while open where it leads, down
-///   while closed and up while open where it trails;
+///   while closed and up while open where it trails; where the theme states
+///   `expander.arrow_button`'s size, in the middle of that box, its fill,
+///   line and corners as the row's state has them, its margin from the
+///   row's edge;
 /// * the content `content_indent` in from the leading edge;
 /// * where `frame_enabled` is true each item framed on its own by
 ///   `expander.container(NONE)` ([`PartFrame::new`]) and the gap given to
@@ -436,6 +444,9 @@ impl RenderOnce for Expander {
             [PADDING_Y, PADDING_X, PADDING_Y, PADDING_X].map(|side| f32::from(side.to_pixels(rem)));
         let [top, right, bottom, left] =
             super::frame::padding_inside(&header_parts.rest, own, "expander.header").map(px);
+        let Ok(arrow_box) = ArrowBox::of(r, state) else {
+            return self.fallback();
+        };
         let dim = Dim::of(r);
         let container = dim.part(state, |s| r.expander.container(s));
         let font = source.label_font(
@@ -486,6 +497,13 @@ impl RenderOnce for Expander {
         let sides = frame_sides(&container, line_width, look.line.is_none(), scale);
         let radius = look.radius.map_or(radius_lg, |radius| px(radius.max(0.0)));
         let leading = look.arrow_side == Some(ArrowSide::Leading);
+        // A box round the arrow states its own distance from the row's edge.
+        let from_edge = arrow_box.as_ref().and_then(|at| at.from_edge(leading));
+        let (left, right) = match from_edge.map(px) {
+            Some(edge) if leading != rtl => (edge, right),
+            Some(edge) => (left, edge),
+            None => (left, right),
+        };
         let framed = look.frame_enabled != Some(false);
         let own_frames = look.frame_enabled == Some(true);
         let shared_frame = framed && !own_frames;
@@ -576,6 +594,11 @@ impl RenderOnce for Expander {
                     })
                     .child(arrow)
                     .children(observed(&parts, Part::ExpanderArrow(ix)));
+                let pointer = FramePointer::default();
+                let arrow = match arrow_box.clone() {
+                    Some(around) => around.round(arrow, &pointer),
+                    None => arrow,
+                };
                 let title = match &font {
                     Some(font) => font.text(),
                     None => div().font_medium().text_size(EXPANDER_TITLE_SIZE),
@@ -604,6 +627,7 @@ impl RenderOnce for Expander {
                     })
                     .map(|frame| {
                         let frame = frame
+                            .sharing(&pointer)
                             .pt(top)
                             .pr(right)
                             .pb(bottom)
