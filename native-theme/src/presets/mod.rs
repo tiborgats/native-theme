@@ -5,6 +5,8 @@
 //! the builders share.
 
 pub(crate) mod adwaita;
+#[cfg(test)]
+mod cross_tests;
 pub(crate) mod helpers;
 pub(crate) mod ios;
 pub(crate) mod kde;

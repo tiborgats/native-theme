@@ -60,17 +60,17 @@ pub struct Typography {
     /// When the line under a label's mnemonic shows. `None` where no source
     /// states it: a connector then shows a label written with Qt's `&` marks
     /// without them, with no line and no key, as under
-    /// [`MnemonicUnderline::Off`], which a platform without mnemonics
+    /// [`MnemonicUnderline::NoMnemonics`], which a platform without mnemonics
     /// states. `kde-breeze` states it from the user's
     /// Breeze setting ([`SystemOverrides::mnemonic_underline`](crate::SystemOverrides::mnemonic_underline)),
     /// [`MnemonicUnderline::WhileAltHeld`] where none is read (kde-more.md
     /// K593). A theme file or a patch states it as `[typography]
     /// mnemonic_underline` (`"while_alt_held"`, `"always"`, `"never"`,
-    /// `"off"`). It
+    /// `"no_mnemonics"`). It
     /// states when the line shows, not where or how thick it is drawn, which
     /// [`mnemonic_line`](Self::mnemonic_line) states.
     ///
-    /// Where it states a mode other than [`MnemonicUnderline::Off`],
+    /// Where it states a mode other than [`MnemonicUnderline::NoMnemonics`],
     /// [`MnemonicUnderline::Never`] too, the labels'
     /// mnemonics take Qt's keys (kde-more.md K616 to K679): Alt and a
     /// label's letter clicks its control or gives it the focus, as each kind
@@ -396,7 +396,8 @@ impl TextRendering {
 
 /// When the line under a label's mnemonic (its keyboard accelerator, the
 /// character Qt marks with `&`) shows. The keys work in every mode but
-/// [`Off`](Self::Off); only the line follows it (kde-more.md K593 to K595).
+/// [`NoMnemonics`](Self::NoMnemonics); only the line follows it (kde-more.md
+/// K593 to K595).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 // no `Default`: the type stands only in `Option` fields, where a default would be an invented value
 #[non_exhaustive]
@@ -417,7 +418,7 @@ pub enum MnemonicUnderline {
     /// Never, Alt held or not (kde-more.md K595); the keys work.
     Never,
     /// Neither the line nor the keys: the platform has no mnemonics (macOS).
-    Off,
+    NoMnemonics,
 }
 
 /// Font antialiasing.

@@ -98,9 +98,9 @@ pub enum ArcTurns {
 )]
 pub struct ArcMotion {
     /// The arc's least length, in degrees, `0.0..=360.0`.
-    pub least: f32,
+    pub min_degrees: f32,
     /// Its greatest length, in degrees, `0.0..=360.0`, not below the least.
-    pub greatest: f32,
+    pub max_degrees: f32,
     /// How long it grows, in milliseconds.
     pub grow_ms: u32,
     /// How long it shrinks, in milliseconds.
@@ -115,20 +115,20 @@ pub struct ArcMotion {
 }
 
 impl ArcMotion {
-    /// An arc from `least` to `greatest` degrees long that grows, shrinks and
+    /// An arc from `min_degrees` to `max_degrees` long that grows, shrinks and
     /// rests in these times, `turns` its point that turns evenly.
     #[must_use]
     pub fn new(
-        least: f32,
-        greatest: f32,
+        min_degrees: f32,
+        max_degrees: f32,
         grow_ms: u32,
         shrink_ms: u32,
         rest_ms: u32,
         turns: ArcTurns,
     ) -> Self {
         Self {
-            least,
-            greatest,
+            min_degrees,
+            max_degrees,
             grow_ms,
             shrink_ms,
             rest_ms,
@@ -145,7 +145,7 @@ impl ArcMotion {
             .saturating_add(self.shrink_ms)
             .saturating_add(self.rest_ms);
         let at = within_cycle(elapsed, f64::from(cycle))?;
-        let [least, greatest] = [self.least, self.greatest].map(f64::from);
+        let [least, greatest] = [self.min_degrees, self.max_degrees].map(f64::from);
         let grown = if at < grow {
             at / grow
         } else if at < grow + shrink {

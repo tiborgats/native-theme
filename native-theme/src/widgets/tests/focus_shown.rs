@@ -14,7 +14,7 @@ use super::*;
 use crate::geometry::Stroke;
 use crate::query::{ButtonQuery, CalendarQuery, ListQuery, Scheme, TabQuery, TabVariant};
 use crate::style::{FocusIndicator, PartStated};
-use crate::widgets::toolbar::ButtonFocus;
+use crate::widgets::toolbar::ToolbarButtonFocus;
 use crate::{Contrast, Preset, ResolvedTheme, Theme, ThemeContext};
 
 const KEYS: WidgetState = WidgetState::FOCUSED.union(WidgetState::FOCUS_VISIBLE);
@@ -104,7 +104,11 @@ fn controls(theme: &ResolvedTheme) -> Vec<Control> {
     );
     add(
         "switch",
-        &[&|s| theme.switch.track(s), &|s| theme.switch.thumb(s)],
+        &[
+            &|s| theme.switch.container(s),
+            &|s| theme.switch.track(s),
+            &|s| theme.switch.thumb(s),
+        ],
         &[none, checked],
     );
     add(
@@ -135,7 +139,7 @@ fn controls(theme: &ResolvedTheme) -> Vec<Control> {
             &[look],
         );
     }
-    if theme.toolbar.button_focus != Some(ButtonFocus::Never) {
+    if theme.toolbar.button_focus != Some(ToolbarButtonFocus::Never) {
         add(
             "tool button",
             &[&|s| theme.toolbar.button(s)],

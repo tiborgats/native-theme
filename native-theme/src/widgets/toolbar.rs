@@ -3,6 +3,7 @@
 use super::{
     IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
 };
+use crate::geometry::Stroke;
 use crate::layout::WholePixelCentring;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
@@ -17,7 +18,7 @@ use crate::style::{IconStyle, PartStyle, TextStyle};
     derive(serde::Serialize, serde::Deserialize),
     serde(rename_all = "snake_case")
 )]
-pub enum ButtonFocus {
+pub enum ToolbarButtonFocus {
     /// Nothing: the button is no Tab stop, and a press leaves the focus
     /// where it is (KDE's Qt Widgets, kde-more.md K140).
     Never,
@@ -100,7 +101,7 @@ pub struct ToolbarWidget {
     pub item_gap: Option<f32>,
     /// What gives a button the keyboard focus; `None` where no source states
     /// it.
-    pub button_focus: Option<ButtonFocus>,
+    pub button_focus: Option<ToolbarButtonFocus>,
     /// The room a button keeps beside its label, in advances of its label
     /// font's space, each rounded to a whole pixel, halves up: the label
     /// takes its width and this room, alone, beside the button's icon or
@@ -156,6 +157,12 @@ pub struct ToolbarWidget {
     /// toolkit's own; [`button`](Self::button) where the connector draws the
     /// bar's buttons itself).
     pub text_button_as_push_button: Option<bool>,
+    /// The line of a button in the bar that shows a text, at rest and in
+    /// every state for which [`button`](Self::button) states no line of its
+    /// own (its `stated` holds no stroke: one stated as none takes this one
+    /// away); a button with an image alone has `button`'s alone. `None` where
+    /// no source states it: the two have the same line.
+    pub text_button_stroke: Option<Stroke>,
     pub(crate) bar: PartRules,
     pub(crate) button: PartRules,
     pub(crate) button_label: TextRules,
@@ -209,6 +216,7 @@ impl ToolbarWidget {
             menu_arrow_room: None,
             image_button_width: None,
             text_button_as_push_button: None,
+            text_button_stroke: None,
             bar,
             button,
             button_label,

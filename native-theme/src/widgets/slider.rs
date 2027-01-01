@@ -78,6 +78,66 @@ pub enum SliderInteraction {
     /// groove's repeat times in a Plasma session (K977 ran without one), a
     /// held key's repeat, and a wheel's turn routed by the window system.
     QSlider,
+    /// WinUI 3's `Slider`, as WinUI 2.7.2 runs it (windows.md E145, from its
+    /// source; the ring measured/windows-rows.md W-51, W-92):
+    ///
+    /// * **The keys**: Left and Down one step down, Right and Up one step up,
+    ///   Home the least value, End the greatest. From right to left Left
+    ///   raises the value and Right lowers it. Page Up and Page Down do
+    ///   nothing.
+    /// * **The wheel** does nothing.
+    /// * **A left press** anywhere on the slider gives it the focus, whose
+    ///   ring does not show, moves the handle to the pointer and drags it on
+    ///   from there. A key that then moves the handle makes the ring show.
+    WinUiSlider,
+    /// AppKit's `NSSlider`, on macOS 15 and 26 (measured/macos-rows.md):
+    ///
+    /// * **The keys** (F2I-9.1, MAC-48.2): Right raises the value by 5 % of
+    ///   the range, and Option changes nothing; Page Up goes to the greatest
+    ///   value, Page Down to the least.
+    /// * **A press** gives no focus (F2F-2.1).
+    ///
+    /// Not measured, and so left to the toolkit's own under this rule: Left,
+    /// Up, Down, Home and End, and what a press on the groove does.
+    NsSlider,
+    /// GTK 4's `GtkScale` (gnome-rows.md GN-92.6, GN-93.1 to GN-93.3). Its
+    /// step and its page are two amounts the application gives; a scale from
+    /// 0 to 100 by steps of 1 has GTK's own page of 10.
+    ///
+    /// * **The keys**: Tab gives it the focus. Right, Up and `+` raise the
+    ///   value by the step, Left, Down and `-` lower it; Page Up raises it by
+    ///   the page, Page Down lowers it; Home goes to the least value, End to
+    ///   the greatest. From right to left Left raises and Right lowers, and
+    ///   the other keys stay as they are.
+    /// * **With Ctrl** the arrows, `+` and `-` go by the page in place of the
+    ///   step. Ctrl+Page Up goes one page towards the left and Ctrl+Page Down
+    ///   one towards the right, so from left to right Ctrl+Page Up lowers the
+    ///   value. Ctrl+Home and Ctrl+End do nothing and go on to the window.
+    /// * **With Shift** no key does anything, but the `+` typed with it.
+    /// * **At the range's ends** the value stops and does not wrap; a key or
+    ///   a wheel step that changes nothing there is used up all the same.
+    /// * **Upright** its least value is at the top: Up and Page Up lower the
+    ///   value, Down and Page Down raise it, and the wheel up lowers it.
+    /// * **The wheel**, with the pointer on the slider, moves the value by
+    ///   the page for each step, up raising and down lowering it, from right
+    ///   to left too; Ctrl and Shift change nothing. It needs no focus and
+    ///   gives none, and a view around the slider does not scroll. The
+    ///   sideways wheel does nothing.
+    /// * **A press** with any button, on the groove or the handle, gives the
+    ///   slider the focus, whose ring shows only where the last input before
+    ///   the press was a key; the slider's whole box takes the press. The
+    ///   left button beside the handle moves the handle to the
+    ///   pointer at the press, not rounded to the step, and drags it on from
+    ///   there; on the handle it moves nothing, and a drag keeps the
+    ///   pointer's place on the handle.
+    /// * **Shift with the left button, and the middle button**, beside the
+    ///   handle, move the value one page towards the pointer; held with
+    ///   Shift, again after 750 ms and then every 250 ms.
+    /// * **The right button** held beside the handle moves the value slowly
+    ///   towards the pointer, a twentieth of the step each frame.
+    /// * **A handle held still** for 1.2 s before it is dragged goes slower
+    ///   than the pointer, 13 to 14 pixels for 60.
+    GtkScale,
 }
 
 /// A slider. The track's thickness is exact: `track.min_size` equals

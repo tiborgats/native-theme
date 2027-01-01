@@ -67,12 +67,14 @@ pub enum Timing {
 impl Timing {
     /// How far a motion of `duration_ms` along this curve has gone once
     /// `part` of its time has passed: 0 at the start, 1 from the end on, and
-    /// past both in between where a Bézier or a spring overshoots. `None`
-    /// where its numbers draw no curve: a Bézier whose `x1` or `x2` lies
-    /// outside `0.0..=1.0` (CSS Easing Functions Level 1: no function of
-    /// time), a spring whose mass or stiffness is not positive or whose
-    /// damping is negative, no steps, a number that is not finite.
-    pub(crate) fn eased(self, part: f64, duration_ms: f64) -> Option<f64> {
+    /// past both in between where a Bézier or a spring overshoots. Only a
+    /// spring reads `duration_ms`. `None` where its numbers draw no curve: a
+    /// Bézier whose `x1` or `x2` lies outside `0.0..=1.0` (CSS Easing
+    /// Functions Level 1: no function of time), a spring whose mass or
+    /// stiffness is not positive or whose damping is negative, no steps, a
+    /// number that is not finite.
+    #[must_use]
+    pub fn eased(self, part: f64, duration_ms: f64) -> Option<f64> {
         let t = part.clamp(0.0, 1.0);
         let gone = match self {
             Self::Linear => t,
@@ -191,7 +193,9 @@ pub struct CaretSpec {
     /// `blink_on_ms` and in over the last `fade_ms` of `blink_off_ms`, a time
     /// shorter than that as a whole. `None` where unstated, `Some(0)` where
     /// the caret goes and comes at once. Read only where both times are
-    /// stated.
+    /// stated: elsewhere it has no effect. A theme file states the fade
+    /// ([`CaretPatch`](crate::CaretPatch)) but not the two times, which come
+    /// from the preset or the system.
     pub fade_ms: Option<u32>,
     /// The shape; `None` where unstated.
     pub shape: Option<CaretShape>,
@@ -326,6 +330,12 @@ pub struct UiTimings {
     /// How long a tooltip stays after the pointer has left its control, in
     /// milliseconds.
     pub tooltip_linger_ms: Option<u32>,
+    /// How long an open menu, and the list of a drop-down that is no text
+    /// field, stays after a click ran one of its items, in milliseconds: then
+    /// it goes by its exit transition. The item runs at the button's release,
+    /// not after the wait. Any other closing, and an open submenu, goes
+    /// without it. `None` where no source states it: at once.
+    pub menu_linger_ms: Option<u32>,
     /// The double-click interval, in milliseconds.
     pub double_click_ms: Option<u32>,
     /// The distance a press must move to start a drag, in logical pixels,
@@ -533,6 +543,42 @@ impl TooltipCharTime {
     }
 }
 
+/// A panel that unrolls from the edge it opened at: a menu, a drop-down's
+/// list. A part of its height is cut off at the far end, the one away from
+/// what opened it, and the cut runs over a transition. The panel's width, its
+/// place, what it is hit by and what the keys do are the whole panel's from
+/// the first frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct PanelUnroll {
+    /// The part of the panel's height, `0.0..=1.0`, that is cut off when the
+    /// panel begins to come, and at the end of an exit.
+    pub hidden: f32,
+    /// Whether the panel slides out from its opening edge, its far end first
+    /// (`true`), or stands still while the cut alone moves (`false`).
+    pub content_moves: bool,
+    /// The cut's way: from [`hidden`](Self::hidden) to nothing as the panel
+    /// comes, and back for an exit.
+    pub transition: Transition,
+}
+
+impl PanelUnroll {
+    /// An unrolling from `hidden` of the height cut off, over `transition`.
+    #[must_use]
+    pub fn new(hidden: f32, content_moves: bool, transition: Transition) -> Self {
+        Self {
+            hidden,
+            content_moves,
+            transition,
+        }
+    }
+}
+
 /// Global motion tokens of a theme. Each field is `None` where neither the
 /// preset nor the platform states a value.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -698,6 +744,7 @@ mod tests {
             tooltip_reshow_delay_ms,
             tooltip_hide_per_char,
             tooltip_linger_ms,
+            menu_linger_ms,
             double_click_ms,
             drag_threshold_px,
             drag_rule,
@@ -723,6 +770,7 @@ mod tests {
             tooltip_reshow_ms,
             tooltip_reshow_delay_ms,
             tooltip_linger_ms,
+            menu_linger_ms,
             double_click_ms,
             scrollbar_auto_hide_ms,
             menu_hover_open_ms,

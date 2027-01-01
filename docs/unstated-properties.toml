@@ -20,8 +20,8 @@ properties = [
   "{slider.container,slider.thumb_dot,dialog.button_row,splitter.grip,tab.separator}",
   "segmented_control.indicator",
   "{list,sidebar,combo_box}.selection_indicator",
-  "{combo_box.arrow_area,combo_box.chevron_shape,expander.arrow_button}",
-  "{spinner.ring_color,spinner.spokes,spinner.arc_motion,spinner.ignores_motion,progress_bar.busy_motion}",
+  "{combo_box.arrow_button,combo_box.chevron_shape,expander.arrow_button}",
+  "{spinner.ring_color,spinner.spokes,spinner.arc_motion,spinner.ignores_motion,progress_bar.indeterminate_motion}",
   "{focus_ring.timeout_ms,caret.fade_ms,dialog.entrance_scale,typography.mnemonic_delay_ms}",
   "{list.takes_focus_at_press,splitter.grab_width}",
 ]
@@ -34,7 +34,7 @@ properties = [
   "{slider.container,slider.thumb_dot,dialog.button_row,splitter.grip,tab.separator}",
   "segmented_control.indicator",
   "{list,sidebar,combo_box}.selection_indicator",
-  "{combo_box.arrow_area,expander.arrow_button,spinner.spokes,list.takes_focus_at_press}",
+  "{combo_box.arrow_button,expander.arrow_button,spinner.spokes,list.takes_focus_at_press}",
 ]
 row = 'todo_v0.8.4_desktops-spec.md "| addition | type | filled by | for |"'
 reason = "a part or a rule of Windows or macOS: the table names who fills each, and GNOME is not among them"
@@ -62,25 +62,25 @@ reason = "a part or a rule of GNOME or Windows: the table names who fills each, 
 
 [[reason]]
 presets = ["windows-11"]
-properties = ["combo_box.arrow_area"]
+properties = ["combo_box.arrow_button"]
 row = "measured/windows-rows.md W-129"
-reason = "a plain box has nothing behind its arrow; an editable one's box is combo_box.edit_arrow_area"
+reason = "a plain box has nothing behind its arrow; an editable one's box is combo_box.edit_arrow_button"
 
 [[reason]]
 presets = ["kde-breeze"]
-properties = ["combo_box.edit_arrow_area"]
+properties = ["combo_box.edit_arrow_button"]
 row = "kde-more.md K160"
 reason = "what a state changes at the editable box's arrow is the arrow's own ink"
 
 [[reason]]
 presets = ["macos-*"]
-properties = ["combo_box.edit_arrow_area"]
+properties = ["combo_box.edit_arrow_button"]
 row = "measured/macos-rows.md MAC-RTL-2.4"
-reason = "the editable box's accent button up to macOS 15 is combo_box.arrow_area, which an editable box has too where this part states nothing; on 26 the row has the arrow's ink alone"
+reason = "the editable box's accent button up to macOS 15 is combo_box.arrow_button, which an editable box has too where this part states nothing; on 26 the row has the arrow's ink alone"
 
 [[reason]]
 presets = ["macos-*"]
-properties = ["combo_box.arrow_area"]
+properties = ["combo_box.arrow_button"]
 row = 'todo_v0.8.4_desktops-spec.md "| macOS 12 to 15 | macOS 112 |"'
 reason = "the box round the pop-up button's arrows is macOS 12 to 15's"
 
@@ -130,7 +130,7 @@ reason = "KDE's icon engine lays the scheme's colours into Breeze's icon files"
 presets = ["adwaita", "windows-11", "macos-*"]
 properties = ["progress_bar.indeterminate_reversed"]
 row = "kde-more.md K56; gnome.md E62; windows.md E69; macos.md E50"
-reason = "which way Breeze's stripes move; the others have no stripes but the motion their progress_bar.busy_motion states"
+reason = "which way Breeze's stripes move; the others have no stripes but the motion their progress_bar.indeterminate_motion states"
 
 [[reason]]
 presets = ["adwaita", "windows-11"]
@@ -354,7 +354,7 @@ reason = "where a half pixel goes, decided not to be built: at most one device p
 
 [[reason]]
 presets = ["adwaita", "windows-11", "macos-*"]
-properties = ["{button,calendar,dialog,scrollbar,slider,tab}.interaction"]
+properties = ["{calendar,dialog,scrollbar,tab}.interaction"]
 row = 'todo_v0.8.4_desktops-spec.md "`interaction` variants beyond K7 and K8"'
 reason = "the keys and presses stay the toolkit's"
 
@@ -673,7 +673,7 @@ reason = "no row of this platform names it"
 presets = ["adwaita", "windows-11"]
 properties = [
   "combo_box.item_icon_text_gap",
-  "dialog.{button_row_most,button_stack_gap,default_button}",
+  "dialog.{button_row_max,button_stack_gap,default_button}",
   "progress_bar.short_fill",
 ]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
@@ -692,9 +692,9 @@ reason = "no row of this platform names it"
 [[reason]]
 presets = ["windows-11"]
 properties = [
-  "combo_box.{item_check,item_check_place}",
-  "focus_ring.{transition,exit_transition}",
-  "input.{step_arrow,step_column}",
+  "combo_box.{item_check,item_check_placement}",
+  "focus_ring.{transition,exit_transition,travel}",
+  "input.step_arrow",
   "layout.context_menu_dismissal",
   "list.icon_size",
   "message.label_align",
@@ -748,9 +748,9 @@ reason = "the handle is drawn 2 past its box on each side, a negative margin, wh
 
 [[reason]]
 presets = ["windows-11"]
-properties = ["checkbox.check_reveal", "radio.dot_reveal"]
+properties = ["radio.dot_reveal"]
 row = "windows.md E132"
-reason = "the field names the ways of Breeze alone: the check mark is an AnimatedIcon, which moves from state to state, and the radio button's dot grows by radio.dot's own transitions"
+reason = "the field names the ways of Breeze alone: the radio button's dot grows by radio.dot's own transitions"
 
 [[reason]]
 presets = ["windows-11"]
@@ -829,7 +829,7 @@ presets = ["macos-*"]
 properties = [
   "calendar.holiday",
   "dialog.close_button",
-  "group_box.{title,title_align,title_padding}",
+  "group_box.title",
   "input.wheel_steps",
   "menu.shortcut_gap",
   "sidebar.icon_inset",
@@ -964,7 +964,7 @@ reason = "the preset's dialog is an alert, whose only buttons are its answers; t
 
 [[reason]]
 presets = ["adwaita"]
-properties = ["{checkbox.check_reveal,radio.dot_reveal}"]
+properties = ["checkbox.{check_reveal,check_reveal_transition}", "radio.dot_reveal"]
 row = "measured/gnome-rows.md GN-92.8; measured/gnome-rows.md GN-92.9; gnome.md E141"
 reason = "the mark and the dot are there at once and gone at once: nothing is revealed"
 
@@ -1109,7 +1109,7 @@ reason = "a row is its text's line and its padding, the list as wide as the fiel
 
 [[reason]]
 presets = ["kde-breeze"]
-properties = ["combo_box.{item_check,item_check_place}"]
+properties = ["combo_box.{item_check,item_check_placement}"]
 row = "kde-more.md K132"
 reason = "no mark stands on the chosen entry"
 
@@ -1241,7 +1241,7 @@ reason = "a dialog's buttons are the push button's"
 
 [[reason]]
 presets = ["kde-breeze"]
-properties = ["dialog.{button_row_most,button_stack_gap}"]
+properties = ["dialog.{button_row_max,button_stack_gap}"]
 row = "kde-more.md K833, K1070"
 reason = "the buttons never stack: they share the row"
 
@@ -1422,7 +1422,7 @@ reason = "stated at rest by a rule that leaves out the looks on the accent, whos
 
 [[reason]]
 presets = ["macos-*"]
-properties = ["{checkbox.check_reveal,radio.dot_reveal}"]
+properties = ["checkbox.{check_reveal,check_reveal_transition}", "radio.dot_reveal"]
 row = "measured/macos-rows.md MAC-60.10"
 reason = "the mark is whole at once; the field has a form for each way of coming and none for that"
 
@@ -1434,7 +1434,7 @@ reason = "one look in every state: there is nothing to go between"
 
 [[reason]]
 presets = ["macos-*"]
-properties = ["input.{step_arrow,step_column}"]
+properties = ["input.step_arrow"]
 row = "measured/macos-rows.md MAC-CTL-5.3, MAC-57.11"
 reason = "NSStepper is a control of its own beside the field, not a column in it"
 
@@ -1544,7 +1544,7 @@ reason = "the command bar's buttons were read with their label, below the icon o
 presets = ["macos-monterey"]
 properties = ["toolbar.button.stroke.rest"]
 row = "measured/macos-rows.md MAC-17.2"
-reason = "a line of #0000000d round a button with a title and none round an image; the part does not know which it holds"
+reason = "none round an image; the line round a button with a title is toolbar.text_button_stroke"
 
 [[reason]]
 presets = ["macos-tahoe"]
@@ -1607,11 +1607,6 @@ row = "kde-more.md K175"
 reason = "a text of one line: nothing lies between two lines of it"
 
 [[open]]
-presets = ["kde-breeze"]
-properties = ["text_area.placeholder.{centre_baseline,line_gap}"]
-question = "where does the placeholder of a text area stand, and what lies between two lines of it? To measure: a QPlainTextEdit with a placeholder of two lines"
-
-[[open]]
 presets = ["windows-11"]
 properties = ["menu.item.fill.rest", "progress_bar.fill.min_size.width"]
 question = "the macOS presets state these since 0.8.4, as none or as a length: has Windows none either, or a length of its own?"
@@ -1648,7 +1643,7 @@ question = "the room and the image of the part. Each is a line of \"To measure\"
 [[open]]
 presets = ["macos-tahoe", "macos-golden-gate"]
 properties = [
-  "toolbar.bar.padding",
+  "toolbar.bar.padding.{top,bottom,left}",
   "segmented_control.segment.padding",
   "combo_box.edit_chevron.color",
 ]
@@ -1779,3 +1774,237 @@ reason = "a line 1 wide, which its least size states: no corner to round and no 
 presets = ["macos-*"]
 properties = ["sidebar.item.focus"]
 question = "a table shows the focus by its selection's colour and draws no ring (MAC-30.3): does a source list too, and what is the fill of its chosen row without the focus? To measure: a source list with a chosen row, focused and not"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["focus_ring.travel"]
+row = "kde-more.md K51"
+reason = "the frame is there at once, at its place: the painter that draws it uses no animation engine"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita", "macos-*"]
+properties = ["switch.container"]
+row = "kde-more.md K1294; measured/gnome-rows.md GN-15; measured/macos-rows.md F2F-3.1, F2F-3.2"
+reason = "the focus is shown on the switch itself, which its track says; only WinUI's ring goes round the content too"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["switch.{on_mark,off_mark}"]
+row = "kde-more.md K867"
+reason = "the indicator holds the track, its fill and the handle alone"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["switch.{on_mark,off_mark}"]
+row = "windows.md E97"
+reason = "no marks: the switch's template holds track, line and knob alone"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["switch.off_mark"]
+row = "measured/macos-rows.md MAC-53.3"
+reason = "the ring of a switch that is off: the width of its line was not read, and without it the colour read is a lower bound alone"
+
+[[reason]]
+presets = ["adwaita", "windows-11", "macos-*"]
+properties = ["menu.scroll_step_ms"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "how fast a scroller steps was read for KDE alone: no row of this platform names it"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["menu.page_scroll"]
+row = "kde-more.md K1005, K1092"
+reason = "a menu's page keys go by its rows, as menu.interaction says, and not by a part of the view"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["menu.page_scroll"]
+row = "windows.md E50"
+reason = "the page keys of a menu are menu.interaction's: no part of the view"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["menu.page_scroll"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names what a page key does to a menu"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita", "windows-11"]
+properties = ["timings.menu_linger_ms"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "a stay after a click was read for macOS alone: no row of this platform names it"
+
+[[reason]]
+presets = ["adwaita", "kde-breeze"]
+properties = ["dialog.scrim_transition"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "the dimming was timed on macOS alone: none stated says it comes with the opacity"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["dialog.scrim_transition"]
+row = "measured/windows-rows.md W-59, W-77"
+reason = "the dialog as drawn has no entrance: it is there in its first frame, and the dimming with it"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita", "macos-*"]
+properties = ["menu.{unroll,submenu_unroll}", "combo_box.{list_unroll,list_exit_unroll}"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names a panel that unrolls: it has its whole height at once"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["checkbox.check_reveal_transition"]
+row = "kde-more.md K178, K52"
+reason = "the mark is drawn by the indicator's fade, which is what none stated says"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita", "macos-*"]
+properties = ["expander.content"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names a ground of the content: the frame's own fill shows"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita"]
+properties = ["message.symbol"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names a second picture on a message's icon"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["calendar.{weekday_label,refused_day_strike}"]
+row = "measured/macos-rows.md MAC-CTL-8.1; macos.md E38"
+reason = "the graphical date picker was read as a whole, its cells were not"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["calendar.weekday_label"]
+row = "kde-more.md K133, K187"
+reason = "the names' colours, weight and line are `calendar.table_placement`'s"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["calendar.refused_day_strike"]
+row = "kde-more.md K236"
+reason = "a day that cannot be chosen has a fill"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["calendar.{weekday_label,refused_day_strike}"]
+row = "gnome-rows.md GN-83.15"
+reason = "GtkCalendar's weekday names and a day it refuses have no row of their own"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["progress_bar.indeterminate_rest_ms"]
+row = "kde-more.md K237"
+reason = "Breeze's busy bar has stripes and no segment that could rest"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["progress_bar.indeterminate_rest_ms"]
+row = "gnome-rows.md GN-84.17"
+reason = "the block goes to and fro without a rest"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["progress_bar.indeterminate_rest_ms"]
+row = "windows.md E69"
+reason = "its segments run through the bar and do not rest"
+
+[[reason]]
+presets = ["macos-tahoe", "macos-golden-gate"]
+properties = ["dialog.button_stack_cancel_gap"]
+row = "measured/macos-rows.md F2D-2.4"
+reason = "Cancel stands as far from the others as they do from each other"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["dialog.button_stack_cancel_gap"]
+row = "kde-more.md K833, K1070"
+reason = "the buttons never stack: they share the row"
+
+[[reason]]
+presets = ["adwaita", "windows-11"]
+properties = ["dialog.button_stack_cancel_gap"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names it"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["dialog.area_line_shade"]
+row = "kde-more.md K136"
+reason = "its lines are plain separators"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["dialog.area_line_shade"]
+row = "windows-rows.md W-16, W-39"
+reason = "the line above the buttons is the command space's border alone"
+
+[[reason]]
+presets = ["macos-monterey", "macos-tahoe", "macos-golden-gate"]
+properties = ["dialog.area_line_shade"]
+row = "measured/macos-rows.md F2D-1.1, F2D-2.1"
+reason = "nothing in an alert scrolls: it grows with its text"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["scrollbar.reveal_transition"]
+row = "windows-rows.md W-99"
+reason = "the bar is there 5 to 7 ms after the move, its opacity 1"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["scrollbar.{reveal_transition,hide_transition}"]
+row = "kde.md U41, U38"
+reason = "Breeze's bars are always shown"
+
+[[reason]]
+presets = ["macos-monterey", "macos-tahoe", "macos-golden-gate"]
+properties = ["scrollbar.{reveal_transition,hide_transition}"]
+row = "measured/macos-rows.md MAC-CTL-10.2"
+reason = "the knob's going was read with Reduce Motion on and in frames 10 to 140 ms apart: its start and its curve are unknown"
+
+[[reason]]
+presets = ["macos-golden-gate"]
+properties = ["group_box.{title_align,title_padding,title_placement}"]
+row = "measured/macos-rows.md MAC-CTL-13.1, MAC-CTL-13.2"
+reason = "the title of macOS 27's box was not read"
+
+[[reason]]
+presets = ["adwaita", "windows-11"]
+properties = ["group_box.title_placement"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names it"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["group_box.title_placement"]
+row = "kde-more.md K113"
+reason = "the title stands inside the frame, as unstated says"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita", "windows-11"]
+properties = ["list.striped_highlight_fills_row"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names it: the highlight is as in a list without stripes"
+
+[[reason]]
+presets = ["macos-tahoe", "macos-golden-gate"]
+properties = ["toolbar.text_button_stroke"]
+row = "measured/macos-rows.md MAC-54.3, MAC-57.17"
+reason = "a button has the same look with a title and with an image"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita", "windows-11"]
+properties = ["toolbar.text_button_stroke"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names a line of its own for a button with a text"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["button.body.transition", "toolbar.button.transition", "segmented_control.segment.transition"]
+row = "windows.md E132"
+reason = "the fill alone fades, by the part's fades, and everything else changes at once"
