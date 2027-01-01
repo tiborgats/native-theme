@@ -89,11 +89,13 @@ pub(super) fn act(
 /// What `event` does on the focused title `at` of `count`, as it stands from
 /// the bar's left edge: Down, Up, Return and Space open its menu, Right and
 /// Left go to the next title and the one before in the bar's order, round at
-/// the ends (GN-89.18, GN-89.23). `None` for every other key, which goes on.
+/// the ends (GN-89.18, GN-89.23). Return or Space held on, as from the row it
+/// ran, leaves the title as it is. `None` for every other key, which goes on.
 pub(super) fn on_title(event: &Event, at: usize, count: usize, rtl: bool) -> Option<OnTitle> {
     let Event::Keyboard(keyboard::Event::KeyPressed {
         key: keyboard::Key::Named(named),
         modifiers,
+        repeat,
         ..
     }) = event
     else {
@@ -103,6 +105,7 @@ pub(super) fn on_title(event: &Event, at: usize, count: usize, rtl: bool) -> Opt
         return None;
     }
     match *named {
+        Named::Enter | Named::Space if *repeat => Some(OnTitle::To(at)),
         Named::ArrowDown | Named::ArrowUp | Named::Enter | Named::Space => Some(OnTitle::Open),
         Named::ArrowRight => beside(at, count, !rtl).map(OnTitle::To),
         Named::ArrowLeft => beside(at, count, rtl).map(OnTitle::To),

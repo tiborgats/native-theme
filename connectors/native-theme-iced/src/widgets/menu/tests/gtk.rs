@@ -442,6 +442,35 @@ fn a_field_focused_by_a_row_that_ran_keeps_the_focus() -> TestResult {
     Ok(())
 }
 
+/// Return or Space held on from the row it ran opens the title's menu no
+/// more, and no widget behind the bar gets its repeats; pressed anew it opens
+/// it. Was the repeat a press, the menu would open and close while the key is
+/// down.
+#[test]
+fn a_key_held_on_from_a_row_opens_no_menu() -> TestResult {
+    for named in [Named::Enter, Named::Space] {
+        let key = iced_core::keyboard::Key::Named(named);
+        let mut window = bar_window(&gtk())?;
+        for open in [Named::F10, Named::ArrowDown] {
+            let _ = key_at(&mut window, open, AWAY);
+            let _ = shot(&mut window, at(AWAY));
+        }
+        assert_eq!(key_at(&mut window, named, AWAY), 1, "{named:?}: New ran");
+        assert_eq!(focused_title(&window)?, Some(0), "{named:?}: precondition");
+        let held = key_event(key, None, true);
+        assert!(
+            send(&mut window, held, at(AWAY)),
+            "{named:?}: the repeat is used up"
+        );
+        let _ = shot(&mut window, at(AWAY));
+        assert_eq!(open_title(&window)?, None, "{named:?}: the repeat");
+        assert_eq!(focused_title(&window)?, Some(0), "{named:?}: the focus");
+        let _ = key_at(&mut window, named, AWAY);
+        assert_eq!(open_title(&window)?, Some(0), "{named:?}: pressed anew");
+    }
+    Ok(())
+}
+
 /// A title given the focus takes it from a text field that held it, by F10
 /// and as its menu closes at Escape (GN-89.22, GN-89.24). Did the field keep
 /// it, Right would move the field's caret and take the focus off the title.
