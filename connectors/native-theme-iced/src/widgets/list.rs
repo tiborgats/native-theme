@@ -354,7 +354,8 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// chooses its row, or with Control clears the choice of the chosen one,
 /// shows it whole and gives the focus, the press not; the right button
 /// gives a row the focus alone; the focus, gone and come back, is on the
-/// chosen row; Shift+F10 at its press and the Menu key at its release open
+/// chosen row, with none chosen on the one it left (E107); Shift with a key
+/// does nothing of its own (E109); Shift+F10 at its press and the Menu key at its release open
 /// the context menu round the list at the current row. Any other key goes
 /// on. Where `list.takes_focus_at_press` is `false`
 /// a press chooses and gives no focus.

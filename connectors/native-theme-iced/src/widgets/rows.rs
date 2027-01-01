@@ -154,6 +154,13 @@ impl RowSet<'_> {
         first_enabled(self.count, self.disabled)
     }
 
+    /// The last row not disabled.
+    fn last(&self) -> Option<usize> {
+        (0..self.count)
+            .rev()
+            .find(|row| !is_disabled(self.disabled, *row))
+    }
+
     /// Whether `row` is one of the rows and not disabled.
     pub(crate) fn enabled(&self, row: usize) -> bool {
         row < self.count && !is_disabled(self.disabled, row)
@@ -440,6 +447,12 @@ impl Current {
     /// `row` made current.
     pub(crate) fn set(&mut self, row: usize) {
         self.row = Some(row);
+        self.bare = false;
+    }
+
+    /// No row made current, as before the view first held the focus.
+    fn forget(&mut self) {
+        self.row = None;
         self.bare = false;
     }
 
@@ -1985,6 +1998,7 @@ where
         };
         let before = state.focus;
         state.focus.see(event, &[rings_stay(self.look.ring)], shell);
+        state.led.see(event);
         match event {
             Event::Window(window::Event::Focused) => state.focus.window = true,
             Event::Window(window::Event::Unfocused) => state.focus.window = false,

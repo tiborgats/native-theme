@@ -748,7 +748,9 @@ let controls: Column<'_, Message> = column![
   shown, Control with them moves the current row alone, Space and Enter
   choose it and Ctrl+Space turns its choice over; a click chooses, shows the
   row whole and gives the focus at its release, the right button gives the
-  focus alone, several rows are selected as in WinUI's mode Extended, and
+  focus alone, several rows are selected as in WinUI's mode Extended, where
+  one is selected Shift adds nothing to a key (E109), with no row chosen Tab
+  comes back to the row the focus left (E107), and
   Shift+F10 and the Menu key's release open the context menu round the list
   at the current row. Any other key goes on. `list.takes_focus_at_press` `false` lets a press choose without the
   focus. Elsewhere a left press or a

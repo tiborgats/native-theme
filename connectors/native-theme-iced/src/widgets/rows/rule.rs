@@ -9,7 +9,7 @@
 use iced_core::keyboard::key::Named;
 use iced_core::keyboard::{self, Modifiers};
 use iced_core::widget::{self, Operation};
-use iced_core::{Event, Rectangle};
+use iced_core::{Event, Rectangle, mouse, touch};
 use native_theme::{ListInteraction, SidebarInteraction};
 
 use super::{Current, Keys, Move, RowSet, is_disabled, key_move};
@@ -138,8 +138,8 @@ impl Rule {
     }
 
     /// The focus the view's [`Current`] is told: AppKit's gives no row by
-    /// itself. WinUI's always lies on a row; which, where none is chosen, is
-    /// not read, and here the first.
+    /// itself. WinUI's always lies on a row, the first where none is chosen
+    /// and none had it (E107).
     fn focus(self, focus: &Focus) -> Focus {
         match self {
             Self::GtkList | Self::GtkSideBar | Self::WinList | Self::WinSideBar => *focus,
@@ -220,6 +220,9 @@ type Chosen = Option<(usize, Option<u64>)>;
 pub(crate) struct Led {
     chosen: Chosen,
     typed: Prefix,
+    /// Whether the last key or press was Shift+Tab, which enters a
+    /// navigation view that has no row chosen from its foot (E108).
+    back: bool,
 }
 
 /// The chosen row at `selected` as [`Led::chosen`] keeps it.
@@ -243,9 +246,38 @@ impl Led {
         (!same).then_some(now.0)
     }
 
+    /// Takes in `event`: whether it is a Shift+Tab.
+    pub(crate) fn see(&mut self, event: &Event) {
+        match event {
+            Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
+                self.back =
+                    *key == keyboard::Key::Named(Named::Tab) && *modifiers == Modifiers::SHIFT;
+            }
+            Event::Mouse(mouse::Event::ButtonPressed(_))
+            | Event::Touch(touch::Event::FingerPressed { .. }) => self.back = false,
+            _ => {}
+        }
+    }
+
+    /// The last row not disabled, where the focus enters a view under
+    /// `rule` by Shift+Tab and lies on `first`, its first: WinUI's
+    /// navigation view's with none chosen (E108).
+    fn entered(
+        &self,
+        rule: Rule,
+        current: &Current,
+        rows: RowSet<'_>,
+        first: Option<usize>,
+    ) -> Option<usize> {
+        let back = self.back && rule == Rule::WinSideBar && current.is_none();
+        let last = rows.last().filter(|_| back);
+        first.map(|row| last.unwrap_or(row))
+    }
+
     /// The current row of a view of `rows` under `rule`, the one at
     /// `selected` chosen: none where AppKit's view has none chosen, and the
-    /// first row not disabled where GTK's holds the focus with none.
+    /// first row not disabled where GTK's or WinUI's holds the focus with
+    /// none chosen and none current before ([`Self::entered`] aside).
     pub(crate) fn row(
         &self,
         rule: Rule,
@@ -253,8 +285,10 @@ impl Led {
         (selected, rows): (Option<usize>, RowSet<'_>),
         focus: &Focus,
     ) -> Option<usize> {
-        self.newly(selected, rows)
-            .or_else(|| current.row(None, rows, &rule.focus(focus)))
+        self.newly(selected, rows).or_else(|| {
+            let row = current.row(None, rows, &rule.focus(focus));
+            self.entered(rule, current, rows, row)
+        })
     }
 
     /// Takes in an event's outcome as [`Current::follow`] does. A removed
@@ -270,8 +304,10 @@ impl Led {
         event: (bool, bool),
     ) {
         let newly = self.newly(selected, rows);
+        let first = current.row(None, rows, &rule.focus(focus));
+        let entered = self.entered(rule, current, rows, first);
         current.follow(None, rows, &rule.focus(focus), event);
-        if let Some(row) = newly {
+        if let Some(row) = newly.or(entered.filter(|_| entered != first)) {
             current.set(row);
         }
         self.chosen = named(selected, rows);
@@ -279,10 +315,13 @@ impl Led {
         let _ = current.take_chosen();
         if !focus.field {
             self.typed.clear();
-            if rule.focuses_at_release()
-                && let Some(row) = selected.filter(|row| rows.enabled(*row))
-            {
-                current.set(row);
+            let chosen = selected.filter(|row| rows.enabled(*row));
+            match (rule, chosen) {
+                (Rule::WinList | Rule::WinSideBar, Some(row)) => current.set(row),
+                // The row the focus left is not remembered (E108), where a
+                // list's is (E107).
+                (Rule::WinSideBar, None) => current.forget(),
+                _ => {}
             }
         }
     }

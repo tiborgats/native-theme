@@ -1,5 +1,5 @@
 //! The keys of a view of rows as WinUI's `ListView` and `NavigationView`
-//! have them (windows.md E36 to E39, E43, E45 to E47). A key those rows do
+//! have them (windows.md E36 to E39, E43, E45 to E47, E109). A key those rows do
 //! not name goes on.
 
 use iced_core::keyboard::key::Named;
@@ -36,13 +36,19 @@ pub(super) fn act(
     let keyboard::Key::Named(named) = *key else {
         return Act::PassOn;
     };
+    // Shift does nothing of its own where one row is selected (E109).
+    let modifiers = if side_bar || laid.several {
+        *modifiers
+    } else {
+        modifiers.difference(Modifiers::SHIFT)
+    };
     let plain = modifiers.is_empty();
     let (control, shift) = (modifiers.control(), modifiers.shift());
     let focused = from.filter(|row| !is_disabled(disabled, *row));
     match named {
         Named::Enter | Named::Space if plain && side_bar && *repeat => Act::Stay,
         Named::Enter | Named::Space if plain => focused.map_or(Act::PassOn, Act::To),
-        Named::Space if !side_bar && *modifiers == Modifiers::CTRL => {
+        Named::Space if !side_bar && modifiers == Modifiers::CTRL => {
             focused.map_or(Act::PassOn, Act::Toggle)
         }
         Named::ArrowDown | Named::ArrowUp | Named::Home | Named::End if side_bar => {
@@ -57,8 +63,7 @@ pub(super) fn act(
         | Named::PageDown
         | Named::PageUp
             if !side_bar
-                && (modifiers.difference(Modifiers::CTRL | Modifiers::SHIFT)).is_empty()
-                && (laid.several || !shift) =>
+                && (modifiers.difference(Modifiers::CTRL | Modifiers::SHIFT)).is_empty() =>
         {
             match reached(named, from, laid, disabled) {
                 Some(row) if shift => Act::Range(row, control),

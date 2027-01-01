@@ -7,8 +7,9 @@ use super::*;
 
 /// What each key sends, the row current after it and whether the view took
 /// it, in a focused view of twelve rows whose row 1 is chosen, the
-/// application choosing none of those sent: the list's (E36, E38, E39) and
-/// the navigation view's, whose moves leave the page (E45 to E47). Without
+/// application choosing none of those sent: the list's (E36, E38, E39), to
+/// which Shift adds nothing (E109), and the navigation view's, whose moves
+/// leave the page (E45 to E47). Without
 /// the rules every key would go on; with GTK's the ends would be taken and
 /// the navigation view's moves choose.
 #[test]
@@ -20,6 +21,7 @@ fn each_key_does_what_winui_has() -> TestResult {
     let plain = |named| key(named, Modifiers::empty());
     let shift = |named| key(named, Modifiers::SHIFT);
     let control = |named| key(named, Modifiers::CTRL);
+    let both = |named| key(named, Modifiers::CTRL | Modifiers::SHIFT);
     let alt = |named| key(named, Modifiers::ALT);
     let held = held_key(keyboard::Key::Named(Enter), None, true, Modifiers::empty());
     let list: Vec<Case> = vec![
@@ -37,7 +39,11 @@ fn each_key_does_what_winui_has() -> TestResult {
         (vec![plain(Space)], vec![], 1, true),
         (vec![plain(Enter)], vec![], 1, true),
         (vec![alt(Space)], vec![], 1, false),
-        (vec![shift(ArrowDown)], vec![], 1, false),
+        (vec![shift(ArrowDown)], vec![2], 2, true),
+        (vec![shift(End)], vec![11], 11, true),
+        (vec![both(ArrowDown)], vec![], 2, true),
+        (vec![control(ArrowDown), shift(Space)], vec![2], 2, true),
+        (vec![control(ArrowDown), shift(Enter)], vec![2], 2, true),
         (vec![plain(ArrowLeft)], vec![], 1, false),
         (vec![plain(ArrowRight)], vec![], 1, false),
         (vec![typed("d")], vec![], 1, false),
@@ -237,6 +243,58 @@ fn the_focus_comes_back_to_the_chosen_row() -> TestResult {
         window.focus("elsewhere");
         window.focus(ID);
         assert_eq!(current(&window), Some(back), "{view:?}");
+    }
+    Ok(())
+}
+
+/// E107, E108: with no row chosen and the first and the last disabled, Tab
+/// enters a list and a navigation view at the first row that can have the
+/// focus; Shift+Tab enters the list there too and the navigation view at the
+/// last. Come back after Down the list is on the row it left, the navigation
+/// view where it was entered. Nothing is chosen by it. Without the rule both
+/// would enter at the first row and come back to the row they left.
+#[test]
+fn tab_enters_a_view_with_no_row_chosen() -> TestResult {
+    let none = mouse::Cursor::Unavailable;
+    let down = || key(Named::ArrowDown, Modifiers::CTRL);
+    let lower = || key(Named::ArrowDown, Modifiers::empty());
+    for (view, step, held, entered, back) in [
+        (WIN_LIST, down(), Modifiers::empty(), 1, 2),
+        (WIN_LIST, down(), Modifiers::SHIFT, 1, 2),
+        (WIN_BAR, lower(), Modifiers::empty(), 1, 1),
+        (WIN_BAR, lower(), Modifiers::SHIFT, 10, 10),
+    ] {
+        let what = format!("{view:?}, {held:?}");
+        let r = view.theme();
+        let log = Log::default();
+        let push = Rc::clone(&log);
+        let select = move |row| push.borrow_mut().push(row);
+        let last = NAMES.len() - 1;
+        let rows: Vec<ListRow<'static, (), _>> = (NAMES.iter().enumerate())
+            .map(|(i, name)| ListRow::new(iced_widget::text(*name)).enabled(i != 0 && i != last))
+            .collect();
+        let id = widget::Id::new(ID);
+        let element: El<'static> = match view {
+            View::List(_) => (List::new(&r, rows, None, select)?.id(id))
+                .height(Length::Fill)
+                .into(),
+            View::SideBar(_) => (SideBar::new(&r, rows, NAMES.len(), select)?.id(id))
+                .width(Length::Fill)
+                .into(),
+        };
+        let mut window = Window::new(element, SIZE)?;
+        let tab = || key(Named::Tab, held);
+        let _ = send_told(&mut window, tab(), none);
+        window.focus(ID);
+        let _ = window.redraw_at(Instant::now());
+        assert_eq!(current(&window), Some(entered), "{what}: entered");
+        let _ = send_told(&mut window, step, none);
+        window.focus("elsewhere");
+        let _ = send_told(&mut window, tab(), none);
+        window.focus(ID);
+        let _ = window.redraw_at(Instant::now());
+        assert_eq!(current(&window), Some(back), "{what}: come back");
+        assert!(log.borrow().is_empty(), "{what}: chosen");
     }
     Ok(())
 }
