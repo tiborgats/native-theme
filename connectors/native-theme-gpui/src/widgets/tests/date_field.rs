@@ -192,12 +192,12 @@ fn the_calendar_is_in_the_menus_panel_and_fades_out(cx: &mut TestAppContext) {
 
 /// The calendar opens in `calendar.popup`'s panel, not `menu.panel`'s:
 /// with `calendar.popup` filled in the selection's colour, the panel takes
-/// it. Where `calendar.popup` states nothing the panel is gpui-component's
-/// popover, `popover`'s fill, not the menu's panel, and
-/// `DateField::unmapped` names it.
+/// it. Where `calendar.popup` states nothing, as macos-tahoe's, the panel is
+/// the menu's, not gpui-component's popover, padded 0.75 rem inside its line
+/// as gpui-component pads its own, and `DateField::unmapped` names neither.
 #[gpui::test]
 fn the_calendar_opens_in_calendar_popups_panel(cx: &mut TestAppContext) {
-    use native_theme::{Paint, PartStyle};
+    use native_theme::Paint;
     let menu = crate::fill_color(&kde().menu.panel(WidgetState::NONE));
     let mut r = kde();
     assert!(
@@ -217,22 +217,32 @@ fn the_calendar_opens_in_calendar_popups_panel(cx: &mut TestAppContext) {
     let panel = bounds(open, "date-calendar");
     assert_eq!(fill_on(open, panel), selection, "calendar.popup's fill");
 
-    let mut r = kde();
-    r.calendar.popup = PartStyle::default();
+    let mut r = preset_resolved(Preset::MacosTahoe, &ThemeContext::light());
+    assert!(r.calendar.popup.stated.is_empty(), "precondition");
+    // macOS 26 fills a menu and a popover alike.
+    r.popover.panel.fill = Paint::Solid(r.colors.accent);
     let homes: Vec<_> = crate::widgets::DateField::unmapped(&r)
         .iter()
         .map(crate::Unmapped::home)
         .collect();
-    assert_eq!(homes, ["calendar.popup"]);
+    assert!(!homes.contains(&"calendar.popup") && !homes.contains(&"menu.panel"));
+    let own = r.menu.panel(WidgetState::NONE);
+    let menu = crate::fill_color(&own);
     let (open, _) = opened(cx, Some(&r), DateLocale::default());
     let popover = open.update(|_, cx| gpui_component::ActiveTheme::theme(cx).popover);
-    assert_ne!(Some(popover), menu, "precondition");
-    let panel = bounds(open, "date-calendar");
-    assert_eq!(
-        fill_on(open, panel),
-        Some(popover),
-        "gpui-component's popover"
+    assert!(
+        menu.is_some() && menu != Some(popover),
+        "precondition: {menu:?}"
     );
+    let panel = bounds(open, "date-calendar");
+    assert_eq!(fill_on(open, panel), menu, "menu.panel's fill");
+    let line = crate::stroke_width_of(&own)
+        .or_else(|| crate::stroke_width_of(&r.popover.panel))
+        .unwrap_or_default();
+    let room = open.update(|window, _| f32::from(window.rem_size()) * 0.75) + line;
+    let grid = bounds(open, "native-calendar-grid");
+    let got = f32::from(grid.left() - panel.left());
+    assert!((got - room).abs() <= 0.51, "{got} beside the days");
 }
 
 /// The review of gpui round 37j: a `calendar.popup` whose frame gpui cannot

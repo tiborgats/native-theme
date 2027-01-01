@@ -12,7 +12,7 @@ use gpui::{
 };
 use gpui_base::{Align, Placement, Positioner};
 use gpui_component::ThemeStyled as _;
-use native_theme::{PartStyle, PopupPlacement, ResolvedTheme};
+use native_theme::{PartStated, PartStyle, PopupPlacement, ResolvedTheme};
 
 use super::frame::{Fade, Motion, padding_inside};
 use super::unroll::{Unroll, Unrolling};
@@ -450,9 +450,9 @@ pub(super) enum Panel {
     /// `menu.panel`, appearing over its transition and leaving over
     /// `menu.exit_transition`.
     Menu,
-    /// `calendar.popup`, appearing over its transition and leaving over
-    /// `menu.exit_transition`; gpui-component's popover where it states
-    /// nothing (`CalendarWidget::popup`).
+    /// [`CalendarPanel::of`]'s: `calendar.popup`, or where it states nothing
+    /// (`CalendarWidget::popup`) the menu's, appearing over its transition
+    /// and leaving over `menu.exit_transition`.
     Calendar,
     /// A box of its own, which appears and leaves at once: its fill,
     /// corners and padding, the padding counted from the box's edge.
@@ -480,6 +480,56 @@ struct PanelLook {
 /// (`time/date_picker.rs`, `p_3`), in rems.
 const CALENDAR_ROOM: f32 = 0.75;
 
+/// The home of the panel a date field's calendar opens in.
+const CALENDAR_HOME: &str = "calendar.popup";
+
+/// The panel a date field's calendar opens in.
+pub(super) struct CalendarPanel {
+    pub(super) part: PartStyle,
+    /// Where the theme states it.
+    pub(super) home: &'static str,
+    /// The padding on a side the part states none of, in rems.
+    pub(super) room: f32,
+}
+
+impl CalendarPanel {
+    /// `calendar.popup`, or where it states nothing the menu's panel
+    /// ([`panel_of`](super::menu::panel_of)), padded as gpui-component pads
+    /// its date picker's: the menu's own padding is its rows'.
+    ///
+    /// # Errors
+    ///
+    /// [`Unmapped`](crate::Unmapped) at the home of a panel gpui cannot draw,
+    /// and at `calendar.popup` where the theme states no panel at all.
+    pub(super) fn of(r: &ResolvedTheme) -> Mapped<Self> {
+        let own = &r.calendar.popup;
+        let panel = if own.stated.is_empty() {
+            let mut part = super::menu::panel_of(r);
+            let padding = PartStated::PADDING_TOP
+                | PartStated::PADDING_RIGHT
+                | PartStated::PADDING_BOTTOM
+                | PartStated::PADDING_LEFT;
+            part.stated = part.stated.difference(padding);
+            if part.stated.is_empty() {
+                return Err(crate::Unmapped(CALENDAR_HOME));
+            }
+            Self {
+                part,
+                home: "menu.panel",
+                room: CALENDAR_ROOM,
+            }
+        } else {
+            Self {
+                part: own.clone(),
+                home: CALENDAR_HOME,
+                room: 0.0,
+            }
+        };
+        PartFrame::new(&panel.part, panel.home)?;
+        Ok(panel)
+    }
+}
+
 impl PanelLook {
     fn of(r: &ResolvedTheme) -> Mapped<Self> {
         let part = super::menu::panel_of(r);
@@ -491,13 +541,19 @@ impl PanelLook {
         })
     }
 
-    /// `calendar.popup`, where it states anything.
+    /// The panel a calendar opens in ([`CalendarPanel::of`]).
     fn calendar(r: &ResolvedTheme) -> Mapped<Self> {
-        let part = r.calendar.popup.clone();
-        if part.stated.is_empty() {
-            return Err(crate::Unmapped("calendar.popup"));
+        let CalendarPanel { part, home, room } = CalendarPanel::of(r)?;
+        let look = Self::menus(r, part, home)?;
+        if home == CALENDAR_HOME {
+            return Ok(look);
         }
-        Self::menus(r, part, "calendar.popup")
+        Ok(Self {
+            room,
+            shadow: shadows::menu(r, &look.part),
+            unroll: Unroll::of(r.menu.unroll.as_ref()),
+            ..look
+        })
     }
 
     /// `part`, read at `home`, appearing over its transition and leaving as

@@ -35,7 +35,7 @@ use super::frame::{
 use super::list_row::margin_of;
 use super::menu::{ButtonMenu, ButtonState, MenuItem};
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
-use super::popup::{Close, Panel, PanelOrigin, Popup};
+use super::popup::{CalendarPanel, Close, Panel, PanelOrigin, Popup};
 use super::{
     Button, ButtonIcon, DropDown, DropDownLook, DropDownState, FrameParts, LabelFont, Mark,
     PartFrame, TextField, ThemeSource, focus_seen,
@@ -1637,8 +1637,8 @@ impl CalendarLook {
 ///   the theme's ring. Space, Alt+Down, F4 or a press opens the calendar; Up
 ///   and Down go a day on and back, Page Up and Page Down a month.
 /// * **Popup:** in `calendar.popup`'s frame, appearing over its transition
-///   and leaving over `menu.exit_transition`; gpui-component's popover where
-///   `calendar.popup` states nothing ([`DateField::unmapped`]). A day pressed, Enter or Return on
+///   and leaving over `menu.exit_transition`, `menu.panel`'s where
+///   `calendar.popup` states nothing. A day pressed, Enter or Return on
 ///   the grid, or Enter after typing a date takes the date and closes it;
 ///   Escape or a press outside closes it and keeps the date there was.
 ///   Where the window leaves it less than its height its content scrolls.
@@ -1706,20 +1706,15 @@ impl DateField {
     }
 
     /// What of `r` the field draws as gpui-component's own, by its homes:
-    /// `calendar.popup` where it states nothing or a frame gpui cannot draw
-    /// (as [`MenuLook::of`](super::MenuLook::of) names `menu.panel`), the
-    /// calendar then in gpui-component's popover; and `calendar.year_field_chars` where it or
+    /// `calendar.popup`, or where it states nothing `menu.panel`, a frame
+    /// gpui cannot draw (as [`MenuLook::of`](super::MenuLook::of) names it),
+    /// the calendar then in gpui-component's popover; and `calendar.year_field_chars` where it or
     /// `calendar.year_bevel`, whose box the count sizes, is unstated, the
     /// year's entry then as wide as gpui-component lays its input. Empty
     /// where it draws both as stated.
     #[must_use]
     pub fn unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
-        let part = &r.calendar.popup;
-        let popup = if part.stated.is_empty() {
-            Some(Unmapped("calendar.popup"))
-        } else {
-            PartFrame::new(part, "calendar.popup").err()
-        };
+        let popup = CalendarPanel::of(r).err();
         let year = (r.calendar.year_bevel.is_none() || r.calendar.year_field_chars.is_none())
             .then_some(Unmapped("calendar.year_field_chars"));
         popup.into_iter().chain(year).collect()

@@ -12,15 +12,13 @@ use gpui_component::{ActiveTheme as _, ElementExt as _, window_paddings};
 
 use crate::widgets::frame::padding_inside;
 use crate::widgets::menu::VIEWPORT_MARGIN;
+use crate::widgets::popup::CalendarPanel;
 use crate::widgets::scroll_bar::{again, reveal_focused};
-use crate::widgets::{PartFrame, ThemeSource, scroll_area};
+use crate::widgets::{ThemeSource, scroll_area};
 
 /// The padding of gpui-component's popover round its date picker's calendar
 /// (`time/date_picker.rs`, `p_3`).
 const KIT_PADDING: gpui::Rems = gpui::rems(0.75);
-
-/// The home of the popup's panel.
-const HOME: &str = "calendar.popup";
 
 /// What the content was laid out in last.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -133,25 +131,21 @@ impl LowNow {
         }
         div().flex().flex_col().child(
             scroll_area(id, &self.kept.handle, content)
-                .on_panel(panel(cx).1)
+                .on_panel(panel(0.0, cx).1)
                 .h(self.most)
                 .flex_none(),
         )
     }
 }
 
-/// The popup's padding over and under its content, in px, where the theme
-/// states its panel, and the fill it lies on.
-fn panel(cx: &App) -> (Option<f32>, Option<Hsla>) {
+/// The popup's padding over and under its content, in px at `rem` px a rem,
+/// where the theme states its panel, and the fill it lies on.
+fn panel(rem: f32, cx: &App) -> (Option<f32>, Option<Hsla>) {
     let themed = ThemeSource::of(cx).and_then(|t| {
         t.look(|r| {
-            let part = &r.calendar.popup;
-            if part.stated.is_empty() {
-                return Err(crate::Unmapped(HOME));
-            }
-            PartFrame::new(part, HOME)?;
-            let [top, _, bottom, _] = padding_inside(part, [0.0; 4], HOME);
-            Ok((Some(top + bottom), crate::fill_color(part)))
+            let CalendarPanel { part, home, room } = CalendarPanel::of(r)?;
+            let [top, _, bottom, _] = padding_inside(&part, [rem * room; 4], home);
+            Ok((Some(top + bottom), crate::fill_color(&part)))
         })
     });
     themed.unwrap_or((None, Some(cx.theme().popover)))
@@ -164,7 +158,7 @@ fn most(laid: Laid, window: &Window, cx: &App) -> Pixels {
     let room = laid.beyond.unwrap_or_else(|| {
         crate::widgets::overlay::within(window.viewport_size(), &window_paddings(window)).height
     });
-    let padding = match panel(cx).0 {
+    let padding = match panel(f32::from(window.rem_size()), cx).0 {
         Some(padding) => px(padding),
         None => rems(KIT_PADDING.0 + KIT_PADDING.0).to_pixels(window.rem_size()),
     };
