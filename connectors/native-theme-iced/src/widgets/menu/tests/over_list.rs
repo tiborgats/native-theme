@@ -25,7 +25,8 @@ fn row_at(window: &Window<'_>, index: usize) -> Result<Point, &'static str> {
 
 /// What a list of three rows, several of which can be selected, selects of
 /// them by a Ctrl+A with a context menu open over it, and whether the key was
-/// taken; that with the menu closed it selects every row is checked.
+/// taken; that it selects every row before the menu opened and once Escape
+/// closed it, with no click between, is checked.
 fn select_all_behind(
     menu: MenuInteraction,
     list: ListInteraction,
@@ -54,7 +55,13 @@ fn select_all_behind(
     handed.borrow_mut().clear();
     let (taken, _) = send_told(&mut window, letter("a", Modifiers::CTRL), at(place));
     assert!(context_open(&mut window).is_some(), "{list:?}: still open");
-    Ok((taken, handed.take()))
+    let behind = (taken, handed.take());
+
+    escape(&mut window, place);
+    assert!(context_open(&mut window).is_none(), "{list:?}: closed");
+    let _ = send_told(&mut window, letter("a", Modifiers::CTRL), at(place));
+    assert_eq!(handed.take(), [vec![0, 1, 2]], "{list:?}: once it closed");
+    Ok(behind)
 }
 
 /// Ctrl+A with a context menu open over a list of several rows selects none
@@ -70,12 +77,12 @@ fn an_open_menus_shortcut_is_not_the_lists() -> TestResult {
     Ok(())
 }
 
-/// What KDE's menu does with such a key was not measured: the list behind
-/// has it, as before the other platforms' rules.
+/// KDE's open menu has Ctrl+A alone: it does nothing, and neither the list
+/// behind nor the window gets it (kde-more.md K1300).
 #[test]
-fn a_shortcut_still_reaches_the_list_behind_kdes_menu() -> TestResult {
+fn kdes_open_menu_keeps_a_shortcut_from_the_list_and_the_window() -> TestResult {
     let (menu, list) = (MenuInteraction::QMenu, ListInteraction::QtItemView);
-    assert_eq!(select_all_behind(menu, list)?, (true, vec![vec![0, 1, 2]]));
+    assert_eq!(select_all_behind(menu, list)?, (true, Vec::new()));
     Ok(())
 }
 

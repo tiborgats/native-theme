@@ -5861,8 +5861,9 @@ fn right_click(window: &mut Window<'_>, point: Point) {
 /// Alt with a bar title's letter, the title's menu holding entries, do
 /// nothing and go no further, the menu open; a row's letter, with Alt or
 /// not, triggers it and closes the menu; Down and Return trigger the current
-/// row; Escape closes the menu, publishing nothing; Ctrl and a letter go
-/// on, not measured. A press of the right button opens it at the pointer.
+/// row; Escape closes the menu, publishing nothing; Ctrl and a letter do
+/// nothing and go no further (K1300). A press of the right button opens it
+/// at the pointer.
 #[test]
 fn a_context_menu_takes_its_letters_and_keys_as_kdes() -> TestResult {
     use iced_core::keyboard::Modifiers;
@@ -5877,14 +5878,13 @@ fn a_context_menu_takes_its_letters_and_keys_as_kdes() -> TestResult {
     for (key, modifiers, what) in [
         ("x", Modifiers::empty(), "a letter no row marks"),
         ("f", Modifiers::ALT, "Alt and File's letter"),
+        ("a", Modifiers::CTRL, "Ctrl and a row's letter"),
     ] {
         let (captured, told) = send_told(&mut window, letter(key, modifiers), at(place));
         assert!(captured, "{what} goes no further");
         assert_eq!(told, 0, "{what} publishes nothing");
         assert!(context_open(&mut window).is_some(), "{what} keeps it open");
     }
-    let (captured, told) = send_told(&mut window, letter("c", Modifiers::CTRL), at(place));
-    assert!(!captured && told == 0, "Ctrl+c goes on");
     for (key, modifiers) in [("p", Modifiers::empty()), ("a", Modifiers::ALT)] {
         let (captured, told) = send_told(&mut window, letter(key, modifiers), at(place));
         assert!(captured && told == 1, "{key} triggers its row");

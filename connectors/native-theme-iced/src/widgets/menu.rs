@@ -5773,8 +5773,8 @@ where
             }
         }
         // A key the open menu leaves to the application, a shortcut, is not
-        // the underlay's: it goes on untaken. What KDE's does with one was
-        // not measured: there it reaches the underlay.
+        // the underlay's: it goes on untaken. KDE's leaves none
+        // ([`ContextLed::key`]).
         let pressed_key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
         if open && pressed_key && !self.look.qt_keys && self.look.rule.is_some() {
             return;
@@ -6471,10 +6471,11 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
 
     /// Takes a key pressed while the menu is open, as a bar's menu takes it
     /// ([`Delayed::key`]), and its letters as
-    /// `fonts::mnemonic_in_context_menu` has them: whether it took it. A key
-    /// with Ctrl or the logo key, or with Shift and no letter the mnemonics
-    /// read, goes on, as from a bar's menu; what KDE's context menu does with
-    /// one was not measured.
+    /// `fonts::mnemonic_in_context_menu` has them: whether it took it. Under
+    /// KDE's rule no key goes further than the menu: one with Ctrl or the
+    /// logo key, or with Shift and no letter the mnemonics read, does nothing
+    /// and is used up (kde-more.md K1300, measured of Ctrl+A; K643 of the
+    /// keys without Ctrl).
     #[allow(clippy::too_many_arguments)]
     fn key(
         &mut self,
@@ -6524,7 +6525,8 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
         let mnemonic = mnemonic_key(key, modified_key, *modifiers)
             .filter(|_| fonts::mnemonic_keys_active(self.look.mnemonic));
         if !modifiers.is_empty() && mnemonic.is_none() {
-            return false;
+            shell.capture_event();
+            return true;
         }
         let named = match key {
             keyboard::Key::Named(named) if modifiers.is_empty() => Some(*named),
