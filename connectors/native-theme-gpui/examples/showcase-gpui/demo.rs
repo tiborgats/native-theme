@@ -13179,13 +13179,17 @@ pub(crate) fn alert_dialog(
 /// The AlertDialog's footer: upstream's `DialogFooter`, refined by
 /// `geometry::dialog_footer`, over the page's own Buttons, Keep and Discard,
 /// as high and as wide as the theme's. Each runs the action upstream's own
-/// button runs, from itself, so inside the dialog (dialog/dialog.rs,
-/// `DialogButtonProps::render_ok`).
+/// button runs, and as that one from a focus node of its own inside the
+/// dialog, wherever the focus is (dialog/dispatch_anchor.rs,
+/// `DialogDispatchAnchor`).
 fn alert_footer(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     alert_info: &mut WidgetInfo,
 ) -> gpui_component::dialog::DialogFooter {
+    let [keep, discard] = [cx.focus_handle(), cx.focus_handle()];
+    let anchor = |handle: &gpui::FocusHandle| div().absolute().size_0().track_focus(handle);
+    let (keep_anchor, discard_anchor) = (anchor(&keep), anchor(&discard));
     native_info(
         gpui_component::dialog::DialogFooter::new(),
         cx,
@@ -13193,28 +13197,32 @@ fn alert_footer(
         "dialog_footer",
         alert_info,
     )
-    .child(action_button(
-        ui,
-        cx,
-        ALERT_KEEP,
-        "Keep",
-        "cancels: dispatches Cancel, as Escape does",
-        |_, window, cx| window.dispatch_action(Box::new(gpui_base::actions::Cancel), cx),
-    ))
-    .child(action_button_of(
-        ui,
-        cx,
-        ButtonKind::Danger,
-        ALERT_DISCARD,
-        "Discard",
-        "confirms: dispatches Confirm, which runs AlertDialog::on_ok and closes the alert",
-        |_, window, cx| {
-            window.dispatch_action(
-                Box::new(gpui_base::actions::Confirm { secondary: false }),
-                cx,
-            );
-        },
-    ))
+    .child(
+        action_button(
+            ui,
+            cx,
+            ALERT_KEEP,
+            "Keep",
+            "cancels: dispatches Cancel, as Escape does",
+            move |_, window, cx| keep.dispatch_action(&gpui_base::actions::Cancel, window, cx),
+        )
+        .child(keep_anchor),
+    )
+    .child(
+        action_button_of(
+            ui,
+            cx,
+            ButtonKind::Danger,
+            ALERT_DISCARD,
+            "Discard",
+            "confirms: dispatches Confirm, which runs AlertDialog::on_ok and closes the alert",
+            move |_, window, cx| {
+                let confirm = gpui_base::actions::Confirm { secondary: false };
+                discard.dispatch_action(&confirm, window, cx);
+            },
+        )
+        .child(discard_anchor),
+    )
 }
 
 /// The debug selectors of the AlertDialog's two Buttons.

@@ -16377,6 +16377,36 @@ fn the_alert_dialog_is_named_and_holds_the_themes_icon_size_and_buttons(cx: &mut
     }
 }
 
+/// The AlertDialog's Buttons answer with the focus out of the dialog, here
+/// taken away while one is held down. An action dispatched from the focused
+/// element, not from the Button, would reach no dialog.
+#[gpui::test]
+fn the_alert_dialogs_buttons_answer_without_the_focus(cx: &mut TestAppContext) {
+    use crate::demo::{ALERT_DISCARD, ALERT_KEEP};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Overlays);
+    for (button, answer) in [(ALERT_KEEP, "Keep"), (ALERT_DISCARD, "Discard")] {
+        cx.update(|_, cx| showcase.update(cx, |this, _| this.alert_choice = None));
+        click(&mut cx, PROBE_ALERT_DIALOG);
+        draw(&mut cx);
+        let at = bounds_of(&mut cx, button).center();
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+        cx.update(|window, cx| window.blur(cx));
+        cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+        cx.run_until_parked();
+        draw(&mut cx);
+        assert!(!a_dialog_is_open(&mut cx), "{button} did not close it");
+        assert_eq!(
+            read(&mut cx, &showcase, |this, _| this.alert_choice.clone()),
+            Some(answer.into()),
+            "{button} gave another answer"
+        );
+    }
+}
+
 /// The page's own Buttons outside the Buttons page take the theme's hovered
 /// outline, which KDE states: gpui-component's `Default` variant has none to
 /// give, and reports itself as Default.
