@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 425, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 436, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1077,
+        1088,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -1879,6 +1879,19 @@ const MODEL_ONLY: &[&str] = &[
     "spinner.kind",
     "spinner.period_ms",
     "spinner.room",
+    // 0.8.4: the spinner's arc, ring and wheel, the busy bar's moving fill, a popover's arrow
+    // and the size a dialog grows from
+    "spinner.arc_motion",
+    "spinner.ignores_motion",
+    "spinner.ring_color",
+    "spinner.spokes",
+    "progress_bar.busy_motion",
+    "popover.arrow.fill",
+    "popover.arrow.min_size[0]",
+    "popover.arrow.min_size[1]",
+    "popover.arrow.stroke.color",
+    "popover.arrow.stroke.width",
+    "dialog.entrance_scale",
     // 0.8.3: a body's own line box (S §3.1) and the title's, which egui cannot take apart
     "typography.body.line_height",
     "window.title(normal).line_height",
