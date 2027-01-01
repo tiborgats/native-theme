@@ -23030,7 +23030,10 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
         .spacing(split_width)
         .on_click(Message::PaneClicked)
         .on_drag(Message::PaneDragged)
-        .on_resize(split_width, Message::PaneResized)
+        .on_resize(
+            native_theme_iced::widgets::pane_grid_leeway(next).unwrap_or(split_width),
+            Message::PaneResized,
+        )
         .themed_style(
             native_theme_iced::styles::pane_grid(next),
             |panes, style| panes.style(style),

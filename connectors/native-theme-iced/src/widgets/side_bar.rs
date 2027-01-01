@@ -265,8 +265,8 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// was laid in, the window's where it wraps the window's view, else of the
 /// room the side bar is laid in, which iced gives where nothing tells the
 /// window's. The height fills its room, as
-/// `iced_aw`'s side bar does. A side bar as wide as its widest row (no
-/// `width()`, no `sidebar.width` stated), in a row of shrinking height
+/// `iced_aw`'s side bar does. A side bar without a fixed width (no
+/// `width()`, no fixed `sidebar.width`), in a row of shrinking height
 /// (inside a scrollable) beside an item that fills the row's width, is laid
 /// at no height, and draws and takes nothing: iced lays it against the
 /// height the row has reached before it lays the item that sets that
