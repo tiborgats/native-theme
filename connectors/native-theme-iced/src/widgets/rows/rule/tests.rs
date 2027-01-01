@@ -79,6 +79,7 @@ const NS_BAR: View = View::SideBar(Some(SidebarInteraction::NsOutlineView));
 const WIN_LIST: View = View::List(Some(ListInteraction::WinUiListView));
 const WIN_BAR: View = View::SideBar(Some(SidebarInteraction::WinUiNavigationView));
 
+mod changed;
 mod winui;
 
 /// In a case, the row PageDown from row 1 reaches: the whole rows in view
