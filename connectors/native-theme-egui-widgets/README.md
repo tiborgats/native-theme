@@ -609,6 +609,15 @@ egui_extras' own `TableBuilder::striped`.
   for the open list under `ns_pop_up_button`: Up goes back and stops at the first
   row, Enter and Space choose the row, and in an editable one what is typed is
   the field's.
+- A menu under them (`menu.interaction` `gtk_popover_menu`, GN-27, and `ns_menu`,
+  F2I-11 and MENUS-4.7) has one highlighted row the pointer and the keys share,
+  Right opens a submenu, where egui's focus alone does, and Left closes it. GTK's
+  opens at its first row, and Escape gives the focus back to the widget that had
+  it, or to the bar's title: a menu a click opened outside a bar gives it to none,
+  as no widget had it. AppKit's opens at none, Down stays on the last row and a
+  letter goes to the first row that begins with it. Not measured, and chosen here:
+  AppKit's Up stays on the first row. Every other key is egui's own, so Enter on a
+  row runs it and leaves the menu open.
 - `list.takes_focus_at_press` says whether a press on a row gives the list or the
   table the focus, where the theme states no Qt view: `true`, it does; `false`,
   the widget that has the focus keeps it, which egui takes from it at the click

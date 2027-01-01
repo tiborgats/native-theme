@@ -15,6 +15,10 @@ use native_theme_egui::native_theme::WidgetState;
 
 use super::mnemonic::{self, MenuMove};
 
+mod walked;
+
+pub(super) use walked::{Model, say};
+
 /// A row of a menu, as the last two passes drew it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Row {
@@ -163,11 +167,16 @@ fn swapped_key() -> Id {
 /// no row of the menu. A text field keeps the focus while the pointer is in a menu that acts on
 /// it, and the pointer's row is highlighted then. From right to left the focused row gives egui
 /// Left as Right and Right as Left, so that Left opens a submenu and Right closes it (K246).
+///
+/// `model` says whose menu it is where it is not Qt's: GTK's and AppKit's have the one row too,
+/// which the pointer's move carries along (GN-84.7, MENUS-4.7), and their own keys
+/// ([`walked::keys`]).
 pub(super) fn state(
     ui: &egui::Ui,
     id: Id,
     submenu: bool,
     rtl: bool,
+    model: Option<Model>,
     state: WidgetState,
 ) -> WidgetState {
     let ctx = ui.ctx();
@@ -185,19 +194,26 @@ pub(super) fn state(
         });
     });
     if !ui.is_sizing_pass() {
-        menu_keys(ui, menu, now);
-        if ui.memory(|m| m.has_focus(id)) && pressed(ui, Key::Space) {
+        let asked = first_time(ctx, menu, now);
+        match model {
+            None if asked => menu_keys(ui, menu, now),
+            Some(model) if asked => walked::keys(ui, menu, model),
+            _ => {}
+        }
+        if model.is_none() && ui.memory(|m| m.has_focus(id)) && pressed(ui, Key::Space) {
             // QMenu's Space activates nothing (K576, K577); egui clicks a focused row on it
             ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Space));
         }
     }
-    if !ui.is_sizing_pass() && first(ctx, menu) {
+    if !ui.is_sizing_pass()
+        && (first(ctx, menu) || (model == Some(Model::Gtk) && walked::opened(ui, menu, now)))
+    {
         ctx.memory_mut(|m| m.request_focus(id));
     }
     let hovered = state.contains(WidgetState::HOVER);
     let moved = ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO);
     if state.intersects(focus) {
-        if rtl {
+        if rtl && model.is_none() {
             swap_sides(ui, now);
         }
         if moved && !hovered && pointer_in(ui) {
@@ -226,17 +242,9 @@ fn handled_key() -> Id {
     Id::unique("native_theme_egui_widgets::menu::handled")
 }
 
-/// The keys of a `QMenu` that egui's menus lack, taken once a pass for `menu` by its first row
-/// that can be chosen, before any of its rows meets the pass's input; the rows are the pass
-/// before's (probe Q15). Home and End move the focus to its first and its last row, where a row
-/// of it has the focus or none has and no submenu of it is open (K574); Page Up and Page Down
-/// do so only from a row of it (K574: menus shorter than a page). Return with no row in focus
-/// puts the focus on the first and runs nothing (K577). Escape in a submenu with no submenu of
-/// its own open closes it alone, its row in the menu below keeping the focus (K578: egui closes
-/// every menu of the chain).
-fn menu_keys(ui: &egui::Ui, menu: Id, now: u64) {
-    let ctx = ui.ctx();
-    let first_time = ctx.data_mut(|d| {
+/// Whether the keys of `menu` are not yet taken in the pass `now`; asked once a pass for it.
+fn first_time(ctx: &egui::Context, menu: Id, now: u64) -> bool {
+    ctx.data_mut(|d| {
         let handled = d.get_temp_mut_or_default::<(u64, Vec<Id>)>(handled_key());
         if handled.0 != now {
             *handled = (now, Vec::new());
@@ -246,10 +254,19 @@ fn menu_keys(ui: &egui::Ui, menu: Id, now: u64) {
             handled.1.push(menu);
         }
         first_time
-    });
-    if !first_time {
-        return;
-    }
+    })
+}
+
+/// The keys of a `QMenu` that egui's menus lack, taken once a pass for `menu` by its first row
+/// that can be chosen ([`first_time`]), before any of its rows meets the pass's input; the rows
+/// are the pass before's (probe Q15). Home and End move the focus to its first and its last row,
+/// where a row of it has the focus or none has and no submenu of it is open (K574); Page Up and
+/// Page Down do so only from a row of it (K574: menus shorter than a page). Return with no row in
+/// focus puts the focus on the first and runs nothing (K577). Escape in a submenu with no submenu
+/// of its own open closes it alone, its row in the menu below keeping the focus (K578: egui
+/// closes every menu of the chain).
+fn menu_keys(ui: &egui::Ui, menu: Id, now: u64) {
+    let ctx = ui.ctx();
     let drawn = Drawn::of(ctx);
     let rows: Vec<Id> = drawn
         .last_rows

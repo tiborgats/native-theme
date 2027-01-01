@@ -150,8 +150,11 @@ impl<'a> Row<'a> {
 /// Where the theme states `menu.interaction` `QMenu`, Return on it clicks it and closes every
 /// menu of its chain, and Space does nothing, as a `QMenu`'s (K577; egui clicks on both and keeps
 /// the menu open), and the menu has one highlighted row the pointer and the keys share (K225);
-/// where it states none, its keys and focus are egui's. With no atlas installed it is egui's own:
-/// a `Button`, a `Checkbox` or a `RadioButton`.
+/// where it states none, its keys and focus are egui's. Under `GtkPopoverMenu` and `NsMenu` the
+/// menu has that one row too: GTK's opens at its first one and Escape gives the focus back to
+/// what had it (GN-27); in AppKit's Down and Up stay at an end and a letter goes to the first row
+/// that begins with it (F2I-11). With no atlas installed it is egui's own: a `Button`, a
+/// `Checkbox` or a `RadioButton`.
 #[must_use = "You should put this widget in a ui with `ui.add(widget);`"]
 pub struct Item<'a> {
     row: Row<'a>,
@@ -266,7 +269,8 @@ impl egui::Widget for Item<'_> {
 /// focuses its row open nothing, and Escape in it closes it alone, as a `QMenu`'s (K573, K576,
 /// K578: egui opens it on both and closes every menu on Escape), where the theme states
 /// `menu.interaction` `QMenu`; where it states none, the focus opens it and Escape closes every
-/// menu, as egui's.
+/// menu, as egui's. Under `GtkPopoverMenu` and `NsMenu` an arrow that focuses its row opens
+/// nothing, Right opens it and Left closes it (GN-27, F2I-11.3); all else is egui's.
 /// egui closes it as soon as the pointer is on another row and does not move towards it, and keeps
 /// it while the pointer is out of the menu; this one stays open `timings.menu_hover_close_ms` from
 /// where the pointer left its row or the submenu, wherever it goes, until another submenu opens in
@@ -341,7 +345,7 @@ impl<'a> SubMenu<'a> {
         // are egui's in the pass they come in; the focus the moving pointer or an arrow brings
         // opens nothing (K573: Down onto the row leaves its submenu closed), nor does another
         // key (K576: Space)
-        let into = if r.context.direction == Direction::Rtl {
+        let into = if r.context.direction == Direction::Rtl && q_menu(r) {
             egui::Key::ArrowLeft
         } else {
             egui::Key::ArrowRight
@@ -355,13 +359,13 @@ impl<'a> SubMenu<'a> {
                 )
             })
         });
-        // under egui's own model ([`q_menu`]) the focus opens it, as egui's submenu opens
-        let qt = q_menu(r);
-        let focused = response.has_focus() && (keyed || !qt);
+        // under egui's own model ([`lights_one_row`]) the focus opens it, as egui's submenu opens
+        let stated = lights_one_row(r);
+        let focused = response.has_focus() && (keyed || !stated);
         let clicked = response.clicked();
         // egui opens a closed submenu whose row the arrows have focused; with the pointer off
         // the row nothing else can open it in this pass
-        let arrowed = qt && response.has_focus() && !on_row(ui, &response);
+        let arrowed = stated && response.has_focus() && !on_row(ui, &response);
         let mut call = open || clicked || focused || (rested && !arrowed);
         let mut next = false;
         if !open {
@@ -601,9 +605,17 @@ fn hovered_long_enough(ui: &egui::Ui, response: &egui::Response, ms: Option<u32>
 /// a right press on the bar ([`Item`], [`SubMenu`], [`BarTitle`]). Where it is `None` a menu is
 /// egui's own in its keys and focus, a pointer's highlight and a focus's apart, and binds no key
 /// of a platform; the theme's waits (`timings.menu_hover_open_ms`, `menu_hover_close_ms`) and
-/// the place and dismissal of a context menu stay their own data's.
+/// the place and dismissal of a context menu stay their own data's. The other models are
+/// [`current::Model`]'s.
 fn q_menu(r: &ResolvedTheme) -> bool {
     r.menu.interaction == Some(MenuInteraction::QMenu)
+}
+
+/// Whether a menu under `r` has one highlighted row the pointer and the keys share, and an arrow
+/// that comes to a submenu's row does not open it: under every model the theme can state (K573;
+/// GN-27 and F2I-11.3: Right opens it).
+fn lights_one_row(r: &ResolvedTheme) -> bool {
+    q_menu(r) || current::Model::of(r).is_some()
 }
 
 /// [`q_menu`] of the theme installed in `ctx`; `false` without an atlas.
@@ -1709,8 +1721,16 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
     let disabled_here = !enabled && ui.is_enabled();
     let enabled = enabled && ui.is_enabled();
     let rtl = r.context.direction == Direction::Rtl;
-    let pass = if enabled && q_menu(r) {
-        current::state(ui, id, arrow, rtl, look::pass_state(ui, id))
+    let model = current::Model::of(r);
+    if enabled && model == Some(current::Model::AppKit) {
+        let words = match &marked {
+            Some(marked) => marked.shown(),
+            None => atoms.text().map(String::from).unwrap_or_default(),
+        };
+        current::say(ui.ctx(), menu_id, id, words);
+    }
+    let pass = if enabled && lights_one_row(r) {
+        current::state(ui, id, arrow, rtl, model, look::pass_state(ui, id))
     } else if enabled {
         look::pass_state(ui, id)
     } else {
