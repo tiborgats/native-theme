@@ -29,6 +29,16 @@ fn rows_window(
     off: &'static [usize],
     interaction: ListInteraction,
 ) -> (&mut VisualTestContext, Drawn) {
+    rows_window_with(cx, mode, off, |r| r.list.interaction = Some(interaction))
+}
+
+/// [`rows_window`] under kde-breeze light with `edit` made to it.
+pub(super) fn rows_window_with(
+    cx: &mut TestAppContext,
+    mode: Option<(SelectionMode, SelectionUnit)>,
+    off: &'static [usize],
+    edit: impl FnOnce(&mut native_theme::ResolvedTheme),
+) -> (&mut VisualTestContext, Drawn) {
     cx.update(|cx| {
         cx.bind_keys([
             gpui::KeyBinding::new("tab", ToTable, Some(OTHER)),
@@ -41,7 +51,7 @@ fn rows_window(
         cx,
         Preset::KdeBreeze,
         ThemeContext::light(),
-        |r| r.list.interaction = Some(interaction),
+        edit,
         Box::new(move |window, cx| {
             let parts = TableParts::of(cx, gpui_component::Size::default());
             let source_parts = parts.clone();
@@ -311,6 +321,46 @@ fn gnomes_tab_in_a_table(base: &mut TestAppContext) {
         redraw(cx);
         assert!(!other_focused(cx, &table), "precondition: the table's");
         assert_eq!(rows_of(cx, &table), (Some(current), vec![2]), "{stroke}");
+    }
+}
+
+/// A table's row is chosen at its press or at its release over it as the
+/// theme states it (`list.selects_at_press`), a table of one own selection
+/// and component's alike; without the theme's word KDE's press would choose
+/// it, GNOME's and component's release.
+#[gpui::test]
+fn a_table_chooses_when_the_theme_says(base: &mut TestAppContext) {
+    for (interaction, mode) in [
+        (ListInteraction::QtItemView, SEVERAL),
+        (ListInteraction::QtItemView, None),
+        (ListInteraction::GtkListBox, SEVERAL),
+        (ListInteraction::GtkListBox, None),
+        (ListInteraction::NsTableView, None),
+    ] {
+        for at_press in [true, false] {
+            let what = format!("{interaction:?}, {mode:?}, {at_press}");
+            let mut base = base.clone();
+            let (cx, table) = rows_window_with(&mut base, mode, &[], |r| {
+                r.list.interaction = Some(interaction);
+                r.list.selects_at_press = Some(at_press);
+            });
+            let [on, off] = [3, 6].map(|row: usize| centre(bounds(cx, CELL_NAMES[row][1])));
+            let left = MouseButton::Left;
+            click(cx, (1, 1), Modifiers::none());
+            assert_eq!(rows_of(cx, &table).1, [1], "precondition: {what}");
+            cx.simulate_mouse_down(on, left, Modifiers::none());
+            let held = if at_press { 3 } else { 1 };
+            assert_eq!(rows_of(cx, &table).1, [held], "{what}: held");
+            cx.simulate_mouse_up(on, left, Modifiers::none());
+            assert_eq!(rows_of(cx, &table).1, [3], "{what}: released");
+            // GNOME's rows take the release wherever it is (GN-89.9).
+            if interaction != ListInteraction::GtkListBox {
+                cx.simulate_mouse_down(off, left, Modifiers::none());
+                cx.simulate_mouse_up(on, left, Modifiers::none());
+                let want = if at_press { 6 } else { 3 };
+                assert_eq!(rows_of(cx, &table).1, [want], "{what}: let go elsewhere");
+            }
+        }
     }
 }
 

@@ -283,6 +283,11 @@ impl Element for Layered {
 /// off the last one leaves the table, with Control at once. A column's
 /// header selects nothing, and component's own `multiple` mode is not used.
 ///
+/// Where the theme says when a left press chooses (`list.selects_at_press`),
+/// at once or at the release over the same row, that goes before each of
+/// these moments; component's table then chooses the row of a plain press at
+/// once, a cell or a column still at the release.
+///
 /// The keys and presses below are a Qt item view's, taken where the theme
 /// states it (`list.interaction` `QtItemView`, `kde-breeze`, K267); under
 /// any other theme, and in a table of cells or columns under GNOME's, which

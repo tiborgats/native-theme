@@ -6,6 +6,7 @@
 
 use gpui::{KeyDownEvent, Keystroke, WeakEntity};
 
+use super::super::interaction::Toolkit;
 use super::super::item_selection::RowPick;
 use super::super::list_keys::{RowAsk, hear_keys, leave, view_ask};
 use super::super::list_select::{keeping_key, press_focuses, releases, stroke_key};
@@ -100,6 +101,9 @@ impl<S: TableSource> TableMirror<S> {
         }));
         if !content && press_focuses(cx) {
             table.focus_handle(cx).focus(window, cx);
+        }
+        if !Toolkit::Gtk.waits(selects_at_press(cx), event.button) {
+            Self::gnome_released(table, event.button, cx);
         }
         cx.notify();
         true

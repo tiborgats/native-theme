@@ -12,6 +12,7 @@ use native_theme::{ListInteraction, ResolvedTheme};
 
 use super::*;
 
+mod at_press;
 mod gtk;
 
 gpui::actions!(native_list_keys_test, [Bound, ToList]);
@@ -1011,13 +1012,21 @@ fn outline_window(
     base: &mut TestAppContext,
     toolkit: ListInteraction,
 ) -> (&mut VisualTestContext, Outline) {
+    outline_window_with(base, |r| r.list.interaction = Some(toolkit))
+}
+
+/// [`outline_window`] under kde-breeze light with `edit` made to it.
+fn outline_window_with(
+    base: &mut TestAppContext,
+    edit: impl FnOnce(&mut ResolvedTheme),
+) -> (&mut VisualTestContext, Outline) {
     let held: Rc<RefCell<Option<Outline>>> = Rc::default();
     let kept = held.clone();
     let cx = window_with_resolved(
         base,
         Preset::KdeBreeze,
         ThemeContext::light(),
-        |r| r.list.interaction = Some(toolkit),
+        edit,
         Box::new(move |window, cx| {
             let state = window.use_keyed_state("outline", cx, |_, cx| {
                 TreeState::new(cx).items(vec![
@@ -1033,7 +1042,11 @@ fn outline_window(
             });
             *kept.borrow_mut() = Some((state.clone(), selection.clone()));
             let tree = SelectingTree::new(&state, &selection, |ix, entry, _, _| {
-                ListRow::new(("outline-row", ix)).child(entry.item().label.clone())
+                ListRow::new(("outline-row", ix)).child(
+                    div()
+                        .debug_selector(move || format!("outline-row-{ix}"))
+                        .child(entry.item().label.clone()),
+                )
             });
             div().w(px(300.)).h(px(HIGH)).child(tree).into_any_element()
         }),

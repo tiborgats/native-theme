@@ -50,6 +50,7 @@ mod gtk;
 
 pub(super) use gtk::GnomeRoom;
 
+use super::list_select::selects_at_press;
 use super::{
     CurrentAct, CurrentKey, CurrentView, HeaderSection, ItemSelection, KeyMenu, SelectMove,
     SelectPress, SelectionMode, SelectionUnit,
@@ -633,6 +634,9 @@ struct Presses {
     /// on the chosen column, left to unselect at the release of its button
     /// over it, and the button.
     unselect: Option<(usize, MouseButton)>,
+    /// The cell a press lies on that waits for its release to choose it
+    /// ([`super::interaction::Toolkit::waits`]), and the press.
+    waits: Option<((usize, usize), SelectPress)>,
     /// The cell the last press reached before its content heard it
     /// ([`TableMirror::kept`]).
     reached: Option<(usize, usize)>,
@@ -912,6 +916,7 @@ impl<S: TableSource> TableMirror<S> {
             )),
             untaken: true,
             unselect: None,
+            waits: None,
             reached: None,
         });
     }
@@ -967,13 +972,31 @@ impl<S: TableSource> TableMirror<S> {
     /// column, it unselects it, the cell left
     /// current ([`TableMirror::cell_pressed`]); where the mirror keeps the
     /// selection itself, it ends the press there
-    /// ([`ItemSelection::released`]).
+    /// ([`ItemSelection::released`]). A press that waited for it over the
+    /// same row, or cell or column where the table selects those, chooses
+    /// it first.
     fn cell_released(
         table: &mut TableState<Self>,
         (row, col): (usize, usize),
         event: &gpui::MouseUpEvent,
+        window: &Window,
         cx: &mut TableCx<'_, S>,
     ) {
+        let mut presses = table.delegate().presses.get();
+        let waited = presses.waits.take();
+        table.delegate().presses.set(presses);
+        let unit = Self::selects(table);
+        let same = |at: (usize, usize)| match unit {
+            Some(SelectionUnit::Items) => at == (row, col),
+            Some(SelectionUnit::Columns) => at.1 == col,
+            Some(SelectionUnit::Rows) | None => at.0 == row,
+        };
+        if let Some((at, press)) =
+            waited.filter(|&(at, press)| press.button == event.button && same(at))
+            && !table.delegate().source.row_disabled(row, cx)
+        {
+            Self::cell_chosen(table, at, press, window, cx);
+        }
         let mirror = table.delegate();
         if mirror.owned.get().is_some() {
             let before = mirror.selection();
@@ -1104,6 +1127,10 @@ impl<S: TableSource> TableMirror<S> {
     /// inserted or removed during the wait do not end it).
     fn rows_changed(table: &mut TableState<Self>) {
         table.delegate().gnome_rows_changed();
+        // Nor does a press that waits for its release.
+        let mut presses = table.delegate().presses.get();
+        presses.waits = None;
+        table.delegate().presses.set(presses);
         if let Some(wait) = table.delegate_mut().wait.as_mut() {
             wait.seen.forget();
         }
@@ -1522,11 +1549,39 @@ impl<S: TableSource> TableMirror<S> {
             });
             return true;
         }
+        let select = SelectPress {
+            button: press.button,
+            shift: modifiers.shift,
+            control,
+        };
+        if super::interaction::Toolkit::Qt.waits(selects_at_press(cx), press.button) {
+            let mirror = table.delegate();
+            let mut presses = mirror.presses.get();
+            presses.waits = Some(((row, col), select));
+            mirror.presses.set(presses);
+            return true;
+        }
+        Self::cell_chosen(table, (row, col), select, window, cx);
+        true
+    }
+
+    /// `press` on the enabled cell at `row` and `col` (the application's),
+    /// no double click, chooses it: at the press, or at its release where
+    /// the theme says so (`list.selects_at_press`).
+    fn cell_chosen(
+        table: &mut TableState<Self>,
+        (row, col): (usize, usize),
+        press: SelectPress,
+        window: &Window,
+        cx: &mut TableCx<'_, S>,
+    ) {
         if table.delegate().owned.get().is_some() {
             Self::owned_pressed(table, (row, col), press, window, cx);
             Self::start_wait(table, cx);
-            return true;
+            return;
         }
+        let selects = Self::selects(table);
+        let cells = selects == Some(SelectionUnit::Items);
         let mirror = table.delegate();
         let count = mirror.source.columns_count(cx);
         let chosen = Self::is_chosen(table, (row, col), count);
@@ -1536,8 +1591,8 @@ impl<S: TableSource> TableMirror<S> {
         // (`TableState::on_cell_click`), by the source's wish, as the place
         // keeps component's strip off.
         let strip = mirror.source.row_headers(cx);
-        let plain = !(control || modifiers.shift);
-        if control && chosen {
+        let plain = !(press.control || press.shift);
+        if press.control && chosen {
             // Unselected at the release over the row, as KDE's views that
             // select one row or cell (probe Q11, K554: SingleSelection
             // at the first release, a double click's release toggling
@@ -1556,7 +1611,6 @@ impl<S: TableSource> TableMirror<S> {
             Self::choose_unit(table, row, col, cx);
         }
         Self::start_wait(table, cx);
-        true
     }
 
     /// Whether component's selection in `table`, of `columns` columns, is
@@ -1587,7 +1641,7 @@ impl<S: TableSource> TableMirror<S> {
     fn owned_pressed(
         table: &mut TableState<Self>,
         (row, col): (usize, usize),
-        press: &gpui::MouseDownEvent,
+        press: SelectPress,
         window: &Window,
         cx: &mut TableCx<'_, S>,
     ) {
@@ -1596,11 +1650,6 @@ impl<S: TableSource> TableMirror<S> {
         let before_current = mirror.current.get().get();
         mirror.with_current(|current| current.chosen(row, col));
         let before = mirror.selection();
-        let press = SelectPress {
-            button: press.button,
-            shift: press.modifiers.shift,
-            control: press.modifiers.secondary(cx),
-        };
         mirror.change_selection(|selection| {
             let disabled = mirror.disabled(cx);
             selection.pressed((row, col), press, before_current, &|| corner, &disabled);
@@ -3168,12 +3217,33 @@ impl<S: TableSource> TableDelegate for TableMirror<S> {
         let release = held.then(|| {
             let table = cx.entity().downgrade();
             let release: super::table_parts::CellRelease =
-                Rc::new(move |event: &gpui::MouseUpEvent, cx| {
+                Rc::new(move |event: &gpui::MouseUpEvent, window, cx| {
                     let _ = table.update(cx, |table, cx| {
-                        Self::cell_released(table, (row_ix, col), event, cx)
+                        Self::cell_released(table, (row_ix, col), event, window, cx)
                     });
                 });
             release
+        });
+        // component's table, which chooses a row by its click: at the press
+        // where the theme says so, its click then choosing it again.
+        let at_once = !held && !disabled && selects_at_press(cx) == Some(true);
+        let press = press.or_else(|| {
+            let table = cx.entity().downgrade();
+            at_once.then(|| {
+                let press: super::table_parts::CellPress =
+                    Rc::new(move |event: &gpui::MouseDownEvent, _, cx| {
+                        let m = event.modifiers;
+                        if event.button != MouseButton::Left || m.shift || m.secondary(cx) {
+                            return;
+                        }
+                        let _ = table.update(cx, |table, cx| {
+                            if table.row_selectable && !table.cell_selectable {
+                                table.set_selected_row(row_ix, cx);
+                            }
+                        });
+                    });
+                press
+            })
         });
         let reach = held.then(|| {
             let table = cx.entity().downgrade();

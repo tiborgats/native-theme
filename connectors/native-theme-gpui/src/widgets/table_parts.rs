@@ -106,7 +106,7 @@ pub(super) type CellPress = Rc<dyn Fn(&MouseDownEvent, &mut Window, &mut App)>;
 
 /// What a release over a table's cell tells its [`super::TableMirror`],
 /// before component hears it.
-pub(super) type CellRelease = Rc<dyn Fn(&gpui::MouseUpEvent, &mut App)>;
+pub(super) type CellRelease = Rc<dyn Fn(&gpui::MouseUpEvent, &mut Window, &mut App)>;
 
 /// What a [`super::TableMirror`] tells of the cell it renders.
 #[derive(Clone, Default)]
@@ -1751,7 +1751,7 @@ impl RenderOnce for TableCell {
                 whole.on_any_mouse_down(move |event, window, cx| press(event, window, cx))
             })
             .when_some(self.release, |whole, release| {
-                whole.capture_any_mouse_up(move |event, _, cx| release(event, cx))
+                whole.capture_any_mouse_up(move |event, window, cx| release(event, window, cx))
             });
         let cell = div().relative().size_full();
         let Some(look) = &self.look else {

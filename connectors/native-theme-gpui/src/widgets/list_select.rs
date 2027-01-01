@@ -491,15 +491,20 @@ impl RowSelection {
         self.held = self.held.filter(|held| held.press.button != button);
     }
 
-    /// The press `event` on `row`, whose release over the row chooses it
-    /// ([`RowSelection::let_go`]).
-    fn held_on(&mut self, row: usize, event: &MouseDownEvent, cx: &App) {
-        self.held = Some(HeldPress {
+    /// The press `event` on `row`.
+    fn press_held(&self, row: usize, event: &MouseDownEvent, cx: &App) -> HeldPress {
+        HeldPress {
             row,
             press: press_of(event, cx),
             at: cx.background_executor().now(),
             from: self.current.get(),
-        });
+        }
+    }
+
+    /// The press `event` on `row`, whose release over the row chooses it
+    /// ([`RowSelection::let_go`]).
+    fn held_on(&mut self, row: usize, event: &MouseDownEvent, cx: &App) {
+        self.held = Some(self.press_held(row, event, cx));
     }
 
     /// A release of `button` over `row`: the row is chosen where the press
@@ -798,6 +803,12 @@ fn view_of(cx: &App) -> Option<Toolkit> {
 pub(super) fn press_focuses(cx: &App) -> bool {
     ThemeSource::of(cx)
         .is_none_or(|ThemeSource::Next(r)| r.list.takes_focus_at_press != Some(false))
+}
+
+/// Whether the theme states that a row is chosen at its press
+/// (`list.selects_at_press`).
+pub(super) fn selects_at_press(cx: &App) -> Option<bool> {
+    ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| r.list.selects_at_press)
 }
 
 /// The theme's timings, none stated where no theme is set.
@@ -1442,7 +1453,7 @@ fn list_row_drawn<D: ListSelection>(list: &mut ListState<D>, row: usize, at: Bou
 /// ([`press_focuses`]), and an enabled row the press
 /// ([`RowSelection::pressed`]), which a double click's second is not
 /// ([`RowSelection::press_on`]). Where the release chooses
-/// ([`Toolkit::chooses_at_release`]) the press waits for it. Under every
+/// ([`Toolkit::waits`]) the press waits for it. Under every
 /// toolkit but Qt the left button alone is the row's, under WinUI 3's the
 /// right one's too, and there a second click is one more click (windows.md
 /// E40), the focus coming at the release, the right button's at its press, as
@@ -1459,7 +1470,6 @@ fn list_pressed<D: ListSelection>(
     window: &mut Window,
     cx: &mut Context<ListState<D>>,
 ) {
-    let press = press_of(event, cx);
     // Else the List's own element, round its query and its rows, would take
     // the focus from the query as the press goes on to it.
     window.prevent_default();
@@ -1471,7 +1481,8 @@ fn list_pressed<D: ListSelection>(
         return;
     }
     let boxed = list.delegate().row_selection().boxed(toolkit);
-    if press_focuses(cx) && !toolkit.focuses_at_release() && !boxed {
+    let waits = toolkit.waits(selects_at_press(cx), event.button);
+    if press_focuses(cx) && !(waits && (toolkit.focuses_at_release() || boxed)) {
         list.focus(window, cx);
     }
     let rows = list.delegate_mut().row_selection_mut();
@@ -1493,15 +1504,16 @@ fn list_pressed<D: ListSelection>(
         }
         return;
     }
-    if toolkit.chooses_at_release() {
+    if waits {
         rows.held_on(row, event, cx);
         if gnome && !boxed {
             change_list(list, window, cx, |rows, _, _| rows.current.chosen(row, 0));
         }
         return;
     }
+    let press = rows.press_held(row, event, cx);
     change_list(list, window, cx, |rows, disabled, (_, first)| {
-        rows.pressed(row, press, first, &off(disabled));
+        rows.chosen_by(toolkit, press, first, &off(disabled));
     });
     if list.delegate().row_selection().is_current(row) {
         list_reveals(list, row, Duration::ZERO, toolkit, window, cx);
@@ -1779,7 +1791,9 @@ impl RenderOnce for SelectRow {
 /// (macos-rows.md F2I-3.1 to F2I-3.4): Up, Down and Home move and select,
 /// End scrolls to the end, the letters typed choose the first row that begins
 /// with them ([`ListSelection::row_text`]); the press chooses, as on macOS 15
-/// and 26 (MAC-57.22), and a row in view in part is scrolled whole after the
+/// and 26, or the release over the same row where the theme says so, as on 27
+/// (`list.selects_at_press`, MAC-57.22, which goes before every toolkit's own
+/// moment), and a row in view in part is scrolled whole after the
 /// theme's wait (MAC-48.1), and no focus makes a row current. In either the
 /// right button, the Menu key and what no row measured stay the List's.
 /// `WinUiListView` (windows.md E36 to E44): Up, Down, Home, End and the page
@@ -2510,14 +2524,14 @@ impl RenderOnce for SelectingTree {
                     else {
                         return;
                     };
-                    let press = press_of(event, cx);
+                    let waits = toolkit.waits(selects_at_press(cx), event.button);
                     let gnome = toolkit == Toolkit::Gtk;
                     // GN-89.9, GN-89.10: nobody's press.
                     if gnome && (!toolkit.answers(event.button) || disabled) {
                         window.prevent_default();
                         return;
                     }
-                    if press_focuses(cx) && !toolkit.focuses_at_release() {
+                    if press_focuses(cx) && !(waits && toolkit.focuses_at_release()) {
                         tree.update(cx, |tree, cx| tree.focus(window, cx));
                     } else {
                         window.prevent_default();
@@ -2540,7 +2554,7 @@ impl RenderOnce for SelectingTree {
                         }
                         return;
                     }
-                    if toolkit.chooses_at_release() {
+                    if waits {
                         selection.update(cx, |selection, cx| {
                             selection.rows.held_on(ix, event, cx);
                         });
@@ -2551,8 +2565,9 @@ impl RenderOnce for SelectingTree {
                         }
                         return;
                     }
+                    let press = selection.read(cx).rows.press_held(ix, event, cx);
                     change_tree(&selection, &tree, cx, |rows, disabled, (_, first)| {
-                        rows.pressed(ix, press, first, &off(disabled));
+                        rows.chosen_by(toolkit, press, first, &off(disabled));
                     });
                     if selection.read(cx).rows.is_current(ix) {
                         let held = Duration::ZERO;

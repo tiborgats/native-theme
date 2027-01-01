@@ -150,10 +150,21 @@ impl Toolkit {
     /// Whether a click chooses its row at the release, the row chosen before
     /// staying so while the button is held (gnome-rows.md GN-29, windows.md
     /// E40); else the press chooses, AppKit's as on macOS 15 and 26
-    /// (macos-rows.md MAC-57.22; 27's, which draws nothing until the click is
-    /// over, the theme does not state).
+    /// (macos-rows.md MAC-57.22). Where the theme states the moment itself,
+    /// that holds: [`Toolkit::waits`].
     pub(super) fn chooses_at_release(self) -> bool {
         matches!(self, Self::Gtk | Self::WinUi)
+    }
+
+    /// Whether a press of `button` on a row waits for its release to choose
+    /// it: as the toolkit does ([`Toolkit::chooses_at_release`]), but for
+    /// the left button where the theme states the moment, `at_press`
+    /// (`list.selects_at_press`, `sidebar.selects_at_press`; macOS 27 states
+    /// the release, macos-rows.md MAC-57.22).
+    pub(super) fn waits(self, at_press: Option<bool>, button: MouseButton) -> bool {
+        at_press
+            .filter(|_| button == MouseButton::Left)
+            .map_or(self.chooses_at_release(), |at_press| !at_press)
     }
 
     /// Whether a press of `button` on a row is the row's: every button's
