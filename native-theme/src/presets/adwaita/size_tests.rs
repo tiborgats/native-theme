@@ -99,9 +99,9 @@ fn a_check_box_s_ring_is_round_the_box_and_its_label() -> TestResult {
     Ok(())
 }
 
-/// A button's and a check box's colours change over 200 ms (measured/gnome.md R2; GN-73); a radio
-/// button's transition is not read and a list row's change is at once (GN-30); without motion the
-/// change takes no time.
+/// A button's, a check box's and a radio button's colours change over 200 ms (measured/gnome.md R2;
+/// GN-73; gnome.md E118); a list row's change is at once (GN-30); without motion the change takes
+/// no time.
 #[test]
 fn a_button_s_and_a_check_box_s_colours_change_in_200_ms() {
     let theme = light();
@@ -472,7 +472,7 @@ fn a_calendar_s_days_are_marked() {
         assert_eq!(chosen.day_label.color, theme.colors.accent.foreground);
 
         let today = calendar.parts(CalendarDay::Today);
-        assert!(!today.day.stated.contains(PartStated::FILL));
+        assert_eq!(today.day.fill, Paint::None);
         assert_eq!(
             PartProp::Stroke(today.day.stroke),
             bottom_line(2.0, srgb8(line))
@@ -480,7 +480,7 @@ fn a_calendar_s_days_are_marked() {
         assert_eq!(today.day.corners, Corners::NONE);
         let plain = calendar.parts(WidgetState::NONE);
         assert_eq!(today.day_label.color, plain.day_label.color);
-        assert!(!plain.day.stated.contains(PartStated::STROKE));
+        assert_eq!(plain.day.stroke, Stroke::None);
         assert_eq!(
             calendar.day_label(CalendarDay::OtherMonth).color,
             srgb8(faint)

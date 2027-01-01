@@ -12,14 +12,15 @@ fn both_schemes() -> [ResolvedTheme; 2] {
         .map(|ctx| Theme::preset(Preset::Adwaita).resolve(&ctx))
 }
 
-/// The tool bar states no corners (no black-box row gives it a radius; GN-51 states none), and the
+/// The tool bar states that it is square (GN-91.4), and the
 /// status bar states that it draws no line (the GNOME black-box row GN-52: no line or separator,
 /// light and dark), so that no toolkit's own line is drawn in its place.
 #[test]
-fn the_tool_bar_states_no_corners_and_the_status_bar_no_line() {
+fn the_tool_bar_is_square_and_the_status_bar_has_no_line() {
     for theme in both_schemes() {
         let tool = theme.toolbar.bar(WidgetState::NONE);
-        assert!(!tool.stated.contains(crate::style::PartStated::CORNERS));
+        assert!(tool.stated.contains(crate::style::PartStated::CORNERS));
+        assert_eq!(tool.corners, Corners::NONE);
         let status = &theme.status_bar.bar;
         assert!(status.stated.contains(crate::style::PartStated::STROKE));
         assert_eq!(status.stroke, Stroke::None);

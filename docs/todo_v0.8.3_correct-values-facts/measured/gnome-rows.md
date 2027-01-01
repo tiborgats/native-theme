@@ -1003,6 +1003,9 @@ its baseline is `a + (L - a - d) / 2` below the line's top. The label's box is `
 | GN-91.14 | a banner, a card, a badge, a frame | the banner 6 all round; the card none; the badge no line; the frame no shadow | yes |
 | GN-91.15 | a part's size | from its content: nothing in the dumps has a greatest size but what a row above names | yes |
 | GN-91.16 | a button's label box at 1.5 | 33 x 27: odd, as its line | yes |
+| GN-91.17 | parts that draw nothing at rest | a tool bar's button, a toggle not selected, an expander's header, a calendar's day: nothing; a push button: its fill alone | yes |
+| GN-91.18 | a frame's foot | a text in it ends 4 inside the line | with a title over it |
+| GN-91.19 | a side bar row's text | its box as high as the row, 36: no room above and below it | yes |
 
 #### GN-91 rows
 
@@ -1024,3 +1027,6 @@ its baseline is `a + (L - a - d) / 2` below the line's top. The label's box is `
 | GN-91.14 | 32, 36 | banner, card, badge, frame | **Banner**: 6 all round its content, its text 6 further in; 46 = 34 and 12. **Card**: its child stands at its corner: no padding. **Badge**: a fill alone, no line, HC neither. **`GtkFrame`**: a border, no shadow | - | `banner__rest`, `card__rest`, `view_switcher_badge__rest`, `frame__rest` | GN-60, GN-53 | **new** | `message`, `card`, `badge`, `group_box` |
 | GN-91.15 | - | sizes of parts | A badge, a drop-down's row, a menu's separator and a tab are as wide as their text or their container, and higher at 1.5: nothing bounds them. A card is as large as its content | - | the same, `light_normal_t1.5` | - | - | `max_size`, `min_size` |
 | GN-91.16 | 13 | a button's label box | 1.5: **33 x 27**, as wide and as high as its text rounded up to whole pixels, the button 37 high: nothing rounds it to an even number | - | `light_normal_t1.5/button_text__rest` | GN-38 | **settles** GN-38's "only even sizes seen" | `button.even_label_box` |
+| GN-91.17 | 13, 26, 30, 32, 33 | parts at rest | **Tool bar's button** not checked, **toggle** of a toggle group not selected, **an expander row's header**, **a calendar's day** that is neither chosen nor today: no node but the text or the icon, so **no fill, no line, no shadow**. **A raised push button**: one fill in its box with corners of 9, **no shadow** and no line. Light and dark | HC: GN-88 | `toolbar__rest`, `toggle_group__rest`, `expander_row__collapsed`, `calendar__rest`, `button_text__rest` | GN-51, GN-83.7, GN-61, GN-38 | confirms | `toolbar.button`, `segmented_control.segment`, `expander.header`, `calendar.day`, `button.body` |
+| GN-91.18 | 32 | a `GtkFrame` with a title and a text in it, 240 x 90 | The title 5 from the frame's left and top, 18 high; the text in the frame from 8 below the title to **5 above the frame's foot**, 5 from its sides: 4 inside the line of 1 on each side. At 1.5 the same | the same text with no title over it; another child than a text | `frame__rest`, `light_normal_t1` and `_t1.5` | GN-60 | **new**: the foot | `group_box.container` `padding` |
+| GN-91.19 | 29 | a side bar's row | Its text's box is **as high as the row**, 36, at text scale 1 and at 1.5: 8 at the sides, nothing above and below | - | `sidebar_nav__rest`, `light_normal_t1` and `_t1.5` | GN-50 | **new** | `sidebar.item` `padding` |

@@ -29305,6 +29305,24 @@ value = "#ffffff80"
 source = "gnome-black-box.md GN-46, its high-contrast dumps (core round 76, review 75 M1; out/sheet/run{1,2}/dark_hc_t1/notebook__rest and notebook__tab2_hover, both runs): a hovered or pressed unselected tab's 4 px line, as the line under the tabs, rgba(255,255,255,0.5), the window text #ffffff at exactly 50 %; the pressed state stated with the hovered one (core round 76)"
 
 [[entry]]
+row = "GNOME GN-91.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.indicator(NONE).corners"
+value = "none"
+source = "measured/gnome-rows.md GN-91.9: square"
+
+[[entry]]
+row = "GNOME GN-91.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.indicator(NONE).corners"
+value = "none"
+source = "measured/gnome-rows.md GN-91.9: square"
+
+[[entry]]
 row = "GNOME GN-46"
 release = "0.8.3"
 preset = "adwaita"
@@ -49741,6 +49759,42 @@ value = "#ffffff"
 source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
 
 [[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.text(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.text(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.text(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.text(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
 row = "GNOME 1.1"
 release = "0.8.4"
 preset = "adwaita"
@@ -49775,6 +49829,42 @@ scheme = "dark"
 at = "menu.item_label(HOVER).color"
 value = "#ffffff"
 source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.item_label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.item_label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
 
 [[entry]]
 row = "GNOME 1.1"
@@ -50299,6 +50389,42 @@ value = "#ffffff26"
 source = "gnome.md 1.23: separator { background: $border_color } (_misc.scss:21-22, _colors.scss:263); gnome-black-box.md GN-46: separator__rest"
 
 [[entry]]
+row = "GNOME GN-58"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "separator.inset"
+value = 0.0
+source = "measured/gnome-rows.md GN-58: full length, no inset"
+
+[[entry]]
+row = "GNOME GN-58"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "separator.inset"
+value = 0.0
+source = "measured/gnome-rows.md GN-58: full length, no inset"
+
+[[entry]]
+row = "GNOME GN-58"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "separator.margin"
+value = 0.0
+source = "measured/gnome-rows.md GN-58: the line alone"
+
+[[entry]]
+row = "GNOME GN-58"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "separator.margin"
+value = 0.0
+source = "measured/gnome-rows.md GN-58: the line alone"
+
+[[entry]]
 row = "GNOME 1.27"
 release = "0.8.4"
 preset = "adwaita"
@@ -50603,6 +50729,42 @@ scheme = "dark"
 at = "combo_box.label(NONE).weight"
 value = 700
 source = "gnome.md 3.1: font-weight: bold (_buttons.scss:24, _toggle-group.scss:30), the drop-down's text the button's; measured/gnome-rows.md GN-52: the drop-down's Bold 11 label"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
 
 [[entry]]
 row = "GNOME 3.2"
@@ -50949,6 +51111,42 @@ value = "#ffffff80"
 source = "gnome.md 3.14: &:backdrop > windowhandle, opacity 0.5 (_header-bar.scss:41-47); measured/gnome.md R13 (GN-5, GN-66): the header bar's whole content at 0.5"
 
 [[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.title(normal).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.title(normal).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.title(normal).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.title(normal).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
 row = "GNOME 3.15"
 release = "0.8.4"
 preset = "adwaita"
@@ -51147,6 +51345,42 @@ value = "none"
 source = "gnome.md 3.17: a text view is a .view (gtktextview.c:1999, _views.scss:1-4, :20-45); measured/gnome-rows.md GN-40: #ffffff / #1d1d20, no frame or ring of its own when focused"
 
 [[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "text_area.text(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "text_area.text(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "text_area.text(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "text_area.text(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
 row = "GNOME 3.19"
 release = "0.8.4"
 preset = "adwaita"
@@ -51199,6 +51433,24 @@ scheme = "dark"
 at = "switch.thumb(CHECKED).shadows"
 value = [{ color = "#00000633", offset_x = 0.0, offset_y = 2.0, blur = 4.0, spread = 0.0, inset = false }]
 source = "gnome.md 3.19: both thumbs 0 2px 4px RGB(0 0 6 / 20%) (_switch.scss:29); measured/gnome-rows.md GN-42: shadow #00000633 blur 4 down 2"
+
+[[entry]]
+row = "GNOME GN-73"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.thumb(NONE).transition"
+value = "none"
+source = "measured/gnome-rows.md GN-73: at its end in the first frame"
+
+[[entry]]
+row = "GNOME GN-73"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.thumb(NONE).transition"
+value = "none"
+source = "measured/gnome-rows.md GN-73: at its end in the first frame"
 
 [[entry]]
 row = "GNOME 3.23"
@@ -51313,6 +51565,24 @@ at = "button.icon(DISABLED; variant=Flat).opacity"
 context = { contrast = "high" }
 value = 0.3
 source = "gnome.md 3.23: $strong_disabled_opacity 30 % unless checked (_buttons.scss:272-274, _colors.scss:311), a fade of the whole button: the icon keeps the text's colour and states the opacity, which dims an icon in its own colours too and which the widget's fade does not touch again; measured/gnome.md 4d, sheets button_flat__disabled of both contrasts: 0.3 for a flat button, 0.5 for one with a fill"
+
+[[entry]]
+row = "GNOME GN-91.13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.icon(NONE).size"
+value = 16.0
+source = "measured/gnome-rows.md GN-91.13: 16 x 16"
+
+[[entry]]
+row = "GNOME GN-91.13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.icon(NONE).size"
+value = 16.0
+source = "measured/gnome-rows.md GN-91.13: 16 x 16"
 
 [[entry]]
 row = "GNOME 3.23"
@@ -51387,6 +51657,42 @@ at = "toolbar.button_label(DISABLED|CHECKED).color"
 context = { contrast = "high" }
 value = "#ffffff66"
 source = "gnome.md 3.23 as the rationale's C2 decides: a tool bar's button has no fade, so its disabled colour is the text at 0.3, checked at 0.5, high contrast 0.4; measured/gnome.md 4d (toolbar__btn_disabled, toolbar__checked_disabled)"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button_label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button_label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
 
 [[entry]]
 row = "GNOME 3.23"
@@ -51591,6 +51897,42 @@ value = "#ffffff4d"
 source = "gnome.md E8: sheet toggle_group__disabled of both contrasts: labels 0.3, track and selected fill at half: the labels' colour is the one drawn, the control's fade 0.5 is the rest's"
 
 [[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
 row = "GNOME E8"
 release = "0.8.4"
 preset = "adwaita"
@@ -51627,6 +51969,24 @@ value = "#222226"
 source = "gnome.md E9, decided in the 0.8.4 specification §3: a header bar in an AdwToolbarView has no fill of its own, the window's shows; measured/gnome-rows.md GN-20"
 
 [[entry]]
+row = "GNOME E3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.title_bar(maximized).corners"
+value = "none"
+source = "gnome.md E3, GN-67: a maximized window is square"
+
+[[entry]]
+row = "GNOME E3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.title_bar(maximized).corners"
+value = "none"
+source = "gnome.md E3, GN-67: a maximized window is square"
+
+[[entry]]
 row = "GNOME E11"
 release = "0.8.4"
 preset = "adwaita"
@@ -51643,6 +52003,42 @@ scheme = "dark"
 at = "button.label(NONE; variant=Destructive).color"
 value = "#ff938c"
 source = "gnome.md E11: measured/gnome-rows.md GN-38, sheet: text #c30000 / #ff938c, fill #c3000026, hovered 33, pressed 59 light; #ff938c26 dark at rest"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
 
 [[entry]]
 row = "GNOME E11"
@@ -51805,6 +52201,42 @@ scheme = "dark"
 at = "menu_bar.item(OPEN).fill"
 value = "#ffffff1a"
 source = "gnome.md E14: measured/gnome-rows.md GN-83.14: #00000614 / #ffffff1a on the title's box, hovered with the pointer and open"
+
+[[entry]]
+row = "GNOME GN-91.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu_bar.item(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.6: no line"
+
+[[entry]]
+row = "GNOME GN-91.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu_bar.item(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.6: no line"
+
+[[entry]]
+row = "GNOME GN-91.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu_bar.item(NONE).corners"
+value = 9.0
+source = "measured/gnome-rows.md GN-91.6: corners of 9"
+
+[[entry]]
+row = "GNOME GN-91.6"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu_bar.item(NONE).corners"
+value = 9.0
+source = "measured/gnome-rows.md GN-91.6: corners of 9"
 
 # native-theme 0.8.4, units W1 and W2: Windows' parts of spec 2.1, its fitted shadows and marks
 
@@ -54402,6 +54834,42 @@ at = "tab.label(SELECTED).color"
 value = "#ffffff"
 source = "gnome.md 1.1: window_fg_color, view_fg_color, headerbar_fg_color, sidebar_fg_color, card_fg_color and popover_fg_color RGB(0 0 6 / 80%) (_colors.scss:33, :37, :41, :49, :62, :71), the alpha kept; no hover or pressed rule sets a text colour (_buttons.scss:35-55, _lists.scss:75-78, _menus.scss:141-148, _notebook.scss:127-129)"
 
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
 # 0.8.4, unit G2: GNOME's sizes, lines and text (gnome.md parts 1 to 3 and *Measured in December 2026*,
 # measured/gnome.md)
 
@@ -54622,6 +55090,42 @@ value = "none"
 source = "gnome.md 1.24: a list sets border-color alone, no width, style, radius or shadow (_lists.scss:5-38)"
 
 [[entry]]
+row = "GNOME GN-91.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.container(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.7: none"
+
+[[entry]]
+row = "GNOME GN-91.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.container(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.7: none"
+
+[[entry]]
+row = "GNOME GN-91.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.container(NONE).focus"
+value = "none"
+source = "measured/gnome-rows.md GN-91.7: the ring is on the row, the list has none"
+
+[[entry]]
+row = "GNOME GN-91.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.container(NONE).focus"
+value = "none"
+source = "measured/gnome-rows.md GN-91.7: the ring is on the row, the list has none"
+
+[[entry]]
 row = "GNOME 1.25"
 release = "0.8.4"
 preset = "adwaita"
@@ -54764,6 +55268,24 @@ scheme = "dark"
 at = "progress_bar.fill(NONE).corners"
 value = 99.0
 source = "gnome.md 1.31: the progress too (_progress-bar.scss:33-35)"
+
+[[entry]]
+row = "GNOME GN-91.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "progress_bar.fill(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.10: no line"
+
+[[entry]]
+row = "GNOME GN-91.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "progress_bar.fill(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.10: no line"
 
 [[entry]]
 row = "GNOME 1.32"
@@ -54928,6 +55450,24 @@ value = 8.0
 source = "gnome.md E37: measured/gnome-rows.md GN-49: a cell padded 8 above and below (_column-view.scss:86)"
 
 [[entry]]
+row = "GNOME GN-91.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.row(NONE).focus.offset"
+value = -2.0
+source = "measured/gnome-rows.md GN-91.7, GN-15: 2 wide, inside its edge"
+
+[[entry]]
+row = "GNOME GN-91.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.row(NONE).focus.offset"
+value = -2.0
+source = "measured/gnome-rows.md GN-91.7, GN-15: 2 wide, inside its edge"
+
+[[entry]]
 row = "GNOME 2.20"
 release = "0.8.4"
 preset = "adwaita"
@@ -54980,6 +55520,24 @@ scheme = "dark"
 at = "scrollbar.track(HOVER; orientation=Vertical).min_size[0]"
 value = 24.0
 source = "gnome.md 2.19, 2.20, E38: measured/gnome-rows.md GN-26, GN-84.19: an overlay bar at rest 11 wide with a handle of 3, 24 and 8 under the pointer"
+
+[[entry]]
+row = "GNOME GN-91.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.10: no line"
+
+[[entry]]
+row = "GNOME GN-91.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.10: no line"
 
 [[entry]]
 row = "GNOME E38"
@@ -55182,6 +55740,60 @@ value = 4.0
 source = "gnome.md 2.36: &.top > tabs > tab { padding-bottom: 4px } (_notebook.scss:209)"
 
 [[entry]]
+row = "GNOME GN-91.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(NONE).shadows"
+value = "none"
+source = "measured/gnome-rows.md GN-91.9: no shadow"
+
+[[entry]]
+row = "GNOME GN-91.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(NONE).shadows"
+value = "none"
+source = "measured/gnome-rows.md GN-91.9: no shadow"
+
+[[entry]]
+row = "GNOME GN-91.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.9: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-91.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.9: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-91.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(NONE).corners"
+value = "none"
+source = "measured/gnome-rows.md GN-91.9: square"
+
+[[entry]]
+row = "GNOME GN-91.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(NONE).corners"
+value = "none"
+source = "measured/gnome-rows.md GN-91.9: square"
+
+[[entry]]
 row = "GNOME 2.43"
 release = "0.8.4"
 preset = "adwaita"
@@ -55326,6 +55938,24 @@ scheme = "dark"
 at = "expander.header(NONE).min_size[1]"
 value = 54.0
 source = "gnome.md 2.54: 50 + the row's 2 + 2 (_lists.scss:133, :16-17); measured/gnome-rows.md GN-54"
+
+[[entry]]
+row = "GNOME GN-91.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "expander.header(NONE).fill"
+value = "none"
+source = "measured/gnome-rows.md GN-91.17: nothing drawn at rest"
+
+[[entry]]
+row = "GNOME GN-91.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "expander.header(NONE).fill"
+value = "none"
+source = "measured/gnome-rows.md GN-91.17: nothing drawn at rest"
 
 [[entry]]
 row = "GNOME 3.9"
@@ -55492,6 +56122,24 @@ value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0
 source = "gnome.md 3.21: .card's three box shadows (_misc.scss:206-208); fits.md S4"
 
 [[entry]]
+row = "GNOME GN-91.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "card.container(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.14: none"
+
+[[entry]]
+row = "GNOME GN-91.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "card.container(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.14: none"
+
+[[entry]]
 row = "GNOME 3.21"
 release = "0.8.4"
 preset = "adwaita"
@@ -55526,6 +56174,42 @@ scheme = "dark"
 at = "expander.container(NONE).stroke"
 value = "none"
 source = "gnome.md 3.21: .card's three box shadows (_misc.scss:206-208); fits.md S4: the 1 px is the first shadow, outside the box"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "expander.header_label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "expander.header_label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "expander.header_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "expander.header_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
 
 [[entry]]
 row = "GNOME 3.21"
@@ -55598,6 +56282,24 @@ scheme = "dark"
 at = "menu.panel(NONE).corners"
 value = 15.0
 source = "gnome.md 3.21, E5: 0 0 0 1px, 0 1px 5px 1px, 0 2px 14px 3px (_popovers.scss:19-21); measured/gnome-rows.md GN-47, GN-55; fits.md S3"
+
+[[entry]]
+row = "GNOME GN-84.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.panel(NONE).transition"
+value = "none"
+source = "measured/gnome-rows.md GN-84.1: whole in its first frame"
+
+[[entry]]
+row = "GNOME GN-84.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.panel(NONE).transition"
+value = "none"
+source = "measured/gnome-rows.md GN-84.1: whole in its first frame"
 
 [[entry]]
 row = "GNOME 3.22"
@@ -55708,6 +56410,24 @@ at = "sidebar.container(NONE).stroke.left.paint"
 context = { direction = "rtl" }
 value = "#0000065c"
 source = "gnome.md 3.22: the side bar's inner edge alone (_sidebars.scss:21-39, _colors.scss:52, :114); right to left the other side"
+
+[[entry]]
+row = "GNOME GN-91.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.container(NONE).focus"
+value = "none"
+source = "measured/gnome-rows.md GN-91.8: the ring is on the row"
+
+[[entry]]
+row = "GNOME GN-91.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.container(NONE).focus"
+value = "none"
+source = "measured/gnome-rows.md GN-91.8: the ring is on the row"
 
 [[entry]]
 row = "GNOME E1"
@@ -55944,6 +56664,96 @@ value = [{ offset_x = 0.0, offset_y = 1.0, blur = 3.0, spread = 1.0, color = "#0
 source = "gnome.md E6: measured/gnome-rows.md GN-83.7: the selected toggle's two shadows; fits.md S4"
 
 [[entry]]
+row = "GNOME GN-91.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.segment(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.17: no line"
+
+[[entry]]
+row = "GNOME GN-91.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.segment(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.17: no line"
+
+[[entry]]
+row = "GNOME GN-91.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.segment(NONE).fill"
+value = "none"
+source = "measured/gnome-rows.md GN-91.17: nothing drawn at rest"
+
+[[entry]]
+row = "GNOME GN-91.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.segment(NONE).fill"
+value = "none"
+source = "measured/gnome-rows.md GN-91.17: nothing drawn at rest"
+
+[[entry]]
+row = "GNOME GN-91.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.segment(NONE).shadows"
+value = "none"
+source = "measured/gnome-rows.md GN-91.17: no shadow"
+
+[[entry]]
+row = "GNOME GN-91.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.segment(NONE).shadows"
+value = "none"
+source = "measured/gnome-rows.md GN-91.17: no shadow"
+
+[[entry]]
+row = "GNOME GN-83.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.segment(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-83.7: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-83.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.segment(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-83.7: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME E118"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.segment(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+
+[[entry]]
+row = "GNOME E118"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.segment(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+
+[[entry]]
 row = "GNOME E7"
 release = "0.8.4"
 preset = "adwaita"
@@ -56050,6 +56860,24 @@ scheme = "dark"
 at = "segmented_control.separator(PRESSED).fill"
 value = "none"
 source = "gnome.md E7: measured/gnome-rows.md GN-83.7: hidden on both sides of a selected, a hovered and a pressed toggle"
+
+[[entry]]
+row = "GNOME GN-83.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "segmented_control.separator(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-83.7: a divider of 1 x 22 is a fill"
+
+[[entry]]
+row = "GNOME GN-83.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "segmented_control.separator(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-83.7: a divider of 1 x 22 is a fill"
 
 [[entry]]
 row = "GNOME E12"
@@ -56216,6 +57044,24 @@ value = 34.0
 source = "gnome.md E18: measured/gnome-rows.md GN-51: 1 x 34, fg 15 %"
 
 [[entry]]
+row = "GNOME GN-91.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.separator(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.4: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-91.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.separator(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.4: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
 row = "GNOME E19"
 release = "0.8.4"
 preset = "adwaita"
@@ -56268,6 +57114,24 @@ scheme = "dark"
 at = "tab.close_button(NONE).min_size[0]"
 value = 24.0
 source = "gnome.md E19: measured/gnome-rows.md GN-46, GN-83.14: a 24 px circle, hovered fg 7 %, pressed fg 16 %"
+
+[[entry]]
+row = "GNOME GN-91.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.close_button(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.9: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-91.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.close_button(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.9: no room of its own, its box edge to edge with what it stands beside or the gap between two"
 
 [[entry]]
 row = "GNOME E20"
@@ -56610,6 +57474,60 @@ scheme = "dark"
 at = "popover.arrow.min_size[1]"
 value = 12.0
 source = "gnome.md E54: measured/gnome-rows.md GN-85: 24 wide at the panel, 12 high"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "popover.text.centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "popover.text.centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "popover.text.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "popover.text.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-84.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "popover.panel.transition"
+value = "none"
+source = "measured/gnome-rows.md GN-84.1: whole in its first frame"
+
+[[entry]]
+row = "GNOME GN-84.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "popover.panel.transition"
+value = "none"
+source = "measured/gnome-rows.md GN-84.1: whole in its first frame"
 
 [[entry]]
 row = "GNOME E58"
@@ -56738,6 +57656,60 @@ value = false
 source = "gnome.md E65: measured/gnome-rows.md GN-84.3: one goes, the next appears in its own place"
 
 [[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tooltip.text.centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tooltip.text.centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tooltip.text.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tooltip.text.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-84.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tooltip.panel.transition"
+value = "none"
+source = "measured/gnome-rows.md GN-84.2: whole in its first frame"
+
+[[entry]]
+row = "GNOME GN-84.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tooltip.panel.transition"
+value = "none"
+source = "measured/gnome-rows.md GN-84.2: whole in its first frame"
+
+[[entry]]
 row = "GNOME E66"
 release = "0.8.4"
 preset = "adwaita"
@@ -56828,6 +57800,24 @@ value = 46.0
 source = "gnome.md E67: measured/gnome-rows.md GN-60: AdwBanner, 46 high"
 
 [[entry]]
+row = "GNOME GN-91.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "message.container(NONE).padding"
+value = { top = 6.0, right = 6.0, bottom = 6.0, left = 6.0 }
+source = "measured/gnome-rows.md GN-91.14: 6 all round its content"
+
+[[entry]]
+row = "GNOME GN-91.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "message.container(NONE).padding"
+value = { top = 6.0, right = 6.0, bottom = 6.0, left = 6.0 }
+source = "measured/gnome-rows.md GN-91.14: 6 all round its content"
+
+[[entry]]
 row = "GNOME E67"
 release = "0.8.4"
 preset = "adwaita"
@@ -56844,6 +57834,24 @@ scheme = "dark"
 at = "badge.container(NONE).fill"
 value = "#3584e4"
 source = "gnome.md E67: the view switcher's badge, 14 x 13, the accent, Bold 6.6 white; measured/gnome-rows.md GN-60"
+
+[[entry]]
+row = "GNOME GN-91.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "badge.container(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.14: no line"
+
+[[entry]]
+row = "GNOME GN-91.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "badge.container(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.14: no line"
 
 [[entry]]
 row = "GNOME E67"
@@ -56880,6 +57888,42 @@ scheme = "dark"
 at = "badge.label(NONE).weight"
 value = 700
 source = "gnome.md E67: the view switcher's badge, 14 x 13, the accent, Bold 6.6 white; measured/gnome-rows.md GN-60"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "badge.label(NONE).centre_baseline"
+value = 3.025
+source = "measured/gnome-rows.md GN-91.1: 3.024 in its 13; the rule of GN-91.1 (computed)"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "badge.label(NONE).centre_baseline"
+value = 3.025
+source = "measured/gnome-rows.md GN-91.1: 3.024 in its 13; the rule of GN-91.1 (computed)"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "badge.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "badge.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
 
 [[entry]]
 row = "GNOME E74"
@@ -57258,6 +58302,42 @@ scheme = "dark"
 at = "menu_bar.item_label(NONE).weight"
 value = 400
 source = "measured/gnome-rows.md GN-48: a title in the UI font"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu_bar.item_label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu_bar.item_label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu_bar.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu_bar.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
 
 [[entry]]
 row = "GNOME E20"
@@ -57651,6 +58731,78 @@ context = { contrast = "high" }
 value = "#ffffff80"
 source = "gnome-black-box.md GN-46, its high-contrast dumps read again (core round 77, section I; out/sheet/run{1,2}/dark_hc_t1/, both runs): a GtkFrame's 1 px line (frame__rest) rgba(255,255,255,0.5), the window text #ffffff at 50 %, drawn translucent"
 
+[[entry]]
+row = "GNOME GN-91.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "group_box.container(NONE).shadows"
+value = "none"
+source = "measured/gnome-rows.md GN-91.14: no shadow"
+
+[[entry]]
+row = "GNOME GN-91.14"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "group_box.container(NONE).shadows"
+value = "none"
+source = "measured/gnome-rows.md GN-91.14: no shadow"
+
+[[entry]]
+row = "GNOME GN-91.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "group_box.container(NONE).padding.bottom"
+value = 4.0
+source = "measured/gnome-rows.md GN-91.18: the text ends 5 above the frame's foot, the line 1 of them"
+
+[[entry]]
+row = "GNOME GN-91.18"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "group_box.container(NONE).padding.bottom"
+value = 4.0
+source = "measured/gnome-rows.md GN-91.18: the text ends 5 above the frame's foot, the line 1 of them"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "group_box.title(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "group_box.title(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "group_box.title(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "group_box.title(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
 # 0.8.4, unit G3: GNOME's accent, high contrast and reader (gnome.md 1.3, 1.6, 1.7, 1.37, 3.6, 3.7, 3.10,
 # 3.18, 4.1 to 4.3, E25, E29; measured/gnome-rows.md GN-46; measured/gnome.md GN-64). 3.10's spinner has
 # E61's entries.
@@ -57768,6 +58920,42 @@ value = "#9adaff"
 source = "gnome.md 3.18; measured/gnome-rows.md GN-59"
 
 [[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "link.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "link.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "link.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "link.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
 row = "GNOME 1.6"
 release = "0.8.4"
 preset = "adwaita"
@@ -57838,6 +59026,42 @@ scheme = "dark"
 at = "list.item_label(SELECTED).color"
 value = "#ffffff"
 source = "gnome.md 1.6: the text's colour"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.item_label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.item_label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
 
 [[entry]]
 row = "GNOME 1.7"
@@ -57984,6 +59208,42 @@ value = "#ffffff"
 source = "gnome.md 3.6: the text's colour"
 
 [[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item_label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item_label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
 row = "GNOME 3.7"
 release = "0.8.4"
 preset = "adwaita"
@@ -58018,6 +59278,78 @@ scheme = "dark"
 at = "list.highlight(SELECTED|PRESSED).fill"
 value = "#3584e463"
 source = "gnome.md 3.7: the accent at 39 %: 0.39 x 255 = 99.45, 0x63"
+
+[[entry]]
+row = "GNOME GN-91.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.highlight(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.7: no line"
+
+[[entry]]
+row = "GNOME GN-91.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.highlight(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.7: no line"
+
+[[entry]]
+row = "GNOME GN-91.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.highlight(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.7: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-91.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.highlight(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.7: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-91.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.highlight(NONE).corners"
+value = "none"
+source = "measured/gnome-rows.md GN-91.7: square"
+
+[[entry]]
+row = "GNOME GN-91.7"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.highlight(NONE).corners"
+value = "none"
+source = "measured/gnome-rows.md GN-91.7: square"
+
+[[entry]]
+row = "GNOME GN-30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.highlight(NONE).transition"
+value = "none"
+source = "measured/gnome-rows.md GN-30, GN-73: in one frame"
+
+[[entry]]
+row = "GNOME GN-30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.highlight(NONE).transition"
+value = "none"
+source = "measured/gnome-rows.md GN-30, GN-73: in one frame"
 
 [[entry]]
 row = "GNOME 4.1"
@@ -58420,6 +59752,60 @@ value = 1.0
 source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
 
 [[entry]]
+row = "GNOME GN-91.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.field(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.11: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-91.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.field(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.11: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-91.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.field(NONE).focus.offset"
+value = -2.0
+source = "measured/gnome-rows.md GN-91.11, GN-15: 2 inside the field's edge"
+
+[[entry]]
+row = "GNOME GN-91.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.field(NONE).focus.offset"
+value = -2.0
+source = "measured/gnome-rows.md GN-91.11, GN-15: 2 inside the field's edge"
+
+[[entry]]
+row = "GNOME GN-73"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.field(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "measured/gnome-rows.md GN-30, GN-73: a raised button's 200 ms, ease-out quad"
+
+[[entry]]
+row = "GNOME GN-73"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.field(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "measured/gnome-rows.md GN-30, GN-73: a raised button's 200 ms, ease-out quad"
+
+[[entry]]
 row = "GNOME 1.37"
 release = "0.8.4"
 preset = "adwaita"
@@ -58540,6 +59926,78 @@ value = "#ffffff99"
 source = "gnome.md 1.37: the off check's outline hovered 60 % of the text"
 
 [[entry]]
+row = "GNOME GN-15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "radio.indicator(NONE).focus"
+value = "none"
+source = "measured/gnome-rows.md GN-15: the ring goes round the box and its label"
+
+[[entry]]
+row = "GNOME GN-15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.indicator(NONE).focus"
+value = "none"
+source = "measured/gnome-rows.md GN-15: the ring goes round the box and its label"
+
+[[entry]]
+row = "GNOME E118"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "radio.indicator(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+
+[[entry]]
+row = "GNOME E118"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.indicator(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "radio.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "radio.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
 row = "GNOME 1.37"
 release = "0.8.4"
 preset = "adwaita"
@@ -58558,6 +60016,60 @@ at = "checkbox.indicator(PRESSED).fill"
 context = { contrast = "high" }
 value = "#ffffff99"
 source = "gnome.md 1.37: the off check pressed 60 % of the text"
+
+[[entry]]
+row = "GNOME GN-15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.indicator(NONE).focus"
+value = "none"
+source = "measured/gnome-rows.md GN-15: the ring goes round the box and its label"
+
+[[entry]]
+row = "GNOME GN-15"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.indicator(NONE).focus"
+value = "none"
+source = "measured/gnome-rows.md GN-15: the ring goes round the box and its label"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
 
 [[entry]]
 row = "GNOME 1.37"
@@ -58598,6 +60110,24 @@ at = "slider.track(HOVER).fill"
 context = { contrast = "high" }
 value = "#ffffff66"
 source = "gnome.md 1.37: the trough hovered 40 % of the text"
+
+[[entry]]
+row = "GNOME GN-91.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.track(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.10: no line"
+
+[[entry]]
+row = "GNOME GN-91.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.track(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.10: no line"
 
 [[entry]]
 row = "GNOME 1.37"
@@ -58678,6 +60208,42 @@ at = "switch.track(PRESSED).fill"
 context = { contrast = "high" }
 value = "#ffffff80"
 source = "gnome.md 1.37: the trough pressed 50 % of the text"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
 
 [[entry]]
 row = "GNOME 1.37"
@@ -58740,6 +60306,24 @@ value = "#ffffff"
 source = "gnome.md 1.37: the scroll handle pressed 100 % of the text"
 
 [[entry]]
+row = "GNOME GN-91.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.10: no line"
+
+[[entry]]
+row = "GNOME GN-91.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.10: no line"
+
+[[entry]]
 row = "GNOME 1.37"
 release = "0.8.4"
 preset = "adwaita"
@@ -58760,6 +60344,60 @@ value = "#ffffff99"
 source = "gnome.md 1.37: a column title 60 % of the text"
 
 [[entry]]
+row = "GNOME GN-91.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header_label(NONE).centre_baseline"
+value = 3.708268
+source = "measured/gnome-rows.md GN-91.3: 3.707 below the centre of the 24; the rule of GN-91.1 (computed)"
+
+[[entry]]
+row = "GNOME GN-91.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header_label(NONE).centre_baseline"
+value = 3.708268
+source = "measured/gnome-rows.md GN-91.3: 3.707 below the centre of the 24; the rule of GN-91.1 (computed)"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header_label(NONE).line_height"
+value = 14.666667
+source = "measured/gnome-rows.md GN-91.3: as high as the body's size, 14.667"
+
+[[entry]]
+row = "GNOME GN-91.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header_label(NONE).line_height"
+value = 14.666667
+source = "measured/gnome-rows.md GN-91.3: as high as the body's size, 14.667"
+
+[[entry]]
 row = "GNOME 1.37"
 release = "0.8.4"
 preset = "adwaita"
@@ -58778,6 +60416,78 @@ at = "colors.window.foreground_muted"
 context = { contrast = "high" }
 value = "#ffffffe6"
 source = "gnome.md 1.37: dim 90 % of the text"
+
+[[entry]]
+row = "GNOME E116"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.error.standalone"
+value = "#c30000"
+source = "gnome.md E116, E11: the error's standalone colour"
+
+[[entry]]
+row = "GNOME E116"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.error.standalone"
+value = "#ff938c"
+source = "gnome.md E116, E11: the error's standalone colour"
+
+[[entry]]
+row = "GNOME E116"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.info.standalone"
+value = "#0461be"
+source = "gnome.md E116, 1.3: the accent's standalone colour"
+
+[[entry]]
+row = "GNOME E116"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.info.standalone"
+value = "#81d0ff"
+source = "gnome.md E116, 1.3: the accent's standalone colour"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.view.foreground"
+value = "#000006cc"
+source = "gnome.md 1.1: the view's text is the window's"
+
+[[entry]]
+row = "GNOME 1.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.view.foreground"
+value = "#ffffff"
+source = "gnome.md 1.1: the view's text is the window's"
+
+[[entry]]
+row = "GNOME 1.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.view.foreground_muted"
+value = "#00000670"
+source = "gnome.md 1.2: the text at 55 %"
+
+[[entry]]
+row = "GNOME 1.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "colors.view.foreground_muted"
+value = "#ffffff8c"
+source = "gnome.md 1.2: the text at 55 %"
 
 [[entry]]
 row = "GNOME 1.37"
@@ -58800,6 +60510,42 @@ value = "#ffffffe6"
 source = "gnome.md 1.37: dim 90 % of the text"
 
 [[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.placeholder(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.placeholder(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.placeholder(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.placeholder(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
 row = "GNOME 1.37"
 release = "0.8.4"
 preset = "adwaita"
@@ -58818,6 +60564,42 @@ at = "menu.shortcut(NONE).color"
 context = { contrast = "high" }
 value = "#ffffffe6"
 source = "gnome.md 1.37: dim 90 % of the text"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.shortcut(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.shortcut(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.shortcut(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.shortcut(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
 
 [[entry]]
 row = "GNOME 1.37"
@@ -58880,6 +60662,60 @@ value = "#ffffff80"
 source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
 
 [[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "progress_bar.label(NONE).centre_baseline"
+value = 4.340278
+source = "measured/gnome-rows.md GN-91.1: 4.341 in its 15; the rule of GN-91.1 (computed)"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "progress_bar.label(NONE).centre_baseline"
+value = 4.340278
+source = "measured/gnome-rows.md GN-91.1: 4.341 in its 15; the rule of GN-91.1 (computed)"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "progress_bar.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "progress_bar.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "progress_bar.label_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.10: the text's foot on the groove's top"
+
+[[entry]]
+row = "GNOME GN-91.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "progress_bar.label_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.10: the text's foot on the groove's top"
+
+[[entry]]
 row = "GNOME E29"
 release = "0.8.4"
 preset = "adwaita"
@@ -58940,6 +60776,42 @@ value = "#ffffff80"
 source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
 
 [[entry]]
+row = "GNOME GN-47"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.item(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-47: a hovered item is a fill alone"
+
+[[entry]]
+row = "GNOME GN-47"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.item(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-47: a hovered item is a fill alone"
+
+[[entry]]
+row = "GNOME GN-47"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.item(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-47: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-47"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.item(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-47: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
 row = "GNOME E29"
 release = "0.8.4"
 preset = "adwaita"
@@ -58958,6 +60830,96 @@ at = "sidebar.item(SELECTED).stroke.color"
 context = { contrast = "high" }
 value = "#ffffff80"
 source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME GN-91.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.8: no line"
+
+[[entry]]
+row = "GNOME GN-91.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.8: no line"
+
+[[entry]]
+row = "GNOME GN-91.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.8: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-91.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.8: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-91.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(NONE).padding.top"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.19: the text as high as the row"
+
+[[entry]]
+row = "GNOME GN-91.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(NONE).padding.top"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.19: the text as high as the row"
+
+[[entry]]
+row = "GNOME GN-91.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(NONE).padding.bottom"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.19: the text as high as the row"
+
+[[entry]]
+row = "GNOME GN-91.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(NONE).padding.bottom"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.19: the text as high as the row"
+
+[[entry]]
+row = "GNOME GN-30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(NONE).transition"
+value = "none"
+source = "measured/gnome-rows.md GN-30, GN-73: in one frame"
+
+[[entry]]
+row = "GNOME GN-30"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(NONE).transition"
+value = "none"
+source = "measured/gnome-rows.md GN-30, GN-73: in one frame"
 
 [[entry]]
 row = "GNOME E29"
@@ -58998,6 +60960,78 @@ at = "toolbar.button(CHECKED).stroke.color"
 context = { contrast = "high" }
 value = "#ffffff80"
 source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: the 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME GN-91.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.4: no line"
+
+[[entry]]
+row = "GNOME GN-91.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.4: no line"
+
+[[entry]]
+row = "GNOME GN-91.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button(NONE).fill"
+value = "none"
+source = "measured/gnome-rows.md GN-91.17: nothing drawn at rest"
+
+[[entry]]
+row = "GNOME GN-91.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button(NONE).fill"
+value = "none"
+source = "measured/gnome-rows.md GN-91.17: nothing drawn at rest"
+
+[[entry]]
+row = "GNOME GN-91.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.button(NONE).corners"
+value = 9.0
+source = "measured/gnome-rows.md GN-91.4: corners of 9"
+
+[[entry]]
+row = "GNOME GN-91.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.button(NONE).corners"
+value = 9.0
+source = "measured/gnome-rows.md GN-91.4: corners of 9"
+
+[[entry]]
+row = "GNOME GN-91.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "toolbar.bar(NONE).corners"
+value = "none"
+source = "measured/gnome-rows.md GN-91.4: square"
+
+[[entry]]
+row = "GNOME GN-91.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "toolbar.bar(NONE).corners"
+value = "none"
+source = "measured/gnome-rows.md GN-91.4: square"
 
 [[entry]]
 row = "GNOME E29"
@@ -59018,6 +61052,42 @@ at = "button.body(NONE; variant=Destructive).stroke.color"
 context = { contrast = "high" }
 value = "#ff938c80"
 source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: a destructive button's line in its own text's colour at 50 %"
+
+[[entry]]
+row = "GNOME GN-91.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(NONE).shadows"
+value = "none"
+source = "measured/gnome-rows.md GN-91.17: no shadow"
+
+[[entry]]
+row = "GNOME GN-91.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(NONE).shadows"
+value = "none"
+source = "measured/gnome-rows.md GN-91.17: no shadow"
+
+[[entry]]
+row = "GNOME GN-38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-38: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-38"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-38: no room of its own, its box edge to edge with what it stands beside or the gap between two"
 
 [[entry]]
 row = "GNOME E29"
@@ -59130,6 +61200,24 @@ value = "#4990e7"
 source = "the sheet's scale__hover and scale__pressed (measured): the accent under white 10 %, drawn #4a91e7"
 
 [[entry]]
+row = "GNOME GN-91.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.active_track(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.10: no line"
+
+[[entry]]
+row = "GNOME GN-91.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.active_track(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.10: no line"
+
+[[entry]]
 row = "GNOME E29"
 release = "0.8.4"
 preset = "adwaita"
@@ -59148,6 +61236,60 @@ at = "list.sort_arrow(NONE).color"
 context = { contrast = "high" }
 value = "#ffffff5c"
 source = "measured/gnome-rows.md GN-88.1: 36 % of the text"
+
+[[entry]]
+row = "GNOME GN-91.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.3: no line"
+
+[[entry]]
+row = "GNOME GN-91.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.3: no line"
+
+[[entry]]
+row = "GNOME GN-91.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header(NONE).padding"
+value = { top = 3.0, right = 6.0, bottom = 3.0, left = 6.0 }
+source = "measured/gnome-rows.md GN-91.3: 3 above and below, 6 at the sides"
+
+[[entry]]
+row = "GNOME GN-91.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header(NONE).padding"
+value = { top = 3.0, right = 6.0, bottom = 3.0, left = 6.0 }
+source = "measured/gnome-rows.md GN-91.3: 3 above and below, 6 at the sides"
+
+[[entry]]
+row = "GNOME GN-91.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header_separator(NONE).fill"
+value = "none"
+source = "measured/gnome-rows.md GN-91.3: transparent"
+
+[[entry]]
+row = "GNOME GN-91.3"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header_separator(NONE).fill"
+value = "none"
+source = "measured/gnome-rows.md GN-91.3: transparent"
 
 [[entry]]
 row = "GNOME E29"
@@ -59264,6 +61406,132 @@ value = "center"
 source = "GN-56: title and text centred"
 
 [[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.title.centre_baseline"
+value = 6.823333
+source = "measured/gnome-rows.md GN-91.1: 6.823 in its 25; the rule of GN-91.1 (computed)"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.title.centre_baseline"
+value = 6.823333
+source = "measured/gnome-rows.md GN-91.1: 6.823 in its 25; the rule of GN-91.1 (computed)"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.title.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.title.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.body.centre_baseline"
+value = 5.101953
+source = "measured/gnome-rows.md GN-91.2: 5.102 below the centre of its 21; the rule of GN-91.1 (computed)"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.body.centre_baseline"
+value = 5.101953
+source = "measured/gnome-rows.md GN-91.2: 5.102 below the centre of its 21; the rule of GN-91.1 (computed)"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.body.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.body.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.body.line_height"
+value = 20.533333
+source = "measured/gnome-rows.md GN-91.2: 1.4 times the size, 20.533"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.body.line_height"
+value = 20.533333
+source = "measured/gnome-rows.md GN-91.2: 1.4 times the size, 20.533"
+
+[[entry]]
+row = "GNOME GN-83.13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.close_button"
+value = true
+source = "measured/gnome-rows.md GN-83.13, GN-56: at the header's end"
+
+[[entry]]
+row = "GNOME GN-83.13"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.close_button"
+value = true
+source = "measured/gnome-rows.md GN-83.13, GN-56: at the header's end"
+
+[[entry]]
+row = "GNOME GN-84.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.entrance_distance"
+value = 0.0
+source = "measured/gnome-rows.md GN-84.4: it grows about its centre"
+
+[[entry]]
+row = "GNOME GN-84.4"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.entrance_distance"
+value = 0.0
+source = "measured/gnome-rows.md GN-84.4: it grows about its centre"
+
+[[entry]]
 row = "GNOME E67"
 release = "0.8.4"
 preset = "adwaita"
@@ -59282,6 +61550,42 @@ value = "center"
 source = "GN-60: the title centred"
 
 [[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "message.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "message.label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "message.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "message.label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
 row = "GNOME E35"
 release = "0.8.4"
 preset = "adwaita"
@@ -59298,6 +61602,42 @@ scheme = "dark"
 at = "combo_box.list(NONE).max_size[1]"
 value = 400.0
 source = "GN-83.6: 10.8 rows of 36 and the padding of 6"
+
+[[entry]]
+row = "GNOME GN-91.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.list(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.11: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-91.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.list(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.11: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-84.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.list(NONE).transition"
+value = "none"
+source = "measured/gnome-rows.md GN-84.1: a popover, whole in its first frame"
+
+[[entry]]
+row = "GNOME GN-84.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.list(NONE).transition"
+value = "none"
+source = "measured/gnome-rows.md GN-84.1: a popover, whole in its first frame"
 
 [[entry]]
 row = "GNOME E35"
@@ -59352,6 +61692,96 @@ scheme = "dark"
 at = "combo_box.item_check(NONE).stroke_width"
 value = 2.0
 source = "GN-83.6, fits.md M1"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.item_label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.item_label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.item_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.item(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.11: no line"
+
+[[entry]]
+row = "GNOME GN-91.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.item(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.11: no line"
+
+[[entry]]
+row = "GNOME GN-91.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.item(NONE).shadows"
+value = "none"
+source = "measured/gnome-rows.md GN-91.11: no shadow"
+
+[[entry]]
+row = "GNOME GN-91.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.item(NONE).shadows"
+value = "none"
+source = "measured/gnome-rows.md GN-91.11: no shadow"
+
+[[entry]]
+row = "GNOME GN-91.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.item(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.11: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-91.11"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.item(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.11: no room of its own, its box edge to edge with what it stands beside or the gap between two"
 
 [[entry]]
 row = "GNOME E59"
@@ -59462,6 +61892,42 @@ value = 2.0
 source = "GN-83.15: a line of fg 15 % along the box's bottom"
 
 [[entry]]
+row = "GNOME GN-91.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.day(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.17: no line"
+
+[[entry]]
+row = "GNOME GN-91.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.day(NONE).stroke"
+value = "none"
+source = "measured/gnome-rows.md GN-91.17: no line"
+
+[[entry]]
+row = "GNOME GN-91.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.day(NONE).fill"
+value = "none"
+source = "measured/gnome-rows.md GN-91.17: nothing drawn at rest"
+
+[[entry]]
+row = "GNOME GN-91.17"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.day(NONE).fill"
+value = "none"
+source = "measured/gnome-rows.md GN-91.17: nothing drawn at rest"
+
+[[entry]]
 row = "GNOME E31"
 release = "0.8.4"
 preset = "adwaita"
@@ -59478,6 +61944,42 @@ scheme = "dark"
 at = "calendar.day_label(NONE; variant=OtherMonth).color"
 value = "#ffffff4d"
 source = "GN-61: fg 30 %; GN-61 read light alone, the dark one derived"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.day_label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.day_label(NONE).centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.day_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.day_label(NONE).line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
 
 [[entry]]
 row = "GNOME E31"
@@ -60612,6 +63114,42 @@ value = 22.0
 source = "GN-47, E59: labels at 34 in place of 12"
 
 [[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.section_label.centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.section_label.centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.section_label.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.section_label.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
 row = "GNOME E31"
 release = "0.8.4"
 preset = "adwaita"
@@ -60630,6 +63168,78 @@ at = "calendar.container.stroke.color"
 context = { contrast = "high" }
 value = "#ffffff80"
 source = "derived: fg 15 % is $border_color, 50 % under high contrast (1.37); the calendar was not read there (GN-83.15)"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.title.centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.title.centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.title.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.title.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.5"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.container.corners"
+value = "none"
+source = "measured/gnome-rows.md GN-91.5: square"
+
+[[entry]]
+row = "GNOME GN-91.5"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.container.corners"
+value = "none"
+source = "measured/gnome-rows.md GN-91.5: square"
+
+[[entry]]
+row = "GNOME E60"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "calendar.popup.transition"
+value = "none"
+source = "gnome.md E60; measured/gnome-rows.md GN-84.1: a popover, whole in its first frame"
+
+[[entry]]
+row = "GNOME E60"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "calendar.popup.transition"
+value = "none"
+source = "gnome.md E60; measured/gnome-rows.md GN-84.1: a popover, whole in its first frame"
 
 [[not_taken]]
 row = "GNOME E31"
@@ -60658,6 +63268,222 @@ scheme = "dark"
 at = "typography.rendering.coverage"
 value = "linear"
 source = "measured/gnome-rows.md GN-90: the coverage is the alpha, in light and in dark"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.body.centre_baseline"
+value = 5.20862
+source = "measured/gnome-rows.md GN-91.1: 5.209; the rule of GN-91.1 (computed)"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.body.centre_baseline"
+value = 5.20862
+source = "measured/gnome-rows.md GN-91.1: 5.209; the rule of GN-91.1 (computed)"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.body.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.body.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.monospace.centre_baseline"
+value = 4.653333
+source = "gnome.md 3.20: Adwaita Mono 965 and 285 of 1000, its line 1.25; measured/gnome-rows.md GN-91.1: the rule (computed)"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.monospace.centre_baseline"
+value = 4.653333
+source = "gnome.md 3.20: Adwaita Mono 965 and 285 of 1000, its line 1.25; measured/gnome-rows.md GN-91.1: the rule (computed)"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.monospace.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.monospace.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.title1.centre_baseline"
+value = 6.823723
+source = "measured/gnome-rows.md GN-91.1: the rule (computed), the line 1.21 of the size"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.title1.centre_baseline"
+value = 6.823723
+source = "measured/gnome-rows.md GN-91.1: the rule (computed), the line 1.21 of the size"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.title1.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.title1.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.headline.centre_baseline"
+value = 5.20862
+source = "measured/gnome-rows.md GN-91.1: the rule (computed), the line 1.21 of the size"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.headline.centre_baseline"
+value = 5.20862
+source = "measured/gnome-rows.md GN-91.1: the rule (computed), the line 1.21 of the size"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.headline.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.headline.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.caption.centre_baseline"
+value = 4.293602
+source = "measured/gnome-rows.md GN-91.1: the rule (computed), the line 1.4 of the size"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.caption.centre_baseline"
+value = 4.293602
+source = "measured/gnome-rows.md GN-91.1: the rule (computed), the line 1.4 of the size"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.caption.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.caption.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.display.centre_baseline"
+value = 9.217602
+source = "measured/gnome-rows.md GN-91.1: the rule (computed), the line 1.21 of the size"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.display.centre_baseline"
+value = 9.217602
+source = "measured/gnome-rows.md GN-91.1: the rule (computed), the line 1.21 of the size"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.display.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.display.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
 
 [[entry]]
 row = "backlog 31"
@@ -60750,6 +63576,114 @@ scheme = "dark"
 at = "slider.thumb(DISABLED).shadows"
 value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000061a", inset = false }]
 source = "platform-facts.md (§2.9); measured/gnome-rows.md GN-43 and the sheet's `scale__disabled` in light and dark: the edge alone"
+
+[[entry]]
+row = "GNOME GN-91.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.thumb(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.10: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-91.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.thumb(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.10: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-91.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.tick(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.10: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-91.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.tick(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "measured/gnome-rows.md GN-91.10: no room of its own, its box edge to edge with what it stands beside or the gap between two"
+
+[[entry]]
+row = "GNOME GN-83.12"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.tick_length_above_only"
+value = 6.0
+source = "measured/gnome-rows.md GN-83.12, GN-91.10: above the groove as below it"
+
+[[entry]]
+row = "GNOME GN-83.12"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.tick_length_above_only"
+value = 6.0
+source = "measured/gnome-rows.md GN-83.12, GN-91.10: above the groove as below it"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "status_bar.label.centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.1"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "status_bar.label.centre_baseline"
+value = 5.208333
+source = "measured/gnome-rows.md GN-91.1: the ascent 1984 / 2048 of the size, the line 2478 / 2048 of it in whole pixels, 18, in the middle of the part on a whole pixel: 14.208 - 9 (computed), 5.209 in the dumps"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "status_bar.label.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-91.2"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "status_bar.label.line_gap"
+value = 0.0
+source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing between"
+
+[[entry]]
+row = "GNOME GN-34"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "caret.shape"
+value = "bar"
+source = "measured/gnome-rows.md GN-34: a plain bar"
+
+[[entry]]
+row = "GNOME GN-34"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "caret.shape"
+value = "bar"
+source = "measured/gnome-rows.md GN-34: a plain bar"
 
 [[entry]]
 row = "macOS 40"
