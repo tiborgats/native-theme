@@ -182,9 +182,10 @@
 //! motion preference collapses or scales the motion tokens, of which the
 //! presets state none, and under no motion, and under Reduce Motion, the
 //! dialog's entrance is `DialogEntranceStyle::None`. The
-//! direction mirrors the two per-side values the presets state on one side
-//! alone, the pop-up button's padding on the side away from its arrow (the
-//! left from left to right, the right from right to left) and the margin of
+//! direction mirrors the three per-side values the presets state on one side
+//! alone: the pop-up button's padding on the side away from its arrow (the
+//! left from left to right, the right from right to left), the margin from
+//! its accent square to its trailing edge ([`arrow_area`]) and the margin of
 //! the title bar's buttons towards the end that holds them; every other
 //! per-side value is the same on the left and on the right. The contrast and
 //! the accessibility flags change nothing here: the presets state one
@@ -4685,8 +4686,9 @@ fn label(body: &TextStyle, color: Option<Color>) -> TextStyle {
 /// ([`SchemeColors::button_shadow`]), its radius, its padding and least
 /// size; hovered as at rest, the measured pressed fill and the disabled fill;
 /// checked and the primary variant in the accent's fills, at rest and
-/// pressed ([`AccentPaints::toggle`], [`AccentPaints::button`]), lettered in
-/// the accent's text; checked and disabled in its own fill and, on
+/// pressed ([`AccentPaints::toggle`], [`AccentPaints::button`]), lettered as
+/// what lies on the accent ([`on_accent`],
+/// [`SchemeColors::on_accent_pressed`]); checked and disabled in its own fill and, on
 /// `macos-tahoe`, its own label colour. Its text keeps its colour hovered,
 /// takes
 /// [`SchemeColors::button_pressed_foreground`] pressed where stated, and is
@@ -5500,7 +5502,8 @@ fn tooltip(
 /// is false, in an inactive one: the frame in the window's background with
 /// the large radius (0.7.2: `window.background_color` is
 /// `defaults.background_color` and `window.border`'s radius
-/// `corner_radius_lg` where unstated), no line inside its edge, and its
+/// `corner_radius_lg` where unstated), in dark the light line inside its
+/// edge, weaker in an inactive one ([`SchemeColors::window_rim`]), and its
 /// shadow, whose first layer is the line outside it; the title bar's fill, inactive where
 /// the preset states one (else the active one, 0.7.2's
 /// `resolve_widget_to_widget`); the title `title`, active or not (0.7.2:
