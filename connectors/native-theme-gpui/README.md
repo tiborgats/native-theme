@@ -1245,8 +1245,7 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   windows-rows.md W-127). In
   GNOME's `EditableDropDown` a typed text is no row's, also where it is a
   row's title, and a text the application sets is the row's of that title.
-  Its arrow's fills change at once, where adwaita's theme states 200 ms, and
-  the line between the arrow and the text, which the theme does not state, is
+  The line between its arrow and the text, which the theme does not state, is
   not drawn. A
   key of a closed control that was not measured does what it does where the
   theme states nothing; an open menu or list keeps it, an application's
@@ -1261,8 +1260,9 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   macOS's, the typed beginning given up when no row has it and at any other
   key, a press or the focus leaving, since the time after which the platform
   gives it up was not measured; under Windows' it chooses in a drop-down
-  alone, a new word after a second, and accents and width are told apart
-  there, which Windows does not do. A `TableMirror` table
+  alone, a new word after a second, and neither case, accents nor width are
+  told apart (E149), in no language: Windows keeps the letters a user's
+  language has as its own apart, as Hungarian's ö from o. A `TableMirror` table
   that selects rows answers under GNOME's as a `GtkColumnView`; every other
   table keeps gpui-component's keys under all three: GTK's column view selects
   rows alone, WinUI has no table with columns (windows.md E102), and macOS'

@@ -360,6 +360,59 @@ fn windowss_letters_are_a_word_for_a_second(base: &mut TestAppContext) {
     }
 }
 
+/// E57, E149: a letter finds a row by its plain letter, the accents not
+/// counted, closed and open; one that begins no row finds none, and a word
+/// of more letters than the row has passes it over, "ss" the row "ß". KDE's
+/// combo box tells accents apart.
+#[gpui::test]
+fn windowss_letters_find_an_accented_row(base: &mut TestAppContext) {
+    type Case = (fn(&mut ResolvedTheme), bool, &'static str, usize);
+    fn as_kdes(_: &mut ResolvedTheme) {}
+    let cases: [Case; 6] = [
+        (winui, false, "o", 1),
+        (winui, true, "o", 1),
+        (winui, false, "odon", 1),
+        (winui, false, "ss", 3),
+        (winui, false, "z", 0),
+        (as_kdes, false, "o", 0),
+    ];
+    for (edit, open, keys, chosen) in cases {
+        let mut base = base.clone();
+        let setup = Setup {
+            names: &["Adwaita", "Ódon", "ß", "Ssa"],
+            edit,
+            ..Setup::kde()
+        };
+        let (cx, opened) = drop_window(&mut base, setup);
+        settle(cx);
+        focus_next(cx);
+        settle(cx);
+        if open {
+            press(cx, "f4");
+        }
+        for letter in keys.chars() {
+            tap(cx, &letter.to_string());
+        }
+        assert_eq!(now(cx, &opened).1, Some(chosen), "{keys}, open: {open}");
+    }
+}
+
+/// E106, E149: a letter typed with an accent into the editable one is
+/// completed by the row that begins with the plain letter, in the row's own
+/// letters; one that begins no row stays as it is.
+#[gpui::test]
+fn windowss_editable_completes_past_accents(base: &mut TestAppContext) {
+    for (typed, shown) in [("ñ", "Nord"), ("ż", "ż")] {
+        let mut base = base.clone();
+        let (cx, edited) = windowss_editable(&mut base);
+        let input = edited.input();
+        cx.update(|_, cx| input.update(cx, |input, cx| input.set_selected_range(0..7, cx)));
+        cx.simulate_input(typed);
+        settle(cx);
+        assert_eq!(text(cx, &edited).0, shown, "{typed}");
+    }
+}
+
 /// E59, E124: Control with Enter or Space on the chosen row clears the
 /// choice, the application told, and the list stays open on that row, which
 /// Enter then chooses again.
@@ -1683,6 +1736,59 @@ fn gnomes_editable_arrow_has_its_fills(cx: &mut TestAppContext) {
     assert!(drawn(cx, open), "open, the pointer gone");
     press(cx, "escape");
     assert!(!drawn(cx, open), "closed");
+}
+
+/// The fills behind the arrow of adwaita's editable one change by the
+/// transition the theme states for them (GN-73, 200 ms): halfway a part of
+/// the next one, whole at its end, the press from the hovered fill on.
+#[gpui::test]
+fn gnomes_editable_arrow_fades(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let part = |state| r.combo_box.edit_arrow_button(state);
+    let ms = part(WidgetState::HOVER).transition.map(|t| t.duration_ms);
+    assert_eq!(ms, Some(200), "precondition");
+    let hover = fill_of(&part(WidgetState::HOVER));
+    let pressed = fill_of(&part(WidgetState::HOVER | WidgetState::PRESSED));
+    let (cx, _edited) = edit_window_under(cx, &r);
+    activate(cx);
+    settle(cx);
+    let field = bounds(cx, "ec");
+    let place = Bounds::from_corners(
+        gpui::point(field.right() - px(36.), field.top()),
+        field.bottom_right(),
+    );
+    let alpha = |cx: &mut VisualTestContext| {
+        filled(cx, place)
+            .and_then(|quad| quad.background.as_solid())
+            .map(|colour| colour.a)
+    };
+    let half = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        cx.executor().advance_clock(Duration::from_millis(100));
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        redraw(cx);
+        alpha(cx)
+    };
+    let arrow = centre(bounds(cx, "ec-arrow"));
+    let away = gpui::point(field.right() + px(40.), field.center().y);
+    cx.simulate_mouse_move(away, None, Modifiers::default());
+    settle(cx);
+
+    cx.simulate_mouse_move(arrow, None, Modifiers::default());
+    let halfway = half(cx).expect("drawn halfway");
+    assert!(0.0 < halfway && halfway < hover.a, "{halfway}, {hover:?}");
+    settle(cx);
+    let whole = |found: Option<f32>, fill: Hsla| found.is_some_and(|a| (a - fill.a).abs() < 1e-3);
+    assert!(whole(alpha(cx), hover), "hovered");
+
+    cx.simulate_mouse_down(arrow, MouseButton::Left, Modifiers::default());
+    let halfway = half(cx).expect("drawn halfway");
+    assert!(
+        hover.a < halfway && halfway < pressed.a,
+        "{hover:?}, {halfway}, {pressed:?}"
+    );
+    settle(cx);
+    assert!(whole(alpha(cx), pressed), "pressed");
 }
 
 /// W-129: windows-11 draws nothing behind the arrow of its editable one at

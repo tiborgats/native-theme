@@ -75,7 +75,9 @@ impl Opened {
 struct Setup {
     preset: Preset,
     ctx: ThemeContext,
-    /// The rows, the first `count` of [`NAMES`].
+    /// The rows, the first `count` of `names`, [`NAMES`] but where a test
+    /// needs others.
+    names: &'static [&'static str],
     count: usize,
     /// The disabled row.
     off: Option<usize>,
@@ -96,6 +98,7 @@ impl Setup {
         Self {
             preset: Preset::KdeBreeze,
             ctx: ThemeContext::light(),
+            names: &NAMES,
             count: NAMES.len(),
             off: None,
             chosen: Some(0),
@@ -120,7 +123,8 @@ fn drop_window(cx: &mut TestAppContext, setup: Setup) -> (&mut VisualTestContext
         opened.log.clone(),
         opened.enters.clone(),
     );
-    let items: Vec<Item> = NAMES
+    let items: Vec<Item> = setup
+        .names
         .iter()
         .take(setup.count)
         .enumerate()

@@ -4,7 +4,8 @@
 //! [`match_highlighted`], a row's text with what a search matched marked as
 //! the theme marks a found text.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -30,7 +31,7 @@ use gpui_component::{
 };
 use native_theme::{
     Color, ColorSwatch, Edges, IconStated, IconStyle, ListQuery, MarkShape, PartStated, PartStyle,
-    ResolvedTheme, TextStyle, WidgetState,
+    ResolvedTheme, TextStyle, WidgetState, win_ui_search_key,
 };
 
 use super::dim::Dim;
@@ -320,6 +321,24 @@ fn gtk(cx: &App) -> bool {
 /// (windows.md E57).
 const WORD_ENDS: Duration = Duration::from_millis(1000);
 
+/// A text typed in WinUI 3's combo box, which a row's title begins with or
+/// not ([`DropDownState::begins`]).
+struct Sought {
+    /// Its length in UTF-16 units.
+    long: usize,
+    /// Its [`win_ui_search_key`].
+    key: String,
+}
+
+impl Sought {
+    fn of(text: &str) -> Self {
+        Self {
+            long: text.encode_utf16().count(),
+            key: win_ui_search_key(text),
+        }
+    }
+}
+
 /// What a single choice does once it is made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Then {
@@ -591,6 +610,9 @@ pub struct DropDownState<D: SearchableListDelegate> {
     /// ([`WORD_ENDS`]).
     word: String,
     word_ends: Option<Task<()>>,
+    /// The [`win_ui_search_key`]s of the titles searched since the list
+    /// closed last, by title.
+    keys: RefCell<HashMap<SharedString, String>>,
     /// The part of a notch the wheel turned since its last whole one.
     wheel: f32,
     /// The widest of its rows' texts ([`DropDownState::sized`]), measured
@@ -702,6 +724,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             escape_held: false,
             word: String::new(),
             word_ends: None,
+            keys: RefCell::default(),
             wheel: 0.0,
             sized: Cell::default(),
             #[cfg(test)]
@@ -935,6 +958,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             focus.focus(window, cx);
         } else {
             self.popover = None;
+            self.keys.get_mut().clear();
         }
         cx.notify();
     }
@@ -1421,9 +1445,6 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     /// those before it chooses the next enabled row that begins with it,
     /// round the end, a word of one letter from the row after the chosen one
     /// on (windows.md E57); an open list stays open, that row current (E105).
-    /// The case of letters is not counted;
-    /// WinUI 3 counts neither their accents nor their width, which takes
-    /// Unicode's tables this crate does not carry.
     fn word_typed(&mut self, letter: &str, window: &mut Window, cx: &mut Context<Self>) {
         let past = usize::from(self.word.is_empty());
         self.word.push_str(letter);
@@ -1436,9 +1457,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         let start = self.chosen_at(&rows).map(|at| at.saturating_add(past));
         let start = start.unwrap_or_default();
         let count = rows.len();
+        let word = Sought::of(&self.word);
         let row = (0..count)
             .filter_map(|step| rows.get(start.saturating_add(step).checked_rem(count)?))
-            .find_map(|(ix, on)| (*on && self.begins(*ix, &self.word, cx)).then_some(*ix));
+            .find_map(|(ix, on)| (*on && self.begins(*ix, &word, cx)).then_some(*ix));
         match row {
             Some(ix) if !self.open => self.choose_other(Some(ix), window, cx),
             Some(ix) if Some(ix) == self.selection.first().map(|(ix, _)| *ix) => {
@@ -1458,12 +1480,23 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         letter_of(event).or_else(|| blank.then(|| " ".to_owned()))
     }
 
-    /// Whether the title of the row at `ix` begins with `text`, lower-cased.
-    fn begins(&self, ix: IndexPath, text: &str, cx: &App) -> bool {
-        let delegate = &self.list.read(cx).delegate().delegate;
-        delegate
-            .item(ix)
-            .is_some_and(|item| item.title().to_lowercase().starts_with(text))
+    /// Whether the title of the row at `ix` begins with `sought` as WinUI 3
+    /// compares them: neither the case, the accents nor the width of letters
+    /// counted, the title's leading spaces left out, and never with a text
+    /// longer than the title (windows.md E149).
+    fn begins(&self, ix: IndexPath, sought: &Sought, cx: &App) -> bool {
+        let Some(title) = self.title_at(ix, cx) else {
+            return false;
+        };
+        let shown = title.trim_start_matches(' ');
+        if sought.key.is_empty() || sought.long > shown.encode_utf16().count() {
+            return false;
+        }
+        self.keys
+            .borrow_mut()
+            .entry(title.clone())
+            .or_insert_with(|| win_ui_search_key(shown))
+            .starts_with(&sought.key)
     }
 
     /// The wheel turned over WinUI 3's focused box, plain or editable: closed,
@@ -1639,8 +1672,8 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         let row = if typed.is_empty() {
             None
         } else if put_in {
-            let rows = self.enabled_rows(cx);
-            rows.into_iter().find(|ix| self.begins(*ix, &typed, cx))
+            let (rows, sought) = (self.enabled_rows(cx), Sought::of(&text));
+            rows.into_iter().find(|ix| self.begins(*ix, &sought, cx))
         } else {
             self.titled(&typed, cx)
         };
@@ -3919,6 +3952,8 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
             .map(|r| Dim::by(r, r.input.disabled_opacity))
             .unwrap_or_default();
         let (arrow, area) = edit_arrow(theme, at, dim, &id, cx);
+        // By its transition, GNOME's 200 ms (gnome-rows.md GN-73).
+        let area = area.map(|area| area.fading((id.clone(), "arrow-area"), window, cx));
         let column = theme.and_then(|r| {
             r.combo_box
                 .arrow_area_width

@@ -128,7 +128,9 @@ gpui-fast-scheduler = { version = "=0.1.25", optional = true, default-features =
 # connector writes is the PNG of a symbol's or a glyph's pixels inside an SVG
 # (`icons::mask_svg`), for which `svg-rasterize` turns on `png`.
 image = { version = "0.25.10", default-features = false }
-native-theme = { workspace = true }
+# `text-search`: the letters typed in a drop-down under WinUI 3's rules find a
+# row as `ComboBox`'s do (`native_theme::win_ui_search_key`).
+native-theme = { workspace = true, features = ["text-search"] }
 # The date field's `civil::Date`, which neither gpui-base nor gpui-component
 # re-exports: the version both 1.2.0s require, with their own features, so the
 # lock holds one copy.

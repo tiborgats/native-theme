@@ -2,11 +2,11 @@
 //! a slider's handle, the line under a segment, the bar beside a selected
 //! row, the boxes round a combo box's and an expander's arrow.
 
-use gpui::{App, Bounds, Hsla, IntoElement, Pixels, Styled as _, Window, canvas};
-use gpui_base::LayoutDirection;
+use gpui::{App, Bounds, ElementId, Hsla, IntoElement, Pixels, Styled as _, Window, canvas};
+use gpui_base::{LayoutDirection, TransitionState};
 use native_theme::{PartStated, PartStyle};
 
-use super::{FrameLook, FrameParts, FramePointer, Look, from_sides, sides_of};
+use super::{FrameLook, FrameParts, FramePointer, Look, Motion, from_sides, sides_of, theme_shown};
 use super::{snapped_line, snapped_line_to};
 use crate::{Mapped, Unmapped};
 
@@ -139,12 +139,14 @@ impl At {
 
 /// A part of a size of its own painted over a box ([`Place`]), at rest,
 /// hovered and pressed as the frame whose pointer it shares is, each look at
-/// its own size; it changes at once.
+/// its own size; it changes at once but where it is [`fading`](Self::fading).
 #[derive(Clone)]
 pub(crate) struct Spot {
     looks: [Option<Shown>; 3],
     place: Place,
     pointer: Option<FramePointer>,
+    /// Its colours on their way to the look it shows.
+    fade: Option<TransitionState<Look>>,
 }
 
 impl Spot {
@@ -185,6 +187,7 @@ impl Spot {
             looks,
             place,
             pointer: None,
+            fade: None,
         }))
     }
 
@@ -226,6 +229,29 @@ impl Spot {
         self
     }
 
+    /// Its colours going from one look to the next by the new one's
+    /// `transition`, as a [`PartFrame`](super::PartFrame)'s do, what it keeps
+    /// from frame to frame kept by the window under `id`; at once still where
+    /// one of its looks is not drawn.
+    pub(crate) fn fading(
+        mut self,
+        id: impl Into<ElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self {
+        let theme = theme_shown(cx);
+        let kept = window.use_keyed_state(id, cx, |_, _| (theme, TransitionState::default()));
+        let fade = kept.update(cx, |(was, fade), _| {
+            // A new theme is drawn at once, its colours not faded to.
+            if std::mem::replace(was, theme) != theme {
+                *fade = TransitionState::default();
+            }
+            fade.clone()
+        });
+        self.fade = self.looks.iter().all(Option::is_some).then_some(fade);
+        self
+    }
+
     /// Filled with what `colour` makes of its fills and of the gradients over
     /// them ([`Gradient::toned`](super::gradient::Gradient::toned)).
     pub(crate) fn filled(mut self, colour: impl Fn(Hsla) -> Hsla) -> Self {
@@ -239,12 +265,43 @@ impl Spot {
     }
 
     /// Paints it in `bounds`.
-    fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) {
+    fn paint(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
         let picked = self
             .pointer
             .as_ref()
             .map_or(FrameLook::Rest, |pointer| pointer.look(window));
-        self.paint_at(picked, bounds, window, cx);
+        match (&self.fade, self.shown(picked)) {
+            (Some(fade), Some(shown)) => {
+                let policy = Motion::policy(shown.look.change());
+                let look = fade.sample(shown.look.clone(), policy, window, cx).value;
+                self.paint_look(shown, &look, bounds, window, cx);
+            }
+            _ => self.paint_at(picked, bounds, window, cx),
+        }
+    }
+
+    /// What it shows as `picked`.
+    fn shown(&self, picked: FrameLook) -> Option<&Shown> {
+        let [rest, hovered, pressed] = &self.looks;
+        match picked {
+            FrameLook::Rest => rest.as_ref(),
+            FrameLook::Hovered => hovered.as_ref(),
+            FrameLook::Pressed => pressed.as_ref(),
+        }
+    }
+
+    /// Paints `look` where `shown` lies in `bounds`.
+    fn paint_look(
+        &self,
+        shown: &Shown,
+        look: &Look,
+        bounds: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &App,
+    ) {
+        let rtl = LayoutDirection::global(cx).is_rtl();
+        let bounds = shown.placed(self.place, rtl, bounds, window.scale_factor());
+        look.paint(bounds, None, None, window);
     }
 
     /// Paints it in `bounds` as `picked`, whatever its pointer, mirrored from
@@ -256,16 +313,8 @@ impl Spot {
         window: &mut Window,
         cx: &App,
     ) {
-        let [rest, hovered, pressed] = &self.looks;
-        let shown = match picked {
-            FrameLook::Rest => rest,
-            FrameLook::Hovered => hovered,
-            FrameLook::Pressed => pressed,
-        };
-        if let Some(shown) = shown {
-            let rtl = LayoutDirection::global(cx).is_rtl();
-            let bounds = shown.placed(self.place, rtl, bounds, window.scale_factor());
-            shown.look.paint(bounds, None, None, window);
+        if let Some(shown) = self.shown(picked) {
+            self.paint_look(shown, &shown.look, bounds, window, cx);
         }
     }
 
