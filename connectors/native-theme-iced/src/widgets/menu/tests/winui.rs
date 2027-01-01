@@ -12,7 +12,7 @@ mod focus;
 
 /// kde-breeze with WinUI's menus and no mnemonics.
 fn ruled() -> ResolvedTheme {
-    let mut r = in_mode(kde(), Some(MnemonicUnderline::Off));
+    let mut r = in_mode(kde(), Some(MnemonicUnderline::NoMnemonics));
     r.menu.interaction = Some(MenuInteraction::WinUiMenuFlyout);
     r
 }

@@ -38,7 +38,7 @@ fn a_press_an_arrow_key_came_into_ends_at_its_release() -> TestResult {
         MenuInteraction::NsMenu,
         MenuInteraction::WinUiMenuFlyout,
     ] {
-        let mut r = in_mode(kde(), Some(MnemonicUnderline::Off));
+        let mut r = in_mode(kde(), Some(MnemonicUnderline::NoMnemonics));
         r.menu.interaction = Some(rule);
         let mut window = Window::new(view(&r, true)?, SIZE)?;
         let file = titles(&window).first().ok_or("no File")?.center();
@@ -73,7 +73,7 @@ fn a_press_outlives_the_view_it_began_in() -> TestResult {
         Some(MenuInteraction::NsMenu),
         Some(MenuInteraction::WinUiMenuFlyout),
     ] {
-        let mut r = in_mode(kde(), Some(MnemonicUnderline::Off));
+        let mut r = in_mode(kde(), Some(MnemonicUnderline::NoMnemonics));
         r.menu.interaction = rule;
         for (in_bar, anew) in [(true, false), (true, true), (false, false), (false, true)] {
             let what = format!("{rule:?}, in a bar {in_bar}, the view anew {anew}");

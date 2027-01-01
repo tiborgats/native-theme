@@ -17,7 +17,7 @@ use native_theme::{Direction, IconStated, ResolvedTheme, WidgetState};
 pub use self::numbers::FieldNumber;
 use self::numbers::{Numbers, Reading};
 use super::row::over_the_parts;
-use super::steps::{StepArrows, StepColumn, is_row, letter_color};
+use super::steps::{StepArrows, StepColumn, letter_color};
 use super::text_field::{TextField, input_of, state_mut, state_of};
 use crate::Mapped;
 use crate::fade::Fades;
@@ -78,13 +78,14 @@ const WIDEST: usize = 18;
 const ICED_AW_WIDTH: f32 = 127.0;
 
 /// A number field in the theme's look, KDE's spin box: a [`TextField`] of a
-/// number, and at its end two step buttons, up over down, in
-/// `input.step_column`, their arrows `marks.arrow` at `input.step_arrow`'s
-/// size, stroke and colours, each state's fading as the theme says. Where
-/// the theme states no column it is as wide as the arrow, at the field's own
-/// padding; without an arrow the renderer's chevrons stand there. Where the
-/// theme states `input.step_buttons` `Row` the two stand beside each other,
-/// touching, each as large as `input.step_column` says, the decrease button
+/// number, and at its end two step buttons, up over down, in the column
+/// `input.step_buttons` states, their arrows `marks.arrow` at
+/// `input.step_arrow`'s size, stroke and colours, each state's fading as the
+/// theme says. Where the theme states no buttons the column is as wide as the
+/// arrow, at the field's own padding; without an arrow the renderer's
+/// chevrons stand there. Where the theme states `input.step_buttons` `Row`
+/// the two stand beside each other, touching, each as large as that says,
+/// the decrease button
 /// first in the reading direction, a minus and a plus on them in the
 /// renderer's default font in place of the arrows. Where the theme states
 /// `input.step_button` each button's box has its fill and its line under
@@ -123,8 +124,8 @@ const ICED_AW_WIDTH: f32 = 127.0;
 /// (GN-89.28). After every step the caret stands before the number, nothing
 /// selected (GN-89.27), and a part of a wheel's notch changes nothing.
 /// Under `WinUiTextBox` (windows.md E62 to E66) Up and Down step by one
-/// and the page keys by the number ten, whatever the step is, with Control
-/// too; the wheel steps once an event, only while the field has the focus,
+/// and the page keys by [`Self::large_step`], whatever the step is, with
+/// Control too; the wheel steps once an event, only while the field has the focus,
 /// though `input.wheel_steps` states none; a held arrow does not step while
 /// the pointer is off it; and after a step the caret stands at the text's
 /// end. Elsewhere no key steps, `NsTextField`'s
@@ -193,6 +194,7 @@ where
     value: T,
     range: RangeInclusive<T>,
     step: T,
+    large: T,
     decimals: Option<usize>,
     separator: char,
     group: char,
@@ -235,10 +237,8 @@ fn separates_decimals(c: char) -> bool {
 /// What a [`NumberField`] reads from the theme beside its [`TextField`]'s.
 struct Look {
     arrows: StepArrows,
-    /// `input.step_column`.
+    /// `input.step_buttons`.
     column: Option<StepColumn>,
-    /// `input.step_buttons` `Row`.
-    row: bool,
     /// The arrow's stated size, for the chevrons and their column where the
     /// theme draws no arrow.
     arrow_size: Option<f32>,
@@ -310,6 +310,7 @@ where
             value,
             range,
             step: T::ONE,
+            large: T::TEN,
             decimals: None,
             separator: '.',
             group: ',',
@@ -322,7 +323,6 @@ where
             look: Look {
                 arrows: StepArrows::of(r)?,
                 column: StepColumn::of(r),
-                row: is_row(r),
                 arrow_size,
                 text_size: super::drop_down::text_size(&label),
                 padding: if rtl {
@@ -355,6 +355,17 @@ where
     #[must_use]
     pub fn step(mut self, step: T) -> Self {
         self.step = step;
+        self
+    }
+
+    /// What Page Up and Page Down move the number by where the theme states
+    /// `input.interaction` `WinUiTextBox`, WinUI's `LargeChange` (windows.md
+    /// E62): an amount of its own, 10 unless set, whatever [`Self::step`] is.
+    /// Under `QLineEdit` and `GtkEntry` a page is ten steps, and elsewhere no
+    /// key steps. Above zero; with another the two keys move nothing.
+    #[must_use]
+    pub fn large_step(mut self, step: T) -> Self {
+        self.large = step;
         self
     }
 
@@ -485,6 +496,7 @@ where
             field,
             value: self.value,
             numbers,
+            large: self.large,
             on_change: self.on_change,
             on_clear: self.on_clear.filter(|_| self.look.win),
             enabled: self.enabled,
@@ -503,6 +515,8 @@ where
     field: TextField<'a, Typed, Renderer>,
     value: T,
     numbers: Numbers<T>,
+    /// [`NumberField::large_step`].
+    large: T,
     on_change: Box<dyn Fn(T) -> Message + 'a>,
     /// Under WinUI's rule alone.
     on_clear: Option<Box<dyn Fn() -> Message + 'a>>,
@@ -663,7 +677,7 @@ where
                 .arrow_size
                 .unwrap_or_else(|| self.text_size(renderer));
             let [_, after] = self.look.padding;
-            StepColumn::in_field(after, width, self.look.rtl).beside(self.look.row)
+            StepColumn::in_field(after, width, self.look.rtl)
         })
     }
 
@@ -797,8 +811,7 @@ where
     /// was typed: after text that is no number of the range yet the last
     /// number comes back and it does not step, as Qt's `stepBy` does.
     /// WinUI's box reads what was typed first (E62), its step of [`LONG`],
-    /// the page keys' alone, is ten whatever [`NumberField::step`] is, and
-    /// the caret then stands at the text's end (E63). GTK's reads it first
+    /// the page keys' alone, is [`NumberField::large_step`], and the caret then stands at the text's end (E63). GTK's reads it first
     /// too, and the caret then stands before the number (GN-89.27, GN-89.29).
     /// Whether it could step that way.
     fn step(
@@ -817,7 +830,7 @@ where
             let steps = self.enabled && self.numbers.steps(from, up);
             let to = match count {
                 _ if !steps => from,
-                LONG => self.numbers.moved_by(from, up, LONG),
+                LONG => self.numbers.moved_by(from, up, self.large),
                 _ => self.numbers.moved(from, up, count),
             };
             self.set(to, state, shell);

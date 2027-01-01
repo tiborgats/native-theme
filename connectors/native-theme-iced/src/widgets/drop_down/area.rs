@@ -1,5 +1,5 @@
-//! The box behind a combo box's arrow, `combo_box.arrow_area`, and an
-//! editable one's own, `combo_box.edit_arrow_area`.
+//! The box behind a combo box's arrow, `combo_box.arrow_button`, and an
+//! editable one's own, `combo_box.edit_arrow_button`.
 
 use iced_core::{Color, Rectangle};
 use native_theme::{Edges, PartStated, PartStyle};
@@ -10,7 +10,7 @@ use crate::paint::{Look, paint_part};
 
 /// The box in one state.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct ArrowArea {
+pub(crate) struct ArrowButton {
     look: Look,
     size: [Option<f32>; 2],
     /// The room it leaves in the arrow's column at the left and the right,
@@ -18,7 +18,7 @@ pub(crate) struct ArrowArea {
     beside: [f32; 2],
 }
 
-impl ArrowArea {
+impl ArrowButton {
     /// The box of `part`; `None` where it states neither a size, a fill nor
     /// a line, and the arrow stands in the middle of its column.
     ///
@@ -33,7 +33,7 @@ impl ArrowArea {
         }
         let room = |side: f32| if side.is_finite() { side } else { 0.0 };
         Ok(Some(Self {
-            look: Look::of(part, "combo_box.arrow_area(..)", None)?,
+            look: Look::of(part, "combo_box.arrow_button(..)", None)?,
             size,
             beside: [room(part.margin.left), room(part.margin.right)],
         }))
@@ -95,18 +95,18 @@ impl ArrowArea {
 }
 
 /// The box behind an editable combo box's arrow that stands by the field's
-/// edges, `combo_box.edit_arrow_area` (windows-rows.md W-129), in one state.
+/// edges, `combo_box.edit_arrow_button` (windows-rows.md W-129), in one state.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct EndArea {
+pub(crate) struct EndButton {
     look: Look,
     size: [Option<f32>; 2],
     /// The room between it and the field's edges.
     margin: Edges,
 }
 
-impl EndArea {
+impl EndButton {
     /// The box of `part`; `None` where the theme states none, the arrow then
-    /// having [`ArrowArea`]'s.
+    /// having [`ArrowButton`]'s.
     ///
     /// # Errors
     ///
@@ -123,7 +123,7 @@ impl EndArea {
             left,
         } = part.margin;
         Ok(Some(Self {
-            look: Look::of(part, "combo_box.edit_arrow_area(..)", None)?,
+            look: Look::of(part, "combo_box.edit_arrow_button(..)", None)?,
             size: (part.min_size).map(|side| side.filter(|s| s.is_finite() && *s > 0.0)),
             margin: Edges::new(room(top), room(right), room(bottom), room(left)),
         }))
@@ -205,7 +205,7 @@ mod tests {
 
     fn theme(part: PartPatch) -> ResolvedTheme {
         Theme::preset(Preset::Material3)
-            .with_patch(ThemePatch::new().combo_box(ComboBoxRule::new().arrow_area(part)))
+            .with_patch(ThemePatch::new().combo_box(ComboBoxRule::new().arrow_button(part)))
             .resolve(&ThemeContext::light())
     }
 
@@ -227,10 +227,10 @@ mod tests {
             };
             let part = theme(boxed(size, margin))
                 .combo_box
-                .arrow_area(WidgetState::NONE);
-            let area = ArrowArea::of(&part)?.ok_or("no box")?;
+                .arrow_button(WidgetState::NONE);
+            let button = ArrowButton::of(&part)?.ok_or("no box")?;
             let mut recorder = Recorder::default();
-            let moved = area.paint(&mut recorder, COLUMN);
+            let moved = button.paint(&mut recorder, COLUMN);
             let [(quad, Background::Color(color))] = &recorder.0[..] else {
                 return Err(format!("{} quads", recorder.0.len()).into());
             };

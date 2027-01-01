@@ -43,7 +43,7 @@ fn given(r: &ResolvedTheme, icon: bool) -> Result<(bool, bool, usize), Box<dyn s
 /// `button.interaction` gives none at all.
 #[test]
 fn a_tool_button_takes_the_focus_as_the_theme_states_it() -> TestResult {
-    use native_theme::ButtonFocus::{Never, Tab, TabAndClick};
+    use native_theme::ToolbarButtonFocus::{Never, Tab, TabAndClick};
     for preset in Preset::ALL {
         let mut r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
         for interaction in [None, kde().button.interaction] {
@@ -78,7 +78,7 @@ fn a_tool_button_takes_the_focus_as_the_theme_states_it() -> TestResult {
 /// stop of Tab that no key presses.
 #[test]
 fn space_and_enter_press_the_tool_button_with_the_focus() -> TestResult {
-    use native_theme::ButtonFocus::{Never, Tab, TabAndClick};
+    use native_theme::ToolbarButtonFocus::{Never, Tab, TabAndClick};
     let none = mouse::Cursor::Unavailable;
     let mut r = native_theme::Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
     r.button.interaction = None;
@@ -120,7 +120,7 @@ fn space_and_enter_press_the_tool_button_with_the_focus() -> TestResult {
 #[test]
 fn a_push_button_is_not_a_tool_button() -> TestResult {
     let mut r = kde();
-    r.toolbar.button_focus = Some(native_theme::ButtonFocus::Tab);
+    r.toolbar.button_focus = Some(native_theme::ToolbarButtonFocus::Tab);
     let mut window = Window::new(framed(labelled(&r, ButtonKind::Plain, true)?), SIZE)?;
     let at = mouse::Cursor::Available(bounds(&window).ok_or("no button")?.center());
     let _ = window.event(

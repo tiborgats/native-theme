@@ -1,6 +1,6 @@
 //! The open list's greatest height and its chosen row's mark.
 
-use native_theme::{IconPatch, MarkShape, RowCheckPlace};
+use native_theme::{IconPatch, MarkShape, RowCheckPlacement};
 
 use super::*;
 
@@ -8,7 +8,7 @@ const RED: [u8; 3] = [0xff, 0, 0];
 
 /// kde-breeze with a mark 10 square that fills its square, in red, standing
 /// in `place`.
-fn marked(place: RowCheckPlace, direction: Direction) -> ResolvedTheme {
+fn marked(place: RowCheckPlacement, direction: Direction) -> ResolvedTheme {
     let check = IconPatch::new()
         .size(10.0)
         .color(native_theme::Color::rgb(1.0, 0.0, 0.0));
@@ -16,7 +16,7 @@ fn marked(place: RowCheckPlace, direction: Direction) -> ResolvedTheme {
     let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
         .with_patch(patch)
         .resolve(&ThemeContext::light().with_direction(direction));
-    r.combo_box.item_check_place = Some(place);
+    r.combo_box.item_check_placement = Some(place);
     r.marks.check = Some(MarkShape::Boxes {
         boxes: std::sync::Arc::from([[0.0, 0.0, 1.0, 1.0]]),
         corner_radius: 0.0,
@@ -66,7 +66,7 @@ fn reds(shot: &[u8], area: Rectangle, y: f32) -> (Option<u32>, usize) {
 #[test]
 fn the_chosen_rows_mark_stands_in_its_column() -> TestResult {
     let all = options(3);
-    let place = RowCheckPlace::Leading {
+    let place = RowCheckPlacement::Leading {
         inset: 8.0,
         room: 30.0,
     };
@@ -86,7 +86,7 @@ fn the_chosen_rows_mark_stands_in_its_column() -> TestResult {
         assert_eq!(reds(&away, area, 46.0), (Some(first), 10), "{direction:?}");
 
         let mut plain = r.clone();
-        plain.combo_box.item_check_place = None;
+        plain.combo_box.item_check_placement = None;
         let (plain, _) = open_second(&plain, &all, None)?;
         assert_eq!(reds(&plain, area, 46.0).1, 0, "{direction:?}: no place");
         // The third row, its text from 4 to 84 after the row's start.
@@ -115,7 +115,7 @@ fn the_chosen_rows_mark_stands_in_its_column() -> TestResult {
 #[test]
 fn the_marks_column_counts_from_the_items_box() -> TestResult {
     let all = options(3);
-    let place = RowCheckPlace::Leading {
+    let place = RowCheckPlacement::Leading {
         inset: 8.0,
         room: 30.0,
     };
@@ -144,7 +144,7 @@ fn the_marks_column_counts_from_the_items_box() -> TestResult {
 #[test]
 fn a_row_stands_in_its_items_margin_and_padding() -> TestResult {
     let all = options(3);
-    let place = RowCheckPlace::Leading {
+    let place = RowCheckPlacement::Leading {
         inset: 5.0,
         room: 20.0,
     };
@@ -201,7 +201,7 @@ fn a_row_stands_in_its_items_margin_and_padding() -> TestResult {
 fn gtks_mark_goes_with_the_keys() -> TestResult {
     use keyboard::key::Named;
     let all = options(3);
-    let place = RowCheckPlace::Leading {
+    let place = RowCheckPlacement::Leading {
         inset: 8.0,
         room: 30.0,
     };
@@ -238,7 +238,7 @@ fn gtks_mark_goes_with_the_keys() -> TestResult {
 #[test]
 fn the_chosen_rows_mark_ends_at_the_padding() -> TestResult {
     let all = options(3);
-    let r = marked(RowCheckPlace::Trailing, Direction::Ltr);
+    let r = marked(RowCheckPlacement::Trailing, Direction::Ltr);
     let (shot, area) = open_second(&r, &all, None)?;
     let pad = drop_down_look(&r)?.list.row_padding.right;
     let first = (area.width - pad - 10.0) as u32;
@@ -246,7 +246,7 @@ fn the_chosen_rows_mark_ends_at_the_padding() -> TestResult {
     assert_eq!(reds(&shot, area, 15.0).1, 0);
 
     let mut plain = r.clone();
-    plain.combo_box.item_check_place = None;
+    plain.combo_box.item_check_placement = None;
     let (without, _) = open_second(&plain, &all, None)?;
     for x in 0..area.width as u32 {
         for y in 62..90 {
@@ -256,7 +256,7 @@ fn the_chosen_rows_mark_ends_at_the_padding() -> TestResult {
     }
 
     let mut silent = kde();
-    silent.combo_box.item_check_place = Some(RowCheckPlace::Trailing);
+    silent.combo_box.item_check_placement = Some(RowCheckPlacement::Trailing);
     silent.marks.check = r.marks.check.clone();
     let (shot, area) = open_second(&silent, &all, None)?;
     let text = silent.combo_box.item_label(WidgetState::HOVER).color;
@@ -269,13 +269,13 @@ fn the_chosen_rows_mark_ends_at_the_padding() -> TestResult {
 /// A place whose lengths are none is reported, not drawn.
 #[test]
 fn a_mark_in_no_place_is_reported() {
-    let place = RowCheckPlace::Leading {
+    let place = RowCheckPlacement::Leading {
         inset: f32::NAN,
         room: 30.0,
     };
     let look = drop_down_look(&marked(place, Direction::Ltr));
     let home = look.err().map(|unmapped| unmapped.home());
-    assert_eq!(home, Some("combo_box.item_check_place"));
+    assert_eq!(home, Some("combo_box.item_check_placement"));
 }
 
 /// The open list is no higher than `combo_box.list`'s greatest height, its

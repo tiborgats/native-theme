@@ -345,12 +345,12 @@ let controls: Column<'_, Message> = column![
 - `widgets::NumberField` — the number field: one of Rust's integers or
   floats (`widgets::FieldNumber`), written with `decimals` where that is
   asked for, in `widgets::TextField`'s field, with `marks.arrow` up over
-  down in `input.step_column`, each in `input.step_arrow`'s colour for its
-  button's state, fading as that states (where the theme states no column, as
-  wide as the arrow at the field's padding; no arrow, the renderer's
-  chevrons). Where the theme states `input.step_buttons` `Row`, a minus and
-  a plus beside each other, each button as large as `input.step_column`
-  says, the minus first in the reading direction, in the renderer's default
+  down in the column `input.step_buttons` states, each in `input.step_arrow`'s
+  colour for its button's state, fading as that states (where the theme states
+  no buttons, as wide as the arrow at the field's padding; no arrow, the
+  renderer's chevrons). Where the theme states `input.step_buttons` `Row`, a
+  minus and a plus beside each other, each button as large as that says, the
+  minus first in the reading direction, in the renderer's default
   font at `input.step_arrow`'s size; under either glyph the button's box,
   `input.step_button`'s fill and line for its state, inside the field's
   corners, where the theme states one. An opacity stated for an arrow or a
@@ -382,7 +382,7 @@ let controls: Column<'_, Message> = column![
   (GN-89.30); Tab into the field selects the number, a press does not
   (GN-89.29).
   Under `WinUiTextBox` (E62 to E66) Up and Down step by one and Page Up and
-  Page Down by the number ten, whatever the step, with Control too, and the
+  Page Down by `NumberField::large_step`, 10 unless set, whatever the step, with Control too, and the
   caret then stands at the text's end; an arrow held does not step while the
   pointer is off it and gives no focus; the wheel steps once an event, only
   while the field has the focus, where `input.wheel_steps` is unstated. Any
@@ -441,11 +441,10 @@ let controls: Column<'_, Message> = column![
   letters: in `input.step_arrow`'s colour for the button at rest, under the
   pointer, pressed and unable to step, fading as that states, or in the
   field's text colour where the theme leaves it unstated; the buttons stand
-  in `input.step_column`, at the field's left from right to left, where the
-  theme states one, a long number cut where it starts, else where `iced_aw`
-  puts them; where the theme states `input.step_buttons` `Row`, a minus and a
-  plus beside each other there, or at the field's padding where it states no
-  column. Where the theme states `input.interaction`, Escape is left to
+  as `input.step_buttons` says where the theme states it, one over the other
+  (`Column`) or a minus and a plus beside each other (`Row`), at the field's
+  left from right to left, a long number cut where they start, else where
+  `iced_aw` puts them. Where the theme states `input.interaction`, Escape is left to
   what is round it, as Qt's spin box leaves it (K270): the text, the number
   and the focus stay, and a `Dialog` round it closes at the first press,
   where `iced_aw`'s takes the key when it carries its text; elsewhere the
@@ -569,7 +568,7 @@ let controls: Column<'_, Message> = column![
   Breeze's `MnemonicsMode`) the marked letters are underlined while Alt is
   held (from `typography.mnemonic_delay_ms` after it went down, where
   stated), always or never as it says, and the keys work under each mode
-  but `Off`:
+  but `NoMnemonics`:
   Alt and a title's letter opens its menu with its first row current, and
   in an open menu a row's letter triggers it or opens its submenu. Where
   the theme states no mode, no line shows and no key reacts. A key an
@@ -612,10 +611,10 @@ let controls: Column<'_, Message> = column![
   is passed over or focused as iced's operations meet it; an application's
   own Alt shortcut never joins a tie, iced keeping no list of them.
 - The box behind the arrow of `widgets::DropDown` and `widgets::ComboBox`
-  (`combo_box.arrow_area`), where the theme states one, stands in the middle
+  (`combo_box.arrow_button`), where the theme states one, stands in the middle
   of the arrow's column, the arrow in its middle; a drop-down's arrow is of
   `combo_box.chevron_shape` where stated, an editable combo box's always of
-  `marks.arrow`. Where the theme states `combo_box.edit_arrow_area`
+  `marks.arrow`. Where the theme states `combo_box.edit_arrow_button`
   (windows-11, W-129; adwaita, GN-92.28) an editable box has that one instead:
   as wide as it states, its margin from the field's edges, filled as stated for
   the pointer on the arrow, a press there and the open list, each at once, the
@@ -638,7 +637,7 @@ let controls: Column<'_, Message> = column![
 - The open list of `widgets::DropDown` and `widgets::ComboBox` is no higher
   than `combo_box.list`'s `max_size`, its padding in it, nor than
   `combo_box.max_rows` rows, and scrolls past the lower of the two. Where
-  `combo_box.item_check_place` is stated the row whose choice the field shows
+  `combo_box.item_check_placement` is stated the row whose choice the field shows
   has `marks.check` in `combo_box.item_check`'s look, whichever row the
   pointer or the keys are on: in a column before every row's icon and text, its inset from the item's box as in a menu,
   or after the chosen row's text, which is then shortened before it. A
@@ -741,7 +740,7 @@ let controls: Column<'_, Message> = column![
 - `widgets::transitions_unmapped` — the theme's transitions the widgets do
   not draw, by their names, for an application that reports what it can't
   draw: one whose timing's parameters draw no curve (a piece's of
-  `progress_bar.busy_motion` too), and, where the theme
+  `progress_bar.indeterminate_motion` too), and, where the theme
   was resolved for full motion, one of a part the widgets draw without
   motion (Limits); under less motion a connector animates nothing, so that
   is no gap. Such a part changes at once and keeps its whole look. A part that states its `fades`, or that it has none,
@@ -1199,7 +1198,7 @@ let controls: Column<'_, Message> = column![
   press, its blink keeping its phase, K807), or as
   GTK's do (GN-86): in an entry (`Unaffected`) a letter leaves the blink and
   its end as they are and an arrow starts it again, in a text view
-  (`RestartsAtPress`) every key but a modifier does, the caret's next fade
+  (`RestartsAtKey`) every key but a modifier does, the caret's next fade
   then a whole cycle less one fade after the key; a press of the pointer
   leaves the phase and puts the end off, and a blink that has ended starts
   again at a letter and at a press, in an entry only at one that moves the
@@ -1519,7 +1518,7 @@ let controls: Column<'_, Message> = column![
   own bar draws it. A new value is shown by
   `progress_bar.fill`'s transition, and the bar fills from the right under a
   right-to-left theme. In the bar of an unknown value (`None`) the fill moves
-  as the theme states (`progress_bar.busy_motion`: a block that slides, a fill
+  as the theme states (`progress_bar.indeterminate_motion`: a block that slides, a fill
   that grows and shrinks, or pieces each in its own time), from the right
   under a right-to-left theme; where it states none the bar is filled whole, in
   the stripes the theme states (`progress_bar.indeterminate_stripes`), moving
@@ -1641,9 +1640,9 @@ let controls: Column<'_, Message> = column![
   (`dialog.close_button`) sends `Dialog::on_dismiss`'s message under every
   rule. Buttons that do not fit beside the others go to a further row; where the theme
   states `dialog.button_row_stacks` `true` all stand in a column instead, each as wide as the row,
-  `dialog.button_stack_gap` apart, and so do more of them than `dialog.button_row_most` at every width.
+  `dialog.button_stack_gap` apart, and so do more of them than `dialog.button_row_max` at every width.
   Where the theme states `dialog.button_row_shares` `Equal` the row is divided into as many equal shares as it
-  has buttons, `least` or more, fewer buttons in the trailing ones, one that needs more than its share as wide as
+  has buttons, `min_shares` or more, fewer buttons in the trailing ones, one that needs more than its share as wide as
   it needs and those after it sharing the rest; where it states `dialog.button_row_shares` `EqualUpToNatural`
   (kde-breeze, K1070) a row by roles stays one instead, each button at most an equal share of it, its label
   shortened with "…", at the dialog's own width too, except a row with an action of the application's own, which never narrows.
@@ -1665,7 +1664,7 @@ let controls: Column<'_, Message> = column![
   title stands along the dialog as `dialog.text_align` states;
   `dialog_text_align(r, has_body_text)` gives the same place for the content's own text and
   icon, which are the application's widgets. `StartWithBody` asks whether the dialog has a body text, or the check
-  box that keeps it from being shown again: the application says so, there and by `Dialog::body_text`; where it does
+  box that keeps it from being shown again: the application says so, there and by `Dialog::has_body_text`; where it does
   not, a dialog whose content takes no room has neither, and every other one has.
 - `dialog_button_icon(r, accept)` — the icon of a dialog's accepting or
   cancelling button (`dialog-ok`, `dialog-cancel` of the icon theme) where
@@ -1740,7 +1739,9 @@ let controls: Column<'_, Message> = column![
   window id. The wrapper also leaves one widget focused where a press of
   another button than the left gives a widget the focus (a `Table`'s header):
   iced's fields lose it to a left press alone. The theme is resolved for the
-  same scale (`ThemeContext::display_scale`), anew at each change: KDE lays
+  same scale (`ThemeContext::display_scale`) and, on Linux, with what draws
+  the window (`ThemeContext::with_display_backend`, which the window's handle
+  tells), anew at each change: KDE lays
   its text lines by it where it hints fonts medium or full, and
   `close_button` and `dialog_button_icon` look their icons up at the
   display's pixels by it (at scale 1 where it is unset). `window_scale_at`
@@ -1766,14 +1767,15 @@ let controls: Column<'_, Message> = column![
 
 ```rust,no_run
 use iced::widget::{Space, container};
+use iced::window::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use iced::{Element, Subscription, Task, window};
-use native_theme_iced::native_theme::{ResolvedTheme, Theme};
+use native_theme_iced::native_theme::{DisplayBackend, ResolvedTheme, Theme};
 use native_theme_iced::{Mapped, widgets::part_box};
 
 #[derive(Debug, Clone)]
 enum Message {
     ScaleChanged(window::Id),
-    Scaled(f32),
+    Shown(Option<DisplayBackend>, f32),
 }
 
 struct State {
@@ -1788,13 +1790,31 @@ fn subscription(_: &State) -> Subscription<Message> {
 
 fn update(state: &mut State, message: Message) -> Task<Message> {
     match message {
-        Message::ScaleChanged(id) => window::scale_factor(id).map(Message::Scaled),
-        Message::Scaled(scale) => {
+        Message::ScaleChanged(id) => window::run(id, |window| {
+            let handle = window.window_handle().ok()?;
+            display_backend(handle.as_raw())
+        })
+        .then(move |backend| {
+            window::scale_factor(id).map(move |scale| Message::Shown(backend, scale))
+        }),
+        Message::Shown(backend, scale) => {
             state.scale = Some(scale);
-            let context = state.theme.context().clone().with_display_scale(scale);
+            let mut context = state.theme.context().clone().with_display_scale(scale);
+            if let Some(backend) = backend {
+                context = context.with_display_backend(backend);
+            }
             state.resolved = state.theme.resolve(&context);
             Task::none()
         }
+    }
+}
+
+// What draws the window on Linux; `None` on the other systems.
+fn display_backend(window: RawWindowHandle) -> Option<DisplayBackend> {
+    match window {
+        RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_) => Some(DisplayBackend::X11),
+        RawWindowHandle::Wayland(_) => Some(DisplayBackend::Wayland),
+        _ => None,
     }
 }
 
@@ -1877,8 +1897,7 @@ the `align_x` of the application's text or container.
   `Button::height` would make the button exactly that tall: a single-line
   control reaches its minimum height through `control_line_height`, and a
   button its minimum size through `at_least_axes` + `button_content_min_size`, a
-  floor under its label, no floor on an axis the theme states none for
-  (`at_least`, 0.8.2's form, takes an `iced::Size`, 0 for none), and its box
+  floor under its label, no floor on an axis the theme states none for, and its box
   through `widgets::button_margin`, the room round its kind's frame (a plain
   button's `button.body(NONE).margin`: Breeze's frame stands 1 inside its
   box, K262):
@@ -2033,6 +2052,15 @@ context's `with_*` methods before it resolves.
 - **`display_scale`** is the window's, which the OS's read does not tell:
   hand it over as the example of `window_scale` does
   (see [Helper widgets](#helper-widgets)).
+- **`display_backend`** is what draws the window on Linux, X11 or Wayland,
+  which no read tells either: the same example takes it from the window's
+  handle. X11's font size holds the system's text scale already, so a window on
+  X11, through Xwayland in a Wayland session too, must not apply it again.
+  Where it is not told the session's type decides, and a program that runs
+  through Xwayland in a GNOME Wayland session gets the text scale twice. iced
+  lends the handle once the window is open, so its first frames can be drawn
+  before; an application that reads the theme again resolves it with the scale
+  and the backend it was told.
 - **`reduced_transparency` and `contrast`** have no receiver in iced's theme:
   the resolve takes the theme's own colours for a raised contrast where they
   are stated. The macOS presets give their panels and the title bar a
@@ -2360,7 +2388,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   The window manager draws the title bar: `iced_core` 0.14's
   `window::Settings` holds whether the window has one and its icon, no more,
   so `ThemeContext::decoration_direction` is not read, nor what the theme's
-  `window` states of the title bar and the frame: `title_place`,
+  `window` states of the title bar and the frame: `title_align`,
   `caption_layout`, `window_icon_rule`, `frame_borders`, `tiled` with its
   `line` and `line_inset`, `inactive_content_opacity` and
   `fullscreen_title_bar`; `widgets::window_states_unmapped` names what the
@@ -2610,11 +2638,15 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `part_box`. In a tree not wrapped in `window_scale` a per-side line that
   does not reduce to one line all round is drawn, by `part_box` and every widget of the crate, where its drawn
   sides meet no rounded corner, or run on round each they meet in one width
-  and one colour over an opaque fill (kde-breeze's selected tab, three
-  sides and two round corners). Any other is not drawn: the fill, the
+  and one colour over an opaque fill (the selected tab of kde-breeze and of
+  windows-11, three sides and two round corners). Any other is not drawn: the fill, the
   stated corners and the shadows stay, and no error is returned (a band
-  ending square would stand outside the rounded fill; no 0.8.3 preset has
-  such a part).
+  ending square would stand outside the rounded fill). Bundled presets have
+  such parts, whose lines so need the wrapper: among them windows-11's
+  focused text field, its lower side wider and in the accent, and
+  macos-golden-gate's selected tab and, in dark, its panels of a menu, a
+  popover and a dialog, their left and right sides in another colour than
+  the upper and lower.
 - **Whole pixels:** iced shares out a row's width in fractions, so a widget
   can start between two pixels. Under `window_scale_ruled` or
   `window_scale_ruled_at` where the theme
@@ -2794,8 +2826,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   follow the pointer that drags it.
 - **Fields on Windows:** iced's text field keeps no history of its text and
   this crate adds none, so Ctrl+Z and Ctrl+Y (E67) do nothing under
-  `WinUiTextBox`. The page keys of `widgets::NumberField` step by ten,
-  WinUI's default, with no builder for another number (E62). A field
+  `WinUiTextBox`. A field
   emptied under `NumberField::on_clear` knows that it is empty by its own
   state alone: one that a view makes anew shows the number the application
   gives it.

@@ -1218,7 +1218,7 @@ fn a_long_number_ends_at_the_column() -> TestResult {
 #[test]
 fn a_theme_without_a_column_has_chevrons() -> TestResult {
     let r = without(|r| {
-        r.input.step_column = None;
+        r.input.step_buttons = None;
         r.marks.arrow = None;
     });
     let mut app = App::new(&r, 5, 0..=100, |field| field.width(100.0))?;
@@ -1260,13 +1260,13 @@ fn every_preset_has_a_number_field() -> TestResult {
     Ok(())
 }
 
-/// adwaita with nothing stated of a number field's answers and no step
-/// column.
+/// adwaita with nothing stated of a number field's answers and of where its
+/// step buttons stand.
 fn adwaita() -> ResolvedTheme {
     let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     r.input.interaction = None;
     r.input.wheel_steps = None;
-    r.input.step_column = None;
+    r.input.step_buttons = None;
     r.timings.spin_repeat_delay_ms = None;
     r.timings.spin_repeat_interval_ms = None;
     r

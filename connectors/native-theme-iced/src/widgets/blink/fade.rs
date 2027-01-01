@@ -180,7 +180,7 @@ mod tests {
             let got = gnome.opacity_at(start, typed, now);
             assert!((got - want).abs() < 1e-5, "at {t}: {got}, expected {want}");
         }
-        assert!(!Typed::restarts_at_press(typing));
+        assert!(!Typed::restarts_at_change(typing));
     }
 
     /// A time shorter than the fade fades as a whole: 200 on with 300 of

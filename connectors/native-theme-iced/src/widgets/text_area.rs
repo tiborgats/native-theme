@@ -634,7 +634,7 @@ impl Operation for Focusing {
 /// and in over the last of the time it hides, where the theme states that
 /// and both times. Where the theme states `text_area.caret_typing`, typing holds
 /// the caret as it states (kde-breeze's `ShownAtPress`, K807: a key's
-/// press shows it, the blink keeping its phase; `RestartsAtPress`, GTK's
+/// press shows it, the blink keeping its phase; `RestartsAtKey`, GTK's
 /// text view, GN-86: every key starts the blink again, the next fade a whole
 /// cycle less one fade after it, a press of the pointer leaving the phase
 /// and putting the end off). [`Self::read_only`] keeps
@@ -1762,7 +1762,7 @@ where
             state.changed = blink.key(state.changed, typed, self.typing, key, now);
             shell.request_redraw();
             matches!(key, keyboard::Event::KeyPressed { .. })
-                && !Typed::restarts_at_press(self.typing)
+                && !Typed::restarts_at_change(self.typing)
         } else {
             false
         };

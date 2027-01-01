@@ -405,10 +405,10 @@ fn the_side_bar_is_the_stated_width() -> TestResult {
 /// the reader the bar is its widest row's width in every case.
 #[test]
 fn the_side_bar_is_a_part_of_the_window_wide() -> TestResult {
-    let share = |of_window, least, greatest| native_theme::SidebarWidth::Fraction {
+    let share = |of_window, min, max| native_theme::SidebarWidth::Fraction {
         of_window,
-        least,
-        greatest,
+        min,
+        max,
     };
     let bar =
         |r: &ResolvedTheme| SideBar::new(r, LABELS.map(|t| ListRow::new(label(t))), 0, |_| ());

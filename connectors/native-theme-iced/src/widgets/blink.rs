@@ -178,7 +178,7 @@ pub(crate) struct Typed {
     /// ([`Typed::keeps_at_a_click`]), for the time-out alone.
     kept: Option<Instant>,
     /// Whether the clock was started by a key that holds the caret shown a
-    /// whole cycle less one fade ([`CaretTyping::RestartsAtPress`],
+    /// whole cycle less one fade ([`CaretTyping::RestartsAtKey`],
     /// [`Blink::wait`]).
     late: bool,
 }
@@ -222,7 +222,7 @@ impl Typed {
     /// apart, the first hide 479 to 652 ms after the release; K954: the
     /// first hide 490 to 623 ms after a held key's press, none after its
     /// first repeat; K955: Shift's press keeps the phase). Under
-    /// [`CaretTyping::RestartsAtPress`] at each key's press, under
+    /// [`CaretTyping::RestartsAtKey`] at each key's press, under
     /// [`CaretTyping::Unaffected`] at an arrow's, the blink beginning
     /// [late](Typed::late) after it (gnome-rows.md GN-86.7); a modifier's,
     /// which no row measured there, starts nothing. What a letter does to a
@@ -238,10 +238,10 @@ impl Typed {
                 false
             }
             (
-                Some(CaretTyping::Unaffected | CaretTyping::RestartsAtPress),
+                Some(CaretTyping::Unaffected | CaretTyping::RestartsAtKey),
                 keyboard::Event::KeyPressed { key, .. },
             ) => {
-                let all = typing == Some(CaretTyping::RestartsAtPress) && !is_modifier(key);
+                let all = typing == Some(CaretTyping::RestartsAtKey) && !is_modifier(key);
                 let restarts = all || keys::is_arrow(key);
                 if restarts {
                     *self = Self {
@@ -258,14 +258,12 @@ impl Typed {
     /// Whether the change a key's press made restarts the clock under
     /// `typing`: not under [`CaretTyping::ShownAtPress`], whose blink keeps
     /// its own phase while keys come (K807), nor under
-    /// [`CaretTyping::Unaffected`] and [`CaretTyping::RestartsAtPress`],
+    /// [`CaretTyping::Unaffected`] and [`CaretTyping::RestartsAtKey`],
     /// where the key itself does or does not ([`Typed::key`]).
-    pub(crate) fn restarts_at_press(typing: Option<CaretTyping>) -> bool {
+    pub(crate) fn restarts_at_change(typing: Option<CaretTyping>) -> bool {
         !matches!(
             typing,
-            Some(
-                CaretTyping::ShownAtPress | CaretTyping::Unaffected | CaretTyping::RestartsAtPress
-            )
+            Some(CaretTyping::ShownAtPress | CaretTyping::Unaffected | CaretTyping::RestartsAtKey)
         )
     }
 
@@ -275,7 +273,7 @@ impl Typed {
     pub(crate) fn keeps_at_a_click(typing: Option<CaretTyping>) -> bool {
         matches!(
             typing,
-            Some(CaretTyping::Unaffected | CaretTyping::RestartsAtPress)
+            Some(CaretTyping::Unaffected | CaretTyping::RestartsAtKey)
         )
     }
 
@@ -414,7 +412,7 @@ mod tests {
             assert_eq!(kde.shown_at(start, typed, at(t)), shown, "at {t}");
         }
         assert_eq!(kde.next_change_at(start, typed, at(600)), Some(ms(400)));
-        assert!(!Typed::restarts_at_press(Some(CaretTyping::ShownAtPress)));
+        assert!(!Typed::restarts_at_change(Some(CaretTyping::ShownAtPress)));
 
         let mut typed = Typed::default();
         let _ = typed.key(Some(CaretTyping::ShownAtPress), &press(), at(200));
@@ -498,7 +496,7 @@ mod tests {
         );
         assert!(typed.key(solid, &shift(false), now), "its release restarts");
         assert_eq!(typed, Typed::default(), "no state of its own");
-        assert!(Typed::restarts_at_press(solid));
+        assert!(Typed::restarts_at_change(solid));
 
         // A key held from 0 on KDE's 500/500, its first repeat at 660 ms
         // (K954's auto-repeat delay), then every 40: the caret hides at 500,
@@ -530,7 +528,7 @@ mod tests {
         assert!(!typed.key(None, &press(), start + ms(600)));
         assert_eq!(typed, Typed::default());
         assert!(!kde.shown_at(start, typed, start + ms(700)));
-        assert!(Typed::restarts_at_press(None));
+        assert!(Typed::restarts_at_change(None));
     }
 
     /// A time-out under `ShownAtPress` counts from the last press: shown

@@ -111,7 +111,7 @@ mod tests {
     use crate::widgets::text_field::tests::home_key;
 
     const UNAFFECTED: Option<CaretTyping> = Some(CaretTyping::Unaffected);
-    const RESTARTS: Option<CaretTyping> = Some(CaretTyping::RestartsAtPress);
+    const RESTARTS: Option<CaretTyping> = Some(CaretTyping::RestartsAtKey);
 
     /// The blink of 600 ms shown and hidden, its fade 300, that ends after
     /// `timeout` ms.
@@ -174,7 +174,7 @@ mod tests {
                 assert_eq!(typed, Typed::default(), "at {ms}");
             }
         }
-        assert!(!Typed::restarts_at_press(UNAFFECTED));
+        assert!(!Typed::restarts_at_change(UNAFFECTED));
         Ok(())
     }
 
@@ -202,7 +202,7 @@ mod tests {
         Ok(())
     }
 
-    /// An arrow under `Unaffected` and any key under `RestartsAtPress`,
+    /// An arrow under `Unaffected` and any key under `RestartsAtKey`,
     /// pressed 700 ms into the blink, in its hidden half, or after its end,
     /// start it again, shown at once: the next fade 900 ms after the key,
     /// its end at 1200, the caret back at 1800, the blink's end 10 s after
@@ -240,13 +240,13 @@ mod tests {
                 let hidden = blink.opacity_at(clock, typed, now + Duration::from_millis(9_700));
                 assert!(hidden < 1.0, "{typing:?}: blinking before its end");
             }
-            assert!(!Typed::restarts_at_press(typing));
+            assert!(!Typed::restarts_at_change(typing));
         }
         Ok(())
     }
 
     /// Keys closer together than 900 ms keep the caret shown under
-    /// `RestartsAtPress`; a modifier's press and every release start
+    /// `RestartsAtKey`; a modifier's press and every release start
     /// nothing.
     #[test]
     fn keys_in_a_row_keep_the_caret_shown_where_each_restarts() -> Result<(), &'static str> {

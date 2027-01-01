@@ -1,9 +1,11 @@
 //! The busy bar whose fill moves as the theme states
-//! (`progress_bar.busy_motion`).
+//! (`progress_bar.indeterminate_motion`).
 
 use iced_core::time::{Duration, Instant};
 use iced_core::{Rectangle, Shell, renderer};
-use native_theme::{BusyMotion, MotionPreference, ProgressBarWidget, ResolvedTheme, WidgetState};
+use native_theme::{
+    IndeterminateMotion, MotionPreference, ProgressBarWidget, ResolvedTheme, WidgetState,
+};
 
 use crate::Mapped;
 use crate::fade::note_undrawn;
@@ -35,21 +37,22 @@ impl Moving {
     /// [`crate::Unmapped`] where the groove cannot be drawn.
     pub(super) fn of(r: &ResolvedTheme, state: WidgetState, radius: f32) -> Mapped<Option<Self>> {
         let bar = &r.progress_bar;
-        let Some(motion) = &bar.busy_motion else {
+        let Some(motion) = &bar.indeterminate_motion else {
             return Ok(None);
         };
         let timed = bar.indeterminate_period_ms.is_some_and(|ms| ms > 0);
-        let drawn = !timed || bar.busy_spans(Duration::ZERO).is_some();
+        let drawn = !timed || bar.indeterminate_spans(Duration::ZERO).is_some();
         if !drawn {
-            note_undrawn("progress_bar.busy_motion");
+            note_undrawn("progress_bar.indeterminate_motion");
         }
         let home = "progress_bar.track(INDETERMINATE)";
         let flags = WidgetState::INDETERMINATE;
         let groove = Look::of(&rounded_or(bar.track(state | flags), radius), home, None)?
             .at_opacity(part_opacity(r, state, flags, |s| bar.track(s), home)?);
         let filled = groove.fill().is_some_and(|fill| fill.a > 0.0);
-        let shown = filled || !matches!(motion, BusyMotion::Segments(_));
-        let empty = matches!(motion, BusyMotion::Segments(segments) if segments.is_empty());
+        let shown = filled || !matches!(motion, IndeterminateMotion::Segments(_));
+        let empty =
+            matches!(motion, IndeterminateMotion::Segments(segments) if segments.is_empty());
         let moves = drawn
             && !empty
             && (bar.indeterminate_ignores_motion == Some(true)
@@ -94,7 +97,10 @@ impl Moving {
         (elapsed, rtl): (Duration, bool),
         viewport: &Rectangle,
     ) {
-        let spans = self.bar.as_ref().and_then(|bar| bar.busy_spans(elapsed));
+        let spans = self
+            .bar
+            .as_ref()
+            .and_then(|bar| bar.indeterminate_spans(elapsed));
         let Some(spans) = spans else {
             paint_part(renderer, room, look);
             return;
@@ -187,7 +193,7 @@ fn in_an_end(
 /// How long until the next piece sets off, `elapsed` after the first cycle's
 /// start; `None` where the fill is on its way.
 fn until_the_next(bar: &ProgressBarWidget, elapsed: Duration) -> Option<Duration> {
-    let Some(BusyMotion::Segments(segments)) = &bar.busy_motion else {
+    let Some(IndeterminateMotion::Segments(segments)) = &bar.indeterminate_motion else {
         return None;
     };
     let ms = |ms: u32| u128::from(ms) * 1_000_000;

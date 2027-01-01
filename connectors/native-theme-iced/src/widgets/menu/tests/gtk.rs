@@ -15,7 +15,7 @@ const AWAY: Point = Point::new(480.0, 390.0);
 
 /// kde-breeze with the menus' model `rule` and no mnemonics.
 fn ruled(rule: MenuInteraction) -> ResolvedTheme {
-    let mut r = in_mode(kde(), Some(MnemonicUnderline::Off));
+    let mut r = in_mode(kde(), Some(MnemonicUnderline::NoMnemonics));
     r.menu.interaction = Some(rule);
     r
 }

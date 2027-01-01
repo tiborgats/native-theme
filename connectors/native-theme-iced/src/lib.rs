@@ -1064,45 +1064,6 @@ where
     })
 }
 
-/// Lays `content` out at least `min` wide and tall, centred in the room the
-/// minimum gives it, and at its own size where that is larger.
-///
-/// iced's widgets take their extent (`Button::width`, `Button::height`) with
-/// no minimum form, so a platform minimum passed there would make the widget
-/// exactly that size. This column holds a `min.width`-wide space above a row
-/// of a `min.height`-tall space and the content: a column is as wide as its
-/// widest child and a row as tall as its tallest, so the pair is the floor,
-/// and the content grows past it; a floor of 0 is none.
-///
-/// [`at_least_axes`] is the one to use: it takes the floor as
-/// [`button_content_min_size`] gives it, `None` on an axis the theme states
-/// no least size for, where this one needs a number there (0). This one
-/// stays for the applications written for 0.8.2.
-///
-/// Requires the `widgets` feature (on by default).
-#[cfg(feature = "widgets")]
-#[must_use]
-pub fn at_least<'a, Message, Theme, Renderer>(
-    content: impl Into<iced_core::Element<'a, Message, Theme, Renderer>>,
-    min: iced_core::Size,
-) -> iced_core::Element<'a, Message, Theme, Renderer>
-where
-    Message: 'a,
-    Theme: 'a,
-    Renderer: iced_core::Renderer + 'a,
-{
-    iced_widget::Column::new()
-        .push(iced_widget::Space::new().width(min.width))
-        .push(
-            iced_widget::Row::new()
-                .push(iced_widget::Space::new().height(min.height))
-                .push(content)
-                .align_y(iced_core::alignment::Vertical::Center),
-        )
-        .align_x(iced_core::alignment::Horizontal::Center)
-        .into()
-}
-
 /// Lays `content` out at least `min` wide and tall, `[width, height]`, on
 /// each axis that is `Some`, centred in the room the minimum gives it, and
 /// at its own size where that is larger; at its own size on an axis that is
@@ -1117,9 +1078,6 @@ where
 /// on an axis that is `None`. `button(at_least_axes(label, min))`, `min` the
 /// [`button_content_min_size`] of the theme, is a button at least
 /// `button.body(NONE).min_size` on each axis the theme states one.
-///
-/// Use it rather than [`at_least`], which takes the floor as an
-/// `iced::Size` and so needs a number on an axis with none.
 ///
 /// Requires the `widgets` feature (on by default).
 #[cfg(feature = "widgets")]
@@ -1398,11 +1356,10 @@ mod tests {
     /// `at_least_axes` is the floor and no ceiling: laid out headlessly
     /// (iced's null renderer, `()`), smaller content takes the minimum and
     /// larger content its own size; on an axis with no minimum, the content
-    /// its own size. `at_least`, 0.8.2's form, lays out as 0.8.2's did, a
-    /// floor of 0 as none.
+    /// its own size.
     #[cfg(feature = "widgets")]
     #[test]
-    fn at_least_is_a_floor_under_the_content() {
+    fn at_least_axes_is_a_floor_under_the_content() {
         use iced_core::Size;
         use iced_core::widget::Tree;
         type El = iced_core::Element<'static, (), iced_core::Theme, ()>;
@@ -1418,27 +1375,22 @@ mod tests {
                 .height(content.height)
         };
         let axes = |content, min: [Option<f32>; 2]| size_of(at_least_axes(space(content), min));
-        let sized = |content, min: Size| size_of(at_least(space(content), min));
         let (small, wide, high) = (
             Size::new(41.0, 10.0),
             Size::new(90.0, 25.0),
             Size::new(90.0, 10.0),
         );
-        let min = Size::new(66.0, 18.0);
-        let both = [Some(min.width), Some(min.height)];
+        let both = [Some(66.0), Some(18.0)];
         for (content, want) in [
             (small, (66.0, 18.0)),
             (wide, (90.0, 25.0)),
             (high, (90.0, 18.0)),
         ] {
             assert_eq!(axes(content, both), want, "{content:?}");
-            assert_eq!(sized(content, min), want, "{content:?} as a Size");
         }
         assert_eq!(axes(small, [None, Some(18.0)]), (41.0, 18.0));
         assert_eq!(axes(small, [Some(66.0), None]), (66.0, 10.0));
         assert_eq!(axes(small, [None, None]), (41.0, 10.0));
-        assert_eq!(sized(small, Size::new(0.0, 18.0)), (41.0, 18.0));
-        assert_eq!(sized(small, Size::ZERO), (41.0, 10.0));
     }
 
     #[test]

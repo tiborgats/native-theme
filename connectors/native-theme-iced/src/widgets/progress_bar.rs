@@ -197,11 +197,11 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
 ///
 /// A bar whose value is unknown (`None`) is filled whole, in the look of
 /// `WidgetState::INDETERMINATE`. Where the theme states
-/// `progress_bar.busy_motion`, pieces of that look move in it, each as long
-/// and where `ProgressBarWidget::busy_spans` has it, from the side reading
-/// starts at, in the groove `progress_bar.track` states for `INDETERMINATE`;
-/// under `BusyMotion::Segments` the groove is drawn only where that has a
-/// fill. Without it, where the theme states
+/// `progress_bar.indeterminate_motion`, pieces of that look move in it, each
+/// as long and where `ProgressBarWidget::indeterminate_spans` has it, from
+/// the side reading starts at, in the groove `progress_bar.track` states for
+/// `INDETERMINATE`; under `IndeterminateMotion::Segments` the groove is drawn
+/// only where that has a fill. Without it, where the theme states
 /// `progress_bar.indeterminate_stripes`, as Breeze draws it (K56): bands of
 /// the stripes' width, in turn in that look and in the stripes' colour
 /// (their `disabled_color` in a disabled bar, where stated), moving one

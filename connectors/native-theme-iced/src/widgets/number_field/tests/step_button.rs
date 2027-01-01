@@ -10,11 +10,21 @@ const GREEN: native_theme::Color = native_theme::Color::rgb(0.0, 1.0, 0.0);
 const BLUE: native_theme::Color = native_theme::Color::rgb(0.0, 0.0, 1.0);
 const BLACK: native_theme::Color = native_theme::Color::rgb(0.0, 0.0, 0.0);
 
-/// kde-breeze with the two buttons beside each other, from `gap` off the
-/// field's trailing edge, 33 wide and `height` high, and, where `boxed`, a
+/// Two buttons beside each other, `inset` off the field's trailing edge, 33
+/// wide and `button_height` high.
+fn in_a_row([inset, button_height]: [f32; 2]) -> InputPatch {
+    InputPatch::new().step_buttons(StepButtons::Row {
+        inset,
+        button_width: 33.0,
+        button_height,
+    })
+}
+
+/// kde-breeze with the two buttons beside each other at `place`
+/// ([`in_a_row`]), and, where `boxed`, a
 /// green line at each one's start side, a red fill under the pointer, a
 /// black one pressed and a blue one disabled.
-fn theme(direction: Direction, [gap, height]: [f32; 2], boxed: bool) -> ResolvedTheme {
+fn theme(direction: Direction, place: [f32; 2], boxed: bool) -> ResolvedTheme {
     let button = || InputRule::new();
     let fill = |color| PartPatch::new().fill(Paint::Solid(color));
     let line = Stroke::sides(
@@ -27,8 +37,7 @@ fn theme(direction: Direction, [gap, height]: [f32; 2], boxed: bool) -> Resolved
         },
         StrokeAlign::Inside,
     );
-    let row = InputPatch::new().step_buttons(StepButtons::Row);
-    let mut patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().input(row));
+    let mut patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().input(in_a_row(place)));
     if boxed {
         patch = patch
             .input(button().step_button(PartPatch::new().stroke(line)))
@@ -44,11 +53,9 @@ fn theme(direction: Direction, [gap, height]: [f32; 2], boxed: bool) -> Resolved
                     .states(WidgetState::DISABLED),
             );
     }
-    let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+    native_theme::Theme::preset(Preset::KdeBreeze)
         .with_patch(patch)
-        .resolve(&ThemeContext::light().with_direction(direction));
-    r.input.step_column = Some([gap, 33.0, height]);
-    r
+        .resolve(&ThemeContext::light().with_direction(direction))
 }
 
 /// The colour `right` and `down` of `button`'s top left corner.
@@ -140,7 +147,7 @@ fn an_unstated_box_is_none() -> TestResult {
 #[test]
 fn a_disabled_box_fades_as_the_field_does() -> TestResult {
     let patch = ThemePatch::new()
-        .widget_rules(WidgetPatchMap::new().input(InputPatch::new().step_buttons(StepButtons::Row)))
+        .widget_rules(WidgetPatchMap::new().input(in_a_row([2.0, 28.0])))
         .input(InputRule::new().step_button(PartPatch::new().fill(Paint::Solid(BLUE))));
     let boxed = native_theme::Theme::preset(Preset::KdeBreeze)
         .with_patch(patch)
@@ -150,7 +157,6 @@ fn a_disabled_box_fades_as_the_field_does() -> TestResult {
                   general: f32|
      -> Result<Option<[u8; 3]>, Box<dyn std::error::Error>> {
         let mut r = r.clone();
-        r.input.step_column = Some([2.0, 33.0, 28.0]);
         r.input.disabled_opacity = own;
         r.colors.disabled_opacity = general;
         // At the range's end, where the increase button steps no further.
@@ -227,8 +233,7 @@ fn an_arrows_own_opacity_is_dimmed_in_a_disabled_field() {
 /// opacity, the theme would be one iced cannot draw.
 #[test]
 fn a_boxs_own_opacity_is_dimmed_in_a_disabled_field() -> TestResult {
-    let row = || InputPatch::new().step_buttons(StepButtons::Row);
-    let plain = ThemePatch::new().widget_rules(WidgetPatchMap::new().input(row()));
+    let plain = ThemePatch::new().widget_rules(WidgetPatchMap::new().input(in_a_row([2.0, 28.0])));
     let boxed = (plain.clone())
         .input(InputRule::new().step_button(PartPatch::new().fill(Paint::Solid(BLUE))))
         .input(
@@ -247,7 +252,6 @@ fn a_boxs_own_opacity_is_dimmed_in_a_disabled_field() -> TestResult {
             let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
                 .with_patch(patch.clone())
                 .resolve(&ThemeContext::light());
-            r.input.step_column = Some([2.0, 33.0, 28.0]);
             r.input.disabled_opacity = Some(0.5);
             // At the range's end, where the increase button steps no
             // further.

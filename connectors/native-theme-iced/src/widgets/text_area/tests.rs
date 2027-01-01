@@ -418,12 +418,12 @@ fn a_key_and_a_press_leave_the_areas_blink_alone_until_its_end() -> TestResult {
     Ok(())
 }
 
-/// Under `RestartsAtPress` (GN-86.7) a letter 600 ms into the area's blink
+/// Under `RestartsAtKey` (GN-86.7) a letter 600 ms into the area's blink
 /// starts it again and holds the caret shown a hidden part longer.
 #[test]
 fn a_letter_starts_gtks_text_views_blink_again() -> TestResult {
     let mut r = kde();
-    r.text_area.caret_typing = Some(CaretTyping::RestartsAtPress);
+    r.text_area.caret_typing = Some(CaretTyping::RestartsAtKey);
     let content = Content::with_text("");
     let mut window = Window::new(area(&r, &content)?, SIZE)?;
     window.focus(ID);

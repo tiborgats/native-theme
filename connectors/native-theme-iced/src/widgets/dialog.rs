@@ -361,13 +361,13 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
         buttons: Rules {
             gap: d.button_gap,
             stack_gap: d.button_stack_gap.unwrap_or(d.button_gap),
-            most: d.button_row_most,
+            most: d.button_row_max,
         },
         text_align: d.text_align,
         narrow: match (d.button_row_stacks, d.button_row_shares) {
-            (stacks, Some(DialogButtonShares::Equal { least })) => {
+            (stacks, Some(DialogButtonShares::Equal { min_shares })) => {
                 let stacks = stacks == Some(true);
-                [Narrow::Equal { least, stacks }; 2]
+                [Narrow::Equal { min_shares, stacks }; 2]
             }
             (Some(true), _) => [Narrow::Stacked; 2],
             (_, Some(DialogButtonShares::EqualUpToNatural)) => [Narrow::Rows, Narrow::Shares],
@@ -416,7 +416,7 @@ fn centres_text(align: Option<DialogTextAlign>, has_body_text: bool) -> bool {
 /// its room and for a container's `align_x`: `None` where the theme states
 /// none. `has_body_text` says whether the dialog has a body text under its
 /// title, or the check box that keeps it from being shown again, as
-/// [`Dialog::body_text`]; an icon or another control does not count. The
+/// [`Dialog::has_body_text`]; an icon or another control does not count. The
 /// start is the right side under a right-to-left theme. A [`Dialog`] puts
 /// its title there itself; its content is the application's widget, whose
 /// lines iced lets nothing outside it place.
@@ -575,7 +575,7 @@ pub struct Dialog<'a, Message, Renderer> {
     close: Option<Box<ResolvedTheme>>,
     has_title: bool,
     /// Whether the content is, or has, a body text or the check box that
-    /// keeps the dialog from being shown again ([`Dialog::body_text`]);
+    /// keeps the dialog from being shown again ([`Dialog::has_body_text`]);
     /// `None` where the application has not said.
     has_body_text: Option<bool>,
     has_close: bool,
@@ -647,7 +647,7 @@ where
     /// The title, in `dialog.title` on one line, its end "…" where it is
     /// wider than the panel: at the header's leading end, or in the middle
     /// of the panel, clear of the close button, as `dialog.text_align`
-    /// states ([`Self::body_text`]).
+    /// states ([`Self::has_body_text`]).
     #[must_use]
     pub fn title(mut self, title: impl Into<String>) -> Self {
         let [_, _, slot, _, _] = &mut self.parts;
@@ -660,10 +660,14 @@ where
     /// that keeps the dialog from being shown again: where the theme states
     /// `dialog.text_align` `StartWithBody` the title stands at the header's
     /// leading end with one and in the middle without. An icon or another
-    /// control in the content is neither. Where the application does not
-    /// say, a content that takes no room has none, every other one has.
+    /// control in the content is neither.
+    ///
+    /// Where the application does not say, any content counts as text, as
+    /// the dialog sees its size and not what it holds: one that takes no
+    /// room is none, every other one is. A dialog whose content is without a
+    /// text (an icon, a field) says `false`.
     #[must_use]
-    pub fn body_text(mut self, has_body_text: bool) -> Self {
+    pub fn has_body_text(mut self, has_body_text: bool) -> Self {
         self.has_body_text = Some(has_body_text);
         self
     }
@@ -678,7 +682,7 @@ where
     /// `true` they then stand in a column, each as wide as the row, in the
     /// order given, `dialog.button_stack_gap` apart (`dialog.button_gap`
     /// where it states none), and so do more buttons than
-    /// `dialog.button_row_most`. Where the theme states
+    /// `dialog.button_row_max`. Where the theme states
     /// `dialog.button_row_shares` `Equal` each is as wide as its share of
     /// the row, one that needs more as wide as it needs, those after it
     /// sharing the rest. A space that fills parts the buttons before it

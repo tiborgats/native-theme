@@ -73,12 +73,12 @@ pub(super) enum Narrow {
     /// In a column, each as wide as the row (`dialog.button_row_stacks`
     /// `true`).
     Stacked,
-    /// In equal shares of the row at every width, `least` shares or more,
+    /// In equal shares of the row at every width, `min_shares` or more,
     /// fewer buttons in the trailing ones (`dialog.button_row_shares`
     /// `Equal`), one that needs more than its share as wide as it needs and
     /// those after it sharing the rest; in a column where one is wider than
     /// its share and the theme stacks them.
-    Equal { least: u32, stacks: bool },
+    Equal { min_shares: u32, stacks: bool },
     /// In the one row, each at most an equal share of it in whole pixels
     /// (`dialog.button_row_shares` `EqualUpToNatural`, kde-more.md K1070),
     /// where all fit too: at the dialog's own width, measured with each as
@@ -247,7 +247,7 @@ where
 
     /// The buttons in equal shares of the room of `limits`, or of the room
     /// in which the widest of them has its own width where nothing bounds
-    /// it: at least `least` shares, [`Rules::gap`] apart, fewer buttons in
+    /// it: at least `min_shares`, [`Rules::gap`] apart, fewer buttons in
     /// the trailing ones; one that needs more than its share by [`shared`].
     /// Where `stacks`, and one is wider than its share, in a column.
     fn equal(
@@ -255,11 +255,11 @@ where
         trees: &mut [Tree],
         renderer: &Renderer,
         limits: &layout::Limits,
-        (least, stacks): (u32, bool),
+        (min_shares, stacks): (u32, bool),
     ) -> layout::Node {
         let count = self.count();
-        let shares = match usize::try_from(least) {
-            Ok(least) => count.max(least),
+        let shares = match usize::try_from(min_shares) {
+            Ok(min_shares) => count.max(min_shares),
             Err(_) => count,
         };
         let empty = shares.saturating_sub(count) as f32;
@@ -420,10 +420,10 @@ where
         if self.is_over() {
             return self.stacked(&mut tree.children, renderer, limits);
         }
-        if let Narrow::Equal { least, stacks } = self.narrow
+        if let Narrow::Equal { min_shares, stacks } = self.narrow
             && self.count() > 0
         {
-            return self.equal(&mut tree.children, renderer, limits, (least, stacks));
+            return self.equal(&mut tree.children, renderer, limits, (min_shares, stacks));
         }
         // Without bounds while the dialog measures its own width.
         if self.narrow == Narrow::Shares && limits.max().width.is_finite() {

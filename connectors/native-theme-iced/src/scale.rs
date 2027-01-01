@@ -604,7 +604,10 @@ pub(crate) fn widget_drawn(bounds: Rectangle) -> Option<Restore<Option<Rectangle
 /// iced for the window's scale (`iced::window::scale_factor(id)`), multiply
 /// it by the application's own `scale_factor` where it sets one, keep it
 /// for that window, and hand it to [`window_scale`] in that window's
-/// `view`.
+/// `view`. On Linux the window's handle then tells what draws it too, for the
+/// same context
+/// ([`with_display_backend`](native_theme::ThemeContext::with_display_backend);
+/// the crate's README reads it).
 ///
 /// ```rust,ignore
 /// fn subscription(_state: &State) -> iced::Subscription<Message> {

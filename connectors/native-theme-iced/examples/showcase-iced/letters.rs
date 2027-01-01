@@ -21,7 +21,7 @@ pub const WRAP: &str = "letters-wrap";
 /// What the letters do under `r`, and when their lines show.
 pub fn caption(r: &ResolvedTheme) -> &'static str {
     match r.typography.mnemonic_underline {
-        None | Some(MnemonicUnderline::Off) => {
+        None | Some(MnemonicUnderline::NoMnemonics) => {
             "The theme has no mnemonics: no letter is underlined, and none works a control."
         }
         Some(MnemonicUnderline::WhileAltHeld) => {
