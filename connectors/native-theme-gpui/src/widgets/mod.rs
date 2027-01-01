@@ -1433,8 +1433,8 @@ mod view_frame;
 pub use current_item::{CurrentAct, CurrentItem, CurrentKey, CurrentView, PressSeen, ScrollSeen};
 pub use item_selection::{
     HeaderSection, ItemSelection, KeyMenu, SelectMove, SelectPress, SelectionMode, SelectionUnit,
-    pointer_near, qt_centre, view_middle,
 };
+use item_selection::{pointer_near, qt_centre, view_middle};
 pub use list_row::ListRow;
 #[cfg(test)]
 pub(crate) use list_row::ListRowLook;

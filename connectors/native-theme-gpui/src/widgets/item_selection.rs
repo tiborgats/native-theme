@@ -781,16 +781,15 @@ impl ItemSelection {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct KeyMenu {
     /// The point the menu opens at, in the window: the current item's
-    /// centre ([`qt_centre`]), wherever it lies, in view or scrolled out of
-    /// it, the view not scrolled; with no current item the view's middle
-    /// ([`view_middle`]).
+    /// centre, wherever it lies, in view or scrolled out of it, the view not
+    /// scrolled; with no current item the view's middle.
     pub at: Point<Pixels>,
     /// The current item, its row and its column (a list's 0), where one is.
     pub item: Option<(usize, usize)>,
     /// Right to left, whether the menu's top right corner lies at `at`, as a
     /// menu the pointer opens (K701), because the pointer was last seen
-    /// near `at` ([`pointer_near`]); else its top left corner lies there, as
-    /// always left to right.
+    /// near `at`; else its top left corner lies there, as always left to
+    /// right.
     pub ends_at: bool,
 }
 
@@ -804,7 +803,7 @@ pub struct KeyMenu {
 /// are truncated as Qt's integer rectangle has none (scale 1 alone
 /// measured).
 #[must_use]
-pub fn qt_centre(origin: f32, start: f32, length: f32) -> f32 {
+pub(super) fn qt_centre(origin: f32, start: f32, length: f32) -> f32 {
     let own = (start - origin).trunc();
     let last = own + length.trunc() - 1.0;
     origin + ((own + last) / 2.0).trunc()
@@ -816,7 +815,7 @@ pub fn qt_centre(origin: f32, start: f32, length: f32) -> f32 {
 /// of 340 x 202 gives (170, 100), 341 x 203 (170, 101), 342 x 204 (171,
 /// 101); K1185's 400 x 342, (200, 170)).
 #[must_use]
-pub fn view_middle(origin: Point<Pixels>, size: gpui::Size<Pixels>) -> Point<Pixels> {
+pub(super) fn view_middle(origin: Point<Pixels>, size: gpui::Size<Pixels>) -> Point<Pixels> {
     let w = f32::from(size.width).trunc();
     let h = f32::from(size.height).trunc();
     gpui::point(
@@ -832,7 +831,7 @@ pub fn view_middle(origin: Point<Pixels>, size: gpui::Size<Pixels>) -> Point<Pix
 /// −4 on either axis opens it at its left corner; measured at scale 1, in
 /// whole pixels).
 #[must_use]
-pub fn pointer_near(pointer: Point<Pixels>, at: Point<Pixels>) -> bool {
+pub(super) fn pointer_near(pointer: Point<Pixels>, at: Point<Pixels>) -> bool {
     let near = |p: Pixels, a: Pixels| (-3.0..=2.0).contains(&(f32::from(p) - f32::from(a)));
     near(pointer.x, at.x) && near(pointer.y, at.y)
 }
