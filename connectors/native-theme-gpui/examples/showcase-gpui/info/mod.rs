@@ -29,6 +29,7 @@ pub mod layout_kit;
 pub mod leaves;
 pub mod list_kit;
 pub mod overlays;
+pub mod questionnaire;
 pub mod registry;
 pub mod text;
 pub mod theme_map;

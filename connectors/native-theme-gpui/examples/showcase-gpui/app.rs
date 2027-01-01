@@ -636,6 +636,8 @@ pub(crate) struct Showcase {
     /// The Inputs page's Select and Combobox with rows of their own heights
     /// and its DatePicker of another time zone.
     pub(crate) inputs_kit: demo::inputs_kit::InputsKit,
+    /// The Inputs page's Questionnaire.
+    pub(crate) questionnaire: demo::questionnaire::QuestionnaireKit,
     pub(crate) checkbox_a: bool,
     pub(crate) checkbox_b: bool,
     pub(crate) checkbox_c: bool,
@@ -2023,6 +2025,7 @@ impl Showcase {
         // Calendar state
         let calendar_state = cx.new(|cx| gpui_component::calendar::CalendarState::new(window, cx));
         let inputs_kit = demo::inputs_kit::InputsKit::new(window, cx);
+        let questionnaire = demo::questionnaire::QuestionnaireKit::new(window, cx);
 
         // What the inspector shows. Created before the Data page's states:
         // their delegates build rows that report themselves to it.
@@ -2360,6 +2363,7 @@ impl Showcase {
             spelling_input_state,
             calendar_state,
             inputs_kit,
+            questionnaire,
             checkbox_a: true,
             checkbox_b: false,
             checkbox_c: false,

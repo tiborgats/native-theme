@@ -70,6 +70,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         include_str!("../examples/showcase-gpui/demo/list_kit.rs"),
     ),
     (
+        "demo/questionnaire.rs",
+        include_str!("../examples/showcase-gpui/demo/questionnaire.rs"),
+    ),
+    (
         "elements.rs",
         include_str!("../examples/showcase-gpui/elements.rs"),
     ),
@@ -153,6 +157,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
     (
         "info/overlays.rs",
         include_str!("../examples/showcase-gpui/info/overlays.rs"),
+    ),
+    (
+        "info/questionnaire.rs",
+        include_str!("../examples/showcase-gpui/info/questionnaire.rs"),
     ),
     (
         "info/registry.rs",

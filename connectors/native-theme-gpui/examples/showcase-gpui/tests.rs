@@ -84,7 +84,7 @@ use scene_read::{scene_quads, scene_underlines};
 /// clipped out of the frame and cannot be clicked, so this window is tall
 /// enough to hold the longest page whole. `every_page_lays_out` uses
 /// `WINDOW_SIZE` instead, which is what puts the scroll container to work.
-const TALL_WINDOW: gpui::Size<Pixels> = size(WINDOW_SIZE.width, px(9000.));
+const TALL_WINDOW: gpui::Size<Pixels> = size(WINDOW_SIZE.width, px(10000.));
 
 /// The desktop's settings, as `default` installs them
 /// (`support::read_system_theme`), for a test that installs them. On Linux
@@ -7783,6 +7783,76 @@ fn the_sidebar_samples_icons_fit_their_items(cx: &mut TestAppContext) {
             }
         }
     }
+}
+
+/// The Inputs page's Questionnaire: upstream's state takes the showcase's
+/// questions; the first, unanswered, holds the user back with an error; a
+/// click on an answer goes on to the second, which can be left unanswered,
+/// and then the answers are sent.
+#[gpui::test]
+fn the_questionnaire_asks_its_questions_in_turn(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Inputs);
+    let (state, failure) = read(&mut cx, &showcase, |this, _| {
+        (
+            this.questionnaire.state().clone(),
+            this.questionnaire.failure().cloned(),
+        )
+    });
+    assert_eq!(failure, None, "upstream refuses the questions");
+    let current = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| state.read(cx).current_item().map(|name| name.to_string()))
+    };
+    let alerts = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        draw(cx);
+        let sample = bounds_of(cx, crate::demo::questionnaire::QUESTIONNAIRE);
+        cx.update(|window, _| {
+            gpui_kit::test::TestQueryExt::find_all_by_role(window, gpui_kit::Role::Alert)
+                .into_iter()
+                .filter(|alert| sample.contains(&alert.bounds().center()))
+                .count()
+        })
+    };
+    assert_eq!(alerts(&mut cx), 0, "an error before any answer");
+    cx.update(|window, cx| state.update(cx, |state, cx| state.go_next(window, cx)));
+    assert_eq!(current(&mut cx).as_deref(), Some("scheme"));
+    assert_eq!(alerts(&mut cx), 1, "no error for the missing answer");
+    click(&mut cx, "inputs-questionnaire-dark");
+    cx.run_until_parked();
+    draw(&mut cx);
+    assert_eq!(
+        current(&mut cx).as_deref(),
+        Some("parts"),
+        "the answer does not go on to the next question"
+    );
+    click(&mut cx, "inputs-questionnaire-sizes");
+    cx.update(|window, cx| state.update(cx, |state, cx| state.submit(window, cx)));
+    let complete = cx.update(|_, cx| state.read(cx).is_complete());
+    assert!(complete, "the answers are not sent");
+}
+
+/// Questions upstream's state refuses are reported, and the sample keeps
+/// those it takes: without the loop there would be no state to show, or a
+/// panic.
+#[gpui::test]
+fn refused_questions_are_reported(cx: &mut TestAppContext) {
+    use gpui_component::questionnaire::{QuestionnaireItemDefinition, QuestionnaireSchemaError};
+    let (_showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    let twice = vec![
+        QuestionnaireItemDefinition::new("one", "One"),
+        QuestionnaireItemDefinition::new("one", "One again"),
+    ];
+    let mut failure = None;
+    let state = cx
+        .update(|_, cx| cx.new(|cx| crate::demo::questionnaire::state_of(twice, &mut failure, cx)));
+    assert_eq!(
+        failure,
+        Some(QuestionnaireSchemaError::DuplicateItem("one".into()))
+    );
+    assert_eq!(cx.update(|_, cx| state.read(cx).total()), 1);
 }
 
 /// The Data page's List with a `ListSeparatorItem`: a click on an item

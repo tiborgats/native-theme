@@ -168,6 +168,7 @@ pub(crate) mod editor;
 pub(crate) mod inputs_kit;
 pub(crate) mod layout_kit;
 pub(crate) mod list_kit;
+pub(crate) mod questionnaire;
 
 /// The `Icon` `drawn` is: gpui-component's `icon` where the built-in set is
 /// chosen, the chosen set's as an SVG otherwise, and `None` where that set
