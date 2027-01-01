@@ -2654,9 +2654,15 @@ impl RenderOnce for TabBar {
                 line
             }
         });
+        let by_hand = window
+            .use_keyed_state(format!("{}-by-hand", self.id), cx, |_, _| {
+                flare::ByHand::default()
+            })
+            .read(cx)
+            .clone();
         let clearing = outward
             .filter(|_| !self.wrap && !disabled && paged.is_none() && dragged.is_none())
-            .map(|room| flare::clearing(scroll.clone(), selected, room));
+            .map(|room| flare::clearing(scroll.clone(), selected, room, by_hand));
         let width_check = width_probe(current, scroll.clone(), selected, total, self.wrap);
         if let Some((_, picture)) = picture {
             moving.update(cx, |moving, _| {
