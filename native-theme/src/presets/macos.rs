@@ -3385,7 +3385,7 @@ const SLIDER_TICK_WIDTH: f32 = 2.0;
 
 /// One turn of the spinner's spokes, 800 ms, on macOS 15 and 26
 /// (measured/macos.md A6; MAC-33.4).
-const SPINNER_PERIOD_MS: u32 = 800;
+const SPINNER_PERIOD_MS: f32 = 800.0;
 
 /// The spinner's eight spokes, alike on macOS 14, 15 and 26 and in both
 /// schemes: each one's length and width, in parts of the diameter (fits.md
