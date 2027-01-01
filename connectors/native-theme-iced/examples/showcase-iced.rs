@@ -19994,6 +19994,56 @@ const COLOUR_ROWS: [ColourRow; 8] = [
     ColourRow::Listed(Color::from_rgb8(255, 0, 255)),
 ];
 
+/// The keys `widgets::DropDown` binds as `combo_box.interaction` names them.
+fn drop_down_keys(r: &native_theme::ResolvedTheme) -> &'static str {
+    use native_theme::ComboBoxInteraction as Keys;
+    match r.combo_box.interaction {
+        Some(Keys::QComboBox) => {
+            "QComboBox's: closed, Up, Down, Page Up, Page Down, Home, End and a letter choose, \
+             Space, Alt+Down and F4 open; open, Up, Down, Home and End move the row, Enter \
+             chooses it, Escape closes"
+        }
+        Some(Keys::GtkDropDown) => {
+            "GtkDropDown's: closed, Space and Enter open; open, the arrows, Home, End, the page \
+             keys and Space mark a row, Tab moves the focus alone, Enter chooses the marked row \
+             or the one the pointer went to since, Escape closes"
+        }
+        Some(Keys::NsPopUpButton) => {
+            "NSPopUpButton's: closed, Space, Down and Alt+Down open; open, Down and Up move, a \
+             letter goes to the first row that begins with it, Enter chooses, Escape closes"
+        }
+        Some(Keys::WinUiComboBox) => {
+            "WinUI's ComboBox's: closed, Up, Down, Home, End, a letter and the wheel over the \
+             focused box choose, Enter, Space, F4, Alt+Up and Alt+Down open; open, the moving \
+             keys move the row, Enter and Space choose it, a letter chooses at once, F4, Alt+Up, \
+             Alt+Down and Tab close, Escape closes and brings the choice back"
+        }
+        _ => "none: the theme states no combo_box.interaction",
+    }
+}
+
+/// The keys `widgets::ComboBox`, the editable box, binds as
+/// `combo_box.interaction` names them; GTK has no such box.
+fn combo_box_keys(r: &native_theme::ResolvedTheme) -> &'static str {
+    use native_theme::ComboBoxInteraction as Keys;
+    match r.combo_box.interaction {
+        Some(Keys::QComboBox) => {
+            "QComboBox's: closed, Up, Down, Page Up and Page Down choose, Alt+Down and F4 open; \
+             open, Up, Down, Home and End move the row, Enter chooses it, Escape closes"
+        }
+        Some(Keys::NsPopUpButton) => {
+            "AppKit's: closed, Down opens; open, Down and Up move the row, Enter chooses it, \
+             Escape closes"
+        }
+        Some(Keys::WinUiComboBox) => {
+            "WinUI's editable ComboBox's: what is typed is completed; closed, Down, Up and F4 \
+             open; open, Down and Up write their row into the text; Enter, Tab and the loss of \
+             the focus take the option the text is, Escape brings back the text last taken"
+        }
+        _ => "no platform's own: the theme's combo_box.interaction states none of an editable box",
+    }
+}
+
 /// The Widget Info of the Selection page's colour combo box.
 fn colour_combo_box_info(state: &State) -> String {
     let next = state.shown();
@@ -20072,6 +20122,7 @@ fn colour_combo_box_info(state: &State) -> String {
                 "combo_box.swatch.row_inset from the row's edge; the row's content room \
                  where unstated",
             ),
+            ("keys", drop_down_keys(next)),
             ("rows", rows.as_str()),
             ("row highlight", rows_home),
             (
@@ -20346,6 +20397,7 @@ fn combo_box_info(state: &State) -> String {
             ("text", text.as_str()),
             ("arrow column", column.as_str()),
             ("list rows", rows.as_str()),
+            ("keys", combo_box_keys(next)),
         ],
         &[(
             "search",

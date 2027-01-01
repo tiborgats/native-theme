@@ -501,11 +501,47 @@ fn an_application_that_filters_hears_what_is_typed() -> TestResult {
     Ok(())
 }
 
+/// The Escape that closed the list is the box's until it is let go of
+/// (E120), and the wheel over the box does nothing while the list is open
+/// (E122). Without it a held Escape would close the dialog round the box
+/// too, and the wheel choose behind the list.
+#[test]
+fn a_held_escape_and_the_wheel_stay_the_open_boxs() -> TestResult {
+    let (r, all) = (theme(), names());
+    let away = mouse::Cursor::Unavailable;
+    let escape = || keyboard::Key::Named(Escape);
+    let held = || held_key(escape(), None, true, Modifiers::empty());
+    let let_go = Event::Keyboard(keyboard::Event::KeyReleased {
+        key: escape(),
+        modified_key: escape(),
+        physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+        location: keyboard::Location::Standard,
+        modifiers: Modifiers::empty(),
+    });
+    let wheel = Event::Mouse(mouse::Event::WheelScrolled {
+        delta: mouse::ScrollDelta::Lines { x: 0.0, y: 1.0 },
+    });
+    let mut app = App::new(&r, &all, "Charlie")?;
+    app.window.focus(ID);
+    let _ = app.send(plain(F4), away)?;
+    let over = mouse::Cursor::Available(Point::new(40.0, 30.0));
+    assert!(app.send(wheel, over)?, "the wheel");
+    assert!(is_open(&app.window), "precondition");
+    assert!(app.picked.borrow().is_empty(), "the wheel");
+    assert!(app.send(plain(Escape), away)?);
+    assert!(!is_open(&app.window));
+    for (event, kept) in [(held(), true), (let_go, true), (held(), false)] {
+        let what = format!("{event:?}");
+        assert_eq!(app.send(event, away)?, kept, "{what}");
+    }
+    Ok(())
+}
+
 /// The option a completed text is, is taken however the field loses the
-/// focus, by a press elsewhere or by the application, but not as the window
-/// loses it, and a text that is no option stays the application's. E58 reads
-/// Tab alone: the rest is the connectors' choice. Without it the field would
-/// show Bravo and the application never hear of it.
+/// focus, by a press elsewhere or by the application (E121), but not as the
+/// window loses it, the connectors' choice, and a text that is no option
+/// stays the application's. Without it the field would show Bravo and the
+/// application never hear of it.
 #[test]
 fn leaving_the_field_takes_its_option() -> TestResult {
     let (r, all) = (theme(), names());
