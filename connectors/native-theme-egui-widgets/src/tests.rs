@@ -89,6 +89,7 @@ mod table;
 mod table_current;
 mod text_rows;
 mod ticks;
+mod whole_ring;
 
 // ---- harness ----------------------------------------------------------------------------------
 

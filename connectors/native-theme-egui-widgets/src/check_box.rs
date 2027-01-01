@@ -45,7 +45,8 @@ use crate::{fade, focus_line, keys, look, marks, reads, scope, text};
 ///
 /// Where `checkbox.container` states its focus as a line under the label
 /// (`FocusKind::Underline`), the line is painted here, cut to the widget's rectangle, and comes
-/// and goes by the fades the part states.
+/// and goes by the fades the part states. Where it states a ring (`FocusKind::Ring`), the
+/// connector's ring goes round the whole widget, in place of the box's (`checkbox.indicator`'s).
 ///
 /// [`FlagFades::indicator_passes`]: native_theme_egui::FlagFades::indicator_passes
 ///
@@ -532,7 +533,11 @@ fn add_box(
         let by = crate::parts::across(box_rect, response.rect, ppp);
         let ring = box_rect.translate(egui::vec2(by, 0.0)).round_to_pixels(ppp);
         let corners = style.checkbox_frame.corner_radius;
-        native_theme_egui::register_focus_shape(ui.ctx(), response.id, ring, corners);
+        let (ctx, chosen) = (ui.ctx(), *checked && !indeterminate);
+        let (container, indicator) = (|s| checkbox.container(s), |s| checkbox.indicator(s));
+        if contained::rings_indicator(ctx, response.id, chosen, container, indicator) {
+            native_theme_egui::register_focus_shape(ctx, response.id, ring, corners);
+        }
     }
     // the line under the label's mark, where the text stands now (K627, K709)
     if let Some((marked, galley)) = &underlined {

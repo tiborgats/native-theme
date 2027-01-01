@@ -1,0 +1,168 @@
+//! A ring the theme states on `checkbox.container` and `radio.container` (the 0.8.4 spec, §6, "a
+//! `Ring` round `container`"): round the whole control, its label included, at its two offsets.
+
+use std::sync::Arc;
+
+use super::focus_ring::{both_ways, ring_of, rings, row, tab_events};
+use super::motion::Scene;
+use super::*;
+
+use crate::check_box::CheckBox;
+use native_theme_egui::native_theme::{
+    CheckboxRule, Color, Corners, FocusIndicator, FocusKind, PartPatch, RadioRule, Stroke,
+    ThemePatch, WidgetState as S,
+};
+
+/// The ring of these tests, in a colour no part of kde-breeze has.
+const RING: (f32, egui::Color32, f32) = (3.0, egui::Color32::from_rgb(255, 0, 255), 3.0);
+
+/// kde-breeze with [`RING`], 3 above and below and `sides` at the sides where given, on both
+/// containers, their corners 5 and the ring's own `corners`.
+fn ringed_whole(sides: Option<f32>, corners: Option<Corners>) -> NtTheme {
+    let (width, _, offset) = RING;
+    let mut ring = FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(width, Color::new(1.0, 0.0, 1.0, 1.0)),
+        Stroke::None,
+        offset,
+        corners,
+        None,
+    );
+    ring.offset_sides = sides;
+    let part = PartPatch::new()
+        .corners(Corners::uniform(5.0))
+        .focus(Some(Arc::new(ring)));
+    NtTheme::preset(Preset::KdeBreeze).with_patch(
+        ThemePatch::new()
+            .checkbox(
+                CheckboxRule::new()
+                    .states(S::FOCUSED)
+                    .container(part.clone()),
+            )
+            .radio(RadioRule::new().states(S::FOCUSED).container(part)),
+    )
+}
+
+type Add = fn(&mut egui::Ui) -> egui::Response;
+
+/// egui's and our check box and radio button, chosen and not.
+const WAYS: [(&str, Add); 6] = [
+    ("egui's check box", |ui| {
+        ui.native_scope(Role::Checkbox, RoleVariant::Normal, |ui| {
+            ui.checkbox(&mut false, "Label")
+        })
+        .inner
+    }),
+    ("our check box", |ui| {
+        ui.add(CheckBox::new(&mut false, "Label"))
+    }),
+    ("our checked box", |ui| {
+        ui.add(CheckBox::new(&mut true, "Label"))
+    }),
+    ("egui's radio button", |ui| {
+        ui.native_scope(Role::Radio, RoleVariant::Selected, |ui| {
+            ui.radio(true, "Label")
+        })
+        .inner
+    }),
+    ("our radio button", |ui| {
+        ui.add(RadioButton::new(false, "Label"))
+    }),
+    ("our chosen radio button", |ui| {
+        ui.add(RadioButton::new(true, "Label"))
+    }),
+];
+
+/// The ring lies round the widget, 7 from its sides and 3 above and below it, with the
+/// container's corners grown by 3, left to right and right to left, within its clip; and the
+/// indicator, whose own ring the theme states too, has none. Without the container's read the
+/// ring is the indicator's alone; without the widgets' word of it, from right to left the
+/// container's ring goes round the box; without `offset_sides` it lies 3 from the sides.
+#[test]
+fn a_ring_on_the_container_goes_round_box_and_label() -> TestResult {
+    let r = light(&NtTheme::preset(Preset::KdeBreeze));
+    let indicators = [
+        ring_of(&r.checkbox.indicator(S::FOCUS_VISIBLE))?,
+        ring_of(&r.radio.indicator(S::FOCUS_VISIBLE))?,
+    ];
+    for (name, add) in WAYS {
+        for (rtl, theme) in both_ways(&ringed_whole(Some(7.0), None)) {
+            let mut scene = Scene::new(&theme, row(rtl, add));
+            let (out, widget) = scene.at(0.0, tab_events());
+            assert!(widget.has_focus(), "{name}");
+            let at = widget.rect.expand2(egui::vec2(7.0, 3.0));
+            assert_eq!(
+                rings(&out, RING),
+                [(at, egui::CornerRadius::same(8))],
+                "{name}, rtl {rtl}: {:?}",
+                widget.rect
+            );
+            for own in indicators {
+                assert_eq!(rings(&out, own), [], "{name}, rtl {rtl}: the indicator's");
+            }
+            let drawn = at.expand(RING.0 - 0.01);
+            let clips: Vec<_> = out
+                .shapes
+                .iter()
+                .filter(|s| as_rect(&s.shape).is_some_and(|s| s.rect == at))
+                .map(|s| s.clip_rect)
+                .collect();
+            assert!(
+                clips.iter().all(|clip| clip.contains_rect(drawn)) && !clips.is_empty(),
+                "{name}, rtl {rtl}: {drawn:?} cut to {clips:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Where the theme states no offset of the sides, the one offset holds on all four; and the
+/// ring's own corners, where it states them, are its inner edge's as they are.
+#[test]
+fn a_container_s_ring_of_one_offset_and_its_own_corners() {
+    for (name, add) in WAYS {
+        for (rtl, theme) in both_ways(&ringed_whole(None, Some(Corners::uniform(9.0)))) {
+            let mut scene = Scene::new(&theme, row(rtl, add));
+            let (out, widget) = scene.at(0.0, tab_events());
+            assert_eq!(
+                rings(&out, RING),
+                [(widget.rect.expand(3.0), egui::CornerRadius::same(9))],
+                "{name}, rtl {rtl}"
+            );
+        }
+    }
+}
+
+/// A theme that states a ring neither on the indicator nor on the container (adwaita) has its
+/// one ring round the whole of our check box and radio button, from right to left too, where
+/// they name the indicator's place only for a ring of the indicator's own.
+#[test]
+fn the_scheme_s_ring_goes_round_the_whole_control_both_ways() -> TestResult {
+    let adwaita = NtTheme::preset(Preset::Adwaita);
+    let r = light(&adwaita);
+    let Stroke::Uniform { width, .. } = r.focus_ring.stroke else {
+        return Err("adwaita's ring is one line".into());
+    };
+    let colour = native_theme_egui::focus_ring_color(&r);
+    let offset = r.focus_ring.offset;
+    let ours: [(&str, Add); 2] = [
+        ("our check box", |ui| {
+            ui.add(CheckBox::new(&mut false, "Label"))
+        }),
+        ("our radio button", |ui| {
+            ui.add(RadioButton::new(false, "Label"))
+        }),
+    ];
+    for (name, add) in ours {
+        for (rtl, theme) in both_ways(&adwaita) {
+            let mut scene = Scene::new(&theme, row(rtl, add));
+            let (out, widget) = scene.at(0.0, tab_events());
+            let at: Vec<_> = rings(&out, (width, colour, offset))
+                .into_iter()
+                .map(|(at, _)| at)
+                .collect();
+            assert_eq!(at, [widget.rect.expand(offset)], "{name}, rtl {rtl}");
+        }
+    }
+    Ok(())
+}

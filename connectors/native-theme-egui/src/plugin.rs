@@ -22,6 +22,8 @@ pub(crate) struct FocusRingSource {
     pub color: Option<Rgba>,
     pub width: Read<f32>,
     pub offset: Read<f32>,
+    /// The offset at the left and right edges, where the theme states one of its own.
+    pub sides: Read<f32>,
     pub keyboard_only: bool,
     /// The second ring inside the first, its colour and width, where the theme states one.
     pub inner: Option<(Rgba, (f32, &'static str))>,
@@ -30,6 +32,9 @@ pub(crate) struct FocusRingSource {
     pub corners: Option<RingCorners>,
     /// The corners' home, which a note names where they are not finite.
     pub corners_path: &'static str,
+    /// The corners of the whole control and their home, where the ring is stated on the part
+    /// that holds the indicator and the label (`checkbox.container`, `radio.container`).
+    pub around: Option<(RingCorners, &'static str)>,
 }
 
 /// The ring a role's part states of its own (`PartStyle.focus`, 0.8.0 spec §2 `FocusIndicator`),
@@ -154,7 +159,7 @@ pub(crate) enum RingCorners {
     Pill,
 }
 
-/// Spec §6.18: the ring from its colour, width and offset. A non-finite width or offset is
+/// Spec §6.18: the ring from its colour, width and offsets. A non-finite width or offset is
 /// egui's own value — no ring — with a `Note::ValueSanitised` per leaf, and so is one the theme
 /// states none of; a stated zero width is no ring and no note, as a zero width is no band in
 /// gpui's `focus_band_on` (`connectors/native-theme-gpui/src/colors.rs`). The offset is kept
@@ -164,7 +169,7 @@ pub(crate) fn build_focus_ring_from(
     notes: &mut Vec<Note>,
 ) -> Option<FocusRing> {
     let mut finite = true;
-    for (v, path) in [src.width, src.offset].into_iter().flatten() {
+    for (v, path) in [src.width, src.offset, src.sides].into_iter().flatten() {
         if !v.is_finite() {
             push_note(notes, Note::ValueSanitised { path });
             finite = false;
@@ -187,25 +192,38 @@ pub(crate) fn build_focus_ring_from(
     });
     // the stated corners are the ring's rect's, the line the offset places (0.8.0 spec §2,
     // `FocusIndicator`), laid at whole points on that rect ([`ring_corners`])
-    let corners = match src.corners {
-        Some(RingCorners::Radii(radii)) if radii.iter().any(|r| !r.is_finite()) => {
-            push_note(
-                notes,
-                Note::ValueSanitised {
-                    path: src.corners_path,
-                },
-            );
-            None
-        }
-        stated => stated,
-    };
+    let corners = src
+        .corners
+        .and_then(|corners| finite_corners(corners, src.corners_path, notes));
+    // a control whose own corners are not finite has square ones, as egui's zero
+    let around = src.around.map(|(corners, path)| {
+        finite_corners(corners, path, notes).unwrap_or(RingCorners::Radii([0.0; 4]))
+    });
     Some(FocusRing {
         stroke: egui::Stroke::new(width, to_color32(color)),
         offset,
+        sides: src.sides.map_or(offset, |(sides, _)| sides),
         keyboard_only: src.keyboard_only,
         inner,
         corners,
+        around,
     })
+}
+
+/// `corners`, whose home is `path`, where every radius is finite; else none and a
+/// [`Note::ValueSanitised`].
+fn finite_corners(
+    corners: RingCorners,
+    path: &'static str,
+    notes: &mut Vec<Note>,
+) -> Option<RingCorners> {
+    if let RingCorners::Radii(radii) = corners
+        && radii.iter().any(|r| !r.is_finite())
+    {
+        push_note(notes, Note::ValueSanitised { path });
+        return None;
+    }
+    Some(corners)
 }
 
 /// The one temporary `Context` data entry per viewport holding this pass's scope records and
@@ -1674,7 +1692,8 @@ fn indicator_of(
 /// the base style's look, `button.body`'s (`Role::Button`, `Normal`), and so its ring. Either is
 /// shown as its own trigger says, round the shape registered for the widget
 /// ([`register_focus_shape`]), else round the widget; a part's own ring round the box of a check
-/// box and the circle of a radio button ([`indicator_of`]).
+/// box and the circle of a radio button ([`indicator_of`]), but for one their `container` states
+/// ([`FocusRing::around`]), which goes round the whole widget.
 fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
     let ctx = ui.ctx();
     let Some(atlas) = ThemeAtlas::from_ctx(ctx) else {
@@ -1728,17 +1747,21 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
             }
             (*rect, *radius)
         }
-        None => indicator
-            .and_then(|indicator| indicator_of(ctx, &widget, indicator))
-            .unwrap_or_else(|| {
-                let base = ui.style().visuals.widgets.active.corner_radius;
-                (
-                    widget.rect,
-                    scope.map_or(base, |look| look.corners(&widget)),
-                )
-            }),
+        None => match ring.around {
+            Some(corners) => (widget.rect, ring_corners(corners, widget.rect)),
+            None => indicator
+                .and_then(|indicator| indicator_of(ctx, &widget, indicator))
+                .unwrap_or_else(|| {
+                    let base = ui.style().visuals.widgets.active.corner_radius;
+                    (
+                        widget.rect,
+                        scope.map_or(base, |look| look.corners(&widget)),
+                    )
+                }),
+        },
     };
-    let rect = edge.expand(ring.offset);
+    let offsets = egui::vec2(ring.sides, ring.offset);
+    let rect = edge.expand2(offsets);
     if !rect.is_positive() {
         return; // no ring (`Rect::NOTHING`), or an inset larger than the widget
     }
@@ -1746,7 +1769,8 @@ fn paint_focus_ring(ui: &egui::Ui, by_key: bool) {
         || grow(radius, ring.offset, edge),
         |c| ring_corners(c, rect),
     );
-    let clip = shown.expand((ring.offset + ring.stroke.width).max(0.0));
+    let reach = offsets + egui::Vec2::splat(ring.stroke.width);
+    let clip = shown.expand2(reach.max(egui::Vec2::ZERO));
     let painter = ctx.layer_painter(widget.layer_id).with_clip_rect(clip);
     painter.rect_stroke(rect, corners, ring.stroke, StrokeKind::Outside);
     // the second ring inside the first, its outer edge the first's inner edge
@@ -1827,6 +1851,29 @@ mod tests {
             notes,
             vec![Note::ValueSanitised {
                 path: "focus_ring.offset"
+            }]
+        );
+        Ok(())
+    }
+
+    /// The offset at the sides is the theme's where it states one, the one offset where it states
+    /// none; a non-finite one is no ring, noted at its home.
+    #[test]
+    fn a_stated_offset_of_the_sides_is_the_ring_s() -> TestResult {
+        let mut notes = Vec::new();
+        let mut theme = theme_with(2.0, 3.0)?;
+        for (stated, sides) in [(None, 3.0), (Some(7.0), 7.0), (Some(-1.0), -1.0)] {
+            theme.focus_ring.offset_sides = stated;
+            let ring = build_focus_ring(&theme, &mut notes)?.ok_or("a ring")?;
+            assert_eq!((ring.offset, ring.sides), (3.0, sides), "{stated:?}");
+        }
+        assert!(notes.is_empty());
+        theme.focus_ring.offset_sides = Some(f32::NAN);
+        assert!(build_focus_ring(&theme, &mut notes)?.is_none());
+        assert_eq!(
+            notes,
+            vec![Note::ValueSanitised {
+                path: "focus_ring.offset_sides"
             }]
         );
         Ok(())

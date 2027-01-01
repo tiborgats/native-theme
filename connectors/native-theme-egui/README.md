@@ -951,7 +951,8 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   without bound. It is no note, as it depends on the box drawn, not on the
   theme alone.
 - **Focus rings:** the plugin strokes the ring outward from the widget's edge
-  grown by its offset, and a second ring inward where the theme states
+  grown by its offset (`offset_sides` at the left and right, where the theme
+  states one), and a second ring inward where the theme states
   `inner_stroke`. For the global ring (`focus_ring`), a `Fill` or `Underline`
   kind, a second ring stated per side and concentric corners make `to_theme`
   fail with `Unmapped`; a ring stated per side is drawn as no ring. A widget
@@ -961,7 +962,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   (`FocusKind::Underline`) of `expander.header`, `checkbox.container` and
   `radio.container` is no ring: the `Expander`, `CheckBox` and `RadioButton` of
   `native-theme-egui-widgets` draw it, egui's own `CollapsingHeader`,
-  `Checkbox` and `RadioButton` do not. The parts:
+  `Checkbox` and `RadioButton` do not. A `FocusKind::Ring` stated on
+  `checkbox.container` or `radio.container` goes round the whole widget, its
+  label included, in place of the indicator's ring; where it states no corners
+  of its own, the container's grow by the offset. The parts:
 
   | Role | Part |
   |---|---|

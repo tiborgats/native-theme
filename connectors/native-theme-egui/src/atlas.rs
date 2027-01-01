@@ -147,7 +147,10 @@ pub(crate) type StylePatch<'a> = Box<dyn Fn(&mut egui::Style) + 'a>;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct FocusRing {
     pub(crate) stroke: egui::Stroke,
+    /// The distance of its inner edge above and below.
     pub(crate) offset: f32,
+    /// The distance at the left and right, `offset` where the theme states no other.
+    pub(crate) sides: f32,
     pub(crate) keyboard_only: bool,
     /// The second ring inside the first, where the theme states one.
     pub(crate) inner: Option<egui::Stroke>,
@@ -155,6 +158,10 @@ pub(crate) struct FocusRing {
     /// laid on the ring at its draw (`plugin::ring_corners`); `None` keeps the widget's grown
     /// by the offset.
     pub(crate) corners: Option<crate::plugin::RingCorners>,
+    /// The corners of the part that states a ring round the whole control, a check box's and a
+    /// radio button's `container`: the ring then goes round the widget, its label included, not
+    /// round its indicator, and where it has no corners of its own these grow by the offset.
+    pub(crate) around: Option<crate::plugin::RingCorners>,
 }
 
 /// One colour scheme's compiled styles (spec §3.4).

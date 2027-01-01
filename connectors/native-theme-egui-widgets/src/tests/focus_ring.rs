@@ -11,7 +11,7 @@ use native_theme_egui::native_theme::{Direction, FocusKind, PartStyle, Stroke, W
 type Add<'a> = Box<dyn FnMut(&mut egui::Ui) -> egui::Response + 'a>;
 
 /// The ring `part` states of its own: its width, colour and offset.
-fn ring_of(part: &PartStyle) -> Result<(f32, egui::Color32, f32), String> {
+pub(super) fn ring_of(part: &PartStyle) -> Result<(f32, egui::Color32, f32), String> {
     let focus = part.focus.as_ref().ok_or("the part states no ring")?;
     let Stroke::Uniform { width, color, .. } = focus.stroke else {
         return Err("the ring is one line".to_owned());
@@ -20,7 +20,7 @@ fn ring_of(part: &PartStyle) -> Result<(f32, egui::Color32, f32), String> {
 }
 
 /// The rings of `width` and `colour` in `out`: their inner edges and corners.
-fn rings(
+pub(super) fn rings(
     out: &egui::FullOutput,
     (width, colour, _): (f32, egui::Color32, f32),
 ) -> Vec<(egui::Rect, egui::CornerRadius)> {
@@ -35,12 +35,12 @@ fn rings(
         .collect()
 }
 
-fn tab_events() -> Vec<egui::Event> {
+pub(super) fn tab_events() -> Vec<egui::Event> {
     tab().events
 }
 
 /// `theme` as it is, and resolved from right to left.
-fn both_ways(theme: &NtTheme) -> [(bool, NtTheme); 2] {
+pub(super) fn both_ways(theme: &NtTheme) -> [(bool, NtTheme); 2] {
     let turned = theme
         .clone()
         .with_transform(|r| r.context.direction = Direction::Rtl);
@@ -48,7 +48,7 @@ fn both_ways(theme: &NtTheme) -> [(bool, NtTheme); 2] {
 }
 
 /// `add` in a row that runs from right to left where `rtl`.
-fn row(
+pub(super) fn row(
     rtl: bool,
     mut add: impl FnMut(&mut egui::Ui) -> egui::Response,
 ) -> impl FnMut(&mut egui::Ui) -> egui::Response {

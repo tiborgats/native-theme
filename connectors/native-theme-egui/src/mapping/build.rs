@@ -2765,6 +2765,7 @@ pub(crate) struct RingHomes {
     kind: &'static str,
     stroke_width: &'static str,
     offset: &'static str,
+    offset_sides: &'static str,
     inner_stroke: &'static str,
     inner_width: &'static str,
     corners: &'static str,
@@ -2777,6 +2778,7 @@ macro_rules! ring_homes {
             kind: concat!($p, $at, ".kind"),
             stroke_width: concat!($p, $at, ".stroke.width"),
             offset: concat!($p, $at, ".offset"),
+            offset_sides: concat!($p, $at, ".offset_sides"),
             inner_stroke: concat!($p, $at, ".inner_stroke"),
             inner_width: concat!($p, $at, ".inner_stroke.width"),
             corners: concat!($p, $at, ".corners"),
@@ -2840,12 +2842,75 @@ fn focus_part(
     })
 }
 
+/// The part that holds a check box's or a radio button's indicator and its label, asked at
+/// `state`, where it states a ring of its own (`FocusKind::Ring`), with the homes of the ring's
+/// fields and of the part's corners at `FOCUSED` and at `FOCUS_VISIBLE`: the ring round the whole
+/// control, taken in place of the indicator's. `None` for any other role and where the part
+/// states none, or a line under the label, which the widgets crate draws.
+fn ringed_container(
+    r: &ResolvedTheme,
+    role: crate::Role,
+    state: WidgetState,
+) -> Option<(PartStyle, [RingHomes; 2], [&'static str; 2])> {
+    let (part, homes, corners) = match role {
+        crate::Role::Checkbox => (
+            r.checkbox.container(state),
+            part_ring_homes!("checkbox.container"),
+            [
+                "checkbox.container(FOCUSED).corners",
+                "checkbox.container(FOCUS_VISIBLE).corners",
+            ],
+        ),
+        crate::Role::Radio => (
+            r.radio.container(state),
+            part_ring_homes!("radio.container"),
+            [
+                "radio.container(FOCUSED).corners",
+                "radio.container(FOCUS_VISIBLE).corners",
+            ],
+        ),
+        _ => return None,
+    };
+    let ringed = part.stated.contains(PartStated::FOCUS)
+        && part
+            .focus
+            .as_deref()
+            .is_some_and(|f| f.kind == FocusKind::Ring);
+    ringed.then_some((part, homes, corners))
+}
+
+/// `src`, the ring `part` states, as one round the whole control: with the part's corners, whose
+/// home is `path`.
+///
+/// # Errors
+///
+/// [`Unmapped`] `path` where the ring has no corners of its own and the part's are concentric,
+/// which needs the radius of what holds the control.
+fn round_whole(
+    src: FocusRingSource,
+    part: &PartStyle,
+    path: &'static str,
+) -> Mapped<FocusRingSource> {
+    use crate::plugin::RingCorners;
+
+    let corners = match stated_corners(part.corners.radius) {
+        Some(corners) => corners,
+        None if src.corners.is_some() => RingCorners::Radii([0.0; 4]),
+        None => return Err(Unmapped(path)),
+    };
+    Ok(FocusRingSource {
+        around: Some((corners, path)),
+        ..src
+    })
+}
+
 /// What each role's part ([`focus_part`]) states of its own ring in each variant, asked at
 /// `FOCUSED` for a focus that followed no key press and at `FOCUS_VISIBLE` for one that did (0.8.0
 /// spec §2, `FocusIndicator`), a checked check box's or radio button's (`Selected`,
 /// `SelectedDisabled`) with `CHECKED`: none where the part states none, the ring where it states one egui can draw, and
 /// where it states one egui cannot draw, none and a [`Note::Unmapped`] at the field's home. A line
-/// under the expander's title gives no note: the widgets crate's `Expander` draws it.
+/// under the expander's title gives no note: the widgets crate's `Expander` draws it. A check
+/// box's and a radio button's is their container's where that states one ([`ringed_container`]).
 fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::PartRingSources {
     use crate::plugin::PartRingSource;
     use crate::{Role, RoleVariant};
@@ -2865,18 +2930,21 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
             };
             let at = [WidgetState::FOCUSED, WidgetState::FOCUS_VISIBLE];
             for (ring, focus) in slot.iter_mut().zip(at) {
-                let Some((part, homes)) = focus_part(r, *role, focus | extra) else {
-                    continue;
+                let (part, homes, whole) = match ringed_container(r, *role, focus | extra) {
+                    Some((part, homes, corners)) => (part, homes, Some(corners)),
+                    None => match focus_part(r, *role, focus | extra) {
+                        Some((part, homes)) => (part, homes, None),
+                        None => continue,
+                    },
                 };
                 if !part.stated.contains(PartStated::FOCUS) {
                     continue;
                 }
+                let by_pointer = focus == WidgetState::FOCUSED;
                 let [pointer, keyboard] = &homes;
-                let homes = if focus == WidgetState::FOCUSED {
-                    pointer
-                } else {
-                    keyboard
-                };
+                let homes = if by_pointer { pointer } else { keyboard };
+                let whole =
+                    whole.map(|[pointer, keyboard]| if by_pointer { pointer } else { keyboard });
                 *ring = match part.focus.as_deref() {
                     None => PartRingSource::None,
                     Some(_)
@@ -2894,7 +2962,10 @@ fn part_ring_sources(r: &ResolvedTheme, notes: &mut Vec<Note>) -> crate::style::
                         );
                         PartRingSource::None
                     }
-                    Some(f) => match indicator_source(f, homes) {
+                    Some(f) => match indicator_source(f, homes).and_then(|src| match whole {
+                        Some(path) => round_whole(src, &part, path),
+                        None => Ok(src),
+                    }) {
                         Ok(src) => PartRingSource::Ring(src),
                         Err(Unmapped(path)) => {
                             push_note(notes, Note::Unmapped { path });
@@ -2966,8 +3037,6 @@ pub(crate) fn focus_ring_source(r: &ResolvedTheme) -> Mapped<FocusRingSource> {
 ///
 /// As [`focus_ring_source`], at `homes`.
 fn indicator_source(ring: &FocusIndicator, homes: &RingHomes) -> Mapped<FocusRingSource> {
-    use crate::plugin::RingCorners;
-
     if ring.kind != FocusKind::Ring {
         return Err(Unmapped(homes.kind));
     }
@@ -2981,31 +3050,38 @@ fn indicator_source(ring: &FocusIndicator, homes: &RingHomes) -> Mapped<FocusRin
         Stroke::Uniform { color, width, .. } => Some((rgba(*color), (*width, homes.inner_width))),
         _ => return Err(Unmapped(homes.inner_stroke)),
     };
-    let corners = match ring.corners.map(|c| c.radius) {
+    let corners = match ring.corners {
         None => None,
-        Some(CornerRadius::None) => Some(RingCorners::Radii([0.0; 4])),
-        Some(CornerRadius::Uniform(v)) => Some(RingCorners::Radii([v; 4])),
-        Some(CornerRadius::PerCorner {
-            top_left,
-            top_right,
-            bottom_right,
-            bottom_left,
-        }) => Some(RingCorners::Radii([
-            top_left,
-            top_right,
-            bottom_right,
-            bottom_left,
-        ])),
-        Some(CornerRadius::Pill) => Some(RingCorners::Pill),
-        Some(_) => return Err(Unmapped(homes.corners)),
+        Some(stated) => Some(stated_corners(stated.radius).ok_or(Unmapped(homes.corners))?),
     };
     Ok(FocusRingSource {
         color,
         width: width.map(|v| (v, homes.stroke_width)),
         offset: Some((ring.offset, homes.offset)),
+        sides: ring.offset_sides.map(|v| (v, homes.offset_sides)),
         keyboard_only: ring.trigger == Some(FocusTrigger::KeyboardOnly),
         inner,
         corners,
         corners_path: homes.corners,
+        around: None,
+    })
+}
+
+/// The corners of a ring, or of the part it goes round, as the plugin lays them; `None` for
+/// concentric ones, which need the radius of what holds the part.
+fn stated_corners(radius: CornerRadius) -> Option<crate::plugin::RingCorners> {
+    use crate::plugin::RingCorners;
+
+    Some(match radius {
+        CornerRadius::None => RingCorners::Radii([0.0; 4]),
+        CornerRadius::Uniform(v) => RingCorners::Radii([v; 4]),
+        CornerRadius::PerCorner {
+            top_left,
+            top_right,
+            bottom_right,
+            bottom_left,
+        } => RingCorners::Radii([top_left, top_right, bottom_right, bottom_left]),
+        CornerRadius::Pill => RingCorners::Pill,
+        _ => return None,
     })
 }
