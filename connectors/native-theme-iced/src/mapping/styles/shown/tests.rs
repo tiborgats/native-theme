@@ -7,8 +7,8 @@ use iced_core::{Background, Color};
 use iced_widget::{button, checkbox, toggler};
 use native_theme::{
     ButtonRule, CheckboxRule, Color as Model, GradientStop, InputRule, MenuRule, Paint, PaintLayer,
-    PartPatch, Preset, ResolvedTheme, SegmentedControlRule, SwitchRule, Theme, ThemeContext,
-    ThemePatch, WidgetState,
+    PartPatch, Preset, ResolvedTheme, SegmentedControlRule, Stroke, SwitchRule, TextPatch, Theme,
+    ThemeContext, ThemePatch, WidgetState,
 };
 
 use super::super::super::ramp::Ramp;
@@ -169,6 +169,75 @@ fn a_disabled_gradient_is_faded_stop_by_stop() -> TestResult {
         stops(style.background.ok_or("no fill")?),
         both(FOOT, Model::WHITE, |c| c)
     );
+    Ok(())
+}
+
+/// A disabled gradient that is the one at rest turned round is a fill of its
+/// own, though the two are one colour halfway along: a button, a toggle that
+/// is on, the primary button, a text field and a text area draw it as
+/// stated, their line faded once and laid over it, a button's label faded
+/// alone. Compared by that colour it was the fill at rest, and was faded
+/// with its line and its label.
+#[test]
+fn a_disabled_gradient_of_its_own_is_drawn_as_stated() -> TestResult {
+    use button::Status;
+    use iced_widget::{text_editor, text_input};
+    let turned = down(FOOT, TOP);
+    let middle = |paint: &Paint| Ramp::of(paint).map(|ramp| ramp.middle());
+    let halfway = middle(&turned).ok_or("no gradient")?;
+    assert_eq!(middle(&down(TOP, FOOT)), Some(halfway));
+    let (line, ink) = (
+        Model::new(1.0, 0.0, 0.0, 0.5),
+        Model::new(0.1, 0.2, 0.3, 1.0),
+    );
+    let rest = || fill(down(TOP, FOOT)).stroke(Stroke::uniform(1.0, line));
+    let off = WidgetState::DISABLED;
+    let field = || InputRule::new().field(rest());
+    let field_off = || InputRule::new().states(off).field(fill(turned.clone()));
+    let mut r = adwaita(
+        ThemePatch::new()
+            .button(
+                ButtonRule::new()
+                    .body(rest())
+                    .label(TextPatch::new().color(ink)),
+            )
+            .button(ButtonRule::new().states(off).body(fill(turned.clone())))
+            .input(field())
+            .input(field_off())
+            .text_area(field())
+            .text_area(field_off()),
+    );
+    r.button.disabled_opacity = Some(0.5);
+    r.input.disabled_opacity = Some(0.5);
+    r.text_area.disabled_opacity = Some(0.5);
+    let theme = to_theme(&r)?;
+    let as_stated = both(FOOT, TOP, |c| c);
+    let over = old::composite_over(old::faded(to_color(line), 0.5), halfway);
+    for (name, style) in [
+        (
+            "button",
+            super::super::button(&r)?(&theme, Status::Disabled),
+        ),
+        (
+            "toggle",
+            super::super::button_toggle(&r, true)?(&theme, Status::Disabled),
+        ),
+        (
+            "primary",
+            super::super::button_primary(&r)?(&theme, Status::Disabled),
+        ),
+    ] {
+        let background = style.background.ok_or("no fill")?;
+        assert_eq!(stops(background), as_stated, "{name}");
+        assert_eq!(style.border.color, over, "{name}");
+        assert_eq!(style.text_color, old::faded(to_color(ink), 0.5), "{name}");
+    }
+    let style = super::super::text_input(&r)?(&theme, text_input::Status::Disabled);
+    assert_eq!(stops(style.background), as_stated, "field");
+    assert_eq!(style.border.color, over, "field");
+    let style = super::super::text_editor(&r)?(&theme, text_editor::Status::Disabled);
+    assert_eq!(stops(style.background), as_stated, "area");
+    assert_eq!(style.border.color, over, "area");
     Ok(())
 }
 

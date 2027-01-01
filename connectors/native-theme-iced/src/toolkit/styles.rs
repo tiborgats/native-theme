@@ -350,9 +350,10 @@ fn disabled_border(
 /// iced's own classes fade a
 /// disabled button, to [`ICED_DISABLED_BUTTON_ALPHA`]; the border is its
 /// stroke over the fill so painted, which iced's classes leave as it is
-/// (spec §10, rule 0).
+/// (spec §10, rule 0). `other_gradient` is whether the disabled fill is not
+/// the one at rest whatever their two colours are.
 fn disabled_button(
-    fill: Option<Color>,
+    (fill, other_gradient): (Option<Color>, bool),
     idle: Color,
     label: Option<Color>,
     idle_label: Color,
@@ -362,7 +363,7 @@ fn disabled_button(
 ) -> (Color, Color, Border) {
     match opacity {
         Some(opacity) => {
-            let own_fill = fill.is_some_and(|fill| fill != rest_fill);
+            let own_fill = fill.is_some_and(|fill| other_gradient || fill != rest_fill);
             let own_label = label.is_some_and(|label| label != rest_label);
             let fill = fill.unwrap_or(idle);
             let label = label.unwrap_or(idle_label);
@@ -525,6 +526,11 @@ pub(crate) struct ButtonSource {
     /// The fill of a disabled checked button where the theme states the
     /// disabled fill: its answer for `DISABLED | CHECKED`.
     pub checked_disabled_background: Option<Color>,
+    /// Whether the disabled fill is another than at rest by its gradient,
+    /// though the colours halfway along given for the two may be one; and
+    /// so of a checked button's.
+    pub other_disabled_gradient: bool,
+    pub other_checked_disabled_gradient: bool,
     pub checked_background: Option<Color>,
     pub label: Option<Color>,
     pub hover_label: Option<Color>,
@@ -669,7 +675,7 @@ pub(crate) fn button_from(
             // composited.
             Status::Disabled => {
                 let (fill, label, border) = disabled_button(
-                    source.disabled_background,
+                    (source.disabled_background, source.other_disabled_gradient),
                     idle,
                     source.disabled_label,
                     label,
@@ -756,7 +762,10 @@ pub(crate) fn button_toggle_from(
                 let opacity = (opacity, source.window_background);
                 match source.disabled_background {
                     Some(_) => disabled_button(
-                        source.checked_disabled_background,
+                        (
+                            source.checked_disabled_background,
+                            source.other_checked_disabled_gradient,
+                        ),
                         fill,
                         source.disabled_label,
                         rest_label,
@@ -764,7 +773,9 @@ pub(crate) fn button_toggle_from(
                         opacity,
                         rest,
                     ),
-                    None => disabled_button(None, fill, None, label, outline, opacity, rest),
+                    None => {
+                        disabled_button((None, false), fill, None, label, outline, opacity, rest)
+                    }
                 }
             }
         };
@@ -1085,7 +1096,7 @@ pub(crate) fn class_button(
                     None => (None, None, idle_label),
                 };
                 let (fill, label, border) = disabled_button(
-                    fill,
+                    (fill, source.other_disabled_gradient),
                     idle,
                     label,
                     idle_label,
@@ -1332,13 +1343,13 @@ impl InputColors {
         // Dimmed once: a disabled fill, stroke or value other than at rest
         // is drawn as stated.
         let dim = |color: Color, rest: Color| if color == rest { fade(color) } else { color };
+        let own_disabled =
+            (i.disabled_background).is_some_and(|fill| fill != idle || i.other_disabled_gradient);
         let disabled_line = border.with(i.disabled_border_color);
         let disabled_border = match opacity {
-            Some(opacity) => disabled_border(
-                (disabled_line, border),
-                (disabled, disabled != idle),
-                opacity,
-            ),
+            Some(opacity) => {
+                disabled_border((disabled_line, border), (disabled, own_disabled), opacity)
+            }
             None => disabled_line.over(disabled),
         };
 
@@ -1350,7 +1361,11 @@ impl InputColors {
             hover_line: i.hover_border_color,
             focus_line: i.focus_border_color,
             disabled: (
-                dim(disabled, idle),
+                if own_disabled {
+                    disabled
+                } else {
+                    fade(disabled)
+                },
                 disabled_border,
                 in_state(
                     i.disabled_text.map(|value| dim(value, text)),
@@ -1420,6 +1435,8 @@ pub(crate) struct InputSource {
     pub hover_background: Option<Color>,
     pub focus_background: Option<Color>,
     pub disabled_background: Option<Color>,
+    /// [`ButtonSource::other_disabled_gradient`], a field's.
+    pub other_disabled_gradient: bool,
     pub text: Option<Color>,
     pub disabled_text: Option<Color>,
     pub disabled_opacity: Option<f32>,

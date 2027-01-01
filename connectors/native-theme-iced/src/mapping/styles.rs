@@ -84,7 +84,7 @@ use crate::toolkit::styles::{
     SwitchEdges, SwitchSource, ToolbarButtonSource, ToolbarLabels, ToolbarOutline,
 };
 pub use crate::toolkit::styles::{SegmentPosition, composite_over};
-use shown::{ButtonShown, CheckShown, FieldShown, Shown};
+use shown::{ButtonShown, CheckShown, FieldShown, Shown, other_gradient};
 
 /// A part's fill, where stated, as the state's whole fill (spec §6, step
 /// 2): its colour as [`fill`] reads it, or, for a stated `Paint::None`, no
@@ -136,7 +136,10 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
         &b.label(WidgetState::CHECKED),
         "button.label(CHECKED).color",
     )?;
+    let [checked_off, checked_rest] = ButtonShown::toggle_parts(r);
     Ok(ButtonSource {
+        other_disabled_gradient: other_gradient(&b.body(WidgetState::DISABLED), &rest),
+        other_checked_disabled_gradient: other_gradient(&checked_off, &checked_rest),
         background: fill_of(&rest, "button.body(NONE).fill")?,
         hover_background: state_layer(&hover, "button.body(HOVER).fill")?,
         active_background: state_layer(&pressed, "button.body(PRESSED).fill")?,
@@ -1204,6 +1207,7 @@ macro_rules! input_source {
         let i = &r.$w;
         let rest = i.field(WidgetState::NONE);
         Ok::<InputSource, Unmapped>(InputSource {
+            other_disabled_gradient: other_gradient(&i.field(WidgetState::DISABLED), &rest),
             background: fill_of(&rest, concat!($home, ".field(NONE).fill"))?,
             hover_background: state_fill_of(
                 &i.field(WidgetState::HOVER),

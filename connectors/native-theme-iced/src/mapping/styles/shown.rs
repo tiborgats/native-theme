@@ -49,6 +49,18 @@ fn states_fill(parts: [&PartStyle; 2]) -> bool {
     (parts.iter()).any(|part| part.from_state.contains(PartStated::FILL))
 }
 
+/// Whether `off`, a disabled part, is filled in another gradient than
+/// `rest`, the part at rest, or one of the two alone in one: the styles'
+/// cores compare the two fills' colours halfway along, which may be one.
+pub(super) fn other_gradient(off: &PartStyle, rest: &PartStyle) -> bool {
+    Shown::of(off) != Shown::of(rest)
+}
+
+/// Whether the two parts [`other_gradient`] compares are filled alike.
+fn same_fill(off: &PartStyle, rest: &PartStyle) -> bool {
+    fill_color(off) == fill_color(rest) && !other_gradient(off, rest)
+}
+
 /// The gradients of a button's fills in each of iced's statuses.
 #[derive(Clone, Debug)]
 pub(super) struct ButtonShown {
@@ -71,13 +83,13 @@ impl ButtonShown {
     }
 
     /// Disabled, as `old::disabled_button` fades it: the disabled fill
-    /// `off` where a rule states one, as stated where its colour is not
-    /// `rest`'s, else `idle`, the button's own at rest.
+    /// `off` where a rule states one, as stated where it is not `rest`'s,
+    /// else `idle`, the button's own at rest.
     fn disabled(r: &ResolvedTheme, off: &PartStyle, rest: &PartStyle, idle: &Shown) -> Shown {
         let stated = r.button.body(WidgetState::DISABLED);
         let off = (stated.from_state.contains(PartStated::FILL)).then_some(off);
         match (off, r.button.disabled_opacity) {
-            (Some(off), Some(opacity)) if fill_color(off) == fill_color(rest) => {
+            (Some(off), Some(opacity)) if same_fill(off, rest) => {
                 Shown::of(off).mapped(|color| old::faded(color, opacity))
             }
             (Some(off), _) => Shown::of(off),
@@ -142,25 +154,29 @@ impl ButtonShown {
         }
     }
 
+    /// The parts of a toggle button that is on whose fills its style
+    /// compares: disabled, and at rest, the primary button's where the theme
+    /// states no checked fill.
+    pub(super) fn toggle_parts(r: &ResolvedTheme) -> [PartStyle; 2] {
+        let b = &r.button;
+        let on = WidgetState::CHECKED;
+        let flag = b.body(on);
+        let rest = if flag.from_state.contains(PartStated::FILL) {
+            flag
+        } else {
+            b.body(ButtonQuery::primary())
+        };
+        let both = ButtonQuery::new(WidgetState::DISABLED | on).asking(WidgetState::DISABLED);
+        [b.body(both), rest]
+    }
+
     /// A toggle button's that is on.
     pub(super) fn toggle(r: &ResolvedTheme) -> Self {
         let b = &r.button;
         let on = WidgetState::CHECKED;
-        let flag = b.body(on);
-        let parts = |state| {
-            [
-                flag.clone(),
-                b.body(ButtonQuery::new(on | state).asking(on)),
-            ]
-        };
-        let primary = b.body(ButtonQuery::primary());
-        let rest = if flag.from_state.contains(PartStated::FILL) {
-            &flag
-        } else {
-            &primary
-        };
-        let both = ButtonQuery::new(WidgetState::DISABLED | on).asking(WidgetState::DISABLED);
-        let off = Self::disabled(r, &b.body(both), rest, &Shown::of(rest));
+        let parts = |state| [b.body(on), b.body(ButtonQuery::new(on | state).asking(on))];
+        let [off, rest] = Self::toggle_parts(r);
+        let off = Self::disabled(r, &off, &rest, &Shown::of(&rest));
         Self::on(r, parts, off)
     }
 
@@ -311,8 +327,8 @@ pub(super) struct FieldShown {
     pub(super) rest: Shown,
     pub(super) hovered: Shown,
     pub(super) focused: Shown,
-    /// As `old::InputColors` dims it: the disabled fill as stated where its
-    /// colour is not the one at rest, else faded.
+    /// As `old::InputColors` dims it: the disabled fill as stated where it is
+    /// not the one at rest, else faded.
     pub(super) disabled: Shown,
 }
 
@@ -328,7 +344,7 @@ impl FieldShown {
         };
         let (rest, off) = (part(WidgetState::NONE), part(WidgetState::DISABLED));
         let disabled = match input.disabled_opacity {
-            Some(opacity) if fill_color(&off) == fill_color(&rest) => {
+            Some(opacity) if same_fill(&off, &rest) => {
                 Shown::of(&off).mapped(|color| old::faded(color, opacity))
             }
             _ => Shown::of(&off),
