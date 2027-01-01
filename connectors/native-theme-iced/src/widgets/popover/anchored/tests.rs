@@ -271,6 +271,108 @@ fn it_comes_and_goes_by_the_themes_motions() -> TestResult {
     Ok(())
 }
 
+/// From a stated size of 0 the panel and its arrow grow along the panel's
+/// transition, the arrow's tip where it stands, at the trigger's edge: after
+/// half of 200 ms the panel of 100 × 80, its edge 12 from the tip, goes from 6
+/// to 46 below it and 25 to each side, and a press below that is the
+/// content's, where it will stand; closed, it shrinks back the same way.
+/// Without the code it is whole in every frame and only fades.
+#[test]
+fn it_grows_from_its_arrows_tip() -> TestResult {
+    let motion = Transition {
+        duration_ms: 200,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
+    let mut r = stated(arrow(), Some(motion));
+    r.popover.entrance_scale = Some(0.0);
+    let trigger = rectangle(100.0, 100.0, 60.0, 30.0);
+    let view = |open: bool| {
+        let popover = anchored(&r, trigger, Size::new(100.0, 80.0), Position::Bottom)?;
+        Mapped::Ok(placed(popover.open(open), trigger.position()))
+    };
+    let tip = Point::new(130.0, 130.0);
+    let (grown, whole) = (Point::new(tip.x, 150.0), Point::new(tip.x, 200.0));
+    let start = Instant::now();
+    let mut window = Window::new(view(true)?, WINDOW)?;
+    for (round, open) in [(0, true), (1, false)] {
+        window.rebuild(view(open)?);
+        for ms in [0, 100, 200] {
+            frame(
+                &mut window,
+                start + Duration::from_millis(1000 * round + ms),
+            );
+            let case = format!("open {open}, {ms} ms");
+            if ms == 100 {
+                for inside in [grown, Point::new(tip.x, tip.y + 4.0)] {
+                    assert_between(pixel(&mut window, inside)?, WHITE, RED, 0.5, &case);
+                }
+                for outside in [
+                    Point::new(tip.x - 28.0, grown.y),
+                    Point::new(tip.x, tip.y + 48.0),
+                    whole,
+                ] {
+                    assert_eq!(pixel(&mut window, outside)?, WHITE, "{case}: {outside:?}");
+                }
+            } else {
+                let there = if open == (ms == 200) { RED } else { WHITE };
+                assert_eq!(pixel(&mut window, whole)?, there, "{case}");
+            }
+            if open && ms == 100 {
+                let over = mouse::Cursor::Available(whole);
+                let pressed = mouse::Event::ButtonPressed(mouse::Button::Left);
+                let released = mouse::Event::ButtonReleased(mouse::Button::Left);
+                let _ = send_told(&mut window, Event::Mouse(pressed), over);
+                let (_, sent) = send_told(&mut window, Event::Mouse(released), over);
+                assert_eq!(sent, 1, "a press where it will stand");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A popover grows past its size where its curve passes its end, 1.0752 of
+/// the way at 200 of this one's 266 ms; under less motion it has its size in
+/// its first frame; and a size no popover can have is reported. Without the
+/// code it never passes its size and no stated size is looked at.
+#[test]
+fn a_growing_popover_follows_its_curve() -> TestResult {
+    let motion = Transition {
+        duration_ms: 266,
+        delay_ms: 0,
+        timing: Timing::CubicBezier(0.33, 0.71, 0.27, 1.305),
+    };
+    let mut r = stated(arrow(), Some(motion));
+    r.popover.entrance_scale = Some(0.0);
+    let trigger = rectangle(100.0, 100.0, 60.0, 30.0);
+    let content = Size::new(100.0, 80.0);
+    let start = Instant::now();
+    // The panel ends 92 below the tip at its size, 98.9 past it.
+    let (last, past) = (Point::new(130.0, 220.0), Point::new(130.0, 226.0));
+
+    let popover = anchored(&r, trigger, content, Position::Bottom)?;
+    let mut window = Window::new(placed(popover, trigger.position()), WINDOW)?;
+    for (ms, want) in [(0, WHITE), (200, RED), (266, WHITE)] {
+        frame(&mut window, start + Duration::from_millis(ms));
+        assert_eq!(pixel(&mut window, past)?, want, "{ms} ms");
+    }
+    assert_eq!(pixel(&mut window, last)?, RED);
+
+    r.context.motion = native_theme::MotionPreference::Reduced;
+    let popover = anchored(&r, trigger, content, Position::Bottom)?;
+    let mut window = Window::new(placed(popover, trigger.position()), WINDOW)?;
+    frame(&mut window, start);
+    assert_eq!(pixel(&mut window, last)?, RED, "at once");
+
+    for scale in [-1.0, f32::NAN, f32::INFINITY] {
+        r.popover.entrance_scale = Some(scale);
+        let refused = anchored(&r, trigger, content, Position::Bottom).err();
+        let home = crate::Unmapped("popover.entrance_scale");
+        assert_eq!(refused, Some(home), "{scale}");
+    }
+    Ok(())
+}
+
 /// A press outside the popover and its trigger sends the message to dismiss
 /// it, and Escape does, which goes no further; a press on the trigger or in
 /// the popover sends none but the control's own. Closed it takes none.

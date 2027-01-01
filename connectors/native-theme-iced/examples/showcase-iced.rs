@@ -22686,7 +22686,8 @@ fn boxes_info(state: &State) -> String {
                 "crate::widgets::AnchoredPopover — the Popover box's Open: popover.panel's \
                  box under its button, on another side where the window has no room there, \
                  with popover.arrow at the button's middle where the theme states its least \
-                 size; in by popover.panel's transition, out by popover.exit_transition",
+                 size; in by popover.panel's transition, out by popover.exit_transition, \
+                 grown from popover.entrance_scale about the arrow's tip where stated",
             ),
             (
                 "dialog buttons",

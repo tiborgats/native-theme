@@ -13,9 +13,10 @@ use native_theme::ResolvedTheme;
 
 use super::appear::{Appear, Comings};
 use super::boxes::boxed;
+use super::dialog::stand::Stand;
 use super::text_field::{state_mut, state_of};
-use crate::Mapped;
 use crate::opacity::{ink, with_opacity};
+use crate::{Mapped, Unmapped};
 
 mod anchored;
 mod arrow;
@@ -42,6 +43,11 @@ pub(crate) fn popover_arrow(r: &ResolvedTheme) -> Mapped<impl std::fmt::Debug> {
 /// [`Self::open`], out over `popover.exit_transition`; at once where the
 /// theme states no transition or the user asks for less motion, and in at
 /// once where the panel states its `fades`, its transition then not read.
+/// Where the theme states a `popover.entrance_scale` other than 1 it grows
+/// from that part of its size along the same transition, its arrow and its
+/// content with it, past its size where the curve passes its end, and shrinks
+/// back along the exit: about the arrow's tip, or about its middle where it
+/// draws no arrow. While it grows, the pointer meets it where it will stand.
 ///
 /// While it fades out it takes no input; once gone it lays out as nothing
 /// and forgets its content's state. Where it stands is the application's: in
@@ -62,6 +68,8 @@ pub struct Popover<'a, Message, Renderer> {
     panel: Element<'a, Message, Theme, Renderer>,
     open: bool,
     comings: Comings,
+    /// The share of its size it grows from; `None` where it keeps its size.
+    entrance_scale: Option<f32>,
     /// The theme's arrow, where it states one.
     arrow: Option<Arrow>,
     /// The side of its anchor the panel stands on, where the application
@@ -80,12 +88,18 @@ where
     ///
     /// [`crate::Unmapped`] where `popover.panel`, or the part of an arrow
     /// whose size the theme states, is one the painter cannot draw
-    /// ([`super::part_box`]).
+    /// ([`super::part_box`]), and where `popover.entrance_scale` is not finite
+    /// or below 0.
     pub fn new(
         r: &ResolvedTheme,
         content: impl Into<Element<'a, Message, Theme, Renderer>>,
     ) -> Mapped<Self> {
+        let entrance_scale = r.popover.entrance_scale;
+        if entrance_scale.is_some_and(|scale| !(scale.is_finite() && scale >= 0.0)) {
+            return Err(Unmapped("popover.entrance_scale"));
+        }
         Ok(Self {
+            entrance_scale,
             panel: boxed(
                 &r.popover.panel,
                 "popover.panel",
@@ -136,6 +150,20 @@ where
         self.arrow
             .zip(self.beside)
             .filter(|(_, (position, _))| !matches!(position, Position::FollowCursor))
+    }
+
+    /// How the popover whose panel is laid at `panel` stands in this frame:
+    /// grown as far from `popover.entrance_scale` as it has come, about its
+    /// arrow's tip, or about its panel's middle where it draws no arrow.
+    fn stand(&self, appear: &Appear, panel: Rectangle) -> Stand {
+        let Some(start) = self.entrance_scale else {
+            return Stand::PLACE;
+        };
+        let about = match self.pointing() {
+            Some((arrow, at)) => arrow.tip(panel, at),
+            None => panel.center(),
+        };
+        Stand::growing(start, appear.progress(self.open, &self.comings), about)
     }
 
     /// Whether the popover is there: open, or on its way out.
@@ -289,16 +317,20 @@ where
         } else {
             mouse::Cursor::Unavailable
         };
+        let stand = self.stand(appear, panel.bounds());
+        let view = stand.drawn_view(viewport);
         with_opacity(appear.opacity(self.open, &self.comings), || {
             let style = renderer::Style {
                 text_color: ink(style.text_color),
             };
-            self.panel
-                .as_widget()
-                .draw(child, renderer, theme, &style, panel, cursor, viewport);
-            if let Some((arrow, at)) = self.pointing() {
-                arrow.draw(renderer, panel.bounds(), at, viewport);
-            }
+            stand.draw(renderer, |renderer| {
+                self.panel
+                    .as_widget()
+                    .draw(child, renderer, theme, &style, panel, cursor, &view);
+                if let Some((arrow, at)) = self.pointing() {
+                    arrow.draw(renderer, panel.bounds(), at, &view);
+                }
+            });
         });
     }
 

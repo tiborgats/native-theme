@@ -1486,8 +1486,12 @@ let controls: Column<'_, Message> = column![
   [Animated spinners](#animated-spinners)).
 - `widgets::Popover` / `popover` — any content in `popover.panel`'s box and
   `popover.text`'s colour, fading in over the panel's transition and, where
-  `Popover::open(false)` closes it, out over `popover.exit_transition`. While
-  it fades out it takes no input; once gone it lays out as nothing. `popover`
+  `Popover::open(false)` closes it, out over `popover.exit_transition`; where
+  the theme states a `popover.entrance_scale` other than 1, growing from that
+  part of its size with its arrow and its content, the arrow's tip in its
+  place (its middle where it draws no arrow), and shrinking back to it. While
+  it fades out it takes no input, and while it grows the pointer meets it
+  where it will stand; once gone it lays out as nothing. `popover`
   is one always open. Where it stands is the application's;
   `Popover::beside` names the side of its anchor it is on, and where the theme
   states the size of `popover.arrow` the popover then points at the anchor with
@@ -2363,8 +2367,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   another's focus: under `tooltip.dismissal` `QToolTip` a focus that moves
   between two other controls hides no tooltip, where Qt's does (K930).
 - **A dialog's entrance:** a `ScaleFade` is drawn as a fade where the theme
-  states no `dialog.entrance_scale`. A list opened in a dialog that still
-  grows opens where the dialog will stand, at its own size: iced lays an
+  states no `dialog.entrance_scale`. A list opened in a dialog or a popover
+  that still grows opens where that will stand, at its own size: iced lays an
   overlay out at a translation alone.
 - **The caret after a dialog:** iced's focus puts a text input's caret at the
   text's end, and no operation of iced's reads where it was. So iced's own

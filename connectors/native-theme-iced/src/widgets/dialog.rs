@@ -37,7 +37,7 @@ mod focus;
 mod footer;
 mod inside;
 mod own_button;
-mod stand;
+pub(super) mod stand;
 #[cfg(test)]
 mod tests;
 
