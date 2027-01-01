@@ -19,6 +19,8 @@ pub(super) struct Place {
     /// Whether it lies on the other side of the trigger than its anchor
     /// names.
     pub(super) turned: Cell<bool>,
+    /// Whether its panel has been seen since it was last gone.
+    pub(super) painted: Cell<bool>,
 }
 
 /// The side of its trigger a panel anchored by `anchor` lies on.
@@ -103,8 +105,9 @@ fn inside(area: Bounds<Pixels>, less: Edges<Pixels>) -> Bounds<Pixels> {
 }
 
 /// An open popover's panel, which finds out as it is laid whether it lies on
-/// the right side: where not, it is left out of that frame, and the next one
-/// lays it on the other.
+/// the right side: where not, the next frame lays it on the other. One not
+/// yet seen is left out of the frame that finds it out; one that is, whose
+/// trigger moved, stays where it lies for that frame.
 pub(super) struct Sided {
     pub(super) panel: AnyElement,
     pub(super) place: Rc<Place>,
@@ -169,7 +172,8 @@ impl Element for Sided {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if *right {
+        if *right || self.place.painted.get() {
+            self.place.painted.set(true);
             self.panel.paint(window, cx);
         }
     }

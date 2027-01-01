@@ -523,7 +523,10 @@ impl RenderOnce for Popover {
                     .child(Inert(panel.into_any_element()));
                 (popover, Some(popup::layer(placed, cx)))
             }
-            _ => (popover, None),
+            _ => {
+                stood.painted.set(false);
+                (popover, None)
+            }
         };
         Hosted {
             id,

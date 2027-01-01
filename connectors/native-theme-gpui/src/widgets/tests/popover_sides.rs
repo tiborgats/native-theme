@@ -186,6 +186,50 @@ fn a_popover_is_mirrored_from_right_to_left(cx: &mut TestAppContext) {
     cx.update(|cx| gpui_base::LayoutDirection::Ltr.set_global(cx));
 }
 
+/// An open popover whose trigger moves to where its side has no room goes to
+/// the other and is seen in every frame on the way. Left out of each frame
+/// that finds it on the wrong side, as one that opens is, it would be gone
+/// for one.
+#[gpui::test]
+fn an_open_popover_turns_without_a_blank_frame(cx: &mut TestAppContext) {
+    use gpui_base::Placement;
+    cx.update(|cx| gpui_base::set_popups_beyond_window(false, cx));
+    let top = Rc::new(Cell::new(10.));
+    let at = top.clone();
+    let cx = window_with_preset_resolved(
+        cx,
+        &pointing(),
+        Box::new(move |_, _| {
+            let popover = Popover::new("p")
+                .open(true)
+                .trigger_with(|_, _, _| {
+                    div()
+                        .debug_selector(|| "trigger".into())
+                        .w(px(80.))
+                        .h(px(30.))
+                        .into_any_element()
+                })
+                .content(|_, _, _| div().w(px(160.)).h(px(60.)));
+            div()
+                .relative()
+                .w(px(600.))
+                .h(px(400.))
+                .child(div().absolute().top(px(at.get())).child(popover))
+                .into_any_element()
+        }),
+    );
+    cx.simulate_resize(gpui::size(px(600.), px(400.)));
+    settle(cx);
+    assert_eq!(gap(cx, Placement::Bottom), px(12.), "under it");
+    top.set(360.);
+    repaint(cx);
+    for frame in 0..3 {
+        assert!(shown(cx, PANEL), "frame {frame}: blank");
+        later(cx, 1);
+    }
+    assert_eq!(gap(cx, Placement::Top), px(12.), "over it");
+}
+
 /// A panel with room on neither side stays on its own, pushed back into the
 /// window over the trigger, and has no arrow: one drawn at its edge would
 /// point away from the trigger it covers.
