@@ -37,6 +37,7 @@ mod combo_first_row;
 mod combo_icon;
 mod combo_items;
 mod combo_list;
+mod combo_list_place;
 mod combo_opening;
 mod context_menu;
 mod control_mnemonics;

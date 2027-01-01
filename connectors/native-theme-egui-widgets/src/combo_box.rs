@@ -17,6 +17,7 @@ mod color;
 mod edit;
 mod icon;
 mod items;
+mod list_place;
 
 pub use color::{color_row, color_text_row};
 pub use edit::Edited;
@@ -538,17 +539,22 @@ impl ComboBox {
                     egui::Popup::open_id(&ctx, popup_id(button_id));
                 }
                 let on_a_row = open && items::row_has_focus(&ctx, popup_id(button_id));
+                let list_room = list_place::Room::of(resolved);
                 let mut list_bars = None;
                 let contents = |ui: &mut egui::Ui| {
                     register_popup(ui, Role::ComboBoxList);
                     list_bars = Some(bars::ListBars::begin(ui));
+                    let width = ui.ctx().read_response(button_id).map(|b| b.rect.width());
                     let Some(list) = qt_sized else {
+                        if let Some(width) = width {
+                            list_room.widen(ui, width);
+                        }
                         return contents(ui);
                     };
                     let popup = popup_id(button_id);
                     let frame = egui::Frame::popup(&list);
                     let margin = frame.total_margin().sum();
-                    let width = ui.ctx().read_response(button_id).map(|b| b.rect.width());
+                    let width = width.map(|width| list_room.width(width));
                     let inside = width.and_then(|width| {
                         qt_list_inside(ui.ctx(), resolved, popup, (margin, width, cap))
                     });
@@ -573,6 +579,7 @@ impl ComboBox {
                 // Enter passes on from the closed drop-down alone: an open list's rows, and a field
                 // in it, take it (K185: Enter chooses the highlighted row and closes)
                 let words = resolved.map(|r| r.combo_box.label(state));
+                let moved = list_place::Moved::begin(ui, list_room, popup_id(button_id), button_id);
                 let (out, down) = text::settled_round(
                     ui,
                     words.as_ref(),
@@ -586,7 +593,13 @@ impl ComboBox {
                     },
                 );
                 let button = out.response.rect;
-                place_list(&ctx, &out.response);
+                let list = laid_list(&ctx, &out.response);
+                if let Some(moved) = moved {
+                    moved.end(&ctx);
+                }
+                if let Some((layer, laid)) = list {
+                    native_theme_egui::place_popup(&ctx, layer, out.response.layer_id, laid);
+                }
                 let arrow = arrow_box.get().map(|(place, at)| {
                     let Some(x) = sides.and_then(|s| s.column_centre(button.right(), border))
                     else {
@@ -1137,26 +1150,26 @@ fn popup_id(button_id: egui::Id) -> egui::Id {
     button_id.with("popup")
 }
 
-/// Ask that the open list of the drop-down whose button is `button` lands on whole device
-/// pixels as KDE's Qt puts a popup on X11 (K558, `native_theme_egui::place_popup`): egui's
-/// `ComboBox` lays it in a menu's layer of [`popup_id`], against the button, as
-/// `egui::Popup::menu` with the button's width lays it (`egui-0.38.0/src/containers/combo_box.rs`,
-/// `combo_box_dyn`). Read after the list is shown, the place is laid from the list's size of
-/// this pass, egui's from the last pass's: where the two differ on an axis, the list stays
-/// where egui put it on that axis.
-fn place_list(ctx: &egui::Context, button: &egui::Response) {
+/// The layer of the open list of the drop-down whose button is `button` and the place egui laid
+/// it at, for it to land on whole device pixels as KDE's Qt puts a popup on X11 (K558,
+/// `native_theme_egui::place_popup`): egui's `ComboBox` lays it in a menu's layer of
+/// [`popup_id`], against the button, as `egui::Popup::menu` with the button's width lays it
+/// (`egui-0.38.0/src/containers/combo_box.rs`, `combo_box_dyn`). Read after the list is shown,
+/// while the button's layer stands as it did for it ([`list_place::Moved`]), the place is laid
+/// from the list's size of this pass, egui's from the last pass's: where the two differ on an
+/// axis, the list stays where egui put it on that axis.
+fn laid_list(ctx: &egui::Context, button: &egui::Response) -> Option<(egui::LayerId, egui::Pos2)> {
     let popup = popup_id(button.id);
-    if egui::Popup::is_id_open(ctx, popup) {
-        let layer = egui::LayerId::new(egui::PopupKind::Menu.order(), popup);
-        let laid = egui::Popup::from_response(button)
-            .id(popup)
-            .gap(0.0)
-            .width(button.rect.width())
-            .get_popup_rect();
-        if let Some(laid) = laid {
-            native_theme_egui::place_popup(ctx, layer, button.layer_id, laid.min);
-        }
+    if !egui::Popup::is_id_open(ctx, popup) {
+        return None;
     }
+    let layer = egui::LayerId::new(egui::PopupKind::Menu.order(), popup);
+    let laid = egui::Popup::from_response(button)
+        .id(popup)
+        .gap(0.0)
+        .width(button.rect.width())
+        .get_popup_rect()?;
+    Some((layer, laid.min))
 }
 
 /// How many advances of an "x" Qt's drop-down without a row takes for its text
