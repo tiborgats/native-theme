@@ -60,6 +60,8 @@ pub enum Preset {
     MacosMonterey,
     /// macOS Tahoe.
     MacosTahoe,
+    /// macOS Golden Gate.
+    MacosGoldenGate,
     /// Windows 11.
     Windows11,
     /// Material 3.
@@ -75,6 +77,7 @@ impl Preset {
         Self::KdeBreeze,
         Self::MacosMonterey,
         Self::MacosTahoe,
+        Self::MacosGoldenGate,
         Self::Windows11,
         Self::Material3,
         Self::Ios13,
@@ -82,8 +85,9 @@ impl Preset {
 
     /// The preset of the platform this runs on: Linux by the desktop
     /// (KDE → `KdeBreeze`, else `Adwaita`), macOS by its generation
-    /// (≥ 26 → `MacosTahoe`, else `MacosMonterey`), Windows → `Windows11`,
-    /// iOS → `Ios13`, Android → `Material3`, any other target → `Adwaita`.
+    /// (≥ 27 → `MacosGoldenGate`, 26 → `MacosTahoe`, else `MacosMonterey`),
+    /// Windows → `Windows11`, iOS → `Ios13`, Android → `Material3`, any other
+    /// target → `Adwaita`.
     ///
     /// Works without any reader feature enabled: on Linux it takes the
     /// desktop a system read refines
@@ -139,7 +143,9 @@ impl Preset {
     pub(crate) const fn icon_set(self) -> IconSet {
         match self {
             Self::Adwaita | Self::KdeBreeze => IconSet::Freedesktop,
-            Self::MacosMonterey | Self::MacosTahoe | Self::Ios13 => IconSet::SfSymbols,
+            Self::MacosMonterey | Self::MacosTahoe | Self::MacosGoldenGate | Self::Ios13 => {
+                IconSet::SfSymbols
+            }
             Self::Windows11 => IconSet::SegoeFluent,
             Self::Material3 => IconSet::Material,
         }
@@ -161,6 +167,7 @@ impl Preset {
             Self::KdeBreeze => "kde-breeze",
             Self::MacosMonterey => "macos-monterey",
             Self::MacosTahoe => "macos-tahoe",
+            Self::MacosGoldenGate => "macos-golden-gate",
             Self::Windows11 => "windows-11",
             Self::Material3 => "material-3",
             Self::Ios13 => "ios-13",
@@ -176,6 +183,7 @@ impl Preset {
             Self::KdeBreeze => "KDE Breeze",
             Self::MacosMonterey => "macOS Monterey",
             Self::MacosTahoe => "macOS Tahoe",
+            Self::MacosGoldenGate => "macOS Golden Gate",
             Self::Windows11 => "Windows 11",
             Self::Material3 => "Material",
             Self::Ios13 => "iOS",
@@ -187,8 +195,8 @@ impl Preset {
     /// [`Preset::detect`] takes); `Adwaita`
     /// and `Material3` on other Linux desktops and on any target other than
     /// Linux, Windows, macOS and iOS; `Windows11` and `Material3` on Windows;
-    /// `MacosMonterey`, `MacosTahoe`, `Material3` and `Ios13` on macOS;
-    /// `Material3` and `Ios13` on iOS.
+    /// `MacosMonterey`, `MacosTahoe`, `MacosGoldenGate`, `Material3` and
+    /// `Ios13` on macOS; `Material3` and `Ios13` on iOS.
     ///
     /// Community colour schemes (Catppuccin, Nord, Dracula, …) are
     /// [`Palette`]s layered over any preset rather than presets of their own
@@ -218,7 +226,7 @@ impl Preset {
             Self::KdeBreeze => &["linux-kde"],
             Self::Adwaita => &["linux"],
             Self::Windows11 => &["windows"],
-            Self::MacosMonterey | Self::MacosTahoe => &["macos"],
+            Self::MacosMonterey | Self::MacosTahoe | Self::MacosGoldenGate => &["macos"],
             Self::Material3 => &[],
             Self::Ios13 => &["macos", "ios"],
         }
@@ -496,9 +504,9 @@ impl Theme {
     /// The system's settings, read by the reader of `detected`, the
     /// platform's preset: for `kde-breeze` and `adwaita` the reader of the
     /// desktop [`read_desktop`](Self::read_desktop) chooses; macOS' for
-    /// `macos-monterey` and `macos-tahoe`; Windows' for `windows-11`. The
-    /// other platforms' readers are not written yet (plan, M2):
-    /// `PlatformUnsupported`.
+    /// `macos-monterey`, `macos-tahoe` and `macos-golden-gate`; Windows' for
+    /// `windows-11`. The other platforms' readers are not written yet (plan,
+    /// M2): `PlatformUnsupported`.
     ///
     /// Both desktop presets are read by the refined desktop, the one
     /// [`Preset::detect`] takes too (`refined_linux_desktop_sync`, which
@@ -508,7 +516,9 @@ impl Theme {
     fn read_system(detected: Preset) -> Result<SystemRead, Error> {
         match detected {
             Preset::KdeBreeze | Preset::Adwaita => Self::read_desktop(),
-            Preset::MacosMonterey | Preset::MacosTahoe => Self::read_macos().map(SystemRead::from),
+            Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate => {
+                Self::read_macos().map(SystemRead::from)
+            }
             Preset::Windows11 => Self::read_windows().map(SystemRead::from),
             _ => Err(Error::PlatformUnsupported {
                 platform: std::env::consts::OS,
@@ -966,6 +976,7 @@ fn build(preset: Preset, context: ThemeContext, inputs: &ResolveInputs<'_>) -> R
         Preset::KdeBreeze => kde::resolve(&context, inputs),
         Preset::MacosMonterey => super::presets::macos::resolve_monterey(&context, inputs),
         Preset::MacosTahoe => super::presets::macos::resolve_tahoe(&context, inputs),
+        Preset::MacosGoldenGate => super::presets::macos::resolve_golden_gate(&context, inputs),
         Preset::Windows11 => super::presets::windows::resolve(&context, inputs),
         Preset::Material3 => super::presets::material::resolve(&context, inputs),
         Preset::Ios13 => super::presets::ios::resolve(&context, inputs),
@@ -979,7 +990,9 @@ fn contrast_levels(preset: Preset) -> &'static [Contrast] {
         Preset::Adwaita => super::presets::adwaita::CONTRAST_LEVELS,
         Preset::KdeBreeze => kde::CONTRAST_LEVELS,
         Preset::Windows11 => super::presets::windows::CONTRAST_LEVELS,
-        Preset::MacosMonterey | Preset::MacosTahoe => super::presets::macos::CONTRAST_LEVELS,
+        Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate => {
+            super::presets::macos::CONTRAST_LEVELS
+        }
         Preset::Material3 => super::presets::material::CONTRAST_LEVELS,
         Preset::Ios13 => super::presets::ios::CONTRAST_LEVELS,
     }
@@ -1055,7 +1068,9 @@ pub(crate) fn nothing_stated(preset: Preset, context: ThemeContext) -> ResolvedT
     // Spec §4, the comment on `RoleOrigin`: `[error, warning, success, info]`.
     let [error, warning, success, info] = match preset {
         Preset::Adwaita | Preset::KdeBreeze | Preset::Windows11 => [RoleOrigin::Native; 4],
-        Preset::MacosMonterey | Preset::MacosTahoe | Preset::Ios13 => [RoleOrigin::SystemColor; 4],
+        Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate | Preset::Ios13 => {
+            [RoleOrigin::SystemColor; 4]
+        }
         Preset::Material3 => [
             RoleOrigin::Native,
             RoleOrigin::Harmonized,
@@ -1271,7 +1286,10 @@ mod tests {
     /// `Preset::ALL`'s order.
     #[test]
     fn each_platform_tag_offers_its_presets() {
-        use Preset::{Adwaita, Ios13, KdeBreeze, MacosMonterey, MacosTahoe, Material3, Windows11};
+        use Preset::{
+            Adwaita, Ios13, KdeBreeze, MacosGoldenGate, MacosMonterey, MacosTahoe, Material3,
+            Windows11,
+        };
         assert_eq!(
             Preset::for_platform_tag("linux-kde"),
             [Adwaita, KdeBreeze, Material3]
@@ -1280,7 +1298,7 @@ mod tests {
         assert_eq!(Preset::for_platform_tag("windows"), [Windows11, Material3]);
         assert_eq!(
             Preset::for_platform_tag("macos"),
-            [MacosMonterey, MacosTahoe, Material3, Ios13]
+            [MacosMonterey, MacosTahoe, MacosGoldenGate, Material3, Ios13]
         );
         assert_eq!(Preset::for_platform_tag("ios"), [Material3, Ios13]);
     }
@@ -1289,7 +1307,10 @@ mod tests {
     /// `list_for_platform` keeps.
     #[test]
     fn all_is_in_declaration_order() {
-        use Preset::{Adwaita, Ios13, KdeBreeze, MacosMonterey, MacosTahoe, Material3, Windows11};
+        use Preset::{
+            Adwaita, Ios13, KdeBreeze, MacosGoldenGate, MacosMonterey, MacosTahoe, Material3,
+            Windows11,
+        };
         assert_eq!(
             Preset::ALL,
             [
@@ -1297,6 +1318,7 @@ mod tests {
                 KdeBreeze,
                 MacosMonterey,
                 MacosTahoe,
+                MacosGoldenGate,
                 Windows11,
                 Material3,
                 Ios13
@@ -1350,14 +1372,14 @@ mod tests {
         );
     }
 
-    /// macOS offers both of its generations, Material 3 and iOS.
+    /// macOS offers its three generations, Material 3 and iOS.
     #[cfg(target_os = "macos")]
     #[test]
     fn macos_offers_its_presets() {
-        use Preset::{Ios13, MacosMonterey, MacosTahoe, Material3};
+        use Preset::{Ios13, MacosGoldenGate, MacosMonterey, MacosTahoe, Material3};
         assert_eq!(
             Preset::list_for_platform(),
-            [MacosMonterey, MacosTahoe, Material3, Ios13]
+            [MacosMonterey, MacosTahoe, MacosGoldenGate, Material3, Ios13]
         );
     }
 
@@ -1444,7 +1466,7 @@ mod tests {
     }
 
     /// A platform without a written reader, every preset but `kde-breeze` and `adwaita`, and
-    /// `windows-11` on Windows and the two macOS presets on macOS, is unsupported, and both entry
+    /// `windows-11` on Windows and the three macOS presets on macOS, is unsupported, and both entry
     /// points' pure part passes the reader's error on.
     #[test]
     fn a_platform_without_a_reader_is_unsupported() {
@@ -1452,7 +1474,10 @@ mod tests {
             !matches!(p, Preset::KdeBreeze | Preset::Adwaita)
                 && !(cfg!(target_os = "windows") && **p == Preset::Windows11)
                 && !(cfg!(target_os = "macos")
-                    && matches!(p, Preset::MacosMonterey | Preset::MacosTahoe))
+                    && matches!(
+                        p,
+                        Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate
+                    ))
         }) {
             let read = Theme::read_system(*preset);
             assert!(
@@ -1489,12 +1514,37 @@ mod tests {
         );
     }
 
-    /// On macOS without the `macos` feature, the macOS reader is a disabled feature, for both
-    /// presets.
+    /// Each macOS preset is sent to the macOS reader, which off macOS and without the `macos`
+    /// feature fails as `read_macos` does, and on macOS with it reads the system.
+    #[test]
+    fn every_macos_preset_is_read_by_the_macos_reader() {
+        for preset in [
+            Preset::MacosMonterey,
+            Preset::MacosTahoe,
+            Preset::MacosGoldenGate,
+        ] {
+            let read = Theme::read_system(preset);
+            match Theme::read_macos() {
+                Ok(_) => assert!(read.is_ok(), "{preset:?}: {read:?}"),
+                Err(error) => assert_eq!(
+                    read.err().map(|e| e.to_string()),
+                    Some(error.to_string()),
+                    "{preset:?}"
+                ),
+            }
+        }
+    }
+
+    /// On macOS without the `macos` feature, the macOS reader is a disabled feature, for each of
+    /// its presets.
     #[cfg(all(target_os = "macos", not(feature = "macos")))]
     #[test]
     fn macos_without_its_feature_is_a_disabled_feature() {
-        for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+        for preset in [
+            Preset::MacosMonterey,
+            Preset::MacosTahoe,
+            Preset::MacosGoldenGate,
+        ] {
             let read = Theme::read_system(preset);
             assert!(
                 matches!(
@@ -1838,8 +1888,9 @@ mod tests {
     /// 0.7.2's `a_pinned_older_generation_reports_preset_older` (`pipeline.rs`): a pinned preset's
     /// OS-version diagnostic is its own generation's (spec §8), in place of the reader's, which is
     /// made for the read's preset, which an unpinned read keeps. `macos-monterey` pinned on macOS
-    /// 26, whose read is `macos-tahoe` and verified, is older than the OS; on macOS 27 the
-    /// reader's `macos-tahoe` entry gives way
+    /// 26, whose read is `macos-tahoe` and verified, is older than the OS, and so is `macos-tahoe`
+    /// on macOS 27, whose read is `macos-golden-gate` and verified; on macOS 28 the
+    /// reader's `macos-golden-gate` entry gives way
     /// to `macos-monterey`'s, and to none for a preset of no generation (`adwaita`) or of the
     /// other platform; the reader's other entries stay. Windows 10 with `windows-11` pinned is
     /// newer than the OS.
@@ -1871,14 +1922,20 @@ mod tests {
         let pinned_on = |version, preset| read_on(version, Some(preset));
         let macos_26 = OsVersion::new(26, 0, 0);
         let macos_27 = OsVersion::new(27, 0, 0);
-        let theme = read_on(macos_26, None)?;
-        assert_eq!(theme.preset_id(), Preset::MacosTahoe);
-        assert_eq!(theme.diagnostics(), [other.clone()].as_slice());
+        let macos_28 = OsVersion::new(28, 0, 0);
+        for (version, preset) in [
+            (macos_26, Preset::MacosTahoe),
+            (macos_27, Preset::MacosGoldenGate),
+        ] {
+            let theme = read_on(version, None)?;
+            assert_eq!(theme.preset_id(), preset);
+            assert_eq!(theme.diagnostics(), [other.clone()].as_slice());
+        }
         assert_eq!(
-            read_on(macos_27, None)?.diagnostics(),
+            read_on(macos_28, None)?.diagnostics(),
             [
                 other.clone(),
-                entry("27.0.0 (macos-tahoe, preset older than the OS)")
+                entry("28.0.0 (macos-golden-gate, preset older than the OS)")
             ]
             .as_slice()
         );
@@ -1894,10 +1951,10 @@ mod tests {
             .as_slice()
         );
         assert_eq!(
-            pinned_on(macos_27, Preset::MacosMonterey)?.diagnostics(),
+            pinned_on(macos_28, Preset::MacosMonterey)?.diagnostics(),
             [
                 other.clone(),
-                entry("27.0.0 (macos-monterey, preset older than the OS)")
+                entry("28.0.0 (macos-monterey, preset older than the OS)")
             ]
             .as_slice()
         );
@@ -1911,7 +1968,7 @@ mod tests {
         );
         for preset in [Preset::Adwaita, Preset::Windows11] {
             assert_eq!(
-                pinned_on(macos_27, preset)?.diagnostics(),
+                pinned_on(macos_28, preset)?.diagnostics(),
                 [other.clone()].as_slice(),
                 "{preset:?}"
             );
@@ -2585,16 +2642,17 @@ mod tests {
             Preset::KdeBreeze => 1,
             Preset::MacosMonterey => 2,
             Preset::MacosTahoe => 3,
-            Preset::Windows11 => 4,
-            Preset::Material3 => 5,
-            Preset::Ios13 => 6,
+            Preset::MacosGoldenGate => 4,
+            Preset::Windows11 => 5,
+            Preset::Material3 => 6,
+            Preset::Ios13 => 7,
         }
     }
 
     #[test]
     fn every_preset_resolves_through_the_builder_match() {
         let positions: Vec<usize> = Preset::ALL.iter().map(|p| position(*p)).collect();
-        assert_eq!(positions, (0..7).collect::<Vec<_>>());
+        assert_eq!(positions, (0..8).collect::<Vec<_>>());
         let ctx = ThemeContext::dark();
         for preset in Preset::ALL {
             let resolved = Theme::preset(*preset).resolve(&ctx);
@@ -2606,6 +2664,7 @@ mod tests {
                     | Preset::Windows11
                     | Preset::MacosMonterey
                     | Preset::MacosTahoe
+                    | Preset::MacosGoldenGate
                     | Preset::Material3
                     | Preset::Ios13
             );
@@ -2630,7 +2689,10 @@ mod tests {
             for ctx in [ThemeContext::light(), ThemeContext::dark()] {
                 let t = Theme::preset(*preset).resolve(&ctx);
                 let kde = *preset == Preset::KdeBreeze;
-                let macos = matches!(preset, Preset::MacosMonterey | Preset::MacosTahoe);
+                let macos = matches!(
+                    preset,
+                    Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate
+                );
                 assert_eq!(
                     t.progress_bar.indeterminate_ignores_motion,
                     (kde || macos).then_some(true),
@@ -2664,7 +2726,9 @@ mod tests {
                     (t.timings.double_click_ms, t.timings.row_reveal_wait_ms()),
                     match preset {
                         Preset::KdeBreeze => (Some(400), Some(500)),
-                        Preset::MacosMonterey | Preset::MacosTahoe => (Some(500), None),
+                        Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate => {
+                            (Some(500), None)
+                        }
                         _ => (None, None),
                     },
                     "{preset:?}"

@@ -493,6 +493,7 @@ pub(crate) fn macos_cases() -> Vec<(
     };
     let red = Some(rgb(224, 56, 62));
     let tahoe = OsVersion::new(26, 6, 2);
+    let golden_gate = OsVersion::new(27, 0, 1);
     vec![
         ("0.7.2's sample data, light", base(), None),
         (
@@ -524,6 +525,23 @@ pub(crate) fn macos_cases() -> Vec<(
             "macOS 26, every colour, dark",
             MacosSettings {
                 version: tahoe,
+                is_dark: true,
+                ..every()
+            },
+            None,
+        ),
+        (
+            "macOS 27, every colour, light",
+            MacosSettings {
+                version: golden_gate,
+                ..every()
+            },
+            None,
+        ),
+        (
+            "macOS 27, every colour, dark",
+            MacosSettings {
+                version: golden_gate,
                 is_dark: true,
                 ..every()
             },
@@ -796,7 +814,7 @@ mod tests {
         } else {
             0
         };
-        assert_eq!(cases.len(), gnome + 16 + 19);
+        assert_eq!(cases.len(), gnome + 16 + 21);
         let mut names = std::collections::BTreeSet::new();
         for (name, theme) in &cases {
             assert!(names.insert(name.clone()), "two cases named {name}");

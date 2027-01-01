@@ -1,8 +1,11 @@
-//! The `macos-monterey` and `macos-tahoe` presets' builder (spec §6): AppKit
-//! from macOS 12 Monterey to 15 Sequoia, and AppKit's Liquid Glass look of
-//! macOS 26 Tahoe, light and dark.
+//! The `macos-monterey`, `macos-tahoe` and `macos-golden-gate` presets'
+//! builder (spec §6): AppKit from macOS 12 Monterey to 15 Sequoia, and
+//! AppKit's Liquid Glass look of macOS 26 Tahoe and of macOS 27 Golden Gate,
+//! light and dark.
 //!
-//! The two presets share the builder and differ in their constants: each
+//! `macos-golden-gate` is `macos-tahoe` but for what macOS 27 was read to
+//! draw otherwise; what this page says of `macos-tahoe` holds for it too.
+//! The presets share the builder and differ in their constants: each
 //! has its own table of colours per scheme ([`SchemeColors`]) and its own
 //! generation of metrics, fonts and other constants ([`Generation`]), each
 //! constant with the citation its 0.7.2 TOML gives it. The builder runs in
@@ -2468,6 +2471,205 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     segment_shadow: None,
 };
 
+/// `macos-golden-gate`'s light scheme: `macos-tahoe`'s but for what macOS 27
+/// was read to draw otherwise (measured/macos-rows.md, MAC-56 to MAC-59).
+/// What was not read on macOS 27 keeps `macos-tahoe`'s value.
+const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
+    // `checkbox.indicator(DISABLED|CHECKED).fill`, `radio.indicator(DISABLED|CHECKED).fill`:
+    // #00000013 under every accent (measured, measured/macos-rows.md MAC-56.2, MAC-57.38)
+    checkbox_checked_disabled: Some(srgb8(0x0000_0013)),
+    // `checkbox.checkmark(DISABLED|CHECKED).color`, `radio.dot(DISABLED|CHECKED).fill`: black at
+    // alpha 66/255, which over the fill gives the #00000050 read (derived,
+    // measured/macos-rows.md MAC-57.38)
+    checkbox_disabled_mark: Some(srgb8(0x0000_0042)),
+    // `input.field.fill`: #fffffff9, Reduce Transparency on (measured, measured/macos-rows.md
+    // MAC-58.42); disabled the same (measured, measured/macos-rows.md MAC-57.2)
+    input_background: srgb8(0xffff_fff9),
+    input_disabled: None,
+    // `input.field.stroke`: black at alpha 20/255, one pixel outside the frame (measured,
+    // measured/macos-rows.md MAC-57.3); a field drawn offscreen shows #00000026 (MAC-58.43)
+    input_edge: FieldEdge::all(srgb8(0x0000_0014)),
+    // `button.body.fill`, the destructive button's: #ff383c at alpha 64/255, which over the alert's
+    // panel gives the #ffcdce and the #fbc9ca read (derived, measured/macos-rows.md MAC-58.11)
+    button_destructive: Some(srgb8(0xff38_3c40)),
+    // `slider.active_track(DISABLED).fill`: #d8d8d8 over the window's #ffffff, black at alpha 39/255
+    // (measured, measured/macos-rows.md MAC-58.51)
+    slider_disabled_fill: srgb8(0x0000_0027),
+    // `segmented_control.segment(PRESSED).fill`: #0000003a (measured, measured/macos-rows.md
+    // MAC-57.7)
+    segment_pressed: srgb8(0x0000_003a),
+    // `segmented_control.separator.fill`: #0000004a (measured, measured/macos-rows.md MAC-57.6)
+    segment_separator: srgb8(0x0000_004a),
+    // `tab.tab(PRESSED).fill`: #0000001d, the inside of the lens a held tab is, which is larger
+    // than the tab (measured, measured/macos-rows.md MAC-57.10)
+    tab_pressed: srgb8(0x0000_001d),
+    tab_selected: None,
+    // `tab.tab(SELECTED).fill`, `tab.label(SELECTED).color`: #ededed90 under every accent, the
+    // label labelColor, which over the body gives the #181818ec read (measured and derived,
+    // measured/macos-rows.md MAC-57.9)
+    tab_selected_off_accent: Some((srgb8(0xeded_ed90), srgb8(0x0000_00d8))),
+    // `tab.tab(SELECTED).stroke`: the line outside it at the sides alone (measured,
+    // measured/macos-rows.md MAC-57.9)
+    tab_selected_edge: Some(FieldEdge {
+        top: srgb8(0x0000_0000),
+        side: srgb8(0x0000_0057),
+        bottom: srgb8(0x0000_0000),
+    }),
+    sidebar_pressed: None,
+    // `toolbar.button.fill`, `(HOVER)`, `(PRESSED)`: the middle of the body, #f9f9f9, #efefef and
+    // #e5e5e5, up to 8 levels lighter at its top and its bottom, opaque over the opaque title bar,
+    // Reduce Transparency off as `macos-tahoe`'s (measured, measured/macos-rows.md MAC-57.17,
+    // MAC-57.18)
+    toolbar_button_rest: Some(srgb8(0xf9f9_f9ff)),
+    toolbar_button_hover: srgb8(0xefef_efff),
+    toolbar_button_pressed: srgb8(0xe5e5_e5ff),
+    // `toolbar.button.stroke`: the line outside it (measured, measured/macos-rows.md MAC-57.17)
+    toolbar_button_edge: Some(FieldEdge {
+        top: srgb8(0xeded_edff),
+        side: srgb8(0xc1c1_c1ff),
+        bottom: srgb8(0xeaea_eaff),
+    }),
+    // `toolbar.button_label.color`, `toolbar.button_icon.color` at rest, hovered and pressed:
+    // #000000; disabled #aeaeae and #adadad (measured, measured/macos-rows.md MAC-57.19)
+    toolbar_label: srgb8(0x0000_00ff),
+    toolbar_label_hover: None,
+    toolbar_label_pressed: srgb8(0x0000_00ff),
+    toolbar_label_disabled: srgb8(0xaeae_aeff),
+    toolbar_icon: (srgb8(0x0000_00ff), srgb8(0x0000_00ff)),
+    toolbar_icon_pressed: Some(srgb8(0x0000_00ff)),
+    toolbar_icon_disabled: srgb8(0xadad_adff),
+    // `toolbar.button(CHECKED|HOVER).fill`: #0070f5, on the default accent (measured,
+    // measured/macos-rows.md MAC-57.20)
+    toolbar_checked_hover: Some(srgb8(0x0070_f5ff)),
+    // `window.caption_button` fill and stroke: close, minimize and zoom at the middle of the disc
+    // and at its side, the disc shaded from its top to its bottom, then all three in a window that
+    // is not key (measured, measured/macos-rows.md MAC-58.31, MAC-58.32)
+    caption_buttons: [
+        (srgb8(0xfa7f_78ff), Some(srgb8(0xde4f_48ff))),
+        (srgb8(0xfeca_3aff), Some(srgb8(0xd08d_06ff))),
+        (srgb8(0x86d9_60ff), Some(srgb8(0x509f_32ff))),
+    ],
+    caption_buttons_inactive: (srgb8(0xf3f4_f5ff), Some(srgb8(0xc9c9_cdff))),
+    // `menu.panel.fill`, `dialog.panel.fill`, `popover.panel.fill`: #fffffffa, Reduce Transparency
+    // on (measured, measured/macos-rows.md MAC-58.14, MAC-58.5)
+    menu_background: srgb8(0xffff_fffa),
+    dialog_background: srgb8(0xffff_fffa),
+    popover_background: srgb8(0xffff_fffa),
+    // `menu.panel.stroke`, `dialog.panel.stroke`, `popover.panel.stroke`: none that shows: #ffffff
+    // at the top and the bottom alone, 5 of 255 from the fill (measured, measured/macos-rows.md
+    // MAC-59.4)
+    menu_rim: PanelRim::Absent,
+    popover_rim: PanelRim::Absent,
+    dialog_rim: PanelRim::Absent,
+    // `tag.container.fill`: #aad6ffe5, on the default accent (measured, measured/macos-rows.md
+    // MAC-57.4)
+    tag_fill: Some(srgb8(0xaad6_ffe5)),
+    // `window.frame` shadow in a window that is not key (fitted, measured/macos-rows.md MAC-59.5)
+    window_inactive_shadow: panel_shadow(0.14, 0.214, 15.5, 7.0),
+    ..TAHOE_LIGHT
+};
+
+/// `macos-golden-gate`'s dark scheme, as [`GOLDEN_GATE_LIGHT`].
+const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
+    // `checkbox.indicator(DISABLED|CHECKED).fill`, `radio.indicator(DISABLED|CHECKED).fill`:
+    // #ffffff13 under every accent (measured, measured/macos-rows.md MAC-56.2, MAC-57.38)
+    checkbox_checked_disabled: Some(srgb8(0xffff_ff13)),
+    // `checkbox.checkmark(DISABLED|CHECKED).color`, `radio.dot(DISABLED|CHECKED).fill`: white at
+    // alpha 63/255, which over the fill gives the #ffffff4d read (derived,
+    // measured/macos-rows.md MAC-57.38)
+    checkbox_disabled_mark: Some(srgb8(0xffff_ff3f)),
+    // `input.field.fill`: #171717f9, Reduce Transparency on (measured, measured/macos-rows.md
+    // MAC-58.42), disabled the same (measured, measured/macos-rows.md MAC-57.2)
+    input_background: srgb8(0x1717_17f9),
+    // `input.field.stroke`: white at alpha 12/255, one pixel outside the frame (measured,
+    // measured/macos-rows.md MAC-57.3); a field drawn offscreen shows #ffffff17 (MAC-58.43)
+    input_edge: FieldEdge::all(srgb8(0xffff_ff0c)),
+    // `slider.active_track(DISABLED).fill`: #3c3c3c over the window's #1e1e1e, white at alpha 34/255
+    // (measured, measured/macos-rows.md MAC-58.51)
+    slider_disabled_fill: srgb8(0xffff_ff22),
+    // `segmented_control.segment(PRESSED).fill`: #ffffff3a (measured, measured/macos-rows.md
+    // MAC-57.7)
+    segment_pressed: srgb8(0xffff_ff3a),
+    // `segmented_control.separator.fill`: #ffffff4a (measured, measured/macos-rows.md MAC-57.6)
+    segment_separator: srgb8(0xffff_ff4a),
+    // `tab.tab(PRESSED).fill`: #a4a4a41c, the inside of the lens a held tab is, which is larger
+    // than the tab (measured, measured/macos-rows.md MAC-57.10)
+    tab_pressed: srgb8(0xa4a4_a41c),
+    tab_selected: None,
+    // `tab.tab(SELECTED).fill`, `tab.label(SELECTED).color`: #6c6c6c78 under every accent, the
+    // label labelColor, which over the body gives the #f3f3f3eb read (measured and derived,
+    // measured/macos-rows.md MAC-57.9)
+    tab_selected_off_accent: Some((srgb8(0x6c6c_6c78), srgb8(0xffff_ffd8))),
+    // `tab.tab(SELECTED).stroke`: the line outside it at the sides alone (measured,
+    // measured/macos-rows.md MAC-57.9)
+    tab_selected_edge: Some(FieldEdge {
+        top: srgb8(0x0000_0000),
+        side: srgb8(0x0909_0993),
+        bottom: srgb8(0x0000_0000),
+    }),
+    sidebar_pressed: None,
+    // `toolbar.button.fill`, `(HOVER)`, `(PRESSED)`: the middle of the body, #404040, #545454 and
+    // #545454, lighter in its first and last rows, opaque over the opaque title bar, Reduce
+    // Transparency off as `macos-tahoe`'s (measured, measured/macos-rows.md MAC-57.17, MAC-57.18)
+    toolbar_button_rest: Some(srgb8(0x4040_40ff)),
+    toolbar_button_hover: srgb8(0x5454_54ff),
+    toolbar_button_pressed: srgb8(0x5454_54ff),
+    // `toolbar.button.stroke`: the line outside it at the sides alone (measured,
+    // measured/macos-rows.md MAC-57.17)
+    toolbar_button_edge: Some(FieldEdge {
+        top: srgb8(0x0000_0000),
+        side: srgb8(0x0d0d_0dff),
+        bottom: srgb8(0x0000_0000),
+    }),
+    // `toolbar.button_label.color`, `toolbar.button_icon.color` at rest, hovered and pressed:
+    // #ffffff; disabled #747474 both (measured, measured/macos-rows.md MAC-57.19)
+    toolbar_label: srgb8(0xffff_ffff),
+    toolbar_label_hover: None,
+    toolbar_label_pressed: srgb8(0xffff_ffff),
+    toolbar_label_disabled: srgb8(0x7474_74ff),
+    toolbar_icon: (srgb8(0xffff_ffff), srgb8(0xffff_ffff)),
+    toolbar_icon_pressed: Some(srgb8(0xffff_ffff)),
+    toolbar_icon_disabled: srgb8(0x7474_74ff),
+    // `window.caption_button` fill and stroke: close, minimize and zoom at the middle of the disc
+    // and at its side, the disc shaded from its top to its bottom, then all three in a window that
+    // is not key, whose edge was read at its top and its bottom alone, not the same there
+    // (measured, measured/macos-rows.md MAC-58.31, MAC-58.32)
+    caption_buttons: [
+        (srgb8(0xf260_56ff), Some(srgb8(0xee54_4aff))),
+        (srgb8(0xfdc1_01ff), Some(srgb8(0xf9b9_01ff))),
+        (srgb8(0x39c1_01ff), Some(srgb8(0x01b9_01ff))),
+    ],
+    caption_buttons_inactive: (srgb8(0x4848_48ff), None),
+    // `menu.panel.stroke`, `dialog.panel.stroke`, `popover.panel.stroke`: #515151, the popover's
+    // #4f4f4f, at the top and the bottom, whose next rows run out into the fill, #2b2b2b at the
+    // sides (measured, measured/macos-rows.md MAC-59.4)
+    menu_rim: PanelRim::Line(FieldEdge {
+        top: srgb8(0x5151_51ff),
+        side: srgb8(0x2b2b_2bff),
+        bottom: srgb8(0x5151_51ff),
+    }),
+    popover_rim: PanelRim::Line(FieldEdge {
+        top: srgb8(0x4f4f_4fff),
+        side: srgb8(0x2b2b_2bff),
+        bottom: srgb8(0x4f4f_4fff),
+    }),
+    dialog_rim: PanelRim::Line(FieldEdge {
+        top: srgb8(0x5151_51ff),
+        side: srgb8(0x2b2b_2bff),
+        bottom: srgb8(0x5151_51ff),
+    }),
+    // `window.frame.stroke`: #353535 on every side, #303030 in a window that is not key (measured,
+    // measured/macos-rows.md MAC-58.29, MAC-59.3)
+    window_rim: PanelRim::Line(FieldEdge::all(srgb8(0x3535_35ff))),
+    window_inactive_rim: PanelRim::Line(FieldEdge::all(srgb8(0x3030_30ff))),
+    // `tag.container.fill`: #0f3f65e4, on the default accent (measured, measured/macos-rows.md
+    // MAC-57.4)
+    tag_fill: Some(srgb8(0x0f3f_65e4)),
+    // `window.frame` shadow in a window that is not key (fitted, measured/macos-rows.md MAC-59.5)
+    window_inactive_shadow: panel_shadow(0.83, 0.465, 15.7, 6.6),
+    ..TAHOE_DARK
+};
+
 /// The accent square behind a pop-up button's chevron.
 #[derive(Clone, Copy)]
 struct ArrowSquare {
@@ -3622,6 +3824,37 @@ const TAHOE: Generation = Generation {
     expander_shadow_enabled: false,
 };
 
+/// `macos-golden-gate`'s constants: `macos-tahoe`'s but for what macOS 27 was
+/// read to draw otherwise (measured/macos-rows.md, MAC-56 to MAC-59).
+const GOLDEN_GATE: Generation = Generation {
+    preset: Preset::MacosGoldenGate,
+    light: GOLDEN_GATE_LIGHT,
+    dark: GOLDEN_GATE_DARK,
+    accents: accents::golden_gate,
+    // `list.header` stroke: two rows, in light both #e5e5e5, in dark #383838 and #2e2e2e, of which
+    // the line has the first (measured, measured/macos-rows.md MAC-58.52)
+    list_header_line_width: 2.0,
+    // `list.selects_at_press`, `sidebar.selects_at_press`: a held row is drawn as at rest and is
+    // selected after the click (measured, measured/macos-rows.md MAC-57.22)
+    row_selected_at_press: false,
+    // `tooltip.panel.corners`: 5, read in light (measured, measured/macos-rows.md MAC-58.40;
+    // MAC-56.6 with Reduce Transparency on)
+    tooltip_corner_radius: 5.0,
+    // `tooltip.panel.padding`, above and below the text: one more on each side than macOS 26's
+    // (measured, measured/macos-rows.md MAC-58.39, MAC-56.6)
+    tooltip_padding_vertical: 3.0,
+    // `menu.check_column`: the mark 8 into the item's box, every label 12 further in (measured,
+    // measured/macos-rows.md MAC-58.20)
+    menu_check_column: [8.0, 12.0],
+    // `tab.tab.padding`, left and right: three tabs 172 wide, macOS 26's 160 (measured,
+    // measured/macos-rows.md MAC-57.8)
+    tab_padding_horizontal: 14.0,
+    tab_selected_on_accent: false,
+    // `toolbar.item_gap`: 8 (measured, measured/macos-rows.md MAC-57.16)
+    toolbar_item_gap: Some(8.0),
+    ..TAHOE
+};
+
 /// The font DPI a point size converts at: 72, "where a point is a pixel"
 /// (0.7.2's `ResolutionContext::from_system` on macOS, `src/resolve/context.rs`;
 /// spec §4, `Typography::font_dpi`: "72.0 Apple").
@@ -3818,7 +4051,7 @@ const fn srgb8(rgba: u32) -> Color {
 // The builder
 // ---------------------------------------------------------------------------
 
-/// The contrast levels both presets define (spec §1, "Axis values without
+/// The contrast levels each preset defines (spec §1, "Axis values without
 /// data"): `Normal` only, as the module documentation says.
 pub(crate) const CONTRAST_LEVELS: &[Contrast] = &[Contrast::Normal];
 
@@ -3830,6 +4063,11 @@ pub(crate) fn resolve_monterey(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -
 /// The theme of `macos-tahoe` for `ctx.scheme` ([`resolve`]).
 pub(crate) fn resolve_tahoe(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> ResolvedTheme {
     resolve(&TAHOE, ctx, inputs)
+}
+
+/// The theme of `macos-golden-gate` for `ctx.scheme` ([`resolve`]).
+pub(crate) fn resolve_golden_gate(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> ResolvedTheme {
+    resolve(&GOLDEN_GATE, ctx, inputs)
 }
 
 /// The theme of the preset of `g` for `ctx.scheme`, from the preset's

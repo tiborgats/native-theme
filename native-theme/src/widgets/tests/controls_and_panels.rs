@@ -485,7 +485,10 @@ fn the_new_widgets_state_nothing_in_the_other_presets() {
     for preset in Preset::ALL.iter().filter(|preset| {
         !matches!(
             preset,
-            Preset::KdeBreeze | Preset::MacosMonterey | Preset::MacosTahoe
+            Preset::KdeBreeze
+                | Preset::MacosMonterey
+                | Preset::MacosTahoe
+                | Preset::MacosGoldenGate
         )
     }) {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -563,6 +566,13 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
             [
                 (0x0000_0008, None, 12.0, 0xb2db_ffff),
                 (0xffff_ff08, None, 12.0, 0x133e_60ff),
+            ],
+        ),
+        (
+            Preset::MacosGoldenGate,
+            [
+                (0x0000_0008, None, 12.0, 0xaad6_ffe5),
+                (0xffff_ff08, None, 12.0, 0x0f3f_65e4),
             ],
         ),
     ];

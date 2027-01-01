@@ -172,7 +172,7 @@ FILES: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "gnome.md": ("GNOME", "0.8.4", ("adwaita",)),
     "gnome-black-box.md": ("GNOME", "0.8.3", ("adwaita",)),
     "windows.md": ("Windows", "0.8.4", ("windows-11",)),
-    "macos.md": ("macOS", "0.8.4", ("macos-monterey", "macos-tahoe")),
+    "macos.md": ("macOS", "0.8.4", ("macos-monterey", "macos-tahoe", "macos-golden-gate")),
     "ios.md": ("iOS", "0.8.5", ("ios-13",)),
     "material.md": ("Material", "0.8.5", ("material-3",)),
 }
@@ -184,6 +184,7 @@ BUILDER_OF = {
     "windows-11": "windows.rs",
     "macos-monterey": "macos.rs",
     "macos-tahoe": "macos.rs",
+    "macos-golden-gate": "macos.rs",
     "ios-13": "ios.rs",
     "material-3": "material.rs",
 }

@@ -36,6 +36,7 @@ const PRESETS: &[(Preset, &[Contrast])] = &[
     (Preset::Windows11, &[Contrast::Normal]),
     (Preset::MacosMonterey, &[Contrast::Normal]),
     (Preset::MacosTahoe, &[Contrast::Normal]),
+    (Preset::MacosGoldenGate, &[Contrast::Normal]),
     (Preset::Material3, &[Contrast::Normal]),
     (Preset::Ios13, &[Contrast::Normal]),
 ];
