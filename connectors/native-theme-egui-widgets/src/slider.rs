@@ -280,9 +280,9 @@ impl Ticks {
 /// down), Home goes to the least value and End to the greatest; a left press gives the focus, moves
 /// the knob to the pointer and drags it on, its ring shown from the next key that moves it; no
 /// other button does anything. Where it states `NsSlider` (macOS, macos-rows.md F2I-9.1, MAC-48.2),
-/// Right moves it up by 5 % of its range (from right to left Left), Page Up goes to the greatest
-/// value and Page Down to the least; the other keys, Left among them, were not measured and are
-/// egui's.
+/// Right moves it up by 5 % of its range, with Option too, Page Up goes to the greatest value and
+/// Page Down to the least, all from left to right; the other keys, Left among them, the other
+/// modifiers and every key from right to left were not measured and are egui's.
 ///
 /// Where it states `GtkScale` (adwaita, gnome-rows.md GN-93.1 to GN-93.3), in the application's
 /// steps: with the focus, Right, Up and `+` one single step up, Left, Down and `-` one down, with
@@ -1341,35 +1341,33 @@ fn win_ui_pointer(ui: &egui::Ui, response: &egui::Response, track: &Track, value
         .map_or(value, |x| track.value_of(x))
 }
 
-/// `value` after this pass's keys measured of a focused `NSSlider`, which are used: Right
-/// [`APP_KIT_KEY_SHARE`] of its range up (from right to left Left), whatever modifier is held
-/// (macos-rows.md F2I-9.1), Page Up the greatest value and Page Down the least (MAC-48.2); then
-/// after the keys, the other arrow among them, and the AccessKit requests egui's own slider
-/// answers. Right and Left move no focus, on an upright slider either.
+/// `value` after this pass's keys measured of a focused `NSSlider` from left to right, which are
+/// used: Right [`APP_KIT_KEY_SHARE`] of its range up, with Option too (macos-rows.md F2I-9.1), and
+/// Page Up the greatest value and Page Down the least (MAC-48.2); then after every other key, with
+/// another modifier or from right to left those too, and the AccessKit requests egui's own slider
+/// answers. From left to right Right and Left move no focus, on an upright slider either.
 fn app_kit_keys(ui: &egui::Ui, response: &egui::Response, track: &Track, value: f64) -> f64 {
-    use egui::Key;
+    use egui::{Key, Modifiers};
     let (lo, hi) = sorted(&track.range);
-    let focused = response.has_focus();
+    let measured = response.has_focus() && !rtl(ui);
     let mut value = value;
-    if focused {
+    if measured {
         let step = APP_KIT_KEY_SHARE * (hi - lo);
-        let up = if rtl(ui) {
-            Key::ArrowLeft
-        } else {
-            Key::ArrowRight
-        };
         ui.ctx().input_mut(|i| {
             i.events.retain(|event| {
                 let egui::Event::Key {
-                    key, pressed: true, ..
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
                 } = event
                 else {
                     return true;
                 };
-                let moved = match *key {
-                    k if k == up => value + step,
-                    Key::PageUp => hi,
-                    Key::PageDown => lo,
+                let moved = match (*key, *modifiers) {
+                    (Key::ArrowRight, Modifiers::NONE | Modifiers::ALT) => value + step,
+                    (Key::PageUp, Modifiers::NONE) => hi,
+                    (Key::PageDown, Modifiers::NONE) => lo,
                     _ => return true,
                 };
                 value = clamp_to(moved, &track.range);
@@ -1378,7 +1376,7 @@ fn app_kit_keys(ui: &egui::Ui, response: &egui::Response, track: &Track, value: 
         });
     }
     let value = track.stepped(ui, response, value).unwrap_or(value);
-    if focused {
+    if measured {
         let filter = egui::EventFilter {
             horizontal_arrows: true,
             vertical_arrows: track.axis == Axis::Vertical,

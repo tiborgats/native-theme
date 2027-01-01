@@ -145,9 +145,10 @@ fn a_key_after_the_press_shows_win_uis_ring() {
 }
 
 /// Right moves an `NSSlider` up by 5 % of its range, with Option too, Page Up goes to the greatest
-/// value and Page Down to the least, and a press gives no focus; Left, which was not measured,
-/// moves the knob by egui's one point. Were the keys egui's, Right would move it by a point too and
-/// the page keys do nothing.
+/// value and Page Down to the least, and a press gives no focus; what was not measured is egui's:
+/// Left, Right with Shift, and either from right to left move the knob by one point, and there Page
+/// Up does nothing. Were the keys egui's, Right would move it by a point too and the page keys do
+/// nothing.
 #[test]
 fn app_kits_keys_move_by_a_twentieth() {
     use egui::Key;
@@ -170,6 +171,25 @@ fn app_kits_keys_move_by_a_twentieth() {
     assert!((rig.value - 10.0).abs() < 1e-9, "Option: {}", rig.value);
     let left = rig.key(Key::ArrowLeft);
     assert!(left < 10.0 && left > 5.0, "Left: {left}");
+    rig.value = 100.0;
+    let mut shifted = pressed(Key::ArrowRight);
+    for event in &mut shifted.events {
+        if let egui::Event::Key { modifiers, .. } = event {
+            *modifiers = egui::Modifiers::SHIFT;
+        }
+    }
+    rig.run(shifted);
+    let by = rig.value - 100.0;
+    assert!(by > 0.0 && by < 5.0, "Shift and Right: {by}");
+    let mut mirrored = Rig::new(Preset::MacosTahoe, "ns_slider", Direction::Rtl).focused();
+    for (key, up) in [(Key::ArrowLeft, true), (Key::ArrowRight, false)] {
+        mirrored.value = 100.0;
+        let by = mirrored.key(key) - 100.0;
+        let by = if up { by } else { -by };
+        assert!(by > 0.0 && by < 5.0, "from right to left {key:?}: {by}");
+    }
+    mirrored.value = 100.0;
+    assert_eq!(mirrored.key(Key::PageUp), 100.0, "from right to left");
     let mut pressed = Rig::new(Preset::MacosTahoe, "ns_slider", Direction::Ltr);
     let laid = pressed.run(idle());
     pressed.run(moved(laid.rect.center()));
