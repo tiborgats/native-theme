@@ -1425,6 +1425,50 @@ fn a_long_body_scrolls_between_two_area_lines(cx: &mut TestAppContext) {
     }
 }
 
+/// Where `dialog.area_line_placement` is `FooterOverMore` (adwaita,
+/// gnome-rows.md GN-92.11), the line stands on the last row above the
+/// buttons' while the body has more below, at its top and in its middle, and
+/// is gone at its end; never under the title. kde-breeze's two lines stand
+/// at the end too.
+#[gpui::test]
+fn the_line_above_the_buttons_goes_at_the_bodys_end(cx: &mut TestAppContext) {
+    use native_theme::DialogAreaLinePlacement::FooterOverMore;
+    let mut r = kde();
+    r.dialog.area_line_placement = Some(FooterOverMore);
+    for (r, over_more) in [(r, true), (kde(), false)] {
+        let (mut cx, _) = themed(cx, &r);
+        open(&mut cx, |dialog| sample(dialog, 2000.));
+        settle(&mut cx);
+        settle(&mut cx);
+        let position = bounds(&mut cx, "native-dialog-body").center();
+        for (by, more) in [(0., true), (-300., true), (-5000., false), (100., true)] {
+            cx.simulate_event(gpui::ScrollEvent {
+                position,
+                delta: gpui::ScrollDelta::Pixels(point(px(0.), px(by))),
+                ..Default::default()
+            });
+            settle(&mut cx);
+            settle(&mut cx);
+            assert_eq!(
+                shown(&mut cx, "native-dialog-header-line"),
+                !over_more,
+                "under the title after {by}"
+            );
+            assert_eq!(
+                shown(&mut cx, "native-dialog-footer-line"),
+                !over_more || more,
+                "above the buttons after {by}"
+            );
+            if over_more && more {
+                let footer = bounds(&mut cx, "native-dialog-footer");
+                let line = bounds(&mut cx, "native-dialog-footer-line");
+                assert_eq!(line.bottom(), footer.top());
+                assert_eq!(line.size.height, px(1.));
+            }
+        }
+    }
+}
+
 /// A dialog grows to `dialog.panel`'s greatest height and no further, its
 /// body scrolling between its title and its buttons, and to what the window
 /// leaves it where the theme states more (backlog 3248). Without the limit

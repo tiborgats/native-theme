@@ -28,8 +28,8 @@ use gpui_component::dialog::{
 use gpui_component::{ActiveTheme as _, TITLE_BAR_HEIGHT, WindowExt as _, window_paddings};
 use native_theme::icons::IconRole;
 use native_theme::{
-    ButtonQuery, ButtonVariant, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogDefaultButton, DialogEntranceStyle, DialogPlacement, DialogTextAlign,
+    ButtonQuery, ButtonVariant, DialogAreaLinePlacement, DialogButtonAlign, DialogButtonOrder,
+    DialogButtonRole, DialogDefaultButton, DialogEntranceStyle, DialogPlacement, DialogTextAlign,
     DialogTitlePlacement, DialogWidget, OverlayDialogPlacement, PartStated, PartStyle,
     ResolvedTheme,
 };
@@ -411,9 +411,12 @@ enum Way {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct DialogLook {
-    /// `dialog.area_line`'s colour and width, under the title's row and
-    /// above the buttons' while the body scrolls.
+    /// `dialog.area_line`'s colour and width, where and while
+    /// `area_line_placement` says.
     pub area_line: Option<(Hsla, f32)>,
+    /// `dialog.area_line_placement`; `None` as `HeaderAndFooter`: under the
+    /// title's row and above the buttons' while the body scrolls.
+    pub area_line_placement: Option<DialogAreaLinePlacement>,
     /// `dialog.button_gap`.
     pub button_gap: f32,
     /// How the buttons stand without room beside one another
@@ -614,6 +617,14 @@ impl DialogLook {
         let lines = r.typography.line_height_multiplier;
         Ok(Self {
             area_line,
+            area_line_placement: match d.area_line_placement {
+                Some(
+                    DialogAreaLinePlacement::HeaderAndFooter
+                    | DialogAreaLinePlacement::FooterOverMore,
+                )
+                | None => d.area_line_placement,
+                Some(_) => return Err(Unmapped("dialog.area_line_placement")),
+            },
             button_gap: length(d.button_gap, "dialog.button_gap")?,
             narrow: Narrow::of(d, false),
             narrow_with_action: Narrow::of(d, true),
@@ -1910,9 +1921,17 @@ impl Panel<'_> {
         } else {
             first
         };
+        let most = self.body.max_offset().y;
+        let over_more = look.area_line_placement == Some(DialogAreaLinePlacement::FooterOverMore);
+        let scrolls = if over_more {
+            // Under half a device pixel below the edge is none.
+            f32::from(most + self.body.offset().y) * scale >= 0.5
+        } else {
+            most > px(0.0)
+        };
         let line = look
             .area_line
-            .filter(|_| self.body.max_offset().y > px(0.0))
+            .filter(|_| scrolls)
             .map(|(colour, width)| (colour, px(width)));
         let line = |id: &'static str| {
             line.map(|(colour, width)| {
@@ -2003,7 +2022,11 @@ impl Panel<'_> {
                 .when(middled, |row| row.child(div().flex_1()))
                 .child(Centred::new(title, column, false, true).by(title_centring))
                 .children(close)
-                .children(line("native-dialog-header-line").map(|line| line.bottom_0()))
+                .children(
+                    line("native-dialog-header-line")
+                        .filter(|_| !over_more)
+                        .map(|line| line.bottom_0()),
+                )
         });
         // The text alone stands in the middle: gpui hands its alignment down,
         // to a control's label too.
@@ -2153,7 +2176,15 @@ impl Panel<'_> {
                 .flex_row_dir(cx)
                 .children(look.button_row.as_ref().map(Ground::over))
                 .child(row)
-                .children(line("native-dialog-footer-line").map(|line| line.top_0()))
+                // In the row's first pixels; with `FooterOverMore` on the
+                // last ones above the row (gnome-rows.md GN-92.11).
+                .children(line("native-dialog-footer-line").map(|line| {
+                    if over_more {
+                        line.bottom(gpui::relative(1.0))
+                    } else {
+                        line.top_0()
+                    }
+                }))
         });
 
         let [least_w, least_h] = look.panel.min_size;
