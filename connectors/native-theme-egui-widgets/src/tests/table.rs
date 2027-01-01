@@ -694,7 +694,7 @@ fn a_header_without_a_height_is_a_row() -> TestResult {
 }
 
 /// A header without a stated height is as high as its own font's line, smaller or larger than the
-/// body's (ios-13 with the titles at 9 and at 40), with its padding.
+/// body's (ios-13 with the titles at 9 and at 40), with the cells' margin above and below it.
 #[test]
 fn a_header_without_a_height_is_its_own_fonts_line() -> TestResult {
     use egui::emath::GuiRounding as _;
@@ -711,8 +711,15 @@ fn a_header_without_a_height_is_its_own_fonts_line() -> TestResult {
         let header = r.list.header(q(S::NONE, false));
         assert_eq!(header.min_size[1], None, "ios-13 states no header height");
         let [top, _, bottom, _] = native_theme_egui::padding_of(&header);
+        assert_eq!((top, bottom), (None, None), "nor a padding");
         let ctx = installed(&theme);
         let (_, d) = drawn_at(&ctx, idle(), true, None);
+        let mut margin = egui::Margin::ZERO;
+        let _ = pass(&ctx, idle(), |ui| {
+            ui.native_scope(Role::List, RoleVariant::Normal, |ui| {
+                margin = ui.visuals().table.cell_margin;
+            });
+        });
         let title = d.titles.first().ok_or("a title")?.rect.height();
         let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
         let font = atlas
@@ -724,7 +731,7 @@ fn a_header_without_a_height_is_its_own_fonts_line() -> TestResult {
             .max(row)
             .round_to_pixels(ctx.pixels_per_point())
             .round_ui();
-        let want = top.ok_or("its padding")? + line + bottom.ok_or("its padding")?;
+        let want = margin.sum().y + line;
         assert!(
             (title - want).abs() < 0.01,
             "titles at {size}: {title} high, not {want}"

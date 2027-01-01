@@ -3064,24 +3064,36 @@ mod t18_accessors {
         let rgb = egui::Color32::from_rgb;
         // kde-breeze's unfocused selection and pressed and hovered header section, as 0.7.2's
         // `[light.defaults]`, `[light.list]`, `[dark.defaults]`, `[dark.list]` state them;
-        // adwaita states no header section fill
-        for (preset, dark, inactive, inactive_text, header) in [
+        // adwaita's header sections as gnome-rows.md GN-92.5 has them, over the view
+        for (preset, dark, inactive, inactive_text, [hovered, pressed]) in [
             (
                 Preset::KdeBreeze,
                 false,
                 Some(rgb(0xc2, 0xe0, 0xf5)),
                 Some(rgb(0x23, 0x26, 0x29)),
-                Some(rgb(0xd6, 0xec, 0xf8)),
+                [rgb(0xd6, 0xec, 0xf8); 2],
             ),
             (
                 Preset::KdeBreeze,
                 true,
                 Some(rgb(0x1b, 0x41, 0x55)),
                 Some(rgb(0xfc, 0xfc, 0xfc)),
-                Some(rgb(0x2d, 0x46, 0x55)),
+                [rgb(0x2d, 0x46, 0x55); 2],
             ),
-            (Preset::Adwaita, false, None, None, None),
-            (Preset::Adwaita, true, None, None, None),
+            (
+                Preset::Adwaita,
+                false,
+                None,
+                None,
+                [rgb(0xe0, 0xe0, 0xe1), rgb(0xc2, 0xc2, 0xc3)],
+            ),
+            (
+                Preset::Adwaita,
+                true,
+                None,
+                None,
+                [rgb(0x3f, 0x3f, 0x41), rgb(0x61, 0x61, 0x63)],
+            ),
         ] {
             let ctx = if dark {
                 ThemeContext::dark()
@@ -3118,8 +3130,16 @@ mod t18_accessors {
             if let Some(want) = inactive_text {
                 assert_eq!(crate::selection_inactive_text_color(&t)?, want, "{at}");
             }
-            assert_eq!(crate::list_header_hover_background(&t)?, header, "{at}");
-            assert_eq!(crate::list_header_active_background(&t)?, header, "{at}");
+            assert_eq!(
+                crate::list_header_hover_background(&t)?,
+                Some(hovered),
+                "{at}"
+            );
+            assert_eq!(
+                crate::list_header_active_background(&t)?,
+                Some(pressed),
+                "{at}"
+            );
         }
         Ok(())
     }

@@ -7,7 +7,7 @@
     reason = "a test fails by panicking"
 )]
 
-use native_theme::{Preset, ResolvedTheme, Theme as NtTheme, ThemeContext};
+use native_theme::{Preset, ResolvedTheme, Theme as NtTheme, ThemeContext, TooltipReshowFrom};
 
 use super::native_tooltip;
 
@@ -289,14 +289,18 @@ fn the_next_tooltip_waits_the_reshow_delay_within_the_window() -> TestResult {
 
 /// A context whose theme shows a tooltip after 700 ms and the next one after `delay_ms` within
 /// 500 ms counted `from` the last one's showing or its closing, each gone with the pointer.
-fn counting(from: &str, delay_ms: u32) -> Result<egui::Context, Box<dyn std::error::Error>> {
-    let theme = NtTheme::preset(Preset::KdeBreeze).with_patch(native_theme::ThemePatch::from_toml(
-        &format!(
-            "[timings]\ntooltip_show_ms = 700\ntooltip_reshow_ms = 500\n\
-             tooltip_reshow_delay_ms = {delay_ms}\ntooltip_linger_ms = 0\n\
-             tooltip_hide_ms = 10000\ntooltip_reshow_from = \"{from}\"\n"
-        ),
-    )?);
+fn counting(
+    from: TooltipReshowFrom,
+    delay_ms: u32,
+) -> Result<egui::Context, Box<dyn std::error::Error>> {
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_transform(move |r| {
+        r.timings.tooltip_show_ms = Some(700);
+        r.timings.tooltip_reshow_ms = Some(500);
+        r.timings.tooltip_reshow_delay_ms = Some(delay_ms);
+        r.timings.tooltip_linger_ms = Some(0);
+        r.timings.tooltip_hide_ms = Some(10_000);
+        r.timings.tooltip_reshow_from = Some(from);
+    });
     let ctx = egui::Context::default();
     crate::install_tests::theme_atlas(&theme)?.install(&ctx);
     ctx.set_theme(egui::Theme::Light);
@@ -310,10 +314,10 @@ fn counting(from: &str, delay_ms: u32) -> Result<egui::Context, Box<dyn std::err
 #[test]
 fn the_short_delay_counts_from_the_closing() -> TestResult {
     for (from, delay_ms, late) in [
-        ("closed", 61, false),
-        ("closed", 61, true),
-        ("closed", 600, false),
-        ("shown", 61, false),
+        (TooltipReshowFrom::Closed, 61, false),
+        (TooltipReshowFrom::Closed, 61, true),
+        (TooltipReshowFrom::Closed, 600, false),
+        (TooltipReshowFrom::Shown, 61, false),
     ] {
         let ctx = counting(from, delay_ms)?;
         let first = first_shown(&ctx, |w| w.a.center(), 0, (0.0, 2.0), None)
@@ -321,20 +325,20 @@ fn the_short_delay_counts_from_the_closing() -> TestResult {
         // it stands four times the window, then the pointer leaves
         let left = first + 2.0;
         let w = pass(&ctx, left - 0.01, None, false, None);
-        assert!(w.shown[0], "{from}: it stands");
+        assert!(w.shown[0], "{from:?}: it stands");
         let _ = pass(&ctx, left, Some(egui::pos2(700.0, 500.0)), false, None);
         let _ = pass(&ctx, left + 0.01, None, false, None);
         let moved = left + if late { 0.6 } else { 0.3 };
         let _ = pass(&ctx, moved, Some(w.b.center()), false, None);
         let second = shows_at(&ctx, 1, (moved, moved + 2.0)).ok_or("never shown")?;
-        let want = if from == "closed" && !late {
+        let want = if from == TooltipReshowFrom::Closed && !late {
             f64::from(delay_ms) / 1000.0
         } else {
             0.7
         };
         assert!(
             (second - moved - want).abs() <= 0.0025,
-            "{from}, {delay_ms}, late {late}: the second after {}, not {want}",
+            "{from:?}, {delay_ms}, late {late}: the second after {}, not {want}",
             second - moved
         );
     }
@@ -348,7 +352,7 @@ fn the_short_delay_counts_from_the_closing() -> TestResult {
 #[test]
 fn an_open_popup_keeps_the_page_s_tooltips_away() -> TestResult {
     for stays in [true, false] {
-        let ctx = counting("closed", 61)?;
+        let ctx = counting(TooltipReshowFrom::Closed, 61)?;
         let pass = |time: f64, events: Vec<egui::Event>, open: bool| {
             let mut shown = [false; 2];
             let mut at = [egui::Pos2::ZERO; 2];
@@ -465,7 +469,7 @@ fn a_tooltip_closed_with_its_page_closed_then() -> TestResult {
         (0.3, false, 0.061),
         (0.3, true, 0.061),
     ] {
-        let ctx = counting("closed", 61)?;
+        let ctx = counting(TooltipReshowFrom::Closed, 61)?;
         let first = first_shown(&ctx, |w| w.a.center(), 0, (0.0, 2.0), None)
             .ok_or("the first never showed")?;
         let away = egui::Event::PointerMoved(egui::pos2(700.0, 500.0));
