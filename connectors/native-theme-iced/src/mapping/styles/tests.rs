@@ -804,7 +804,7 @@ fn an_all_gradient_fill_is_unmapped() -> TestResult {
 /// One linear gradient, macOS 15's blue default button's (fits-accents.md
 /// G1), reaches iced's own button, check box, radio button and toggler as
 /// iced's gradient at its angle and stops, and the flat fill of a state that
-/// states one stays flat. Without [`super::ramped`] each had the gradient's
+/// states one stays flat. Without [`super::shown`] each had the gradient's
 /// middle colour.
 #[test]
 fn a_linear_gradient_reaches_iceds_own_widgets() -> TestResult {

@@ -1,0 +1,192 @@
+//! Each status of iced's own widgets against the gradient the theme states
+//! for it.
+
+use std::sync::Arc;
+
+use iced_core::{Background, Color};
+use iced_widget::{button, checkbox, toggler};
+use native_theme::{
+    ButtonRule, CheckboxRule, Color as Model, GradientStop, Paint, PaintLayer, PartPatch, Preset,
+    ResolvedTheme, SegmentedControlRule, SwitchRule, Theme, ThemeContext, ThemePatch, WidgetState,
+};
+
+use super::super::super::ramp::Ramp;
+use super::super::super::{to_color, to_theme};
+use super::super::SegmentPosition;
+use crate::toolkit::styles as old;
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+const TOP: Model = Model::new(0.2, 0.6, 1.0, 1.0);
+const FOOT: Model = Model::new(0.0, 0.4, 0.8, 1.0);
+
+/// A gradient from `top` down to `foot`.
+fn down(top: Model, foot: Model) -> Paint {
+    Paint::layers(vec![PaintLayer::LinearGradient {
+        angle_deg: 180.0,
+        stops: Arc::from(
+            [(0.0, top), (1.0, foot)].map(|(offset, color)| GradientStop { offset, color }),
+        ),
+        blend: Default::default(),
+    }])
+}
+
+fn fill(paint: Paint) -> PartPatch {
+    PartPatch::new().fill(paint)
+}
+
+fn adwaita(patch: ThemePatch) -> ResolvedTheme {
+    Theme::preset(Preset::Adwaita)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light())
+}
+
+/// The colours of `background`'s stops in order; `None` for one colour.
+fn stops(background: Background) -> Option<Vec<Color>> {
+    let Background::Gradient(iced_core::Gradient::Linear(linear)) = background else {
+        return None;
+    };
+    Some((linear.stops.iter().flatten()).map(|s| s.color).collect())
+}
+
+/// The two stops, each as `to` makes it.
+fn both(top: Model, foot: Model, to: impl Fn(Color) -> Color) -> Option<Vec<Color>> {
+    Some([top, foot].map(|stop| to(to_color(stop))).to_vec())
+}
+
+/// A button, a toggle that is on and a switch whose pressed gradient is the
+/// one at rest turned round, as macOS 15's pressed blue is near to, draw
+/// each in its own status, and a hovered fill of one colour stays flat where
+/// it is the colour halfway along the gradient at rest. With one list of
+/// gradients for every status, looked up by that colour, each of the three
+/// was the gradient at rest.
+#[test]
+fn a_status_draws_its_own_gradient() -> TestResult {
+    use button::Status;
+    let middle = Ramp::of(&down(TOP, FOOT)).ok_or("no gradient")?.middle();
+    let flat = Paint::Solid(Model::new(middle.r, middle.g, middle.b, middle.a));
+    let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
+    let at = |state: WidgetState, paint: &Paint| {
+        ThemePatch::new()
+            .button(ButtonRule::new().states(state).body(fill(paint.clone())))
+            .switch(SwitchRule::new().states(state).track(fill(paint.clone())))
+    };
+    let on = WidgetState::CHECKED;
+    let themes = Theme::preset(Preset::Adwaita)
+        .with_patch(at(WidgetState::NONE, &down(TOP, FOOT)))
+        .with_patch(at(hover, &flat))
+        .with_patch(at(pressed, &down(FOOT, TOP)))
+        .with_patch(at(on, &down(TOP, FOOT)))
+        .with_patch(at(on | hover, &flat))
+        .with_patch(at(on | pressed, &down(FOOT, TOP)));
+    let r = themes.resolve(&ThemeContext::light());
+    let theme = to_theme(&r)?;
+    let want = [
+        (Status::Active, both(TOP, FOOT, |c| c)),
+        (Status::Hovered, None),
+        (Status::Pressed, both(FOOT, TOP, |c| c)),
+    ];
+    let (plain, checked) = (
+        super::super::button(&r)?,
+        super::super::button_toggle(&r, true)?,
+    );
+    for (status, want) in want {
+        for style in [plain(&theme, status), checked(&theme, status)] {
+            let background = style.background.ok_or("no fill")?;
+            assert_eq!(stops(background), want, "{status:?}");
+        }
+    }
+    let held = super::super::toggler_pressed_over(&r, Color::WHITE)?;
+    let pointed = super::super::toggler(&r)?;
+    for is_toggled in [false, true] {
+        let background = held(&theme, is_toggled).background;
+        assert_eq!(stops(background), both(FOOT, TOP, |c| c), "{is_toggled}");
+        let hovered = pointed(&theme, toggler::Status::Hovered { is_toggled });
+        assert_eq!(stops(hovered.background), None, "{is_toggled}");
+    }
+    Ok(())
+}
+
+/// Disabled at half its opacity, a button, a toggle that is on, a check
+/// box, a switch and the chosen segment draw the gradient at rest with each
+/// stop faded as their style fades a fill of one colour; a gradient of the
+/// theme's own for the disabled button is drawn as stated. Each was the
+/// faded colour halfway along: the faded fill is no longer the gradient's
+/// middle colour it was looked up by.
+#[test]
+fn a_disabled_gradient_is_faded_stop_by_stop() -> TestResult {
+    let blue = || fill(down(TOP, FOOT));
+    let patch = ThemePatch::new()
+        .button(ButtonRule::new().body(blue()))
+        .checkbox(CheckboxRule::new().indicator(blue()))
+        .switch(SwitchRule::new().track(blue()))
+        .segmented_control(
+            SegmentedControlRule::new()
+                .states(WidgetState::SELECTED)
+                .segment(blue()),
+        );
+    let halved = |patch: ThemePatch| {
+        let mut r = adwaita(patch);
+        r.button.disabled_opacity = Some(0.5);
+        r.checkbox.disabled_opacity = Some(0.5);
+        r.switch.disabled_opacity = Some(0.5);
+        r.segmented_control.disabled_opacity = Some(0.5);
+        r
+    };
+    let r = halved(patch.clone());
+    let theme = to_theme(&r)?;
+    let off = button::Status::Disabled;
+    let alone = both(TOP, FOOT, |c| old::faded(c, 0.5));
+    for style in [
+        super::super::button(&r)?(&theme, off),
+        super::super::button_toggle(&r, true)?(&theme, off),
+        super::super::button_primary(&r)?(&theme, off),
+    ] {
+        assert_eq!(stops(style.background.ok_or("no fill")?), alone);
+    }
+    let over = both(TOP, FOOT, |c| {
+        old::faded_as_one(Color::WHITE, Color::WHITE, c, 0.5)
+    });
+    for on in [false, true] {
+        let check = super::super::checkbox_over(&r, Color::WHITE)?;
+        let style = check(&theme, checkbox::Status::Disabled { is_checked: on });
+        assert_eq!(stops(style.background), over, "check box, {on}");
+        let switch = super::super::toggler_over(&r, Color::WHITE)?;
+        let style = switch(&theme, toggler::Status::Disabled { is_toggled: on });
+        assert_eq!(stops(style.background), over, "switch, {on}");
+    }
+    let chosen = super::super::segment(&r, true, SegmentPosition::Only)?(&theme, off);
+    let drawn = stops(chosen.background.ok_or("no fill")?).ok_or("a flat segment")?;
+    assert_ne!(Some(drawn), both(TOP, FOOT, |c| c), "faded");
+
+    let own = ButtonRule::new()
+        .states(WidgetState::DISABLED)
+        .body(fill(down(FOOT, Model::WHITE)));
+    let r = halved(patch.button(own));
+    let style = super::super::button(&r)?(&to_theme(&r)?, off);
+    assert_eq!(
+        stops(style.background.ok_or("no fill")?),
+        both(FOOT, Model::WHITE, |c| c)
+    );
+    Ok(())
+}
+
+/// A translucent gradient, macOS 15's disabled switch that is on, which
+/// gives no colour in its place (`Paint::fallback_color`), is drawn as a
+/// gradient of those translucent colours where the switch states no
+/// opacity, and is no fill left out.
+#[test]
+fn a_translucent_gradient_is_drawn() -> TestResult {
+    let half = |c: Model| Model::new(c.r, c.g, c.b, 0.5);
+    let paint = down(half(TOP), half(FOOT));
+    assert_eq!(paint.fallback_color(), None);
+    let on = WidgetState::CHECKED | WidgetState::DISABLED;
+    let mut r = adwaita(ThemePatch::new().switch(SwitchRule::new().states(on).track(fill(paint))));
+    r.switch.disabled_opacity = None;
+    let style = super::super::toggler(&r)?(
+        &to_theme(&r)?,
+        toggler::Status::Disabled { is_toggled: true },
+    );
+    assert_eq!(stops(style.background), both(half(TOP), half(FOOT), |c| c));
+    Ok(())
+}

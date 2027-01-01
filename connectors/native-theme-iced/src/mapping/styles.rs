@@ -61,8 +61,6 @@
 //! source struct and hands it to its core in the crate's private
 //! `toolkit::styles`, which builds the style.
 
-use std::sync::Arc;
-
 use iced_core::border::Radius;
 use iced_core::theme::Theme;
 use iced_core::{Background, Padding, Shadow, Vector};
@@ -75,7 +73,6 @@ use super::borders::{
     flagged, line, line_or_none, outline_or_iced, part_outline, part_radii, radius, state_line,
     stroke_width,
 };
-use super::ramp::Ramp;
 use super::{
     Mapped, Unmapped, border_stroke, bottom_side, fill, fill_of, padding_of, state_fill_of,
     state_text_color, stated, text_color_of, to_color,
@@ -87,50 +84,7 @@ use crate::toolkit::styles::{
     SwitchEdges, SwitchSource, ToolbarButtonSource, ToolbarLabels, ToolbarOutline,
 };
 pub use crate::toolkit::styles::{SegmentPosition, composite_over};
-
-/// The gradients among the fills `part` states at rest, hovered, pressed and
-/// disabled, each with every one of `flags`.
-fn ramps(flags: &[WidgetState], part: impl Fn(WidgetState) -> PartStyle) -> Arc<[Ramp]> {
-    let states = [
-        WidgetState::NONE,
-        WidgetState::HOVER,
-        WidgetState::PRESSED,
-        WidgetState::DISABLED,
-    ];
-    (flags.iter())
-        .flat_map(|flag| states.map(|state| part(state | *flag)))
-        .filter(|part| part.stated.contains(PartStated::FILL))
-        .filter_map(|part| Ramp::of(&part.fill))
-        .collect()
-}
-
-/// `background`, or the gradient among `ramps` whose middle colour it is,
-/// which [`fill_of`] read in the gradient's place.
-fn ramped(ramps: &[Ramp], background: Background) -> Background {
-    match background {
-        Background::Color(color) => (ramps.iter())
-            .find(|ramp| ramp.middle() == color)
-            .map_or(background, Ramp::background),
-        Background::Gradient(_) => background,
-    }
-}
-
-/// `style`, a button's, with its fills' gradients among `ramps`.
-fn ramped_button<F>(
-    ramps: Arc<[Ramp]>,
-    style: F,
-) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<F>
-where
-    F: Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone,
-{
-    move |theme: &Theme, status| {
-        let style = style(theme, status);
-        iced_widget::button::Style {
-            background: style.background.map(|fill| ramped(&ramps, fill)),
-            ..style
-        }
-    }
-}
+use shown::{ButtonShown, CheckShown};
 
 /// A part's fill, where stated, as the state's whole fill (spec §6, step
 /// 2): its colour as [`fill`] reads it, or, for a stated `Paint::None`, no
@@ -569,9 +523,7 @@ pub fn button(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    let style = old::button_from(&button_source(r)?);
-    let ramps = ramps(&[WidgetState::NONE], |state| r.button.body(state));
-    Ok(ramped_button(ramps, style))
+    Ok(ButtonShown::plain(r).with(old::button_from(&button_source(r)?)))
 }
 
 /// The platform's own toggle button, for `button(..).style(..)`: [`button`]
@@ -616,14 +568,12 @@ pub fn button_toggle(
         checked_borders: checked_borders(r)?,
         ..button_source(r)?
     };
-    let style = old::button_toggle_from(&source, checked);
-    let flag = if checked {
-        WidgetState::CHECKED
+    let shown = if checked {
+        ButtonShown::toggle(r)
     } else {
-        WidgetState::NONE
+        ButtonShown::plain(r)
     };
-    let ramps = ramps(&[flag], |state| r.button.body(state));
-    Ok(ramped_button(ramps, style))
+    Ok(shown.with(old::button_toggle_from(&source, checked)))
 }
 
 /// A toolbar's button, for `button(..).style(..)`: in the toolbar's states
@@ -713,13 +663,7 @@ pub(crate) fn toolbar_button_undimmed(
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
     let style = old::toolbar_button_from(&button_source(r)?, &toolbar_button_source(r)?, checked);
-    let flag = if checked {
-        WidgetState::CHECKED
-    } else {
-        WidgetState::NONE
-    };
-    let ramps = ramps(&[flag], |state| r.toolbar.button(state));
-    Ok(ramped_button(ramps, style))
+    Ok(ButtonShown::tool(r, checked).with(style))
 }
 
 /// The platform's own primary button, for `button(..).style(..)`.
@@ -753,15 +697,7 @@ pub fn button_primary(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    let style = old::button_primary_from(&button_source(r)?);
-    Ok(ramped_button(primary_ramps(r), style))
-}
-
-/// The gradients among the primary button's fills.
-fn primary_ramps(r: &ResolvedTheme) -> Arc<[Ramp]> {
-    ramps(&[WidgetState::NONE], |state| {
-        r.button.body(ButtonQuery::primary().state(state))
-    })
+    Ok(ButtonShown::primary(r).with(old::button_primary_from(&button_source(r)?)))
 }
 
 /// The platform's own default button, the one Enter activates in a dialog, for
@@ -782,12 +718,7 @@ pub fn button_default(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    let style = old::button_default_from(&button_source(r)?);
-    let flags = [WidgetState::NONE, WidgetState::DEFAULT];
-    let own = ramps(&flags, |state| r.button.body(state));
-    let primary = primary_ramps(r);
-    let ramps = own.iter().chain(primary.iter()).cloned().collect();
-    Ok(ramped_button(ramps, style))
+    Ok(ButtonShown::of_default(r).with(old::button_default_from(&button_source(r)?)))
 }
 
 /// The platform's own destructive button, for `button(..).style(..)`.
@@ -1151,7 +1082,7 @@ pub fn button_flat(
             "button.body(PRESSED; variant=Flat).stroke.width",
         ),
     )?;
-    Ok(move |theme: &Theme, status: Status| {
+    let style = move |theme: &Theme, status: Status| {
         let rest = iced_widget::button::text(theme, Status::Active);
         let own = iced_widget::button::text(theme, status);
         let (fill, stated_label, edge) = match status {
@@ -1210,7 +1141,8 @@ pub fn button_flat(
             border,
             ..unchecked
         }
-    })
+    };
+    Ok(ButtonShown::flat(r, checked).with(style))
 }
 
 /// [`LinkSource`] of the 0.8.0 model.
@@ -1545,13 +1477,21 @@ pub fn checkbox_over(
     impl Fn(&Theme, iced_widget::checkbox::Status) -> iced_widget::checkbox::Style + Clone + use<>,
 > {
     let style = old::checkbox_from(&checkbox_source(r)?, backdrop);
-    let ramps = ramps(&[WidgetState::NONE, WidgetState::CHECKED], |state| {
-        r.checkbox.indicator(state)
-    });
+    let shown = CheckShown::of(
+        |query: StyleQuery| r.checkbox.indicator(query),
+        WidgetState::HOVER,
+        (backdrop, r.checkbox.disabled_opacity),
+    );
     Ok(move |theme: &Theme, status| {
+        use iced_widget::checkbox::Status;
+        let fill = match status {
+            Status::Active { is_checked } => shown.at_rest(is_checked),
+            Status::Hovered { is_checked } => shown.over(is_checked),
+            Status::Disabled { is_checked } => shown.off(is_checked),
+        };
         let style = style(theme, status);
         iced_widget::checkbox::Style {
-            background: ramped(&ramps, style.background),
+            background: fill.in_place_of(style.background),
             ..style
         }
     })
@@ -1586,13 +1526,20 @@ pub fn radio(
 {
     let (fills, dot, label, width) = radio_source(r)?;
     let style = old::radio_from(fills, dot, label, width);
-    let ramps = ramps(&[WidgetState::NONE, WidgetState::CHECKED], |state| {
-        r.radio.indicator(state)
-    });
+    let shown = CheckShown::of(
+        |query: StyleQuery| r.radio.indicator(query),
+        WidgetState::HOVER,
+        (iced_core::Color::TRANSPARENT, None),
+    );
     Ok(move |theme: &Theme, status| {
+        use iced_widget::radio::Status;
+        let fill = match status {
+            Status::Active { is_selected } => shown.at_rest(is_selected),
+            Status::Hovered { is_selected } => shown.over(is_selected),
+        };
         let style = style(theme, status);
         iced_widget::radio::Style {
-            background: ramped(&ramps, style.background),
+            background: fill.in_place_of(style.background),
             ..style
         }
     })
@@ -1821,27 +1768,36 @@ pub fn toggler_over(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone + use<>,
 > {
-    Ok(ramped_toggler(
-        r,
-        old::toggler_from(&switch_source(r)?, backdrop),
-    ))
+    let style = old::toggler_from(&switch_source(r)?, backdrop);
+    Ok(shown_toggler(r, backdrop, WidgetState::HOVER, style))
 }
 
-/// `style`, a toggler's, with the gradients `switch.track` states.
-fn ramped_toggler<F>(
+/// `style`, a toggler's over `backdrop`, with the gradients `switch.track`
+/// states, `over` the state it draws as iced's hovered one.
+fn shown_toggler<F>(
     r: &ResolvedTheme,
+    backdrop: iced_core::Color,
+    over: WidgetState,
     style: F,
 ) -> impl Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone + use<F>
 where
     F: Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone,
 {
-    let ramps = ramps(&[WidgetState::NONE, WidgetState::CHECKED], |state| {
-        r.switch.track(state)
-    });
+    use iced_widget::toggler::Status;
+    let shown = CheckShown::of(
+        |query: StyleQuery| r.switch.track(query),
+        over,
+        (backdrop, r.switch.disabled_opacity),
+    );
     move |theme: &Theme, status| {
+        let fill = match status {
+            Status::Active { is_toggled } => shown.at_rest(is_toggled),
+            Status::Hovered { is_toggled } => shown.over(is_toggled),
+            Status::Disabled { is_toggled } => shown.off(is_toggled),
+        };
         let style = style(theme, status);
         iced_widget::toggler::Style {
-            background: ramped(&ramps, style.background),
+            background: fill.in_place_of(style.background),
             ..style
         }
     }
@@ -1862,10 +1818,8 @@ pub(crate) fn toggler_with(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + Clone + use<>,
 > {
-    Ok(ramped_toggler(
-        r,
-        old::toggler_from(&switch_source_with(r, also)?, backdrop),
-    ))
+    let style = old::toggler_from(&switch_source_with(r, also)?, backdrop);
+    Ok(shown_toggler(r, backdrop, WidgetState::HOVER, style))
 }
 
 /// [`toggler_over`]'s look of a switch Space holds pressed with the pointer
@@ -1903,6 +1857,7 @@ pub(crate) fn toggler_pressed_over(
         source.hovered_checked_background.is_some(),
     );
     let style = old::toggler_from(&source, backdrop);
+    let style = shown_toggler(r, backdrop, pressed, style);
     Ok(move |theme: &Theme, is_toggled: bool| {
         let by_pressed = if is_toggled { stated.1 } else { stated.0 };
         style(
@@ -2533,14 +2488,9 @@ pub fn segment(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    let style = old::segment_from(&segmented_source(r)?, selected, position);
-    let flag = if selected {
-        WidgetState::SELECTED
-    } else {
-        WidgetState::NONE
-    };
-    let ramps = ramps(&[flag], |state| r.segmented_control.segment(state));
-    Ok(ramped_button(ramps, style))
+    let source = segmented_source(r)?;
+    let shown = ButtonShown::segment(r, selected, old::SegmentedFade::of(&source, true));
+    Ok(shown.with(old::segment_from(&source, selected, position)))
 }
 
 /// What tells a disabled label of `r` from an enabled one, `label` its style
@@ -3240,6 +3190,7 @@ pub fn application(
 
 #[cfg(feature = "iced_aw")]
 pub mod aw;
+mod shown;
 
 #[cfg(test)]
 mod tests;

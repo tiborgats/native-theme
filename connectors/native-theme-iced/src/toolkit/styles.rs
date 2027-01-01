@@ -2745,7 +2745,7 @@ pub(crate) fn segmented_control_from(
 /// where the theme states no opacity, an opacity of 1, which leaves every
 /// colour as stated.
 #[derive(Clone, Copy)]
-struct SegmentedFade {
+pub(crate) struct SegmentedFade {
     /// The window under the control.
     ground: Color,
     /// The group fill over the window, what a segment lies on.
@@ -2755,7 +2755,7 @@ struct SegmentedFade {
 }
 
 impl SegmentedFade {
-    fn of(s: &SegmentedSource, disabled: bool) -> Self {
+    pub(crate) fn of(s: &SegmentedSource, disabled: bool) -> Self {
         let ground = s.window_background;
         Self {
             ground,
@@ -2782,7 +2782,7 @@ impl SegmentedFade {
 
     /// `color` laid on the group, faded with the control: a separator, a
     /// segment's fill, an unselected segment's label.
-    fn over_group(self, color: Color) -> Color {
+    pub(crate) fn over_group(self, color: Color) -> Color {
         self.over(self.group, color)
     }
 }
