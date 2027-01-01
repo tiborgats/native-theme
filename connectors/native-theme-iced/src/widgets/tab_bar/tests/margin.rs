@@ -67,6 +67,43 @@ fn a_tabs_box_is_drawn_its_margin_from_its_place() -> TestResult {
     Ok(())
 }
 
+/// A selected tab's box drawn 3 over both its neighbours, red in a blue line
+/// of 1, its outward corners of radius 4: each flare stands at the foot of
+/// the box drawn and covers its side line there, and the line along the
+/// bottom is covered from one side line to the other. Without the margin in
+/// the flares' place both pixels are the box's blue line.
+#[test]
+fn a_tabs_flares_stand_at_the_box_drawn() -> TestResult {
+    let blue = native_theme::Color::rgb(0.0, 0.0, 1.0);
+    let part = PartPatch::new()
+        .fill(solid(RED))
+        .stroke(Stroke::uniform(1.0, blue))
+        .corners(Corners::uniform(0.0))
+        .margin(Edges::new(0.0, -3.0, 0.0, -3.0));
+    let mut r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(ThemePatch::new().tab(TabRule::new().states(WidgetState::SELECTED).tab(part)))
+        .resolve(&ThemeContext::light());
+    r.tab.active_outward_corner_radius = Some(4.0);
+    let (mut window, _) = three(&r, 1)?;
+    let (_, tabs) = nodes(&window);
+    let tab = *tabs.get(1).ok_or("no tab")?;
+    let shot = shot_at(&mut window, mouse::Cursor::Unavailable);
+    let (left, right) = (tab.x.round(), (tab.x + tab.width).round());
+    let bottom = (tab.y + tab.height).round();
+    let at = |x: f32, y: f32| px(&window, &shot, x, y).ok_or("no pixel");
+    // The side lines above the flares, 3 beside the tab's place.
+    for x in [left - 3.0, right + 2.0] {
+        let [red, _, blue] = at(x, bottom - 8.0)?;
+        assert!(blue > red, "{x} of {tab:?}");
+    }
+    // At the bottom the flares over them, and the strip right inside them.
+    for x in [left - 3.0, right + 2.0, left - 2.0, right + 1.0] {
+        let [red, _, blue] = at(x, bottom - 1.0)?;
+        assert!(red > blue, "{x} of {tab:?}");
+    }
+    Ok(())
+}
+
 /// A hovered tab that reaches 3 over the one after it is drawn over it,
 /// though that one is later in the bar.
 #[test]

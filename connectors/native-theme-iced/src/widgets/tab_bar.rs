@@ -2072,8 +2072,12 @@ where
                         && (under - look.inset.bottom).abs() < 0.01
                 })
                 .map(|under| under + self.page_line);
-            let strip = (look.flares.zip(selected))
-                .and_then(|(flares, tab)| Some((flares, flares.strip(tab)?)));
+            // The flares stand at the feet of the selected tab's box as it is
+            // drawn, inside its margin.
+            let flared = (look.flares.zip(selected))
+                .zip(self.tab_look(state, self.selected, hovered))
+                .map(|((flares, tab), look)| (flares, look.margin.inside(tab)));
+            let strip = flared.and_then(|(flares, tab)| Some((flares, flares.strip(tab)?)));
             // No layer where the open tab, drawn in the next one, is the only
             // one: an empty layer can take what is drawn under another clip
             // ([`Look::draws`]).
@@ -2124,7 +2128,7 @@ where
                     draw_tab(renderer, self.selected, foot, clip);
                 });
             }
-            if let (Some(flares), Some(tab)) = (look.flares, selected) {
+            if let Some((flares, tab)) = flared {
                 for flare in flares.flares(tab) {
                     let Some(cut) = flare.square.intersection(&clip) else {
                         continue;
