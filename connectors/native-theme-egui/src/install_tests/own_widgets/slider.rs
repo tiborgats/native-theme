@@ -92,3 +92,40 @@ fn tab_goes_through_a_slider_and_its_numbers_and_on() -> TestResult {
     assert!(lowered > 0, "no slider is drawn lower: nothing proved");
     Ok(())
 }
+
+/// A slider scrolled out of its `ScrollArea`'s view is out of the pointer's reach: a press on the
+/// button that stands where it would be leaves its value. Were the slider registered a second
+/// time in its scope, outside the area's clip, the press would set it.
+#[test]
+fn a_slider_scrolled_out_of_view_is_not_dragged() -> TestResult {
+    let mut stage = Stage::of(&Theme::preset(Preset::Material3))?;
+    let mut number = 20.0_f64;
+    let mut show = |ui: &mut Ui| {
+        let widgets = ui
+            .native_scope(Role::Slider, RoleVariant::Normal, |ui| {
+                let slider = egui::ScrollArea::vertical()
+                    .max_height(80.0)
+                    .show(ui, |ui| {
+                        ui.add_space(90.0);
+                        ui.add(egui::Slider::new(&mut number, 0.0..=100.0)).id
+                    })
+                    .inner;
+                let mut widgets = laid(ui);
+                // without the area's own, which sense drags too
+                widgets.retain(|w| w.id == slider);
+                widgets
+            })
+            .inner;
+        let over = ui.add(egui::Button::new("over it").min_size(vec2(400.0, 80.0)));
+        (widgets, over.rect, number)
+    };
+    let ((widgets, over, _), _) = stage.rest(&mut show);
+    let rail = rail(&widgets).ok_or("no slider laid")?;
+    let at = rail.rect.right_center() - vec2(5.0, 0.0);
+    assert!(over.contains(at), "or the test proves nothing: {over:?}");
+    stage.pass(vec![Event::PointerMoved(at)], &mut show);
+    stage.pass(vec![button(at, true)], &mut show);
+    let ((_, _, pressed), _) = stage.pass(vec![Event::PointerMoved(at)], &mut show);
+    assert_eq!(pressed, 20.0);
+    Ok(())
+}
