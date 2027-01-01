@@ -1111,6 +1111,7 @@ impl DateFieldState {
                 "end" => plus(6_i64.saturating_sub(back)),
                 "pageup" => page(-1),
                 "pagedown" => page(1),
+                "enter" | "space" if repeats_act_not(event, cx) => return true,
                 "enter" | "space" => {
                     self.accept(date, window, cx);
                     return true;
@@ -1128,8 +1129,8 @@ impl DateFieldState {
     /// Page Up and Page Down the month (K187), each on to the first date
     /// that way the user may choose, where there is one. Elsewhere
     /// gpui-component's `DatePicker`'s (`date_picker.rs`, its `Confirm` and
-    /// `Delete`): Enter opens the calendar, Delete and Backspace take the
-    /// date away.
+    /// `Delete`): Enter opens the calendar, GNOME's once however long it is
+    /// held ([`repeats_act_not`]), Delete and Backspace take the date away.
     fn field_key(
         &mut self,
         event: &KeyDownEvent,
@@ -1142,6 +1143,7 @@ impl DateFieldState {
         let key = stroke.key.as_str();
         if !kdate_keys(cx) {
             match key {
+                "enter" if plain && repeats_act_not(event, cx) => {}
                 "enter" if plain => self.open(window, cx),
                 "delete" | "backspace" if plain => {
                     if self.value.take().is_some() {
@@ -1184,6 +1186,14 @@ fn kdate_keys(cx: &App) -> bool {
     ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
         r.calendar.interaction == Some(native_theme::CalendarInteraction::KDatePicker)
     })
+}
+
+/// Whether `event` is a repeat of a held key that does nothing: under
+/// GNOME's buttons (`button.interaction` `GtkButton`), which act at the
+/// key's press (gnome-rows.md GN-89.26), so that the Enter that opened the
+/// calendar takes no date and the key that took one does not open it again.
+fn repeats_act_not(event: &KeyDownEvent, cx: &App) -> bool {
+    event.is_held && super::button::gtk_button(cx)
 }
 
 /// A day's highlight.

@@ -2166,6 +2166,50 @@ fn the_grids_keys_are_the_kits_without_kdatepicker(cx: &mut TestAppContext) {
     assert_eq!(field.date(kcx), Some(CHOSEN), "kde-breeze's Delete");
 }
 
+/// Under GNOME's buttons the Enter that opened the calendar, still held,
+/// takes no date and leaves it open, and the Enter or Space that took one
+/// does not open it again; a theme that states no buttons keeps
+/// gpui-component's, whose repeats act.
+#[gpui::test]
+fn gnomes_held_key_opens_the_calendar_once(base: &mut TestAppContext) {
+    use super::button::{key_down, key_up};
+    for gnome in [true, false] {
+        for takes in ["enter", "space"] {
+            let mut base = base.clone();
+            let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+            r.button.interaction = gnome.then_some(native_theme::ButtonInteraction::GtkButton);
+            assert!(r.calendar.interaction.is_none(), "precondition");
+            let (cx, field) = closed(&mut base, Some(&r), DateLocale::default());
+            focus_next(cx);
+            settle(cx);
+            let down = |cx: &mut VisualTestContext, key: &'static str, is_held: bool| {
+                key_down(cx, key, is_held);
+                settle(cx);
+                field.is_open(cx)
+            };
+            assert!(down(cx, "enter", false), "{gnome}: the press");
+            assert_eq!(down(cx, "enter", true), gnome, "{gnome}: a repeat");
+            if !gnome {
+                continue;
+            }
+            assert!(down(cx, "enter", true), "the next");
+            key_up(cx, "enter");
+            settle(cx);
+            assert!(field.is_open(cx), "its release");
+            assert!(field.told.borrow().is_empty(), "no date taken");
+            press(cx, "right");
+            for is_held in [false, true, true] {
+                let open = down(cx, takes, is_held);
+                assert!(!open, "{takes}, a repeat: {is_held}");
+            }
+            key_up(cx, takes);
+            settle(cx);
+            assert!(!field.is_open(cx), "{takes}: its release");
+            assert_eq!(field.told.borrow().len(), 1, "{takes}: taken once");
+        }
+    }
+}
+
 /// Puts `field` at [`CHOSEN`], the dates `refused` says not to be chosen.
 fn refuse(cx: &mut VisualTestContext, field: &Field, refused: impl Into<gpui_base::Matcher>) {
     cx.update(|window, cx| {
