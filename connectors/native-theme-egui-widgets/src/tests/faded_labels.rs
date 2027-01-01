@@ -390,13 +390,34 @@ fn faults(part: &Part, ctx: &egui::Context, r: &Resolved) -> Option<Vec<String>>
     Some(wrong)
 }
 
-/// Over every preset, light and dark: a label or an icon in one colour that the opacity dims with
-/// the opaque fill it stands on is drawn in the colour the faded whole shows there.
+/// adwaita with opaque fills under what is chosen, where its own are layers (`#3584e440` of a row),
+/// and with one label for a chosen segment, disabled or not.
+fn opaque_adwaita() -> NtTheme {
+    let fill = |widget: &str, set: &str| {
+        format!("[[widgets.{widget}.rules]]\nstates = [\"selected\"]\n{set} = \"#3584e4\"\n")
+    };
+    let patch = [
+        fill("sidebar", "item.fill"),
+        fill("segmented_control", "segment.fill"),
+        fill("list", "highlight.fill"),
+        fill("combo_box", "item.fill"),
+        "[[widgets.segmented_control.rules]]\nstates = [\"selected\"]\nlabel.color = \"#ffffff\"\n"
+            .to_owned(),
+    ];
+    patched_theme(Preset::Adwaita, &patch.concat())
+}
+
+/// Over every preset and [`opaque_adwaita`], light and dark: a label or an icon in one colour that
+/// the opacity dims with the opaque fill it stands on is drawn in the colour the faded whole shows
+/// there.
 #[test]
 fn a_label_fades_with_its_fill() -> TestResult {
     let (mut wrong, mut held) = (Vec::new(), Vec::new());
-    for &preset in Preset::ALL {
-        let theme = NtTheme::preset(preset);
+    let themes = Preset::ALL
+        .iter()
+        .map(|&preset| (preset.as_str(), NtTheme::preset(preset)))
+        .chain([("adwaita, opaque", opaque_adwaita())]);
+    for (name, theme) in themes {
         for scheme in [egui::Theme::Light, egui::Theme::Dark] {
             let ctx = installed_still(&theme);
             ctx.set_theme(scheme);
@@ -407,18 +428,19 @@ fn a_label_fades_with_its_fill() -> TestResult {
                 let Some(faults) = faults(&part, &ctx, r) else {
                     continue;
                 };
-                let case = (preset, part.name);
+                let case = (name, part.name);
                 if !held.contains(&case) {
                     held.push(case);
                 }
                 for fault in faults {
-                    wrong.push(format!("{preset:?} {scheme:?}, {}: {fault}", part.name));
+                    wrong.push(format!("{name} {scheme:?}, {}: {fault}", part.name));
                 }
             }
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    let adwaita = [
+    let adwaita = ["primary button", "table title"];
+    let opaque = [
         "primary button",
         "chosen side bar item",
         "chosen segment",
@@ -436,8 +458,9 @@ fn a_label_fades_with_its_fill() -> TestResult {
         "table title",
         "chosen row of a drop-down",
     ];
-    let cases = (adwaita.map(|part| (Preset::Adwaita, part)).into_iter())
-        .chain(ios.map(|part| (Preset::Ios13, part)));
+    let cases = (adwaita.map(|part| ("adwaita", part)).into_iter())
+        .chain(ios.map(|part| ("ios-13", part)))
+        .chain(opaque.map(|part| ("adwaita, opaque", part)));
     assert_eq!(held, cases.collect::<Vec<_>>(), "the parts the rule is for");
     Ok(())
 }

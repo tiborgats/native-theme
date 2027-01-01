@@ -867,11 +867,11 @@ struct Column {
 
 impl Column {
     fn of(ui: &egui::Ui, r: &ResolvedTheme) -> Self {
-        let across = if buttons::in_a_row(r) { 2.0 } else { 1.0 };
         let stated = r.input.step_column.and_then(|[distance, width, height]| {
+            let one = scope::length(width)?;
             Some(Self {
                 distance: scope::length(distance)?,
-                width: across * scope::length(width)?,
+                width: if buttons::in_a_row(r) { one + one } else { one },
                 height: Some(scope::length(height)?),
                 gap: 0.0,
             })

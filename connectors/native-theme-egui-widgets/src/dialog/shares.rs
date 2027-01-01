@@ -60,10 +60,10 @@ pub(super) fn is_column(r: Option<&ResolvedTheme>, buttons: usize) -> bool {
 
 /// Where a button of `role` stands in a column: the accepting ones on top, the rejecting ones
 /// last, every other one between them.
-pub(super) fn rank(role: DialogButtonRole) -> u8 {
+pub(super) fn rank(role: DialogButtonRole) -> i8 {
     match role {
-        DialogButtonRole::Accept => 0,
-        DialogButtonRole::Reject => 2,
-        _ => 1,
+        DialogButtonRole::Accept => -1,
+        DialogButtonRole::Reject => 1,
+        _ => 0,
     }
 }

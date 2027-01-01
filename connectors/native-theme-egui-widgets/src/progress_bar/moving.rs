@@ -166,7 +166,7 @@ fn paint(
             .and_then(|(piece, whole)| piece.cut_to(whole));
         if let Some(points) = cut {
             // none where the piece is thinner than egui lays
-            if points.len() > 2 {
+            if matches!(points.as_slice(), [_, _, _, ..]) {
                 let line = egui::epaint::PathStroke::from(line).inside();
                 painter.add(egui::Shape::convex_polygon(points, fill, line));
             }

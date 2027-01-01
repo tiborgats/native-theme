@@ -1972,7 +1972,7 @@ struct Laid {
     narrows: bool,
     /// Its place in a column that a count of buttons makes (`dialog.button_row_most`), from the
     /// top: by its role, then in the application's order.
-    place: (u8, usize),
+    place: (i8, usize),
 }
 
 /// What a row keeps of each button's box for its next pass: the margin round the frame is in it,

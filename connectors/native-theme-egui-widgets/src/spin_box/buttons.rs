@@ -17,7 +17,7 @@ use crate::{fade, motion, reads, scope};
 const FILL_HOME: &str = "input.step_button(NONE).fill";
 
 /// The minus sign, drawn as a hyphen in a font without it.
-const MINUS: char = '\u{2212}';
+const MINUS: char = '−';
 
 /// Whether the buttons stand beside each other.
 pub(super) fn in_a_row(r: &ResolvedTheme) -> bool {

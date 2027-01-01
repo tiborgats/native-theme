@@ -12,8 +12,8 @@ use crate::slider::{RangeSlider, TickSide};
 use crate::table::{Sort, Table};
 use crate::{menu, reads};
 use native_theme_egui::native_theme::{
-    ButtonQuery, IconStyle, ListKind, ListQuery, ListVariant, PartStated, PartStyle, TextStated,
-    TextStyle, WidgetState as S,
+    ButtonQuery, IconStyle, ListKind, ListQuery, ListVariant, PartStated, PartStyle, StepButtons,
+    TextStated, TextStyle, WidgetState as S,
 };
 
 type Color = egui::Color32;
@@ -27,6 +27,8 @@ enum Kind {
     Image,
     /// A fill, a line or a mark.
     Shape,
+    /// The plus or the minus of a step button.
+    Sign,
 }
 
 /// A part of a widget as the theme states it.
@@ -46,6 +48,9 @@ struct Part {
     /// The ground and the opaque fill on it that is dimmed under the part, which fades with it as
     /// one ([`crate::fade::on_fill`]).
     on: Option<[Color; 2]>,
+    /// Of a line, `rest`, `own` and `faded` over the fill it lies on: it is painted in them where
+    /// the fill ends at its inner edge, and as stated where the fill goes on under it.
+    over: Option<(Color, Option<Color>, Color)>,
 }
 
 /// `part` on `fill`, itself on `ground`: the two fade as one where the fade dims an opaque fill.
@@ -75,6 +80,7 @@ fn part(
         own: off.filter(|own| *own != rest && Some(*own) != shown(S::NONE)),
         faded: off.unwrap_or(rest),
         on: None,
+        over: None,
     })
 }
 
@@ -97,18 +103,31 @@ fn fill(name: &'static str, held: S, style: impl Fn(S) -> PartStyle) -> Option<P
     part(name, Kind::Shape, held, |state| fill_at(&style(state)))
 }
 
-/// A part's line over its fill, or over `ground` where it has none.
+/// A part's line, and that line over its fill, or over `ground` where it has none.
 fn line(
     name: &'static str,
     held: S,
     ground: Color,
     style: impl Fn(S) -> PartStyle,
 ) -> Option<Part> {
+    let drawn = |composed: bool| {
+        part(name, Kind::Shape, held, |state| {
+            let style = style(state);
+            let width = reads::stroke_width_of(&style)?;
+            let color = reads::stroke_color_of(&style).filter(|_| width > 0.0)?;
+            let under = ground.blend(fill_at(&style).unwrap_or(ground));
+            Some(if composed { under.blend(color) } else { color })
+        })
+    };
+    let over = drawn(true).map(|over| (over.rest, over.own, over.faded));
+    drawn(false).map(|line| Part { over, ..line })
+}
+
+/// The one line a part states on some of its sides.
+fn side_line(name: &'static str, held: S, style: impl Fn(S) -> PartStyle) -> Option<Part> {
     part(name, Kind::Shape, held, |state| {
-        let style = style(state);
-        let width = reads::stroke_width_of(&style)?;
-        let color = reads::stroke_color_of(&style).filter(|_| width > 0.0)?;
-        Some(ground.blend(fill_at(&style).unwrap_or(ground)).blend(color))
+        let sides = native_theme_egui::edge_strokes_of(&style(state));
+        sides.into_iter().flatten().next().map(|line| line.color)
     })
 }
 
@@ -447,10 +466,15 @@ fn cases() -> Vec<Case> {
                 // dimmed by an opacity alone they fade with the field too (GN-89.31)
                 let ink = |state| reads::icon_ink(&arrow(state));
                 let by_opacity = ink(S::NONE).is_some() && ink(S::NONE) == ink(S::DISABLED);
+                // beside each other they are signs in buttons of their own, each with its line
+                let row = r.input.step_buttons == Some(StepButtons::Row);
                 parts.push(mark("arrows", S::NONE, arrow, own).map(|part| Part {
+                    kind: if row { Kind::Sign } else { part.kind },
                     own: part.own.filter(|_| !by_opacity),
                     ..part
                 }));
+                let button = |state| r.input.step_button(state);
+                parts.push(side_line("button's line", S::NONE, button).filter(|_| row));
                 parts
             },
         )
@@ -860,8 +884,16 @@ fn faults(case: &Case, ctx: &egui::Context, r: &Resolved) -> Vec<String> {
                 Kind::Text(text) => ink.words.as_deref() == Some(text),
                 Kind::Image => ink.image,
                 Kind::Shape => ink.words.is_none() && !ink.image,
+                Kind::Sign => matches!(ink.words.as_deref(), Some("+" | "\u{2212}" | "-")),
             };
-            kind && near(ink.color, want(part))
+            let over = part.over.map(|(rest, own, faded)| Part {
+                rest,
+                own,
+                faded,
+                ..*part
+            });
+            kind && (near(ink.color, want(part))
+                || over.is_some_and(|over| near(ink.color, want(&over))))
         };
         for part in &parts {
             if !drawn.iter().any(|ink| is(part, ink)) {

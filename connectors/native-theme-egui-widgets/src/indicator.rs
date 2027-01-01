@@ -670,20 +670,20 @@ pub(crate) fn look_of(
     let alpha = ui.visuals().disabled_alpha();
     let ground = ground.filter(|_| !ui.is_enabled() && alpha < 1.0);
     let under = ground.map(|ground| ground.blend(stated.unwrap_or(own.bg_fill)));
-    let faded = |color: egui::Color32, (own, on_kept): (bool, bool)| match ground.zip(under) {
-        Some((ground, under)) if !own => fade::over(ground, (under, on_kept), color, alpha),
-        _ => color,
-    };
     // `own` is faded already
-    (
-        stated.map_or(own.bg_fill, |fill| faded(fill, (kept.fill, false))),
-        egui::Stroke::new(
-            width,
-            color.map_or(own.bg_stroke.color, |line| {
-                faded(line, (kept.line, kept.fill))
-            }),
-        ),
-    )
+    let fill = stated.map_or(own.bg_fill, |fill| {
+        // a box of no fill shows what lies under it, whatever the caller says that is
+        ground
+            .filter(|_| !kept.fill && fill != egui::Color32::TRANSPARENT)
+            .map_or(fill, |ground| {
+                fade::faded(ground, ground.blend(fill), alpha)
+            })
+    });
+    let line = color.map_or(own.bg_stroke.color, |line| match ground.zip(under) {
+        Some((ground, under)) if !kept.line => fade::over(ground, (under, kept.fill), line, alpha),
+        _ => line,
+    });
+    (fill, egui::Stroke::new(width, line))
 }
 
 /// An indicator's box or circle `drawn` in the look [`look_of`] gives `part` over `ground`, as its

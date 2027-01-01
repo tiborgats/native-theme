@@ -6,7 +6,7 @@ use crate::reads;
 use crate::table::{self as tables, Rows, Sort, Table};
 use egui_extras::Column;
 use native_theme_egui::native_theme::{
-    ListKind, ListQuery, ListVariant, PartStyle, WidgetState as S,
+    ListInteraction, ListKind, ListQuery, ListVariant, PartStyle, WidgetState as S,
 };
 
 /// A part of a table in `state`, of an `alternate` row or not.
@@ -167,7 +167,8 @@ fn a_table_holds_the_focus_while_a_row_of_it_does() -> TestResult {
     Ok(())
 }
 
-/// A selected row's fill and text, over every preset, light and dark: where the theme states no
+/// A selected row's fill and text, over every preset and ios-13 with a fill of its own for an
+/// unfocused view's (no preset without `list.interaction` states one), light and dark: where the theme states no
 /// `list.interaction` a click gives the table no focus, so the row is a focused view's before and
 /// after one, and `UNFOCUSED_VIEW`'s while another widget has the focus, in an inactive window
 /// and where the application says the view has not the focus ([`Table::focused`]); where it
@@ -183,7 +184,13 @@ fn a_selected_row_is_unfocused_only_where_egui_knows_the_focus_elsewhere() -> Te
         Told,
     }
     let (mut wrong, mut told_apart) = (Vec::new(), 0);
-    for &preset in Preset::ALL {
+    let apart = "[[widgets.list.rules]]\nstates = [\"selected\", \"unfocused_view\"]\n\
+                 highlight.fill = \"#00c000\"\n";
+    let themes = Preset::ALL
+        .iter()
+        .map(|&preset| (preset.as_str(), NtTheme::preset(preset)))
+        .chain([("ios-13, apart", patched_theme(Preset::Ios13, apart))]);
+    for (name, theme) in themes {
         for scheme in [egui::Theme::Light, egui::Theme::Dark] {
             for case in [
                 Case::Rest,
@@ -192,7 +199,7 @@ fn a_selected_row_is_unfocused_only_where_egui_knows_the_focus_elsewhere() -> Te
                 Case::Inactive,
                 Case::Told,
             ] {
-                let ctx = installed_still(&NtTheme::preset(preset));
+                let ctx = installed_still(&theme);
                 ctx.set_theme(scheme);
                 let shown = |mut input: egui::RawInput| {
                     input.focused = case != Case::Inactive;
@@ -236,7 +243,7 @@ fn a_selected_row_is_unfocused_only_where_egui_knows_the_focus_elsewhere() -> Te
                 let (focused, left) = (asked(S::SELECTED), asked(S::SELECTED | S::UNFOCUSED_VIEW));
                 told_apart += usize::from(focused != left && r.list.interaction.is_none());
                 let (fill, ink) = if lit { focused } else { left };
-                let at = format!("{preset:?} {scheme:?} {case:?}");
+                let at = format!("{name} {scheme:?} {case:?}");
                 // the fills over the row's middle, a theme's inset or a rounding to device pixels
                 // aside
                 let fills: Vec<egui::Color32> = rects(&out)
@@ -753,7 +760,7 @@ fn fills_under(out: &egui::FullOutput, at: egui::Pos2) -> Vec<egui::Color32> {
 }
 
 /// Over every preset, light and dark, the pointer lights what a click selects, the whole row,
-/// hovered and held; where the theme states `list.interaction` (kde-breeze) the cell under it
+/// hovered and held; where `list.interaction` is Qt's item view (kde-breeze) the cell under it
 /// alone, held too (kde-more.md K217, K275 (1), K478), the application selecting nothing here.
 #[test]
 fn the_pointer_lights_a_row_or_the_cell_as_the_theme_says() -> TestResult {
@@ -764,7 +771,7 @@ fn the_pointer_lights_a_row_or_the_cell_as_the_theme_says() -> TestResult {
             ctx.set_theme(scheme);
             let atlas = ThemeAtlas::from_ctx(&ctx).ok_or("no atlas")?;
             let r = atlas.resolved(&ctx).ok_or("no theme")?;
-            let cell_rule = r.list.interaction.is_some();
+            let cell_rule = r.list.interaction == Some(ListInteraction::QtItemView);
             let (rest, d) = drawn_at(&ctx, idle(), true, None);
             let row = d.rows.get(1).ok_or("row 1")?.rect;
             let spots =
@@ -2089,6 +2096,22 @@ fn a_sorted_title_has_an_arrow_under_every_theme() -> TestResult {
                             )),
                             _ => None,
                         },
+                        // `marks.arrow`, its tip above or below the middle of its box
+                        egui::Shape::Mesh(m) if title.contains(m.calc_bounds().center()) => {
+                            let place = m.calc_bounds();
+                            let tip = m.vertices.iter().map(|v| v.pos);
+                            let tip = tip.min_by(|a, b| {
+                                let off = |p: &egui::Pos2| (p.x - place.center().x).abs();
+                                off(a).total_cmp(&off(b))
+                            })?;
+                            Some((
+                                tip.y < place.center().y,
+                                m.vertices.iter().any(|v| v.color == ink),
+                                place.left() >= words.right() - 0.5
+                                    && place.right() <= title.right() + 0.5
+                                    && place.width() <= size,
+                            ))
+                        }
                         _ => None,
                     })
                     .collect();
