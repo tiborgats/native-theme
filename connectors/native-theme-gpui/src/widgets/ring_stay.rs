@@ -77,10 +77,11 @@ impl Stay {
 
 /// The `bands` of one ring as the children of the element it lies round:
 /// themselves where it stays, else inside a box over the element that holds
-/// them while the ring is shown, which goes and comes back over `motion`.
+/// them while the ring is shown, which comes back and goes over `motion`, the
+/// first and the second.
 pub(super) fn staying(
     stay: Option<Stay>,
-    motion: Option<Motion>,
+    motion: [Option<Motion>; 2],
     bands: impl IntoIterator<Item = Div>,
 ) -> Vec<AnyElement> {
     let bands: Vec<_> = bands
@@ -107,7 +108,7 @@ pub(super) fn staying_line(stay: Option<Stay>, line: impl IntoElement) -> AnyEle
     match stay {
         Some(stay) => Staying {
             stay,
-            motion: None,
+            motion: [None; 2],
             bands: vec![line],
         }
         .into_any_element(),
@@ -119,8 +120,8 @@ pub(super) fn staying_line(stay: Option<Stay>, line: impl IntoElement) -> AnyEle
 /// key press.
 struct Staying {
     stay: Stay,
-    /// How they go and come back; `None`: at once.
-    motion: Option<Motion>,
+    /// How they come back and how they go; `None`: at once.
+    motion: [Option<Motion>; 2],
     bands: Vec<AnyElement>,
 }
 
@@ -146,13 +147,15 @@ impl RenderOnce for Staying {
             }
             last.drawn_gone
         });
-        let share = match motion {
+        let [comes, goes] = motion;
+        let share = match comes.or(goes) {
             Some(_) => {
                 // A ring whose time had passed before it was drawn has not
                 // come yet.
                 let fade = window.use_keyed_state("native-focus-ring-fade", cx, |_, _| {
                     if gone { Fade::default() } else { Fade::whole() }
                 });
+                let motion = if gone { goes } else { comes };
                 fade.update(cx, |fade, cx| fade.sample(gone, motion, window, cx))
             }
             None => (!gone).then_some(1.0),

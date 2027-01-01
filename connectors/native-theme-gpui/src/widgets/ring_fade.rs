@@ -1,5 +1,5 @@
-//! A focus ring that comes and goes over the transition its theme states
-//! (native-theme `FocusIndicator::transition`).
+//! A focus ring that comes and goes over the transitions its theme states
+//! (native-theme `FocusIndicator::transition` and `exit_transition`).
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -54,9 +54,11 @@ impl RingFade {
 
     /// What its control draws in this frame, where it shows `ring`: that one,
     /// its colours as far as it has come, or, with none to show, the last one
-    /// until it has gone. A ring whose theme states no transition, and every
-    /// ring under reduced motion, is there and gone at once. The next frame
-    /// is asked for while it is on its way.
+    /// until it has gone. It comes by one motion and goes by another, from
+    /// the share of it drawn last where the two meet; where the theme states
+    /// none for the one or the other, and both ways under reduced motion, it
+    /// is there or gone at once. The next frame is asked for while it is on
+    /// its way.
     pub(super) fn drawn(
         &self,
         ring: Option<FocusRing>,
@@ -67,8 +69,9 @@ impl RingFade {
         let shown = ring.is_some();
         let leaving = || last.ring.map(FocusRing::left);
         let drawn = ring.or_else(leaving)?;
-        let end = if shown { 1.0 } else { 0.0 };
-        let Some(motion) = drawn.motion.filter(|_| !cx.reduce_motion()) else {
+        let [comes, goes] = drawn.motion;
+        let (end, motion) = if shown { (1.0, comes) } else { (0.0, goes) };
+        let Some(motion) = motion.filter(|_| !cx.reduce_motion()) else {
             self.0.set(Going {
                 ring,
                 shown,

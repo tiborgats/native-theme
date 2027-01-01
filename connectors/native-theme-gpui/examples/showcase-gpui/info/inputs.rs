@@ -1604,7 +1604,7 @@ pub(crate) fn focus_ring(
     info.config(
         "focus ring",
         format!(
-            "{at}.stroke.width {}px wide outward from the base line, the {part}'s edge moved {}px out by {at}.offset, its corners {corners}{}, painted over the {part}, inside its edge too (native-theme-gpui/widgets/mod.rs, FocusRing::draw){}",
+            "{at}.stroke.width {}px wide outward from the base line, the {part}'s edge moved {}px out by {at}.offset, its corners {corners}{}, painted over the {part}, inside its edge too (native-theme-gpui/widgets/mod.rs, FocusRing::draw), coming over {at}.transition and going over {at}.exit_transition by its colours, at once where that one is unstated or 0ms long (native-theme-gpui/widgets/ring_fade.rs, RingFade){}",
             px_text(width),
             px_text(offset),
             match inner {

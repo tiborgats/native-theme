@@ -374,9 +374,9 @@ struct FocusRing {
     /// How long it stays after the last key press, `focus_ring.timeout_ms`, as
     /// [`ThemeSource::ring`] reads it; `None` where it stays.
     stay: Option<ring_stay::Stay>,
-    /// How it comes and goes, `focus_ring.transition`, drawn by
-    /// [`ring_fade::RingFade`]; `None`: at once.
-    motion: Option<frame::Motion>,
+    /// How it comes, `focus_ring.transition`, and how it goes, its
+    /// `exit_transition` ([`ring_fade::RingFade`]); `None`: at once.
+    motion: [Option<frame::Motion>; 2],
 }
 
 impl FocusRing {
@@ -431,7 +431,7 @@ impl FocusRing {
             inner,
             corners,
             stay: None,
-            motion: frame::Motion::drawn(f.transition),
+            motion: [f.transition, f.exit_transition].map(frame::Motion::drawn),
         }))
     }
 
@@ -1738,6 +1738,7 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         ("dialog.entrance_transition", r.dialog.entrance_transition),
         ("dialog.exit_transition", r.dialog.exit_transition),
         ("focus_ring.transition", r.focus_ring.transition),
+        ("focus_ring.exit_transition", r.focus_ring.exit_transition),
     ];
     let button = BUTTON_VARIANTS
         .into_iter()
@@ -1903,7 +1904,7 @@ into_element!(TitleBar);
 // How long a focus ring or line stays after a key press (`FocusIndicator::timeout_ms`).
 mod ring_stay;
 
-// How a focus ring comes and goes (`FocusIndicator::transition`).
+// How a focus ring comes and goes (`FocusIndicator::transition` and `exit_transition`).
 mod ring_fade;
 
 pub(crate) use ring_stay::hear_presses;
