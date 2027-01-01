@@ -381,11 +381,9 @@ fn a_primary_button_keeps_the_accent_s_paint_until_disabled() {
         ] {
             let query = ButtonQuery::primary().state(state);
             assert_eq!(&theme.button.body(query).fill, want, "{preset:?} {state:?}");
-            assert_eq!(
-                theme.button.label(query).color,
-                theme.colors.accent.foreground,
-                "{preset:?} {state:?}"
-            );
+            let label = theme.button.label(query).color;
+            let want = white_on_accent(preset, scheme, state.contains(WidgetState::PRESSED));
+            assert_eq!(label, want, "{preset:?} {scheme:?} {state:?}");
         }
         let disabled = WidgetState::DISABLED;
         let primary = ButtonQuery::primary().state(disabled | WidgetState::HOVER);
@@ -1717,7 +1715,7 @@ fn the_pop_up_button_s_chevron_lies_on_the_accent_square_up_to_macos_15() {
             };
             assert!(within(drawn, read, 1), "{scheme:?} {drawn:?}");
         } else {
-            assert_eq!(rest.color, hex(0xffffff));
+            assert_eq!(rest.color, white_on_accent(preset, scheme, false));
             assert_eq!(combo.arrow_area(WidgetState::NONE).margin.right, 2.0);
         }
         assert_eq!(
@@ -3082,8 +3080,36 @@ fn monterey_s_accents_are_gradients() {
     }
 }
 
+/// The white AppKit letters and marks an accented control with: #ffffff,
+/// but up to macOS 15 labelColor's white in dark, and on a pressed button in
+/// light too (MAC-50.9; the captures the preset's constants name).
+fn white_on_accent(preset: Preset, scheme: Scheme, pressed_button: bool) -> Color {
+    let dimmed = preset == Preset::MacosMonterey && (scheme == Scheme::Dark || pressed_button);
+    srgb8(if dimmed { 0xffff_ffd8 } else { 0xffff_ffff })
+}
+
+/// Every mark and label on an accented control is AppKit's white, pressed as
+/// at rest but for the pressed button's label. The preset gave #ffffff in
+/// macOS 15's dark scheme, where the captures read it at alpha 0xd8.
+#[test]
+fn the_marks_on_the_accent_are_app_kit_s_white() {
+    for (preset, scheme) in every_scheme() {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let want = white_on_accent(preset, scheme, false);
+        for state in [
+            WidgetState::CHECKED,
+            WidgetState::CHECKED | WidgetState::PRESSED,
+        ] {
+            let mark = theme.checkbox.checkmark(state).color;
+            assert_eq!(mark, want, "{preset:?} {scheme:?} {state:?}");
+            let dot = solid(&theme.radio.dot(state).fill);
+            assert_eq!(dot, Some(want), "{preset:?} {scheme:?} {state:?}");
+        }
+    }
+}
+
 /// A toggle that is on looks on in macOS 12 to 15 too: the default button's
-/// gradient lettered in white, and disabled a fill and a label without the
+/// gradient and its label, and disabled a fill and a label without the
 /// accent (MAC-50.9). Without it a toggle looked the same on and off.
 #[test]
 fn monterey_s_toggle_is_drawn_on() {
@@ -3095,7 +3121,11 @@ fn monterey_s_toggle_is_drawn_on() {
             theme.button.body(on).fill,
             theme.button.body(ButtonQuery::primary()).fill
         );
-        assert_eq!(theme.button.label(on).color, hex(0xffffff));
+        let pressed = ButtonQuery::new(WidgetState::CHECKED | WidgetState::PRESSED);
+        for (query, pressed) in [(on, false), (pressed, true)] {
+            let want = white_on_accent(Preset::MacosMonterey, scheme, pressed);
+            assert_eq!(theme.button.label(query).color, want, "{scheme:?}");
+        }
         let off = WidgetState::CHECKED | WidgetState::DISABLED;
         let fill = solid(&theme.button.body(ButtonQuery::new(off)).fill);
         assert!(within(fill, disabled, 0), "{scheme:?} {fill:?}");

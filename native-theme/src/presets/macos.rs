@@ -344,6 +344,13 @@ struct SchemeColors {
     /// The disabled check mark's and dot's colour; `None` where it was not
     /// read.
     checkbox_disabled_mark: Option<Color>,
+    /// The mark in a checked box, circle and pop-up arrow square and the
+    /// label of a default button or a checked toggle ([`on_accent`]); `None`
+    /// where it is the accent's text.
+    on_accent: Option<Color>,
+    /// The same label while the button is pressed; `None` where it is the
+    /// rest one.
+    on_accent_pressed: Option<Color>,
     input_background: Color,
     /// The text field's edge.
     input_edge: FieldEdge,
@@ -758,6 +765,12 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // (measured, the same run, `*.normal.checkbox_disabled_on`, `*.normal.radio_disabled_on`
     // `label`)
     checkbox_disabled_mark: Some(srgb8(0x0101_0140)),
+    // `button.label(CHECKED)` and the default button's, pressed: labelColor's white, which a
+    // pressed button's letters show where the same letters are all #ffffff at rest (measured,
+    // measured/macos-rows.md MAC-50.9; os-probe run 41006842699, `button-pass`, `regular-default`
+    // and `regular-toggle_on`: alpha 217, as labelColor reads in the same capture)
+    on_accent: None,
+    on_accent_pressed: Some(srgb8(0xffff_ffd8)),
     // `input.background_color`: platform-facts.md (§2.4): textBackgroundColor, probe
     input_background: srgb8(0xffff_ffff),
     // `input.caret_color`: platform-facts.md (§2.4): textInsertionPointColor, probe, the same in
@@ -1207,6 +1220,13 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `checkbox.checkmark(DISABLED|CHECKED).color`, `radio.dot(DISABLED|CHECKED).fill`: white at
     // alpha 64/255 (measured, macos.md 18, measured/macos-rows.md MAC-CTL-2)
     checkbox_disabled_mark: Some(srgb8(0xffff_ff40)),
+    // The marks of the checked box, the circle and the pop-up's arrows, `button.label(CHECKED)`
+    // and the default button's: labelColor's white, at rest and pressed (measured,
+    // measured/macos-rows.md MAC-50.9; os-probe run 41006842699, `button-pass`, and, for the
+    // marks, run 53052267363, `accents/blue`, `normal` and `highlighted`: alpha 217 to 218, as
+    // labelColor reads)
+    on_accent: Some(srgb8(0xffff_ffd8)),
+    on_accent_pressed: None,
     // `input.field.fill`: white at alpha 13/255, not textBackgroundColor (measured, macos.md 104,
     // measured/macos-rows.md MAC-CTL-4.1)
     input_background: srgb8(0xffff_ff0d),
@@ -1677,6 +1697,8 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // (measured, the same run, `*.normal.checkbox_disabled_on`, `*.normal.radio_disabled_on`
     // `label`)
     checkbox_disabled_mark: Some(srgb8(0xfefe_fe80)),
+    on_accent: None,
+    on_accent_pressed: None,
     // `input.background_color`: platform-facts.md (§2.4): textBackgroundColor, probe
     input_background: srgb8(0xffff_ffff),
     // `input.caret_color`: platform-facts.md (§2.4): textInsertionPointColor, probe
@@ -2096,6 +2118,8 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // (measured, the same run, `*.normal.checkbox_disabled_on`, `*.normal.radio_disabled_on`
     // `label`)
     checkbox_disabled_mark: Some(srgb8(0xfdff_ff80)),
+    on_accent: None,
+    on_accent_pressed: None,
     // `input.background_color`: platform-facts.md (§2.4): textBackgroundColor, probe
     input_background: srgb8(0x1e1e_1eff),
     // `input.caret_color`: platform-facts.md (§2.4): textInsertionPointColor, probe
@@ -4065,6 +4089,13 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
     if let Some(selection) = os.selection {
         set(&mut c.selection_background, selection.background);
         set(&mut c.selection_foreground, selection.foreground);
+        if selection
+            .foreground
+            .is_some_and(|text| text != c.accent_foreground)
+        {
+            c.on_accent = None;
+            c.on_accent_pressed = None;
+        }
         set(&mut c.accent_foreground, selection.foreground);
         set(
             &mut c.selection_inactive_background,
@@ -4232,16 +4263,25 @@ fn lay_accent_over(c: &mut SchemeColors, accent: Color, scheme: Scheme, caret: b
     }
 }
 
-/// Letters what lies on the accent in `text`: the accent's own text, the
+/// Letters what lies on the accent in `text`: the accent's own text, which
+/// every accented control's mark and label then take ([`on_accent`]), the
 /// highlighted menu item's, and, where the generation draws it on the
 /// accent, the checked toolbar button's label and icon.
 fn lay_accent_text(c: &mut SchemeColors, text: Color) {
     c.accent_foreground = text;
+    c.on_accent = None;
+    c.on_accent_pressed = None;
     c.menu_hover_foreground = text;
     if c.toolbar_checked_off_accent.is_none() {
         c.toolbar_checked_label = (text, text, text);
         c.toolbar_checked_icon = (text, text, text);
     }
+}
+
+/// The colour of a mark or a label on an accented control at rest: the
+/// scheme's own where it states one, else the accent's text.
+fn on_accent(c: &SchemeColors, roles: &ColorRoles) -> Color {
+    c.on_accent.unwrap_or(roles.accent.foreground)
 }
 
 /// The text on `fill`, a fill of an accent the application gives: white, as
@@ -4818,7 +4858,16 @@ fn button(
                 RuleSelector::on(WidgetState::CHECKED),
                 primary(WidgetState::NONE),
             ],
-            [TextProp::Color(roles.accent.foreground)],
+            [TextProp::Color(on_accent(c, roles))],
+        )
+        .rules(
+            c.on_accent_pressed.into_iter().flat_map(|_| {
+                [
+                    RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED),
+                    primary(WidgetState::PRESSED),
+                ]
+            }),
+            c.on_accent_pressed.map(TextProp::Color),
         )
         .rule(
             destructive(),
@@ -4968,8 +5017,8 @@ fn check_row() -> RuleBuilder<PartStyle, PartProp> {
     RuleBuilder::new(PartStyle::default()).base([PartProp::MinSize([None, Some(CHECK_ROW_HEIGHT)])])
 }
 
-/// The check box: [`indicator`] with its own corners, a check mark in
-/// the accent's text (0.7.2: `checkbox.indicator_color` is
+/// The check box: [`indicator`] with its own corners, a check mark in the
+/// colour of [`on_accent`] (0.7.2: `checkbox.indicator_color` is
 /// `defaults.accent_text_color` where unstated), disabled in the scheme's
 /// disabled mark where it states one, [`check_label`].
 fn checkbox(
@@ -4984,7 +5033,7 @@ fn checkbox(
     // `*.hovered.checkbox_on` differs from the normal capture in 0 pixels; `*.pressed.checkbox_on`
     // `ink` the rest one, macOS 15's dark #dfebfc against #dde8f9 at rest, the core of a mark over
     // a fill that the press changes).
-    let mark = IconProp::Color(roles.accent.foreground);
+    let mark = IconProp::Color(on_accent(c, roles));
     let checkmark = RuleBuilder::new(IconStyle::default()).base([
         mark.clone(),
         IconProp::Size(g.checkbox_indicator_width),
@@ -5048,7 +5097,7 @@ fn checkbox(
 }
 
 /// The radio button: [`indicator`] (0.7.2 states no corners for it), a dot
-/// of the preset's diameter in the accent's text (`checkbox.indicator_color`),
+/// of the preset's diameter in the check mark's colour ([`on_accent`]),
 /// disabled in the scheme's disabled mark where it states one,
 /// [`check_label`].
 fn radio(
@@ -5065,7 +5114,7 @@ fn radio(
     // common colour; macOS 15's dark #deebfc, the core of a dot over a fill that the press changes).
     let dot_size = Some(g.radio_dot_diameter);
     let dot = RuleBuilder::new(PartStyle::default()).base([
-        fill(roles.accent.foreground),
+        fill(on_accent(c, roles)),
         PartProp::MinSize([dot_size; 2]),
         PartProp::MaxSize([dot_size; 2]),
     ]);
@@ -5084,7 +5133,7 @@ fn radio(
         .rules(
             [WidgetState::HOVER, WidgetState::PRESSED]
                 .map(|state| RuleSelector::on(state).except(WidgetState::DISABLED)),
-            [fill(roles.accent.foreground)],
+            [fill(on_accent(c, roles))],
         )
         .rules(
             c.checkbox_disabled_mark
@@ -6721,14 +6770,14 @@ fn combo_box(
             [TextProp::Color(roles.disabled_text)],
         )
         .build();
-    // On the accent square ([`arrow_area`]) in the accent's text, as the check mark; without one in
+    // On the accent square ([`arrow_area`]) as the check mark ([`on_accent`]); without one in
     // the label's colour: over the button's fill it gives the #000000db and #ffffffdb read under
     // every accent (fits-accents.md, 2.2; macos-run-e-accents.toml, `popup_arrow_cell`). Disabled,
     // in the disabled text (measured, macos.md 112, measured/macos-rows.md MAC-CTL-3.1; macOS 26:
     // os-probe run 51618929382, `popup_disabled`, whose arrows and label share their strongest
     // pixel, #00000049 and #ffffff47).
     let arrows = match g.combo_arrow_square {
-        Some(_) => roles.accent.foreground,
+        Some(_) => on_accent(c, roles),
         None => c.combo_foreground,
     };
     let mut chevron = RuleBuilder::new(IconStyle::default())

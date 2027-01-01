@@ -40514,15 +40514,6 @@ source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 row = "macOS 112"
 release = "0.8.4"
 preset = "macos-monterey"
-scheme = "dark"
-at = "combo_box.chevron(NONE).color"
-value = "#ffffff"
-source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
-
-[[entry]]
-row = "macOS 112"
-release = "0.8.4"
-preset = "macos-monterey"
 scheme = "light"
 at = "combo_box.arrow_area(DISABLED).fill"
 value = "none"
@@ -42622,6 +42613,87 @@ scheme = "dark"
 at = "combo_box.chevron(DISABLED).color"
 value = "#ffffff3f"
 source = "os-probe run 51618929382, macos-26 controls, controls_more, popup_disabled: the arrows' strongest pixel is the disabled label's, #00000049 and #ffffff47 over the button's fill"
+
+[[entry]]
+row = "macOS 43"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.label(CHECKED|PRESSED).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-50.9; os-probe run 41006842699, macOS 15, button-pass, regular-toggle_on pressed: at the pixels the light rest label fills whole the alpha is 217 of 255, as the plain label reads in the same capture, which is labelColor, stated 216"
+
+[[entry]]
+row = "macOS 43"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.label(CHECKED|PRESSED).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-50.9; os-probe run 41006842699, macOS 15, button-pass, regular-toggle_on pressed: at the pixels the light rest label fills whole the alpha is 217 of 255, as the plain label reads in the same capture, which is labelColor, stated 216"
+
+[[entry]]
+row = "macOS 43"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.label(PRESSED; variant=Primary).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-50.9; os-probe run 41006842699, macOS 15, button-pass, regular-default pressed: at the pixels the light rest label fills whole the alpha is 217 of 255, as the plain label reads in the same capture, which is labelColor, stated 216"
+
+[[entry]]
+row = "macOS 43"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.label(PRESSED; variant=Primary).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-50.9; os-probe run 41006842699, macOS 15, button-pass, regular-default pressed: at the pixels the light rest label fills whole the alpha is 217 of 255, as the plain label reads in the same capture, which is labelColor, stated 216"
+
+[[entry]]
+row = "macOS 43"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.label(CHECKED).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-50.9; os-probe run 41006842699, macOS 15, button-pass, regular-toggle_on: at the pixels the light rest label fills whole the alpha is 217 of 255, as the plain label reads in the same capture, which is labelColor, stated 216"
+
+[[entry]]
+row = "macOS 43"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.label(NONE; variant=Primary).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-50.9; os-probe run 41006842699, macOS 15, button-pass, regular-default: at the pixels the light rest label fills whole the alpha is 217 of 255, as the plain label reads in the same capture, which is labelColor, stated 216"
+
+[[entry]]
+row = "macOS 1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.checkmark(CHECKED).color"
+value = "#ffffffd8"
+source = "os-probe run 53052267363, macos-15 accents, blue, darkAqua, checkbox_on, normal and highlighted: white at alpha 217 to 218 over the gradient, as labelColor reads in the buttons of run 41006842699, stated 216"
+
+[[entry]]
+row = "macOS 1"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "radio.dot(CHECKED).fill"
+value = "#ffffffd8"
+source = "os-probe run 53052267363, macos-15 accents, blue, darkAqua, radio_on, normal and highlighted: white at alpha 217 to 218 over the gradient, as labelColor reads in the buttons of run 41006842699, stated 216"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.chevron(NONE).color"
+value = "#ffffffd8"
+source = "os-probe run 53052267363, macos-15 accents, blue, darkAqua, popup_arrow_cell, normal and highlighted: white at alpha 217 to 218 over the gradient, as labelColor reads in the buttons of run 41006842699, stated 216"
 
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 
