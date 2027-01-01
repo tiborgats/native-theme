@@ -707,7 +707,7 @@ fn ruled(rule: Option<&str>) -> Result<egui::Context, Box<dyn std::error::Error>
                  tooltip_reshow_delay_ms = 61\ntooltip_linger_ms = 0\n\
                  tooltip_reshow_from = \"closed\"\n";
     let stated = rule.map_or(String::new(), |rule| {
-        format!("[tooltip]\ndismissal = \"{rule}\"\n")
+        format!("[widgets.tooltip]\ndismissal = \"{rule}\"\n")
     });
     let patch = native_theme::ThemePatch::from_toml(&format!("{times}{stated}"))?;
     let theme = NtTheme::preset(Preset::Material3).with_patch(patch);
@@ -918,6 +918,79 @@ fn winui_s_tooltip_goes_as_its_widget_moves() -> TestResult {
     }
     assert!(last.1.contains(on) && last.1.min != rect.min, "{last:?}");
     assert!(!last.0, "closed");
+    Ok(())
+}
+
+/// Under `WinUiToolTip` (W-126) the row round a pressed button gets its own tooltip from the
+/// pointer's next movement on the button, and the button's does not come back; at rest, and after
+/// Ctrl alone, neither comes. Without the button's entry kept beside the row's in
+/// `Shown::hidden` the button's comes back; without `Hidden::passes` the row's never comes.
+#[test]
+fn winui_s_row_takes_over_from_its_pressed_button() -> TestResult {
+    for pressed in [true, false] {
+        let ctx = ruled(Some("win_ui_tool_tip"))?;
+        let pass = |time: f64, events: Vec<egui::Event>| {
+            let mut got = ([false; 2], egui::Pos2::ZERO);
+            scene(&ctx, (time, true), events, |ui| {
+                let tip =
+                    |r: &egui::Response| native_tooltip(r).show(|ui| ui.label("tip")).is_some();
+                let row = egui::UiBuilder::new().sense(egui::Sense::click());
+                let row = ui.scope_builder(row, |ui| {
+                    let button = ui.button("A button");
+                    got.1 = button.rect.center();
+                    got.0[0] = tip(&button);
+                });
+                got.0[1] = tip(&row.response);
+            });
+            got
+        };
+        let any = |from: f64, to: f64| {
+            let mut seen = [false; 2];
+            let mut time = from;
+            while time < to {
+                time += 0.01;
+                let (shown, _) = pass(time, vec![]);
+                seen = [seen[0] || shown[0], seen[1] || shown[1]];
+            }
+            seen
+        };
+        let (_, on) = pass(0.0, vec![]);
+        let _ = pass(0.1, vec![egui::Event::PointerMoved(on)]);
+        assert_eq!(any(0.1, 1.5), [true, false], "the premise");
+        let events = if pressed {
+            click(on, egui::PointerButton::Primary)
+        } else {
+            [egui::Modifiers::CTRL, egui::Modifiers::NONE]
+                .map(egui::Event::ModifiersChanged)
+                .to_vec()
+        };
+        let _ = pass(1.6, events);
+        assert_eq!(any(1.6, 4.0), [false; 2], "pressed {pressed}: at rest");
+        let by = on + egui::vec2(3.0, 0.0);
+        let _ = pass(4.0, vec![egui::Event::PointerMoved(by)]);
+        let seen = any(4.0, 6.0);
+        assert_eq!(seen, [false, pressed], "pressed {pressed}: moved");
+    }
+    Ok(())
+}
+
+/// Under `WinUiToolTip` the wheel puts off no first tooltip still to come where it scrolls
+/// nothing (W-125): egui's own refuses one for its whole delay after a step.
+#[test]
+fn winui_s_waiting_tooltip_takes_no_notice_of_the_wheel() -> TestResult {
+    let ctx = ruled(Some("win_ui_tool_tip"))?;
+    let w = pass(&ctx, 0.0, None, false, None);
+    let _ = pass(&ctx, 0.1, Some(w.a.center()), false, None);
+    let _ = run(&ctx, 0.6, vec![wheel(-10.0)], None, true);
+    assert!(
+        !pass(&ctx, 0.79, None, false, None).shown[0],
+        "700 ms from the move"
+    );
+    let mut shown = false;
+    for ms in (800..900).step_by(10) {
+        shown |= pass(&ctx, f64::from(ms) / 1000.0, None, false, None).shown[0];
+    }
+    assert!(shown, "not 700 ms from the wheel");
     Ok(())
 }
 

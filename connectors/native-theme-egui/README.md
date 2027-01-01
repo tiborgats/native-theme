@@ -323,7 +323,9 @@ reaches is then shown a frame later where the passes run out.
   GN-92.21) on a click, a key or the wheel, the pointer's next movement on the
   widget starting its wait anew; `win_ui_tool_tip` (windows-11, W-125, W-126)
   on the primary button's press, Ctrl alone at its release, the widget's
-  losing the focus and its moving, until the pointer has left it; stated none,
+  losing the focus and its moving, until the pointer has left it, the tooltip
+  of its container coming at the pointer's next movement but after Ctrl (a
+  container is a `Ui`'s response: egui knows no other); stated none,
   on a click or the wheel. After a click egui itself shows no tooltip before
   the pointer has moved a tenth of a second or more later.
   `response.on_native_hover_text(text)`

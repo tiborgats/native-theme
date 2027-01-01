@@ -106,7 +106,8 @@ fn describe(response: &egui::Response, text: &str) {
 ///   button's press on a widget that senses it, Ctrl alone at its release, the widget's losing
 ///   the focus or its window's being left with it, and the widget's moving, as a scroll moves it,
 ///   close it until the pointer has left the widget; no other key does, nor the wheel where
-///   nothing scrolls.
+///   nothing scrolls. Closed otherwise than by Ctrl or by time, a tooltip of the widget's
+///   container follows from the pointer's next movement on.
 /// - *Of nested widgets* with tooltips the innermost under the pointer has its own, and its
 ///   container's does not stand in for it once its time is over.
 ///
@@ -192,6 +193,26 @@ fn timings(ctx: &egui::Context) -> Option<Times> {
     })
 }
 
+/// A widget in [`Shown::hidden`].
+#[derive(Clone, Copy, Debug)]
+struct Hidden {
+    id: egui::Id,
+    /// The last pass it asked in.
+    asked_in: u64,
+    /// When `WinUiToolTip` forgot it, as a press, its moving or its losing the focus makes it:
+    /// from the pointer's next movement on the widget round it has its own (windows-rows.md
+    /// W-126).
+    forgotten_at: Option<f64>,
+}
+
+impl Hidden {
+    /// Whether the widget round it may have its tooltip, the pointer's last movement at
+    /// `moved_at`.
+    fn passes(&self, moved_at: f64) -> bool {
+        self.forgotten_at.is_some_and(|at| moved_at > at)
+    }
+}
+
 /// The tooltips of a context: the one open, and what the next one waits for.
 #[derive(Clone, Debug, Default)]
 struct Shown {
@@ -228,9 +249,13 @@ struct Shown {
     /// calls, which egui would refuse for the pass after one that showed another tooltip in its
     /// layer (`Tooltip::should_show_tooltip`).
     handover: Option<egui::Id>,
-    /// A widget whose tooltip closed while the pointer was on it, by time, a click, the wheel or
-    /// the focus: not again until the pointer leaves it; and the last pass it asked in.
-    hidden: Option<(egui::Id, u64)>,
+    /// The widgets whose tooltips closed while the pointer was on them, by time, a click, the
+    /// wheel or the focus: not again until the pointer leaves them. One alone but under
+    /// `WinUiToolTip`, where a container's may follow its widget's.
+    hidden: Vec<Hidden>,
+    /// Under `WinUiToolTip` the widgets the pointer is on, each with the time it came on it and
+    /// the last pass it asked in.
+    under: Vec<(egui::Id, f64, u64)>,
     /// The window was not the active one, and the pointer has not moved in it since it is again,
     /// or a key came since the pointer moved, under `GtkTooltip` a click or the wheel too: no
     /// tooltip comes before it moves.
@@ -252,6 +277,35 @@ impl Shown {
         self.left_at = None;
         if times.from_closing && self.last_shown_at.is_some() {
             self.last_shown_at = Some(at);
+        }
+    }
+
+    /// The tooltip of the widget `id` does not come again until the pointer has left it. The
+    /// widgets forgotten in the last pass or this one stay hidden beside it, the others do not.
+    fn hide(&mut self, id: egui::Id, pass: u64, forgotten_at: Option<f64>) {
+        self.hidden.retain(|h| {
+            h.id != id && h.forgotten_at.is_some() && h.asked_in.saturating_add(1) >= pass
+        });
+        self.hidden.push(Hidden {
+            id,
+            asked_in: pass,
+            forgotten_at,
+        });
+    }
+
+    /// Since when the pointer, which is there now, is on the widget `id`, asked in every `pass`.
+    fn came_on(&mut self, id: egui::Id, pass: u64, now: f64) -> f64 {
+        self.under
+            .retain(|(_, _, asked_in)| asked_in.saturating_add(1) >= pass);
+        match self.under.iter_mut().find(|(on, _, _)| *on == id) {
+            Some((_, since, asked_in)) => {
+                *asked_in = pass;
+                *since
+            }
+            None => {
+                self.under.push((id, now, pass));
+                now
+            }
         }
     }
 }
@@ -439,9 +493,12 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
         }),
         _ => None,
     };
-    if s.hidden.is_some_and(|(hidden, _)| hidden == id) {
-        s.hidden = inside.then_some((id, pass));
+    s.hidden.retain(|h| h.id != id || inside);
+    for own in s.hidden.iter_mut().filter(|h| h.id == id) {
+        own.asked_in = pass;
     }
+    // what makes `WinUiToolTip` forget the widget in this pass
+    let mut forgotten_at = None;
     // what closes the tooltip at once, or keeps it from opening in this pass; a click and the
     // wheel hide egui's own too (`Tooltip::should_show_tooltip`)
     let interrupted = if gtk {
@@ -449,8 +506,13 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
     } else if win_ui {
         let ctrl = s.ctrl.released_alone(ctx, pass);
         let taken = primary && inside && response.sense.interactive();
-        if taken {
-            s.hidden = Some((id, pass));
+        // a press on a widget in another one, which may have asked before it, is that one's alone
+        let just = |h: &Hidden| h.asked_in == pass && h.forgotten_at == Some(now);
+        if taken && hovered && s.hidden.iter().all(|h| h.id != id) {
+            s.hidden.retain(|h| !just(h));
+        }
+        if taken && (hovered || !s.hidden.iter().any(just)) {
+            s.hide(id, pass, Some(now));
         }
         let open = s.widget == Some(id);
         let held = open && s.focus == Some(id);
@@ -458,9 +520,11 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
         if open {
             s.focus = focus;
         }
-        taken
+        let forgets = taken
             || (held && (goes_inactive || focus != Some(id)))
-            || (open && (ctrl || by.x.abs() > 0.5 || by.y.abs() > 0.5))
+            || (open && (by.x.abs() > 0.5 || by.y.abs() > 0.5));
+        forgotten_at = forgets.then_some(now);
+        forgets || (open && ctrl)
     } else {
         pressed || wheel || left_window
     };
@@ -496,7 +560,7 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
     let close = |s: &mut Shown, hide: bool| {
         s.close(times, now);
         if hide {
-            s.hidden = Some((id, pass));
+            s.hide(id, pass, forgotten_at);
         }
     };
     let open = if s.widget == Some(id) {
@@ -553,10 +617,16 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
         // while another lingers egui shows no second tooltip in its layer, and in the pass after
         // it closed: the pointer on this widget is what makes it due then
         // the pointer rests on this one, or on a widget in it, which asks before it, whose
-        // tooltip's time is over: none stands in for that
-        let closed = s
-            .hidden
-            .is_some_and(|(hidden, asked_in)| hidden == id || (!hovered && asked_in == pass));
+        // tooltip's time is over: none stands in for that, unless that widget is forgotten
+        let in_it = |h: &Hidden| !hovered && h.asked_in == pass;
+        let closed = (s.hidden.iter()).any(|h| h.id == id || (in_it(h) && !h.passes(moved_at)));
+        let stands_in = win_ui && inside && !closed && s.hidden.iter().any(in_it);
+        let on = hovered || stands_in;
+        let came_on = if win_ui && on {
+            s.came_on(id, pass, now)
+        } else {
+            moved_at
+        };
         // which wait it is stands from the pointer's last movement on, as the wait does
         let soon = times
             .reshow
@@ -566,14 +636,22 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
             });
         // from the closing on egui's grace time runs beside the window, and egui refuses a
         // tooltip whose wait ends after it, and any for its whole delay after a step of the
-        // wheel: those refusals are not taken, its others are
-        let sooner =
-            soon && hovered && !interrupted && !shown_by_egui && shown_within_grace(response);
+        // wheel, which WinUI's waits through (windows-rows.md W-125): those refusals are not
+        // taken, its others are
+        let sooner = (soon || win_ui)
+            && on
+            && !interrupted
+            && !shown_by_egui
+            && shown_within_grace(response);
         let due = !closed
             && !s.asleep
             && (shown_by_egui || handed || sooner || (other && hovered && !interrupted));
-        // a widget the wheel brings under a pointer at rest waits from its last step
-        let (after, rested) = if soon {
+        // a widget the wheel brings under a pointer at rest waits from its last step, under
+        // `WinUiToolTip` from its coming there
+        let (after, rested) = if win_ui {
+            let after = if soon { times.reshow_delay } else { times.show };
+            (after, still.min(now - came_on))
+        } else if soon {
             let since_wheel = ctx.input(|i| f64::from(i.time_since_last_scroll()));
             (times.reshow_delay, still.min(since_wheel))
         } else {
@@ -606,7 +684,12 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
                 stays: stays(times.hide, longer),
                 asking: None,
                 handover: None,
-                hidden: None,
+                // a forgotten widget in this one stays so
+                hidden: {
+                    s.hidden.retain(|h| h.forgotten_at.is_some());
+                    s.hidden
+                },
+                under: s.under,
                 asleep: s.asleep,
                 ctrl: s.ctrl,
                 away: s.away,
