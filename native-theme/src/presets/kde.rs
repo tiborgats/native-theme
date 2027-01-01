@@ -6066,7 +6066,8 @@ fn lay_layer_3_over(c: &mut SchemeColors, palette: Option<&Palette>, accent: Opt
 /// *Palette*): the Window, View, Tooltip and Header sets' backgrounds, their
 /// one text colour, the Window and the View set's muted text (so the
 /// placeholder too), the selection's pair, DecorationFocus and
-/// DecorationHover from `accent`, the link of the View set and the four status
+/// DecorationHover from `accent`, the link of the View set (a palette has no
+/// colour of a visited link, so none is stated) and the four status
 /// colours of the Window set; `[WM]` from the Header set and the text, as Plasma writes it
 /// for a scheme that states none; the border, every line drawn in
 /// `defaults.border.color`; the caret its own slot. The Button set is
@@ -6104,6 +6105,7 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette) {
     c.window_decoration_focus = p.accent;
     c.window_decoration_hover = p.accent;
     c.link = p.link;
+    c.link_visited = None;
     c.error = p.error;
     c.warning = p.warning;
     c.success = p.success;
@@ -8198,7 +8200,10 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             &layout,
             &ui_face,
             units,
-            inputs.requested_contrast != Contrast::Normal && palette.is_none(),
+            // Qt's dark red is for Breeze's grounds; a palette states its own red
+            palette.map(|p| p.error).or_else(|| {
+                (inputs.requested_contrast == Contrast::Normal).then_some(CALENDAR_HOLIDAY)
+            }),
             motion,
         ),
         rich_text: rich_text(c, &typography, &ui_bold_face, units),
@@ -15433,8 +15438,9 @@ fn group_box(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) 
     )
 }
 
-/// `KDatePicker`'s month view (kde-more.md K133, K187): the days of rest in Qt's dark red
-/// ([`CALENDAR_HOLIDAY`]), none where the context asks for high contrast (`high_contrast`); the
+/// `KDatePicker`'s month view (kde-more.md K133, K187): the days of rest in `holiday`, Qt's dark
+/// red ([`CALENDAR_HOLIDAY`]) or a palette's `error`, none where the context asks for high
+/// contrast without a palette; the
 /// month and the year in the general font's whole point size one point larger
 /// ([`CALENDAR_TITLE_EXTRA_PT`]), in WindowText at the font's weight, laid as every text style at
 /// its text line in `face`, the general font's; a row the general font's ascent and descent
@@ -15448,7 +15454,7 @@ fn calendar(
     layout: &LayoutMetrics,
     face: &Face,
     units: FontUnits,
-    high_contrast: bool,
+    holiday: Option<Color>,
     motion: KdeMotion,
 ) -> CalendarWidget {
     let body = &typography.body;
@@ -15475,7 +15481,7 @@ fn calendar(
     let cell_min_height = ((ascent + descent) / 64.0 + CALENDAR_CELL_EXTRA_HEIGHT).round() as f32;
     let mut calendar = CalendarWidget::new(
         WidgetOrigin::Native,
-        (!high_contrast).then_some(CALENDAR_HOLIDAY),
+        holiday,
         title,
         Some(cell_min_height),
         Some(CALENDAR_CELL_EXTRA_WIDTH),

@@ -6785,6 +6785,13 @@ fn a_palette_states_its_roles_and_their_widgets() {
     assert_eq!(colors.text_selection.foreground, p.selection_fg);
     assert_eq!(colors.focus_ring, focus_ring_of(p.selection_bg));
     assert_eq!(colors.link, p.link);
+    assert_eq!(colors.link_visited, None);
+    assert_eq!(
+        theme.link.label(WidgetState::VISITED).color,
+        p.link,
+        "a visited link"
+    );
+    assert_eq!(theme.calendar.holiday, Some(p.error));
     assert_eq!(colors.caret, p.caret);
     for (kind, status, fill, text) in [
         (
@@ -12764,11 +12771,13 @@ fn the_calendar_is_kdatepicker_s() -> TestResult {
         let theme = Theme::preset(Preset::KdeBreeze)
             .resolve(&ThemeContext::light().with_contrast(contrast));
         assert_eq!(theme.calendar.holiday, None, "{contrast:?}");
-        // An application's own colours keep it, an accent alone does not (design run 15, Q5).
+        // An application's own colours keep a day of rest's, the palette's red, an accent alone
+        // does not (design run 15, Q5).
+        let p = distinct_palette();
         let own = Theme::preset(Preset::KdeBreeze)
-            .with_palette(distinct_palette())
+            .with_palette(p.clone())
             .resolve(&ThemeContext::light().with_contrast(contrast));
-        assert_eq!(own.calendar.holiday, Some(dark_red), "{contrast:?}");
+        assert_eq!(own.calendar.holiday, Some(p.error), "{contrast:?}");
         let accent = Theme::preset(Preset::KdeBreeze)
             .with_accent(hex(0x00e9_6432))
             .resolve(&ThemeContext::light().with_contrast(contrast));
