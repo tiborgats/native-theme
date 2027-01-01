@@ -310,9 +310,9 @@ impl ProgressBarWidget {
     #[must_use]
     pub fn busy_spans(&self, elapsed: Duration) -> Option<Vec<[f32; 2]>> {
         let motion = self.busy_motion.as_ref()?;
-        let period = self.indeterminate_period_ms?;
+        let period = f64::from(self.indeterminate_period_ms?);
         let at = within_cycle(elapsed, period)?;
-        let part = at / f64::from(period);
+        let part = at / period;
         let mut spans = Vec::new();
         match motion {
             BusyMotion::Slide { length } => {

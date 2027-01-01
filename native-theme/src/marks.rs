@@ -13,13 +13,15 @@ use std::sync::Arc;
 )]
 pub enum MarkShape {
     /// Open strokes through these points, one list per line; the width is the
-    /// mark's `IconStyle::stroke_width`. Without round ends a stroke is square
-    /// and reaches half its width beyond the last point; corners are mitred.
+    /// mark's `IconStyle::stroke_width`.
     Lines {
         /// The lines, each its points `[x, y]` in order.
         lines: Arc<[Arc<[[f32; 2]]>]>,
-        /// Whether a line's ends are round.
-        round_ends: bool,
+        /// Whether a line's ends and its corners are round, each a circle as
+        /// wide as the stroke about its point; `false`: its ends are square
+        /// and reach half the stroke's width beyond the last point, its
+        /// corners mitred.
+        round: bool,
     },
     /// Filled rectangles, each `[left, top, width, height]`, with this corner
     /// radius.

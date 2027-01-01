@@ -673,6 +673,13 @@ pub struct ScrollbarWidget {
     /// while a fade of the handle's line runs, the share of that line in the
     /// mix ([`scrollbar_thumb_line_states`](crate::scrollbar_thumb_line_states)).
     pub idle_line_weight: Option<f32>,
+    /// The width across the bar in which the groove's fill and line are
+    /// painted, in logical pixels, centred in the groove's own width
+    /// ([`track`](Self::track)'s `min_size`), which the handle and the
+    /// pointer keep; one wider than the groove is cut to it. `None` where no
+    /// source states it: the groove's whole width. GNOME's hovered overlay
+    /// bar paints 8 of a groove 24 wide (gnome-rows.md GN-84.19).
+    pub track_painted_width: Option<f32>,
     /// How the bar answers the pointer: a press on its groove, the focus a
     /// press gives and a held handle's look; `None` where no source states
     /// it (the toolkit's own). A connector runs the stated model whatever
@@ -711,6 +718,7 @@ impl ScrollbarWidget {
             min_thumb_length,
             overlay_mode,
             idle_line_weight: None,
+            track_painted_width: None,
             interaction: None,
             track,
             thumb,
@@ -1878,6 +1886,7 @@ impl ResolvedTheme {
             ("input.placeholder", self.input.placeholder.dead_rules()),
             ("input.helper_text", self.input.helper_text.dead_rules()),
             ("input.step_arrow", self.input.step_arrow.dead_rules()),
+            ("input.step_button", self.input.step_button.dead_rules()),
             ("text_area.field", self.text_area.field.dead_rules()),
             ("text_area.text", self.text_area.text.dead_rules()),
             (
@@ -1891,6 +1900,10 @@ impl ResolvedTheme {
             (
                 "text_area.step_arrow",
                 self.text_area.step_arrow.dead_rules(),
+            ),
+            (
+                "text_area.step_button",
+                self.text_area.step_button.dead_rules(),
             ),
             ("link.container", self.link.container.dead_rules()),
             ("link.label", self.link.label.dead_rules()),
