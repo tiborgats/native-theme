@@ -46,7 +46,9 @@ fn inked(cx: &TestAppContext, theme: &native_theme::ResolvedTheme, widget: Widge
 
 /// Each part draws the shadow its theme states, windows-11's that state none
 /// none. Without the slider's handle drawn as its part, a handle whose theme
-/// states no line lost its shadow (backlog 226).
+/// states no line lost its shadow (backlog 226); judged by the radius a
+/// pill is written as, a radio button's passed the mesh's bound and its
+/// frame was not drawn.
 #[gpui::test]
 fn each_small_part_casts_the_shadow_its_theme_states(cx: &mut TestAppContext) {
     let shadow = || {

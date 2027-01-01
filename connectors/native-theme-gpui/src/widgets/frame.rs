@@ -3010,17 +3010,20 @@ fn outer_layers(layers: &[ShadowLayer], scale: f32) -> Vec<MeshLayer> {
 /// their mesh at scale 1
 /// within the connector's budget at every size of the box ([`mesh::fits`]),
 /// as iced's painter refuses the shadows that pass its bound with the
-/// part's stated radii (iced's I13 review, item 3). A larger scale may still
-/// pass it where it is painted; the shadows are then left out and reported
-/// ([`dropped_shadows`]).
+/// part's stated radii (iced's I13 review, item 3); a pill
+/// ([`crate::PILL_RADIUS`] or more) is round by the box it is painted on
+/// alone, so its blur is judged as a square corner's. A larger scale, or a
+/// large pill, may still pass it where it is painted; the shadows are then
+/// left out and reported ([`dropped_shadows`]).
 fn shadows_fit(radii: [f32; 4], continuous: bool, layers: &[ShadowLayer]) -> bool {
     let finite = layers.iter().all(|layer| {
         [layer.offset_x, layer.offset_y, layer.blur, layer.spread]
             .iter()
             .all(|n| n.is_finite())
     });
+    let judged = |r: f32| if r >= crate::PILL_RADIUS { 0.0 } else { r };
     let part = DeviceBox {
-        radii: radii.map(|r| [f64::from(r); 2]),
+        radii: radii.map(|r| [f64::from(judged(r)); 2]),
         continuous,
         ..DeviceBox::default()
     };
