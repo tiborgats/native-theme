@@ -1832,6 +1832,7 @@ fn a_ring_only_fades_on_a_button_that_is_disabled() -> TestResult {
         delay_ms: 0,
         timing: native_theme::Timing::Linear,
     });
+    r.focus_ring.exit_transition = r.focus_ring.transition;
     let rings = button_look(&r, ButtonKind::Plain)?.rings;
     let whole = rings.1.ok_or("no ring")?.color.a;
     let alpha = |window: &Window<'_>| {

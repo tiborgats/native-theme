@@ -556,7 +556,7 @@ where
     on_input: Option<OnInput<'a, Message>>,
     on_submit: Option<Message>,
     style: StyleFn<'a>,
-    fades: FieldFades,
+    fades: Box<FieldFades>,
     /// Where the field's line lies at each state iced paints it at, and
     /// its centre's inset where the part states it, and its form.
     aligns: Box<[BoxLine; 5]>,
@@ -592,7 +592,7 @@ where
     pub fn new(r: &ResolvedTheme, placeholder: &str, value: &str) -> Mapped<Self> {
         let style: StyleFn<'a> = Rc::new(crate::styles::text_input(r)?);
         let (ring, key_ring) = field_rings(r, |state| r.input.field(state), RingHomes::INPUT)?;
-        let fades = FieldFades::input(r);
+        let fades = Box::new(FieldFades::input(r));
         Ok(Self {
             input: input_of_style(placeholder, value, &style),
             aligns: Box::new(box_aligns(r)?),

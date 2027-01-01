@@ -163,10 +163,8 @@ fn a_ring_goes_by_its_exit_transition() -> TestResult {
 #[test]
 fn a_parts_own_ring_goes_by_its_own() -> TestResult {
     let mut r = theme(MotionPreference::Full, Some(Timing::Linear));
-    let own = native_theme::FocusIndicator {
-        exit_transition: None,
-        ..r.focus_ring.clone()
-    };
+    let mut own = r.focus_ring.clone();
+    own.exit_transition = None;
     r.combo_box.edit_focus = Some(own);
     let (own, _) = crate::mapping::edit_focus_rings(&r, 4.0)?.ok_or("no rings")?;
     let own = own.ok_or("no ring")?;

@@ -504,6 +504,7 @@ fn a_ring_on_its_way_out_stays_on_its_row() -> TestResult {
         delay_ms: 0,
         timing: Timing::Linear,
     });
+    fading.exit_transition = fading.transition;
     for preset in [Preset::Adwaita, Preset::Windows11] {
         let r = rung(preset, &fading);
         for clicked in [true, false] {

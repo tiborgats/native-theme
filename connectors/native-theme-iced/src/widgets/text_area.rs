@@ -724,7 +724,7 @@ where
     /// style's own while it is not.
     selection: Rc<Cell<Option<Color>>>,
     /// The line's fades.
-    fades: FieldFades,
+    fades: Box<FieldFades>,
     /// The area's frame, drawn under iced's editor, where iced's fill and
     /// border cannot hold it ([`area_lines`]).
     frame: Option<Box<[BoxLine; 5]>>,
@@ -782,7 +782,7 @@ where
         let (ring, key_ring) =
             field_rings(r, |state| r.text_area.field(state), RingHomes::TEXT_AREA)?;
         let selection = Rc::new(Cell::new(None));
-        let fades = FieldFades::text_area(r);
+        let fades = Box::new(FieldFades::text_area(r));
         let faded = fades.faded();
         let style: AreaStyle = Rc::new(crate::styles::text_editor(r)?);
         let frame_style = Rc::clone(&style);

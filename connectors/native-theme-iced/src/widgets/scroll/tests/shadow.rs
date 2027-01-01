@@ -54,7 +54,7 @@ fn a_shadow_without_blur_is_a_line_round_the_handle() -> TestResult {
         let area = area(&r, WidgetState::NONE, Scroll::Vertical, content)?;
         let mut window = Window::new(area, WINDOW)?;
         let _ = redraw(&mut window, at(190.0, 20.0));
-        let shot = window.shot(1.0);
+        let shot = window.shot_under(1.0, at(190.0, 20.0));
         let pixels: Option<Vec<_>> = (180..200)
             .map(|x| window.pixel(&shot, 1.0, x, 20))
             .collect();
