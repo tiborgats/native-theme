@@ -59,7 +59,7 @@ pub(crate) const fn physical_edges(edges: Edges, direction: Direction) -> Edges 
 }
 
 /// A font size in logical pixels on a platform that scales text linearly
-/// (GNOME, KDE, Windows and macOS; spec §6, resolution step 2): `size`
+/// (GNOME, KDE and macOS; spec §6, resolution step 2): `size`
 /// converted at the font DPI `font_dpi`, times the text scale `text_scale`,
 /// then rounded by `whole_pixels`, the platform's own rounding, where it
 /// draws fonts at whole pixels.

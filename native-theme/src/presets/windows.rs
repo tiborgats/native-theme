@@ -171,10 +171,10 @@
 //! Of the context it acts on the scheme and on the direction: a layout from
 //! right to left places every per-side value on the mirrored side through the
 //! shared helper ([`physical_edges`]); the one per-corner radius, the
-//! selected tab's, is alike on both sides. The text scale is linear (spec §6, resolution step 2): every font
-//! size, converted at the font DPI, times the text scale, not rounded (0.7.2
-//! rounds a size only where the preset states `font_whole_pixels`, which
-//! `windows-11.toml` does not), and every line height times it too; each
+//! selected tab's, is alike on both sides. The text scale is WinUI's (windows.md V11, W-43): every font
+//! size, converted at the font DPI, grows by WinUI's formula
+//! (`platform::winui_text_scale`), a large one less than a small one, not
+//! rounded, and every line is the font's multiple of the size so scaled; each
 //! `defined_size` stays the unscaled size. The motion preference:
 //! `MotionPreference::None` collapses every transition, and so does
 //! `MotionPreference::Reduced`, which is how the reader gives *Animation
@@ -223,9 +223,10 @@ use crate::marks::{MarkShape, Marks};
 use crate::motion::{CaretSpec, DragRule, MotionTokens, Timing, Transition, UiTimings};
 use crate::paint::Paint;
 use crate::palette::Palette;
+use crate::platform::winui_text_scale::winui_font_px;
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
-    Motion, linear_font_px, motion, motion_tokens, physical_edges, rest_color_rules, transition,
+    Motion, motion, motion_tokens, physical_edges, rest_color_rules, transition,
 };
 use crate::query::{
     ButtonVariant, Contrast, Direction, MotionPreference, Orientation, Scheme, ThemeContext,
@@ -1220,11 +1221,11 @@ const SUBTLE_FILL_TRANSPARENT: Color = srgb8(0xffff_ff00);
 // changes only its foreground
 const LINK_BACKGROUND: Color = srgb8(0x0000_0000);
 
-// `defaults.font.family`: the message font's family, lfMessageFont "Segoe UI" (windows.md V1); a
-// reader that finds Segoe UI Variable installed states it (windows.md D1)
+// `defaults.font.family`: WinUI's own where "Segoe UI Variable" is not its family (windows.md V1);
+// the reader states the family WinUI takes (windows.md D1)
 const FONT_FAMILY: &str = "Segoe UI";
 // `defaults.font.size`, `defaults.font.defined_size`: platform-facts.md (§2.1.1): WinUI3
-// ControlContentThemeFontSize 14px; lfMessageFont is 9pt
+// ControlContentThemeFontSize 14px
 const FONT_SIZE_PT: f32 = 10.5;
 // `defaults.font.weight`: BodyTextBlockStyle's FontWeight Normal (TextBlock_themeresources.xaml:24
 // at microsoft-ui-xaml 2.5.1), 400 (microsoft.ui.text/fontweights_normal.md:14 at
@@ -1240,13 +1241,12 @@ const MONO_WEIGHT: u16 = 400;
 // the monospace line over the size (windows.md W-61)
 const MONO_LINE_HEIGHT: f32 = 1.162;
 // `defaults.line_height`: the line WinUI draws, the font's own: 18.6211 px at 14 px, the same factor
-// at 12, 14, 20, 28 and 68 px (windows.md D2, W-41)
+// at 12, 14, 20, 28 and 68 px (windows.md D2, W-41); so `text_scale.caption.line_height` and the
+// other entries' too (windows.md R12), at a text scale of 150 % as well (W-43)
 const LINE_HEIGHT: f32 = 1.3301;
 // `text_scale.caption.size`: CaptionTextBlockFontSize 12px, 9pt at 96 DPI
 // (TextBlock_themeresources.xaml:3, :20 at microsoft-ui-xaml 2.5.1)
 const CAPTION_SIZE_PT: f32 = 9.0;
-// `text_scale.caption.line_height`: 12 px at the drawn line's factor (windows.md D2, R12)
-const CAPTION_LINE_HEIGHT_PX: f32 = 12.0 * LINE_HEIGHT;
 // `text_scale.section_heading.size`: SubtitleTextBlockFontSize 20px, 15pt at 96 DPI
 // (TextBlock_themeresources.xaml:6, :37 at microsoft-ui-xaml 2.5.1)
 const HEADLINE_SIZE_PT: f32 = 15.0;
@@ -1254,8 +1254,6 @@ const HEADLINE_SIZE_PT: f32 = 15.0;
 // BaseTextBlockStyle (TextBlock_themeresources.xaml:36, :13 at microsoft-ui-xaml 2.5.1), 600
 // (microsoft.ui.text/fontweights_semibold.md:14 at winapps-winrt-api 554b7e3a)
 const HEADLINE_WEIGHT: u16 = 600;
-// `text_scale.section_heading.line_height`: 20 px at the drawn line's factor (windows.md D2, R12)
-const HEADLINE_LINE_HEIGHT_PX: f32 = 20.0 * LINE_HEIGHT;
 // `text_scale.dialog_title.size`: TitleTextBlockFontSize 28px, 21pt at 96 DPI
 // (TextBlock_themeresources.xaml:7, :41 at microsoft-ui-xaml 2.5.1)
 const TITLE1_SIZE_PT: f32 = 21.0;
@@ -1263,8 +1261,6 @@ const TITLE1_SIZE_PT: f32 = 21.0;
 // BaseTextBlockStyle (TextBlock_themeresources.xaml:40, :13 at microsoft-ui-xaml 2.5.1), 600
 // (microsoft.ui.text/fontweights_semibold.md:14 at winapps-winrt-api 554b7e3a)
 const TITLE1_WEIGHT: u16 = 600;
-// `text_scale.dialog_title.line_height`: 28 px at the drawn line's factor (windows.md D2, R12)
-const TITLE1_LINE_HEIGHT_PX: f32 = 28.0 * LINE_HEIGHT;
 // `text_scale.display.size`: DisplayTextBlockFontSize 68px, 51pt at 96 DPI
 // (TextBlock_themeresources.xaml:9, :49 at microsoft-ui-xaml 2.5.1)
 const DISPLAY_SIZE_PT: f32 = 51.0;
@@ -1272,8 +1268,6 @@ const DISPLAY_SIZE_PT: f32 = 51.0;
 // BaseTextBlockStyle (TextBlock_themeresources.xaml:48, :13 at microsoft-ui-xaml 2.5.1), 600
 // (microsoft.ui.text/fontweights_semibold.md:14 at winapps-winrt-api 554b7e3a)
 const DISPLAY_WEIGHT: u16 = 600;
-// `text_scale.display.line_height`: 68 px at the drawn line's factor (windows.md D2, R12)
-const DISPLAY_LINE_HEIGHT_PX: f32 = 68.0 * LINE_HEIGHT;
 
 // `defaults.border.corner_radius`: ControlCornerRadius 4,4,4,4 (CornerRadius_themeresources.xaml:5,
 // :9, :13 at microsoft-ui-xaml 2.5.1)
@@ -1985,9 +1979,11 @@ const MIN_TEXT_ON_ACCENT_CONTRAST: f32 = 3.0;
 /// `windows::build_theme` and `apply_sys_colors`): each setting applies in
 /// whichever scheme is resolved (spec §8, "Every reader"); the accent's
 /// values of [`lay_accent_over`]; the fonts, the tooltip's `tooltip_font`,
-/// else `status_bar_font`; the scroll bar's sizes, the border's width, the
-/// icons' small and large sizes and the caret's times; and, where
-/// `Contrast::High` is resolved, the high-contrast mapping of
+/// else `status_bar_font`; the scroll bar's sizes and whether it overlays the
+/// content, the border's width, the icons' small and large sizes, the
+/// pointer's, a tooltip's and a submenu's times and distance, the caret's
+/// times and the active title bar's colours; and, where `Contrast::High` is
+/// resolved, the high-contrast mapping of
 /// [`HighContrast`] in place of the accent's values; then the active palette
 /// ([`lay_palette_over`]) and the explicit accent ([`lay_explicit_accent_over`]),
 /// each over the layer below it (spec §6, resolution step 2).
@@ -2066,6 +2062,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         raster_rule: None,
     };
     let fonts = SystemFonts::of(system);
+    let menu_hover_ms = system
+        .and_then(|s| s.menu_hover_open_ms)
+        .or(Some(MENU_HOVER_MS));
     let direction = ctx.direction;
     ResolvedTheme {
         name: Arc::from(Preset::Windows11.display_name()),
@@ -2107,13 +2106,18 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .and_then(|s| s.tooltip_reshow_delay_ms)
                 .or(Some(TOOLTIP_RESHOW_DELAY_MS)),
             tooltip_linger_ms: Some(TOOLTIP_LINGER_MS),
-            double_click_ms: Some(DOUBLE_CLICK_MS),
-            drag_threshold_px: Some(DRAG_THRESHOLD),
+            double_click_ms: system
+                .and_then(|s| s.double_click_ms)
+                .or(Some(DOUBLE_CLICK_MS)),
+            drag_threshold_px: system
+                .and_then(|s| s.drag_threshold_px)
+                .or(Some(DRAG_THRESHOLD)),
             drag_rule: Some(DRAG_RULE),
             double_click_distance_px: None,
             scrollbar_auto_hide_ms: Some(SCROLLBAR_AUTO_HIDE_MS),
-            menu_hover_open_ms: Some(MENU_HOVER_MS),
-            menu_hover_close_ms: Some(MENU_HOVER_MS),
+            menu_hover_open_ms: menu_hover_ms,
+            // WinUI waits MenuShowDelay before it closes one too (windows.md W-5)
+            menu_hover_close_ms: menu_hover_ms,
             key_repeat_delay_ms: None,
             key_repeat_interval_ms: None,
             spin_repeat_delay_ms: Some(SPIN_REPEAT_DELAY_MS),
@@ -2144,9 +2148,11 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             blink_off_ms: system
                 .and_then(|s| s.caret_blink_off_ms)
                 .or(Some(CARET_BLINK_OFF_MS)),
-            blink_timeout_ms: system
-                .and_then(|s| s.caret_blink_timeout_ms)
-                .or(Some(CARET_BLINK_TIMEOUT_MS)),
+            // the time-out the system's blink gives, none where the caret does not blink
+            blink_timeout_ms: match system {
+                Some(s) if s.caret_blink_off_ms.is_some() => s.caret_blink_timeout_ms,
+                _ => Some(CARET_BLINK_TIMEOUT_MS),
+            },
             fade_ms: None,
             shape: None,
             shown_in_read_only: None,
@@ -2166,6 +2172,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             system
                 .and_then(|s| s.scrollbar_min_thumb_length_px)
                 .unwrap_or(SCROLLBAR_MIN_THUMB_LENGTH),
+            system
+                .and_then(|s| s.overlay_scrollbars)
+                .unwrap_or(SCROLLBAR_OVERLAY),
         ),
         list: list(c, &hc, &colors, &typography, &layout, direction),
         tab: tab(c, &hc, &colors, &typography, units, direction),
@@ -2189,6 +2198,11 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             ),
             &layout,
             ctx.window_active,
+            system
+                .filter(|_| inputs.palette.is_none())
+                .and_then(|s| s.colors_for(ctx.scheme, ctx.contrast))
+                .and_then(|colors| colors.surfaces.as_ref())
+                .and_then(|surfaces| surfaces.title_bar),
         ),
         input: input(
             c,
@@ -2797,11 +2811,10 @@ struct FontUnits {
     text_scale: f32,
 }
 
-/// A font size in logical pixels: converted at the font DPI, times the text
-/// scale, linear on Windows (spec §6, resolution step 2), not rounded (0.7.2
-/// rounds only where `font_whole_pixels` is stated, `src/resolve/validate.rs`).
+/// A font size in logical pixels: converted at the font DPI, scaled by
+/// WinUI's formula (windows.md V11, W-43), not rounded.
 fn font_px(size: FontSize, units: FontUnits) -> f32 {
-    linear_font_px(size, units.dpi, units.text_scale, None)
+    winui_font_px(size.to_logical_px(units.dpi), units.text_scale)
 }
 
 /// A font as 0.7.2 resolves it: its family, size, weight and normal style
@@ -2824,19 +2837,15 @@ fn font(family: &str, size: FontSize, weight: u16, color: Color, units: FontUnit
 }
 
 /// A text-scale entry as 0.7.2 resolves it: its size, weight and line height
-/// stated, nothing else (0.7.2's `TextScaleEntry`); the TOML states each
-/// entry's line height in pixels.
-fn text_scale_entry(
-    size: FontSize,
-    weight: u16,
-    line_height_px: f32,
-    units: FontUnits,
-) -> TextStyle {
+/// stated, nothing else (0.7.2's `TextScaleEntry`); the line is
+/// [`LINE_HEIGHT`] times the size as scaled.
+fn text_scale_entry(size: FontSize, weight: u16, units: FontUnits) -> TextStyle {
+    let size_px = font_px(size, units);
     TextStyle {
-        size_px: font_px(size, units),
+        size_px,
         defined_size: Some(size),
         weight,
-        line_height: font_px(FontSize::Px(line_height_px), units),
+        line_height: LINE_HEIGHT * size_px,
         stated: TextStated::SIZE_PX | TextStated::WEIGHT | TextStated::LINE_HEIGHT,
         ..TextStyle::default()
     }
@@ -2848,13 +2857,11 @@ fn text_scale_entry(
 /// `resolve_defaults_internal`). The caption takes the UI font's weight,
 /// which the TOML does not state for it (0.7.2's `resolve_text_scale_entry`);
 /// the section heading is `headline`, the dialog title `title1` and the
-/// display style `display` (spec §4). The body's line height is the
-/// multiplier times its size, in its unit (spec §4; 0.7.2's
-/// `resolve_text_scale_entry`, then its conversion in `validate`). Sizes
-/// convert at the system's font DPI, else [`FONT_DPI`], and scale by
-/// `text_scale` (spec §6, resolution step 2); each keeps its unscaled size as
-/// its `defined_size`. The system's UI font (`ui_font`, 0.7.2's
-/// `defaults.font` from `lfMessageFont`) is laid over the body, and so its
+/// display style `display` (spec §4). A line height is the font's multiplier
+/// times the size as scaled. Sizes convert at the system's font DPI, else
+/// [`FONT_DPI`], and scale by `text_scale` ([`font_px`]); each keeps its
+/// unscaled size as its `defined_size`. The system's UI font (`ui_font`, of
+/// which Windows' reader states the family) is laid over the body, and so its
 /// weight is the caption's and its size gives the body's line height. The
 /// window's foreground is `text`, the window's role ([`roles`]; under high
 /// contrast the window text, 0.7.2's `defaults.text_color`).
@@ -2864,17 +2871,18 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
         text_scale,
     };
     let ui = system.and_then(|s| s.ui_font.as_ref());
-    let body_size = FontSize::Pt(FONT_SIZE_PT);
     let mut body = laid_over(
-        font(FONT_FAMILY, body_size, FONT_WEIGHT, text, units),
+        font(
+            FONT_FAMILY,
+            FontSize::Pt(FONT_SIZE_PT),
+            FONT_WEIGHT,
+            text,
+            units,
+        ),
         ui,
         units,
     );
-    let line_height = match ui.and_then(|f| f.size).unwrap_or(body_size) {
-        FontSize::Pt(size) => FontSize::Pt(LINE_HEIGHT * size),
-        FontSize::Px(size) => FontSize::Px(LINE_HEIGHT * size),
-    };
-    body.line_height = font_px(line_height, units);
+    body.line_height = LINE_HEIGHT * body.size_px;
     body.stated |= TextStated::LINE_HEIGHT;
     let mut monospace = font(
         MONO_FAMILY,
@@ -2883,20 +2891,18 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
         text,
         units,
     );
-    monospace.line_height = font_px(FontSize::Pt(MONO_LINE_HEIGHT * MONO_SIZE_PT), units);
+    monospace.line_height = MONO_LINE_HEIGHT * monospace.size_px;
     monospace.stated |= TextStated::LINE_HEIGHT;
     let caption_weight = body.weight;
     Typography {
         display: Some(text_scale_entry(
             FontSize::Pt(DISPLAY_SIZE_PT),
             DISPLAY_WEIGHT,
-            DISPLAY_LINE_HEIGHT_PX,
             units,
         )),
         title1: Some(text_scale_entry(
             FontSize::Pt(TITLE1_SIZE_PT),
             TITLE1_WEIGHT,
-            TITLE1_LINE_HEIGHT_PX,
             units,
         )),
         title2: None,
@@ -2905,7 +2911,6 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
         headline: Some(text_scale_entry(
             FontSize::Pt(HEADLINE_SIZE_PT),
             HEADLINE_WEIGHT,
-            HEADLINE_LINE_HEIGHT_PX,
             units,
         )),
         body,
@@ -2914,7 +2919,6 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
         caption: Some(text_scale_entry(
             FontSize::Pt(CAPTION_SIZE_PT),
             caption_weight,
-            CAPTION_LINE_HEIGHT_PX,
             units,
         )),
         monospace,
@@ -4232,8 +4236,13 @@ fn across_in(
 /// the thumb's templates have no state for either, disabled the grey text, and
 /// the filled groove the window's colour (`ScrollBarTrackFillPointerOver`,
 /// ScrollBar_themeresources.xaml at microsoft-ui-xaml 2.7.2; windows.md, *High
-/// contrast*).
-fn scrollbar(c: &SchemeColors, groove_width: f32, min_thumb_length: f32) -> ScrollbarWidget {
+/// contrast*). It overlays the content where `overlay`.
+fn scrollbar(
+    c: &SchemeColors,
+    groove_width: f32,
+    min_thumb_length: f32,
+    overlay: bool,
+) -> ScrollbarWidget {
     let track = across(
         RuleBuilder::new(PartStyle::default()).base([fill(SUBTLE_FILL_TRANSPARENT)]),
         groove_width,
@@ -4259,7 +4268,7 @@ fn scrollbar(c: &SchemeColors, groove_width: f32, min_thumb_length: f32) -> Scro
         track,
         thumb,
         min_thumb_length,
-        SCROLLBAR_OVERLAY,
+        overlay,
     )
 }
 
@@ -4320,13 +4329,17 @@ fn tooltip(
 /// fallback; the title in `title_font` (the UI font at its own size with the
 /// system's title font laid over it, 0.7.2's `window.title_bar_font`), in its
 /// own colour, active or not (E8). Under high contrast the title bar is the
-/// window colour and the title the button text ([`HighContrast`]).
+/// window colour and the title the button text ([`HighContrast`]). An active
+/// window's title bar takes what `title_bar`, the system's own colours of it,
+/// states: the accent under white text where the user has the accent on title
+/// bars; an inactive one does not change (windows.md V13, W-86, W-97).
 fn window(
     c: &SchemeColors,
     roles: &ColorRoles,
     title_font: TextStyle,
     layout: &LayoutMetrics,
     active: bool,
+    title_bar: Option<SurfaceColors>,
 ) -> WindowChrome {
     let mut frame = PartStyle::default();
     for prop in roles
@@ -4339,11 +4352,20 @@ fn window(
     {
         frame.apply(&prop);
     }
+    let system = title_bar.filter(|_| active);
     let mut title_bar = PartStyle::default();
-    if let Some(prop) = roles.window.background.map(fill) {
+    if let Some(prop) = system
+        .and_then(|s| s.background)
+        .or(roles.window.background)
+        .map(fill)
+    {
         title_bar.apply(&prop);
     }
-    let title_color = if active { c.title } else { c.inactive_title };
+    let title_color = match system.and_then(|s| s.foreground) {
+        Some(color) => color,
+        None if active => c.title,
+        None => c.inactive_title,
+    };
     let mut frame_maximized = frame.clone();
     frame_maximized.apply(&PartProp::Corners(Corners::NONE));
     WindowChrome::new(

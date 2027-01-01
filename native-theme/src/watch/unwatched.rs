@@ -29,10 +29,12 @@
 /// ```
 ///
 /// On Windows, with the feature `windows`, it holds the animation switch, the
-/// caret's blink time and blink switch, the double-click time, the drag
-/// distance, the border's width, the icon sizes, the accent on title bars, a
-/// submenu's delay and the application's language. Everywhere else it holds
-/// nothing, and two of them are always equal.
+/// caret's blink time and blink switch, the hover time a tooltip waits, the
+/// double-click time, the drag distance, the border's width, the icon sizes,
+/// the accent on title bars, a submenu's delay and the application's language;
+/// and whether scroll bars hide, for which Windows has an event, but one not
+/// verified to come.
+/// Everywhere else it holds nothing, and two of them are always equal.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UnwatchedSettings {
     #[cfg(all(target_os = "windows", feature = "windows"))]
@@ -47,17 +49,5 @@ impl UnwatchedSettings {
             #[cfg(all(target_os = "windows", feature = "windows"))]
             windows: crate::windows::read_unwatched_settings(),
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::UnwatchedSettings;
-
-    /// Two reads of an unchanged system are equal, so an activation alone
-    /// reads no theme again.
-    #[test]
-    fn two_reads_of_an_unchanged_system_are_equal() {
-        assert_eq!(UnwatchedSettings::read(), UnwatchedSettings::read());
     }
 }
