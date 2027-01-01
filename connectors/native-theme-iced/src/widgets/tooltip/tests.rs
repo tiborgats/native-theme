@@ -305,6 +305,33 @@ fn the_short_delay_counts_from_the_hiding() -> TestResult {
     Ok(())
 }
 
+/// A control taken out of the view closes its tooltip then: one the pointer
+/// reaches long after waits the whole delay. Left standing, it gave every
+/// later one the short delay.
+#[test]
+fn a_control_taken_away_closes_its_tooltip() -> TestResult {
+    let mut r = dark();
+    r.timings.tooltip_reshow_ms = Some(500);
+    r.timings.tooltip_reshow_delay_ms = Some(61);
+    r.timings.tooltip_reshow_from = Some(TooltipReshowFrom::Closed);
+    let mut clock = Clock::new(controls(&r, &["One"])?)?;
+    clock.at(0, on(0));
+    clock.at(700, on(0));
+    assert_eq!(clock.panels().len(), 1);
+    // The closing has the time of the machine's clock, an hour before the
+    // next frame's.
+    clock.window.rebuild(Space::new().into());
+    assert_eq!(SHOWINGS.get().standing, None, "it stands still");
+    clock.window.rebuild(controls(&r, &["Two"])?);
+    let hour = 3_600_000;
+    clock.at(hour, on(0));
+    clock.at(hour + 699, on(0));
+    assert_eq!(clock.panels(), [], "after the short delay");
+    clock.at(hour + 700, on(0));
+    assert_eq!(clock.panels().len(), 1, "not after the whole");
+    Ok(())
+}
+
 /// The tooltip stands for 300 ms after the pointer has left (K98), then
 /// fades out over 600 ms by `QuartOut` (K59); back on the control in time,
 /// it stays.

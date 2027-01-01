@@ -864,6 +864,34 @@ fn the_line_above_the_footer_goes_at_the_contents_end() -> TestResult {
     Ok(())
 }
 
+/// Under windows-11 the line stands above the command area alone, in a
+/// dialog whose content scrolls and in one whose content does not
+/// (windows-rows.md W-16, W-39), in a row of its own 24 above the buttons;
+/// drawn while the content scrolls alone, the second had none.
+#[test]
+fn windows_line_stands_over_the_command_area_always() -> TestResult {
+    let r = Model::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let pad = r.dialog.footer_padding.as_ref().ok_or("no padding")?.top;
+    let row = crate::fill_of(&r.dialog.button_row, "dialog.button_row")?.ok_or("no row")?;
+    let fills = [panel_fill(&r)?, bytes(row)];
+    for height in [60.0, 600.0] {
+        let mut stage = Stage::settled(App::new(r.clone(), Content::Box(200.0, height)))?;
+        let (at, ok) = (panel(&mut stage)?, stage.bounds("ok")?);
+        // Beside the title and the content's scroll bar.
+        let x = at.x + at.width - 60.0;
+        let want = ok.y - pad - 1.0;
+        let rows: Vec<f32> = (at.y as usize + 4..ok.y as usize)
+            .map(|y| y as f32)
+            .filter(|&y| !fills.contains(&stage.px(x, y)))
+            .collect();
+        assert!(!rows.is_empty(), "no line at {height}");
+        // A line between two pixels is on both.
+        let near = rows.iter().all(|y| (y - want).abs() < 1.0);
+        assert!(near, "at {height}: {rows:?}, not {want}");
+    }
+    Ok(())
+}
+
 /// The fill the theme states for the button row (WinUI's command space) is
 /// laid over the panel's, inside its line, from where the footer begins to
 /// the panel's foot; above it, and where none is stated, the panel's shows.

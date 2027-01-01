@@ -1508,7 +1508,8 @@ let controls: Column<'_, Message> = column![
   `dialog.header_footer_from_outer_edge` says so and else from its line's
   inner edge, and `dialog.area_line` parts them while the content scrolls,
   or, where `dialog.area_line_placement` is `FooterOverMore`, stands on the
-  last row above the buttons' alone while more of the content lies below;
+  last row above the buttons' alone while more of the content lies below,
+  or, where it is `FooterAlways`, always in a row of its own above them;
   `dialog.button_row`'s fill, where stated, lies under the buttons' area.
   It comes in by `dialog.entrance`, a `ScaleFade` growing from
   `dialog.entrance_scale` by its curve, and leaves the same way back over

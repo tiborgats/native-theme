@@ -60,9 +60,9 @@ pub(crate) struct DialogLook {
     scrim: Option<Color>,
     /// `dialog.area_line`: its width and colour.
     area_line: Option<(f32, Color)>,
-    /// `dialog.area_line_placement` `FooterOverMore`: the line stands above
-    /// the footer alone, while more of the content lies below.
-    over_more: bool,
+    /// Which lines that is and when they are drawn,
+    /// `dialog.area_line_placement`.
+    area_lines: Option<DialogAreaLinePlacement>,
     paddings: Paddings,
     /// The panel's least and greatest size, where stated.
     min: [Option<f32>; 2],
@@ -209,6 +209,9 @@ struct Paddings {
     /// `dialog.title_close_gap` (kde-breeze 4, K255, K833), else
     /// `layout.widget_gap`.
     title_close: f32,
+    /// The height of `dialog.area_line` where it always stands, in a row of
+    /// its own over the footer (`DialogAreaLinePlacement::FooterAlways`).
+    line_row: Option<f32>,
 }
 
 impl Paddings {
@@ -246,6 +249,14 @@ impl Paddings {
                 .title_close_gap
                 .or(r.layout.widget_gap)
                 .unwrap_or_default(),
+            line_row: match d.area_line.as_ref().map(Stroke::prevailing) {
+                Some(Stroke::Uniform { width, .. })
+                    if d.area_line_placement == Some(DialogAreaLinePlacement::FooterAlways) =>
+                {
+                    Some(width.max(0.0))
+                }
+                _ => None,
+            },
         }
     }
 
@@ -253,7 +264,7 @@ impl Paddings {
     /// without a header and a footer.
     fn laid(&self, header: bool, footer: bool) -> [Padding; 3] {
         let panel = self.panel;
-        match self.ends {
+        let [head, around, mut below] = match self.ends {
             Some((above, below)) => [
                 above,
                 Padding {
@@ -279,7 +290,11 @@ impl Paddings {
                 },
                 Padding { top: 0.0, ..panel },
             ],
+        };
+        if let Some(row) = self.line_row {
+            below.top += row;
         }
+        [head, around, below]
     }
 }
 
@@ -328,7 +343,7 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
         button_row,
         scrim: r.colors.scrim.map(to_color),
         area_line,
-        over_more: d.area_line_placement == Some(DialogAreaLinePlacement::FooterOverMore),
+        area_lines: d.area_line_placement,
         paddings: Paddings::of(r),
         min: d.panel.min_size,
         max: d.panel.max_size,
@@ -1279,9 +1294,9 @@ where
     }
 
     /// The lines of `panel`, whose content's tree is `body_tree`: under the
-    /// header and in the footer's first rows while the content scrolls, or
-    /// on the last rows above the footer alone while more of it lies below
-    /// ([`DialogLook::over_more`]).
+    /// header and in the footer's first rows while the content scrolls, on
+    /// the last rows above the footer alone while more of it lies below, or
+    /// in the footer's first rows alone always ([`DialogLook::area_lines`]).
     fn area_lines(&self, panel: Layout<'_>, body_tree: Option<&Tree>) -> Vec<(Rectangle, Color)> {
         let mut parts = panel.children();
         let (Some((width, color)), Some(body), Some(footer)) =
@@ -1289,14 +1304,16 @@ where
         else {
             return Vec::new();
         };
-        let over_more = self.look.over_more;
-        let Some(beyond) = beyond(body) else {
-            return Vec::new();
-        };
-        // iced moves the content by whole pixels: up to half a one is left
-        // below its end.
-        let more = |scrolled: Vector| beyond - scrolled.y > 0.5;
-        if over_more && !body_tree.and_then(offset_of).is_some_and(more) {
+        let always = self.look.area_lines == Some(DialogAreaLinePlacement::FooterAlways);
+        let over_more = self.look.area_lines == Some(DialogAreaLinePlacement::FooterOverMore);
+        let is_drawn = always
+            || beyond(body).is_some_and(|beyond| {
+                // iced moves the content by whole pixels: up to half a one is
+                // left below its end.
+                let more = |scrolled: Vector| beyond - scrolled.y > 0.5;
+                !over_more || body_tree.and_then(offset_of).is_some_and(more)
+            });
+        if !is_drawn {
             return Vec::new();
         }
         let has_header = self.has_title || self.has_close;
@@ -1309,7 +1326,8 @@ where
             height: width,
             ..within
         };
-        let under = (has_header && !over_more).then(|| line(body.y - around.top - width));
+        let under =
+            (has_header && !over_more && !always).then(|| line(body.y - around.top - width));
         let rise = if over_more { width } else { 0.0 };
         let over = (self.has_footer).then(|| line(footer.bounds().y - below.top - rise));
         (under.into_iter().chain(over))
