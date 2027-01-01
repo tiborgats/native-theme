@@ -1619,9 +1619,10 @@ impl RenderOnce for TabBar {
         }
         let by_key = super::focus_followed_key((self.id.clone(), "focus-visible"), window, cx);
         // How far the line under each tab's label has come or gone, and which
-        // of the tabs' hover fills went off last. The released tab's line goes at once where the left end of its
-        // drawn box leaves its own slot, its clock begun again from nothing,
-        // so that it fades in from nothing where it comes back (K1229).
+        // of the tabs' hover fills went off last. The released tab's line
+        // goes at once where the left end of its drawn box leaves its own
+        // slot, its clock begun again from nothing, so that it fades in from
+        // nothing where it comes back (K1229).
         let hidden =
             (0..self.tabs.len()).find(|ix| moving.read(cx).released_line(*ix, now) == Some(false));
         let hides = hidden.filter(|_| !moving.read(cx).line_hidden);
