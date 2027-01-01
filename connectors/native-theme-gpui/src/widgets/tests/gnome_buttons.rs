@@ -260,6 +260,13 @@ fn gnomes_menu_button_opens_at_the_keys_press(base: &mut TestAppContext) {
         redraw(cx);
         redraw(cx);
         assert!(cx.debug_bounds("native-menu-panel-0").is_some(), "{key}");
+        key_up(cx, key);
+        redraw(cx);
+        redraw(cx);
+        assert!(
+            cx.debug_bounds("native-menu-panel-0").is_some(),
+            "{key}: its release"
+        );
     }
 }
 
