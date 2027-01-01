@@ -8023,8 +8023,8 @@ fn sidebar(
     // greatest width (measured, measured/macos-rows.md MAC-RDS-5.3)
     sidebar.width = Some(SidebarWidth::Fraction {
         of_window: 0.15,
-        least: 140.0,
-        greatest: None,
+        min: 140.0,
+        max: None,
     });
     // `sidebar.interaction`: the source list's keys and presses (measured,
     // measured/macos-rows.md F2I-3.1)

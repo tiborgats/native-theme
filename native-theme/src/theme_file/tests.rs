@@ -2527,21 +2527,21 @@ fn the_new_keys_are_checked() -> TestResult {
             "widgets.sidebar.width.fixed",
         ),
         (
-            "[widgets.sidebar]\nwidth = { fraction = { of_window = 0.0, least = 1.0 } }",
+            "[widgets.sidebar]\nwidth = { fraction = { of_window = 0.0, min = 1.0 } }",
             "widgets.sidebar.width.fraction.of_window",
         ),
         (
-            "[widgets.sidebar]\nwidth = { fraction = { of_window = 1.5, least = 1.0 } }",
+            "[widgets.sidebar]\nwidth = { fraction = { of_window = 1.5, min = 1.0 } }",
             "widgets.sidebar.width.fraction.of_window",
         ),
         (
-            "[widgets.sidebar]\nwidth = { fraction = { of_window = 0.5, least = -1.0 } }",
-            "widgets.sidebar.width.fraction.least",
+            "[widgets.sidebar]\nwidth = { fraction = { of_window = 0.5, min = -1.0 } }",
+            "widgets.sidebar.width.fraction.min",
         ),
         (
             "[widgets.sidebar]\n\
-             width = { fraction = { of_window = 0.5, least = 9.0, greatest = 8.0 } }",
-            "widgets.sidebar.width.fraction.greatest",
+             width = { fraction = { of_window = 0.5, min = 9.0, max = 8.0 } }",
+            "widgets.sidebar.width.fraction.max",
         ),
         (
             "[widgets.sidebar]\nicon_inset = -1.0",

@@ -2199,9 +2199,9 @@ impl Finite for SidebarWidth {
             Self::Fixed(width) => width.is_finite(),
             Self::Fraction {
                 of_window,
-                least,
-                greatest,
-            } => of_window.is_finite() && least.is_finite() && greatest.is_none_or(f32::is_finite),
+                min,
+                max,
+            } => of_window.is_finite() && min.is_finite() && max.is_none_or(f32::is_finite),
         }
     }
 }
@@ -4263,19 +4263,19 @@ pub(crate) mod check {
             SidebarWidth::Fixed(width) => size(&format!("{path}.fixed"), width),
             SidebarWidth::Fraction {
                 of_window,
-                least,
-                greatest,
+                min,
+                max,
             } => {
                 let path = format!("{path}.fraction");
                 share(&format!("{path}.of_window"), of_window, 1.0)?;
-                size(&format!("{path}.least"), least)?;
-                let Some(greatest) = greatest else {
+                size(&format!("{path}.min"), min)?;
+                let Some(max) = max else {
                     return Ok(());
                 };
-                let at = format!("{path}.greatest");
-                size(&at, greatest)?;
-                if greatest < least {
-                    return Err(invalid(&at, "below least"));
+                let at = format!("{path}.max");
+                size(&at, max)?;
+                if max < min {
+                    return Err(invalid(&at, "below min"));
                 }
                 Ok(())
             }

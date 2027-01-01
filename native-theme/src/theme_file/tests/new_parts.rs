@@ -1023,20 +1023,20 @@ a_field_is_read_back! {
 fn a_sidebar_s_width_is_read_back() -> TestResult {
     let base = Theme::preset(Preset::Ios13).resolve_current();
     assert_eq!(base.sidebar.width, None);
-    let fraction = |greatest| SidebarWidth::Fraction {
+    let fraction = |max| SidebarWidth::Fraction {
         of_window: 0.25,
-        least: 180.0,
-        greatest,
+        min: 180.0,
+        max,
     };
     for (width, file) in [
         (SidebarWidth::Fixed(320.0), "{ fixed = 320.0 }"),
         (
             fraction(Some(280.0)),
-            "{ fraction = { of_window = 0.25, least = 180.0, greatest = 280.0 } }",
+            "{ fraction = { of_window = 0.25, min = 180.0, max = 280.0 } }",
         ),
         (
             fraction(None),
-            "{ fraction = { of_window = 0.25, least = 180.0 } }",
+            "{ fraction = { of_window = 0.25, min = 180.0 } }",
         ),
     ] {
         let sidebar = SidebarPatch::new().width(width);

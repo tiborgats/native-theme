@@ -5958,11 +5958,11 @@ fn sidebar(
     );
     sidebar.icon_inset = Some(sides.left);
     sidebar.icon_text_gap = Some(SIDEBAR_ICON_TEXT_GAP);
-    let [least, greatest] = SIDEBAR_WIDTH_LIMITS.map(|limit| limit * text_scale);
+    let [min, max] = SIDEBAR_WIDTH_LIMITS.map(|limit| limit * text_scale);
     sidebar.width = Some(SidebarWidth::Fraction {
         of_window: SIDEBAR_WIDTH_FRACTION,
-        least,
-        greatest: Some(greatest),
+        min,
+        max: Some(max),
     });
     // `sidebar.interaction`: gnome.md E35 (measured): GTK's list box
     sidebar.interaction = Some(SidebarInteraction::GtkListBox);

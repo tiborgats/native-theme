@@ -1051,7 +1051,7 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         (Some("corners"), "radius") => Some("px"),
         (Some("arc_motion"), "min_degrees" | "max_degrees") => Some("deg"),
         (Some("width"), "fixed") => Some("px"),
-        (Some("fraction"), "least" | "greatest") => Some("px"),
+        (Some("fraction"), "min" | "max") => Some("px"),
         (Some("spokes"), "length" | "width" | "opacities")
         | (Some("fraction"), "of_window")
         | (Some("slide" | "segments"), "length" | "from" | "to") => None,
@@ -2073,8 +2073,8 @@ mod tests {
             ("window.tiled.line_inset", Some("px")),
             ("sidebar.width.fixed", Some("px")),
             ("sidebar.width.fraction.of_window", None),
-            ("sidebar.width.fraction.least", Some("px")),
-            ("sidebar.width.fraction.greatest", Some("px")),
+            ("sidebar.width.fraction.min", Some("px")),
+            ("sidebar.width.fraction.max", Some("px")),
             ("spinner.arc_motion.min_degrees", Some("deg")),
             ("spinner.arc_motion.grow_ms", Some("ms")),
             ("spinner.spokes.length", None),
