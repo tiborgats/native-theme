@@ -593,6 +593,11 @@ egui_extras' own `TableBuilder::striped`.
   leave the view by Tab (F2F-1.1 for AppKit's); AppKit's chooses at the press, as
   egui does; letters more than 200 ms apart, the one pause measured (F2I-3.3),
   begin anew. Every other key is egui's own. Columns are not selected under them.
+- A side bar under them (`sidebar.interaction` `gtk_list_box`, an `AdwSidebar`'s
+  keys, GN-83.19, and `ns_outline_view`, F2I-3) is as the list but for these:
+  GTK's Space does nothing, and Enter, Return and Ctrl+Space select the item
+  with the focus; the press that chooses gives the side bar the focus, where no
+  field states it (not measured), as a list's.
 - `list.takes_focus_at_press` says whether a press on a row gives the list or the
   table the focus, where the theme states no Qt view: `true`, it does; `false`,
   the widget that has the focus keeps it, which egui takes from it at the click

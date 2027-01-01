@@ -93,6 +93,7 @@ mod right_to_left;
 mod rows;
 mod segments;
 mod sidebar;
+mod sidebar_models;
 mod slider_qt;
 mod spin_box;
 mod spinner;
