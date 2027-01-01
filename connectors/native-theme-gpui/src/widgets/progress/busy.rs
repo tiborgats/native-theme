@@ -10,7 +10,7 @@ use gpui::{
 use gpui_base::ProgressIndicator;
 use native_theme::{BusyMotion, Color, PartStated, PartStyle, ResolvedTheme, WidgetState};
 
-use super::{Dim, LOADING_STILL_INSET, ProgressBarLook};
+use super::{Dim, ProgressBarLook};
 use crate::Mapped;
 use crate::widgets::frame::or_rounded;
 use crate::widgets::{Part, PartBounds, PartFrame, ThemeSource, part_bounds};
@@ -31,9 +31,10 @@ pub(super) struct Busy {
 impl Busy {
     /// The busy bar `id` of `look` at `state`, none or `DISABLED`, on
     /// `ground`, as it is now; `None` where the theme states no motion that
-    /// can be drawn. The next frame is asked for while it moves; under
-    /// reduced motion it stands still, unless the theme states that it
-    /// ignores the preference (`indeterminate_ignores_motion`).
+    /// can be drawn. The next frame is asked for while it moves; it stands
+    /// still where the theme's period is 0, and under reduced motion, unless
+    /// the theme states that it ignores the preference
+    /// (`indeterminate_ignores_motion`).
     pub(super) fn now(
         id: &ElementId,
         look: &ProgressBarLook,
@@ -41,12 +42,19 @@ impl Busy {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<Self> {
-        let ignores = ThemeSource::of(cx)?.look(|r| {
+        let reduced = cx.reduce_motion();
+        let moves = ThemeSource::of(cx)?.look(|r| {
             let p = &r.progress_bar;
-            let moves = p.busy_spans(Duration::ZERO).is_some();
-            Ok(moves.then_some(p.indeterminate_ignores_motion == Some(true)))
+            Ok(
+                if p.busy_motion.is_some() && p.indeterminate_period_ms == Some(0) {
+                    Some(false)
+                } else {
+                    p.busy_spans(Duration::ZERO)
+                        .map(|_| !reduced || p.indeterminate_ignores_motion == Some(true))
+                },
+            )
         })??;
-        let elapsed = (ignores || !cx.reduce_motion()).then(|| {
+        let elapsed = moves.then(|| {
             let now = cx.background_executor().now();
             let since = window.use_keyed_state((id.clone(), "busy-start"), cx, |_, _| now);
             window.request_animation_frame();
@@ -56,7 +64,7 @@ impl Busy {
     }
 
     /// The bar `elapsed` after its start, or standing still where that is
-    /// `None`: gpui-component's still fill, the middle of the bar.
+    /// `None`: the fill is then the whole bar's.
     fn at(
         r: &ResolvedTheme,
         look: &ProgressBarLook,
@@ -66,7 +74,7 @@ impl Busy {
         let p = &r.progress_bar;
         let spans = match elapsed {
             Some(elapsed) => p.busy_spans(elapsed),
-            None => Some(vec![[LOADING_STILL_INSET, 1. - LOADING_STILL_INSET]]),
+            None => Some(vec![[0., 1.]]),
         };
         let Some(spans) = spans else {
             return Ok(None);

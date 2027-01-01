@@ -450,7 +450,7 @@ fn a_busy_bars_segments_go_in_their_own_times(cx: &mut TestAppContext) {
     }
 }
 
-/// Under reduced motion the busy fill stands in the middle and asks for no
+/// Under reduced motion the busy fill is the whole bar's and asks for no
 /// frame; where the theme states that it ignores the preference (gnome.md
 /// E74) it moves on.
 #[gpui::test]
@@ -472,9 +472,27 @@ fn a_busy_fill_is_still_under_reduced_motion_unless_the_theme_says_otherwise(
             let want = if ignores {
                 [start, start + 0.2]
             } else {
-                [0.325, 0.675]
+                [0., 1.]
             };
             assert_pieces(cx, &[want], "reduced motion");
+        }
+    }
+}
+
+/// A busy motion whose cycle is 0 ms long stands still, its fill the whole
+/// bar's, and asks for no frame, also where the theme states that it ignores
+/// reduced motion. Taken for no motion it would be gpui-component's sweep,
+/// which asks for a frame in every one.
+#[gpui::test]
+fn a_busy_fill_without_a_cycle_stands_still(cx: &mut TestAppContext) {
+    for ignores in [false, true] {
+        let mut app = cx.clone();
+        let slide = BusyMotion::Slide { length: 0.2 };
+        let cx = busy_window(&mut app, Some((slide, 0)), ignores, false);
+        pass(cx, 0);
+        for _ in 0..2 {
+            assert!(!pass(cx, 400), "no frame asked for");
+            assert_pieces(cx, &[[0., 1.]], "still");
         }
     }
 }

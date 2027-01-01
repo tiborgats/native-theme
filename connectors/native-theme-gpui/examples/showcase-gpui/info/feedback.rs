@@ -304,14 +304,17 @@ fn progress_look(
         })
         .not_themeable("animation", "to a new value over progress_bar.fill(NONE).transition where stated, at once where it is 0 ms long; where unstated, and for a loading bar's sweep without stated stripes, as gpui-component (progress/progress.rs, Progress)");
     let p = &r.progress_bar;
-    let busy = p.busy_spans(std::time::Duration::ZERO).is_some();
+    let halted = p.busy_motion.is_some() && p.indeterminate_period_ms == Some(0);
+    let busy = halted || p.busy_spans(std::time::Duration::ZERO).is_some();
     let info = match value {
         Some(value) => info.instance("value", format!("{value}%")),
         None if busy => info
             .variant("loading")
             .instance("value", "none: indeterminate, so a screen reader is given no value (gpui-base/progress.rs, Progress::indeterminate)")
-            .instance("motion", if reduce_motion && p.indeterminate_ignores_motion != Some(true) {
-                "none: reduced motion is on, so the fill stands still in the middle of the track, 0.325 of it in from either end"
+            .instance("motion", if halted {
+                "none: progress_bar.indeterminate_period_ms is 0, so the fill stands still over the whole bar (widgets/progress/busy.rs, Busy)"
+            } else if reduce_motion && p.indeterminate_ignores_motion != Some(true) {
+                "none: reduced motion is on, so the fill stands still over the whole bar (widgets/progress/busy.rs, Busy)"
             } else {
                 "progress_bar.busy_motion over progress_bar.indeterminate_period_ms, in progress_bar.fill(INDETERMINATE) (widgets/progress/busy.rs, Busy)"
             }),

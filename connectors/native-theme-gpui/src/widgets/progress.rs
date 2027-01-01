@@ -342,9 +342,9 @@ impl ProgressBar {
 
     /// Whether the bar is indeterminate. The value is then ignored: the fill
     /// moves as the theme's `busy_motion` states, or its stripes move over
-    /// the bar where it states them, standing still where the theme's period
-    /// is 0; both stand still under reduced motion, the former in the middle
-    /// of the track, unless the theme states `indeterminate_ignores_motion`
+    /// the bar where it states them; both stand still, the former as the
+    /// whole bar, where the theme's period is 0, and under reduced motion
+    /// unless the theme states `indeterminate_ignores_motion`
     /// (kde-breeze's, K56, K110); else the fill, in the theme's colours and
     /// radius, sweeps across the track once a second on gpui-component's own
     /// motion (progress/progress.rs:166-181), and stands still in the middle
