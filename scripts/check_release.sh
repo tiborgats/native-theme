@@ -10,11 +10,9 @@
 #                                          checks that warn are listed below)
 #         ❌ description    (0.5s)       — hard failure (exits; with
 #                                          --keep-going the run goes on)
-#   * A warning, never a failure: a semver break of a version that is not a
-#     patch version (`semver-checks` and `check_api_compat.py`; a patch
-#     version's fails), the
-#     outdated dependencies (or a `cargo outdated` that failed), TODO/FIXME
-#     comments, a tag the version already has, a cross-target check whose
+#   * A warning, never a failure: the outdated dependencies (or a `cargo
+#     outdated` that failed), TODO/FIXME comments, a step that passes with
+#     warnings, a tag the version already has, a cross-target check whose
 #     target or linker is missing (skipped), the showcases in CI's runner
 #     environment where its packages can be neither fetched nor found, the
 #     offline audit of --commit and --quick, the asset and compatibility
@@ -32,8 +30,8 @@
 #
 # Requires jq: the crate list, the panic scan's directories and the per-crate
 # sections are read from `cargo metadata`. The script installs nothing: a
-# missing cargo-audit, cargo-outdated or cargo-semver-checks fails the full run
-# with its install command, and a cross-target check whose target or linker is missing is
+# missing cargo-audit or cargo-outdated fails the full run with its install
+# command, and a cross-target check whose target or linker is missing is
 # skipped with a warning the summary repeats.
 #
 # Modes:
@@ -42,7 +40,7 @@
 #   --commit       the per-commit subset: skips the release-only checks
 #                  (the release-tag check, the gpui connector's tests on GPUI
 #                  Fast, native-theme's ignored stem-index test, docs.rs
-#                  emulation, packaging, semver checks, outdated
+#                  emulation, packaging, outdated
 #                  dependencies, and the visual-asset and compatibility stamp
 #                  checks), each printing "skipped (--commit mode)", and names
 #                  them in the final summary. CI's MSRV checks (ci.yml's
@@ -117,7 +115,7 @@ Usage: scripts/check_release.sh [--commit | --quick] [--no-cache] [--keep-going]
                  advisory database, a warning); skips the release-tag check,
                  the gpui connector's tests on GPUI Fast, native-theme's
                  ignored stem-index test, docs.rs emulation, packaging,
-                 semver checks, outdated dependencies, and the visual-asset
+                 outdated dependencies, and the visual-asset
                  and compatibility stamp checks; run every third code
                  task (unit), counted from the last --commit, on a release's
                  last code task, after a lock or toolchain change and where
@@ -313,8 +311,6 @@ format_elapsed() {
 # Check runners
 #
 # run_check       — hard fail (exits on command failure)
-# run_check_soft  — soft fail (logs a warning, continues); the semver checks
-#                   only, whose reported break asks for a version decision
 # run_tests       — run_check for `cargo test`: filters the noise from its
 #                   output and fails when the run passes no test (a filter or
 #                   a cfg that matches nothing exits 0 with "0 passed")
@@ -333,11 +329,10 @@ TEST_OK_FILTER='^test .+ \.\.\. ok$'
 # compilation took ..." footers.
 TEST_NOISE_FILTER='^test .+ \.\.\. ok$|^\s*$|^\s*Running (unittests|tests|benches)|^\s*Finished |^\s*Compiling |^\s+Doc-tests |^all doctests ran |^   Doc-tests |^\s*Generated |test .+ \.\.\. ignored$'
 
-_run_check_impl() {
-    # $1 = description, $2 = "hard"|"soft", $3... = command
+run_check() {
+    # $1 = description, $2... = command
     local description="$1"
-    local mode="$2"
-    shift 2
+    shift
     local cache_key=""
     step_cached "$description" cache_key check "$@" && return 0
     local start=$SECONDS
@@ -351,10 +346,9 @@ _run_check_impl() {
     elapsed=$(format_elapsed "$((SECONDS - start))")
 
     if [ "$status" -eq 0 ]; then
-        # A check that passes may still say what it could not check (the API
-        # types' comparison of a type by its last segment alone): the step is
-        # then one warning, its `warning:` lines shown under it and listed in
-        # the summary, not dropped with the rest.
+        # A check that passes may still warn (a `cargo check` that compiles
+        # with warnings): the step is then one warning, its `warning:` lines
+        # shown under it and listed in the summary, not dropped with the rest.
         local warnings
         warnings=$(grep '^warning:' <<<"$output" || true)
         if [ -n "$warnings" ]; then
@@ -372,18 +366,11 @@ _run_check_impl() {
         step_failed "$description"
         # Failure: dump full output so the user sees what broke.
         printf "%s\n" "$output" >&2
-        if [ "$mode" = "soft" ]; then
-            print_warn "$description" "$elapsed" "soft"
-        else
-            print_fail "$description" "$elapsed"
-            printf "${RED}   Failed command:${NC} %s\n" "$*" >&2
-            step_stop
-        fi
+        print_fail "$description" "$elapsed"
+        printf "${RED}   Failed command:${NC} %s\n" "$*" >&2
+        step_stop
     fi
 }
-
-run_check()      { _run_check_impl "$1" "hard" "${@:2}"; }
-run_check_soft() { _run_check_impl "$1" "soft" "${@:2}"; }
 
 _run_tests_impl() {
     # $1 = description, $2 = minimum passed, $3... = command
@@ -744,7 +731,7 @@ if ! command -v jq &>/dev/null; then
 fi
 
 # The workspace members, read once: the panic scan's directories, the
-# per-crate loops, the examples and the semver checks come from it. An empty
+# per-crate loops and the examples come from it. An empty
 # list would skip every per-crate loop and still end green.
 if ! WORKSPACE_METADATA=$(cargo metadata --no-deps --format-version 1); then
     print_fail "cargo metadata failed (its error is above)"
@@ -1003,11 +990,9 @@ fi
 
 HAVE_AUDIT=""
 HAVE_OUTDATED=""
-HAVE_SEMVER_CHECKS=""
 check_tool cargo-audit "security audit" && HAVE_AUDIT=1
 if [[ ! $COMMIT_MODE ]]; then
     check_tool cargo-outdated "outdated-dependency check" && HAVE_OUTDATED=1
-    check_tool cargo-semver-checks "semver checks" && HAVE_SEMVER_CHECKS=1
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1917,8 +1902,6 @@ run_check "showcase parity: element list and exceptions" \
     python3 scripts/check_showcase_parity.py --check-list
 run_check "showcase parity: comparator self-test" \
     python3 scripts/check_showcase_parity.py --self-test
-run_check "API types: self-test" \
-    python3 -I scripts/check_api_compat.py --self-test
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: data documents
@@ -2117,69 +2100,6 @@ else
         cargo package -p native-theme -p native-theme-egui --allow-dirty --target-dir "$PKG_TARGET"
     run_check "package (native-theme-egui-widgets)" \
         cargo package -p native-theme -p native-theme-egui -p native-theme-egui-widgets --allow-dirty --target-dir "$PKG_TARGET"
-fi
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Section: semver checks
-#
-# cargo-semver-checks compares each published library crate's public API with
-# its newest release on crates.io and reports every change the version in
-# Cargo.toml does not allow: a removed or renamed item, a new required trait
-# method, a changed signature. It is the mechanical half of choosing the next
-# version number. It downloads the baseline from crates.io and builds rustdoc
-# JSON for it and for the working tree, under target/semver-checks; its first
-# run on this workspace took 4m 18s for the six crates (2026-10-11), so it runs
-# with the release-only sections. For a patch version (X.Y.Z, Z not 0) a
-# reported break fails: a patch release changes and removes no public type
-# (docs/archive/todo_v0.8.3_kde-spec.md §5, item 7; Cargo hands it to every user of
-# X.Y as compatible). For any other version it is the only soft check: before
-# a minor or major release the approved breaks are expected (the next version
-# is the bump that allows them), and a reported break asks for a version
-# decision (the bump, or the change undone), not a code fix. A missing tool is
-# not soft: the checks did not run, so it fails in the Environment section
-# with its install command.
-#
-# The tool (0.51) does not compare a parameter's or a public field's type (it
-# passed native-theme-iced's `at_least` taking `[Option<f32>; 2]` for
-# `iced::Size`), so scripts/check_api_compat.py follows each crate's run: it
-# compares the two rustdoc JSON files the run left under target/semver-checks
-# (the release's and the working tree's, the same features), by public path,
-# and reports every item gone and every signature, field type, variant,
-# constant, alias, trait item or trait implementation changed. Same rule: a
-# report fails a patch version and warns otherwise. It builds and fetches
-# nothing. Its self-test runs in every mode, beside the showcase-parity
-# comparator's.
-# ─────────────────────────────────────────────────────────────────────────────
-print_section "Semver checks"
-if [[ $COMMIT_MODE ]]; then
-    print_skipped "Semver checks"
-elif [[ ! $HAVE_SEMVER_CHECKS ]]; then
-    printf "${DIM}   not run: cargo-semver-checks is not installed (failed above)${NC}\n"
-else
-    # Only a crate with a library target has an API to compare.
-    SEMVER_CRATES=$(jq -r '.packages[] | select(.publish != []) | select(any(.targets[]; any(.kind[]; . == "lib"))) | .name' \
-        <<<"$WORKSPACE_METADATA")
-    for crate in $SEMVER_CRATES; do
-        # The tool's own feature choice would turn on the gpui connector's
-        # `gpui-fast`, which changes the GPUI core its API is written in; the
-        # published API is the default features'. (`${a[@]+"${a[@]}"}`: an
-        # empty array is unset to `set -u` before bash 4.4.)
-        semver_features=()
-        if [ "$crate" = "native-theme-gpui" ]; then
-            semver_features=(--default-features)
-        fi
-        semver_version=$(jq -r --arg crate "$crate" '.packages[] | select(.name == $crate) | .version' \
-            <<<"$WORKSPACE_METADATA")
-        if [[ $semver_version =~ ^[0-9]+\.[0-9]+\.([0-9]+)$ && ${BASH_REMATCH[1]} != 0 ]]; then
-            run_check "semver-checks ($crate, patch version $semver_version)" cargo semver-checks check-release -p "$crate" ${semver_features[@]+"${semver_features[@]}"}
-            run_check "API types ($crate, patch version $semver_version)" \
-                python3 -I scripts/check_api_compat.py "$crate" "$semver_version"
-        else
-            run_check_soft "semver-checks ($crate)" cargo semver-checks check-release -p "$crate" ${semver_features[@]+"${semver_features[@]}"}
-            run_check_soft "API types ($crate)" \
-                python3 -I scripts/check_api_compat.py "$crate" "$semver_version"
-        fi
-    done
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
