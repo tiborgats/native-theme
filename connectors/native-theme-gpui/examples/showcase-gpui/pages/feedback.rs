@@ -9,8 +9,8 @@ use crate::pages::page_root;
 use crate::support::{metric, with_gap};
 use crate::{
     FEEDBACK_ALERT_INFO, FEEDBACK_ALERT_SUCCESS, FEEDBACK_BADGE_COUNT, FEEDBACK_BADGE_DOT,
-    FEEDBACK_CIRCLE_LOADING, FEEDBACK_SPINNER_SMALL, FEEDBACK_TAG_DANGER, FEEDBACK_TAG_PRIMARY,
-    PROBE_NOTIFICATION, probe,
+    FEEDBACK_CIRCLE_LOADING, FEEDBACK_NOTIFY_UNCLOSABLE, FEEDBACK_SPINNER_SMALL,
+    FEEDBACK_TAG_DANGER, FEEDBACK_TAG_PRIMARY, PROBE_NOTIFICATION, probe,
 };
 
 /// The Alerts, as `(id, severity, message)`.
@@ -578,7 +578,14 @@ impl Showcase {
                     ))
                     .children(NOTIFICATIONS.map(|(id, severity, label, message)| {
                         demo::notification_button(ui, cx, id, severity, label, message)
-                    })),
+                    }))
+                    .child(demo::unclosable_notification_button(
+                        ui,
+                        cx,
+                        FEEDBACK_NOTIFY_UNCLOSABLE,
+                        "Info, not closable",
+                        "This notification has no close button; it goes by itself.",
+                    )),
             )
             .child(demo::heading(
                 ui,

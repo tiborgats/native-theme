@@ -10199,6 +10199,54 @@ pub(crate) fn notification_button(
     InfoExt::info(button, ui, id, button_info).debug_selector(move || id.into())
 }
 
+/// A Default Button reading `label`, refined by `geometry::button` (the
+/// theme-drawn Standard Button under a native theme), whose click pushes an
+/// Info `Notification` titled "Info" reading `message` that the user cannot
+/// dismiss: `Notification::closable(false)` draws no close button and
+/// ignores a middle click, and its autohide takes it away (notification.rs,
+/// `Notification::closable`). gpui-component's own notification in every
+/// build, as the connector's `widgets::show_toast` has no such variant. It
+/// reports through the Button, as [`notification_button`] does.
+pub(crate) fn unclosable_notification_button(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: &'static str,
+    label: &'static str,
+    message: &'static str,
+) -> Stateful<Div> {
+    let push = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
+        let notification = gpui_component::notification::Notification::info(message)
+            .title(Severity::Info.name())
+            .autohide(true)
+            .closable(false);
+        window.push_notification(notification, cx);
+    };
+    let mut button_info = info::feedback::unclosable_notification(cx.theme(), label, message);
+    #[cfg(feature = "widgets")]
+    if resolved(cx).is_some() {
+        return widgets::Button::new(id)
+            .label(label)
+            .on_click(push)
+            .info(ui, id, button_info.instance("trigger", THEME_DRAWN_TRIGGER))
+            .debug_selector(move || id.into());
+    }
+    let button = labelled(
+        ui,
+        cx,
+        native_info(
+            Button::new(id),
+            cx,
+            native_theme_gpui::geometry::button,
+            "button",
+            &mut button_info,
+        ),
+        id,
+        label,
+    )
+    .on_click(push);
+    InfoExt::info(button, ui, id, button_info).debug_selector(move || id.into())
+}
+
 /// Under a native theme, the theme-drawn Standard Button reading `label`
 /// that reports through what it opens, its label recorded where an element
 /// of the list; `None` without one.
