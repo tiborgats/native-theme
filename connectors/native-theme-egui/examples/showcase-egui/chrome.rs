@@ -2813,7 +2813,7 @@ pub(crate) fn preferences(app: &mut App, ui: &mut egui::Ui) {
                                 (
                                     "switch · reduce transparency",
                                     "Reduce transparency",
-                                    "reduce_transparency: the context the 0.8.0 theme is resolved in carries it",
+                                    "reduce_transparency: the context the 0.8.0 theme is resolved in carries it; macOS' translucent panels appear only in an application that blurs what is behind its window, which this showcase does not",
                                     &mut prefs.reduce_transparency,
                                 ),
                             ] {
