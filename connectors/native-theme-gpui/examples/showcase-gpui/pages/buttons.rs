@@ -1,12 +1,12 @@
 //! The Buttons page.
 
 use gpui::{Context, IntoElement, ParentElement, Styled, Window, prelude::*};
-use gpui_component::{IconName, Size, h_flex};
+use gpui_component::{IconName, Size};
 
 use crate::app::Showcase;
 use crate::demo::{self, ButtonKind, ButtonState, DemoButton};
 use crate::pages::page_root;
-use crate::support::{metric, with_gap};
+use crate::support::{h_row, metric, with_gap};
 use crate::{
     BUTTONS_DANGER, BUTTONS_DISABLED_SECONDARY, BUTTONS_HEADING_VARIANTS, BUTTONS_LOADING_NO_ICON,
     BUTTONS_PRIMARY, BUTTONS_TEXT, BUTTONS_TOGGLE_STAR, PROBE_CLIPBOARD, probe,
@@ -106,7 +106,7 @@ impl Showcase {
         let spinner_icons = self.spinner_icons();
         // Controls side by side, `layout.widget_gap` apart.
         let widget_gap = metric(cx, native_theme_gpui::geometry::widget_gap);
-        let row = || with_gap(h_flex(), widget_gap);
+        let row = || with_gap(h_row(cx), widget_gap);
         let on_bold = cx.listener(|this, checked: &bool, _w, cx| {
             this.toggle_bold = *checked;
             cx.notify();
@@ -162,7 +162,7 @@ impl Showcase {
                 SIZES.map(|(id, label, size)| demo::sized_button(ui, cx, id, label, size)),
             ))
             .child(demo::heading(ui, cx, "buttons-heading-group", "ButtonGroup"))
-            .child(h_flex().child(demo::button_group(
+            .child(h_row(cx).child(demo::button_group(
                 ui,
                 cx,
                 "buttons-group",
@@ -335,7 +335,7 @@ impl Showcase {
                     )),
             )
             .child(demo::heading(ui, cx, "buttons-heading-toolbar", "Toolbar & ToolbarGroup"))
-            .child(h_flex().child(demo::component_toolbar(
+            .child(h_row(cx).child(demo::component_toolbar(
                 ui,
                 cx,
                 window.is_window_active(),

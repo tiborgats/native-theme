@@ -1,12 +1,12 @@
 //! The Typography page.
 
 use gpui::{Context, IntoElement, ParentElement, Styled, Window, prelude::*, px};
-use gpui_component::{h_flex, v_flex};
+use gpui_component::v_flex;
 
 use crate::app::Showcase;
 use crate::demo::{self, DecorationKind, LabelKind, TextSize, TypeRole, WeightKind};
 use crate::pages::page_root;
-use crate::support::{MARKDOWN_HTML_SAMPLE, MARKDOWN_SAMPLE, metric, with_gap};
+use crate::support::{MARKDOWN_HTML_SAMPLE, MARKDOWN_SAMPLE, h_row, metric, with_gap};
 use crate::{
     TYPOGRAPHY_KBD_LABEL, TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY,
     TYPOGRAPHY_LABEL_SELECTABLE, TYPOGRAPHY_ROLE_SECTION, TYPOGRAPHY_ROLE_TITLE,
@@ -145,7 +145,7 @@ impl Showcase {
         // theme's `layout.widget_gap` apart, as the Basic page's typography
         // lines are.
         let column = || with_gap(v_flex(), widget_gap);
-        let row = || with_gap(h_flex(), widget_gap);
+        let row = || with_gap(h_row(cx), widget_gap);
         page_root(cx)
             .flex_1()
             .child(demo::heading(ui, cx, "typography-heading-label", "Label"))

@@ -1,12 +1,12 @@
 //! The Feedback page.
 
 use gpui::{App, Context, IntoElement, Keystroke, ParentElement, Styled, Window, prelude::*, px};
-use gpui_component::{IconName, h_flex, kbd::Kbd, v_flex};
+use gpui_component::{IconName, kbd::Kbd, v_flex};
 
 use crate::app::Showcase;
 use crate::demo::{self, CircleKind, MarkerKind, Severity, ShimmerKind, SpinnerKind, TagKind};
 use crate::pages::page_root;
-use crate::support::{metric, with_gap};
+use crate::support::{NativeStyled as _, h_row, metric, with_gap};
 use crate::{
     FEEDBACK_ALERT_INFO, FEEDBACK_ALERT_SUCCESS, FEEDBACK_BADGE_COUNT, FEEDBACK_BADGE_DOT,
     FEEDBACK_CIRCLE_LOADING, FEEDBACK_NOTIFY_UNCLOSABLE, FEEDBACK_SPINNER_SMALL,
@@ -249,7 +249,10 @@ impl Showcase {
             demo::progress_with_value(&self.info_ui, cx, r, id, label, value, disabled)
         });
         let gap = metric(cx, native_theme_gpui::geometry::widget_gap);
-        let bars = with_gap(v_flex(), gap).w(px(360.0)).children(bars);
+        let bars = with_gap(v_flex(), gap)
+            .w(px(360.0))
+            .narrow_dir(cx)
+            .children(bars);
         Some(bars.into_any_element())
     }
 
@@ -308,10 +311,11 @@ impl Showcase {
             .child(
                 with_gap(v_flex(), widget_gap)
                     .w(px(360.0))
+                    .narrow_dir(cx)
                     .children(BARS.map(|(id, label_id, label, value_id, value)| {
                         with_gap(v_flex(), widget_gap)
                             .child(
-                                h_flex()
+                                h_row(cx)
                                     .justify_between()
                                     .child(demo::label(ui, cx, label_id, label))
                                     .child(demo::label(ui, cx, value_id, format!("{value}%"))),
@@ -324,6 +328,7 @@ impl Showcase {
             .child(
                 with_gap(v_flex(), widget_gap)
                     .w(px(360.0))
+                    .narrow_dir(cx)
                     .child(demo::label(
                         ui,
                         cx,
@@ -345,10 +350,10 @@ impl Showcase {
                 "ProgressCircle (determinate and indeterminate)",
             ))
             .child(
-                with_gap(h_flex(), widget_gap)
+                with_gap(h_row(cx), widget_gap)
                     .items_center()
                     .child(
-                        with_gap(h_flex(), widget_gap)
+                        with_gap(h_row(cx), widget_gap)
                             .items_center()
                             .child(demo::progress_circle(
                                 ui,
@@ -362,7 +367,7 @@ impl Showcase {
                             ),
                     )
                     .child(
-                        with_gap(h_flex(), widget_gap)
+                        with_gap(h_row(cx), widget_gap)
                             .items_center()
                             .child(demo::progress_circle(
                                 ui,
@@ -393,10 +398,10 @@ impl Showcase {
                 "Spinner (3 sizes)",
             ))
             .child(
-                with_gap(h_flex(), widget_gap)
+                with_gap(h_row(cx), widget_gap)
                     .items_center()
                     .children(SPINNERS.map(|(id, label_id, kind)| {
-                        with_gap(h_flex(), widget_gap)
+                        with_gap(h_row(cx), widget_gap)
                             .items_center()
                             .child(demo::spinner(ui, cx, id, kind, &spinner_icons))
                             .child(demo::label(ui, cx, label_id, kind.name()).self_center())
@@ -411,6 +416,7 @@ impl Showcase {
             .child(
                 with_gap(v_flex(), widget_gap)
                     .w(px(360.0))
+                    .narrow_dir(cx)
                     // The block keeps the larger of the two roundings this
                     // section always had.
                     .child(demo::skeleton(
@@ -459,6 +465,7 @@ impl Showcase {
             .child(
                 with_gap(v_flex(), widget_gap)
                     .w(px(360.0))
+                    .narrow_dir(cx)
                     .child(demo::shimmer_text(
                         ui,
                         cx,
@@ -492,7 +499,8 @@ impl Showcase {
                     "Anything the application reports shows up here.",
                     &self.sample_icon(IconName::Inbox),
                 )
-                .w(px(360.0)),
+                .w(px(360.0))
+                .narrow_dir(cx),
             )
             .child(demo::heading(
                 ui,
@@ -500,7 +508,7 @@ impl Showcase {
                 "feedback-heading-tags",
                 tags_heading(),
             ))
-            .child(with_gap(h_flex(), widget_gap).flex_wrap().children(
+            .child(with_gap(h_row(cx), widget_gap).flex_wrap().children(
                 TAGS.map(|(id, kind, outline, label)| demo::tag(ui, cx, id, kind, outline, label)),
             ))
             .child(demo::heading(
@@ -510,7 +518,7 @@ impl Showcase {
                 "Tag by geometry::tag and geometry::status_tag (plain, and of a status)",
             ))
             .child(
-                with_gap(h_flex(), widget_gap)
+                with_gap(h_row(cx), widget_gap)
                     .flex_wrap()
                     .children(THEMED_TAGS.map(|(id, severity, label)| {
                         demo::themed_tag(ui, cx, id, severity, label)
@@ -518,24 +526,29 @@ impl Showcase {
             )
             .children(native_samples)
             .child(demo::heading(ui, cx, "feedback-heading-badge", "Badge"))
-            .child(
-                h_flex().children(BADGES.iter().enumerate().map(|(ix, &(id, count, label))| {
+            .child(h_row(cx).children(BADGES.iter().enumerate().map(
+                |(ix, &(id, count, label))| {
                     let next = (ix.saturating_add(1) < BADGES.len()).then_some(widget_gap);
                     demo::badge(ui, cx, id, count, label, next)
-                })),
-            )
+                },
+            )))
             .child(demo::heading(
                 ui,
                 cx,
                 "feedback-heading-marker",
                 markers_heading(),
             ))
-            .child(with_gap(v_flex(), widget_gap).w(px(360.0)).children(
-                MARKERS.map(|(id, kind, text)| demo::marker(ui, cx, id, kind, text, &marker_icon)),
-            ))
+            .child(
+                with_gap(v_flex(), widget_gap)
+                    .w(px(360.0))
+                    .narrow_dir(cx)
+                    .children(MARKERS.map(|(id, kind, text)| {
+                        demo::marker(ui, cx, id, kind, text, &marker_icon)
+                    })),
+            )
             .child(demo::heading(ui, cx, "feedback-heading-tooltip", "Tooltip"))
             .child(
-                with_gap(h_flex(), widget_gap)
+                with_gap(h_row(cx), widget_gap)
                     .child(demo::tooltip_button(
                         ui,
                         cx,
@@ -568,7 +581,7 @@ impl Showcase {
                 "Notification (push via WindowExt)",
             ))
             .child(
-                with_gap(h_flex(), widget_gap)
+                with_gap(h_row(cx), widget_gap)
                     .child(probe(
                         PROBE_NOTIFICATION,
                         demo::notification_button(
@@ -633,7 +646,7 @@ impl Showcase {
                 "Tags that answer (widgets::Tag: a filter, and a removable one)",
             )
             .into_any_element(),
-            with_gap(h_flex(), widget_gap)
+            with_gap(h_row(cx), widget_gap)
                 .flex_wrap()
                 .child(demo::filter_tag(
                     ui,
@@ -663,7 +676,7 @@ impl Showcase {
                 "Badge (widgets::Badge: 4 statuses, and a count)",
             )
             .into_any_element(),
-            with_gap(h_flex(), widget_gap)
+            with_gap(h_row(cx), widget_gap)
                 .flex_wrap()
                 .children(
                     STATUS_BADGES.map(|(id, severity, label)| {

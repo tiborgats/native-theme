@@ -1,6 +1,7 @@
 //! The Theme Map page.
 
 use gpui::{Context, IntoElement, ParentElement, StyleRefinement, Styled, div, prelude::*};
+use gpui_base::LogicalStyledExt as _;
 
 use crate::app::Showcase;
 use crate::demo::{self, ThemeToken};
@@ -279,7 +280,7 @@ impl Showcase {
                 [
                     demo::heading(ui, cx, id, *title).into_any_element(),
                     div()
-                        .flex()
+                        .flex_row_dir(cx)
                         .flex_wrap()
                         .gap_x(SWATCH_GAP_X)
                         .gap_y(SWATCH_GAP_Y)

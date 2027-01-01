@@ -3,12 +3,12 @@
 use gpui::{
     Axis, Context, IntoElement, ParentElement, SharedString, Styled, Window, prelude::*, px,
 };
-use gpui_component::{IconName, h_flex, v_flex};
+use gpui_component::{IconName, v_flex};
 
 use crate::app::Showcase;
 use crate::demo::{self, InputField, InputGroupStates, WaveformKind, inputs_kit, questionnaire};
 use crate::pages::page_root;
-use crate::support::{metric, with_gap};
+use crate::support::{NativeStyled as _, h_row, metric, with_gap};
 use crate::{
     INPUTS_CHECKBOX_AUTOSAVE, INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD,
     INPUTS_FIELD_HEIGHT_ONLY, INPUTS_LIST_INPUT, INPUTS_SELECT_HIGHLIGHT, INPUTS_SPEECH_BUTTON,
@@ -72,7 +72,7 @@ impl Showcase {
                             false,
                             px(360.0),
                         )
-                        .self_start(),
+                        .self_start_dir(cx),
                     )
                     // The same height rule without the rest of the
                     // refinement: what `geometry::input_height` is for.
@@ -86,7 +86,7 @@ impl Showcase {
                             false,
                             px(360.0),
                         )
-                        .self_start(),
+                        .self_start_dir(cx),
                     ),
             )
             .child(demo::heading(
@@ -104,7 +104,7 @@ impl Showcase {
                     px(360.0),
                     px(90.0),
                 )
-                .self_start(),
+                .self_start_dir(cx),
             )
             .child(demo::heading(
                 ui,
@@ -127,7 +127,7 @@ impl Showcase {
                     px(360.0),
                     widget_gap,
                 )
-                .self_start(),
+                .self_start_dir(cx),
             )
             .child(demo::heading(
                 ui,
@@ -149,7 +149,7 @@ impl Showcase {
                     px(200.0),
                     true,
                 )
-                .self_start(),
+                .self_start_dir(cx),
             )
             .child(demo::heading(
                 ui,
@@ -168,7 +168,7 @@ impl Showcase {
                             self.checkbox_a,
                             Some(on_checkbox_a),
                         )
-                        .self_start(),
+                        .self_start_dir(cx),
                     )
                     .child(
                         demo::checkbox(
@@ -179,7 +179,7 @@ impl Showcase {
                             self.checkbox_b,
                             Some(on_checkbox_b),
                         )
-                        .self_start(),
+                        .self_start_dir(cx),
                     )
                     .child(
                         demo::checkbox(
@@ -190,7 +190,7 @@ impl Showcase {
                             self.checkbox_c,
                             None::<fn(&bool, &mut Window, &mut gpui::App)>,
                         )
-                        .self_start(),
+                        .self_start_dir(cx),
                     )
                     .child(
                         demo::mixed_checkbox(
@@ -200,7 +200,7 @@ impl Showcase {
                             "Mixed, gpui-component's",
                             false,
                         )
-                        .self_start(),
+                        .self_start_dir(cx),
                     )
                     .child(
                         demo::mixed_checkbox(
@@ -210,7 +210,7 @@ impl Showcase {
                             demo::mixed_checkbox_label(cx),
                             true,
                         )
-                        .self_start(),
+                        .self_start_dir(cx),
                     ),
             )
             .child(demo::heading(ui, cx, "inputs-heading-radio", "Radio Group"))
@@ -224,7 +224,7 @@ impl Showcase {
             ))
             .child(demo::heading(ui, cx, "inputs-heading-switch", "Switch"))
             .child(
-                with_gap(h_flex(), widget_gap)
+                with_gap(h_row(cx), widget_gap)
                     .child(demo::switch(
                         ui,
                         cx,
@@ -260,11 +260,11 @@ impl Showcase {
                     Axis::Horizontal,
                     px(360.0),
                 )
-                .self_start(),
+                .self_start_dir(cx),
             )
             // A range state's two thumbs, and the vertical axis.
             .child(
-                with_gap(h_flex(), widget_gap)
+                with_gap(h_row(cx), widget_gap)
                     .items_center()
                     .child(demo::slider(
                         ui,
@@ -294,7 +294,7 @@ impl Showcase {
                     &self.disabled_slider_state,
                     px(360.0),
                 )
-                .self_start(),
+                .self_start_dir(cx),
             )
             .child(demo::heading(
                 ui,
@@ -303,7 +303,7 @@ impl Showcase {
                 format!("Rating ({} of 5 stars)", self.rating_value),
             ))
             .child(
-                with_gap(h_flex(), widget_gap)
+                with_gap(h_row(cx), widget_gap)
                     .items_center()
                     .child(probe(
                         PROBE_RATING,
@@ -329,7 +329,7 @@ impl Showcase {
                 "inputs-heading-otp",
                 "OTP Input (6 digits)",
             ))
-            .child(demo::otp_input(ui, cx, "inputs-otp", &self.otp_state, 2).self_start())
+            .child(demo::otp_input(ui, cx, "inputs-otp", &self.otp_state, 2).self_start_dir(cx))
             .child(demo::heading(
                 ui,
                 cx,
@@ -345,7 +345,7 @@ impl Showcase {
                     "Pick an icon theme…",
                     px(260.0),
                 )
-                .self_start(),
+                .self_start_dir(cx),
             )
             .child(demo::heading(
                 ui,
@@ -362,7 +362,7 @@ impl Showcase {
                     "Search the icon themes…",
                     px(260.0),
                 )
-                .self_start(),
+                .self_start_dir(cx),
             )
             .when_some(self.combo_samples(ui, cx), |page, samples| {
                 page.children(samples)
@@ -381,7 +381,7 @@ impl Showcase {
                     &self.color_picker_state,
                     "Pick a color",
                 )
-                .self_start(),
+                .self_start_dir(cx),
             )
             .child(demo::heading(
                 ui,
@@ -391,7 +391,7 @@ impl Showcase {
             ))
             .child(
                 demo::color_select(ui, cx, "inputs-color-select", &self.color_select_state)
-                    .self_start(),
+                    .self_start_dir(cx),
             )
             .when_some(self.color_field_sample(ui, cx), |page, samples| {
                 page.children(samples)
@@ -405,7 +405,7 @@ impl Showcase {
             .child(
                 with_gap(v_flex(), widget_gap)
                     .child(
-                        with_gap(h_flex(), widget_gap)
+                        with_gap(h_row(cx), widget_gap)
                             .items_center()
                             .child(demo::action_button(
                                 ui,
@@ -470,7 +470,8 @@ impl Showcase {
                 "TimeField",
             ))
             .child(
-                demo::time_field(ui, cx, "inputs-time-field", &self.time_field_state).self_start(),
+                demo::time_field(ui, cx, "inputs-time-field", &self.time_field_state)
+                    .self_start_dir(cx),
             )
             .child(demo::heading(
                 ui,
@@ -486,7 +487,7 @@ impl Showcase {
                     &self.token_input_state,
                     px(360.0),
                 )
-                .self_start(),
+                .self_start_dir(cx),
             )
             .child(demo::heading(
                 ui,
@@ -494,7 +495,9 @@ impl Showcase {
                 "inputs-heading-token-label",
                 "Token outside an input (InputToken::label)",
             ))
-            .child(demo::token_label(ui, cx, INPUTS_TOKEN_LABEL, "@native-theme").self_start())
+            .child(
+                demo::token_label(ui, cx, INPUTS_TOKEN_LABEL, "@native-theme").self_start_dir(cx),
+            )
             .child(demo::heading(
                 ui,
                 cx,
@@ -510,7 +513,7 @@ impl Showcase {
                     &self.list_input_suggestions,
                     px(360.0),
                 )
-                .self_start(),
+                .self_start_dir(cx),
             )
             .child(demo::heading(
                 ui,
@@ -526,10 +529,12 @@ impl Showcase {
                     &self.spelling_input_state,
                     px(360.0),
                 )
-                .self_start(),
+                .self_start_dir(cx),
             )
             .child(demo::heading(ui, cx, "inputs-heading-calendar", "Calendar"))
-            .child(demo::calendar(ui, cx, "inputs-calendar", &self.calendar_state).self_start())
+            .child(
+                demo::calendar(ui, cx, "inputs-calendar", &self.calendar_state).self_start_dir(cx),
+            )
             .children(self.kit_samples(ui, cx))
             .child(demo::heading(
                 ui,
@@ -537,7 +542,7 @@ impl Showcase {
                 "inputs-heading-questionnaire",
                 "Questionnaire: one question at a time",
             ))
-            .child(questionnaire::questionnaire(ui, cx, &self.questionnaire).self_start())
+            .child(questionnaire::questionnaire(ui, cx, &self.questionnaire).self_start_dir(cx))
     }
 
     /// The Select and the Combobox whose rows are each as tall as their
@@ -556,7 +561,7 @@ impl Showcase {
             )
             .into_any_element(),
             inputs_kit::tall_select(ui, cx, &self.inputs_kit)
-                .self_start()
+                .self_start_dir(cx)
                 .into_any_element(),
             demo::heading(
                 ui,
@@ -566,7 +571,7 @@ impl Showcase {
             )
             .into_any_element(),
             inputs_kit::tall_combobox(ui, cx, &self.inputs_kit)
-                .self_start()
+                .self_start_dir(cx)
                 .into_any_element(),
         ];
         #[cfg(feature = "widgets")]
@@ -611,7 +616,7 @@ impl Showcase {
                     &self.editable_input,
                     px(260.0),
                 )
-                .self_start()
+                .self_start_dir(cx)
                 .into_any_element(),
                 demo::heading(ui, cx, "inputs-heading-select-disabled", "Select, disabled")
                     .into_any_element(),
@@ -622,7 +627,7 @@ impl Showcase {
                     &self.disabled_select,
                     px(260.0),
                 )
-                .self_start()
+                .self_start_dir(cx)
                 .into_any_element(),
             ])
         }
@@ -657,7 +662,7 @@ impl Showcase {
                     &self.date_field_state,
                     px(260.0),
                 )
-                .self_start()
+                .self_start_dir(cx)
                 .into_any_element(),
             ])
         }
@@ -693,7 +698,7 @@ impl Showcase {
                     &self.color_picker_state,
                     px(260.0),
                 )
-                .self_start()
+                .self_start_dir(cx)
                 .into_any_element(),
             ])
         }
