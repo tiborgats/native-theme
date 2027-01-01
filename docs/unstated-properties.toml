@@ -940,7 +940,31 @@ reason = "the control measured is GtkDropDown, a button whose text cannot be edi
 
 [[reason]]
 presets = ["kde-breeze"]
-properties = ["combo_box.edit_focus.{transition,exit_transition}"]
+properties = ["segmented_control.segment.fades"]
+row = "kde-more.md K34"
+reason = "one change of fill and line together: segmented_control.segment.transition"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["list.header.shadows"]
+row = "kde.md B22"
+reason = "the section draws one line along its bottom, which is list.header.stroke, and nothing more"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["list.header.shadows"]
+row = "measured/gnome-rows.md GN-91.3"
+reason = "no line under the header"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["list.header.shadows"]
+row = "macos.md E18; measured/macos-rows.md MAC-58.52"
+reason = "one colour under the header, which is list.header.stroke; the shadow is the second colour of macOS 27's line in the dark"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["combo_box.edit_focus.{transition,exit_transition,travel}"]
 row = "kde-more.md K51, K948"
 reason = "the frame comes and goes at once, which is what a ring that states no transition does"
 

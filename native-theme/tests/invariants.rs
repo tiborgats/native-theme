@@ -72,6 +72,10 @@ const SIGNED: &[&str] = &[
 /// "Negative ones"; a tab whose box reaches over its neighbours).
 const SIGNED_PADDING: &[&str] = &["combo_box.list.", "tab.tab."];
 
+/// The one side of a group box title's distances that may be negative: a
+/// title above the frame reaches over it (`GroupBoxWidget`).
+const SIGNED_TITLE: &str = "group_box.title_padding.bottom";
+
 /// The segments whose places, `from` and `to`, may be negative: outside the
 /// bar, before its start (`IndeterminateSegment`).
 const SIGNED_PLACES: &str = "progress_bar.indeterminate_motion.segments[";
@@ -404,6 +408,7 @@ fn leaf_violations(theme: &ResolvedTheme) -> Result<Vec<String>, WalkError> {
                 let signed = segments(&path).any(|s| SIGNED.iter().any(|w| s.contains(w)))
                     || (SIGNED_PADDING.iter().any(|p| path.starts_with(p))
                         && segments(&path).any(|s| s == "padding" || s == "margin"))
+                    || path == SIGNED_TITLE
                     || (path.starts_with(SIGNED_PLACES)
                         && matches!(segments(&path).last(), Some("from" | "to")));
                 let opacity = segments(&path).any(|s| s.contains("opacity") || s == "alpha");

@@ -286,15 +286,18 @@ fn adwaitas_bar_fades_in_and_out() {
         let stated = [bar.reveal_transition, bar.hide_transition];
         assert_eq!(stated, want, "{preset:?}");
     }
-    let still = ThemeContext::light().with_motion(MotionPreference::Reduced);
-    let gnome = Theme::preset(Preset::Adwaita).resolve(&still).scrollbar;
-    for transition in [gnome.reveal_transition, gnome.hide_transition] {
-        assert!(transition.is_some_and(|transition| transition.duration_ms == 0));
-    }
-    let winui = Theme::preset(Preset::Windows11).resolve(&still).scrollbar;
+    // `Reduced` runs as `Full` on GNOME and leaves WinUI's fade; an application's own wish for no
+    // motion ends both.
+    let reduced = ThemeContext::light().with_motion(MotionPreference::Reduced);
+    let winui = Theme::preset(Preset::Windows11).resolve(&reduced).scrollbar;
     assert_eq!(winui.hide_transition, Some(windows));
-    // An application's own wish for no motion ends WinUI's too.
     let none = ThemeContext::light().with_motion(MotionPreference::None);
+    for (motion, duration_ms) in [(&reduced, 1000), (&none, 0)] {
+        let gnome = Theme::preset(Preset::Adwaita).resolve(motion).scrollbar;
+        for transition in [gnome.reveal_transition, gnome.hide_transition] {
+            assert_eq!(transition.map(|t| t.duration_ms), Some(duration_ms));
+        }
+    }
     let winui = Theme::preset(Preset::Windows11).resolve(&none).scrollbar;
     assert_eq!(winui.hide_transition.map(|t| t.duration_ms), Some(0));
 }

@@ -259,7 +259,7 @@ a_field_is_read_back! {
             .toolbar(ToolbarPatch::new().text_button_stroke(Stroke::uniform(1.0, RED))),
     );
     "[widgets.toolbar]\ntext_button_stroke = { width = 1.0, color = \"#ff0000\" }\n";
-    "[widgets.toolbar]\nbutton.stroke = { width = 1.0, color = \"#ff0000\" }\n"
+    "[[widgets.toolbar.rules]]\nbutton.stroke = { width = 1.0, color = \"#ff0000\" }\n"
 }
 
 a_field_is_read_back! {
