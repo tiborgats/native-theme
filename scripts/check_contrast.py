@@ -226,7 +226,7 @@ NO_TEXT = {
     "list.{header_separator,header_rest,item_focus,item_check,selection_indicator}",
     "sidebar.{item_focus,selection_indicator}",
     "toolbar.{separator,extension_button}",
-    "combo_box.{arrow_area,edit_arrow_area,selection_indicator}",
+    "combo_box.{arrow_button,edit_arrow_button,selection_indicator}",
     "segmented_control.{separator,indicator}",
     "expander.arrow_button",
     "card.container",

@@ -267,7 +267,7 @@ pub enum ComboBoxInteraction {
 }
 
 /// Where the chosen row of a combo box's open list shows its mark
-/// ([`ComboBoxWidget::item_check_place`]), centred in the row's height.
+/// ([`ComboBoxWidget::item_check_placement`]), centred in the row's height.
 #[derive(Clone, Copy, Debug, PartialEq)]
 // no `Default`: the type stands only in `Option` fields, where a default would be an invented value
 #[non_exhaustive]
@@ -276,7 +276,7 @@ pub enum ComboBoxInteraction {
     derive(serde::Serialize, serde::Deserialize),
     serde(rename_all = "snake_case", deny_unknown_fields)
 )]
-pub enum RowCheckPlace {
+pub enum RowCheckPlacement {
     /// In a column before every row's icon and text, as a menu's
     /// [`check_column`](crate::MenuWidget::check_column), in logical pixels.
     Leading {
@@ -435,7 +435,7 @@ pub struct ComboBoxWidget {
     /// Where a row of the open list shows [`item_check`](Self::item_check),
     /// the chosen row's mark; `None` where no source states it, and then no
     /// row has a mark.
-    pub item_check_place: Option<RowCheckPlace>,
+    pub item_check_placement: Option<RowCheckPlacement>,
     pub(crate) field: PartRules,
     pub(crate) label: TextRules,
     pub(crate) list: PartRules,
@@ -444,8 +444,8 @@ pub struct ComboBoxWidget {
     pub(crate) chevron: IconRules,
     pub(crate) edit_chevron: IconRules,
     pub(crate) placeholder: TextRules,
-    pub(crate) arrow_area: PartRules,
-    pub(crate) edit_arrow_area: PartRules,
+    pub(crate) arrow_button: PartRules,
+    pub(crate) edit_arrow_button: PartRules,
     pub(crate) item_icon: IconRules,
     pub(crate) item_check: IconRules,
     pub(crate) selection_indicator: PartRules,
@@ -481,9 +481,9 @@ pub struct ComboBoxParts {
     /// The text shown while nothing is chosen.
     pub placeholder: TextStyle,
     /// The box behind the chevron.
-    pub arrow_area: PartStyle,
+    pub arrow_button: PartStyle,
     /// The box behind the chevron of an editable combo box.
-    pub edit_arrow_area: PartStyle,
+    pub edit_arrow_button: PartStyle,
     /// A row of the open list's leading icon.
     pub item_icon: IconStyle,
     /// The mark of the open list's chosen row.
@@ -524,7 +524,7 @@ impl ComboBoxWidget {
             edit_arrow_focus: None,
             interaction: None,
             chevron_shape: None,
-            item_check_place: None,
+            item_check_placement: None,
             field,
             label,
             list: unstated_part(),
@@ -533,8 +533,8 @@ impl ComboBoxWidget {
             chevron,
             edit_chevron: unstated_icon(),
             placeholder: unstated_text(),
-            arrow_area: unstated_part(),
-            edit_arrow_area: unstated_part(),
+            arrow_button: unstated_part(),
+            edit_arrow_button: unstated_part(),
             item_icon: unstated_icon(),
             item_check: unstated_icon(),
             selection_indicator: unstated_part(),
@@ -676,7 +676,7 @@ impl ComboBoxWidget {
     /// row whose choice the field shows, whichever row the pointer or the
     /// keys are on: its size, its colour and its stroke width, its shape
     /// [`Marks::check`](crate::Marks::check), its place
-    /// [`item_check_place`](Self::item_check_place). It is asked with the
+    /// [`item_check_placement`](Self::item_check_placement). It is asked with the
     /// row's flags. Where it states no colour the mark has the row's text
     /// colour; where it states no size or no stroke width, those are the
     /// check box's mark's
@@ -709,14 +709,14 @@ impl ComboBoxWidget {
     /// where the box states neither a size, a fill nor a line; the field then
     /// shows behind it. An editable combo box has the same box behind its
     /// arrow (macOS's button, macos-rows.md MAC-RTL-2.4) where
-    /// [`edit_arrow_area`](Self::edit_arrow_area) states nothing.
+    /// [`edit_arrow_button`](Self::edit_arrow_button) states nothing.
     #[must_use]
-    pub fn arrow_area(&self, query: impl Into<StyleQuery>) -> PartStyle {
-        self.arrow_area.eval(&query.into())
+    pub fn arrow_button(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.arrow_button.eval(&query.into())
     }
 
     /// The style for `query` of the box behind the chevron of an editable
-    /// combo box, in place of [`arrow_area`](Self::arrow_area): its fill,
+    /// combo box, in place of [`arrow_button`](Self::arrow_button): its fill,
     /// line and corners, and its `margin`, its distance from the field's
     /// edges, the field's line within it. It stands at the trailing edge, as
     /// wide as its `min_size` states, which the `max_size` equals, and as
@@ -729,8 +729,8 @@ impl ComboBoxWidget {
     /// nothing, as where no source states it, an editable combo box has the
     /// plain one's box.
     #[must_use]
-    pub fn edit_arrow_area(&self, query: impl Into<StyleQuery>) -> PartStyle {
-        self.edit_arrow_area.eval(&query.into())
+    pub fn edit_arrow_button(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.edit_arrow_button.eval(&query.into())
     }
 
     /// The chevron's style for `query`.
@@ -770,8 +770,8 @@ impl ComboBoxWidget {
             chevron: self.chevron.eval(&query),
             edit_chevron: self.edit_chevron.eval(&query),
             placeholder: self.placeholder.eval(&query),
-            arrow_area: self.arrow_area.eval(&query),
-            edit_arrow_area: self.edit_arrow_area.eval(&query),
+            arrow_button: self.arrow_button.eval(&query),
+            edit_arrow_button: self.edit_arrow_button.eval(&query),
             item_icon: self.item_icon.eval(&query),
             item_check: self.item_check.eval(&query),
             selection_indicator: self.selection_indicator.eval(&query),
@@ -790,10 +790,10 @@ impl ComboBoxWidget {
             ("combo_box.chevron", self.chevron.dead_rules()),
             ("combo_box.edit_chevron", self.edit_chevron.dead_rules()),
             ("combo_box.placeholder", self.placeholder.dead_rules()),
-            ("combo_box.arrow_area", self.arrow_area.dead_rules()),
+            ("combo_box.arrow_button", self.arrow_button.dead_rules()),
             (
-                "combo_box.edit_arrow_area",
-                self.edit_arrow_area.dead_rules(),
+                "combo_box.edit_arrow_button",
+                self.edit_arrow_button.dead_rules(),
             ),
             ("combo_box.item_icon", self.item_icon.dead_rules()),
             ("combo_box.item_check", self.item_check.dead_rules()),

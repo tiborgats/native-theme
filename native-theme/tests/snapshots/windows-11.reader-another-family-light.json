@@ -392,7 +392,7 @@
     "tools_area_placement": null,
     "window_icon_rule": null,
     "frame_borders": null,
-    "title_place": "start",
+    "title_align": "start",
     "inactive_content_opacity": null,
     "frame": {
       "fill": "#f3f3f3",
@@ -957,7 +957,6 @@
   "input": {
     "origin": "native",
     "disabled_opacity": 1.0,
-    "step_column": null,
     "step_buttons": null,
     "text_box_height": null,
     "wheel_steps": null,
@@ -1237,7 +1236,6 @@
   "text_area": {
     "origin": "native",
     "disabled_opacity": 1.0,
-    "step_column": null,
     "step_buttons": null,
     "text_box_height": null,
     "wheel_steps": null,
@@ -2864,7 +2862,7 @@
     "label_end_inset": null,
     "label_layout": null,
     "short_fill": null,
-    "busy_motion": {
+    "indeterminate_motion": {
       "segments": [
         {
           "length": 0.4,
@@ -4929,7 +4927,7 @@
     "edit_arrow_focus": null,
     "interaction": "win_ui_combo_box",
     "chevron_shape": null,
-    "item_check_place": null,
+    "item_check_placement": null,
     "field": {
       "base": {
         "fill": "#ffffffb3",
@@ -5396,10 +5394,10 @@
         }
       ]
     },
-    "arrow_area": {
+    "arrow_button": {
       "base": {}
     },
-    "edit_arrow_area": {
+    "edit_arrow_button": {
       "base": {
         "fill": "none",
         "stroke": "none",
@@ -5432,7 +5430,7 @@
           "not_states": [
             "disabled"
           ],
-          "edit_arrow_area": {
+          "edit_arrow_button": {
             "fill": "#00000009"
           }
         },
@@ -5443,7 +5441,7 @@
           "not_states": [
             "disabled"
           ],
-          "edit_arrow_area": {
+          "edit_arrow_button": {
             "fill": "#00000006"
           }
         },
@@ -5455,7 +5453,7 @@
           "not_states": [
             "disabled"
           ],
-          "edit_arrow_area": {
+          "edit_arrow_button": {
             "fill": "#00000018"
           }
         }
@@ -6069,10 +6067,10 @@
     "button_row_stacks": null,
     "button_row_shares": {
       "equal": {
-        "least": 2
+        "min_shares": 2
       }
     },
-    "button_row_most": null,
+    "button_row_max": null,
     "button_stack_gap": null,
     "text_align": "start",
     "interaction": null,
@@ -6203,8 +6201,8 @@
     "ring_color": null,
     "spokes": null,
     "arc_motion": {
-      "least": 0.0,
-      "greatest": 180.0,
+      "min_degrees": 0.0,
+      "max_degrees": 180.0,
       "grow_ms": 1000,
       "shrink_ms": 1000,
       "rest_ms": 0,

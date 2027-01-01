@@ -1364,7 +1364,7 @@ fn right_to_left_moves_a_line_an_arrow_s_corners_and_the_scroll_handle_alone() {
             rtl.sidebar.container(WidgetState::NONE).stroke,
             Stroke::sides(none(), none(), none(), line(), StrokeAlign::Inside)
         );
-        let arrow = |theme: &ResolvedTheme| theme.combo_box.edit_arrow_area(WidgetState::NONE);
+        let arrow = |theme: &ResolvedTheme| theme.combo_box.edit_arrow_button(WidgetState::NONE);
         let round = |left: f32, right: f32| CornerRadius::PerCorner {
             top_left: left,
             top_right: right,
@@ -1376,7 +1376,7 @@ fn right_to_left_moves_a_line_an_arrow_s_corners_and_the_scroll_handle_alone() {
         rtl.context = ctx.clone();
         rtl.sidebar.container = ltr.sidebar.container.clone();
         rtl.scrollbar.thumb = ltr.scrollbar.thumb.clone();
-        rtl.combo_box.edit_arrow_area = ltr.combo_box.edit_arrow_area.clone();
+        rtl.combo_box.edit_arrow_button = ltr.combo_box.edit_arrow_button.clone();
         assert_eq!(rtl, ltr);
     }
 }

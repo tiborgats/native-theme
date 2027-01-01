@@ -73,8 +73,8 @@ const SIGNED: &[&str] = &[
 const SIGNED_PADDING: &[&str] = &["combo_box.list.", "tab.tab."];
 
 /// The segments whose places, `from` and `to`, may be negative: outside the
-/// bar, before its start (`BusySegment`).
-const SIGNED_PLACES: &str = "progress_bar.busy_motion.segments[";
+/// bar, before its start (`IndeterminateSegment`).
+const SIGNED_PLACES: &str = "progress_bar.indeterminate_motion.segments[";
 
 /// One leaf of a theme's serialized form.
 #[derive(Debug)]

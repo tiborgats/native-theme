@@ -2289,7 +2289,7 @@ fn right_to_left_mirrors_the_pop_up_button_s_the_title_bar_s_and_the_scroll_bar_
             assert_ne!(r.stated, l.stated, "{preset:?}");
             // Up to macOS 15 the accent square stands 2 from the field's trailing edge; macOS 26
             // has none.
-            let square = |t: &ResolvedTheme| t.combo_box.arrow_area(WidgetState::NONE).margin;
+            let square = |t: &ResolvedTheme| t.combo_box.arrow_button(WidgetState::NONE).margin;
             let (l, r) = (square(&ltr), square(&rtl));
             let inset = if preset == Preset::MacosMonterey {
                 2.0
@@ -2405,9 +2405,9 @@ fn an_alert_s_buttons_and_texts_stand_as_measured() {
         let dialog = &theme.dialog;
         assert_eq!(
             dialog.button_row_shares,
-            Some(DialogButtonShares::Equal { least: 1 })
+            Some(DialogButtonShares::Equal { min_shares: 1 })
         );
-        assert_eq!(dialog.button_row_most, Some(2));
+        assert_eq!(dialog.button_row_max, Some(2));
         assert_eq!(dialog.button_stack_gap, Some(6.0));
         assert_eq!(dialog.button.min_size, [None, Some(28.0)]);
         // 26's large push button is a capsule (MAC-RDS-2.1); 15's alert button's corners are
@@ -2454,8 +2454,8 @@ fn a_pop_up_s_chosen_row_has_the_menu_s_check() {
             "{preset:?}: {ink:?}"
         );
         assert_eq!(column.map(|[_, room]| room), Some(room), "{preset:?}");
-        let place = column.map(|[inset, room]| RowCheckPlace::Leading { inset, room });
-        assert_eq!(theme.combo_box.item_check_place, place, "{preset:?}");
+        let place = column.map(|[inset, room]| RowCheckPlacement::Leading { inset, room });
+        assert_eq!(theme.combo_box.item_check_placement, place, "{preset:?}");
     }
 }
 
@@ -2720,11 +2720,12 @@ fn the_spinner_is_a_wheel_of_spokes_that_turns_under_reduced_motion() {
 #[test]
 fn the_busy_bar_moves_as_its_generation_s() {
     for (preset, theme) in every_theme() {
-        let motion = theme.progress_bar.busy_motion;
+        let motion = theme.progress_bar.indeterminate_motion;
         if preset != Preset::MacosMonterey {
-            assert_eq!(motion, Some(BusyMotion::GrowShrink));
+            assert_eq!(motion, Some(IndeterminateMotion::GrowShrink));
         } else {
-            let slides = matches!(motion, Some(BusyMotion::Slide { length }) if length < 0.5);
+            let slides =
+                matches!(motion, Some(IndeterminateMotion::Slide { length }) if length < 0.5);
             assert!(slides, "{motion:?}");
         }
     }
@@ -2850,12 +2851,12 @@ fn the_pop_up_button_s_chevron_lies_on_the_accent_square_up_to_macos_15() {
         {
             let field = combo.field(sized(size));
             assert_eq!(field.min_size[1], Some(height), "{preset:?} {size:?}");
-            let square = combo.arrow_area(sized(size));
+            let square = combo.arrow_button(sized(size));
             let side = (!tahoe).then_some(side);
             assert_eq!(square.min_size, [side; 2], "{preset:?} {size:?}");
         }
         // The square is the default button's gradient (MAC-50.3).
-        let square = |state| combo.arrow_area(state).fill;
+        let square = |state| combo.arrow_button(state).fill;
         let accent = if tahoe {
             Paint::None
         } else {
@@ -2878,7 +2879,7 @@ fn the_pop_up_button_s_chevron_lies_on_the_accent_square_up_to_macos_15() {
             assert!(within(drawn, read, 1), "{scheme:?} {drawn:?}");
         } else {
             assert_eq!(rest.color, white_on_accent(preset, scheme, false));
-            assert_eq!(combo.arrow_area(WidgetState::NONE).margin.right, 2.0);
+            assert_eq!(combo.arrow_button(WidgetState::NONE).margin.right, 2.0);
         }
         assert_eq!(
             combo.item_icon(WidgetState::NONE).size,
@@ -2932,15 +2933,19 @@ fn the_controls_answer_as_app_kit_s() {
         for field in [&theme.input, &theme.text_area] {
             assert_eq!(field.interaction, Some(InputInteraction::NsTextField));
         }
-        assert_eq!(theme.toolbar.button_focus, Some(ButtonFocus::Never));
+        assert_eq!(theme.toolbar.button_focus, Some(ToolbarButtonFocus::Never));
         let underline = theme.typography.mnemonic_underline;
-        assert_eq!(underline, Some(MnemonicUnderline::Off), "{preset:?}");
-        let place = if preset == Preset::MacosMonterey {
+        assert_eq!(
+            underline,
+            Some(MnemonicUnderline::NoMnemonics),
+            "{preset:?}"
+        );
+        let align = if preset == Preset::MacosMonterey {
             TitleAlign::Center
         } else {
             TitleAlign::Start
         };
-        assert_eq!(theme.window.title_place, Some(place), "{preset:?}");
+        assert_eq!(theme.window.title_align, Some(align), "{preset:?}");
         let width = theme.sidebar.width;
         assert_eq!(width.map(|w| w.in_window(800.0)), Some(140.0));
         assert_eq!(width.map(|w| w.in_window(2000.0)), Some(300.0));
@@ -3143,7 +3148,7 @@ fn accent_fills(
         ));
     }
     if let Some(want) = paints.arrow_square {
-        let square = theme.combo_box.arrow_area(rest).fill;
+        let square = theme.combo_box.arrow_button(rest).fill;
         fills.push(("pop-up button's square", square, want));
     }
     fills
@@ -5029,7 +5034,7 @@ fn the_eight_accents_have_their_own_flat_colours() {
             }
             if graphite && dark {
                 let field = theme.combo_box.field(none);
-                let square = on(&theme.combo_box.arrow_area(none).fill, &field.fill);
+                let square = on(&theme.combo_box.arrow_button(none).fill, &field.fill);
                 assert!(within(square, 0xffff_ffa0, 1), "{square:?}");
             }
         }

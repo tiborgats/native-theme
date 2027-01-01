@@ -470,9 +470,9 @@ pub fn ruled_style(
         ("combo_box", "item_label") => Styled::Text(theme.combo_box.item_label(q.style()?)),
         ("combo_box", "edit_chevron") => Styled::Icon(theme.combo_box.edit_chevron(q.style()?)),
         ("combo_box", "placeholder") => Styled::Text(theme.combo_box.placeholder(q.style()?)),
-        ("combo_box", "arrow_area") => Styled::Part(theme.combo_box.arrow_area(q.style()?)),
-        ("combo_box", "edit_arrow_area") => {
-            Styled::Part(theme.combo_box.edit_arrow_area(q.style()?))
+        ("combo_box", "arrow_button") => Styled::Part(theme.combo_box.arrow_button(q.style()?)),
+        ("combo_box", "edit_arrow_button") => {
+            Styled::Part(theme.combo_box.edit_arrow_button(q.style()?))
         }
         ("combo_box", "item_icon") => Styled::Icon(theme.combo_box.item_icon(q.style()?)),
         ("combo_box", "item_check") => Styled::Icon(theme.combo_box.item_check(q.style()?)),
@@ -850,7 +850,7 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 89] = [
+const LENGTHS: [&str; 90] = [
     "track_painted_width",
     "button_stack_gap",
     "max_diameter",
@@ -860,7 +860,8 @@ const LENGTHS: [&str; 89] = [
     "item_icon_text_gap",
     "item_icon_room",
     "arrow_room",
-    "step_column",
+    "button_width",
+    "button_height",
     "arrow_column",
     "label_inset",
     "tick_length_above_only",
@@ -953,7 +954,7 @@ const MARK_SHAPES: [&str; 4] = [
 
 /// The properties and fields shown without a unit: an opacity, a weight or
 /// width class, a factor, a dots-per-inch count, a count of rows
-/// (`combo_box.max_rows`), of buttons (`dialog.button_row_most`), of
+/// (`combo_box.max_rows`), of buttons (`dialog.button_row_max`), of
 /// characters
 /// (`timings.tooltip_hide_per_char.after_chars`) or of a curve's steps
 /// (`Timing::Steps`), a timing curve's control points
@@ -971,7 +972,7 @@ const UNITLESS: [&str; 28] = [
     "gamma_level",
     "contrast_level",
     "inactive_content_opacity",
-    "button_row_most",
+    "button_row_max",
     "entrance_scale",
     "x11_font_text_scale",
     "cubic_bezier",
@@ -1006,10 +1007,11 @@ const UNITLESS: [&str; 28] = [
 /// `LENGTHS`; `ms` for a tooltip's time per character
 /// (`TooltipCharTime::ms`); `deg` for a spinner arc's lengths
 /// (`ArcMotion`); `px` for a side bar's width and its bounds
-/// (`SidebarWidth`); none for a mark's numbers (`MarkShape`, in a square of
+/// (`SidebarWidth`) and for a number field's column of step buttons
+/// (`StepButtons::Column`); none for a mark's numbers (`MarkShape`, in a square of
 /// one by one), for a spinner's spokes and a busy bar's segments, parts of
 /// the spinner's diameter and of the bar's width (`SpinnerSpokes`,
-/// `BusyMotion`), for a side bar's part of the window and for the names in
+/// `IndeterminateMotion`), for a side bar's part of the window and for the names in
 /// `UNITLESS`. An error for any other
 /// name.
 pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
@@ -1044,11 +1046,12 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         (Some("swatch"), "radius") => Some("px"),
         (Some("shadows"), "offset_x" | "offset_y" | "blur" | "spread") => Some("px"),
         (Some("stroke" | "line" | "caret"), "width") => Some("px"),
-        (Some("equal"), "least") => None,
+        (Some("column"), "width" | "height") => Some("px"),
+        (Some("equal"), "min_shares") => None,
         (Some("corners"), "radius") => Some("px"),
-        (Some("arc_motion"), "least" | "greatest") => Some("deg"),
+        (Some("arc_motion"), "min_degrees" | "max_degrees") => Some("deg"),
         (Some("width"), "fixed") => Some("px"),
-        (Some("fraction"), "least" | "greatest") => Some("px"),
+        (Some("fraction"), "min" | "max") => Some("px"),
         (Some("spokes"), "length" | "width" | "opacities")
         | (Some("fraction"), "of_window")
         | (Some("slide" | "segments"), "length" | "from" | "to") => None,
@@ -2056,26 +2059,32 @@ mod tests {
             ("menu.submenu_arrow_shape.lines.lines.0.0.0", None),
             ("scrollbar.track_painted_width", Some("px")),
             ("dialog.entrance_scale", None),
-            ("dialog.button_row_most", None),
-            ("dialog.button_row_shares.equal.least", None),
+            ("dialog.button_row_max", None),
+            ("dialog.button_row_shares.equal.min_shares", None),
             ("dialog.button_stack_gap", Some("px")),
-            ("combo_box.item_check_place.leading.inset", Some("px")),
-            ("combo_box.item_check_place.leading.room", Some("px")),
+            ("combo_box.item_check_placement.leading.inset", Some("px")),
+            ("combo_box.item_check_placement.leading.room", Some("px")),
+            ("input.step_buttons.column.inset", Some("px")),
+            ("input.step_buttons.column.width", Some("px")),
+            ("input.step_buttons.row.button_width", Some("px")),
             ("spinner.max_diameter", Some("px")),
             ("window.inactive_content_opacity", None),
             ("window.tiled.line.width", Some("px")),
             ("window.tiled.line_inset", Some("px")),
             ("sidebar.width.fixed", Some("px")),
             ("sidebar.width.fraction.of_window", None),
-            ("sidebar.width.fraction.least", Some("px")),
-            ("sidebar.width.fraction.greatest", Some("px")),
-            ("spinner.arc_motion.least", Some("deg")),
+            ("sidebar.width.fraction.min", Some("px")),
+            ("sidebar.width.fraction.max", Some("px")),
+            ("spinner.arc_motion.min_degrees", Some("deg")),
             ("spinner.arc_motion.grow_ms", Some("ms")),
             ("spinner.spokes.length", None),
             ("spinner.spokes.opacities.0", None),
-            ("progress_bar.busy_motion.slide.length", None),
-            ("progress_bar.busy_motion.segments.0.from", None),
-            ("progress_bar.busy_motion.segments.0.end_ms", Some("ms")),
+            ("progress_bar.indeterminate_motion.slide.length", None),
+            ("progress_bar.indeterminate_motion.segments.0.from", None),
+            (
+                "progress_bar.indeterminate_motion.segments.0.end_ms",
+                Some("ms"),
+            ),
         ] {
             let segments: Vec<&str> = path.split('.').collect();
             assert_eq!(unit_of(&segments), Ok(unit), "{path}");

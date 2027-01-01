@@ -20,8 +20,8 @@ properties = [
   "{slider.container,slider.thumb_dot,dialog.button_row,splitter.grip,tab.separator}",
   "segmented_control.indicator",
   "{list,sidebar,combo_box}.selection_indicator",
-  "{combo_box.arrow_area,combo_box.chevron_shape,expander.arrow_button}",
-  "{spinner.ring_color,spinner.spokes,spinner.arc_motion,spinner.ignores_motion,progress_bar.busy_motion}",
+  "{combo_box.arrow_button,combo_box.chevron_shape,expander.arrow_button}",
+  "{spinner.ring_color,spinner.spokes,spinner.arc_motion,spinner.ignores_motion,progress_bar.indeterminate_motion}",
   "{focus_ring.timeout_ms,caret.fade_ms,dialog.entrance_scale,typography.mnemonic_delay_ms}",
   "{list.takes_focus_at_press,splitter.grab_width}",
 ]
@@ -34,7 +34,7 @@ properties = [
   "{slider.container,slider.thumb_dot,dialog.button_row,splitter.grip,tab.separator}",
   "segmented_control.indicator",
   "{list,sidebar,combo_box}.selection_indicator",
-  "{combo_box.arrow_area,expander.arrow_button,spinner.spokes,list.takes_focus_at_press}",
+  "{combo_box.arrow_button,expander.arrow_button,spinner.spokes,list.takes_focus_at_press}",
 ]
 row = 'todo_v0.8.4_desktops-spec.md "| addition | type | filled by | for |"'
 reason = "a part or a rule of Windows or macOS: the table names who fills each, and GNOME is not among them"
@@ -62,25 +62,25 @@ reason = "a part or a rule of GNOME or Windows: the table names who fills each, 
 
 [[reason]]
 presets = ["windows-11"]
-properties = ["combo_box.arrow_area"]
+properties = ["combo_box.arrow_button"]
 row = "measured/windows-rows.md W-129"
-reason = "a plain box has nothing behind its arrow; an editable one's box is combo_box.edit_arrow_area"
+reason = "a plain box has nothing behind its arrow; an editable one's box is combo_box.edit_arrow_button"
 
 [[reason]]
 presets = ["kde-breeze"]
-properties = ["combo_box.edit_arrow_area"]
+properties = ["combo_box.edit_arrow_button"]
 row = "kde-more.md K160"
 reason = "what a state changes at the editable box's arrow is the arrow's own ink"
 
 [[reason]]
 presets = ["macos-*"]
-properties = ["combo_box.edit_arrow_area"]
+properties = ["combo_box.edit_arrow_button"]
 row = "measured/macos-rows.md MAC-RTL-2.4"
-reason = "the editable box's accent button up to macOS 15 is combo_box.arrow_area, which an editable box has too where this part states nothing; on 26 the row has the arrow's ink alone"
+reason = "the editable box's accent button up to macOS 15 is combo_box.arrow_button, which an editable box has too where this part states nothing; on 26 the row has the arrow's ink alone"
 
 [[reason]]
 presets = ["macos-*"]
-properties = ["combo_box.arrow_area"]
+properties = ["combo_box.arrow_button"]
 row = 'todo_v0.8.4_desktops-spec.md "| macOS 12 to 15 | macOS 112 |"'
 reason = "the box round the pop-up button's arrows is macOS 12 to 15's"
 
@@ -130,7 +130,7 @@ reason = "KDE's icon engine lays the scheme's colours into Breeze's icon files"
 presets = ["adwaita", "windows-11", "macos-*"]
 properties = ["progress_bar.indeterminate_reversed"]
 row = "kde-more.md K56; gnome.md E62; windows.md E69; macos.md E50"
-reason = "which way Breeze's stripes move; the others have no stripes but the motion their progress_bar.busy_motion states"
+reason = "which way Breeze's stripes move; the others have no stripes but the motion their progress_bar.indeterminate_motion states"
 
 [[reason]]
 presets = ["adwaita", "windows-11"]
@@ -673,7 +673,7 @@ reason = "no row of this platform names it"
 presets = ["adwaita", "windows-11"]
 properties = [
   "combo_box.item_icon_text_gap",
-  "dialog.{button_row_most,button_stack_gap,default_button}",
+  "dialog.{button_row_max,button_stack_gap,default_button}",
   "progress_bar.short_fill",
 ]
 row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
@@ -692,9 +692,9 @@ reason = "no row of this platform names it"
 [[reason]]
 presets = ["windows-11"]
 properties = [
-  "combo_box.{item_check,item_check_place}",
+  "combo_box.{item_check,item_check_placement}",
   "focus_ring.{transition,exit_transition}",
-  "input.{step_arrow,step_column}",
+  "input.step_arrow",
   "layout.context_menu_dismissal",
   "list.icon_size",
   "message.label_align",
@@ -1109,7 +1109,7 @@ reason = "a row is its text's line and its padding, the list as wide as the fiel
 
 [[reason]]
 presets = ["kde-breeze"]
-properties = ["combo_box.{item_check,item_check_place}"]
+properties = ["combo_box.{item_check,item_check_placement}"]
 row = "kde-more.md K132"
 reason = "no mark stands on the chosen entry"
 
@@ -1241,7 +1241,7 @@ reason = "a dialog's buttons are the push button's"
 
 [[reason]]
 presets = ["kde-breeze"]
-properties = ["dialog.{button_row_most,button_stack_gap}"]
+properties = ["dialog.{button_row_max,button_stack_gap}"]
 row = "kde-more.md K833, K1070"
 reason = "the buttons never stack: they share the row"
 
@@ -1434,7 +1434,7 @@ reason = "one look in every state: there is nothing to go between"
 
 [[reason]]
 presets = ["macos-*"]
-properties = ["input.{step_arrow,step_column}"]
+properties = ["input.step_arrow"]
 row = "measured/macos-rows.md MAC-CTL-5.3, MAC-57.11"
 reason = "NSStepper is a control of its own beside the field, not a column in it"
 
