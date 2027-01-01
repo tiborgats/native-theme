@@ -4129,6 +4129,7 @@
     "list_enter_reaches_parent": null,
     "edit_list_as_plain": null,
     "edit_focus": null,
+    "edit_arrow_focus": null,
     "interaction": "win_ui_combo_box",
     "chevron_shape": null,
     "item_check_place": null,

@@ -3956,7 +3956,56 @@
     "list_exit_transition": null,
     "list_enter_reaches_parent": null,
     "edit_list_as_plain": null,
-    "edit_focus": null,
+    "edit_focus": {
+      "kind": "ring",
+      "stroke": {
+        "width": 2.0,
+        "color": "#0461be80"
+      },
+      "inner_stroke": "none",
+      "offset": -2.0,
+      "offset_sides": null,
+      "corners": null,
+      "trigger": "always",
+      "timeout_ms": null,
+      "transition": {
+        "duration_ms": 200,
+        "delay_ms": 0,
+        "timing": {
+          "cubic_bezier": [
+            0.33333334,
+            0.6666667,
+            0.6666667,
+            1.0
+          ]
+        }
+      }
+    },
+    "edit_arrow_focus": {
+      "kind": "ring",
+      "stroke": {
+        "width": 2.0,
+        "color": "#0461be80"
+      },
+      "inner_stroke": "none",
+      "offset": -2.0,
+      "offset_sides": null,
+      "corners": null,
+      "trigger": "keyboard_only",
+      "timeout_ms": 3000,
+      "transition": {
+        "duration_ms": 200,
+        "delay_ms": 0,
+        "timing": {
+          "cubic_bezier": [
+            0.33333334,
+            0.6666667,
+            0.6666667,
+            1.0
+          ]
+        }
+      }
+    },
     "interaction": "gtk_drop_down",
     "chevron_shape": {
       "lines": [

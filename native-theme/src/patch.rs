@@ -1594,6 +1594,7 @@ widget_patch! {
             list_enter_reaches_parent: bool => none,
             edit_list_as_plain: bool => none,
             edit_focus: FocusIndicator => focus,
+            edit_arrow_focus: FocusIndicator => focus,
             interaction: ComboBoxInteraction => none,
             chevron_shape: MarkShape => mark,
             item_check_place: RowCheckPlace => check_place,

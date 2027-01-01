@@ -87573,3 +87573,113 @@ scheme = "dark"
 at = "combo_box.edit_arrow_area(NONE).margin"
 value = { top = 4.0, right = 4.0, bottom = 4.0, left = 4.0 }
 source = "measured/windows-rows.md W-129: DropDownOverlay, Margin 4,4,4,4"
+
+# 0.8.4, unit N5: the two rings of GNOME's editable combo box
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_focus.stroke.width"
+value = 2.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: 2 wide round the entry alone"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_focus.stroke.width"
+value = 2.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: 2 wide round the entry alone"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_focus.offset"
+value = -2.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: its columns and rows 0 and 1, inside the entry's own edge"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_focus.offset"
+value = -2.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: its columns and rows 0 and 1, inside the entry's own edge"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_focus.trigger"
+value = "always"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: by the pointer as by the keyboard"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_focus.trigger"
+value = "always"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: by the pointer as by the keyboard"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_focus.stroke.width"
+value = 2.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: 2 wide round the arrow alone"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_focus.stroke.width"
+value = 2.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: 2 wide round the arrow alone"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_focus.offset"
+value = -2.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: its columns and rows 0 and 1, inside the arrow's own edge"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_focus.offset"
+value = -2.0
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: its columns and rows 0 and 1, inside the arrow's own edge"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.edit_arrow_focus.trigger"
+value = "keyboard_only"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: only where focus-visible is true: none as the pointer presses the arrow"
+
+[[entry]]
+row = "GNOME E148"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.edit_arrow_focus.trigger"
+value = "keyboard_only"
+source = "gnome.md E148: measured/gnome-rows.md GN-92.28: only where focus-visible is true: none as the pointer presses the arrow"
