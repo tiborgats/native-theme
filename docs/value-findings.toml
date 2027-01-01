@@ -24251,24 +24251,6 @@ value = "none"
 source = "kde-more.md K162: the row kde-breeze's builder cites for this value (kde-more.md K162, K167; traced in the work folder's platform-measure/kde/trace-699.md) (core round 62)"
 
 [[entry]]
-row = "KDE K278"
-release = "0.8.4"
-preset = "kde-breeze"
-scheme = "light"
-at = "sidebar.container(NONE).padding"
-value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
-source = "kde-more.md K278: the first row's cell x 0 to 298, y 0 to 25 of the list 300 wide"
-
-[[entry]]
-row = "KDE K278"
-release = "0.8.4"
-preset = "kde-breeze"
-scheme = "dark"
-at = "sidebar.container(NONE).padding"
-value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
-source = "kde-more.md K278: the first row's cell x 0 to 298, y 0 to 25 of the list 300 wide"
-
-[[entry]]
 row = "KDE K167"
 release = "0.8.3"
 preset = "kde-breeze"

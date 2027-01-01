@@ -880,6 +880,12 @@ reason = "nothing is drawn at rest, so there is nothing to round"
 
 [[reason]]
 presets = ["kde-breeze"]
+properties = ["sidebar.container.padding"]
+row = "kde-more.md K278"
+reason = "only a page list was read, whose rows begin at its edge: the room of a side bar that holds something else is not its"
+
+[[reason]]
+presets = ["kde-breeze"]
 properties = ["segmented_control.track.corners"]
 row = "kde-more.md K18, K26"
 reason = "KDE has no track: the segments stand side by side and round their own outer corners, by their place in the row"

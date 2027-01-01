@@ -14258,9 +14258,6 @@ fn sidebar(
             // `sidebar.container` focus: kde-more.md K162, K167 (measured 2026-12-15): a focused
             // item view draws no ring, and KDE's side panels are item views (kde.md U21)
             PartProp::Focus(None),
-            // `sidebar.container` padding: none: kde-more.md K278 (measured): the first row's cell
-            // x 0 to 298 and y 0 to 25 of the list 300 wide, its line the last column
-            PartProp::Padding(Edges::ZERO),
         ])
         // `sidebar.border.color`: kde-more.md K167 (measured 2026-12-15): the frame's colour,
         // `list.container`'s line, the window's border colour (kde.md D12, U27; breezehelper.cpp
