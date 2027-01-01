@@ -65,7 +65,8 @@ pub(super) const GROUP: &str = "native-button";
 /// What a button shows before its label: a named icon, drawn as the theme's
 /// icons draw it (`WidgetIcons::icon`), a mask in
 /// `button.icon(state)`'s colour or, where the theme draws the name in
-/// several colours, in its own; gpui-component's `Icon`, sized and tinted
+/// several colours or in one that is not the text's (Breeze's red trash
+/// can), in its own; gpui-component's `Icon`, sized and tinted
 /// the same way; a picture of the application's ([`IconData`]), in its own
 /// colours; or any element, in a square of the icon's size, taken as a
 /// picture in its own colours.

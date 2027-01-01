@@ -150,10 +150,45 @@ pub(crate) const GPUI_ICON_NAMES: &[IconName] = &[
     IconName::WholeWord,
 ];
 
-/// The size a freedesktop icon theme's icons are looked up at for the
+/// The size a system's icons are looked up at for the
 /// widgets, the size [`mask_drawable`](super::mask_drawable) judges an icon
-/// at.
+/// at: gpui-component 1.2.0 draws its icons at 12 to 24, but for `Inbox`.
 const WIDGET_ICON_SIZE: u32 = 16;
+
+/// The size gpui-component draws `Inbox` at in an empty list and an empty
+/// table (gpui-component 1.2.0 src/list/delegate.rs, src/table/delegate.rs,
+/// `size_12`, of a rem of 16), the larger of its two: an empty select's is 28
+/// (src/select.rs, src/combobox.rs).
+const INBOX_SIZE: u32 = 48;
+
+/// The sizes `icon` is looked up at in `set`, the first that has one a mask
+/// carries taken: a name drawn at no size near [`WIDGET_ICON_SIZE`] at its
+/// own first. gpui-component's resolver and gpui's asset source are asked for
+/// a path, never told the size it is drawn at, so a name has one size.
+fn lookup_sizes(set: IconSet, icon: &IconName) -> &'static [u32] {
+    match (set, icon) {
+        (IconSet::Freedesktop | IconSet::SfSymbols | IconSet::SegoeFluent, IconName::Inbox) => {
+            &[INBOX_SIZE, WIDGET_ICON_SIZE]
+        }
+        _ => &[WIDGET_ICON_SIZE],
+    }
+}
+
+/// The size `set`'s loader is asked for an icon drawn `logical` pixels,
+/// `device` device pixels, across; `None` for a bundled set, which has one
+/// drawing for every size. A freedesktop theme's directories are of logical
+/// sizes. A symbol and a glyph are pixels, and gpui draws a mask at twice the
+/// device pixels it is shown at (gpui `src/svg_renderer.rs`,
+/// `SMOOTH_SVG_SCALE_FACTOR`), so they are asked for as many: a symbol in
+/// points, which the system draws at the screen's scale, a glyph in pixels.
+fn loader_size(set: IconSet, logical: u32, device: u32) -> Option<u32> {
+    match set {
+        IconSet::Freedesktop => Some(logical),
+        IconSet::SfSymbols => Some(logical.saturating_mul(2)),
+        IconSet::SegoeFluent => Some(device.saturating_mul(2)),
+        _ => None,
+    }
+}
 
 /// The empty icon's path: the asset source answers it with [`EMPTY_SVG`], so
 /// an icon drawn by it paints nothing.
@@ -317,8 +352,7 @@ pub enum WidgetIconsReport {
     NoAssetSource,
     /// Following the theme's icons, and told none yet.
     NotTold,
-    /// A set this connector does not serve: SF Symbols, Segoe Fluent, or a set
-    /// it does not know.
+    /// A set this connector does not serve: one it does not know.
     NotServed {
         /// The set.
         set: IconSet,
@@ -454,9 +488,11 @@ fn served(light: &ModeIcons, dark: &ModeIcons) -> bool {
 ///
 /// It answers the 108 asset paths of gpui-component's [`IconName`], whoever
 /// draws them, an application's own artwork under those paths included. A set
-/// that lacks one of the [essential icons](ESSENTIAL_ICONS) in either mode, a
-/// set that gives nothing, and SF Symbols and Segoe Fluent are not served: the
-/// widgets keep gpui-component's glyphs. Under Lucide `StarFill` keeps
+/// that lacks one of the [essential icons](ESSENTIAL_ICONS) in either mode,
+/// and a set that gives nothing, as SF Symbols off macOS and Segoe Fluent off
+/// Windows, are not served: the widgets keep gpui-component's glyphs. A
+/// symbol and a glyph are served as an SVG with their pixels in it
+/// ([`mask_svg`](super::mask_svg)). Under Lucide `StarFill` keeps
 /// gpui-component's glyph, a filled star Lucide lacks. An icon a served set
 /// lacks is drawn empty, and [`report`](Self::report) says which.
 #[derive(Clone)]
@@ -663,8 +699,8 @@ enum ModeKey {
 struct Cache {
     /// The set the tables belong to.
     set: Option<IconSet>,
-    /// The tables by icon theme and colours: `(None, None)` for a bundled
-    /// set's one table.
+    /// The tables by icon theme and colours: `(None, None)` for the one table
+    /// of a set without icon themes.
     tables: HashMap<(Option<String>, Option<IconColors>), Arc<Table>>,
 }
 
@@ -766,9 +802,9 @@ struct Served {
 impl Table {
     /// The table of `set`, the freedesktop icon theme `icon_theme` under
     /// Freedesktop, its style sheets in `colors`, loaded as the handle's
-    /// load `id`: each name's icon a mask carries, at [`WIDGET_ICON_SIZE`]
-    /// under Freedesktop; `StarFill` under Lucide keeps gpui-component's
-    /// glyph. A name the mask lookup finds nothing for is looked up again
+    /// load `id`: each name's icon a mask carries, at its [`lookup_sizes`],
+    /// a glyph for a display of two device pixels to one; `StarFill` under
+    /// Lucide keeps gpui-component's glyph. A name the mask lookup finds nothing for is looked up again
     /// for any icon: found, the set has it in several colours only.
     fn load(
         set: IconSet,
@@ -776,7 +812,6 @@ impl Table {
         colors: Option<IconColors>,
         id: usize,
     ) -> Table {
-        let size = (set == IconSet::Freedesktop).then_some(WIDGET_ICON_SIZE);
         let mut table = Table {
             id,
             set: Some(set),
@@ -794,20 +829,24 @@ impl Table {
             let answer = if set == IconSet::Lucide && matches!(icon, IconName::StarFill) {
                 Answer::NotMine
             } else {
-                let look = |usage| {
+                let look = |size: u32, usage| {
+                    let size = loader_size(set, size, size.saturating_mul(2));
                     load_gpui_icon_with(icon.clone(), set, icon_theme, size, None, colors, usage)
                 };
-                match look(IconUse::Mask) {
-                    Some(GpuiIcon {
-                        data: IconData::Svg(bytes),
-                        ..
-                    }) => {
-                        let served = served_path(id, set, icon_theme, WIDGET_ICON_SIZE, &path);
+                let found = lookup_sizes(set, icon).iter().find_map(|&size| {
+                    match look(size, IconUse::Mask)?.data {
+                        IconData::Svg(bytes) => Some((size, bytes)),
+                        _ => None,
+                    }
+                });
+                match found {
+                    Some((size, bytes)) => {
+                        let served = served_path(id, set, icon_theme, size, &path);
                         table.bytes.insert(served.clone(), bytes);
                         Answer::Draw(served)
                     }
-                    _ => {
-                        if look(IconUse::Any).is_some() {
+                    None => {
+                        if look(WIDGET_ICON_SIZE, IconUse::Any).is_some() {
                             table.several.push(path.clone());
                         }
                         Answer::Empty
@@ -940,8 +979,12 @@ fn serve(key: &IconsKey, floor: &[SharedString], cache: &Cache, first: usize) ->
     } else {
         HashMap::new()
     };
-    let bundled = matches!(key.set, IconSet::Lucide | IconSet::Material);
-    if !bundled && key.set != IconSet::Freedesktop {
+    let themed = key.set == IconSet::Freedesktop;
+    let single = matches!(
+        key.set,
+        IconSet::Lucide | IconSet::Material | IconSet::SfSymbols | IconSet::SegoeFluent
+    );
+    if !themed && !single {
         return Served {
             cache: Cache {
                 set: Some(key.set),
@@ -957,7 +1000,7 @@ fn serve(key: &IconsKey, floor: &[SharedString], cache: &Cache, first: usize) ->
     let mut loaded: usize = 0;
     let mut table_of = |mode: &ModeKey, colors: Option<IconColors>| -> Arc<Table> {
         let icon_theme = match mode {
-            _ if bundled => None,
+            _ if single => None,
             ModeKey::Theme(theme) => Some(theme.clone()),
             ModeKey::NoIconTheme | ModeKey::DetectionFailed => return Arc::new(Table::empty()),
         };
@@ -1255,8 +1298,11 @@ impl WidgetIcons {
     /// scale (`size` times the scale factor, rounded up), and a raster
     /// picture on a scaled display looked up once more at that device size.
     /// A name the theme draws in one colour is a mask in the element's
-    /// [`text_color`](WidgetIcon::text_color); one it has in several colours
-    /// only, which gpui-component's own widgets draw empty, is an image in
+    /// [`text_color`](WidgetIcon::text_color), an SF Symbol or a Segoe Fluent
+    /// glyph of the size's own pixels included; one whose one colour is its
+    /// own ([`has_own_colour`](super::has_own_colour)), as Breeze's red trash
+    /// can, which gpui-component's own widgets draw in theirs, and one it has
+    /// in several colours only, which they draw empty, is an image in
     /// its own colours; one the set lacks draws nothing. Where no handle is
     /// installed, or the set is not served, it is gpui-component's own
     /// glyph. Each drawing is loaded on first use and kept until the handle
@@ -1383,7 +1429,7 @@ impl WidgetIcons {
         });
         let theme = table.icon_theme.as_deref();
         let look = |size: u32, usage| {
-            let size = (set == IconSet::Freedesktop).then_some(size);
+            let size = loader_size(set, size, device);
             load_gpui_icon_with(icon.name.clone(), set, theme, size, None, colors, usage)
         };
         let image = |data: IconData| {
@@ -1392,14 +1438,20 @@ impl WidgetIcons {
         };
         let mut mask_bytes = None;
         let drawing = match look(logical, IconUse::Mask) {
+            Some(GpuiIcon { data, .. }) if super::has_own_colour(&data) => image(data),
             Some(GpuiIcon {
                 data: IconData::Svg(bytes),
                 ..
             }) => {
+                // A glyph's pixels are of the window's scale.
+                let size = match set {
+                    IconSet::SegoeFluent => device,
+                    _ => logical,
+                };
                 let at = if icon.selected {
-                    format!("{logical}-selected")
+                    format!("{size}-selected")
                 } else {
-                    logical.to_string()
+                    size.to_string()
                 };
                 let served = served_path_at(table.id, set, theme, &at, &name);
                 mask_bytes = Some((served.clone(), bytes));
@@ -1558,7 +1610,7 @@ pub struct WidgetIcon {
 }
 
 impl WidgetIcon {
-    /// How an icon of several colours is drawn: in its greys, at an
+    /// How an icon in its own colours is drawn: in its greys, at an
     /// opacity.
     #[cfg(feature = "widgets")]
     pub(crate) fn own_colours(mut self, own: OwnColours) -> Self {
@@ -1567,8 +1619,8 @@ impl WidgetIcon {
     }
 
     /// The colour a mask of one colour is drawn in; by default the window's
-    /// text colour, as gpui-component's `Icon`. An icon of several colours
-    /// keeps its own.
+    /// text colour, as gpui-component's `Icon`. An icon of several colours,
+    /// or of one that is its own, keeps its own.
     #[must_use]
     pub fn text_color(mut self, color: impl Into<Hsla>) -> Self {
         self.color = Some(color.into());
@@ -1961,9 +2013,23 @@ mod tests {
         });
     }
 
-    #[cfg(feature = "lucide-icons")]
+    /// A system's own set gives nothing on another system: it is looked up,
+    /// found empty and not served.
+    #[cfg(all(
+        feature = "lucide-icons",
+        not(any(target_os = "macos", target_os = "windows"))
+    ))]
     #[gpui::test]
-    fn sf_symbols_and_segoe_fluent_are_not_served(cx: &mut TestAppContext) {
+    fn sf_symbols_and_segoe_fluent_give_nothing_on_another_system(cx: &mut TestAppContext) {
+        let gave_nothing = |icons: &WidgetIcons, set: IconSet, fixed: bool| match icons.report() {
+            WidgetIconsReport::Loaded(loaded) => {
+                loaded.set == set
+                    && loaded.fixed == fixed
+                    && loaded.light.gave_nothing
+                    && loaded.dark.gave_nothing
+            }
+            _ => false,
+        };
         cx.update(|cx| {
             let (icons, _assets) = installed(cx);
             let lucide = ThemeIcons::new(IconSet::Lucide, None, None);
@@ -1971,31 +2037,73 @@ mod tests {
             assert_eq!(serving(&icons), Some((IconSet::Lucide, false)));
             icons.set_theme_icons(ThemeIcons::new(IconSet::SfSymbols, None, None), cx);
             assert!(nothing_served(&icons, cx));
-            assert_eq!(
-                icons.report(),
-                WidgetIconsReport::NotServed {
-                    set: IconSet::SfSymbols,
-                    fixed: false
-                }
-            );
+            assert!(gave_nothing(&icons, IconSet::SfSymbols, false));
             let before = loads(&icons);
             icons.set_theme_icons(lucide.clone(), cx);
             assert_eq!(serving(&icons), Some((IconSet::Lucide, false)));
             assert_eq!(loads(&icons), before + 1, "SF Symbols emptied the cache");
             icons.fix(ThemeIcons::new(IconSet::SegoeFluent, None, None), cx);
             assert!(nothing_served(&icons, cx));
-            assert_eq!(
-                icons.report(),
-                WidgetIconsReport::NotServed {
-                    set: IconSet::SegoeFluent,
-                    fixed: true
-                }
-            );
+            assert!(gave_nothing(&icons, IconSet::SegoeFluent, true));
             let before = loads(&icons);
             icons.fix(lucide, cx);
             assert_eq!(serving(&icons), Some((IconSet::Lucide, true)));
             assert_eq!(loads(&icons), before + 1, "Segoe Fluent emptied the cache");
         });
+    }
+
+    /// The system's own set is served to gpui-component's widgets, each name
+    /// but those its table leaves out drawn (backlog 4250, 4911, 5272):
+    /// before, they kept gpui-component's Lucide glyphs on macOS and Windows.
+    #[cfg(all(
+        feature = "lucide-icons",
+        feature = "system-icons",
+        any(target_os = "macos", target_os = "windows")
+    ))]
+    #[gpui::test]
+    fn the_systems_own_set_is_served(cx: &mut TestAppContext) {
+        #[cfg(target_os = "macos")]
+        let (set, name_of): (_, fn(IconName) -> Option<&'static str>) = (
+            IconSet::SfSymbols,
+            super::super::sf_symbols_name_for_gpui_icon,
+        );
+        #[cfg(target_os = "windows")]
+        let (set, name_of): (_, fn(IconName) -> Option<&'static str>) = (
+            IconSet::SegoeFluent,
+            super::super::segoe_fluent_name_for_gpui_icon,
+        );
+        cx.update(|cx| {
+            let (icons, assets) = installed(cx);
+            icons.set_theme_icons(ThemeIcons::new(set, None, None), cx);
+            assert_eq!(serving(&icons), Some((set, false)), "{:?}", icons.report());
+            for icon in GPUI_ICON_NAMES {
+                let path = icon.clone().path();
+                match icons.lookup(&path, cx) {
+                    IconAnswer::Draw(served) => {
+                        assert!(name_of(icon.clone()).is_some(), "{path}");
+                        assert!(
+                            assets.load(&served).is_ok_and(|svg| svg.is_some()),
+                            "{path}"
+                        );
+                    }
+                    answer => {
+                        assert_eq!(answer, IconAnswer::Empty(EMPTY_PATH.into()), "{path}");
+                        assert!(name_of(icon.clone()).is_none(), "{path}");
+                    }
+                }
+            }
+        });
+    }
+
+    /// Pixels are asked for at the size gpui's mask is drawn at, twice the
+    /// device pixels; a bundled drawing has no size.
+    #[test]
+    fn each_set_is_asked_for_its_own_measure() {
+        assert_eq!(loader_size(IconSet::Freedesktop, 16, 24), Some(16));
+        assert_eq!(loader_size(IconSet::SfSymbols, 16, 24), Some(32));
+        assert_eq!(loader_size(IconSet::SegoeFluent, 16, 24), Some(48));
+        assert_eq!(loader_size(IconSet::Lucide, 16, 24), None);
+        assert_eq!(loader_size(IconSet::Material, 16, 24), None);
     }
 
     #[test]
@@ -2532,6 +2640,106 @@ mod tests {
                 )
             })
             .unwrap();
+        }
+
+        /// gpui-component draws `Inbox` at 48, so its drawing of that size
+        /// is served (L48), not the one of 16 enlarged; a theme that has it
+        /// at 48 in several colours only gives the one of 16; every other
+        /// name is the one of 16.
+        #[test]
+        fn a_name_drawn_large_is_looked_up_large() -> Result<(), Box<dyn std::error::Error>> {
+            const NAME: &str =
+                "icons::widget::tests::freedesktop::a_name_drawn_large_is_looked_up_large";
+            let file = |theme: &str, size: u32| svg(theme, &format!("at-{size}"));
+            if crate::icon_fixture::in_child() {
+                for (theme, size) in [("large", 48), ("large-colours", 16)] {
+                    let key = key(theme, theme);
+                    let served = serve(&key, &[], &Cache::default(), 0);
+                    let state = serving_state(&key, served, Vec::new());
+                    for (path, size) in [("icons/inbox.svg", size), ("icons/check.svg", 16)] {
+                        let drawn = match answer(&state, path, false) {
+                            IconAnswer::Draw(drawn) => drawn,
+                            other => return Err(format!("{theme}, {path}: {other:?}").into()),
+                        };
+                        assert!(drawn.contains(&format!("/{size}/")), "{drawn}");
+                        let bytes = answering(&state)
+                            .and_then(|tables| tables.light.bytes.get(&drawn))
+                            .map(|bytes| bytes.to_vec());
+                        assert_eq!(bytes, Some(file(theme, size).into_bytes()), "{drawn}");
+                    }
+                }
+                return Ok(());
+            }
+            crate::icon_fixture::run(NAME, Child::kde("large"), |icons| {
+                for (theme, large) in [
+                    ("large", file("large", 48)),
+                    ("large-colours", TWO_COLOURS.to_string()),
+                ] {
+                    let small = file(theme, 16);
+                    crate::icon_fixture::write_fixed_theme(
+                        icons,
+                        theme,
+                        &[
+                            (16, "mail-folder-inbox.svg", small.as_bytes()),
+                            (48, "mail-folder-inbox.svg", large.as_bytes()),
+                            (16, "dialog-ok.svg", small.as_bytes()),
+                            (48, "dialog-ok.svg", large.as_bytes()),
+                        ],
+                    )?;
+                }
+                Ok(())
+            })?;
+            Ok(())
+        }
+
+        /// An icon of one colour that is not the text's, as Breeze's trash
+        /// can in the scheme's negative text, is drawn in that colour
+        /// (backlog 536), not as a mask in the text's; on a selected row,
+        /// where the scheme's classes are all the selection's text, it is a
+        /// mask. gpui-component's own widgets get the mask, all they draw.
+        #[gpui::test]
+        fn an_icon_of_its_own_colour_is_an_image(cx: &mut TestAppContext) {
+            const NAME: &str =
+                "icons::widget::tests::freedesktop::an_icon_of_its_own_colour_is_an_image";
+            const TRASH: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><defs><style type="text/css" id="current-color-scheme">.ColorScheme-Text { color:#232629; }.ColorScheme-NegativeText { color:#da4453; }</style></defs><path style="fill:currentColor" d="M2 2h12v12H2z" class="ColorScheme-NegativeText"/></svg>"#;
+            if crate::icon_fixture::in_child() {
+                let mut r = native_theme::Theme::preset(native_theme::Preset::KdeBreeze)
+                    .resolve(&native_theme::ThemeContext::light());
+                r.icons.set = IconSet::Freedesktop;
+                r.icons.theme = Some("trash".into());
+                let (handle, _assets) = cx.update(|cx| served_handle(ThemeIcons::from(&r), cx));
+                cx.update(|cx| {
+                    GpuiTheme::change(GpuiThemeMode::Light, None, cx);
+                    assert!(matches!(
+                        handle.lookup("icons/delete.svg", cx),
+                        IconAnswer::Draw(_)
+                    ));
+                });
+                let window = cx.add_empty_window();
+                let drawing = drawing_of(&handle, IconName::Delete, 16.0, window);
+                assert!(matches!(drawing, Some(Drawing::Image(_))), "in its red");
+                let selected = window.update(|window, cx| {
+                    handle.drawing(
+                        &WidgetIcons::icon(IconName::Delete, gpui::px(16.)).selected(true),
+                        window,
+                        cx,
+                    )
+                });
+                assert!(
+                    matches!(selected, Some(Drawing::Mask(_))),
+                    "on a selected row"
+                );
+                return;
+            }
+            let child = crate::icon_fixture::run(NAME, Child::kde("trash"), |icons| {
+                crate::icon_fixture::write_scalable_theme(
+                    icons,
+                    "trash",
+                    &[("edit-delete", TRASH)],
+                )?;
+                crate::icon_fixture::follow_color_scheme(icons, "trash")
+            });
+            assert!(child.is_ok(), "{child:?}");
         }
 
         /// The mask route takes a name's `-symbolic` form, of one colour,

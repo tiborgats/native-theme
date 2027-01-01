@@ -9,6 +9,8 @@
 //! | [`material_name_for_gpui_icon`] | Map [`IconName`] → Material name (`Option<&str>`) |
 //! | [`freedesktop_name_for_gpui_icon`] | Deprecated: map [`IconName`] → freedesktop name by desktop (`Option<&str>`, Linux only) |
 //! | [`freedesktop_name_candidates`] | Map [`IconName`] → freedesktop names to try in one theme (`&[&str]`, Linux only) |
+//! | [`sf_symbols_name_for_gpui_icon`] | Map [`IconName`] → SF Symbols name (`Option<&str>`) |
+//! | [`segoe_fluent_name_for_gpui_icon`] | Map [`IconName`] → Segoe Fluent glyph (`Option<&str>`) |
 //! | [`to_image_source`] | Convert [`IconData`] → [`ImageSource`] with optional color/size |
 //! | [`into_image_source`] | Consuming variant of [`to_image_source`] (an RGBA icon's buffer is not copied) |
 //! | [`custom_icon_to_image_source`] | Load + convert via [`IconProvider`] |
@@ -22,6 +24,8 @@
 //! | [`load_gpui_icon`] | Look up gpui-component's [`IconName`] in an icon set by the connector's tables, as the widgets' own icons are served |
 //! | [`load_gpui_icon_with_scheme`] | [`load_gpui_icon`], a freedesktop icon's style sheet in a theme's colours |
 //! | [`mask_drawable`] | Whether gpui's one-colour mask carries an icon |
+//! | `mask_svg` | The SVG a mask carries an icon by, a pixel icon's pixels in one (feature `svg-rasterize`) |
+//! | `has_own_colour` | Whether an icon of one colour is in a scheme's colour other than the text's (feature `svg-rasterize`) |
 //! | `WidgetIcons` | Serve gpui-component's widgets the theme's icons (feature `svg-rasterize`) |
 //!
 //! # Role icons
@@ -112,8 +116,9 @@
 //! (feature `svg-rasterize`), installed with the application's asset source
 //! wrapped in it, serves them from the theme's icon set instead, following the
 //! theme's icons and its colour mode, or the icons the application fixes. A
-//! set that lacks one of the essential icons, a set that gives nothing, and SF
-//! Symbols and Segoe Fluent are not served, so the widgets keep
+//! set that lacks one of the essential icons and a set that gives nothing, as SF
+//! Symbols off macOS and Segoe Fluent off Windows, are not served, so the
+//! widgets keep
 //! gpui-component's glyphs, and an icon a served set lacks is drawn empty. The
 //! handle's documentation and the README's *Widget icons* say how
 //! to install it and what its report tells.
@@ -134,7 +139,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 #[cfg(feature = "svg-rasterize")]
+mod mask;
+mod platform;
+#[cfg(feature = "svg-rasterize")]
 mod widget;
+#[cfg(feature = "svg-rasterize")]
+pub use mask::{has_own_colour, mask_svg};
+pub use platform::{segoe_fluent_name_for_gpui_icon, sf_symbols_name_for_gpui_icon};
 #[cfg(feature = "widgets")]
 pub(crate) use widget::OwnColours;
 #[cfg(feature = "svg-rasterize")]
@@ -1416,26 +1427,32 @@ pub struct GpuiIcon {
 /// system's icon theme) has, through
 /// [`FreedesktopLoader::any`](native_theme::icons::FreedesktopLoader::any), at
 /// `size` (else the loader's default) and with `color` given to a symbolic
-/// icon; `None` under every other set, and off Linux under Freedesktop. A
+/// icon; under SF Symbols, on macOS, and Segoe Fluent, on Windows, the symbol
+/// or glyph of the table's name ([`sf_symbols_name_for_gpui_icon`],
+/// [`segoe_fluent_name_for_gpui_icon`]) at `size` (else the loader's default)
+/// and in `color`, or as the loader draws it without one. `None` where the
+/// set has no such icon, and for a system's set on another system. A
 /// set's own feature off (`lucide-icons`, `material-icons`, `system-icons`),
 /// its loader finds nothing, so neither does the lookup. `size` and `color`
-/// reach the freedesktop loader only: the bundled sets are scalable and
+/// reach the system sets' loaders only: the bundled sets are scalable and
 /// coloured where they are drawn.
 ///
 /// Under [`IconUse::Mask`] a freedesktop icon that [`mask_drawable`] does not
 /// judge `Some(true)` is passed over for the next one the loader's order comes
 /// to ([`FreedesktopLoader::load_where`](native_theme::icons::FreedesktopLoader::load_where)),
-/// and a bundled one gives `None`; under [`IconUse::Any`] the first icon found
+/// a bundled one gives `None`, and a symbol or a glyph, which is pixels, comes
+/// as the SVG `mask_svg` makes of them, a symbol in the square the set's own
+/// `square` fills, so a chevron keeps its size beside it; gpui draws a mask at
+/// twice the device pixels it is shown at, so ask for as many. Under
+/// [`IconUse::Any`] the first icon found
 /// is served. The result's [`GpuiIcon::mask`] is the judgement.
 ///
 /// This is the lookup the `WidgetIcons` handle serves gpui-component's widgets
 /// from, with `Some(16)`, no colour and `IconUse::Mask`, a freedesktop icon's
 /// style sheet in the told theme's colours (`IconColors::from_theme`), and
 /// `WidgetIcons::icon` at the size it draws at; an application's own icons
-/// for the same names take their size and colour. Under SF Symbols and
-/// Segoe Fluent the connector has no table from a name to an icon, so there is
-/// none. Without `svg-rasterize` no SVG is judged, and `IconUse::Mask` finds
-/// none.
+/// for the same names take their size and colour. Without `svg-rasterize` no
+/// SVG is judged, and `IconUse::Mask` finds none.
 #[must_use]
 pub fn load_gpui_icon(
     icon: IconName,
@@ -1467,7 +1484,26 @@ pub fn load_gpui_icon_with_scheme(
     usage: IconUse,
 ) -> Option<GpuiIcon> {
     #[cfg(not(target_os = "linux"))]
-    let _ = (icon_theme, size, color, scheme_colors);
+    let _ = (icon_theme, scheme_colors);
+    // A symbol or a glyph is pixels: for a mask, an SVG with them in it, in a
+    // square at least `side` across.
+    let pixels = |data: IconData, side: Option<u32>| match usage {
+        IconUse::Any => {
+            let mask = mask_drawable(&data);
+            Some(GpuiIcon { data, mask })
+        }
+        #[cfg(feature = "svg-rasterize")]
+        IconUse::Mask => {
+            let data = mask::framed_icon(&data, side)?;
+            let mask = mask_drawable(&data);
+            Some(GpuiIcon { data, mask })
+        }
+        #[cfg(not(feature = "svg-rasterize"))]
+        IconUse::Mask => {
+            let _ = side;
+            None
+        }
+    };
     let bundled = |data: Option<IconData>| {
         let data = data?;
         let mask = mask_drawable(&data);
@@ -1480,6 +1516,34 @@ pub fn load_gpui_icon_with_scheme(
         IconSet::Material => bundled(
             native_theme::icons::MaterialLoader::new(material_name_for_gpui_icon(icon)?).load(),
         ),
+        IconSet::SfSymbols => {
+            let symbol = |name: &'static str| {
+                let mut loader = native_theme::icons::SfSymbolsLoader::new(name).color_opt(color);
+                if let Some(size) = size {
+                    loader = loader.size(size);
+                }
+                loader.load()
+            };
+            let data = symbol(sf_symbols_name_for_gpui_icon(icon)?)?;
+            // A symbol's pixels end where its drawing does, so a chevron or a
+            // cross alone would fill its box: the set's own square is the box.
+            let side = match usage {
+                IconUse::Mask => match symbol("square")? {
+                    IconData::Rgba(square) => Some(square.width().max(square.height())),
+                    _ => None,
+                },
+                IconUse::Any => None,
+            };
+            pixels(data, side)
+        }
+        IconSet::SegoeFluent => {
+            let name = segoe_fluent_name_for_gpui_icon(icon)?;
+            let mut loader = native_theme::icons::SegoeFluentLoader::new(name).color_opt(color);
+            if let Some(size) = size {
+                loader = loader.size(size);
+            }
+            pixels(loader.load()?, None)
+        }
         #[cfg(target_os = "linux")]
         IconSet::Freedesktop => {
             let mut loader =
@@ -1521,9 +1585,10 @@ pub fn load_gpui_icon_with_scheme(
 /// colour, and so is one of a colour that is not grey, which gpui paints in
 /// the widget's colour, as it paints every icon. `Some(false)` for an SVG in
 /// several colours, one that paints nothing, one that embeds an image
-/// (native-theme's rasteriser does not draw it and gpui's does), and for
-/// pixels; `None` for an SVG without the `svg-rasterize` feature, which has no
-/// rasteriser to judge it. The test is by what the icon paints, not by its
+/// (native-theme's rasteriser does not draw it and gpui's does) but for the
+/// SVG `mask_svg` makes of an icon's pixels, and for pixels, which `mask_svg`
+/// makes an SVG of where they are of one colour; `None` for an SVG without the
+/// `svg-rasterize` feature, which has no rasteriser to judge it. The test is by what the icon paints, not by its
 /// text: an icon may set its colours through a stylesheet, as Breeze's do. For
 /// an application that draws an icon it loaded itself (by role, through
 /// [`native_theme::icons::load_custom_icon_in`], or by a loader) as an
@@ -1537,6 +1602,9 @@ pub fn mask_drawable(data: &IconData) -> Option<bool> {
         IconData::Svg(bytes) => {
             #[cfg(feature = "svg-rasterize")]
             {
+                if mask::is_framed(bytes) {
+                    return Some(true);
+                }
                 if embeds_image(bytes) {
                     return Some(false);
                 }
@@ -1621,20 +1689,7 @@ fn embeds_image(svg: &[u8]) -> bool {
 /// The largest of these; `None` where no pixel is painted.
 #[cfg(feature = "svg-rasterize")]
 fn one_colour_deviation(rgba: &native_theme::icons::RgbaData) -> Option<u32> {
-    let painted = || {
-        rgba.data()
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .filter(|&&[_, _, _, a]| a > 0)
-    };
-    let &[rr, rg, rb, ra] = painted().fold(None, |best: Option<&[u8; 4]>, pixel| {
-        let [_, _, _, a] = *pixel;
-        match best {
-            Some(&[_, _, _, best_a]) if best_a >= a => best,
-            _ => Some(pixel),
-        }
-    })?;
+    let [rr, rg, rb, ra] = densest_pixel(rgba)?;
     let allowance = if ra == 255 {
         0
     } else {
@@ -1642,7 +1697,7 @@ fn one_colour_deviation(rgba: &native_theme::icons::RgbaData) -> Option<u32> {
             .saturating_add(u32::from(ra))
             .checked_div(u32::from(ra))?
     };
-    painted()
+    painted_pixels(rgba)
         .map(|&[r, g, b, a]| {
             [(r, rr), (g, rg), (b, rb)]
                 .into_iter()
@@ -1653,6 +1708,31 @@ fn one_colour_deviation(rgba: &native_theme::icons::RgbaData) -> Option<u32> {
                 .fold(0, u32::max)
         })
         .max()
+}
+
+/// The pixels `rgba` paints: those of an alpha above 0.
+#[cfg(feature = "svg-rasterize")]
+fn painted_pixels(rgba: &native_theme::icons::RgbaData) -> impl Iterator<Item = &[u8; 4]> {
+    rgba.data()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|&&[_, _, _, a]| a > 0)
+}
+
+/// The first painted pixel of the greatest alpha: an icon of one colour's
+/// colour. `None` where no pixel is painted.
+#[cfg(feature = "svg-rasterize")]
+fn densest_pixel(rgba: &native_theme::icons::RgbaData) -> Option<[u8; 4]> {
+    painted_pixels(rgba)
+        .fold(None, |best: Option<&[u8; 4]>, pixel| {
+            let [_, _, _, a] = *pixel;
+            match best {
+                Some(&[_, _, _, best_a]) if best_a >= a => best,
+                _ => Some(pixel),
+            }
+        })
+        .copied()
 }
 
 /// The freedesktop icon a title bar under
@@ -4086,8 +4166,11 @@ mod tests {
         );
     }
 
+    /// A system's own set has no icon on another system, and none of
+    /// another set stands in.
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     #[test]
-    fn the_lookup_has_no_icon_under_sf_symbols_and_segoe_fluent() {
+    fn sf_symbols_and_segoe_fluent_have_no_icon_on_another_system() {
         for icon in ALL_ICON_NAMES {
             for set in [IconSet::SfSymbols, IconSet::SegoeFluent] {
                 for usage in [IconUse::Any, IconUse::Mask] {

@@ -46,7 +46,8 @@ switches:
   `gpui-base`'s headless primitives.
 - **Widget icons** (`icons::WidgetIcons`, feature `svg-rasterize`, default):
   serves the icons `gpui-component`'s widgets draw by its 108 `IconName`s from
-  the theme's icon set (Lucide, Material, or a freedesktop icon theme) in place
+  the theme's icon set (Lucide, Material, a freedesktop icon theme, SF Symbols on
+  macOS or Segoe Fluent on Windows) in place
   of `gpui-component`'s Lucide glyphs.
 
 `native-theme-gpui` re-exports `native-theme` as
@@ -538,7 +539,8 @@ reader announces.
 
 `icons::WidgetIcons` (feature `svg-rasterize`, default) intercepts all 108
 `gpui-component` `IconName` lookups and serves monochrome glyphs from Lucide,
-Material, or the active freedesktop icon theme:
+Material, the active freedesktop icon theme, SF Symbols on macOS or Segoe
+Fluent on Windows, a symbol's or a glyph's pixels inside an SVG:
 
 1. Construct `let icons = WidgetIcons::new();`
 2. Wrap your asset source and give the wrapper to `Application::with_assets`:
@@ -565,8 +567,9 @@ follows the colour scheme (Breeze) in the theme's colours, as KDE's own icon
 loader does. `WidgetIcons::icon(name, size)` is an element for an
 application's own widgets: the theme's drawing for that size (looked up at the
 logical size, rasterized at the window's scale), a one-colour icon as a mask
-in its `.text_color(...)`, an icon of several colours as an image in its own
-colours, `.selected(true)` in the selection's colours. `icons.reload(cx)`
+in its `.text_color(...)`, an icon of several colours, or of one that is not the
+text's in the theme's colour scheme (Breeze's red trash can), as an image in its
+own colours, `.selected(true)` in the selection's colours. `icons.reload(cx)`
 loads the icons again; `apply` does it where the icon theme's `index.theme` or
 `icon-theme.cache` changed since they were loaded.
 
@@ -574,16 +577,18 @@ What the handle leaves as it is:
 
 - A set that lacks one of `ESSENTIAL_ICONS` (the window controls, `Close`,
   `ChevronDown`, `Check`, `Minus`, `Plus`) in either mode, or gives no icon at
-  all, is not served, and the widgets keep gpui-component's glyphs rather than
+  all, as SF Symbols off macOS and Segoe Fluent off Windows, is not served, and
+  the widgets keep gpui-component's glyphs rather than
   draw controls the user cannot see (`icons.set_essentials` replaces the
-  list). SF Symbols and Segoe Fluent are not served either; load them by role
-  ([Role icons & custom icons](#role-icons--custom-icons)).
+  list).
 - In a served set, an icon the set lacks is drawn empty, and so is one the set
   has only in several colours in gpui-component's own widgets, since they draw
-  icons as one-colour masks (`WidgetIcons::icon` draws it in its colours);
+  icons as one-colour masks (`WidgetIcons::icon` draws it in its colours), and
+  an icon whose one colour is its own takes the widget's;
   under Lucide, `StarFill` keeps gpui-component's glyph. gpui-component's
-  resolver is given a path and no size, so its widgets' freedesktop icons are
-  looked up at 16 px; `WidgetIcons::icon` looks up the size it draws at.
+  resolver is given a path and no size, so its widgets' icons are
+  looked up at 16 px, but for `Inbox`, which they draw at 48 and at 28 and which
+  is looked up at 48; `WidgetIcons::icon` looks up the size it draws at.
 - Native menus on macOS and Windows, a `gpui_kit_assets::IconName` rendered by
   itself, the Markdown task box's mark and an `Icon` built from bytes do not go
   through the resolver.
