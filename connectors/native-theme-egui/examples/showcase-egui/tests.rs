@@ -2116,6 +2116,21 @@ fn framed_at(harness: &Harness<'_, App>, drawn: egui::Rect, place: egui::Rect) -
     near_rect(drawn, place) || near_rect(drawn, whole)
 }
 
+/// The line of the frame painted on `place` ([`framed_at`]), the top one's where its sides'
+/// differ ([`sided_at`], windows-11's checked tool button, macos-golden-gate's: in their colour,
+/// not their width); a frame among the shapes of one box too (macos-tahoe's).
+fn frame_line(harness: &Harness<'_, App>, place: egui::Rect) -> Option<egui::Stroke> {
+    let among = |shape: &egui::Shape| {
+        as_rect_shape(shape)
+            .filter(|(s, _)| framed_at(harness, s.rect, place))
+            .map(|(s, _)| s.stroke)
+    };
+    (harness.output().shapes.iter())
+        .find_map(|clipped| among(&clipped.shape))
+        .or_else(|| sided_at(harness, place).map(|(_, [top, ..])| top))
+        .or_else(|| flat_shapes(harness).iter().find_map(among))
+}
+
 /// The Basic page's primary button is outlined at rest in the pen the theme states for the
 /// primary variant, `button.body(NONE; variant=Primary).stroke`, not in the push button's, and
 /// its Widget Info routes that home to the call that draws it.
@@ -24253,21 +24268,15 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
             pad = egui::vec2(left.unwrap_or(pad.x), top.unwrap_or(pad.y));
         }
         let shapes = &harness.output().shapes;
-        let frame = shapes
-            .iter()
-            .filter_map(|clipped| as_rect_shape(&clipped.shape))
-            .find_map(|(s, _)| framed_at(&harness, s.rect, copy).then_some(s.stroke))
-            // macos-golden-gate's sides differ in their colour, not their width
-            .or_else(|| sided_at(&harness, copy).map(|(_, [top, ..])| top))
-            .ok_or_else(|| {
-                let near: Vec<_> = flat_shapes(&harness)
-                    .iter()
-                    .filter_map(as_rect_shape)
-                    .filter(|(s, _)| copy.expand(8.0).contains_rect(s.rect))
-                    .map(|(s, _)| (s.rect, s.fill))
-                    .collect();
-                format!("{preset}: Copy's frame is not painted on its place {copy:?}, but {near:?}")
-            })?;
+        let frame = frame_line(&harness, copy).ok_or_else(|| {
+            let near: Vec<_> = flat_shapes(&harness)
+                .iter()
+                .filter_map(as_rect_shape)
+                .filter(|(s, _)| copy.expand(8.0).contains_rect(s.rect))
+                .map(|(s, _)| (s.rect, s.fill))
+                .collect();
+            format!("{preset}: Copy's frame is not painted on its place {copy:?}, but {near:?}")
+        })?;
         let frame = stated_width(frame, &toolbar, harness.ctx.pixels_per_point());
         let (label, text_height) = shapes
             .iter()
@@ -24340,16 +24349,6 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
 #[test]
 fn the_basic_tool_buttons_are_one_size() -> Result<(), String> {
     use native_theme::Preset;
-    let line = |harness: &Harness<'static, App>, rect: egui::Rect| {
-        harness
-            .output()
-            .shapes
-            .iter()
-            .filter_map(|clipped| as_rect_shape(&clipped.shape))
-            .find_map(|(s, _)| framed_at(harness, s.rect, rect).then_some(s.stroke))
-            // windows-11's checked sides differ in their colour, not their width
-            .or_else(|| sided_at(harness, rect).map(|(_, [top, ..])| top))
-    };
     let mut misses = Vec::new();
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         for preset in Preset::ALL.iter().map(|p| p.as_str()) {
@@ -24368,10 +24367,10 @@ fn the_basic_tool_buttons_are_one_size() -> Result<(), String> {
                 let [copy, paste, delete, edit, save] = rects;
                 let mut want = copy.height();
                 if on {
-                    let (Some(off), Some(lit)) = (line(&harness, copy), line(&harness, edit))
-                    else {
+                    let lines = [copy, edit].map(|rect| frame_line(&harness, rect));
+                    let [Some(off), Some(lit)] = lines else {
                         misses.push(format!(
-                            "{preset} {theme:?}: a resting frame is not painted"
+                            "{preset} {theme:?}: a resting frame is not painted: {lines:?}"
                         ));
                         continue;
                     };
