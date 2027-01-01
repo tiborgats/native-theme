@@ -1,6 +1,7 @@
 //! The focus ring of a list where the theme states it on the row (`list.row`), as GTK's and
 //! WinUI's do, or on the whole list (`list.container`).
 
+use super::super::focus_ring::{ring_of, rings};
 use super::super::part_rings::{drawn, ringed, unringed};
 use super::*;
 
@@ -40,11 +41,22 @@ fn current(window: &Window) -> Option<usize> {
 /// The one ring of `window` goes round the row `row`, 3 inside it.
 fn assert_round(window: &Window, r: &Resolved, row: usize, case: &str) -> TestResult {
     let rings = drawn(&window.drawn(idle()), r)?;
+    assert_out(window, &rings, -3.0, row, case)
+}
+
+/// `rings` is one ring, `offset` out of the row `row` of `window`.
+fn assert_out(
+    window: &Window,
+    rings: &[egui::Rect],
+    offset: f32,
+    row: usize,
+    case: &str,
+) -> TestResult {
     let row = window.row(row)?;
-    let [ring] = rings.as_slice() else {
+    let [ring] = rings else {
         return Err(format!("{case}: one ring wanted, {rings:?}").into());
     };
-    let round = ring.expand(3.0);
+    let round = ring.expand(-offset);
     assert!(
         round.contains_rect(row.shrink(1.0)) && round.height() <= row.height() + 3.0,
         "{case}: {round:?} round {row:?}"
@@ -79,6 +91,58 @@ fn a_list_s_current_row_has_its_ring() -> TestResult {
         }
     }
     Ok(())
+}
+
+/// The list of `preset` as it is: the ring its `list.row` states, `offset` out of it, goes round the
+/// row Tab finds, round the one Down moves to, and goes at a click on that row.
+fn the_preset_s_ring(preset: Preset, offset: f32) -> TestResult {
+    let none = egui::Modifiers::NONE;
+    let theme = NtTheme::preset(preset);
+    let ring = ring_of(&light(&theme).list.row(S::FOCUS_VISIBLE))?;
+    assert_eq!(ring.2, offset, "{preset:?}");
+    let window = Window::of(&theme, Some(Selection::Row), 480.0);
+    let shown = || -> Vec<egui::Rect> {
+        let rings = rings(&window.drawn(idle()), ring);
+        rings.into_iter().map(|(rect, _)| rect).collect()
+    };
+    assert_eq!(shown(), [], "{preset:?}: no focus");
+    // past the button before it
+    tapped(&window, none, egui::Key::Tab);
+    tapped(&window, none, egui::Key::Tab);
+    assert!(window.in_list(), "{preset:?}: Tab");
+    let first = current(&window).ok_or("no row holds the focus")?;
+    assert_out(
+        &window,
+        &shown(),
+        offset,
+        first,
+        &format!("{preset:?}: Tab"),
+    )?;
+    tapped(&window, none, egui::Key::ArrowDown);
+    let next = current(&window).ok_or("no row holds the focus")?;
+    assert_ne!(next, first, "{preset:?}: Down");
+    assert_out(
+        &window,
+        &shown(),
+        offset,
+        next,
+        &format!("{preset:?}: Down"),
+    )?;
+    window.click(next, none)?;
+    assert_eq!(shown(), [], "{preset:?}: the click");
+    Ok(())
+}
+
+/// windows-11 as it is: `ListViewItem`'s ring, 3 inside the row (platform-facts.md §2.1.5).
+#[test]
+fn windows_list_has_its_own_ring_round_the_row() -> TestResult {
+    the_preset_s_ring(Preset::Windows11, -3.0)
+}
+
+/// adwaita as it is: GTK's ring of a row, its inner edge 2 inside it.
+#[test]
+fn adwaita_s_list_has_its_own_ring_round_the_row() -> TestResult {
+    the_preset_s_ring(Preset::Adwaita, -2.0)
 }
 
 /// A list whose row states no ring has none at the row, and the container's round the whole list
