@@ -145,6 +145,48 @@ pub enum MenuInteraction {
     ///
     /// Not measured: Up past the first item, several letters, Home and End.
     NsMenu,
+    /// WinUI 3's `MenuFlyout` and the `MenuBar` it opens from, as the source
+    /// of WinUI 2.7.2 has them (windows.md), with what was measured of them
+    /// (windows-rows.md, the rows W):
+    ///
+    /// * **The item active as a menu opens** (E53) is the first that can
+    ///   take the focus, at every opening; its focus look shows only where
+    ///   the keyboard opened the menu.
+    /// * **Down and Up** (E50) go to the next and the previous item that can
+    ///   take the focus, over separators and disabled items, and wrap at the
+    ///   ends. Home, End and the page keys have no rule in a menu.
+    /// * **Enter and Space** (E51) show the item pressed at the press and
+    ///   run it at the release; another key between the two drops it. Tab is
+    ///   taken and does nothing. Typed letters do nothing: only an access
+    ///   key the application set acts.
+    /// * **A submenu's keys** (E52): Right, Enter and Space open it at the
+    ///   press, its first item active; Left and Escape close one level, and
+    ///   Escape in the top menu closes the menu. Left and Right do not trade
+    ///   places from right to left.
+    /// * **The pointer** (E54) only lights the item under it; the active
+    ///   item stays where the keys left it. An item runs at the release of a
+    ///   press that began on it; leaving it drops the press, and a release
+    ///   beside the menu leaves the menu open (W-76).
+    /// * **A submenu and the pointer** (E54): it opens
+    ///   [`UiTimings::menu_hover_open_ms`](crate::UiTimings::menu_hover_open_ms)
+    ///   after the pointer came onto its item, at once on a click, and
+    ///   closes
+    ///   [`UiTimings::menu_hover_close_ms`](crate::UiTimings::menu_hover_close_ms)
+    ///   after the pointer left. Both are Windows' `MenuShowDelay` (W-85),
+    ///   400 ms where the registry holds no value.
+    /// * **The menu bar** (E55): a title opens at the button's press; while
+    ///   one menu is open, another title opens its own as the pointer comes
+    ///   onto it. On a focused title Down, Enter and Space open its menu,
+    ///   Left and Right go to the next title. In an open menu Left and
+    ///   Right open the next title's menu, except on a submenu's item, where
+    ///   they are the submenu's. On the bar both wrap, trade places from
+    ///   right to left and pass over a title that takes no focus. A title
+    ///   without items opens nothing. Escape closes a title's menu and the
+    ///   focus goes back to the title (W-76).
+    ///
+    /// Not read: a press outside an open menu, the pointer on a disabled
+    /// item, Up on a focused title.
+    WinUiMenuFlyout,
 }
 
 /// A popup menu. An item's height is `item.min_size[1]`, with `max_size[1]`

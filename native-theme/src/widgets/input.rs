@@ -210,6 +210,42 @@ pub enum InputInteraction {
     /// Not settled: Command+A, which selected nothing in a program without a
     /// main menu (F2I-1.6, F2I-2.5).
     NsTextField,
+    /// WinUI 3's `TextBox` and its `NumberBox`, as the source of WinUI 2.7.2
+    /// has them (windows.md):
+    ///
+    /// * **The number box's keys** (E62): Up and Down step by its small
+    ///   change, 1 by default, Page Up and Page Down by its large change, 10
+    ///   by default, at the press and again while held, with Ctrl too. What
+    ///   was typed is read first. A step stops at the range's ends, unless
+    ///   the application has it wrap.
+    /// * **After a step** (E63) the caret stands at the text's end, nothing
+    ///   selected.
+    /// * **Enter and Escape in a number box** (E64) act at the key's release
+    ///   and are taken: Enter reads the text, Escape brings back the value's
+    ///   text. Leaving the box reads the text too; what is no number is
+    ///   replaced by the value, and an empty text is no value.
+    /// * **The focus** (E64), by key or by pointer, selects a number box's
+    ///   whole text.
+    /// * **The step buttons** (E65): a click steps by the small change; a
+    ///   held button steps again after
+    ///   [`UiTimings::spin_repeat_delay_ms`](crate::UiTimings::spin_repeat_delay_ms)
+    ///   and then every
+    ///   [`UiTimings::spin_repeat_interval_ms`](crate::UiTimings::spin_repeat_interval_ms),
+    ///   not while the pointer is off it. At an end of the range its button
+    ///   is disabled.
+    /// * **The number box's wheel** (E66): one small change an event,
+    ///   whatever its size, and only while the box has the focus; else it
+    ///   scrolls what is round it. [`InputWidget::wheel_steps`], which steps
+    ///   without the focus, does not state it.
+    /// * **A text box's keys** (E67): Ctrl+C and Ctrl+Insert copy, Ctrl+X
+    ///   and Shift+Delete cut, Ctrl+V and Shift+Insert paste, Ctrl+A selects
+    ///   all, Ctrl+Z undoes and Ctrl+Y does again.
+    ///
+    /// Not read, as the system's own edit control does it, whose source is
+    /// not public: a text box's Escape (E67) and what Tab into a text box
+    /// selects (E68). Not read either: Shift with the number box's keys,
+    /// Ctrl with its buttons.
+    WinUiTextBox,
 }
 
 /// A single-line text field (`input`) or a multi-line one (`text_area`).
