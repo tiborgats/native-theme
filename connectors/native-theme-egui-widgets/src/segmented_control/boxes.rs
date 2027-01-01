@@ -427,11 +427,12 @@ pub(super) fn show(
             Some(faded) => faded.over(egui::Color32::TRANSPARENT, colour),
             None => colour,
         };
-        Outline::Box(outer, ui.visuals().widgets.inactive.corner_radius).paint(
+        Outline::Box(outer, ui.visuals().widgets.inactive.corner_radius).paint_part(
             ui.painter(),
+            &track,
             Some(on_ground(track_fill)),
             egui::Stroke::new(track_line.width, on_ground(track_line.color)),
-            under_line(&track),
+            (under_line(&track), None),
         );
         for on_top in [false, true] {
             for segment in drawn.iter().filter(|segment| segment.on_top == on_top) {
@@ -512,11 +513,12 @@ fn paint(ui: &egui::Ui, segment: &Segment, alpha: Option<f32>) {
         .filled_to(under, crate::indicator::line_inset(&segment.part))
         .faded(alpha);
     layers::paint_outer(ui, &segment.part, drawn);
-    Outline::Box(segment.rect, segment.corners).paint(
+    Outline::Box(segment.rect, segment.corners).paint_part(
         ui.painter(),
+        &segment.part,
         Some(segment.fill),
         segment.line,
-        under,
+        (under, None),
     );
     layers::paint_inner(ui, &segment.part, drawn);
     let middle = segment.rect.center();

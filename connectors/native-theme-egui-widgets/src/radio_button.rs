@@ -201,7 +201,11 @@ fn add_circle(
         };
         text::settled_round(ui, Some(&words), |own| own, add)
     };
-    if !indicator::stated(&rest, stated) {
+    // a gradient or sides of their own, which egui's circle cannot hold
+    let more = [WidgetState::NONE, WidgetState::CHECKED]
+        .into_iter()
+        .any(|check| indicator::circle_states_more(&radio.indicator(state | check)));
+    if !indicator::stated(&rest, stated) && !more {
         let (response, down) = add(ui, text);
         let parts = radio_parts(ui, &response, (checked, room), (label, down));
         if let (Some(_), Some(circle)) = (room, parts.get("indicator")) {
@@ -236,7 +240,7 @@ fn add_circle(
     let radius = 0.5 * circle.width() + own.expansion + own.bg_stroke.width;
     let look = |state| indicator::look_of(ui, &radio.indicator(state), &own, ground);
     let outline = Outline::Circle(circle.center(), radius);
-    drawn.paint(ui.painter(), outline, look);
+    drawn.paint(ui.painter(), outline, &now, look);
     // where the theme states `radio.dot_reveal` `BreezeGrow`, both ways the dot grows and fades
     // together, `c` of its radius at opacity `c` (kde-more.md K179); unstated, it is there at
     // once, whole, as egui draws it

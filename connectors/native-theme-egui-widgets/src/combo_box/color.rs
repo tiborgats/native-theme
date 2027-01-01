@@ -132,7 +132,8 @@ fn swatch_row(
             egui::pos2(rect.right() - margin.right, rect.bottom() - margin.bottom),
         );
         let part = r.list.highlight(state);
-        Highlight::of(Some(&part), own(ui, state), &mut Vec::new()).paint(ui, under);
+        let lit = Highlight::of(Some(&part), own(ui, state), &mut Vec::new());
+        lit.paint_part(ui, under, &part);
     }
     let room = rect.shrink(swatch.row_inset);
     if let Some(color) = color {

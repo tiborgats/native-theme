@@ -248,6 +248,7 @@ mod keys;
 mod layers;
 mod look;
 mod motion;
+mod part_boxes;
 mod popups;
 mod reads;
 mod scope;

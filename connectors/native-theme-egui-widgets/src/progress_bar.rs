@@ -455,13 +455,15 @@ fn striped(
         Some((line, color)) => egui::Stroke::new(line, shown(&[ground], color)),
         None => egui::Stroke::NONE,
     };
-    Outline::Box(rect, track_radius.into()).paint_at(
-        painter,
-        Some(shown(&[], ground)),
-        outline,
-        (under_line(track), line_inset(track)),
-    );
-    if bar.outline.is_none() && sided(track) {
+    let by_side = bar.outline.is_none() && sided(track);
+    let (groove, bed) = (shown(&[], ground), (under_line(track), line_inset(track)));
+    let edge = Outline::Box(rect, track_radius.into());
+    if by_side {
+        edge.paint_at(painter, Some(groove), outline, bed);
+    } else {
+        edge.paint_part(painter, track, Some(groove), outline, bed);
+    }
+    if by_side {
         let painter = as_one.map_or_else(|| painter.clone(), |as_one| as_one.apart(painter));
         native_theme_egui::paint_edges(&painter, rect, track);
     }

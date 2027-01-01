@@ -1748,12 +1748,25 @@ fn paint_rail(
             (l.line, (l.under, l.inset))
         })
     };
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    let parts = atlas
+        .as_ref()
+        .and_then(|atlas| atlas.resolved(ui.ctx()))
+        .map(|r| {
+            let state = if ui.is_enabled() {
+                WidgetState::NONE
+            } else {
+                WidgetState::DISABLED
+            };
+            (r.slider.track(state), r.slider.active_track(state))
+        })
+        .unwrap_or_default();
     let (line_of_track, bed) = line(track_line);
-    Outline::Box(rail, radius).paint_at(painter, Some(track), line_of_track, bed);
+    Outline::Box(rail, radius).paint_part(painter, &parts.0, Some(track), line_of_track, bed);
     if let Some(fill) = fill {
         let (line_of_fill, bed) = line(fill_line);
         let filled = axis.rect(span, axis.across(rail));
-        Outline::Box(filled, radius).paint_at(painter, Some(fill), line_of_fill, bed);
+        Outline::Box(filled, radius).paint_part(painter, &parts.1, Some(fill), line_of_fill, bed);
     }
 }
 
@@ -1995,7 +2008,11 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     if let Some(part) = &part {
         layers::paint_outer(ui, part, drawn);
     }
-    Outline::Circle(knob.centre, knob.radius).paint(ui.painter(), Some(thumb), outline, end);
+    let circle = Outline::Circle(knob.centre, knob.radius);
+    match &part {
+        Some(part) => circle.paint_part(ui.painter(), part, Some(thumb), outline, (end, None)),
+        None => circle.paint(ui.painter(), Some(thumb), outline, end),
+    }
     if let Some(part) = &part {
         layers::paint_inner(ui, part, drawn);
     }

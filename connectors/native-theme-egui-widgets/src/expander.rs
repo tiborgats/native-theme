@@ -1,6 +1,7 @@
 //! [`Expander`]: a disclosure header and the body it reveals, laid out as `expander.*` states.
 
 use native_theme_egui::egui;
+use native_theme_egui::egui::epaint::RectShape;
 use native_theme_egui::native_theme::{
     ArrowSide as NtArrowSide, Direction, IconStated, PartStated, ResolvedTheme as NtResolvedTheme,
     StyleQuery, TextStated, WidgetState,
@@ -10,7 +11,7 @@ use native_theme_egui::{disabled_label, padding_of, stroke_color_over, text_colo
 
 use crate::marks::Arrow;
 use crate::parts::Parts;
-use crate::{fade, focus_line, layers, look, marks, reads, scope, text};
+use crate::{fade, focus_line, layers, look, marks, part_boxes, reads, scope, text};
 
 /// egui's own arrow is a triangle three quarters of its icon box
 /// (`egui/src/containers/collapsing_header.rs:341`): the share, egui's own.
@@ -594,6 +595,7 @@ fn painted<R>(
     // the container's own layers (the 0.8.3 spec, E10): the outer ones in the slot taken before
     // the frame takes its own, under it; the inner ones in the slot taken first inside it, over
     // its fill and under the header and the body
+    let first = text::next_shape(ui);
     let under = framed.then(|| layers::Slot::take(ui));
     let mut over = None;
     let out = frame.show(ui, |ui| {
@@ -626,6 +628,7 @@ fn painted<R>(
     let drawn = layers::Drawn::framed(out.response.rect, &frame);
     if let Some(under) = under {
         under.fill(ui, container, drawn);
+        part_boxes::restate(ui, first, out.response.rect, container);
     }
     if let Some(over) = over {
         over.fill_inner(ui, container, drawn);
@@ -870,7 +873,11 @@ fn header(
     let drawn = layers::Drawn::filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
     layers::paint_outer(ui, &part, drawn);
     let painter = ui.painter();
-    painter.rect_filled(rect, visuals.corner_radius, visuals.weak_bg_fill);
+    let fill = visuals.weak_bg_fill;
+    let filled = RectShape::filled(rect, visuals.corner_radius, fill);
+    let on = native_theme_egui::Pixels::of(ui.ctx());
+    // the painter fades what it is given
+    painter.add(part_boxes::shape(&filled, &part, on, 1.0).unwrap_or(filled.into()));
     let own = visuals.fg_stroke.color;
     let width = ui.visuals().widgets.inactive.fg_stroke.width;
     let stroke = egui::Stroke::new(width, arrow_color(ui, &response, r, own));

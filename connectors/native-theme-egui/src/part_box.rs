@@ -530,35 +530,38 @@ pub(crate) fn round_sides(rect: Rect, part: &PartStyle, on: Pixels) -> Option<Sh
     Some(sides_mesh(&samples, edge_strokes_of(part), on))
 }
 
-/// The outline of `painted` on `rect`, its corners as epaint draws them or as `part` states them
-/// on the continuous curve.
+/// The outline of `painted` on `rect`: each corner at the radius `part` states where `painted`'s
+/// is that one in whole points, on the continuous curve where the part states it; a corner of
+/// `painted`'s own, square or round, as epaint draws it.
 fn outline_of(painted: &RectShape, part: &PartStyle, rect: Rect) -> Outline {
-    let r = painted.corner_radius;
-    let own = [r.nw, r.ne, r.se, r.sw].map(f32::from);
-    let stated = crate::corners_of(part).filter(|_| continuous(part));
-    let radii = match stated {
-        Some([nw, ne, se, sw]) => {
-            let [own_nw, own_ne, own_se, own_sw] = own;
-            let kept = |own: f32, stated: f32| if own == 0.0 { 0.0 } else { stated };
-            [
-                kept(own_nw, nw),
-                kept(own_ne, ne),
-                kept(own_se, se),
-                kept(own_sw, sw),
-            ]
-        }
-        None => own.map(|radius| {
-            if radius == 0.0 {
-                0.0
-            } else {
-                (radius + EPAINT_CORNER_TWEAK).max(painted.stroke.width + EPAINT_MIN_INSIDE_CORNER)
+    let continuous = continuous(part);
+    let corner = |own: u8, stated: Option<f32>| {
+        let whole = f32::from(own);
+        let stated = stated
+            .filter(|stated| (stated - whole).abs() <= 0.5 || (own == u8::MAX && *stated >= whole));
+        match stated {
+            Some(stated) => stated,
+            None if own == 0 || continuous => whole,
+            None => {
+                let least = painted.stroke.width + EPAINT_MIN_INSIDE_CORNER;
+                (whole + EPAINT_CORNER_TWEAK).max(least)
             }
-        }),
+        }
+    };
+    let own = painted.corner_radius;
+    let [nw, ne, se, sw] = match crate::corners_of(part) {
+        Some(stated) => stated.map(Some),
+        None => [None; 4],
     };
     Outline {
         rect,
-        radii,
-        continuous: stated.is_some(),
+        radii: [
+            corner(own.nw, nw),
+            corner(own.ne, ne),
+            corner(own.se, se),
+            corner(own.sw, sw),
+        ],
+        continuous,
     }
 }
 

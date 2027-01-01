@@ -82,6 +82,7 @@ mod menu_scroll;
 mod menu_width;
 mod mnemonics;
 mod motion;
+mod part_boxes;
 mod pens;
 mod pixels;
 mod progress_text;

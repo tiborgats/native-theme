@@ -236,7 +236,8 @@ impl CheckRow<'_> {
                     rect.bottom() - inset(PartStated::MARGIN_BOTTOM, margin.bottom),
                 ),
             );
-            Highlight::of(Some(&part), own(ui, state), &mut Vec::new()).paint(ui, under);
+            let lit = Highlight::of(Some(&part), own(ui, state), &mut Vec::new());
+            lit.paint_part(ui, under, &part);
         }
         // the box as in an unselected row, unchanged by the pointer in a disabled one (K1007)
         let box_state = if !enabled {

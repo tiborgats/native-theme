@@ -10,7 +10,7 @@ use native_theme_egui::{padding_of, register_popup, stroke_color_over, stroke_wi
 
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
-use crate::{button, fade, keys, layers, look as pass, motion, reads, scope, text};
+use crate::{button, fade, keys, layers, look as pass, motion, part_boxes, reads, scope, text};
 
 mod bars;
 mod color;
@@ -629,6 +629,7 @@ impl ComboBox {
                 if let Some(field) = &field {
                     let rect = out.response.rect.expand(look.expansion);
                     slot.fill(ui, field, layers::Drawn::boxed(rect, &look));
+                    part_boxes::restate(ui, first, rect, field);
                 }
                 if !egui::ComboBox::is_open(ui.ctx(), button_id) {
                     // with the focus still on the drop-down Enter is egui's click on it, which shuts

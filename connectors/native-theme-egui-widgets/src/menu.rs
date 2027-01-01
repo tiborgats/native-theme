@@ -1651,7 +1651,7 @@ impl Indicator {
                     .unwrap_or(own.corner_radius);
                 let outline = Outline::stated_box(rect, &part, radius);
                 let bed = (under_line(&part), line_inset(&part));
-                outline.paint_at(painter, Some(fill), stroke, bed);
+                outline.paint_part(painter, &part, Some(fill), stroke, bed);
                 if on {
                     self.mark(ui, r, rect);
                 }
@@ -1659,7 +1659,7 @@ impl Indicator {
             Check::Radio(_) => {
                 let circle = Outline::Circle(rect.center(), 0.5 * rect.width());
                 let bed = (under_line(&part), line_inset(&part));
-                circle.paint_at(painter, Some(fill), stroke, bed);
+                circle.paint_part(painter, &part, Some(fill), stroke, bed);
                 if on {
                     let dot = r.radio.dot(q);
                     let color = reads::fill(&dot, "radio.dot.fill", &mut unmapped)

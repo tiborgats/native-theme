@@ -1,0 +1,138 @@
+//! The boxes of this crate's widgets where the theme states of them what egui's one rectangle
+//! cannot hold (`crate::part_boxes`), read pixel by pixel ([`Picture`]).
+
+use super::pixels::{Picture, apart};
+use super::*;
+
+use crate::check_box::CheckBox;
+use crate::slider::Slider;
+
+/// The third pass of `add` under `theme`, its picture and the parts of what it gave.
+fn third(
+    theme: &NtTheme,
+    mut add: impl FnMut(&mut egui::Ui) -> egui::Response,
+) -> Result<(Picture, Parts, egui::Rect), String> {
+    let ctx = installed(theme);
+    let mut shown = None;
+    let mut shapes = Vec::new();
+    for i in 0..3 {
+        let out = pass(&ctx, at(f64::from(i)), |ui| {
+            let response = add(ui);
+            shown = Some((Parts::of(&response), response.rect));
+        });
+        shapes = out.shapes;
+    }
+    let (parts, rect) = shown.ok_or("nothing shown")?;
+    Ok((Picture::of(&ctx, shapes), parts.unwrap_or_default(), rect))
+}
+
+fn button(ui: &mut egui::Ui) -> egui::Response {
+    ui.add(Button::new("Button").kind(ButtonKind::Default))
+}
+
+fn check_box(ui: &mut egui::Ui) -> egui::Response {
+    ui.add(CheckBox::new(&mut true, "Check"))
+}
+
+fn radio(ui: &mut egui::Ui) -> egui::Response {
+    ui.add(RadioButton::new(true, "Radio"))
+}
+
+fn switch(ui: &mut egui::Ui) -> egui::Response {
+    ui.add(Switch::new(&mut true))
+}
+
+fn slider(ui: &mut egui::Ui) -> egui::Response {
+    ui.add(Slider::new(&mut 0.5, 0.0..=1.0))
+}
+
+type Add = fn(&mut egui::Ui) -> egui::Response;
+
+/// Each part this crate paints or has egui paint is its gradient, red above and blue below, in
+/// the state the theme states it for (macOS 15's default button, checked box and circle, switch
+/// that is on, slider's knob: fits-accents.md, 3.2). Drawn in one colour, its top and its bottom
+/// are alike; macos-tahoe's own, which states none, are.
+#[test]
+fn a_parts_gradient_runs_over_its_box() -> Result<(), String> {
+    let gradient = "{ kind = \"linear_gradient\", angle_deg = 180.0, stops = [{ offset = 0.0, color = \"#ff0000\" }, { offset = 1.0, color = \"#0000ff\" }] }";
+    // the widget, its rule, the part's name and how far from the part's left side its colour
+    // shows with no mark and no label over it, as a share of its width
+    let cases: [(&str, Add, &str, &str, Option<&str>, f32); 5] = [
+        ("button", button, "default", "body", None, 0.5),
+        (
+            "checkbox",
+            check_box,
+            "checked",
+            "indicator",
+            Some("indicator"),
+            0.2,
+        ),
+        (
+            "radio",
+            radio,
+            "checked",
+            "indicator",
+            Some("indicator"),
+            0.5,
+        ),
+        ("switch", switch, "checked", "track", Some("track"), 0.2),
+        ("slider", slider, "", "thumb", Some("thumb"), 0.5),
+    ];
+    for (widget, add, state, part, name, share) in cases {
+        let states = match state {
+            "" => String::new(),
+            state => format!("\"{state}\""),
+        };
+        let patch = format!(
+            "[[widgets.{widget}.rules]]\nstates = [{states}]\n{part}.fill = {gradient}\n\
+             {part}.stroke = \"none\"\n"
+        );
+        let ends = |theme: &NtTheme| -> Result<[egui::Color32; 2], String> {
+            let (picture, parts, rect) = third(theme, add)?;
+            let rect = match name {
+                Some(name) => parts.get(name).ok_or(format!("{widget}: no {name}"))?,
+                None => rect,
+            };
+            let x = egui::lerp(rect.x_range(), share);
+            let (top, bottom) = (rect.top() + 2.5, rect.bottom() - 2.5);
+            Ok([top, bottom].map(|y| picture.at(egui::Color32::WHITE, egui::pos2(x, y))))
+        };
+        let [top, bottom] = ends(&patched_theme(Preset::MacosTahoe, &patch))?;
+        assert!(
+            top.r() > top.b() && bottom.b() > bottom.r(),
+            "{widget}: {top:?} above, {bottom:?} below"
+        );
+        let [top, bottom] = ends(&NtTheme::preset(Preset::MacosTahoe))?;
+        assert!(apart(top, bottom) <= 2, "{widget}: {top:?} and {bottom:?}");
+    }
+    Ok(())
+}
+
+/// A check box of 16 with corners of 7, past the 5 egui cuts them to (0.3 of 16): a pixel 2 in
+/// from both sides of the corner lies outside the circle of 7 and is the ground, where egui's own
+/// corner of 5 covered it.
+#[test]
+fn a_check_boxs_corner_is_the_stated_one_past_eguis_cut() -> Result<(), String> {
+    let patch = |radius: f32| {
+        format!(
+            "[[widgets.checkbox.rules]]\nstates = []\nindicator.corners = {radius:.1}\n\
+             indicator.stroke = \"none\"\nindicator.min_size = [16.0, 16.0]\n\
+             indicator.max_size = [16.0, 16.0]\nindicator.fill = \"#ff0000\"\n"
+        )
+    };
+    let corner = |radius: f32| -> Result<egui::Color32, String> {
+        let theme = patched_theme(Preset::MacosTahoe, &patch(radius));
+        let add = |ui: &mut egui::Ui| ui.add(CheckBox::new(&mut false, "Check"));
+        let (picture, parts, _) = third(&theme, add)?;
+        let rect = parts.get("indicator").ok_or("no indicator")?;
+        assert!((rect.width() - 16.0).abs() < 0.1, "{rect:?}");
+        let at = rect.min + egui::vec2(1.5, 1.5);
+        Ok(picture.at(egui::Color32::WHITE, at))
+    };
+    // 5.5 from the centre of a corner of 7 on both axes: 7.78 away, 0.78 past it
+    assert_eq!(corner(7.0)?, egui::Color32::WHITE);
+    // 3.5 from the centre of a corner of 5: 4.95 away, half covered
+    let five = corner(5.0)?;
+    assert!(five.g() < 200, "{five:?}");
+    Ok(())
+}

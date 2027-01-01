@@ -6,7 +6,7 @@ use native_theme_egui::native_theme::fonts::{MnemonicControlKind, MnemonicEffect
 use native_theme_egui::native_theme::{
     Direction, IconStated, MarkReveal, MarkShape, ResolvedTheme, WidgetState,
 };
-use native_theme_egui::{Role, ThemeAtlas, mixed_checkbox_state, stroke_color_over};
+use native_theme_egui::{Role, ThemeAtlas, mixed_checkbox_state, states_more, stroke_color_over};
 
 use crate::contained::{self, Room};
 use crate::indicator::{self, Indicator, Outline};
@@ -353,6 +353,14 @@ fn add_box(
         .is_some_and(|(at, width)| width > 0.0 && indicator::off_half(at, width));
     let own_box = indicator::stated(&rest, stated)
         || indicator::fractional_radius(&rest).is_some()
+        || indicator::past_eguis_corner(&rest, style.checkbox_frame.corner_radius)
+        || [
+            WidgetState::NONE,
+            WidgetState::CHECKED,
+            mixed_checkbox_state(painted.r),
+        ]
+        .into_iter()
+        .any(|check| states_more(&checkbox.indicator(painted.state | check)))
         || inset_off;
     // egui's own mark is hidden wherever the theme's would stand, also on the box a click
     // in this pass empties or fills (egui paints the value after the click)
@@ -444,7 +452,7 @@ fn add_box(
             indicator::look_of(ui, &part, &own, painted.ground)
         };
         let outline = Outline::stated_box(box_rect, &now, style.checkbox_frame.corner_radius);
-        drawn.paint(ui.painter(), outline, look);
+        drawn.paint(ui.painter(), outline, &now, look);
         on_its_way = drawn.check;
     }
     let mut pen = style.check_stroke;

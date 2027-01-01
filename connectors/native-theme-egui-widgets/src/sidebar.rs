@@ -1252,13 +1252,9 @@ impl Metrics {
                 corners: egui::CornerRadius::ZERO,
                 under_line: 0.0,
             };
-            Highlight::of_at(
-                Some(&s.item(q)),
-                square,
-                "sidebar.item.fill",
-                &mut Vec::new(),
-            )
-            .paint(ui, fill);
+            let part = s.item(q);
+            Highlight::of_at(Some(&part), square, "sidebar.item.fill", &mut Vec::new())
+                .paint_part(ui, fill, &part);
             // the current item of a side bar with the focus in an active window, not selected:
             // `sidebar.item_focus` asked with its flags and `FOCUSED`, `FOCUS_VISIBLE` too where
             // a key gave the focus, round its box, the item's rectangle from the text's leading
