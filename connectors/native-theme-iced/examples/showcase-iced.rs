@@ -456,7 +456,8 @@ fn own_section_gap(r: &native_theme::ResolvedTheme) -> f32 {
 
 /// How one layout distance reads in the inspector's Theme tab: the
 /// platform's value, or `not stated` where it states none, as Widget Info
-/// prints it ([`values::NOT_STATED`]): none is drawn for it.
+/// prints it ([`values::NOT_STATED`]): none is drawn for it, a section gap
+/// aside, for which the pages take their own ([`own_section_gap`]).
 fn layout_value(stated: Option<f32>) -> String {
     match stated {
         Some(v) => px_text(v),
