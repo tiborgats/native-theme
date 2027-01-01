@@ -300,7 +300,9 @@ struct CaretClock {
 /// release, a modifier's release among them, while a modifier's press leaves it alone; and where
 /// egui starts its own again, at a change of the text or the selection and at a press on the
 /// field. Hidden at the blink's hidden half, egui's caret painted since `first` was the next shape
-/// is taken away; the blink's halves are egui's `text_cursor.on_duration` and `off_duration`.
+/// is taken away; the blink's halves are egui's `text_cursor.on_duration` and `off_duration`. Where
+/// the theme states a fade or a time-out of the blink, the connector draws it from the same start
+/// ([`native_theme_egui::caret_blink_from`]).
 fn caret_typed(
     ui: &egui::Ui,
     response: &egui::Response,
@@ -348,6 +350,9 @@ fn caret_typed(
             },
         );
     });
+    if native_theme_egui::caret_blink_from(ctx, response.id, started) {
+        return;
+    }
     let cursor = ui.visuals().text_cursor;
     let (on, off) = (
         f64::from(cursor.on_duration),

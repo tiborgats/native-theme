@@ -217,6 +217,7 @@ pub(crate) fn compile_from(
     SchemeStyles {
         base: Arc::new(finished_base),
         cells,
+        caret_cells: Default::default(),
         frames,
         bar_lines,
         focus_ring: crate::plugin::build_focus_ring_from(&src.focus_ring, notes),

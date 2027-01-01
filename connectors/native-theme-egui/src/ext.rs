@@ -191,10 +191,8 @@ impl NativeThemeUiExt for egui::Ui {
             return self.scope(add_contents);
         };
         let styles = atlas.styles(self.ctx());
-        let style = capped(
-            carry_name_keys(self.style(), styles.cell(role, variant)),
-            atlas.text_size_cap(),
-        );
+        let cell = styles.cell_for(self.ctx(), role, variant);
+        let style = capped(carry_name_keys(self.style(), &cell), atlas.text_size_cap());
         let rings = styles.part_rings(role, variant);
         let look = ScopeLook::of(role, &style, &styles.base, rings);
         self.scope_builder(egui::UiBuilder::new().style(style), |child| {
@@ -226,10 +224,8 @@ impl NativeThemeUiExt for egui::Ui {
             return;
         };
         let styles = atlas.styles(self.ctx());
-        let style = capped(
-            carry_name_keys(self.style(), styles.cell(role, variant)),
-            atlas.text_size_cap(),
-        );
+        let cell = styles.cell_for(self.ctx(), role, variant);
+        let style = capped(carry_name_keys(self.style(), &cell), atlas.text_size_cap());
         let rings = styles.part_rings(role, variant);
         let look = ScopeLook::of(role, &style, &styles.base, rings);
         record_scope(self.ctx(), self.unique_id(), look, true);

@@ -78,6 +78,7 @@
 
 mod accessors;
 mod atlas;
+mod caret;
 #[cfg(test)]
 mod compat;
 #[cfg(test)]
@@ -116,6 +117,7 @@ pub mod widgets;
 pub use accessors::DefaultButton;
 pub use atlas::Note;
 pub use atlas::{Builder, ThemeAtlas};
+pub use caret::caret_blink_from;
 pub use ext::{NativeThemeUiExt, menu_bar_modifier, role_modifier};
 pub use fades::{Blend, FlagFades, Motion, fade, fade_from};
 pub use mapping::*;

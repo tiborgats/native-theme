@@ -507,8 +507,8 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
 /// the resting
 /// slider knob's fill is widgets-crate once its hovered and pressed copies, which rule 0 leaves
 /// egui's own, are gone (EM6); the tool bar separator's fill and width are scoped, the toolbar
-/// scope's line where the bar draws none (kde-more.md K239, K951). Read through
-/// the typed reader.
+/// scope's line where the bar draws none (kde-more.md K239, K951); the caret's blink time-out is
+/// DERIVED once the plugin draws the blink that ends (K3). Read through the typed reader.
 #[test]
 fn verdict_totals_match_the_specification() {
     let column = |v: Verdict| match v {
@@ -532,7 +532,7 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [29, 3, 51, 19],
+        [29, 3, 52, 18],
         [8, 76, 53, 61],
         [15, 140, 46, 84],
         [3, 81, 47, 60],
@@ -550,7 +550,7 @@ fn verdict_totals_match_the_specification() {
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
     assert_eq!(tags.get("widgets-crate").copied(), Some(227));
-    assert_eq!(tags.get("egui-limited").copied(), Some(99));
+    assert_eq!(tags.get("egui-limited").copied(), Some(98));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),

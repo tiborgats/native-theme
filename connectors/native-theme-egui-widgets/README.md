@@ -621,7 +621,9 @@ egui_extras' own `TableBuilder::striped`.
   field the crate can neither hold the caret on until a key's release
   (`CaretTyping::SolidUntilRelease`) nor give a held key its own phase (K806,
   K954, K955). `line_field::LineField` and `spin_box::SpinBox` keep the caret
-  by their own clock there.
+  by their own clock there. The fade of the blink and its end after
+  `caret.blink_timeout_ms` hold for every one of these fields: the connector
+  draws them.
 - egui has one key, `Key::Enter`, for Return and the keypad's Enter, so in a
   dialog under `DialogInteraction::QDialog` the keypad's Enter goes by Return's
   rule: from a control that is no field Shift+ and Alt+keypad Enter press

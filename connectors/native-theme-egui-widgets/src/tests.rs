@@ -30,6 +30,7 @@ use crate::switch::Switch;
 
 mod busy;
 mod button;
+mod caret_fade;
 mod combo_color;
 mod combo_items;
 mod combo_list;

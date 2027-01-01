@@ -1,8 +1,8 @@
 //! The atlas handle, its builder and its diagnostics (spec §4.2, §4.3): `Note`, `ThemeAtlas`,
 //! `AtlasInner`, `SchemeStyles`, `Builder`.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, OnceLock};
 
 use native_theme::{LayoutMetrics, ListInteraction, ResolvedTheme, Scheme};
 
@@ -173,6 +173,9 @@ pub(crate) struct SchemeStyles {
     /// `cells[role.index()][variant.index()]`; a cell with no data of its own shares its
     /// `Normal` `Arc` (spec §3.4), and a `SelectedDisabled` one its `Disabled` `Arc`.
     pub(crate) cells: [[Arc<egui::Style>; 4]; 27],
+    /// Each cell with its caret shown for an endless time (`caret::shown`), made when a pass
+    /// first asks for it ([`SchemeStyles::cell_for`]).
+    pub(crate) caret_cells: [[OnceLock<Arc<egui::Style>>; 4]; 27],
     /// `frames[surface.index()]`.
     pub(crate) frames: [egui::Frame; 13],
     /// Whether a panel framed by `frames[surface.index()]` shows no separator line
@@ -210,6 +213,26 @@ impl SchemeStyles {
             .get(role.index())
             .and_then(|row| row.get(variant.index()))
             .unwrap_or(&self.base)
+    }
+
+    /// The cell a scope of a role in a variant takes in the pass `ctx` runs: with its caret shown
+    /// for an endless time while the blink of the window's focused text field is the install
+    /// plugin's ([`crate::caret`]).
+    pub(crate) fn cell_for(
+        &self,
+        ctx: &egui::Context,
+        role: Role,
+        variant: RoleVariant,
+    ) -> Arc<egui::Style> {
+        let cell = self.cell(role, variant);
+        self.caret_cells
+            .get(role.index())
+            .and_then(|row| row.get(variant.index()))
+            .filter(|_| crate::caret::held(ctx))
+            .map_or_else(
+                || Arc::clone(cell),
+                |slot| Arc::clone(slot.get_or_init(|| crate::caret::shown(cell))),
+            )
     }
 
     /// The rings of a role's part in a variant ([`SchemeStyles::part_rings`]); the indices are

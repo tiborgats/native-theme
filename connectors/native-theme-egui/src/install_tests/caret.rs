@@ -1,0 +1,231 @@
+//! The caret's blink in egui's own text field where the theme states a fade or a time-out of it
+//! (the 0.8.4 spec, §2.1 and §6), on a clock set by hand (`RawInput::time`).
+
+use std::time::Duration;
+
+use egui::Color32;
+use native_theme::{Preset, ResolvedTheme, Theme};
+
+use super::{pass, schemes};
+use crate::{NativeThemeUiExt, Role, RoleVariant, to_color32};
+
+type Res<T> = Result<T, Box<dyn std::error::Error>>;
+
+/// A single-line `TextEdit` under kde-breeze changed by `edit`, in the `Role::Input` scope where
+/// `scoped`, else in none.
+struct Field {
+    ctx: egui::Context,
+    scoped: bool,
+    text: String,
+    /// The theme's caret.
+    color: Color32,
+}
+
+impl Field {
+    /// The field, focused at 10 s.
+    fn new(scoped: bool, edit: impl Fn(&mut ResolvedTheme)) -> Res<Self> {
+        let themes = schemes(&Theme::preset(Preset::KdeBreeze)).map(|mut r| {
+            edit(&mut r);
+            r
+        });
+        let [light, light_inactive, dark, dark_inactive] = &themes;
+        let atlas = crate::to_theme(light, light_inactive, dark, dark_inactive)?;
+        let ctx = egui::Context::default();
+        ctx.set_theme(egui::Theme::Light);
+        atlas.install(&ctx);
+        Ok(Self {
+            ctx,
+            scoped,
+            text: String::new(),
+            color: to_color32(light.colors.caret),
+        })
+    }
+
+    /// A pass at `time` with `events`, the window focused or not, the field given the focus where
+    /// `focus`: the colours of the carets in it and how long until the repaint it asks for.
+    fn pass(
+        &mut self,
+        (time, events): (f64, Vec<egui::Event>),
+        (window, focus): (bool, bool),
+    ) -> (Vec<Color32>, Duration) {
+        let input = egui::RawInput {
+            time: Some(time),
+            focused: window,
+            events,
+            ..Default::default()
+        };
+        let (scoped, text) = (self.scoped, &mut self.text);
+        let out = pass(&self.ctx, input, |ui| {
+            let mut add = |ui: &mut egui::Ui| ui.text_edit_singleline(text);
+            let field = if scoped {
+                ui.native_scope(Role::Input, RoleVariant::Normal, add).inner
+            } else {
+                add(ui)
+            };
+            if focus {
+                field.request_focus();
+            }
+        });
+        // egui's caret is the one upright line of the pass
+        let carets = out
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::LineSegment {
+                    points: [top, bottom],
+                    stroke,
+                } if top.x == bottom.x => Some(stroke.color),
+                _ => None,
+            })
+            .collect();
+        let delay = out
+            .viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .map_or(Duration::MAX, |v| v.repaint_delay);
+        (carets, delay)
+    }
+
+    /// The field focused at `time`, as its blink starts.
+    fn focus(&mut self, time: f64) {
+        for focus in [true, false, false] {
+            let _ = self.pass((time, vec![]), (true, focus));
+        }
+    }
+
+    /// What the field shows at `time`, once the passes egui had been asked for are run.
+    fn at(&mut self, time: f64) -> (Vec<Color32>, Duration) {
+        let _ = self.pass((time, vec![]), (true, false));
+        self.pass((time, vec![]), (true, false))
+    }
+
+    /// How long the base style shows its caret.
+    fn base_shown(&self) -> f32 {
+        self.ctx.global_style().visuals.text_cursor.on_duration
+    }
+}
+
+/// A blink of 500 ms shown and 250 hidden that fades over 125, and ends after 3000.
+fn fading(r: &mut ResolvedTheme) {
+    r.caret.blink_on_ms = Some(500);
+    r.caret.blink_off_ms = Some(250);
+    r.caret.fade_ms = Some(125);
+    r.caret.blink_timeout_ms = Some(3000);
+}
+
+/// T14 (b). The caret of egui's own text field, in the input's scope and in none: whole, half-way
+/// out at the middle of its fade, gone, half-way back, and from its time-out on shown for good,
+/// when no repaint is asked for any more; before that one is asked for at the moment it changes
+/// next. A letter typed starts the blink again. Without the plugin's blink egui's caret is whole
+/// or gone and asks for a repaint for ever; without the scopes' styles the scoped field's is gone
+/// past its time-out.
+#[test]
+fn a_text_field_s_caret_fades_and_stops_shown() -> Res<()> {
+    let ms = Duration::from_millis;
+    for scoped in [false, true] {
+        let mut field = Field::new(scoped, fading)?;
+        let whole = vec![field.color];
+        let half = vec![field.color.gamma_multiply(0.5)];
+        let gone = Vec::new();
+        field.focus(10.0);
+        for (time, carets, delay) in [
+            (10.25, &whole, ms(125)),
+            (10.4375, &half, ms(0)),
+            (10.5, &gone, ms(125)),
+            (10.6875, &half, ms(0)),
+            (10.75, &whole, ms(375)),
+            (12.5, &whole, ms(125)),
+            // the time-out, and where a blink without one has it hidden
+            (13.0, &whole, Duration::MAX),
+            (13.55, &whole, Duration::MAX),
+            (60.0, &whole, Duration::MAX),
+        ] {
+            let shown = field.at(time);
+            assert_eq!(shown, (carets.clone(), delay), "scoped {scoped}, {time}");
+        }
+        let letter = vec![egui::Event::Text("a".to_owned())];
+        let _ = field.pass((61.0, letter), (true, false));
+        assert_eq!(field.text, "a");
+        assert_eq!(field.at(61.25), (whole, ms(125)), "scoped {scoped}");
+        assert_eq!(field.at(61.5), (gone, ms(125)), "scoped {scoped}");
+    }
+    Ok(())
+}
+
+/// In a window without the focus the field has no caret and nothing is asked for; the blink
+/// starts again, shown, with the window's focus.
+#[test]
+fn a_caret_in_the_background_asks_for_nothing() -> Res<()> {
+    let mut field = Field::new(true, fading)?;
+    field.focus(10.0);
+    let _ = field.pass((10.5, vec![]), (false, false));
+    let _ = field.pass((10.5, vec![]), (false, false));
+    let away = field.pass((10.6, vec![]), (false, false));
+    assert_eq!(away, (vec![], Duration::MAX));
+    let back = field.at(20.5);
+    assert_eq!(back, (vec![field.color], Duration::from_millis(375)));
+    Ok(())
+}
+
+/// While the plugin draws the blink the base style shows its caret for an endless time, and has
+/// the theme's again once the focus has left the field; kde-breeze, which states neither a fade
+/// nor a time-out, never changes it, and its caret is whole or gone as egui's clock has it. Were
+/// the time left endless, a field of an atlas installed next would not blink.
+#[test]
+fn the_style_s_time_is_endless_only_while_the_plugin_blinks() -> Res<()> {
+    let mut field = Field::new(false, fading)?;
+    assert_eq!(field.base_shown(), 0.5);
+    field.focus(10.0);
+    assert_eq!(field.base_shown(), f32::INFINITY);
+    field.ctx.memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.surrender_focus(id);
+        }
+    });
+    let _ = field.at(11.0);
+    assert_eq!(field.base_shown(), 0.5);
+
+    let mut kde = Field::new(false, |_| {})?;
+    let on = kde.base_shown();
+    let off = kde.ctx.global_style().visuals.text_cursor.off_duration;
+    kde.focus(10.0);
+    // the field's first change starts egui's own clock, which reads no focus
+    let _ = kde.pass(
+        (10.0, vec![egui::Event::Text("a".to_owned())]),
+        (true, false),
+    );
+    assert_eq!(kde.base_shown(), on);
+    let half_on = 10.0 + 0.5 * f64::from(on);
+    let (carets, delay) = kde.at(half_on);
+    assert_eq!(carets, [kde.color]);
+    assert!(delay < Duration::MAX, "egui asks for its next change");
+    let half_off = 10.0 + f64::from(on) + 0.5 * f64::from(off);
+    assert!(kde.at(half_off).0.is_empty(), "the hidden half");
+    assert_eq!(kde.base_shown(), on);
+    Ok(())
+}
+
+/// An application's own caret in the styles it changed after the install stays as it says:
+/// a steady one is whole and asks for nothing where the theme's would be gone, and one shown for
+/// 2 s blinks by egui's clock. Were either taken over, the caret would be gone at 10.6.
+#[test]
+fn an_application_s_own_caret_stays() -> Res<()> {
+    let mut steady = Field::new(false, fading)?;
+    steady
+        .ctx
+        .all_styles_mut(|s| s.visuals.text_cursor.blink = false);
+    steady.focus(10.0);
+    let shown = steady.at(10.6);
+    assert_eq!(shown, (vec![steady.color], Duration::MAX));
+
+    let mut slow = Field::new(false, fading)?;
+    slow.ctx
+        .all_styles_mut(|s| s.visuals.text_cursor.on_duration = 2.0);
+    slow.focus(10.0);
+    let _ = slow.pass(
+        (10.0, vec![egui::Event::Text("a".to_owned())]),
+        (true, false),
+    );
+    assert_eq!(slow.at(10.6).0, [slow.color]);
+    assert_eq!(slow.base_shown(), 2.0);
+    Ok(())
+}

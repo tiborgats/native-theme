@@ -47,7 +47,7 @@ or the API reference on docs.rs):
 | `window.frame(normal)` corners and shadow | `visuals.{window_corner_radius,window_shadow}` |
 | `colors.window.border` at `layout.border_width`, `layout.corner_radius_lg` | `visuals.{window_stroke,menu_corner_radius}` |
 | `menu.panel(NONE)` shadow (else `popover.panel`'s), where `layout.shadow_enabled` | `visuals.popup_shadow` |
-| `input.field`, `colors.caret`, `caret.{width,blink_*}` | `visuals.text_edit_bg_color`, `visuals.text_cursor` |
+| `input.field`, `colors.caret`, `caret.{width,blink_*,fade_ms}` | `visuals.text_edit_bg_color`, `visuals.text_cursor`; where the theme states a fade or a time-out of the blink, the install plugin draws the blink of the focused text field |
 | `typography.rendering.hinting` | `visuals.text_options.font_hinting` (off for `None`; the others are egui's one way of it, see [Limits](#limits)) |
 | `typography.composition_underline` | both strokes of `visuals.ime_composition` |
 | `scrollbar.{track,thumb}` | `spacing.scroll`, thumb fills; the rest by `ui.native_scroll`, see [Scroll bars](#scroll-bars) |
@@ -1000,6 +1000,19 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `combo_box.edit_focus` where the theme states it, else `combo_box.field`'s
   ring, once its scope's `Ui` is passed to `ring_as_editable_combo_box`, as
   `native-theme-egui-widgets`' editable `ComboBox` does (K948).
+- **The caret's blink:** egui paints the caret or leaves it out, for ever. Where
+  the theme states a fade (`caret.fade_ms`, read beside both blink times) or a
+  time-out (`caret.blink_timeout_ms`), the plugin draws the blink of the
+  focused `egui::TextEdit` itself: in the window's base styles and in the role
+  scopes `text_cursor.on_duration` is then infinite while the field has the
+  focus, and the caret's opacity is set at the end of the pass, with a repaint
+  asked for at its next change alone and none after the time-out. A
+  `text_cursor` with `blink` off, or with times of the application's own, in
+  the base style or in a style given to `native_set_style_with_ring`, is left
+  to egui; one changed on a `Ui` inside a role's scope is not seen. In a menu or
+  a popup styled by `role_modifier` egui's own clock goes on beside the fade,
+  after the time-out too. A field with a clock of its own hands the plugin the start
+  of its blink with `caret_blink_from`.
 - **Tables:** inside `native_scope(Role::List, …)` a `TableBuilder` (and an
   `egui_table` table, which reads the same style) draws the header's fill, the
   line under it, the column lines and the row's padding from the theme. To
