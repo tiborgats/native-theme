@@ -19,8 +19,8 @@ use native_theme::{CornerRadius, PartStyle, ResolvedTheme, WidgetState};
 use super::super::frame::Fade;
 use super::super::{PartFrame, ThemeSource, scroll_area, shadows};
 use super::{
-    Act, KIT_CLOSE, OverlayHost, Shown, bar_strip, close_button, give_back, host, own_bar, padded,
-    panel_sides, upstream_takes, within,
+    Act, KIT_CLOSE, OverlayHost, Shown, bar_strip, close_button, give_back, host, line_bands,
+    own_bar, padded, padding_sides, upstream_takes, within,
 };
 use crate::Mapped;
 
@@ -140,11 +140,14 @@ impl OpenSheet {
     }
 }
 
+/// The home of the sheet's padding.
+const PADDING: &str = "card.container.padding";
+
 /// The sheet's part, where a [`PartFrame`] draws it.
 fn part(r: &ResolvedTheme) -> Mapped<PartStyle> {
     let part = r.card.container(WidgetState::NONE);
     PartFrame::new(&part, "card.container")?;
-    panel_sides(&part, "card.container.padding")?;
+    padding_sides(crate::padding_of(&part), PADDING)?;
     Ok(part)
 }
 
@@ -287,7 +290,8 @@ impl SheetLayer {
             });
             return None;
         };
-        let (padding, bands) = panel_sides(&part, "card.container.padding").ok()?;
+        let padding = padding_sides(crate::padding_of(&part), PADDING).ok()?;
+        let bands = line_bands(&part, PADDING);
         let sheet = (open.build)(Sheet::default(), window, cx);
         let name = sheet.title.clone();
         let on_close = sheet.on_close;
