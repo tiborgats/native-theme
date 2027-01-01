@@ -18369,6 +18369,321 @@ fn the_sample_inlay_hints_sit_at_their_code() {
     );
 }
 
+/// Where `code` first stands in `EDITOR_SAMPLE`, in bytes.
+fn in_the_sample(code: &str) -> usize {
+    crate::support::EDITOR_SAMPLE
+        .find(code)
+        .unwrap_or_else(|| panic!("the editor's sample has no `{code}`"))
+}
+
+/// The code editor's language marks every place of a name `EDITOR_SAMPLE`
+/// declares by `let`, the `let` itself alone as written, whichever place it
+/// is asked about, and nothing for a word no `let` declares: else the editor
+/// would have no name to mark, or would mark keywords.
+#[test]
+fn the_editors_language_marks_every_place_of_a_local() {
+    use gpui_component::input::{Rope, RopeExt as _};
+    use lsp_types::DocumentHighlightKind;
+    let text = Rope::from(crate::support::EDITOR_SAMPLE);
+    let marked = |code: &str| -> Vec<(usize, usize, bool)> {
+        crate::demo_editor::highlights(&text, in_the_sample(code))
+            .into_iter()
+            .map(|mark| {
+                (
+                    text.position_to_offset(&mark.range.start),
+                    text.position_to_offset(&mark.range.end),
+                    mark.kind == Some(DocumentHighlightKind::WRITE),
+                )
+            })
+            .collect()
+    };
+    let place = |code: &str, name: &str, written: bool| {
+        let at = in_the_sample(code);
+        (at, at + name.len(), written)
+    };
+    let theme = vec![
+        place("theme = ", "theme", true),
+        place("theme.resolve_current", "theme", false),
+    ];
+    let resolved = vec![
+        place("resolved = ", "resolved", true),
+        place("resolved.typography.body.family", "resolved", false),
+        place("resolved.typography.body.size_px", "resolved", false),
+        place("resolved, cx", "resolved", false),
+    ];
+    assert_eq!(
+        [
+            marked("theme = "),
+            marked("theme.resolve_current"),
+            marked("resolved, cx"),
+            marked("apply(&resolved"),
+            marked("fn install"),
+        ],
+        [theme.clone(), theme, resolved, Vec::new(), Vec::new()],
+        "the editor's language marks other places"
+    );
+}
+
+/// The code editor's language shows `apply`'s signature inside the brackets
+/// of its call alone, with the argument the caret is in as the active
+/// parameter, and words it as the connector's source declares the function:
+/// a signature that fell behind the source would be shown as its own.
+#[test]
+fn the_editors_language_gives_applys_signature() {
+    use crate::demo_editor::{APPLY_PARAMETERS, APPLY_SIGNATURE, signature, signature_place};
+    use gpui_component::input::Rope;
+    let sample = crate::support::EDITOR_SAMPLE;
+    let text = Rope::from(sample);
+    let active = |at: usize| signature(&text, at).map(|help| help.active_parameter);
+    let call = in_the_sample("apply(&resolved");
+    assert_eq!(
+        signature_place(sample).and_then(active),
+        Some(Some(0)),
+        "the Signature Help button's place is not in the first argument"
+    );
+    assert_eq!(
+        [
+            active(call),
+            active(call + "apply(&resolved".len()),
+            active(call + "apply(&resolved, ".len()),
+            active(call + "apply(&resolved, cx)".len()),
+            active(in_the_sample("cx: &mut App")),
+            active(in_the_sample(")?;\n    let resolved")),
+        ],
+        [None, Some(Some(0)), Some(Some(1)), None, None, None],
+        "the signature is given at other places"
+    );
+    assert!(
+        include_str!("../../src/mapping.rs").contains(&format!("\n{APPLY_SIGNATURE} {{")),
+        "native_theme_gpui::apply is not declared as `{APPLY_SIGNATURE}`"
+    );
+    assert!(
+        APPLY_PARAMETERS
+            .iter()
+            .all(|parameter| APPLY_SIGNATURE.contains(parameter)),
+        "a parameter is not in the signature, so it would never be marked"
+    );
+}
+
+/// The code editor's language renames a local at each of its places,
+/// refuses what is no name, and has no edits for a word no `let` declares.
+#[test]
+fn the_editors_language_renames_a_local_at_every_place() {
+    use crate::demo_editor::{NO_NAME, rename_edits};
+    use gpui_component::input::{Rope, RopeExt as _};
+    let text = Rope::from(crate::support::EDITOR_SAMPLE);
+    let edits = |code: &str, name: &str| {
+        rename_edits(&text, in_the_sample(code), name).map(|edits| {
+            edits
+                .into_iter()
+                .map(|edit| (text.position_to_offset(&edit.range.start), edit.new_text))
+                .collect::<Vec<_>>()
+        })
+    };
+    assert_eq!(
+        edits("theme = ", "desktop"),
+        Ok(vec![
+            (in_the_sample("theme = "), "desktop".to_owned()),
+            (in_the_sample("theme.resolve_current"), "desktop".to_owned()),
+        ])
+    );
+    for refused in ["", "1st", "two words"] {
+        assert_eq!(edits("theme = ", refused), Err(NO_NAME), "`{refused}`");
+    }
+    assert_eq!(edits("fn install", "setup"), Ok(Vec::new()));
+}
+
+/// How many quads the last frame filled in `colour` that reach into the code
+/// editor: one more than before once a popover with that ground opened there.
+fn grounds_over_the_editor(cx: &mut VisualTestContext, colour: gpui::Hsla) -> usize {
+    let editor = bounds_of(cx, "typography-editor");
+    cx.update(|window, _| {
+        let editor = editor.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.background.as_solid() == Some(colour) && q.bounds.intersects(&editor))
+            .count()
+    })
+}
+
+/// The colour the code editor's info claims for `role`.
+fn editor_claim(cx: &mut VisualTestContext, showcase: &Entity<Showcase>, role: &str) -> gpui::Hsla {
+    read(cx, showcase, |_, cx| {
+        let t = Theme::global(cx);
+        crate::info::code::editor_language(crate::info::typography::editor(t), t)
+            .colors
+            .iter()
+            .find(|c| c.role == role)
+            .map(|c| c.value)
+    })
+    .unwrap_or_else(|| panic!("the code editor's info claims no `{role}`"))
+}
+
+/// The button under the code editor opens the signature help in the call of
+/// `apply`, its first parameter active, in a popover on the ground the
+/// editor's info claims; Escape closes it. Without the provider, or without
+/// the button's move of the caret, nothing would open.
+#[gpui::test]
+fn the_signature_help_button_opens_the_signature_help(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Typography);
+    activate(&mut cx);
+    draw(&mut cx);
+    let ground = editor_claim(&mut cx, &showcase, "popovers' bg");
+    let before = grounds_over_the_editor(&mut cx, ground);
+    click(&mut cx, "typography-editor-signature");
+    draw(&mut cx);
+    let open = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let help = this.editor_state.read(cx).signature_help();
+            help.map(|help| help.active_parameter)
+        })
+    };
+    assert_eq!(open(&mut cx), Some(Some(0)), "no signature help opened");
+    let after = grounds_over_the_editor(&mut cx, ground);
+    assert!(
+        after > before,
+        "no popover on {ground:?} is drawn over the editor: {before} quads before, {after} after"
+    );
+    press(&mut cx, "escape");
+    assert_eq!(open(&mut cx), None, "Escape leaves the signature help open");
+}
+
+/// The button under the code editor opens the field for a new name at the
+/// first local, holding its name; a name that is none is refused under the
+/// field, and a proper one replaces the local at both its places in one
+/// step, which one Undo takes back.
+#[gpui::test]
+fn the_rename_button_renames_the_first_local(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Typography);
+    activate(&mut cx);
+    draw(&mut cx);
+    click(&mut cx, "typography-editor-rename");
+    draw(&mut cx);
+    // The field's text, and whether something is said under it.
+    let field = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let session = this.editor_state.read(cx).rename_session()?;
+            let name = session.input()?.read(cx).value().to_string();
+            Some((name, session.error().is_some()))
+        })
+    };
+    let text = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            this.editor_state.read(cx).value().to_string()
+        })
+    };
+    let sample = crate::support::EDITOR_SAMPLE;
+    assert_eq!(field(&mut cx), Some(("theme".to_owned(), false)));
+    // The field opens with the name selected, so typing replaces it.
+    cx.simulate_input("1st");
+    press(&mut cx, "enter");
+    assert_eq!(field(&mut cx), Some(("1st".to_owned(), true)));
+    assert_eq!(text(&mut cx), sample, "a refused name changed the text");
+    press(&mut cx, "backspace backspace backspace");
+    cx.simulate_input("desktop");
+    press(&mut cx, "enter");
+    assert_eq!(field(&mut cx), None, "the field stays open");
+    assert_eq!(
+        text(&mut cx),
+        sample
+            .replace("let theme", "let desktop")
+            .replace("theme.resolve", "desktop.resolve")
+    );
+    cx.dispatch_action(gpui_component::input::Undo);
+    cx.run_until_parked();
+    assert_eq!(text(&mut cx), sample, "one Undo does not take it back");
+}
+
+/// With the caret after the bracket of `apply(`, the editor outlines that
+/// bracket and its partner in the colour its info claims, once the caret
+/// rested for the 50 ms upstream waits.
+#[gpui::test]
+fn the_brackets_at_the_caret_are_outlined_in_their_claim(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    activate(&mut cx);
+    let claimed = editor_claim(
+        &mut cx,
+        &showcase,
+        "bracket pair's outline, foreground at 50%",
+    );
+    let after_the_bracket = in_the_sample("apply(&resolved") + "apply(".len();
+    rest_the_caret(&mut cx, &showcase, after_the_bracket);
+    let editor = bounds_of(&mut cx, "typography-editor");
+    let outlined = cx.update(|window, _| {
+        let editor = editor.scale(window.scale_factor());
+        scene_quads(window)
+            .into_iter()
+            .filter(|q| q.border_color == claimed && editor.contains(&q.bounds.origin))
+            .count()
+    });
+    assert_eq!(
+        outlined, 2,
+        "the pair of brackets is not outlined in {claimed:?}"
+    );
+}
+
+/// Puts the code editor's caret at the byte `at` of its text and draws the
+/// frames that follow once it rested there for longer than the 100 ms
+/// upstream waits before it asks for a name's places.
+fn rest_the_caret(cx: &mut VisualTestContext, showcase: &Entity<Showcase>, at: usize) {
+    use gpui_component::input::RopeExt as _;
+    cx.update(|window, cx| {
+        let editor = showcase.read(cx).editor_state.clone();
+        editor.update(cx, |state, cx| {
+            let position = state.text().offset_to_position(at);
+            state.set_cursor_position(position, window, cx)
+        });
+    });
+    cx.run_until_parked();
+    draw(cx);
+    cx.executor().advance_clock(Duration::from_millis(150));
+    cx.run_until_parked();
+    draw(cx);
+}
+
+/// With the caret at `resolved`, the editor fills that name's four places in
+/// the two colours its info claims, the one its `let` gives it a value at in
+/// the stronger. Read on GPUI Fast alone, as the indent guides' test is: the
+/// fills are paths, which the default engine gives a test no read of.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn the_places_of_a_name_are_filled_in_their_claims(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Typography);
+    activate(&mut cx);
+    let read_at = editor_claim(
+        &mut cx,
+        &showcase,
+        "name at the caret where it is read, foreground at 12%",
+    );
+    let written_at = editor_claim(
+        &mut cx,
+        &showcase,
+        "name at the caret where it is written, foreground at 24%",
+    );
+    rest_the_caret(&mut cx, &showcase, in_the_sample("resolved = "));
+    let editor = bounds_of(&mut cx, "typography-editor");
+    let colours = cx.update(|window, _| {
+        let editor = editor.scale(window.scale_factor());
+        scene_paths(window)
+            .into_iter()
+            .filter(|(bounds, _)| editor.contains(&bounds.origin))
+            .filter_map(|(_, colour)| colour)
+            .collect::<Vec<_>>()
+    });
+    let count = |claimed| colours.iter().filter(|c| **c == claimed).count();
+    assert_eq!(
+        (count(written_at), count(read_at)),
+        (1, 3),
+        "the places of `resolved` are not filled in their claims: {colours:?}"
+    );
+}
+
 /// The Typography page's Markdown letters its link, "project README", in
 /// `link` at rest and in `link_hover` while the pointer is over it
 /// (gpui-component text/mod.rs:54; gpui-base text/inline.rs,

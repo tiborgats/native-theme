@@ -6,6 +6,7 @@ use gpui_component::{h_flex, v_flex};
 use crate::app::Showcase;
 use crate::demo::{self, DecorationKind, HeadingLevel, LabelKind, TextSize, WeightKind};
 use crate::demo_diff;
+use crate::demo_editor;
 use crate::pages::page_root;
 use crate::support::{MARKDOWN_SAMPLE, metric, with_gap};
 use crate::{
@@ -245,6 +246,11 @@ impl Showcase {
                 &self.editor_state,
                 px(240.0),
             ))
+            .child(row().flex_wrap().children(demo_editor::feature_buttons(
+                ui,
+                cx,
+                &self.editor_state,
+            )))
             .child(demo::heading(
                 ui,
                 cx,

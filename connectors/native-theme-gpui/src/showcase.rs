@@ -42,6 +42,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         include_str!("../examples/showcase-gpui/demo_diff.rs"),
     ),
     (
+        "demo_editor.rs",
+        include_str!("../examples/showcase-gpui/demo_editor.rs"),
+    ),
+    (
         "elements.rs",
         include_str!("../examples/showcase-gpui/elements.rs"),
     ),

@@ -10801,7 +10801,8 @@ pub(crate) fn editor(
 ) -> Stateful<Div> {
     // Refined by `native_theme_gpui::geometry::editor`, the platform's line height, where
     // a 0.8.0 theme is installed, the info then given the builder's line.
-    let mut editor_info = info::typography::editor(cx.theme());
+    let mut editor_info =
+        info::code::editor_language(info::typography::editor(cx.theme()), cx.theme());
     let editor = native_info(
         Editor::new(state),
         cx,

@@ -55,6 +55,7 @@ use native_theme_showcase_support::rows;
 
 use crate::chrome;
 use crate::demo_diff;
+use crate::demo_editor;
 use crate::elements;
 use crate::info::InfoRegistry;
 use crate::inspector::{Inspector, PanelLook};
@@ -659,7 +660,8 @@ pub(crate) struct Showcase {
 
     // Typography page
     /// The Typography page's code editor, with the inlay hints of
-    /// `demo::SampleInlayHints`.
+    /// `demo::SampleInlayHints` and the popovers and highlights of
+    /// `demo_editor::SampleLanguage`.
     pub(crate) editor_state: Entity<EditorState>,
     /// The Typography page's `Diff`, over `DIFF_SAMPLE`.
     pub(crate) diff_state: Entity<DiffState>,
@@ -2166,6 +2168,7 @@ impl Showcase {
                 .language("rust")
                 .default_value(EDITOR_SAMPLE);
             state.lsp_mut().inlay_hint_provider = Some(Rc::new(demo::SampleInlayHints));
+            demo_editor::install_providers(&mut state);
             let focus = gpui::Focusable::focus_handle(&state, cx);
             state.set_scrollbar_renderer(demo::editor_scroll_bar(focus));
             state
