@@ -22,8 +22,8 @@ use gpui_component::{IndexPath, Selectable};
 use native_theme::ListInteraction;
 
 use super::{
-    CurrentAct, CurrentItem, CurrentKey, CurrentView, ItemSelection, KeyMenu, ListRow, SelectMove,
-    SelectPress, SelectionMode, SelectionUnit, ThemeSource,
+    CurrentAct, CurrentItem, CurrentKey, CurrentView, ItemSelection, KeyMenu, ListRow, PressSeen,
+    SelectMove, SelectPress, SelectionMode, SelectionUnit, ThemeSource,
 };
 
 /// What a key did to a [`RowSelection`] ([`RowSelection::key`]).
@@ -49,7 +49,7 @@ pub enum RowKeyAct {
 /// [`RowSelection::all`]), the presses ([`RowSelection::pressed`],
 /// [`RowSelection::released`]) and how the rows changed; [`SelectingList`]
 /// and [`SelectingTree`] do so for gpui-component's `List` and `Tree`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct RowSelection {
     current: CurrentItem,
     selection: ItemSelection,
@@ -62,6 +62,9 @@ pub struct RowSelection {
     /// A list's first row's box as its rows were last drawn, from the view's
     /// top left corner with the view scrolled to its top ([`key_menu`]).
     first: Option<Bounds<Pixels>>,
+    /// The last press in the view, on the row that took it, by which the
+    /// next one makes a double click or not ([`RowSelection::press_on`]).
+    press: Option<PressSeen>,
 }
 
 impl Default for RowSelection {
@@ -82,6 +85,7 @@ impl RowSelection {
             focused: false,
             own: None,
             first: None,
+            press: None,
         }
     }
 
@@ -230,6 +234,32 @@ impl RowSelection {
         self.current.pressed();
     }
 
+    /// The press `event` anywhere in the view, before a row takes it
+    /// ([`RowSelection::pressed_anywhere`]), kept to pair with the next.
+    fn press_seen(&mut self, event: &MouseDownEvent, cx: &App) {
+        self.pressed_anywhere();
+        self.press = Some(PressSeen::new(
+            cx.background_executor().now(),
+            event.position,
+            event.button,
+            self.press,
+            &timings(cx),
+        ));
+    }
+
+    /// Whether the press `event`, now on `row`, makes a double click
+    /// ([`PressSeen::doubled`]; where the theme states no rule, by gpui's own
+    /// count), which changes neither the current row nor the selection
+    /// (kde-more.md K446, K501, K554).
+    fn press_on(&mut self, row: usize, event: &MouseDownEvent, cx: &App) -> bool {
+        self.press = self.press.map(|seen| seen.on((row, 0)));
+        if PressSeen::stated(&timings(cx)) {
+            self.press.is_some_and(PressSeen::doubled)
+        } else {
+            event.click_count == 2
+        }
+    }
+
     /// A press `press` on the enabled row `row`: it is current, and the
     /// selection follows the press as [`ItemSelection::pressed`] says, a
     /// Shift press with neither an anchor nor a current row ranging from
@@ -343,6 +373,13 @@ impl RowSelection {
 fn qt_view(cx: &App) -> bool {
     ThemeSource::of(cx)
         .is_some_and(|ThemeSource::Next(r)| r.list.interaction == Some(ListInteraction::QtItemView))
+}
+
+/// The theme's timings, none stated where no theme is set.
+fn timings(cx: &App) -> native_theme::UiTimings {
+    ThemeSource::of(cx)
+        .map(|ThemeSource::Next(r)| r.timings)
+        .unwrap_or_default()
 }
 
 /// How many of a view's `rows` rows, as high as each other, its scroll
@@ -706,7 +743,8 @@ fn list_row_drawn<D: ListSelection>(list: &mut ListState<D>, row: usize, at: Bou
 
 /// A press `event` on `list`'s row `row`: the list takes the focus, a
 /// searchable one its query, and an enabled row the press
-/// ([`RowSelection::pressed`]).
+/// ([`RowSelection::pressed`]), which a double click's second is not
+/// ([`RowSelection::press_on`]).
 fn list_pressed<D: ListSelection>(
     list: &mut ListState<D>,
     row: usize,
@@ -719,6 +757,10 @@ fn list_pressed<D: ListSelection>(
     // Else the List's own element, round its query and its rows, would take
     // the focus from the query as the press goes on to it.
     window.prevent_default();
+    let rows = list.delegate_mut().row_selection_mut();
+    if rows.press_on(row, event, cx) {
+        return;
+    }
     change_list(list, window, cx, |rows, disabled, (_, first)| {
         rows.pressed(row, press, first, &off(disabled));
     });
@@ -942,9 +984,11 @@ impl<D: ListSelection> RenderOnce for SelectingList<D> {
         div()
             .key_context(super::keys::ITEM_ROWS)
             .size_full()
-            .capture_any_mouse_down(move |_: &MouseDownEvent, _, cx| {
-                let _ = pressed.update(cx, |list, _| {
-                    list.delegate_mut().row_selection_mut().pressed_anywhere();
+            .capture_any_mouse_down(move |event: &MouseDownEvent, _, cx| {
+                let _ = pressed.update(cx, |list, cx| {
+                    list.delegate_mut()
+                        .row_selection_mut()
+                        .press_seen(event, cx);
                 });
             })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
@@ -1309,6 +1353,11 @@ impl RenderOnce for SelectingTree {
                     };
                     let press = press_of(event, cx);
                     tree.update(cx, |tree, cx| tree.focus(window, cx));
+                    let double = selection
+                        .update(cx, |selection, cx| selection.rows.press_on(ix, event, cx));
+                    if double {
+                        return;
+                    }
                     change_tree(&selection, &tree, cx, |rows, disabled, (_, first)| {
                         rows.pressed(ix, press, first, &off(disabled));
                     });
@@ -1329,8 +1378,8 @@ impl RenderOnce for SelectingTree {
         div()
             .key_context(super::keys::ITEM_ROWS)
             .size_full()
-            .capture_any_mouse_down(move |_: &MouseDownEvent, _, cx| {
-                let _ = pressed.update(cx, |selection, _| selection.rows.pressed_anywhere());
+            .capture_any_mouse_down(move |event: &MouseDownEvent, _, cx| {
+                let _ = pressed.update(cx, |selection, cx| selection.rows.press_seen(event, cx));
             })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 let focused = focus.is_focused(window);

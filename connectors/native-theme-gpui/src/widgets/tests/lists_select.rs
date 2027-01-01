@@ -343,6 +343,38 @@ fn a_querys_text_keys_stay_its_own(base: &mut TestAppContext) {
     }
 }
 
+/// K446, K554 in a `List`: a double click with Control on a selected row of
+/// two unselects it at its first press alone; under `MultiSelection` a plain
+/// one selects its row. Without the double click told apart its second
+/// press would turn the row over again: [2, 4], then none.
+#[gpui::test]
+fn a_lists_double_click_turns_a_row_over_once(base: &mut TestAppContext) {
+    let (cx, state, _) = rows_window(base, None);
+    click_row(cx, 4, Modifiers::none());
+    click_row(cx, 2, Modifiers::control());
+    assert_eq!(selected(cx, &state), [2, 4]);
+    click_row(cx, 4, Modifiers::control());
+    assert_eq!(selected(cx, &state), [2], "the first press");
+    click_row(cx, 4, Modifiers::control());
+    assert_eq!(selected(cx, &state), [2], "the second");
+    assert_eq!(current(cx, &state), Some(4));
+    // The press after a double click is a first one again.
+    click_row(cx, 4, Modifiers::control());
+    assert_eq!(selected(cx, &state), [2, 4], "the third");
+
+    cx.update(|_, cx| {
+        state.update(cx, |list, cx| {
+            *list.delegate_mut().row_selection_mut() = RowSelection::new(SelectionMode::Multi);
+            cx.notify();
+        });
+    });
+    redraw(cx);
+    assert!(selected(cx, &state).is_empty(), "nothing selected in Multi");
+    click_row(cx, 1, Modifiers::none());
+    click_row(cx, 1, Modifiers::none());
+    assert_eq!(selected(cx, &state), [1], "a plain double click");
+}
+
 /// Whether the list was drawn with the focus.
 fn drawn_focused(cx: &mut VisualTestContext, state: &RowsState) -> bool {
     cx.update(|_, cx| state.read(cx).delegate().row_selection().view_focused())
@@ -646,6 +678,32 @@ fn a_modified_click_keeps_a_folder_open(base: &mut TestAppContext) {
     assert_eq!(entries(cx, &state), 6, "Shift+click");
     click_entry(cx, 0, Modifiers::none());
     assert_eq!(entries(cx, &state), 3, "a plain click closes it");
+}
+
+/// K446, K554 in a `Tree`: as
+/// [`a_lists_double_click_turns_a_row_over_once`].
+#[gpui::test]
+fn a_trees_double_click_turns_a_row_over_once(base: &mut TestAppContext) {
+    let (cx, _, selection) = tree_window(base);
+    click_entry(cx, 3, Modifiers::none());
+    click_entry(cx, 1, Modifiers::control());
+    assert_eq!(tree_ids(cx, &selection), ["a1", "a3"]);
+    click_entry(cx, 3, Modifiers::control());
+    assert_eq!(tree_ids(cx, &selection), ["a1"], "the first press");
+    click_entry(cx, 3, Modifiers::control());
+    assert_eq!(tree_ids(cx, &selection), ["a1"], "the second");
+
+    cx.update(|_, cx| {
+        selection.update(cx, |selection, cx| {
+            *selection.rows_mut() = RowSelection::new(SelectionMode::Multi);
+            cx.notify();
+        });
+    });
+    redraw(cx);
+    assert!(tree_ids(cx, &selection).is_empty(), "nothing in Multi");
+    click_entry(cx, 5, Modifiers::none());
+    click_entry(cx, 5, Modifiers::none());
+    assert_eq!(tree_ids(cx, &selection), ["c"], "a plain double click");
 }
 
 /// Left on an entry of a folder goes to the folder (gpui-base's own key,
