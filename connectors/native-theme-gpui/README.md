@@ -484,6 +484,9 @@ gpui-component's where the theme's cannot be seen:
 | `diff_sized` | gpui-component's `Diff` with its code at `typography.monospace`'s size, which the `Diff` alone multiplies by the window's rem over 16; its headers and line numbers are then as large as gpui-component draws them at a rem of 16 px |
 | `TableSource`, `TableMirror`, `TableCx`, `TablePlace` | A `DataTable`'s columns laid from the right right to left: the application's table asked by its own columns, a column resized from its left edge (under `list.header_line_placement` `AliasedClipped` by the pointer's rounded places in the header, K1118), the widths, the selection and the sort kept across a change of direction, the table at the room's right with `list.header_rest` and its separator in the header's empty area (kde-more.md K246, K256); in a place, a table that selects cells or rows keeps a current cell, moved by the keys and Tab, framed in `list.item_focus`, its disabled rows (`TableSource::row_disabled`) stepped over and drawn disabled (K271, K273 to K277) |
 | `CurrentItem`, `CurrentKey`, `CurrentView`, `CurrentAct` | A view's current item apart from its selection, as a Qt view keeps its current index: made current by the focus, a choice and the keys, kept when its selection is cleared, disabled rows stepped over (`CurrentItem::key_skipping`), rows inserted and removed followed (`CurrentItem::inserted`, `CurrentItem::removed_skipping`) (kde-more.md K271, K273 to K277) |
+| `ItemSelection`, `SelectionMode`, `SelectionUnit`, `RowSelection` | The selected rows, columns or cells of a view, kept as a Qt item view keeps them in its selection mode (one, several, a run, each turned over by a click, none) from the presses, the headers' sections and the keys, with Shift from an anchor and with Control, and followed through rows inserted, removed and reordered; `TableSource::selection_mode` has a `TableMirror` keep one for its table, `RowSelection` is a list's or a tree's with its current row (kde-more.md K1172, K1173, K1182 to K1184, K1258 to K1279) |
+| `SelectingList`, `ListSelection`, `SelectRow`, `SelectingTree`, `TreeSelection` | gpui-component's `List` and `Tree` selecting by a `RowSelection` where the theme states Qt's item views (`list.interaction`), a tree's by its items as folders open and close; elsewhere each as it selects itself |
+| `KeyMenu`, `KeyMenuSlot` | Where the Menu key opens a table's, a list's or a tree's context menu under Qt's item views, the current item's centre, else the view's middle (`TableSource::menu_key`, `ListSelection::menu_key`, `SelectingTree::menu_key`), and `NativeContextMenu::key_menu`'s menu opened there (kde-more.md K1185, K1186, K1218 to K1223) |
 | `ViewFrame` | `list.container` round a list, a table or a tree and its scroll bars: the fill, the line hovered and focused by the theme's fades or transition, the padding, and the theme's focus indicator where it states no focused line |
 
 ```rust,no_run
@@ -1143,6 +1146,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   rows gives the focus and keeps the current cell and the selection
   (K274 to K277), also where the theme states no `list.interaction` and the
   keys and presses are gpui-component's `DataTable`'s;
+  Control with Home and End moves the current cell in a table that selects
+  columns or nothing too, whose source names no selection mode (K256,
+  K1182, K1184), where a press on a column's header in one that selects
+  nothing moves it only under `SelectionMode::NoSelection`;
   `CurrentItem::removed_skipping` and `inserted` keep the
   current item with its row, and `TableMirror::rows_inserted` and
   `rows_removed` the table's selection too. Where the current row is
@@ -1247,6 +1254,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   over the whole cell, hovered and pressed where the cell sorts, at
   `SELECTED` where `HeadCell::selected` says so; `list.header_separator`
   after every section but the one `HeadCell::last` marks; the sort arrow),
+  the grid's lines `list.grid_width` wide (K818; gpui-component's 1 px
+  where the theme states none),
   a row's selected fill, the fill and outline under the pointer (where the
   theme states `list.interaction` the hovered cell's, as KDE's table draws
   it, K217, K275 (1); elsewhere what a click selects: the whole row, past
