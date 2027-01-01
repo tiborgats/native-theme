@@ -1,7 +1,7 @@
 //! GTK's open list where it scrolls: the page keys, and a pointer that rests over it (GN-28,
 //! GN-86.2).
 
-use super::models::{GTK, combo, rest};
+use super::models::{GTK, WIN_UI, combo, rest};
 use super::*;
 
 use egui::Key;
@@ -82,6 +82,37 @@ fn a_list_that_opens_under_the_pointer_keeps_its_mark() -> TestResult {
             rest(&mut list);
         }
         assert_eq!(taken(list), want);
+    }
+    Ok(())
+}
+
+/// The first frame of a list that knows its rows shows the one it opens at, plain and editable:
+/// "Victor", the chosen one, and under GTK's model "Alpha", the first, with "Victor" marked. Asked
+/// for in the first pass that draws it, the row came two frames later, the list at its top until
+/// then.
+#[test]
+fn the_first_frame_shows_the_row_the_list_opens_at() -> TestResult {
+    for (patch, editable, key, at) in [
+        ("", false, Key::F4, "Victor"),
+        ("", true, Key::F4, "Victor"),
+        (WIN_UI, false, Key::F4, "Victor"),
+        (WIN_UI, true, Key::F4, "Victor"),
+        (GTK, false, Key::Space, "Alpha"),
+    ] {
+        let case = format!("{patch}, editable {editable}");
+        let mut list = combo(patch, editable);
+        list.rows = WORDS.map(Item::from).to_vec();
+        list.selected = WORDS.iter().position(|w| *w == "Victor").ok_or("no row")?;
+        list.text = "Victor".to_owned();
+        rest(&mut list);
+        let mut list = list.focused();
+        list.press(key);
+        list.frame(idle());
+        assert!(list.is_open(), "{case}");
+        let first = list.row(at);
+        assert!(first.is_ok(), "{case}: {first:?}");
+        rest(&mut list);
+        assert_eq!(list.row(at), first, "{case}: at rest");
     }
     Ok(())
 }

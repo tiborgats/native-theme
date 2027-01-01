@@ -23,6 +23,7 @@ mod gtk;
 mod icon;
 mod items;
 mod list_place;
+mod opening;
 mod pop_up;
 mod win_ui;
 
@@ -30,6 +31,7 @@ pub use color::{color_row, color_text_row};
 pub use edit::Edited;
 pub use items::Item;
 
+use opening::Phase;
 use pop_up::PopUp;
 
 /// The states egui draws the drop-down's button in its active entry in (`Response::widget_state`).
@@ -595,6 +597,7 @@ impl ComboBox {
                 let knows = !rows.is_empty();
                 let contents = |ui: &mut egui::Ui| {
                     register_popup(ui, Role::ComboBoxList);
+                    popups::no_menu(ui.ctx(), ui.layer_id().id);
                     if let Some(model) = model {
                         model.own_keyboard(ui, button_id, knows);
                     }
@@ -988,8 +991,8 @@ fn bare_row<'a>(
                 label
             });
         plain_mark(ui, &response, selected, label);
-        if themed.is_some() && opens_at(ui, selected) {
-            response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+        if themed.is_some() && opening::asks(ui, selected) {
+            opening::bring(ui, &response);
         }
         return whole(response);
     }
@@ -1010,9 +1013,9 @@ fn bare_row<'a>(
         // the list of GTK's editable drop-down has one current row too, the one with the focus
         let lit = gtk::lit(ui, id);
         let is_current = lit.unwrap_or(is_current);
-        let reveal = |response: egui::Response| {
+        let reveal = |ui: &egui::Ui, response: egui::Response| {
             if shown {
-                response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+                opening::bring(ui, &response);
             }
             response
         };
@@ -1028,7 +1031,7 @@ fn bare_row<'a>(
                 label
             });
             plain_mark(ui, &response, is_current, label);
-            return whole(reveal(response));
+            return whole(reveal(ui, response));
         };
         let qt = lights_one_row(r) || lit.is_some();
         let state = if !qt {
@@ -1106,9 +1109,10 @@ fn bare_row<'a>(
         let (response, shared) = match own_room {
             Some(room) => {
                 let shared = response.rect.translate(egui::vec2(0.0, room.down));
-                (reveal(room.grow(ui, first, response)), shared)
+                let grown = room.grow(ui, first, response);
+                (reveal(ui, grown), shared)
             }
-            None => whole(reveal(response)),
+            None => whole(reveal(ui, response)),
         };
         if let Some(check) = check.as_ref().filter(|_| selected) {
             check.paint(ui, (shared, rtl), state, (label, text));
@@ -1130,36 +1134,6 @@ fn is_first_row(ui: &egui::Ui) -> bool {
         let last = d.get_temp::<u64>(key);
         d.insert_temp(key, pass);
         last != Some(pass)
-    })
-}
-
-/// Whether the next row of the open list `ui` is in, `selected` whether it is the chosen one, is
-/// to be scrolled into view as the list opens: the chosen row in the first pass that draws the
-/// list, not one that only measures it, after a pass that did not. In no later pass: the user
-/// scrolls the list then. Asked once for each row.
-fn opens_at(ui: &egui::Ui, selected: bool) -> bool {
-    /// The last pass a list was laid in, and the one that first drew it since it opened.
-    #[derive(Clone, Copy, Default)]
-    struct Opening {
-        pass: u64,
-        drawn: Option<u64>,
-    }
-    let key = ui
-        .layer_id()
-        .id
-        .with("native_theme_egui_widgets::combo_box::opening");
-    let pass = ui.ctx().cumulative_pass_nr();
-    let sizing = ui.is_sizing_pass();
-    ui.ctx().data_mut(|d| {
-        let opening = d.get_temp_mut_or_default::<Opening>(key);
-        if opening.pass.saturating_add(1) < pass {
-            opening.drawn = None;
-        }
-        opening.pass = pass;
-        if !sizing && opening.drawn.is_none() {
-            opening.drawn = Some(pass);
-        }
-        selected && opening.drawn == Some(pass)
     })
 }
 
@@ -1218,13 +1192,15 @@ fn chosen_label(ui: &egui::Ui, r: &NtResolvedTheme, chosen: bool) -> Option<fade
 
 /// Whether the row `id`, the next of the open list `ui` is in, is the list's current one, the
 /// chosen one (`selected`) until the pointer or a key has moved it; and whether it is to be
-/// scrolled into view now. Asked once for each row, in their order. Where the installed theme
-/// states neither `QComboBox` nor `NsPopUpButton` ([`lights_one_row`]) the list has no current
-/// row of its own: the chosen one is it, scrolled to only as the list opens ([`opens_at`]).
+/// brought into view now ([`opening::bring`]). Asked once for each row, in their order. Where the
+/// installed theme states neither `QComboBox` nor `NsPopUpButton` ([`lights_one_row`]) the list has
+/// no current row of its own: the chosen one is it, scrolled to only as the list opens
+/// ([`opening::asks`]).
 fn current_row(ui: &egui::Ui, id: egui::Id, selected: bool) -> (bool, bool) {
     if !lights_one_row_in(ui.ctx()) {
-        return (selected, opens_at(ui, selected));
+        return (selected, opening::asks(ui, selected));
     }
+    let phase = opening::phase(ui);
     let key = current_key(ui.layer_id().id);
     let pass = ui.ctx().cumulative_pass_nr();
     let mut current: Current = ui
@@ -1249,7 +1225,9 @@ fn current_row(ui: &egui::Ui, id: egui::Id, selected: bool) -> (bool, bool) {
         let hovered = current
             .rows
             .iter()
-            .position(|row| ui.ctx().read_response(*row).is_some_and(|r| r.hovered()));
+            .position(|row| ui.ctx().read_response(*row).is_some_and(|r| r.hovered()))
+            // the rows were not where this pass has them
+            .filter(|_| phase != Phase::Again);
         let focused = ui.memory(|m| m.focused());
         let focused = current.rows.iter().position(|row| focused == Some(*row));
         if focused.is_some() && focused != current.focused {
@@ -1274,8 +1252,8 @@ fn current_row(ui: &egui::Ui, id: egui::Id, selected: bool) -> (bool, bool) {
     }
     current.seen.push(id);
     let is_current = current.is_last(selected);
-    let reveal = is_current && current.reveal && !ui.is_sizing_pass();
-    if reveal {
+    let reveal = is_current && current.reveal;
+    if reveal && !matches!(phase, Phase::Measured | Phase::First) {
         current.reveal = false;
     }
     ui.ctx().data_mut(|d| d.insert_temp(key, current));

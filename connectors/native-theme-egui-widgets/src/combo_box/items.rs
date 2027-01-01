@@ -8,7 +8,7 @@ use native_theme_egui::egui;
 
 use super::pop_up::PopUp;
 use super::{ComboBox, Current, Shown, color, current_key, lights_one_row_in, list_row, popup_id};
-use super::{gtk, win_ui};
+use super::{gtk, opening, win_ui};
 use crate::keyboard;
 
 /// A row of a drop-down that knows its rows ([`ComboBox::show_index`],
@@ -680,6 +680,9 @@ pub(super) fn rows(
         Some(PopUp::Gtk) => gtk::mark(ui.ctx(), ui.layer_id().id, items, chosen),
         _ => chosen,
     };
+    if matches!(model, Some(PopUp::Gtk | PopUp::WinUi)) {
+        opening::by_itself(ui);
+    }
     // GTK's editable one takes a row at the press (GN-92.29)
     let at_press = model == Some(PopUp::Gtk) && field && ui.input(|i| i.pointer.primary_pressed());
     let mut clicked = None;

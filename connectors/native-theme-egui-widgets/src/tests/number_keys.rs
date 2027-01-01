@@ -27,6 +27,9 @@ struct Number {
     top: f64,
     step: f64,
     large: Option<f64>,
+    decimals: usize,
+    /// Its decimal and its group separator.
+    separators: (char, char),
     id: egui::Id,
     field: egui::Rect,
     time: f64,
@@ -43,6 +46,8 @@ impl Number {
             top: 100.0,
             step: 1.0,
             large: None,
+            decimals: 0,
+            separators: ('.', ','),
             id: egui::Id::NULL,
             field: egui::Rect::NOTHING,
             time: 10.0,
@@ -65,6 +70,7 @@ impl Number {
             ..at(self.time)
         };
         let (range, step, large) = (self.low..=self.top, self.step, self.large);
+        let (decimals, (point, group)) = (self.decimals, self.separators);
         let (value, optional) = (&mut self.value, &mut self.optional);
         let (out, response) = response(&self.ctx, input, |ui| {
             let range = range.clone();
@@ -72,7 +78,8 @@ impl Number {
                 Some(value) => SpinBox::optional(value, range),
                 None => SpinBox::new(value, range),
             };
-            let spin = spin.step(step).width(140.0);
+            let spin = spin.step(step).width(140.0).decimals(decimals);
+            let spin = spin.decimal_separator(point).group_separator(group);
             ui.add(match large {
                 Some(large) => spin.large_step(large),
                 None => spin,
@@ -323,6 +330,79 @@ fn a_press_on_an_arrow_gives_the_focus_by_the_model() -> TestResult {
             number.pass(Vec::new());
             let shown = (number.focused(), number.selected());
             assert_eq!(shown, (false, 0), "{name}: moved off the arrow");
+        }
+    }
+    Ok(())
+}
+
+/// Under WinUI's model a press on an arrow leaves the focus in the field that has it, the typed
+/// text read before the step, the caret at the end, and a disabled arrow's leaves it too. Under
+/// a theme that states no interaction egui takes it at the release, as it would under WinUI's
+/// without its rule.
+#[test]
+fn a_press_on_a_win_ui_arrow_keeps_the_focus() -> TestResult {
+    for (theme, keeps) in [
+        (patched_theme(Preset::Windows11, WINUI), true),
+        (NtTheme::preset(Preset::Ios13), false),
+    ] {
+        let mut number = Number::of(&theme);
+        number.focus();
+        let pos = number.up()?;
+        number.pass(vec![Event::PointerMoved(pos)]);
+        if keeps {
+            number.pass(vec![Event::Text("7".to_owned())]);
+        }
+        for (pressed, value) in [(0, if keeps { 8.0 } else { 51.0 }), (1, 100.0)] {
+            if pressed == 1 {
+                number.value = 100.0;
+                number.focus();
+            }
+            number.pass(vec![button(pos, true)]);
+            number.pass_after(0.05, vec![button(pos, false)]);
+            number.pass(Vec::new());
+            assert_eq!(number.value, value, "{keeps}: press {pressed}");
+            assert_eq!(number.focused(), keeps, "{keeps}: press {pressed}");
+        }
+        if keeps {
+            number.value = 50.0;
+            number.pass(Vec::new());
+            number.pass(vec![button(pos, true)]);
+            number.pass_after(0.05, vec![button(pos, false)]);
+            assert_eq!(number.selected(), 0, "nothing selected after a step");
+        }
+    }
+    Ok(())
+}
+
+/// E148: the secondary and the middle button on a WinUI arrow step nothing, and neither takes the
+/// focus from the field that has it nor gives it to one that has not. Were they left to egui, the
+/// field would have it no more after the release.
+#[test]
+fn the_other_buttons_on_a_win_ui_arrow_leave_the_focus() -> TestResult {
+    use egui::PointerButton::{Middle, Secondary};
+    for other in [Secondary, Middle] {
+        for focused in [true, false] {
+            let case = format!("{other:?}, focused {focused}");
+            let mut number = Number::of(&patched_theme(Preset::Windows11, WINUI));
+            if focused {
+                number.focus();
+            }
+            let pos = number.up()?;
+            number.pass(vec![Event::PointerMoved(pos)]);
+            for pressed in [true, false] {
+                number.pass_after(
+                    0.05,
+                    vec![Event::PointerButton {
+                        pos,
+                        button: other,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    }],
+                );
+                number.pass_after(0.05, Vec::new());
+                assert_eq!(number.focused(), focused, "{case}: pressed {pressed}");
+            }
+            assert_eq!(number.value, 50.0, "{case}");
         }
     }
     Ok(())

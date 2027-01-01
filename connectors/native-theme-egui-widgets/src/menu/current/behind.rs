@@ -8,7 +8,7 @@
 use native_theme_egui::egui::{self, FocusDirection, Id, Key};
 
 use super::{Drawn, Model, OpenMenus};
-use crate::popups;
+use crate::{keyboard, popups};
 
 /// What had the focus of a window before its menu.
 #[derive(Clone, Copy, Debug, Default)]
@@ -29,6 +29,8 @@ struct Open {
     menu: Option<Id>,
     /// What gets the focus back.
     before: Option<Id>,
+    /// Whether a key gave the focus to the view that noted it.
+    by_key: bool,
     /// The widget a row's action gave the focus, which then gets it in place of that one
     /// ([`asked`]).
     asked: Option<Id>,
@@ -58,11 +60,18 @@ impl Behind {
         });
     }
 
-    /// Keeps that `menu` shows, and that `before` gets the focus back from it.
-    fn opens(mut self, ctx: &egui::Context, menu: Option<Id>, before: Option<Id>) {
+    /// Keeps that `menu` shows, and that `before` gets the focus back from it, a view which a key
+    /// gave it where `by_key`.
+    fn opens(
+        mut self,
+        ctx: &egui::Context,
+        menu: Option<Id>,
+        (before, by_key): (Option<Id>, bool),
+    ) {
         self.menu = Some(Open {
             menu,
             before,
+            by_key,
             asked: None,
             start: ctx.memory(|m| m.focused()),
             held: menu.is_none_or(|menu| egui::Popup::is_id_open(ctx, menu)),
@@ -82,15 +91,21 @@ impl Behind {
 }
 
 /// Says that a popup is open in this pass over a list, a table or a side bar whose widget `holder`
-/// has the focus. Until the popup is closed a menu of Qt's model has the keys as if nothing had the
-/// focus ([`super::menu_keys`]), and egui's own move of the focus by a key takes it to nothing
+/// has the focus, or a `QMenu` of this crate's rows over any widget `holder` that has it
+/// ([`super::own_keyboard`]). Until the popup is closed a menu of Qt's model has the keys as if nothing had the
+/// focus ([`super::menu_keys`], and [`super::buttons`] for one of egui's own buttons), and egui's own
+/// move of the focus by a key takes it to nothing
 /// behind the menu ([`end`]); then the view has the focus again, as KDE's view keeps it all along
-/// (kde-more.md K1300). Under the other models the menu says itself what has it back ([`shows`]).
+/// (kde-more.md K1300), which is drawn with it meanwhile ([`kept_focus`]). Under the other models the
+/// menu says itself what has it back ([`shows`]).
 pub(crate) fn view_behind(ctx: &egui::Context, holder: Id) {
     watch(ctx);
+    // asked for by the plugin above, in whose hook none is registered
+    keyboard::register(ctx);
     let behind = Behind::of(ctx);
     if behind.menu.is_none_or(|open| open.menu.is_none()) && behind.view() != Some(holder) {
-        behind.opens(ctx, None, Some(holder));
+        let by_key = native_theme_egui::focus_by_key(ctx, holder);
+        behind.opens(ctx, None, (Some(holder), by_key));
     }
     // egui moves the focus by a Tab as the widget that has it is laid, and by an arrow at the end
     // of the pass
@@ -99,9 +114,26 @@ pub(crate) fn view_behind(ctx: &egui::Context, holder: Id) {
     }
 }
 
-/// Whether `id` is the view that has noted a popup open over it ([`view_behind`]).
-pub(super) fn is_view(ctx: &egui::Context, id: Id) -> bool {
-    Behind::of(ctx).view() == Some(id)
+/// The view that has noted a popup open over it ([`view_behind`]).
+pub(super) fn view(ctx: &egui::Context) -> Option<Id> {
+    Behind::of(ctx).view()
+}
+
+/// Whether `id` is that view.
+pub(crate) fn is_view(ctx: &egui::Context, id: Id) -> bool {
+    view(ctx) == Some(id)
+}
+
+/// The view under an open `QMenu` ([`view_behind`]) while egui's focus is in the menu, or on nothing
+/// until the view has it back, and whether a key gave it the focus. KDE's view has the focus all
+/// along (kde-more.md K1300), so it is drawn with it.
+pub(crate) fn kept_focus(ctx: &egui::Context) -> Option<(Id, bool)> {
+    let behind = Behind::of(ctx);
+    let view = behind.view()?;
+    let by_key = behind.menu.is_some_and(|open| open.by_key);
+    let focused = ctx.memory(|m| m.focused());
+    let in_menu = focused.is_none_or(|id| popups::inside(ctx, id));
+    (in_menu && crate::menu::q_menu_in(ctx)).then_some((view, by_key))
 }
 
 /// Has the focus of the window of `ctx` followed from the next pass on, for the menu that may
@@ -166,7 +198,7 @@ pub(in crate::menu) fn shows(
         .or(behind.last.filter(own))
         .or_else(|| from(ctx))
         .or(behind.last);
-    behind.opens(ctx, Some(menu), before);
+    behind.opens(ctx, Some(menu), (before, false));
 }
 
 /// [`shows`] for the menu of the title `title` of GTK's bar: the title gets the focus, whatever
@@ -174,7 +206,7 @@ pub(in crate::menu) fn shows(
 pub(in crate::menu) fn shows_of_title(ctx: &egui::Context, menu: Id, title: Id) {
     let behind = Behind::of(ctx);
     if !behind.is(menu) {
-        behind.opens(ctx, Some(menu), Some(title));
+        behind.opens(ctx, Some(menu), (Some(title), false));
     }
 }
 
@@ -249,7 +281,7 @@ pub(super) fn opener(ctx: &egui::Context, menu: Id) -> Option<Id> {
 }
 
 /// At the end of a pass: gives the focus back where the window's menu has closed and the focus is
-/// on nothing or on a row of it, and not on a widget a row or a press gave it, to the one a row
+/// on nothing or in it, and not on a widget a row or a press gave it, to the one a row
 /// gave it where egui has taken it from there ([`asked`]); once no button is
 /// down or released, at whose click egui takes it again. An arrow moves it from no view behind a
 /// popup ([`view_behind`]), egui's move by one coming after this.
@@ -279,11 +311,14 @@ pub(super) fn end(ctx: &egui::Context) {
         }
         return;
     }
+    // a button of egui's own is no row, and only a view notes a menu of them
+    let view = behind.view().is_some();
+    let in_it = |id| drawn.row(id).is_some() || view && popups::inside(ctx, id);
     behind.menu = None;
     behind.keep(ctx);
     let focused = ctx.memory(|m| m.focused());
     if let Some(before) = open.asked.or(open.before)
-        && focused.is_none_or(|id| drawn.row(id).is_some())
+        && focused.is_none_or(in_it)
     {
         ctx.memory_mut(|m| m.request_focus(before));
         ctx.request_repaint();

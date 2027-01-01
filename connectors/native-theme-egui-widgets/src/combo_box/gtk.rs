@@ -5,7 +5,7 @@
 use native_theme_egui::egui::{self, Event, Id, Key};
 
 use super::items::{Done, Item, Move, place_of};
-use super::pop_up::{key_events, show_row, whole_rows};
+use super::pop_up::{bring, key_events, show_row, whole_rows};
 
 /// A drop-down's list, which keeps its mark while it is closed.
 #[derive(Clone, Debug)]
@@ -318,17 +318,22 @@ pub(super) fn field_open(ctx: &egui::Context, popup: Id, items: &[Item]) {
 /// After the `rows` of an editable drop-down's open list were laid: the row a key or the opening
 /// asked for has the focus, and a row the pointer moves on takes it.
 pub(super) fn entered(ui: &egui::Ui, rows: &[egui::Response]) {
+    let (ctx, popup) = (ui.ctx(), ui.layer_id().id);
     if ui.is_sizing_pass() {
+        let row = ctx.data(|d| d.get_temp(asked(popup)));
+        bring(ui, rows, (row, None));
         return;
     }
-    let (ctx, popup) = (ui.ctx(), ui.layer_id().id);
     let row: Option<usize> = ctx.data_mut(|d| d.remove_temp(asked(popup)));
     if row.is_some() {
-        show_row(rows, row, None);
+        show_row(ui, rows, (row, None));
         ctx.request_repaint();
     } else if ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO) {
         let under = rows.iter().position(egui::Response::hovered);
-        show_row(rows, under, under);
+        show_row(ui, rows, (under, under));
+    } else {
+        let at = rows.iter().position(egui::Response::has_focus);
+        bring(ui, rows, (at, at));
     }
     if let Some(at) = rows.iter().position(egui::Response::has_focus) {
         ctx.data_mut(|d| d.insert_temp(focused(popup), at));
@@ -395,11 +400,12 @@ pub(super) fn mark(
 /// view where it came there, and a row the pointer comes to takes the mark, which Return takes
 /// though the pointer has left the list (GN-28).
 pub(super) fn laid(ui: &egui::Ui, items: &[Item], chosen: Option<usize>, rows: &[egui::Response]) {
-    if ui.is_sizing_pass() {
-        return;
-    }
     let (ctx, popup) = (ui.ctx(), ui.layer_id().id);
     let mut list = List::of(ctx, popup, items, chosen);
+    if ui.is_sizing_pass() {
+        bring(ui, rows, (list.at, list.shown));
+        return;
+    }
     list.whole = whole_rows(ui, rows);
     let under = rows.iter().position(egui::Response::hovered);
     let pointer = ctx.input(|i| i.pointer.latest_pos());
@@ -412,7 +418,7 @@ pub(super) fn laid(ui: &egui::Ui, items: &[Item], chosen: Option<usize>, rows: &
         list.under = under;
     }
     list.pointer = pointer;
-    show_row(rows, list.at, list.shown);
+    show_row(ui, rows, (list.at, list.shown));
     list.shown = list.at;
     list.keep(ctx, popup);
 }

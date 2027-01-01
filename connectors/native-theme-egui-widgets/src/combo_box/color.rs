@@ -8,7 +8,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{Note, ThemeAtlas, to_color32};
 
-use super::{Current, current_key, current_row, item_label, laid_row, list_row};
+use super::{Current, current_key, current_row, item_label, laid_row, list_row, opening};
 use crate::highlight::Highlight;
 use crate::{fade, reads, small_parts, text};
 
@@ -106,7 +106,7 @@ fn swatch_row(
     let size = egui::vec2(ui.available_width(), row_height(ui, ui.style(), swatch));
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     if reveal {
-        response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+        opening::bring(ui, &response);
     }
     let mut state = WidgetState::NONE;
     if !ui.is_enabled() {

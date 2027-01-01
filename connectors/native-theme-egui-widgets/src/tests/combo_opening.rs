@@ -36,14 +36,14 @@ impl Long {
         list
     }
 
-    fn step(&self, events: Vec<egui::Event>) {
+    fn step(&self, events: Vec<egui::Event>) -> egui::FullOutput {
         self.clock.set(self.clock.get() + 0.25);
         self.rows.borrow_mut().clear();
         let input = egui::RawInput {
             events,
             ..at(self.clock.get())
         };
-        let (_, field) = response(&self.ctx, input, |ui| {
+        let (out, field) = response(&self.ctx, input, |ui| {
             let list = ComboBox::from_id_salt("long").selected_text("Chosen");
             let show = list.show_ui(ui, |ui| {
                 self.shown.set(ui.clip_rect());
@@ -62,18 +62,23 @@ impl Long {
             show.response
         });
         self.field.set(field.rect);
+        out
     }
 
-    /// A click on the drop-down and three passes after it. egui lays the list unseen in the
-    /// click's (`egui-0.38.1/src/containers/area.rs`, a sizing pass), draws it in the next and
-    /// takes the row's wish to be seen up in the one after, whose content it has laid by then
-    /// (`scroll_area.rs`, `ScrollArea::begin`): the third shows the row.
-    fn open(&self) {
+    /// A click on the drop-down, whose pass lays the list unseen
+    /// (`egui-0.38.1/src/containers/area.rs`, a sizing pass), and the next frame, the first that
+    /// shows it.
+    fn first_frame(&self) -> egui::FullOutput {
         let at = self.field.get().center();
         for pressed in [true, false] {
             self.step(pointer(at, pressed).events);
         }
-        self.step(vec![]);
+        self.step(vec![])
+    }
+
+    /// [`Self::first_frame`] and two frames after it.
+    fn open(&self) {
+        self.first_frame();
         self.step(vec![]);
         self.step(vec![]);
     }
@@ -147,5 +152,39 @@ fn a_list_opens_with_its_chosen_row_in_view() -> TestResult {
         }
     }
     assert!(without > 0, "every theme here has KDE's drop-down");
+    Ok(())
+}
+
+/// The first frame that shows the list shows its chosen row, drawn where it stays, the first time
+/// the list opens and the next. As egui takes a row's wish up two passes after it, the list stood
+/// two frames at its top.
+#[test]
+fn the_first_frame_of_a_list_shows_its_chosen_row() -> TestResult {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Windows11] {
+        for colors in [false, true] {
+            let case = format!("{preset:?}, colours {colors}");
+            let list = Long::new(&NtTheme::preset(preset), colors);
+            for time in ["first", "again"] {
+                let out = list.first_frame();
+                let (row, shown) = (list.row(CHOSEN)?, list.shown.get());
+                assert!(list.whole(CHOSEN)?, "{case}, {time}: {row:?} in {shown:?}");
+                let words = flat(&out.shapes).into_iter().find_map(|shape| match shape {
+                    egui::Shape::Text(text) if text.galley.text() == format!("Row {CHOSEN}") => {
+                        Some(text.visual_bounding_rect().center())
+                    }
+                    _ => None,
+                });
+                let drawn = words.is_some_and(|at| row.contains(at));
+                assert!(colors || drawn, "{case}, {time}: {words:?} in {row:?}");
+                list.step(vec![]);
+                list.step(vec![]);
+                assert_eq!(list.row(CHOSEN)?, row, "{case}, {time}: at rest");
+                list.step(pressed(egui::Key::Escape).events);
+                list.step(vec![]);
+                list.step(vec![]);
+                assert!(list.row(0).is_err(), "{case}, {time}: closed");
+            }
+        }
+    }
     Ok(())
 }

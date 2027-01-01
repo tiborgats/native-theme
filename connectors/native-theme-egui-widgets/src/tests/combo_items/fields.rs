@@ -1066,6 +1066,28 @@ fn a_letter_completes_from_the_cursor() {
     assert_eq!(field.text, "Apple", "from no row");
 }
 
+/// The part added to a letter with an accent, typed with it, without it, or one after the other,
+/// is selected from the row's next letter on, the row's own accent written with its letter or
+/// behind it. Were the cursor left where it was typed, an accent typed by itself would leave the
+/// "v" out, and the one behind a row's letter would stand in the selection.
+#[test]
+fn an_accented_letter_completes_from_the_next_one() {
+    for row in ["Évora", "E\u{301}vora"] {
+        let end = row.chars().count();
+        for typed in [&["e"][..], &["é"], &["e", "\u{301}"]] {
+            let case = format!("{typed:?} on {row:?}");
+            let mut field = combo(WIN_UI, true).focused();
+            field.rows[3] = Item::from(row);
+            field.press_with(Key::A, Modifiers::COMMAND);
+            for letter in typed {
+                field.letter(letter);
+            }
+            assert_eq!(field.text, row, "{case}");
+            assert_eq!(selected(&field), Some((end - 4, end)), "{case}: \"vora\"");
+        }
+    }
+}
+
 /// A text taken that is no row's leaves no row chosen: a notch then chooses the first one, and the
 /// row chosen before, taken again, is told as a change. Were the last row still chosen, a notch
 /// would find no row after it and leave "foo".

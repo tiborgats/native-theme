@@ -39,7 +39,7 @@ use crate::indicator::{
 };
 use crate::part_rings::{self, ViewRing};
 use crate::row_walk::{Walk, at_release};
-use crate::{fade, layers, marks, motion, popups, reads, scope, small_parts, text, views};
+use crate::{fade, layers, marks, menu, motion, popups, reads, scope, small_parts, text, views};
 
 /// A column's sort, which a sorted title shows ([`Look::title`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -619,6 +619,16 @@ fn focus_in(ui: &egui::Ui, rect: egui::Rect, body: Option<egui::Id>) -> Option<e
     };
     let own = rect.contains(held.interact_rect.center()) || body.is_some() && parent() == body;
     (held.layer_id == ui.layer_id() && own).then_some(id)
+}
+
+/// Whether a key gave the table `id`, of the body `body`, the focus it keeps while a `QMenu` is open
+/// over it in an active window (kde-more.md K1300); `None` where none is, or it had no focus.
+fn kept_in(ui: &egui::Ui, id: egui::Id, body: Option<egui::Id>) -> Option<bool> {
+    let ctx = ui.ctx();
+    let (holder, by_key) = menu::kept_focus(ctx)?;
+    let parent = ctx.viewport(|v| v.prev_pass.widgets.get(holder).map(|w| w.parent_id));
+    let own = holder == id.with("view") || body.is_some() && parent == body;
+    (own && ui.input(|i| i.focused)).then_some(by_key)
 }
 
 /// Gives the view of the table `id` the focus where the pointer went down on its scroll bar or its
@@ -1579,7 +1589,9 @@ fn show_themed<R>(
         .data(|d| d.get_temp::<Cursor>(cursor_id))
         .and_then(|kept| kept.body);
     let held = before.and_then(|rect| focus_in(ui, rect, body));
-    let focused = focused.unwrap_or(held.is_some());
+    // a menu open over the view has egui's focus, and the view is drawn with its own
+    let under_menu = kept_in(ui, id, body).filter(|_| held.is_none());
+    let focused = focused.unwrap_or(held.is_some() || under_menu.is_some());
     let mut state = WidgetState::NONE;
     if !ui.is_enabled() {
         state = WidgetState::DISABLED;
@@ -1899,7 +1911,9 @@ fn show_themed<R>(
         }
         Some(false) | None => None,
     };
-    let by_key = held.is_some_and(|held| native_theme_egui::focus_by_key(&ctx, held));
+    let by_key = held.map_or(under_menu == Some(true), |held| {
+        native_theme_egui::focus_by_key(&ctx, held)
+    });
     // a key's choice waits for its row, the current row the body scrolls to, to be laid (a body
     // may lay the rows in view alone); egui's focus goes to the current cell where a key moved
     // the item or took the focus into the view (a Tab lands on the first cell, a Shift+Tab on

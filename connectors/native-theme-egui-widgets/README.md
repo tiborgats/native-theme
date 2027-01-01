@@ -25,7 +25,7 @@ that no `Style` reaches, this crate draws it:
 | `combo_box::ComboBox::show_index` | A drop-down that knows its rows; where the theme states `combo_box.interaction` `q_combo_box` (K185), with `QComboBox`'s keys: the arrows, Home, End and a letter choose without opening it, and move the highlight of the open list (else egui's own keys), the highlight staying with its item while the rows change (`Item::id` for a row whose text is a live value; else its text, the n-th of rows alike staying the n-th) |
 | `combo_box::ComboBox::show_index_optional` | `show_index` where no row may be chosen: `None` shows the application's own text, the keys go on from no row, and WinUI's Ctrl with Enter or Space clears the choice (windows.md E59) |
 | `combo_box::ComboBox::show_editable` | A drop-down whose text can be typed, which egui does not have |
-| `combo_box::row` | Where the theme states `combo_box.interaction` `q_combo_box` (K132), the open list's one current row, the row the pointer was on last or the focus has come to, the chosen one until then; each row in `combo_box.item`'s look (egui, and the crate where no interaction is stated, highlights the hovered row and the chosen one apart); under every theme the list opens with its chosen row in view |
+| `combo_box::row` | Where the theme states `combo_box.interaction` `q_combo_box` (K132), the open list's one current row, the row the pointer was on last or the focus has come to, the chosen one until then; each row in `combo_box.item`'s look (egui, and the crate where no interaction is stated, highlights the hovered row and the chosen one apart); under every theme the list opens with its chosen row in view, from its first frame on |
 | `combo_box::list_role` | The role a drop-down's open list is laid in, the one `ComboBox` takes by itself: `Role::ComboBoxList` where the theme states `combo_box.list` or `combo_box.item`, else `Role::ComboBox`, the drop-down's own, as before 0.8.3; for egui's own `ComboBox`'s `popup_style` |
 | `combo_box::ComboBox::selected_color`, `combo_box::color_row`, `color_text_row` | A drop-down of colours, which egui does not have: the colour as a box in the field and in each row; `Item::color` gives the same to `show_index` |
 | `dialog::Dialog`, `dialog::buttons` | A dialog with a title, a close button, a body that scrolls between two lines, or over the one above the buttons where the theme draws that alone, and a button row in the platform's order, which comes in and leaves as the theme says, where the theme states `dialog.interaction` `q_dialog` gives the focus to its first widget and has a default button Enter presses (`Dialog::default_button`), Ctrl+Enter too from a text field of one line or of many, adding no line (K585, K586), and Shift+Enter in a field of one line leaving it the focus (K586), under `kirigami_dialog` keeps the focus itself at the open and presses no button at Enter (K234, K377), under either gives the focus back once it is gone; as wide as its content where the theme says so, measured again while it is open when `Dialog::width_key` changes; mirrored from right to left, the body's widgets at the right (egui's `Modal` is one area without a title, gives nothing the focus, fades in and is gone at once; egui's field of one line gives its focus up at Shift+Enter) |
@@ -38,7 +38,7 @@ that no `Style` reaches, this crate draws it:
 | `sidebar::Sidebar` | A side bar's rows: each as wide as its panel, in the theme's margin, padding, corners and each state's look, the icon and text where the theme places them, section headings, and, where the theme states `sidebar.interaction` `k_page_view` (K278, K360), one Tab stop walked by Up, Down, Home, End, Page Up and Page Down, an item chosen at the press of the left, right or middle button and a press on an item shown in part shown whole after the double-click wait as KDE's page list; where it states none, an item chosen at a left press, no key bound and no focus taken (egui's `selectable_label` is a button as wide as its text, each a Tab stop of its own); the Menu key on the focused side bar answers `SidebarResponse::menu_key`, the current item's centre or the view's middle with none, as KDE's list (`views::menu_key_point`, K1218 to K1221); under `gtk_list_box` `SidebarResponse::menu_item` names the item whose menu the right button or the key asks for and its point, and `SidebarResponse::activated` the item a click, Space or Enter selected (GN-89.13, GN-89.14) |
 | `list::CheckRow` | A list's row with a check box before its text: the box at `list.item_check`'s place, 7 from the row's leading edge and its text 9 after it in a row 26 high under kde-breeze (K822), in the check box's look of the row's check state, hovered with the pointer anywhere on the row but in a disabled row, unchanged in a selected row (K1007); a click on the box toggles it alone, not choosing the row; egui has no checkable row |
 | `line_field::LineField` | A field of one line in the theme's field, all its text selected where Tab brings the focus in and the theme states it (K957) (egui's `TextEdit` puts its caret at the end) |
-| `spin_box::SpinBox` | A number field with an arrow up and one down, or a minus and a plus beside each other where the theme says so, each in its own state, its keys, and a held arrow's repeat and the wheel where the theme says; where the theme states `input.interaction` `q_line_edit` its K243 keys (Page Up, Page Down, Ctrl's ten steps, Enter selecting the number) and typed text checked as KDE's Qt checks it (refused, unfinished or a number of the range), Escape passed on; where it states `gtk_entry` Page Up and Page Down ten steps, with Ctrl to the range's ends, no step with Alt, Shift or the Windows key, the middle button of an arrow ten steps and its right button the range's end, the caret before the number and nothing selected after a step, typed text read at Enter, at a step and as the focus leaves, as the number it begins with or else as 0, put into the range, an arrow giving the field the focus, Escape leaving it there and the steps of a held arrow or key growing to ten (GN-23, GN-84.11, GN-84.12, GN-89.27 to GN-89.30); where it states `win_ui_text_box` a page of `large_step`, text read at a step, Enter's release and as the focus leaves, Escape bringing the value back, the wheel with the focus alone, all the text selected as the focus comes (windows.md E62 to E66), and no value for an emptied text where it may have none (`SpinBox::optional`, E64); where it states `ns_text_field` Escape leaving the focus there (F2I-1.7); else Up and Down alone as egui's `DragValue` and text read by `f64::from_str`; the decimal and group separators the application's (`decimal_separator`, `group_separator`; `.` and `,` where unset; a digit, a sign, `e` or `E`, and white space as the decimal one, refused and reported by `SpinBox::fault`; white space such as U+00A0 taken as the group one) (egui's `DragValue` is a number dragged in a button, without arrows) |
+| `spin_box::SpinBox` | A number field with an arrow up and one down, or a minus and a plus beside each other where the theme says so, each in its own state, its keys, and a held arrow's repeat and the wheel where the theme says; where the theme states `input.interaction` `q_line_edit` its K243 keys (Page Up, Page Down, Ctrl's ten steps, Enter selecting the number) and typed text checked as KDE's Qt checks it (refused, unfinished or a number of the range), Escape passed on; where it states `gtk_entry` Page Up and Page Down ten steps, with Ctrl to the range's ends, no step with Alt, Shift or the Windows key, the middle button of an arrow ten steps and its right button the range's end, the caret before the number and nothing selected after a step, typed text read at Enter, at a step and as the focus leaves, as the number it begins with (GN-93.7) or else as 0, put into the range, an arrow giving the field the focus, Escape leaving it there and the steps of a held arrow or key growing to ten (GN-23, GN-84.11, GN-84.12, GN-89.27 to GN-89.30); where it states `win_ui_text_box` a page of `large_step`, text read at a step, Enter's release and as the focus leaves, Escape bringing the value back, the wheel with the focus alone, an arrow leaving the focus where it is, all the text selected as the focus comes (windows.md E62 to E66), and no value for an emptied text where it may have none (`SpinBox::optional`, E64); where it states `ns_text_field` Escape leaving the focus there (F2I-1.7); else Up and Down alone as egui's `DragValue` and text read by `f64::from_str`; the decimal and group separators the application's (`decimal_separator`, `group_separator`; `.` and `,` where unset; a digit, a sign, `e` or `E`, and white space as the decimal one, refused and reported by `SpinBox::fault`; white space such as U+00A0 taken as the group one) (egui's `DragValue` is a number dragged in a button, without arrows) |
 | `tab::label_on_row`, `tab::least_width`, `tab::label` | A tab's label with its baseline on the pixel row the theme states, the font's ascent and descent centred in the tab (egui centres the text line); a text-only tab's least width, its label's natural width as Qt sizes it in the tab's padding, at least the tab's least width (egui's `Button` reads no least width from the style), and its label at that natural width (egui lays some texts a fraction of a pixel wider) |
 | `tab::separators`, `tab::bar_line` | The lines on the boundaries of a row's tabs, none beside a tab the theme hides them at, and the line under the bar, open under the selected tab (egui has no row of tabs: the application lays buttons and calls the two with their places) |
 | `date_picker::DatePickerButton` | A date on a button that opens the theme's calendar, with KDE's keys where the theme states `calendar.interaction` `KDatePicker`, a button to today, a field for a typed date and the year's weeks, and rows of dates counted from today under them where the theme says so, every name of it the application's to translate (egui has no date picker; egui_extras' writes its sizes, its names and the mark on today in itself) |
@@ -165,7 +165,8 @@ fn fruit(ui: &mut egui::Ui, choice: &mut usize) {
   gradient, a side with a line of its own or a continuous corner is drawn so,
   in the state it is in; on the way from one state to another its box is filled
   in one colour, a gradient's the one halfway along it, and so is a dialog's
-  button row, which `fills_unmapped` reports (`Note::Unmapped`). A radial
+  button row, which `fills_unmapped` reports (`Note::Unmapped`). A popover's
+  arrow without a fill of its own goes on in its panel's gradient. A radial
   gradient is not drawn: a fill composed of it alone falls back to egui's
   default and is reported there too.
 - **A dialog that grows in:** `dialog.entrance = "scale_fade"` grows the panel
@@ -518,7 +519,7 @@ removing the current row of a table that selects columns or nothing makes the
 next row current by K275's rule, the selection untouched. While a menu or another popup is open
 over a table, a list or a side bar no key reaches the view: the menu has them
 (K643), and once it is closed the view has the focus and its keys again, with no
-click between (K1300). Ctrl+A is
+click between; under a `QMenu` it is drawn with the focus all along (K1300). Ctrl+A is
 the key in A's place on a Latin key map as egui reads it; on another script's
 key map (K1271, not measured) egui's own reading stands. The table's
 documentation (`Table::selection`) states each rule.
@@ -630,14 +631,16 @@ egui_extras' own `TableBuilder::striped`.
   takes them.
 - A number field under `win_ui_text_box`: `SpinBox::optional`'s, whose value may be none, has
   none once its emptied text is read, and then no step steps it, as WinUI's (windows.md E64);
-  `SpinBox::new`'s is always a number, so an emptied one goes back to it. Not read, and egui's
-  here: a press on an arrow takes the focus from the field as any press outside it does; Shift
-  with the keys steps as without. Under `gtk_entry` the page keys do not grow while held, which
-  was not measured, nor how a text with a decimal separator or an exponent is read: the longest
-  beginning of it that the field reads as a number counts there. A group separator ends that
-  number: with `,` as the group separator "1,234" is read as 1, unless the application parses
-  the text (`SpinBox::parse`). Under `ns_text_field` the keys, the arrows and the wheel are
-  egui's.
+  `SpinBox::new`'s is always a number, so an emptied one goes back to it. A press on an arrow,
+  with any button, leaves the focus where it is (E148). Not read: Shift
+  with the keys steps as without, and a text that holds a group separator is no number, unless
+  the application parses it (`SpinBox::parse`). Under `gtk_entry` a typed number ends at a group
+  separator and at a blank, as GTK's own does, which knows no thousands: "1,234", "1,5" and
+  "1 234" are 1; a comma that is the application's decimal separator counts as one, and a point
+  always does (GN-93.7). Not measured there, and chosen here: the page keys do not grow while
+  held, of a point and a comma in one text the longest beginning that is a number counts, and a
+  step rounds the value to the decimals shown, where typing rounds its text alone. Under
+  `ns_text_field` the keys, the arrows and the wheel are egui's.
 - A list and a table under GTK's and AppKit's models (`list.interaction`
   `gtk_list_box`, GN-29, and `ns_table_view`, F2I-3)
   have one current row. GTK's: Down, Up, Home, End, Page Down and Page Up (the
@@ -741,10 +744,12 @@ egui_extras' own `TableBuilder::striped`.
   drop-down that may have none (`ComboBox::show_index_optional`, E59). An undo, a
   paste and a deletion complete nothing, a letter completes the text wherever the
   cursor is, with a disabled row's too (E123), and a text taken that is no row's
-  leaves no row chosen. Not
-  done: letters with an accent as those without (the width and the
-  case of letters are not counted, as in WinUI). Chosen here: a page is the
-  rows whole in view, and Home and End in an editable one's open list are the text's.
+  leaves no row chosen. The case, the accents and the width of letters and katakana against
+  hiragana are not counted, `ø` is `o`, `ł` is `l` and `ß` is `ss`, and a text with more letters than
+  a row finds it not, as in WinUI (E57, E149). Not as there: where the user's language has such a
+  letter as one of its own, as Hungarian `ö`, WinUI tells it from the plain one, and this does not.
+  Chosen here: a page is the rows whole in view, and Home and End in an editable one's open list are
+  the text's.
 - An open list under these three has the keyboard alone, as a menu has (below), and
   the Escape that closes it closes nothing round it (GN-86.4); under WinUI's it does
   nothing more until it is released, its repeats included (E120). Where the rows are
@@ -793,10 +798,35 @@ egui_extras' own `TableBuilder::striped`.
   menu keeps the focus it has, for the rows that act on it: Down then goes to the
   first row and Up to the last. Not measured, and chosen here: AppKit's Up stays on the first
   row; Enter and Space on a row run it and close every menu.
-- Under `q_menu` an application's menu of egui's own buttons, over a focused table,
-  list or side bar, takes no arrow and no letter; the view behind takes none either.
-- While a menu is open under `q_menu`, Ctrl with a letter still reaches the
-  application's own shortcuts, where KDE's menu uses it up (K1300).
+- While a menu of this crate's rows is open under `q_menu`, neither the application nor
+  the widget behind it, a text field too, gets a key, the arrows, Return and Escape
+  included (K1300), nor what an input method types. The widget has the focus again once
+  the menu is closed; egui draws a text field without its caret and its selection while
+  a row has it, and the field's `Response::lost_focus` is true at the first key that
+  reaches a row: an edit ended there ends with the menu still open, and `SpinBox` takes
+  or drops what is typed as at any other loss of the focus. A widget of the
+  application's own in such a menu is clicked by Return, and only one that takes a
+  drag, a field or a slider, reads the other keys. A menu the application holds open
+  itself (`egui::Popup::open_bool`) keeps egui's keys.
+- Under `q_menu` a menu of egui's own buttons (`egui::Popup::menu`,
+  `Response::context_menu`) over a focused table, list or side bar has a `QMenu`'s
+  arrows, Home, End, page keys, Return and Escape, in a `menu::BarTitle` Left and Right
+  to the next title's menu too, and no key reaches the view behind it or the
+  application (K1300). Its buttons mark no letter, so none does anything in it (K580);
+  Return runs a button, and the menu closes only where the application closes it
+  (`Ui::close`); an arrow that comes to a submenu's button opens the submenu, as
+  egui's; Escape closes a submenu alone, but every menu where the pointer rests on the
+  submenu's button, at which egui would open it again; a menu with a text field or a
+  slider of egui's keeps egui's own keys.
+  Letters need rows of `menu::Item` and `menu::SubMenu`. Over anything else that has the
+  focus, a text field too, such a menu has egui's keys, and the application hears the
+  others: egui tells a menu from no other popup, and one under a field may complete what
+  is typed in it.
+- For the same reason a bare `egui::Popup` with buttons, open over a focused table, list
+  or side bar under `q_menu`, counts as such a menu, whatever it is. `popover::show`,
+  the calendar and the lists of the drop-downs do not: their buttons have egui's keys,
+  and the application hears its own.
+- Tab does nothing in a menu open under `q_menu` (not measured, and chosen here).
 - `list.takes_focus_at_press` says whether a press on a row gives the list or the
   table the focus, where the theme states no Qt view: `true`, it does; `false`,
   the widget that has the focus keeps it, which egui takes from it at the click

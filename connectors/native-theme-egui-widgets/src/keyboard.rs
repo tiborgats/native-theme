@@ -1,13 +1,21 @@
 //! Whose the keyboard is while a menu or a drop-down's list is open under a model of GTK, AppKit
-//! or WinUI: the popup's alone (GN-27 and GN-84.8 have the focus in it). A key its model does not
+//! or WinUI, and while a `QMenu` is: the popup's alone (GN-27 and GN-84.8 have the focus in it;
+//! kde-more.md K1300). A key its model does not
 //! read does nothing, and reaches neither the popup nor what lies behind it; an application's
-//! shortcut, Ctrl or Cmd with a letter, goes on. egui hands every widget and the application one
+//! shortcut, Ctrl or Cmd with a letter, goes on, but not past a `QMenu` ([`own_all`]). egui hands
+//! every widget and the application one
 //! input, so the keys are taken out of it before the pass, and kept for the popup
 //! ([`dropped`]), which reads a letter of them, or an arrow while the focus is on what opened it.
+//! Past a `QMenu` goes none at all: the keys its own rows read are in the input only while their
+//! code runs ([`given`]), and the release of a key it took is taken too.
 
 use std::collections::HashMap;
 
-use native_theme_egui::egui::{self, Event, Id, Key, LayerId, Modifiers, ViewportId};
+use native_theme_egui::egui::{
+    self, Event, FocusDirection, Id, ImeEvent, Key, LayerId, Modifiers, ViewportId,
+};
+
+use crate::{menu, popups};
 
 /// The popups of a viewport that have its keyboard, as a pass drew them.
 #[derive(Debug)]
@@ -17,9 +25,23 @@ struct Owner {
     holder: Option<Id>,
     /// Whether the holder is a field that is typed in, as an editable drop-down's.
     typed_in: bool,
+    /// Whether they are `QMenu`s, which have an application's shortcuts too, and their `keys` with
+    /// the focus behind them as well, out of the input ([`given`]).
+    all: bool,
     /// The keys their model reads, without a modifier.
     keys: &'static [Key],
     focus: Focus,
+}
+
+/// What a pass has for the rows of a `QMenu` ([`given`]).
+#[derive(Debug)]
+struct Given {
+    /// The keys they read, without a modifier.
+    keys: &'static [Key],
+    /// The presses of them that are out of the input.
+    events: Vec<Event>,
+    /// The menus.
+    layers: Vec<LayerId>,
 }
 
 /// Where the focus was as the pass ended.
@@ -40,8 +62,11 @@ struct View {
     owner: Option<Owner>,
     /// The events taken out of the pass's input, each with how many left in it came before.
     dropped: Vec<(usize, Event)>,
-    /// The keys held since a press that was taken out, which are not among egui's.
-    down: Vec<Key>,
+    /// `None` where the pass's keys are no `QMenu`'s.
+    given: Option<Given>,
+    /// The keys held since a press that was taken out, which are not among egui's, each with whether
+    /// a `QMenu` took it, which takes its release too.
+    down: Vec<(Key, bool)>,
     /// The key that is still held after it closed a popup of the widget ([`use_up`]).
     held: Option<(Id, Key)>,
 }
@@ -60,12 +85,17 @@ impl egui::Plugin for Keyboard {
 
     fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx();
+        let Some(view) = self.views.get_mut(&ctx.viewport_id()) else {
+            return;
+        };
         // the release of a key that is used up is left to egui, which keeps the keys held by it
-        if let Some(view) = self.views.get_mut(&ctx.viewport_id())
-            && let Some((_, key)) = view.held
+        if let Some((_, key)) = view.held
             && take_release(ctx, key)
         {
             view.held = None;
+        }
+        if let Some(given) = &view.given {
+            move_by(ctx, given);
         }
     }
 
@@ -76,17 +106,24 @@ impl egui::Plugin for Keyboard {
         };
         let held = view.held;
         view.held = held.filter(|(id, _)| ctx.memory(|m| m.focused()) == Some(*id));
-        if !crate::popups::any_open(ctx) {
+        if !popups::any_open(ctx) {
             view.owner = None;
         }
         let Some(owner) = &mut view.owner else {
             return;
         };
-        let focused = focused(ctx);
-        owner.focus = match focused {
+        // a submenu of a field alone lays no row, which would tell its layer
+        let inside = |r: &egui::WidgetRect| {
+            if owner.all {
+                menu::in_chain(ctx, r.layer_id, &owner.layers)
+            } else {
+                owner.layers.contains(&r.layer_id) || popups::inside(ctx, r.id)
+            }
+        };
+        owner.focus = match focused(ctx) {
             Some(r) if Some(r.id) == owner.holder && owner.typed_in => Focus::Holder,
             Some(r) if Some(r.id) == owner.holder => Focus::Row,
-            Some(r) if !owner.layers.contains(&r.layer_id) => Focus::Behind,
+            Some(r) if !inside(&r) => Focus::Behind,
             Some(r) if r.sense.senses_drag() => Focus::Field,
             Some(_) => Focus::Row,
             None => Focus::Behind,
@@ -98,13 +135,15 @@ impl egui::Plugin for Keyboard {
             return;
         };
         view.dropped.clear();
+        view.given = None;
         if !input.focused {
             view.held = None;
             view.down.clear();
         }
         // egui marks a repeat after this, from the presses it is given alone
-        let mut held = ctx.input_for(input.viewport_id, |i| i.keys_down.clone());
-        held.extend(&view.down);
+        let mut eguis = ctx.input_for(input.viewport_id, |i| i.keys_down.clone());
+        let mut held = eguis.clone();
+        held.extend(view.down.iter().map(|(key, _)| *key));
         for event in &mut input.events {
             let Event::Key {
                 key,
@@ -119,7 +158,6 @@ impl egui::Plugin for Keyboard {
                 *repeat = !held.insert(*key);
             } else {
                 held.remove(key);
-                view.down.retain(|down| down != key);
             }
         }
         if let Some((_, used_up)) = view.held {
@@ -132,32 +170,108 @@ impl egui::Plugin for Keyboard {
                 _ => true,
             });
         }
-        let Some(owner) = view.owner.take() else {
-            return;
+        // a field in the popup has every key
+        let owner = (view.owner.take()).filter(|owner| owner.focus != Focus::Field);
+        let keys: &'static [Key] = match &owner {
+            None => &[],
+            Some(owner) if owner.focus == Focus::Behind && !owner.all => &[Key::Escape],
+            Some(owner) => owner.keys,
         };
-        let keys = match owner.focus {
-            Focus::Field => return,
-            Focus::Row | Focus::Holder => owner.keys,
-            Focus::Behind => &[Key::Escape],
-        };
-        let typed_in = owner.focus == Focus::Holder;
+        let all = owner.as_ref().is_some_and(|owner| owner.all);
+        let typed_in = (owner.as_ref()).is_some_and(|owner| owner.focus == Focus::Holder);
+        let mut given = Vec::new();
         for event in std::mem::take(&mut input.events) {
-            if goes_on(&event, keys) || typed_in && is_a_fields(&event) {
-                input.events.push(event);
-            } else {
-                if let Event::Key { key, .. } = &event
-                    && !view.down.contains(key)
-                {
-                    view.down.push(*key);
+            let rows = all && is_read(&event, keys);
+            let goes = !rows && goes_on(&event, keys) && !(all && is_an_applications(&event));
+            let goes = owner.is_none() || goes || typed_in && is_a_fields(&event);
+            if let Event::Key { key, pressed, .. } = &event {
+                let at = view.down.iter().position(|(down, _)| down == key);
+                let taken = at.map(|at| view.down.swap_remove(at));
+                if !*pressed {
+                    if taken.is_some_and(|(_, by_menu)| by_menu) {
+                        continue;
+                    }
+                    eguis.remove(key);
+                } else if goes {
+                    if taken.is_some() {
+                        // a key still held from a press egui has not seen: it marks the repeat itself
+                        ctx.input_mut_for(input.viewport_id, |i| i.keys_down.insert(*key));
+                    }
+                    eguis.insert(*key);
+                } else if !eguis.contains(key) {
+                    view.down.push(taken.unwrap_or((*key, all)));
                 }
+            }
+            if goes {
+                input.events.push(event);
+            } else if rows {
+                given.push(event);
+            } else {
                 view.dropped.push((input.events.len(), event));
             }
+        }
+        if let Some(owner) = owner.filter(|owner| owner.all) {
+            view.given = Some(Given {
+                keys,
+                events: given,
+                layers: owner.layers,
+            });
         }
     }
 }
 
+/// At the start of a pass, what egui's focus does by the keys `given` taken out of its input
+/// (`Focus::begin_pass`): an arrow moves it, and Escape takes it away, but not from the widget
+/// behind the menu, which gets no key (kde-more.md K1300). And Return clicks the focused widget of a
+/// menu that is no row of this crate's, whose code the keys are given to ([`given`]).
+fn move_by(ctx: &egui::Context, given: &Given) {
+    for event in &given.events {
+        let Event::Key { key, .. } = event else {
+            continue;
+        };
+        let to = match key {
+            Key::ArrowDown => FocusDirection::Down,
+            Key::ArrowUp => FocusDirection::Up,
+            Key::ArrowLeft => FocusDirection::Left,
+            Key::ArrowRight => FocusDirection::Right,
+            Key::Enter | Key::Escape => {
+                let Some(id) = ctx.memory(|m| m.focused()) else {
+                    continue;
+                };
+                if *key == Key::Escape {
+                    if !menu::is_view(ctx, id) {
+                        ctx.memory_mut(|m| m.surrender_focus(id));
+                    }
+                } else if !menu::is_row(ctx, id)
+                    && popups::layer_of(ctx, id)
+                        .is_some_and(|layer| menu::in_chain(ctx, layer, &given.layers))
+                {
+                    ctx.input_mut(|i| i.events.push(click_on(id)));
+                }
+                continue;
+            }
+            _ => continue,
+        };
+        ctx.memory_mut(|m| m.move_focus(to));
+    }
+    if !given.events.is_empty() {
+        // as egui asks for one after a pass with a key in its input
+        ctx.request_repaint();
+    }
+}
+
+/// The event that clicks `button`, whatever has the focus.
+pub(crate) fn click_on(button: Id) -> Event {
+    Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+        action: egui::accesskit::Action::Click,
+        target_tree: egui::accesskit::TreeId::ROOT,
+        target_node: button.accesskit_id(),
+        data: None,
+    })
+}
+
 /// Whether `event` is left in the input while a popup that reads `keys` has the keyboard: a
-/// release and a modifier pressed alone are.
+/// release and a modifier pressed alone are, and an input method's event that types nothing.
 pub(crate) fn goes_on(event: &Event, keys: &[Key]) -> bool {
     match event {
         Event::Key {
@@ -165,14 +279,20 @@ pub(crate) fn goes_on(event: &Event, keys: &[Key]) -> bool {
             pressed: true,
             modifiers,
             ..
-        } => {
-            is_modifier(*key)
-                || (!modifiers.any() && keys.contains(key))
-                || is_shortcut(*key, *modifiers)
-        }
-        Event::Text(_) => false,
+        } => is_modifier(*key) || is_read(event, keys) || is_shortcut(*key, *modifiers),
+        // an empty one ends a composition in the field behind
+        Event::Ime(ImeEvent::Preedit { text, .. } | ImeEvent::Commit(text)) => text.is_empty(),
+        Event::Text(_) | Event::Ime(_) => false,
         _ => true,
     }
+}
+
+/// Whether `event` is a press of one of `keys` without a modifier.
+fn is_read(event: &Event, keys: &[Key]) -> bool {
+    matches!(
+        event,
+        Event::Key { key, pressed: true, modifiers, .. } if !modifiers.any() && keys.contains(key)
+    )
 }
 
 /// Whether egui's text field reads `event`: the text typed, by whatever key, the keys that move
@@ -194,6 +314,21 @@ fn is_a_fields(event: &Event) -> bool {
         Key::Enter => modifiers.matches_logically(Modifiers::NONE),
         Key::Tab => modifiers.is_none() || modifiers.shift_only(),
         Key::Escape => modifiers.is_none(),
+        _ => false,
+    }
+}
+
+/// Whether `event` is the press of an application's shortcut: Ctrl or Cmd with a letter, and the
+/// three egui has events of their own for.
+fn is_an_applications(event: &Event) -> bool {
+    match event {
+        Event::Key {
+            key,
+            pressed: true,
+            modifiers,
+            ..
+        } => is_shortcut(*key, *modifiers),
+        Event::Copy | Event::Cut | Event::Paste(_) => true,
         _ => false,
     }
 }
@@ -232,19 +367,32 @@ pub(crate) fn is_modifier(key: Key) -> bool {
 /// `keys`, with the widget that keeps the focus for its rows where one does. A menu and the
 /// submenus opened from it have it together.
 pub(crate) fn own(ctx: &egui::Context, layer: LayerId, holder: Option<Id>, keys: &'static [Key]) {
-    own_with(ctx, layer, (holder, false), keys);
+    own_with(ctx, layer, (holder, false, false), keys);
+}
+
+/// [`own`] for a `QMenu`, which has every key, an application's shortcut too, and which the view it
+/// is open over keeps the focus under (kde-more.md K1300): `keys` are its rows' wherever the focus is
+/// ([`given`]), and the others kept for it ([`dropped`]).
+pub(crate) fn own_all(ctx: &egui::Context, layer: LayerId, keys: &'static [Key]) {
+    own_with(ctx, layer, (None, false, true), keys);
+}
+
+/// Registers the plugin that takes the keys, for what calls [`own_all`] from inside a plugin of its
+/// own.
+pub(crate) fn register(ctx: &egui::Context) {
+    let _ = ctx.plugin_or_default::<Keyboard>();
 }
 
 /// [`own`] for the list of the field `holder`, which keeps the focus and has the keys it is typed
 /// in with beside `keys`.
 pub(crate) fn own_beside(ctx: &egui::Context, layer: LayerId, holder: Id, keys: &'static [Key]) {
-    own_with(ctx, layer, (Some(holder), true), keys);
+    own_with(ctx, layer, (Some(holder), true, false), keys);
 }
 
 fn own_with(
     ctx: &egui::Context,
     layer: LayerId,
-    (holder, typed_in): (Option<Id>, bool),
+    (holder, typed_in, all): (Option<Id>, bool, bool),
     keys: &'static [Key],
 ) {
     let viewport = ctx.viewport_id();
@@ -255,10 +403,12 @@ fn own_with(
         layers: Vec::new(),
         holder,
         typed_in,
+        all,
         keys,
         focus: Focus::Behind,
     });
-    (owner.holder, owner.typed_in, owner.keys) = (holder, typed_in, keys);
+    (owner.holder, owner.typed_in) = (holder, typed_in);
+    (owner.all, owner.keys) = (all, keys);
     if !owner.layers.contains(&layer) {
         owner.layers.push(layer);
     }
@@ -291,6 +441,60 @@ fn take_release(ctx: &egui::Context, key: Key) -> bool {
     })
 }
 
+/// Lets `rows`, this crate's code of an open `QMenu`, read the keys the menu has in this pass out of
+/// the input, where they are neither before nor after it: nothing else of the window hears them
+/// (kde-more.md K1300). Where the keys are no `QMenu`'s ([`own_all`]) the input is left as it is.
+pub(crate) fn given<R>(ctx: &egui::Context, rows: impl FnOnce() -> R) -> R {
+    give(ctx);
+    let laid = rows();
+    take_back(ctx);
+    laid
+}
+
+/// Lays `add`, an application's part of a menu, in the midst of [`given`] without those keys.
+pub(crate) fn apart<R>(ctx: &egui::Context, add: impl FnOnce() -> R) -> R {
+    take_back(ctx);
+    let laid = add();
+    give(ctx);
+    laid
+}
+
+/// Puts the keys of [`given`] into this pass's input.
+fn give(ctx: &egui::Context) {
+    let given = of_this_view(ctx, |view| {
+        let given = view.given.as_mut()?;
+        Some(std::mem::take(&mut given.events))
+    });
+    if let Some(given) = given.filter(|given| !given.is_empty()) {
+        ctx.input_mut(|i| i.events.extend(given));
+    }
+}
+
+/// Takes the keys of [`given`] out of this pass's input, those no row has used up.
+fn take_back(ctx: &egui::Context) {
+    let Some(keys) = of_this_view(ctx, |view| view.given.as_ref().map(|given| given.keys)) else {
+        return;
+    };
+    let left = ctx.input_mut(|i| {
+        let (left, others) = std::mem::take(&mut i.events)
+            .into_iter()
+            .partition::<Vec<_>, _>(|event| is_read(event, keys));
+        i.events = others;
+        left
+    });
+    let _ = of_this_view(ctx, |view| {
+        view.given.as_mut()?.events.extend(left);
+        Some(())
+    });
+}
+
+/// `f` of what the plugin keeps of the viewport of `ctx`, where it keeps something.
+fn of_this_view<R>(ctx: &egui::Context, f: impl FnOnce(&mut View) -> Option<R>) -> Option<R> {
+    let viewport = ctx.viewport_id();
+    ctx.with_plugin(|keyboard: &mut Keyboard| keyboard.views.get_mut(&viewport).and_then(f))
+        .flatten()
+}
+
 /// The keys and the text taken out of this pass's input, for the popup that has the keyboard;
 /// given once.
 pub(crate) fn dropped(ctx: &egui::Context) -> Vec<Event> {
@@ -298,15 +502,11 @@ pub(crate) fn dropped(ctx: &egui::Context) -> Vec<Event> {
     dropped.map(|(_, event)| event).collect()
 }
 
-/// The widget with the focus, as this pass laid it, else the last. Not by
-/// `Context::read_response`, which takes the focus from a widget at a click beside it in the pass,
-/// where that click has just given it the focus too.
+/// The widget with the focus ([`popups::laid`]). Not by `Context::read_response`, which takes the
+/// focus from a widget at a click beside it in the pass, where that click has just given it the
+/// focus too.
 pub(crate) fn focused(ctx: &egui::Context) -> Option<egui::WidgetRect> {
-    let id = ctx.memory(|m| m.focused())?;
-    ctx.viewport(|v| {
-        let now = v.this_pass.widgets.get(id);
-        now.or_else(|| v.prev_pass.widgets.get(id)).copied()
-    })
+    popups::laid(ctx, ctx.memory(|m| m.focused())?)
 }
 
 /// [`dropped`], and the events `take` answers `true` for, which are taken out of this pass's input
@@ -356,15 +556,7 @@ pub(crate) fn in_order(ctx: &egui::Context, mut answer: impl FnMut(&Event, bool)
 
 /// The events taken out of this pass's input, with their places; given once.
 fn placed(ctx: &egui::Context) -> Vec<(usize, Event)> {
-    let viewport = ctx.viewport_id();
-    ctx.with_plugin(|keyboard: &mut Keyboard| {
-        keyboard
-            .views
-            .get_mut(&viewport)
-            .map(|view| std::mem::take(&mut view.dropped))
-    })
-    .flatten()
-    .unwrap_or_default()
+    of_this_view(ctx, |view| Some(std::mem::take(&mut view.dropped))).unwrap_or_default()
 }
 
 /// Whether `events` hold a press of `key` without a modifier.
@@ -382,7 +574,9 @@ mod tests {
     use super::*;
 
     /// A press of a key the popup reads goes to it, one with a modifier and any other key do
-    /// not; a shortcut, a release and a modifier alone go on.
+    /// not, nor what an input method types; a shortcut, a release, a modifier alone and the end of
+    /// an input method's composition go on. Were its text no text, it would be typed into the field
+    /// behind the popup.
     #[test]
     fn a_key_the_popup_does_not_read_is_taken() {
         let press = |key, pressed, modifiers| Event::Key {
@@ -392,8 +586,18 @@ mod tests {
             repeat: false,
             modifiers,
         };
+        let preedit = |text: &str| {
+            Event::Ime(ImeEvent::Preedit {
+                text: text.to_owned(),
+                active_range_chars: None,
+            })
+        };
         let none = Modifiers::NONE;
         for (event, goes) in [
+            (preedit("に"), false),
+            (preedit(""), true),
+            (Event::Ime(ImeEvent::Commit("日".to_owned())), false),
+            (Event::Ime(ImeEvent::Commit(String::new())), true),
             (press(Key::ArrowDown, true, none), true),
             (press(Key::ArrowDown, true, Modifiers::SHIFT), false),
             (press(Key::ArrowDown, true, Modifiers::CTRL), false),
@@ -440,6 +644,32 @@ mod tests {
             (press(Key::PageDown, none), false),
         ] {
             assert_eq!(is_a_fields(&event), its, "{event:?}");
+        }
+    }
+
+    /// Ctrl with a letter and egui's own copy, cut and paste are an application's; a letter alone,
+    /// Ctrl with an arrow and a release are not.
+    #[test]
+    fn a_shortcut_is_an_applications() {
+        let press = |key, pressed, modifiers| Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers,
+        };
+        for (event, is) in [
+            (press(Key::S, true, Modifiers::CTRL), true),
+            (press(Key::S, true, Modifiers::NONE), false),
+            (press(Key::S, false, Modifiers::CTRL), false),
+            (press(Key::ArrowDown, true, Modifiers::CTRL), false),
+            (Event::Copy, true),
+            (Event::Cut, true),
+            (Event::Paste("s".to_owned()), true),
+            (Event::Text("s".to_owned()), false),
+            (Event::PointerGone, false),
+        ] {
+            assert_eq!(is_an_applications(&event), is, "{event:?}");
         }
     }
 

@@ -27,6 +27,8 @@ struct Window {
     high: Cell<f32>,
     /// Whether each row has a context menu, of one entry.
     menus: Cell<bool>,
+    /// That entry, where a menu has been open.
+    open_button: Cell<Option<egui::Id>>,
     /// What the last pass drew.
     drawn: RefCell<Vec<egui::epaint::ClippedShape>>,
 }
@@ -54,6 +56,7 @@ impl Window {
             list: RefCell::new(egui::Rect::NOTHING),
             high: Cell::new(180.0),
             menus: Cell::new(false),
+            open_button: Cell::new(None),
             drawn: RefCell::new(Vec::new()),
         };
         window.settle(idle());
@@ -88,7 +91,7 @@ impl Window {
             if self.menus.get() {
                 for (_, row) in &out.rows {
                     let _ = row.context_menu(|ui| {
-                        let _ = ui.button("Open");
+                        self.open_button.set(Some(ui.button("Open").id));
                     });
                 }
             }
@@ -868,9 +871,9 @@ fn several_rows_extend_and_turn_over() -> TestResult {
 }
 
 /// K1300: while the context menu a right click opened is open Ctrl+A selects nothing and leaves
-/// the menu open, and so do the keys that move, which take the focus to neither button; after
-/// Escape, with no click between, it selects every row. Without the check the list selects its
-/// rows behind the menu.
+/// the menu open, and so do the keys that move, which give the menu's one button the focus (K573,
+/// K574); after Escape, with no click between, it selects every row. Without the check the list
+/// selects its rows behind the menu, and without the menu's keys its button has no focus.
 #[test]
 fn ctrl_a_is_an_open_menus_and_the_lists_once_it_closed() -> TestResult {
     use egui::{Key, Modifiers as M};
@@ -898,7 +901,10 @@ fn ctrl_a_is_an_open_menus_and_the_lists_once_it_closed() -> TestResult {
         window.key(key);
         assert!(open(&window), "{key:?} leaves it open");
         assert_eq!(window.selected(), [2], "{key:?} behind the menu");
-        assert!(window.list_focused(), "{key:?}: the focus on no button");
+        let open = window.open_button.get();
+        assert!(open.is_some(), "{key:?}: the menu's button laid");
+        let focused = window.ctx.memory(|m| m.focused());
+        assert_eq!(focused, open, "{key:?}: the focus on the menu's button");
     }
     window.key(Key::Escape);
     assert!(!open(&window), "Escape closes it");
