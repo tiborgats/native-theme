@@ -249,7 +249,6 @@ impl egui::Widget for Item<'_> {
             ui.close();
         } else if by_key && current::Model::in_ctx(ui.ctx()).is_some() {
             ui.close();
-            current::give_back(ui.ctx());
             for key in [egui::Key::Enter, egui::Key::Space] {
                 ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
             }
@@ -281,7 +280,9 @@ impl egui::Widget for Item<'_> {
 /// `menu.interaction` `QMenu`; where it states none, the focus opens it and Escape closes every
 /// menu, as egui's. Under `GtkPopoverMenu`, `NsMenu` and `WinUiMenuFlyout` an arrow that focuses
 /// its row opens nothing, Right opens it and Left closes it (GN-27, F2I-11.3, windows.md E52);
-/// under WinUI's Escape closes it alone too.
+/// under WinUI's Escape closes it alone too, its first row has the focus however it opened, and
+/// its own row gets it back as it closes (E126). Under GTK's the pointer opens it only where the
+/// theme states `timings.menu_hover_open_ms`, and else lights the row alone (GN-84.7).
 /// egui closes it as soon as the pointer is on another row and does not move towards it, and keeps
 /// it while the pointer is out of the menu; this one stays open `timings.menu_hover_close_ms` from
 /// where the pointer left its row or the submenu, wherever it goes, until another submenu opens in
@@ -351,7 +352,15 @@ impl<'a> SubMenu<'a> {
                 handed.interact_rect = handed.interact_rect.translate(egui::vec2(across, 0.0));
             }
         }
-        let rested = hovered_long_enough(ui, &response, r.timings.menu_hover_open_ms);
+        // where GTK's theme states no wait the pointer alone opens none: its menus slide, and the
+        // row is only lit (GN-27, GN-84.7)
+        let open_ms = r.timings.menu_hover_open_ms;
+        let gtk = current::Model::of(r) == Some(current::Model::Gtk);
+        let rested = if open_ms.is_none() && gtk {
+            !on_row(ui, &response)
+        } else {
+            hovered_long_enough(ui, &response, open_ms)
+        };
         // a click and a key that opens a submenu (Right, Left from right to left, and Return)
         // are egui's in the pass they come in; the focus the moving pointer or an arrow brings
         // opens nothing (K573: Down onto the row leaves its submenu closed), nor does another
@@ -399,6 +408,9 @@ impl<'a> SubMenu<'a> {
         }
         if let Some(ms) = closes.filter(|_| !current::closed_by_key(ui.ctx(), sub)) {
             keep_open(ui, &response, sub, inner.as_ref().map(|i| &i.response), ms);
+        }
+        if open && current::Model::of(r) == Some(current::Model::WinUi) {
+            current::back_from(ui, response.id, sub);
         }
         if mnemonic::moved(ui.ctx(), response.id) {
             // the Return a mnemonic gave it (K642) goes no further
@@ -748,13 +760,21 @@ impl<'a> BarTitle<'a> {
             if let Some(last) = last.as_ref().filter(|_| win_ui && ui.is_enabled()) {
                 let popup = egui::Popup::default_response_id(last);
                 popups::open_at_press(ui.ctx(), popup, last);
-                bar.win_ui_keys(ui, last);
+                bar.win_ui_keys(ui, last, false);
             }
             let open = last.as_ref().is_some_and(|last| {
                 egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(last))
             });
             if open && lit.is_some() {
                 bar.set_lit(ui, None);
+            }
+            if let Some(model) = current::Model::of(r) {
+                current::watch(ui.ctx());
+                if let Some(last) = last.as_ref().filter(|_| open) {
+                    let popup = egui::Popup::default_response_id(last);
+                    let title = Some(last.id).filter(|_| model != current::Model::AppKit);
+                    current::shows(ui.ctx(), popup, |_| title);
+                }
             }
             let state = title_look(ui, r, last.as_ref(), open);
             let words = r.menu_bar.item_label(state);
@@ -787,7 +807,7 @@ impl<'a> BarTitle<'a> {
                 bar.go(ui, popup, way);
             }
             if let Some(shown) = &inner {
-                current::use_escape(ui.ctx());
+                current::use_keys(ui.ctx());
                 // on whole device pixels as KDE's Qt puts a popup on X11 (K558), from the place
                 // egui's `MenuButton` lays the menu at (`egui::Popup::menu` under the title), read
                 // after it is shown: from this pass's size, where egui's is the last pass's, so
@@ -822,8 +842,10 @@ impl<'a> BarTitle<'a> {
     /// stop on it as the pointer does: they close that menu and light it, opening nothing, the
     /// bar taking the keys by the same rule, so that the next Left or Right goes on to the title
     /// beyond, and with a text field focused before the round stops on it (K575). All that where
-    /// the theme states `menu.interaction` `QMenu`. Under `WinUiMenuFlyout` it opens nothing
-    /// (windows.md E55), is not lit, and Left and Right pass it. Where it states another model or
+    /// the theme states `menu.interaction` `QMenu`. Under `WinUiMenuFlyout` it takes the focus as
+    /// every title, by Tab and by Left and Right, and opens nothing and is not lit, at Down,
+    /// Enter, Space and a press; Left and Right from another title's open menu close that menu and
+    /// leave the focus on it (windows.md E55, E116). Where it states another model or
     /// none it is [`BarTitle::show`] with an empty menu, as egui's own `MenuButton`. With no atlas
     /// installed it is egui's own `MenuButton`, its menu empty.
     pub fn empty(self, ui: &mut egui::Ui) -> egui::Response {
@@ -832,9 +854,28 @@ impl<'a> BarTitle<'a> {
             return MenuButton::new(self.laid(ui, None).0).ui(ui, |_| ()).0;
         };
         if current::Model::of(r) == Some(current::Model::WinUi) {
-            // it opens nothing (windows.md E55)
-            let atoms = self.laid(ui, Some(r)).0;
-            return ui.add(egui::Button::new(atoms));
+            return ui
+                .scope(|ui| {
+                    let last = ui.ctx().read_response(ui.next_auto_id());
+                    let bar = Bar::of(ui);
+                    if let Some(last) = last.as_ref().filter(|_| ui.is_enabled()) {
+                        bar.win_ui_keys(ui, last, true);
+                    }
+                    let (atoms, underlined) = self.laid(ui, Some(r));
+                    let words = r
+                        .menu_bar
+                        .item_label(title_look(ui, r, last.as_ref(), false));
+                    let first = text::next_shape(ui);
+                    let response =
+                        text::settled(ui, Some(&words), |ui| ui.add(egui::Button::new(atoms)));
+                    if let Some((marked, galley)) = &underlined {
+                        marked.underline(ui, r, first, galley, MnemonicLineHost::MenuBarTitle);
+                    }
+                    let (id, enabled) = (response.id, response.enabled());
+                    bar.title(ui, (id, id), response.rect, (enabled, true));
+                    response
+                })
+                .inner;
         }
         if !q_menu(r) {
             return self.show(ui, |_| ()).0;
@@ -1058,8 +1099,15 @@ impl<'a> ContextMenu<'a> {
                 .align(egui::RectAlign::BOTTOM_START)
                 .align_alternatives(&[]);
         }
+        if current::Model::in_ctx(ctx).is_some() {
+            current::watch(ctx);
+            if popup.is_open() {
+                // what the menu is of did not open it: the focus stays where it was
+                current::shows(ctx, id, |_| None);
+            }
+        }
         let shown = popup.show(add)?;
-        current::use_escape(ctx);
+        current::use_keys(ctx);
         let _ = native_theme_egui::consume_outside_press(ctx, id, shown.response.rect);
         Some(shown)
     }

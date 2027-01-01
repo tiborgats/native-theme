@@ -659,25 +659,32 @@ egui_extras' own `TableBuilder::striped`.
 - A menu under them (`menu.interaction` `gtk_popover_menu`, GN-27, and `ns_menu`,
   F2I-11 and MENUS-4.7) has one highlighted row the pointer and the keys share,
   Right opens a submenu, where egui's focus alone does, and Left closes it. GTK's
-  opens at its first row, and Escape gives the focus back to the widget that had
-  it, or to the bar's title: a menu a click opened outside a bar gives it to none,
-  as no widget had it. AppKit's opens at none, Down stays on the last row and a
-  letter goes to the first row that begins with it. Under WinUI's
+  opens at its first row, and the pointer alone opens a submenu of it only where the
+  theme states `timings.menu_hover_open_ms` (GN-84.7). AppKit's opens at none, Down
+  stays on the last row and a letter goes to the first row that begins with it.
+  Under WinUI's
   (`win_ui_menu_flyout`, windows.md E50 to E55) the pointer's highlight and the
   keys' focus are apart: a menu, a submenu too, opens with the focus on its first
   row, Down and Up go round, Enter and Space run a row at their release, which
   another key pressed between calls off, and Escape closes one level; a bar's title
   opens at the press, Left and Right go round the focused titles and Down opens
   one, and in an open menu they open the next title's, but not on a submenu's row;
-  a title without rows opens nothing.
+  a title without rows has the focus as any other and opens nothing (E116). A submenu
+  the pointer opens has the focus too, and the row that opened it gets it back as it
+  closes (E126).
+- However such a menu closes, by a row, a press outside or Escape, the focus goes
+  back to the widget that had it before the click or the key that opened it, and
+  where none had it, to the title or the button that opened it, but for AppKit's,
+  which takes no focus. A widget the row or the press gave the focus to keeps it. In
+  a window without a `menu::BarTitle` or a `menu::ContextMenu` the first menu a click
+  opens finds the focus taken by egui already, and gives it to its button.
 - An open menu under these three has the keyboard alone (GN-27, GN-84.8): a key
   its model does not read does nothing, and only Ctrl or Cmd with a letter goes on
-  to the application; a text field in the menu has every key. While the focus stays
-  on the widget that opened the menu, a text field say, Down goes to the first row
-  and Up to the last. Not measured, and chosen here: AppKit's Up stays on the first
-  row; Enter and Space on a row run it and close every menu, and the focus goes back
-  to the widget that had it; GTK's row stays current while the pointer is on none;
-  WinUI's Left and Right pass a title without rows.
+  to the application; a text field in the menu has every key. A text field behind the
+  menu keeps the focus it has, for the rows that act on it: Down then goes to the
+  first row and Up to the last. Not measured, and chosen here: AppKit's Up stays on the first
+  row; Enter and Space on a row run it and close every menu; GTK's row stays current
+  while the pointer is on none.
 - `list.takes_focus_at_press` says whether a press on a row gives the list or the
   table the focus, where the theme states no Qt view: `true`, it does; `false`,
   the widget that has the focus keeps it, which egui takes from it at the click

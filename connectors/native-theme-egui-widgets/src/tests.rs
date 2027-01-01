@@ -79,6 +79,7 @@ mod list_view;
 mod marks;
 mod menu;
 mod menu_bar_disabled;
+mod menu_focus;
 mod menu_keys;
 mod menu_scroll;
 mod menu_width;

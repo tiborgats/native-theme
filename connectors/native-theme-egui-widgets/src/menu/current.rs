@@ -15,9 +15,11 @@ use native_theme_egui::native_theme::WidgetState;
 
 use super::mnemonic::{self, MenuMove};
 
+mod behind;
 mod walked;
 
-pub(super) use walked::{Model, give_back, say, use_escape};
+pub(super) use behind::{shows, watch};
+pub(super) use walked::{Model, back_from, say, use_keys};
 
 /// A row of a menu, as the last two passes drew it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -135,7 +137,8 @@ impl Opened {
 /// The plugin that ends the wait for a menu a key opened ([`Opened`]) at the end of the first
 /// pass the menu is no longer open in, so that the same menu opened by the pointer later takes no
 /// focus. A menu may draw nothing in the passes between its opening and its first drawing, which
-/// the menu's own code does not see. Registered by the first menu a key opens.
+/// the menu's own code does not see. It follows what has the focus behind a menu too
+/// ([`behind`]). Registered by the first menu a key opens, and by [`watch`].
 #[derive(Debug, Default)]
 struct OpenMenus;
 
@@ -144,8 +147,13 @@ impl egui::Plugin for OpenMenus {
         "native-theme-egui-widgets::open menus"
     }
 
+    fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
+        behind::begin(ui.ctx());
+    }
+
     fn on_end_pass(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx();
+        behind::end(ctx);
         let key = Opened::key(ctx);
         let waited = ctx.data(|d| d.get_temp::<Opened>(key));
         if waited.is_some_and(|opened| !opened.is_open(ctx)) {
@@ -171,7 +179,8 @@ fn swapped_key() -> Id {
 /// `model` says whose menu it is where it is not Qt's: GTK's and AppKit's have the one row too,
 /// which the pointer's move carries along (GN-84.7, MENUS-4.7), GTK's until it comes to another
 /// row, so that a menu's first row stays lit under a pointer that only stirs; WinUI's pointer
-/// lights a row and moves no focus ([`walked::look`]). Each has its own keys ([`walked::keys`]).
+/// lights a row and moves no focus ([`walked::look`]). Each has its own keys ([`walked::keys`]),
+/// and leaves the focus to a text field alone ([`walked::free`]).
 pub(super) fn state(
     ui: &egui::Ui,
     id: Id,
@@ -234,7 +243,7 @@ pub(super) fn state(
         return state;
     }
     if moved {
-        if keys_free(ui) {
+        if model.map_or_else(|| keys_free(ui), |_| walked::free(ui)) {
             ctx.memory_mut(|m| m.request_focus(id));
         }
         return state;
@@ -746,7 +755,9 @@ impl Bar {
     /// end: opens its menu, its first row to take the focus, or, where it has no entries,
     /// closes `popup` and lights it, the bar taking the keys by [`Bar::takes_keys`] (K575); the
     /// key taken from the pass's input, so that the menu it opens, laid after it in the same
-    /// pass, does not go on with it.
+    /// pass, does not go on with it. Under WinUI's model the title takes the focus, one with no
+    /// entries keeps it with nothing open, and the menu of any other gives it back to its own
+    /// title (windows.md E116).
     pub(super) fn go(self, ui: &egui::Ui, popup: Id, way: Way) {
         let key = match way {
             Way::Left => Key::ArrowLeft,
@@ -759,6 +770,18 @@ impl Bar {
         let Some(&next) = after.or(titles.first()).filter(|(id, ..)| *id != popup) else {
             return;
         };
+        if Model::in_ctx(ui.ctx()) == Some(Model::WinUi) {
+            behind::to_titles(ui.ctx());
+            let (title, _, empty) = next;
+            if empty {
+                egui::Popup::close_id(ui.ctx(), popup);
+                self.focus(ui, title);
+                // the menu was drawn open in this pass, before the key reached it
+                ui.ctx()
+                    .request_discard("a menu closed by a key onto a title with no entries");
+                return;
+            }
+        }
         if let Some(lit) = self.arrive(ui, next) {
             // the focus leaves the closed menu's row, as it leaves a closed `QMenu`, and goes
             // nowhere else: egui would move it by the arrow at the pass's end
@@ -892,33 +915,50 @@ impl Bar {
     }
 
     /// The keys of a title of WinUI's closed bar, `title` its response of the pass before, where
-    /// it has the focus: Down opens its menu, as egui opens it at Enter and Space; Left and Right
-    /// give the focus to the title at that side, round the bar's ends (windows.md E55).
-    pub(super) fn win_ui_keys(self, ui: &egui::Ui, title: &egui::Response) {
+    /// it has the focus: Down opens its menu, as egui opens it at Enter and Space, and nothing
+    /// where it has no entries (`empty`); Left and Right give the focus to the title at that side,
+    /// one with no entries too, round the bar's ends (windows.md E55, E116).
+    pub(super) fn win_ui_keys(self, ui: &egui::Ui, title: &egui::Response, empty: bool) {
         let ctx = ui.ctx();
         if !title.has_focus() || crate::popups::any_open(ctx) {
             return;
         }
-        let popup = egui::Popup::default_response_id(title);
+        let place = if empty {
+            title.id
+        } else {
+            egui::Popup::default_response_id(title)
+        };
         if pressed(ui, Key::ArrowDown) {
             ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowDown));
-            self.open(ui, popup);
+            ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+            if !empty {
+                self.open(ui, place);
+            }
         } else if let Some(way) = Self::take_arrow(ui) {
             let titles = self.titles(ui, way);
-            let after = titles.iter().skip_while(|(id, ..)| *id != popup).nth(1);
+            let after = titles.iter().skip_while(|(id, ..)| *id != place).nth(1);
             let drawn = Drawn::of(ctx);
-            let next = after.or(titles.first()).and_then(|(next, ..)| {
+            let next = after.or(titles.first()).and_then(|(next, _, empty)| {
                 let titles = drawn.titles.iter().chain(&drawn.last_titles);
-                titles.copied().find(|id| id.with("popup") == *next)
+                let popup_of = |id: &Id| id.with("popup") == *next;
+                titles.copied().find(popup_of).or(empty.then_some(*next))
             });
-            if let Some(next) = next {
-                ctx.memory_mut(|m| m.request_focus(next));
-                ctx.request_repaint();
+            match next {
+                Some(next) => self.focus(ui, next),
+                None => ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None)),
             }
-        } else {
-            return;
         }
-        ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+    }
+
+    /// Gives the focus to the title `title` of WinUI's bar at a key, which egui moves it by no
+    /// more; a pointer that rests on another title opens nothing then, until it moves.
+    fn focus(self, ui: &egui::Ui, title: Id) {
+        ui.data_mut(|d| d.insert_temp(self.by_key(), true));
+        ui.memory_mut(|m| {
+            m.move_focus(egui::FocusDirection::None);
+            m.request_focus(title);
+        });
+        ui.ctx().request_repaint();
     }
 
     /// Left or Right of this pass, with no modifier, taken from the pass's input, so that the

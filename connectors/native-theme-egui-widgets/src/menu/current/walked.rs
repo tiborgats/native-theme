@@ -5,10 +5,11 @@
 
 use native_theme_egui::ThemeAtlas;
 use native_theme_egui::egui::containers::menu::{MenuState, SubMenu as EguiSubMenu};
+use native_theme_egui::egui::text_edit::TextEditState;
 use native_theme_egui::egui::{self, Event, Id, Key};
 use native_theme_egui::native_theme::{MenuInteraction, ResolvedTheme, WidgetState};
 
-use super::{Drawn, Row, keys_free, pressed};
+use super::{Drawn, Row, behind, pressed};
 use crate::keyboard;
 use crate::menu::mnemonic;
 
@@ -53,11 +54,16 @@ pub(super) fn own_keyboard(ui: &egui::Ui) {
     keyboard::own(ui.ctx(), ui.layer_id(), None, &KEYS);
 }
 
-/// Takes the Escape that has closed a menu, shown in this pass with its submenus, so that it
-/// closes nothing around it; where the theme installed in `ctx` states one of these models.
-pub(in crate::menu) fn use_escape(ctx: &egui::Context) {
+/// Takes the keys a menu reads, which has been shown in this pass with its submenus, so that the
+/// arrow that moved in it, the Enter that opened one and the Escape that closed it do nothing
+/// more in the pass; where the theme installed in `ctx` states one of these models.
+pub(in crate::menu) fn use_keys(ctx: &egui::Context) {
     if Model::in_ctx(ctx).is_some() {
-        ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
+        ctx.input_mut(|i| {
+            for key in KEYS {
+                i.consume_key(egui::Modifiers::NONE, key);
+            }
+        });
     }
 }
 
@@ -90,9 +96,8 @@ pub(in crate::menu) fn say(ctx: &egui::Context, menu: Id, row: Id, words: String
 }
 
 /// The keys of this pass in `menu` under `model` that egui's menus lack, taken once a pass by its
-/// first row that can be chosen. Escape closes the menus, as egui's does, and gives the focus
-/// back to what had it as the menu opened ([`opened`], GN-27, W-76); in WinUI's submenu it closes
-/// that one alone (E52). AppKit's Down stays on the last row (F2I-11.1, MENUS-4.7), and so does
+/// first row that can be chosen. Escape closes the menus, as egui's does; in WinUI's submenu it
+/// closes that one alone (E52). AppKit's Down stays on the last row (F2I-11.1, MENUS-4.7), and so does
 /// Up on the first; a letter goes to the first row that begins with it (F2I-11.2), under the
 /// others to the row whose mnemonic it is. WinUI's Enter and Space run a row at their release
 /// ([`run_at_release`]). Left on a row of a menu no row opened does nothing, where egui's gives
@@ -103,14 +108,9 @@ pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model, now: u64) {
     let drawn = Drawn::of(ctx);
     let deepest = MenuState::from_id(ctx, menu, |state| state.open_item).is_none();
     let submenu = is_submenu(ctx, menu);
-    if pressed(ui, Key::Escape) {
-        if model == Model::WinUi && submenu && deepest {
-            super::close_submenu(ui, &drawn, menu, now);
-            return;
-        }
-        if !submenu && (deepest || model != Model::WinUi) {
-            give_back(ctx);
-        }
+    if model == Model::WinUi && submenu && deepest && pressed(ui, Key::Escape) {
+        super::close_submenu(ui, &drawn, menu, now);
+        return;
     }
     let rows: Vec<Row> = drawn
         .last_rows
@@ -291,9 +291,8 @@ pub(super) fn look(ctx: &egui::Context, id: Id, state: WidgetState) -> WidgetSta
 
 /// Whether the first row `id` of `menu` that can be chosen, asked for each in their order, is to
 /// take the focus in this pass: the menu shows after a pass it did not show in, under GTK's model no
-/// submenu of another (GN-27), under WinUI's any (E53), and the focus is on nothing, in a menu, on
-/// a title of a bar or on a button. What had it, else the title the menu is of, is kept for the
-/// Escape that closes the menu ([`keys`]).
+/// submenu of another (GN-27), under WinUI's any, by a key or the pointer (E53, E126), and no text
+/// field has the focus ([`free`]). What had it is kept for the menu's end ([`behind`]).
 pub(super) fn opened(ui: &egui::Ui, (menu, id): (Id, Id), model: Model, now: u64) -> bool {
     let ctx = ui.ctx();
     let key = menu.with("native_theme_egui_widgets::menu::shown in");
@@ -310,51 +309,44 @@ pub(super) fn opened(ui: &egui::Ui, (menu, id): (Id, Id), model: Model, now: u64
         d.remove::<(Id, Key)>(held);
         d.remove::<Id>(left_at_key(menu));
     });
-    let focused = ui.memory(|m| m.focused());
     let submenu = is_submenu(ctx, menu);
     if !submenu {
-        let drawn = Drawn::of(ctx);
-        let title = || {
-            let titles = drawn.titles.iter().chain(&drawn.last_titles);
-            // the popup of a title, `egui::Popup::default_response_id` of its response
-            titles.copied().find(|title| title.with("popup") == menu)
-        };
-        let before = focused
-            .filter(|id| drawn.row(*id).is_none() && !drawn.title(*id))
-            .or_else(title);
-        let key = before_key(ctx);
-        ctx.data_mut(|d| d.insert_temp(key, before));
+        behind::watch(ctx);
+        // an AppKit menu takes no focus, and no button has it for having opened one
+        behind::shows(ctx, menu, |ctx| {
+            behind::opener(ctx, menu).filter(|_| model != Model::AppKit)
+        });
     }
     let takes = match model {
         Model::Gtk => !submenu,
         Model::AppKit => false,
         Model::WinUi => true,
     };
-    if !takes || (!keys_free(ui) && !focused.is_some_and(|id| is_button(ui, id))) {
-        return false;
-    }
     if model == Model::WinUi {
-        // the release of the press that opened it takes the focus from the row again
+        // the release of the press that opened it takes the focus from the row again, or from
+        // the text field that has it
         ctx.data_mut(|d| d.insert_temp(left_at_key(menu), id));
+    }
+    if !takes || !free(ui) {
+        return false;
     }
     ctx.request_repaint();
     true
 }
 
-/// Where the widget that gets the focus back from the window's open menu is kept.
-fn before_key(ctx: &egui::Context) -> Id {
-    Id::unique((
-        "native_theme_egui_widgets::menu::focus before",
-        ctx.viewport_id(),
-    ))
-}
-
-/// Gives the focus back to what had it before the window's open menu, which closes, opened.
-pub(in crate::menu) fn give_back(ctx: &egui::Context) {
-    let key = before_key(ctx);
-    let before = ctx.data_mut(|d| d.remove_temp::<Option<Id>>(key));
-    if let Some(before) = before.flatten() {
-        ctx.memory_mut(|m| m.request_focus(before));
+/// Gives the focus back to the row `row` of the menu of `ui` where its submenu `sub`, open before
+/// the row was added, is closed after it and the focus was in it or is on nothing: WinUI's, by the
+/// pointer's delay as by a key (E126).
+pub(in crate::menu) fn back_from(ui: &egui::Ui, row: Id, sub: Id) {
+    let ctx = ui.ctx();
+    let open = MenuState::from_ui(ui, |state, _| state.open_item);
+    if open == Some(sub) || ui.will_parent_close() {
+        return;
+    }
+    let (drawn, closed) = (Drawn::of(ctx), super::chain(ctx, sub));
+    let inside = |id: Id| drawn.row(id).is_some_and(|row| closed.contains(&row.menu));
+    if ui.memory(|m| m.focused()).is_none_or(inside) {
+        ctx.memory_mut(|m| m.request_focus(row));
         ctx.request_repaint();
     }
 }
@@ -369,9 +361,9 @@ fn is_submenu(ctx: &egui::Context, menu: Id) -> bool {
         .any(|row| row.submenu && EguiSubMenu::id_from_widget_id(row.row) == menu)
 }
 
-/// Whether the widget `id` is one that is clicked and not dragged, as no text field is.
-fn is_button(ui: &egui::Ui, id: Id) -> bool {
-    ui.ctx()
-        .read_response(id)
-        .is_some_and(|r| r.sense.senses_click() && !r.sense.senses_drag())
+/// Whether a menu may take the focus: no text field has it, which a row may act on. A list, a
+/// side bar, a slider or a button gives it, and has it back at the menu's end ([`behind`]).
+pub(super) fn free(ui: &egui::Ui) -> bool {
+    let focused = ui.memory(|m| m.focused());
+    !focused.is_some_and(|id| TextEditState::load(ui.ctx(), id).is_some())
 }
