@@ -310,9 +310,15 @@ pub struct UiTimings {
     pub tooltip_hide_per_char: Option<TooltipCharTime>,
     /// The window within which a further tooltip shows after
     /// [`tooltip_reshow_delay_ms`](Self::tooltip_reshow_delay_ms) in place of
-    /// [`tooltip_show_ms`](Self::tooltip_show_ms), counted from the moment
-    /// the last tooltip was shown, in milliseconds.
+    /// [`tooltip_show_ms`](Self::tooltip_show_ms), in milliseconds, counted
+    /// from the moment [`tooltip_reshow_from`](Self::tooltip_reshow_from)
+    /// names.
     pub tooltip_reshow_ms: Option<u32>,
+    /// From when [`tooltip_reshow_ms`](Self::tooltip_reshow_ms) counts, read
+    /// only where that is stated. `None` where no source states it: a
+    /// connector then counts from the moment the last tooltip was shown, as
+    /// [`TooltipReshowFrom::Shown`] does.
+    pub tooltip_reshow_from: Option<TooltipReshowFrom>,
     /// Within [`tooltip_reshow_ms`](Self::tooltip_reshow_ms), the delay
     /// after which a further tooltip shows, in milliseconds.
     pub tooltip_reshow_delay_ms: Option<u32>,
@@ -474,6 +480,28 @@ pub enum DragRule {
     /// rule (gnome.md E57, measured: at 8, (8, 8) starts none, (9, 0) and
     /// (0, 9) do; windows.md E87).
     PerAxis,
+}
+
+/// The moment from which the time in which the next tooltip comes sooner
+/// counts ([`UiTimings::tooltip_reshow_from`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+// no `Default`: the type stands only in `Option` fields, where a default would be an invented value
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum TooltipReshowFrom {
+    /// The moment the last tooltip was shown, KDE's (kde-more.md K98): the
+    /// time may be over while that tooltip still stands.
+    Shown,
+    /// The moment the last tooltip closed, GNOME's (gnome-rows.md GN-92.12,
+    /// measured: 500 ms, however long the tooltip had been shown) and WinUI's
+    /// (windows-rows.md W-17): it cannot run out while a tooltip stands, and
+    /// the time a tooltip stays after the pointer has left
+    /// ([`UiTimings::tooltip_linger_ms`]) comes before it.
+    Closed,
 }
 
 /// The time a tooltip stays longer for each character of a long text: it
@@ -663,6 +691,7 @@ mod tests {
             tooltip_show_ms,
             tooltip_hide_ms,
             tooltip_reshow_ms,
+            tooltip_reshow_from,
             tooltip_reshow_delay_ms,
             tooltip_hide_per_char,
             tooltip_linger_ms,
@@ -683,6 +712,7 @@ mod tests {
         } = UiTimings::default();
         assert_eq!(long_press_clicks, None);
         assert_eq!(tab_slide, None);
+        assert_eq!(tooltip_reshow_from, None);
         assert_eq!(tooltip_hide_per_char, None);
         for ms in [
             tooltip_show_ms,

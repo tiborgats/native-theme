@@ -231,7 +231,7 @@ fn the_grooves_handles_and_dimmed_texts_are_stronger_under_high_contrast() {
         let title = t.list.header_label(ListQuery::new(none)).color;
         let arrow = t.list.sort_arrow(ListQuery::new(none)).color;
         let muted = t.colors.window.foreground_muted.map(Color::to_srgb8);
-        let step_line = match &t.input.step_button(none).stroke {
+        let step_line = |state| match &t.input.step_button(state).stroke {
             Stroke::Complex(sides) => solid(&sides.left.paint).map(Color::to_srgb8),
             _ => None,
         };
@@ -287,7 +287,12 @@ fn the_grooves_handles_and_dimmed_texts_are_stronger_under_high_contrast() {
                 text(t.menu.submenu_arrow(none).color),
                 SHARE_80,
             ),
-            ("number field's line", step_line, SHARE_50),
+            ("number field's line", step_line(none), SHARE_50),
+            (
+                "the same disabled, its fade the button's opacity",
+                step_line(WidgetState::DISABLED),
+                SHARE_50,
+            ),
         ];
         for (name, drawn, want) in parts {
             let want = want.get(index).copied().map(rgba);
