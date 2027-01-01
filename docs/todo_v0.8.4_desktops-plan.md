@@ -1,7 +1,7 @@
 # v0.8.4 (GNOME, Windows, macOS; GPUI Kit 1.2.0; showcases, documents, scripts): implementation plan
 
-Status: written 2026-12-14; brought up to date on 2026-12-31 with 0.8.3 as released. Not yet approved; no product code before
-that. It builds [todo_v0.8.4_desktops-spec.md](todo_v0.8.4_desktops-spec.md) ("the specification"), whose §9 names the units
+Status: written 2026-12-14; brought up to date on 2026-12-31 with 0.8.3 as released. Approved by the maintainer on
+2027-01-01. It builds [todo_v0.8.4_desktops-spec.md](todo_v0.8.4_desktops-spec.md) ("the specification"), whose §9 names the units
 with their batches and tests, and whose §7 names the runs.
 
 ## 1. The cost check

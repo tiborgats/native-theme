@@ -1,7 +1,7 @@
 # v0.8.4 (GNOME, Windows, macOS; GPUI Kit 1.2.0; showcases, documents, scripts): specification
 
 Status: written 2026-12-14; brought up to date on 2026-12-31 with the released 0.8.3, the measurements made in
-advance, every open entry and the survey of GPUI Kit 1.2.0. Not yet approved. The plan is
+advance, every open entry and the survey of GPUI Kit 1.2.0. Approved on 2027-01-01. The plan is
 [todo_v0.8.4_desktops-plan.md](todo_v0.8.4_desktops-plan.md).
 
 It builds on the [rationale](todo_v0.8.3_correct-values-rationale.md) (C1 to C14) and on
