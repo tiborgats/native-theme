@@ -249,7 +249,7 @@ pub fn editor_language(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     )
     .instance(
         "completion menu",
-        "the same names, opened by the button under the editor: nothing typed opens it here. The selected name's description stands in a popover beside the menu (gpui-component/input/popovers/completion_menu.rs, CompletionMenu)",
+        "the same names, opened as the letters of one are typed, or by the button under the editor. The selected name's description stands in a popover beside the menu (gpui-component/input/popovers/completion_menu.rs, CompletionMenu)",
     )
     .instance(
         "code action menu",
@@ -273,6 +273,6 @@ pub fn editor_language(info: WidgetInfo, t: &Theme) -> WidgetInfo {
     )
     .instance(
         "snippets",
-        "a completion whose text is a snippet, as apply's here, selects its first stop, Tab and Shift+Tab going through the rest; the editor paints nothing of its own for a stop but the selection (gpui-base/input/editor/lsp/snippet.rs, move_to_snippet_stop)",
+        "a completion whose text is a snippet, as apply's here where no ( follows the word, selects its first stop, Tab and Shift+Tab going through the rest; the editor paints nothing of its own for a stop but the selection (gpui-base/input/editor/lsp/snippet.rs, move_to_snippet_stop)",
     )
 }

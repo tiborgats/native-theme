@@ -19364,18 +19364,20 @@ fn the_editors_language_describes_the_name_under_the_pointer() {
 
 /// The code editor's language completes the word before the caret by the
 /// locals and the crates' names that start with it, each replacing the whole
-/// word, and `apply` as a snippet with its two arguments; a start no name
-/// has gets none.
+/// word, and `apply` as a snippet with its two arguments, or as its name
+/// alone in the call that has them; a start no name has gets none. The
+/// "Completions" button leaves the caret in a word that gets one, and moves
+/// it out of one that does not.
 #[test]
 fn the_editors_language_completes_the_word_at_the_caret() {
     use crate::demo_editor::{completion_place, completions};
     use gpui_component::input::{Rope, RopeExt as _};
     use lsp_types::{CompletionTextEdit, InsertTextFormat};
     let sample = crate::support::EDITOR_SAMPLE;
-    let text = Rope::from(sample);
     // Each completion's label, the text it replaces, its own text and
     // whether that is a snippet.
-    let offered = |at: usize| -> Vec<(String, String, String, bool)> {
+    let offered_in = |sample: &str, at: usize| -> Vec<(String, String, String, bool)> {
+        let text = Rope::from(sample);
         completions(&text, at)
             .into_iter()
             .map(|item| {
@@ -19393,6 +19395,7 @@ fn the_editors_language_completes_the_word_at_the_caret() {
             })
             .collect()
     };
+    let offered = |at: usize| offered_in(sample, at);
     let whole = |label: &str| {
         (
             label.to_owned(),
@@ -19402,19 +19405,35 @@ fn the_editors_language_completes_the_word_at_the_caret() {
         )
     };
     assert_eq!(
-        completion_place(sample).map(offered),
+        completion_place(sample, 0).map(offered),
         Some(vec![whole("resolved"), whole("resolve_current")])
     );
+    let in_the_call = in_the_sample("apply(&") + "ap".len();
     assert_eq!(
-        offered(in_the_sample("apply(&") + "ap".len()),
+        offered(in_the_call),
         vec![(
             "apply".to_owned(),
             "apply".to_owned(),
+            "apply".to_owned(),
+            false
+        )]
+    );
+    assert_eq!(
+        offered_in("    ap\n", "    ap".len()),
+        vec![(
+            "apply".to_owned(),
+            "ap".to_owned(),
             "apply(${1:&resolved}, ${2:cx})?".to_owned(),
             true
         )]
     );
-    assert_eq!(offered(in_the_sample("install") + "ins".len()), Vec::new());
+    let in_install = in_the_sample("install") + "ins".len();
+    assert_eq!(offered(in_install), Vec::new());
+    assert_eq!(completion_place(sample, in_the_call), None);
+    assert_eq!(
+        completion_place(sample, in_install),
+        completion_place(sample, 0)
+    );
 }
 
 /// `EDITOR_SAMPLE` once the code action inlined `theme`.
@@ -19638,6 +19657,62 @@ fn the_completions_button_opens_the_completion_menu(cx: &mut TestAppContext) {
             this.editor_state.read(cx).value().to_string()
         }),
         crate::support::EDITOR_SAMPLE.replace("theme.resolve_current()", "theme.resolved()")
+    );
+}
+
+/// The completion menu opens at the caret as the letters of a name are typed
+/// and by the button under the code editor: in the sample's call of `apply`
+/// Enter puts the name alone, so the text stays as it was, and after `ap`
+/// typed on a place of its own it puts the call, both arguments written.
+/// Were the caret moved to `resolve_current` first, or no letter a trigger,
+/// neither menu would list `apply`; were the snippet put in the call, its
+/// arguments would stand there twice.
+#[gpui::test]
+fn the_completion_menu_opens_at_the_caret_in_a_word(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    show(&mut cx, &showcase, Page::Typography);
+    activate(&mut cx);
+    let sample = crate::support::EDITOR_SAMPLE;
+    let listed = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            let menu = this.editor_state.read(cx).completion_menu_state();
+            menu.open.then(|| {
+                let labels = menu.items.iter().map(|item| item.label.clone());
+                labels.collect::<Vec<_>>()
+            })
+        })
+    };
+    let text = |cx: &mut VisualTestContext| {
+        read(cx, &showcase, |this, cx| {
+            this.editor_state.read(cx).value().to_string()
+        })
+    };
+    rest_the_caret(
+        &mut cx,
+        &showcase,
+        in_the_sample("apply(&resolved") + "ap".len(),
+    );
+    assert_eq!(listed(&mut cx), None, "before the button is pressed");
+    click(&mut cx, "typography-editor-completions");
+    draw(&mut cx);
+    assert_eq!(listed(&mut cx), Some(vec!["apply".to_owned()]));
+    press(&mut cx, "enter");
+    assert_eq!(listed(&mut cx), None, "Enter leaves the menu open");
+    assert_eq!(text(&mut cx), sample, "in the call");
+
+    let call = "apply(&resolved, cx)?;";
+    rest_the_caret(&mut cx, &showcase, in_the_sample(call) + call.len());
+    cx.simulate_input("ap");
+    cx.run_until_parked();
+    draw(&mut cx);
+    draw(&mut cx);
+    assert_eq!(listed(&mut cx), Some(vec!["apply".to_owned()]));
+    press(&mut cx, "enter");
+    assert_eq!(
+        text(&mut cx),
+        sample.replace(call, "apply(&resolved, cx)?;apply(&resolved, cx)?"),
+        "after the letters"
     );
 }
 

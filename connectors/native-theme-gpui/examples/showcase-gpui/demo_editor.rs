@@ -305,7 +305,9 @@ fn word_around(source: &str, offset: usize) -> Option<Range<usize>> {
 }
 
 /// The locals and the crates' names that start as the word at the byte
-/// `offset` of `text` does up to there, each to replace the whole word.
+/// `offset` of `text` does up to there, each to replace the whole word, a
+/// name with a snippet by its snippet unless a `(` follows the word, which
+/// has its arguments already.
 pub(crate) fn completions(text: &Rope, offset: usize) -> Vec<CompletionItem> {
     let source = text.to_string();
     let Some(word) = word_around(&source, offset) else {
@@ -313,6 +315,9 @@ pub(crate) fn completions(text: &Rope, offset: usize) -> Vec<CompletionItem> {
     };
     let typed = source.get(word.start..offset).unwrap_or_default();
     let range = range_in(text, &word);
+    let called = source
+        .get(word.end..)
+        .is_some_and(|rest| rest.starts_with('('));
     let local = locals(&source).into_iter().map(|local| CompletionItem {
         label: local.name.to_owned(),
         kind: Some(CompletionItemKind::VARIABLE),
@@ -320,16 +325,17 @@ pub(crate) fn completions(text: &Rope, offset: usize) -> Vec<CompletionItem> {
         text_edit: Some(TextEdit::new(range, local.name.to_owned()).into()),
         ..Default::default()
     });
-    let known = CRATE_NAMES.iter().map(|known| CompletionItem {
-        label: known.name.to_owned(),
-        kind: Some(known.kind),
-        detail: Some(known.from.to_owned()),
-        documentation: Some(Documentation::String(known.about.to_owned())),
-        insert_text_format: known.snippet.map(|_| InsertTextFormat::SNIPPET),
-        text_edit: Some(
-            TextEdit::new(range, known.snippet.unwrap_or(known.name).to_owned()).into(),
-        ),
-        ..Default::default()
+    let known = CRATE_NAMES.iter().map(|known| {
+        let snippet = known.snippet.filter(|_| !called);
+        CompletionItem {
+            label: known.name.to_owned(),
+            kind: Some(known.kind),
+            detail: Some(known.from.to_owned()),
+            documentation: Some(Documentation::String(known.about.to_owned())),
+            insert_text_format: snippet.map(|_| InsertTextFormat::SNIPPET),
+            text_edit: Some(TextEdit::new(range, snippet.unwrap_or(known.name).to_owned()).into()),
+            ..Default::default()
+        }
     });
     local
         .chain(known)
@@ -415,9 +421,9 @@ impl CompletionProvider for SampleLanguage {
         Task::ready(Ok(CompletionResponse::Array(completions(text, offset))))
     }
 
-    /// Nothing typed opens the menu: the button under the editor does.
-    fn is_completion_trigger(&self, _offset: usize, _new_text: &str, _cx: &mut App) -> bool {
-        false
+    /// What a name is made of opens the menu as it is typed.
+    fn is_completion_trigger(&self, _offset: usize, new_text: &str, _cx: &mut App) -> bool {
+        !new_text.is_empty() && new_text.chars().all(in_a_name)
     }
 }
 
@@ -530,9 +536,17 @@ fn between(source: &str, before: &str, after: &str) -> Option<usize> {
         .checked_add(before.len())
 }
 
-/// Where the "Completions" button puts the caret: after the first letters of
-/// `resolve_current`, which begin `resolved` too.
-pub(crate) fn completion_place(source: &str) -> Option<usize> {
+/// Where the "Completions" button puts the caret that is at `caret`: nowhere
+/// where it is after the first letters of a word the language completes, and
+/// else after the first letters of `resolve_current`, which begin `resolved`
+/// too.
+pub(crate) fn completion_place(source: &str, caret: usize) -> Option<usize> {
+    let in_a_word = source
+        .get(..caret)
+        .is_some_and(|before| before.ends_with(in_a_name));
+    if in_a_word && !completions(&Rope::from(source), caret).is_empty() {
+        return None;
+    }
     between(source, ".re", "solve_current")
 }
 
@@ -552,17 +566,17 @@ pub(crate) fn first_local_place(source: &str) -> Option<usize> {
         .find(|start| local.line.contains(start))
 }
 
-/// A click that puts `state`'s caret at `place`, where its text has that
-/// place and else leaves it where it is, and then has `show` open a popover
-/// there.
+/// A click that puts `state`'s caret at the `place` of its text and its
+/// caret, leaves it where it is where there is none, and then has `show`
+/// open a popover there.
 fn open_at(
     state: Entity<EditorState>,
-    place: fn(&str) -> Option<usize>,
+    place: fn(&str, usize) -> Option<usize>,
     show: fn(&mut EditorState, &mut Window, &mut Context<EditorState>),
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
     move |_, window, cx| {
         state.update(cx, |state, cx| {
-            if let Some(at) = place(&state.value()) {
+            if let Some(at) = place(&state.value(), state.cursor()) {
                 let position = state.text().offset_to_position(at);
                 state.set_cursor_position(position, window, cx);
             }
@@ -584,7 +598,7 @@ pub(crate) fn feature_buttons(
             cx,
             "typography-editor-completions",
             "Completions",
-            "puts the caret after the re of the editor's resolve_current and opens the completion menu there, as EditorState::show_completions does; Enter takes the selected name, and apply is completed as a snippet",
+            "opens the completion menu at the caret, as EditorState::show_completions does; where the caret is in no word the menu completes, it first puts it after the re of the editor's resolve_current. Typing the letters of a name opens the menu too. Enter takes the selected name, and apply is completed as a snippet where no ( follows it",
             open_at(
                 state.clone(),
                 completion_place,
@@ -599,7 +613,7 @@ pub(crate) fn feature_buttons(
             "puts the caret in the editor's call of apply and opens the signature help there, as EditorState::show_signature_help does; the ( and the , of a call typed there open it too",
             open_at(
                 state.clone(),
-                signature_place,
+                |source, _| signature_place(source),
                 EditorState::show_signature_help,
             ),
         ),
@@ -609,7 +623,11 @@ pub(crate) fn feature_buttons(
             "typography-editor-rename",
             "Rename",
             "puts the caret at the name of the editor's first let and opens the field for a new name there, as EditorState::rename does; Enter renames every place of it in one undo step",
-            open_at(state.clone(), first_local_place, EditorState::rename),
+            open_at(
+                state.clone(),
+                |source, _| first_local_place(source),
+                EditorState::rename,
+            ),
         ),
         demo::action_button(
             ui,
@@ -617,9 +635,11 @@ pub(crate) fn feature_buttons(
             "typography-editor-code-actions",
             "Code Actions",
             "puts the caret at the name of the editor's first let and opens the code action menu there by ToggleCodeActions, the action of Ctrl+. (Cmd+. on macOS); the action it cannot make is listed disabled, with the reason",
-            open_at(state.clone(), first_local_place, |_, window, cx| {
-                window.dispatch_action(Box::new(ToggleCodeActions), cx)
-            }),
+            open_at(
+                state.clone(),
+                |source, _| first_local_place(source),
+                |_, window, cx| window.dispatch_action(Box::new(ToggleCodeActions), cx),
+            ),
         ),
     ]
 }
