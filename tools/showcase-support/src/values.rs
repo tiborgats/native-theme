@@ -986,7 +986,11 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         .copied()
         .filter(|segment| segment.parse::<usize>().is_err())
         .collect();
-    if named.first() == Some(&"marks") || named.contains(&"chevron_shape") {
+    if named.first() == Some(&"marks")
+        || named
+            .iter()
+            .any(|name| ["chevron_shape", "arrow_shape"].contains(name))
+    {
         return Ok(None);
     }
     let (last, parent) = match named.as_slice() {
@@ -1998,6 +2002,8 @@ mod tests {
             ("splitter.grab_width", Some("px")),
             ("combo_box.item_icon_room", Some("px")),
             ("combo_box.chevron_shape.polyline.points.0.0", None),
+            ("expander.arrow_shape.lines.lines.0.0.0", None),
+            ("scrollbar.track_painted_width", Some("px")),
             ("dialog.entrance_scale", None),
             ("sidebar.width.fixed", Some("px")),
             ("sidebar.width.fraction.of_window", None),
