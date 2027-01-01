@@ -101,12 +101,13 @@ fn each_setting_reaches_its_slot() -> TestResult {
 }
 
 /// The settings 0.8.4 reads reach their slots, and through the builder the
-/// theme; the hinting brings the grey GNOME draws in whatever it is. A slot
-/// the builder does not lay leaves the preset's value.
+/// theme; the hinting brings the grey GNOME draws in whatever it is, and the
+/// preset's coverage stands beside it. A slot the builder does not lay leaves
+/// the preset's value.
 #[test]
 fn the_pointer_the_buttons_and_the_hinting_reach_the_theme() {
     use crate::preset::Theme;
-    use crate::typography::FontHinting;
+    use crate::typography::{FontHinting, TextCoverage};
     let data = GnomePortalData {
         font_hinting: Some(FontHinting::Full),
         cursor_theme: Some("Bibata".to_owned()),
@@ -127,7 +128,8 @@ fn the_pointer_the_buttons_and_the_hinting_reach_the_theme() {
             Some(Antialiasing::Grayscale),
             Some(FontHinting::Full),
             None,
-            None
+            None,
+            Some(TextCoverage::Linear)
         )
     );
     assert_eq!(theme.layout.cursor_theme.as_deref(), Some("Bibata"));

@@ -10,13 +10,13 @@ The window manager draws the title bar and the frame: `ThemeContext::decoration_
 
 | group | homes | DIRECT | SCOPED | DERIVED | UNMAPPABLE |
 |---|---:|---:|---:|---:|---:|
-| Foundation (`colors`, `typography`, `rich_text`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 102 | 29 | 3 | 51 | 19 |
+| Foundation (`colors`, `typography`, `rich_text`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 103 | 29 | 3 | 52 | 19 |
 | Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 198 | 8 | 76 | 53 | 61 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 285 | 15 | 140 | 46 | 84 |
 | Inputs (input, text area, combo box, list) | 191 | 3 | 81 | 47 | 60 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 117 | 5 | 21 | 27 | 64 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 166 | 0 | 87 | 39 | 40 |
-| **TOTAL** | **1059** | **60** | **408** | **263** | **328** |
+| **TOTAL** | **1060** | **60** | **408** | **264** | **328** |
 
 UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 227.
 
@@ -55,7 +55,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 2
 | `colors.warning.foreground` | `defaults.warning_text_color` | DERIVED | → T18(a) |  |
 | `colors.window.background` | `defaults.background_color` | DIRECT | `visuals.panel_fill`; `visuals.widgets.noninteractive.bg_fill`; `visuals.widgets.noninteractive.weak_bg_fill`; «button» `visuals.widgets.noninteractive.bg_stroke.color` (when: the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)); «checkbox» `visuals.widgets.noninteractive.bg_stroke.color` (when: the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)); «combo_box» `visuals.widgets.noninteractive.bg_stroke.color` (when: the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)); «expander» `visuals.widgets.noninteractive.bg_stroke.color` (when: the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)); «radio» `visuals.widgets.noninteractive.bg_stroke.color` (when: the outline drawn over this fill is opaque, lies outside the circle or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)); «segmented_control» `visuals.widgets.noninteractive.bg_stroke.color` (when: the outline drawn over this fill is opaque, lies outside the box or is unstated; a translucent one inside or across its edge is composited over the fill (stroke_color_over)) |  |
 | `colors.window.border` | `defaults.border.color` | DIRECT | `visuals.widgets.noninteractive.bg_stroke.color`; `visuals.window_stroke.color` | the base window_stroke an egui::Window the application lays itself draws; the atlas's window and window_title_bar surface frames draw window.frame(normal)'s line instead, none where that states none (style::frames) |
-| `colors.window.foreground` | `defaults.text_color` | DIRECT | `visuals.widgets.noninteractive.fg_stroke.color`; `visuals.widgets.active.fg_stroke.color`; `visuals.code.text_color` (when: rich_text.code_label.color is stated: inline code takes its colour only where it is not this one (rich_text.code_label.color's row)) |  |
+| `colors.window.foreground` | `defaults.text_color` | DIRECT | `visuals.widgets.noninteractive.fg_stroke.color`; `visuals.widgets.active.fg_stroke.color`; `visuals.code.text_color` (when: rich_text.code_label.color is stated: inline code takes its colour only where it is not this one (rich_text.code_label.color's row)); `visuals.text_options.color_transfer_function` (when: typography.rendering.coverage is stated as DirectWrite's correction, which goes by how light the theme's own text is) |  |
 | `colors.window.foreground_muted` | `defaults.muted_color` | DIRECT | `visuals.weak_text_color` |  |
 | `focus_ring.offset` | `defaults.focus_ring_offset` | DERIVED | → T14(b) |  |
 | `focus_ring.stroke.color` | `defaults.focus_ring_color` | DERIVED | → T14(b) |  |
@@ -124,6 +124,7 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 99, `source-void` 2, `widgets-crate` 2
 | `typography.monospace.size_px` | `defaults.mono_font.size` | DIRECT | `text_styles[Monospace].size` |  |
 | `typography.monospace.style` | `defaults.mono_font.style` | DERIVED | → T6(d) | probe `"italic"` |
 | `typography.monospace.weight` | `defaults.mono_font.weight` | DERIVED | → T6(d) | probe `700` |
+| `typography.rendering.coverage` | — (a home of the 0.8.0 model alone) | DERIVED | `visuals.text_options.color_transfer_function` | a home of the 0.8.0 model alone: egui has one curve for every text of a scheme; a linear coverage is the coverage itself, DirectWrite's correction the power of it that lays as much ink as DirectWrite does under colors.window.foreground (style::coverage); unstated, egui's own |
 | `typography.rendering.hinting` | — (a home of the 0.8.0 model alone) | DERIVED | `visuals.text_options.font_hinting` | a home of the 0.8.0 model alone: None turns egui's hinting off; Slight, Medium and Full are egui's one way of it, as skrifa's light mode on a FontTweak changes no pixel (the 0.8.3 spec's E15); probe `"none"` |
 | `typography.title1.line_height` | `text_scale.dialog_title.line_height` | DERIVED | → T18(e) |  |
 | `typography.title1.size_px` | `text_scale.dialog_title.size` | DERIVED | → T18(e) |  |
@@ -1216,6 +1217,7 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `visuals.text_cursor.stroke.color` | `colors.caret` |  |  |
 | `visuals.text_cursor.stroke.width` | `caret.width` |  |  |
 | `visuals.text_edit_bg_color` | `input.field(NONE).fill` |  | `input.field(DISABLED).fill` «input:disabled», `input.field(NONE).fill` «input:disabled» |
+| `visuals.text_options.color_transfer_function` | `typography.rendering.coverage` | `colors.window.foreground` |  |
 | `visuals.text_options.font_hinting` | `typography.rendering.hinting` |  |  |
 | `visuals.warn_fg_color` | `colors.warning.fill` |  |  |
 | `visuals.weak_text_color` | `colors.window.foreground_muted` |  | `input.placeholder(NONE).color` «input», `menu.shortcut(NONE).color` «menu» |
@@ -1458,7 +1460,6 @@ The home that wins an egui field globally; the homes that only feed its formula 
 | `visuals.table.outer_stroke.color` | as visuals.table.outer_stroke.width |
 | `visuals.table.outer_stroke.width` | egui_extras draws the outline round the cells and leaves the table's own scroll bar outside it (egui_extras-0.38.0/src/table.rs:698-701, :961-971), so the list's frame is drawn per table from list.container(NONE): by native-theme-egui-widgets' table::Table (0.8.3, E7), else by the application |
 | `visuals.text_cursor.preview` | caret preview is input behaviour with no native leaf (§5.9) |
-| `visuals.text_options.color_transfer_function` | how epaint writes glyph colours into the font atlas; native-theme carries no leaf for it (epaint/src/text/mod.rs:31-32) |
 | `visuals.text_options.max_texture_side` | a font-atlas texture limit, not appearance data; native-theme carries no leaf for it (epaint/src/text/mod.rs:28-29) |
 | `visuals.text_options.subpixel_binning` | fractional glyph positions, with no native leaf (§5.10) |
 | `visuals.weak_text_alpha` | read only where visuals.weak_text_color is None (egui/src/style.rs:1141-1143), which colors.window.foreground_muted writes where stated (§5.9) |

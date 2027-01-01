@@ -208,7 +208,9 @@ use crate::style::{
     DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle, IconStyle,
     PartStyle, TextDecoration, TextStated, TextStyle,
 };
-use crate::typography::{Antialiasing, FontHinting, MnemonicUnderline, TextRendering, Typography};
+use crate::typography::{
+    Antialiasing, FontHinting, MnemonicUnderline, TextCoverage, TextRendering, Typography,
+};
 use crate::widgets::{
     ArcMotion, ArcTurns, BusyMotion, ButtonFocus, CaretTyping, ComboBoxInteraction,
     InputInteraction, ListInteraction, MenuInteraction, ProgressLabelLayout, RowCheckPlace,
@@ -1031,11 +1033,17 @@ const BACKDROP_OPACITY: f32 = 0.5;
 // gnome-rows.md GN-42 (measured): #00000633, blur 4, 2 down
 const SWITCH_THUMB_SHADOW: ShadowLayer = shadow(2.0, 4.0, 0.0, 0x0000_0633);
 
+/// The slider's handle's edge, in both schemes, all a disabled one has of
+/// [`SLIDER_THUMB_SHADOWS`].
+// `slider.thumb` shadows: gnome.md 3.9: 0 0 0 1px RGB(0 0 6 / 10%) (_scale.scss:31, :51 at
+// libadwaita 1.10.0); gnome-rows.md GN-43 (measured); disabled: platform-facts.md (§2.9) and the
+// sheet's `scale__disabled` (measured)
+const SLIDER_THUMB_EDGE: ShadowLayer = shadow(0.0, 0.0, 1.0, 0x0000_061a);
+
 /// The slider's handle's edge and shadow, in both schemes.
-// `slider.thumb` shadows: gnome.md 3.9: 0 0 0 1px RGB(0 0 6 / 10%), 0 2px 4px RGB(0 0 6 / 20%)
-// (_scale.scss:31, :51 at libadwaita 1.10.0); gnome-rows.md GN-43 (measured)
-const SLIDER_THUMB_SHADOWS: [ShadowLayer; 2] =
-    [shadow(0.0, 0.0, 1.0, 0x0000_061a), SWITCH_THUMB_SHADOW];
+// `slider.thumb` shadows: gnome.md 3.9: the edge and 0 2px 4px RGB(0 0 6 / 20%) (_scale.scss:31,
+// :51 at libadwaita 1.10.0); gnome-rows.md GN-43 (measured)
+const SLIDER_THUMB_SHADOWS: [ShadowLayer; 2] = [SLIDER_THUMB_EDGE, SWITCH_THUMB_SHADOW];
 
 /// The outline and the two shadows of a card and of a boxed list, in both
 /// schemes.
@@ -3000,6 +3008,19 @@ fn typography(c: &SchemeColors, system: Option<&SystemOverrides>, text_scale: f3
     );
     monospace.line_height = line_height_px(mono_size, MONO_LINE_HEIGHT, units);
     monospace.stated |= TextStated::LINE_HEIGHT;
+    // measured/gnome.md R1; gnome-rows.md GN-6, GN-71: grey with slight hinting, whatever the
+    // settings say but 'manual' rendering's hinting, which the reader reads
+    let mut rendering = system.and_then(|s| s.text_rendering).unwrap_or_else(|| {
+        TextRendering::new(
+            Some(Antialiasing::Grayscale),
+            Some(FontHinting::Slight),
+            None,
+            None,
+            None,
+        )
+    });
+    // gnome-rows.md GN-90 (measured): the coverage is the alpha, in both schemes
+    rendering.coverage = rendering.coverage.or(Some(TextCoverage::Linear));
     Typography {
         display: Some(text_scale_entry(
             scaled(body_size, TITLE_1_FACTOR),
@@ -3035,16 +3056,7 @@ fn typography(c: &SchemeColors, system: Option<&SystemOverrides>, text_scale: f3
         line_height_multiplier: LINE_HEIGHT,
         fallbacks: Arc::from([]),
         emoji_family: None,
-        // measured/gnome.md R1; gnome-rows.md GN-6, GN-71: grey with slight hinting, whatever the
-        // settings say but 'manual' rendering's hinting, which the reader reads
-        rendering: system.and_then(|s| s.text_rendering).unwrap_or_else(|| {
-            TextRendering::new(
-                Some(Antialiasing::Grayscale),
-                Some(FontHinting::Slight),
-                None,
-                None,
-            )
-        }),
+        rendering,
         // gnome.md E70; gnome-rows.md GN-75 (measured): the session's input method draws its text
         // plain
         composition_underline: Some(TextDecoration {
@@ -4502,8 +4514,9 @@ fn link(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> LinkWi
 /// The slider: a groove in the window's text, translucent, stronger hovered,
 /// of an exact thickness, round at its ends, its filled part in the accent
 /// (`slider.fill_color` is `defaults.accent_color` where unstated); the handle
-/// round, in `$slider_color` and its hover colour, with a faint edge and a
-/// shadow; the tick marks in the window's text, dimmed.
+/// round, in `$slider_color` and its hover colour, with no line, but a faint
+/// edge and a shadow, disabled the edge alone; the tick marks in the window's
+/// text, dimmed.
 fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget {
     // `slider.track_color`: gnome.md 3.8: $trough_color, hovered $trough_hover_color
     // (_scale.scss:4, :62-64 at libadwaita 1.10.0); gnome-rows.md GN-43 (measured): fg 15 %,
@@ -4532,9 +4545,13 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
         .base([fill(roles.accent.fill), corners(SLIDER_TRACK_HEIGHT / 2.0)])
         .rules(under_pointer, [fill(accent_hover)])
         .build();
+    // `slider.thumb` line: gnome.md 3.9, gnome-rows.md GN-43 (measured): none, the edge is an outset
+    // shadow; the sheet of gnome-black-box.md GN-46 has no border round it in any state, light and
+    // dark, normal and high contrast (`scale__*`)
     let thumb = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.slider_thumb),
+            PartProp::Stroke(Stroke::None),
             corners(SLIDER_THUMB_DIAMETER / 2.0),
             shadows(&outlined(SLIDER_THUMB_SHADOWS, c.contrast.slider_outline)),
             PartProp::MinSize([Some(SLIDER_THUMB_DIAMETER); 2]),
@@ -4547,6 +4564,13 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
                 RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [fill(c.slider_thumb_hover)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [shadows(&outlined(
+                [SLIDER_THUMB_EDGE],
+                c.contrast.slider_outline,
+            ))],
         )
         .build();
     // `slider.tick`: gnome.md 1.30: the text at 55 % (_scale.scss:115 at libadwaita 1.10.0);

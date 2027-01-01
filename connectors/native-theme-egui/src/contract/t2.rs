@@ -199,6 +199,23 @@ fn set_global(r: &mut ResolvedTheme, field: &str, v: &serde_json::Value) -> Resu
                 _ => return Err(format!("`{field}`: T2 states no {v}")),
             };
         }
+        "typography.rendering.coverage" => {
+            let level = |name: &str| {
+                let n = v.get("direct_write")?.get(name)?.as_u64()?;
+                u16::try_from(n).ok()
+            };
+            r.typography.rendering.coverage =
+                match (v.as_str(), level("gamma_level"), level("contrast_level")) {
+                    (Some("linear"), ..) => Some(native_theme::TextCoverage::Linear),
+                    (_, Some(gamma_level), Some(contrast_level)) => {
+                        Some(native_theme::TextCoverage::DirectWrite {
+                            gamma_level,
+                            contrast_level,
+                        })
+                    }
+                    _ => return Err(format!("`{field}`: T2 states no {v}")),
+                };
+        }
         "focus_ring.offset" => put!(r.focus_ring.offset, v),
         "focus_ring.trigger" => put!(r.focus_ring.trigger, v),
         "focus_ring.stroke" => put!(r.focus_ring.stroke, v),

@@ -1012,6 +1012,7 @@ fn medium_and_full_hinting_lay_whole_lines_at_scale_1() -> TestResult {
                     Some(hinting),
                     None,
                     None,
+                    None,
                 )),
                 ..SystemOverrides::default()
             })
@@ -18219,7 +18220,7 @@ fn another_title_font_lays_the_bar_by_its_m_height() {
     };
     let at_one = ThemeContext::light().with_display_scale(1.0);
     let rendering =
-        |antialiasing, hinting| Some(TextRendering::new(antialiasing, hinting, None, None));
+        |antialiasing, hinting| Some(TextRendering::new(antialiasing, hinting, None, None, None));
     let font_at = |points: f32, m_height: Option<u32>, text_rendering| SystemOverrides {
         title_bar_font: Some(noto(points)),
         kde_title_font_m_height: m_height,
