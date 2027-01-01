@@ -182,46 +182,65 @@ fn a_dialog_does_not_grow_under_less_motion() -> TestResult {
     Ok(())
 }
 
-/// While the dialog grows the pointer presses a button where it is drawn: in
-/// its middle there, and not where its corner will be. Without the code the
-/// corner's press is the button's.
+/// While the dialog grows the pointer presses a button where it will stand,
+/// at its corner there too, which is not drawn over yet. Without the code
+/// the button is met where it is drawn and the corner's press is not its.
 #[test]
-fn the_pointer_meets_a_growing_dialog_where_it_is_drawn() -> TestResult {
-    for on_it in [false, true] {
-        let r = growing(SPRING, &ThemeContext::light());
-        let mut stage = Stage::new(App::new(r, Content::Box(200.0, 80.0)))?;
-        let middle = panel(&mut stage)?.center();
-        stage.frame(0)?;
-        stage.frame(50)?;
-        let scale = 0.8 + 0.2 * 0.3786;
-        let ok = stage.bounds("ok")?;
-        let at = ok.center();
-        stage.click(if on_it {
-            Point::new(
-                middle.x + (at.x - middle.x) * scale,
-                middle.y + (at.y - middle.y) * scale,
-            )
-        } else {
-            Point::new(ok.x + 3.0, ok.y + ok.height - 1.0)
-        })?;
-        assert_eq!(stage.log().contains(&Msg::Ok), on_it);
-    }
+fn the_pointer_meets_a_growing_dialog_where_it_will_stand() -> TestResult {
+    let r = growing(SPRING, &ThemeContext::light());
+    let mut stage = Stage::new(App::new(r, Content::Box(200.0, 80.0)))?;
+    stage.frame(0)?;
+    stage.frame(50)?;
+    let ok = stage.bounds("ok")?;
+    stage.click(Point::new(ok.x + 3.0, ok.y + ok.height - 1.0))?;
+    assert!(stage.log().contains(&Msg::Ok));
     Ok(())
 }
 
-/// What is drawn of a point of the panel is met at that point again, and a
-/// curve far past its end turns no panel over.
+/// A dialog whose fade the theme times apart is opaque once that is over,
+/// while it still grows by its own curve: after 50 ms of the spring's 333 its
+/// panel has the theme's red, at the size the spring has it. Without the code
+/// the red is as far in as the spring.
+#[test]
+fn a_growing_dialog_fades_by_its_own_transition() -> TestResult {
+    let mut r = growing(SPRING, &ThemeContext::light());
+    r.dialog.entrance_fade_transition = Some(Transition {
+        duration_ms: 50,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    });
+    let closed = closed(&r)?;
+    let mut stage = Stage::new(App::new(r, Content::Box(200.0, 80.0)))?;
+    let place = panel(&mut stage)?;
+    stage.frame(0)?;
+    stage.frame(50)?;
+    assert!(stage.redraw, "it still grows");
+    let (x, y) = (place.center_x(), place.center_y());
+    assert_eq!(stage.px(x, y), [255, 0, 0]);
+    assert_scaled(drawn(&stage, &closed), place, 0.8 + 0.2 * 0.3786, "50 ms");
+    Ok(())
+}
+
+/// A scaled panel meets the pointer at its place at rest, and a moved one
+/// where it is drawn; what is drawn of the scaled one in a view is the part of
+/// its layout the view shows; and a curve far past its end turns no panel
+/// over.
 #[test]
 fn a_stand_maps_the_pointer_back() {
     let place = Rectangle::new(Point::new(100.0, 50.0), Size::new(200.0, 100.0));
     let stand = Stand::of(Some(Start::Scale(0.5)), 0.0, place);
     let drawn = Point::new(150.0, 75.0);
     let met = stand.cursor(mouse::Cursor::Available(drawn)).position();
-    assert_eq!(met, Some(place.position()));
-    assert_eq!(
-        stand.view(&Rectangle::new(drawn, Size::new(100.0, 50.0))),
-        place
-    );
+    assert_eq!(met, Some(drawn));
+    let view = Rectangle::new(drawn, Size::new(100.0, 50.0));
+    assert_eq!(stand.drawn_view(&view), place);
+    assert_eq!(stand.view(&view), view);
+    let whole = Stand::of(None, 0.3, place);
+    assert_eq!(Stand::of(Some(Start::Scale(0.5)), 1.0, place), whole);
+    let below = Stand::of(Some(Start::Below(36.0)), 0.5, place);
+    let moved = Point::new(150.0, 57.0);
+    let met = below.cursor(mouse::Cursor::Available(drawn)).position();
+    assert_eq!(met, Some(moved));
     // A drag goes by the event's own place, the pointer's or a finger's.
     let id = iced_core::touch::Finger(0);
     let moves = |position| {
@@ -230,16 +249,12 @@ fn a_stand_maps_the_pointer_back() {
             Event::Touch(touch::Event::FingerMoved { id, position }),
         ]
     };
-    for (event, met) in moves(drawn).into_iter().zip(moves(place.position())) {
-        assert_eq!(*stand.event(&event), met);
+    for (event, met) in moves(drawn).into_iter().zip(moves(moved)) {
+        assert_eq!(*stand.event(&event), event);
+        assert_eq!(*below.event(&event), met);
     }
     let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
-    assert_eq!(*stand.event(&release), release);
-    let whole = Stand::of(None, 0.3, place);
-    assert_eq!(Stand::of(Some(Start::Scale(0.5)), 1.0, place), whole);
-    let below = Stand::of(Some(Start::Below(36.0)), 0.5, place);
-    let met = below.cursor(mouse::Cursor::Available(drawn)).position();
-    assert_eq!(met, Some(Point::new(150.0, 57.0)));
+    assert_eq!(*below.event(&release), release);
     let far = Stand::of(Some(Start::Scale(5.0)), 1.5, place);
     assert_eq!(far, whole, "never below nothing");
 }

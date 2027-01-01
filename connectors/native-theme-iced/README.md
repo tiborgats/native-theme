@@ -1532,9 +1532,12 @@ let controls: Column<'_, Message> = column![
   `dialog.header_footer_from_outer_edge` says so and else from its line's
   inner edge, and `dialog.area_line` parts them while the content scrolls;
   `dialog.button_row`'s fill, where stated, lies under the buttons' area.
-  It comes in by `dialog.entrance`, a `ScaleFade` growing from
-  `dialog.entrance_scale` by its curve, and leaves the same way back over
-  `dialog.exit_transition` (`Dialog::open(false)`). While it is there the
+  It comes in by `dialog.entrance`, a `ScaleFade` growing, its texts too,
+  from `dialog.entrance_scale` about its middle by its curve, its opacity
+  along `dialog.entrance_fade_transition` where the theme times it apart,
+  and leaves the same way back over `dialog.exit_transition`
+  (`Dialog::open(false)`); while it grows the pointer meets it where it
+  will stand. While it is there the
   window behind takes no input, and a focus the application sets as it
   opens it stays. Its keys and focus are the rule `dialog.interaction`
   states. Under `QDialog` (Qt Widgets, K234, K584 to K586, K932 to K934) it

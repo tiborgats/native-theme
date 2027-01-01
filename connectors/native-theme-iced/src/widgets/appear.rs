@@ -21,36 +21,42 @@ use crate::{RingHomes, Unmapped};
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Comings {
     pub(crate) enter: Option<Motion>,
+    /// What the opacity comes by: `enter` but where the theme times the fade
+    /// apart.
+    pub(crate) fade_in: Option<Motion>,
     pub(crate) exit: Option<Motion>,
 }
 
 impl Comings {
+    /// Those of a panel whose opacity comes by `enter` too.
+    fn new(enter: Option<Motion>, exit: Option<Motion>) -> Self {
+        Self {
+            enter,
+            fade_in: enter,
+            exit,
+        }
+    }
+
     /// The popover's: its panel's transition ([`Motion::of_part`]) and
     /// `popover.exit_transition`.
     pub(crate) fn popover(r: &ResolvedTheme) -> Self {
         let p = &r.popover;
-        Self {
-            enter: Motion::of_part(
-                r,
-                &p.panel,
-                ("popover.panel.transition", "popover.panel.fades"),
-            ),
-            exit: Motion::of(r, p.exit_transition, "popover.exit_transition"),
-        }
+        let homes = ("popover.panel.transition", "popover.panel.fades");
+        Self::new(
+            Motion::of_part(r, &p.panel, homes),
+            Motion::of(r, p.exit_transition, "popover.exit_transition"),
+        )
     }
 
     /// The tooltip's: its panel's transition ([`Motion::of_part`]) and
     /// `tooltip.exit_transition`.
     pub(crate) fn tooltip(r: &ResolvedTheme) -> Self {
         let t = &r.tooltip;
-        Self {
-            enter: Motion::of_part(
-                r,
-                &t.panel,
-                ("tooltip.panel.transition", "tooltip.panel.fades"),
-            ),
-            exit: Motion::of(r, t.exit_transition, "tooltip.exit_transition"),
-        }
+        let homes = ("tooltip.panel.transition", "tooltip.panel.fades");
+        Self::new(
+            Motion::of_part(r, &t.panel, homes),
+            Motion::of(r, t.exit_transition, "tooltip.exit_transition"),
+        )
     }
 
     /// The drop-down list's: `combo_box.list(NONE)`'s transition, or
@@ -71,29 +77,41 @@ impl Comings {
             Motion::of_part(r, &list, homes)
         };
         let exit = r.combo_box.list_exit_transition;
-        Self {
-            enter,
-            exit: Motion::of(r, exit, "combo_box.list_exit_transition"),
-        }
+        Self::new(enter, Motion::of(r, exit, "combo_box.list_exit_transition"))
     }
 
-    /// The dialog's: `dialog.entrance_transition` and
+    /// The dialog's: `dialog.entrance_transition`, its opacity's
+    /// `dialog.entrance_fade_transition` where the theme states one, and
     /// `dialog.exit_transition`, at once where the theme states no entrance
     /// or the one without motion.
     pub(crate) fn dialog(r: &ResolvedTheme) -> Self {
         let d = &r.dialog;
         match d.entrance {
             None | Some(DialogEntranceStyle::None) => Self::default(),
-            Some(_) => Self {
-                enter: Motion::of(r, d.entrance_transition, "dialog.entrance_transition"),
-                exit: Motion::of(r, d.exit_transition, "dialog.exit_transition"),
-            },
+            Some(_) => {
+                let enter = Motion::of(r, d.entrance_transition, "dialog.entrance_transition");
+                let fade = d.entrance_fade_transition;
+                Self {
+                    enter,
+                    fade_in: if fade.is_some() {
+                        Motion::of(r, fade, "dialog.entrance_fade_transition")
+                    } else {
+                        enter
+                    },
+                    exit: Motion::of(r, d.exit_transition, "dialog.exit_transition"),
+                }
+            }
         }
     }
 
     /// The motion towards open or towards gone.
     fn towards(&self, open: bool) -> Option<Motion> {
         if open { self.enter } else { self.exit }
+    }
+
+    /// The opacity's motion towards open or towards gone.
+    fn fades_towards(&self, open: bool) -> Option<Motion> {
+        if open { self.fade_in } else { self.exit }
     }
 }
 
@@ -104,16 +122,19 @@ pub(crate) fn overlay_index(open: bool) -> f32 {
     if open { 1.0 } else { 0.0 }
 }
 
-/// A panel's opacity on its way in or out, kept in a widget's tree. The
-/// widget says at each call whether the panel is open; the clock of a
-/// change starts at the first frame that shows it. A change of direction
-/// sets off from the opacity last shown.
+/// How far a panel has come on its way in or out and its opacity, kept in a
+/// widget's tree. The widget says at each call whether the panel is open; the
+/// clock of a change starts at the first frame that shows it. A change of
+/// direction sets off from what was last shown.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Appear(Option<Run>);
 
-/// The opacity's way since a frame took the last change.
+/// The panel's way since a frame took the last change.
 #[derive(Clone, Debug, PartialEq)]
 struct Run {
+    /// How far the panel has come.
+    way: Fade<f32>,
+    /// Its opacity.
     fade: Fade<f32>,
     /// Whether it runs towards open.
     open: bool,
@@ -123,13 +144,18 @@ struct Run {
 
 impl Run {
     fn opacity(&self) -> f32 {
-        self.progress().clamp(0.0, 1.0)
+        self.fade.look(self.at).clamp(0.0, 1.0)
     }
 
-    /// The opacity as the curve has it, past its end where the curve passes
-    /// it.
+    /// How far the panel has come as the curve has it, past its end where the
+    /// curve passes it.
     fn progress(&self) -> f32 {
-        self.fade.look(self.at)
+        self.way.look(self.at)
+    }
+
+    /// Whether the panel or its opacity still changes after the last frame.
+    fn is_running(&self) -> bool {
+        self.way.is_running(self.at) || self.fade.is_running(self.at)
     }
 }
 
@@ -138,22 +164,25 @@ impl Appear {
     /// `open` or not: whether another frame follows.
     pub(crate) fn frame(&mut self, open: bool, comings: &Comings, now: Instant) -> bool {
         let run = self.0.get_or_insert_with(|| Run {
+            way: Fade::new(0.0, now),
             fade: Fade::new(0.0, now),
             open: false,
             at: now,
         });
         if run.open != open {
-            run.fade = Fade::new(run.progress(), now);
+            run.way = Fade::new(run.progress(), now);
+            run.fade = Fade::new(run.fade.look(run.at), now);
             run.open = open;
         }
         let end = if open { 1.0 } else { 0.0 };
-        run.fade.go(end, comings.towards(open), now);
+        run.way.go(end, comings.towards(open), now);
+        run.fade.go(end, comings.fades_towards(open), now);
         run.at = now;
-        run.fade.is_running(now)
+        run.is_running()
     }
 
     /// The frame `event` is, if it is one, of a panel that is `open` or
-    /// not: asks `shell` for the next while the opacity changes, and for
+    /// not: asks `shell` for the next while the panel changes, and for
     /// the layout anew where the panel is gone with this one.
     pub(crate) fn update<Message>(
         &mut self,
@@ -176,15 +205,22 @@ impl Appear {
     /// The panel's opacity at the last frame; before the first frame after a
     /// change to a side that is reached at once, that side's.
     pub(crate) fn opacity(&self, open: bool, comings: &Comings) -> f32 {
-        self.progress(open, comings).clamp(0.0, 1.0)
+        self.shown(open, comings.fades_towards(open), Run::opacity)
     }
 
-    /// How far the panel has come at the last frame, its opacity as the curve
-    /// of its motion has it: above 1 where a spring passes its end.
+    /// How far the panel has come at the last frame, as the curve of its
+    /// motion has it: above 1 where a spring passes its end.
     pub(crate) fn progress(&self, open: bool, comings: &Comings) -> f32 {
+        self.shown(open, comings.towards(open), Run::progress)
+    }
+
+    /// What `of` reads of the last frame, its motion to the side `open` says
+    /// `motion`; before the first frame after a change to a side that is
+    /// reached at once, that side's.
+    fn shown(&self, open: bool, motion: Option<Motion>, of: fn(&Run) -> f32) -> f32 {
         match &self.0 {
-            Some(run) if run.open == open || comings.towards(open).is_some() => run.progress(),
-            None if comings.towards(open).is_some() => 0.0,
+            Some(run) if run.open == open || motion.is_some() => of(run),
+            None if motion.is_some() => 0.0,
             _ if open => 1.0,
             _ => 0.0,
         }
@@ -197,7 +233,7 @@ impl Appear {
             if run.open {
                 comings.exit.is_some() && run.opacity() > 0.0
             } else {
-                run.fade.is_running(run.at)
+                run.is_running()
             }
         })
     }
@@ -797,6 +833,48 @@ mod tests {
         assert!(!appear.is_shown(false, &comings));
     }
 
+    /// A dialog's opacity runs along `dialog.entrance_fade_transition` beside
+    /// its growth, whole at 100 of the growth's 200 ms; along the growth's
+    /// own where the theme states none, held at 1; at once where it states
+    /// 0 ms, while it still grows. Both leave along the exit. Without the code
+    /// the opacity follows the growth.
+    #[test]
+    fn a_dialogs_opacity_runs_along_its_own_transition() {
+        let linear = |duration_ms| Transition {
+            duration_ms,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        };
+        let mut r = kde(MotionPreference::Full);
+        r.dialog.entrance_transition = Some(linear(200));
+        r.dialog.exit_transition = Some(linear(100));
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        for (fade, opacities) in [
+            (Some(linear(100)), [0.0, 0.5, 1.0, 1.0]),
+            (None, [0.0, 0.25, 0.5, 1.0]),
+            (Some(linear(0)), [1.0; 4]),
+        ] {
+            r.dialog.entrance_fade_transition = fade;
+            let comings = Comings::dialog(&r);
+            let mut appear = Appear::default();
+            let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
+            for (ms, opacity) in [0, 50, 100, 200].into_iter().zip(opacities) {
+                assert_eq!(appear.frame(true, &comings, at(ms)), ms < 200, "{ms}");
+                let got = appear.opacity(true, &comings);
+                assert!(near(got, opacity), "{fade:?} at {ms}: {got}");
+                let got = appear.progress(true, &comings);
+                assert!(near(got, ms as f32 / 200.0), "{fade:?} at {ms}: {got}");
+            }
+            assert!(appear.frame(false, &comings, at(300)));
+            assert!(appear.frame(false, &comings, at(350)));
+            assert!(near(appear.opacity(false, &comings), 0.5));
+            assert!(near(appear.progress(false, &comings), 0.5));
+            assert!(!appear.frame(false, &comings, at(400)));
+            assert!(!appear.is_shown(false, &comings));
+        }
+    }
+
     /// Under less motion, and for a transition whose curve draws none, the
     /// panel is whole in its first frame, before it too, and gone in the
     /// frame that closes it.
@@ -988,7 +1066,9 @@ mod tests {
         broken(&mut r.spinner.fade);
         broken(&mut r.tooltip.panel.transition);
         broken(&mut r.tooltip.exit_transition);
+        r.dialog.entrance_fade_transition = r.dialog.entrance_transition;
         broken(&mut r.dialog.entrance_transition);
+        broken(&mut r.dialog.entrance_fade_transition);
         broken(&mut r.dialog.exit_transition);
         let named = transitions_unmapped(&r);
         for home in [
@@ -999,11 +1079,12 @@ mod tests {
             "tooltip.panel.transition",
             "tooltip.exit_transition",
             "dialog.entrance_transition",
+            "dialog.entrance_fade_transition",
             "dialog.exit_transition",
         ] {
             assert!(named.contains(&Unmapped(home)), "{home} in {named:?}");
         }
-        assert_eq!(named.len(), 8 + still.len());
+        assert_eq!(named.len(), 9 + still.len());
     }
 
     /// A part or an icon the widgets draw without motion names every fade

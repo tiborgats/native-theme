@@ -75,12 +75,21 @@ impl Stand {
         }
     }
 
-    /// Where the panel's layout has what is drawn at `point`.
+    /// How far the panel's layout stands from where it meets the pointer and
+    /// its overlays open: where it is drawn while it is drawn at its own
+    /// size, and its place at rest while it is scaled, as input lands there
+    /// and iced gives an overlay no scale.
+    pub(super) fn shift(self) -> Vector {
+        if self.scale == 1.0 {
+            self.offset
+        } else {
+            Vector::ZERO
+        }
+    }
+
+    /// The point of the panel's layout that `point` of the window meets.
     fn back(self, point: Point) -> Point {
-        Point::new(
-            (point.x - self.offset.x) / self.scale,
-            (point.y - self.offset.y) / self.scale,
-        )
+        point - self.shift()
     }
 
     /// `cursor` as the panel's layout meets it.
@@ -124,12 +133,16 @@ impl Stand {
         Cow::Owned(moved)
     }
 
-    /// `viewport` as the panel's layout meets it.
+    /// `viewport` as the panel's layout meets the input in it.
     pub(super) fn view(self, viewport: &Rectangle) -> Rectangle {
-        let Point { x, y } = self.back(viewport.position());
+        *viewport - self.shift()
+    }
+
+    /// The part of the panel's layout that is drawn in `viewport`.
+    pub(super) fn drawn_view(self, viewport: &Rectangle) -> Rectangle {
         Rectangle {
-            x,
-            y,
+            x: (viewport.x - self.offset.x) / self.scale,
+            y: (viewport.y - self.offset.y) / self.scale,
             width: viewport.width / self.scale,
             height: viewport.height / self.scale,
         }
@@ -146,17 +159,6 @@ impl Stand {
         } else {
             let moved = Transformation::translate(self.offset.x, self.offset.y);
             renderer.with_transformation(moved * Transformation::scale(self.scale), draw);
-        }
-    }
-
-    /// How far the panel is moved where it is drawn at its own size; an
-    /// overlay of a panel on its way to its size opens where the panel will
-    /// stand, as iced gives an overlay no scale.
-    pub(super) fn overlay_shift(self) -> Vector {
-        if self.scale == 1.0 {
-            self.offset
-        } else {
-            Vector::ZERO
         }
     }
 }
