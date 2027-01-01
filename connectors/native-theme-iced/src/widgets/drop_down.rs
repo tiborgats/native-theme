@@ -2328,9 +2328,11 @@ impl<P: text::Paragraph> State<P> {
 /// Enter; its first row has the focus, whatever is chosen, and is drawn as
 /// the others until the pointer lights one. The arrows, Home, End, the page
 /// keys and Space mark a row of the list, Tab moves the focus alone, and
-/// Enter takes the marked row, or the one last under the pointer; the model
-/// has no part for that mark, so none is drawn. Escape closes the list,
-/// which keeps its mark to the next opening.
+/// Enter takes the marked row, or the one the pointer went to since the last
+/// key; the model has no part for that mark, so none is drawn. Escape closes
+/// the list, which keeps its mark to the next opening. Up and Down on the
+/// closed box go on to the application, which moves its focus by them as
+/// GTK's window does, or not.
 /// Under `NsPopUpButton` it opens at the press, Space, Down and Alt+Down on
 /// the chosen row; Down and Up move the current row, a letter to the first
 /// row that begins with it, Enter takes it and Escape closes the list. Any

@@ -552,18 +552,20 @@ let controls: Column<'_, Message> = column![
   Space and by Enter, with the focus on its first row; no row is lit but the
   one under the pointer, the arrows, Home, End, the page keys and Space mark
   a row, which the model has no look for and none shows, Tab moves the
-  focus alone, Enter takes the marked row or the one last under the pointer,
-  and Escape closes the list (GN-86.1, GN-86.2); Up and Down on the closed
-  box, which move GTK's focus, go on to the application, as Tab does. Under
+  focus alone, Enter takes the marked row or the one the pointer went to
+  since the last key, and Escape closes the list (GN-86.1, GN-86.2); Up and
+  Down on the closed box, which move GTK's focus, go on to the application,
+  as Tab does, and the showcase moves none by them. Under
   `NsPopUpButton` it opens at the press, by Space, Down and Alt+Down, on the
   chosen row; Down and Up move, a letter goes to the first row that begins
   with it, Enter takes the row and Escape closes the list; an editable box
   opens by Down alone, not as it is typed in. Under `WinUiComboBox` they are
   WinUI's (windows.md E56 to E61, E103 to E106): a drop-down opens at the
-  release of a press, by Enter, Space, F4, Alt+Down and Alt+Up; closed, the
-  arrows, Home, End, letters and the wheel choose a row at once; open, they
-  move the focused row beside the one under the pointer, Enter and Space take
-  it, a letter chooses at once, Escape brings back the choice of the opening,
+  release of a press, by Enter, Space, F4, Alt+Down and Alt+Up; closed, Up,
+  Down, Home, End, letters and, over the focused box, the wheel choose a row
+  at once; open, Up, Down, Home, End and the page keys move the focused row
+  beside the one under the pointer, Enter and Space take it, a letter chooses
+  at once and leaves the list open, Escape brings back the choice of the opening,
   and F4, Alt+Up, Alt+Down and Tab take nothing; Ctrl with Enter or Space on
   the chosen row clears the choice where the application gives
   `DropDown::on_clear`. An editable box completes what is typed, opens by
