@@ -16535,8 +16535,10 @@ fn the_column_rule_takes_an_unstated_layout_length_as_egui_s_own() -> Result<(),
 /// `apply_base`), else egui's own `ScrollStyle` stays, so the column rule takes the bar's
 /// floating and its width both from the theme only then, and else both from the page style:
 /// under every bundled preset in both schemes the rule's bar is the one the installed style
-/// lays out, floating where egui's style floats and as wide as it allocates (its `bar_width`
-/// where it floats, `allocated_width()` where it does not); and with a page style whose scroll
+/// lays out, floating where egui's style floats and as wide as it allocates where it does not
+/// (`allocated_width()`); where it floats the style holds the bar under the pointer, its groove
+/// the handle and the margins beside it, and the rule the groove at rest (adwaita's 24 and 11,
+/// gnome-rows.md GN-84.19); and with a page style whose scroll
 /// style is set apart from egui's default, the rule takes the theme's bar exactly where both
 /// widths are stated, and the page style's where either is not (every bundled preset states
 /// both today, in both schemes, so only a theme of the future reaches the page style's bar).
@@ -16564,18 +16566,25 @@ fn the_column_rule_takes_the_scroll_bar_the_connector_lays_out() -> Result<(), S
                 "{preset} {theme:?}: the rule's bar floats where the installed style's does not, \
                  or the reverse"
             );
-            let width = if laid.floating {
-                laid.bar_width
-            } else {
-                laid.allocated_width()
-            };
-            assert!(
-                (rule.groove - width).abs() < 1e-4,
-                "{preset} {theme:?}: the rule's groove {} against the installed style's {width}",
-                rule.groove
-            );
             let groove = r.scrollbar.track(vertical()).min_size[0];
             let thumb = r.scrollbar.thumb(vertical()).min_size[0];
+            let (holds, want) = if laid.floating {
+                let pointed = StyleQuery::<()>::new(WidgetState::HOVER | WidgetState::HOVER_WITHIN)
+                    .orientation(Orientation::Vertical);
+                (
+                    laid.bar_inner_margin + laid.bar_width + laid.bar_outer_margin,
+                    r.scrollbar.track(pointed).min_size[0],
+                )
+            } else {
+                (laid.allocated_width(), Some(rule.groove))
+            };
+            let want = want.ok_or_else(|| format!("{preset} {theme:?}: no groove's width"))?;
+            assert!(
+                (holds - want).abs() < 1e-4,
+                "{preset} {theme:?}: the installed style's bar is {holds} wide, not {want}, the \
+                 rule's groove {}",
+                rule.groove
+            );
             let apart = ColumnRule::of(Some(r), &own);
             match (groove, thumb) {
                 (Some(groove), Some(_)) => {
@@ -16644,11 +16653,11 @@ fn the_column_rule_counts_an_unstated_tab_gap_as_the_rows_own() -> Result<(), St
 }
 
 /// The Basic page's tabs on the 0.8.0 model (`demo::TabLook::of`): under each bundled preset
-/// that leaves `tab.item_gap` unstated (ios-13, the macOS presets, material-3), the two
+/// that leaves `tab.item_gap` unstated (ios-13, material-3), the two
 /// tabs stand the tab scope's own `item_spacing.x` apart (0.8.0 spec §10 rule 0), the gap egui lays
 /// a row's widgets out by and where stated the connector's `layout.widget_gap`, not side by side
-/// as 0.7.2 drew them, and the bar's Widget Info names it; under one stating it (kde-breeze),
-/// the stated gap. A patched `tab.tab(NONE).min_size[0]` widens the tabs, so the page reads the
+/// as 0.7.2 drew them, and the bar's Widget Info names it; under one stating it, the stated gap
+/// (kde-breeze's and the macOS presets' 0, macos.md 82, adwaita's 8, GN-46). A patched `tab.tab(NONE).min_size[0]` widens the tabs, so the page reads the
 /// 0.8.0 theme.
 #[test]
 fn the_basic_tabs_stand_the_tab_scopes_gap_apart() -> Result<(), String> {
@@ -16718,13 +16727,7 @@ fn basic_tabs_gap_apart() -> Result<(), String> {
     }
     assert_eq!(
         unstated,
-        [
-            "macos-monterey",
-            "macos-tahoe",
-            "macos-golden-gate",
-            "material-3",
-            "ios-13"
-        ],
+        ["material-3", "ios-13"],
         "the presets leaving tab.item_gap unstated"
     );
     let stock = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
@@ -24893,9 +24896,10 @@ fn disabled_parts_light_up() -> Result<(), String> {
     Ok(())
 }
 
-/// Where a theme's tabs stand apart (both macOS presets, 8 px), an unselected page tab between two
-/// others keeps both its upper corners, as the theme states them; joined, as kde-breeze's and
-/// windows-11's, it has neither: over every preset that fills an unselected tab, light and dark.
+/// Where a theme's tabs stand apart (material-3 and ios-13, which state no gap, by egui's own
+/// spacing), an unselected page tab between two others keeps both its upper corners, as the
+/// theme states them; joined, as kde-breeze's and windows-11's and the macOS presets'
+/// (macos.md 82), it has neither: over every preset that fills an unselected tab, light and dark.
 #[test]
 fn a_tab_with_a_gap_beside_it_keeps_its_corners() -> Result<(), String> {
     use native_theme::WidgetState;
@@ -24948,7 +24952,7 @@ fn a_tab_with_a_gap_beside_it_keeps_its_corners() -> Result<(), String> {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    for preset in ["macos-tahoe", "macos-monterey"] {
+    for preset in ["material-3", "ios-13"] {
         assert!(apart.contains(&preset), "the case: {apart:?}");
     }
     Ok(())
@@ -28465,13 +28469,13 @@ fn inks_in(harness: &Harness<'_, App>, place: egui::Rect) -> (Inked<String>, Ink
 }
 
 /// An open menu's rows touch, as 0.8.2's do, where the theme states no margin of a menu item
-/// (material-3, adwaita), and stand its `menu::row_spacing` apart where it states one
-/// (kde-breeze).
+/// (material-3), and stand its `menu::row_spacing` apart where it states one (kde-breeze;
+/// adwaita's none, gnome-rows.md GN-47).
 #[test]
 fn an_open_menus_rows_touch_where_the_theme_states_no_margin() -> Result<(), String> {
     for (preset, stated) in [
         ("material-3", false),
-        ("adwaita", false),
+        ("adwaita", true),
         ("kde-breeze", true),
     ] {
         let mut harness = open_page_under(Page::Text, egui::Theme::Light, preset);
@@ -28480,6 +28484,9 @@ fn an_open_menus_rows_touch_where_the_theme_states_no_margin() -> Result<(), Str
         let r = harness.state().atlas.shown(&harness.ctx).ok_or("a theme")?;
         let between = native_theme_egui_widgets::menu::row_spacing(r);
         assert_eq!(between.is_some(), stated, "{preset}: the case");
+        if preset == "adwaita" {
+            assert_eq!(between, Some(0.0), "an item beside the next (GN-47)");
+        }
         let rows: Vec<egui::Rect> = harness
             .state()
             .registry
@@ -28596,17 +28603,31 @@ fn the_side_bars_icons_are_in_their_rows_text_colour() -> Result<(), String> {
     Ok(())
 }
 
-/// The Range page's bar shows its percentage beside its groove where the theme puts it there
-/// (kde-breeze), and none over a bar too thin for it (material-3, adwaita).
+/// The Range page's bar shows its percentage where the theme puts it: beside its groove
+/// (kde-breeze), or above it (adwaita, gnome-rows.md GN-44, GN-91.10), and none over a bar too
+/// thin for it (material-3, which states no place).
 #[test]
 fn a_thin_bar_shows_no_percentage() -> Result<(), String> {
-    for (preset, want) in [("material-3", 0), ("adwaita", 0), ("kde-breeze", 1)] {
+    for (preset, want) in [("material-3", 0), ("adwaita", 1), ("kde-breeze", 1)] {
         let mut harness = open_page_under(Page::Range, egui::Theme::Light, preset);
         harness.run_steps(SETTLE);
         let kind = "ProgressBar (native-theme-egui-widgets, with its percentage)";
         let (_, bar) = shown_of(&harness, kind)?;
         let texts = inks_in(&harness, bar.expand(1.0)).0;
         assert_eq!(texts.len(), want, "{preset}: {texts:?} in {bar:?}");
+        let r = harness.state().atlas.shown(&harness.ctx).ok_or("a theme")?;
+        let layout = r.progress_bar.label_layout;
+        assert_eq!(layout.is_some(), want == 1, "{preset}: the case");
+        if layout == Some(native_theme::ProgressLabelLayout::GtkProgressBar) {
+            let track = r.progress_bar.track(native_theme::WidgetState::NONE);
+            let [_, groove] = track.min_size;
+            let top = bar.bottom() - groove.ok_or("adwaita states its groove's height")?;
+            let (text, ..) = texts.first().ok_or("no text")?;
+            assert!(
+                text.bottom() <= top,
+                "{text:?} not above the groove at {top}"
+            );
+        }
     }
     Ok(())
 }
