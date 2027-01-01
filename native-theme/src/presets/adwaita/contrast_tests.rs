@@ -7,6 +7,7 @@ use super::*;
 
 use crate::preset::Theme;
 use crate::query::{ButtonQuery, ListQuery};
+use crate::style::PartStated;
 use crate::window::WindowState;
 
 const SCHEMES: [Scheme; 2] = [Scheme::Light, Scheme::Dark];
@@ -301,6 +302,44 @@ fn the_outlines_round_panels_and_cards_are_stronger_under_high_contrast() {
         }
         let thumb = theme.slider.thumb(none);
         assert_eq!(outline(&thumb), Some(rgba(0x0000_0659)), "{scheme:?}");
+    }
+}
+
+/// The slider's handle has no line in any state, stated so, and its edge is a
+/// shadow 1 px round it; the shadow below it is gone where it is disabled
+/// (the sheet's `scale__*`, light and dark, normal and high contrast).
+#[test]
+fn the_slider_s_handle_has_an_edge_and_no_line() {
+    for scheme in SCHEMES {
+        for (contrast, edge) in [
+            (Contrast::Normal, 0x0000_061a),
+            (Contrast::High, 0x0000_0659),
+        ] {
+            let slider = preset(scheme, contrast).slider;
+            for (state, drop) in [
+                (WidgetState::NONE, true),
+                (WidgetState::HOVER, true),
+                (WidgetState::PRESSED, true),
+                (WidgetState::FOCUSED, true),
+                (WidgetState::DISABLED, false),
+            ] {
+                let thumb = slider.thumb(state);
+                let case = format!("{scheme:?} {contrast:?} {state:?}");
+                assert_eq!(thumb.stroke, Stroke::None, "{case}");
+                assert!(thumb.stated.contains(PartStated::STROKE), "{case}");
+                let drawn: Vec<_> = thumb
+                    .shadows
+                    .iter()
+                    .flat_map(|layers| layers.iter())
+                    .map(|l| (l.offset_x, l.offset_y, l.blur, l.spread, l.color.to_srgb8()))
+                    .collect();
+                let mut want = vec![(0.0, 0.0, 0.0, 1.0, rgba(edge))];
+                if drop {
+                    want.push((0.0, 2.0, 4.0, 0.0, rgba(0x0000_0633)));
+                }
+                assert_eq!(drawn, want, "{case}");
+            }
+        }
     }
 }
 

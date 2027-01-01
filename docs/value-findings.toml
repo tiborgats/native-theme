@@ -56124,3 +56124,41 @@ scheme = "dark"
 at = "typography.rendering.coverage"
 value = "linear"
 source = "kde-more.md K1285, K1286: the coverage is the alpha, whatever the colours, in Qt Widgets and in Qt Quick's native rendering"
+
+# 0.8.4: the line and the disabled shadow of GNOME's slider's handle
+
+[[entry]]
+row = "GNOME 3.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.thumb(NONE).stroke"
+value = "none"
+source = "gnome.md 3.9: the edge is a shadow; measured/gnome-rows.md GN-43 and the sheet's `scale__*` in light and dark: no border in any state"
+
+[[entry]]
+row = "GNOME 3.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.thumb(NONE).stroke"
+value = "none"
+source = "gnome.md 3.9: the edge is a shadow; measured/gnome-rows.md GN-43 and the sheet's `scale__*` in light and dark: no border in any state"
+
+[[entry]]
+row = "GNOME 3.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.thumb(DISABLED).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000061a", inset = false }]
+source = "platform-facts.md (§2.9); measured/gnome-rows.md GN-43 and the sheet's `scale__disabled` in light and dark: the edge alone"
+
+[[entry]]
+row = "GNOME 3.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.thumb(DISABLED).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000061a", inset = false }]
+source = "platform-facts.md (§2.9); measured/gnome-rows.md GN-43 and the sheet's `scale__disabled` in light and dark: the edge alone"
