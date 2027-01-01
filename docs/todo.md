@@ -280,42 +280,6 @@ not look for one.
 model, the platform presets and the three connectors
 (`docs/platform-facts.md` §2.11, §2.5, §2.27, §2.29). Left open:
 
-- [ ] [toolkit] (backlog 789) **gpui Textarea padding below upstream's editor padding.** gpui-component
-      pads a multi-line field's editor by its `Size`'s `input_px` / `input_py`
-      in render (`input/input.rs:531-541`), and a `Textarea` offers no size
-      (Medium: 10 across, 8 down). `geometry::text_area` pads the root by the
-      rest of a stated side; a smaller side — KDE's 5, GNOME's 0 — stays 10 / 8.
-      Needs an upstream seam (a size or editor padding on `Textarea`).
-      *GPUI Kit 0.8.1 (2026-10-27, G4):* still so. The multi-line editor's padding is
-      gpui-component 0.8.1 `input/input.rs:573-588` (0.8.0 `:596-611`), by the field's
-      `Size`. A `Textarea` does take a `Size` (`input/textarea.rs:172-177`, handed to
-      its `Input` at `:205`, the file unchanged since 0.8.0, so "a `Textarea` offers
-      no size" above was already untrue at 0.8.0), but a `Size` gives one of four
-      paddings (`sizing.rs:147-166`: 12, 10, 8 or 4 across, 10, 8, 2 or 0 down), so a
-      stated side none of them gives, such as KDE's 5, still has no receiver.
-      *GPUI Kit 0.9.1 (2026-11-17):* still so; the multi-line editor's padding by the
-      field's `Size` is gpui-component 0.9.1 `src/input/input.rs:597-612`, a
-      `Textarea`'s `Size` is still `src/input/textarea.rs:172-177`, handed to its
-      `Input` at `:205`, and the four paddings are still `src/sizing.rs:147-166`, those
-      two files unchanged.
-      *GPUI Kit 0.12.0 (2026-12-01):* still so; gpui-component 0.12.0 pads a multi-line
-      field's editor by its `Size` (`src/input/input.rs:741-763`), a `Textarea` still
-      takes a `Size` (`src/input/textarea.rs:172-177`, handed to its `Input` at `:205`)
-      and has no padding setter, and the four paddings are still `src/sizing.rs:147-166`;
-      `textarea.rs` and `sizing.rs` are unchanged since 0.10.0.
-      *gpui round 26 (2026-12-24):* `widgets::TextField::area` lays the `Textarea` at `Size::XSmall` (4 across,
-      0 down) and `geometry::text_area` adds the rest of the stated side, so kde-breeze's text sits 6 in from
-      the frame's outer edge (test `the_text_areas_text_sits_6_in_across_and_down`,
-      `widgets/tests/text_fields.rs`, GPUI Fast only, 313d4a9ed); an application's own `Textarea` sized `XSmall`
-      under `geometry::text_area` the same. Left: a side below `XSmall`'s 4 across (adwaita's 0, 0.8.4's preset)
-      has no receiver, and a `Textarea` at another `Size` keeps upstream's padding; no limits.md row records
-      that apart from this entry.
-      *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). KDE's 6 is built (gpui
-      round 26, test `the_text_areas_text_sits_6_in_across_and_down`); what is left (a side below `XSmall`'s 4,
-      adwaita's 0) is a 0.8.4 preset's and needs a seam upstream.
-      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* `widgets::TextField`'s area has the
-      theme's own padding, adwaita's 0 too (unit P2). gpui-component's `Textarea` keeps its 4 across: it has no size
-      and no padding of the editor for an application to set.
 - [ ] [error 0.8.5] (backlog 829) material-3's and ios-13's group box: both unstated, as `[error 0.8.4] (backlog
       829)` says.
 
@@ -3380,24 +3344,35 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       height, its lower line and the frame's line; an alert's distances on 27; the width of a tool button that is an
       image alone on 27, and with another image on 15. (d) The moment 27 chooses a pressed row (MAC-57.22 saw no
       change while it is held); Left and Right from an open menu of the menu bar; Enter and Space held on an
-      `NSDatePicker` and on a day of its calendar. (e) The entries of this file that say "a Mac run". Settled by:
-      one run of `tools/os-probe` on macOS 15, 26 and 27, its rows, and the values stated from them. Crate:
-      native-theme, tools/os-probe; size L; checked: docs/unstated-properties.toml and docs/contrast.toml of the
-      core lane, the macOS units' lists; unit: A4, A5, A6; release in the sorting: 0.8.4.
+      `NSDatePicker` and on a day of its calendar. (e) Under an accent other than blue: the selected tab, a pressed
+      row of a source list, a tool button under the pointer, a window that is not key (limits L201,
+      fits-accents.md). (f) The switch with Differentiate Without Color (macos.md E46); a tiled and a full-screen
+      window's frame (E47); whether a drag's start adds both axes (E36); the size and weight of a menu section's
+      heading (E31); the switch's small and large sizes on 26, and the font and padding of every size but the normal
+      one (E48); the pause after which typed letters begin a new word (F2I-3.3); a source list's row, a scroll bar's
+      handle, a tab bar and a progress bar disabled; a busy bar from right to left and upright (MAC-49.1); the keys
+      in menus and open lists the iced README's *Limits* lists. (g) The entries of this file that say "a Mac run".
+      Settled by: one run of `tools/os-probe` on macOS 15, 26 and 27, its rows, and the values stated from them.
+      Crate: native-theme, tools/os-probe; size L; checked: docs/unstated-properties.toml and docs/contrast.toml of
+      the core lane, the macOS units' lists; unit: A4, A5, A6; release in the sorting: 0.8.4.
 - [ ] [measure 0.8.4] **The Windows run**, the questions of windows-11 in one. (a) the `[[open]]` groups of
       docs/unstated-properties.toml that name windows-11: a maximized window's title bar
       (`window.title_bar_maximized`, its height and its lower line); the time and the curve of a progress bar's
       fill, of a flyout and a calendar's popup, of a tooltip; whether a menu item has a fill at rest and a progress
-      bar's fill a least width. (b) A view with both scroll bars: what stands in the corner. (c) Enter and Space
-      held on a `CalendarDatePicker` and on a day of its calendar. (d) The entries of this file that say "a Windows
-      run". Settled by: one run of the probe's WinUI host, its rows, and the values stated from them. Crate:
-      native-theme, tools/os-probe; size M; checked: docs/unstated-properties.toml of the core lane, the Windows
-      units' lists; unit: W1, W2; release in the sorting: 0.8.4.
+      bar's fill a least width. (b) How a view with both scroll bars is drawn. (c) Enter and Space held on a
+      `CalendarDatePicker` and on a day of its calendar. (d) The keys in menus and open lists the iced README's
+      *Limits* lists. (e) The entries of this file that say "a Windows run". Settled by: one run of the probe's
+      WinUI host, its rows, and the values stated from them. Crate: native-theme, tools/os-probe; size M; checked:
+      docs/unstated-properties.toml of the core lane, the Windows units' lists; unit: W1, W2; release in the
+      sorting: 0.8.4.
 - [ ] [measure 0.8.4] **What GNOME still has to answer.** Left in a submenu of a submenu under GNOME's own window
       manager; an editable drop-down under GNOME's own compositor, its arrow in high contrast and right to left, and
       another button pressed beside its open list; where the groove of an overlay scroll bar ends; whether Space
-      opens a date button's calendar. Settled by: one run of the GNOME probe and its rows. Crate: native-theme, the
-      three connectors; size S; checked: the GNOME units' lists; no row found; unit: G2, N6; release in the sorting:
+      opens a date button's calendar. The weight of the text in a tool button with an icon and a text; what a press,
+      a key and the wheel do to a tooltip that still waits (GN-92.19 to GN-92.21); whether the portal reports a
+      change of the mouse's double-click time (gnome.md E25); the keys in menus and open lists the iced README's
+      *Limits* lists. Settled by: one run of the GNOME probe and its rows. Crate: native-theme, the three
+      connectors; size S; checked: the GNOME units' lists; no row found; unit: G2, N6; release in the sorting:
       0.8.4.
 - [ ] [measure 0.8.4] **What KDE still has to answer.** Where a text area's placeholder of two lines stands and what
       lies between the lines (`text_area.placeholder.{centre_baseline,line_gap}`, open in
@@ -3409,12 +3384,10 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
 
 #### What the model cannot say, or a preset does not state
 
-- [ ] [error 0.8.4] windows-11 and the macOS presets state no `button.interaction`, and kde-breeze alone states
-      `slider.interaction`. So iced, which follows them, gives a check box and a radio button under Windows and
-      macOS, and a slider under every preset but kde-breeze, no focus by key, and their rings never show. Settled
-      by: rows for WinUI's and AppKit's keys of a button, and for theirs and GtkScale's of a slider, and the presets
-      that state them. Crate: native-theme, iced; size M; checked: the snapshots; the reports of iced's units; unit:
-      none; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] windows-11 and the macOS presets state no `button.interaction`, so iced, which follows it, gives
+      a check box and a radio button no focus by key there, and their rings never show. Settled by: rows for WinUI's
+      and AppKit's keys, and the presets that state them. Crate: native-theme, iced; size M; checked: the snapshots;
+      the report of unit K3; unit: none; release in the sorting: 0.8.4.
 - [ ] [error 0.8.4] The model has no field for a focus ring that moves in from outside: on macOS from about 15 px
       (MAC-60.41), on GNOME from 3.4 px in 200 ms (gnome.md E28, GN-84.13). Each connector draws the ring at its
       place from the first frame. To decide: a field, or a reason why not. Crate: native-theme, the three
@@ -3427,13 +3400,26 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       macOS' times are measured (MAC-60.38 and the rows beside it). To decide: a field, or a reason why not. Crate:
       native-theme, the three connectors; size S; checked: the row named; unit: none; release in the sorting: 0.8.4.
 - [ ] [error 0.8.4] What the model cannot say of WinUI: a menu and a drop-down list that unroll (windows.md E73,
-      E75); a part whose outline changes at once while its fill fades, and a check mark that moves from state to
-      state as an animated icon (E132); the fill of an expander's content (E141); the second glyph of an InfoBar's
-      icon (E140); how WinUI's own arrows are drawn. To decide for each: a field, or a reason why not. Crate:
-      native-theme, the three connectors; size L; checked: the rows named; unit: A4; release in the sorting: 0.8.4.
-- [ ] [error 0.8.4] The model has no field for the line of 1 px between GNOME's entry and the arrow of an editable
-      drop-down, beside `combo_box.edit_arrow_button`. To decide: a field, or a reason why not. Crate: native-theme,
-      the three connectors; size S; checked: the GNOME units' lists; unit: N6; release in the sorting: 0.8.4.
+      E75); a part whose outline and text change at once while its fill fades, and a check mark that moves from
+      state to state as an animated icon (E132); the fill of an expander's content (E141); the second glyph of an
+      InfoBar's icon (E140); the weekday names in semibold and the line through a day that cannot be chosen (E12,
+      W-27); a switch's ring that goes round its track alone (E134); how WinUI's own arrows are drawn. To decide for
+      each: a field, or a reason why not. Crate: native-theme, the three connectors; size L; checked: the rows
+      named; unit: A4; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] The model has no field for what GNOME draws here: the line of 1 px between an entry and the
+      arrow of an editable drop-down (GN-92.28); the 4 px of shade over the line above an alert's buttons
+      (GN-92.11); a marked day, and the calendar's whole size (gnome.md E31); the 870 ms in which a hiding scroll
+      bar comes and goes (E24). To decide for each: a field, or a reason why not. Crate: native-theme, the three
+      connectors; size M; checked: the rows named; unit: none; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] The model has no field for what macOS draws here: the 16 px before Cancel in a column of three
+      buttons on 15 (F2D-2.4); an alert with a long text or an accessory view that starts at the leading edge on 27
+      (MAC-58.8); the empty groove of a progress bar at 0 (MAC-CTL-9.4); a group box's title over its frame; the
+      calendar's whole size (MAC-CTL-8.1); a selected row under stripes or a grid, square and as wide as the table
+      (MAC-60.58); the line under the title bar and the second row under a table's header under Increase Contrast on
+      27 (MAC-57.31); the chosen item of a tool bar that picks a page (MAC-57.21); the rest of a busy bar at each
+      end of its way (MAC-49.1); a tooltip that glides to the next control (macos.md E41). To decide for each: a
+      field, or a reason why not. Crate: native-theme, the three connectors; size L; checked: the rows named; unit:
+      none; release in the sorting: 0.8.4.
 - [ ] [error 0.8.4] egui-widgets and the two other connectors hold values of a menu cut to the window in their own
       code: how often a scroller under the pointer scrolls a step (`STEP_EVERY`, 50 ms, K1005, in all three), and in
       egui-widgets the part of the view a page key scrolls (`PAGE`, 0.9, worked out from GN-89.15;
@@ -3453,18 +3439,21 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       unit: P4; release in the sorting: 0.8.4.
 - [ ] [error 0.8.4] A `SelectingList` of several sections selects in its first section alone. Crate: gpui; size M;
       checked: the unit's report; unit: P4; release in the sorting: 0.8.4.
-- [ ] [error 0.8.4] kde-breeze states `toolbar.menu_arrow_room` (K821), the part of a tool button that alone opens
-      its menu; gpui's `Button` with a menu opens it from anywhere on it. iced's tool button has no such part either
-      (its README). Crate: gpui, iced; size M; checked: both READMEs; unit: P6; release in the sorting: 0.8.4.
-- [ ] [error 0.8.4] No text field of gpui's shows a helper text, which kde-breeze states (`input.helper_text`,
-      `text_area.helper_text`, K229). Crate: gpui; size M; checked: the unit's report; unit: P6; release in the
-      sorting: 0.8.4.
 - [ ] [error 0.8.4] Small faults of gpui's widgets, one change each: a table moved out of its `TablePlace` at run
       time keeps its current cell; adwaita's ring fades in again when its row scrolls back into view; a press on the
       scroll bar's groove away from the handle is not held; a middle press in a field's padding lets the component's
       frame take the focus; a right press on a field's prefix or suffix opens no menu; the dialog's close button and
       the calendar's arrows take the width of macOS' tool button, which no row states for them. Crate: gpui; size M;
       checked: the units' reports; not run; unit: none; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] What gpui's widgets do apart from their platform's: under GNOME a click anywhere on a tree's
+      folder turns it, not on its arrow alone (GN-89.12); a side bar's item has no menu and no disabled state
+      (GN-89.14); Control, Shift and A in a list of one selectable row unselect nothing (GN-89.6). Under macOS and
+      Windows a table keeps gpui-component's keys (windows.md E102). Crate: gpui; size M; checked: gpui README,
+      Limits; unit: none; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] In gpui and iced the editable drop-down's arrow changes at once under GNOME, whose fades in 200
+      ms (GN-92.28). In all three a drop-down under Windows does not find a letter with an accent by its plain
+      letter, as WinUI's does (windows.md E57). Crate: gpui, egui-widgets, iced; size S; checked: the READMEs,
+      Limits; unit: none; release in the sorting: 0.8.4.
 - [ ] [toolkit] gpui-component draws an icon inside its own widgets as a mask of one colour, so there an icon whose
       colour is not the text's takes the text's. Where the connector or the showcase draws the icon, it keeps its
       own. Crate: gpui; size S; checked: the unit's report; unit: P7; release in the sorting: -.
@@ -3480,6 +3469,9 @@ docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the co
       size S; checked: the unit's report; unit: none; release in the sorting: 0.8.4.
 - [ ] [error 0.8.4] The arrow of a part filled with a linear gradient is drawn in one colour. Crate: egui; size S;
       checked: the unit's report; unit: E1; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] egui's number field reads a number with a separator between its thousands only up to the
+      separator (GN-89.30), and under Windows' rules a press on one of its arrows takes the focus from the field.
+      Crate: egui-widgets; size S; checked: egui-widgets README, Limits; unit: none; release in the sorting: 0.8.4.
 
 #### The iced connector and its showcase
 
@@ -3582,7 +3574,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       Crate: gpui; size L; checked: gpui 0.3.0 `window.rs` `ContentMask` (a `Bounds`); the connector's test
       `a_view_stays_inside_its_frames_round_corners`; release in the sorting: closed when official GPUI clips
       by corner radii. Entered as the row's own `[toolkit]`.
-- [ ] [measure 0.8.4] (limits, design run 15: A notch of the wheel is taken as 3 of gpui's lines) gpui's
+- [ ] [toolkit] (limits, design run 15: A notch of the wheel is taken as 3 of gpui's lines) gpui's
       number field on macOS and Windows, the wheel: A notch of the wheel is taken as 3 of gpui's lines, so it
       is one step only where the platform sends 3 lines a notch. The constant is gpui's Linux one
       (gpui_platform_linux `SCROLL_LINES`: Wayland's `value120` over 120 times 3, X11's 3), a notch of Qt's
@@ -3591,9 +3583,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       than once a notch; macOS was not read. Other desktops are 0.8.4's (the release split of 2026-12-14).
       Crate: gpui; size S; checked: Read gpui_platform_windows' and gpui_platform_macos' wheel events; measure
       a notch on each; release in the sorting: 0.8.4.
-      *2027-01-01 (0.8.4's close-out):* built for Windows: under WinUI's keys gpui's number field steps once for
-      each wheel event, whatever its size, and with the focus alone (windows.md E66). Left: what macOS sends for a
-      notch, a Mac run.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; 0.8.4's close-out):* gpui hands on lines and not notches,
+      so only a theme that states `input.wheel_steps` on another system than its own is touched: Windows sends the
+      lines of its setting and macOS those the system counts (macos-rows.md F2I-8). `windows-11` steps once for each
+      event, in a field with the focus (windows.md E66), and under the macOS presets the wheel steps nothing.
 - [ ] [toolkit] (limits, design run 15: A column's index is told from the left) gpui's tables right to left, a
       screen reader: A column's index is told from the left. Right to left `widgets::TableMirror` lays the
       application's first column at the right (K246), and gpui-component tells assistive technology the index
@@ -4380,11 +4373,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       title and one with a picture alone. To decide: a look of its own for the titled one, or a row of
       docs/value-findings.toml that it is not taken. Whether "Show borders" draws the ring is a Mac run's
       (macos-rows.md MAC-56.4).
-- [ ] [measure 0.8.4] (limits L208) presets/windows.rs, `radio`: What the runtime draws from the disabled
-      dot's colour "is not measured". The source names a colour where a brush is asked for. Crate:
-      native-theme; size S; checked: Run: a disabled checked radio button in the Windows host of
-      `tools/os-probe` (CI); release in the sorting: 0.8.4.
-      *2027-01-01 (0.8.4's close-out):* waits for a Windows run.
 - [ ] [error 0.8.5] (limits L209) presets/material.rs, `indicator`, `slider`, `switch`: The hover and press
       layer round a handle is filled into the box or left out. Material lays a circle round the check box (40
       px) and the slider's handle; we tint the box itself, or draw nothing. Radio button and switch were not
@@ -4557,11 +4545,6 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       corners of a rule that answers `None` there; one device pixel.
 ### Limits: Comments of the readers, watchers and icon code
 
-- [ ] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any
-      colour the reader asks for is one was never run. Crate: native-theme; size S; checked: Look: existing
-      `tools/os-probe` output, a colour that failed to convert (class corrected 2026-12-14); release in the
-      sorting: 0.8.4.
-      *2027-01-01 (0.8.4's close-out):* waits for a Mac run.
 - [ ] [unknown] (limits, design run 4: A system font whose face the reader cannot read gets the line of the
       preset's own face) reader/kde.rs, the fonts' line metrics: A system font whose face the reader cannot
       read gets the line of the preset's own face (Noto Sans 1069 and 293 of 1000; Hack 1901 and 483 of 2048),
@@ -4895,6 +4878,215 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       README asks an application to give a dialog's field of many lines `lock_focus(true)`. Crate:
       egui-widgets; size -; checked: egui 0.38.0 source; release in the sorting: -. `[toolkit]`: class U with
       no release, what was tried and what stopped it being the row's own (the rationale's C13).
+
+### Limits: what the 0.8.4 work leaves out (2027-01-01)
+
+Rows of docs/todo_v0.8.3_correct-values-facts/limits.md, in its sections of 2027-01-01.
+
+#### The macOS presets
+
+- [ ] [error 0.8.4] (limits L29) gpui README, Limits: Continuous corners are drawn as circles. macOS 26's and
+      iOS's corners have another curve than ours. Crate: gpui; size L; checked: macos.md 2, 49, ios.md 72, 73
+      (continuous). The quad is the renderer's, but a path of our own can draw the curve (not tried). The
+      rationale's C2 takes the circle that fits for macOS 49; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* the three connectors draw the curve (unit P1, E1 and I1; test
+      `a_continuous_corner_is_a_path`), and `ios-13` states it. Left: no macOS preset states it, so the corners of
+      macOS 26 and 27 are still circles in every toolkit, where docs/todo_v0.8.4_desktops-spec.md §6 has them stated
+      once the connectors draw the curve; fits.md C1 to C7 has the radii.
+
+#### The three connectors
+
+- [ ] [toolkit] (limits, 2027-01-01: A setting no event reports can put the title bar back to the system's light or
+      dark) An application under a theme of another scheme than the system's has its title bar set again at each
+      change the system reports and each time its window is activated. A change that none of these tells of (the
+      system's fonts) leaves the bar in the system's scheme until the next activation. Crate: connectors; checked:
+      the specification §4; release in the sorting: -.
+
+#### gpui
+
+- [ ] [toolkit] (limits, 2027-01-01: gpui: a popover only fades where the theme lets it grow) macOS' popovers grow
+      from a point; in gpui they are at full size from the start and fade over the growth's time. gpui scales no
+      element with its text. `widgets::entrance_scales_unmapped` names each. Crate: gpui; checked:
+      `popover.entrance_scale` 0 in the macOS presets; gpui 0.3.0 `Window::paint_glyph`; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: gpui: a dialog that grows has its content at full size, cut at its box) Under
+      GNOME and macOS the box grows and the title, text and buttons stand still in it. A button is pressed where it
+      is at rest from the start. Crate: gpui; checked: the test
+      `a_growing_dialogs_button_is_pressed_where_it_is_at_rest`; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: gpui: the contents of an inactive title bar fade one by one) gpui fades no
+      group of elements as one, so where two of them overlap the lower one shows through (GNOME, KDE).
+      gpui-component's own `TitleBar` fades none. Crate: gpui; checked: the test
+      `an_inactive_windows_content_fades_and_its_title_does_not`; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: gpui: bold text of a variable font keeps the kerning and the metrics of the
+      regular weight) Official GPUI draws a font with a weight axis at its default weight; the connector makes the
+      weights the theme states from the interface's font file. The outlines carry no hints, italic bold and other
+      families stay as GPUI draws them, and a letter the family lacks can come from another font or stand too far
+      apart. GPUI Fast draws the weights itself. Crate: gpui; checked: the README's section; GNOME's Adwaita Sans is
+      such a font; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: gpui: under Windows' rules a press closes the tooltip of a label too, and under
+      GNOME's a modifier closes one at its release where nothing has the focus) gpui does not tell whether a control
+      takes the pointer, and tells a modifier's press to the elements round the focused one alone. Crate: gpui;
+      checked: gpui README, Limits, Tooltips; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: gpui: the line under a label's letter comes late where the window's outer
+      element is not given to `widgets::mnemonic_line_root`) gpui tells a modifier's press to the elements round the
+      focused one alone; without that call the line comes with the next frame drawn for another reason. Crate: gpui;
+      checked: gpui README, Limits, Mnemonics; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: gpui: no place shows where a dragged row will fall, no tool bar is moved or
+      gathers what it has no room for, no field has a text beside it) No widget here does these, so
+      `list.drop_indicator`, `toolbar.handle`, `toolbar.extension_button`, `toolbar.menu_arrow_room`,
+      `input.helper_text` and `text_area.helper_text` are drawn by none. In egui the same but for the tool bar's; in
+      iced `toolbar.menu_arrow_room`, `input.helper_text`, `message.fill_corners`, `message.icon_centred_up_to`,
+      `tag.remove_gap`, the switch's label fields, `expander.content_indent` and `colors.link_visited`. Crate:
+      connectors; checked: the three READMEs, Limits; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: gpui: dark text is lighter and light text heavier than GNOME's and KDE's) gpui
+      corrects each glyph's edges by a gamma and a contrast of its own, which only its environment variables change
+      (on Windows by DirectWrite's settings); `typography.rendering.coverage` reaches nothing. Crate: gpui; checked:
+      gpui_renderer_wgpu 0.3.0, gpui_platform_windows 0.3.0 `system_font_rendering_params`; release in the sorting:
+      -.
+- [ ] [toolkit] (limits, 2027-01-01: gpui: gpui-component's own fields keep a caret of 1 px that blinks in equal
+      halves and does not fade) So its `Input` and `Textarea` outside `widgets::TextField`, the code editor, the
+      time field and a text area with several carets. Crate: gpui; checked: gpui README, Limits, The caret beyond
+      its blink; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: gpui: gpui-component's own `Textarea` is padded by its size, not by the theme)
+      10 px across and 8 down in the normal size; `widgets::TextField::area` draws the theme's. Crate: gpui;
+      checked: gpui README, Limits, Text fields; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: gpui: gpui-component's own text field shows no band round it after a click
+      under GNOME and macOS) Both platforms ring a field that was clicked. The component has one switch for the band
+      of all its controls, and the other controls' rings are the keyboard's, so after a click the field's line alone
+      takes the ring's colour; `widgets::TextField` shows the theme's ring. Crate: gpui; checked: gpui README,
+      Limits, Focus look; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: gpui: a right press on a plain `DataTable` or `Tree` of gpui-component goes no
+      further) Outside `widgets::TablePlace` and `widgets::SelectingTree` the component stops the press, so a
+      context menu of the application round it does not open. Crate: gpui; checked: told by the orchestrator's list
+      (docs-batch/extra.md), not seen in a run; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: gpui: gpui-component's own dialog, tab bar, title bar and calendar read none of
+      the fields 0.8.4 adds) Among them a dialog's shares of the button row and its text's place, a tab's margin, an
+      inactive bar's opacity and the calendar's sizes. `widgets::Dialog`, `TabBar`, `TitleBar` and `DateField` read
+      them. Crate: gpui; checked: gpui README, Limits; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: gpui: a menu, popover or hover card of gpui-component inside a closing
+      `widgets::Popover` stays until that has faded) 200 ms under `kde-breeze`, whose popover takes as long to go.
+      Crate: gpui; checked: the gpui lane's report; gpui README, Limits; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: gpui: two equal buttons of a dialog can be one device pixel apart in width)
+      gpui lays each length on a whole device pixel, so a row that does not divide evenly gives one button a pixel
+      more. Crate: gpui; checked: the gpui lane's report; release in the sorting: -.
+- [ ] [error 0.8.4] (limits, 2027-01-01: gpui: a selection dragged past a text area's edge scrolls with each move of
+      the pointer alone) While the pointer rests outside nothing scrolls, where the platforms' text areas go on by
+      time. Crate: gpui; checked: unit P6's report; no measurement of a platform's own speed; release in the
+      sorting: 0.8.4.
+- [ ] [toolkit] (limits, 2027-01-01: gpui: a label can lie up to an eighth of a device pixel from KDE's) gpui puts a
+      glyph's pen on a quarter of a device pixel below the widget. Crate: gpui; checked: gpui 0.3.0
+      `Window::paint_glyph`; gpui-fast `quantize_axis` (unit P5); release in the sorting: -.
+
+#### egui
+
+- [ ] [toolkit] (limits, 2027-01-01: egui: two frames alike in line, corners and fill that differ in a side, a
+      gradient or a continuous corner are drawn as egui's rectangles) The plugin knows a frame egui's own widgets
+      draw by these three; a `Note::FramePathShared` says so. So is a frame an application gave a fill or a line of
+      its own. The widgets crate's are drawn as stated. Crate: egui; checked: egui README, Limits, Corners; release
+      in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: egui: one curve for the edges of every text of a scheme) Windows corrects each
+      text by its own colour. Under `windows-11` a pixel's alpha is off by up to 0.03 for black text and 0.07 for
+      white, and a white label on the light accent button is about 0.2 lighter at half coverage (computed). Crate:
+      egui; checked: egui README, Limits, Text rendering; W-42; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: egui: a caret whose stroke the application changes inside a role's scope does
+      not blink) The plugin draws the blink and sees the scope's own stroke alone. In a menu or popup styled by
+      `role_modifier` egui's own blink goes on beside the fade, after its end too. Crate: egui; checked: egui
+      README, Limits, The caret's blink; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: egui: in an area of egui's own a press beside a narrow scroll bar handle can
+      take it, and the groove takes none) egui gives a press within 5 px of a bar to the bar where nothing else lies
+      under it. `native_scroll` and `ScrollBars` sense the whole width. Crate: egui; checked: egui README, Limits,
+      Scroll bars; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: egui: with `egui_extras`' table a scroll bar's held handle can leave the
+      pointer by 6 px under macOS 26) egui runs the handle along the whole view and not between the groove's ends,
+      so from one end to the other the two come apart by the room at both ends. Crate: egui; checked: unit X1's
+      report; egui README, Limits; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: egui: the mark on a splitter's line comes by a call of its own, and the strip
+      it is dragged in lies half the line's width beside it) `splitter_grip` draws the mark after the panel; egui
+      centres the strip on the panel's outer edge and draws the line inside it. The mark's colour under the pointer
+      changes at once, the line's fades. Crate: egui; checked: egui 0.38.1 `Panel::resize_panel`; release in the
+      sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: egui: a text field of egui's own lets the focus go at the arrow keys, Home and
+      End where the theme states no rule for them) Under KDE's, GNOME's and macOS' rules it keeps it as they say.
+      Crate: egui; checked: egui README, Limits, Qt's fields and views; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: egui: egui's own animated progress bar shows a dot at the end of its filled
+      part) egui draws a small turning arc there, a dot in a thin bar. `native_scope(Role::ProgressBar, ..)` takes
+      it away. Crate: egui; checked: egui README, Limits, Progress bar; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: egui: the shadow of a slider's handle is cast only in
+      `native_scope(Role::Slider, ..)`) `native_set_style` has no end at which the connector could draw it. Crate:
+      egui; checked: egui README, Limits, Widgets; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: egui: the title of an egui `Window` that sizes itself to its content stays
+      centred) `window_title` lays it where the theme says (`window.title_align`, macOS 26's at the start) by taking
+      the title's whole room, which such a window does not have. Crate: egui; checked: egui README, Limits; release
+      in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: egui: a press on the button of an open menu closes it only where the popup has
+      egui's own id) A popup the application opens and closes by itself is not seen, so GNOME's press closes it and
+      opens it again. Crate: egui-widgets; checked: egui-widgets README, Limits; GN-89.24; release in the sorting:
+      -.
+- [ ] [toolkit] (limits, 2027-01-01: egui: a popover's arrow casts no shadow, and a popover at a corner of its
+      control has no arrow) epaint's shadow and a `Frame`'s line are a rounded rectangle's. Crate: egui-widgets;
+      checked: egui-widgets README, Limits; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: egui: an application's own selectable labels in a drop-down's list have no
+      check mark) `combo_box::row` and a drop-down that knows its rows draw it (GNOME, macOS). Crate: egui-widgets;
+      checked: egui-widgets README, Limits; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: egui: a plain drop-down's list is never narrower than the drop-down) Where the
+      theme's margins make it narrower it is as wide and begins at its side; the editable one's list takes the
+      margins. Crate: egui-widgets; checked: egui-widgets README, Limits; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: egui: there is no tree) The crate has a list, a table and a side bar; what
+      GNOME's and KDE's trees do was built in gpui alone. Crate: egui-widgets, iced; checked: egui-widgets README,
+      Limits; release in the sorting: -.
+
+#### egui and iced
+
+- [ ] [toolkit] (limits, 2027-01-01: egui and iced: the system draws the title bar and the frame, so what the theme
+      states of them is not drawn) The title's place, the caption buttons, the line of a tiled window and the
+      opacity of an inactive bar's content. An application that draws its own bar reads them from the theme; iced's
+      `widgets::window_states_unmapped` names them. Crate: egui, iced; checked: egui README and iced README, Limits;
+      release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: egui and iced: no calendar stands on a page) egui_extras' and `iced_aw`'s
+      pickers open over the window, so the box of such a calendar (`calendar.container`) is drawn by none. Crate:
+      egui-widgets, iced; checked: the READMEs' Limits; release in the sorting: -.
+
+#### iced
+
+- [ ] [toolkit] (limits, 2027-01-01: iced: a gradient that runs neither across nor down is as long as the larger
+      side of its box) CSS's, and so each platform's, counts both sides: on a square at 45 degrees iced's is half as
+      long. Its corners are circular. Crate: iced; checked: iced README, Limits; the test
+      `a_slanting_gradient_is_iceds`; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: iced: a tree not wrapped in `widgets::window_scale` has circular corners, one
+      colour for a gradient and one line round a box) iced tells a widget no scale, and the connector's own drawing
+      needs it to lie on whole pixels. Crate: iced; checked: iced README, Limits; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: iced: iced's own widgets cast one shadow, without a spread, and none inside)
+      Inner and further layers are dropped; `iced_aw`'s card has none. The connector's widgets draw all. Crate:
+      iced; checked: iced_core 0.14.0 `Shadow`; release in the sorting: -.
+- [ ] [error 0.8.4] (limits, 2027-01-01: iced: many parts change their looks at once though the theme states a fade)
+      Among them a drop-down's field and rows, a menu and its bar, a segmented control, an expander, a list's, a
+      table's and a side bar's rows, a tab bar, a splitter's line, a number field's buttons and a badge.
+      `widgets::transitions_unmapped` and `widgets::fades_unmapped` name what an installed theme states of them.
+      Crate: iced; checked: iced README, Limits, Parts drawn without motion; release in the sorting: 0.8.4.
+- [ ] [toolkit] (limits, 2027-01-01: iced: the theme's motion tokens reach nothing) iced 0.14's theme carries
+      colours alone and its own widgets change at once; the connector's take each part's own time. Crate: iced;
+      checked: iced README, Limits; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: iced: a list opened in a dialog that still grows stands at its own size) It
+      opens where the dialog will stand: iced lays what floats over a widget at a shift alone. Crate: iced; checked:
+      iced README, Limits; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: iced: iced's own `Scrollable` does not draw the theme's groove, widths and
+      least handle) No line at one edge, no narrower or shorter groove, no room at the handle's ends, no other width
+      under the pointer, a least handle of 2 px. `widgets::scroll` draws all of them. Crate: iced; checked: iced
+      README, Limits; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: iced: the date picker of `iced_aw` shows neither today nor another day's line,
+      size or disabled look) Every day is a pill in one fill that can be chosen; `widgets::calendar_days_unmapped`
+      names what the theme states beyond that. It reads no rule for its table and shows no rows of dates. Crate:
+      iced; checked: `iced_aw` 0.14.1 `day_table`; iced README, Limits; release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: iced: text is always smoothed in greys and hinted) `typography.rendering`
+      reaches nothing, Windows' correction of a glyph's edges included. Crate: iced; checked: iced README, Limits;
+      release in the sorting: -.
+- [ ] [toolkit] (limits, 2027-01-01: iced: a picture that is no SVG takes no colour, so a tool button's picture icon
+      and a tab bar's picture arrows do not follow the state) iced colours an SVG alone; its own `Button` tells an
+      icon in it no state, `widgets::Button` does for an SVG. Crate: iced; checked: iced README, Limits; unit S4's
+      report; release in the sorting: -.
+- [ ] [error 0.8.4] (limits, 2027-01-01: iced: a slider takes no focus but under KDE) Under GNOME, macOS and Windows
+      no rule for a slider's keys is stated, and iced's slider then takes no focus: its ring never shows and no key
+      moves it. Crate: iced; checked: unit R1's mends; the test
+      `a_theme_without_an_interaction_clears_the_sliders_focus`; release in the sorting: 0.8.4.
 
 ### Showcase exceptions: the parity groups
 

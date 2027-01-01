@@ -15253,12 +15253,6 @@ folder's `prep/next-round-pending.md`, "Older defects moved to 0.8.4", and the l
       edge, no backlog entry does; release in the sorting: 0.8.4.
   *Closed 2027-01-01, built; unit P1 of 0.8.4:* a side with its own colour or width is drawn beside round corners
       too. Tests: `the_odd_side_keeps_its_colour`, `the_odd_side_keeps_its_width`.
-- [x] [error 0.8.4] (limits L29) gpui README, Limits: Continuous corners are drawn as circles. macOS 26's and
-      iOS's corners have another curve than ours. Crate: gpui; size L; checked: macos.md 2, 49, ios.md 72, 73
-      (continuous). The quad is the renderer's, but a path of our own can draw the curve (not tried). The
-      rationale's C2 takes the circle that fits for macOS 49; release in the sorting: 0.8.4.
-  *Closed 2027-01-01, built; unit P1 of 0.8.4:* a continuous corner is a path of the published curve; its inner
-      shadow and its ring keep the circle, which the README says. Test: `a_continuous_corner_is_a_path`.
 - [x] [error 0.8.4] (limits L31) gpui README, Limits: A layered fill is drawn in its fallback colour, a
       gradient is `Unmapped`. As soon as macos-monterey states the gradient of its checked controls, gpui
       cannot draw it. Crate: gpui; size M; checked: backlog.md 5863 is the preset's part. GPUI has a linear
@@ -16495,3 +16489,53 @@ folder's `prep/next-round-pending.md`, "Older defects moved to 0.8.4", and the l
   *Closed 2027-01-01, no longer true; unit E1 of 0.8.4:* on every frame the connector can name each side's line is
       drawn in its own width and colour; two parts that share one of egui's looks keep egui's rectangle, with a note
       (limits.md, L61). Test: `a_side_of_its_own_stays_while_the_look_changes`. In the code: `FramePathShared`.
+
+### Closed items the rows of limits.md settled (0.8.4's close-out, 2027-01-01)
+
+- [x] [measure 0.8.4] (limits L208) presets/windows.rs, `radio`: What the runtime draws from the disabled
+      dot's colour "is not measured". The source names a colour where a brush is asked for. Crate:
+      native-theme; size S; checked: Run: a disabled checked radio button in the Windows host of
+      `tools/os-probe` (CI); release in the sorting: 0.8.4.
+  *Closed 2027-01-01, measured:* the disabled dot is #ffffff in light and #000000 in dark (W-50).
+- [x] [measure 0.8.4] (limits L230) macos.rs, colours: A pattern colour cannot be converted. Whether any
+      colour the reader asks for is one was never run. Crate: native-theme; size S; checked: Look: existing
+      `tools/os-probe` output, a colour that failed to convert (class corrected 2026-12-14); release in the
+      sorting: 0.8.4.
+  *Closed 2027-01-01, read:* one system colour of AppKit cannot be converted, `scrubberTexturedBackgroundColor`, and
+      the reader does not ask for it (MAC-20.1).
+- [x] [toolkit] (backlog 789) **gpui Textarea padding below upstream's editor padding.** gpui-component
+      pads a multi-line field's editor by its `Size`'s `input_px` / `input_py`
+      in render (`input/input.rs:531-541`), and a `Textarea` offers no size
+      (Medium: 10 across, 8 down). `geometry::text_area` pads the root by the
+      rest of a stated side; a smaller side — KDE's 5, GNOME's 0 — stays 10 / 8.
+      Needs an upstream seam (a size or editor padding on `Textarea`).
+      *GPUI Kit 0.8.1 (2026-10-27, G4):* still so. The multi-line editor's padding is
+      gpui-component 0.8.1 `input/input.rs:573-588` (0.8.0 `:596-611`), by the field's
+      `Size`. A `Textarea` does take a `Size` (`input/textarea.rs:172-177`, handed to
+      its `Input` at `:205`, the file unchanged since 0.8.0, so "a `Textarea` offers
+      no size" above was already untrue at 0.8.0), but a `Size` gives one of four
+      paddings (`sizing.rs:147-166`: 12, 10, 8 or 4 across, 10, 8, 2 or 0 down), so a
+      stated side none of them gives, such as KDE's 5, still has no receiver.
+      *GPUI Kit 0.9.1 (2026-11-17):* still so; the multi-line editor's padding by the
+      field's `Size` is gpui-component 0.9.1 `src/input/input.rs:597-612`, a
+      `Textarea`'s `Size` is still `src/input/textarea.rs:172-177`, handed to its
+      `Input` at `:205`, and the four paddings are still `src/sizing.rs:147-166`, those
+      two files unchanged.
+      *GPUI Kit 0.12.0 (2026-12-01):* still so; gpui-component 0.12.0 pads a multi-line
+      field's editor by its `Size` (`src/input/input.rs:741-763`), a `Textarea` still
+      takes a `Size` (`src/input/textarea.rs:172-177`, handed to its `Input` at `:205`)
+      and has no padding setter, and the four paddings are still `src/sizing.rs:147-166`;
+      `textarea.rs` and `sizing.rs` are unchanged since 0.10.0.
+      *gpui round 26 (2026-12-24):* `widgets::TextField::area` lays the `Textarea` at `Size::XSmall` (4 across,
+      0 down) and `geometry::text_area` adds the rest of the stated side, so kde-breeze's text sits 6 in from
+      the frame's outer edge (test `the_text_areas_text_sits_6_in_across_and_down`,
+      `widgets/tests/text_fields.rs`, GPUI Fast only, 313d4a9ed); an application's own `Textarea` sized `XSmall`
+      under `geometry::text_area` the same. Left: a side below `XSmall`'s 4 across (adwaita's 0, 0.8.4's preset)
+      has no receiver, and a `Textarea` at another `Size` keeps upstream's padding; no limits.md row records
+      that apart from this entry.
+      *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). KDE's 6 is built (gpui
+      round 26, test `the_text_areas_text_sits_6_in_across_and_down`); what is left (a side below `XSmall`'s 4,
+      adwaita's 0) is a 0.8.4 preset's and needs a seam upstream.
+  *Closed 2027-01-01, built; unit P2 of 0.8.4:* `widgets::TextField`'s area has the theme's own padding.
+      gpui-component's own `Textarea` is the entry "gpui-component's own `Textarea` is padded by its size, not by
+      the theme".
