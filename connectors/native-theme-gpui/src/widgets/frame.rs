@@ -40,7 +40,7 @@ use native_theme::{
 #[cfg(test)]
 pub(crate) use cast::take_casts;
 pub(crate) use fades::{Clocks, Crossing, Fading, Group, MIXED, Runs, Tint};
-use gradient::{Gradient, fill_layers};
+use gradient::{Gradient, fill_layers, laid};
 pub(crate) use gradient::{LayerFade, has_gradients, painted_fill, painted_state_fill};
 use mesh::{DeviceBox, MeshLayer};
 use motion::mix;
@@ -2215,7 +2215,9 @@ fn qt_corners(cx: &App) -> bool {
 /// The colours of `self` mixed `t` of the way to `to`'s ([`mix`]), its
 /// opacity likewise; the rest is `to`'s at once. A fill or a side that one
 /// look has and the other has not is mixed with a transparent one of its
-/// colour, the fill ending under it as under that look's line; lists of
+/// colour, the fill ending under it as under that look's line; fills whose
+/// gradients differ in more than their colours lie one over the other
+/// ([`laid`]); lists of
 /// shadows that differ in length or kind are `to`'s.
 impl Interpolate for Look {
     fn interpolate(&self, to: &Self, t: f32) -> Self {
@@ -2227,8 +2229,19 @@ impl Interpolate for Look {
             (None, None) => None,
         };
         let mut out = to.clone();
-        out.fill = mixed(self.fill, to.fill);
-        out.gradients = Gradient::mixed(&self.gradients, &to.gradients, t);
+        let share = t.clamp(0.0, 1.0);
+        let by_stop =
+            Gradient::stop_by_stop(&[&self.gradients, &to.gradients], |stop| match stop {
+                [a, b] => Some(mix(*a, *b, share)),
+                _ => None,
+            });
+        (out.fill, out.gradients) = match by_stop {
+            Some(gradients) => (mixed(self.fill, to.fill), gradients),
+            None => laid(&[
+                (self.fill, self.gradients.as_slice(), 1.0 - share),
+                (to.fill, to.gradients.as_slice(), share),
+            ]),
+        };
         out.opacity = self.opacity + (to.opacity - self.opacity) * t;
         for (side, (from, target)) in out.sides.iter_mut().zip(self.sides.iter().zip(to.sides)) {
             let width = target.or(*from).map(|(_, width)| width);

@@ -1,10 +1,14 @@
 //! A fill painted in linear gradients: gpui's own gradient between two
 //! stops, and one between each two neighbours where there are more.
 
+mod cross;
+
 use gpui::{Background, Bounds, Hsla, Pixels, linear_color_stop, linear_gradient};
 use native_theme::{BlendMode, Color, Paint, PaintLayer, PartStated, PartStyle};
 
-use super::{from_sides, mix, round_half_toward_zero, sides_of};
+pub(super) use cross::laid;
+
+use super::{from_sides, round_half_toward_zero, sides_of};
 use crate::{Mapped, fill_of};
 
 /// A linear gradient over a part's fill.
@@ -163,11 +167,7 @@ impl Gradient {
             blend: BlendMode::Normal,
         } = layer
         else {
-            let colour = crate::hsla(one_colour(layer)?);
-            return Some(Self {
-                angle: 0.0,
-                stops: vec![(0.0, colour), (1.0, colour)],
-            });
+            return Some(Self::solid(crate::hsla(one_colour(layer)?)));
         };
         let angle = angle_deg.rem_euclid(360.0);
         let stops: Vec<_> = stops
@@ -179,6 +179,14 @@ impl Gradient {
             && stops.iter().all(|(offset, _)| offset.is_finite())
             && (stops.len() == 2 || (stops.len() > 2 && along_a_side));
         drawn.then_some(Self { angle, stops })
+    }
+
+    /// `colour` alone, as a gradient that lies over others.
+    fn solid(colour: Hsla) -> Self {
+        Self {
+            angle: 0.0,
+            stops: vec![(0.0, colour), (1.0, colour)],
+        }
     }
 
     /// The least alpha of its stops.
@@ -211,41 +219,6 @@ impl Gradient {
     /// The gradient at `share` of its alpha.
     pub(super) fn faded(&self, share: f32) -> Self {
         self.coloured(|colour| colour.opacity(share))
-    }
-
-    /// The gradients `t` of the way from `from` to `to`: alike ones stop by
-    /// stop, one side's alone faded in or out, and any other pair `to`'s.
-    pub(super) fn mixed(from: &[Self], to: &[Self], t: f32) -> Vec<Self> {
-        let t = t.clamp(0.0, 1.0);
-        match (from, to) {
-            (_, []) => from.iter().map(|one| one.faded(1.0 - t)).collect(),
-            ([], _) => to.iter().map(|one| one.faded(t)).collect(),
-            _ if from.len() == to.len() && from.iter().zip(to).all(|(a, b)| a.alike(b)) => from
-                .iter()
-                .zip(to)
-                .map(|(from, to)| Self {
-                    angle: to.angle,
-                    stops: from
-                        .stops
-                        .iter()
-                        .zip(&to.stops)
-                        .map(|(&(_, a), &(at, b))| (at, mix(a, b, t)))
-                        .collect(),
-                })
-                .collect(),
-            _ => to.to_vec(),
-        }
-    }
-
-    /// Whether `other` differs in its colours alone.
-    fn alike(&self, other: &Self) -> bool {
-        self.angle == other.angle
-            && self.stops.len() == other.stops.len()
-            && self
-                .stops
-                .iter()
-                .zip(&other.stops)
-                .all(|((a, _), (b, _))| a == b)
     }
 
     /// What is painted on `bounds`, the fill's box, each colour as `colour`

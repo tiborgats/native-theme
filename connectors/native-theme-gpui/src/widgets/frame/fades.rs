@@ -16,7 +16,7 @@ use native_theme::{
     WidgetState, fade_states, scrollbar_thumb_line_states,
 };
 
-use super::{FramePointer, Look, Motion, theme_shown};
+use super::{FramePointer, Gradient, Look, Motion, laid, theme_shown};
 use crate::StrokeSides;
 
 /// The fades a part or an icon states, in the theme's order, each with the
@@ -570,12 +570,27 @@ impl Look {
     fn take(&mut self, property: PartStated, looks: &[(Self, f32)]) {
         match property {
             PartStated::FILL => {
-                self.fill = summed(looks.iter().map(|(look, w)| (look.fill, *w)));
-                // Each look's gradients lie over the sum at its weight.
-                self.gradients = looks
+                let weights = || looks.iter().map(|(_, w)| *w);
+                let gradients: Vec<_> = looks
                     .iter()
-                    .flat_map(|(look, w)| look.gradients.iter().map(|one| one.faded(*w)))
+                    .map(|(look, _)| look.gradients.as_slice())
                     .collect();
+                let by_stop = Gradient::stop_by_stop(&gradients, |stop| {
+                    summed(stop.iter().copied().map(Some).zip(weights()))
+                });
+                (self.fill, self.gradients) = match by_stop {
+                    Some(gradients) => {
+                        let fills = looks.iter().map(|(look, _)| look.fill);
+                        (summed(fills.zip(weights())), gradients)
+                    }
+                    None => {
+                        let fills: Vec<_> = looks
+                            .iter()
+                            .map(|(look, w)| (look.fill, look.gradients.as_slice(), *w))
+                            .collect();
+                        laid(&fills)
+                    }
+                };
             }
             PartStated::STROKE => {
                 let sides: Vec<_> = looks.iter().map(|(look, w)| (look.sides, *w)).collect();
