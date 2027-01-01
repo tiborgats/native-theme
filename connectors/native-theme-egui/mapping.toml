@@ -440,7 +440,7 @@ upstream = "native-theme-egui: native_tooltip and on_native_hover_text (the 0.8.
 
 ["timings.tooltip_reshow_ms"]
 verdict = "derived"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no reshow window; egui's grace time in seconds, counted from the last pass a tooltip showed, so that egui's window holds native_tooltip's, counted from the moment one was first shown, or is it where tooltip_reshow_from is closed (the 0.8.3 spec's E3)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no reshow window; egui's grace time in seconds, counted from the last pass a tooltip showed, so that egui's window holds native_tooltip's where that counts from the moment one was first shown; where tooltip_reshow_from is closed it counts from the closing and may outlast egui's (the 0.8.3 spec's E3)"
 sinks   = [{ path = "interaction.tooltip_grace_time" }]
 
 ["menu.panel(NONE).transition"]
@@ -549,7 +549,7 @@ upstream = "native-theme-egui: native_tooltip and on_native_hover_text (the 0.8.
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no reshow window; whether tooltip_reshow_ms counts from the last tooltip's showing or its closing (gnome-rows.md GN-92.12)"
 sub_tag  = "egui-limited"
-upstream = "native-theme-egui: native_tooltip and on_native_hover_text; egui's Tooltip counts its grace time from the last pass a tooltip showed, its closing, whatever the theme says"
+upstream = "native-theme-egui: native_tooltip and on_native_hover_text; egui's Tooltip counts its grace time from the last pass a tooltip showed in, whatever the theme says"
 
 ["typography.body.color"]
 leaf    = "defaults.font.color"

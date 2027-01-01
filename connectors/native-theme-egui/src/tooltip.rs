@@ -85,9 +85,8 @@ fn describe(response: &egui::Response, text: &str) {
 ///   shows the next one at once within its grace time, counted from the last pass a tooltip
 ///   showed: the base style writes `tooltip_reshow_ms` there, so that its window holds this one.
 ///   Which of the two it is stands from that movement on. Where `timings.tooltip_reshow_from` is
-///   `Closed` the window counts from the moment the last one closed, as egui's own does, and
-///   cannot run out while one stands; egui's, which ends a wait that outlasts it, then does not
-///   hold this one.
+///   `Closed` the window counts from the moment the last one closed and cannot run out while one
+///   stands; egui's may then end before the wait does, and is not what ends it.
 /// - *It stays* `timings.tooltip_hide_ms` (K82), then closes until the pointer has left the
 ///   widget; a click or the wheel closes it at once. When the pointer leaves the widget it stays
 ///   `timings.tooltip_linger_ms` (K98) longer, until the next widget's tooltip is due, which
@@ -192,6 +191,8 @@ struct Shown {
     /// widget drawn no more asks no more, and its tooltip is closed once a pass has gone by
     /// without its call.
     asked_in: u64,
+    /// The time of that pass.
+    asked_at: f64,
     /// The last pass the pointer's position changed in, which the waits count from: the
     /// pointer rests `tooltip_reshow_delay_ms` on the next widget
     /// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K97). egui's `PointerState::time_since_last_movement` counts from the last pass its
@@ -229,13 +230,13 @@ struct Shown {
 }
 
 impl Shown {
-    /// The open tooltip closes at `now`, where the window of the next one starts anew with
+    /// The open tooltip closes at `at`, where the window of the next one starts anew with
     /// `times.from_closing`, unless it was ended.
-    fn close(&mut self, times: Times, now: f64) {
+    fn close(&mut self, times: Times, at: f64) {
         self.widget = None;
         self.left_at = None;
         if times.from_closing && self.last_shown_at.is_some() {
-            self.last_shown_at = Some(now);
+            self.last_shown_at = Some(at);
         }
     }
 }
@@ -291,23 +292,19 @@ fn typed(ctx: &egui::Context, moved: bool) -> Option<Typed> {
     })
 }
 
-/// Whether nothing keeps a tooltip away that egui refuses one for beside its times
-/// (`egui-0.38.1/src/containers/tooltip.rs`, `Tooltip::should_show_tooltip`): a scroll within its
-/// delay, a click since the pointer's last movement, `still` seconds ago, or an open popup; a
-/// button of the pointer held down leaves it to egui.
-fn unhindered(ctx: &egui::Context, still: f64) -> bool {
-    let delay = ctx.global_style().interaction.tooltip_delay;
-    let (scrolled, clicked, down) = ctx.input(|i| {
-        (
-            i.time_since_last_scroll(),
-            i.pointer.time_since_last_click(),
-            i.pointer.any_down(),
-        )
-    });
-    !down
-        && scrolled >= delay
-        && f64::from(clicked) >= still + 0.1
-        && !egui::Popup::is_any_open(ctx)
+/// Whether egui shows the tooltip of `response` once its grace time cannot run out
+/// (`egui-0.38.1/src/containers/tooltip.rs`, `Tooltip::should_show_tooltip`): each of its refusals
+/// but the wait for the first tooltip. egui reads the time from the context's style alone, which
+/// holds a wider one for the question and is then the same again.
+fn shown_within_grace(response: &egui::Response) -> bool {
+    let ctx = &response.ctx;
+    let own = ctx.global_style();
+    let mut asking = egui::Style::clone(&own);
+    asking.interaction.tooltip_grace_time = f32::INFINITY;
+    ctx.set_global_style(asking);
+    let shown = egui::Tooltip::should_show_tooltip(response, true);
+    ctx.set_global_style(own);
+    shown
 }
 
 /// How long a tooltip stays: `hide`, and `longer` beyond it where given; `None` where the theme
@@ -367,12 +364,16 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
     } else if moved {
         s.asleep = false;
     }
+    if s.widget.is_some() && s.asked_in.saturating_add(1) < pass {
+        // the open tooltip's widget was not drawn in the last pass, this one or another: its
+        // tooltip has been gone since about when it last asked, however long ago that was
+        let asked_at = s.asked_at;
+        s.close(times, asked_at);
+        s.asking = None;
+    }
     if s.widget == Some(id) {
         s.asked_in = pass;
-    } else if s.widget.is_some() && s.asked_in.saturating_add(1) < pass {
-        // the open tooltip's widget was not drawn in the last pass: its tooltip is gone
-        s.close(times, now);
-        s.asking = None;
+        s.asked_at = now;
     }
     // a click, a key, the wheel or a change of focus or window ends the time the next tooltip
     // comes sooner in (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K98)
@@ -455,8 +456,12 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
             });
         // from the closing on egui's grace time runs beside the window, and egui refuses a
         // tooltip whose wait ends after it: that refusal is not taken, its others are
-        let sooner =
-            soon && times.from_closing && hovered && !interrupted && unhindered(ctx, still);
+        let sooner = soon
+            && times.from_closing
+            && hovered
+            && !interrupted
+            && !shown_by_egui
+            && shown_within_grace(response);
         let due = !closed
             && !s.asleep
             && (shown_by_egui || handed || sooner || (other && hovered && !interrupted));
@@ -479,6 +484,7 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
                 moved_at: s.moved_at,
                 widget: Some(id),
                 asked_in: pass,
+                asked_at: now,
                 shown_at: now,
                 last_shown_at: Some(now),
                 left_at: None,

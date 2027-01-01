@@ -287,6 +287,22 @@ fn the_next_tooltip_waits_the_reshow_delay_within_the_window() -> TestResult {
     Ok(())
 }
 
+/// A context whose theme shows a tooltip after 700 ms and the next one after `delay_ms` within
+/// 500 ms counted `from` the last one's showing or its closing, each gone with the pointer.
+fn counting(from: &str, delay_ms: u32) -> Result<egui::Context, Box<dyn std::error::Error>> {
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_patch(native_theme::ThemePatch::from_toml(
+        &format!(
+            "[timings]\ntooltip_show_ms = 700\ntooltip_reshow_ms = 500\n\
+             tooltip_reshow_delay_ms = {delay_ms}\ntooltip_linger_ms = 0\n\
+             tooltip_hide_ms = 10000\ntooltip_reshow_from = \"{from}\"\n"
+        ),
+    )?);
+    let ctx = egui::Context::default();
+    crate::install_tests::theme_atlas(&theme)?.install(&ctx);
+    ctx.set_theme(egui::Theme::Light);
+    Ok(ctx)
+}
+
 /// Where `timings.tooltip_reshow_from` is `Closed` (GNOME's, gnome-rows.md GN-92.12) the window
 /// counts from the last tooltip's closing, however long it stood: one the pointer comes to
 /// within it waits the short delay, also where that ends after the window, and one later the
@@ -299,16 +315,7 @@ fn the_short_delay_counts_from_the_closing() -> TestResult {
         ("closed", 600, false),
         ("shown", 61, false),
     ] {
-        let theme = NtTheme::preset(Preset::KdeBreeze).with_patch(
-            native_theme::ThemePatch::from_toml(&format!(
-                "[timings]\ntooltip_show_ms = 700\ntooltip_reshow_ms = 500\n\
-                 tooltip_reshow_delay_ms = {delay_ms}\ntooltip_linger_ms = 0\n\
-                 tooltip_hide_ms = 10000\ntooltip_reshow_from = \"{from}\"\n"
-            ))?,
-        );
-        let ctx = egui::Context::default();
-        crate::install_tests::theme_atlas(&theme)?.install(&ctx);
-        ctx.set_theme(egui::Theme::Light);
+        let ctx = counting(from, delay_ms)?;
         let first = first_shown(&ctx, |w| w.a.center(), 0, (0.0, 2.0), None)
             .ok_or("the first never showed")?;
         // it stands four times the window, then the pointer leaves
@@ -329,6 +336,157 @@ fn the_short_delay_counts_from_the_closing() -> TestResult {
             (second - moved - want).abs() <= 0.0025,
             "{from}, {delay_ms}, late {late}: the second after {}, not {want}",
             second - moved
+        );
+    }
+    Ok(())
+}
+
+/// A page's control has no tooltip while a popup is open from the page, one egui does not keep
+/// open itself too (`Popup::open`, the date picker's calendar), though a tooltip in the popup
+/// closed just now; once the popup is gone it has one after the short delay. With the popups of
+/// egui's memory asked about alone, its tooltip showed beside the open popup.
+#[test]
+fn an_open_popup_keeps_the_page_s_tooltips_away() -> TestResult {
+    for stays in [true, false] {
+        let ctx = counting("closed", 61)?;
+        let pass = |time: f64, events: Vec<egui::Event>, open: bool| {
+            let mut shown = [false; 2];
+            let mut at = [egui::Pos2::ZERO; 2];
+            scene(&ctx, (time, true), events, |ui| {
+                let tip =
+                    |r: &egui::Response| native_tooltip(r).show(|ui| ui.label("tip")).is_some();
+                let page = ui.button("Page");
+                at[0] = page.rect.center();
+                shown[0] = tip(&page);
+                let place = egui::pos2(300.0, 300.0);
+                let id = egui::Id::unique("calendar");
+                let _ = egui::Popup::new(id, ui.ctx().clone(), place, ui.layer_id())
+                    .open(open)
+                    .show(|ui| {
+                        let month = ui.button("Month");
+                        at[1] = month.rect.center();
+                        shown[1] = tip(&month);
+                    });
+            });
+            (shown, at)
+        };
+        let _ = pass(0.0, vec![], true);
+        let (_, at) = pass(0.01, vec![], true);
+        let _ = pass(0.1, vec![egui::Event::PointerMoved(at[1])], true);
+        let _ = pass(0.9, vec![], true);
+        let (shown, at) = pass(1.0, vec![], true);
+        assert_eq!(shown, [false, true], "the month's");
+        assert!(!egui::Popup::is_any_open(&ctx), "not in egui's memory");
+        let _ = pass(1.1, vec![egui::Event::PointerMoved(at[0])], stays);
+        let mut opened = None;
+        for ms in 1..2000_u32 {
+            let time = 1.1 + f64::from(ms) / 1000.0;
+            if pass(time, vec![], stays).0[0] {
+                opened = Some(ms);
+                break;
+            }
+        }
+        if stays {
+            assert_eq!(opened, None, "beside the open popup");
+        } else {
+            let opened = opened.ok_or("never shown")?;
+            assert!((61..=63).contains(&opened), "after {opened} ms");
+        }
+    }
+    Ok(())
+}
+
+/// Between two controls of a popup egui's memory keeps open the next tooltip comes after its short
+/// delay, under windows-11, whose window of 200 ms ends before that delay of 400: refused for the
+/// popup they stand in, it came after the whole 800.
+#[test]
+fn the_short_delay_holds_within_a_popup() -> TestResult {
+    let ctx = egui::Context::default();
+    crate::install_tests::preset_atlas(Preset::Windows11)?.install(&ctx);
+    ctx.set_theme(egui::Theme::Light);
+    let r = NtTheme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    let (show, delay) = (
+        s(r.timings.tooltip_show_ms),
+        s(r.timings.tooltip_reshow_delay_ms),
+    );
+    let pass = |time: f64, events: Vec<egui::Event>, opens: bool| {
+        let mut shown = [false; 2];
+        let mut at = [egui::Pos2::ZERO; 2];
+        scene(&ctx, (time, true), events, |ui| {
+            let id = egui::Id::unique("menu");
+            let place = egui::pos2(300.0, 300.0);
+            let _ = egui::Popup::new(id, ui.ctx().clone(), place, ui.layer_id())
+                .open_memory(opens.then_some(egui::SetOpenCommand::Bool(true)))
+                .show(|ui| {
+                    ui.horizontal(|ui| {
+                        for (i, (at, shown)) in at.iter_mut().zip(&mut shown).enumerate() {
+                            let button = ui.button(format!("Control {i}"));
+                            *at = button.rect.center();
+                            *shown = native_tooltip(&button).show(|ui| ui.label("tip")).is_some();
+                        }
+                    });
+                });
+        });
+        (shown, at)
+    };
+    let _ = pass(0.0, vec![], true);
+    let (_, at) = pass(0.01, vec![], false);
+    let _ = pass(0.1, vec![egui::Event::PointerMoved(at[0])], false);
+    let _ = pass(0.1 + show + 0.01, vec![], false);
+    let moved = 0.1 + show + 0.1;
+    let (shown, at) = pass(moved - 0.01, vec![], false);
+    assert_eq!(shown, [true, false], "the first's");
+    assert!(egui::Popup::is_any_open(&ctx), "in egui's memory");
+    let _ = pass(moved, vec![egui::Event::PointerMoved(at[1])], false);
+    let mut second = None;
+    for ms in 1..2000_u32 {
+        let time = moved + f64::from(ms) / 1000.0;
+        if pass(time, vec![], false).0[1] {
+            second = Some(time - moved);
+            break;
+        }
+    }
+    let second = second.ok_or("never shown")?;
+    assert!(
+        (second - delay).abs() <= 0.0025,
+        "the second after {second}, not {delay}"
+    );
+    Ok(())
+}
+
+/// A tooltip whose control is no longer drawn closed when it was last asked for, not when the next
+/// control asks: half a minute later the next one waits the whole time, where the old control
+/// stands again beside it too, and its own tooltip does not come back; 300 ms later the short one.
+#[test]
+fn a_tooltip_closed_with_its_page_closed_then() -> TestResult {
+    for (gap, again, want) in [
+        (30.0, false, 0.7),
+        (30.0, true, 0.7),
+        (0.3, false, 0.061),
+        (0.3, true, 0.061),
+    ] {
+        let ctx = counting("closed", 61)?;
+        let first = first_shown(&ctx, |w| w.a.center(), 0, (0.0, 2.0), None)
+            .ok_or("the first never showed")?;
+        let away = egui::Event::PointerMoved(egui::pos2(700.0, 500.0));
+        scene(&ctx, (first + 0.01, true), vec![away], |_| {});
+        scene(&ctx, (first + 0.02, true), vec![], |_| {});
+        let moved = first + gap;
+        let (w, _) = pass_drawn(&ctx, moved, None, false, None, again);
+        assert_eq!(w.shown, [false; 2], "{gap}, {again}: none comes back");
+        let _ = pass_drawn(&ctx, moved, Some(w.b.center()), false, None, again);
+        let mut second = None;
+        for ms in 1..2000_u32 {
+            let time = moved + f64::from(ms) / 1000.0;
+            if pass_drawn(&ctx, time, None, false, None, again).0.shown[1] {
+                second = Some(time - moved);
+                break;
+            }
+        }
+        let second = second.ok_or("never shown")?;
+        assert!(
+            (second - want).abs() <= 0.0025,
+            "{gap}, {again}: the second after {second}, not {want}"
         );
     }
     Ok(())
