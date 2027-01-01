@@ -174,20 +174,35 @@ fn cases() -> Vec<Case> {
     ]
 }
 
-/// The three desktops' layers, spreads of either sign and lines of no blur among them, are within
-/// one step of 255 of the formula at every pixel outside their part, as kde-breeze's are, and no
-/// pixel inside it is drawn, at 1, 1.25 and 2 pixels per point. egui's own shadow holds one layer,
-/// of whole points and no negative spread.
+/// The most steps of 255 rounding to 8 bits puts `layers` off the formula, half a step for each
+/// rounding. A pixel is covered by one triangle, which holds all the layers laid over each other:
+/// its alpha is rounded (`laid_premultiplied`), and what it gives over the ground is (the
+/// renderer's target, `Canvas::draw`). Its premultiplied colour is rounded too, but black's is 0,
+/// which every number of bits holds, so only a tinted layer adds that third rounding.
+fn rounding_steps(layers: &[ShadowLayer]) -> f64 {
+    let tinted = layers
+        .iter()
+        .any(|l| [l.color.r, l.color.g, l.color.b].iter().any(|c| *c > 0.0));
+    let roundings = if tinted { 3.0 } else { 2.0 };
+    0.5 * roundings
+}
+
+/// The three desktops' layers, spreads of either sign and lines of no blur among them, are no
+/// further from the formula than their roundings to 8 bits at every pixel outside their part (one
+/// step of 255 for black layers, as kde-breeze's are, one and a half for GNOME's tinted ones), and
+/// no pixel inside it is drawn, at 1, 1.25 and 2 pixels per point. egui's own shadow holds one
+/// layer, of whole points and no negative spread.
 #[test]
-fn the_desktops_layers_are_within_one_step_of_the_formula() -> Result<(), String> {
+fn the_desktops_layers_are_within_their_roundings_of_the_formula() -> Result<(), String> {
     let mut faults = Vec::new();
     for (name, [width, height], radius, layers) in cases() {
         let rect = egui::Rect::from_min_size(egui::pos2(37.0, 41.0), egui::vec2(width, height));
+        let most = rounding_steps(&layers);
         for ppp in [1.0, 1.25, 2.0] {
             let m = layers_against_formula(&layers, [radius; 4], rect, ppp)
                 .map_err(|e| format!("{name}: {e}"))?;
-            if m.worst > 1.0 || m.inside_drawn > 0 {
-                faults.push(format!("{name} at {ppp}: {m:?}"));
+            if m.worst > most || m.inside_drawn > 0 {
+                faults.push(format!("{name} at {ppp}, {most} at most: {m:?}"));
             }
         }
     }

@@ -18,6 +18,7 @@ use native_theme::{
 use super::{ScrollBars, bar_pressed, scroll_bar_focuses_view};
 use crate::{NativeThemeUiExt as _, Role, RoleVariant};
 
+mod across;
 mod painted;
 mod reveal;
 

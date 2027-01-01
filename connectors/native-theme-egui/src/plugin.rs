@@ -1102,6 +1102,9 @@ pub(crate) struct NativeThemePlugin {
     /// inside its parent's (`egui/src/context.rs:2799-2811`), so the cap one pass derives and
     /// the pair its window's state sets are put back to its parent's when it ends (M7-04, E9).
     passes: Vec<(egui::ViewportId, usize, f32, bool)>,
+    /// The widget with the keyboard's focus as the pass ending has it, from `on_end_pass` to
+    /// its `output_hook`, where egui's memory is an immediate viewport's parent's again.
+    pass_focus: Option<Id>,
     /// Whether the viewports of the focus entries written before this plugin saw their input
     /// have joined `filled`, at the first root pass it sees.
     adopted: bool,
@@ -1685,6 +1688,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
                 }
             });
         }
+        let pass_focus = self.pass_focus.take();
         let mut carried = Vec::new();
         if let (Some(&(_, _, _, focused)), Some(atlas)) =
             (self.passes.last(), ThemeAtlas::from_ctx(ctx))
@@ -1707,7 +1711,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
                     pixels_per_point: output.pixels_per_point,
                     ..crate::Pixels::of(ctx)
                 };
-                let fields = crate::style::frame_looks::field_rects(ctx, viewport);
+                let fields = crate::style::frame_looks::field_rects(ctx, viewport, pass_focus);
                 crate::style::frame_looks::FrameLooks::redraw(
                     &looks,
                     &mut output.shapes,
@@ -1806,6 +1810,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     fn on_end_pass(&mut self, ui: &mut egui::Ui) {
         self.settle_surrender(ui.ctx());
         let (focused, now) = (ui.ctx().memory(|m| m.focused()), ui.input(|i| i.time));
+        self.pass_focus = focused;
         let (by_key, last_key) = self
             .focus_origin
             .get_mut(&ui.ctx().viewport_id())

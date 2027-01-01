@@ -1,7 +1,7 @@
 //! What spec §4.7's free accessors (the crate root's) share: egui's own text size for a
 //! slot, the default button's look, the field margins and frames, and the expander's arrow.
 
-use native_theme::{FlagFade, ResolvedTheme, Transition, WidgetState};
+use native_theme::{FlagFade, PartStated, ResolvedTheme, Transition, WidgetState};
 
 use crate::convert::{
     button_padding_outside, clamp_length, finite_or, padding_with_line, to_corner_radius, to_margin,
@@ -185,15 +185,18 @@ pub(crate) fn text_area_margin_from(input: egui::Margin, text_area: &Padded) -> 
 
 /// What [`crate::input_frame`] and [`crate::text_area_frame`] read: the margin
 /// before the state's `expansion − stroke.width`, the focused stroke's colour where the theme
-/// states one, the field's own border, where it has one, whether the frame strokes no side in any
+/// states one, the field's own border, where it has one, its fill in a state, whether the frame
+/// strokes no side in any
 /// state, and whether in the focused one, the field's line there lying on some sides only, which
 /// the caller paints, and the theme with what
-/// its line changes by: the fades the field states at its base (`PartStyle::stated_fades`), or,
+/// its line and fill change by: the fades the field states at its base
+/// (`PartStyle::stated_fades`), or,
 /// where it says nothing of them, the transition it states in the state it goes to.
 pub(crate) struct FieldFrameSource<'a> {
     pub margin: egui::Margin,
     pub focus: Option<egui::Color32>,
     pub own: Option<OwnBorder>,
+    pub fill: &'a dyn Fn(WidgetState) -> OwnFill,
     pub strokeless: [bool; 2],
     pub theme: &'a ResolvedTheme,
     pub fades: Option<&'a [FlagFade]>,
@@ -201,42 +204,36 @@ pub(crate) struct FieldFrameSource<'a> {
 }
 
 /// A field's own border: its width in every state, its resting colour and its corner radius,
-/// each `None` where the theme states none, the scope's then standing, and its own fill.
+/// each `None` where the theme states none, the scope's then standing.
 pub(crate) struct OwnBorder {
     pub width: Option<f32>,
     pub color: Option<egui::Color32>,
     pub radius: Option<f32>,
-    pub fill: OwnFill,
 }
 
-/// A text area's own fill at rest and disabled, and beside each the text field's, which the
-/// scope the area is drawn in holds in that state; `None` where the theme states none.
+/// A field's own fill in a state it takes input in and disabled, and beside each what the scope
+/// it is drawn in holds there, the text field's at rest and disabled; `None` where the theme
+/// states none.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct OwnFill {
     pub scope: [Option<egui::Color32>; 2],
     pub own: [Option<egui::Color32>; 2],
 }
 
-/// The fill [`field_frame`] paints a field with where its scope holds `held`: `own`'s in place
-/// of the text field's of the same state, by `disabled` where the two states hold one fill; else
-/// `held`, a fill the application gave the scope.
-pub(crate) fn field_fill(
-    held: egui::Color32,
-    own: Option<&OwnBorder>,
-    disabled: bool,
-) -> egui::Color32 {
-    let of_state = |fill: &OwnFill| {
-        let ([rest, off], [own_rest, own_off]) = (fill.scope, fill.own);
-        let states = match disabled {
-            true => [(off, own_off), (rest, own_rest)],
-            false => [(rest, own_rest), (off, own_off)],
-        };
-        states
-            .into_iter()
-            .find(|(scope, _)| scope.is_none_or(|scope| scope == held))
-            .and_then(|(_, own)| own)
+/// The fill [`field_frame`] paints a field with where its scope holds `held`: `fill`'s own in
+/// place of what the theme gave the scope, by `disabled` where the scope's two states hold one
+/// fill; else `held`, a fill the application gave the scope.
+pub(crate) fn field_fill(held: egui::Color32, fill: &OwnFill, disabled: bool) -> egui::Color32 {
+    let ([rest, off], [own, own_off]) = (fill.scope, fill.own);
+    let states = match disabled {
+        true => [(off, own_off), (rest, own)],
+        false => [(rest, own), (off, own_off)],
     };
-    own.and_then(|own| of_state(&own.fill)).unwrap_or(held)
+    states
+        .into_iter()
+        .find(|(scope, _)| scope.is_none_or(|scope| scope == held))
+        .and_then(|(_, own)| own)
+        .unwrap_or(held)
 }
 
 /// The frame [`crate::input_frame`] and [`crate::text_area_frame`] build from
@@ -266,28 +263,41 @@ pub(crate) fn field_frame(ui: &egui::Ui, id: egui::Id, src: &FieldFrameSource<'_
         }
     }
     let line = |state: WidgetState| field_line(widgets, src.focus, src.own.as_ref(), state);
+    let held = style.visuals.text_edit_bg_color();
+    let disabled = !ui.is_enabled() || response.is_some_and(|r| !r.enabled());
+    // an enabled field that takes no input is filled as at rest
+    let fill = |state: WidgetState| {
+        let state = if disabled || state.contains(WidgetState::DISABLED) {
+            WidgetState::NONE
+        } else {
+            state
+        };
+        field_fill(held, &(src.fill)(state), disabled)
+    };
+    let (stroke, fill) = if let Some(fades) = src.fades {
+        let fades = FlagFades::of(ctx, (id, None), src.theme, fades, state);
+        let stroke = fades.line(|state| Some(line(state)));
+        let filled = fades.color(PartStated::FILL, |state| Some(fill(state)));
+        (
+            stroke.unwrap_or_else(|| line(state)),
+            filled.unwrap_or_else(|| fill(state)),
+        )
+    } else {
+        let motion = Motion::of(src.theme, (src.transition)(state), "");
+        fade(ctx, id, (line(state), fill(state)), motion.ok().flatten())
+    };
     let [strokeless, focused_strokeless] = src.strokeless;
     let stroke = if strokeless || focused && focused_strokeless {
         egui::Stroke::NONE
-    } else if let Some(fades) = src.fades {
-        let fades = FlagFades::of(ctx, (id, None), src.theme, fades, state);
-        fades
-            .line(|state| Some(line(state)))
-            .unwrap_or_else(|| line(state))
     } else {
-        let motion = Motion::of(src.theme, (src.transition)(state), "");
-        fade(ctx, id, line(state), motion.ok().flatten())
+        stroke
     };
     let corner_radius = field_corners(widgets, src.own.as_ref(), state);
     let state = entry_in(widgets, state);
     // egui's own frame for a mutable text, built as `StyleProvider<TextEditStyle>` builds it
     // (`egui-0.37.0/src/theme/default_style.rs`)
     egui::Frame {
-        fill: field_fill(
-            style.visuals.text_edit_bg_color(),
-            src.own.as_ref(),
-            !ui.is_enabled() || response.is_some_and(|r| !r.enabled()),
-        ),
+        fill,
         corner_radius,
         inner_margin: src.margin,
         ..Default::default()

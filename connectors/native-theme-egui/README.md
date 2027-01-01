@@ -380,10 +380,16 @@ A bar laid over the content (`scrollbar.overlay_mode`) is hidden until the view
 scrolls, or also until the pointer moves in it, as `scrollbar.reveal` says, and
 hides `timings.scrollbar_auto_hide_ms` after the last such event, but not under
 the pointer; where the theme does not state both, egui shows it while the
-pointer is over the view. Hidden, it still takes a press, as egui's does.
+pointer is over the view. Hidden, it still takes a press, as egui's does. Bar
+and handle are as wide as the theme states at rest and under the pointer
+(adwaita's 11 with a handle of 3, and 24 with one of 8), the handle in the
+middle of the bar; in a bar as wide in both, where it is in the middle under the
+pointer (windows-11's). They widen over the handle's transition, or egui's own
+time where the theme states none.
 
 A `ScrollArea` shown without either keeps egui's bar in the theme's sizes and
-fills: the groove painted over its whole width, and the handle of a view without
+fills: the groove painted over its whole width, in a bar laid over the content
+as wide as the handle and with it, and the handle of a view without
 the focus, without its line, fading in over the theme's time and out at once.
 
 ### Per-widget geometry & free accessors
@@ -441,7 +447,9 @@ field's line on some sides only is such a stroke: `input_frame` and
 side's line, and the
 application paints the lines of the field's state over it. Where only the
 focused field's line is such (windows-11's), the frame has no stroke while the
-field has the focus. A `Role::Input`
+field has the focus. Each of the two also fills the field as the theme does in
+its state (windows-11's focused field is white), where egui's own `TextEdit`
+has one fill for every state. A `Role::Input`
 scope lays text at the single-line field's line (`input.text(NONE).line_height`,
 kde-breeze's font height, as Qt lays a line edit's text); call
 `text_area_line(ui, theme)` in a text area's scope, before its
@@ -967,7 +975,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `ui.native_separator_line(surface)` is false: a `Separator` in the bar draws
   the tool bar separator's line, and an application's `Panel` that does not
   ask `native_separator_line` draws that line under the bar too. On a window's, dialog's,
-  popover's, tooltip's, card's, group box's, toolbar's or status bar's frame
+  popover's, tooltip's, card's, group box's, toolbar's or status bar's frame,
+  and on a popup's in the style `role_modifier` gives for a menu or a drop-down's
+  open list (`Role::Menu`, `Role::ComboBoxList`),
   the install plugin draws each side's line, held in the frame's inner margin,
   and in a round corner from the one side's width to the other's, the colour
   changing halfway. Any other per-side stroke keeps egui's own and is reported as a `Note::Unmapped`; a box
@@ -1025,7 +1035,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   (egui's `ScrollArea` has no side option); its line is drawn on the inner side.
   egui senses the pointer in the handle's strip alone, not in the rest of the
   groove beside it, so a press there moves nothing; it still lights the handle
-  and counts as a press on the bar. A theme whose wheel stays in a view at its
+  and counts as a press on the bar. In a bar laid over the content the strip is
+  the handle's under the pointer, also while the handle is narrower: adwaita's,
+  8 to 16 from the view's edge, begins beside its handle at rest. A theme whose wheel stays in a view at its
   end is reported as a `Note::Unmapped`.
 - **The mark on a splitter's line:** egui's panel paints its line alone, so
   `splitter.grip` is drawn by a call of its own, `splitter_grip`, after the
@@ -1286,14 +1298,15 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `corner_radius`, with which egui draws none.
 - **Drop-down lists:** in egui's own `ComboBox` given
   `role_modifier(ui, Role::ComboBoxList, …)` for its `popup_style`, the chosen
-  row is filled and lettered as the list states (`combo_box.item(HOVER)`,
-  `combo_box.item_label(SELECTED)`), but with the pointer elsewhere it is
-  outlined in the resting `bg_stroke`, not the list's line: egui takes a
-  selected `Button`'s fill and text from `visuals.selection` and its outline
-  from its state (`Style::interact_selectable`), where KDE outlines the list's
-  one current row (`combo_box.item(HOVER)`). `native-theme-egui-widgets`'
-  `combo_box::row` draws that row with its line, and keeps the row the pointer
-  was on last.
+  row is filled and lettered as the list states (`combo_box.item(SELECTED)`, or
+  `combo_box.item(HOVER)` where no rule states that fill, and
+  `combo_box.item_label(SELECTED)`), under the pointer too, but with the pointer
+  elsewhere it is outlined in the resting `bg_stroke`, not the list's line:
+  egui takes a selected `Button`'s fill and text from `visuals.selection` and
+  its outline from its state (`Style::interact_selectable`), where KDE outlines
+  the list's one current row (`combo_box.item(HOVER)`).
+  `native-theme-egui-widgets`' `combo_box::row` draws that row with its line,
+  and keeps the row the pointer was on last.
 - **Theme parts no egui widget draws:** `list.drop_indicator` (no list of
   egui's or of `native-theme-egui-widgets` takes a drag and drop of its rows),
   `toolbar.handle` (no toolbar moves) and `toolbar.extension_button` with

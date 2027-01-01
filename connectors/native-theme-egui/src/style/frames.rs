@@ -150,15 +150,21 @@ fn corners_and_padding(f: &mut egui::Frame, s: &SurfaceSource, notes: &mut Vec<N
 }
 
 /// Where the install plugin draws the surface's stroke side by side ([`SurfaceSource::lines`]):
-/// no stroke of egui's, and each side's line in the inner margin beside its padding, as a
-/// field's (the 0.8.3 spec, E8, E10), each sum rounded to a whole point, saturating, reported
-/// at the stroke width's home where it saturates.
+/// no stroke of egui's, and the lines in the inner margin ([`hold_lines`]).
 fn side_lines(f: &mut egui::Frame, s: &SurfaceSource, notes: &mut Vec<Note>) {
+    if s.lines.is_some() {
+        f.stroke = egui::Stroke::NONE;
+        hold_lines(&mut f.inner_margin, s, notes);
+    }
+}
+
+/// Each side's line of [`SurfaceSource::lines`] in `m` beside its padding, as a field's (the
+/// 0.8.3 spec, E8, E10), each sum rounded to a whole point, saturating, reported at the stroke
+/// width's home where it saturates.
+pub(super) fn hold_lines(m: &mut egui::Margin, s: &SurfaceSource, notes: &mut Vec<Note>) {
     let Some(([top, right, bottom, left], path)) = s.lines else {
         return;
     };
-    f.stroke = egui::Stroke::NONE;
-    let m = &mut f.inner_margin;
     for (side, line) in [
         (&mut m.top, top),
         (&mut m.right, right),

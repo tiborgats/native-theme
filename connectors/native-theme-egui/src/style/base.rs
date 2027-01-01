@@ -229,6 +229,9 @@ pub(crate) struct BaseSource {
     pub body_line: Read<f32>,
     pub groove_width: Read<f32>,
     pub thumb_width: Read<f32>,
+    /// The scroll bar's groove and its thumb with the pointer on the thumb, where both are
+    /// stated.
+    pub widened_bar: Option<[(f32, &'static str); 2]>,
     pub window_shadow: bool,
     pub popup_shadow: bool,
     /// The window's and the popups' drop shadow where the theme states one; the 0.7.2 model

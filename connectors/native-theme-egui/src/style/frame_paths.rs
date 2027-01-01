@@ -23,7 +23,7 @@ use native_theme::{PartStated, PartStyle, RasterRule, ResolvedTheme, WidgetState
 
 use super::frame_looks::{FrameLooks, Look, Round};
 use super::push_note;
-use crate::accessors::{OwnBorder, field_corners, field_fill, field_line};
+use crate::accessors::{OwnBorder, OwnFill, field_corners, field_fill, field_line};
 use crate::atlas::Note;
 use crate::pixels::{FramePath, FramePaths, Signature, signature};
 use crate::{Role, RoleVariant};
@@ -148,15 +148,16 @@ impl Kind {
 
 /// A field the application frames with [`crate::input_frame`] or [`crate::text_area_frame`] in
 /// the `Role::Input` scope: its part's home, its focused colour and its own border as the
-/// function reads them, and each state the frame is drawn in with the part that state asks.
+/// function reads them, and each state the frame is drawn in with its fill there and the part that
+/// state asks.
 struct FieldFrame {
     part: &'static str,
     focus: Option<egui::Color32>,
     own: Option<OwnBorder>,
-    states: Vec<(WidgetState, Asked)>,
+    states: Vec<(WidgetState, OwnFill, Asked)>,
 }
 
-/// The states a field's frame is drawn in that differ in line or corners
+/// The states a field's frame is drawn in that differ in line, corners or fill
 /// (`accessors::field_line`): at rest, hovered, pressed, focused and disabled.
 const FIELD_STATES: [WidgetState; 5] = [
     WidgetState::NONE,
@@ -168,10 +169,17 @@ const FIELD_STATES: [WidgetState; 5] = [
 
 /// `at`'s part in each of [`FIELD_STATES`]. A field that takes no input, whose frame is drawn in
 /// the disabled state, holds the resting look in an enabled cell.
-fn field_states(at: &dyn Fn(WidgetState) -> PartStyle) -> Vec<(WidgetState, Asked)> {
+fn field_states(
+    r: &ResolvedTheme,
+    at: &dyn Fn(WidgetState) -> PartStyle,
+) -> Vec<(WidgetState, OwnFill, Asked)> {
     FIELD_STATES
         .iter()
-        .map(|&state| (state, asked(at, state.difference(WidgetState::DISABLED))))
+        .map(|&drawn| {
+            let state = drawn.difference(WidgetState::DISABLED);
+            let fill = crate::mapping::field_fills(r, state, at);
+            (drawn, fill, asked(at, state))
+        })
         .collect()
 }
 
@@ -192,7 +200,7 @@ impl FieldFrame {
             part: "input.field",
             focus,
             own: None,
-            states: field_states(&at),
+            states: field_states(r, &at),
         })
     }
 
@@ -223,10 +231,8 @@ impl FieldFrame {
                 width,
                 color,
                 radius: crate::radius_of(&field),
-                // `text_area_frame` notes a fill egui cannot take
-                fill: crate::mapping::text_area_fill(r, &mut Vec::new()),
             }),
-            states: field_states(&at),
+            states: field_states(r, &at),
         })
     }
 }
@@ -471,7 +477,7 @@ fn drawings<'a>(
         for (variant, style) in styles_of(Some(Role::Input), cells, base) {
             let slot = usize::from(disabled(variant));
             let widgets = &style.visuals.widgets;
-            for (drawn, by_slot) in &frame.states {
+            for (drawn, fill, by_slot) in &frame.states {
                 let Some(Some(asked)) = by_slot.get(slot) else {
                     continue;
                 };
@@ -495,11 +501,7 @@ fn drawings<'a>(
                     asked,
                     stroke,
                     radius: field_corners(widgets, frame.own.as_ref(), *drawn),
-                    fill: field_fill(
-                        style.visuals.text_edit_bg_color(),
-                        frame.own.as_ref(),
-                        disabled(variant),
-                    ),
+                    fill: field_fill(style.visuals.text_edit_bg_color(), fill, disabled(variant)),
                 });
             }
         }

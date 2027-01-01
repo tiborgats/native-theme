@@ -125,18 +125,22 @@ impl FrameLooks {
 }
 
 /// The rectangles of the text fields of `viewport`'s pass just ended, where its shapes are put
-/// out, each with whether it holds the keyboard's focus: egui paints a `TextEdit`'s frame on the
-/// whole rectangle of its widget (egui 0.38.1 `src/atomics/container_atom.rs`). In an immediate
-/// viewport's pass egui's memory is its parent's again here, and none of its fields is named the
-/// focused one.
-pub(crate) fn field_rects(ctx: &egui::Context, viewport: egui::ViewportId) -> Vec<(Rect, bool)> {
+/// out, each with whether it is the widget `focused`, which held the keyboard's focus at the
+/// pass's end: egui paints a `TextEdit`'s frame on the whole rectangle of its widget (egui 0.38.1
+/// `src/atomics/container_atom.rs`). egui's memory is not asked: after an immediate viewport's
+/// pass it is its parent's again here.
+pub(crate) fn field_rects(
+    ctx: &egui::Context,
+    viewport: egui::ViewportId,
+    focused: Option<egui::Id>,
+) -> Vec<(Rect, bool)> {
     let (widgets, window) = ctx.viewport_for(viewport, |viewport| {
         let layers = viewport.prev_pass.widgets.layers();
         let widgets: Vec<egui::WidgetRect> =
             layers.flat_map(|(_, widgets)| widgets).copied().collect();
         (widgets, viewport.input.focused)
     });
-    let focused = ctx.memory(|memory| memory.focused()).filter(|_| window);
+    let focused = focused.filter(|_| window);
     widgets
         .into_iter()
         .filter(|widget| egui::TextEdit::load_state(ctx, widget.id).is_some())

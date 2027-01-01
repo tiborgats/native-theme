@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 528, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 545, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1180,
+        1197,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -538,8 +538,8 @@ fn verdict_totals_match_the_specification() {
         [29, 3, 53, 20],
         [8, 76, 53, 92],
         [15, 150, 46, 90],
-        [3, 86, 57, 80],
-        [5, 30, 29, 68],
+        [3, 87, 63, 80],
+        [5, 36, 33, 68],
         [0, 98, 39, 50],
     ];
     assert_eq!(expected.len(), GROUPS.len());
@@ -1598,8 +1598,21 @@ const HOMES: &[&str] = &[
 /// thirty-four of 0.8.4's unit B2: what shows a scroll bar, derived, and unmappable (widgets-crate)
 /// a dialog's own buttons, their row and its texts' place, a menu's and a drop-down row's mark, a
 /// drop-down's greatest height, a spinner's greatest size and its line's, and the margins a tab's
-/// and a segment's box is drawn by. Each row has no `leaf` and notes why.
+/// and a segment's box is drawn by; and the six of a slider's handle's outline by state, scoped;
+/// and the six fills of a hovered, pressed and focused text field and text area, derived; and the
+/// four widths of a scroll bar and its handle under the pointer, derived; and the fill of a
+/// drop-down's chosen row, scoped. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
+    "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Horizontal).min_size[1]",
+    "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]",
+    "scrollbar.track(HOVER|HOVER_WITHIN; orientation=Horizontal).min_size[1]",
+    "scrollbar.track(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]",
+    "input.field(FOCUSED).fill",
+    "input.field(HOVER).fill",
+    "input.field(PRESSED).fill",
+    "text_area.field(FOCUSED).fill",
+    "text_area.field(HOVER).fill",
+    "text_area.field(PRESSED).fill",
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
     "button.body(FOCUS_VISIBLE).stroke.width",
@@ -1829,6 +1842,7 @@ const MODEL_ONLY: &[&str] = &[
     "combo_box.item(NONE).padding.left",
     "combo_box.item(NONE).padding.right",
     "combo_box.item(NONE).padding.top",
+    "combo_box.item(SELECTED).fill",
     "combo_box.item_label(SELECTED).color",
     "combo_box.list(NONE).corners",
     "combo_box.list(NONE).fill",
@@ -2046,6 +2060,13 @@ const MODEL_ONLY: &[&str] = &[
     "slider.track(NONE).stroke.width",
     // the rail's radius, egui's own where unstated (the sweep of 2026-12-24)
     "slider.track(NONE).corners",
+    // the handle's outline by state, its width and a disabled one's colour
+    "slider.thumb(DISABLED).stroke.color",
+    "slider.thumb(DISABLED).stroke.width",
+    "slider.thumb(FOCUSED).stroke.width",
+    "slider.thumb(HOVER).stroke.width",
+    "slider.thumb(HOVER|FOCUSED).stroke.width",
+    "slider.thumb(PRESSED).stroke.width",
     // a drop-down's margin round its frame (kde-more.md K250, K254)
     "combo_box.field(NONE).margin.bottom",
     "combo_box.field(NONE).margin.left",

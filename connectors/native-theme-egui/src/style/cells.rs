@@ -107,7 +107,11 @@ pub(crate) struct ComboBoxListCell {
     pub hovered: RowLook,
     /// The current row pressed: `combo_box.item(HOVER|PRESSED)`.
     pub pressed: RowLook,
-    /// The chosen row's text: `combo_box.item_label(SELECTED)`'s colour where a rule states it.
+    /// The chosen row's fill: `combo_box.item(SELECTED)`'s where a rule states it, else the
+    /// current row's stands for it.
+    pub selection: Read<Rgba>,
+    /// The chosen row's text: `combo_box.item_label(SELECTED)`'s colour, the rows' at rest where
+    /// no rule states it for the state.
     pub selection_text: Option<Rgba>,
     /// From a row's outer edge to its text: `combo_box.row_padding`, else the margin and padding
     /// `combo_box.item(NONE)` states, else `list.row(NONE)`'s padding, each side.

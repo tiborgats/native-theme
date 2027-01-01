@@ -595,9 +595,9 @@ fn a_fields_fade_no_frame_draws_is_noted() -> Result<(), Box<dyn std::error::Err
     Ok(())
 }
 
-/// The line of a field that states a transition and no fades goes over it to the focused look and
-/// back; one that states it has no fades (`"none"`, `[]`) changes it at once, its transition not
-/// read (R13). Each for a field of one line and of several.
+/// The line and the fill of a field that states a transition and no fades go over it to the
+/// focused look and back; one that states it has no fades (`"none"`, `[]`) changes them at once,
+/// its transition not read (R13). Each for a field of one line and of several.
 #[test]
 fn a_field_without_fades_goes_by_its_transition_unless_it_states_none()
 -> Result<(), Box<dyn std::error::Error>> {
@@ -615,9 +615,11 @@ fn a_field_without_fades_goes_by_its_transition_unless_it_states_none()
                 &format!(
                     "[[widgets.{widget}.rules]]\nstates = []\n\
                      field.stroke = {{ width = 1, color = \"#000000\" }}\n\
+                     field.fill = \"#000000\"\n\
                      field.transition = {{ duration_ms = 100, delay_ms = 0, timing = \"linear\" }}\n\
                      {fades}\n[[widgets.{widget}.rules]]\nstates = [\"focused\"]\n\
-                     field.stroke = {{ width = 1, color = \"#c80000\" }}\n"
+                     field.stroke = {{ width = 1, color = \"#c80000\" }}\n\
+                     field.fill = \"#c80000\"\n"
                 ),
             )?;
             let ctx = egui::Context::default();
@@ -647,7 +649,10 @@ fn a_field_without_fades_goes_by_its_transition_unless_it_states_none()
                                 .ok()
                                 .map(|(frame, _)| frame),
                         };
-                        color = frame.map(|frame| frame.stroke.color);
+                        color = frame.map(|frame| {
+                            assert_eq!(frame.fill, frame.stroke.color, "{case} {ms}");
+                            frame.stroke.color
+                        });
                         ui.add(egui::TextEdit::singleline(&mut String::new()).id(id));
                     });
                 });

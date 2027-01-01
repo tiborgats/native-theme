@@ -190,6 +190,44 @@ impl CarrierSource {
             Part::Menu
         }
     }
+
+    /// What the frame of the popup `part` is, the menu's panel or a drop-down's open list, draws
+    /// of sides stated apart: `part`, its stroke, its corners and its fill each that of the first
+    /// panel its cell's frame falls back through that gives one (`mapping::build`, `menu_frame`
+    /// and `combo_box_list`; the fill the menu's at the last, which the base style's window fill
+    /// is), its shadows those of `caster`, whose shadow the frame casts. `None` where no stroke
+    /// of these panels is [`sided`].
+    fn popup(&self, part: Part, caster: Part) -> Option<PartStyle> {
+        let panels: &[Part] = match part {
+            Part::ComboBoxList => &[Part::ComboBoxList, Part::Menu, Part::Popover],
+            _ => &[Part::Menu, Part::Popover],
+        };
+        let first = |gives: fn(&PartStyle) -> bool| {
+            panels
+                .iter()
+                .filter_map(|panel| self.part(*panel))
+                .find(|style| gives(style))
+        };
+        let lined = first(sided)?;
+        let cornered = first(|style| super::corners_of(style).is_some())?;
+        let filled = [part, Part::Menu]
+            .into_iter()
+            .filter_map(|panel| self.part(panel))
+            .find(|style| style.stated.contains(PartStated::FILL));
+        let mut drawn = self.part(part)?.clone();
+        drawn.stroke = lined.stroke.clone();
+        drawn.corners = cornered.corners;
+        drawn.stated |= PartStated::STROKE | PartStated::CORNERS;
+        if let Some(filled) = filled {
+            drawn.fill = filled.fill.clone();
+            drawn.stated |= PartStated::FILL;
+        }
+        let caster = self.part(caster)?;
+        drawn.shadows = caster.shadows.clone();
+        drawn.stated =
+            drawn.stated.difference(PartStated::SHADOWS) | (caster.stated & PartStated::SHADOWS);
+        Some(drawn)
+    }
 }
 
 /// What the plugin draws for a frame that carries a part's carrier.
@@ -277,11 +315,38 @@ impl Carriers {
     /// `Shadow::NONE`, the blur raised where an earlier part has the same carrier and draws
     /// otherwise; recorded with what the plugin draws for it. `lines`: whether the frame is a
     /// surface's whose stroke the plugin draws side by side where the part is [`sided`]
-    /// (`style::frames`), not a style's, whose popups keep egui's outline.
+    /// (`style::frames`), not a style's, whose popup that draws its sides has
+    /// [`Self::carry_popup`]'s.
     pub(crate) fn carry(
         &mut self,
         src: &CarrierSource,
-        (part, lines): (Part, bool),
+        carried: (Part, bool),
+        shadow: egui::Shadow,
+        frame: (egui::Color32, egui::Stroke),
+    ) -> egui::Shadow {
+        self.carry_as(src, (carried, src.part(carried.0)), shadow, frame)
+    }
+
+    /// [`Self::carry`] of a popup's cell whose frame leaves its sided lines to the plugin
+    /// (`style::roles`, `popup_frame`): `part`'s panel as its frame draws it
+    /// ([`CarrierSource::popup`]), casting `shadow`, `caster`'s. Beside the base style's carrier
+    /// of the same part, which egui's outline goes with.
+    pub(crate) fn carry_popup(
+        &mut self,
+        src: &CarrierSource,
+        (part, caster): (Part, Part),
+        shadow: egui::Shadow,
+        frame: (egui::Color32, egui::Stroke),
+    ) -> egui::Shadow {
+        let style = src.popup(part, caster);
+        self.carry_as(src, ((part, true), style.as_ref()), shadow, frame)
+    }
+
+    /// [`Self::carry`] of a part that is drawn as `style`.
+    fn carry_as(
+        &mut self,
+        src: &CarrierSource,
+        ((part, lines), style): ((Part, bool), Option<&PartStyle>),
         shadow: egui::Shadow,
         (fill, stroke): (egui::Color32, egui::Stroke),
     ) -> egui::Shadow {
@@ -290,7 +355,6 @@ impl Carriers {
         }) {
             return *carrier;
         }
-        let style = src.part(part);
         // A part that states outer layers and was given none has them gated off
         // (`layout.shadow_enabled` for the popups, `mapping::build::base_source`): nothing is
         // drawn for it.

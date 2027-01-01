@@ -1518,9 +1518,10 @@ sinks   = [
 
 ["menu.panel(NONE).stroke.width"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no panel line; as menu.panel(NONE).stroke.color, its width"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no panel line; as menu.panel(NONE).stroke.color, its width; stated side by side, window_stroke is none, spacing.menu_margin holds each side's line beside the padding and the install plugin draws them (style::roles::popup_frame, shadow::carrier)"
 sinks   = [
   { path = "visuals.window_stroke.width", scope = "menu" },
+  { path = "visuals.popup_shadow.blur", scope = "menu", when = "the carrier's blur, which marks the frame and is never drawn: one more where the sides are stated apart, which the install plugin draws for this cell's popups and not for the base style's (shadow::carrier, Carriers::carry_popup)" },
   { path = "visuals.window_stroke.width", scope = "combo_box.list", when = "combo_box.list(NONE) states no line width (style::roles::popup_frame)" },
   { path = "visuals.popup_shadow.blur", scope = "combo_box.list", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
   { path = "shadow.blur", surface = "tooltip", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
@@ -1956,9 +1957,11 @@ sinks   = [
 ["popover.panel.stroke.width"]
 leaf    = "popover.border.line_width"
 verdict = "scoped"
+note    = "in the cells of the menu and the drop-down's list, stated side by side, window_stroke is none, spacing.menu_margin holds each side's line beside the padding and the install plugin draws them (style::roles::popup_frame, shadow::carrier)"
 sinks   = [
   { path = "stroke.width", surface = "popover" },
   { path = "visuals.window_stroke.width", scope = "menu", when = "menu.panel(NONE) states no line width (style::roles::popup_frame)" },
+  { path = "visuals.popup_shadow.blur", scope = "menu", when = "the carrier's blur, which marks the frame and is never drawn: one more where the sides are stated apart, which the install plugin draws for this cell's popups and not for the base style's (shadow::carrier, Carriers::carry_popup)" },
   { path = "visuals.window_stroke.width", scope = "combo_box.list", when = "neither combo_box.list(NONE) nor menu.panel(NONE) states a line width (style::roles::popup_frame)" },
   { path = "visuals.popup_shadow.blur", scope = "combo_box.list", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
   { path = "shadow.blur", surface = "tooltip", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
@@ -4685,11 +4688,11 @@ sinks   = [
 
 ["combo_box.item(HOVER).fill"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the current row's fill in the open list, and a chosen row's at rest, which egui's selected Button takes from selection.bg_fill (egui-0.38.0 theme/default_style.rs, StyleProvider<ButtonStyle>; the 0.8.3 spec's E3)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the current row's fill in the open list (the 0.8.3 spec's E3), and a chosen row's where combo_box.item(SELECTED) states none"
 sinks   = [
   { path = "visuals.widgets.hovered.weak_bg_fill", scope = "combo_box.list" },
   { path = "visuals.widgets.hovered.bg_fill", scope = "combo_box.list" },
-  { path = "visuals.selection.bg_fill", scope = "combo_box.list" },
+  { path = "visuals.selection.bg_fill", scope = "combo_box.list", when = "no rule states the fill for SELECTED" },
   { path = "visuals.widgets.active.weak_bg_fill", scope = "combo_box.list", when = "no rule states the fill for PRESSED apart" },
   { path = "visuals.widgets.active.bg_fill", scope = "combo_box.list", when = "no rule states the fill for PRESSED apart" },
 ]
@@ -4797,6 +4800,11 @@ sinks   = [
   { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated and combo_box.row_padding is not (style::roles::list_row)" },
 ]
 
+["combo_box.item(SELECTED).fill"]
+verdict = "scoped"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; a chosen row's fill in the open list, which egui's selected Button takes from selection.bg_fill in every state (egui-0.38.0 theme/default_style.rs, StyleProvider<ButtonStyle>), so combo_box.item(HOVER|SELECTED) is drawn by native-theme-egui-widgets' combo_box::row alone; combo_box.item(HOVER)'s where no rule states it for SELECTED"
+sinks   = [{ path = "visuals.selection.bg_fill", scope = "combo_box.list" }]
+
 ["combo_box.item_check(NONE).color"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no mark; the chosen row's, at the row's state; unstated, the row's text's colour"
@@ -4847,7 +4855,7 @@ upstream = "native-theme-egui-widgets: combo_box::row; egui's Spacing::icon_spac
 
 ["combo_box.item_label(SELECTED).color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the chosen row's text in the open list (kde-more.md K132: #232629 on #bcdff1), which egui's selected Button letters in selection.stroke (egui-0.38.0 style/mod.rs, Style::interact_selectable); its line there is the state's bg_stroke, which egui does not take from the selection, so a chosen row at rest has no line of its own (the drop-down's current row with its line is native-theme-egui-widgets' combo_box::row)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no list row; the chosen row's text in the open list (kde-more.md K132: #232629 on #bcdff1), the rows' resting colour where no rule states one for SELECTED, which egui's selected Button letters in selection.stroke (egui-0.38.0 style/mod.rs, Style::interact_selectable); its line there is the state's bg_stroke, which egui does not take from the selection, so a chosen row at rest has no line of its own (the drop-down's current row with its line is native-theme-egui-widgets' combo_box::row)"
 sinks   = [{ path = "visuals.selection.stroke.color", scope = "combo_box.list" }]
 
 ["combo_box.list(NONE).corners"]
@@ -4925,7 +4933,7 @@ sinks   = [{ path = "visuals.window_stroke.color", scope = "combo_box.list" }]
 
 ["combo_box.list(NONE).stroke.width"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: as combo_box.list(NONE).stroke.color, its width"
+note    = "a home of the 0.8.0 model alone: as combo_box.list(NONE).stroke.color, its width; stated side by side, window_stroke is none, spacing.menu_margin holds each side's line beside the padding and the install plugin draws them (style::roles::popup_frame, shadow::carrier)"
 sinks   = [
   { path = "visuals.window_stroke.width", scope = "combo_box.list" },
   { path = "visuals.popup_shadow.blur", scope = "combo_box.list", when = "the carrier's blur, which marks the frame and is never drawn: one more where under layout.raster_rule QtRaster an earlier part of the theme has the same carrier and its line lies on another path (shadow::carrier, Entry::path)" },
@@ -5045,8 +5053,18 @@ note    = "a home of the 0.8.0 model alone: 0.7.2's [input] has no disabled outl
 sinks   = [{ path = "visuals.widgets.inactive.bg_stroke.width", scope = "input", variant = "disabled", when = "a rule states the stroke for DISABLED; else the resting width stays" }]
 probe   = 2.0
 
+["input.field(FOCUSED).fill"]
+note      = "a home of the 0.8.0 model alone: 0.7.2's [input] has one fill for every enabled state; input_frame paints the focused field with it, by the fades or the transition the field states, at once where it states neither; egui's own TextEdit has one fill for every state of a scope, the resting one"
+verdict   = "derived"
+tested_by = "T18(h)"
+
 ["input.field(FOCUSED).stroke.color"]
 leaf    = "input.focus_border_color"
+verdict   = "derived"
+tested_by = "T18(h)"
+
+["input.field(HOVER).fill"]
+note      = "a home of the 0.8.0 model alone: 0.7.2's [input] has one fill for every enabled state; input_frame paints the hovered field with it, by the fades or the transition the field states, at once where it states neither; egui's own TextEdit has one fill for every state of a scope, the resting one"
 verdict   = "derived"
 tested_by = "T18(h)"
 
@@ -5063,6 +5081,11 @@ note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover outline w
 sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.width", scope = "input", when = "a rule states the stroke for HOVER; else egui's own (0.8.0 spec §10, rule 0)" },
 ]
+
+["input.field(PRESSED).fill"]
+note      = "a home of the 0.8.0 model alone: 0.7.2's [input] has one fill for every enabled state; input_frame paints the pressed field with it, by the fades or the transition the field states, at once where it states neither; egui's own TextEdit has one fill for every state of a scope, the resting one"
+verdict   = "derived"
+tested_by = "T18(h)"
 
 ["input.field(PRESSED).stroke.width"]
 verdict = "scoped"
@@ -5731,8 +5754,18 @@ leaf    = "input.disabled_background"
 verdict   = "derived"
 tested_by = "T18(b)"
 
+["text_area.field(FOCUSED).fill"]
+note      = "a home of the 0.8.0 model alone: 0.7.2's [input] has one fill for every enabled state; text_area_frame paints the focused field with it, by the fades or the transition the field states, at once where it states neither; egui's own TextEdit has one fill for every state of a scope, the resting one"
+verdict   = "derived"
+tested_by = "T18(h)"
+
 ["text_area.field(FOCUSED).stroke.color"]
 leaf    = "input.focus_border_color"
+verdict   = "derived"
+tested_by = "T18(h)"
+
+["text_area.field(HOVER).fill"]
+note      = "a home of the 0.8.0 model alone: 0.7.2's [input] has one fill for every enabled state; text_area_frame paints the hovered field with it, by the fades or the transition the field states, at once where it states neither; egui's own TextEdit has one fill for every state of a scope, the resting one"
 verdict   = "derived"
 tested_by = "T18(h)"
 
@@ -5741,6 +5774,11 @@ leaf    = "input.hover_border_color"
 verdict  = "unmappable"
 sub_tag  = "egui-limited"
 upstream = "egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build)"
+
+["text_area.field(PRESSED).fill"]
+note      = "a home of the 0.8.0 model alone: 0.7.2's [input] has one fill for every enabled state; text_area_frame paints the pressed field with it, by the fades or the transition the field states, at once where it states neither; egui's own TextEdit has one fill for every state of a scope, the resting one"
+verdict   = "derived"
+tested_by = "T18(h)"
 
 ["text_area.field(NONE).corners"]
 leaf    = "text_area.border.corner_radius"
@@ -6023,9 +6061,9 @@ verdict = "derived"
 sinks   = [
   { path = "spacing.scroll.floating" },
   { path = "spacing.scroll.floating_allocated_width", when = "egui's own value is not 0.0, §6.5" },
-  { path = "spacing.scroll.bar_width", when = "the thumb is narrower than the groove, §6.5" },
-  { path = "spacing.scroll.bar_inner_margin", when = "the thumb is narrower than the groove, §6.5" },
-  { path = "spacing.scroll.bar_outer_margin", when = "the thumb is narrower than the groove, §6.5" },
+  { path = "spacing.scroll.bar_width", when = "the bar is another under the pointer than at rest, §6.5" },
+  { path = "spacing.scroll.bar_inner_margin", when = "the bar is another under the pointer than at rest, §6.5" },
+  { path = "spacing.scroll.bar_outer_margin", when = "the bar is another under the pointer than at rest, §6.5" },
   { path = "spacing.scroll.floating_width", when = "egui's own floating width is not the thumb width, §6.5" },
   { path = "visuals.extreme_bg_color", when = "the track is fully transparent: the input background in overlay mode" },
   { path = "spacing.scroll.dormant_background_opacity", when = "the track is fully transparent: 0 in overlay mode" },
@@ -6062,6 +6100,20 @@ verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: the handle's line under the pointer, drawn by `native_scroll` and `ScrollBars`; egui's handle has no line"
 tested_by = "T18(i)"
 probe     = "#ff000080"
+
+["scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Horizontal).min_size[1]"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0], of the horizontal bar, drawn by `native_scroll` and `ScrollBars`; egui has one width for both, the vertical bar's"
+tested_by = "T18(i)"
+
+["scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: how wide the handle is with the pointer on it, which egui's own bar holds in overlay mode; `native_scroll` and `ScrollBars` draw it in each state's width"
+sinks   = [
+  { path = "spacing.scroll.bar_width", when = "overlay mode, §6.5" },
+  { path = "spacing.scroll.bar_inner_margin", when = "overlay mode, §6.5" },
+  { path = "spacing.scroll.bar_outer_margin", when = "overlay mode, §6.5" },
+]
 
 ["scrollbar.thumb(HOVER_WITHIN).fill"]
 verdict   = "derived"
@@ -6173,6 +6225,20 @@ verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: how wide across the bar the groove's fill and line are painted, in the middle of the groove's own width, drawn by `native_scroll` and `ScrollBars`; a bar laid over the content narrows egui's own groove; unstated, and in a ScrollArea shown without either, the groove's whole width"
 tested_by = "T18(i)"
 
+["scrollbar.track(HOVER|HOVER_WITHIN; orientation=Horizontal).min_size[1]"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: as scrollbar.track(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0], of the horizontal bar, drawn by `native_scroll` and `ScrollBars`; egui has one width for both, the vertical bar's"
+tested_by = "T18(i)"
+
+["scrollbar.track(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]"]
+verdict = "derived"
+note    = "a home of the 0.8.0 model alone: how wide the whole bar is with the pointer on its handle, which egui's own bar holds in overlay mode; `native_scroll` and `ScrollBars` draw it in each state's width"
+sinks   = [
+  { path = "spacing.scroll.bar_width", when = "overlay mode, with a thumb wider than the groove, §6.5" },
+  { path = "spacing.scroll.bar_inner_margin", when = "overlay mode, §6.5" },
+  { path = "spacing.scroll.bar_outer_margin", when = "overlay mode, §6.5" },
+]
+
 ["scrollbar.track(NONE).fill"]
 leaf    = "scrollbar.track_color"
 verdict = "derived"
@@ -6212,7 +6278,7 @@ probe     = { width = 2.0, color = "#ff000080" }
 leaf    = "scrollbar.groove_width"
 verdict = "derived"
 sinks   = [
-  { path = "spacing.scroll.bar_width", when = "overlay mode, or a thumb wider than the groove, §6.5" },
+  { path = "spacing.scroll.bar_width", when = "not overlay mode, with a thumb wider than the groove, §6.5" },
   { path = "spacing.scroll.bar_inner_margin", when = "not overlay mode, §6.5" },
   { path = "spacing.scroll.bar_outer_margin", when = "not overlay mode, §6.5" },
 ]
@@ -6221,7 +6287,7 @@ sinks   = [
 leaf    = "scrollbar.groove_width"
 verdict = "derived"
 sinks   = [
-  { path = "spacing.scroll.bar_width", when = "overlay mode, or a thumb wider than the groove, §6.5" },
+  { path = "spacing.scroll.bar_width", when = "not overlay mode, with a thumb wider than the groove, §6.5" },
   { path = "spacing.scroll.bar_inner_margin", when = "not overlay mode, §6.5" },
   { path = "spacing.scroll.bar_outer_margin", when = "not overlay mode, §6.5" },
 ]
@@ -6230,7 +6296,7 @@ sinks   = [
 leaf    = "scrollbar.groove_width"
 verdict = "derived"
 sinks   = [
-  { path = "spacing.scroll.bar_width", when = "overlay mode, or a thumb wider than the groove, §6.5" },
+  { path = "spacing.scroll.bar_width", when = "not overlay mode, with a thumb wider than the groove, §6.5" },
   { path = "spacing.scroll.bar_inner_margin", when = "not overlay mode, §6.5" },
   { path = "spacing.scroll.bar_outer_margin", when = "not overlay mode, §6.5" },
 ]
@@ -6239,10 +6305,10 @@ sinks   = [
 leaf    = "scrollbar.groove_width"
 verdict = "derived"
 sinks   = [
-  { path = "spacing.scroll.bar_width", when = "overlay mode, or a thumb wider than the groove, §6.5" },
+  { path = "spacing.scroll.bar_width", when = "not overlay mode, with a thumb wider than the groove, §6.5" },
   { path = "spacing.scroll.bar_inner_margin", when = "not overlay mode, §6.5" },
   { path = "spacing.scroll.bar_outer_margin", when = "not overlay mode, §6.5" },
-  { path = "spacing.scroll.floating_width", when = "not overlay mode, or a thumb no wider than the groove, §6.5" },
+  { path = "spacing.scroll.floating_width", when = "overlay mode, with a thumb wider than the groove, §6.5" },
 ]
 
 ["separator.color"]
@@ -6306,12 +6372,30 @@ verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "the disabled handle's fill, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, egui's own; no atlas cell holds it (install_tests::own_widgets::a_sliders_handle_is_the_themes)"
 
+["slider.thumb(DISABLED).stroke.color"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no disabled outline of the handle; the disabled handle's outline, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, the resting line (install_tests::own_widgets::a_sliders_handle_is_the_themes)"
+probe     = "#ff000080"
+
+["slider.thumb(DISABLED).stroke.width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's [slider] has one width of the handle's outline; the width in the state, inside the handle's diameter, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, the resting width (install_tests::own_widgets::a_sliders_handles_line_is_as_wide_as_its_state_states)"
+probe     = 2.0
+
 ["slider.thumb(FOCUSED).stroke.color"]
 leaf      = "slider.thumb_focus_border_color"
 verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "the focused handle's outline, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, egui's own; no atlas cell holds it (install_tests::own_widgets::a_sliders_handle_is_the_themes)"
 probe     = "#ff000080"
+
+["slider.thumb(FOCUSED).stroke.width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's [slider] has one width of the handle's outline; the width in the state, inside the handle's diameter, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, the resting width (install_tests::own_widgets::a_sliders_handles_line_is_as_wide_as_its_state_states)"
+probe     = 2.0
 
 ["slider.thumb(HOVER).fill"]
 leaf    = "slider.thumb_hover_color"
@@ -6327,12 +6411,24 @@ tested_by = "T18(a)"
 note      = "the handle's outline in the state, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, egui's own; no atlas cell holds it (install_tests::own_widgets::a_sliders_handle_is_the_themes)"
 probe     = "#ff000080"
 
+["slider.thumb(HOVER).stroke.width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's [slider] has one width of the handle's outline; the width in the state, inside the handle's diameter, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, the resting width (install_tests::own_widgets::a_sliders_handles_line_is_as_wide_as_its_state_states)"
+probe     = 2.0
+
 ["slider.thumb(HOVER|FOCUSED).stroke.color"]
 leaf      = "slider.thumb_hover_border_color"
 verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "the handle's outline in the state, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, egui's own; no atlas cell holds it (install_tests::own_widgets::a_sliders_handle_is_the_themes)"
 probe     = "#ff000080"
+
+["slider.thumb(HOVER|FOCUSED).stroke.width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's [slider] has one width of the handle's outline; the width in the state, inside the handle's diameter, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, the resting width (install_tests::own_widgets::a_sliders_handles_line_is_as_wide_as_its_state_states)"
+probe     = 2.0
 
 ["slider.thumb(NONE).fill"]
 leaf      = "slider.thumb_color"
@@ -6420,6 +6516,12 @@ verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "the handle's outline in the state, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, egui's own; no atlas cell holds it (install_tests::own_widgets::a_sliders_handle_is_the_themes)"
 probe     = "#ff000080"
+
+["slider.thumb(PRESSED).stroke.width"]
+verdict   = "scoped"
+tested_by = "T18(a)"
+note      = "a home of the 0.8.0 model alone: 0.7.2's [slider] has one width of the handle's outline; the width in the state, inside the handle's diameter, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, the resting width (install_tests::own_widgets::a_sliders_handles_line_is_as_wide_as_its_state_states)"
+probe     = 2.0
 
 ["slider.thumb_dot(NONE).fill"]
 verdict  = "unmappable"

@@ -478,6 +478,8 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
     let rest = b.body(WidgetState::NONE);
     let sb = &r.scrollbar;
     let vertical = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Vertical);
+    let pointed = StyleQuery::new(WidgetState::HOVER | WidgetState::HOVER_WITHIN)
+        .orientation(Orientation::Vertical);
     let horizontal = StyleQuery::new(WidgetState::NONE).orientation(Orientation::Horizontal);
     let frame = r.window.frame(WindowState::default());
     let menu_panel = r.menu.panel(WidgetState::NONE);
@@ -615,6 +617,20 @@ pub(crate) fn base_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> BaseSourc
             .map(|v| (v, "scrollbar.track(NONE; orientation=Vertical).min_size[0]")),
         thumb_width: sb.thumb(vertical).min_size[0]
             .map(|v| (v, "scrollbar.thumb(NONE; orientation=Vertical).min_size[0]")),
+        widened_bar: sb.track(pointed).min_size[0]
+            .zip(sb.thumb(pointed).min_size[0])
+            .map(|(groove, thumb)| {
+                [
+                    (
+                        groove,
+                        "scrollbar.track(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]",
+                    ),
+                    (
+                        thumb,
+                        "scrollbar.thumb(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]",
+                    ),
+                ]
+            }),
         window_shadow: shadowed(&frame),
         popup_shadow: r.layout.shadow_enabled,
         window_drop: drop_shadow(&frame, "window.frame(normal).shadows"),
@@ -971,7 +987,8 @@ const POPOVER_PANEL_HOMES: [&str; 8] = [
 /// The open list of a drop-down (the 0.8.3 spec's E3): `combo_box.list(NONE)` alone, and its
 /// frame, each property and side `menu.panel`'s, then `popover.panel`'s, where the list states
 /// none; the current row's look, `combo_box.item(HOVER)`, pressed `(HOVER|PRESSED)`, each
-/// property where a rule states it for the state (kde-more.md K132); the padding
+/// property where a rule states it for the state (kde-more.md K132); the chosen row's fill,
+/// `combo_box.item(SELECTED)`'s alike, and its text, `combo_box.item_label(SELECTED)`'s; the padding
 /// `combo_box.row_padding`, else the margin and padding `combo_box.item(NONE)` states, else
 /// `list.row(NONE)`'s, each side; and `combo_box.max_rows`.
 fn combo_box_list(r: &ResolvedTheme, notes: &mut Vec<Note>) -> ComboBoxListCell {
@@ -1057,7 +1074,12 @@ fn combo_box_list(r: &ResolvedTheme, notes: &mut Vec<Note>) -> ComboBoxListCell 
         frame,
         hovered,
         pressed,
-        selection_text: state_text_color(&cb.item_label(S::SELECTED)),
+        selection: state_fill_at(
+            &cb.item(S::SELECTED),
+            "combo_box.item(SELECTED).fill",
+            notes,
+        ),
+        selection_text: text_color(&cb.item_label(S::SELECTED)),
         padding,
         max_rows: cb.max_rows,
     }
@@ -2564,8 +2586,7 @@ pub(crate) fn variant_source(r: &ResolvedTheme, notes: &mut Vec<Note>) -> Varian
 /// `<home>.stroke.width`, `<home>.corners`, `<home>.padding.<side>` and `<home>.shadows`. A
 /// stroke stated per side is the frame's sided lines: the install plugin draws them on the five
 /// surfaces' frames (`shadow::carrier::Surface::lines_drawn`) and on a bar's where it draws its
-/// stroke ([`bar_surface`]), and a popup's frame notes them
-/// where they are its own (`style::roles`, `popup_frame`).
+/// stroke ([`bar_surface`]), and on a popup's (`style::roles`, `popup_frame`).
 fn surface(part: &PartStyle, homes: [&'static str; 8], notes: &mut Vec<Note>) -> SurfaceSource {
     surface_noting(part, homes, (true, true), notes)
 }

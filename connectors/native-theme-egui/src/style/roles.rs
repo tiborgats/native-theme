@@ -8,7 +8,7 @@ use super::base::{
     opacity, radius, sanitised_size, stroke,
 };
 use super::cells::{CellSource, CheckboxCell, ComboBoxListCell, Outline, PanelEdge, RowLook, Text};
-use super::frames::SurfaceSource;
+use super::frames::{SurfaceSource, hold_lines};
 use super::push_note;
 use super::states::{
     BorderEntries, BorderSource, FillField, FillSource, Layer, OpenFrom, StateLine, StateSource,
@@ -509,7 +509,10 @@ fn menu(
 /// `Frame::popup` (egui-0.38.0/src/containers/popup.rs, `Popup::show`;
 /// src/containers/frame.rs, `Frame::popup`), from `frame`: the line's colour and width into
 /// `window_stroke`, the corners into `menu_corner_radius`, the padding into `menu_margin`;
-/// each where stated, the base style's otherwise. The fill and the shadow stay the base style's
+/// each where stated, the base style's otherwise. Where the line is stated side by side
+/// ([`SurfaceSource::lines`]), egui strokes none and the margin holds each side's line, as a
+/// surface's frame: the install plugin draws them by the popup's carrier
+/// (`shadow::carrier::Carriers::carry_popup`). The fill and the shadow stay the base style's
 /// `window_fill` and `popup_shadow`, which `menu.panel(NONE)` already writes.
 fn popup_frame(
     s: &mut egui::Style,
@@ -517,11 +520,6 @@ fn popup_frame(
     frame: &SurfaceSource,
     notes: &mut Vec<Note>,
 ) {
-    // a popup's frame draws no sided lines: the install plugin draws them on the surfaces'
-    // frames alone (the 0.8.3 spec, E10), so egui's outline stays, noted
-    if let Some((_, path)) = frame.lines {
-        crate::style::push_note(notes, Note::Unmapped { path });
-    }
     let v = &mut s.visuals;
     if let Some((w, path)) = frame.width {
         v.window_stroke.width = length(path, w, own.visuals.window_stroke.width, notes);
@@ -538,6 +536,10 @@ fn popup_frame(
         frame.padding.values,
         notes,
     );
+    if frame.lines.is_some() {
+        s.visuals.window_stroke = egui::Stroke::NONE;
+        hold_lines(&mut s.spacing.menu_margin, frame, notes);
+    }
 }
 
 /// E3: a menu bar's titles over the `Role::Menu` cell ([`ThemeAtlas::menu_bar_modifier`]).
@@ -1544,8 +1546,9 @@ fn stated_height(list: &ComboBoxListCell) -> bool {
 /// `button_padding` and, where its top or bottom is stated, the row's height ([`list_row`])
 /// into `interact_size.y`, which egui's `Button` floors a row at
 /// (egui-0.38.0/src/theme/default_style.rs, `StyleProvider<ButtonStyle>`); the current row's
-/// fill, line and corners into `hovered`, pressed into `active`, and the fill into
-/// `selection.bg_fill`, which a chosen row takes at rest; each where stated. The resting entry
+/// fill, line and corners into `hovered`, pressed into `active`, and the chosen row's fill, else
+/// the current one's, into `selection.bg_fill`, which egui's chosen row takes in every state;
+/// each where stated. The resting entry
 /// keeps its line: a check box or a button put in the list would be lined with the current
 /// row's. `combo_box::row` in the widgets crate draws the rest of a row's look.
 fn combo_box_list(
@@ -1588,7 +1591,7 @@ fn combo_box_list(
     for (entry, look) in [(&mut w.hovered, &c.hovered), (&mut w.active, &c.pressed)] {
         row_look(entry, look, notes);
     }
-    if let Some((fill, _)) = c.hovered.fill {
+    if let Some((fill, _)) = c.selection.or(c.hovered.fill) {
         s.visuals.selection.bg_fill = to_color32(fill);
     }
     // egui letters a chosen row in the selection's stroke (`Style::interact_selectable`)

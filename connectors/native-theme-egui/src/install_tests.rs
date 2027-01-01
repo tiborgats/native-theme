@@ -3754,6 +3754,95 @@ mod t18_accessors {
         Ok(())
     }
 
+    /// T18 (h), the fill: `input_frame` and `text_area_frame` fill a field as its part states for
+    /// the state it is in, at rest, under the pointer, pressed, with the focus and disabled, light
+    /// and dark: windows-11's focused field is white on light, its resting one see-through
+    /// (windows.md D22), and its hovered one is a third fill. A fill the application gave the
+    /// scope stays with the focus.
+    #[test]
+    fn t18_h_a_fields_frame_is_filled_as_its_state_states() -> TestResult {
+        let theme = Theme::preset(Preset::Windows11);
+        let atlas = theme_atlas(&theme)?;
+        let at = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(80.0, 30.0));
+        let given = egui::Color32::from_rgb(1, 2, 3);
+        for (scheme, context) in [
+            (egui::Theme::Light, ThemeContext::light()),
+            (egui::Theme::Dark, ThemeContext::dark()),
+        ] {
+            let t = theme.resolve(&context);
+            for area in [false, true] {
+                let part = |state| match area {
+                    true => t.text_area.field(state),
+                    false => t.input.field(state),
+                };
+                // the fill of the frame in `state`, which the passes before put the field in
+                let filled = |state: WidgetState, app: Option<egui::Color32>| {
+                    let ctx = egui::Context::default();
+                    atlas.install(&ctx);
+                    ctx.set_theme(scheme);
+                    let id = egui::Id::unique("t18h-filled");
+                    let mut frame = None;
+                    for n in 0..4 {
+                        let mut input = egui::RawInput::default();
+                        if state.intersects(WidgetState::HOVER | WidgetState::PRESSED) {
+                            input.events.push(egui::Event::PointerMoved(at.center()));
+                        }
+                        if state.contains(WidgetState::PRESSED) && n == 2 {
+                            input.events.push(egui::Event::PointerButton {
+                                pos: at.center(),
+                                button: egui::PointerButton::Primary,
+                                pressed: true,
+                                modifiers: egui::Modifiers::default(),
+                            });
+                        }
+                        if state.contains(WidgetState::FOCUSED) {
+                            ctx.memory_mut(|m| m.request_focus(id));
+                        }
+                        let off = state.contains(WidgetState::DISABLED);
+                        let variant = match off {
+                            true => RoleVariant::Disabled,
+                            false => RoleVariant::Normal,
+                        };
+                        let _ = pass(&ctx, input, |ui| {
+                            ui.native_scope(Role::Input, variant, |ui| {
+                                if off {
+                                    ui.disable();
+                                }
+                                if app.is_some() {
+                                    ui.visuals_mut().text_edit_bg_color = app;
+                                }
+                                frame = Some(match area {
+                                    true => crate::text_area_frame(ui, id, &t).map(|(f, _)| f),
+                                    false => crate::input_frame(ui, id, &t),
+                                });
+                                let _ = ui.interact(at, id, egui::Sense::click());
+                            });
+                        });
+                    }
+                    let frame = frame.ok_or("the pass ran")??;
+                    Ok::<_, Box<dyn std::error::Error>>(frame.fill)
+                };
+                let stated = |state| crate::fill_of(&part(state), "test");
+                let rest = stated(WidgetState::NONE)?;
+                for state in [
+                    WidgetState::NONE,
+                    WidgetState::HOVER,
+                    WidgetState::PRESSED,
+                    WidgetState::FOCUSED,
+                    WidgetState::DISABLED,
+                ] {
+                    let case = format!("{scheme:?}, a text area: {area}, {state:?}");
+                    let want = stated(state)?;
+                    assert!(state == WidgetState::NONE || want != rest, "{case}: proves");
+                    assert_eq!(Some(filled(state, None)?), want, "{case}");
+                }
+                let own = filled(WidgetState::FOCUSED, Some(given))?;
+                assert_eq!(own, given, "{scheme:?}, a text area: {area}");
+            }
+        }
+        Ok(())
+    }
+
     /// T18 (h), last clause: with the focused stroke colour a rule states equal to the cell's
     /// selection stroke colour, egui's own focused frame's, and a `1.0` stroke width — egui's
     /// selection-stroke width — the field paints exactly the shapes egui's own frame paints for
@@ -7939,6 +8028,60 @@ fn a_chosen_row_of_an_open_list_is_lettered_as_the_list_states() -> TestResult {
     assert_eq!(lettered, stated);
     assert_eq!(lettered, egui::Color32::from_rgb(0x23, 0x26, 0x29));
     assert_ne!(base, lettered, "the base's selected text is not the list's");
+    Ok(())
+}
+
+/// The chosen row of an open list in egui's own `ComboBox` is filled in
+/// `combo_box.item(SELECTED)`'s fill where a rule states one apart from the hovered row's, as
+/// windows-11 does under this patch (its own two are one colour), and in the hovered row's where
+/// none does (adwaita); its text is the row's own, not the base's text on a selection. Without the
+/// code it is the hovered row's fill in both, and adwaita's text the base's.
+#[test]
+fn a_chosen_row_of_an_open_list_is_filled_as_the_list_states() -> TestResult {
+    use native_theme::WidgetState as S;
+    let own = "[[widgets.combo_box.rules]]\n\
+               states = [\"selected\"]\n\
+               item.fill = \"#336699\"\n\
+               item_label.color = \"#fedcba\"\n";
+    for (preset, patch) in [
+        (Preset::Windows11, ""),
+        (Preset::Windows11, own),
+        (Preset::Adwaita, ""),
+        (Preset::KdeBreeze, ""),
+    ] {
+        let theme = patched(preset, patch)?;
+        let atlas = theme_atlas(&theme)?;
+        let [light, _, dark, _] = schemes(&theme);
+        for (scheme, r) in [(egui::Theme::Light, light), (egui::Theme::Dark, dark)] {
+            let at = format!("{preset:?} {scheme:?} {patch:?}");
+            let fill = |state| {
+                crate::state_fill_of(&r.combo_box.item(state), "combo_box.item.fill")
+                    .ok()
+                    .flatten()
+            };
+            let hovered = fill(S::HOVER).ok_or(format!("{at}: no hovered row's fill"))?;
+            let want = match fill(S::SELECTED) {
+                Some(selected) => selected,
+                None => {
+                    assert_eq!(preset, Preset::Adwaita, "{at}");
+                    hovered
+                }
+            };
+            let text = crate::text_color_of(&r.combo_box.item_label(S::SELECTED))
+                .ok_or(format!("{at}: no chosen row's text"))?;
+            if patch == own {
+                assert_eq!(want, egui::Color32::from_rgb(0x33, 0x66, 0x99), "{at}");
+                assert_eq!(text, egui::Color32::from_rgb(0xfe, 0xdc, 0xba), "{at}");
+                assert_ne!(want, hovered, "{at}");
+            }
+            let cell = atlas
+                .scheme(scheme)
+                .cell(Role::ComboBoxList, RoleVariant::Normal);
+            assert_eq!(cell.visuals.selection.bg_fill, want, "{at}");
+            assert_eq!(cell.visuals.selection.stroke.color, text, "{at}");
+            assert_eq!(cell.visuals.widgets.hovered.weak_bg_fill, hovered, "{at}");
+        }
+    }
     Ok(())
 }
 
