@@ -53,6 +53,48 @@ fn a_tab_scrolled_into_view_shows_both_its_flares(cx: &mut TestAppContext) {
     }
 }
 
+/// A translucent outline that lies outside the selected tab's fill shows the
+/// bar under it, down its flares too (L26): the line on the bar in one
+/// opaque colour there, over the fill that lies under the curve. Without it
+/// the flares' lines lie on the tab's fill, another tone than its sides'.
+#[gpui::test]
+fn a_translucent_outline_shows_no_fill_down_the_flares(cx: &mut TestAppContext) {
+    use native_theme::{Color, PartPatch, Stroke, StrokeAlign, TabRule, ThemePatch};
+    let line = Color::new(0.0, 0.0, 0.0, 0.25);
+    let edit = |align| {
+        let stroke = Stroke::Uniform {
+            width: 1.0,
+            color: line,
+            align,
+        };
+        ThemePatch::new().tab(
+            TabRule::new()
+                .states(WidgetState::SELECTED)
+                .tab(PartPatch::new().stroke(stroke)),
+        )
+    };
+    for align in [StrokeAlign::Outside, StrokeAlign::Inside] {
+        let mut app = cx.clone();
+        let parts = Rc::new(RefCell::new(Vec::new()));
+        let (cx, look) = folder_window(
+            &mut app,
+            Some(4.),
+            |r| r.apply_patch(&edit(align)),
+            parts.clone(),
+        );
+        let Ok(mut look) = look else { return };
+        let stated = crate::hsla(line);
+        assert_eq!(look.border, stated);
+        if align == StrokeAlign::Outside {
+            look.border = crate::colors::over(look.bar, stated);
+            assert_ne!(look.border, stated, "the bar is opaque");
+        }
+        let tab = bounds(cx, "two");
+        let flares = tab_bar::flare_quads(tab, &look);
+        assert_flares_painted(cx, &flares, &format!("{align:?}"));
+    }
+}
+
 /// A tab that does not curve out is revealed as gpui reveals it, at the
 /// strip's edge: the bar moves no strip under a theme that states no outward
 /// radius.

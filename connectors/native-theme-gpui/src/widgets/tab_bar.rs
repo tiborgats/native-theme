@@ -600,6 +600,24 @@ fn fill_under_line(
     Some(painted.size_full().into_any_element())
 }
 
+/// The colour of the outline down the selected tab's flares, which lies over
+/// their fill ([`flare_quads`]): the stated one, and where the line lies
+/// outside the fill (`StrokeAlign::Outside`) and lets what is under it show,
+/// that on the bar, which is what lies there, as beside the tab's sides
+/// ([`fill_under_line`]).
+fn flare_line(
+    r: &native_theme::ResolvedTheme,
+    chosen: native_theme::WidgetState,
+    look: &TabLook,
+) -> Hsla {
+    let align = super::frame::align_of(&Dim::of(r).part(chosen, |s| r.tab.tab(s)).stroke);
+    if align == native_theme::StrokeAlign::Outside && look.border.a < 1.0 && look.bar.a >= 1.0 {
+        over(look.bar, look.border)
+    } else {
+        look.border
+    }
+}
+
 /// The 8-bit colour `c` is drawn in, as the theme stated it.
 fn qt_colour(c: Hsla) -> native_theme::Color {
     let rgba: gpui::Rgba = c.into();
@@ -1942,6 +1960,7 @@ impl RenderOnce for TabBar {
         let selected = self.selected;
         let observer = self.observer.clone();
         let outward = look.outward_radius;
+        let flare_line = flare_line(r, chosen, &look);
         let wrapped = self.wrap;
         // The selected tab's outer bounds, recorded while the frame is laid
         // out, for the flares painted after the tabs.
@@ -2503,7 +2522,13 @@ impl RenderOnce for TabBar {
             .debug_selector(|| TAB_STRIP_SELECTOR.into())
             .track_scroll(&laid)
             .children(tabs)
-            .children(outward.map(|_| flares(selected_bounds, look)));
+            .children(outward.map(|_| {
+                let look = TabLook {
+                    border: flare_line,
+                    ..look
+                };
+                flares(selected_bounds, look)
+            }));
         let wheel = selects.then(|| {
             let turned = window.use_keyed_state(format!("{}-wheel", self.id), cx, |_, _| 0.0_f32);
             wheel_chooses(
