@@ -1167,12 +1167,14 @@ jobs:
       # before and after (<state>-defaults.txt). Every case is a process of
       # its own, given 1800 s and a second try (the first's output is kept as
       # <case>-attempt-1/), and none stops the next; after 5 hours the rest is
-      # left out, so that the job's own 6 cost no artifact. settings.txt records
+      # left out, and the step ends after 5 and a half, so that the job's own
+      # 6 cost no artifact. `remaining` ends with the probe's unit tests. settings.txt records
       # every write, read-back, press and exit status, and the step's result
       # says at its end whether any failed.
       - name: Run the remaining cases, or the controls under Show borders (macOS)
         if: runner.os == 'macOS' && (matrix.pass == 'remaining' || matrix.pass == 'show-borders')
         continue-on-error: true
+        timeout-minutes: 330
         run: |
           set +e
           pass="${{ matrix.pass }}"
@@ -1280,6 +1282,12 @@ jobs:
               want_transparency=true
               for case in tooltip destructive; do run_case rt-on "$case"; done
             fi
+            # The probe's unit tests, those of the cases' own helpers among
+            # them, which build for macOS alone.
+            cargo test -p native-theme-os-probe --release > "$root/cargo-test.txt" 2>&1
+            status=$?
+            say "cargo test: exit $status, $(grep '^test result' "$root/cargo-test.txt" | tr '\n' ' ')"
+            if [ $status -ne 0 ]; then fail "the probe's unit tests failed"; fi
           else
             # set-switch.applescript <id> <0, 1 or nothing>: the front
             # window's elements, a line each (log writes to standard error, so
