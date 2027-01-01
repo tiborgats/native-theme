@@ -1353,12 +1353,42 @@ pub(crate) const TOOL_REST_EDGE: &str = "not drawn: egui's toolbar scope reads n
      at rest, only its rest capsule's fill and corners (native-theme-egui next/build.rs, \
      ToolbarCell rest); a stated hovered or pressed outline is drawn at its own width";
 
+/// The route of a tool button's own top and bottom padding.
+pub(crate) const TOOL_OWN_PAD_TOP: &str = "egui: the toolbar scope's spacing.button_padding.y, \
+     above and below the icon or label: the mean of toolbar.button(NONE).padding.top and .bottom, \
+     each where stated, plus the button's line width, the padding lying inside the line \
+     (native-theme-egui style/roles.rs, the toolbar cell; style/base.rs, button_padding_of); \
+     where the theme states none of the four, the push button's (button::in_tool_margin)";
+/// As [`TOOL_OWN_PAD_TOP`], of the left and right sides.
+pub(crate) const TOOL_OWN_PAD_LEFT: &str = "egui: the toolbar scope's spacing.button_padding.x, \
+     left and right of the icon or label: the mean of toolbar.button(NONE).padding.left and \
+     .right, each where stated, plus the button's line width, the padding lying inside the line \
+     (native-theme-egui style/roles.rs, the toolbar cell; style/base.rs, button_padding_of); \
+     where the theme states none of the four, the push button's (button::in_tool_margin)";
+/// The route of a tool button's least width and height.
+pub(crate) const TOOL_LEAST_SIZE: &str = "egui: per call, egui::Button::min_size each way the \
+     theme states it (demo::tool_least_size), and on a button the widgets crate draws its own \
+     least size (native-theme-egui-widgets button.rs, Button::ui)";
+/// The route of the width of a tool button that shows its icon alone.
+pub(crate) const TOOL_IMAGE_WIDTH: &str = "egui: per call, the least width of the button where \
+     it shows its icon alone, no padding beside the icon then (demo::tool_least_size), and on a \
+     button the widgets crate draws its own (native-theme-egui-widgets button.rs, Button::ui); \
+     where the theme states none, and beside a label, the padding holds";
+
 /// The homes of a toolbar button the toolbar scope or the showcase applies from the installed
-/// 0.8.0 theme, which no `mapping.toml` row holds, each with its route: the rest capsule, the
+/// 0.8.0 theme, each with its route, in place of a `mapping.toml` row's where one holds it: its
+/// own padding and least sizes, the rest capsule, the
 /// hovered and pressed outline widths and labels, the edit switch's checked looks
 /// (`pages::basic::edit_look`) and the icon's colour (`demo::tool_icon_color`). Only the tool
 /// buttons and their icons ([`TOOL_BUTTONS`]) take them.
-pub(crate) const TOOL_BUTTON_ROUTES: [(&str, &str); 19] = [
+pub(crate) const TOOL_BUTTON_ROUTES: [(&str, &str); 26] = [
+    ("toolbar.button(NONE).padding.top", TOOL_OWN_PAD_TOP),
+    ("toolbar.button(NONE).padding.right", TOOL_OWN_PAD_LEFT),
+    ("toolbar.button(NONE).padding.bottom", TOOL_OWN_PAD_TOP),
+    ("toolbar.button(NONE).padding.left", TOOL_OWN_PAD_LEFT),
+    ("toolbar.button(NONE).min_size[0]", TOOL_LEAST_SIZE),
+    ("toolbar.button(NONE).min_size[1]", TOOL_LEAST_SIZE),
+    ("toolbar.image_button_width", TOOL_IMAGE_WIDTH),
     ("toolbar.button(NONE).stroke.color", TOOL_REST_EDGE),
     ("toolbar.button(NONE).stroke.width", TOOL_REST_EDGE),
     ("toolbar.button(HOVER).stroke.width", TOOL_HOVER_WIDTH),
@@ -2347,7 +2377,8 @@ pub(crate) fn listed_how(manifest: &Manifest, element: &str, home: &str, seams: 
 /// The line under a listed home of a toolbar's button of a label alone that the theme draws as a
 /// push button (`toolbar.text_button_as_push_button`; `demo::InstanceInfo::pushed`), as the iced
 /// showcase routes one: a home of the tool button's own parts (`toolbar.button`,
-/// `.button_label`, `.button_icon`) and the flat variant's padding not drawn; a push button's
+/// `.button_label`, `.button_icon`), the width of one of an icon alone and the flat variant's
+/// padding not drawn; a push button's
 /// home the widgets crate's push button's ([`kind_route`] of `ButtonKind::Push`, held as the
 /// button is: Edit switched, Save disabled, the others off); any other home by its
 /// `mapping.toml` row on `seams`, the push button's scope the widget opens ([`how_line`]).
@@ -2361,6 +2392,7 @@ pub(crate) fn pushed_tool_how(
         "toolbar.button(",
         "toolbar.button_label(",
         "toolbar.button_icon(",
+        "toolbar.image_button_width",
     ]
     .iter()
     .any(|part| home.starts_with(part));

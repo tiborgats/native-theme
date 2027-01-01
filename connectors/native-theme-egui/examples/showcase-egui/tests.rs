@@ -941,6 +941,43 @@ fn the_basic_tables_columns_are_half_its_width_each() -> Result<(), String> {
     Ok(())
 }
 
+/// The text box of each title of the Basic table's header is placed where its galley was painted,
+/// inside its cell, for the layout dump and the parity check (`docs/showcase-elements.toml`,
+/// "Table header title"): under the presets of the parity run, and under windows-11, whose
+/// section has a line before it. Without the record neither has a place.
+#[test]
+fn the_basic_table_titles_are_placed_where_they_are_painted() -> Result<(), String> {
+    let mut wrong = Vec::new();
+    for preset in ["kde-breeze", "adwaita", "material-3", "windows-11"] {
+        let harness = open_page_under(Page::Basic, egui::Theme::Light, preset);
+        let shapes = flat_shapes(&harness);
+        for (id, text) in [
+            ("basic.table.header.name", "Name"),
+            ("basic.table.header.size", "Size"),
+        ] {
+            let cell = place_of(&harness, id);
+            let title = harness
+                .state()
+                .registry
+                .places()
+                .get(&format!("{id}.text"))
+                .copied()
+                .ok_or_else(|| format!("{preset}: {id}.text has no place"))?;
+            let painted = shapes.iter().any(|shape| {
+                matches!(shape, egui::Shape::Text(shape)
+                    if shape.galley.job.text == text
+                        && (shape.pos - title.min).length() < 0.1
+                        && (shape.galley.size() - title.size()).length() < 0.1)
+            });
+            if !painted || !cell.contains_rect(title) {
+                wrong.push(format!("{preset}: {id} {title:?} in {cell:?}, {painted}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    Ok(())
+}
+
 /// The layout dump writes each Basic column's edges on the pixels egui paints them on, both
 /// rounded the same way: the left edge and the right one on whole device pixels, under the
 /// three Linux platform presets, whose columns have fractional widths (adwaita's 176.6 and
@@ -19149,6 +19186,13 @@ fn the_model_only_button_homes_name_the_call_that_draws_them() -> Result<(), Str
         ),
         ("toolbar.button(NONE).fill", i::TOOL_REST_FILL),
         ("toolbar.button(NONE).corners", i::TOOL_REST_CORNERS),
+        ("toolbar.button(NONE).padding.top", i::TOOL_OWN_PAD_TOP),
+        ("toolbar.button(NONE).padding.right", i::TOOL_OWN_PAD_LEFT),
+        ("toolbar.button(NONE).padding.bottom", i::TOOL_OWN_PAD_TOP),
+        ("toolbar.button(NONE).padding.left", i::TOOL_OWN_PAD_LEFT),
+        ("toolbar.button(NONE).min_size[0]", i::TOOL_LEAST_SIZE),
+        ("toolbar.button(NONE).min_size[1]", i::TOOL_LEAST_SIZE),
+        ("toolbar.image_button_width", i::TOOL_IMAGE_WIDTH),
         ("toolbar.button(NONE).stroke.color", i::TOOL_REST_EDGE),
         ("toolbar.button(NONE).stroke.width", i::TOOL_REST_EDGE),
         ("toolbar.button(HOVER).stroke.width", i::TOOL_HOVER_WIDTH),
