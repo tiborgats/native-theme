@@ -1800,49 +1800,42 @@ mod tests {
         Ok(())
     }
 
-    /// A checked button whose checked fill and label no rule states
-    /// (macos-monterey states neither, its checked toggle unmeasured) is
-    /// refined with neither, so gpui-component's own selected look stands,
-    /// not with the pressed pair the preset states (0.8.0 spec §10, rule 0a).
+    /// A checked button takes its own fill and label, not the pressed pair
+    /// the preset states beside it (0.8.0 spec §10, rule 0a): macos-monterey
+    /// in the dark scheme the colour under the default button's gradient,
+    /// #1674da, lettered in white of alpha d8 (macos-rows.md MAC-50.9). Where
+    /// no rule states them for `CHECKED`, the readers it asks give neither,
+    /// so gpui-component's own selected look stands.
     #[test]
-    fn an_unstated_checked_button_takes_no_pressed_pair() {
-        use native_theme::WidgetState;
-        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = Theme::preset(Preset::MacosMonterey).resolve(&ctx);
-            let b = &r.button;
-            assert_eq!(
-                super::super::state_fill_of(
-                    &b.body(WidgetState::CHECKED),
-                    "button.body(CHECKED).fill"
-                ),
-                Ok(None),
-                "macos-monterey {:?} states a checked fill",
-                ctx.scheme
-            );
-            assert_eq!(
-                super::super::state_text_color_of(&b.label(WidgetState::CHECKED)),
-                None,
-                "macos-monterey {:?} states a checked label",
-                ctx.scheme
-            );
-            assert!(
-                matches!(
-                    super::super::state_fill_of(
-                        &b.body(WidgetState::PRESSED),
-                        "button.body(PRESSED).fill"
-                    ),
-                    Ok(Some(_))
-                ),
-                "macos-monterey {:?} states no pressed fill, so this proves nothing",
-                ctx.scheme
-            );
-            assert_eq!(
-                button_checked(&r),
-                Ok(StyleRefinement::default()),
-                "macos-monterey {:?}",
-                ctx.scheme
-            );
-        }
+    fn a_checked_button_takes_its_own_pair_not_the_pressed_one() {
+        use gpui::Styled as _;
+        use native_theme::{Color, PartStated, TextStated, WidgetState};
+        let r = Theme::preset(Preset::MacosMonterey).resolve(&ThemeContext::dark());
+        let (mut body, mut label) = (
+            r.button.body(WidgetState::CHECKED),
+            r.button.label(WidgetState::CHECKED),
+        );
+        let fill = super::super::hsla(Color::from_srgb8(0x16, 0x74, 0xda, u8::MAX));
+        let text = super::super::hsla(Color::from_srgb8(u8::MAX, u8::MAX, u8::MAX, 0xd8));
+        let pressed = super::super::state_fill_of(
+            &r.button.body(WidgetState::PRESSED),
+            "button.body(PRESSED).fill",
+        );
+        assert!(
+            matches!(pressed, Ok(Some(pressed)) if pressed != fill),
+            "the preset states a pressed fill of its own: {pressed:?}"
+        );
+        assert_eq!(
+            button_checked(&r),
+            Ok(StyleRefinement::default().bg(fill).text_color(text))
+        );
+        body.from_state = body.from_state.difference(PartStated::FILL);
+        label.from_state = label.from_state.difference(TextStated::COLOR);
+        assert_eq!(
+            super::super::state_fill_of(&body, "button.body(CHECKED).fill"),
+            Ok(None)
+        );
+        assert_eq!(super::super::state_text_color_of(&label), None);
     }
 
     /// A checked toolbar button whose checked fill no rule states (ios-13

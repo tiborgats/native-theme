@@ -1213,6 +1213,30 @@ mod tests {
             *self.0.entry((what.to_owned(), "height")).or_default() +=
                 usize::from(stated.is_some());
         }
+        /// The border a builder sets for `part`'s line, in the colour read at
+        /// `home` where it sets one: none where the theme states no stroke or
+        /// one that no border of one width and colour draws (the foot of
+        /// macOS's text field, the lit top of its dark panels), so the
+        /// widget's own line stands.
+        fn line(
+            &mut self,
+            out: &StyleRefinement,
+            part: &native_theme::PartStyle,
+            home: Option<&'static str>,
+            what: &str,
+        ) {
+            let width = crate::stroke_width_of(part);
+            assert_eq!(
+                out.border_widths.top,
+                width.and_then(abs),
+                "{what}: line's width"
+            );
+            if let Some(home) = home {
+                let colour = width.and_then(|_| crate::stroke_color(part, home).ok());
+                assert_eq!(out.border_color, colour, "{what}: line's colour");
+            }
+            *self.0.entry((what.to_owned(), "line")).or_default() += usize::from(width.is_some());
+        }
         /// Fails for a builder whose cases stated none of a kind: its
         /// assertions of that kind compared `None` with `None` and tested
         /// nothing.
@@ -1335,33 +1359,24 @@ mod tests {
             );
             assert_eq!(
                 out.min_size.width,
-                len(crate::stated(
-                    body.min_size[0],
-                    "button.body(NONE).min_size[0]"
-                )?),
-                "{at}"
+                body.min_size[0].and_then(len),
+                "{at}: the least width, windows-11's none"
             );
+            *stated
+                .0
+                .entry(("button".to_owned(), "least width"))
+                .or_default() += usize::from(body.min_size[0].is_some());
             stated.padding(&out, crate::padding_of(&body), "button");
             assert_eq!(
                 out.corner_radii.top_left,
                 abs(crate::radius(&body, "button.body(NONE).corners")?.max(0.0)),
                 "{at}"
             );
-            assert_eq!(
-                out.border_widths.top,
-                abs(crate::stroke_width(
-                    &body,
-                    "button.body(NONE).stroke.width"
-                )?),
-                "{at}"
-            );
-            assert_eq!(
-                out.border_color,
-                Some(crate::stroke_color(
-                    &body,
-                    "button.body(NONE).stroke.color"
-                )?),
-                "{at}"
+            stated.line(
+                &out,
+                &body,
+                Some("button.body(NONE).stroke.color"),
+                "button",
             );
             assert_eq!(
                 out.text.font_size, None,
@@ -1583,14 +1598,7 @@ mod tests {
                 abs(crate::radius(&field, "input.field(NONE).corners")?.max(0.0)),
                 "{at}"
             );
-            assert_eq!(
-                out.border_widths.top,
-                abs(crate::stroke_width(
-                    &field,
-                    "input.field(NONE).stroke.width"
-                )?),
-                "{at}"
-            );
+            stated.line(&out, &field, None, "input");
             assert_next_text(&out, &r, &r.input.text(WidgetState::NONE), &at);
         }
         stated.assert_each_compared();
@@ -2958,7 +2966,8 @@ mod tests {
     /// `menu.item(NONE).min_size[1]`, and no exact one,
     /// `menu.item(NONE).max_size[1]`: kde-breeze's 29 as a least height and no
     /// fixed one; with an exact 30 stated too, the fixed 30 and no least
-    /// height (a stated row height wins); adwaita's exact 32, no least height.
+    /// height (a stated row height wins); macos-tahoe's exact 24, no least
+    /// height; adwaita's least 32, no fixed one.
     #[test]
     fn menu_item_takes_the_least_row_height() -> Mapped<()> {
         use native_theme::{MenuRule, PartPatch};
@@ -2995,11 +3004,26 @@ mod tests {
             out.min_size.height, None,
             "row height 30 stated too: no least height"
         );
-        let r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-        assert_eq!(item(&r).0, Some(32.), "adwaita states an exact 32");
+        // macos-rows.md MENUS-2.1.
+        let r = NtTheme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
+        assert_eq!(item(&r).0, Some(24.), "macos-tahoe states an exact 24");
         let out = crate::geometry::menu_item(&r)?;
-        assert_eq!(out.size.height, len(32.), "adwaita: its stated row height");
-        assert_eq!(out.min_size.height, None, "adwaita: no least height");
+        assert_eq!(
+            out.size.height,
+            len(24.),
+            "macos-tahoe: its stated row height"
+        );
+        assert_eq!(out.min_size.height, None, "macos-tahoe: no least height");
+        // gnome-rows.md GN-83.1.
+        let r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+        assert_eq!(
+            item(&r),
+            (None, Some(32.)),
+            "adwaita states a least height of 32 and no fixed one"
+        );
+        let out = crate::geometry::menu_item(&r)?;
+        assert_eq!(out.min_size.height, len(32.), "adwaita: least height");
+        assert_eq!(out.size.height, None, "adwaita: no fixed height");
         Ok(())
     }
 
@@ -3086,7 +3110,10 @@ mod tests {
                 abs(crate::radius(panel, "tooltip.panel.corners")?.max(0.0)),
                 "{at}"
             );
-            assert_next_text(&out, &r, &t.text, &at);
+            // macOS's dark tool tip states a font alone: its colour is the
+            // body's.
+            let text = r.typography.over_body(Some(&t.text));
+            assert_next_text(&out, &r, &text, &at);
             assert_eq!(
                 out.background,
                 Some(crate::fill(panel, "tooltip.panel.fill")?.into()),
@@ -3125,16 +3152,7 @@ mod tests {
                 abs(crate::radius(p, "popover.panel.corners")?.max(0.0)),
                 "{at}"
             );
-            assert_eq!(
-                out.border_widths.top,
-                abs(crate::stroke_width(p, "popover.panel.stroke.width")?),
-                "{at}"
-            );
-            assert_eq!(
-                out.border_color,
-                Some(crate::stroke_color(p, "popover.panel.stroke.color")?),
-                "{at}"
-            );
+            stated.line(&out, p, Some("popover.panel.stroke.color"), "popover");
 
             let sb = &r.status_bar;
             let out = crate::geometry::status_bar(&r)?;
@@ -3242,7 +3260,12 @@ mod tests {
                 status,
                 "{at}: status bar text"
             );
-            let tip = ink(&r.tooltip.text, "tooltip.text.color")?;
+            // The body's colour where the theme states the tool tip's font
+            // alone, as macOS's dark one does.
+            let tip = ink(
+                &r.typography.over_body(Some(&r.tooltip.text)),
+                "tooltip.text.color",
+            )?;
             assert_eq!(
                 crate::geometry::tooltip(&r)?.text.color,
                 tip,
@@ -3416,11 +3439,7 @@ mod tests {
                 Some(crate::fill(panel, "dialog.panel.fill")?.into()),
                 "{at}"
             );
-            assert_eq!(
-                out.border_color,
-                Some(crate::stroke_color(panel, "dialog.panel.stroke.color")?),
-                "{at}"
-            );
+            stated.line(&out, panel, Some("dialog.panel.stroke.color"), "dialog");
             let title = crate::geometry::dialog_title(&r)?;
             assert_eq!(
                 title.text.color,
@@ -3538,6 +3557,7 @@ mod tests {
         use native_theme::{PartStated, Stroke};
         let mut stated = Stated::default();
         let (mut stroked_card, mut rounded_card) = (0usize, 0usize);
+        let mut least_widths = 0usize;
         for (at, r, _) in cases() {
             let track = r.progress_bar.track(WidgetState::NONE);
             let out = crate::geometry::progress(&r)?;
@@ -3556,12 +3576,10 @@ mod tests {
             );
             assert_eq!(
                 out.min_size.width,
-                len(crate::stated(
-                    track.min_size[0],
-                    "progress_bar.track(NONE).min_size[0]"
-                )?),
-                "{at}"
+                track.min_size[0].and_then(len),
+                "{at}: the least width, none on macOS and windows-11"
             );
+            least_widths += usize::from(track.min_size[0].is_some());
 
             let c = r.card.container(WidgetState::NONE);
             let out = crate::geometry::group_box_content(&r)?;
@@ -3659,6 +3677,10 @@ mod tests {
             stroked_card > 0 && rounded_card > 0,
             "no preset states the card's stroke or corners"
         );
+        assert!(
+            least_widths > 0,
+            "no preset states a progress bar's least width"
+        );
         Ok(())
     }
 
@@ -3685,14 +3707,8 @@ mod tests {
                 Some(_) => [top, None, bottom, left],
                 None => [top, right, bottom, left],
             };
-            let min_width = len(crate::stated(
-                field.min_size[0],
-                "combo_box.field(NONE).min_size[0]",
-            )?);
-            let edge = abs(crate::stroke_width(
-                &field,
-                "combo_box.field(NONE).stroke.width",
-            )?);
+            // macOS's drop-down states no least width.
+            let min_width = field.min_size[0].and_then(len);
             let out = crate::geometry::select(&r)?;
             let label = cb.label(WidgetState::NONE);
             let least = least_height(&field, &label);
@@ -3707,9 +3723,9 @@ mod tests {
             assert_next_text(&out, &r, &cb.label(WidgetState::NONE), &at);
             // The trigger's edge is `combo_box.field(NONE).stroke.width`, over
             // upstream's `border_1` (`select.rs:674`, `combobox.rs:1090`).
-            assert_eq!(out.border_widths.top, edge, "{at}");
+            stated.line(&out, &field, None, "select");
             let combobox = crate::geometry::combobox(&r)?;
-            assert_eq!(combobox.border_widths.top, edge, "{at}");
+            stated.line(&combobox, &field, None, "combobox");
             assert_eq!(combobox.min_size.width, min_width, "{at}");
             stated.height(&combobox, (&r, &label), least, s, "combobox");
             stated.padding(&combobox, p, "combobox");
@@ -3771,7 +3787,9 @@ mod tests {
                 "{at}"
             );
             let is = &r.icons.sizes;
-            let icon = |v: Option<f32>, home| crate::stated(v, home).map(|v| Size::Size(px(v)));
+            // Where the theme states no size, macOS' large, dialog and panel
+            // ones among them, gpui-component's own default.
+            let icon = |v: Option<f32>| v.map_or(Size::Medium, |v| Size::Size(px(v)));
             assert_eq!(
                 crate::geometry::icon_size_toolbar(&r)?,
                 Size::Size(px(r.toolbar.button_icon(WidgetState::NONE).size)),
@@ -3779,22 +3797,22 @@ mod tests {
             );
             assert_eq!(
                 crate::geometry::icon_size_small(&r)?,
-                icon(is.small, "icons.sizes.small")?,
+                icon(is.small),
                 "{at}"
             );
             assert_eq!(
                 crate::geometry::icon_size_large(&r)?,
-                icon(is.large, "icons.sizes.large")?,
+                icon(is.large),
                 "{at}"
             );
             assert_eq!(
                 crate::geometry::icon_size_dialog(&r)?,
-                icon(is.dialog, "icons.sizes.dialog")?,
+                icon(is.dialog),
                 "{at}"
             );
             assert_eq!(
                 crate::geometry::icon_size_panel(&r)?,
-                icon(is.panel, "icons.sizes.panel")?,
+                icon(is.panel),
                 "{at}"
             );
         }
@@ -4153,16 +4171,19 @@ mod tests {
     /// `Size::XSmall`, 4 across and 0 down, as `geometry::text_area` did
     /// before it took `Size::Medium`'s again: material-3's 15 on each side
     /// pads the root by 15 down and 11 across, windows-11's 5, 6, 6 and 10 by
-    /// 5, 2, 6 and 6. macos-tahoe and macos-golden-gate state none, so the
-    /// root makes the editor's up to `Size::Medium`'s 10 and 8, as `geometry::text_area`
+    /// 5, 2, 6 and 6, macos-tahoe's and macos-golden-gate's 5 at the sides
+    /// and none above and below by 1 at the sides. ios-13 states none, so the
+    /// root makes the editor's up to `Size::Medium`'s 10 and 8, as
+    /// `geometry::text_area`
     /// leaves it. Beside the padding it is `geometry::text_area`.
     #[test]
     fn the_xsmall_text_area_counts_from_the_xsmall_editor_padding() -> Mapped<()> {
         for (preset, root) in [
             (Preset::Material3, [15.0, 11.0, 15.0, 11.0]),
             (Preset::Windows11, [5.0, 2.0, 6.0, 6.0]),
-            (Preset::MacosTahoe, [8.0, 6.0, 8.0, 6.0]),
-            (Preset::MacosGoldenGate, [8.0, 6.0, 8.0, 6.0]),
+            (Preset::MacosTahoe, [0.0, 1.0, 0.0, 1.0]),
+            (Preset::MacosGoldenGate, [0.0, 1.0, 0.0, 1.0]),
+            (Preset::Ios13, [8.0, 6.0, 8.0, 6.0]),
         ] {
             let r = NtTheme::preset(preset).resolve(&ThemeContext::light());
             let out = crate::geometry::text_area_xsmall(&r)?;

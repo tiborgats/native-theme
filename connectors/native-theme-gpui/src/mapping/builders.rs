@@ -2218,16 +2218,18 @@ mod tests {
         Ok(())
     }
 
-    /// kde-breeze places its dialog in the middle of the window (K65);
-    /// adwaita states no place, and component's tenth-down stays.
+    /// kde-breeze places its dialog in the middle of the window (K65), adwaita
+    /// too (gnome-rows.md GN-14); material-3 states no place, and component's
+    /// tenth-down stays.
     #[test]
-    fn dialog_placement_is_centred_under_kde_and_none_unstated() -> Mapped<()> {
+    fn dialog_placement_is_centred_where_stated_and_none_unstated() -> Mapped<()> {
         let at = |preset| {
             let r = Theme::preset(preset).resolve(&ThemeContext::light());
             dialog_placement(&r)
         };
         assert_eq!(at(Preset::KdeBreeze)?, Some(true));
-        assert_eq!(at(Preset::Adwaita)?, None);
+        assert_eq!(at(Preset::Adwaita)?, Some(true));
+        assert_eq!(at(Preset::Material3)?, None);
         Ok(())
     }
 
