@@ -156,6 +156,9 @@ struct Kept {
     press: Option<egui::Id>,
     /// Whether a popup was open when a pointer button last went down.
     popup_pressed: bool,
+    /// Whether one last went down on the panel as drawn at another size than its own, past which
+    /// its entrance may overshoot.
+    panel_pressed: bool,
     width: Width,
     /// The footer's place in the last pass, where it held anything.
     foot: Option<egui::Rect>,
@@ -180,6 +183,7 @@ impl Kept {
             unfocused: true,
             press: None,
             popup_pressed: false,
+            panel_pressed: false,
             width: Width::default(),
             foot: None,
             close: None,
@@ -1140,6 +1144,8 @@ impl<'a> Dialog<'a> {
         }
         if ctx.input(|i| i.pointer.any_pressed()) {
             kept.popup_pressed = response.any_popup_open;
+            let at = ctx.input(|i| i.pointer.interact_pos());
+            kept.panel_pressed = drawn.zip(at).is_some_and(|(drawn, at)| drawn.contains(at));
         }
         if open {
             keys::keep_field_at_shift_enter(ctx, shift_enter_field);
@@ -1187,13 +1193,12 @@ impl<'a> Dialog<'a> {
             // whatever its content asked for, a picture takes no keys
             stack::give_up_focus(ctx, layer);
         }
-        let popup_pressed = kept.popup_pressed;
+        let held = kept.popup_pressed || kept.panel_pressed;
         kept.close = close_button.map(|(id, _)| id);
         ctx.data_mut(|d| d.insert_temp(key, kept));
         if open
             && let Some(on_close) = on_close
-            && (close_button.is_some_and(|(_, clicked)| clicked)
-                || closes(&response, popup_pressed, drawn))
+            && (close_button.is_some_and(|(_, clicked)| clicked) || closes(&response, held))
         {
             on_close();
         }
@@ -1452,21 +1457,14 @@ impl Panel<'_> {
 }
 
 /// `egui::ModalResponse::should_close`, but for a click outside the panel while a popup is open,
-/// or was when it went down: it closes the popup alone; and but for a click on the panel where it
-/// is `drawn` larger than it is laid, as its entrance overshoots; `None` at its own size.
-fn closes<R>(
-    modal: &egui::ModalResponse<R>,
-    popup_pressed: bool,
-    drawn: Option<egui::Rect>,
-) -> bool {
-    let ctx = &modal.response.ctx;
-    let on_panel = || {
-        let at = ctx.input(|i| i.pointer.interact_pos());
-        drawn.zip(at).is_some_and(|(drawn, at)| drawn.contains(at))
+/// and for one `held`: a popup was open when it went down, which it closes alone, or it went down
+/// on the panel drawn larger than it is laid ([`Kept::panel_pressed`]).
+fn closes<R>(modal: &egui::ModalResponse<R>, held: bool) -> bool {
+    let outside = modal.backdrop_response.clicked() && !modal.any_popup_open && !held;
+    let escape = || {
+        let ctx = &modal.response.ctx;
+        ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
     };
-    let outside =
-        modal.backdrop_response.clicked() && !modal.any_popup_open && !popup_pressed && !on_panel();
-    let escape = || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
     outside
         || modal.response.should_close()
         || (modal.is_top_modal && !modal.any_popup_open && escape())

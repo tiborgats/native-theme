@@ -145,12 +145,17 @@ fn a_dialog_that_turns_goes_on_from_where_it_is() -> TestResult {
     Ok(())
 }
 
-/// Past its size, at 200 ms, a click on the part of the panel that stands over its laid place is a
-/// click on the dialog and does not close it; the same place once it stands at its size is the
-/// window's, and there it does. Without the code it closes in both.
+/// Past its size, at 200 ms, a press on the part of the panel that stands over its laid place is a
+/// press on the dialog and its click does not close it, also where the button goes up when the
+/// panel is back at its size; the same place pressed then is the window's, and there it does.
+/// Without the code it closes in all three.
 #[test]
 fn a_click_on_the_grown_panel_does_not_close_it() -> TestResult {
-    for (ms, closes) in [(200.0, false), (1000.0, true)] {
+    for (down, up, closes) in [
+        (200.0, 200.0, false),
+        (200.0, 340.0, false),
+        (1000.0, 1000.0, true),
+    ] {
         let mut stage = Stage::of(&grows(Some(0.8)));
         stage.body = egui::vec2(560.0, 60.0);
         let _ = stage.pass(0.0, vec![]);
@@ -158,8 +163,11 @@ fn a_click_on_the_grown_panel_does_not_close_it() -> TestResult {
         // it is drawn 0.2 x 0.0743 larger then
         let over = 0.5 * place.width() * 0.2 * 0.074_302;
         assert!(over > 3.0, "{place:?}");
-        let _ = click(&stage, ms, place.right_center() + egui::vec2(3.0, 0.0));
-        assert_eq!(stage.closed.get(), closes, "{ms}");
+        let at = place.right_center() + egui::vec2(3.0, 0.0);
+        let _ = stage.pass(down, enter(at));
+        let _ = stage.pass(down, press(at, true));
+        let _ = stage.pass(up, press(at, false));
+        assert_eq!(stage.closed.get(), closes, "{down}, {up}");
     }
     Ok(())
 }
