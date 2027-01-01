@@ -151,7 +151,12 @@ fn paint(
             Some(IndeterminateMotion::Segments(_))
         )
         && rect.width() > 0.0;
-    let least = least_fill(&part, rect.width());
+    // and is as long as it is, however little of it is in the bar
+    let least = if goes_on {
+        0.0
+    } else {
+        least_fill(&part, rect.width())
+    };
     for [from, to] in moved.unwrap_or_else(|| vec![[0.0, 1.0]]) {
         let past = |cut: bool| {
             if cut && goes_on { rect.height() } else { 0.0 }
