@@ -2427,7 +2427,8 @@ struct Generation {
     combo_padding_top: f32,
     combo_padding_bottom: f32,
     combo_padding_left: f32,
-    combo_shadow_enabled: bool,
+    /// `None` where the bezel casts a shadow whose layers are not stated.
+    combo_shadow_enabled: Option<bool>,
     /// Whether the pop-up button's bezel is outlined in the default line;
     /// `false` where the measurement reads no stroke.
     combo_outlined: bool,
@@ -2806,8 +2807,9 @@ const MONTEREY: Generation = Generation {
     // `combo_box.border.padding.left`: platform-facts.md (§2.24): 8 left, 1 top / 3 bottom (API,
     // the title rect, probe), from the bezel's outer edge; the right side holds the arrow
     combo_padding_left: 8.0,
-    // `combo_box.border.shadow_enabled`: platform-facts.md (§2.24): no shadow
-    combo_shadow_enabled: false,
+    // `combo_box.field.shadows`: the push button's shadow (measured, macos.md 25: the same pixels
+    // outside the two bezels, os-probe run 45198750893, `*.normal.{popup,push}` `edge_*`)
+    combo_shadow_enabled: None,
     // `combo_box.border`: the default line, as the push button's (macos.md 43)
     combo_outlined: true,
     // `segmented_control.segment_height`: platform-facts.md (§2.25): intrinsicContentSize 22 high,
@@ -3198,7 +3200,7 @@ const TAHOE: Generation = Generation {
     // the 89 x 24 frame (probe), from its outer edge; the right side holds the arrow
     combo_padding_left: 12.0,
     // `combo_box.border.shadow_enabled`: platform-facts.md (§2.24): no shadow (measured)
-    combo_shadow_enabled: false,
+    combo_shadow_enabled: Some(false),
     // `combo_box.border`: no stroke: at rest the pop-up's edge pixels are its fill #00000013 /
     // #ffffff13 (measured, os-probe run 45198750893, macOS 26, `*.normal.popup` `edge_*`)
     combo_outlined: false,
@@ -6117,8 +6119,8 @@ fn dialog(
 }
 
 /// The pop-up button: its fill in the default line and radius (0.7.2:
-/// `combo_box.border` is `defaults.border` where unstated), no shadow, of a
-/// least height, padded above, below and on the left, the side away from the
+/// `combo_box.border` is `defaults.border` where unstated), on `macos-tahoe`
+/// with no shadow, of a least height, padded above, below and on the left, the side away from the
 /// arrow (the left one mirrored from right to left); hovered as at rest, its
 /// disabled fill; the UI font in its colour (0.7.2:
 /// `combo_box.font` is `defaults.font` where unstated), the disabled text
@@ -6169,7 +6171,7 @@ fn combo_box(
             ),
             PartProp::MinSize([None, Some(g.combo_min_height)]),
         ])
-        .base(no_shadow(g.combo_shadow_enabled))
+        .base(g.combo_shadow_enabled.and_then(no_shadow))
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.combo_background), stroke.clone()],

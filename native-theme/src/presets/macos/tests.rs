@@ -119,6 +119,19 @@ fn the_token_s_tint_is_the_default_accent_s_alone() {
     }
 }
 
+/// The pop-up button casts what the push button casts (macos.md 25): stated
+/// as no shadow on `macos-monterey`, it would lie flat beside the button.
+#[test]
+fn the_pop_up_button_casts_the_push_button_s_shadow() {
+    for (preset, theme) in every_theme() {
+        let push = theme.button.body(ButtonQuery::new(WidgetState::NONE));
+        let pop_up = theme.combo_box.field(WidgetState::NONE);
+        assert_eq!(pop_up.shadows, push.shadows, "{preset:?}");
+        let stated = |style: &PartStyle| style.stated.contains(PartStated::SHADOWS);
+        assert_eq!(stated(&pop_up), stated(&push), "{preset:?}");
+    }
+}
+
 /// No text is lettered in its own antialiased ink, which a toolkit would
 /// antialias once more: the light tooltip and the token are in labelColor,
 /// whose coverage gives the ink read (macos-rows.md MAC-52.1, MAC-CTL-6.1),
