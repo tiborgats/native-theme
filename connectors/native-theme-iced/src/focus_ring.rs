@@ -806,21 +806,23 @@ where
             && shell.is_event_captured();
         let frame = matches!(event, Event::Window(window::Event::RedrawRequested(_)))
             && focus_mut(tree).is_some_and(|focus| focus.field);
-        if !may_move_focus(event) && !wheel && !frame {
-            return;
+        if may_move_focus(event) || wheel || frame {
+            let was = self.shown(tree);
+            if wheel && let Some(focus) = focus_mut(tree) {
+                focus.key_last = false;
+            }
+            if let Event::Window(window_event) = event
+                && let Some(focus) = focus_mut(tree)
+            {
+                focus.window_event(window_event);
+            }
+            self.learn(tree, layout, renderer);
+            if self.shown(tree) != was {
+                shell.request_redraw();
+            }
         }
-        let was = self.shown(tree);
-        if wheel && let Some(focus) = focus_mut(tree) {
-            focus.key_last = false;
-        }
-        if let Event::Window(window_event) = event
-            && let Some(focus) = focus_mut(tree)
-        {
-            focus.window_event(window_event);
-        }
-        self.learn(tree, layout, renderer);
-        if self.shown(tree) != was {
-            shell.request_redraw();
+        if let Some(focus) = focus_mut(tree) {
+            focus.come_and_go(event, &[rings_stay((self.look, self.key))], shell);
         }
     }
 

@@ -1238,6 +1238,7 @@ where
             }
         }
         let pointer = self.pointer(state, &geometry, cursor);
+        (state.focus).come_and_go(event, &[rings_stay(rings)], shell);
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.pointer = Some(pointer);
             if let Some(thumb) = self.look().and_then(|look| look.thumb.as_ref()) {

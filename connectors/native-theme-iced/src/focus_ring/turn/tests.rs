@@ -1,7 +1,7 @@
+use iced_core::Color;
 use iced_core::time::Duration;
 use iced_core::widget::operation::Focusable as _;
 use iced_core::window::RedrawRequest;
-use iced_core::{Color, Event, window};
 use native_theme::{
     MotionPreference, Preset, ResolvedTheme, Theme, ThemeContext, Timing, Transition,
 };
@@ -48,6 +48,7 @@ fn frame(focus: &mut Focus, rings: Rings, now: Instant) -> (Option<f32>, RedrawR
     let mut shell = Shell::new(&mut messages);
     let event = Event::Window(window::Event::RedrawRequested(now));
     focus.see(&event, &[rings_stay(rings)], &mut shell);
+    focus.come_and_go(&event, &[rings_stay(rings)], &mut shell);
     let drawn = focus.shown(rings.0, rings.1);
     (drawn.map(|ring| ring.color.a), shell.redraw_request())
 }
@@ -198,7 +199,8 @@ fn a_line_leaves_along_its_transition() -> TestResult {
             focus.unfocus();
         }
         let now = start + Duration::from_millis(ms);
-        focus.turn_at(&[lines_stay([Some(line); 2])], now, &mut shell);
+        let event = Event::Window(window::Event::RedrawRequested(now));
+        focus.come_and_go(&event, &[lines_stay([Some(line); 2])], &mut shell);
     }
     let drawn = focus
         .shown_as(native_theme::WidgetState::NONE)

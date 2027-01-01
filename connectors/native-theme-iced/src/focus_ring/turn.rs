@@ -3,8 +3,8 @@
 //! stand. Under a theme that states none nothing is kept, no frame asked for
 //! and the indicator there and gone at once.
 
-use iced_core::Shell;
 use iced_core::time::Instant;
+use iced_core::{Event, Shell, window};
 
 use super::timeout::Stays;
 use super::{Focus, RingLook, UnderlineLook};
@@ -77,16 +77,21 @@ impl Indicator for UnderlineLook {
 }
 
 impl Focus {
-    /// Takes in the frame at `now` of a widget that shows the focus by the
-    /// indicators of `stays`: they set off in or out where one is newly
-    /// shown or gone, by the first transition among them, and the next frame
-    /// is asked for while they are on their way.
-    pub(super) fn turn_at<Message>(
+    /// Takes in `event`, which a widget that shows the focus by the
+    /// indicators of `stays` hands on once the event has changed the focus:
+    /// at a frame they set off in or out where one is newly shown or gone, by
+    /// the first transition among them, and the next frame is asked for while
+    /// they are on their way.
+    pub(crate) fn come_and_go<Message>(
         &mut self,
+        event: &Event,
         stays: &[Stays],
-        now: Instant,
         shell: &mut Shell<'_, Message>,
     ) {
+        let Event::Window(window::Event::RedrawRequested(now)) = event else {
+            return;
+        };
+        let now = *now;
         let of = |by_key: bool| {
             (stays.iter()).filter_map(move |[pointer, key]| if by_key { *key } else { *pointer })
         };

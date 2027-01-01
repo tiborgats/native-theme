@@ -100,8 +100,8 @@ impl Focus {
     /// the time-outs of `stays`, the indicators the widget shows the focus
     /// by, when the last key was pressed, the frame that shows an indicator
     /// again asked for at the press, and at each frame the next one at the
-    /// moment an indicator shown goes, and the next at once while one comes
-    /// or goes along its transition ([`super::turn`]).
+    /// moment an indicator shown goes. How they come and go is taken in after
+    /// the widget's answer ([`Focus::come_and_go`]).
     pub(crate) fn see<Message>(
         &mut self,
         event: &Event,
@@ -112,21 +112,6 @@ impl Focus {
         if let Some(key) = key {
             self.key_last = key;
         }
-        self.time_out(event, key, stays, shell);
-        if let Event::Window(window::Event::RedrawRequested(now)) = event {
-            self.turn_at(stays, *now, shell);
-        }
-    }
-
-    /// Takes in `event`, a key's press where `key` says so, for the time-outs
-    /// of `stays` ([`Self::see`]).
-    fn time_out<Message>(
-        &mut self,
-        event: &Event,
-        key: Option<bool>,
-        stays: &[Stays],
-        shell: &mut Shell<'_, Message>,
-    ) {
         let all = || (stays.iter().flatten().flatten()).filter_map(|stay| stay.timeout_ms);
         if all().next().is_none() {
             return;

@@ -1920,6 +1920,7 @@ where
                 shell.request_redraw_at(next);
             }
         }
+        (state.focus).come_and_go(event, &[self.look().focus.stays()], shell);
         let shown = Shown {
             hovered: hit,
             pressed: state.pressed,

@@ -33,7 +33,7 @@ use super::mnemonic::{Disabled, MnemonicLine, Spot, owner, publishes};
 use super::row::{Dim, part_opacity};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
-use crate::focus_ring::{Focus, RingLook, UnderlineLook, lines_stay, rings_stay, text_box};
+use crate::focus_ring::{Focus, RingLook, Stays, UnderlineLook, lines_stay, rings_stay, text_box};
 use crate::mapping::borders::{line_or_none, stroke_width};
 use crate::opacity::ink;
 use crate::paint::{Look, paint_part, shadows_of};
@@ -334,6 +334,11 @@ pub(crate) struct ButtonLook {
 }
 
 impl ButtonLook {
+    /// What its focus's indicators take of the clock: its rings', its line's.
+    fn stays(&self) -> [Stays; 2] {
+        [rings_stay(self.rings), lines_stay([self.underline; 2])]
+    }
+
     /// The look of a button that draws nothing beyond its style function
     /// and takes no focus.
     fn bare() -> Self {
@@ -1701,11 +1706,7 @@ where
         let before = match state_mut::<State>(tree) {
             Some(state) => {
                 let before = state.focus;
-                let stays = [
-                    rings_stay(self.look.rings),
-                    lines_stay([self.look.underline; 2]),
-                ];
-                state.focus.see(event, &stays, shell);
+                state.focus.see(event, &self.look.stays(), shell);
                 // Alt and the label's letter, as the window marked it:
                 // clicked, the focus kept, or focused on its turn (K616,
                 // K621).
@@ -1851,6 +1852,7 @@ where
             state.key_held = false;
         }
         let status = self.status(state, bounds, cursor);
+        state.focus.come_and_go(event, &self.look.stays(), shell);
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.status = Some(status);
             if std::mem::take(&mut state.clicked)

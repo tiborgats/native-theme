@@ -2253,6 +2253,7 @@ where
             shell.request_redraw();
         }
         state.over = over;
+        (state.focus).come_and_go(event, &[rings_stay(self.look.ring)], shell);
         let taken = !was_captured && shell.is_event_captured();
         if let Some(ending) = ends_a_wait(event, state.focus.field && state.focus.window, taken) {
             state.current.end_by(ending);

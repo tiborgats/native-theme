@@ -1287,6 +1287,8 @@ where
             rings_stay(self.look.container.rings),
             lines_stay(self.look.container.underlines),
         ];
+        // How the indicators come and go is taken in below, once this event
+        // has changed the focus.
         state.focus.see(event, &stays, shell);
         // Alt and the label's letter, as the window marked it: toggled,
         // checked or focused, the focus shown as a key's (K617, K618).
@@ -1416,6 +1418,7 @@ where
             state.key_held = false;
         }
         let pointer = self.pointer(state, bounds, cursor);
+        state.focus.come_and_go(event, &stays, shell);
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.pointer = Some(pointer);
             let shown = self.shown(state);

@@ -670,6 +670,7 @@ where
         }
         let status = self.status(bounds, cursor);
         let shown = (status, cursor.is_over(bounds));
+        (state.focus).come_and_go(event, &[focus_ring::rings_stay(self.rings)], shell);
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.last_status = Some(shown);
             let face = self.face(Some(&*state), cursor.is_over(bounds));
