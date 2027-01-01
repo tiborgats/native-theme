@@ -826,7 +826,7 @@ fn a_floating_bars_trough_fades_with_the_pointer(cx: &mut TestAppContext) {
     let pointed = WidgetState::HOVER_WITHIN | WidgetState::HOVER | WidgetState::UNFOCUSED_VIEW;
     let trough = fill(&r.scrollbar.track(pointed));
     let (cx, _) = bar(cx, &r);
-    let strip = Bounds::new(point(px(76.), px(0.)), size(px(24.), px(100.)));
+    let strip = Bounds::new(point(px(76.), px(0.)), gpui::size(px(24.), px(100.)));
     assert!(!filled(cx, strip, trough), "at rest");
     cx.simulate_mouse_move(point(px(97.), px(90.)), None, Modifiers::default());
     redraw(cx);
