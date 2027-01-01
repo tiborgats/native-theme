@@ -3379,6 +3379,12 @@ const LIST_SORT_ARROW_SIZE: f32 = 7.0;
 /// (backlog 812; TEXT-1.1).
 const TEXT_AREA_PADDING_HORIZONTAL: f32 = 5.0;
 
+/// The line of the window, the sidebar, the tooltip, the popover and the
+/// dialog: 0.7.2's `defaults.border.line_width`, which the one pixel of the
+/// controls' lines (macos.md 41, 42) does not replace, as no panel's own line
+/// was read there.
+const PANEL_LINE_WIDTH: f32 = 0.5;
+
 /// The space above and below a tooltip's text (macos.md 68; EVENTS-2.2).
 const TOOLTIP_PADDING_VERTICAL: f32 = 2.0;
 
@@ -3620,7 +3626,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
                 .unwrap_or(g.scrollbar_overlay),
         ),
         list: list(c, g, &colors, &typography),
-        tooltip: tooltip(c, g, &layout, &typography, fonts.tooltip, units),
+        tooltip: tooltip(c, g, &typography, fonts.tooltip, units),
         window: window(
             c,
             g,
@@ -3652,12 +3658,12 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         menu,
         menu_bar: menu_bar(c),
         tab: tab(c, g, &colors, &typography),
-        sidebar: sidebar(c, &colors, &typography, &layout),
+        sidebar: sidebar(c, &colors, &typography),
         toolbar: toolbar(c, g, &colors, &typography),
         status_bar: status_bar(c, &typography),
-        popover: popover(c, g, &colors, &typography, &layout),
+        popover: popover(c, g, &colors, &typography),
         switch: switch(c, g, &colors, &typography),
-        dialog: dialog(c, g, &colors, &typography, &layout, entrance, units),
+        dialog: dialog(c, g, &colors, &typography, entrance, units),
         segmented_control: segmented_control(c, g, &colors, &typography, &layout),
         card: card(c, g, &colors),
         expander: expander(c, g, &typography),
@@ -4183,6 +4189,11 @@ fn outline(layout: &LayoutMetrics, color: Color) -> PartProp {
     PartProp::Stroke(Stroke::uniform(layout.border_width, color))
 }
 
+/// A panel's outline in `color`, inside its edge, [`PANEL_LINE_WIDTH`] wide.
+fn panel_outline(color: Color) -> PartProp {
+    PartProp::Stroke(Stroke::uniform(PANEL_LINE_WIDTH, color))
+}
+
 /// A part's corners at the default radius (0.7.2: a widget's
 /// `border.corner_radius` is `defaults.border.corner_radius` where unstated,
 /// `resolve_border_inheritance`).
@@ -4484,9 +4495,11 @@ fn checked_disabled_fill(accent: Color, with: Color) -> Color {
 /// `checkbox.*` serves both: the unchecked fill in the unchecked outline, no
 /// shadow, of an exact size; hovered and pressed, the fills `states` gives;
 /// checked, the accent (0.7.2: `checkbox.checked_background` is
-/// `defaults.accent_color` where unstated) in the default line (0.7.2:
-/// `checkbox.border.color` is `defaults.border.color` where unstated);
-/// disabled, the scheme's disabled fills and edge.
+/// `defaults.accent_color` where unstated) with no line: the checked box's
+/// edge pixels are its fill's (os-probe run 45198750893, macOS 26, and on
+/// macOS 15 shades of it, `*.normal.checkbox_on` `edge_*`), and the checked
+/// circle, whose edge was not read there, shares the box's look; disabled,
+/// the scheme's disabled fills and edge.
 fn indicator(
     c: &SchemeColors,
     g: &Generation,
@@ -4535,7 +4548,7 @@ fn indicator(
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED),
-            [fill(roles.accent.fill), outline(layout, c.border)],
+            [fill(roles.accent.fill), PartProp::Stroke(Stroke::None)],
         )
         .rules(
             states.checked_pressed.map(|_| {
@@ -4934,7 +4947,6 @@ fn scrollbar(
 fn tooltip(
     c: &SchemeColors,
     g: &Generation,
-    layout: &LayoutMetrics,
     typography: &Typography,
     os: Option<&OsFont>,
     units: FontUnits,
@@ -4942,7 +4954,7 @@ fn tooltip(
     let mut panel = PartStyle::default();
     for prop in [
         fill(c.tooltip_background),
-        outline(layout, c.border),
+        panel_outline(c.border),
         // `tooltip.panel.corners`: square (measured, measured/macos.md A29,
         // measured/macos-rows.md MAC-31.1)
         PartProp::Corners(Corners::uniform(0.0)),
@@ -5011,7 +5023,7 @@ fn window(
     let mut frame = PartStyle::default();
     for prop in [
         fill(c.background),
-        outline(layout, c.border),
+        panel_outline(c.border),
         PartProp::Corners(Corners::uniform(layout.corner_radius_lg)),
     ] {
         frame.apply(&prop);
@@ -5662,7 +5674,8 @@ fn tab(c: &SchemeColors, g: &Generation, roles: &ColorRoles, typography: &Typogr
 }
 
 /// The sidebar: its pane in its own background in the default border colour
-/// and width (0.7.2's partial border inheritance: colour and width only); a
+/// (0.7.2's partial border inheritance: colour and width only) at
+/// [`PANEL_LINE_WIDTH`]; a
 /// selected item in the selection's colours (0.7.2:
 /// `sidebar.selection_background` and `selection_text_color` are the
 /// selection's where unstated); the UI font (0.7.2: `sidebar.font` is
@@ -5671,14 +5684,9 @@ fn tab(c: &SchemeColors, g: &Generation, roles: &ColorRoles, typography: &Typogr
 /// palette is laid over ([`lay_palette_over`]). No hover fill (0.7.2:
 /// `sidebar.hover_background` unset is the pane's fill, "no tint"); a
 /// pressed item in its measured fill and the selection's text.
-fn sidebar(
-    c: &SchemeColors,
-    roles: &ColorRoles,
-    typography: &Typography,
-    layout: &LayoutMetrics,
-) -> SidebarWidget {
+fn sidebar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> SidebarWidget {
     let container = RuleBuilder::new(PartStyle::default())
-        .base([fill(c.sidebar_background), outline(layout, c.border)])
+        .base([fill(c.sidebar_background), panel_outline(c.border)])
         .build();
     // Hovered, transparent: the hovered source-list row differs from its normal capture in 0 pixels
     // (os-probe run 45198750893, macOS 15 and 26, `*.hovered.source_list_row`); pressed, the
@@ -5909,12 +5917,11 @@ fn popover(
     g: &Generation,
     roles: &ColorRoles,
     typography: &Typography,
-    layout: &LayoutMetrics,
 ) -> PopoverWidget {
     let mut panel = PartStyle::default();
     for prop in [
         fill(roles.popover.background.unwrap_or(c.popover_background)),
-        outline(layout, c.border),
+        panel_outline(c.border),
         PartProp::Corners(Corners::uniform(g.popover_corner_radius)),
     ] {
         panel.apply(&prop);
@@ -6059,14 +6066,13 @@ fn dialog(
     g: &Generation,
     roles: &ColorRoles,
     typography: &Typography,
-    layout: &LayoutMetrics,
     entrance: Option<DialogEntranceStyle>,
     units: FontUnits,
 ) -> DialogWidget {
     let mut panel = PartStyle::default();
     for prop in [
         fill(roles.dialog.background.unwrap_or(c.dialog_background)),
-        outline(layout, c.border),
+        panel_outline(c.border),
         PartProp::Corners(Corners::uniform(g.dialog_corner_radius)),
         PartProp::MinSize([Some(DIALOG_MIN_WIDTH), None]),
         PartProp::Padding(Edges::new(

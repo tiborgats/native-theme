@@ -337,6 +337,42 @@ fn the_flat_button_takes_its_measured_labels() {
     }
 }
 
+/// The one pixel of rows 41 and 42 is the controls' line: a checked box or
+/// circle has none, so no separator-coloured rim darkens its accent, and the
+/// panels' own line stays as thin as it was.
+#[test]
+fn the_one_pixel_line_is_the_controls_alone() {
+    let width = |stroke: &Stroke| match stroke {
+        Stroke::Uniform { width, .. } => Some(*width),
+        _ => None,
+    };
+    for (preset, theme) in every_theme() {
+        for state in [
+            WidgetState::CHECKED,
+            WidgetState::CHECKED | WidgetState::HOVER,
+            WidgetState::CHECKED | WidgetState::PRESSED,
+        ] {
+            let edges = [
+                theme.checkbox.indicator(state).stroke,
+                theme.radio.indicator(state).stroke,
+            ];
+            assert_eq!(edges, [Stroke::None, Stroke::None], "{preset:?} {state:?}");
+        }
+        let unchecked = theme.checkbox.indicator(WidgetState::NONE).stroke;
+        assert_eq!(width(&unchecked), Some(1.0), "{preset:?}");
+        assert_eq!(theme.layout.border_width, 1.0, "{preset:?}");
+        for panel in [
+            theme.window.frame(WindowState::default()).stroke,
+            theme.sidebar.container(WidgetState::NONE).stroke,
+            theme.tooltip.panel.stroke,
+            theme.popover.panel.stroke,
+            theme.dialog.panel.stroke,
+        ] {
+            assert_eq!(width(&panel), Some(0.5), "{preset:?}");
+        }
+    }
+}
+
 #[test]
 fn a_checked_indicator_keeps_its_fill_under_the_pointer() {
     for (preset, theme) in every_theme() {

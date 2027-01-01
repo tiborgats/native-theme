@@ -38375,6 +38375,42 @@ at = "combo_box.field(NONE).shadows"
 value = "unstated"
 source = "macos.md 25: the push button's shadow, whose layers wait for fits.md S21"
 
+[[entry]]
+row = "macOS 41"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(CHECKED).stroke"
+value = "none"
+source = "os-probe run 45198750893, *.normal.checkbox_on edge_*: the edge pixels are the accent's fill, no line"
+
+[[entry]]
+row = "macOS 41"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(CHECKED).stroke"
+value = "none"
+source = "os-probe run 45198750893, *.normal.checkbox_on edge_*: the edge pixels are the accent's fill, no line"
+
+[[entry]]
+row = "macOS 41"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.indicator(CHECKED).stroke"
+value = "none"
+source = "os-probe run 45198750893, *.normal.checkbox_on edge_*: the edge pixels are the accent's fill, no line"
+
+[[entry]]
+row = "macOS 41"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.indicator(CHECKED).stroke"
+value = "none"
+source = "os-probe run 45198750893, *.normal.checkbox_on edge_*: the edge pixels are the accent's fill, no line"
+
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 
 [[entry]]
