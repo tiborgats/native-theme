@@ -3121,6 +3121,39 @@ fn tab_fades(
     ))
 }
 
+/// The chosen tab's outline under the pointer and pressed in the visuals of `ui`, its tab scope:
+/// what the theme states for `tab.tab` at `SELECTED` with that state, the line it has at rest
+/// where that is the same one; the scope's own where the theme states none for `SELECTED`. The
+/// scope's hovered and pressed outline is `tab.tab(HOVER)`'s and `(PRESSED)`'s, an unselected
+/// tab's, which kde-breeze and windows-11 state as none while the chosen tab keeps its own.
+fn lay_selected_lines(ui: &mut egui::Ui) {
+    use native_theme::WidgetState as S;
+    let rest = ui.visuals().widgets.inactive.bg_stroke;
+    let lines = value(ui, |r| {
+        let at_rest = r.tab.tab(S::SELECTED);
+        let stated = at_rest.stated.contains(native_theme::PartStated::STROKE);
+        stated.then(|| {
+            [S::HOVER, S::HOVER | S::PRESSED].map(|state| {
+                let tab = r.tab.tab(S::SELECTED | state);
+                if tab.stroke == at_rest.stroke {
+                    Some(rest)
+                } else {
+                    // a tab open to its page has one line on its other three sides
+                    let [top, ..] = native_theme_egui::edge_strokes_of(&tab);
+                    top
+                }
+            })
+        })
+    })
+    .flatten();
+    let Some([hovered, pressed]) = lines else {
+        return;
+    };
+    let w = &mut ui.visuals_mut().widgets;
+    w.hovered.bg_stroke = hovered.unwrap_or(w.hovered.bg_stroke);
+    w.active.bg_stroke = pressed.unwrap_or(w.active.bg_stroke);
+}
+
 /// The tabs of a disabled bar in the visuals of `ui`, its tab scope: the fills, the labels'
 /// colours and the selected one's outline the theme states for `tab.tab` and `tab.label` at
 /// `DISABLED`, with `hover` on the tab under the pointer of Qt's bar; an unstated one the scope's,
@@ -4397,9 +4430,13 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
                                 .ctx()
                                 .read_response(ui.next_auto_id())
                                 .is_some_and(|last| last.contains_pointer());
-                        let rest = over.then(|| ui.visuals().clone());
+                        let lined = selected && !off;
+                        let rest = (over || lined).then(|| ui.visuals().clone());
                         if over {
                             lay_disabled_tabs(ui, native_theme::WidgetState::HOVER);
+                        }
+                        if lined {
+                            lay_selected_lines(ui);
                         }
                         // the label on Qt's baseline row (kde-more.md K259)
                         let r = tab.add(reg, ui, bar.tab_kind, |ui| {

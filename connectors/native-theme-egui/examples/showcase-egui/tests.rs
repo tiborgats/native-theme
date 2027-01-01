@@ -9,6 +9,7 @@
 
 #[cfg(feature = "material-icons")]
 mod chrome_icons;
+mod samples;
 
 use egui_kittest::Harness;
 use native_theme::AccessibilityPreferences;
