@@ -19393,10 +19393,26 @@ fn text_input_info(state: &State) -> String {
         ],
         &zero,
     );
-    for (status, role) in [
-        (Status::Hovered, "hover border"),
-        (Status::Focused { is_hovered: false }, "focus border"),
+    for (status, role, in_state, home) in [
+        (
+            Status::Hovered,
+            "hover border",
+            WidgetState::HOVER,
+            "input.field(HOVER)",
+        ),
+        (
+            Status::Focused { is_hovered: false },
+            "focus border",
+            WidgetState::FOCUSED,
+            "input.field(FOCUSED)",
+        ),
     ] {
+        let part = next.input.field(in_state);
+        let zero = if part.from_state.contains(PartStated::STROKE) {
+            stroke_zero(&part, home)
+        } else {
+            zero.clone()
+        };
         colours.extend(status_paints(
             state,
             "styles::text_input",
