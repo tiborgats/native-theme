@@ -131,6 +131,19 @@ pub struct ToolbarWidget {
     /// menu-button popup) adds for that part and its arrow, in logical
     /// pixels; `None` where no source states it.
     pub menu_arrow_room: Option<f32>,
+    /// The width of a button that holds an image alone, no text and no menu
+    /// arrow, in logical pixels, as the button's `min_size` counts its
+    /// height: the image stands in its middle, and the left and right padding
+    /// of [`button`](Self::button), the room beside a title, does not count.
+    /// No less than the image asks: one wider than this inside the button's
+    /// line widens the button. `None` where no source states it, or where the
+    /// padding holds round an image too: the image and the button's padding.
+    /// Read on macOS (measured/macos-rows.md MAC-57.16, MAC-60.59): 36 on 27,
+    /// a circle, where a title has 12 on either side; 40 on 15, read round
+    /// one image, 17 wide, so whether another one keeps the 40 is not known.
+    /// On 26 an image alone has the title's 8 on either side, and nothing is
+    /// stated.
+    pub image_button_width: Option<f32>,
     /// Whether a button in the bar that shows a text and no icon is drawn as
     /// a push button (`true`): [`ButtonWidget::body`](crate::ButtonWidget::body)'s
     /// and [`ButtonWidget::label`](crate::ButtonWidget::label)'s look,
@@ -194,6 +207,7 @@ impl ToolbarWidget {
             item_centring: None,
             layout: None,
             menu_arrow_room: None,
+            image_button_width: None,
             text_button_as_push_button: None,
             bar,
             button,

@@ -426,6 +426,54 @@ pub fn tool_button_margin(r: &ResolvedTheme) -> Mapped<Padding> {
     tool_margin(r)
 }
 
+/// The padding of a tool button that shows its icon alone, and the smallest
+/// content box inside it, the floor for [`crate::at_least_axes`] round the
+/// icon, for one an application draws with iced's own `button` and
+/// [`crate::styles::toolbar_button`], as [`Button::icon_only`] lays one:
+/// where the theme states `toolbar.image_button_width`, the button's line
+/// alone at the left and the right, and the width that leaves of the
+/// stated one (macos-rows.md MAC-60.59: 40 on macOS 15, 36 on 27), so that a
+/// wider icon widens the button; else [`tool_button_padding`] and
+/// [`button_kind_content_min_size`].
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at `toolbar.image_button_width` where the theme
+/// states one that is not a length of 0 or more.
+pub fn tool_button_icon_box(r: &ResolvedTheme) -> Mapped<(Padding, [Option<f32>; 2])> {
+    let (padding, [width, height]) = icon_form(r)?;
+    Ok((
+        padding,
+        [
+            width.map(|w| (w - padding.x()).max(0.0)),
+            height.map(|h| (h - padding.y()).max(0.0)),
+        ],
+    ))
+}
+
+/// The padding and the least size, padding included, of a tool button that
+/// shows its icon alone ([`tool_button_icon_box`]).
+fn icon_form(r: &ResolvedTheme) -> Mapped<(Padding, [Option<f32>; 2])> {
+    let (_, rest) = button_kind_body(r, ButtonKind::Toolbar);
+    let padding = tool_button_padding(r);
+    let [width, height] = rest.min_size;
+    match r.toolbar.image_button_width {
+        None => Ok((padding, [width, height])),
+        Some(image) if image.is_finite() && image >= 0.0 => {
+            let line = crate::mapping::line_width(&rest);
+            Ok((
+                Padding {
+                    left: line,
+                    right: line,
+                    ..padding
+                },
+                [Some(width.map_or(image, |w| w.max(image))), height],
+            ))
+        }
+        Some(_) => Err(crate::Unmapped("toolbar.image_button_width")),
+    }
+}
+
 /// The room round a `kind` button's frame inside its box, the margin a
 /// [`Button`] of that kind lays its frame in, and the room round a push
 /// button an application draws with iced's own `button`
@@ -501,8 +549,8 @@ pub fn button_kind_padding(r: &ResolvedTheme, kind: ButtonKind) -> Padding {
 /// `min_size` ([`button_kind_body`]) less that padding, no less than 0, on
 /// each axis it states one; `None` on an axis it leaves unstated, where
 /// [`crate::at_least_axes`] puts no floor. The height alone holds for a push
-/// button that shows its icon alone, both axes for a tool button's
-/// ([`ButtonKind::Toolbar`]).
+/// button that shows its icon alone, [`tool_button_icon_box`]'s for a tool
+/// button's ([`ButtonKind::Toolbar`]).
 #[must_use]
 pub fn button_kind_content_min_size(r: &ResolvedTheme, kind: ButtonKind) -> [Option<f32>; 2] {
     let (_, rest) = button_kind_body(r, kind);
@@ -981,7 +1029,10 @@ where
 /// part's stated sides, iced's button padding where it states none), and
 /// the content is at least as large as the part's `min_size` leaves inside
 /// it ([`button_kind_content_min_size`]). A toolbar button that shows its
-/// label alone keeps `toolbar.button_label_spaces` advances of its font's
+/// icon alone is `toolbar.image_button_width` wide where the theme states
+/// it, the icon in its middle, no padding beside it, and wider only for an
+/// icon that needs more inside its line ([`tool_button_icon_box`]). One that
+/// shows its label alone keeps `toolbar.button_label_spaces` advances of its font's
 /// space beside it, its label's text as wide as Qt's natural width where
 /// the label is a [`super::TextLine`] or iced's `text` (K258, K257). Where
 /// the theme states `toolbar.text_button_as_push_button` `true` (adwaita,
@@ -1074,11 +1125,14 @@ where
     /// the kind's padding: a push button's least width (`min_size`) is one's
     /// that shows text, its least height holds here too; a tool button
     /// ([`ButtonKind::Toolbar`]) is at least `toolbar.button(NONE).min_size`
-    /// each way the theme states it (adwaita's 34 x 34).
+    /// each way the theme states it (adwaita's 34 x 34), and
+    /// `toolbar.image_button_width` wide where that is stated, whatever its
+    /// padding (macos-rows.md MAC-60.59).
     ///
     /// # Errors
     ///
-    /// As [`Self::new`].
+    /// As [`Self::new`], and for a tool button where the theme states
+    /// `toolbar.image_button_width` as no length.
     pub fn icon_only(r: &ResolvedTheme, kind: ButtonKind, icon: Icon) -> Mapped<Self> {
         Self::of_kind(r, kind, None, Some(icon))
     }
@@ -1210,18 +1264,20 @@ impl<'a> KindForm<'a> {
                 boxed(crate::styles::button_link(r))?,
             ),
         };
-        let (_, rest) = button_kind_body(r, kind);
-        let padding = button_kind_padding(r, kind);
-        let margin = button_margin(r, kind)?;
         // Breeze gives a push button a least width only where it has text
         // (`Style::pushButtonSizeFromContents`, Breeze 6.8.4); a tool button
         // keeps both axes, as GTK's toolbar image button is 34 x 34 round
-        // its 16 px icon (adwaita, GN-51, GN-13).
-        let [width, height] = rest.min_size;
-        let min = [
-            width.filter(|_| labelled || kind == ButtonKind::Toolbar),
-            height,
-        ];
+        // its 16 px icon (adwaita, GN-51, GN-13), and round an icon alone
+        // the width macOS gives it.
+        let (padding, min) = if kind == ButtonKind::Toolbar && !labelled {
+            icon_form(r)?
+        } else {
+            let (_, rest) = button_kind_body(r, kind);
+            let [width, height] = rest.min_size;
+            let least = width.filter(|_| labelled);
+            (button_kind_padding(r, kind), [least, height])
+        };
+        let margin = button_margin(r, kind)?;
         // Qt's tool button keeps two spaces beside its text (K258).
         let label_spaces = match (kind, r.toolbar.button_label_spaces) {
             (ButtonKind::Toolbar, Some(spaces)) if spaces.is_finite() && spaces >= 0.0 => {

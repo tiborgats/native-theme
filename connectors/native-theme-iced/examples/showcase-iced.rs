@@ -7091,10 +7091,25 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
         Some(tint) => tinted_icon(icon, spec.size, tint),
         None => chrome_icon(icon, spec.size, state.chrome_icons.system, color),
     });
+    // A tool button's icon alone as the connector's tool button lays it
+    // (`widgets::tool_button_icon_box`: `toolbar.image_button_width` where
+    // the theme states it).
+    let icon_box = if spec.toolbar && icon.is_some() {
+        match native_theme_iced::widgets::tool_button_icon_box(r) {
+            Ok(icon_box) => Some(icon_box),
+            Err(unmapped) => {
+                return text(format!("{}: {unmapped}", spec.label)).body(r).into();
+            }
+        }
+    } else {
+        None
+    };
     // A tool button's content, an icon or a text, in the tool button's own
     // padding (K149: a QToolButton is its content and 6 a side, whatever
     // the content).
-    let padding = if spec.toolbar {
+    let padding = if let Some((padding, _)) = icon_box {
+        padding
+    } else if spec.toolbar {
         native_theme_iced::widgets::tool_button_padding(r)
     } else {
         spec.padding
@@ -7108,7 +7123,9 @@ fn icon_button<'a>(state: &'a State, spec: IconButton<'a>) -> Element<'a, Messag
     // (`widgets::button_kind_content_min_size`); as it is where none is
     // stated.
     let floor = |icon: bool| -> [Option<f32>; 2] {
-        if spec.toolbar {
+        if let Some((_, floor)) = icon_box {
+            floor
+        } else if spec.toolbar {
             native_theme_iced::widgets::button_kind_content_min_size(
                 r,
                 native_theme_iced::widgets::ButtonKind::Toolbar,
@@ -11351,8 +11368,16 @@ fn button_home_route(state: &State, id: &str, home: &str) -> Option<String> {
         ]
         .into_iter()
         .any(|(name, stated)| name == side && rest_tool.stated.contains(stated));
+        let beside_icon = own_icon.is_some()
+            && r.toolbar.image_button_width.is_some()
+            && matches!(side, "right" | "left");
         return tool.then(|| {
-            if own {
+            if beside_icon {
+                "not drawn: a tool button showing its icon alone is toolbar.image_button_width \
+                 wide, the icon in its middle, no padding beside it (widgets::Button::icon_only, \
+                 widgets::tool_button_icon_box)"
+                    .to_owned()
+            } else if own {
                 format!(
                     "not drawn: widgets::tool_button_padding pads a tool button by \
                      toolbar.button(NONE).padding.{side}, not the push button's"
@@ -20370,7 +20395,7 @@ fn drop_down_keys(r: &native_theme::ResolvedTheme) -> &'static str {
 }
 
 /// The keys `widgets::ComboBox`, the editable box, binds as
-/// `combo_box.interaction` names them; GTK has no such box.
+/// `combo_box.interaction` names them.
 fn combo_box_keys(r: &native_theme::ResolvedTheme) -> &'static str {
     use native_theme::ComboBoxInteraction as Keys;
     match r.combo_box.interaction {
@@ -20382,9 +20407,15 @@ fn combo_box_keys(r: &native_theme::ResolvedTheme) -> &'static str {
             "AppKit's: closed, Down opens; open, Down and Up move the row, Enter chooses it, \
              Escape closes"
         }
+        Some(Keys::GtkDropDown) => {
+            "GtkComboBox's with an entry: the arrow takes the focus at its press and opens the \
+             list at its release, on the first row; closed, Alt+Down opens, Up, Down, Page Up and \
+             Page Down choose; open, the arrows, Home, End and the page keys move the row, Enter \
+             chooses it, Escape closes; as it closes the text is selected"
+        }
         Some(Keys::WinUiComboBox) => {
-            "WinUI's editable ComboBox's: what is typed is completed; closed, Down, Up and F4 \
-             open; open, Down and Up write their row into the text; Enter, Tab and the loss of \
+            "WinUI's editable ComboBox's: what is typed is completed; closed, Down, Up, F4 and \
+             the arrow's release, which selects the text, open; open, Down and Up write their row into the text; Enter, Tab and the loss of \
              the focus take the option the text is, Escape brings back the text last taken"
         }
         _ => "no platform's own: the theme's combo_box.interaction states none of an editable box",
@@ -29234,9 +29265,10 @@ mod tests {
     /// in one simulator as [`pick_option`]: a click on its arrow's column at
     /// the field's end, `column` in from its trailing edge (its text takes a
     /// click elsewhere), opens the list; from no current row the first Down
-    /// takes the first row; Down moves on; Enter takes the row. An editable
-    /// combo box's open list takes Down and Enter under every model, Qt's
-    /// and iced `ComboBox`'s.
+    /// takes the first row, and where the list opens on that one (GTK's,
+    /// WinUI's) the row after it, so the row taken is then `nth`'s next one;
+    /// Down moves on; Enter takes the row. An editable combo box's open list
+    /// takes Down and Enter under every model, Qt's and iced `ComboBox`'s.
     fn pick_ours(ui: &mut Simulator<'_, Message>, id: &'static str, nth: usize, column: f32) {
         let field = probe_bounds(ui, id);
         let at = Point::new(field.x + field.width - column, field.center_y());

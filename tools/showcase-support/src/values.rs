@@ -471,6 +471,9 @@ pub fn ruled_style(
         ("combo_box", "edit_chevron") => Styled::Icon(theme.combo_box.edit_chevron(q.style()?)),
         ("combo_box", "placeholder") => Styled::Text(theme.combo_box.placeholder(q.style()?)),
         ("combo_box", "arrow_area") => Styled::Part(theme.combo_box.arrow_area(q.style()?)),
+        ("combo_box", "edit_arrow_area") => {
+            Styled::Part(theme.combo_box.edit_arrow_area(q.style()?))
+        }
         ("combo_box", "item_icon") => Styled::Icon(theme.combo_box.item_icon(q.style()?)),
         ("combo_box", "item_check") => Styled::Icon(theme.combo_box.item_check(q.style()?)),
         ("combo_box", "selection_indicator") => {
@@ -847,7 +850,7 @@ fn continuous_radius<'a>(
 /// The properties and fields measured in logical pixels (docs/archive/v0.8.0-spec.md
 /// §§2, 4-5; `PartStyle`, `TextStyle`, `IconStyle` and the widgets' metrics
 /// document each "in logical pixels"), by their last segment.
-const LENGTHS: [&str; 88] = [
+const LENGTHS: [&str; 89] = [
     "track_painted_width",
     "button_stack_gap",
     "max_diameter",
@@ -936,6 +939,7 @@ const LENGTHS: [&str; 88] = [
     "thumb_inset",
     "header_min_section_size",
     "menu_arrow_room",
+    "image_button_width",
 ];
 
 /// The fields that hold a mark's shape beside `marks`, its numbers in a square

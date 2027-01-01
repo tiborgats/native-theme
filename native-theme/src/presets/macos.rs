@@ -34,7 +34,11 @@
 //! draws in the table's fill, and its alternate rows, the text field's, the
 //! text view's and the slider's knob where
 //! the scheme states no knob colour, and, as far towards the text as AppKit's
-//! are and at AppKit's alpha, the scroll bar's groove, knob and lines;
+//! are and at AppKit's alpha, the scroll bar's groove, knob and lines, the
+//! grooves of the slider, the progress bar and a switch that is off, the
+//! slider's ticks, the knobs, the check box's and the radio button's fills
+//! that are not in the accent, and the selections without the focus, whose
+//! text is `foreground`;
 //! `sidebar_bg` is the sidebar's material, so its pane; `tooltip_bg`
 //! is the tooltip's panel; `foreground` is `labelColor`, the window's text,
 //! in which the preset letters its widgets, the sidebar's items
@@ -60,13 +64,13 @@
 //! as AppKit's are, a pressed tab's and segment's, a selected one's that is
 //! not in the accent and a toolbar button's, lettered in `foreground`, which
 //! at AppKit's alpha is a tab at rest and the segmented control's track too;
-//! under Increase Contrast these, the scroll bar, the destructive button and
+//! under Increase Contrast these, the scroll bar, the grooves, the knobs, the
+//! boxes, the selections without the focus, the destructive button and
 //! the menu's shortcuts and headings keep their own.
 //! Every other colour keeps the
-//! value of the layers below: the check box's and the switch's fills, the
-//! grooves (the progress bar's, the slider's), the outlines of
+//! value of the layers below: the outlines of
 //! their own, the disabled text, the grid's lines, the title bar's buttons,
-//! the unfocused selection, the status colours' text where it is readable
+//! the spinner, the status colours' text where it is readable
 //! ([`Palette::text_on`]), the scrim, the search
 //! match and the spelling mark.
 //!
@@ -264,8 +268,8 @@ use crate::paint::Paint;
 use crate::palette::Palette;
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
-    Motion, bottom_line, dialog_entrance, from_the_edge, linear_font_px, motion, motion_tokens,
-    physical_edges, rest_color_rules, transition,
+    Motion, bottom_line, dialog_entrance, from_the_edge, from_the_ends, linear_font_px, motion,
+    motion_tokens, physical_edges, rest_color_rules, transition,
 };
 use crate::query::{
     ButtonVariant, Contrast, ControlSize, Direction, InputVariant, ListVariant, MotionPreference,
@@ -304,7 +308,7 @@ mod accents;
 mod contrast;
 mod translucent;
 
-use accents::{AccentPaints, Stops};
+use accents::AccentPaints;
 use translucent::{TranslucentLook, lay_translucent_over};
 
 // ---------------------------------------------------------------------------
@@ -362,7 +366,7 @@ struct SchemeColors {
     /// The destructive button's fill; `None` where it is the push button's.
     button_destructive: Option<Color>,
     /// The unchecked box's or circle's fill, from its top to its bottom.
-    checkbox_unchecked: Stops,
+    checkbox_unchecked: [Color; 2],
     /// The unchecked box's edge; the circle's is its sides'.
     checkbox_unchecked_border: FieldEdge,
     /// The unchecked box's edge pressed; `None` where it is the rest one.
@@ -917,7 +921,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `checkbox.unchecked_background`: platform-facts.md (§2.5): ← background_color, the unchecked
     // box measured white on macOS 14 and 15, in one colour from its top, the stop 0 (os-probe run
     // 40348854007, renders/aqua/checkbox-regular-off@2x.png; the radio's the same)
-    checkbox_unchecked: &[(0.0, 0xffff_ffff)],
+    checkbox_unchecked: [srgb8(0xffff_ffff); 2],
     // `checkbox.indicator(NONE).stroke`, `(PRESSED)`: the box's outer row #d1d1d1, darker at the
     // top (#bcbcbc); pressed #c7c7c7 (top #b3b3b3), one row in each (measured, os-probe run
     // 45198750893, macOS 15, `*.normal.checkbox_off`, `*.pressed.checkbox_off` `edge_*`;
@@ -1431,7 +1435,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // not controlBackgroundColor (measured, os-probe run 40348854007,
     // renders/darkAqua/checkbox-regular-off@2x.png, the radio's the same; fits-accents.md, L191;
     // its first row is a lighter line, #ffffff2e, left out)
-    checkbox_unchecked: &[(0.0, 0xffff_ff21), (1.0, 0xffff_ff49)],
+    checkbox_unchecked: [srgb8(0xffff_ff21), srgb8(0xffff_ff49)],
     // `checkbox.unchecked_border_color`: platform-facts.md (§2.5): ← border.color, none: the fill
     // runs to the box's edge, a faint dark rim outside it (measured, the same render;
     // `checkbox_shadow`)
@@ -1960,7 +1964,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // fill from its top, the stop 0, systemFillColor's value #00000019 (measured,
     // renders/aqua/checkbox-regular-off@2x.png; probe); the probe's window is never ordered front,
     // so this is the box of a window that is not key
-    checkbox_unchecked: &[(0.0, 0x0000_0019)],
+    checkbox_unchecked: [srgb8(0x0000_0019); 2],
     // `checkbox.unchecked_border_color`: platform-facts.md (§2.5): macOS 26: none (measured), no
     // edge pixel differs from the fill; the same caveat
     checkbox_unchecked_border: FieldEdge::NONE,
@@ -2421,7 +2425,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // fill from its top, the stop 0, systemFillColor's value #ffffff19 (measured,
     // renders/darkAqua/checkbox-regular-off@2x.png; probe); the probe's window is never ordered
     // front, so this is the box of a window that is not key
-    checkbox_unchecked: &[(0.0, 0xffff_ff19)],
+    checkbox_unchecked: [srgb8(0xffff_ff19); 2],
     // `checkbox.unchecked_border_color`: platform-facts.md (§2.5): macOS 26: none (measured), no
     // edge pixel differs from the fill; the same caveat
     checkbox_unchecked_border: FieldEdge::NONE,
@@ -3135,6 +3139,9 @@ struct Generation {
     /// The space between either end of the track and the end of its view;
     /// `None` where it reaches it.
     scrollbar_track_end_margin: Option<f32>,
+    /// The part of the scroller's knob at either of its ends that is not
+    /// drawn; `None` where the whole knob is.
+    scrollbar_thumb_end_margin: Option<f32>,
     /// The tooltip's corners.
     tooltip_corner_radius: f32,
     /// The space above and below the tooltip's text.
@@ -3216,6 +3223,11 @@ struct Generation {
     /// A toolbar button's corners.
     toolbar_button_corners: Corners,
     toolbar_button_min_height: f32,
+    /// A toolbar button's room on either side of its title.
+    toolbar_button_padding_horizontal: f32,
+    /// The width of a toolbar button that holds an image alone, where its
+    /// room is not a title's.
+    toolbar_image_button_width: Option<f32>,
     toolbar_item_gap: Option<f32>,
     toolbar_padding_vertical: Option<f32>,
     toolbar_padding_horizontal: Option<f32>,
@@ -3535,6 +3547,10 @@ const MONTEREY: Generation = Generation {
     scrollbar_track_painted_width: None,
     scrollbar_track_corners: Corners::uniform(0.0),
     scrollbar_track_end_margin: None,
+    // `scrollbar.thumb.margin`, at the knob's ends: 1: of a legacy knob's rect of 20 the 18 in the
+    // middle are drawn (measured, measured/macos-rows.md MAC-CTL-10.3), and 30 of an overlay one's
+    // 32 (the same run, MAC-CTL-10.1)
+    scrollbar_thumb_end_margin: Some(1.0),
     // `tooltip.panel.corners`: square (measured, measured/macos.md A29, measured/macos-rows.md
     // MAC-31.1)
     tooltip_corner_radius: 0.0,
@@ -3658,6 +3674,12 @@ const MONTEREY: Generation = Generation {
     toolbar_button_corners: Corners::uniform(5.0),
     // `toolbar.button.min_size`: 22 (measured, macos.md E21, measured/macos-rows.md MAC-17.1)
     toolbar_button_min_height: 22.0,
+    // `toolbar.button.padding`, left and right: 7, beside a title; an image alone has 12 and 11
+    // (measured, measured/macos-rows.md MAC-60.59)
+    toolbar_button_padding_horizontal: 7.0,
+    // `toolbar.image_button_width`: 40, read round one image, 17 wide (measured,
+    // measured/macos-rows.md MAC-60.59)
+    toolbar_image_button_width: Some(40.0),
     // `toolbar.item_gap`: platform-facts.md (§2.13): AppKit 8
     toolbar_item_gap: Some(8.0),
     // `toolbar.border.padding.top`, `toolbar.border.padding.bottom`: platform-facts.md (§2.13): 0,
@@ -4048,6 +4070,8 @@ const TAHOE: Generation = Generation {
     scrollbar_track_painted_width: Some(11.0),
     scrollbar_track_corners: Corners::pill(),
     scrollbar_track_end_margin: Some(3.0),
+    // the knob's whole rect is drawn, 20 of 20 (measured, measured/macos-rows.md MAC-CTL-10.3)
+    scrollbar_thumb_end_margin: None,
     // `tooltip.panel.corners`: square (measured, measured/macos.md A29, measured/macos-rows.md
     // MAC-31.1)
     tooltip_corner_radius: 0.0,
@@ -4173,6 +4197,12 @@ const TAHOE: Generation = Generation {
     toolbar_button_corners: Corners::pill(),
     // `toolbar.button.min_size`: 36 (measured, macos.md E21, measured/macos-rows.md MAC-17.1)
     toolbar_button_min_height: 36.0,
+    // `toolbar.button.padding`, left and right: 8, beside a title and beside an image alone
+    // (measured, measured/macos-rows.md MAC-60.59)
+    toolbar_button_padding_horizontal: 8.0,
+    // `toolbar.image_button_width` unstated: the padding holds round an image too (measured,
+    // measured/macos-rows.md MAC-60.59)
+    toolbar_image_button_width: None,
     // `toolbar.item_gap`: 16 from one button to the next (measured, measured/macos-rows.md
     // MAC-57.16)
     toolbar_item_gap: Some(16.0),
@@ -4351,6 +4381,12 @@ const GOLDEN_GATE: Generation = Generation {
     // `window.title_bar.stroke`: the line is the first row below the 32 (measured,
     // measured/macos-rows.md MAC-58.26)
     title_bar_line_align: StrokeAlign::Outside,
+    // `toolbar.button.padding`, left and right: 12, beside a title; with an image alone the button
+    // is a circle of 36 (measured, measured/macos-rows.md MAC-57.16, MAC-60.59)
+    toolbar_button_padding_horizontal: 12.0,
+    // `toolbar.image_button_width`: 36, whatever the image (measured, measured/macos-rows.md
+    // MAC-57.16, MAC-60.59)
+    toolbar_image_button_width: Some(36.0),
     // `toolbar.item_gap`: 8 (measured, measured/macos-rows.md MAC-57.16)
     toolbar_item_gap: Some(8.0),
     ..TAHOE
@@ -4537,7 +4573,8 @@ const TITLE_BAR_LINE_WIDTH: f32 = 1.0;
 /// The caret's width (MAC-60.11).
 const CARET_WIDTH: f32 = 2.0;
 
-/// The shortest scroll knob, in either style (MAC-CTL-10.3).
+/// The shortest scroll knob, in either style, what is not drawn at its ends
+/// counted in (MAC-CTL-10.3).
 const SCROLLBAR_MIN_THUMB_LENGTH: f32 = 20.0;
 
 /// The least height of a check box or a radio button with its label
@@ -5243,8 +5280,12 @@ const DESTRUCTIVE_TINT_ALPHA: f32 = 64.0 / 255.0;
 /// tab's and segment's and a selected one's that is not in the accent, each
 /// from the button's fill; a tab at rest and the segmented control's track are
 /// the text at the preset's alphas; the scroll bar's groove, its lines, the
-/// knob and the line round it are the view's background as far towards the
-/// text as the preset's, at the preset's alphas; a disabled control
+/// knob and the line round it, the grooves of the slider, the progress bar
+/// and a switch that is off, the slider's ticks, both knobs, a box's and a
+/// circle's fills that are not in the accent and the two selections without
+/// the focus are the view's background as far towards the
+/// text as the preset's, at the preset's alphas, such a selection under the
+/// text; a disabled control
 /// keeps its part of the alpha ([`dimmed`]), and the placeholder and the
 /// borderless button's label are the text at the preset's alphas. A tool
 /// bar's first tile is the surface, from which the others move as the
@@ -5252,8 +5293,9 @@ const DESTRUCTIVE_TINT_ALPHA: f32 = 64.0 / 255.0;
 /// destructive button's label is the palette's `error`, which at macOS 26's
 /// alpha is its tint ([`DESTRUCTIVE_TINT_ALPHA`]), and a menu's shortcuts and
 /// headings take the muted text. Under Increase Contrast the tabs, the
-/// segments, the scroll bar, the tool bar's buttons, the destructive button
-/// and the menu's shortcuts and headings keep the looks measured there. The slots
+/// segments, the scroll bar, the grooves, the knobs, the boxes, the selections
+/// without the focus, the tool bar's buttons, the destructive button and the
+/// menu's shortcuts and headings keep the looks measured there. The slots
 /// that state only their roles are read by [`roles`].
 fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, explicit_accent: bool) {
     let text = p.foreground;
@@ -5268,8 +5310,9 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
     );
     let row_share = share_to_text(c.list_background, c.list_alternate, c.foreground, c.surface);
     let moved = |surface: Color, share| surface.mix_srgb(text.composite_over(surface), share);
-    // Under Increase Contrast the tabs, the segments, the scroll bar, the tool bar's buttons, the
-    // destructive one and the menu's quiet texts keep the looks measured there.
+    // Under Increase Contrast the tabs, the segments, the scroll bar, the grooves, the knobs, the
+    // boxes, the selection without the focus, the tool bar's buttons, the destructive one and the
+    // menu's quiet texts keep the looks measured there.
     if ctx.contrast == Contrast::Normal {
         let (rest, own_text, ground) = (c.button_background, c.foreground, c.background);
         let look = |fill| moved(p.surface_bg, share_to_text(rest, fill, own_text, ground));
@@ -5288,8 +5331,9 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
         // AppKit's own layers are black in light and white in dark, as its text is.
         c.tab_fill = text.mul_alpha(c.tab_fill.a);
         c.segmented_track = text.mul_alpha(c.segmented_track.a);
-        // The scroll bar lies on the view: each of its layers, AppKit's greys too, is the view's
-        // ground moved as far towards the text as AppKit's, at AppKit's alpha.
+        // The scroll bar, the grooves, the knobs, the boxes' and circles' neutral fills and the
+        // selection without the focus: each layer, AppKit's greys too, is the view's ground moved as
+        // far towards the text as AppKit's, at AppKit's alpha.
         let view = c.surface;
         let on_view = |layer: Color| {
             let share = share_to_text(view, layer.with_alpha(1.0), own_text, view);
@@ -5301,9 +5345,39 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
             &mut c.scrollbar_thumb_overlay,
             &mut c.scrollbar_track_overlay_active,
             &mut c.scrollbar_track_legacy,
+            &mut c.slider_track,
+            &mut c.slider_tick,
+            &mut c.slider_disabled_fill,
+            &mut c.progress_bar_track,
+            &mut c.switch_unchecked,
+            &mut c.switch_pressed_unchecked,
+            &mut c.switch_disabled_unchecked,
+            &mut c.switch_thumb,
+            &mut c.checkbox_pressed,
+            &mut c.checkbox_disabled,
+            &mut c.selection_inactive_background,
+            &mut c.text_selection_inactive_background,
         ] {
             *layer = on_view(*layer);
         }
+        // A disabled mark on the accent's fill, where the generation has no fill of its own, stays.
+        if c.checkbox_checked_disabled.is_some() {
+            c.checkbox_disabled_mark = c.checkbox_disabled_mark.map(on_view);
+        }
+        for layer in [
+            &mut c.slider_disabled_track,
+            &mut c.slider_thumb,
+            &mut c.slider_thumb_pressed,
+            &mut c.slider_disabled_thumb,
+            &mut c.switch_pressed_thumb,
+            &mut c.switch_disabled_thumb,
+            &mut c.checkbox_checked_disabled,
+        ] {
+            *layer = layer.map(on_view);
+        }
+        c.checkbox_unchecked = c.checkbox_unchecked.map(on_view);
+        c.selection_inactive_foreground = text;
+        c.text_selection_inactive_foreground = text;
         c.scrollbar_thumb_lines = c.scrollbar_thumb_lines.map(|line| line.map(on_view));
         let on_view_both = |lines: Option<[Color; 2]>| lines.map(|lines| lines.map(on_view));
         c.scrollbar_track_legacy_lines = on_view_both(c.scrollbar_track_legacy_lines);
@@ -6219,7 +6293,7 @@ fn indicator(
     let size = Some(g.checkbox_indicator_width);
     // `checkbox.border.line_width`: platform-facts.md (§2.5, §2.1.6)
     let line = |edge: FieldEdge| edge.stroke(layout.border_width);
-    let unchecked = PartProp::Fill(accents::gradient(c.checkbox_unchecked, None));
+    let unchecked = PartProp::Fill(accents::top_to_bottom(c.checkbox_unchecked));
     // Hovered, the edge as at rest (os-probe run 45198750893, macOS 15 and 26,
     // `*.hovered.checkbox_off` and `…checkbox_on` differ from the normal capture in 0 pixels);
     // pressed, the measured edge where the generation states one, else as at rest (macOS 26:
@@ -6550,6 +6624,9 @@ fn list(
             )),
             // `list.row.focus` (measured, measured/macos-rows.md MAC-30.3)
             PartProp::Focus(None),
+            // `list.row.corners`: an alternate row's fill is square, from edge to edge (measured,
+            // measured/macos-rows.md MAC-60.58)
+            PartProp::Corners(Corners::NONE),
         ])
         .rule(alternate, [fill(c.list_alternate)])
         .build();
@@ -6786,21 +6863,7 @@ fn scrollbar(
     // `scrollbar.track.margin`, at both ends of the bar; a flat bar's as an upright one's, which
     // alone was read
     let track = match g.scrollbar_track_end_margin {
-        Some(end) => track
-            .rule(
-                any.orientation(Orientation::Vertical),
-                [PartProp::MarginSides(
-                    Edges::symmetric(end, 0.0),
-                    EdgeFlags::TOP | EdgeFlags::BOTTOM,
-                )],
-            )
-            .rule(
-                any.orientation(Orientation::Horizontal),
-                [PartProp::MarginSides(
-                    Edges::symmetric(0.0, end),
-                    EdgeFlags::LEFT | EdgeFlags::RIGHT,
-                )],
-            ),
+        Some(end) => from_the_ends(track, end),
         None => track,
     };
     let track = across(track, groove_width).build();
@@ -6847,6 +6910,11 @@ fn scrollbar(
     let thumb = match overlay_line {
         Some(line) if overlay => thumb.rules(active(), [thumb_line(Some(line))]),
         _ => thumb.base([thumb_line(legacy_line.filter(|_| !overlay))]),
+    };
+    // a flat bar's knob as an upright one's, which alone was read
+    let thumb = match g.scrollbar_thumb_end_margin {
+        Some(end) => from_the_ends(thumb, end),
+        None => thumb,
     };
     let thumb = from_the_edge(across(thumb, rest_width), any, margin, direction)
         .rules(active(), [fill(active_fill)])
@@ -8095,6 +8163,11 @@ fn toolbar(
         .base([
             PartProp::Corners(g.toolbar_button_corners),
             PartProp::MinSize([None, Some(g.toolbar_button_min_height)]),
+            // Above and below unstated: the content stands in the middle of the least height.
+            PartProp::PaddingSides(
+                Edges::symmetric(0.0, g.toolbar_button_padding_horizontal),
+                EdgeFlags::LEFT | EdgeFlags::RIGHT,
+            ),
             rest_fill.clone(),
         ])
         .base(c.toolbar_button_edge.map(|edge| edge.stroke(1.0)))
@@ -8135,6 +8208,7 @@ fn toolbar(
         RuleBuilder::new(PartStyle::default()).build(),
         g.toolbar_item_gap,
     );
+    toolbar.image_button_width = g.toolbar_image_button_width;
     // `toolbar.button_focus`: no Tab stop until Full Keyboard Access is on, and a click leaves the
     // focus where it is (measured, measured/macos-rows.md MAC-30.1, F2F-2.1)
     let full_keyboard_access = system.and_then(|s| s.full_keyboard_access) == Some(true);
@@ -8233,7 +8307,7 @@ fn popover(
 /// marks for on and off where `state_glyphs`, the user's setting to
 /// differentiate without colour; the track's colour and the knob's place
 /// each on its own curve ([`Generation::switch_track_transitions`],
-/// [`Generation::switch_thumb_transition`]) under `motion`.
+/// [`Generation::switch_thumb_transition`]) under `motion`, a press at once.
 fn switch(
     c: &SchemeColors,
     g: &Generation,
@@ -8367,6 +8441,12 @@ fn switch(
             c.switch_pressed_thumb
                 .map(|_| RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED)),
             c.switch_pressed_thumb.map(fill),
+        )
+        // `switch.thumb(PRESSED).transition`: the held colour stands in one frame, as the track's
+        // (measured, measured/macos-rows.md MAC-60.54)
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            [at_once()],
         )
         .rules(
             c.switch_disabled_thumb

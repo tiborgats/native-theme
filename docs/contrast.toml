@@ -780,6 +780,22 @@ reason = "a toolbar button that is on, pressed: a lighter accent under the accen
 
 [[reason]]
 presets = [
+  "macos-golden-gate+one-dark", "macos-golden-gate+solarized-dark",
+  "macos-golden-gate+solarized-light", "macos-golden-gate+tokyo-night-day",
+  "macos-monterey+one-dark", "macos-monterey+solarized-dark",
+  "macos-monterey+solarized-light", "macos-monterey+tokyo-night-day",
+  "macos-tahoe+one-dark", "macos-tahoe+solarized-dark",
+  "macos-tahoe+solarized-light", "macos-tahoe+tokyo-night-day",
+]
+pairs = ["colors.{selection,text_selection}.unfocused_foreground"]
+colours = [
+  "#3760bf on #c5cde1", "#657b83 on #e4e2d3", "#839496 on #1b414a", "#9da5b4 on #41454f",
+]
+row = 'platform-facts.md "`selection_inactive_background`"'
+reason = "a selection without the focus: the palette's view moved towards its text as far as AppKit's grey is moved from its own white or #1e1e1e, under the palette's text, so the text loses contrast where AppKit's has more to lose"
+
+[[reason]]
+presets = [
   "macos-monterey+catppuccin-latte", "macos-monterey+solarized-dark",
   "macos-monterey+solarized-light", "macos-tahoe+catppuccin-latte", "macos-tahoe+solarized-light",
   "macos-tahoe+tokyo-night-day",

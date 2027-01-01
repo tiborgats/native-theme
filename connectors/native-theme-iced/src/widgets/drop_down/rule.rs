@@ -16,8 +16,8 @@ use crate::widgets::typed::{begins_with, is_shortcut};
 /// Whose keys and presses a combo box has, where they are not Qt's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Rule {
-    /// A `GtkDropDown` (gnome-rows.md GN-28, GN-83.6, GN-86.1, GN-86.2),
-    /// which has no editable box.
+    /// A `GtkDropDown` (gnome-rows.md GN-28, GN-83.6, GN-86.1, GN-86.2), and
+    /// a `GtkComboBox` with an entry the editable box (GN-92.22).
     Gtk,
     /// An `NSPopUpButton`, and an `NSComboBox` the editable box
     /// (macos-rows.md F2I-5.1, F2I-5.2, MENUS-5.1).
@@ -91,7 +91,7 @@ impl Rule {
     }
 
     /// The row current as the list opens, the one at `selected` chosen: the
-    /// first under GTK's rule (GN-86.2), and under WinUI's where none is
+    /// first under GTK's rule (GN-86.2, GN-92.22), and under WinUI's where none is
     /// chosen (E60).
     pub(crate) fn current_at_opening(self, selected: Option<usize>) -> Option<usize> {
         match self {
@@ -109,14 +109,16 @@ impl Rule {
 
     /// Whether the list opens with its first row current and draws no row
     /// so but the one under the pointer: GTK's focused row draws nothing
-    /// (GN-83.6).
+    /// (GN-83.6). In the list of its editable box the focused row is the one
+    /// drawn so (GN-92.27), which the list sees to.
     pub(crate) fn lights_the_pointers_row_alone(self) -> bool {
         self == Self::Gtk
     }
 
     /// Whether `event` is a key that opens the closed list of a box of
     /// `keys`, a drop-down's or an editable one's; WinUI's are
-    /// [`super::winui::closed`]'s.
+    /// [`super::winui::closed`]'s, and those of GTK's editable box, which go
+    /// by its part with the focus, the combo box's own.
     pub(crate) fn opens(self, event: &Event, keys: ListKeys) -> bool {
         let Event::Keyboard(keyboard::Event::KeyPressed {
             key: Key::Named(named),
@@ -158,12 +160,20 @@ impl Rule {
             return Act::PassOn;
         };
         let all = keys == ListKeys::All;
-        let unread = if all && !is_shortcut(event) {
+        // GTK's editable box gives its open list the focus (GN-92.22).
+        let unread = if (all || self == Self::Gtk) && !is_shortcut(event) {
             Act::Stay
         } else {
             Act::PassOn
         };
         match self {
+            Self::Gtk if !all => {
+                return match editable_gtk(key, *modifiers, open) {
+                    // No mark is read of it.
+                    Some(Act::Mark(row)) => Act::Current(row),
+                    act => act.unwrap_or(unread),
+                };
+            }
             Self::Gtk => return gtk(key, *modifiers, open).unwrap_or(unread),
             Self::Win => return Act::PassOn,
             Self::Ns => {}
@@ -198,6 +208,15 @@ impl Rule {
             _ => unread,
         }
     }
+}
+
+/// What `key` does in the open list of GTK's editable box: as [`gtk`], the
+/// row with the focus the one Up and Down go on from and Enter takes
+/// (GN-92.22: Down and Return take the second row). Its other keys are not
+/// measured.
+fn editable_gtk(key: &Key, modifiers: Modifiers, open: &Open<'_>) -> Option<Act> {
+    let marked = open.current;
+    gtk(key, modifiers, &Open { marked, ..*open })
 }
 
 /// What `key` does in GTK's open list (GN-86.2), whose focused row

@@ -1660,6 +1660,24 @@ a_theme_file_states! {
 }
 
 a_theme_file_states! {
+    /// `combo_box.edit_arrow_focus`; the text's ring alone states none.
+    a_theme_file_states_the_combo_box_edit_arrow_focus:
+    combo_box.edit_arrow_focus = FocusIndicator::new(
+        FocusKind::Ring,
+        Stroke::uniform(1.0, BLUE),
+        Stroke::None,
+        0.0,
+        Some(Corners::uniform(5.5)),
+        None,
+    );
+    "widgets.combo_box",
+    "edit_arrow_focus = { kind = \"ring\", stroke = { width = 1.0, color = \"#0000ff\" }, \
+     inner_stroke = \"none\", offset = 0.0, corners = 5.5 }";
+    "edit_focus = { kind = \"ring\", stroke = { width = 1.0, color = \"#0000ff\" }, \
+     inner_stroke = \"none\", offset = 0.0, corners = 5.5 }"
+}
+
+a_theme_file_states! {
     /// `radio.dot_reveal`; a hover line over the circle alone states none.
     a_theme_file_states_the_radio_dot_reveal:
     radio.dot_reveal = crate::DotReveal::BreezeGrow;
@@ -2684,6 +2702,10 @@ fn the_new_keys_are_checked() -> TestResult {
             "widgets.toolbar.button_label_spaces",
         ),
         (
+            "[widgets.toolbar]\nimage_button_width = -36.0",
+            "widgets.toolbar.image_button_width",
+        ),
+        (
             "[widgets.combo_box]\nedit_arrow_inset = -2.0",
             "widgets.combo_box.edit_arrow_inset",
         ),
@@ -2815,6 +2837,13 @@ a_theme_file_states! {
     a_theme_file_states_the_toolbar_menu_arrow_room:
     toolbar.menu_arrow_room = 20.0;
     "widgets.toolbar", "menu_arrow_room = 20.0"; "layout = \"q_tool_bar\""
+}
+
+a_theme_file_states! {
+    /// `toolbar.image_button_width`; the arrow's room alone states none.
+    a_theme_file_states_the_toolbar_image_button_width:
+    toolbar.image_button_width = 36.0;
+    "widgets.toolbar", "image_button_width = 36.0"; "menu_arrow_room = 20.0"
 }
 
 /// `toolbar.text_button_as_push_button` in a theme file on kde-breeze, which states none; the

@@ -1767,7 +1767,13 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().tooltip(TooltipPatch::new().glides(false)));
     widgets(WidgetPatchMap::new().tooltip(
         TooltipPatch::new().dismissal(crate::TooltipDismissal::QToolTip),
-    ))
+    ));
+    also: [
+        // windows-rows.md W-125, W-126
+        Windows11 => crate::TooltipDismissal::WinUiToolTip,
+        // gnome-rows.md GN-92.19 to GN-92.21
+        Adwaita => crate::TooltipDismissal::GtkTooltip,
+    ]
 }
 
 a_patch_states! {
@@ -1852,14 +1858,17 @@ a_patch_states! {
     ))
 }
 
-/// `combo_box.edit_focus` (K905): kde-breeze alone states it; a patch states it, the field's own
-/// focus alone states none, and a ring of no finite offset is refused, the base's kept.
+/// `combo_box.edit_focus` (K905, GN-92.28): kde-breeze and adwaita alone state it, adwaita alone an
+/// `edit_arrow_focus`; a patch states it, the field's own focus alone states none, and a ring of no
+/// finite offset is refused, the base's kept.
 #[test]
 fn a_patch_states_the_combo_box_edit_focus() {
     for &preset in Preset::ALL {
-        let theme = Theme::preset(preset).resolve_current();
-        let stated = theme.combo_box.edit_focus.is_some();
-        assert_eq!(stated, preset == Preset::KdeBreeze, "{preset:?}");
+        let combo_box = Theme::preset(preset).resolve_current().combo_box;
+        let adwaita = preset == Preset::Adwaita;
+        let stated = combo_box.edit_focus.is_some();
+        assert_eq!(stated, adwaita || preset == Preset::KdeBreeze, "{preset:?}");
+        assert_eq!(combo_box.edit_arrow_focus.is_some(), adwaita, "{preset:?}");
     }
     let ring = |offset| {
         FocusIndicator::new(
@@ -1871,27 +1880,27 @@ fn a_patch_states_the_combo_box_edit_focus() {
             None,
         )
     };
-    let adwaita = |patch: ThemePatch| {
-        Theme::preset(Preset::Adwaita)
+    let windows = |patch: ThemePatch| {
+        Theme::preset(Preset::Windows11)
             .with_patch(patch)
             .resolve_current()
             .combo_box
             .edit_focus
     };
-    assert_eq!(adwaita(ThemePatch::new()), None);
+    assert_eq!(windows(ThemePatch::new()), None);
     let field = PartPatch::new().focus(Some(Arc::new(ring(1.0))));
     assert_eq!(
-        adwaita(ThemePatch::new().combo_box(ComboBoxRule::new().field(field))),
+        windows(ThemePatch::new().combo_box(ComboBoxRule::new().field(field))),
         None
     );
     assert_eq!(
-        adwaita(widgets(
+        windows(widgets(
             WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_focus(ring(1.0)))
         )),
         Some(ring(1.0))
     );
     assert_eq!(
-        adwaita(widgets(
+        windows(widgets(
             WidgetPatchMap::new().combo_box(ComboBoxPatch::new().edit_focus(ring(f32::NAN)))
         )),
         None
@@ -1899,7 +1908,7 @@ fn a_patch_states_the_combo_box_edit_focus() {
 }
 
 /// A patch of a combo box's `field` focus and of its list's margin states neither
-/// `combo_box.edit_focus` nor `edit_list_as_plain`: under adwaita, which leaves both `None`, the
+/// `combo_box.edit_focus` nor `edit_list_as_plain`: under windows-11, which leaves both `None`, the
 /// two datums stay unstated and the patched focus and margin stand on `field` and `list`, which
 /// an editable box takes under `None` (the datums' docs).
 #[test]
@@ -1913,7 +1922,7 @@ fn a_patch_of_the_field_s_focus_and_the_list_s_margin_states_neither_edit_datum(
         None,
     );
     let margin = Edges::all(-1.0);
-    let theme = Theme::preset(Preset::Adwaita)
+    let theme = Theme::preset(Preset::Windows11)
         .with_patch(
             ThemePatch::new().combo_box(
                 ComboBoxRule::new()
@@ -2102,6 +2111,40 @@ a_patch_states! {
         ToolbarPatch::new().layout(crate::widgets::ToolbarLayout::QToolBar)
     ));
     widgets(WidgetPatchMap::new().toolbar(ToolbarPatch::new().menu_arrow_room(20.0)))
+}
+
+/// `toolbar.image_button_width` (MAC-60.59): macOS 15's and 27's presets alone state it; a patch
+/// states it on macos-tahoe, where the arrow's room alone states none; it is a width, which the
+/// spacing scale leaves as it is.
+#[test]
+fn a_patch_states_the_toolbar_image_button_width() {
+    for &preset in Preset::ALL {
+        let theme = Theme::preset(preset).resolve_current();
+        let want = match preset {
+            Preset::MacosMonterey => Some(40.0),
+            Preset::MacosGoldenGate => Some(36.0),
+            _ => None,
+        };
+        assert_eq!(theme.toolbar.image_button_width, want, "{preset:?}");
+    }
+    let tahoe = |patch: ThemePatch| {
+        Theme::preset(Preset::MacosTahoe)
+            .with_patch(patch)
+            .resolve_current()
+            .toolbar
+            .image_button_width
+    };
+    let room = ToolbarPatch::new().menu_arrow_room(20.0);
+    assert_eq!(tahoe(widgets(WidgetPatchMap::new().toolbar(room))), None);
+    let width = ToolbarPatch::new().image_button_width(44.0);
+    assert_eq!(
+        tahoe(widgets(WidgetPatchMap::new().toolbar(width))),
+        Some(44.0)
+    );
+    let scaled = Theme::preset(Preset::MacosGoldenGate)
+        .with_patch(ThemePatch::new().spacing_scale(SCALE))
+        .resolve_current();
+    assert_eq!(scaled.toolbar.image_button_width, Some(36.0));
 }
 
 /// `toolbar.text_button_as_push_button` (gnome-black-box.md GN-51): adwaita alone states it; a

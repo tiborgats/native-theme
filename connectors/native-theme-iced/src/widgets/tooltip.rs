@@ -42,8 +42,8 @@ thread_local! {
 /// The tooltips shown so far.
 #[derive(Clone, Copy)]
 struct Showings {
-    /// When the last one was shown; none after a press, a key, the wheel or
-    /// the window's loss of the focus, as the two below.
+    /// When the last one was shown; none, as the two below, once something
+    /// has ended the time in which the next comes sooner ([`State::hides`]).
     last: Option<Instant>,
     /// When it was hidden, where it is.
     closed: Option<Instant>,
@@ -211,9 +211,23 @@ struct State {
     appear: Appear,
     /// Whether the last event found the pointer on the control, and where.
     over: Option<Point>,
+    /// The tip was hidden by an event, which has no time: the next frame's is
+    /// the time it closed at.
+    closing: bool,
+    /// The tip waits for a move of the pointer: under
+    /// [`TooltipDismissal::QToolTip`] as the window became the active one with
+    /// the pointer on the control, or a key came while the tip waited (K974,
+    /// K1284); under [`TooltipDismissal::GtkTooltip`] after what hid it
+    /// (GN-92.20).
+    unmoved: bool,
+    /// Whether the control held the focus at the last frame with the pointer
+    /// on it or its tip shown, where the rule asks.
+    focused: Option<bool>,
     /// What [`TooltipDismissal::QToolTip`] goes by; at rest under any other
     /// rule.
     qt: QtState,
+    /// What [`TooltipDismissal::WinUiToolTip`] goes by, as `qt`.
+    win_ui: WinUiState,
 }
 
 /// What a tooltip under [`TooltipDismissal::QToolTip`] knows of its window.
@@ -221,18 +235,28 @@ struct State {
 struct QtState {
     /// The window is not the active one: no tip comes.
     inactive: bool,
-    /// The window became the active one with the pointer on the control, or a
-    /// key came while the tip waited: the tip waits for a move of the pointer
-    /// (K974, K1284).
-    unmoved: bool,
     /// A press or the wheel came with the pointer on the control since the
     /// window was last left, and the pointer has not left the control: the
     /// tip waits until it has, also where the window becomes the active one
     /// by that press, before or after it.
     pressed: bool,
-    /// Whether the control held the focus at the last frame with the pointer
-    /// on it or its tip shown.
-    focused: Option<bool>,
+}
+
+/// What a tooltip under [`TooltipDismissal::WinUiToolTip`] knows (W-125).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct WinUiState {
+    /// Ctrl is held and nothing else was pressed since.
+    ctrl: bool,
+    /// Where the control of the shown tip stood in the window as it came.
+    place: Option<Point>,
+    /// It stands elsewhere since.
+    moved: bool,
+    /// Something but Ctrl hid the tip, or kept it from showing, and the
+    /// pointer has not left the control: one round it with a tooltip of its
+    /// own gets its own at the pointer's next move (W-126).
+    given_up: bool,
+    /// The pointer made that move.
+    yields: bool,
 }
 
 /// Whether a widget an operation reaches holds the focus.
@@ -264,15 +288,116 @@ impl State {
         self.appear.is_shown(self.is_open(), comings) && !Showings::is_replaced(self.number)
     }
 
-    /// A press, a key, the wheel or the window's loss of the focus: the tip
-    /// goes, or does not come.
-    fn dismiss(&mut self) {
-        Showings::forget();
+    /// The tip goes, or does not come; where that `ends` the time in which
+    /// the next one comes sooner, that one waits its whole delay.
+    fn dismiss(&mut self, ends: bool) {
+        self.closing |= self.is_open();
+        if ends {
+            Showings::forget();
+        }
         self.phase = if self.over.is_some() {
             Phase::Spent
         } else {
             Phase::Away
         };
+    }
+
+    /// Whether `event` hides the tip under `rule`, beside the pointer's
+    /// leaving; where it does, whether it also ends the time in which the
+    /// next one comes sooner. The event `is_taken` where the control, or one
+    /// before it, has captured it.
+    fn hides(
+        &mut self,
+        rule: Option<TooltipDismissal>,
+        event: &Event,
+        is_taken: bool,
+    ) -> Option<bool> {
+        let is_touch = matches!(event, Event::Touch(touch::Event::FingerPressed { .. }));
+        let is_press = is_touch || matches!(event, Event::Mouse(mouse::Event::ButtonPressed(_)));
+        let is_wheel = matches!(event, Event::Mouse(mouse::Event::WheelScrolled { .. }));
+        let is_key = matches!(event, Event::Keyboard(keyboard::Event::KeyPressed { .. }));
+        let is_left = matches!(event, Event::Window(window::Event::Unfocused));
+        let is_ctrl = self.ctrl_alone(event);
+        match rule {
+            Some(TooltipDismissal::QToolTip) => (is_press || is_wheel || is_left).then_some(true),
+            Some(TooltipDismissal::GtkTooltip) => (is_press || is_wheel || is_key).then_some(false),
+            Some(TooltipDismissal::WinUiToolTip) => {
+                let is_pointer = is_touch
+                    || matches!(
+                        event,
+                        Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                    );
+                let leaves = is_ctrl || is_left && self.focused == Some(true);
+                (is_pointer && is_taken || leaves && self.is_open()).then_some(false)
+            }
+            _ => (is_press || is_wheel || is_key || is_left).then_some(is_left),
+        }
+    }
+
+    /// Whether `event` is the release of Ctrl, held alone since its press.
+    fn ctrl_alone(&mut self, event: &Event) -> bool {
+        let is_ctrl =
+            |key: &keyboard::Key| *key == keyboard::Key::Named(keyboard::key::Named::Control);
+        let others = |held: &keyboard::Modifiers| held.alt() || held.shift() || held.logo();
+        match event {
+            Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
+                self.win_ui.ctrl = is_ctrl(key) && !others(modifiers);
+                false
+            }
+            Event::Keyboard(keyboard::Event::KeyReleased { key, modifiers, .. })
+                if is_ctrl(key) =>
+            {
+                std::mem::take(&mut self.win_ui.ctrl) && !others(modifiers)
+            }
+            _ => false,
+        }
+    }
+
+    /// Notes that the control stands at `at` in the window, and whether it
+    /// moved there under its shown tip, by more than half a pixel (W-125).
+    fn note_place(&mut self, at: Point) {
+        if !self.is_open() {
+            return;
+        }
+        let from = *self.win_ui.place.get_or_insert(at);
+        self.win_ui.moved |= (at.x - from.x).abs() > 0.5 || (at.y - from.y).abs() > 0.5;
+    }
+
+    /// The pointer moved, now `over` the control: a tip that waited for it
+    /// begins its delay. Whether that needs a frame.
+    fn pointer_moved(&mut self, over: Option<Point>) -> bool {
+        let waited = std::mem::take(&mut self.unmoved);
+        if waited && over.is_some() && matches!(self.phase, Phase::Spent | Phase::Away) {
+            self.phase = Phase::Away;
+            return true;
+        }
+        false
+    }
+
+    /// Whether the control, the pointer `over` it, leaves it to one round it
+    /// with a tooltip of its own from `event` on ([`WinUiState::yields`]).
+    fn yields(&mut self, event: &Event, over: Option<Point>) -> bool {
+        let win_ui = &mut self.win_ui;
+        win_ui.given_up &= over.is_some();
+        win_ui.yields &= win_ui.given_up;
+        win_ui.yields |=
+            win_ui.given_up && matches!(event, Event::Mouse(mouse::Event::CursorMoved { .. }));
+        win_ui.yields
+    }
+
+    /// What another rule than `rule` kept is none of this one's: the theme
+    /// may change with the pointer on the control, or in an inactive window.
+    fn keep_to(&mut self, rule: Option<TooltipDismissal>) {
+        let is_qt = rule == Some(TooltipDismissal::QToolTip);
+        if !is_qt {
+            self.qt = QtState::default();
+        }
+        if !is_qt && rule != Some(TooltipDismissal::GtkTooltip) {
+            self.unmoved = false;
+        }
+        if rule != Some(TooltipDismissal::WinUiToolTip) {
+            self.win_ui = WinUiState::default();
+        }
     }
 
     /// What `event` changes of a tip under [`TooltipDismissal::QToolTip`]
@@ -283,33 +408,27 @@ impl State {
         match event {
             Event::Window(window::Event::Unfocused) => {
                 self.qt.inactive = true;
-                self.qt.unmoved = false;
+                self.unmoved = false;
                 self.qt.pressed = false;
             }
             Event::Window(window::Event::Focused) => {
                 self.qt.inactive = false;
                 if self.over.is_some() && !self.is_open() {
                     self.phase = Phase::Spent;
-                    self.qt.unmoved = !self.qt.pressed;
+                    self.unmoved = !self.qt.pressed;
                 }
             }
             Event::Mouse(mouse::Event::ButtonPressed(_) | mouse::Event::WheelScrolled { .. })
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
-                self.qt.unmoved = false;
+                self.unmoved = false;
                 self.qt.pressed = over.is_some();
             }
-            Event::Mouse(mouse::Event::CursorMoved { .. }) if self.qt.unmoved => {
-                self.qt.unmoved = false;
-                if over.is_some() && self.phase == Phase::Spent {
-                    self.phase = Phase::Away;
-                    return true;
-                }
-            }
+            Event::Mouse(mouse::Event::CursorMoved { .. }) => return self.pointer_moved(over),
             Event::Keyboard(keyboard::Event::KeyPressed { .. })
                 if over.is_some() && matches!(self.phase, Phase::Away | Phase::Waiting { .. }) =>
             {
                 self.phase = Phase::Spent;
-                self.qt.unmoved = true;
+                self.unmoved = true;
             }
             _ => {}
         }
@@ -317,17 +436,24 @@ impl State {
     }
 
     /// Notes at a frame whether the control holds the focus, `None` where
-    /// the pointer is elsewhere and no tip shown. Where that changed, a
-    /// shown tip goes, and the next waits its whole delay (K930, K931).
-    fn note_focus(&mut self, focused: Option<bool>) {
-        let before = std::mem::replace(&mut self.qt.focused, focused);
+    /// the pointer is elsewhere and no tip shown. Where that changed under
+    /// `QToolTip`, a shown tip goes, and the next waits its whole delay (K930,
+    /// K931); under `WinUiToolTip` a shown one goes as its control loses the
+    /// focus (W-125).
+    fn note_focus(&mut self, rule: Option<TooltipDismissal>, focused: Option<bool>) {
+        let before = std::mem::replace(&mut self.focused, focused);
         if before.is_none() || focused.is_none() || before == focused {
             return;
         }
-        if self.is_open() {
-            self.dismiss();
-        } else {
-            Showings::forget();
+        match rule {
+            Some(TooltipDismissal::WinUiToolTip) => {
+                if self.is_open() && before == Some(true) {
+                    self.dismiss(false);
+                    self.win_ui.given_up = self.over.is_some();
+                }
+            }
+            _ if self.is_open() => self.dismiss(true),
+            _ => Showings::forget(),
         }
     }
 
@@ -335,6 +461,13 @@ impl State {
     /// brings.
     fn frame(&mut self, now: Instant, times: &Times) -> Option<Instant> {
         let over = self.over.is_some();
+        if std::mem::take(&mut self.win_ui.moved) && self.is_open() {
+            self.dismiss(false);
+            self.win_ui.given_up = over;
+        }
+        if std::mem::take(&mut self.closing) {
+            Showings::close(self.number, now);
+        }
         if Showings::is_replaced(self.number) {
             self.appear = Appear::default();
             if self.is_open() {
@@ -342,7 +475,7 @@ impl State {
             }
         }
         self.phase = match self.phase {
-            Phase::Away if over && !self.qt.inactive => times.waiting(now),
+            Phase::Away if over && !self.qt.inactive && !self.unmoved => times.waiting(now),
             Phase::Waiting { .. } | Phase::Spent if !over => Phase::Away,
             Phase::Shown { since, left } => Phase::Shown {
                 since,
@@ -354,6 +487,7 @@ impl State {
             && until <= now
         {
             self.number = Showings::show(now);
+            self.win_ui.place = None;
             self.phase = Phase::Shown {
                 since: now,
                 left: None,
@@ -380,7 +514,7 @@ impl State {
 /// A control taken out of the view takes its shown tip with it.
 impl Drop for State {
     fn drop(&mut self) {
-        if self.is_open() {
+        if self.is_open() || self.closing {
             Showings::close(self.number, Instant::now());
         }
     }
@@ -398,26 +532,39 @@ impl Drop for State {
 /// `tooltip_reshow_ms` before, or hidden less than that before where
 /// `tooltip_reshow_from` is `Closed`. It goes `tooltip_linger_ms` after the pointer
 /// has left, and `tooltip_hide_ms` after it was shown, later by
-/// `tooltip_hide_per_char` for a long text; a press, a key, the wheel or the
-/// window's loss of the focus hides it at once, and it then stays away until
-/// the pointer has left the control and come back. Where the theme states
-/// `tooltip.dismissal` `QToolTip` (kde-breeze), a key hides none (K930) but
-/// ends, as the others do, the time in which the next comes quickly (K931),
-/// and keeps one still waiting from showing until the pointer has moved on
-/// the control and then rested for the whole `tooltip_show_ms` (K1284);
-/// the control's gaining or losing the keyboard focus hides it too; and in a
-/// window that is not the active one none comes, nor, once it is the active
-/// one again, before the pointer moves on the control (K974). iced tells a
-/// widget nothing of the focus of others: a focus that moves between two of
-/// them hides no tooltip.
-/// A time the theme leaves unstated is none: it shows and goes
-/// at once, and stays while the pointer does. It fades in over
-/// `tooltip.panel`'s transition and out over `tooltip.exit_transition`,
-/// but for a tooltip that another control's replaces, which is gone as the
-/// other shows (K97).
+/// `tooltip_hide_per_char` for a long text. A time the theme leaves unstated
+/// is none: it shows and goes at once, and stays while the pointer does. It
+/// fades in over `tooltip.panel`'s transition and out over
+/// `tooltip.exit_transition`, but for a tooltip that another control's
+/// replaces, which is gone as the other shows (K97).
+///
+/// What else hides it at once is `tooltip.dismissal`'s to say:
+///
+/// * nothing stated: a press, a key, the wheel or the window's loss of the
+///   focus. It then stays away until the pointer has left the control and
+///   come back, and the last ends the time in which the next comes quickly;
+/// * `QToolTip` (kde-breeze): the same but a key, which hides none (K930),
+///   and the control's gaining or losing the keyboard focus. Each ends the
+///   time in which the next comes quickly, a key too (K931), and a key keeps
+///   one still waiting from showing until the pointer has moved on the
+///   control and then rested for the whole `tooltip_show_ms` (K1284). In a
+///   window that is not the active one none comes, nor, once it is the active
+///   one again, before the pointer moves on the control (K974). iced tells a
+///   widget nothing of the focus of others: a focus that moves between two of
+///   them hides no tooltip;
+/// * `GtkTooltip` (adwaita): a press, a key or the wheel, and the pointer's
+///   next move on the control brings it back (GN-92.19 to GN-92.21);
+/// * `WinUiToolTip` (windows-11): the left button's press that the control
+///   takes, Ctrl alone at its release, the control's losing the keyboard
+///   focus, with the window's too, and the control's moving in the window, as
+///   a scroll moves it. It then stays away until the pointer has left the
+///   control (W-125, W-126).
 ///
 /// Of two controls with a tooltip, one inside the other, the inner one
-/// shows its own while the pointer is on it, and the outer one none.
+/// shows its own while the pointer is on it, and the outer one none; but
+/// under `WinUiToolTip`, once anything but Ctrl hid the inner one's, the
+/// outer one's comes after the pointer's next move, until the pointer has
+/// left the inner one (W-126).
 ///
 /// An empty text shows no tooltip.
 ///
@@ -432,8 +579,8 @@ pub struct Tooltip<'a, Message, Renderer> {
     id: Option<widget::Id>,
     times: Times,
     comings: Comings,
-    /// `tooltip.dismissal` `QToolTip`.
-    qt: bool,
+    /// `tooltip.dismissal`.
+    rule: Option<TooltipDismissal>,
 }
 
 impl<'a, Message, Renderer> Tooltip<'a, Message, Renderer>
@@ -472,7 +619,7 @@ where
             id: None,
             times,
             comings: Comings::tooltip(r),
-            qt: t.dismissal == Some(TooltipDismissal::QToolTip),
+            rule: t.dismissal,
         })
     }
 
@@ -581,9 +728,15 @@ where
         } else {
             cursor.position_over(layout.bounds())
         };
-        IS_CLAIMED.set(before || is_claimed || over.is_some());
+        let yields = state_mut::<State>(tree).is_some_and(|state| {
+            state.keep_to(self.rule);
+            state.yields(event, over)
+        });
+        IS_CLAIMED.set(before || is_claimed || over.is_some() && !yields);
         let is_open = state_of::<State>(tree).is_some_and(State::is_open);
-        let focused = if self.qt
+        let is_qt = self.rule == Some(TooltipDismissal::QToolTip);
+        let asks_focus = is_qt || self.rule == Some(TooltipDismissal::WinUiToolTip);
+        let focused = if asks_focus
             && (over.is_some() || is_open)
             && matches!(event, Event::Window(window::Event::RedrawRequested(_)))
             && let Some(child) = tree.children.first_mut()
@@ -603,22 +756,28 @@ where
         if let Some(state) = state_mut::<State>(tree) {
             let was_drawn = state.is_drawn(&self.comings);
             let was_open = state.is_open();
-            if self.qt && !self.is_empty && state.qt_event(event, over) {
+            let is_gtk = self.rule == Some(TooltipDismissal::GtkTooltip);
+            let is_move = matches!(event, Event::Mouse(mouse::Event::CursorMoved { .. }));
+            if !self.is_empty
+                && (is_qt && state.qt_event(event, over)
+                    || is_gtk && is_move && state.pointer_moved(over))
+            {
                 shell.request_redraw();
             }
+            let hides = state.hides(self.rule, event, shell.is_event_captured());
             match event {
                 _ if self.is_empty => *state = State::default(),
-                Event::Keyboard(keyboard::Event::KeyPressed { .. }) if self.qt => {
-                    Showings::forget();
-                }
-                Event::Mouse(
-                    mouse::Event::ButtonPressed(_) | mouse::Event::WheelScrolled { .. },
-                )
-                | Event::Touch(touch::Event::FingerPressed { .. })
-                | Event::Keyboard(keyboard::Event::KeyPressed { .. })
-                | Event::Window(window::Event::Unfocused) => {
+                _ if hides.is_some() => {
                     state.over = over;
-                    state.dismiss();
+                    state.unmoved |= is_gtk;
+                    state.dismiss(hides == Some(true));
+                    // Ctrl leaves WinUI's control the one the tooltip is of.
+                    state.win_ui.given_up |= self.rule == Some(TooltipDismissal::WinUiToolTip)
+                        && over.is_some()
+                        && !matches!(event, Event::Keyboard(_));
+                }
+                Event::Keyboard(keyboard::Event::KeyPressed { .. }) if is_qt => {
+                    Showings::forget();
                 }
                 Event::Mouse(_) => {
                     if over.is_some() != state.over.is_some() {
@@ -634,8 +793,8 @@ where
                 }
                 Event::Window(window::Event::RedrawRequested(now)) => {
                     state.over = over;
-                    if self.qt {
-                        state.note_focus(focused);
+                    if asks_focus {
+                        state.note_focus(self.rule, focused);
                     }
                     if let Some(next) = state.frame(*now, &self.times) {
                         shell.request_redraw_at(next);
@@ -697,10 +856,17 @@ where
         viewport: &Rectangle,
         translation: Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
+        let control = moved(layout.bounds(), translation);
+        // iced hands a widget its place in the window here alone, before each
+        // event.
+        if self.rule == Some(TooltipDismissal::WinUiToolTip)
+            && let Some(state) = state_mut::<State>(tree)
+        {
+            state.note_place(control.position());
+        }
         let shown = state_of::<State>(tree)
             .filter(|state| state.is_drawn(&self.comings))
             .map(|state| (state.is_open(), state));
-        let control = moved(layout.bounds(), translation);
         let shown = shown.map(|(is_open, state)| {
             let pointer = state.over.map_or(control.position(), |at| {
                 Point::new(at.x + translation.x, at.y + translation.y)
