@@ -9,6 +9,8 @@ use crate::widgets::drop_down::tests::{drawn, drawn_at, key_event};
 use crate::widgets::text_field::tests::{El, TestResult, Window, assert_between};
 use crate::widgets::window_scale;
 
+mod dismissal;
+
 const SIZE: Size = Size::new(500.0, 200.0);
 /// The controls' size, the first one's corner and the room between two.
 const CONTROL: Size = Size::new(80.0, 30.0);
@@ -494,12 +496,14 @@ fn the_inner_of_two_tooltips_shows_alone() -> TestResult {
     Ok(())
 }
 
-/// A press, a key, the wheel and the window's loss of the focus (K98) hide
-/// the tooltip, which fades, and reach the window; it stays away while the pointer rests on the control, and
-/// comes again once the pointer has left and come back.
+/// Where the theme states no dismissal a press, a key, the wheel and the
+/// window's loss of the focus hide the tooltip, which fades, and reach the
+/// window; it stays away while the pointer rests on the control, and comes
+/// again once the pointer has left and come back.
 #[test]
 fn a_press_hides_it_at_once() -> TestResult {
-    let r = dark();
+    let mut r = dark();
+    r.tooltip.dismissal = None;
     let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
     let wheel = Event::Mouse(mouse::Event::WheelScrolled {
         delta: mouse::ScrollDelta::Lines { x: 0.0, y: 1.0 },

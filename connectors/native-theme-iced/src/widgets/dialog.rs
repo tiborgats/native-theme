@@ -15,8 +15,9 @@ use iced_core::{
 use iced_widget::Space;
 use native_theme::icons::IconSet;
 use native_theme::{
-    DialogButtonAlign, DialogButtonRole, DialogDefaultButton, DialogInteraction, Direction, Edges,
-    OverlayDialogPlacement, ResolvedTheme, Stroke, WidgetState,
+    DialogButtonAlign, DialogButtonRole, DialogButtonShares, DialogDefaultButton,
+    DialogInteraction, Direction, Edges, OverlayDialogPlacement, ResolvedTheme, Stroke,
+    WidgetState,
 };
 
 use super::appear::{Appear, Comings};
@@ -40,7 +41,7 @@ mod tests;
 
 pub(crate) use focus::meet_no_ends;
 use focus::{Covered, Ends, Held, Owed, Reopen};
-use footer::Footer;
+use footer::{Footer, Narrow};
 use inside::{Measured, Within};
 use stand::{Stand, Start};
 
@@ -62,6 +63,9 @@ pub(crate) struct DialogLook {
     /// Whether the panel is as wide as its parts need; else as it may be.
     from_content: bool,
     button_gap: f32,
+    /// How the application's own buttons share the footer's width, and how a
+    /// row of standard ones does.
+    narrow: [Narrow; 2],
     /// Where the buttons stand along the footer (`dialog.button_align`):
     /// the trailing end where the theme states none.
     button_align: Option<DialogButtonAlign>,
@@ -177,12 +181,13 @@ struct Paddings {
     /// The panel's own with its line, and the line.
     panel: Padding,
     line: f32,
-    /// The header's and the footer's, where the theme states both: each
-    /// from the panel's outer edge, its line inside it, as Kirigami lays
-    /// them (kde-more.md K255: the close button's box 8 from the outer top
-    /// and right, the header 8 + 34 + 9 = 51 high; the footer 50 high, its
-    /// buttons' boxes 8 above the outer bottom and 8 in from the outer
-    /// right edge).
+    /// The header's and the footer's, where the theme states both, each
+    /// from the panel's outer edge. Where the theme counts them from there
+    /// (`dialog.header_footer_from_outer_edge`, Kirigami: kde-more.md K255:
+    /// the close button's box 8 from the outer top and right, the header
+    /// 8 + 34 + 9 = 51 high; the footer 50 high, its buttons' boxes 8 above
+    /// the outer bottom and 8 in from the outer right edge) as stated, else
+    /// with the panel's line on the sides that lie on it.
     ends: Option<(Padding, Padding)>,
     /// The room between two of the three where one padding goes round all:
     /// `layout.widget_gap`.
@@ -198,17 +203,23 @@ impl Paddings {
         let d = &r.dialog;
         let line = line_width(&d.panel);
         let rtl = r.context.direction == Direction::Rtl;
-        let inside = |own: &Edges| {
+        // The line counts at the sides and at the area's outer end.
+        let past = if d.header_footer_from_outer_edge == Some(true) {
+            0.0
+        } else {
+            line
+        };
+        let inside = |own: &Edges, above: f32, below: f32| {
             let (left, right) = if rtl {
                 (own.right, own.left)
             } else {
                 (own.left, own.right)
             };
             Padding {
-                top: own.top,
-                right,
-                bottom: own.bottom,
-                left,
+                top: own.top + above,
+                right: right + past,
+                bottom: own.bottom + below,
+                left: left + past,
             }
         };
         Self {
@@ -216,7 +227,7 @@ impl Paddings {
             line,
             ends: (d.header_padding.as_ref())
                 .zip(d.footer_padding.as_ref())
-                .map(|(header, footer)| (inside(header), inside(footer))),
+                .map(|(header, footer)| (inside(header, past, 0.0), inside(footer, 0.0, past))),
             gap: r.layout.widget_gap.unwrap_or_default(),
             title_close: d
                 .title_close_gap
@@ -283,6 +294,11 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
         margin: d.window_margin.unwrap_or_default().max(0.0),
         from_content: d.width_from_content != Some(false),
         button_gap: d.button_gap,
+        narrow: match (d.button_row_stacks, d.button_row_shares) {
+            (Some(true), _) => [Narrow::Stacked; 2],
+            (_, Some(DialogButtonShares::EqualUpToNatural)) => [Narrow::Rows, Narrow::Shares],
+            _ => [Narrow::Rows; 2],
+        },
         button_align: d.button_align,
         rtl: r.context.direction == Direction::Rtl,
         comings: Comings::dialog(r),
@@ -336,7 +352,9 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 /// A dialog over `base`, the window it belongs to: the window dimmed by
 /// `colors.scrim`, over it `dialog.panel` in the middle with a title, the
 /// content, which scrolls where it has no room, and a row of buttons.
-/// The panel stands half the room it leaves in from each edge; where the
+/// The panel stands half the room it leaves in from each edge, where the
+/// theme states `dialog.placement` `Centered` and where it states no place,
+/// as iced has no dialog and so no place of its own; where the
 /// theme states Kirigami's placement (`layout.overlay_dialog_placement`,
 /// kde-breeze's) in whole pixels, the half rounded up, in the window's
 /// overlay as KDE holds it below scale 1, its fill on the device pixels Qt
@@ -525,19 +543,28 @@ where
     /// where it names none: under a right-to-left theme the ends swap, the
     /// first button rightmost. Those that
     /// do not fit beside the others go to a further row, as far below as the
-    /// buttons are apart. A space that fills parts the buttons before it
+    /// buttons are apart; where the theme states `dialog.button_row_stacks`
+    /// `true` each then has a row of its own. A space that fills parts the buttons before it
     /// from those after it and does not widen the panel.
     /// [`crate::dialog_button_order`] says which of them is the first.
     #[must_use]
-    pub fn footer<E>(mut self, buttons: impl IntoIterator<Item = E>) -> Self
+    pub fn footer<E>(self, buttons: impl IntoIterator<Item = E>) -> Self
     where
         E: Into<Element<'a, Message, Theme, Renderer>>,
     {
+        let [narrow, _] = self.look.narrow;
+        self.footer_of(buttons.into_iter().map(Into::into), narrow)
+    }
+
+    /// [`Self::footer`], its buttons laid as `narrow` says where they do not
+    /// fit in one row.
+    fn footer_of(
+        mut self,
+        buttons: impl Iterator<Item = Element<'a, Message, Theme, Renderer>>,
+        narrow: Narrow,
+    ) -> Self {
         let [_, _, _, slot, _] = &mut self.parts;
-        *slot = Element::new(Footer::new(
-            buttons.into_iter().map(Into::into),
-            self.look.button_gap,
-        ));
+        *slot = Element::new(Footer::new(buttons, self.look.button_gap, narrow));
         self.has_footer = true;
         self
     }
@@ -560,6 +587,14 @@ where
     /// ([`DialogButton::default_where_unstated`]). Enter presses it only
     /// where the theme states `dialog.interaction` `QDialog`
     /// ([`Dialog`]).
+    ///
+    /// Where the theme states `dialog.button_row_shares` `EqualUpToNatural`
+    /// (kde-breeze, kde-more.md K833, K1070) the buttons stay in one row at
+    /// every width: each is at most an equal share of it in whole pixels
+    /// wide, its label shortened with "…", what a narrower one leaves going
+    /// to no other, so that a long label is cut beside a short one at the
+    /// dialog's own width too. A row with an action of the application's own,
+    /// which never narrows, goes on in further rows as [`Self::footer`]'s.
     ///
     /// # Errors
     ///
@@ -594,7 +629,10 @@ where
             }
             row.push(Element::from(made));
         }
-        Ok(self.footer(row))
+        let [own, standard] = self.look.narrow;
+        let has_own = (buttons.iter()).any(|button| button.role == DialogButtonRole::Action);
+        let narrow = if has_own { own } else { standard };
+        Ok(self.footer_of(row.into_iter(), narrow))
     }
 
     /// The message the close button beside the title sends, where the theme

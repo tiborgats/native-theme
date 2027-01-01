@@ -19,6 +19,8 @@ use crate::widgets::text_field::tests::{
     assert_focus_fades_from_the_hovered_line, kde, lined,
 };
 
+mod frame;
+
 const SIZE: Size = Size::new(300.0, 200.0);
 const ID: &str = "table";
 

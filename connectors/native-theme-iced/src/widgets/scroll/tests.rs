@@ -8,6 +8,9 @@ use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_be
 const ID: &str = "area";
 const WINDOW: Size = Size::new(300.0, 300.0);
 
+mod painted_width;
+mod widths;
+
 /// An area of `r` 200 by 200 scrolling `direction` over content of
 /// `content`, as [`ID`].
 fn area(
@@ -194,7 +197,8 @@ fn the_handle_is_its_share() -> TestResult {
     ] {
         let size = Size::new(200.0, content);
         for (offset, start) in [(0.0, 0.0), (content - 200.0, 200.0 - length)] {
-            let bars = ours.bars(area, view, size, Vector::new(0.0, offset));
+            let widths = ours.look.at_rest();
+            let bars = ours.bars(area, view, size, Vector::new(0.0, offset), widths);
             let bar = bars.vertical.ok_or("no vertical bar")?;
             assert_eq!(
                 bar.groove,
@@ -916,7 +920,7 @@ fn the_notch_after_the_inner_end_moves_the_outer() -> TestResult {
 #[test]
 fn the_wheel_over_a_bar_scrolls_its_area() -> TestResult {
     let r = kde();
-    let groove = scroll_look(&r, WidgetState::UNFOCUSED_VIEW)?.bars[0].groove;
+    let [groove, _] = scroll_look(&r, WidgetState::UNFOCUSED_VIEW)?.bars[0].at_rest();
     assert!(groove > 0.0);
     let mut window = Window::new(nested(&r)?, WINDOW)?;
     let on_bar = at(150.0 - groove / 2.0, 150.0);
@@ -994,7 +998,9 @@ fn the_handle_keeps_off_only_a_drawn_line() -> TestResult {
             .resolve(&ThemeContext::light());
         let look = scroll_look(&r, WidgetState::UNFOCUSED_VIEW)?;
         assert_eq!(look.bars[0].inside, inside, "corners {corners:?}");
-        assert_eq!(look.bars[0].track.draws_line(), corners.is_none());
+        for track in &look.bars[0].tracks {
+            assert_eq!(track.draws_line(), corners.is_none());
+        }
     }
     Ok(())
 }
@@ -1070,7 +1076,8 @@ fn an_unstated_handle_is_iceds_own() -> TestResult {
     let over = at(50.0, 50.0);
     let _ = redraw(&mut window, over);
     let shot = window.shot_under(1.0, over);
-    let x = (200.0 - bar.groove / 2.0) as u32;
+    let [groove, _] = bar.at_rest();
+    let x = (200.0 - groove / 2.0) as u32;
     let own = Theme::Light.extended_palette().background.strongest.color;
     let [red, green, blue, _] = own.into_rgba8();
     assert!(same(

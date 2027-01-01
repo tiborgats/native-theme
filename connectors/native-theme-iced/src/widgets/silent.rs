@@ -116,7 +116,7 @@ fn unstated_corners_are_the_styles_own() -> text_field::tests::TestResult {
                 let mut looks = Vec::new();
                 for view in [WidgetState::NONE, scroll::DISABLED_VIEW] {
                     for bar in *scroll::scroll_look(r, view)?.bars {
-                        looks.push(bar.track);
+                        looks.extend(bar.tracks);
                         looks.extend(bar.thumbs);
                     }
                 }

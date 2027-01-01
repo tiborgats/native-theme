@@ -8,6 +8,7 @@ use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_be
 
 mod ring_tests;
 mod switch_track;
+mod thumb_inset;
 
 const SIZE: Size = Size::new(240.0, 60.0);
 const ID: &str = "check";

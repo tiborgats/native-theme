@@ -45,6 +45,22 @@ pub(super) struct Footer<'a, Message, Renderer> {
     buttons: Vec<Element<'a, Message, Theme, Renderer>>,
     /// The room between two buttons and between two rows.
     gap: f32,
+    narrow: Narrow,
+}
+
+/// How the buttons stand where they do not fit in one row.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Narrow {
+    /// In as many rows as they need.
+    Rows,
+    /// Each in a row of its own (`dialog.button_row_stacks` `true`).
+    Stacked,
+    /// In the one row, each at most an equal share of it in whole pixels
+    /// (`dialog.button_row_shares` `EqualUpToNatural`, kde-more.md K1070),
+    /// where all fit too: at the dialog's own width, measured with each as
+    /// wide as it is, a wider one is cut beside a narrower. What a narrower
+    /// one leaves goes to no other, and none has a least width.
+    Shares,
 }
 
 impl<'a, Message, Renderer> Footer<'a, Message, Renderer>
@@ -54,34 +70,50 @@ where
     pub(super) fn new(
         buttons: impl Iterator<Item = Element<'a, Message, Theme, Renderer>>,
         gap: f32,
+        narrow: Narrow,
     ) -> Self {
         Self {
             buttons: buttons
                 .filter(|button| !button.as_widget().size_hint().is_void())
                 .collect(),
             gap,
+            narrow,
         }
     }
 
-    /// The buttons in rows no wider than the room of `limits`.
+    /// The buttons in rows no wider than the room of `limits`, as
+    /// [`Narrow`] says.
     fn rows(
         &mut self,
         trees: &mut [Tree],
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        let room = limits.max().width;
-        let own = layout::Limits::with_compression(Size::ZERO, limits.max(), Size::new(true, true));
+        let Size {
+            width: room,
+            height,
+        } = limits.max();
+        let widest = if self.narrow == Narrow::Shares {
+            let count = self.buttons.len() as f32;
+            let gaps = self.gap * (count - 1.0);
+            ((room - gaps) / count).floor().max(0.0)
+        } else {
+            room
+        };
+        let most = Size::new(widest, height);
+        let own = layout::Limits::with_compression(Size::ZERO, most, Size::new(true, true));
         let mut rows: Vec<(Vec<layout::Node>, Size)> = vec![(Vec::new(), Size::ZERO)];
         for (button, tree) in self.buttons.iter_mut().zip(trees) {
             let node = button.as_widget_mut().layout(tree, renderer, &own);
             let size = node.size();
             // What only parts the buttons takes no room here.
             let is_first = |row: Size| row.width <= 0.0 || size.width <= 0.0;
-            if rows
-                .last()
-                .is_some_and(|(_, row)| !is_first(*row) && row.width + self.gap + size.width > room)
-            {
+            let is_over = |row: Size| match self.narrow {
+                Narrow::Rows => row.width + self.gap + size.width > room,
+                Narrow::Stacked => true,
+                Narrow::Shares => false,
+            };
+            if (rows.last()).is_some_and(|(_, row)| !is_first(*row) && is_over(*row)) {
                 rows.push((Vec::new(), Size::ZERO));
             }
             let Some((nodes, row)) = rows.last_mut() else {
@@ -146,6 +178,10 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
+        // Without bounds while the dialog measures its own width.
+        if self.narrow == Narrow::Shares && limits.max().width.is_finite() {
+            return self.rows(&mut tree.children, renderer, limits);
+        }
         let size = self.size();
         let mut row = |limits: &layout::Limits| {
             flex::resolve(

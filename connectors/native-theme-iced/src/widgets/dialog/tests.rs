@@ -15,7 +15,9 @@ use crate::widgets::drop_down::tests::{held_key, key_event, not_static_noto_sans
 use crate::widgets::text_field::tests::{TestResult, assert_between, kde, renderer};
 use crate::widgets::{ButtonKind, DropDown, TextArea, TextField};
 
+mod areas;
 mod entrance;
+mod narrow;
 
 type View<'a> = Element<'a, Msg, Theme, iced::Renderer>;
 
@@ -3496,7 +3498,7 @@ fn a_content_that_scrolls_keeps_its_width_beside_the_bar() -> TestResult {
     let mut stage = Stage::of(App::new(kde(), Content::Box(0.0, 20.0)), tall)?;
     let (low, line) = (panel(&mut stage)?, stage.bounds("line")?);
     let [bar, _] = *crate::widgets::scroll::scroll_look(&stage.app.r, WidgetState::NONE)?.bars;
-    let groove = bar.groove;
+    let [groove, _] = bar.at_rest();
     assert!(groove > 0.0, "precondition");
     for height in [240.0, 600.0] {
         stage.app.content = Content::Box(0.0, height);

@@ -46,6 +46,7 @@ mod mirrored;
 mod mnemonic;
 mod number_field;
 mod pane_drag;
+mod pane_grab;
 mod popover;
 mod progress_bar;
 #[cfg(feature = "markdown")]
@@ -55,6 +56,7 @@ mod ring_timeout_tests;
 mod row;
 mod rows;
 mod scroll;
+mod search_match;
 mod segmented;
 mod selection;
 mod side_bar;
@@ -125,6 +127,7 @@ pub(crate) use mnemonic::{
     Dispatch, deferred, defers, dispatch, dispatched, dispatching, forwarding,
 };
 pub use number_field::{FieldNumber, NumberField, NumberFieldFault};
+pub use pane_grab::pane_grid_leeway;
 pub use popover::{AnchoredPopover, Popover, popover};
 pub use progress_bar::ProgressBar;
 #[cfg(all(test, feature = "iced_aw"))]
@@ -135,6 +138,7 @@ pub use rows::ListRow;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use scroll::scroll_look;
 pub use scroll::{Scroll, ScrollArea, scroll};
+pub use search_match::match_highlighted;
 pub use segmented::Segmented;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use segmented::{

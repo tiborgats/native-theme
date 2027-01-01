@@ -73,7 +73,7 @@ pub(crate) struct SideBarLook {
     /// leaves unstated.
     pub(crate) padding: Padding,
     /// `sidebar.width`, where stated.
-    pub(crate) width: Option<f32>,
+    pub(crate) width: Option<SidebarWidth>,
 }
 
 /// `part`, the panel, its line on the edge towards the content alone, the
@@ -227,10 +227,7 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
         },
         margin,
         padding,
-        width: match s.width {
-            Some(SidebarWidth::Fixed(width)) => Some(width),
-            _ => None,
-        },
+        width: s.width,
     })
 }
 
@@ -263,9 +260,13 @@ pub(crate) fn side_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<SideBarL
 /// lacks it.
 ///
 /// The width is `width()` where set, else `sidebar.width` where the theme
-/// states one, else the widest row's; the height fills its room, as
-/// `iced_aw`'s side bar does. A side bar as wide as its widest row (no
-/// `width()`, no `sidebar.width` stated), in a row of shrinking height
+/// states one, else the widest row's: one stated as a part of the window's
+/// width is that part of the width the innermost [`crate::window_scale`]
+/// was laid in, the window's where it wraps the window's view, else of the
+/// room the side bar is laid in, which iced gives where nothing tells the
+/// window's. The height fills its room, as
+/// `iced_aw`'s side bar does. A side bar without a fixed width (no
+/// `width()`, no fixed `sidebar.width`), in a row of shrinking height
 /// (inside a scrollable) beside an item that fills the row's width, is laid
 /// at no height, and draws and takes nothing: iced lays it against the
 /// height the row has reached before it lays the item that sets that
@@ -336,6 +337,8 @@ pub struct SideBar<'a, Message, Renderer> {
     selected: usize,
     on_select: Box<dyn Fn(usize) -> Message + 'a>,
     width: Length,
+    /// The theme's width as a part of the window's, in place of `width`.
+    share: Option<SidebarWidth>,
     id: Option<widget::Id>,
     look: Arc<RowsLook>,
     /// The bars' look while the bar holds the focus and while it lacks it.
@@ -367,12 +370,17 @@ where
         R: Into<ListRow<'a, Message, Renderer>>,
     {
         let look = side_bar_look(r, true)?;
+        let (width, share) = match look.width {
+            Some(SidebarWidth::Fixed(width)) => (Length::Fixed(width), None),
+            share => (Length::Shrink, share),
+        };
         Ok(Self {
             rows: rows.into_iter().map(Into::into).collect(),
             headers: Vec::new(),
             selected,
             on_select: Box::new(on_select),
-            width: look.width.map_or(Length::Shrink, Length::Fixed),
+            width,
+            share,
             id: None,
             look: Arc::new(look.view),
             scroll: scroll_looks(r)?,
@@ -416,6 +424,7 @@ where
     #[must_use]
     pub fn width(mut self, width: impl Into<Length>) -> Self {
         self.width = width.into();
+        self.share = None;
         self
     }
 
@@ -452,6 +461,7 @@ where
             on_deselect: None,
             many: None,
             width: bar.width,
+            share: bar.share,
             height: Length::Fill,
             id: bar.id,
             scroll,

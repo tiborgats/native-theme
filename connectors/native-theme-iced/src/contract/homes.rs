@@ -1410,9 +1410,10 @@ impl Reading {
                 .map(|bar| (bar.background, bar.border_color, bar.color)),
         );
         // What the scroll area's bars draw, by the view's focus and the
-        // bar's orientation: the groove, the handle off the bar, on the
-        // groove, on the handle and held, their thickness and the line's
-        // reach into the groove; and how the area lays them out.
+        // bar's orientation: the groove and the handle off the bar, on the
+        // groove, on the handle and held, their thicknesses with the motion
+        // to each and the line's reach into the groove; and how the area
+        // lays them out.
         for (view, view_name) in [
             (WidgetState::NONE, "focused view"),
             (WidgetState::UNFOCUSED_VIEW, "unfocused view"),
@@ -1425,7 +1426,7 @@ impl Reading {
                     &format!("crate::widgets::scroll ({view_name}, {bar}, groove)"),
                     bar_look
                         .as_ref()
-                        .map(|l| l.as_ref().map(|l| (l.track.clone(), l.groove, l.inside))),
+                        .map(|l| l.as_ref().map(|l| (l.tracks.clone(), l.grooves, l.inside))),
                 );
                 for (p, pointer) in ["rest", "on the groove", "on the handle", "held"]
                     .into_iter()
@@ -1433,9 +1434,10 @@ impl Reading {
                 {
                     x.accessor(
                         &format!("crate::widgets::scroll ({view_name}, {bar}, handle, {pointer})"),
-                        bar_look
-                            .as_ref()
-                            .map(|l| l.as_ref().map(|l| (l.thumbs.get(p).cloned(), l.thumb))),
+                        bar_look.as_ref().map(|l| {
+                            l.as_ref()
+                                .map(|l| (l.thumbs.get(p).cloned(), l.handles.get(p).copied()))
+                        }),
                     );
                 }
             }

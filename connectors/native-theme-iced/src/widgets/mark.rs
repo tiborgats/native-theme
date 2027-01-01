@@ -497,6 +497,19 @@ impl MarkPaint {
                 return;
             }
         }
+        self.draw_svg_icon(renderer, icon, text, bounds, clip);
+    }
+
+    /// [`Self::draw_icon`] as an SVG at any scale, for a widget whose
+    /// renderer need not draw images.
+    pub(super) fn draw_svg_icon<Renderer: svg::Renderer>(
+        self,
+        renderer: &mut Renderer,
+        icon: &svg::Handle,
+        text: Option<Color>,
+        bounds: Rectangle,
+        clip: Rectangle,
+    ) {
         let Some(clip) = clip.intersection(&bounds) else {
             return;
         };

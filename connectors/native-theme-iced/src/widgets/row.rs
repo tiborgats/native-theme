@@ -404,13 +404,29 @@ pub(crate) fn part_opacity(
     part: impl Fn(WidgetState) -> PartStyle,
     home: &'static str,
 ) -> Mapped<f32> {
+    part_opacity_of(r.colors.disabled_opacity, always, state, part, home)
+}
+
+/// As [`part_opacity`], `dimmed` in place of `colors.disabled_opacity`: for
+/// a part of a widget that states an opacity of its own.
+///
+/// # Errors
+///
+/// [`crate::Unmapped`] at `home` where the part is one iced cannot draw.
+pub(crate) fn part_opacity_of(
+    dimmed: f32,
+    always: WidgetState,
+    state: WidgetState,
+    part: impl Fn(WidgetState) -> PartStyle,
+    home: &'static str,
+) -> Mapped<f32> {
     if !always.contains(WidgetState::DISABLED) {
         return Ok(1.0);
     }
     let base = resting(state);
     let off = part(base | WidgetState::DISABLED);
     Ok(if alike(&part(base), &off, home)? {
-        r.colors.disabled_opacity
+        dimmed
     } else {
         1.0
     })
@@ -448,6 +464,30 @@ pub(crate) fn inside(bounds: Rectangle, lines: [f32; 4]) -> Rectangle {
         width: (bounds.width - left - right).max(0.0),
         height: (bounds.height - top - bottom).max(0.0),
     }
+}
+
+/// `inset`, how far what lies in a frame stands in from it on each side, top,
+/// right, bottom, left, where the frame's line there is `lines` wide: off a
+/// line narrower than a logical pixel by one device pixel at least, in which
+/// the line is drawn. iced snaps each side of a fill to the nearest pixel
+/// edge (iced_wgpu 0.14.0 `shader/quad/solid.wgsl`, `solid_vs_main`), so a
+/// fill up to a line half a pixel wide (the macOS presets') covered the
+/// line's pixel at the right and at the bottom. Where no
+/// [`window_scale`](crate::widgets::window_scale) states the scale, the
+/// device pixel is scale 1's ([`crate::scale::current`]). As it is under
+/// Qt's raster rule.
+pub(crate) fn off_the_line(inset: [f32; 4], lines: [f32; 4]) -> [f32; 4] {
+    if crate::scale::qt_raster() {
+        return inset;
+    }
+    let scale = crate::scale::current();
+    let mut inset = inset;
+    for (side, line) in inset.iter_mut().zip(lines) {
+        if line > 0.0 && line < 1.0 {
+            *side = side.max(1.0 / scale);
+        }
+    }
+    inset
 }
 
 /// The least radius that keeps a corner inside a corner rounded by `radius`

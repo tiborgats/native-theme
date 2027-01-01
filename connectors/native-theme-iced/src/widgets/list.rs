@@ -522,6 +522,7 @@ where
             on_deselect: list.on_deselect,
             many: list.many,
             width: Length::Fill,
+            share: None,
             height: list.height,
             id: list.id,
             scroll,

@@ -13,6 +13,9 @@ use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, kde, renderer};
 use crate::widgets::{Button, ButtonKind, Dialog};
 
+mod frame;
+mod icons;
+
 const ID: &str = "drop-down";
 /// A window that holds the drop-down 20 in from its top left corner.
 pub(crate) const SIZE: Size = Size::new(400.0, 400.0);
@@ -966,7 +969,7 @@ fn a_menus_row_in_the_list_is_as_high_as_the_menus() -> TestResult {
         let at = drawn_field(&window, &r).ok_or("no field")?;
         let _ = press(&mut window, at.center());
         let (panel, _) = list(&mut window).ok_or("no list after a press")?;
-        let tall = 3.0 * want + look.list.padding.y();
+        let tall = 3.0 * want + look.list.inset().y();
         assert!(
             (panel.height - tall).abs() < 0.01,
             "{preset:?}: {panel:?}, rows of {want}"

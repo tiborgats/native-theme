@@ -9,6 +9,8 @@ use crate::widgets::baseline::tests::{FIRA, Metrics, baseline_row, theme};
 use crate::widgets::drop_down::tests::{framed, send, send_told};
 use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
 
+mod shapes;
+
 const SIZE: Size = Size::new(500.0, 400.0);
 
 /// Every preset maps its menu, in light and dark (C10).

@@ -26,7 +26,7 @@ use super::list::{focus_states, frame_room, row_states as cell_row_states, row_u
 use super::mark::{Chevron, MarkPaint, Turn, Unwritten, Written};
 use super::row::{
     Dim, Fitted, RowLook, at_a_frames_corner, edge_rows, fill_inside, inside, line_opacity,
-    on_device_rows, over_the_parts, paint_cell, paint_row, part_opacity, pointed,
+    off_the_line, on_device_rows, over_the_parts, paint_cell, paint_row, part_opacity, pointed,
 };
 use super::rows::{
     Candidate, Current, FOCUS_STATES, FrameLook, Keys, Move, POINTER, RowPaint, RowSet, STATES,
@@ -2440,7 +2440,7 @@ where
         limits: &layout::Limits,
     ) -> layout::Node {
         let look = Arc::clone(&self.look);
-        let [top, right, bottom, left] = look.inset;
+        let [top, right, bottom, left] = off_the_line(look.inset, look.frame.rest().line_sides());
         let limits = limits.width(Length::Fill).height(self.height);
         let count = self.headers.len();
         let split = count.min(tree.children.len());
@@ -3209,7 +3209,8 @@ where
             );
         });
         let count = self.headers.len();
-        let frame = inside(bounds, look.frame.rest().line_sides());
+        let lines = look.frame.rest().line_sides();
+        let frame = inside(bounds, off_the_line(lines, lines));
         if let (Some(child), Some(area)) = (tree.children.get(count), layout.children().last()) {
             self.shared.frame.set(frame);
             self.shared

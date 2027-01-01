@@ -41,8 +41,9 @@ pub fn room(r: &ResolvedTheme) -> f32 {
     }
 }
 
-/// The arrow on `r`, as `widgets::menu` draws a row's at rest: `marks.arrow`
-/// in `menu.submenu_arrow(NONE)`'s size, stroke and colour, pointing right,
+/// The arrow on `r`, as `widgets::menu` draws a row's at rest:
+/// `menu.submenu_arrow_shape`, `marks.arrow` where that is unstated, in
+/// `menu.submenu_arrow(NONE)`'s size, stroke and colour, pointing right,
 /// left where the theme is right to left; the chevron of iced's icon font,
 /// [`side`] tall in the row's text colour, where the theme states no mark or
 /// not its size and line. An iced button tells its content no state, so the
@@ -52,9 +53,10 @@ pub fn view<'a, Message: 'a>(r: &ResolvedTheme) -> Element<'a, Message> {
     let turn = if rtl { Turn::Left } else { Turn::Right };
     let style = r.menu.submenu_arrow(WidgetState::NONE);
     let drawn: Option<Element<'a, Message, Theme, iced::Renderer>> = r
-        .marks
-        .arrow
+        .menu
+        .submenu_arrow_shape
         .as_ref()
+        .or(r.marks.arrow.as_ref())
         .and_then(|shape| mark(shape, &style, "menu.submenu_arrow(NONE)", turn).ok());
     drawn.unwrap_or_else(|| {
         let chevron = if rtl {
