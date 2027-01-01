@@ -1044,9 +1044,9 @@ pub(crate) struct ListState<P: text::Paragraph> {
     /// beside the current one, GTK's is what Enter takes until another key
     /// ([`rule::Open::pointed`]).
     lit: Cell<Option<usize>>,
-    /// The box's choice as the list opened, which WinUI's Escape brings
-    /// back.
-    opened_on: Option<usize>,
+    /// The box's choice as the list opened, its row and that row's text,
+    /// which WinUI's Escape brings back.
+    opened_on: Option<(usize, String)>,
     /// The letters typed in a row, under WinUI's rule.
     pub(crate) word: winui::Word,
     /// The row the left button went down on.
@@ -1608,7 +1608,7 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     /// application's answer is the next view.
     selected: &'b mut Option<usize>,
     /// [`ListState::opened_on`].
-    opened_on: Option<usize>,
+    opened_on: Option<&'b (usize, String)>,
     word: &'b mut winui::Word,
     chosen: &'b Cell<Option<usize>>,
     taken: &'b mut bool,
@@ -1760,7 +1760,7 @@ where
             marked,
             lit,
             selected,
-            opened_on: *opened_on,
+            opened_on: opened_on.as_ref(),
             word,
             chosen,
             taken,
@@ -2651,7 +2651,8 @@ where
             None => self.selected,
         };
         state.list.mark(self.selected);
-        state.list.opened_on = self.selected;
+        state.list.opened_on =
+            (self.selected).and_then(|row| self.texts.get(row).map(|text| (row, text.clone())));
         state
             .list
             .open_on(current, &self.texts, self.font_of(renderer), size, line);
