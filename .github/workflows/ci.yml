@@ -550,6 +550,15 @@ jobs:
           python3 --version
           python3 scripts/check_readme_versions.py
           python3 scripts/check_readme_versions.py --self-test
+      # Fails on a step of scripts/check_release.sh that no job here runs and
+      # that scripts/ci_split.toml does not leave to check_release.sh
+      # --beside-ci, the release's local half, so that a release misses none.
+      # It reads this file and asks check_release.sh for its list of steps
+      # (which needs cargo metadata and jq); it builds nothing.
+      - name: Every step of check_release.sh runs here or in --beside-ci
+        run: |
+          python3 -I scripts/check_ci_split.py
+          python3 -I scripts/check_ci_split.py --self-test
       - run: cargo doc --workspace --no-deps
       # `--workspace` unifies the members' features, so native-theme is
       # documented there with the features the connectors turn on; each

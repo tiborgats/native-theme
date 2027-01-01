@@ -35,8 +35,19 @@
 # skipped with a warning the summary repeats.
 #
 # Modes:
-#   (no argument)  the full run: every section below. Required on the last
-#                  commit of every fix phase and before the release commit.
+#   --beside-ci    the steps CI does not run, and no other: started on a pushed
+#                  commit together with CI, before a release, so that nothing
+#                  CI passes is run here again. CI's own steps are counted in
+#                  the summary, not run. scripts/check_ci_split.py decides
+#                  which those are, from ci.yml itself and scripts/ci_split.toml
+#                  (its docstring says how); a step that is in neither ends the
+#                  run before its first step. It adds the steps only it has:
+#                  the connectors' library tests on this host, as those that
+#                  need a GPU adapter, a desktop's icon themes or its fonts
+#                  skip themselves on CI's runner.
+#   (no argument)  the full run: every section below, for a tree CI cannot
+#                  run on. No rule asks for it: CI and --beside-ci together
+#                  are the release's check.
 #   --commit       the per-commit subset: skips the release-only checks
 #                  (the release-tag check, the gpui connector's tests on GPUI
 #                  Fast, native-theme's ignored stem-index test, docs.rs
@@ -62,6 +73,10 @@
 #                  of a terminal or session, the gate's scripts and its
 #                  command. Its summary names the steps it left to --commit.
 #                  Run at a task's end.
+#   --list-steps   runs no step: prints every step of every mode, its
+#                  description, a tab and its command, for
+#                  scripts/check_ci_split.py. A step is one that asks
+#                  step_wanted (run_check and run_tests do) before it runs.
 #
 # CI's MSRV job (every check it runs, each on its toolchain of three: the
 # workspace's rust-version, the egui connectors' toolchain and
@@ -104,10 +119,15 @@ set -u  # Exit if an undefined variable is used
 
 usage() {
     cat <<'EOF'
-Usage: scripts/check_release.sh [--commit | --quick] [--no-cache] [--keep-going]
+Usage: scripts/check_release.sh [--beside-ci | --commit | --quick] [--no-cache] [--keep-going]
+       scripts/check_release.sh --list-steps
 
-  (no argument)  the full pre-release check; required on the last commit of
-                 every fix phase and before the release commit
+  --beside-ci    only the steps CI does not run (scripts/check_ci_split.py
+                 and scripts/ci_split.toml say which); started beside CI on
+                 the pushed commit before a release, it and CI are the
+                 release's whole check
+  (no argument)  every step, CI's among them; where CI runs on the commit,
+                 --beside-ci does the rest
   --commit       the per-commit subset: every lint, check, test, docs,
                  widget-coverage, showcase-parity and archive-index gate,
                  CI's MSRV checks (on the msrv job's three toolchains)
@@ -135,6 +155,7 @@ Usage: scripts/check_release.sh [--commit | --quick] [--no-cache] [--keep-going]
                  step runs, the summary lists every failure, and the exit
                  code is 1 where any step failed (without it the first
                  hard failure ends the run)
+  --list-steps   run nothing; print every step and its command
   -h, --help     print this help and exit
 
 With --commit or --quick, cargo nextest runs the test steps where it is
@@ -148,12 +169,16 @@ it reads no record and records no pass; a failure still removes the step's
 EOF
 }
 
+BESIDE_CI=""
+LIST_STEPS=""
 COMMIT_MODE=""
 QUICK_MODE=""
 NO_CACHE=""
 KEEP_GOING=""
 for arg in "$@"; do
     case "$arg" in
+        --beside-ci) BESIDE_CI=1 ;;
+        --list-steps) LIST_STEPS=1 ;;
         --commit) COMMIT_MODE=1 ;;
         --quick) QUICK_MODE=1 ;;
         --no-cache) NO_CACHE=1 ;;
@@ -163,8 +188,9 @@ for arg in "$@"; do
     esac
 done
 
-if [[ $COMMIT_MODE && $QUICK_MODE ]]; then
-    printf -- "--commit and --quick exclude each other\n\n" >&2
+modes="$BESIDE_CI$LIST_STEPS$COMMIT_MODE$QUICK_MODE"
+if [ "${#modes}" -gt 1 ]; then
+    printf -- "--beside-ci, --commit, --quick and --list-steps exclude each other\n\n" >&2
     usage >&2
     exit 2
 fi
@@ -187,6 +213,12 @@ fi
 cd "$(dirname "$0")/.."  # every path below is relative to the repository root
 
 source scripts/msrv_checks.sh
+
+# --list-steps prints its lines alone: whatever else the script would say is
+# dropped, and step_wanted writes to descriptor 3.
+if [[ $LIST_STEPS ]]; then
+    exec 3>&1 1>/dev/null
+fi
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Colour + icon vocabulary
@@ -215,15 +247,22 @@ FAIL_COUNT=0
 WARNINGS=()
 FAILURES=()
 SKIPPED=()
+CI_STEPS=()
 SCRIPT_START=$SECONDS
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Output primitives
 # ─────────────────────────────────────────────────────────────────────────────
 print_section() {
-    # Compact section divider
-    printf "\n${BOLD}${BLUE}── %s ──${NC}\n" "$1"
+    # Compact section divider; with --beside-ci printed by the section's
+    # first step that runs (step_wanted), as most have none.
+    if [[ $BESIDE_CI ]]; then
+        PENDING_SECTION="$1"
+    else
+        printf "\n${BOLD}${BLUE}── %s ──${NC}\n" "$1"
+    fi
 }
+PENDING_SECTION=""
 
 print_ok() {
     # $1 = description, $2 = optional elapsed (e.g. "2.3s")
@@ -268,6 +307,36 @@ step_stop() {
 
 print_info() {
     printf "${BLUE}${ICON_INFO}${NC} %s\n" "$1"
+}
+
+# The steps --beside-ci runs, by description: read from check_ci_split.py
+# before the first step.
+declare -A LOCAL_STEPS=()
+
+# Whether this run makes the step $1, without a word about it.
+step_planned() {
+    [[ ! $LIST_STEPS ]] && [[ ! $BESIDE_CI || -n "${LOCAL_STEPS[$1]+set}" ]]
+}
+
+# Every step asks this first ($1 its description, $2... its command): returns
+# 0 where the run makes it. --list-steps prints it and makes none; --beside-ci
+# leaves those to CI that check_ci_split.py did not name.
+step_wanted() {
+    if [[ $LIST_STEPS ]]; then
+        printf "%s\t" "$1" >&3
+        shift
+        [ "$#" -eq 0 ] || printf "%q " "$@" >&3
+        printf "\n" >&3
+        return 1
+    fi
+    if ! step_planned "$1"; then
+        CI_STEPS+=("$1")
+        return 1
+    fi
+    if [ -n "$PENDING_SECTION" ]; then
+        printf "\n${BOLD}${BLUE}── %s ──${NC}\n" "$PENDING_SECTION"
+        PENDING_SECTION=""
+    fi
 }
 
 print_skipped() {
@@ -331,6 +400,7 @@ TEST_NOISE_FILTER='^test .+ \.\.\. ok$|^\s*$|^\s*Running (unittests|tests|benche
 
 run_check() {
     # $1 = description, $2... = command
+    step_wanted "$@" || return 0
     local description="$1"
     shift
     local cache_key=""
@@ -377,6 +447,7 @@ _run_tests_impl() {
     local description="$1"
     local min_passed="$2"
     shift 2
+    step_wanted "$description" "$@" || return 0
     local cache_key=""
     step_cached "$description" cache_key test "$@" && return 0
     local start=$SECONDS
@@ -745,7 +816,16 @@ fi
 
 CURRENT_VERSION=$(grep -E '^version\s*=' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')
 
-if [[ $QUICK_MODE ]]; then
+if [[ $BESIDE_CI ]]; then
+    printf "\n${BOLD}${ICON_ROCKET} native-theme v%s · the checks CI does not run (--beside-ci)${NC}\n" "$CURRENT_VERSION"
+    if ! LOCAL_STEP_NAMES=$(python3 -I scripts/check_ci_split.py --local-steps); then
+        print_fail "the steps CI runs are not known (scripts/check_ci_split.py, above)"
+        exit 1
+    fi
+    while IFS= read -r step; do
+        LOCAL_STEPS["$step"]=1
+    done <<<"$LOCAL_STEP_NAMES"
+elif [[ $QUICK_MODE ]]; then
     printf "\n${BOLD}${ICON_ROCKET} native-theme v%s · per-task checks (--quick)${NC}\n" "$CURRENT_VERSION"
 elif [[ $COMMIT_MODE ]]; then
     printf "\n${BOLD}${ICON_ROCKET} native-theme v%s · per-commit checks (--commit)${NC}\n" "$CURRENT_VERSION"
@@ -968,7 +1048,9 @@ print_section "Environment"
 
 # `git rev-parse`, not a `.git` directory: in a worktree `.git` is a file.
 # `git status --porcelain` counts staged and untracked files too.
-if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+if ! step_wanted "clean tree and release tag"; then
+    :
+elif ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     print_warn "Not in a git work tree (the clean-tree and release-tag checks skipped)"
 else
     if ! GIT_STATUS=$(git status --porcelain); then
@@ -990,8 +1072,10 @@ fi
 
 HAVE_AUDIT=""
 HAVE_OUTDATED=""
-check_tool cargo-audit "security audit" && HAVE_AUDIT=1
-if [[ ! $COMMIT_MODE ]]; then
+AUDIT_STEP="cargo audit (RustSec advisories, .cargo/audit.toml)"
+OUTDATED_STEP="outdated dependencies"
+step_planned "$AUDIT_STEP" && check_tool cargo-audit "security audit" && HAVE_AUDIT=1
+if [[ ! $COMMIT_MODE ]] && step_planned "$OUTDATED_STEP"; then
     check_tool cargo-outdated "outdated-dependency check" && HAVE_OUTDATED=1
 fi
 
@@ -1003,17 +1087,19 @@ print_section "Source hygiene"
 # TODO/FIXME scan. tools/vendored is upstream's code as shipped (its own TODO
 # comments included) and goes with the gpui_platform_web copy (the root
 # Cargo.toml's [patch.crates-io]).
-TODO_HITS=$(grep -rn --include="*.rs" --exclude-dir=target "TODO\|FIXME" . 2>/dev/null \
-    | grep -v '^\./tools/vendored/' || true)
-if [ -n "$TODO_HITS" ]; then
-    TODO_COUNT=$(printf "%s\n" "$TODO_HITS" | wc -l)
-    print_warn "$TODO_COUNT TODO/FIXME comment(s) in source"
-    printf "${DIM}%s${NC}\n" "$TODO_HITS" | head -5
-    if [ "$TODO_COUNT" -gt 5 ]; then
-        printf "${DIM}    ... (%d more)${NC}\n" "$((TODO_COUNT - 5))"
+if step_wanted "TODO/FIXME comments"; then
+    TODO_HITS=$(grep -rn --include="*.rs" --exclude-dir=target "TODO\|FIXME" . 2>/dev/null \
+        | grep -v '^\./tools/vendored/' || true)
+    if [ -n "$TODO_HITS" ]; then
+        TODO_COUNT=$(printf "%s\n" "$TODO_HITS" | wc -l)
+        print_warn "$TODO_COUNT TODO/FIXME comment(s) in source"
+        printf "${DIM}%s${NC}\n" "$TODO_HITS" | head -5
+        if [ "$TODO_COUNT" -gt 5 ]; then
+            printf "${DIM}    ... (%d more)${NC}\n" "$((TODO_COUNT - 5))"
+        fi
+    else
+        print_ok "No TODO/FIXME comments"
     fi
-else
-    print_ok "No TODO/FIXME comments"
 fi
 
 # Panic-pattern scan (BLOCKING — runtime panics are forbidden in production)
@@ -1029,19 +1115,21 @@ fi
 # lexing and the test-module rules on a synthetic tree.
 PANIC_SCAN_DIRS=$(jq -r '.workspace_root as $root | .packages[].manifest_path
     | ltrimstr($root + "/") | rtrimstr("Cargo.toml") + "src"' <<<"$WORKSPACE_METADATA")
-if PANIC_HITS=$(python3 scripts/check_panic_patterns.py $PANIC_SCAN_DIRS 2>&1); then
-    print_ok "No panic-inducing patterns"
-else
-    print_fail "Panic-inducing pattern(s) in production code, or an unreadable input"
-    printf "${DIM}%s${NC}\n" "$PANIC_HITS"
-    printf "${RED}   Runtime panics are FORBIDDEN. Replace with Result/Option or checked_* arithmetic.${NC}\n" >&2
-    step_stop
+if step_wanted "panic-pattern scan" python3 scripts/check_panic_patterns.py $PANIC_SCAN_DIRS; then
+    if PANIC_HITS=$(python3 scripts/check_panic_patterns.py $PANIC_SCAN_DIRS 2>&1); then
+        print_ok "No panic-inducing patterns"
+    else
+        print_fail "Panic-inducing pattern(s) in production code, or an unreadable input"
+        printf "${DIM}%s${NC}\n" "$PANIC_HITS"
+        printf "${RED}   Runtime panics are FORBIDDEN. Replace with Result/Option or checked_* arithmetic.${NC}\n" >&2
+        step_stop
+    fi
 fi
 run_check "panic-pattern scan: self-test" python3 scripts/check_panic_patterns.py --self-test
 # The step cache's self-test (scripts/step_cache.sh, the include helper's
 # among its cases), before the first step it could skip; --commit and --quick
 # alone, as the full run uses no cache.
-if [[ $COMMIT_MODE ]]; then
+if [[ $COMMIT_MODE || $LIST_STEPS ]]; then
     run_check "step cache: self-test" bash scripts/step_cache.sh --self-test
 fi
 
@@ -1076,13 +1164,17 @@ done
 # first through scripts/check_msrv_floor.sh, after checking that they are the
 # job's and running check_msrv_floor.sh's self-test; a toolchain rustup does
 # not list fails, since a gate nobody runs is not a gate. --commit and --quick only: the full run leaves them to --commit
-# and CI; --quick keys the two at the workspace's rust-version (step_cached).
+# and CI, and --beside-ci runs only the check that the six are the job's;
+# --quick keys the two at the workspace's rust-version (step_cached).
 # Its EXIT trap deletes the workspace rust-version's build folder (the file's
 # header says why); a later EXIT trap here must be merged into it.
 # ─────────────────────────────────────────────────────────────────────────────
 if [[ $COMMIT_MODE ]]; then
     print_section "MSRV (CI's msrv job)"
     msrv_checks
+elif [[ $BESIDE_CI || $LIST_STEPS ]]; then
+    print_section "MSRV (CI's msrv job)"
+    run_check "MSRV: the six checks are ci.yml's msrv job" msrv_ci_check .github/workflows/ci.yml
 fi
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1120,12 +1212,21 @@ if command -v rustup &>/dev/null; then
 else
     INSTALLED_TARGETS=""
 fi
-for target in x86_64-pc-windows-gnu x86_64-apple-darwin; do
-    if ! printf "%s\n" "$INSTALLED_TARGETS" | grep -qx "$target"; then
-        print_warn "skipped system-icons ($target): target not installed (rustup target add $target)"
-        continue
+# Whether the cross-target steps of the target $2 can run here ($1 names them
+# in the warning where they cannot). --list-steps lists them on any host;
+# --beside-ci asks for none that CI runs, and a missing target must fail one
+# CI does not.
+target_ready() {
+    [[ $LIST_STEPS || $BESIDE_CI ]] && return 0
+    if ! printf "%s\n" "$INSTALLED_TARGETS" | grep -qx "$2"; then
+        print_warn "skipped $1 ($2): target not installed (rustup target add $2)"
+        return 1
     fi
-    if [ "$target" = "x86_64-pc-windows-gnu" ] && ! command -v x86_64-w64-mingw32-gcc &>/dev/null; then
+}
+for target in x86_64-pc-windows-gnu x86_64-apple-darwin; do
+    target_ready system-icons "$target" || continue
+    if [[ ! $LIST_STEPS && ! $BESIDE_CI && $target = x86_64-pc-windows-gnu ]] \
+        && ! command -v x86_64-w64-mingw32-gcc &>/dev/null; then
         print_warn "skipped system-icons ($target): x86_64-w64-mingw32-gcc not found"
         continue
     fi
@@ -1145,10 +1246,7 @@ done
 # only its standard library, no linker. CI's clippy job runs the same five
 # for both targets, the iced showcase's in its iced leg.
 for target in x86_64-pc-windows-msvc x86_64-apple-darwin; do
-    if ! printf "%s\n" "$INSTALLED_TARGETS" | grep -qx "$target"; then
-        print_warn "skipped clippy ($target): target not installed (rustup target add $target)"
-        continue
-    fi
+    target_ready clippy "$target" || continue
     run_check "clippy, all features ($target)" \
         cargo clippy --target "$target" -p native-theme --all-targets --all-features -- -D warnings
     run_check "clippy, no default features ($target)" \
@@ -1244,10 +1342,7 @@ run_check "strict-panic (native-theme, no features)" \
 # cross-target clippy section's.
 NT_PLATFORM_FEATURES="system-icons,material-icons,lucide-icons,watch,svg-rasterize,system-fonts,text-width,toml"
 for target in x86_64-apple-darwin x86_64-pc-windows-msvc; do
-    if ! printf "%s\n" "$INSTALLED_TARGETS" | grep -qx "$target"; then
-        print_warn "skipped strict-panic ($target): target not installed (rustup target add $target)"
-        continue
-    fi
+    target_ready strict-panic "$target" || continue
     if [ "$target" = "x86_64-apple-darwin" ]; then
         platform_feature=macos
     else
@@ -1330,7 +1425,7 @@ for crate in $WORKSPACE_CRATES; do
         run_tests "test ($crate, native, watch)" cargo_tests -p "$crate" --features native,watch
     elif [ "$crate" = "native-theme-os-probe" ]; then
         probe_min=1
-        if ! cargo test -p "$crate" -- --list 2>/dev/null | grep -q ': test$'; then
+        if step_planned "test ($crate)" && ! cargo test -p "$crate" -- --list 2>/dev/null | grep -q ': test$'; then
             probe_min=0
         fi
         run_tests_min "$probe_min" "test ($crate)" cargo_tests -p "$crate"
@@ -1528,7 +1623,7 @@ gpui_noto_figures_ran() {
         return 1
     fi
 }
-if [ "$(uname -s)" = "Linux" ]; then
+if [[ $LIST_STEPS || $(uname -s) = Linux ]]; then
     run_check "K251 gpui check ran (native-theme-gpui)" gpui_font_check_ran \
         "widgets::bounding::tests::kde_s_texts_are_as_wide_as_qt_measures_them" \
         "K251 gpui check skipped:"
@@ -1560,7 +1655,7 @@ fi
 if [[ $COMMIT_MODE ]]; then
     printf "${DIM}test (native-theme, Linux features, stem index)${NC}\n"
     print_skipped "test (native-theme, Linux features, stem index)"
-elif [ "$(uname -s)" != "Linux" ]; then
+elif [[ ! $LIST_STEPS && $(uname -s) != Linux ]]; then
     print_info "skipped test (native-theme, Linux features, stem index): the freedesktop module is Linux-only"
 else
     run_tests "test (native-theme, Linux features, stem index)" \
@@ -1685,6 +1780,31 @@ egui_widgets_noto_figures_ran() {
 run_check "Noto Sans figures ran (native-theme-egui-widgets)" egui_widgets_noto_figures_ran
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Section: the connectors' library tests on this host (--beside-ci alone)
+#
+# CI runs every test of the connectors, but on a runner without a GPU adapter
+# (NT_NO_GPU=1), a desktop's icon themes or its fonts, where the tests that
+# need one skip themselves and pass. They are in the libraries, in tests that
+# also check what CI can, so no list of them is kept: each connector's library
+# tests run once here, in the features the steps above built them with, the
+# gpui connector's on GPUI Fast too, whose frames the GPU tests read on
+# either core. The full run has them among its other test steps.
+# ─────────────────────────────────────────────────────────────────────────────
+if [[ $BESIDE_CI || $LIST_STEPS ]]; then
+    print_section "The connectors' library tests on this host"
+    run_tests "host tests (native-theme-gpui, library)" \
+        cargo test -p native-theme-gpui --lib
+    run_tests "host tests (native-theme-gpui, gpui-fast, library)" \
+        cargo test -p native-theme-gpui --lib --features gpui-fast,native,watch
+    run_tests "host tests (native-theme-iced, library)" \
+        cargo test -p native-theme-iced --lib --features iced_aw,watch,native
+    run_tests "host tests (native-theme-egui, library)" \
+        cargo test -p native-theme-egui --lib --features system-fonts
+    run_tests "host tests (native-theme-egui-widgets, library)" \
+        cargo test -p native-theme-egui-widgets --lib --all-features
+fi
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Section: the showcases and the connectors in CI's runner environment
 #
 # The showcases' tests read the desktop they run on: the platform preset, the
@@ -1730,14 +1850,15 @@ run_check "Noto Sans figures ran (native-theme-egui-widgets)" egui_widgets_noto_
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "Showcases and connectors in CI's runner environment"
 runner_env_status=0
-if [ "$(uname -s)" = "Linux" ]; then
+if [[ $LIST_STEPS || $(uname -s) = Linux ]] \
+    && step_wanted "CI's runner environment, prepared" scripts/run_in_runner_env.sh --prepare; then
     runner_env_start=$SECONDS
     set +e
     runner_env_output=$(scripts/run_in_runner_env.sh --prepare 2>&1)
     runner_env_status=$?
     set -e
 fi
-if [ "$(uname -s)" != "Linux" ]; then
+if [[ ! $LIST_STEPS && $(uname -s) != Linux ]]; then
     print_info "skipped the showcases and connectors in CI's runner environment: it is a Linux runner's"
 elif [ "$runner_env_status" -eq 75 ]; then
     printf "%s\n" "$runner_env_output" >&2
@@ -1939,18 +2060,35 @@ run_check "data documents: preset citations self-test" \
 # red while the work goes on), as CI does. The self-test in every mode.
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "Known errors"
-if [[ $COMMIT_MODE ]]; then
+if [[ $COMMIT_MODE || $LIST_STEPS ]]; then
     run_check "known errors: the form of the classes and the findings" \
         python3 -I scripts/check_known_errors.py --form
+fi
+if [[ $COMMIT_MODE ]]; then
     while IFS= read -r known_errors_line; do
         print_info "$known_errors_line"
     done < <(python3 -I scripts/check_known_errors.py --form 2>&1 | grep -v '^form: ')
-else
+fi
+if [[ ! $COMMIT_MODE ]]; then
     run_check "known errors: none open for this release" \
         python3 -I scripts/check_known_errors.py
 fi
 run_check "known errors: self-test" \
     python3 -I scripts/check_known_errors.py --self-test
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Section: this script against CI
+#
+# scripts/check_ci_split.py reads ci.yml, this script's --list-steps and
+# scripts/ci_split.toml, and fails on a step of this script that CI does not
+# run and that the table does not leave to --beside-ci, so that no step is
+# dropped from a release unseen. CI runs the same two.
+# ─────────────────────────────────────────────────────────────────────────────
+print_section "This script against CI"
+run_check "CI split: every step runs in CI or in --beside-ci" \
+    python3 -I scripts/check_ci_split.py
+run_check "CI split: self-test" \
+    python3 -I scripts/check_ci_split.py --self-test
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Section: docs
@@ -2065,24 +2203,27 @@ print_section "Packaging"
 if [[ $COMMIT_MODE ]]; then
     print_skipped "Packaging"
 else
-    # cargo unpacks each packaged workspace crate into a local-registry source
-    # cache (a `-<hash>` directory under $CARGO_HOME/registry/src, beside crates.io's
-    # `index.crates.io-…`) and reuses that copy while the version is unchanged, so a
-    # connector would be compiled against the native-theme of an earlier run and a
-    # stale API would pass or fail for the wrong reason. Those copies of this
-    # version's workspace crates are removed first; cargo unpacks the current
-    # tarballs again. crates.io's own cache is not touched.
-    WS_VERSION=$(cargo pkgid -p native-theme | sed 's/.*[@#]//')
-    find "${CARGO_HOME:-$HOME/.cargo}/registry/src" -mindepth 2 -maxdepth 2 -type d \
-        -path "*/registry/src/-*/native-theme*-$WS_VERSION" -exec rm -rf {} +
-    # The packages are verified in a target directory of their own, where only the
-    # workspace crates are cleaned before each run: cargo reuses a registry-sourced
-    # build of the same name and version without looking at its source, and the
-    # dependencies stay built between runs. The workspace's own target/ is untouched.
     PKG_TARGET="target/package-verify"
-    cargo clean --target-dir "$PKG_TARGET" \
-        -p native-theme -p native-theme-build \
-        -p native-theme-iced -p native-theme-gpui -p native-theme-egui -p native-theme-egui-widgets >/dev/null 2>&1 || true
+    # The package steps' preparation, which changes files: not for a listing.
+    if [[ ! $LIST_STEPS ]]; then
+        # cargo unpacks each packaged workspace crate into a local-registry source
+        # cache (a `-<hash>` directory under $CARGO_HOME/registry/src, beside crates.io's
+        # `index.crates.io-…`) and reuses that copy while the version is unchanged, so a
+        # connector would be compiled against the native-theme of an earlier run and a
+        # stale API would pass or fail for the wrong reason. Those copies of this
+        # version's workspace crates are removed first; cargo unpacks the current
+        # tarballs again. crates.io's own cache is not touched.
+        WS_VERSION=$(cargo pkgid -p native-theme | sed 's/.*[@#]//')
+        find "${CARGO_HOME:-$HOME/.cargo}/registry/src" -mindepth 2 -maxdepth 2 -type d \
+            -path "*/registry/src/-*/native-theme*-$WS_VERSION" -exec rm -rf {} +
+        # The packages are verified in a target directory of their own, where only the
+        # workspace crates are cleaned before each run: cargo reuses a registry-sourced
+        # build of the same name and version without looking at its source, and the
+        # dependencies stay built between runs. The workspace's own target/ is untouched.
+        cargo clean --target-dir "$PKG_TARGET" \
+            -p native-theme -p native-theme-build \
+            -p native-theme-iced -p native-theme-gpui -p native-theme-egui -p native-theme-egui-widgets >/dev/null 2>&1 || true
+    fi
     run_check "package (core: native-theme · build)" \
         cargo package -p native-theme -p native-theme-build --allow-dirty --target-dir "$PKG_TARGET"
     run_check "package (native-theme-iced)" \
@@ -2093,7 +2234,7 @@ else
     # copy in tools/vendored.
     run_check "package (native-theme-gpui, alone, at HEAD)" \
         scripts/publish_gpui_alone.sh --check
-    if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+    if [[ ! $LIST_STEPS ]] && [ -n "$(git status --porcelain 2>/dev/null)" ]; then
         print_warn "uncommitted changes: the gpui connector's package was checked at HEAD"
     fi
     run_check "package (native-theme-egui)" \
@@ -2155,32 +2296,35 @@ audit_offline() {
 }
 
 print_section "Security audit"
-if [[ ! $HAVE_AUDIT ]]; then
+if ! step_planned "$AUDIT_STEP"; then
+    run_check "$AUDIT_STEP" cargo audit
+elif [[ ! $HAVE_AUDIT ]]; then
     printf "${DIM}   not run: cargo-audit is not installed (failed above)${NC}\n"
 elif [[ $COMMIT_MODE ]]; then
-    audit_description="cargo audit (RustSec advisories, .cargo/audit.toml)"
     audit_start=$SECONDS
     set +e
     audit_output=$(cargo audit 2>&1)
     audit_status=$?
     set -e
     if [ "$audit_status" -eq 0 ]; then
-        print_ok "$audit_description" "$(format_elapsed "$((SECONDS - audit_start))")"
+        print_ok "$AUDIT_STEP" "$(format_elapsed "$((SECONDS - audit_start))")"
     elif grep -q "couldn't fetch advisory database" <<<"$audit_output"; then
-        audit_offline "$audit_description"
+        audit_offline "$AUDIT_STEP"
     else
         printf "%s\n" "$audit_output" >&2
-        print_fail "$audit_description" "$(format_elapsed "$((SECONDS - audit_start))")"
+        print_fail "$AUDIT_STEP" "$(format_elapsed "$((SECONDS - audit_start))")"
         printf "${RED}   Failed command:${NC} cargo audit\n" >&2
         step_stop
     fi
 else
-    run_check "cargo audit (RustSec advisories, .cargo/audit.toml)" cargo audit
+    run_check "$AUDIT_STEP" cargo audit
 fi
 
 print_section "Outdated dependencies"
 if [[ $COMMIT_MODE ]]; then
     print_skipped "Outdated dependencies"
+elif ! step_wanted "$OUTDATED_STEP" cargo outdated; then
+    :
 elif [[ ! $HAVE_OUTDATED ]]; then
     printf "${DIM}   not run: cargo-outdated is not installed (failed above)${NC}\n"
 else
@@ -2254,7 +2398,7 @@ fi
 print_section "Visual assets"
 if [[ $COMMIT_MODE ]]; then
     print_skipped "Visual assets"
-else
+elif step_wanted "visual assets" bash scripts/update_provenance.sh check; then
     set +e
     STAMP_MSG=$(bash scripts/update_provenance.sh check 2>&1)
     STAMP_STATUS=$?
@@ -2291,7 +2435,7 @@ fi
 print_section "Compatibility claims"
 if [[ $COMMIT_MODE ]]; then
     print_skipped "Compatibility claims"
-else
+elif step_wanted "compatibility claims" bash scripts/update_compatibility.sh check; then
     set +e
     COMPAT_MSG=$(bash scripts/update_compatibility.sh check 2>&1)
     COMPAT_STATUS=$?
@@ -2306,22 +2450,35 @@ else
     fi
 fi
 
+[[ ! $LIST_STEPS ]] || exit 0
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Final summary
 # ─────────────────────────────────────────────────────────────────────────────
 # The skipped steps of both sets count as checks, not as passes.
 TOTAL=$((PASS_COUNT + WARN_COUNT + FAIL_COUNT + ${#CACHED[@]} + ${#QUICK_UNCHANGED[@]}))
 ELAPSED_TOTAL=$(format_elapsed "$((SECONDS - SCRIPT_START))")
-# The count of unchanged steps where a cache was on; the full run's line
-# stays as it was.
+# The count of unchanged steps where a cache was on, and of the steps left to
+# CI with --beside-ci; the full run's line stays as it was.
 UNCHANGED_COUNT=""
+if [[ $BESIDE_CI ]]; then
+    UNCHANGED_COUNT=" · ${#CI_STEPS[@]} more are CI's"
+fi
 if [[ $STEP_CACHE ]]; then
     UNCHANGED_COUNT=" · $((${#CACHED[@]} + ${#QUICK_UNCHANGED[@]})) unchanged"
 fi
 
 printf "\n${BOLD}═══════════════════════════════════════════════════════════════════${NC}\n"
 
-if [[ $QUICK_MODE ]]; then
+if [[ $BESIDE_CI ]]; then
+    if [ "$FAIL_COUNT" -ne 0 ]; then
+        printf "${BOLD}${RED}${ICON_FAIL} FAILED${NC} · native-theme v%s, the checks CI does not run\n" "$CURRENT_VERSION"
+    elif [ "$WARN_COUNT" -eq 0 ]; then
+        printf "${BOLD}${GREEN}${ICON_PARTY} ALL PASS${NC} · native-theme v%s, the checks CI does not run\n" "$CURRENT_VERSION"
+    else
+        printf "${BOLD}${GREEN}${ICON_PARTY} PASS WITH WARNINGS${NC} · native-theme v%s, the checks CI does not run\n" "$CURRENT_VERSION"
+    fi
+elif [[ $QUICK_MODE ]]; then
     if [ "$FAIL_COUNT" -ne 0 ]; then
         printf "${BOLD}${RED}${ICON_FAIL} FAILED${NC} · native-theme v%s per-task gate\n" "$CURRENT_VERSION"
     elif [ "$WARN_COUNT" -eq 0 ]; then
@@ -2376,7 +2533,14 @@ fi
 
 printf "${BOLD}═══════════════════════════════════════════════════════════════════${NC}\n"
 
-if [[ $QUICK_MODE ]]; then
+if [[ $BESIDE_CI ]]; then
+    if [ "$FAIL_COUNT" -eq 0 ]; then
+        printf "\n   CI's own steps are not run here: this and a green CI run on the same commit\n"
+        printf "   (${DIM}gh run list --commit %s${NC}) are the release's check.\n\n" "$(git rev-parse --short HEAD 2>/dev/null || printf HEAD)"
+        exit 0
+    fi
+    exit 1
+elif [[ $QUICK_MODE ]]; then
     if [ "$FAIL_COUNT" -eq 0 ]; then
         printf "\n   ${DIM}./scripts/check_release.sh --commit${NC} runs every third code task (unit), counted from\n"
         printf "   the last --commit, on a release's last code task, after a lock or toolchain change and\n"
@@ -2386,20 +2550,22 @@ if [[ $QUICK_MODE ]]; then
     exit 1
 elif [[ $COMMIT_MODE ]]; then
     if [ "$FAIL_COUNT" -eq 0 ]; then
-        printf "\n   The full run (${DIM}./scripts/check_release.sh${NC}) is required on the last commit of\n"
-        printf "   every fix phase and before the release commit.\n\n"
+        printf "\n   Before a release, CI and ${DIM}./scripts/check_release.sh --beside-ci${NC}, started together\n"
+        printf "   on the pushed commit, check the rest.\n\n"
         exit 0
     fi
     exit 1
 elif [ "$FAIL_COUNT" -eq 0 ]; then
     printf "\n${BOLD}${BLUE}Next steps:${NC}\n"
     printf "   1. Review the changes once more\n"
-    printf "   2. Visual assets and compatibility: if either check above warned, push, run\n"
-    printf "      ${DIM}./scripts/generate_assets_release.sh${NC} and commit the assets with docs/assets/PROVENANCE.toml,\n"
-    printf "      docs/COMPATIBILITY.toml and the connector READMEs it rewrote\n"
+    printf "   2. Visual assets and compatibility: if either check above warned, push, so that CI starts,\n"
+    printf "      run ${DIM}./scripts/update_compatibility.sh run --stale${NC} beside it, then\n"
+    printf "      ${DIM}./scripts/generate_assets_release.sh${NC}, and commit the assets with docs/assets/PROVENANCE.toml,\n"
+    printf "      docs/COMPATIBILITY.toml and the connector READMEs they rewrote\n"
     printf "   3. Date the CHANGELOG entry, set its compare link, commit ${DIM}chore(release): v%s${NC}\n" "$CURRENT_VERSION"
-    printf "   4. Re-run this script on that commit (both stamp checks are hard once the entry is dated)\n"
-    printf "   5. Push the release branch and wait for CI on that commit\n"
+    printf "   4. Push the release branch; CI runs on that commit\n"
+    printf "   5. Beside it, ${DIM}./scripts/check_release.sh --beside-ci${NC} on that commit (both stamp checks\n"
+    printf "      are hard once the entry is dated); what CI runs is not run here again\n"
     printf "   6. ${DIM}./scripts/publish_release.sh --title … --notes <file> --dry-run${NC}, then without\n"
     printf "      --dry-run: it fast-forwards main, pushes the tag v%s (publish.yml's release gate\n" "$CURRENT_VERSION"
     printf "      re-checks the tag name and both stamps, then CI runs on the tag's commit, every\n"

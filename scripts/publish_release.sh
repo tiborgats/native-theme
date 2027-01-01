@@ -1,8 +1,8 @@
 #!/bin/bash
 
 # Releases the workspace version (Cargo.toml's `version`) from its release
-# commit, a commit titled `chore(release): vX.Y.Z` that check_release.sh's full
-# run and CI passed on:
+# commit, a commit titled `chore(release): vX.Y.Z` that CI passed on, and
+# beside it `check_release.sh --beside-ci`, the checks CI does not run:
 #
 #   1. main fast-forwarded to the release commit, locally and on origin (an
 #      open pull request of the release branch shows as merged);
@@ -156,7 +156,7 @@ git show "$commit:CHANGELOG.md" | grep -q -E "^\[${version//./\\.}\]: https://.*
 today=$(date +%F)
 if [ -z "$remote_tag_commit" ]; then
     [ "$changelog_heading" = "## [$version] - $today" ] \
-        || die "the CHANGELOG entry reads '$changelog_heading', not '## [$version] - $today': date it today in the release commit, then run scripts/check_release.sh (the full run) and wait for CI"
+        || die "the CHANGELOG entry reads '$changelog_heading', not '## [$version] - $today': date it today in the release commit, push it, and run scripts/check_release.sh --beside-ci while CI runs on it"
     ok "CHANGELOG: $changelog_heading"
 else
     ok "CHANGELOG: $changelog_heading (published under that date)"

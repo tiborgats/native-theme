@@ -368,6 +368,17 @@ the gate names wrongly) still end it at once. Without it the first hard failure
 ends the run, as the release needs. A test leg that passes no test fails: a filter or a
 cfg that matches nothing still exits 0. `CONTRIBUTING.md` lists every check.
 
+With `--beside-ci` it runs only the steps CI does not run, so that nothing CI
+passes is run here again. Started on the pushed commit together with CI, it is
+the release's other half: a release needs both green on its commit, and no full
+run. `check_ci_split.py` (below) decides which steps those are and ends the run
+before its first step where one is in neither. It adds five steps only it has,
+each connector's library tests on this host, since the tests that need a GPU
+adapter, an icon theme or a font skip themselves on CI's runner. The summary
+counts CI's steps without running them. The full run, with no argument, has
+every step, for a tree CI cannot run on. `--list-steps` runs nothing and prints
+every step of every mode, its description, a tab and its command.
+
 With `--commit` it runs the per-commit subset: the release-tag check, the gpui
 connector's tests on GPUI Fast, native-theme's ignored stem-index test and the
 release-only sections are skipped, each
@@ -379,9 +390,9 @@ per-commit subset audits against the cached database (`cargo audit
 where no cached database loads, warns that the audit did not run.
 `--commit` runs every third code task (unit), counted from the last
 `--commit`, on a release's last code task, after a lock or toolchain change
-and where a plan names a task structural; `--quick` at a task's end; the full
-run on the last commit of every fix phase and before the release commit.
-`--commit` and `--quick` exclude each other. An unknown argument exits 2;
+and where a plan names a task structural; `--quick` at a task's end;
+`--beside-ci` beside CI before a release.
+The modes exclude each other. An unknown argument exits 2;
 `--help` prints the usage.
 
 With `--quick` it runs the per-task gate: every step of `--commit` but the
@@ -427,15 +438,45 @@ removes the step's `--quick` record (without `--commit` or `--quick` it exits
 ./scripts/check_release.sh --quick
 ./scripts/check_release.sh --commit
 ./scripts/check_release.sh --commit --no-cache
+./scripts/check_release.sh --beside-ci
 ./scripts/check_release.sh
 ./scripts/check_release.sh --keep-going
+```
+
+## check_ci_split.py
+
+Checks that every step of `check_release.sh` runs before a release, in CI or in
+`check_release.sh --beside-ci`. It reads the steps from `check_release.sh
+--list-steps` and CI's commands from `.github/workflows/ci.yml` itself (every
+`run:` line, for each matrix entry whose `if:` holds, `for` loops unrolled) and
+compares the two, options and features in any order, a step that denies warnings
+only with a command that does. A step whose command CI does not run as it stands
+needs an entry in `ci_split.toml`, with its reason: `[[covered]]` names the CI
+commands that do its work in another form, and the steps that do what those
+leave out; `[[local]]` leaves it to `--beside-ci`. It fails on a step in
+neither, on a CI command an entry names and `ci.yml` no longer runs, and on a
+stale entry. So a new step of `check_release.sh` fails here until it has its
+place. `ci.yml` is read by a reader of the shapes it uses: a line of another
+shape is an error (exit 2), never skipped.
+
+`--local-steps` prints the steps CI does not run, which `--beside-ci` reads;
+`--self-test` runs the reading and the comparison on synthetic input.
+`check_release.sh` (every mode but `--beside-ci`) and `ci.yml` run the check and
+the self-test.
+
+Requires Python 3.11+, and for the list of steps bash, jq and cargo; it builds
+nothing.
+
+```sh
+python3 -I scripts/check_ci_split.py
+python3 -I scripts/check_ci_split.py --local-steps
 ```
 
 ## publish_release.sh
 
 Releases the workspace version from its release commit (titled
-`chore(release): vX.Y.Z`, after the full `check_release.sh` run and CI passed
-on it). The version comes from `Cargo.toml`; each release passes only the
+`chore(release): vX.Y.Z`, after CI and, started beside it, `check_release.sh
+--beside-ci` passed on it). The version comes from `Cargo.toml`; each release passes only the
 GitHub release's title and notes. In order:
 
 1. Fast-forwards `main` to the commit, locally and on origin.
