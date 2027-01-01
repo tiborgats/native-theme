@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 528, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 530, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1180,
+        1182,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -535,8 +535,8 @@ fn verdict_totals_match_the_specification() {
     // [direct, scoped, derived, unmappable] per group, in `GROUPS`' order: foundation,
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
-        [29, 3, 53, 20],
-        [8, 76, 53, 92],
+        [29, 3, 53, 21],
+        [8, 76, 53, 93],
         [15, 150, 46, 90],
         [3, 86, 57, 80],
         [5, 30, 29, 68],
@@ -552,8 +552,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(295));
-    assert_eq!(tags.get("egui-limited").copied(), Some(103));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(296));
+    assert_eq!(tags.get("egui-limited").copied(), Some(104));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -1598,7 +1598,8 @@ const HOMES: &[&str] = &[
 /// thirty-four of 0.8.4's unit B2: what shows a scroll bar, derived, and unmappable (widgets-crate)
 /// a dialog's own buttons, their row and its texts' place, a menu's and a drop-down row's mark, a
 /// drop-down's greatest height, a spinner's greatest size and its line's, and the margins a tab's
-/// and a segment's box is drawn by. Each row has no `leaf` and notes why.
+/// and a segment's box is drawn by; and the two of 0.8.4's GN-92, unmappable: from when the
+/// tooltips' reshow window counts, and which lines a dialog draws. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -1887,6 +1888,7 @@ const MODEL_ONLY: &[&str] = &[
     "timings.tooltip_hide_per_char",
     "timings.tooltip_linger_ms",
     "timings.tooltip_reshow_delay_ms",
+    "timings.tooltip_reshow_from",
     // E21: what the widgets crate's busy progress bar reads
     "progress_bar.fill(INDETERMINATE).corners",
     "progress_bar.fill(INDETERMINATE).fill",
@@ -1969,6 +1971,7 @@ const MODEL_ONLY: &[&str] = &[
     "combo_box.list_enter_reaches_parent",
     // and what the widgets crate's dialog reads
     "dialog.area_line",
+    "dialog.area_line_placement",
     "dialog.button_icons",
     "dialog.close_button",
     "dialog.entrance_distance",

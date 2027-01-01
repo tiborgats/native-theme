@@ -10,15 +10,15 @@ The window manager draws the title bar and the frame: `ThemeContext::decoration_
 
 | group | homes | DIRECT | SCOPED | DERIVED | UNMAPPABLE |
 |---|---:|---:|---:|---:|---:|
-| Foundation (`colors`, `typography`, `rich_text`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 105 | 29 | 3 | 53 | 20 |
-| Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 229 | 8 | 76 | 53 | 92 |
+| Foundation (`colors`, `typography`, `rich_text`, `layout`, `focus_ring`, `icons`, `caret`, `timings`, `motion_tokens`, `marks`) | 106 | 29 | 3 | 53 | 21 |
+| Surfaces (window, dialog, popover, card, group box, tooltip, menu, menu bar) | 230 | 8 | 76 | 53 | 93 |
 | Buttons (button, link, switch, checkbox, radio, segmented control) | 301 | 15 | 150 | 46 | 90 |
 | Inputs (input, text area, combo box, list) | 226 | 3 | 86 | 57 | 80 |
 | Indicators (scrollbar, slider, progress bar, splitter, separator, spinner) | 132 | 5 | 30 | 29 | 68 |
 | Chrome (tab, sidebar, toolbar, status bar, expander) | 187 | 0 | 98 | 39 | 50 |
-| **TOTAL** | **1180** | **60** | **443** | **277** | **400** |
+| **TOTAL** | **1182** | **60** | **443** | **277** | **402** |
 
-UNMAPPABLE sub-tags (§2): `egui-limited` 103, `source-void` 2, `widgets-crate` 295.
+UNMAPPABLE sub-tags (§2): `egui-limited` 104, `source-void` 2, `widgets-crate` 296.
 
 ## Rows
 
@@ -99,7 +99,8 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 103, `source-void` 2, `widgets-crate` 
 | `timings.tooltip_hide_per_char` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `egui-limited`: native-theme-egui: native_tooltip and on_native_hover_text (the 0.8.3 spec's E3); egui's Tooltip has no closing by time; a home of the 0.8.0 model alone: 0.7.2's \[tooltip\] has no time a character; how much longer a long text's tooltip stays |
 | `timings.tooltip_linger_ms` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `egui-limited`: native-theme-egui: native_tooltip and on_native_hover_text (the 0.8.3 spec's E3); egui's Tooltip has none: it closes in the pass the pointer leaves; a home of the 0.8.0 model alone: 0.7.2's \[tooltip\] has no linger; how long a tooltip stays after the pointer has left |
 | `timings.tooltip_reshow_delay_ms` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `egui-limited`: native-theme-egui: native_tooltip and on_native_hover_text (the 0.8.3 spec's E3); egui's Tooltip has none: the next one shows at once within its grace time; a home of the 0.8.0 model alone: 0.7.2's \[tooltip\] has no reshow delay; the next tooltip's wait within tooltip_reshow_ms |
-| `timings.tooltip_reshow_ms` | — (a home of the 0.8.0 model alone) | DERIVED | `interaction.tooltip_grace_time` | a home of the 0.8.0 model alone: 0.7.2's \[tooltip\] has no reshow window; egui's grace time in seconds, counted from the last pass a tooltip showed, so that egui's window holds native_tooltip's, counted from the moment one was first shown (the 0.8.3 spec's E3) |
+| `timings.tooltip_reshow_from` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `egui-limited`: native-theme-egui: native_tooltip and on_native_hover_text; egui's Tooltip counts its grace time from the last pass a tooltip showed, its closing, whatever the theme says; a home of the 0.8.0 model alone: 0.7.2's \[tooltip\] has no reshow window; whether tooltip_reshow_ms counts from the last tooltip's showing or its closing (gnome-rows.md GN-92.12) |
+| `timings.tooltip_reshow_ms` | — (a home of the 0.8.0 model alone) | DERIVED | `interaction.tooltip_grace_time` | a home of the 0.8.0 model alone: 0.7.2's \[tooltip\] has no reshow window; egui's grace time in seconds, counted from the last pass a tooltip showed, so that egui's window holds native_tooltip's, counted from the moment one was first shown, or is it where tooltip_reshow_from is closed (the 0.8.3 spec's E3) |
 | `timings.tooltip_show_ms` | `tooltip.show_delay` | DERIVED | `interaction.tooltip_delay` |  |
 | `typography.body.color` | `defaults.font.color` | UNMAPPABLE |  | `egui-limited`: egui: a text colour per role (§14 item 40) |
 | `typography.body.defined_size` | `defaults.font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
@@ -145,7 +146,8 @@ UNMAPPABLE sub-tags (§2): `egui-limited` 103, `source-void` 2, `widgets-crate` 
 | `card.container(NONE).shadows` | `card.border.shadow_enabled` | DERIVED | \[card\] `shadow.offset`; \[card\] `shadow.blur`; \[card\] `shadow.spread` (when: the carrier's spread: the part's first outset layer's (style::base::DropShadow::shadow), which egui's u8 holds from 0 up, kde-breeze's inward spreads at 0; the carrier marks the frame for the install plugin, which draws every layer in its place (shadow::carrier), so nothing is noted); \[card\] `shadow.color` | probe `[{ blur = 18.0, color = "#00ff00", offset_x = 2.0, offset_y = 4.0, spread = 3.0 }]` |
 | `card.container(NONE).stroke.color` | `card.border.color` | SCOPED | \[card\] `stroke.color` | probe `"#ff000080"` |
 | `card.container(NONE).stroke.width` | `card.border.line_width` | SCOPED | \[card\] `stroke.width` | probe `2.0` |
-| `dialog.area_line` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); egui's Modal has one area; a home of the 0.8.0 model alone: 0.7.2's \[dialog\] has no line between its areas; the line under the header and above the footer while the body scrolls |
+| `dialog.area_line` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: dialog::Dialog (the 0.8.3 spec's E16); egui's Modal has one area; a home of the 0.8.0 model alone: 0.7.2's \[dialog\] has no line between its areas; the line between them, where and while area_line_placement says |
+| `dialog.area_line_placement` | — (a home of the 0.8.0 model alone) | UNMAPPABLE |  | `widgets-crate`: native-theme-egui-widgets: dialog::Dialog; egui's Modal has one area; a home of the 0.8.0 model alone: 0.7.2's \[dialog\] has no line between its areas; under the header and above the footer while the body scrolls, or above the footer alone while more of it lies below (gnome-rows.md GN-92.11) |
 | `dialog.body.color` | `dialog.body_font.color` | SCOPED | «dialog» `visuals.widgets.noninteractive.fg_stroke.color` |  |
 | `dialog.body.defined_size` | `dialog.body_font.defined_size` | UNMAPPABLE |  | `egui-limited`: egui: a stated-size unit beside FontId::size (§5.1) |
 | `dialog.body.family` | `dialog.body_font.family` | DERIVED | no style field |  |
