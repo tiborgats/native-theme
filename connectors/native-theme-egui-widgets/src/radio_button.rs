@@ -84,7 +84,8 @@ impl RadioButton {
     /// focused button of a group then go to the next enabled one in the order they are laid, Left
     /// and Up to the one before, which takes the focus and is chosen: its `Response::clicked()`
     /// says so, as for a click. From right to left Right goes to the one before. Where it states
-    /// `WinUiButton` the same, with Ctrl held the focus moving alone, and Tab stops once in the
+    /// `WinUiButton` the same but Right and Left, which go to the button that lies there, if one
+    /// does (windows.md E144), with Ctrl held the focus moving alone, and Tab stops once in the
     /// group, at the chosen button. Under any other
     /// theme, and with no group named, the arrows move the focus alone, as egui moves it.
     pub fn group(mut self, group: egui::Id) -> Self {

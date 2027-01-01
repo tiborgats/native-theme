@@ -1,9 +1,10 @@
 //! The arrows of a group of radio buttons under GTK's model (gnome-rows.md GN-89.26) and WinUI's
-//! (windows.md E144): they move the focus to the next button or the one before and choose it, under WinUI's
-//! with Ctrl move it alone. Under WinUI's the group is one Tab stop, at the chosen button, where
-//! none is at the first, which no row reads. egui moves the focus alone, and knows no group.
+//! (windows.md E144): they move the focus to the next button or the one before and choose it, under
+//! WinUI's Right and Left to the one that lies there, and with Ctrl move it alone. Under WinUI's the
+//! group is one Tab stop, at the chosen button, where none is at the first, which no row reads. egui
+//! moves the focus alone, and knows no group.
 
-use native_theme_egui::egui::{self, Id, Key};
+use native_theme_egui::egui::{self, Id, Key, Rect};
 use native_theme_egui::native_theme::{ButtonInteraction, Direction, ResolvedTheme};
 
 /// What a group keeps from one pass to the next.
@@ -69,8 +70,13 @@ pub(super) fn walk(
     if checked {
         kept.on = Some(id);
     }
-    let (focused, had) = ctx.memory(|m| (m.has_focus(id), m.had_focus_last_frame(id)));
-    let past = win_ui && !focused && !kept.stops_at(ctx, id);
+    let (focused, had, via) = ctx.memory(|m| {
+        let (focused, had) = (m.has_focus(id), m.had_focus_last_frame(id));
+        (focused, had, m.focused_via())
+    });
+    // Shift+Tab gives a button the focus before it is laid: in this pass, it had it not in the last
+    let came_back = focused && !had && via == Some(egui::FocusDirection::Previous);
+    let past = win_ui && (!focused || came_back) && !kept.stops_at(ctx, id);
     let chosen = focused && kept.chosen.is_some_and(|(to, _)| to == id);
     if chosen {
         kept.chosen = None;
@@ -109,8 +115,8 @@ pub(super) fn walk(
 }
 
 impl Group {
-    /// Whether Tab stops at the button `id`, which has the focus not: at the chosen one of the
-    /// last pass, where none was at the first, while the focus is on no other button of the group,
+    /// Whether Tab, or Shift+Tab, stops at the button `id`, which had the focus not in the last
+    /// pass: at the chosen one of that pass, where none was at the first, while the focus is on no other button of the group,
     /// which Tab then leaves as a whole. At each where the last pass laid none.
     fn stops_at(&self, ctx: &egui::Context, id: Id) -> bool {
         let stop = self.was_on.or_else(|| self.before.first().copied());
@@ -125,9 +131,10 @@ impl Group {
 }
 
 /// Where this pass's arrows, which are used, take the focus from `id` among `buttons`, and whether
-/// the last of them chooses there: Right and Down to the next, Left and Up to the one before, Right
-/// and Left turned about from right to left; plain ones, and under WinUI's model (`win_ui`) those
-/// with Ctrl, which do not choose.
+/// the last of them that goes anywhere chooses there: Down to the next and Up to the one before.
+/// Right and Left go there too, turned about from right to left, but under WinUI's model (`win_ui`)
+/// to the button that lies there ([`beside`]), and nowhere where none does. Plain ones, and under
+/// WinUI's model those with Ctrl, which do not choose.
 fn target(
     ctx: &egui::Context,
     id: Id,
@@ -139,6 +146,12 @@ fn target(
     };
     let mut chooses = false;
     let rtl = direction == Direction::Rtl;
+    let places: Vec<Option<Rect>> = buttons
+        .iter()
+        .filter(|_| win_ui)
+        .map(|button| ctx.read_response(*button).map(|laid| laid.rect))
+        .collect();
+    let next = |at: usize| at.saturating_add(1).min(buttons.len().saturating_sub(1));
     ctx.input_mut(|i| {
         i.events.retain(|event| {
             let egui::Event::Key {
@@ -150,25 +163,50 @@ fn target(
             else {
                 return true;
             };
-            let on = match key {
-                Key::ArrowDown => true,
-                Key::ArrowUp => false,
-                Key::ArrowRight => !rtl,
-                Key::ArrowLeft => rtl,
+            let to = match key {
+                Key::ArrowDown => next(at),
+                Key::ArrowUp => at.saturating_sub(1),
+                Key::ArrowRight | Key::ArrowLeft if win_ui => {
+                    beside(&places, at, *key == Key::ArrowRight).unwrap_or(at)
+                }
+                Key::ArrowRight | Key::ArrowLeft if (*key == Key::ArrowRight) != rtl => next(at),
+                Key::ArrowRight | Key::ArrowLeft => at.saturating_sub(1),
                 _ => return true,
             };
             let alone = win_ui && modifiers.ctrl && !modifiers.alt && !modifiers.shift;
             if modifiers.any() && !alone {
                 return true;
             }
-            chooses = !alone;
-            at = if on {
-                at.saturating_add(1).min(buttons.len().saturating_sub(1))
-            } else {
-                at.saturating_sub(1)
-            };
+            if to != at {
+                chooses = !alone;
+                at = to;
+            }
             false
         });
     });
     (buttons.get(at).copied().unwrap_or(id), chooses)
+}
+
+/// The nearest button to the right of the one at `at`, or to its left, among those at `places`:
+/// one that lies whole on that side and beside it in height; `None` where none does. Which of two
+/// WinUI takes at other heights no row reads.
+fn beside(places: &[Option<Rect>], at: usize, right: bool) -> Option<usize> {
+    let from = places.get(at).copied().flatten()?;
+    let off = |to: &Rect| (to.center().y - from.center().y).abs();
+    places
+        .iter()
+        .enumerate()
+        .filter_map(|(index, place)| place.map(|place| (index, place)))
+        .filter(|(_, to)| to.top() < from.bottom() && from.top() < to.bottom())
+        .map(|(index, to)| {
+            let gap = if right {
+                to.left() - from.right()
+            } else {
+                from.left() - to.right()
+            };
+            (index, gap, off(&to))
+        })
+        .filter(|(index, gap, _)| *index != at && *gap >= 0.0)
+        .min_by(|a, b| a.1.total_cmp(&b.1).then(a.2.total_cmp(&b.2)))
+        .map(|(index, ..)| index)
 }
