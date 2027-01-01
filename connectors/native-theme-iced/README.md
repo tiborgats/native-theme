@@ -1079,7 +1079,8 @@ let controls: Column<'_, Message> = column![
   answers as iced's `button`, a left press and its release over it, no
   key, and no focus: Tab passes it. Where the theme states
   `toolbar.button_focus` a tool button takes the focus by nothing, by Tab
-  alone or by Tab and a press, as stated. It draws the theme's
+  alone or by Tab and a press, as stated, and Space and Enter press the
+  one that has it as above. It draws the theme's
   focused line and focus ring (`focus_ring.trigger`), its shadow in each
   state, and an SVG icon (`Button::icon`, `Button::icon_only`) at the
   theme's icon size in the icon colour the theme states for each state, or

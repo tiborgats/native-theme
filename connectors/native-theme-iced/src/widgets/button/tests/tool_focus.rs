@@ -71,6 +71,50 @@ fn a_tool_button_takes_the_focus_as_the_theme_states_it() -> TestResult {
     Ok(())
 }
 
+/// Space, at its release, and Enter press a tool button that has the focus
+/// by `toolbar.button_focus` where the theme states no `button.interaction`,
+/// given it by the Tab key or by a press; where it states neither, or
+/// `Never`, both go on to what lies behind. Without the keys the button is a
+/// stop of Tab that no key presses.
+#[test]
+fn space_and_enter_press_the_tool_button_with_the_focus() -> TestResult {
+    use native_theme::ButtonFocus::{Never, Tab, TabAndClick};
+    let none = mouse::Cursor::Unavailable;
+    let mut r = native_theme::Theme::preset(Preset::Windows11).resolve(&ThemeContext::light());
+    r.button.interaction = None;
+    for (focus, by_press, pressed) in [
+        (Some(Tab), false, true),
+        (Some(TabAndClick), false, true),
+        (Some(TabAndClick), true, true),
+        (Some(Never), false, false),
+        (None, false, false),
+    ] {
+        let what = format!("{focus:?}, by a press: {by_press}");
+        r.toolbar.button_focus = focus;
+        let mut window = Window::new(framed(labelled(&r, ButtonKind::Toolbar, true)?), SIZE)?;
+        if by_press {
+            let at = mouse::Cursor::Available(bounds(&window).ok_or("no button")?.center());
+            for event in [
+                mouse::Event::ButtonPressed(mouse::Button::Left),
+                mouse::Event::ButtonReleased(mouse::Button::Left),
+            ] {
+                let _ = window.event(Event::Mouse(event), at);
+            }
+        } else {
+            window.operate_chained(focusable::focus_next());
+        }
+        let space = window.event(key_press(key::Named::Space, false), none);
+        assert_eq!(space.published, 0, "{what}: Space clicks at its release");
+        assert_eq!(space.captured, pressed, "{what}: Space");
+        let up = window.event(key_release(key::Named::Space), none);
+        assert_eq!(up.published, usize::from(pressed), "{what}: Space");
+        let enter = window.event(key_press(key::Named::Enter, false), none);
+        assert_eq!(enter.published, usize::from(pressed), "{what}: Enter");
+        assert_eq!(enter.captured, pressed, "{what}: Enter");
+    }
+    Ok(())
+}
+
 /// What a tool bar's buttons state is a tool button's alone: a push button
 /// of the same theme takes the focus by its own rule.
 #[test]

@@ -313,9 +313,10 @@ pub(crate) struct ButtonLook {
     /// Whether the button is a Tab stop and takes the focus at a press.
     pub(crate) takes_focus: bool,
     /// What gives a toolbar's button the focus, where the theme states it
-    /// (`toolbar.button_focus`): it then is a Tab stop under a theme that
-    /// states no `button.interaction` too, and under `Tab` a press leaves
-    /// the focus where it is. `None` on every other button.
+    /// (`toolbar.button_focus`): it then is a Tab stop, which Space and
+    /// Enter press, under a theme that states no `button.interaction` too,
+    /// and under `Tab` a press leaves the focus where it is. `None` on every
+    /// other button.
     tool_focus: Option<ButtonFocus>,
     /// Whether Space presses it as `QAbstractButton` does: held down from
     /// the key's press and clicked at its release; else it acts at the
@@ -334,7 +335,8 @@ pub(crate) struct ButtonLook {
     /// the keys press the button, and a press of the pointer gives it the
     /// focus, as above (K177). Else it answers as iced's own `button`: the
     /// left button alone, no key, no focus at a press (an expander's
-    /// header toggling at a left press, which iced lacks).
+    /// header toggling at a left press, which iced lacks), but where
+    /// [`Self::tool_focus`] gives it the focus.
     pub(crate) qt: bool,
 }
 
@@ -1769,14 +1771,14 @@ where
         }
         // Where the theme states no `button.interaction`, iced's own
         // `button`'s: the left button alone, no key, no focus at a press
-        // but where `toolbar.button_focus` gives a toolbar's button one.
-        let qt = self.look.qt;
+        // but where `toolbar.button_focus` gives a toolbar's button the
+        // focus, and with it the keys.
         if !shell.is_event_captured() {
             match event {
                 // KDE's expander header toggles at a press of any button
                 // (kde-more.md K928).
                 Event::Mouse(mouse::Event::ButtonPressed(_))
-                    if qt && self.look.acts_at_press && cursor.is_over(bounds) =>
+                    if self.look.qt && self.look.acts_at_press && cursor.is_over(bounds) =>
                 {
                     if let Some(message) = self.on_press.as_ref().filter(|_| self.enabled) {
                         shell.publish(message.clone());
@@ -1819,7 +1821,7 @@ where
                     key: keyboard::Key::Named(keyboard::key::Named::Space),
                     repeat,
                     ..
-                }) if qt && focusable && state.focus.field && self.look.space_at_release => {
+                }) if focusable && state.focus.field && self.look.space_at_release => {
                     if !repeat && self.on_press.is_some() {
                         state.key_held = true;
                     }
@@ -1851,7 +1853,7 @@ where
                         keyboard::Key::Named(keyboard::key::Named::Space | keyboard::key::Named::Enter),
                     repeat,
                     ..
-                }) if qt && focusable && state.focus.field => {
+                }) if focusable && state.focus.field => {
                     if !repeat && let Some(message) = &self.on_press {
                         shell.publish(message.clone());
                     }
