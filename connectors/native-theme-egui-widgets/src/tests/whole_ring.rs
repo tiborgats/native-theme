@@ -151,13 +151,49 @@ fn a_container_s_ring_of_one_offset_and_its_own_corners() {
     }
 }
 
-/// A theme that states a ring neither on the indicator nor on the container (windows-11) has its
+/// windows-11 states such a ring on both containers: FocusVisualMargin -7,-3,-7,-3 and a line 2
+/// wide, so 5 from the sides and 1 above and below (windows.md E6), its corners 8 where its two
+/// lines meet (windows-rows.md W-119), and none on the indicators. Taken from the scheme's ring it
+/// would lie 1 from the sides too.
+#[test]
+fn windows_ring_goes_round_the_whole_control() -> TestResult {
+    let windows = NtTheme::preset(Preset::Windows11);
+    let r = light(&windows);
+    for (name, add) in WAYS {
+        let (container, indicator) = if name.contains("radio") {
+            (
+                r.radio.container(S::FOCUS_VISIBLE),
+                r.radio.indicator(S::FOCUS_VISIBLE),
+            )
+        } else {
+            (
+                r.checkbox.container(S::FOCUS_VISIBLE),
+                r.checkbox.indicator(S::FOCUS_VISIBLE),
+            )
+        };
+        assert_eq!(indicator.focus, None, "{name}");
+        let ring = ring_of(&container)?;
+        for (rtl, theme) in both_ways(&windows) {
+            let mut scene = Scene::new(&theme, row(rtl, add));
+            let (out, widget) = scene.at(0.0, tab_events());
+            let at = widget.rect.expand2(egui::vec2(5.0, 1.0));
+            assert_eq!(
+                rings(&out, ring),
+                [(at, egui::CornerRadius::same(8))],
+                "{name}, rtl {rtl}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// A theme that states a ring neither on the indicator nor on the container (material-3) has its
 /// one ring round the whole of our check box and radio button, from right to left too, where
 /// they name the indicator's place only for a ring of the indicator's own.
 #[test]
 fn the_scheme_s_ring_goes_round_the_whole_control_both_ways() -> TestResult {
-    let windows = NtTheme::preset(Preset::Windows11);
-    let r = light(&windows);
+    let material = NtTheme::preset(Preset::Material3);
+    let r = light(&material);
     for part in [
         r.checkbox.indicator(S::FOCUS_VISIBLE),
         r.checkbox.container(S::FOCUS_VISIBLE),
@@ -167,7 +203,7 @@ fn the_scheme_s_ring_goes_round_the_whole_control_both_ways() -> TestResult {
         assert_eq!(part.focus, None, "the case");
     }
     let Stroke::Uniform { width, .. } = r.focus_ring.stroke else {
-        return Err("windows-11's outer ring is one line".into());
+        return Err("material-3's ring is one line".into());
     };
     let colour = native_theme_egui::focus_ring_color(&r);
     let offset = r.focus_ring.offset;
@@ -180,7 +216,7 @@ fn the_scheme_s_ring_goes_round_the_whole_control_both_ways() -> TestResult {
         }),
     ];
     for (name, add) in ours {
-        for (rtl, theme) in both_ways(&windows) {
+        for (rtl, theme) in both_ways(&material) {
             let mut scene = Scene::new(&theme, row(rtl, add));
             let (out, widget) = scene.at(0.0, tab_events());
             let at: Vec<_> = rings(&out, (width, colour, offset))
