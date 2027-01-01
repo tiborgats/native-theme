@@ -2595,6 +2595,28 @@ mod t6_fonts {
         Ok(())
     }
 
+    /// An expander's title in the body's face stays in it under a theme whose button label has a
+    /// face of its own, though the title is written in the same `TextStyle::Button` slot: without
+    /// its chain it was lettered in the button's.
+    #[test]
+    fn an_expander_title_in_the_bodys_face_is_not_drawn_in_the_buttons()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let patch = "[[widgets.button.rules]]\nstates = []\nlabel.family = \"Hack\"\n";
+        let themes = breeze_with(patch)?;
+        let (ctx, atlas) = installed(&themes, plan_with_hack(&themes[0])?)?;
+        let scheme = atlas.scheme(egui::Theme::Light);
+        let slot = |style: &egui::Style| style.text_styles.get(&TextStyle::Button).cloned();
+        let button = slot(&scheme.base).ok_or("a Button slot")?;
+        assert!(
+            draws_as_hack(&ctx, &button),
+            "the button's label: {button:?}"
+        );
+        let title = slot(scheme.cell(Role::Expander, RoleVariant::Normal)).ok_or("a title")?;
+        assert_eq!(title.family, FontFamily::Proportional);
+        assert!(!draws_as_hack(&ctx, &title), "the title: {title:?}");
+        Ok(())
+    }
+
     /// T6 (f), E2, backlog 5654:a dark theme whose body is of another family than the light one's is
     /// drawn in it.
     #[test]
@@ -3101,6 +3123,47 @@ mod t18_accessors {
         let frame = frame.ok_or("the pass ran")??;
         assert_eq!(frame.stroke, egui::Stroke::new(2.0, colour));
         assert_eq!(frame.corner_radius, egui::CornerRadius::same(7));
+        Ok(())
+    }
+
+    /// T18 (b), the multi-line field's fill: `text_area.field`'s in the scope's state, not the
+    /// text field's the scope holds (adwaita's text view is a view in white, its entry a grey
+    /// over the window); a fill the application gave the scope stays.
+    #[test]
+    fn t18_b_text_area_frame_is_filled_as_the_text_area() -> TestResult {
+        let disabled = "[[widgets.text_area.rules]]\nstates = [\"disabled\"]\n\
+                        field.fill = \"#102030\"\n";
+        let theme = with_patches(Preset::Adwaita, &[disabled.into()])?;
+        let [t, ..] = schemes(&theme);
+        let field = |state| crate::fill_of(&t.text_area.field(state), "text_area.field.fill");
+        let (rest, off) = (field(WidgetState::NONE)?, field(WidgetState::DISABLED)?);
+        let input = crate::fill_of(&t.input.field(WidgetState::NONE), "input.field.fill")?;
+        assert!(rest != input && rest != off, "the premise");
+        let given = egui::Color32::from_rgb(1, 2, 3);
+        let ctx = egui::Context::default();
+        theme_atlas(&theme)?.install(&ctx);
+        ctx.set_theme(egui::Theme::Light);
+        for (variant, app, want) in [
+            (RoleVariant::Normal, None, rest),
+            (RoleVariant::Disabled, None, off),
+            (RoleVariant::Normal, Some(given), Some(given)),
+        ] {
+            let mut frame = None;
+            let _ = pass(&ctx, egui::RawInput::default(), |ui| {
+                ui.native_scope(Role::Input, variant, |ui| {
+                    if app.is_some() {
+                        ui.visuals_mut().text_edit_bg_color = app;
+                    }
+                    if variant == RoleVariant::Disabled {
+                        ui.disable();
+                    }
+                    let id = egui::Id::unique("t18b-fill");
+                    frame = Some(crate::text_area_frame(ui, id, &t).map(|(f, _)| f));
+                });
+            });
+            let frame = frame.ok_or("the pass ran")??;
+            assert_eq!(Some(frame.fill), want, "{variant:?}, {app:?}");
+        }
         Ok(())
     }
 

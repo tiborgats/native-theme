@@ -54,7 +54,10 @@ fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Res
             .as_ref()
             .and_then(|atlas| atlas.resolved(ui.ctx()))
         {
-            stroke.color = arrow_color(ui, response, r, stroke.color);
+            // the state egui keeps under the header's id, from the header's first pass on
+            let open = egui::collapsing_header::CollapsingState::load(ui.ctx(), response.id)
+                .map_or(openness > 0.0, |state| state.is_open());
+            stroke.color = arrow_color(ui, (response, open), r, stroke.color);
         }
         let shape = arrow.shape(
             ui.ctx(),
@@ -89,8 +92,8 @@ fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Res
 ///   `icon_width_inner`, the state's text colour and the resting `fg_stroke` width where
 ///   unstated), the theme's `marks.arrow` ([`crate::marks::shape`]), else the
 ///   drop-down's chevron; never egui's triangle, which no preset's platform
-///   draws. Its colour follows the header's state, by the fades the arrow
-///   states. Before the title it turns from the title to down as the body
+///   draws. Its colour follows the header's state, `OPEN` while the expander is
+///   open, by the fades the arrow states. Before the title it turns from the title to down as the body
 ///   opens, egui's own turn; after it (`arrow_side` trailing) from down to up,
 ///   as libadwaita's and WinUI's trailing chevrons turn.
 /// * **Right to left** (`context.direction`): the header is mirrored, as
@@ -722,16 +725,19 @@ fn lay_disabled(ui: &mut egui::Ui, r: &NtResolvedTheme) {
     }
 }
 
-/// The colour of the arrow of the header of `response` in its state: `expander.arrow`'s, `own`,
-/// the title's, where the theme states none, and beside a title in the theme's disabled text
-/// where it states none of a disabled arrow's own.
+/// The colour of the arrow of the header of `response` in its state, `OPEN` while the expander
+/// is `open`: `expander.arrow`'s, `own`, the title's, where the theme states none, and beside a
+/// title in the theme's disabled text where it states none of a disabled arrow's own.
 fn arrow_color(
     ui: &egui::Ui,
-    response: &egui::Response,
+    (response, open): (&egui::Response, bool),
     r: &NtResolvedTheme,
     own: egui::Color32,
 ) -> egui::Color32 {
-    let state = header_state(ui, r, response);
+    let mut state = header_state(ui, r, response);
+    if open {
+        state |= WidgetState::OPEN;
+    }
     let id = response.id.with("arrow");
     let color = marks::color(ui.ctx(), id, r, state, |state| r.expander.arrow(state), own);
     let alpha = ui.visuals().disabled_alpha();
@@ -909,7 +915,8 @@ fn header(
     }
     let own = visuals.fg_stroke.color;
     let width = ui.visuals().widgets.inactive.fg_stroke.width;
-    let stroke = egui::Stroke::new(width, arrow_color(ui, &response, r, own));
+    let shown = (&response, state.is_open());
+    let stroke = egui::Stroke::new(width, arrow_color(ui, shown, r, own));
     let turn = turn(state.openness(ui.ctx()), trailing, layout.rtl);
     painter.add(mark.shape(ui.ctx(), arrow_box, turn, stroke));
     let text_colour = visuals.text_color();

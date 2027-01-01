@@ -176,7 +176,8 @@ pub(crate) struct FocusRing {
 pub(crate) struct SchemeStyles {
     pub(crate) base: Arc<egui::Style>,
     /// `cells[role.index()][variant.index()]`; a cell with no data of its own shares its
-    /// `Normal` `Arc` (spec §3.4), and a `SelectedDisabled` one its `Disabled` `Arc`.
+    /// `Normal` `Arc` (spec §3.4), and a `SelectedDisabled` one its `Disabled` `Arc`, but the
+    /// toolbar's, whose fade may be another.
     pub(crate) cells: [[Arc<egui::Style>; 4]; 27],
     /// Each cell with its caret shown for an endless time (`caret::shown`), made when a pass
     /// first asks for it ([`SchemeStyles::cell_for`]).

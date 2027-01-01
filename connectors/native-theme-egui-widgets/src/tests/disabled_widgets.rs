@@ -464,16 +464,23 @@ fn cases() -> Vec<Case> {
             ]
         },
     ));
-    cases.push(case(
-        "link in a text",
-        |ui, enabled| {
-            ui.add_enabled_ui(enabled, |ui| {
-                let link = links::text_link(ui, "Word");
-                ui.add(link);
-            });
-        },
-        |r| vec![text("Word", S::NONE, |state| r.link.label(state), None)],
-    ));
+    type Link = fn(&mut egui::Ui) -> egui::Response;
+    let links: [(&str, Link); 3] = [
+        ("link in a text", |ui| ui.add(links::text_link(ui, "Word"))),
+        ("link", |ui| ui.add(links::link(ui, "Word"))),
+        ("link to a page", |ui| {
+            ui.add(links::hyperlink(ui, "Word", "https://egui.rs"))
+        }),
+    ];
+    for (name, add) in links {
+        cases.push(case(
+            name,
+            move |ui, enabled| {
+                ui.add_enabled_ui(enabled, add);
+            },
+            |r| vec![text("Word", S::NONE, |state| r.link.label(state), None)],
+        ));
+    }
     cases.push(
         case(
             "menu rows",

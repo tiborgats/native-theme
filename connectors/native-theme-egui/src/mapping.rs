@@ -1969,7 +1969,9 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
 /// `Role::Input` scope with the id handed to `TextEdit::id`:
 /// `TextEdit::multiline(&mut s).id(id).frame(text_area_frame(ui, id, &r)?.0)`.
 /// The frame is the single-line field's, state for state, but for `text_area.field`'s
-/// margin ([`text_area_margin`]), its stroke width in every state, its
+/// margin ([`text_area_margin`]), its fill (`text_area.field(DISABLED)`'s in the
+/// scope's disabled variant; a fill the application gave the scope stays), its
+/// stroke width in every state, its
 /// resting stroke colour, its corner radius, its focused stroke colour
 /// (`text_area.field(FOCUSED)`), each the scope's where the theme states none,
 /// and the way its stroke changes, as [`input_frame`]'s three, from
@@ -1979,7 +1981,8 @@ pub fn input_frame(ui: &egui::Ui, id: egui::Id, r: &ResolvedTheme) -> Mapped<egu
 /// than stated, as the atlas's: a [`crate::Note::Unmapped`] at
 /// `text_area.field(NONE).corners` where the field's radii differ corner
 /// by corner or are concentric, which keep the scope's radius
-/// ([`radius_of`]).
+/// ([`radius_of`]), and at a fill [`fill_of`] gives no colour for, the
+/// scope's then staying.
 ///
 /// The field `id` is then a text area for the pass: at Escape in its `Role::Input` scope it keeps
 /// the focus where the theme states `text_area.interaction` `QLineEdit`, not `input`'s
@@ -2038,6 +2041,7 @@ pub fn text_area_frame(
                 width,
                 color,
                 radius: radius_of(&field),
+                fill: text_area_fill(r, &mut notes),
             }),
             strokeless,
             theme: r,
@@ -2046,6 +2050,29 @@ pub fn text_area_frame(
         },
     );
     Ok((frame, notes))
+}
+
+/// `text_area.field`'s fill at rest and disabled, beside `input.field`'s, which the
+/// `Role::Input` scope holds; a fill egui has no colour for is noted at its home.
+pub(crate) fn text_area_fill(
+    r: &ResolvedTheme,
+    notes: &mut Vec<crate::Note>,
+) -> crate::accessors::OwnFill {
+    let (rest, off) = (WidgetState::NONE, WidgetState::DISABLED);
+    let scope = |state: WidgetState| fill_of(&r.input.field(state), "input.field(state).fill").ok();
+    let mut own = |state: WidgetState, home: &'static str| {
+        fill_of(&r.text_area.field(state), home).unwrap_or_else(|e| {
+            notes.push(crate::Note::unmapped(e.home()));
+            None
+        })
+    };
+    crate::accessors::OwnFill {
+        scope: [scope(rest).flatten(), scope(off).flatten()],
+        own: [
+            own(rest, "text_area.field(NONE).fill"),
+            own(off, "text_area.field(DISABLED).fill"),
+        ],
+    }
 }
 
 /// Lay the rest of `ui` at the text area's line, `text_area.text(NONE).line_height`

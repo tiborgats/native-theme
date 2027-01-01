@@ -184,11 +184,42 @@ pub(crate) struct FieldFrameSource<'a> {
 }
 
 /// A field's own border: its width in every state, its resting colour and its corner radius,
-/// each `None` where the theme states none, the scope's then standing.
+/// each `None` where the theme states none, the scope's then standing, and its own fill.
 pub(crate) struct OwnBorder {
     pub width: Option<f32>,
     pub color: Option<egui::Color32>,
     pub radius: Option<f32>,
+    pub fill: OwnFill,
+}
+
+/// A text area's own fill at rest and disabled, and beside each the text field's, which the
+/// scope the area is drawn in holds in that state; `None` where the theme states none.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct OwnFill {
+    pub scope: [Option<egui::Color32>; 2],
+    pub own: [Option<egui::Color32>; 2],
+}
+
+/// The fill [`field_frame`] paints a field with where its scope holds `held`: `own`'s in place
+/// of the text field's of the same state, by `disabled` where the two states hold one fill; else
+/// `held`, a fill the application gave the scope.
+pub(crate) fn field_fill(
+    held: egui::Color32,
+    own: Option<&OwnBorder>,
+    disabled: bool,
+) -> egui::Color32 {
+    let of_state = |fill: &OwnFill| {
+        let ([rest, off], [own_rest, own_off]) = (fill.scope, fill.own);
+        let states = match disabled {
+            true => [(off, own_off), (rest, own_rest)],
+            false => [(rest, own_rest), (off, own_off)],
+        };
+        states
+            .into_iter()
+            .find(|(scope, _)| scope.is_none_or(|scope| scope == held))
+            .and_then(|(_, own)| own)
+    };
+    own.and_then(|own| of_state(&own.fill)).unwrap_or(held)
 }
 
 /// The frame [`crate::input_frame`] and [`crate::text_area_frame`] build from
@@ -234,7 +265,11 @@ pub(crate) fn field_frame(ui: &egui::Ui, id: egui::Id, src: &FieldFrameSource<'_
     // egui's own frame for a mutable text, built as `StyleProvider<TextEditStyle>` builds it
     // (`egui-0.37.0/src/theme/default_style.rs`)
     egui::Frame {
-        fill: style.visuals.text_edit_bg_color(),
+        fill: field_fill(
+            style.visuals.text_edit_bg_color(),
+            src.own.as_ref(),
+            !ui.is_enabled() || response.is_some_and(|r| !r.enabled()),
+        ),
         corner_radius,
         inner_margin: src.margin,
         ..Default::default()

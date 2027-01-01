@@ -538,7 +538,7 @@ fn verdict_totals_match_the_specification() {
         [29, 3, 52, 20],
         [8, 76, 53, 73],
         [15, 142, 46, 84],
-        [3, 86, 47, 73],
+        [3, 86, 49, 71],
         [5, 30, 28, 65],
         [0, 98, 39, 41],
     ];
@@ -553,7 +553,7 @@ fn verdict_totals_match_the_specification() {
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
     assert_eq!(tags.get("widgets-crate").copied(), Some(260));
-    assert_eq!(tags.get("egui-limited").copied(), Some(107));
+    assert_eq!(tags.get("egui-limited").copied(), Some(105));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -708,7 +708,7 @@ pub(crate) fn variant_by_key(key: &str) -> RoleVariant {
 /// The cell a role's `variant` cell is built from (§3.4; §13.1, *Inheritance*): `None` for a
 /// `Normal` cell, which is built from the base style; the `Normal` cell for `Selected` and
 /// `Disabled`; for `SelectedDisabled` the checkbox's and the radio's `Selected` cell, and every other role's
-/// `Disabled` cell, which it shares.
+/// `Disabled` cell, which it shares but for the tool button's fade.
 pub(crate) fn built_from(role: Role, variant: RoleVariant) -> Option<RoleVariant> {
     match variant {
         RoleVariant::Selected | RoleVariant::Disabled => Some(RoleVariant::Normal),

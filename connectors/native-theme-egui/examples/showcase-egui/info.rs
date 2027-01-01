@@ -1616,8 +1616,10 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
         "basic.icons.save",
         "colors.disabled_opacity",
         "egui: the toolbar scope's visuals.disabled_alpha, the base style's, by which egui \
-         multiplies the disabled button's painter opacity, its fill, label and icon \
-         (native-theme-egui style/base.rs; egui-0.37.0 src/ui.rs:523-529, Ui::disable)",
+         multiplies the disabled button's painter opacity, its fill, label and icon; not drawn, \
+         the alpha 1, where toolbar.button_label(DISABLED).color is another colour than the \
+         label's at rest (native-theme-egui style/base.rs; style/variants.rs, own_text; \
+         egui-0.37.0 src/ui.rs:523-529, Ui::disable)",
     ),
     (
         "basic.icons.save",
@@ -2129,7 +2131,7 @@ pub(crate) const SAVE_REST_CORNERS: &str = "egui: where no rule states \
 /// Save's label disabled, which the Disabled cell writes where a rule states it.
 pub(crate) const SAVE_DISABLED_LABEL: &str = "egui: the toolbar scope's Disabled cell's label \
      colour, visuals.widgets.inactive.fg_stroke and noninteractive.fg_stroke, where a rule \
-     states it for DISABLED, faded by disabled_alpha: the label's where the set has no icon for \
+     states it for DISABLED, as stated, disabled_alpha then being 1 (own_text): the label's where the set has no icon for \
      the button, and the colour the icon loads in where no rule states \
      toolbar.button_icon(DISABLED).color, the scope's text colour (native-theme-egui \
      style/variants.rs, disabled_cell; demo::disabled_tool_icon_color, demo::role_image; \
@@ -2146,7 +2148,8 @@ pub(crate) const SAVE_ICON_DISABLED: &str = "egui: per call, at the icon's state
      states none, the colour the icon loads in where a rule states it for DISABLED; else the icon loads in the scope's text colour, \
      toolbar.button_label(DISABLED).color where a rule states it, else \
      toolbar.button_label(NONE).color where stated; faded with the button by the scope's \
-     disabled_alpha (demo::disabled_tool_icon_color, demo::loaded_in; egui-0.37.0 \
+     disabled_alpha, 1 where the theme states a disabled label of its own colour \
+     (demo::disabled_tool_icon_color, demo::loaded_in; egui-0.37.0 \
      src/ui.rs:523-529, Ui::disable); an OS icon theme's icon is drawn in the disabled colour \
      a rule states over a colour its own stylesheet sets (demo::disabled_tool_tint, \
      demo::role_image_in)";

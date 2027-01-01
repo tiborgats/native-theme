@@ -23351,6 +23351,44 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), Stri
     Ok(())
 }
 
+/// The Basic page's Save, a disabled tool button, under adwaita: its icon is loaded in
+/// `toolbar.button_icon(DISABLED).color`, the window's text at 30 %, and painted in white, with
+/// no fade by `colors.disabled_opacity`, half, over the colour that is the disabled one already.
+#[cfg(feature = "material-icons")]
+#[test]
+fn a_disabled_tool_icon_in_a_colour_of_its_own_is_dimmed_once() -> Result<(), String> {
+    use native_theme::{IconStated, WidgetState};
+    for scheme in [egui::Theme::Light, egui::Theme::Dark] {
+        let mut harness = open_page_under(Page::Basic, scheme, "adwaita");
+        harness.state_mut().settings.icon = IconSetChoice::Material;
+        harness.run_steps(SETTLE);
+        harness.remove_cursor();
+        harness.run_steps(3);
+        let r = harness
+            .state()
+            .atlas
+            .shown(&harness.ctx)
+            .ok_or("no theme installed")?;
+        assert!(r.colors.disabled_opacity < 1.0, "the premise");
+        let icon = r.toolbar.button_icon(WidgetState::DISABLED);
+        assert!(icon.from_state.contains(IconStated::COLOR), "the premise");
+        let place = place_of(&harness, "basic.icons.save");
+        let painted: Vec<_> = harness
+            .output()
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(r) if place.expand(1.0).contains_rect(r.rect) => {
+                    r.brush.as_ref().map(|_| r.fill)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(painted, [egui::Color32::WHITE], "{scheme:?}");
+    }
+    Ok(())
+}
+
 /// The Basic page's Save, a disabled tool button, under kde-breeze light with an OS icon theme
 /// whose `document-save` sets its own colour in its stylesheet, as Breeze's does
 /// (`current-color-scheme`, #232629), which a load in a tint keeps (`IconKey::tint`), beside a
@@ -23586,8 +23624,12 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
         Some(want),
         "the patched theme's"
     );
-    let key = key.tint(want);
-    let (texture, _, side) = painted(&harness)?;
+    // Coloured in the opaque colour, whose alpha is the picture's tint, laid once.
+    let [red, green, blue, alpha] = want.to_srgba_unmultiplied();
+    let key = key.tint(egui::Color32::from_rgb(red, green, blue));
+    let (texture, tint, side) = painted(&harness)?;
+    assert!(alpha < u8::MAX, "the premise: a translucent colour");
+    assert_eq!(tint, egui::Color32::from_white_alpha(alpha));
     let texture_of = |source| texture_of(&harness.ctx, source, side);
     let in_label = custom_icon_to_image_source(&harness.ctx, &role, &key)
         .ok_or("the fixture has no Save icon")?;
@@ -23600,10 +23642,9 @@ fn disabled_os_icon_in_the_label() -> Result<(), String> {
             "the stylesheet's currentColor is filled in: {text}"
         ));
     }
-    let [red, green, blue, alpha] = want.to_srgba_unmultiplied();
     let coloured = native_theme::icons::colorize_monochrome_svg(
         bytes,
-        native_theme::Color::from_srgb8(red, green, blue, alpha),
+        native_theme::Color::from_srgb8(red, green, blue, u8::MAX),
     );
     let hex = format!("#{red:02x}{green:02x}{blue:02x}");
     let coloured_text = String::from_utf8_lossy(&coloured);

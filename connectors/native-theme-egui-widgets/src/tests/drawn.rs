@@ -738,6 +738,59 @@ fn a_hovered_switch_track_is_its_stated_whole_fill() -> TestResult {
     Ok(())
 }
 
+/// A switch under a held press is drawn in its pressed look: an off track in
+/// `switch.track(PRESSED)`'s fill, an on one in `switch.track(PRESSED|CHECKED)`'s, the thumb in
+/// `switch.thumb(PRESSED)`'s. Without the pressed fills the track stays in its hovered one and the
+/// thumb in its resting one.
+#[test]
+fn a_pressed_switch_is_drawn_in_its_stated_pressed_fills() -> TestResult {
+    let (red, blue, green) = (
+        egui::Color32::from_rgb(255, 0, 0),
+        egui::Color32::from_rgb(0, 0, 255),
+        egui::Color32::from_rgb(0, 255, 0),
+    );
+    let patch = "[[widgets.switch.rules]]\nstates = [\"pressed\"]\n\
+                 track.fill = \"#ff0000\"\nthumb.fill = \"#00ff00\"\n\n\
+                 [[widgets.switch.rules]]\nstates = [\"pressed\", \"checked\"]\n\
+                 track.fill = \"#0000ff\"\n";
+    for (on, want) in [(false, red), (true, blue)] {
+        let ctx = patched_installed(Preset::Adwaita, patch)?;
+        let add = |ui: &mut egui::Ui| ui.add(Switch::new(&mut { on }));
+        let _ = response(&ctx, at(1.0), add);
+        let (_, r) = response(&ctx, at(1.0), add);
+        let track = Parts::of(&r)
+            .unwrap_or_default()
+            .get("track")
+            .ok_or("no track")?;
+        let drawn = |out: &egui::FullOutput| {
+            (
+                painted_rect(&flat(&out.shapes), track).map(|r| r.fill),
+                circles(out).iter().any(|thumb| thumb.fill == green),
+            )
+        };
+        let hover = egui::RawInput {
+            events: vec![egui::Event::PointerMoved(track.center())],
+            ..at(1.0)
+        };
+        let _ = response(&ctx, hover, add);
+        let _ = response(&ctx, at(2.0), add);
+        let (out, r) = response(&ctx, at(3.0), add);
+        assert!(r.hovered(), "on {on}: the switch is not hovered");
+        let (fill, thumb) = drawn(&out);
+        assert!(fill.is_some() && fill != Some(want) && !thumb, "on {on}");
+        let press = egui::RawInput {
+            time: Some(3.0),
+            ..pointer(track.center(), true)
+        };
+        let _ = response(&ctx, press, add);
+        let _ = response(&ctx, at(4.0), add);
+        let (out, r) = response(&ctx, at(5.0), add);
+        assert!(r.is_pointer_button_down_on(), "on {on}: not pressed");
+        assert_eq!(drawn(&out), (Some(want), true), "on {on}");
+    }
+    Ok(())
+}
+
 /// A track with pill corners is rounded by half its shorter side.
 #[test]
 fn a_pill_switch_track_is_rounded_by_half_its_height() -> TestResult {
@@ -1185,6 +1238,73 @@ fn a_slider_thumb_stated_as_none_has_no_outline() -> TestResult {
         outlined > 0,
         "no preset outlines its thumb: the test proves nothing"
     );
+    Ok(())
+}
+
+/// The rail and the trailing fill of a slider under the pointer are in `slider.track(HOVER)`'s
+/// and `slider.active_track(HOVER)`'s fills, and while it is dragged in the two `PRESSED` ones,
+/// a [`Slider`]'s and a `RangeSlider`'s: without them both stay in their resting fills.
+#[test]
+fn a_hovered_and_a_dragged_slider_groove_takes_its_stated_fills() -> TestResult {
+    use crate::slider::RangeSlider;
+    use egui::emath::GuiRounding as _;
+    let [hover, held] = [["#ff0000", "#00ff00"], ["#0000ff", "#ff00ff"]];
+    let rule = |state: &str, [track, active]: [&str; 2]| {
+        format!(
+            "[[widgets.slider.rules]]\nstates = [\"{state}\"]\n\
+             track.fill = \"{track}\"\nactive_track.fill = \"{active}\"\n\n"
+        )
+    };
+    let patch = rule("hover", hover) + &rule("pressed", held);
+    let under_pointer = [
+        Some(egui::Color32::from_rgb(255, 0, 0)),
+        Some(egui::Color32::from_rgb(0, 255, 0)),
+    ];
+    let dragged = [
+        Some(egui::Color32::from_rgb(0, 0, 255)),
+        Some(egui::Color32::from_rgb(255, 0, 255)),
+    ];
+    for range in [false, true] {
+        let ctx = patched_installed(Preset::Adwaita, &patch)?;
+        let add = |ui: &mut egui::Ui| {
+            if range {
+                ui.add(RangeSlider::new(&mut 0.25, &mut 0.75, 0.0..=1.0))
+            } else {
+                ui.add(Slider::new(&mut 0.5, 0.0..=1.0))
+            }
+        };
+        let _ = response(&ctx, at(1.0), add);
+        let groove = |(out, r): &(egui::FullOutput, egui::Response)| {
+            let parts = Parts::of(r).unwrap_or_default();
+            ["track", "fill"].map(|part| {
+                let rect = parts.get(part)?.round_to_pixels(1.0);
+                painted_rect(&flat(&out.shapes), rect).map(|r| r.fill)
+            })
+        };
+        let rest = response(&ctx, at(1.0), add);
+        let at_rest = groove(&rest);
+        assert!(
+            at_rest.iter().all(Option::is_some) && at_rest != under_pointer,
+            "range {range}: {at_rest:?}"
+        );
+        let centre = rest.1.rect.center();
+        let moved = egui::RawInput {
+            events: vec![egui::Event::PointerMoved(centre)],
+            ..at(1.0)
+        };
+        let _ = response(&ctx, moved, add);
+        let hovered = response(&ctx, at(2.0), add);
+        assert!(hovered.1.hovered(), "range {range}: not hovered");
+        assert_eq!(groove(&hovered), under_pointer, "range {range}: hovered");
+        let press = egui::RawInput {
+            time: Some(2.0),
+            ..pointer(centre, true)
+        };
+        let _ = response(&ctx, press, add);
+        let pressed = response(&ctx, at(3.0), add);
+        assert!(pressed.1.dragged(), "range {range}: not dragged");
+        assert_eq!(groove(&pressed), dragged, "range {range}: dragged");
+    }
     Ok(())
 }
 
@@ -1653,6 +1773,59 @@ fn an_expander_arrow_takes_its_stated_colour_and_size() -> TestResult {
         painted > 0 && own > 0,
         "no preset paints its header, or none leaves egui its own: the test proves nothing"
     );
+    Ok(())
+}
+
+/// The arrow of an open expander is in `expander.arrow(OPEN)`'s colour, and a closed one's is
+/// not, on the painted header and on egui's own, opened by default or by a click: without the
+/// state asked the open arrow stays in the resting colour.
+#[test]
+fn an_open_expanders_arrow_takes_its_stated_open_colour() -> TestResult {
+    let green = egui::Color32::from_rgb(0, 255, 0);
+    let patch = "[[widgets.expander.rules]]\nstates = [\"open\"]\narrow.color = \"#00ff00\"\n";
+    let painted = patched_theme(Preset::KdeBreeze, patch);
+    let own = patched_theme(Preset::KdeBreeze, patch).with_transform(|r| {
+        r.expander.arrow_side = None;
+        r.expander.arrow_gap = None;
+        r.expander.content_indent = None;
+        r.expander.frame_enabled = None;
+    });
+    for (theme, laid) in [(&painted, true), (&own, false)] {
+        assert_eq!(
+            crate::expander::Layout::of(&light(theme)).lays_out(),
+            laid,
+            "the header this case is for"
+        );
+        let arrow = |out: &egui::FullOutput| {
+            flat(&out.shapes).into_iter().find_map(|s| match s {
+                egui::Shape::Mesh(m) => m.vertices.iter().map(|v| v.color).max_by_key(|c| c.a()),
+                _ => None,
+            })
+        };
+        for open in [false, true] {
+            let ctx = installed(theme);
+            let mut add = |ui: &mut egui::Ui| {
+                let expander = Expander::new("Details").default_open(open);
+                expander.show(ui, |_| ()).header_response
+            };
+            let _ = response(&ctx, at(0.0), &mut add);
+            let (out, header) = response(&ctx, at(1.0), &mut add);
+            let case = format!("painted {laid}, open by default {open}");
+            assert!(arrow(&out).is_some(), "{case}: no arrow");
+            assert_eq!(arrow(&out) == Some(green), open, "{case}");
+            let centre = header.rect.center();
+            for (time, pressed) in [(2.0, true), (2.1, false)] {
+                let click = egui::RawInput {
+                    time: Some(time),
+                    ..pointer(centre, pressed)
+                };
+                let _ = response(&ctx, click, &mut add);
+            }
+            let _ = response(&ctx, at(3.0), &mut add);
+            let (out, _) = response(&ctx, at(4.0), &mut add);
+            assert_eq!(arrow(&out) == Some(green), !open, "{case}: clicked");
+        }
+    }
     Ok(())
 }
 

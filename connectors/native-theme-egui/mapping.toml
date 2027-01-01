@@ -80,7 +80,10 @@ sinks   = [{ path = "visuals.text_cursor.stroke.color" }]
 ["colors.disabled_opacity"]
 leaf    = "defaults.disabled_opacity"
 verdict = "direct"
-sinks   = [{ path = "visuals.disabled_alpha" }]
+sinks   = [
+  { path = "visuals.disabled_alpha" },
+  { path = "visuals.disabled_alpha", scope = "toolbar", variant = "selected_disabled" },
+]
 
 ["colors.disabled_text"]
 leaf    = "defaults.disabled_text_color"
@@ -3109,7 +3112,10 @@ probe     = "#ff000080"
 ["link.label(DISABLED).color"]
 leaf    = "link.disabled_text_color"
 verdict = "scoped"
-sinks   = [{ path = "visuals.hyperlink_color", scope = "link", variant = "disabled" }]
+sinks   = [
+  { path = "visuals.hyperlink_color", scope = "link", variant = "disabled" },
+  { path = "visuals.disabled_alpha", scope = "link", variant = "disabled", when = "the colour is another than link.label(NONE).color: 1, as a fade would dim it once more; else the base style's stays" },
+]
 
 ["link.label(HOVER).color"]
 leaf    = "link.hover_text_color"
@@ -5454,9 +5460,8 @@ upstream = "egui: one TextEdit style for the single- and the multi-line field; t
 
 ["text_area.field(DISABLED).fill"]
 leaf    = "input.disabled_background"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build)"
+verdict   = "derived"
+tested_by = "T18(b)"
 
 ["text_area.field(FOCUSED).stroke.color"]
 leaf    = "input.focus_border_color"
@@ -5476,9 +5481,8 @@ tested_by = "T18(b)"
 
 ["text_area.field(NONE).fill"]
 leaf    = "input.background_color"
-verdict  = "unmappable"
-sub_tag  = "egui-limited"
-upstream = "egui: one TextEdit style for the single- and the multi-line field; the 0.8.0 build draws egui's multi-line TextEdit from the input's homes and reads no text_area home (mapping::build)"
+verdict   = "derived"
+tested_by = "T18(b)"
 
 ["text_area.field(NONE).padding.bottom"]
 leaf    = "text_area.border.padding.bottom"
@@ -7562,6 +7566,7 @@ note    = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has one label colo
 sinks   = [
   { path = "visuals.widgets.noninteractive.fg_stroke.color", scope = "toolbar", variant = "disabled", when = "a rule states the colour for DISABLED; else the resting label stays" },
   { path = "visuals.widgets.inactive.fg_stroke.color", scope = "toolbar", variant = "disabled", when = "a rule states the colour for DISABLED; else the resting label stays" },
+  { path = "visuals.disabled_alpha", scope = "toolbar", variant = "disabled", when = "the colour is another than toolbar.button_label(NONE).color: 1, as a fade would dim it once more; else the base style's stays" },
 ]
 
 ["toolbar.button_label(HOVER).color"]

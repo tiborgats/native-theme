@@ -161,7 +161,12 @@ pub(crate) fn compile_from(
             .and_then(|s| variants::selected_disabled_cell(*role, s, variant_source, notes))
             .map(finished);
         let selected = selected.map(finished);
-        let disabled = variants::disabled_cell(*role, &normal, variant_source, notes).map(finished);
+        let disabled = variants::disabled_cell(*role, &normal, variant_source, notes);
+        let selected_disabled = selected_disabled.or_else(|| {
+            let disabled = disabled.as_ref()?;
+            variants::selected_from_disabled(*role, &normal, disabled).map(finished)
+        });
+        let disabled = disabled.map(finished);
         finish(&mut normal, input);
         let normal = Arc::new(normal);
         let disabled = disabled.unwrap_or_else(|| Arc::clone(&normal));

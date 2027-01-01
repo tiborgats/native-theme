@@ -756,8 +756,9 @@ pub fn custom_icon_to_lightened_image(
 /// a freedesktop theme; and where [`custom_icon_to_image`] gives `None`. Not told apart: an
 /// element with no fill of its own in an SVG that colours others, which stays black.
 ///
-/// Loaded as [`custom_icon_to_image`] loads the icon in the tint `color`; the colouring is done
-/// once per icon and colour and kept until [`forget_icons`].
+/// Loaded as [`custom_icon_to_image`] loads the icon in the tint `color`, made opaque: the alpha
+/// of `color` is the image's `egui::Image::tint`, so that a translucent colour dims the picture
+/// once. The colouring is done once per icon and colour and kept until [`forget_icons`].
 #[must_use]
 pub fn custom_icon_to_image_in(
     ctx: &egui::Context,
@@ -765,10 +766,12 @@ pub fn custom_icon_to_image_in(
     key: &IconKey,
     color: egui::Color32,
 ) -> Option<egui::Image<'static>> {
-    let key = key.clone().tint(color);
+    let [r, g, b, alpha] = color.to_srgba_unmultiplied();
+    let opaque = egui::Color32::from_rgb(r, g, b);
+    let key = key.clone().tint(opaque);
     let source = match custom_icon_source(ctx, provider, &key, None)? {
         egui::ImageSource::Bytes { uri, bytes } if uri.ends_with(".svg") => {
-            let made = in_one_color_kept(ctx, &uri, &bytes, color)?;
+            let made = in_one_color_kept(ctx, &uri, &bytes, opaque)?;
             svg_source(ctx, made.to_vec())
         }
         source => {
@@ -776,7 +779,11 @@ pub fn custom_icon_to_image_in(
             drawn_by_os.then_some(source)?
         }
     };
-    Some(egui::Image::new(source).alt_text(key.alt_text()))
+    Some(
+        egui::Image::new(source)
+            .alt_text(key.alt_text())
+            .tint(egui::Color32::from_white_alpha(alpha)),
+    )
 }
 
 /// The SVGs [`custom_icon_to_image_in`] coloured, by the URI of the bytes it was given and the
@@ -1191,6 +1198,37 @@ mod tests {
         let (plain_uri, bytes) = bytes_of(&to_image_source(&ctx, &plain, &icon).unwrap());
         assert_eq!(bytes, icon.bytes());
         assert_ne!(tinted_uri, plain_uri);
+    }
+
+    /// An icon loaded in a translucent colour is dimmed by its alpha once: the picture is made
+    /// in the colour opaque and the alpha is its tint. With the alpha in the bytes too it was
+    /// laid by the load and by the colouring, 0.3 drawn as 0.09.
+    #[cfg(feature = "material-icons")]
+    #[test]
+    fn a_translucent_colour_dims_an_icon_once() -> Result<(), Box<dyn std::error::Error>> {
+        let ctx = egui::Context::default();
+        let provider = Provider {
+            name: None,
+            svg: Some(PLAIN),
+        };
+        let key = IconKey::name("brand-mark", IconSet::Material);
+        // channels the premultiplied colour gives back unrounded
+        let opaque = egui::Color32::from_rgb(0xff, 0, 0xff);
+        let faint = egui::Color32::from_rgba_unmultiplied(0xff, 0, 0xff, 0x4d);
+        let in_color =
+            |color| custom_icon_to_image_in(&ctx, &provider, &key, color).ok_or("the icon");
+        let (plain, dimmed) = (in_color(opaque)?, in_color(faint)?);
+        assert_eq!(
+            bytes_of(&dimmed.source(&ctx)),
+            bytes_of(&plain.source(&ctx)),
+            "the alpha is in the picture"
+        );
+        assert_eq!(plain.image_options().tint, egui::Color32::WHITE);
+        assert_eq!(
+            dimmed.image_options().tint,
+            egui::Color32::from_white_alpha(0x4d)
+        );
+        Ok(())
     }
 
     /// T9, the URI follows the bytes: frames, the load colour per scheme, a full-colour icon,

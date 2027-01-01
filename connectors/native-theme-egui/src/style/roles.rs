@@ -137,8 +137,8 @@ fn override_font(s: &mut egui::Style, size: Read<f32>, cx: &Cx<'_>, notes: &mut 
 }
 
 /// A role's font size, already scaled, into one `text_styles` slot (§8.5's rule over the
-/// base's value there), with the family the atlas named for the text whose size it is (the
-/// 0.8.3 spec, E2), the slot's own where it named none; an unstated one writes nothing.
+/// base's value there), with the family of the text whose size it is (the 0.8.3 spec, E2;
+/// [`FontFamilies::of`]); an unstated one writes nothing.
 fn slot_size(
     s: &mut egui::Style,
     slot: TextStyle,
