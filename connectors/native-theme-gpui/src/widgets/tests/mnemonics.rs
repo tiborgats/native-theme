@@ -853,7 +853,34 @@ fn a_controls_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
             let (cx, _) = stage(&mut app, &kde(), move |_, _| make());
             cx.simulate_scale_factor_change(scale);
             redraw(cx);
-            let label = bounds(cx, selector);
+            let mut label = bounds(cx, selector);
+            // Where Qt starts the pen of the text a push button or a tab
+            // centres (K325): up to a pixel off the button's label's box,
+            // which gpui puts on a device pixel.
+            let centred = |cx: &mut VisualTestContext, within, text: &TextStyle, shown| {
+                let face = (&text.family, text.weight, text.style);
+                let advance = crate::widgets::bounding::advance(face, text.size_px, shown)
+                    .expect("Noto Sans measures the label");
+                let within = bounds(cx, within);
+                native_theme::fonts::qt_centred_pen_x(
+                    f32::from(within.left()),
+                    f32::from(within.size.width),
+                    advance,
+                )
+            };
+            let pen = match name {
+                "button" => {
+                    let text = kde().button.label(native_theme::ButtonQuery::default());
+                    label = label.dilate(px(1.));
+                    Some(centred(cx, "go", &text, "Go"))
+                }
+                "tab" => {
+                    let text = kde().tab.label(native_theme::WidgetState::NONE);
+                    Some(centred(cx, "alpha", &text, "Alpha"))
+                }
+                _ => None,
+            };
+            let pen = pen.unwrap_or(f32::from(label.left()));
             let (rows, after) = line_rows(cx, label);
             assert!(
                 after.is_empty(),
@@ -864,25 +891,6 @@ fn a_controls_mnemonic_line_shows_while_alt_is_held(base: &mut TestAppContext) {
             };
             assert_eq!(a, 1.0, "{scale} {name}: the line not solid");
             assert_eq!(bottom - top, scale, "{scale} {name}: K669: the line's rows");
-            // A tab's text starts where Qt starts the pen of a text it
-            // centres across the tab (K325), its mark the first character.
-            let pen = if name == "tab" {
-                let text = kde().tab.label(native_theme::WidgetState::NONE);
-                let advance = crate::widgets::bounding::advance(
-                    (&text.family, text.weight, text.style),
-                    text.size_px,
-                    "Alpha",
-                )
-                .expect("Noto Sans measures Alpha");
-                let tab = bounds(cx, "alpha");
-                native_theme::fonts::qt_centred_pen_x(
-                    f32::from(tab.left()),
-                    f32::from(tab.size.width),
-                    advance,
-                )
-            } else {
-                f32::from(label.left())
-            };
             let edge = pen.floor() * scale;
             if from_left {
                 assert_eq!(l, edge, "{scale} {name}: K639: from the label's left edge");
@@ -1340,7 +1348,9 @@ fn a_kerned_mark_is_drawn_in_pieces(base: &mut TestAppContext) {
 /// A control `make` makes, at `scale`, under a text system that kerns `AV`
 /// by `kern`, with Alt held: the line quads painted only then under the
 /// label `label` (as wide again on each side as the kern), their content
-/// masks' right edges, the label's box and the box of `rect`.
+/// masks' right edges, the label's box and the box of `rect`. The theme
+/// states no `typography.text_metrics`: a push button's label would start
+/// where the system's own face, which the kern is not in, puts it.
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
@@ -1357,7 +1367,9 @@ fn control_line(
         None,
         std::sync::Arc::new(FontsTold(std::sync::Mutex::default(), Kern(kern))),
     );
-    let (cx, _) = stage(&mut app, &kde(), move |_, _| make());
+    let mut r = kde();
+    r.typography.text_metrics = None;
+    let (cx, _) = stage(&mut app, &r, move |_, _| make());
     cx.simulate_scale_factor_change(scale);
     redraw(cx);
     let text = bounds(cx, label);

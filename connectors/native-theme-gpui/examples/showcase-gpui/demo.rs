@@ -7914,13 +7914,13 @@ pub(crate) fn description_list(
 /// (`native_theme_gpui::geometry::data_table_size`), its text's style
 /// (`geometry::table`) and, where the theme states one, its header row's
 /// height (`geometry::list_header_height`).
-struct TableLook {
+struct DataTableLook {
     size: Size,
     style: Option<StyleRefinement>,
     header: Option<Pixels>,
 }
 
-impl TableLook {
+impl DataTableLook {
     /// The installed theme's, each builder's geometry line added to
     /// `table_info`.
     fn of(cx: &App, table_info: &mut WidgetInfo) -> Self {
@@ -8013,7 +8013,7 @@ pub(crate) fn data_table(
         matches!(header, Some(Ok(Some(_)))),
         resolved(cx),
     );
-    let look = TableLook::of(cx, &mut table_info);
+    let look = DataTableLook::of(cx, &mut table_info);
     let table = look.table(cx, state);
     let style = look.style;
     // The table is in one `widgets::TableLayer`, its header's separators
@@ -8036,7 +8036,12 @@ pub(crate) fn data_table(
                     .debug_selector(move || id.into())
                     .into_any_element()
             });
-        framed_table(cx, id, state, height, widgets::TableLayer::new(placed))
+        // Tagged for the tests, the room its scroll bars leave the table.
+        let room = div()
+            .size_full()
+            .debug_selector(move || format!("{id}-room"))
+            .child(widgets::TableLayer::new(placed));
+        framed_table(cx, id, state, height, room)
     }
     #[cfg(not(feature = "widgets"))]
     refined(

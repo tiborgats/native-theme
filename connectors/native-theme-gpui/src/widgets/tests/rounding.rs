@@ -534,8 +534,8 @@ pub(super) mod baselines {
     }
 
     /// The label's bounds a push button hands its observer are its text's,
-    /// centred in the even box, not the box: as wide as gpui lays the text
-    /// out and as high as its lines, once a frame.
+    /// centred in the even box up to a device pixel, not the box: as wide as
+    /// gpui lays the text out and as high as its lines, once a frame.
     #[gpui::test]
     fn a_push_buttons_label_part_is_its_text(base: &mut TestAppContext) {
         let r = breeze_at(9.0);
@@ -572,7 +572,10 @@ pub(super) mod baselines {
             "a line of 17 at 9 pt in an even box"
         );
         assert!(text.size.width <= boxed.size.width);
-        assert_eq!(text.center(), boxed.center(), "centred in the box");
+        let [x, y] = [text.center(), boxed.center()].map(|at| (f32::from(at.x), f32::from(at.y)));
+        assert_eq!(x.1, y.1, "centred in the box");
+        // Its pen is Qt's, on no device pixel, where the box is on one.
+        assert!((x.0 - y.0).abs() < 1.0, "centred in the box: {x:?}, {y:?}");
     }
 
     /// The even box is counted from the stated line, not from the line gpui

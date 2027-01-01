@@ -3070,12 +3070,13 @@ fn the_selected_tab_is_revealed_when_shown_resized_or_changed(cx: &mut TestAppCo
     );
 }
 
-/// M6-26: the press focuses the half-hidden tab, and the focus moving to it
-/// scrolls the strip before the caller's handler runs: the handler sees the
-/// tab revealed, as [`a_tracked_tab_bar_scrolls_its_handle_on_a_click`]
-/// reveals it, and a reveal it asks for itself still replaces the bar's.
+/// M6-26: under kde-breeze's `tab.interaction` `QTabBar` the caller's
+/// handler runs at the press, before the focus the press gives the
+/// half-hidden tab scrolls the strip: the handler sees the strip where it
+/// was, and a reveal it asks for itself replaces the one
+/// [`a_tracked_tab_bar_scrolls_its_handle_on_a_click`] sees.
 #[gpui::test]
-fn a_click_asks_for_the_reveal_before_the_handler(cx: &mut TestAppContext) {
+fn a_reveal_the_handler_asks_for_at_the_press_replaces_the_bars(cx: &mut TestAppContext) {
     let handle = gpui::ScrollHandle::new();
     let seen = Rc::new(Cell::new(None));
     let (h, s) = (handle.clone(), seen.clone());
@@ -3101,8 +3102,8 @@ fn a_click_asks_for_the_reveal_before_the_handler(cx: &mut TestAppContext) {
     redraw(cx);
     assert_eq!(
         seen.get(),
-        Some(bar.right() - tab.right()),
-        "the handler saw the tab revealed"
+        Some(px(0.)),
+        "the handler ran before the strip moved"
     );
     assert_eq!(handle.offset().x, px(0.), "the handler's reveal won");
 }

@@ -95,6 +95,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         include_str!("../examples/showcase-gpui/info/data_kit.rs"),
     ),
     (
+        "info/disabled.rs",
+        include_str!("../examples/showcase-gpui/info/disabled.rs"),
+    ),
+    (
         "info/dock_kit.rs",
         include_str!("../examples/showcase-gpui/info/dock_kit.rs"),
     ),

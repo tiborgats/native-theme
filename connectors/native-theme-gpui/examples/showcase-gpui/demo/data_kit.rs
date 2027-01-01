@@ -17,7 +17,7 @@ use gpui_component::{
 #[cfg(feature = "widgets")]
 use super::framed_table;
 use super::{
-    ListRowState, TableLook, applies, framed_rows, kit_row, list_gutter, selected_row_shaped,
+    DataTableLook, ListRowState, applies, framed_rows, kit_row, list_gutter, selected_row_shaped,
     tree_row,
 };
 use crate::app::Showcase;
@@ -365,7 +365,7 @@ impl DataKit {
 }
 
 /// gpui-component's own `DataTable` over `state`, reporting `table_info`, in
-/// the theme's Size, text and header height (`TableLook`), with the
+/// the theme's Size, text and header height (`DataTableLook`), with the
 /// connector's frame and scroll bars round it (`framed_table`); without the
 /// `widgets` feature, gpui-component's.
 fn kit_table(
@@ -375,7 +375,7 @@ fn kit_table(
     state: &Entity<TableState<PartTable>>,
     mut table_info: WidgetInfo,
 ) -> Stateful<Div> {
-    let look = TableLook::of(cx, &mut table_info);
+    let look = DataTableLook::of(cx, &mut table_info);
     let table = look.table(cx, state).accessibility_label(label);
     #[cfg(feature = "widgets")]
     {

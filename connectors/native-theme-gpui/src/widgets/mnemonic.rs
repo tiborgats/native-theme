@@ -1012,15 +1012,21 @@ pub(super) fn offer_in_box(
 /// connector's that is disabled stands before the one that has `found` among
 /// those drawn in the group box at `path`, in the order they are drawn: it
 /// stops the box's letter (K657). Not where `found` is no such control's,
-/// whose place among them nothing tells.
+/// whose place among them nothing tells. A child's path holds the box's own
+/// id, the last in `path`, after the id of gpui-component's `GroupBox`,
+/// which draws the box.
 pub(super) fn stopped_before(
     found: &FocusHandle,
     path: &GlobalElementId,
     window: &Window,
     cx: &App,
 ) -> bool {
-    let Some(all) = cx.try_global::<Mnemonics>() else {
+    let (Some(all), Some((own, round))) = (cx.try_global::<Mnemonics>(), path.split_last()) else {
         return false;
+    };
+    let inside = |at: &GlobalElementId| {
+        at.strip_prefix(round)
+            .is_some_and(|within| within.contains(own))
     };
     let at = window.window_handle();
     let mut stopped = false;
@@ -1032,7 +1038,7 @@ pub(super) fn stopped_before(
                 | MnemonicControlKind::CheckBox
                 | MnemonicControlKind::Radio { .. }
         );
-        if !child || offer.window != at || !offer.path.starts_with(path) {
+        if !child || offer.window != at || !inside(&offer.path) {
             continue;
         }
         if offer.focus.as_ref() == Some(found) {

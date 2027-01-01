@@ -185,7 +185,7 @@ fn content_padding(native: Option<&NtTheme>, margin: Option<Pixels>, own: &str) 
         .map(|r| padding_of(&r.card.container(WidgetState::NONE)))
         .unwrap_or_default();
     format!(
-        "{}; {}; {}; {}. A side card.container(NONE) leaves without padding takes layout.container_margin, the padding inside containers (platform-facts §2.20), where the installed theme states one, else the variant's own (group_box.rs, GroupBox)",
+        "{}; {}; {}; {}. A side card.container(NONE) leaves without padding takes layout.container_margin, the padding inside containers (platform-facts §2.20), where the installed theme states one, else the variant's own (gpui-component/group_box.rs, GroupBox)",
         side("top", top),
         side("right", right),
         side("bottom", bottom),
@@ -214,9 +214,9 @@ fn card_edge(info: WidgetInfo, t: &Theme, r: &NtTheme, kind: GroupBoxKind) -> Wi
         "native-theme-gpui/mapping/builders.rs:790",
     ))
     .config("edge", match (width > 0.0, outline) {
-        (true, _) => format!("card.container(NONE)'s stroke, {}px, on every variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (group_box.rs, GroupBox) -- over an Outline's own border colour, and on a Normal or Fill box, which draws no edge of its own", px_text(width)),
-        (false, true) => "none: card.container(NONE)'s stroke is 0 wide, and geometry::group_box_content sets that width on the content, which the GroupBox refines last, so the Outline box's own border_1 gives way to it (group_box.rs, GroupBox)".to_string(),
-        (false, false) => "none: card.container(NONE)'s stroke is 0 wide, so geometry::group_box_content draws no edge on the content, and a Normal or Fill box draws none of its own (group_box.rs, GroupBox)".to_string(),
+        (true, _) => format!("card.container(NONE)'s stroke, {}px, on every variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (gpui-component/group_box.rs, GroupBox) -- over an Outline's own border colour, and on a Normal or Fill box, which draws no edge of its own", px_text(width)),
+        (false, true) => "none: card.container(NONE)'s stroke is 0 wide, and geometry::group_box_content sets that width on the content, which the GroupBox refines last, so the Outline box's own border_1 gives way to it (gpui-component/group_box.rs, GroupBox)".to_string(),
+        (false, false) => "none: card.container(NONE)'s stroke is 0 wide, so geometry::group_box_content draws no edge on the content, and a Normal or Fill box draws none of its own (gpui-component/group_box.rs, GroupBox)".to_string(),
     })
 }
 
@@ -230,9 +230,9 @@ pub(crate) fn unstated_card_edge(info: WidgetInfo, t: &Theme, kind: GroupBoxKind
             t.border,
             "gpui-component/group_box.rs:146",
         ))
-        .config("edge", "the Outline variant's own border_1 in border: the theme states no card.container(NONE) stroke, so geometry::group_box_content sets none on the content (group_box.rs, GroupBox)")
+        .config("edge", "the Outline variant's own border_1 in border: the theme states no card.container(NONE) stroke, so geometry::group_box_content sets none on the content (gpui-component/group_box.rs, GroupBox)")
     } else {
-        info.config("edge", "none: the theme states no card.container(NONE) stroke, so geometry::group_box_content sets none on the content, and a Normal or Fill box draws none of its own (group_box.rs, GroupBox)")
+        info.config("edge", "none: the theme states no card.container(NONE) stroke, so geometry::group_box_content sets none on the content, and a Normal or Fill box draws none of its own (gpui-component/group_box.rs, GroupBox)")
     }
 }
 
@@ -355,17 +355,17 @@ pub fn group_box(
             .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
             .not_themeable(
                 "edge",
-                "none: only the Outline variant draws a border (group_box.rs, GroupBox)",
+                "none: only the Outline variant draws a border (gpui-component/group_box.rs, GroupBox)",
             ),
     };
     let info = match (kind, native) {
         (_, Some(_)) => info.config(
             "fill",
-            "card.container(NONE).fill, on every variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (group_box.rs, GroupBox) -- over a Fill box's group_box token, and on a Normal or Outline box, which paints no background of its own",
+            "card.container(NONE).fill, on every variant: geometry::group_box_content sets it on the content, which the GroupBox refines last (gpui-component/group_box.rs, GroupBox) -- over a Fill box's group_box token, and on a Normal or Outline box, which paints no background of its own",
         ),
         (GroupBoxKind::Normal, None) => info.not_themeable(
             "fill",
-            "none: the Normal variant paints no background (group_box.rs, GroupBox)",
+            "none: the Normal variant paints no background (gpui-component/group_box.rs, GroupBox)",
         ),
         (GroupBoxKind::Fill | GroupBoxKind::Outline, None) => info,
     };
@@ -380,7 +380,7 @@ pub fn group_box(
     };
     info.not_themeable(
         "gaps",
-        "gap_3 between the title and the content on a Fill or Outline box and gap_4 on a Normal one -- rems, so the platform's font -- and settable: the GroupBox refines its outer box after them (group_box.rs, GroupBox)",
+        "gap_3 between the title and the content on a Fill or Outline box and gap_4 on a Normal one -- rems, so the platform's font -- and settable: the GroupBox refines its outer box after them (gpui-component/group_box.rs, GroupBox)",
     )
     .instance("title", title.to_string())
 }
@@ -711,14 +711,15 @@ pub fn folder_tab_row(
     };
     let info = WidgetInfo::new("TabBar")
         .variant("Folder")
-        .color(match crate::demo::folder_bar_fill(t) {
-            Some(fill) => claim("bar", "tab", fill, "showcase"),
-            None => claim(
+        .color(if crate::demo::folder_bar_fill(t).is_some() {
+            claim("bar", "tab", t.tab, "showcase")
+        } else {
+            claim(
                 "bar",
                 "tab_bar",
                 t.tab_bar,
                 "gpui-component/tab/tab_bar.rs:703",
-            ),
+            )
         })
         .color(claim(
             "label",

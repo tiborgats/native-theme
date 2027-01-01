@@ -73,9 +73,15 @@ fn an_end_tabs_fill_takes_the_corners_of_its_place(cx: &mut TestAppContext) {
         cx,
         &r,
         Box::new(|_, _| {
-            TabBar::new("t")
-                .children(TABS.map(|name| Tab::new(name).debug_selector(|| name.into())))
-                .selected_index(1)
+            // Wide enough for the four: gpui paints no quad of a tab the
+            // strip's edge hides.
+            div()
+                .w(px(600.))
+                .child(
+                    TabBar::new("t")
+                        .children(TABS.map(|name| Tab::new(name).debug_selector(|| name.into())))
+                        .selected_index(1),
+                )
                 .into_any_element()
         }),
     );

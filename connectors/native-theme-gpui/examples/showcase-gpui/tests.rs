@@ -762,7 +762,7 @@ fn the_tables_bar_stands_beside_it_or_over_its_rows(cx: &mut TestAppContext) {
         let frame = bounds_of(&mut cx, "data-table-bars");
         // The table's room: the table is as wide as its columns in it
         // (`widgets::TablePlace`).
-        let table = bounds_of(&mut cx, "native-table-place");
+        let table = bounds_of(&mut cx, "data-table-room");
         let room = if overlay { px(0.) } else { groove };
         let [top, right, _, left] = view_insets(&mut cx, &showcase);
         assert_eq!(
@@ -11455,14 +11455,6 @@ fn sorted(mut rows: Vec<[String; 3]>, by: usize, descending: bool) -> Vec<[Strin
     rows
 }
 
-/// The header cells `widgets::TableParts::head_cell` draws, by column.
-#[cfg(feature = "widgets")]
-const HEAD_CELLS: [&str; 3] = [
-    "native-head-cell-0",
-    "native-head-cell-1",
-    "native-head-cell-2",
-];
-
 /// Click what sorts the DataTable by its column `col_ix`: with the
 /// `widgets` feature the column's header cell (`widgets::TableParts::
 /// head_cell`), else upstream's sort button `("icon-sort", col_ix)`
@@ -11470,17 +11462,13 @@ const HEAD_CELLS: [&str; 3] = [
 fn click_sort(cx: &mut VisualTestContext, col_ix: usize) {
     #[cfg(feature = "widgets")]
     {
-        let cell = HEAD_CELLS
-            .get(col_ix)
-            .and_then(|name| cx.debug_bounds(name));
-        assert!(cell.is_some(), "the table has no header cell {col_ix}");
-        if let Some(cell) = cell {
-            cx.simulate_click(cell.center(), Modifiers::default());
-        }
+        let cell = table_part(cx, ("col-header", col_ix));
+        cx.simulate_click(cell.center(), Modifiers::default());
     }
     #[cfg(not(feature = "widgets"))]
     cx.update(|window, cx| {
-        gpui_kit::test::TestWindowExt::click(window, ("icon-sort", col_ix), cx);
+        gpui_kit::test::TestWindowExt::within(window, "data-table")
+            .click(("icon-sort", col_ix), cx);
     });
     cx.run_until_parked();
     draw(cx);
@@ -11492,8 +11480,7 @@ fn click_sort(cx: &mut VisualTestContext, col_ix: usize) {
 #[cfg(not(feature = "widgets"))]
 fn shift_click_sort(cx: &mut VisualTestContext, col_ix: usize) {
     cx.update(|window, cx| {
-        gpui_kit::test::TestWindowExt::click_with_modifiers(
-            window,
+        gpui_kit::test::TestWindowExt::within(window, "data-table").click_with_modifiers(
             ("icon-sort", col_ix),
             Modifiers {
                 shift: true,
@@ -11508,10 +11495,14 @@ fn shift_click_sort(cx: &mut VisualTestContext, col_ix: usize) {
 
 /// Where the DataTable laid out its part `id`, upstream's `(name, column)`
 /// id (gpui-component 0.13.0 table/state.rs, `render_sort_icon` and
-/// `render_th`, with `test_support()`).
-#[cfg(not(feature = "widgets"))]
+/// `render_th`, with `test_support()`), which the page's other tables have
+/// too.
 fn table_part(cx: &mut VisualTestContext, id: (&'static str, usize)) -> Bounds<Pixels> {
-    cx.update(|window, _| gpui_kit::test::TestWindowExt::find(window, id).bounds())
+    cx.update(|window, _| {
+        gpui_kit::test::TestWindowExt::within(window, "data-table")
+            .find(id)
+            .bounds()
+    })
 }
 
 /// The Data page's sort control sorts the rows. With the `widgets` feature
@@ -11570,11 +11561,9 @@ fn sort_button_sorts_the_rows(cx: &mut TestAppContext, preset: &str) {
         #[cfg(feature = "widgets")]
         {
             let arrow = cx.debug_bounds("native-sort-arrow");
-            let cell = HEAD_CELLS.get(role).and_then(|name| cx.debug_bounds(name));
+            let cell = table_part(&mut cx, ("col-header", role));
             assert!(
-                arrow
-                    .zip(cell)
-                    .is_some_and(|(arrow, cell)| cell.contains(&arrow.center())),
+                arrow.is_some_and(|arrow| cell.contains(&arrow.center())),
                 "sorted {label}: the arrow {arrow:?} is not in the Role header cell {cell:?}"
             );
             // The other columns', under a theme without an arrow of its own.
@@ -11667,11 +11656,7 @@ fn a_selected_columns_title_is_drawn_selected(cx: &mut TestAppContext) {
         "kde-breeze states a selected section's own fill"
     );
     let marked = |cx: &mut VisualTestContext| -> Vec<bool> {
-        let centres: Vec<_> = HEAD_CELLS
-            .iter()
-            .filter_map(|name| cx.debug_bounds(name))
-            .map(|cell| cell.center())
-            .collect();
+        let centres = [0, 1, 2].map(|ix| table_part(cx, ("col-header", ix)).center());
         cx.update(|window, _| {
             let s = window.scale_factor();
             let quads = scene_quads(window);
@@ -11760,7 +11745,7 @@ fn a_selected_columns_cells_are_lettered_selected(base: &mut TestAppContext) {
         draw(&mut cx);
         let row = bounds_of(&mut cx, "data-table-row-1");
         for (column, want) in [(1, chosen), (0, rest)] {
-            let head = bounds_of(&mut cx, HEAD_CELLS[column]);
+            let head = table_part(&mut cx, ("col-header", column));
             let inks = cx.update(|window, _| {
                 let s = window.scale_factor();
                 let (row, head) = (row.scale(s), head.scale(s));
@@ -11809,7 +11794,7 @@ fn a_selected_columns_cells_are_lettered_selected(base: &mut TestAppContext) {
             continue;
         };
         let row = bounds_of(&mut cx, "data-table-row-3");
-        let head = bounds_of(&mut cx, HEAD_CELLS[1]);
+        let head = table_part(&mut cx, ("col-header", 1));
         let inks = cx.update(|window, _| {
             let s = window.scale_factor();
             let (row, head) = (row.scale(s), head.scale(s));
@@ -11878,9 +11863,8 @@ fn a_moved_column_keeps_its_data(cx: &mut TestAppContext) {
     );
     // The drag lands left of the first column's centre: upstream's gap
     // before it (table/state.rs, `drag_gap_at`).
+    let [to, from] = [0, 1].map(|ix| table_part(&mut cx, ("col-header", ix)));
     cx.update(|window, cx| {
-        let from = gpui_kit::test::TestWindowExt::find(window, ("col-header", 1_usize)).bounds();
-        let to = gpui_kit::test::TestWindowExt::find(window, ("col-header", 0_usize)).bounds();
         gpui_kit::test::TestWindowExt::drag(
             window,
             from.center(),

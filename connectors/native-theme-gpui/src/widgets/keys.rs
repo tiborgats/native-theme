@@ -185,12 +185,15 @@ pub(super) const ITEM_ROWS: &str = "NativeItemRows NativeItemView";
 /// 1.2.0), and those that move a list's or a tree's one selected row or
 /// select several its own way (`list/list.rs`, `init`; gpui-base `tree.rs`,
 /// `init`).
-const SELECTING_VIEWS: [(&str, &[&str]); 3] = [
+const SELECTING_VIEWS: [(&str, &[&str]); 4] = [
     (
         "NativeTableSelects > DataTable",
         &["shift-left", "shift-right"],
     ),
     ("NativeItemRows > List", ROW_KEYS),
+    // The query's own, which a field of one line hands on as the action of
+    // Up and Down (gpui-base `input/base/state.rs`, `init`).
+    ("NativeItemRows > List > Input", &["shift-up", "shift-down"]),
     ("NativeItemRows > Tree", ROW_KEYS),
 ];
 const ROW_KEYS: &[&str] = &[

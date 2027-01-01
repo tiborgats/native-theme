@@ -254,8 +254,13 @@ impl CheckboxLook {
                     hover_border,
                     mark,
                     label: text_color(
-                        &label(WidgetState::NONE.into()),
-                        at("checkbox.label(NONE).color", "radio.label(NONE).color"),
+                        &label(shown.into()),
+                        match (radio, checked) {
+                            (false, false) => "checkbox.label(NONE).color",
+                            (false, true) => "checkbox.label(CHECKED).color",
+                            (true, false) => "radio.label(NONE).color",
+                            (true, true) => "radio.label(CHECKED).color",
+                        },
                     )?,
                     disabled_text: disabled_label(
                         &label(WidgetState::DISABLED.into()),
