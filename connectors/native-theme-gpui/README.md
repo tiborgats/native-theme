@@ -760,6 +760,101 @@ watched; on another desktop, or without a reader feature, `on_theme_change`
 returns `Error::WatchUnavailable`, and `Error::ReaderFailed` where the watcher
 cannot start.
 
+### Windows: the title bar's scheme, and settings no event reports
+
+On Windows GPUI gives a window's title bar the system's scheme, whatever the
+theme shows, and gives it that again when the system's changes. An application
+that shows a scheme of its own sets the title bar with
+`native_theme::set_title_bar_scheme`, which takes the window's handle: with
+each theme it applies, when the window's appearance changed (GPUI's own call is
+over by then) and at each activation of the window.
+
+Windows also reports some settings to no watcher: the animation switch, the
+caret's blink time, the double-click time and a few more. A user changes them in
+the Settings window and comes back, so read `UnwatchedSettings` before the first
+theme and again at each activation, and read the theme again where the two
+differ. The read runs on a background thread here, so that a slow one does not
+hold the window. On the other platforms `UnwatchedSettings` holds nothing, and
+no window has a handle the title bar could be set by.
+
+```toml
+[dependencies]
+native-theme-gpui = { version = "0.8", features = ["native", "watch"] }
+raw-window-handle = "0.6"
+```
+
+```rust,no_run
+use gpui_kit::{Context, Subscription, Window};
+use native_theme_gpui::apply;
+use native_theme_gpui::native_theme::watch::UnwatchedSettings;
+use native_theme_gpui::native_theme::{Scheme, Theme, detect, set_title_bar_scheme};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+struct MyView {
+    scheme: Scheme,               // the scheme of the theme applied
+    unwatched: UnwatchedSettings, // read before that theme
+    _title_bar: [Subscription; 2],
+}
+
+impl MyView {
+    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let _title_bar = [
+            cx.observe_window_appearance(window, |view: &mut Self, window, _cx| {
+                view.show_title_bar(window)
+            }),
+            cx.observe_window_activation(window, |view: &mut Self, window, cx| {
+                if window.is_window_active() {
+                    view.on_activated(window, cx);
+                }
+            }),
+        ];
+        let mut view = Self {
+            scheme: Scheme::Light,
+            unwatched: UnwatchedSettings::read(),
+            _title_bar,
+        };
+        view.read_theme(window, cx);
+        view
+    }
+
+    // Also what `on_theme_change`'s callback does.
+    fn read_theme(&mut self, window: &Window, cx: &mut Context<Self>) {
+        detect::invalidate_caches();
+        if let Ok(theme) = Theme::from_system() {
+            let resolved = theme.resolve_current();
+            if apply(&resolved, cx).is_ok() {
+                self.scheme = resolved.context.scheme;
+                self.show_title_bar(window);
+            }
+        }
+    }
+
+    fn show_title_bar(&self, window: &Window) {
+        if let Ok(handle) = HasWindowHandle::window_handle(window)
+            && let RawWindowHandle::Win32(handle) = handle.as_raw()
+            && let Err(error) = set_title_bar_scheme(handle.hwnd, self.scheme)
+        {
+            eprintln!("{error}");
+        }
+    }
+
+    fn on_activated(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_title_bar(window);
+        let read = cx.background_executor().spawn(async { UnwatchedSettings::read() });
+        cx.spawn_in(window, async move |view, cx| {
+            let now = read.await;
+            let _ = view.update_in(cx, |view, window, cx| {
+                if view.unwatched != now {
+                    view.unwatched = now;
+                    view.read_theme(window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+}
+```
+
 ### Role icons & custom icons
 
 Load an `IconRole`, or an icon of an enum

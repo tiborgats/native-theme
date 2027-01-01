@@ -189,6 +189,10 @@ image = { version = "0.25.10", default-features = false, features = ["png"] }
 # gpui-component does not re-export; the version gpui-base and gpui-component
 # 1.2.0 require, so the lock holds one copy.
 lsp-types = "0.97.0"
+# The README's title bar example, compiled as a doctest: gpui gives a window's
+# handle in this crate's types and does not re-export it. The version gpui
+# requires, already in Cargo.lock.
+raw-window-handle = "0.6.2"
 
 [[example]]
 name = "showcase-gpui"
