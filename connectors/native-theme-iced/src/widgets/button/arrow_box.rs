@@ -63,17 +63,19 @@ impl ArrowBox {
             })
             .collect::<Mapped<Vec<_>>>()?;
         let trailing = r.expander.arrow_side == Some(ArrowSide::Trailing);
-        let (side, margin) = if trailing {
+        let rtl = r.context.direction == Direction::Rtl;
+        // A resolved margin is mirrored already.
+        let at_right = trailing != rtl;
+        let (side, margin) = if at_right {
             (PartStated::MARGIN_RIGHT, rest.margin.right)
         } else {
             (PartStated::MARGIN_LEFT, rest.margin.left)
         };
         let margin = (rest.stated.contains(side) && margin.is_finite()).then_some(margin);
-        let rtl = r.context.direction == Direction::Rtl;
         Ok(Some(Self {
             looks,
             size: Size::new(width, height),
-            beside: (margin, trailing != rtl),
+            beside: (margin, at_right),
         }))
     }
 
@@ -126,11 +128,12 @@ mod tests {
     }
 
     /// WinUI's expander whose arrow stands in a box 32 by 32, 8 from the
-    /// header's edge, filled where the header is hovered.
+    /// header's left edge or 4 from its right one, filled where the header
+    /// is hovered.
     fn theme(side: ArrowSide, direction: Direction) -> ResolvedTheme {
         let margin = Edges {
             left: 8.0,
-            right: 8.0,
+            right: 4.0,
             ..Edges::ZERO
         };
         let button = PartPatch::new()
@@ -175,8 +178,8 @@ mod tests {
     }
 
     /// The box stands at its margin from the edge the arrow is at, in the
-    /// header's state, 32 wide, whatever the header's own padding; mirrored
-    /// from right to left. Without the part no pixel of it is drawn and the
+    /// header's state, 32 wide, whatever the header's own padding; from
+    /// right to left at the other edge, by the margin stated there. Without the part no pixel of it is drawn and the
     /// arrow stands at the padding.
     #[test]
     fn the_arrows_box_stands_at_its_margin() -> TestResult {
@@ -189,7 +192,7 @@ mod tests {
         ] {
             let r = theme(side, direction);
             let want: Vec<u32> = if right {
-                (160..192).collect()
+                (164..196).collect()
             } else {
                 (8..40).collect()
             };

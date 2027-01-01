@@ -90,7 +90,8 @@ impl Bar {
     }
 
     /// Its box at the start of `row`, the left end, the right one from right
-    /// to left (`rtl`), the left margin away from it: centred in the row's
+    /// to left (`rtl`), that side's margin away from it: a resolved margin
+    /// is mirrored already. Centred in the row's
     /// height, less the margins, unless one alone of the two is stated,
     /// which then places it from its edge. Where no height is stated, as high
     /// as the room. `None` where no width is stated or no room is left.
@@ -98,7 +99,10 @@ impl Bar {
         let [width, height] = self.size;
         let width = width?;
         let Edges {
-            top, bottom, left, ..
+            top,
+            right,
+            bottom,
+            left,
         } = self.margin;
         let room = row.height - top - bottom;
         let height = height.unwrap_or(room);
@@ -108,7 +112,7 @@ impl Bar {
             _ => row.y + top + (room - height) / 2.0,
         };
         let x = if rtl {
-            row.x + row.width - left - width
+            row.x + row.width - right - width
         } else {
             row.x + left
         };
@@ -220,11 +224,13 @@ mod tests {
     fn a_bar_stands_at_the_rows_start() -> Result<(), String> {
         let margin = Edges {
             left: 4.0,
+            right: 1.0,
             ..Edges::ZERO
         };
-        let side = bar([Some(3.0), Some(16.0)], margin, PartStated::MARGIN_LEFT)?;
+        let sides = PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT;
+        let side = bar([Some(3.0), Some(16.0)], margin, sides)?;
         assert_eq!(side.beside(ROW, false), rect(14.0, 27.0, 3.0, 16.0));
-        assert_eq!(side.beside(ROW, true), rect(103.0, 27.0, 3.0, 16.0));
+        assert_eq!(side.beside(ROW, true), rect(106.0, 27.0, 3.0, 16.0));
         Ok(())
     }
 

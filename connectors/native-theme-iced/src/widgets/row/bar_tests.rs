@@ -15,13 +15,19 @@ use crate::widgets::{Column, List, ListRow, SideBar, Table};
 const SIZE: Size = Size::new(200.0, 160.0);
 const RED: [u8; 3] = [255, 0, 0];
 
-/// A bar 3 by 16 in red, 4 from the row's start, as WinUI's is laid.
-fn pill() -> PartPatch {
+/// A bar 3 by 16 in red, 4 from the row's start, as WinUI's is laid, the
+/// margin on the side a preset states it on in `direction`.
+fn pill(direction: Direction) -> PartPatch {
+    let (left, right) = match direction {
+        Direction::Rtl => (0.0, 4.0),
+        _ => (4.0, 0.0),
+    };
     PartPatch::new()
         .fill(Paint::solid(native_theme::Color::rgb(1.0, 0.0, 0.0)))
         .min_size([Some(3.0), Some(16.0)])
         .margin(Edges {
-            left: 4.0,
+            left,
+            right,
             ..Edges::ZERO
         })
 }
@@ -29,10 +35,12 @@ fn pill() -> PartPatch {
 /// Windows 11 whose selected rows have [`pill`], read in `direction`.
 fn theme(direction: Direction) -> ResolvedTheme {
     let selected = WidgetState::SELECTED;
-    let list = ListRule::new().states(selected).selection_indicator(pill());
+    let list = ListRule::new()
+        .states(selected)
+        .selection_indicator(pill(direction));
     let side = SidebarRule::new()
         .states(selected)
-        .selection_indicator(pill());
+        .selection_indicator(pill(direction));
     Theme::preset(Preset::Windows11)
         .with_patch(ThemePatch::new().list(list).sidebar(side))
         .resolve(&ThemeContext::light().with_direction(direction))
@@ -101,12 +109,13 @@ fn a_chosen_row_has_its_bar() -> TestResult {
             let row = second_row(&window).ok_or("no row")?;
             let (bar, count) = red(&mut window).ok_or_else(|| format!("{what}: no bar"))?;
             assert_eq!((bar.width, bar.height, count), (3.0, 16.0, 48), "{what}");
-            let inset = if direction == Direction::Rtl {
-                row.x + row.width - bar.x - bar.width
+            let (inset, margin_there) = if direction == Direction::Rtl {
+                (row.x + row.width - bar.x - bar.width, margin.right)
             } else {
-                bar.x - row.x
+                (bar.x - row.x, margin.left)
             };
-            assert!((inset - margin.left - 4.0).abs() <= 0.5, "{what}: {inset}");
+            let off = inset - margin_there - 4.0;
+            assert!(off.abs() <= 0.5, "{what}: {inset}");
             let middle = row.center_y() + (margin.top - margin.bottom) / 2.0;
             assert!((bar.center_y() - middle).abs() <= 0.5, "{what}: {bar:?}");
         }

@@ -12,8 +12,8 @@ use crate::paint::{Look, paint_part};
 pub(crate) struct ArrowArea {
     look: Look,
     size: [Option<f32>; 2],
-    /// The room it leaves in the arrow's column, at its leading and its
-    /// trailing side.
+    /// The room it leaves in the arrow's column at the left and the right,
+    /// which the theme has mirrored already from right to left.
     beside: [f32; 2],
 }
 
@@ -52,14 +52,12 @@ impl ArrowArea {
         }
     }
 
-    /// Where it stands in `column`, as high as the field, from right to left
-    /// where `rtl`: in the middle of the field's height and of what its room
-    /// at the sides leaves of the column, which it fills along an axis it
-    /// states no size on.
-    fn within(&self, column: Rectangle, rtl: bool) -> Rectangle {
-        let [leading, trailing] = self.beside;
-        let left = if rtl { trailing } else { leading };
-        let room = (column.width - leading - trailing).max(0.0);
+    /// Where it stands in `column`, as high as the field: in the middle of
+    /// the field's height and of what its room at the sides leaves of the
+    /// column, which it fills along an axis it states no size on.
+    fn within(&self, column: Rectangle) -> Rectangle {
+        let [left, right] = self.beside;
+        let room = (column.width - left - right).max(0.0);
         let [width, height] = self.size;
         let (x, width) = match width {
             Some(width) => whole_span((column.x + left + (room - width) / 2.0, width), false),
@@ -83,9 +81,8 @@ impl ArrowArea {
         &self,
         renderer: &mut Renderer,
         column: Rectangle,
-        rtl: bool,
     ) -> Rectangle {
-        let bounds = self.within(column, rtl);
+        let bounds = self.within(column);
         if bounds.width > 0.0 && bounds.height > 0.0 {
             paint_part(renderer, bounds, &self.look);
         }
@@ -132,33 +129,34 @@ mod tests {
     }
 
     /// macOS's button behind the arrow of a pop-up: centred in the field's
-    /// height and in what its margin leaves of the column, mirrored from
-    /// right to left, the arrow in its middle. One with a fill alone fills
-    /// the column. Centred in the column alone it would stand 1 off.
+    /// height and in what its margin leaves of the column on either side, the
+    /// arrow in its middle. One with a fill alone fills the column. Centred
+    /// in the column alone it would stand 1 off.
     #[test]
     fn the_box_stands_in_its_columns_room() -> TestResult {
-        let margin = Edges {
-            right: 2.0,
-            ..Edges::ZERO
-        };
-        for (size, rtl, want) in [
-            ([Some(16.0); 2], false, (103.0, 14.0, 16.0, 16.0)),
-            ([Some(16.0); 2], true, (105.0, 14.0, 16.0, 16.0)),
-            ([None; 2], false, (100.0, 10.0, 22.0, 24.0)),
+        for (size, [left, right], want) in [
+            ([Some(16.0); 2], [0.0, 2.0], (103.0, 14.0, 16.0, 16.0)),
+            ([Some(16.0); 2], [2.0, 0.0], (105.0, 14.0, 16.0, 16.0)),
+            ([None; 2], [0.0, 2.0], (100.0, 10.0, 22.0, 24.0)),
         ] {
+            let margin = Edges {
+                left,
+                right,
+                ..Edges::ZERO
+            };
             let part = theme(boxed(size, margin))
                 .combo_box
                 .arrow_area(WidgetState::NONE);
             let area = ArrowArea::of(&part)?.ok_or("no box")?;
             let mut recorder = Recorder::default();
-            let moved = area.paint(&mut recorder, COLUMN, rtl);
+            let moved = area.paint(&mut recorder, COLUMN);
             let [(quad, Background::Color(color))] = &recorder.0[..] else {
                 return Err(format!("{} quads", recorder.0.len()).into());
             };
             assert_eq!(*color, crate::to_color(RED));
             let b = quad.bounds;
-            assert_eq!((b.x, b.y, b.width, b.height), want, "rtl {rtl}");
-            assert_eq!(moved.center(), b.center(), "rtl {rtl}");
+            assert_eq!((b.x, b.y, b.width, b.height), want, "{margin:?}");
+            assert_eq!(moved.center(), b.center(), "{margin:?}");
             assert_eq!(moved.size(), COLUMN.size());
         }
         Ok(())

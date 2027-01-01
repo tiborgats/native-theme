@@ -133,6 +133,36 @@ fn the_chosen_row_has_the_bar() -> TestResult {
     Ok(())
 }
 
+/// The rows of a colour combo box are rows of a combo box: the chosen one
+/// has the bar over its colour's box, the other none.
+#[test]
+fn a_chosen_colour_has_the_bar() -> TestResult {
+    let bar = PartPatch::new()
+        .fill(Paint::solid(native_theme::Color::rgb(0.0, 0.0, 1.0)))
+        .min_size([Some(6.0), Some(12.0)]);
+    let rule = ComboBoxRule::new()
+        .states(WidgetState::SELECTED)
+        .selection_indicator(bar);
+    let r = Theme::preset(Preset::KdeBreeze)
+        .with_patch(ThemePatch::new().combo_box(rule))
+        .resolve(&ThemeContext::light());
+    let all: Vec<String> = ["One", "Two"].map(str::to_owned).into();
+    let ours = DropDown::new(&r, &all, all.get(1), |_| ())?
+        .swatches(|_| Some(Color::from_rgb8(255, 255, 0)));
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let at = field(&window).ok_or("no field")?;
+    let _ = press(&mut window, at.center());
+    let (_, rows) = list(&mut window).ok_or("no list")?;
+    let pixels = shot(&mut window);
+    let half = rows.height / 2.0;
+    let has_bar = |middle: f32| {
+        (0..8).any(|x| px(&pixels, rows.x + x as f32, rows.y + middle) == Some([0, 0, 255]))
+    };
+    assert!(has_bar(half * 1.5), "the chosen row has no bar");
+    assert!(!has_bar(half * 0.5), "a row not chosen has the bar");
+    Ok(())
+}
+
 /// A theme that states the list, kde-breeze's, keeps it as stated: a
 /// popover's corners do not reach it.
 #[test]

@@ -587,7 +587,7 @@ where
             (true, false) => rest,
         };
         let column = match area {
-            Some(area) => area.paint(renderer, column, self.look.rtl),
+            Some(area) => area.paint(renderer, column),
             None => column,
         };
         draw_arrow(renderer, &self.look, column, paint, ink(color), size);

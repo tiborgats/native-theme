@@ -1227,9 +1227,9 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
     }
 
     /// The bar at the start of row `index`, where it is the field's choice
-    /// and the theme states one; a colour combo box's rows have none.
+    /// and the theme states one.
     fn bar(&self, index: usize) -> Option<&Bar> {
-        let chosen = self.selected == Some(index) && self.colour_rows.is_none();
+        let chosen = self.selected == Some(index);
         self.look
             .bars
             .get(self.row_state(index))
@@ -1393,9 +1393,6 @@ where
                 self.look.inner_radius,
                 look,
             );
-            if let Some(bar) = self.bar(index) {
-                bar.paint(renderer, bar.beside(look.highlight_box(row), self.look.rtl));
-            }
             let mut color = look.text().map_or(style.text_color, ink);
             if let Some(colour) = self.swatches.colour(index) {
                 let (inset, radius) = match self.colour_rows {
@@ -1408,6 +1405,10 @@ where
                     None => (Edges::new(pad.top, pad.right, pad.bottom, pad.left), 0.0),
                 };
                 fill_swatch(renderer, row, inset, radius, colour);
+            }
+            // Over a colour's box too, which fills most of its row.
+            if let Some(bar) = self.bar(index) {
+                bar.paint(renderer, bar.beside(look.highlight_box(row), self.look.rtl));
             }
             if !self.swatches.is_texted(index) {
                 continue;
@@ -2766,7 +2767,7 @@ where
             None => style.text_color,
         };
         let column = match &look.area {
-            Some(area) => area.paint(renderer, column, self.look.rtl),
+            Some(area) => area.paint(renderer, column),
             None => column,
         };
         draw_arrow(renderer, &self.look, column, look.arrow, label, size);
