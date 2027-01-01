@@ -352,7 +352,7 @@ impl Outline {
         let painted =
             egui::epaint::RectShape::new(rect, corners, filled, line, egui::StrokeKind::Inside)
                 .with_round_to_pixels(false);
-        let on = native_theme_egui::Pixels::of(painter.ctx());
+        let on = native_theme_egui::PixelGrid::of(painter.ctx());
         // whole: a painter fades what it is given
         let shape = |part| crate::part_boxes::shape(&painted, part, on, 1.0);
         if circle {

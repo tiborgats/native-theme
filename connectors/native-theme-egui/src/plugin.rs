@@ -1842,9 +1842,9 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             if let Some(&(viewport, ..)) = self.passes.last()
                 && looks.iter().any(|table| !table.is_empty())
             {
-                let on = crate::Pixels {
+                let on = crate::PixelGrid {
                     pixels_per_point: output.pixels_per_point,
-                    ..crate::Pixels::of(ctx)
+                    ..crate::PixelGrid::of(ctx)
                 };
                 let fields = crate::style::frame_looks::field_rects(ctx, viewport, pass_focus);
                 crate::style::frame_looks::FrameLooks::redraw(

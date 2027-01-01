@@ -7,7 +7,7 @@
 use native_theme_egui::egui;
 use native_theme_egui::egui::epaint::RectShape;
 use native_theme_egui::native_theme::{Color, Paint, PartStated, PartStyle, Stroke, StrokeSide};
-use native_theme_egui::{Pixels, part_box, states_more, stroke_color_over};
+use native_theme_egui::{PixelGrid, part_box, states_more, stroke_color_over};
 
 use crate::reads;
 
@@ -66,7 +66,7 @@ fn recoloured(stroke: &Stroke, painted: egui::Color32, fade: f32) -> Option<Stro
 pub(crate) fn shape(
     painted: &RectShape,
     part: &PartStyle,
-    on: Pixels,
+    on: PixelGrid,
     opacity: f32,
 ) -> Option<egui::Shape> {
     if !states_more(part) {
@@ -125,7 +125,7 @@ pub(crate) fn restate(
     if !states_more(part) {
         return;
     }
-    let (on, opacity) = (Pixels::of(ui.ctx()), ui.painter().opacity());
+    let (on, opacity) = (PixelGrid::of(ui.ctx()), ui.painter().opacity());
     let mut done = false;
     crate::text::each_shape(ui, first, |painted| {
         let egui::Shape::Rect(frame) = &*painted else {

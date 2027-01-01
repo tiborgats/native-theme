@@ -505,7 +505,7 @@ pub(crate) fn draw_carried(
         0.0
     };
     let pixels_per_point = output.pixels_per_point;
-    let on = crate::Pixels {
+    let on = crate::PixelGrid {
         pixels_per_point,
         options,
     };
@@ -641,7 +641,7 @@ fn drawn(
     entry: &Entry,
     carried: &egui::epaint::RectShape,
     frame: &egui::epaint::RectShape,
-    (fade, on, raster): (f32, crate::Pixels, Option<native_theme::RasterRule>),
+    (fade, on, raster): (f32, crate::PixelGrid, Option<native_theme::RasterRule>),
     under: Under,
 ) -> Vec<egui::Shape> {
     use egui::emath::GuiRounding as _;

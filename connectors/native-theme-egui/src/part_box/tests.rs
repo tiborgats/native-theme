@@ -13,8 +13,8 @@ use native_theme::{CornerRadius, Corners, Stroke as Line, StrokeAlign, StrokeSid
 use super::*;
 
 /// One pixel a point, epaint's own options.
-fn on() -> Pixels {
-    Pixels {
+fn on() -> PixelGrid {
+    PixelGrid {
         pixels_per_point: 1.0,
         options: TessellationOptions::default(),
     }
@@ -232,7 +232,7 @@ fn a_small_box_with_a_continuous_corner_is_whole() {
             let frame = RectShape::new(rect, own, Color32::RED, *stroke, StrokeKind::Inside);
             for pixels_per_point in [1.0, 1.25, 1.5, 2.0] {
                 let what = format!("{look}, {w} by {h}, at {pixels_per_point}");
-                let on = Pixels {
+                let on = PixelGrid {
                     pixels_per_point,
                     ..on()
                 };
@@ -286,7 +286,7 @@ fn a_continuous_corners_line_is_whole_pixels() {
     );
     let frame = painted(10, Color32::RED, Stroke::new(1.0, Color32::BLACK));
     for (pixels_per_point, pixels) in [(1.0, 1.0), (1.25, 1.0), (1.5, 2.0)] {
-        let on = Pixels {
+        let on = PixelGrid {
             pixels_per_point,
             ..on()
         };

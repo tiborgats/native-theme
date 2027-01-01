@@ -906,7 +906,7 @@ fn header(
     let painter = ui.painter();
     let fill = visuals.weak_bg_fill;
     let filled = RectShape::filled(rect, visuals.corner_radius, fill);
-    let on = native_theme_egui::Pixels::of(ui.ctx());
+    let on = native_theme_egui::PixelGrid::of(ui.ctx());
     // the painter fades what it is given
     painter.add(part_boxes::shape(&filled, &part, on, 1.0).unwrap_or(filled.into()));
     if layout.button.is_some() {

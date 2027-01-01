@@ -95,7 +95,7 @@ impl FrameLooks {
         tables: &[&Self],
         shapes: &mut [ClippedShape],
         fields: &[(Rect, bool)],
-        on: crate::Pixels,
+        on: crate::PixelGrid,
     ) {
         if tables.iter().all(|table| table.is_empty()) {
             return;

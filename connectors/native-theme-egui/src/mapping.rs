@@ -303,9 +303,9 @@ pub fn edge_strokes_of(part: &PartStyle) -> [Option<egui::Stroke>; 4] {
 /// as one, so that egui's frame or widget is given none: a line on one side of a field, a panel
 /// or a frame the application paints itself.
 pub fn paint_edges(painter: &egui::Painter, rect: egui::Rect, part: &PartStyle) {
-    let on = crate::Pixels {
+    let on = crate::PixelGrid {
         pixels_per_point: painter.pixels_per_point(),
-        ..crate::Pixels::of(painter.ctx())
+        ..crate::PixelGrid::of(painter.ctx())
     };
     if let Some(lines) = crate::part_box::round_sides(rect, part, on) {
         painter.add(lines);

@@ -20,17 +20,17 @@ use crate::shadow::curve::{FAR, MIDDLE, NEAR, OUTER, REACH};
 #[cfg(test)]
 mod tests;
 
-/// The pixels a box is painted on: the scale and the context's tessellation options, whose soft
+/// The pixel grid a box is painted on: the scale and the context's tessellation options, whose soft
 /// edge and pixel rounding egui's own rectangles take.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Pixels {
+pub struct PixelGrid {
     /// Physical pixels per point.
     pub pixels_per_point: f32,
     /// The context's options (`Context::tessellation_options`).
     pub options: TessellationOptions,
 }
 
-impl Pixels {
+impl PixelGrid {
     /// `ctx`'s in the pass it runs.
     #[must_use]
     pub fn of(ctx: &egui::Context) -> Self {
@@ -494,7 +494,12 @@ fn continuous_corner(radius: f32, half: Vec2, pixels_per_point: f32) -> Vec<(Vec
 ///
 /// `opacity` is the fade `painted`'s colours have taken, which the stated ones then take.
 #[must_use]
-pub fn part_box(painted: &RectShape, part: &PartStyle, on: Pixels, opacity: f32) -> Option<Shape> {
+pub fn part_box(
+    painted: &RectShape,
+    part: &PartStyle,
+    on: PixelGrid,
+    opacity: f32,
+) -> Option<Shape> {
     use egui::emath::GuiRounding as _;
     if painted.angle != 0.0
         || painted.blur_width != 0.0
@@ -580,7 +585,7 @@ pub fn part_box(painted: &RectShape, part: &PartStyle, on: Pixels, opacity: f32)
 /// The lines of `part`'s sides on `rect`, where they differ and a corner is round, which straight
 /// rectangles would overrun: round the corners as [`part_box`] draws them; `None` where the sides
 /// are alike or every corner is square.
-pub(crate) fn round_sides(rect: Rect, part: &PartStyle, on: Pixels) -> Option<Shape> {
+pub(crate) fn round_sides(rect: Rect, part: &PartStyle, on: PixelGrid) -> Option<Shape> {
     use egui::emath::GuiRounding as _;
     let radii = crate::corners_of(part)?;
     if !uneven(part) || radii.iter().all(|r| *r <= 0.0) || !rect.is_positive() {
@@ -696,7 +701,7 @@ fn gradient_mesh(
     points: Vec<Pos2>,
     rect: Rect,
     layers: &[Layer],
-    on: Pixels,
+    on: PixelGrid,
     opacity: f32,
 ) -> Shape {
     let mut cover = Mesh::default();
@@ -813,7 +818,7 @@ fn share_of(width: f32, feather: f32) -> f32 {
 /// wide as its side's and in its colour, in a round corner from the one side's width to the
 /// other's. The colour changes in the middle of the corner, or, where one of the two sides has no
 /// line, at its end, where the line has run out.
-fn sides_mesh(samples: &[Sample], sides: [Option<Stroke>; 4], on: Pixels) -> Shape {
+fn sides_mesh(samples: &[Sample], sides: [Option<Stroke>; 4], on: PixelGrid) -> Shape {
     let feather = on.feather();
     let widths = sides.map(|side| side.map(|line| line.width).unwrap_or_default());
     let mut mesh = Mesh::default();
