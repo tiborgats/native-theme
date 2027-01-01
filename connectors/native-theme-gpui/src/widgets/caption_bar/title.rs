@@ -54,9 +54,12 @@ impl Titled {
                 (before, after)
             };
             let half = || div().flex().flex_row().flex_1().h_full().items_center();
+            // The bar's padding as a box: a half's own padding would widen it
+            // past the other half.
+            let inset_box = div().flex_shrink_0().w(inset);
             return row
                 .ml(px(-f32::from(inset)))
-                .child(half().pl(inset).children(left).child(near))
+                .child(half().child(inset_box).children(left).child(near))
                 .child(title)
                 .child(half().justify_end().child(far).children(right));
         }
