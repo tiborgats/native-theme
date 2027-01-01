@@ -1,6 +1,7 @@
-//! A dialog's entrance that grows from a stated start scale, and backwards as
-//! it leaves (0.8.4 spec, K5), with the facts' values (fits.md T1 to T3) on
-//! GNOME's preset, its own scale taken out, and without one.
+//! How a dialog comes and goes: one that grows from a stated start scale,
+//! which gpui cannot draw with its text (README, Limits), by its fade, with
+//! the facts' values (fits.md T1 to T3) on GNOME's preset, its own scale
+//! taken out, and without one; and an opacity of its own transition.
 
 use native_theme::{
     DialogEntranceStyle, DialogPatch, ResolvedTheme, ThemePatch, Timing, Transition, WidgetPatchMap,
@@ -71,75 +72,61 @@ fn sprung(stiffness: f32, damping: f32, seconds: f32) -> f32 {
     1. - (-decay * seconds).exp() * (t.cos() + decay / turn * t.sin())
 }
 
-/// At each moment the panel is painted at the size its spring gives, past
-/// its full size at 180 ms, over the box it is laid on, which stays. Drawn as
-/// the fade alone, as before, it would be at its full size at every moment.
+/// A dialog that grows from a stated scale keeps its full size, as gpui
+/// cannot scale it with its text, and fades along the growth's spring, held
+/// at 1 where that passes it. Painted at its scale it cut its own text off at
+/// the smaller box.
 #[gpui::test]
-fn a_dialog_grows_from_its_stated_scale(cx: &mut TestAppContext) {
+fn a_dialog_that_grows_fades_at_its_full_size(cx: &mut TestAppContext) {
     let r = theme(gnome());
     let (mut cx, _) = themed(cx, &r);
     let cx = &mut cx;
     open(cx, |dialog| sample(dialog, 40.));
+    let laid = bounds(cx, "native-dialog-0");
     let mut at = 0;
     for moment in [50, 100, 180] {
         later(cx, moment - at);
         at = moment;
         let share = sprung(505., 28., moment as f32 / 1000.);
-        let laid = bounds(cx, "native-dialog-0");
-        let alpha = panel_at(cx, &r, laid, 1. - 0.2 * (1. - share));
+        assert_eq!(bounds(cx, "native-dialog-0"), laid, "{moment} ms: its box");
+        let alpha = panel_at(cx, &r, laid, 1.);
         assert!(
             alpha.is_some_and(|a| (a - share.min(1.)).abs() < 0.02),
             "{moment} ms: {alpha:?} at the share {share}"
         );
-        if moment < 180 {
-            assert!(
-                panel_at(cx, &r, laid, 1.).is_none(),
-                "{moment} ms: full size"
-            );
-        }
     }
-    let laid = bounds(cx, "native-dialog-0");
     settle(cx);
-    assert_eq!(bounds(cx, "native-dialog-0"), laid, "laid at its full size");
     assert!(panel_at(cx, &r, laid, 1.).is_some_and(|a| (a - 1.).abs() < 0.01));
     let asked = next_frame(cx);
     assert_eq!(asked, 0, "nothing moves any more");
 }
 
-/// The pointer is over the panel where it is painted: beside the smaller one
-/// a press is one outside the dialog and closes it, and on the edge of one
-/// past its full size it is one in the dialog, which stays. Were the pointer
-/// over the box it is laid on, each would be the other.
+/// The pointer is over the dialog where it is at rest from its first frame
+/// on: a press just inside that box keeps it, one just outside closes it.
+/// Were it over a smaller one on the way in, the first closed it too.
 #[gpui::test]
-fn a_growing_dialog_is_pressed_where_it_is_seen(cx: &mut TestAppContext) {
+fn a_dialog_on_its_way_in_is_pressed_where_it_is_at_rest(cx: &mut TestAppContext) {
     let r = theme(gnome());
-    for (moment, off, stays) in [(50, 0.5, false), (50, 1.5, true), (180, 0.5, true)] {
+    for (off, stays) in [(2., true), (-2., false)] {
         let mut app = cx.clone();
         let (mut cx, _) = themed(&mut app, &r);
         let cx = &mut cx;
         open(cx, |dialog| sample(dialog, 40.));
-        later(cx, moment);
+        later(cx, 50);
         let laid = bounds(cx, "native-dialog-0");
-        let size = 1. - 0.2 * (1. - sprung(505., 28., moment as f32 / 1000.));
-        // From the box's left edge to the painted one's, negative past it.
-        let inset = f32::from(laid.size.width) * (1. - size) / 2.;
-        assert!(inset.abs() > 1.5, "precondition: {inset} at {moment} ms");
-        let at = point(laid.left() + px(inset * off), laid.center().y);
+        let at = point(laid.left() + px(off), laid.center().y);
         cx.simulate_click(at, Modifiers::default());
         cx.run_until_parked();
         settle(cx);
-        assert_eq!(
-            cx.debug_bounds("native-dialog-0").is_some(),
-            stays,
-            "{moment} ms, {off} of {inset} into the box"
-        );
+        let there = cx.debug_bounds("native-dialog-0").is_some();
+        assert_eq!(there, stays, "{off} into the box");
     }
 }
 
-/// It leaves as it came: half way of 100 linear ms at 0.9 of its size and
-/// half its opacity. Without the exit's scale it would fade at its full size.
+/// It leaves as it came: half way of 100 linear ms at its full size and half
+/// its opacity.
 #[gpui::test]
-fn a_dialog_shrinks_as_it_leaves(cx: &mut TestAppContext) {
+fn a_dialog_that_shrinks_fades_as_it_leaves(cx: &mut TestAppContext) {
     let r = theme(gnome().exit_transition(over(100, Timing::Linear)));
     let (mut cx, _) = themed(cx, &r);
     let cx = &mut cx;
@@ -150,7 +137,7 @@ fn a_dialog_shrinks_as_it_leaves(cx: &mut TestAppContext) {
     redraw(cx);
     later(cx, 50);
     let laid = bounds(cx, "native-dialog-0");
-    let alpha = panel_at(cx, &r, laid, 0.9);
+    let alpha = panel_at(cx, &r, laid, 1.);
     assert!(alpha.is_some_and(|a| (a - 0.5).abs() < 0.02), "{alpha:?}");
     later(cx, 50);
     later(cx, 1);
@@ -274,17 +261,34 @@ fn a_dialog_without_a_scale_fades_at_its_full_size(cx: &mut TestAppContext) {
     assert!(alpha.is_some_and(|a| (a - 0.5).abs() < 0.02), "{alpha:?}");
 }
 
-/// A scale no dialog can start from is reported at its home, and gpui-kit's
-/// dialog opens in its place, as for every value the connector cannot draw.
+/// The scale a dialog does not grow from is named by its home, one that is
+/// no scale too, and the theme's dialog opens all the same; a full one, none
+/// and one beside another entrance, which no dialog reads, are not named.
 #[test]
-fn a_scale_that_is_no_scale_is_reported() {
-    let mut r = theme(gnome());
-    for from in [0., -1., f32::NAN, f32::INFINITY] {
-        r.dialog.entrance_scale = Some(from);
-        assert_eq!(
-            DialogLook::of(&r).map(|_| ()),
-            Err(crate::Unmapped("dialog.entrance_scale")),
-            "{from}"
-        );
+fn a_dialogs_growth_is_named() {
+    let (grows, fades) = (DialogEntranceStyle::ScaleFade, DialogEntranceStyle::Fade);
+    for (entrance, scale, named) in [
+        (grows, Some(0.8), true),
+        (grows, Some(0.), true),
+        (grows, Some(f32::NAN), true),
+        (grows, Some(1.), false),
+        (grows, None, false),
+        (fades, Some(0.8), false),
+    ] {
+        let mut r = theme(gnome());
+        r.dialog.entrance = Some(entrance);
+        r.dialog.entrance_scale = scale;
+        let homes: Vec<_> = crate::widgets::entrance_scales_unmapped(&r)
+            .iter()
+            .map(crate::Unmapped::home)
+            .filter(|home| home.starts_with("dialog."))
+            .collect();
+        let want: &[&str] = if named {
+            &["dialog.entrance_scale"]
+        } else {
+            &[]
+        };
+        assert_eq!(homes, want, "{entrance:?} {scale:?}");
+        assert!(DialogLook::of(&r).is_ok(), "{entrance:?} {scale:?}");
     }
 }

@@ -39,7 +39,7 @@ use button_shares::Stand;
 use centred::{Centred, Centring};
 
 use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside, icon_button_height, roomless};
-use super::frame::{Fade, Ground, Motion, cover, round_half_toward_zero};
+use super::frame::{Fade, Ground, Motion, round_half_toward_zero};
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
 use super::{
     Button, ButtonIcon, ButtonLook, LabelFont, PartFrame, ThemeSource, keys, scroll_area, shadows,
@@ -400,8 +400,6 @@ enum Way {
     /// It fades and rises by this many pixels, `None` by the toolkit's short
     /// distance.
     Rise(Option<f32>),
-    /// It fades and grows from this part of its size about its middle.
-    Grow(f32),
     /// It fades and comes down from the window's top edge, gpui-component's
     /// own entrance (`dialog/entrance.rs`, `DialogEntrance::SlideDown`).
     Down,
@@ -583,13 +581,9 @@ impl DialogLook {
         let way = match d.entrance {
             None => Way::Down,
             Some(DialogEntranceStyle::None) => Way::Still,
-            Some(DialogEntranceStyle::Fade) => Way::Fade,
-            Some(DialogEntranceStyle::ScaleFade) => match d.entrance_scale {
-                // With no scale to start from stated, it is its fade.
-                None => Way::Fade,
-                Some(from) if from.is_finite() && from > 0.0 => Way::Grow(from),
-                Some(_) => return Err(Unmapped("dialog.entrance_scale")),
-            },
+            // gpui scales no element with its text, so a growth is its fade
+            // (`entrance_scales_unmapped`).
+            Some(DialogEntranceStyle::Fade | DialogEntranceStyle::ScaleFade) => Way::Fade,
             Some(DialogEntranceStyle::FadeRise) => Way::Rise(
                 d.entrance_distance
                     .map(|v| length(v, "dialog.entrance_distance"))
@@ -1560,8 +1554,7 @@ impl DialogLayer {
             give_back(&self.host, before, window, cx);
             return None;
         }
-        let share = share.unwrap_or_default();
-        let come = share.clamp(0.0, 1.0);
+        let come = share.unwrap_or_default().clamp(0.0, 1.0);
         let opacity = drawn.unwrap_or_default().clamp(0.0, 1.0);
         if !open.entered.replace(true) {
             // Its Tab stops are known once this frame is drawn.
@@ -1642,12 +1635,6 @@ impl DialogLayer {
             }
             _ => px(0.0),
         };
-        // By the share as the curve gives it: a spring grows past its end.
-        let size = match look.way {
-            Way::Grow(from) => Some((1.0 + (from - 1.0) * (1.0 - share)).max(0.0)),
-            _ => None,
-        }
-        .filter(|size| *size != 1.0);
 
         let rules = DialogRules::of(cx);
         let panel = Panel {
@@ -1660,7 +1647,6 @@ impl DialogLayer {
             row: row.map(|row| (row, role_acts)),
             body: &open.body,
             most,
-            size,
             rules,
             opacity,
         }
@@ -1689,11 +1675,7 @@ impl DialogLayer {
             .flex_none()
             .relative()
             .top(rise)
-            // The pointer is over the panel where it is seen.
-            .map(|panel| match size {
-                Some(size) => panel.child(cover(size)),
-                None => panel.occlude(),
-            })
+            .occlude()
             .opacity(opacity)
             .child(panel)
             // It takes no input while it leaves.
@@ -1883,8 +1865,6 @@ struct Panel<'a> {
     body: &'a ScrollHandle,
     /// The room the window leaves it.
     most: Size<Pixels>,
-    /// The part of its size it is drawn at on its way, `None` at rest.
-    size: Option<f32>,
     /// Whose keys it keeps, for its Tab order.
     rules: DialogRules,
     /// The opacity of the element round it.
@@ -2195,7 +2175,6 @@ impl Panel<'_> {
                 PartFrame::new(&look.panel, "dialog.panel")
                     .ok()?
                     .casting(&look.panel, shadows::modal())
-                    .sized(self.size)
                     .faded_by(self.opacity),
                 look.bands.map(|v| px(*v)),
             )

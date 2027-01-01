@@ -1090,10 +1090,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   that opened a dialog, held on, does nothing there until it is let go; in
   gpui-component's dialog, which opens where the theme's cannot, it accepts as
   gpui-component binds it. An entrance
-  stated as `ScaleFade` grows the dialog's box from `dialog.entrance_scale`
-  about its middle, its title, body and buttons at their full size and cut
-  off at the box, as gpui scales no element; it is a fade where the theme
-  states no scale, and in gpui-component's dialog. A dialog's opacity comes
+  stated as `ScaleFade` is drawn as its fade at the dialog's full size
+  (Limits, an overlay's growth). A dialog's opacity comes
   over `dialog.entrance_fade_transition` where the theme states one, else
   over `dialog.entrance_transition`, and goes over `dialog.exit_transition`,
   as the dialog does. How far a
@@ -1338,13 +1336,15 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
 - **Transitions:** one whose parameters draw no curve leaves its part's look
   as stated and changes it at once; `widgets::transitions_unmapped` names
   each.
-- **An overlay's growth:** a popover keeps its full size as it opens and
-  closes, whatever `popover.entrance_scale` states, and fades over the
-  growth's transition. gpui scales no element with its text:
+- **An overlay's growth:** a popover and a dialog keep their full size as
+  they open and close, whatever `popover.entrance_scale` and
+  `dialog.entrance_scale` state, and fade over the growth's transition, a
+  dialog over `dialog.entrance_fade_transition` where the theme states one.
+  gpui scales no element with its text:
   `Window::paint_glyph` paints every glyph at its own size under no
   transformation, in GPUI Fast too, whose `Window::with_glyph_transformation`
   is private to it, and a text laid out at another size in each frame would
-  break its lines anew. `widgets::entrance_scales_unmapped` names the scale.
+  break its lines anew. `widgets::entrance_scales_unmapped` names each scale.
 - **Fades by state:** where a theme states a part's `fades`, each following
   some of the part's states with a progress of its own, the widgets mix its
   fill, line, opacity and shadows, a tab's and a check label's focus line and
