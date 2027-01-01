@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 425, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 438, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1077,
+        1090,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -536,11 +536,11 @@ fn verdict_totals_match_the_specification() {
     // surfaces, buttons, inputs, indicators, chrome.
     let expected = [
         [29, 3, 52, 18],
-        [8, 76, 53, 61],
-        [15, 140, 46, 84],
-        [3, 81, 47, 60],
-        [5, 21, 27, 64],
-        [0, 87, 39, 40],
+        [8, 76, 53, 62],
+        [15, 142, 46, 86],
+        [3, 86, 47, 64],
+        [5, 29, 27, 57],
+        [0, 98, 39, 45],
     ];
     assert_eq!(expected.len(), GROUPS.len());
     for ((title, _), (group, want)) in GROUPS.iter().zip(expected.iter().enumerate()) {
@@ -552,8 +552,8 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(227));
-    assert_eq!(tags.get("egui-limited").copied(), Some(98));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(234));
+    assert_eq!(tags.get("egui-limited").copied(), Some(96));
     assert_eq!(
         tags.get("source-void").copied(),
         Some(2),
@@ -1584,8 +1584,11 @@ const HOMES: &[&str] = &[
 /// and a radio button's row (K824), scoped; and the eighteen 0.8.4 reads for egui's own widgets
 /// (its plan's unit E2), scoped: the resting flat button's outline stated as none, the disabled
 /// drop-down's outline, the selected tab's outline hovered, pressed and disabled, a disabled tab
-/// bar's fills and labels, and a drop zone's line and fill (`drop_zone`). Each row has no `leaf`
-/// and notes why.
+/// bar's fills and labels, and a drop zone's line and fill (`drop_zone`); and the thirteen small
+/// parts 0.8.4 adds (its plan's unit K1), unmappable widgets-crate: the bar beside a selected row,
+/// item or entry, a slider's dot, a dialog's button row, a drop-down's own chevron and its box, an
+/// expander's own arrow and its box, the lines between two segments, under the chosen one, between
+/// two tabs and along a tab bar. Each row has no `leaf` and notes why.
 const MODEL_ONLY: &[&str] = &[
     "button.body(DISABLED).stroke.color",
     "button.body(DISABLED).stroke.width",
@@ -2049,4 +2052,18 @@ const MODEL_ONLY: &[&str] = &[
     "menu_bar.item(OPEN).stroke.width",
     // a menu bar title's corners
     "menu_bar.item(NONE).corners",
+    // the small parts a widget draws beside, in or under its box
+    "combo_box.arrow_area(NONE).fill",
+    "combo_box.chevron_shape",
+    "combo_box.selection_indicator(SELECTED).fill",
+    "dialog.button_row.fill",
+    "expander.arrow_button(NONE).fill",
+    "expander.arrow_shape",
+    "list.selection_indicator(SELECTED).fill",
+    "segmented_control.indicator(SELECTED).fill",
+    "segmented_control.separator(NONE).min_size[1]",
+    "sidebar.selection_indicator(SELECTED).fill",
+    "slider.thumb_dot(NONE).fill",
+    "tab.bar(NONE).stroke.color",
+    "tab.separator(NONE).fill",
 ];

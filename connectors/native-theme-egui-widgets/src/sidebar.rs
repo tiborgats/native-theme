@@ -15,7 +15,7 @@ use native_theme_egui::{
 
 use crate::highlight::Highlight;
 use crate::indicator::item_focus_shapes;
-use crate::{fade, reads, scope, text, views};
+use crate::{fade, reads, scope, small_parts, text, views};
 
 /// Every state a side bar's item is asked for ([`row_state`]), for [`noted`]: at rest, under the
 /// pointer, pressed or both; selected or not, in a side bar with the focus or without it, the
@@ -1255,6 +1255,9 @@ impl Metrics {
             let part = s.item(q);
             Highlight::of_at(Some(&part), square, "sidebar.item.fill", &mut Vec::new())
                 .paint_part(ui, fill, &part);
+            let bar = s.selection_indicator(q);
+            let bar = small_parts::bar(ui.painter(), fill, &bar, self.rtl);
+            ui.painter().extend(bar);
             // the current item of a side bar with the focus in an active window, not selected:
             // `sidebar.item_focus` asked with its flags and `FOCUSED`, `FOCUS_VISIBLE` too where
             // a key gave the focus, round its box, the item's rectangle from the text's leading

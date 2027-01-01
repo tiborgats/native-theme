@@ -1,0 +1,497 @@
+//! The small parts a theme lays on a widget's box (`crate::small_parts`): each stated by a patch
+//! over macos-tahoe in a colour no preset has, and looked for among the shapes of a pass.
+
+use super::pixels::Picture;
+use super::*;
+
+use native_theme_egui::native_theme::Direction;
+
+use crate::combo_box;
+use crate::dialog::{Dialog, buttons};
+use crate::sidebar::{Sidebar, SidebarItem};
+use crate::tab;
+
+/// The colour the patches here state.
+const MARKED: egui::Color32 = egui::Color32::from_rgb(255, 0, 254);
+
+/// The third pass of `add` under macos-tahoe with `patch`, and what `add` gave in it.
+fn third<R>(
+    patch: &str,
+    direction: Direction,
+    mut add: impl FnMut(&mut egui::Ui) -> R,
+) -> Result<(egui::Context, egui::FullOutput, R), String> {
+    let theme = patched_theme(Preset::MacosTahoe, patch);
+    let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+    let mut shown = None;
+    for i in 0..3 {
+        let mut got = None;
+        let out = pass(&ctx, at(f64::from(i)), |ui| {
+            ui.set_max_width(300.0);
+            got = Some(add(ui));
+        });
+        shown = got.map(|got| (out, got));
+    }
+    let (out, got) = shown.ok_or("nothing shown")?;
+    Ok((ctx, out, got))
+}
+
+/// The rectangles filled in [`MARKED`].
+fn marked(out: &egui::FullOutput) -> Vec<egui::Rect> {
+    let shapes = rects(out).into_iter();
+    shapes
+        .filter(|shape| shape.fill == MARKED)
+        .map(|shape| shape.rect)
+        .collect()
+}
+
+/// The meshes within `rect`, by their bounds: the marks.
+fn meshes_in(out: &egui::FullOutput, rect: egui::Rect) -> Vec<egui::Rect> {
+    flat(&out.shapes)
+        .into_iter()
+        .filter(|shape| matches!(shape, egui::Shape::Mesh(_)))
+        .map(|shape| shape.visual_bounding_rect())
+        .filter(|bounds| rect.expand(1.0).contains_rect(*bounds))
+        .collect()
+}
+
+fn near(a: f32, b: f32) -> bool {
+    (a - b).abs() <= 0.51
+}
+
+type Add = fn(&mut egui::Ui, bool) -> egui::Rect;
+
+fn combo_row(ui: &mut egui::Ui, selected: bool) -> egui::Rect {
+    combo_box::row(ui, selected, "Row").rect
+}
+
+fn side_row(ui: &mut egui::Ui, selected: bool) -> egui::Rect {
+    let item = SidebarItem::new("Row").selected(selected);
+    let _ = Sidebar::new("pages").item(item).show(ui);
+    let id = ui.make_persistent_id(egui::IdSalt::new("pages"));
+    let row = ui.ctx().read_response(id.with(0_usize));
+    row.map_or(egui::Rect::NOTHING, |row| row.rect)
+}
+
+/// The bar at the start of a selected row (WinUI's is 3 x 16): in a drop-down's list and a side
+/// bar, of its stated size, in the middle of the row's height, near the row's left edge, and near
+/// its right one from right to left, where the theme states its margins swapped; none on a row
+/// not selected, and none where the theme states a size alone. Without the code no rectangle has
+/// the colour.
+#[test]
+fn a_selected_rows_bar_lies_at_its_start() -> Result<(), String> {
+    for (widget, add) in [
+        ("combo_box", combo_row as Add),
+        ("sidebar", side_row as Add),
+    ] {
+        let patch = |left: f32, right: f32, fill: &str| {
+            format!(
+                "[[widgets.{widget}.rules]]\nstates = [\"selected\"]\n{fill}\
+                 selection_indicator.min_size = [3.0, 16.0]\n\
+                 selection_indicator.margin = {{ top = 0.0, right = {right:.1}, bottom = 0.0, \
+                 left = {left:.1} }}\n"
+            )
+        };
+        let fill = "selection_indicator.fill = \"#ff00fe\"\n";
+        let (_, out, row) = third(&patch(4.0, 0.0, fill), Direction::Ltr, |ui| add(ui, true))?;
+        let bars = marked(&out);
+        let [bar] = bars.as_slice() else {
+            return Err(format!("{widget}: {bars:?}"));
+        };
+        assert!(
+            near(bar.width(), 3.0) && near(bar.height(), 16.0),
+            "{bar:?}"
+        );
+        assert!(near(bar.center().y, row.center().y), "{bar:?} in {row:?}");
+        assert!(
+            bar.left() >= row.left() && bar.right() < row.center().x,
+            "{widget}: {bar:?} in {row:?}"
+        );
+        let (_, out, row) = third(&patch(0.0, 4.0, fill), Direction::Rtl, |ui| add(ui, true))?;
+        let bars = marked(&out);
+        let [bar] = bars.as_slice() else {
+            return Err(format!("{widget}, right to left: {bars:?}"));
+        };
+        assert!(
+            bar.right() <= row.right() && bar.left() > row.center().x,
+            "{widget}: {bar:?} in {row:?}"
+        );
+        let (_, out, _) = third(&patch(4.0, 0.0, fill), Direction::Ltr, |ui| add(ui, false))?;
+        assert_eq!(marked(&out), Vec::new(), "{widget}: not selected");
+        let (_, out, _) = third(&patch(4.0, 0.0, ""), Direction::Ltr, |ui| add(ui, true))?;
+        assert_eq!(marked(&out), Vec::new(), "{widget}: no fill");
+    }
+    Ok(())
+}
+
+/// The bar of a list's selected rows ([`crate::table`]'s, a list view being one of them): one for
+/// the selected row, `min_size` large, in the middle of its height.
+#[cfg(feature = "tables")]
+#[test]
+fn a_lists_selected_row_has_its_bar() -> Result<(), String> {
+    let patch = "[[widgets.list.rules]]\nstates = [\"selected\"]\n\
+                 selection_indicator.fill = \"#ff00fe\"\n\
+                 selection_indicator.min_size = [3.0, 16.0]\n";
+    let rows = |ui: &mut egui::Ui| {
+        let list = crate::list::List::new(ui).selected(&[1]);
+        let _ = list.show(3, |ui, i| drop(ui.label(format!("Row {i}"))));
+    };
+    let (_, out, ()) = third(patch, Direction::Ltr, rows)?;
+    let bars = marked(&out);
+    let [bar] = bars.as_slice() else {
+        return Err(format!("{bars:?}"));
+    };
+    assert!(
+        near(bar.width(), 3.0) && near(bar.height(), 16.0),
+        "{bar:?}"
+    );
+    Ok(())
+}
+
+/// The dot in the middle of a slider's handle (WinUI's accent one), 6 across where stated so;
+/// none where the theme states a size and no fill.
+#[test]
+fn a_sliders_handle_has_its_dot() -> Result<(), String> {
+    for (fill, dots) in [("thumb_dot.fill = \"#ff00fe\"\n", 1), ("", 0)] {
+        let patch = format!(
+            "[[widgets.slider.rules]]\nstates = []\n{fill}thumb_dot.min_size = [6.0, 6.0]\n"
+        );
+        let add = |ui: &mut egui::Ui| ui.add(Slider::new(&mut 0.5, 0.0..=1.0));
+        let (_, out, response) = third(&patch, Direction::Ltr, add)?;
+        let shapes = circles(&out).into_iter();
+        let found: Vec<_> = shapes.filter(|dot| dot.fill == MARKED).collect();
+        assert_eq!(found.len(), dots, "{found:?}");
+        let thumb = Parts::of(&response).and_then(|parts| parts.get("thumb"));
+        let thumb = thumb.ok_or("no thumb")?;
+        for dot in found {
+            assert!(near(dot.radius, 3.0), "{dot:?}");
+            assert!((dot.center - thumb.center()).length() < 1.0, "{dot:?}");
+        }
+    }
+    Ok(())
+}
+
+/// The box behind a pop-up button's chevron (macOS's, 16 square): in the middle of the button's
+/// height, the chevron in its middle, at the left from right to left; an editable drop-down has
+/// it too. Where the theme states none of it the chevron has no box.
+#[test]
+fn a_drop_downs_chevron_stands_in_its_box() -> Result<(), String> {
+    let patch = "[[widgets.combo_box.rules]]\nstates = []\narrow_area.fill = \"#ff00fe\"\n\
+                 arrow_area.min_size = [16.0, 16.0]\n";
+    for direction in [Direction::Ltr, Direction::Rtl] {
+        let combo = |ui: &mut egui::Ui| {
+            let combo = ComboBox::from_id_salt("list").width(150.0);
+            combo.selected_text("Row").show_ui(ui, |_| ()).response
+        };
+        let (_, out, response) = third(patch, direction, combo)?;
+        let areas = marked(&out);
+        let [area] = areas.as_slice() else {
+            return Err(format!("{direction:?}: {areas:?}"));
+        };
+        let field = response.rect;
+        assert!(
+            near(area.width(), 16.0) && near(area.height(), 16.0),
+            "{area:?}"
+        );
+        assert!(
+            near(area.center().y, field.center().y),
+            "{area:?} in {field:?}"
+        );
+        let leading = area.center().x < field.center().x;
+        assert_eq!(
+            leading,
+            direction == Direction::Rtl,
+            "{area:?} in {field:?}"
+        );
+        let parts = Parts::of(&response).ok_or("no parts")?;
+        let arrow = parts.get("arrow").ok_or("no arrow")?;
+        assert!(
+            (arrow.center() - area.center()).length() < 1.0,
+            "{arrow:?} in {area:?}"
+        );
+        let (_, _, silent) = third("", direction, combo)?;
+        let parts = Parts::of(&silent).ok_or("no parts")?;
+        assert_eq!(parts.get("arrow_area"), None, "{direction:?}");
+    }
+    let edit = |ui: &mut egui::Ui| {
+        let combo = ComboBox::from_id_salt("edit").width(150.0);
+        let _ = combo.show_editable(ui, &mut "Row".to_owned(), 2, |i| format!("Row {i}"));
+    };
+    let (_, out, ()) = third(patch, Direction::Ltr, edit)?;
+    assert_eq!(marked(&out).len(), 1, "an editable one's");
+    Ok(())
+}
+
+/// A pop-up button's own chevron and an expander's own arrow, here an upright line across most of
+/// their squares, are drawn in place of `marks.arrow`, which is wider than high.
+#[test]
+fn a_widgets_own_arrow_is_drawn_in_place_of_the_themes() -> Result<(), String> {
+    let line = "{ lines = [[[0.5, 0.1], [0.5, 0.9]]], round = false }";
+    let wide =
+        "[marks]\narrow = { lines = [[[0.1, 0.4], [0.5, 0.6], [0.9, 0.4]]], round = false }\n";
+    type Shown = fn(&mut egui::Ui) -> egui::Response;
+    let upright = |patch: &str, add: Shown| -> Result<bool, String> {
+        let (_, out, response) = third(patch, Direction::Ltr, add)?;
+        let arrow = Parts::of(&response).and_then(|parts| parts.get("arrow"));
+        let arrow = arrow.ok_or("no arrow")?;
+        let meshes = meshes_in(&out, arrow);
+        let [mark] = meshes.as_slice() else {
+            return Err(format!("{meshes:?} in {arrow:?}"));
+        };
+        Ok(mark.height() > mark.width())
+    };
+    let combo = |ui: &mut egui::Ui| {
+        let combo = ComboBox::from_id_salt("list").width(150.0);
+        combo.selected_text("Row").show_ui(ui, |_| ()).response
+    };
+    let expander = |ui: &mut egui::Ui| {
+        let expander = Expander::new("Details").default_open(true);
+        expander.show(ui, |_| ()).header_response
+    };
+    let own = format!("{wide}[widgets.combo_box]\nchevron_shape = {line}\n");
+    assert!(upright(&own, combo)?, "the pop-up button's");
+    assert!(!upright(wide, combo)?, "the theme's in it");
+    let own = format!("{wide}[widgets.expander]\narrow_shape = {line}\n");
+    assert!(upright(&own, expander)?, "the expander's");
+    assert!(!upright(wide, expander)?, "the theme's in it");
+    Ok(())
+}
+
+/// The box round an expander's arrow (WinUI's chevron button, 32 square): its stated size, its
+/// margin from the header's edge, the arrow in its middle and the title `arrow_gap` past it; the
+/// arrow alone, and no such part, where the theme states no size.
+#[test]
+fn an_expanders_arrow_stands_in_its_box() -> Result<(), String> {
+    let patch = "[widgets.expander]\narrow_side = \"leading\"\narrow_gap = 5.0\n\
+                 [[widgets.expander.rules]]\nstates = []\narrow_button.fill = \"#ff00fe\"\n\
+                 arrow_button.min_size = [24.0, 20.0]\n\
+                 arrow_button.margin = { top = 0.0, right = 0.0, bottom = 0.0, left = 7.0 }\n";
+    let add = |ui: &mut egui::Ui| {
+        let expander = Expander::new("Details");
+        expander.show(ui, |_| ()).header_response
+    };
+    let (_, out, response) = third(patch, Direction::Ltr, add)?;
+    let parts = Parts::of(&response).ok_or("no parts")?;
+    let part = |name: &str| parts.get(name).ok_or(format!("no {name}"));
+    let (header, button) = (part("header")?, part("arrow_button")?);
+    assert_eq!(marked(&out).len(), 1);
+    assert_eq!(button.size(), egui::vec2(24.0, 20.0));
+    assert!(near(button.left(), header.left() + 7.0), "{button:?}");
+    assert!(near(button.center().y, header.center().y), "{button:?}");
+    let (arrow, title) = (part("arrow")?, part("title")?);
+    assert!((arrow.center() - button.center()).length() < 0.1);
+    assert!(near(title.left(), button.right() + 5.0), "{title:?}");
+    let unsized_box = patch.replace("arrow_button.min_size = [24.0, 20.0]\n", "");
+    let (_, out, response) = third(&unsized_box, Direction::Ltr, add)?;
+    let parts = Parts::of(&response).ok_or("no parts")?;
+    assert_eq!(parts.get("arrow_button"), None);
+    assert_eq!(marked(&out), Vec::new());
+    Ok(())
+}
+
+/// A dialog's button row has its stated fill: the panel's pixel beside the buttons, the one on the
+/// body not, nor the one outside the panel's round corner; without one the panel's shows there.
+#[test]
+fn a_dialogs_button_row_is_filled() -> Result<(), String> {
+    let add = |ui: &mut egui::Ui| {
+        let dialog = Dialog::new(egui::Id::unique("dialog")).title("Title");
+        let body = |ui: &mut egui::Ui| ui.allocate_space(egui::vec2(300.0, 60.0));
+        let shown = dialog.show(ui.ctx(), body, |ui| {
+            let _ = buttons(ui, "Yes", "No");
+        });
+        shown.map(|shown| shown.response.rect)
+    };
+    let patch = "[widgets.dialog]\nbutton_row.fill = \"#ff00fe\"\n";
+    for (patch, filled) in [(patch, true), ("", false)] {
+        let (ctx, out, panel) = third(patch, Direction::Ltr, add)?;
+        let panel = panel.ok_or("no dialog")?;
+        let picture = Picture::of(&ctx, out.shapes);
+        let on = |x: f32, y: f32| picture.at(egui::Color32::WHITE, egui::pos2(x, y)) == MARKED;
+        let row = on(panel.left() + 4.0, panel.bottom() - 30.0);
+        assert_eq!(row, filled, "the row of {panel:?}");
+        assert!(!on(panel.center().x, panel.center().y - 20.0), "the body");
+        assert!(!on(panel.left() + 0.5, panel.bottom() - 0.5), "the corner");
+    }
+    Ok(())
+}
+
+/// Four segments in one frame, the first chosen, `patch` over macos-tahoe: the marked lines and
+/// the segments' places.
+fn four(patch: &str) -> Result<(Vec<egui::Rect>, Vec<egui::Rect>), String> {
+    let add = |ui: &mut egui::Ui| ui.add(SegmentedControl::new(&mut 0, ["A", "B", "C", "D"]));
+    let (_, out, response) = third(patch, Direction::Ltr, add)?;
+    let parts = Parts::of(&response).ok_or("no parts")?;
+    let places = (0..4).filter_map(|i| parts.get(&format!("segment_{i}")));
+    Ok((marked(&out), places.collect()))
+}
+
+/// The lines between segments of a stated height (GNOME's 1 x 22, macOS's 12 high): one in the
+/// middle of each space, but none beside the chosen segment, where the theme hides it; in one
+/// frame, and between boxes of their own 3 apart.
+#[test]
+fn a_segments_separator_has_its_height_and_hides_beside_the_chosen_one() -> Result<(), String> {
+    let lines = "[[widgets.segmented_control.rules]]\nstates = []\n\
+                 separator.fill = \"#ff00fe\"\nseparator.min_size = [\"none\", 12.0]\n\
+                 [[widgets.segmented_control.rules]]\nstates = [\"selected\"]\n\
+                 separator.fill = \"none\"\n";
+    let boxes = "[[widgets.segmented_control.rules]]\nstates = []\n\
+                 segment.padding = { top = 3.0, right = 6.0, bottom = 3.0, left = 6.0 }\n";
+    for (metrics, boxes) in [
+        ("separator_width = 1.0\n", ""),
+        ("separator_width = 1.0\nsegment_gap = 3.0\n", boxes),
+    ] {
+        let patch = format!("[widgets.segmented_control]\n{metrics}{boxes}{lines}");
+        let (found, segments) = four(&patch)?;
+        assert_eq!(found.len(), 2, "{metrics}: {found:?}");
+        let pairs = segments.iter().zip(segments.iter().skip(1)).skip(1);
+        for (line, (a, b)) in found.iter().zip(pairs) {
+            assert!(
+                near(line.width(), 1.0) && near(line.height(), 12.0),
+                "{line:?}"
+            );
+            assert!(near(line.center().x, 0.5 * (a.right() + b.left())));
+            assert!(near(line.center().y, a.center().y), "{line:?} by {a:?}");
+        }
+    }
+    Ok(())
+}
+
+/// The line along the chosen segment's bottom, 16 x 3 and 1 above its edge, centred across, as a
+/// WinUI `SelectorBar`'s; from side to side where the theme states no width; none under another
+/// segment.
+#[test]
+fn a_chosen_segments_indicator_lies_along_its_bottom() -> Result<(), String> {
+    for (width, wide) in [("16.0", Some(16.0)), ("\"none\"", None)] {
+        let patch = format!(
+            "[[widgets.segmented_control.rules]]\nstates = [\"selected\"]\n\
+             indicator.fill = \"#ff00fe\"\nindicator.min_size = [{width}, 3.0]\n\
+             indicator.margin = {{ top = 0.0, right = 0.0, bottom = 1.0, left = 0.0 }}\n"
+        );
+        let (found, segments) = four(&patch)?;
+        let ([line], Some(first)) = (found.as_slice(), segments.first()) else {
+            return Err(format!("{found:?}"));
+        };
+        assert!(near(line.width(), wide.unwrap_or(first.width())));
+        assert!(near(line.height(), 3.0), "{line:?}");
+        assert!(near(line.bottom(), first.bottom() - 1.0), "{line:?}");
+        assert!(near(line.center().x, first.center().x), "{line:?}");
+    }
+    Ok(())
+}
+
+/// Three tabs, the first selected, as an application lays them, and what `after` draws.
+fn three_tabs(
+    patch: &str,
+    after: impl Fn(&egui::Ui, &[egui::Response]),
+) -> Result<(egui::Context, egui::FullOutput, Vec<egui::Rect>), String> {
+    let add = |ui: &mut egui::Ui| {
+        let row = |ui: &mut egui::Ui| {
+            let mut tabs = Vec::new();
+            for (i, label) in ["One", "Two", "Three"].into_iter().enumerate() {
+                tabs.push(ui.add(egui::Button::new(label).selected(i == 0)));
+            }
+            after(ui, &tabs);
+            tabs.iter().map(|tab| tab.rect).collect::<Vec<_>>()
+        };
+        ui.native_scope(Role::Tab, RoleVariant::Normal, |ui| {
+            ui.horizontal(row).inner
+        })
+        .inner
+    };
+    third(patch, Direction::Ltr, add)
+}
+
+/// [`tab::separators`] draws WinUI's line between two tabs, 1 wide and 8 in from the tabs' top and
+/// bottom, and hides it on both sides of a tab the theme hides it at: of two boundaries the one
+/// beside the selected tab has none. A theme that states it no fill draws none.
+#[test]
+fn a_line_lies_between_two_tabs_but_not_beside_the_selected_one() -> Result<(), String> {
+    let patch = |fill: &str| {
+        format!(
+            "[[widgets.tab.rules]]\nstates = []\n{fill}separator.min_size = [1.0, \"none\"]\n\
+             separator.margin = {{ top = 8.0, right = 0.0, bottom = 8.0, left = 0.0 }}\n\
+             [[widgets.tab.rules]]\nstates = [\"selected\"]\nseparator.fill = \"none\"\n"
+        )
+    };
+    let draw = |ui: &egui::Ui, tabs: &[egui::Response]| {
+        tab::separators(ui, tabs.iter().enumerate().map(|(i, tab)| (tab, i == 0)));
+    };
+    let (_, out, tabs) = three_tabs(&patch("separator.fill = \"#ff00fe\"\n"), draw)?;
+    let lines = marked(&out);
+    let ([line], [_, second, third]) = (lines.as_slice(), tabs.as_slice()) else {
+        return Err(format!("{lines:?} between {tabs:?}"));
+    };
+    assert!(near(line.width(), 1.0), "{line:?}");
+    assert!(near(line.top(), second.top() + 8.0), "{line:?}");
+    assert!(near(line.bottom(), second.bottom() - 8.0), "{line:?}");
+    assert!(
+        line.left() >= second.right() - 1.51 && line.right() <= third.left() + 0.51,
+        "{line:?} between {second:?} and {third:?}"
+    );
+    let (_, out, _) = three_tabs(&patch(""), draw)?;
+    assert_eq!(marked(&out), Vec::new());
+    Ok(())
+}
+
+/// A line 1 wide is one device pixel wide at 1.25 and two at 1.5, one of 3 four and five,
+/// wherever it stands. With each of its edges rounded by itself it was a pixel wider or narrower
+/// in some places.
+#[test]
+fn a_small_part_is_as_wide_wherever_it_stands() -> Result<(), String> {
+    use native_theme_egui::native_theme::{Color, Paint, PartStated, PartStyle};
+    let part = PartStyle {
+        fill: Paint::Solid(Color::BLACK),
+        stated: PartStated::FILL,
+        ..PartStyle::default()
+    };
+    let ctx = installed(&NtTheme::preset(Preset::MacosTahoe));
+    for (scale, width, pixels) in [
+        (1.25_f32, 1.0_f32, 1.0_f32),
+        (1.5, 1.0, 2.0),
+        (1.25, 3.0, 4.0),
+        (1.5, 3.0, 5.0),
+    ] {
+        let mut wrong = Vec::new();
+        let _ = pass(&ctx, on_x11(at(0.0), (scale, egui::Pos2::ZERO)), |ui| {
+            for step in 0_u8..40 {
+                let place = egui::pos2(20.0 + 0.25 * f32::from(step), 20.0);
+                let line = egui::Rect::from_min_size(place, egui::vec2(width, 20.0));
+                for shape in crate::small_parts::shapes(ui.painter(), line, &part) {
+                    let egui::Shape::Rect(drawn) = shape else {
+                        wrong.push((place, None));
+                        continue;
+                    };
+                    let wide = drawn.rect.width() * ui.pixels_per_point();
+                    if (wide - pixels).abs() > 1e-3 {
+                        wrong.push((place, Some(wide)));
+                    }
+                }
+            }
+        });
+        if !wrong.is_empty() {
+            return Err(format!("{width} at {scale}, want {pixels}: {wrong:?}"));
+        }
+    }
+    Ok(())
+}
+
+/// [`tab::bar_line`] draws the bar's rule along its bottom, open under the selected tab, whose box
+/// reaches over it; whole where no tab is given.
+#[test]
+fn a_bars_rule_is_open_under_the_selected_tab() -> Result<(), String> {
+    let patch = "[[widgets.tab.rules]]\nstates = []\nbar.stroke = { \
+                 top = { width = 0.0, paint = \"none\" }, \
+                 right = { width = 0.0, paint = \"none\" }, \
+                 bottom = { width = 2.0, paint = \"#ff00fe\" }, \
+                 left = { width = 0.0, paint = \"none\" } }\n";
+    for (open, under) in [(true, false), (false, true)] {
+        let bar = egui::Rect::from_min_size(egui::pos2(20.0, 20.0), egui::vec2(200.0, 32.0));
+        let tab = egui::Rect::from_min_max(egui::pos2(60.0, 24.0), egui::pos2(120.0, 52.0));
+        let add = |ui: &mut egui::Ui| tab::bar_line(ui, bar, open.then_some(tab));
+        let (ctx, out, ()) = third(patch, Direction::Ltr, add)?;
+        let picture = Picture::of(&ctx, out.shapes);
+        let on = |x: f32| picture.at(egui::Color32::WHITE, egui::pos2(x, 51.0)) == MARKED;
+        assert!(on(40.5) && on(160.5), "beside the tab");
+        assert_eq!(on(90.5), under, "under it");
+    }
+    Ok(())
+}

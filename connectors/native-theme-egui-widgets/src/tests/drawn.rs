@@ -1306,10 +1306,10 @@ fn a_segmented_control_paints_its_dividers_in_the_separator_fill() -> TestResult
 }
 
 /// Where the theme states the space between two segments (`segmented_control.segment_gap`;
-/// kde-breeze's -1, K19), they meet in their own lines: no divider is recorded and none painted,
-/// even one that would be wide and filled.
+/// kde-breeze's -1, K19), they meet in their own lines: no divider is recorded, and none painted,
+/// its `separator_width` being 0; a separator stated wide lies in the middle of the space.
 #[test]
-fn segments_with_a_stated_gap_have_no_divider() -> TestResult {
+fn segments_with_a_stated_gap_have_the_divider_stated_wide() -> TestResult {
     let magenta = egui::Color32::from_rgb(255, 0, 255);
     let wide = "[widgets.segmented_control]\nseparator_width = 2.0\n\
                 [[widgets.segmented_control.rules]]\nstates = []\nseparator.fill = \"#ff00ff\"\n";
@@ -1325,7 +1325,7 @@ fn segments_with_a_stated_gap_have_no_divider() -> TestResult {
             egui::Shape::Rect(s) => s.fill == magenta,
             _ => false,
         });
-        assert!(!painted, "{patch}: a divider painted");
+        assert_eq!(painted, !patch.is_empty(), "{patch}: the divider");
     }
     Ok(())
 }

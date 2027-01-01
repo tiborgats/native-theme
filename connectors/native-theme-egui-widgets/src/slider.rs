@@ -17,7 +17,7 @@ use native_theme_egui::{
 
 use crate::indicator::{Outline, line_inset, under_line};
 use crate::parts::Parts;
-use crate::{layers, motion, reads, scope, text};
+use crate::{layers, motion, reads, scope, small_parts, text};
 
 /// How far, in points, one arrow-key press or AccessKit increment moves the knob: egui's own
 /// slider step (`ui_point_per_step`, `egui/src/widgets/slider.rs:722`).
@@ -2015,6 +2015,31 @@ fn paint_handle(ui: &egui::Ui, p: &SliderParts<'_>, knob: &Knob) {
     }
     if let Some(part) = &part {
         layers::paint_inner(ui, part, drawn);
+    }
+    if let Some(r) = resolved {
+        paint_dot(ui, r.slider.thumb_dot(state), knob.centre, fade.as_ref());
+    }
+}
+
+/// The dot `slider.thumb_dot` states in the middle of a handle at `centre`, over it: round, or
+/// with the corners it states, of its stated size (a width alone is its height too); none where
+/// it states no fill or no size. In a slider faded as one it is mixed with the ground as the
+/// handle is.
+fn paint_dot(ui: &egui::Ui, mut dot: PartStyle, centre: egui::Pos2, fade: Option<&Fade>) {
+    let [width, height] = small_parts::size(&dot);
+    let (Some(width), Some(fill)) = (width.or(height), small_parts::fill(&dot)) else {
+        return;
+    };
+    let shown = |color| fade.map_or(color, |fade| fade.over(fade.ground, color));
+    let painter = ui.painter();
+    if dot.stated.contains(PartStated::CORNERS) {
+        // its fill alone is its look
+        dot.stated = dot.stated.difference(PartStated::STROKE);
+        let size = egui::vec2(width, height.unwrap_or(width));
+        let rect = egui::Rect::from_center_size(centre, size);
+        painter.extend(small_parts::shapes_shown(painter, rect, &dot, shown));
+    } else {
+        painter.circle_filled(centre, 0.5 * width, shown(fill));
     }
 }
 

@@ -1,5 +1,7 @@
 //! [`label_on_row`]: a tab's label on the pixel row the theme's text stands on;
-//! [`least_width`]: the width a text-only tab takes; [`label`]: its label, at its natural width.
+//! [`least_width`]: the width a text-only tab takes; [`label`]: its label, at its natural width;
+//! [`separators`]: the lines between a row's tabs; [`bar_line`]: the bar's line, open under the
+//! selected tab.
 
 use std::sync::Arc;
 
@@ -8,6 +10,10 @@ use native_theme_egui::egui::{self, AtomExt as _};
 use native_theme_egui::native_theme::WidgetState;
 
 use crate::{fade, reads, scope, text};
+
+mod lines;
+
+pub use lines::{bar_line, separators};
 
 /// The least width of a text-only tab showing `label`, an `egui::Button` in the connector's
 /// `Role::Tab` scope, to give it as `Button::min_size`, which egui's `Button` never reads from the

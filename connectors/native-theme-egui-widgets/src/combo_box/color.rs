@@ -4,13 +4,13 @@
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Color, ColorSwatch, PartStated, ResolvedTheme as NtResolvedTheme, WidgetState,
+    Color, ColorSwatch, Direction, PartStated, ResolvedTheme as NtResolvedTheme, WidgetState,
 };
 use native_theme_egui::{Note, ThemeAtlas, to_color32};
 
 use super::{Current, current_key, current_row, item_label, laid_row, list_row};
 use crate::highlight::Highlight;
-use crate::{fade, reads, text};
+use crate::{fade, reads, small_parts, text};
 
 /// A row of a colour's drop-down, `color` its colour and `selected` whether it is the chosen one
 /// ([`ComboBox::selected_color`](super::ComboBox::selected_color)).
@@ -134,6 +134,10 @@ fn swatch_row(
         let part = r.list.highlight(state);
         let lit = Highlight::of(Some(&part), own(ui, state), &mut Vec::new());
         lit.paint_part(ui, under, &part);
+        let bar = r.combo_box.selection_indicator(state);
+        let rtl = r.context.direction == Direction::Rtl;
+        let bar = small_parts::bar(ui.painter(), under, &bar, rtl);
+        ui.painter().extend(bar);
     }
     let room = rect.shrink(swatch.row_inset);
     if let Some(color) = color {

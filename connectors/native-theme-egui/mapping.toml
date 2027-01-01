@@ -841,6 +841,12 @@ leaf    = "dialog.button_gap"
 verdict = "scoped"
 sinks   = [{ path = "spacing.item_spacing.x", scope = "dialog" }]
 
+["dialog.button_row.fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the whole footer's fill, over the panel's within its line and its corners"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog; egui's Modal has one area"
+
 ["dialog.button_icons"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no icons in its buttons; whether OK and Cancel carry the icon theme's dialog-ok and dialog-cancel"
@@ -3431,6 +3437,12 @@ leaf    = "segmented_control.disabled_opacity"
 verdict = "scoped"
 sinks   = [{ path = "visuals.disabled_alpha", scope = "segmented_control" }]
 
+["segmented_control.indicator(SELECTED).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the line along a segment's bottom, min_size large, its lower margin from the edge"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::lines); egui's Button has no line on one side"
+
 ["segmented_control.label(HOVER).color"]
 verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: no 0.7.2 field has it; where a rule states it for HOVER, the hovered segment's label (mapping::build::cell_source, SegmentedControlCell::text_states; style::states::write_states_with); with none, egui's own (0.8.0 spec §10, rule 0)"
@@ -3655,6 +3667,12 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no disabled divider; the fill a rule states for DISABLED, else the resting one"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::DisabledLook): the widget paints its dividers itself"
+
+["segmented_control.separator(NONE).min_size[1]"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the height of the line between two segments, the segments' own where unstated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: SegmentedControl (segmented_control::lines); egui has no such control"
 
 ["segmented_control.separator_width"]
 leaf    = "segmented_control.separator_width"
@@ -4053,6 +4071,12 @@ leaf    = "combo_box.arrow_area_width"
 verdict = "derived"
 sinks   = [{ path = "spacing.icon_spacing", scope = "combo_box" }]
 
+["combo_box.arrow_area(NONE).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the box behind the chevron, its line and its corners; its size is arrow_area's min_size, its room in the arrow's column its margin"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ComboBox, the editable one too; egui's ComboBox paints its icon on the field alone"
+
 ["combo_box.chevron(NONE).size"]
 leaf    = "combo_box.arrow_icon_size"
 verdict = "scoped"
@@ -4060,6 +4084,12 @@ sinks   = [
   { path = "spacing.icon_width", scope = "combo_box" },
   { path = "spacing.icon_spacing", scope = "combo_box", when = "combo_box.arrow_area_width is stated, §6.12" },
 ]
+
+["combo_box.chevron_shape"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, a pop-up button's own chevron, in place of marks.arrow and not turned"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ComboBox, by marks::shape; egui's draws its own triangle from no Style field"
 
 ["combo_box.disabled_opacity"]
 leaf    = "combo_box.disabled_opacity"
@@ -4481,6 +4511,12 @@ sinks   = [
   { path = "spacing.combo_height", scope = "combo_box", when = "combo_box.max_rows is stated" },
 ]
 
+["combo_box.selection_indicator(SELECTED).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the bar at the start of the open list's selected row, min_size large, its margin from the row's edges"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::row and the rows of colours; egui's selectable label is one box"
+
 ["combo_box.swatch.dark_text_above"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no colour; the level of a colour's greatest channel above which a text over its box is black (kde-more.md K214)"
@@ -4823,6 +4859,12 @@ verdict = "scoped"
 sinks   = [{ path = "visuals.table.striped", scope = "list" }]
 note    = "a home of the 0.8.0 model alone: 0.7.2 had no stripes switch (kde-more.md K76); unstated, egui's own; native-theme-egui-widgets' table::Table stripes the body's second, fourth and following rows, as Qt's views alternate, where egui_extras counts its header as row 0"
 probe   = true
+
+["list.selection_indicator(SELECTED).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the bar at the start of a selected row, min_size large, its margin from the highlight's edges"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Table, list::List and list::CheckRow; egui_extras' row is one fill"
 
 ["list.header(HOVER).fill"]
 leaf    = "list.header_hover_background"
@@ -5862,6 +5904,12 @@ verdict   = "scoped"
 tested_by = "T18(a)"
 note      = "the handle's outline in the state, which native_scope(Role::Slider, ..) lays over egui's handle once its contents are added (own_slider), egui's Slider filling the resting handle from inactive.bg_fill, the rail's, and stroking it in fg_stroke, which letters its value; unstated, egui's own; no atlas cell holds it (install_tests::own_widgets::a_sliders_handle_is_the_themes)"
 
+["slider.thumb_dot(NONE).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the dot in the middle of the handle, min_size large"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Slider and RangeSlider; egui's knob is one shape"
+
 ["slider.tick(CHECKED).fill"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [slider] has no tick mark's colour; a passed mark's, up to and with the value"
@@ -6093,11 +6141,23 @@ sinks   = [
   { path = "spacing.indent", scope = "expander", when = "expander.header(NONE).padding.left is stated" },
 ]
 
+["expander.arrow_button(NONE).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the box round the arrow, its line and its corners; its size is arrow_button's min_size, its distance from the header's edge its margin"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Expander; egui's CollapsingHeader paints its icon alone"
+
 ["expander.arrow_gap"]
 leaf    = "expander.arrow_gap"
 verdict  = "unmappable"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Expander (docs/archive/todo_egui-widgets-spec.md §4.10); egui's CollapsingHeader puts the title at spacing.indent, one number with the arrow's place and the body's indent (containers/collapsing_header.rs:516, :585-589)"
+
+["expander.arrow_shape"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the expander's own arrow, in place of marks.arrow and turned as it"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Expander, by marks::shape; egui's CollapsingHeader draws its own triangle from no Style field"
 
 ["expander.arrow_side"]
 leaf    = "expander.arrow_side"
@@ -6448,6 +6508,12 @@ note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; the selected
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: sidebar::Sidebar (the 0.8.3 spec's E22); egui's selection.bg_fill is one colour for a view with and without the focus"
 
+["sidebar.selection_indicator(SELECTED).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the bar at the start of the selected item, min_size large, its margin from the item's edges"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Sidebar; egui's selectable label is one box"
+
 ["sidebar.item_gap"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: no 0.7.2 field has it; between two rows, unstated egui's item_spacing"
@@ -6633,6 +6699,12 @@ verdict = "scoped"
 note    = "a home of the 0.8.0 model alone: 0.7.2's [tab] has no disabled bar; the strip's fill a rule states for DISABLED (mapping::build::disabled_tabs); with none, the resting one stays"
 sinks   = [{ path = "visuals.panel_fill", scope = "tab", variant = "disabled", when = "stated; else the resting fill stays" }]
 
+["tab.bar(NONE).stroke.color"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the bar's line, side by side, open under the selected tab"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: tab::bar_line, which the application calls; egui has no row of tabs"
+
 ["tab.indicator(SELECTED).fill"]
 leaf    = "tab.active_indicator_color"
 verdict   = "derived"
@@ -6730,6 +6802,12 @@ sinks   = [{ path = "visuals.selection.stroke.color", scope = "tab", variant = "
 leaf    = "tab.active_text_color"
 verdict = "scoped"
 sinks   = [{ path = "visuals.selection.stroke.color", scope = "tab" }]
+
+["tab.separator(NONE).fill"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the line between two tabs, min_size[0] wide, its margin above and below it, asked with the SELECTED and HOVER of both"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: tab::separators, which the application calls; egui has no row of tabs"
 
 ["tab.tab(HOVER).fill"]
 leaf    = "tab.hover_background"

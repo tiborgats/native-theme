@@ -70,7 +70,8 @@
 //!   descent. [`tab::least_width`]: a text-only tab's least width, its label's natural width as
 //!   Qt sizes it in the tab's padding; egui's `Button` reads no least width from the style.
 //!   [`tab::label`]: its label at that natural width, where egui lays some texts a fraction of a
-//!   pixel wider.
+//!   pixel wider. [`tab::separators`] and [`tab::bar_line`]: the lines between a row's tabs and
+//!   the one under the bar, open under the selected tab; egui has no row of tabs.
 //! * `table::Table` (feature `tables`): egui_extras' table in the list's frame, with the
 //!   theme's titles, sort arrow, stripes and row highlights; egui_extras paints its rows'
 //!   fills in one look and its header in none of its states.
@@ -234,7 +235,7 @@ pub mod slider;
 pub mod spin_box; // Tier C: `SpinBox`
 pub mod spinner;
 pub mod switch;
-pub mod tab; // Tier W: `label_on_row`, `least_width`, `label`
+pub mod tab; // Tier W: `label_on_row`, `least_width`, `label`, `separators`, `bar_line`
 #[cfg(feature = "tables")]
 pub mod table;
 pub mod views;
@@ -252,6 +253,7 @@ mod part_boxes;
 mod popups;
 mod reads;
 mod scope;
+mod small_parts;
 mod text;
 
 #[cfg(feature = "datepicker")]
@@ -309,6 +311,7 @@ pub fn fills_unmapped(r: &connector::native_theme::ResolvedTheme) -> Vec<connect
     group_box::noted(r, &mut unmapped);
     spin_box::noted(r, &mut unmapped);
     sidebar::noted(r, &mut unmapped);
+    small_parts::noted(r, &mut unmapped);
     #[cfg(feature = "datepicker")]
     date_picker::noted(r, &mut unmapped);
     unmapped

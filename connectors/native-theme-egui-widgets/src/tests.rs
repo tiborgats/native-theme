@@ -91,6 +91,7 @@ mod rows;
 mod segments;
 mod sidebar;
 mod slider_qt;
+mod small_parts;
 mod spin_box;
 mod spinner;
 mod tab_rows;
@@ -3276,8 +3277,8 @@ fn the_painted_widgets_are_still_needed() {
 // ---- T8: Tier C stays cheap --------------------------------------------------------------------
 
 /// T8: the segmented control allocates and senses nothing itself; every segment is a `Button`,
-/// and the one thing it paints is its dividers (D13), which egui's `Button` cannot stroke on one
-/// side.
+/// and the one thing it paints is the lines at them, its dividers (D13) and the lines along
+/// their bottoms, which egui's `Button` cannot stroke on one side.
 #[test]
 fn the_segmented_control_is_composed() {
     let raw = std::fs::read_to_string(
@@ -3291,9 +3292,9 @@ fn the_segmented_control_is_composed() {
     assert_eq!(
         code.matches("painter(").count(),
         1,
-        "one painter, the dividers'"
+        "one painter, the lines'"
     );
-    assert!(code.contains("outline.paint_lines(ui.painter(), inside, &rects);"));
+    assert!(code.contains("outline.paint_lines(painter, inside, &rects);"));
     assert!(code.contains("egui::Button::new(label).selected("));
 }
 

@@ -320,6 +320,23 @@ impl Outline {
         line: egui::Stroke,
         bed: (f32, Option<f32>),
     ) {
+        match self.part_shape(painter, part, fill, line) {
+            Some(shape) => {
+                painter.add(shape);
+            }
+            None => self.paint_at(painter, fill, line, bed),
+        }
+    }
+
+    /// The shape [`Self::paint_part`] paints of `part`'s own box; `None` where the theme states
+    /// of it no more than egui's rectangle or circle holds.
+    pub(crate) fn part_shape(
+        self,
+        painter: &egui::Painter,
+        part: &PartStyle,
+        fill: Option<egui::Color32>,
+        line: egui::Stroke,
+    ) -> Option<egui::Shape> {
         let whole = |radius: f32| radius.round().clamp(0.0, f32::from(u8::MAX)) as u8;
         let (rect, corners, circle) = match self.snapped(painter) {
             Self::Box(rect, corners) => (rect, corners, false),
@@ -337,15 +354,10 @@ impl Outline {
         let on = native_theme_egui::Pixels::of(painter.ctx());
         // whole: a painter fades what it is given
         let shape = |part| crate::part_boxes::shape(&painted, part, on, 1.0);
-        match if circle {
+        if circle {
             shape(&round(part))
         } else {
             shape(part)
-        } {
-            Some(shape) => {
-                painter.add(shape);
-            }
-            None => self.paint_at(painter, fill, line, bed),
         }
     }
 

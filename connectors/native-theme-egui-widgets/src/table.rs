@@ -36,7 +36,7 @@ use native_theme_egui::{
 use crate::indicator::{
     Outline, clip_box, inset, item_focus_shapes, line_inset, under_line, under_side_line,
 };
-use crate::{fade, layers, marks, motion, reads, scope, text, views};
+use crate::{fade, layers, marks, motion, reads, scope, small_parts, text, views};
 
 /// A column's sort, which a sorted title shows ([`Look::title`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -5339,6 +5339,11 @@ impl Look {
             let across = lit.1.map_or(held.x_range(), |clip| clip.x_range());
             lit.1 = Some(egui::Rect::from_x_y_ranges(across, held.y_range()));
         }
+        // the bar at a selected row's start, over its highlight and at its edges
+        let bar = r.list.selection_indicator(row.query);
+        let at = inset(rect, &r.list.highlight(row.query));
+        let rtl = r.context.direction == Direction::Rtl;
+        lit.0.extend(small_parts::bar(&self.measure, at, &bar, rtl));
         // a column-selecting table's selected cells, each filled whole as a selected row's
         // cell (kde-more.md K1182)
         let (chosen, cells) = &row.chosen_cells;
@@ -5445,7 +5450,11 @@ impl Look {
         };
         let lit = Outline::Box(lit, corners);
         let bed = (under_line(&highlight), line_inset(&highlight));
-        (lit.shapes_at(&self.measure, fill, line, bed), clip)
+        let shapes = match lit.part_shape(&self.measure, &highlight, fill, line) {
+            Some(shape) => vec![shape],
+            None => lit.shapes_at(&self.measure, fill, line, bed),
+        };
+        (shapes, clip)
     }
 }
 

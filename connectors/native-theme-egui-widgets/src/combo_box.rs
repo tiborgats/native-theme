@@ -10,7 +10,9 @@ use native_theme_egui::{padding_of, register_popup, stroke_color_over, stroke_wi
 
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
-use crate::{button, fade, keys, layers, look as pass, motion, part_boxes, reads, scope, text};
+use crate::{
+    button, fade, keys, layers, look as pass, motion, part_boxes, reads, scope, small_parts, text,
+};
 
 mod bars;
 mod color;
@@ -264,9 +266,10 @@ impl ComboBox {
         // Where the border's stated width is not finite, egui's own padding and arrow place
         // stand.
         let sides = atlas.resolved(ui.ctx()).and_then(Sides::of);
-        let mark = atlas
-            .resolved(ui.ctx())
-            .map(|r| Arrow::of(r, &r.combo_box.chevron(WidgetState::NONE)));
+        let mark = atlas.resolved(ui.ctx()).map(|r| {
+            let own = r.combo_box.chevron_shape.as_ref();
+            Arrow::of(r, &r.combo_box.chevron(WidgetState::NONE)).shaped(own)
+        });
         // the frame inside its box (K250, K254); one egui cannot lay out is none, and noted
         let room = (atlas.resolved(ui.ctx()))
             .and_then(|r| field_margin(r).ok())
@@ -471,15 +474,19 @@ impl ComboBox {
                 let ink = resolved.and_then(|r| Ink::of(ui, button_id, r, state));
                 let arrow_box = std::rc::Rc::new(std::cell::Cell::new(None));
                 let painted = std::rc::Rc::clone(&arrow_box);
+                // the box behind the chevron, asked with its flags, painted once the field is laid
+                let area = resolved.map(|r| r.combo_box.arrow_area(state));
+                let shows_area = area.as_ref().is_some_and(small_parts::shows);
                 combo = combo.icon(move |ui, rect, visuals, _open| {
                     // the button's edge as near as the icon's box tells it; placed on the
                     // button's own edge once egui has laid it, which rounds the box to its grid
                     let edge = rect.right() + margin.right;
                     let centre = sides.and_then(|s| s.column_centre(edge, border));
+                    let under = shows_area.then(|| ui.painter().add(egui::Shape::Noop));
                     let at = text::next_shape(ui);
                     let arrow = (mark.as_ref(), ink);
                     let place = paint_chevron(ui, rect, visuals, grow, (centre, arrow));
-                    painted.set(Some((place, at)));
+                    painted.set(Some((place, at, under)));
                 });
                 let vertical = ui.layout().vertical_align();
                 // the field's outer layers under it, in the state egui draws it in (the 0.8.3 spec,
@@ -581,9 +588,20 @@ impl ComboBox {
                 );
                 let button = out.response.rect;
                 place_list(&ctx, &out.response);
-                let arrow = arrow_box.get().map(|(place, at)| {
-                    let Some(x) = sides.and_then(|s| s.column_centre(button.right(), border))
-                    else {
+                let centre = sides.and_then(|s| s.column_centre(button.right(), border));
+                // the chevron's box from left to right, as the chevron is laid, in the arrow's
+                // column, where the theme states none the chevron's own room
+                let boxed = arrow_box.get().zip(area).and_then(|((place, ..), area)| {
+                    let stated = centre.zip(sides.and_then(|s| s.column));
+                    let column = stated.map(|(centre, width)| {
+                        egui::Rangef::new(centre - 0.5 * width, centre + 0.5 * width)
+                    });
+                    let column = column.unwrap_or(place.x_range());
+                    Some((small_parts::arrow_area(&area, column, button, rtl)?, area))
+                });
+                let centre = boxed.as_ref().map(|(at, _)| at.center().x).or(centre);
+                let arrow = arrow_box.get().map(|(place, at, _)| {
+                    let Some(x) = centre else {
                         return place;
                     };
                     let by = egui::vec2(x - place.center().x, 0.0);
@@ -596,6 +614,14 @@ impl ComboBox {
                 if rtl {
                     mirror(ui, first, button);
                 }
+                let boxed = boxed.map(|(at, part)| {
+                    let at = if rtl { mirrored(at, button) } else { at };
+                    if let Some((_, _, Some(under))) = arrow_box.get() {
+                        let shapes = small_parts::shapes(ui.painter(), at, &part);
+                        ui.painter().set(under, egui::Shape::Vec(shapes));
+                    }
+                    at
+                });
                 if let Some((alpha, before)) = caller.taken(ui) {
                     let faded = (ui.opacity(), before);
                     let own = own_tint.map(fade::own);
@@ -617,7 +643,7 @@ impl ComboBox {
                         let whole = |mark| fade::on_fill(ground, look.weak_bg_fill, mark, alpha);
                         let label = whole(look.text_color()).filter(|_| own_label.is_none());
                         fade::lift(ui.painter(), first, faded, label, &[]);
-                        if let Some((_, at)) = arrow_box.get() {
+                        if let Some((_, at, _)) = arrow_box.get() {
                             let arrow = whole(arrow).filter(|_| !own_arrow);
                             fade::settle(ui, at, Some((alpha, before)), [arrow]);
                         }
@@ -681,6 +707,9 @@ impl ComboBox {
                 );
                 if let Some(arrow) = arrow {
                     parts.push("arrow", placed(arrow));
+                }
+                if let Some(boxed) = boxed {
+                    parts.push("arrow_area", boxed);
                 }
                 if let Some(color) = color {
                     // the label's room: inside the field's padding, before the arrow's column
@@ -798,8 +827,38 @@ fn list_row<'a>(
 }
 
 /// [`list_row`] and the part of its rectangle every row of the list has, its content in the
-/// middle of it: the whole row but the first one's room of its own ([`FirstRow`]).
+/// middle of it: the whole row but the first one's room of its own ([`FirstRow`]). Over it the
+/// bar `combo_box.selection_indicator` states for the row's flags, `SELECTED` the chosen row's.
 fn laid_row<'a>(
+    ui: &mut egui::Ui,
+    keyed: bool,
+    selected: bool,
+    atoms: impl egui::IntoAtoms<'a>,
+) -> (egui::Response, egui::Rect) {
+    let (response, row) = bare_row(ui, keyed, selected, atoms);
+    let atlas = ThemeAtlas::from_ctx(ui.ctx());
+    if let Some(r) = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx())) {
+        let mut state = WidgetState::NONE;
+        if selected {
+            state |= WidgetState::SELECTED;
+        }
+        if !ui.is_enabled() {
+            state |= WidgetState::DISABLED;
+        } else if response.is_pointer_button_down_on() {
+            state |= WidgetState::HOVER | WidgetState::PRESSED;
+        } else if response.hovered() {
+            state |= WidgetState::HOVER;
+        }
+        let rtl = r.context.direction == Direction::Rtl;
+        let bar = r.combo_box.selection_indicator(state);
+        let bar = small_parts::bar(ui.painter(), row, &bar, rtl);
+        ui.painter().extend(bar);
+    }
+    (response, row)
+}
+
+/// [`laid_row`] without the bar.
+fn bare_row<'a>(
     ui: &mut egui::Ui,
     keyed: bool,
     selected: bool,

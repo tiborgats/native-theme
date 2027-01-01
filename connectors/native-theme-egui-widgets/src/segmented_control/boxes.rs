@@ -18,7 +18,7 @@ use crate::indicator::{Outline, under_line};
 use crate::parts::Parts;
 use crate::{keys, layers, motion, reads, scope, text};
 
-use super::{Look, margin_of};
+use super::{Look, lines, margin_of};
 
 /// What a segment draws in at one state and place, each `None` where the theme states none, or
 /// none egui can draw.
@@ -108,7 +108,7 @@ fn corners_of(part: &PartStyle) -> Option<egui::CornerRadius> {
 }
 
 /// The place of segment `i` of `count` in the whole control, wrapped or not.
-fn position(i: usize, count: usize) -> GroupPosition {
+pub(super) fn position(i: usize, count: usize) -> GroupPosition {
     match (i == 0, i.saturating_add(1) == count) {
         (true, true) => GroupPosition::Single,
         (true, false) => GroupPosition::First,
@@ -234,6 +234,10 @@ struct Segment {
     text: TextStyle,
     /// Whether it lies above its neighbours, its line whole (K25).
     on_top: bool,
+    /// The state it is drawn in.
+    state: WidgetState,
+    /// The line along its bottom, over its fill ([`lines::below`]).
+    foot: Vec<egui::Shape>,
 }
 
 /// A control faded as one widget ([`crate::fade`]): the colour under it and how much of it is
@@ -246,7 +250,7 @@ pub(super) struct Faded {
 
 impl Faded {
     /// `colour` on `under`, which lies on the ground, as the faded control shows it.
-    fn over(self, under: egui::Color32, colour: egui::Color32) -> egui::Color32 {
+    pub(super) fn over(self, under: egui::Color32, colour: egui::Color32) -> egui::Color32 {
         crate::fade::faded(
             self.ground,
             self.ground.blend(under).blend(colour),
@@ -405,8 +409,12 @@ pub(super) fn show(
                 Some(faded) => faded.over(track_fill.blend(under), colour),
                 None => colour,
             };
+            let segment = (response.rect, state, place);
+            let foot = lines::below(ui.painter(), r, segment, |color| over(fill, color));
             drawn.push(Segment {
                 rect: response.rect,
+                state,
+                foot,
                 corners,
                 fill: over(egui::Color32::TRANSPARENT, fill),
                 line: egui::Stroke::new(line.width, over(fill, line.color)),
@@ -434,7 +442,15 @@ pub(super) fn show(
             egui::Stroke::new(track_line.width, on_ground(track_line.color)),
             (under_line(&track), None),
         );
+        let places: Vec<_> = drawn.iter().map(|s| (s.rect, s.state)).collect();
+        let between = lines::between(ui.painter(), r, &places, |color| match faded {
+            Some(faded) => faded.over(track_fill, color),
+            None => color,
+        });
         for on_top in [false, true] {
+            if on_top {
+                ui.painter().extend(between.iter().cloned());
+            }
             for segment in drawn.iter().filter(|segment| segment.on_top == on_top) {
                 paint(ui, segment, faded.map(|faded| faded.alpha));
             }
@@ -521,6 +537,7 @@ fn paint(ui: &egui::Ui, segment: &Segment, alpha: Option<f32>) {
         (under, None),
     );
     layers::paint_inner(ui, &segment.part, drawn);
+    ui.painter().extend(segment.foot.iter().cloned());
     let middle = segment.rect.center();
     let top = text::centred(ui.ctx(), &segment.galley, middle.y, Some(&segment.text));
     // started at Qt's pen across the segment where the theme states Qt's metrics (K325, K350)

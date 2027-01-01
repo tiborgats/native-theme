@@ -15,7 +15,7 @@ use crate::field::{Field, cursor_at_end};
 use crate::keys;
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
-use crate::scope;
+use crate::{scope, small_parts};
 
 /// What an editable drop-down answers ([`ComboBox::show_editable`]).
 #[derive(Clone, Debug)]
@@ -333,9 +333,18 @@ fn draw_arrow(
             let color = marks::color(ui.ctx(), id, r, state, look, own.color);
             let stroke = egui::Stroke::new(own.width, color);
             let plain = Arrow::of(r, &r.combo_box.chevron(WidgetState::NONE));
-            Arrow::of(r, &look(WidgetState::NONE))
-                .or(plain)
-                .shape(ui.ctx(), column, 0.0, stroke)
+            // the same box behind it as the pop-up button's, `marks.arrow` in its middle
+            let area = r.combo_box.arrow_area(state);
+            let boxed = small_parts::arrow_area(&area, column.x_range(), column, false);
+            if let Some(boxed) = boxed {
+                small_parts::paint(ui.painter(), boxed, &area);
+            }
+            Arrow::of(r, &look(WidgetState::NONE)).or(plain).shape(
+                ui.ctx(),
+                boxed.unwrap_or(column),
+                0.0,
+                stroke,
+            )
         }
         None => {
             let box_ = egui::Vec2::splat(column.width());
