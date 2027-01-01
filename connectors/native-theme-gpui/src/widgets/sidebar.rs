@@ -1051,7 +1051,9 @@ fn walked_by(
             moves: false,
             chooses: false,
         },
-        RowAsk::Go(..) | RowAsk::Choose | RowAsk::ChooseShifted | RowAsk::TurnOver => return None,
+        RowAsk::Go(..) | RowAsk::Choose | RowAsk::ChooseShifted { .. } | RowAsk::TurnOver => {
+            return None;
+        }
     })
 }
 

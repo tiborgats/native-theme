@@ -27,9 +27,11 @@ pub(super) enum RowAsk {
     Go(CurrentKey, GoHow),
     /// The current row is selected as a click selects it.
     Choose,
-    /// The same by Shift with Space, where one row is selected alone (WinUI
-    /// 3's `ListView`, windows.md E109; of several no row says).
-    ChooseShifted,
+    /// Shift with Space or Enter (WinUI 3's `ListView`): of several rows the
+    /// range from the anchor to the current row, beside what was selected
+    /// where `keep`, which is Control (windows.md E118); where one row is
+    /// selected alone as without Shift (E109).
+    ChooseShifted { keep: bool },
     /// The current row's selection is turned over.
     TurnOver,
 }
