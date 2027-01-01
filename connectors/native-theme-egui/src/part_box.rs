@@ -72,7 +72,7 @@ const AT_THE_MIDDLE: f32 = 0.05;
 /// Whether `part` states of its box what egui's one rectangle cannot hold and [`part_box`]
 /// draws: a continuous corner, a fill with a linear gradient, or sides whose lines differ.
 #[must_use]
-pub fn states_more(part: &PartStyle) -> bool {
+pub fn needs_part_box(part: &PartStyle) -> bool {
     continuous(part) || gradient_of(part).is_some() || uneven(part)
 }
 
@@ -113,7 +113,7 @@ pub(crate) fn same_box(a: &PartStyle, b: &PartStyle) -> bool {
     fills(a) == fills(b)
         && corners(a) == corners(b)
         && uneven(a) == uneven(b)
-        && (!states_more(a) || lines(a) == lines(b))
+        && (!needs_part_box(a) || lines(a) == lines(b))
 }
 
 /// Whether two colours are one but for the last step of a fade's rounding.
@@ -479,7 +479,7 @@ fn continuous_corner(radius: f32, half: Vec2, pixels_per_point: f32) -> Vec<(Vec
 
 /// The shapes that draw `part`'s box in place of `painted`, the rectangle egui would paint for
 /// it with its stroke inside; `None` where the part states nothing egui's rectangle cannot hold
-/// ([`states_more`]), or `painted` is turned, blurred, textured or stroked elsewhere, and egui's
+/// ([`needs_part_box`]), or `painted` is turned, blurred, textured or stroked elsewhere, and egui's
 /// rectangle stays.
 ///
 /// - The corners are on the continuous curve where the part states it, at the radius it states, a
@@ -505,7 +505,7 @@ pub fn part_box(
         || painted.blur_width != 0.0
         || painted.brush.is_some()
         || (painted.stroke_kind != StrokeKind::Inside && !painted.stroke.is_empty())
-        || !states_more(part)
+        || !needs_part_box(part)
         || !painted.rect.is_positive()
         || !(painted.rect.is_finite() && on.pixels_per_point.is_finite())
     {
@@ -616,7 +616,7 @@ fn stated_as(own: u8, stated: Option<f32>) -> Option<f32> {
 pub fn shadow_corners(own: CornerRadius, part: &PartStyle) -> ([f32; 4], CornerCurve) {
     let own = [own.nw, own.ne, own.se, own.sw];
     let mut corners = own.map(f32::from);
-    if !states_more(part) {
+    if !needs_part_box(part) {
         return (corners, CornerCurve::Circular);
     }
     if let Some(stated) = crate::corners_of(part) {

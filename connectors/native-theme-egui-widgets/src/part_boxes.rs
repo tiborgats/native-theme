@@ -7,7 +7,7 @@
 use native_theme_egui::egui;
 use native_theme_egui::egui::epaint::RectShape;
 use native_theme_egui::native_theme::{Color, Paint, PartStated, PartStyle, Stroke, StrokeSide};
-use native_theme_egui::{PixelGrid, part_box, states_more, stroke_color_over};
+use native_theme_egui::{PixelGrid, needs_part_box, part_box, stroke_color_over};
 
 use crate::reads;
 
@@ -69,7 +69,7 @@ pub(crate) fn shape(
     on: PixelGrid,
     opacity: f32,
 ) -> Option<egui::Shape> {
-    if !states_more(part) {
+    if !needs_part_box(part) {
         return None;
     }
     let fill = reads::fill_of(part, "fill").ok().flatten();
@@ -122,7 +122,7 @@ pub(crate) fn restate(
     rect: egui::Rect,
     part: &PartStyle,
 ) {
-    if !states_more(part) {
+    if !needs_part_box(part) {
         return;
     }
     let (on, opacity) = (PixelGrid::of(ui.ctx()), ui.painter().opacity());

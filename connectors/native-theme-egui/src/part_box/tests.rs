@@ -124,7 +124,7 @@ fn a_part_that_states_no_more_keeps_eguis_rectangle() {
         round(4.0, CornerCurve::Circular),
     );
     let frame = painted(4, Color32::RED, Stroke::new(1.0, Color32::BLACK));
-    assert!(!states_more(&plain));
+    assert!(!needs_part_box(&plain));
     assert!(part_box(&frame, &plain, on(), 1.0).is_none());
     assert!(part_box(&frame, &PartStyle::default(), on(), 1.0).is_none());
 }
@@ -415,7 +415,11 @@ fn only_a_linear_gradient_laid_plainly_is_drawn() {
         blend: BlendMode::Multiply,
     }]);
     assert_eq!(halfway(&multiplied), None);
-    assert!(!states_more(&part(multiplied, Line::None, Corners::NONE)));
+    assert!(!needs_part_box(&part(
+        multiplied,
+        Line::None,
+        Corners::NONE
+    )));
     let grey = halfway(&linear(0.0, &[(0.0, BLACK), (1.0, Color::WHITE)])).expect("a colour");
     assert_eq!(to_color32(grey), Color32::from_gray(128));
 }

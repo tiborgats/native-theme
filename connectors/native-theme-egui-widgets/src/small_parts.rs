@@ -280,7 +280,7 @@ fn graded(part: &PartStyle) -> bool {
     let mut filled = PartStyle::default();
     filled.fill = part.fill.clone();
     filled.stated = PartStated::FILL;
-    part.stated.contains(PartStated::FILL) && native_theme_egui::states_more(&filled)
+    part.stated.contains(PartStated::FILL) && native_theme_egui::needs_part_box(&filled)
 }
 
 /// A [`Note::Unmapped`] in `unmapped` at the home of each of the theme `r`'s small parts whose

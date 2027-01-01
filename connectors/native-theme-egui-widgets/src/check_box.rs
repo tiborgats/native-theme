@@ -6,7 +6,9 @@ use native_theme_egui::native_theme::fonts::{MnemonicControlKind, MnemonicEffect
 use native_theme_egui::native_theme::{
     Direction, IconStated, MarkReveal, MarkShape, ResolvedTheme, WidgetState,
 };
-use native_theme_egui::{Role, ThemeAtlas, mixed_checkbox_state, states_more, stroke_color_over};
+use native_theme_egui::{
+    Role, ThemeAtlas, mixed_checkbox_state, needs_part_box, stroke_color_over,
+};
 
 use crate::contained::{self, Room};
 use crate::fade::OwnParts;
@@ -389,7 +391,7 @@ fn add_box(
         ]
         .into_iter()
         .map(|check| checkbox.indicator(painted.state | check))
-        .any(|part| states_more(&part) || layers::stated(&part))
+        .any(|part| needs_part_box(&part) || layers::stated(&part))
         || inset_off;
     // egui's own mark is hidden wherever the theme's would stand, also on the box a click
     // in this pass empties or fills (egui paints the value after the click)
