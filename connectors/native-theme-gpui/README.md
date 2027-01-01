@@ -469,6 +469,7 @@ gpui-component's where the theme's cannot be seen:
 | `Pagination` | Flat `Button`s for the pages, the current one checked, and a menu of the pages a gap stands for |
 | `CodeEditor`, `SearchWords` | An `Editor`'s search panel: `TextField`s and flat `Button`s over gpui-base's search session, opened by the editor's own keys in place of gpui-component's panel, with every option that one has |
 | `open_dialog`, `open_sheet`, `show_toast` | Overlays from `dialog.*` (panel, title, body, the buttons' order and icons, scrim, place, entrance and exit), `card.container` (a sheet) and `popover.panel` with `popover.text` (a toast), shown over the window; a dialog keeps the focus within |
+| `Popover` | `popover.panel` with `popover.text` on gpui-base's popover, fading in over the panel's `transition` and gone at once (gpui-base lays no closed panel, so `popover.exit_transition` is not drawn); where `popover.arrow` states its least width and height, a triangle as wide at the panel and as high, in its fill or the panel's, its sides in its stroke, its tip on the trigger's edge at the trigger's middle, clear of the panel's round corners |
 | `Message` | `message.container`, `message.label` and the theme's own icon of the status kind, in its own colours, at `message.icon`'s size, where an `Alert` draws an icon in one colour; an optional title and close button |
 | `Tag` | `tag.container` and `tag.label` at rest, hovered, pressed and chosen (`Tag::selected`), a Tab stop with `Tag::on_click`, and a button that takes it away with `Tag::on_remove`; a tag that answers nothing is gpui-component's with `geometry::tag`, one of a status `geometry::status_tag` |
 | `Badge` | `badge.container` and `badge.label` of a status kind, by itself or counting at the corner of its children; one line high |
@@ -920,7 +921,10 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   that opened a dialog, held on, does nothing there until it is let go; in
   gpui-component's dialog, which opens where the theme's cannot, it accepts as
   gpui-component binds it. An entrance
-  stated as `ScaleFade` is drawn as a fade: gpui scales no element. How far a
+  stated as `ScaleFade` grows the dialog's box from `dialog.entrance_scale`
+  about its middle, its title, body and buttons at their full size and cut
+  off at the box, as gpui scales no element; it is a fade where the theme
+  states no scale, and in gpui-component's dialog. How far a
   sheet reaches into the window is the application's to say, as no field of
   the model states it, and gpui-component's own extent where it does not.
 - **Date field:** where the theme states `calendar.table_placement`

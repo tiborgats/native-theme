@@ -368,6 +368,8 @@ enum Way {
     /// It fades and rises by this many pixels, `None` by the toolkit's short
     /// distance.
     Rise(Option<f32>),
+    /// It fades and grows from this part of its size about its middle.
+    Grow(f32),
     /// It fades and comes down from the window's top edge, gpui-component's
     /// own entrance (`dialog/entrance.rs`, `DialogEntrance::SlideDown`).
     Down,
@@ -526,9 +528,13 @@ impl DialogLook {
         let way = match d.entrance {
             None => Way::Down,
             Some(DialogEntranceStyle::None) => Way::Still,
-            // No scale to start from is stated, so a scaling entrance is
-            // drawn as its fade (README, Limits).
-            Some(DialogEntranceStyle::Fade | DialogEntranceStyle::ScaleFade) => Way::Fade,
+            Some(DialogEntranceStyle::Fade) => Way::Fade,
+            Some(DialogEntranceStyle::ScaleFade) => match d.entrance_scale {
+                // With no scale to start from stated, it is its fade.
+                None => Way::Fade,
+                Some(from) if from.is_finite() && from > 0.0 => Way::Grow(from),
+                Some(_) => return Err(Unmapped("dialog.entrance_scale")),
+            },
             Some(DialogEntranceStyle::FadeRise) => Way::Rise(
                 d.entrance_distance
                     .map(|v| length(v, "dialog.entrance_distance"))
@@ -1533,6 +1539,11 @@ impl DialogLayer {
             }
             _ => px(0.0),
         };
+        // By the share as the curve gives it: a spring grows past its end.
+        let size = match look.way {
+            Way::Grow(from) => Some((1.0 + (from - 1.0) * (1.0 - share)).max(0.0)),
+            _ => None,
+        };
 
         let rules = DialogRules::of(cx);
         let panel = Panel {
@@ -1544,6 +1555,7 @@ impl DialogLayer {
             row: row.map(|row| (row, role_acts)),
             body: &open.body,
             most,
+            size: size.filter(|size| *size != 1.0),
             rules,
         }
         .drawn(window, cx)?;
@@ -1759,6 +1771,8 @@ struct Panel<'a> {
     body: &'a ScrollHandle,
     /// The room the window leaves it.
     most: Size<Pixels>,
+    /// The part of its size it is drawn at on its way, `None` at rest.
+    size: Option<f32>,
     /// Whose keys it keeps, for its Tab order.
     rules: DialogRules,
 }
@@ -2007,7 +2021,8 @@ impl Panel<'_> {
             padded(
                 PartFrame::new(&look.panel, "dialog.panel")
                     .ok()?
-                    .casting(&look.panel, shadows::modal()),
+                    .casting(&look.panel, shadows::modal())
+                    .sized(self.size),
                 look.bands.map(|v| px(*v)),
             )
             .flex()

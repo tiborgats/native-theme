@@ -29,6 +29,7 @@ mod button;
 mod caret;
 mod code_editor;
 mod container_ring;
+mod dialog_motion;
 mod diff_rem;
 mod drop_down;
 mod expander;
