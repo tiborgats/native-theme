@@ -581,8 +581,10 @@ pub fn freedesktop_name_for_gpui_icon(
             | LinuxDesktop::Mate
             | LinuxDesktop::Xfce
     );
+    // The dots' names are GTK's, which stand first.
+    let gtk_first = matches!(icon, IconName::Ellipsis | IconName::EllipsisVertical);
     let candidates = freedesktop_name_candidates(icon);
-    if is_gtk {
+    if is_gtk != gtk_first {
         candidates.last()
     } else {
         candidates.first()
@@ -595,7 +597,8 @@ pub fn freedesktop_name_for_gpui_icon(
 /// the one icon theme the icon is loaded from.
 ///
 /// One name where the GTK (Adwaita) and Breeze conventions agree, else two:
-/// Breeze's, then GTK's. Which one exists is the icon theme's convention, not
+/// Breeze's, then GTK's (GTK's first for the two ellipses, whose Breeze name
+/// is a menu's). Which one exists is the icon theme's convention, not
 /// the desktop's. `FreedesktopLoader::any` searches the theme for every name
 /// before the theme it inherits from, so the theme's own icon wins: loaded
 /// name by name, Adwaita's `Heart` would be AdwaitaLegacy's raster
@@ -641,7 +644,6 @@ pub fn freedesktop_name_candidates(icon: IconName) -> &'static [&'static str] {
         IconName::CircleAlert => &["emblem-important"], // close: Adwaita a circle with "!", Breeze a bare "!"
         IconName::CircleX => &["dialog-error"],         // close
         IconName::Copy => &["edit-copy"],               // exact
-        IconName::Dash => &["list-remove"],             // exact
         IconName::Delete => &["edit-delete"],           // exact
         IconName::File => &["text-x-generic"],          // exact
         IconName::FileText => &["text-x-generic"],      // exact
@@ -657,7 +659,6 @@ pub fn freedesktop_name_candidates(icon: IconName) -> &'static [&'static str] {
         IconName::Menu => &["open-menu"],       // exact
         IconName::Mic => &["audio-input-microphone"], // exact (Icon Naming Spec, Devices)
         IconName::Minimize => &["window-minimize"], // exact
-        IconName::Minus => &["list-remove"],    // exact
         IconName::Moon => &["weather-clear-night"], // close: dark mode toggle
         IconName::Network => &["network-workgroup"], // close
         IconName::Pause => &["media-playback-pause"], // exact
@@ -706,12 +707,17 @@ pub fn freedesktop_name_candidates(icon: IconName) -> &'static [&'static str] {
         IconName::CircleUser => &["user-identity", "avatar-default"],    // close
         IconName::Close => &["tab-close", "window-close"],               // close
         IconName::Cpu => &["cpu", "computer"], // approximate (GNOME) / exact (KDE)
-        IconName::Ellipsis => &["overflow-menu", "view-more-horizontal"], // exact
-        IconName::EllipsisVertical => &["overflow-menu", "view-more"], // close: no vertical variant in KDE
-        IconName::Eye => &["view-visible", "view-reveal"],             // exact
-        IconName::EyeOff => &["view-hidden", "view-conceal"],          // exact
-        IconName::Frame => &["select-rectangular", "selection-mode"],  // close
-        IconName::Heart => &["emblem-favorite", "starred"],            // close
+        // Breeze's list-remove is a cross, not a minus.
+        IconName::Dash => &["value-decrease", "list-remove"], // exact
+        IconName::Minus => &["value-decrease", "list-remove"], // exact
+        // The dots first, whichever theme has them: Breeze's overflow-menu is
+        // the menu's three lines.
+        IconName::Ellipsis => &["view-more-horizontal", "overflow-menu"], // exact
+        IconName::EllipsisVertical => &["view-more", "overflow-menu"],    // exact
+        IconName::Eye => &["view-visible", "view-reveal"],                // exact
+        IconName::EyeOff => &["view-hidden", "view-conceal"],             // exact
+        IconName::Frame => &["select-rectangular", "selection-mode"],     // close
+        IconName::Heart => &["emblem-favorite", "starred"],               // close
         IconName::Loader => &["process-working-symbolic", "content-loading"], // exact: the symbolic name outright, so Breeze's strip of frames under the plain name is never found
         IconName::LoaderCircle => &["process-working-symbolic", "content-loading"], // exact: as Loader
         IconName::MemoryStick => &["memory", "media-flash"], // approximate (GNOME) / exact (KDE: devices/64/memory.svg is a RAM module)
@@ -2119,7 +2125,7 @@ mod tests {
         WholeWord,
     );
 
-    fn same_variant(a: &IconName, b: &IconName) -> bool {
+    pub(super) fn same_variant(a: &IconName, b: &IconName) -> bool {
         // IconName derives neither PartialEq nor Debug (icon_named! emits Clone only).
         std::mem::discriminant(a) == std::mem::discriminant(b)
     }
@@ -4400,7 +4406,7 @@ mod freedesktop_mapping_tests {
         ),
         (IconName::CircleX, "dialog-error", "dialog-error"),
         (IconName::Copy, "edit-copy", "edit-copy"),
-        (IconName::Dash, "list-remove", "list-remove"),
+        (IconName::Dash, "value-decrease", "list-remove"),
         (IconName::Delete, "edit-delete", "edit-delete"),
         (IconName::File, "text-x-generic", "text-x-generic"),
         (IconName::FileText, "text-x-generic", "text-x-generic"),
@@ -4420,7 +4426,7 @@ mod freedesktop_mapping_tests {
             "audio-input-microphone",
         ),
         (IconName::Minimize, "window-minimize", "window-minimize"),
-        (IconName::Minus, "list-remove", "list-remove"),
+        (IconName::Minus, "value-decrease", "list-remove"),
         (IconName::Moon, "weather-clear-night", "weather-clear-night"),
         (IconName::Network, "network-workgroup", "network-workgroup"),
         (
@@ -4594,6 +4600,59 @@ mod freedesktop_mapping_tests {
         ),
     ];
 
+    /// The icons whose GTK name is asked for first: a theme that has both
+    /// names shows the dots under it, and the menu's lines under Breeze's.
+    #[cfg(feature = "system-icons")]
+    const GTK_NAME_FIRST: [IconName; 2] = [IconName::Ellipsis, IconName::EllipsisVertical];
+
+    /// In the installed Breeze, a minus is a horizontal stroke: wider than
+    /// twice its height. Asked for as `list-remove` alone it is a cross, as
+    /// high as it is wide.
+    #[cfg(all(feature = "system-icons", feature = "svg-rasterize"))]
+    #[test]
+    fn a_minus_is_a_stroke_in_breeze() {
+        for icon in [IconName::Minus, IconName::Dash] {
+            let name = super::tests::variant_name(&icon);
+            let Some(GpuiIcon {
+                data: IconData::Svg(svg),
+                ..
+            }) = load_gpui_icon(
+                icon,
+                IconSet::Freedesktop,
+                Some("breeze"),
+                Some(16),
+                None,
+                IconUse::Mask,
+            )
+            else {
+                eprintln!("Skipping: Breeze is not installed");
+                return;
+            };
+            let Ok(IconData::Rgba(drawn)) = native_theme::rasterize::rasterize_svg(&svg, 64) else {
+                panic!("Breeze's {name} is not drawn");
+            };
+            let width = drawn.width() as usize;
+            let inked: Vec<(usize, usize)> = drawn
+                .data()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .enumerate()
+                .filter(|(_, [_, _, _, alpha])| *alpha > 127)
+                .map(|(at, _)| (at % width, at / width))
+                .collect();
+            let span = |of: fn(&(usize, usize)) -> usize| {
+                let at = || inked.iter().map(of);
+                at().max().unwrap() - at().min().unwrap() + 1
+            };
+            let (across, down) = (span(|p| p.0), span(|p| p.1));
+            assert!(
+                across > 2 * down,
+                "Breeze's {name} is {across} across and {down} down: not a minus"
+            );
+        }
+    }
+
     /// The theme a fixture icon came from and the name it has there, as the
     /// fixture writes them into each SVG.
     #[cfg(feature = "system-icons")]
@@ -4611,7 +4670,8 @@ mod freedesktop_mapping_tests {
     /// `applications-office`), the theme's own GTK-named SVG, not its
     /// parent's raster. A theme holding both names, as some themes have both
     /// (Breeze ships `object-select-symbolic` beside `dialog-ok`), gives the
-    /// first candidate, Breeze's, so the table's order is pinned too. The
+    /// first candidate, Breeze's but for `GTK_NAME_FIRST`, so the table's
+    /// order is pinned too. The
     /// code under test never reads the desktop; the child process is for the
     /// fixture's icon dirs ([`crate::icon_fixture`]).
     #[cfg(feature = "system-icons")]
@@ -4637,11 +4697,15 @@ mod freedesktop_mapping_tests {
         if crate::icon_fixture::in_child() {
             let mut wrong = Vec::new();
             for &(ref icon, breeze, gtk) in CONVENTIONS {
+                let gtk_first = GTK_NAME_FIRST
+                    .iter()
+                    .any(|first| super::tests::same_variant(first, icon));
+                let first = if gtk_first { gtk } else { breeze };
                 for (theme, expected) in [
                     ("gtk-only", format!("gtk-only/{gtk}")),
                     ("breeze-only", format!("breeze-only/{breeze}")),
                     ("gtk-over-legacy", format!("gtk-over-legacy/{gtk}")),
-                    ("both-names", format!("both-names/{breeze}")),
+                    ("both-names", format!("both-names/{first}")),
                 ] {
                     let candidates = freedesktop_name_candidates(icon.clone());
                     let loaded = FreedesktopLoader::any(candidates).theme(theme).load();
