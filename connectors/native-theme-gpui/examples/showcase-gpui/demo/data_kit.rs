@@ -450,9 +450,12 @@ pub(crate) fn pick_tree(ui: &Entity<InfoRegistry>, cx: &App, kit: &DataKit) -> S
     let mut tree_info = info::data_kit::pick_tree(resolved(cx));
     let focus = kit.pick_tree.focus_handle(cx);
     let rows = ui.clone();
-    let tree = Tree::new(&kit.pick_tree, move |ix, entry, selected, _window, cx| {
+    let view = focus.clone();
+    let tree = Tree::new(&kit.pick_tree, move |ix, entry, selected, window, cx| {
         let id = format!("{PICK_TREE_ROW}-{ix}");
-        tree_row(&rows, cx, id, entry.item().label.clone(), selected)
+        let focused = window.is_window_active() && view.contains_focused(window, cx);
+        let label = entry.item().label.clone();
+        tree_row(&rows, cx, id, label, (selected, focused), None)
     });
     framed_rows(
         cx,

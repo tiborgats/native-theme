@@ -235,8 +235,12 @@ impl Showcase {
                 cx,
                 "data-tree",
                 &self.tree_state,
-                px(260.0),
-                px(200.0),
+                [px(260.0), px(200.0)],
+                demo::TreeIcons {
+                    folder: self.sample_icon(IconName::Folder),
+                    open: self.sample_icon(IconName::FolderOpen),
+                    file: self.sample_icon(IconName::File),
+                },
             ))
             .child(demo::heading(
                 ui,

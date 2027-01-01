@@ -2069,8 +2069,8 @@ pub fn check_row(
 /// themselves (`tree_row`).
 pub fn tree(native: Option<&NtTheme>) -> WidgetInfo {
     list_fill(WidgetInfo::new("Tree"), native, false)
-        .not_themeable("indent", "none here, and none upstream: Tree::new takes a render_item closure and tree.rs draws no row content of its own (gpui-component/tree.rs, Tree), so a row's indent is whatever the application's closure applies -- this demo's applies none")
-        .not_themeable("disclosure icon", "the same: tree.rs contains no icon, so a chevron would be the closure's to draw. The panel used to claim a hardcoded ChevronRight, which is in neither this demo nor upstream")
+        .not_themeable("indent", "none here, and none upstream: Tree::new takes a render_item closure and tree.rs draws no row content of its own (gpui-component/tree.rs, Tree), so a row's indent is whatever the application's closure applies -- this demo's applies none, as native-theme states no tree indentation")
+        .not_themeable("disclosure icon", "the same: tree.rs contains no icon, so a chevron would be the closure's to draw, and native-theme states neither its size nor the room before a tree's row; a folder's own icon, open or closed, says it here")
         .instance("frame", "a tree is a list view and the model gives it no theme of its own, so its frame is the list's: the box around it")
         .instance("rows", "a file structure with src open; each row reports itself")
 }
@@ -2091,6 +2091,29 @@ pub fn tree_row(
     };
     list_item(t, label, state, styled, scrollbar_room(styled, gutter))
         .not_themeable("right-click", "not followed here: Tree tells the row's builder whether the row is selected and nothing else (gpui-component/tree.rs, Tree::new), and marks a right-clicked row after it is built (gpui-component/tree.rs, RenderOnce for Tree). A right-clicked row paints no hover fill and gains a 1px selection outline, over the selected fill when it is selected (list/list_item.rs, ListItem::render); the showcase's hover text and outline, built before the mark, still show under the pointer")
+        .instance("click", "a full click, the press released on the row, selects it and opens or closes a folder; a press dragged off the row does neither (gpui-base/tree.rs, TreeState::on_entry_click)")
+}
+
+/// A row of the Tree reading `label`, `selected` or not, as
+/// `native_theme_gpui::widgets::ListRow` draws it under `r` in a Tree without
+/// the focus where `unfocused`, keeping `gutter` clear for the scrollbar.
+#[cfg(feature = "widgets")]
+pub fn native_tree_row(
+    r: &NtTheme,
+    label: &str,
+    selected: bool,
+    unfocused: bool,
+    gutter: Option<gpui::Pixels>,
+) -> WidgetInfo {
+    let info = WidgetInfo::new("ListRow").variant(if selected {
+        format!("{label}, selected")
+    } else {
+        label.to_string()
+    });
+    list_row_claims(info, r, selected, unfocused)
+        .config("highlight", "list.highlight at the row's state, inset in the row's rectangle by its margin, with its corners and its line, hovered and pressed while the pointer is on the row; the row's height, padding and font are list.row(NONE)'s and list.item_label(NONE)'s, and its icon's size and gap list.icon_size and list.icon_text_gap, so no state changes its size (native-theme-gpui/widgets/list_row.rs, ListRow)")
+        .not_themeable("right-click", "a 1px outline in selection, the Tree's own: it marks the ListItem the row is given to it in, after the row is built (gpui-component/tree.rs, RenderOnce for Tree; list/list_item.rs, ListItem::render). The row's hovered fill and text still follow the pointer")
+        .instance("right margin", scrollbar_room(true, gutter))
         .instance("click", "a full click, the press released on the row, selects it and opens or closes a folder; a press dragged off the row does neither (gpui-base/tree.rs, TreeState::on_entry_click)")
 }
 

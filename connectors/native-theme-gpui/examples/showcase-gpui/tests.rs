@@ -13311,20 +13311,64 @@ fn escape_changes_nothing_in_the_focused_list(cx: &mut TestAppContext) {
 fn a_tree_row_reports_itself(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     show(&mut cx, &showcase, Page::Data);
-    let before = settle_on_each(
-        &mut cx,
-        &showcase,
-        &[("data-tree-row-1", "ListItem · lib.rs")],
-    );
+    // With the `widgets` feature the row is the connector's own under the
+    // theme a showcase opens with.
+    let [idle, selected] = if cfg!(feature = "widgets") {
+        ["ListRow · lib.rs", "ListRow · lib.rs, selected"]
+    } else {
+        ["ListItem · lib.rs", "ListItem · lib.rs, selected"]
+    };
+    let before = settle_on_each(&mut cx, &showcase, &[("data-tree-row-1", idle)]);
     click(&mut cx, "data-tree-row-1");
-    let after = settle_on_each(
-        &mut cx,
-        &showcase,
-        &[("data-tree-row-1", "ListItem · lib.rs, selected")],
-    );
+    let after = settle_on_each(&mut cx, &showcase, &[("data-tree-row-1", selected)]);
     assert!(
         before != after,
         "the Tree row shows the same info selected: {after:?}"
+    );
+}
+
+/// A selected Tree row is the connector's: in the Tree with the focus its
+/// fill is `list.highlight(SELECTED)`'s, and once the focus is elsewhere the
+/// one of a view without it, where the `ListItem` the row was before kept the
+/// first; and each row names the icon it shows, a folder's or a file's.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn a_tree_row_follows_the_trees_focus_and_shows_its_icon(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    choose_icon_theme(&mut cx, &showcase, "gpui-component built-in (Lucide)");
+    show(&mut cx, &showcase, Page::Data);
+    let fill = |cx: &mut VisualTestContext, row: &'static str| {
+        settle_on(cx, &showcase, row)
+            .as_ref()
+            .and_then(|info| claim_as(info, "selected fill").map(|(field, _)| field.to_string()))
+    };
+    click(&mut cx, "data-tree-row-1");
+    assert_eq!(
+        fill(&mut cx, "data-tree-row-1").as_deref(),
+        Some("list.highlight(SELECTED).fill"),
+        "the row of the focused Tree"
+    );
+    click(&mut cx, "data-list-row-0");
+    assert_eq!(
+        fill(&mut cx, "data-tree-row-1").as_deref(),
+        Some("list.highlight(SELECTED|UNFOCUSED_VIEW).fill"),
+        "the row of the Tree the focus left"
+    );
+    let notes: Vec<Option<String>> = ["data-tree-row-0", "data-tree-row-1"]
+        .into_iter()
+        .map(|row| {
+            let info = settle_on(&mut cx, &showcase, row);
+            info.as_ref()
+                .and_then(|info| info.instance.iter().find(|n| n.what == "icon"))
+                .map(|n| n.text.clone())
+        })
+        .collect();
+    assert!(
+        notes.iter().all(|note| note
+            .as_deref()
+            .is_some_and(|note| !note.contains("label alone"))),
+        "the folder's and the file's row do not say which icon they show: {notes:?}"
     );
 }
 
@@ -13595,7 +13639,10 @@ fn a_hovered_list_or_tree_row_letters_its_label_in_the_lists_hover_text_colour(
 /// `list.item_label(SELECTED).color`, which `geometry::list_item_selected` sets
 /// over the list font's colour (M9-056), and an unselected one's says the
 /// list font's colour and names the hovered text the showcase sets
-/// (M9-008), under a native theme.
+/// (M9-008), under a native theme. With the `widgets` feature both rows are
+/// `widgets::ListRow`, whose text colours are claims of their own
+/// (`a_list_rows_text_is_the_list_font`).
+#[cfg(not(feature = "widgets"))]
 #[gpui::test]
 fn a_selected_list_or_tree_rows_info_names_the_selection_text_colour(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
@@ -13610,18 +13657,10 @@ fn a_selected_list_or_tree_rows_info_names_the_selection_text_colour(cx: &mut Te
         info.as_ref()
             .is_some_and(|info| info.config.iter().any(|n| n.what == "hovered text"))
     };
-    // With the `widgets` feature a List row is `widgets::ListRow`, whose
-    // text colours are claims of their own
-    // (`a_list_rows_text_is_the_list_font`).
-    let pairs: &[(&str, &str)] = if cfg!(feature = "widgets") {
-        &[("data-tree-row-1", "data-tree-row-2")]
-    } else {
-        &[
-            ("data-list-row-1", "data-list-row-0"),
-            ("data-tree-row-1", "data-tree-row-2"),
-        ]
-    };
-    for &(selected, unselected) in pairs {
+    for (selected, unselected) in [
+        ("data-list-row-1", "data-list-row-0"),
+        ("data-tree-row-1", "data-tree-row-2"),
+    ] {
         click(&mut cx, selected);
         let info = settle_on(&mut cx, &showcase, selected);
         let says = text(&info).unwrap_or_default();
@@ -22562,8 +22601,15 @@ fn a_hovered_tree_row_takes_the_hover_border(cx: &mut TestAppContext) {
     use_light_preset(&mut cx, &showcase, "kde-breeze");
     show(&mut cx, &showcase, Page::Data);
     let r = theme(&mut cx, &showcase);
+    // The Tree has not the focus: `widgets::ListRow` draws its rows as such
+    // a view's.
+    let state = if cfg!(feature = "widgets") {
+        WidgetState::HOVER | WidgetState::UNFOCUSED_VIEW
+    } else {
+        WidgetState::HOVER
+    };
     let edge = r.as_ref().and_then(|r| {
-        let hovered = r.list.highlight(WidgetState::HOVER);
+        let hovered = r.list.highlight(state);
         Some((state_stroke_color_of(&hovered)?, stroke_width_of(&hovered)?))
     });
     assert!(

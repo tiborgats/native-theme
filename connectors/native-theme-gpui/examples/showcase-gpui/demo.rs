@@ -9257,15 +9257,19 @@ pub(crate) fn tree(
     cx: &App,
     id: &'static str,
     state: &Entity<TreeState>,
-    width: Pixels,
-    height: Pixels,
+    [width, height]: [Pixels; 2],
+    icons: TreeIcons,
 ) -> Stateful<Div> {
     let mut tree_info = info::data::tree(resolved(cx));
     let rows = ui.clone();
     let focus = state.focus_handle(cx);
-    let tree = Tree::new(state, move |ix, entry, selected, _window, cx| {
+    let view = focus.clone();
+    let tree = Tree::new(state, move |ix, entry, selected, window, cx| {
         let id = format!("data-tree-row-{ix}");
-        tree_row(&rows, cx, id, entry.item().label.clone(), selected)
+        let focused = window.is_window_active() && view.contains_focused(window, cx);
+        let label = entry.item().label.clone();
+        let icon = Some(icons.of(entry));
+        tree_row(&rows, cx, id, label, (selected, focused), icon)
     });
     framed_rows(
         cx,
@@ -9285,18 +9289,109 @@ pub(crate) fn tree(
 /// The Tree marks a row right-clicked only after its closure built it
 /// (tree.rs, `RenderOnce for Tree`), and gives the closure no way to learn
 /// it, so unlike a List row's this label and outline cannot leave out a
-/// right-clicked row, which does not hover.
+/// right-clicked row, which does not hover. With the `widgets` feature the
+/// row is the connector's own ([`native_tree_row`]), whose hovered fill,
+/// outline and label colour belong together on such a row too.
+///
+/// `icon` stands before the label, and is left out where the chosen icon
+/// theme has none.
 fn tree_row(
     ui: &Entity<InfoRegistry>,
     cx: &App,
     id: String,
     label: SharedString,
-    selected: bool,
+    (selected, focused): (bool, bool),
+    icon: Option<&SampleIcon>,
 ) -> ListItem {
+    let noted = |row_info: WidgetInfo| match icon {
+        Some(icon) => row_info.instance("icon", icon.note("the row shows its label alone")),
+        None => row_info.instance("icon", "none: this sample's rows are their labels alone"),
+    };
+    #[cfg(feature = "widgets")]
+    if let Some(r) = resolved(cx) {
+        let row_info = info::data::native_tree_row(r, &label, selected, !focused, list_gutter(cx));
+        return native_tree_row(
+            ui,
+            cx,
+            id,
+            noted(row_info),
+            label,
+            (selected, focused),
+            icon.and_then(SampleIcon::glyph),
+        );
+    }
+    #[cfg(not(feature = "widgets"))]
+    let _ = focused;
     let styled = applies(cx, native_theme_gpui::geometry::list_item);
     let row_info = info::data::tree_row(cx.theme(), &label, selected, styled, list_gutter(cx));
     let state = ListRowState::of(selected, false);
-    kit_row(ui, cx, id, row_info, label, state)
+    let gap = value(cx, |r| r.list.icon_text_gap).flatten().map(px);
+    let size = value(cx, |r| r.list.icon_size)
+        .flatten()
+        .map(|side| Size::Size(px(side)));
+    let content = h_flex()
+        .when_some(gap, |row, gap| row.gap(gap))
+        .children(icon.and_then(|icon| icon.glyph_at(size.as_ref())))
+        .child(label);
+    kit_row(ui, cx, id, noted(row_info), content, state)
+}
+
+/// The icons of the Tree's rows, of the chosen icon theme: a closed folder's,
+/// an open one's and a file's.
+pub(crate) struct TreeIcons {
+    pub folder: SampleIcon,
+    pub open: SampleIcon,
+    pub file: SampleIcon,
+}
+
+impl TreeIcons {
+    /// The icon of `entry`.
+    fn of(&self, entry: &gpui_component::tree::TreeEntry) -> &SampleIcon {
+        match (entry.is_folder(), entry.is_expanded()) {
+            (true, true) => &self.open,
+            (true, false) => &self.folder,
+            (false, _) => &self.file,
+        }
+    }
+}
+
+/// A Tree row as `native_theme_gpui::widgets::ListRow` draws it under the
+/// installed theme, in the `ListItem` the Tree takes (`ListItem::from`),
+/// clear of the scrollbar the Tree lays over its rows, with its info target
+/// in the item's suffix as [`kit_row`]'s is.
+#[cfg(feature = "widgets")]
+fn native_tree_row(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    id: String,
+    row_info: WidgetInfo,
+    label: SharedString,
+    (selected, focused): (bool, bool),
+    icon: Option<Glyph>,
+) -> ListItem {
+    let label = h_flex().child(label);
+    #[cfg(test)]
+    let label = label.child(crate::elements::label_probe(ui, id.clone()));
+    let row = native_theme_gpui::widgets::ListRow::new(SharedString::from(id.clone()))
+        .selected(selected)
+        .view_focused(focused)
+        .child(label);
+    let row = match icon {
+        Some(Glyph::Svg(icon)) => row.icon(*icon),
+        Some(raster @ Glyph::Raster(..)) => row.icon(raster.into_any_element()),
+        None => row,
+    };
+    let ui = ui.clone();
+    ListItem::from(row)
+        .when_some(list_gutter(cx), |item, gutter| item.mr(gutter))
+        .suffix(move |_window, _cx| {
+            let id = id.clone();
+            div()
+                .info(&ui, SharedString::from(id.clone()), row_info.clone())
+                .absolute()
+                .inset_0()
+                .debug_selector(move || id)
+        })
 }
 
 /// The row `id` of gpui-component's own Tree or List, holding `label`,

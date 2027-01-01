@@ -182,7 +182,9 @@ pub fn pick_row(
 /// report themselves (`data::tree_row`).
 pub fn pick_tree(native: Option<&NtTheme>) -> WidgetInfo {
     let info = tree(native);
-    let info = if native.is_some_and(selected_row_shaped) {
+    // With the `widgets` feature the rows are `widgets::ListRow`s under a
+    // theme, which keep their corners.
+    let info = if cfg!(not(feature = "widgets")) && native.is_some_and(selected_row_shaped) {
         info.not_themeable("selected neighbours", "the corners list.highlight(SELECTED) states are square where two selected rows meet: the Tree tells each row of its selected neighbours after its closure built the row, and the row squares the corners between them over the style it was given (gpui-component/tree.rs, RenderOnce for Tree; gpui-component/list/list_item.rs, ListItem::render)")
     } else {
         info
