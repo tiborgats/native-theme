@@ -113,6 +113,8 @@ use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+#[path = "showcase-iced/letters.rs"]
+mod letters;
 #[path = "showcase-iced/painted_image.rs"]
 mod painted_image;
 #[path = "showcase-iced/submenu_arrow.rs"]
@@ -2158,6 +2160,8 @@ struct State {
 
     // Button tab
     button_press_count: u32,
+    /// The check box of the page's controls with a letter ([`letters`]).
+    letters_wrap: bool,
 
     // Text input tab
     text_input_value: String,
@@ -2537,6 +2541,7 @@ impl State {
             basic_number: BASIC_NUMBER,
             basic_focused: "Focused".to_string(),
             button_press_count: 0,
+            letters_wrap: false,
             text_input_value: String::new(),
             text_editor_content: text_editor::Content::with_text(
                 "This is a multi-line text editor.\nEdit this text freely.\n\nIt supports:\n  - Multiple lines\n  - Scrolling\n  - Selection",
@@ -3300,6 +3305,7 @@ enum Message {
 
     // Button tab
     ButtonPressed,
+    LettersWrapToggled(bool),
 
     // Text input tab
     TextInputChanged(String),
@@ -3722,6 +3728,7 @@ fn update_inner(state: &mut State, message: Message) {
         Message::ButtonPressed => {
             state.button_press_count = state.button_press_count.saturating_add(1);
         }
+        Message::LettersWrapToggled(v) => state.letters_wrap = v,
         Message::TextInputChanged(value) => {
             state.text_input_value = value;
         }
@@ -19051,6 +19058,13 @@ fn view_buttons(state: &State) -> Element<'_, Message> {
     ]
     .spacing(gap.widget);
 
+    let with_letters = column![
+        title("Alt and a Letter"),
+        text(letters::caption(next)).body(next),
+        letters::view(state, gap.widget),
+    ]
+    .spacing(gap.widget);
+
     // The rules between the groups `separator.thickness` thick, in
     // `native_theme_iced::styles::rule`'s colour.
     let divider =
@@ -19062,6 +19076,8 @@ fn view_buttons(state: &State) -> Element<'_, Message> {
         disabled_row,
         divider(),
         interactive,
+        divider(),
+        with_letters,
     ]
     .spacing(gap.section)
     .width(Fill)
@@ -53386,6 +53402,103 @@ mod tests {
                 1,
                 "the palette, {what}"
             );
+        }
+    }
+
+    /// The Buttons page's controls with a letter ([`letters`]) take Alt and
+    /// it in the window, under its menu bar: the button is pressed, the
+    /// check box switched and given the focus, the label's field and the
+    /// group box's first control given the focus alone; and every press is
+    /// used up. Under a theme with no mnemonics no letter does anything.
+    /// Without the letters in the labels every press would go on with no
+    /// message and no focus.
+    #[test]
+    fn a_control_with_a_letter_takes_alt_and_it() {
+        use iced::advanced::widget::Operation;
+        use iced::advanced::widget::operation::{self, Outcome, focusable};
+        use iced::keyboard::{Key, Location, Modifiers, key};
+        let focused = |ui: &mut UserInterface<'_, Message, iced::Theme, iced::Renderer>,
+                       renderer: &iced::Renderer| {
+            let mut find = focusable::find_focused();
+            ui.operate(renderer, &mut operation::black_box(&mut find));
+            match find.finish() {
+                Outcome::Some(id) => Some(id),
+                _ => None,
+            }
+        };
+        for preset in ["kde-breeze", "adwaita"] {
+            let mut state = page_state(preset, Tab::Buttons);
+            let marked = native_theme::fonts::mnemonic_keys_active(
+                state.shown().typography.mnemonic_underline,
+            );
+            assert_eq!(marked, preset == "kde-breeze", "{preset}");
+            let mut renderer = headless();
+            for (letter, sent, focus) in [
+                ("s", "ButtonPressed", None),
+                ("n", "", Some(letters::NAME)),
+                ("d", "", Some(letters::WRAP)),
+                ("w", "LettersWrapToggled(true)", Some(letters::WRAP)),
+            ] {
+                let mut told = Vec::new();
+                {
+                    let mut ui = operable(&state, Default::default(), &mut renderer);
+                    let _ = drawn(&mut ui, &mut renderer, &state.current_theme);
+                    let press = iced::keyboard::Event::KeyPressed {
+                        key: Key::Character(letter.into()),
+                        modified_key: Key::Character(letter.into()),
+                        physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+                        location: Location::Standard,
+                        modifiers: Modifiers::ALT,
+                        text: Some(letter.into()),
+                        repeat: false,
+                    };
+                    let (_, statuses) = ui.update(
+                        &[Event::Keyboard(press)],
+                        mouse::Cursor::Unavailable,
+                        &mut renderer,
+                        &mut iced::advanced::clipboard::Null,
+                        &mut told,
+                    );
+                    assert_eq!(
+                        statuses == [iced::event::Status::Captured],
+                        marked,
+                        "{preset}: Alt+{letter}: {statuses:?}"
+                    );
+                    assert_eq!(
+                        focused(&mut ui, &renderer),
+                        focus.filter(|_| marked).map(iced::widget::Id::new),
+                        "{preset}: Alt+{letter}: the focus"
+                    );
+                }
+                let messages: Vec<String> =
+                    told.iter().map(|message| format!("{message:?}")).collect();
+                let want: Vec<&str> = [sent]
+                    .into_iter()
+                    .filter(|sent| marked && !sent.is_empty())
+                    .collect();
+                assert_eq!(messages, want, "{preset}: Alt+{letter}");
+                for message in told {
+                    let _ = update(&mut state, message);
+                }
+            }
+            assert_eq!(state.button_press_count, u32::from(marked), "{preset}");
+            assert_eq!(state.letters_wrap, marked, "{preset}");
+        }
+    }
+
+    /// The letters of the Buttons page's controls are none of the menu bar's
+    /// titles', whose Alt and letter open a menu: one shared with a title
+    /// would take the key by turns.
+    #[test]
+    fn the_controls_letters_are_not_the_menu_titles() {
+        let titles: Vec<char> = WINDOW_MENU_LABELS
+            .iter()
+            .filter_map(|label| native_theme::fonts::qt_mnemonic(label))
+            .map(|(mark, _)| mark.to_ascii_lowercase())
+            .collect();
+        assert_eq!(titles.len(), WINDOW_MENU_LABELS.len());
+        for letter in ['s', 'n', 'd', 'w'] {
+            assert!(!titles.contains(&letter), "Alt+{letter} opens a menu too");
         }
     }
 
