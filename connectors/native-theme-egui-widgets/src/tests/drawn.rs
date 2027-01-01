@@ -1240,6 +1240,73 @@ fn a_slider_thumb_stated_as_none_has_no_outline() -> TestResult {
     Ok(())
 }
 
+/// The rail and the trailing fill of a slider under the pointer are in `slider.track(HOVER)`'s
+/// and `slider.active_track(HOVER)`'s fills, and while it is dragged in the two `PRESSED` ones,
+/// a [`Slider`]'s and a `RangeSlider`'s: without them both stay in their resting fills.
+#[test]
+fn a_hovered_and_a_dragged_slider_groove_takes_its_stated_fills() -> TestResult {
+    use crate::slider::RangeSlider;
+    use egui::emath::GuiRounding as _;
+    let [hover, held] = [["#ff0000", "#00ff00"], ["#0000ff", "#ff00ff"]];
+    let rule = |state: &str, [track, active]: [&str; 2]| {
+        format!(
+            "[[widgets.slider.rules]]\nstates = [\"{state}\"]\n\
+             track.fill = \"{track}\"\nactive_track.fill = \"{active}\"\n\n"
+        )
+    };
+    let patch = rule("hover", hover) + &rule("pressed", held);
+    let under_pointer = [
+        Some(egui::Color32::from_rgb(255, 0, 0)),
+        Some(egui::Color32::from_rgb(0, 255, 0)),
+    ];
+    let dragged = [
+        Some(egui::Color32::from_rgb(0, 0, 255)),
+        Some(egui::Color32::from_rgb(255, 0, 255)),
+    ];
+    for range in [false, true] {
+        let ctx = patched_installed(Preset::Adwaita, &patch)?;
+        let add = |ui: &mut egui::Ui| {
+            if range {
+                ui.add(RangeSlider::new(&mut 0.25, &mut 0.75, 0.0..=1.0))
+            } else {
+                ui.add(Slider::new(&mut 0.5, 0.0..=1.0))
+            }
+        };
+        let _ = response(&ctx, at(1.0), add);
+        let groove = |(out, r): &(egui::FullOutput, egui::Response)| {
+            let parts = Parts::of(r).unwrap_or_default();
+            ["track", "fill"].map(|part| {
+                let rect = parts.get(part)?.round_to_pixels(1.0);
+                painted_rect(&flat(&out.shapes), rect).map(|r| r.fill)
+            })
+        };
+        let rest = response(&ctx, at(1.0), add);
+        let at_rest = groove(&rest);
+        assert!(
+            at_rest.iter().all(Option::is_some) && at_rest != under_pointer,
+            "range {range}: {at_rest:?}"
+        );
+        let centre = rest.1.rect.center();
+        let moved = egui::RawInput {
+            events: vec![egui::Event::PointerMoved(centre)],
+            ..at(1.0)
+        };
+        let _ = response(&ctx, moved, add);
+        let hovered = response(&ctx, at(2.0), add);
+        assert!(hovered.1.hovered(), "range {range}: not hovered");
+        assert_eq!(groove(&hovered), under_pointer, "range {range}: hovered");
+        let press = egui::RawInput {
+            time: Some(2.0),
+            ..pointer(centre, true)
+        };
+        let _ = response(&ctx, press, add);
+        let pressed = response(&ctx, at(3.0), add);
+        assert!(pressed.1.dragged(), "range {range}: not dragged");
+        assert_eq!(groove(&pressed), dragged, "range {range}: dragged");
+    }
+    Ok(())
+}
+
 /// A slider's rail, trailing and knob fills stated as a gradient, which egui cannot paint as one
 /// colour, are each egui's own: the rail and the resting knob in the scope's `inactive.bg_fill`,
 /// the trailing fill only where `slider_trailing_fill` is on; the stated sizes stay (spec §10,
