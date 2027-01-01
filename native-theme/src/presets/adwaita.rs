@@ -245,8 +245,10 @@ struct SchemeColors {
     accent_standalone: Color,
     accent_foreground: Color,
     banner_background: Color,
+    /// A link's text, hovered and visited: [`lay_link_over`].
     link: Color,
     link_hover: Color,
+    link_visited: Color,
     error: Color,
     /// libadwaita's standalone colour of the error ([`standalone`]): the
     /// destructive button's.
@@ -342,8 +344,6 @@ const LIGHT: SchemeColors = SchemeColors {
     dialog_background: srgb8(0xfafa_fbff),
     // `defaults.accent_color`: platform-facts.md (§2.1.3): the portal accent; libadwaita's
     // default, blue #3584e4 (libadwaita 1.10.0 adw-accent-color.c:16, :53-54)
-    // `defaults.selection_background`: platform-facts.md (§2.1.3): theme_selected_bg_color =
-    // accent_bg_color, #3584e4 (libadwaita 1.10.0 _compat-colors.scss:9)
     // `defaults.info_color`: platform-facts.md (§2.1.4): libadwaita 1.10.0 names no info colour;
     // the deprecated GtkInfoBar draws its info type from --accent-bg-color
     // (_deprecated.scss:174), the default accent #3584e4 (adw-accent-color.c:53-54)
@@ -352,8 +352,6 @@ const LIGHT: SchemeColors = SchemeColors {
     accent: srgb8(0x3584_e4ff),
     // `defaults.accent_text_color`: platform-facts.md (§2.1.3): accent_fg_color white (libadwaita
     // 1.10.0 adw-style-manager.c:161)
-    // `defaults.selection_text_color`: platform-facts.md (§2.1.3): theme_selected_fg_color =
-    // accent_fg_color, white (libadwaita 1.10.0 _compat-colors.scss:10, adw-style-manager.c:161)
     // `defaults.info_text_color`: platform-facts.md (§2.1.4): accent_fg_color white, the text on
     // the accent (libadwaita 1.10.0 adw-style-manager.c:161)
     accent_foreground: srgb8(0xffff_ffff),
@@ -366,12 +364,16 @@ const LIGHT: SchemeColors = SchemeColors {
     // the focus ring's colour (_entries.scss:17, _colors.scss:307)
     // `expander.arrow` OPEN: gnome.md 1.22: color var(--accent-color) (_lists.scss:408-415)
     accent_standalone: srgb8(0x0461_beff),
-    // `defaults.link_color`: ❓ platform-facts.md (§2.1.3): no source for #1b6acb at libadwaita
-    // 1.10.0 (docs/todo.md, "Presets: colours with no reproducible source")
-    link: srgb8(0x1b6a_cbff),
+    // `defaults.link_color`: gnome.md 1.3: $link_color is var(--accent-color), the standalone
+    // accent (_colors.scss:265 at libadwaita 1.10.0); gnome-rows.md GN-59 (measured): #0461be
+    link: srgb8(0x0461_beff),
     // `link.hover_text_color`: gnome.md 1.4: HSL(from $link_color h calc(s * 1.1) calc(l * 1.1))
     // (_links.scss:11-13 at libadwaita 1.10.0); gnome-rows.md GN-59 (measured): #006adb
     link_hover: srgb8(0x006a_dbff),
+    // `link.visited_text_color`: gnome.md 3.18: color-mix(in srgb, var(--accent-color) 80%,
+    // var(--view-fg-color)) (_colors.scss:266 at libadwaita 1.10.0); gnome-rows.md GN-59
+    // (measured): #03519ff5
+    link_visited: srgb8(0x0351_9ff5),
     // `defaults.danger_color`: platform-facts.md (§2.1.4): destructive_bg_color @red_3 #e01b24
     // (libadwaita 1.10.0 _colors.scss:12, _palette.scss:23)
     error: srgb8(0xe01b_24ff),
@@ -524,7 +526,6 @@ const DARK: SchemeColors = SchemeColors {
     // `defaults.accent_color`: accent-color's default 'blue' (gsettings-desktop-schemas 51.0
     // org.gnome.desktop.interface.gschema.xml.in:314-315), #3584e4 (libadwaita 1.10.0
     // adw-accent-color.c:53-54)
-    // `defaults.selection_background`: 0.7.2 adwaita.toml (uncited)
     // `defaults.info_color`: gnome.md 1.8: the deprecated GtkInfoBar's info type is
     // --accent-bg-color, with no dark variant (_deprecated.scss:174 at libadwaita 1.10.0)
     // `tab.active_indicator_color`: platform-facts.md (§2.11): a checked notebook tab is inset 0
@@ -532,8 +533,6 @@ const DARK: SchemeColors = SchemeColors {
     accent: srgb8(0x3584_e4ff),
     // `defaults.accent_text_color`: accent_fg_color white (libadwaita 1.10.0
     // adw-style-manager.c:161)
-    // `defaults.selection_text_color`: a selected view row's text, --view-fg-color, white
-    // (libadwaita 1.10.0 _views.scss:3, :11-17; _colors.scss:100)
     // `defaults.info_text_color`: gnome.md 1.8: accent_fg_color white, the text on the accent
     // (libadwaita 1.10.0 adw-style-manager.c:161)
     accent_foreground: srgb8(0xffff_ffff),
@@ -546,11 +545,16 @@ const DARK: SchemeColors = SchemeColors {
     // the focus ring's colour (_entries.scss:17, _colors.scss:307)
     // `expander.arrow` OPEN: gnome.md 1.22: color var(--accent-color) (_lists.scss:408-415)
     accent_standalone: srgb8(0x81d0_ffff),
-    // `defaults.link_color`: 0.7.2 adwaita.toml (uncited)
-    link: srgb8(0x5b9b_f8ff),
+    // `defaults.link_color`: gnome.md 1.3: $link_color is var(--accent-color), the standalone
+    // accent (_colors.scss:265 at libadwaita 1.10.0); gnome-rows.md GN-59 (measured): #81d0ff
+    link: srgb8(0x81d0_ffff),
     // `link.hover_text_color`: gnome.md 1.4: HSL(from $link_color h calc(s * 1.1) calc(l * 1.1))
     // (_links.scss:11-13 at libadwaita 1.10.0); gnome-rows.md GN-59 (measured): #ccedff
     link_hover: srgb8(0xcced_ffff),
+    // `link.visited_text_color`: gnome.md 3.18: color-mix(in srgb, var(--accent-color) 80%,
+    // var(--view-fg-color)) (_colors.scss:266 at libadwaita 1.10.0); gnome-rows.md GN-59
+    // (measured): #9adaff
+    link_visited: srgb8(0x9ada_ffff),
     // `defaults.danger_color`: destructive_bg_color @red_4 #c01c28 (libadwaita 1.10.0
     // _colors.scss:83, _palette.scss:24)
     error: srgb8(0xc01c_28ff),
@@ -655,6 +659,32 @@ const DARK: SchemeColors = SchemeColors {
 // `colors.spelling_error`: gnome.md E64; gnome-rows.md GN-83.25 (measured): libspelling's
 // #e01b24, light and dark
 const SPELLING_ERROR: Color = srgb8(0xe01b_24ff);
+
+/// What a hovered link's HSL saturation and lightness are multiplied by
+/// ([`link_hovered`]).
+// gnome.md 1.4: HSL(from $link_color h calc(s * 1.1) calc(l * 1.1))
+const LINK_HOVER_FACTOR: f32 = 1.1;
+
+/// The view text's share in a visited link's colour.
+// gnome.md 3.18: color-mix(in srgb, var(--accent-color) 80%, var(--view-fg-color))
+const LINK_VISITED_TEXT_SHARE: f32 = 0.2;
+
+/// A selected row's fill, the accent's share of it; hovered and pressed.
+// gnome.md 1.6, 3.7: var(--accent-bg-color) 25, 32 and 39 % (_colors.scss:276-278 at libadwaita
+// 1.10.0); gnome-rows.md GN-3 (measured): 25 %, hovered 32 %
+const SELECTION_ALPHA: f32 = 0.25;
+const SELECTION_HOVER_ALPHA: f32 = 0.32;
+const SELECTION_PRESSED_ALPHA: f32 = 0.39;
+
+/// The selected text's background, the accent's share of it.
+// gnome.md 1.7: var(--accent-bg-color) 30% (_common.scss:64-71 at libadwaita 1.10.0);
+// gnome-rows.md GN-3 (measured)
+const TEXT_SELECTION_ALPHA: f32 = 0.3;
+
+/// The selected text's background in a field without the focus, the window
+/// text's share of it.
+// gnome.md 1.7: var(--view-fg-color) 10% (_common.scss:64-71 at libadwaita 1.10.0)
+const TEXT_SELECTION_UNFOCUSED_ALPHA: f32 = 0.1;
 
 /// A link's background, at rest and under the pointer: transparent.
 // `link.background_color`: 0.7.2 adwaita.toml (uncited)
@@ -2239,21 +2269,61 @@ fn scaled(size: FontSize, factor: f32) -> FontSize {
 /// Lays the system's accent `accent` over the scheme's colours `c` for
 /// `scheme` (spec §8, "The GNOME part", *Derived by the `adwaita`
 /// builder*; 0.7.2's `gnome::apply_gnome_accent`): it is the accent's fill,
-/// the selection's background, the tab's active indicator and the info
-/// status's fill, and its standalone colour for `scheme` ([`standalone`]) is
-/// an expanded row's arrow's and, at [`FOCUS_RING_ALPHA`] or
+/// the tint of the selected rows and of the selected text ([`roles`]), the
+/// tab's active indicator and the info status's fill, and its standalone
+/// colour for `scheme` ([`standalone`]) is an expanded row's arrow's, a
+/// link's ([`lay_link_over`]) and, at [`FOCUS_RING_ALPHA`] or
 /// [`FOCUS_RING_ALPHA_HIGH`] ([`roles`]), the focus ring's, which the focused
 /// text field's outline takes too.
 fn lay_accent_over(c: &mut SchemeColors, accent: Color, scheme: Scheme) {
     c.accent = accent;
     c.accent_standalone = standalone(accent, scheme);
+    lay_link_over(c, standalone_unclamped(accent, scheme));
+}
+
+/// Lays the link colour `link`, whose channels may lie outside `0..=1`, over
+/// the scheme's colours `c`, with the hovered link's ([`link_hovered`]) and
+/// the visited one's, `link` under [`LINK_VISITED_TEXT_SHARE`] of the text,
+/// each derived before the channels are clamped and held in 8 bits.
+fn lay_link_over(c: &mut SchemeColors, link: Color) {
+    let visited = link.mix_srgb(c.window_foreground, LINK_VISITED_TEXT_SHARE);
+    c.link = layer_of(link, 1.0);
+    c.link_hover = layer_of(link_hovered(link), 1.0);
+    c.link_visited = layer_of(visited, 1.0);
+}
+
+/// `link` with its HSL saturation and lightness each times
+/// [`LINK_HOVER_FACTOR`], the lightness at most white's. The channels of
+/// `link` may lie outside `0..=1` and its saturation above 1: GNOME's blue
+/// gives the measured #006adb and #ccedff only so, from its rounded
+/// standalone colour neither.
+fn link_hovered(link: Color) -> Color {
+    let greatest = link.r.max(link.g).max(link.b);
+    let least = link.r.min(link.g).min(link.b);
+    let lightness = (greatest + least) / 2.0;
+    let hovered = (lightness * LINK_HOVER_FACTOR).min(1.0);
+    // HSL's chroma at a lightness for a saturation of 1.
+    let reach = |lightness: f32| 1.0 - (2.0 * lightness - 1.0).abs();
+    let scale = if reach(lightness) == 0.0 {
+        0.0
+    } else {
+        LINK_HOVER_FACTOR * reach(hovered) / reach(lightness)
+    };
+    let channel = |x: f32| hovered + (x - lightness) * scale;
+    Color::new(channel(link.r), channel(link.g), channel(link.b), link.a)
 }
 
 /// libadwaita's standalone colour of `c` for `scheme` ([`adw_standalone`]),
 /// opaque, clamped and held in 8 bits as 0.7.2 holds it.
 fn standalone(c: Color, scheme: Scheme) -> Color {
-    let [r, g, b, a] = adw_standalone([c.r, c.g, c.b, c.a], scheme);
-    translucent(Color::new(r, g, b, a), 1.0)
+    layer_of(standalone_unclamped(c, scheme), 1.0)
+}
+
+/// [`standalone`] as the kernel gives it: its channels neither clamped nor
+/// held in 8 bits.
+fn standalone_unclamped(c: Color, scheme: Scheme) -> Color {
+    let [r, g, b, _] = adw_standalone([c.r, c.g, c.b, c.a], scheme);
+    Color::new(r, g, b, 1.0)
 }
 
 /// Lays `Contrast::High`'s lines over the scheme's colours `c`: the default
@@ -2308,13 +2378,12 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, scheme: Scheme) {
     c.window_border = p.border;
     c.menu_separator = p.border;
     c.sidebar_border = p.border;
-    c.link = p.link;
-    c.link_hover = p.link;
     c.error = p.error;
     c.error_standalone = standalone(p.error, scheme);
     c.warning = p.warning;
     c.success = p.success;
     lay_accent_over(c, p.accent, scheme);
+    lay_link_over(c, p.link);
 }
 
 // ---------------------------------------------------------------------------
@@ -2566,11 +2635,10 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
 
 /// The colour roles of one scheme from its colours `c`, at `contrast`. The
 /// window's surface is libadwaita's window colours, the view's its view
-/// background, the tooltip's the tooltip's own colours; the selection and the
-/// accent are the accent (0.7.2: `selection_inactive_background` and
-/// `selection_inactive_text_color` are the selection's where unstated, and
-/// the text selection's colours are the selection's,
-/// `src/resolve/inheritance.rs`, `resolve_defaults_internal`); the caret and
+/// background, the tooltip's the tooltip's own colours; a selected row is
+/// tinted with the accent, focused or not, and the selected text with more of
+/// it, without the focus with the window's text, each keeping the text's
+/// colour; the caret and
 /// the disabled text are the window's text (`input.caret_color`,
 /// `defaults.disabled_text_color`); the info status is the accent. Under
 /// `Contrast::High` the focus ring is its colour at [`FOCUS_RING_ALPHA_HIGH`]
@@ -2608,10 +2676,29 @@ fn roles(
         })
     };
     let accent_slots = palette.filter(|_| !explicit_accent);
-    let (selection_background, selection_foreground) = accent_slots
-        .map_or((c.accent, c.accent_foreground), |p| {
-            (p.selection_bg, p.selection_fg)
-        });
+    // A selected row and the selected text keep the text's colour: gnome.md 1.6, 1.7.
+    let (selection, text_selection) = accent_slots.map_or_else(
+        || {
+            let text = c.window_foreground;
+            let row = translucent(c.accent, SELECTION_ALPHA);
+            (
+                SelectionColors::new(row, text, Some(row), Some(text)),
+                SelectionColors::new(
+                    translucent(c.accent, TEXT_SELECTION_ALPHA),
+                    text,
+                    Some(layer_of(text, TEXT_SELECTION_UNFOCUSED_ALPHA)),
+                    Some(text),
+                ),
+            )
+        },
+        |p| {
+            let (background, text) = (p.selection_bg, p.selection_fg);
+            (
+                SelectionColors::new(background, text, Some(background), Some(text)),
+                SelectionColors::new(background, text, None, None),
+            )
+        },
+    );
     ColorRoles {
         window: SurfaceColors::new(
             Some(c.window_background),
@@ -2640,18 +2727,8 @@ fn roles(
             None,
         ),
         osd: unstated,
-        selection: SelectionColors::new(
-            selection_background,
-            selection_foreground,
-            Some(selection_background),
-            Some(selection_foreground),
-        ),
-        text_selection: SelectionColors::new(
-            selection_background,
-            selection_foreground,
-            None,
-            None,
-        ),
+        selection,
+        text_selection,
         find_highlight: None,
         scrim: Some(c.scrim),
         spelling_error: Some(SPELLING_ERROR),
@@ -2669,8 +2746,7 @@ fn roles(
         ),
         caret: palette.map_or(c.window_foreground, |p| p.caret),
         link: c.link,
-        // 0.7.2: `link.visited_text_color` is `defaults.link_color` where unstated.
-        link_visited: None,
+        link_visited: Some(c.link_visited),
         disabled_text: c.window_foreground,
         // `defaults.shadow_color`: gnome.md 1.9: libadwaita has no single shadow colour, each part
         // states its own shadows; the crate's default, left unstated by `resolve`.
