@@ -839,7 +839,9 @@ impl Theme {
     ///
     /// The text scale is the one the context applies
     /// ([`ThemeContext::x11_font_text_scale`]), sanitized (clamped to
-    /// `0.5..=4.0`, 1.0 where it is not finite). A contrast level is available for a scheme where the
+    /// `0.5..=4.0`, 1.0 where it is not finite); what the X11 font size holds
+    /// is none once it is taken out of the scale, so that the effective
+    /// context resolves to the same scale again. A contrast level is available for a scheme where the
     /// preset defines it ([`contrast_levels`]) or the system's settings carry
     /// colours for that scheme and level (an entry of `color_schemes` that
     /// states at least one colour, [`OsColors::states_a_colour`]). Where
@@ -863,6 +865,9 @@ impl Theme {
         };
         let mut effective = ctx.clone();
         effective.text_scale = ctx.applied_text_scale(crate::detect::session_type);
+        if ctx.held_text_scale(crate::detect::session_type).is_some() {
+            effective.x11_font_text_scale = None;
+        }
         let requested = ctx.contrast;
         let suspended = requested == Contrast::High
             && available(ctx.scheme, Contrast::High)
@@ -2557,6 +2562,20 @@ mod tests {
             let resolved = theme.resolve(&x11);
             assert_eq!(resolved.context.text_scale, 1.0);
             assert_eq!(resolved.context.display_backend, x11.display_backend);
+            // The context of a resolved theme resolves to the same scale: divided again, 1.0 would
+            // be 0.5 on X11, and the zoomed 2.0 would be 1.0.
+            for ctx in [&x11, &wayland, &zoomed] {
+                let once = theme.resolve(ctx).context;
+                assert_eq!(theme.resolve(&once).context, once, "{preset:?}");
+                assert_eq!(size(&once), size(ctx), "{preset:?}");
+            }
+            // What was resolved on Wayland can still be told X11.
+            let moved = theme.resolve(&wayland).context;
+            assert_eq!(
+                size(&moved.with_display_backend(DisplayBackend::X11)),
+                plain,
+                "{preset:?}"
+            );
             let preferences = crate::detect::accessibility_from_context;
             assert_eq!(preferences(&x11).text_scaling_factor, 1.0);
             assert_eq!(preferences(&wayland).text_scaling_factor, 2.0);
