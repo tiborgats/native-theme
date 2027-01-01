@@ -59040,6 +59040,60 @@ value = "#ffffff80"
 source = "gnome.md E29: measured/gnome-rows.md GN-4 and the sheet's _hc_ dumps: a number field's inner lines at 50 %"
 
 [[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.step_button(DISABLED).opacity"
+value = 0.3
+source = "measured/gnome-rows.md GN-89.31: at a bound that one button lies under 0.3; in an insensitive field both do, and the field under its own opacity over that"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.step_button(DISABLED).opacity"
+value = 0.3
+source = "measured/gnome-rows.md GN-89.31: at a bound that one button lies under 0.3; in an insensitive field both do, and the field under its own opacity over that"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.step_button(DISABLED).stroke.left.paint"
+value = "#00000614"
+source = "measured/gnome-rows.md GN-39, GN-89.31: the line fg 10 % as at rest, the button faded as one"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.step_button(DISABLED).stroke.left.paint"
+value = "#ffffff1a"
+source = "measured/gnome-rows.md GN-39, GN-89.31: the line fg 10 % as at rest, the button faded as one"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "input.step_arrow(DISABLED).opacity"
+value = 0.3
+source = "measured/gnome-rows.md GN-89.31: at a bound that one button lies under 0.3; in an insensitive field both do, and the field under its own opacity over that"
+
+[[entry]]
+row = "GNOME E22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "input.step_arrow(DISABLED).opacity"
+value = 0.3
+source = "measured/gnome-rows.md GN-89.31: at a bound that one button lies under 0.3; in an insensitive field both do, and the field under its own opacity over that"
+
+[[entry]]
 row = "GNOME 3.8"
 release = "0.8.4"
 preset = "adwaita"

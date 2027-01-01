@@ -165,15 +165,12 @@ fn an_entry_s_ring_comes_with_a_click_too() -> TestResult {
 }
 
 /// A number field's step buttons stand in a row, 33 x 34, each with a line at its start, filled
-/// under the pointer (gnome.md E22; GN-39). Disabled, which answers no pointer, the line is at 0.3
-/// in a field at half, 0.012 of the text light and 0.015 dark (the sheet's `spin__disabled`): at
-/// 0.3 alone it was twice as strong as the field round it.
+/// under the pointer (gnome.md E22; GN-39). At its bound, where it answers no pointer, the button
+/// is at 0.3, its line in the resting colour, and the field's own half is not in it (GN-89.31): a
+/// line faded by both would be at 0.15 in a field that is enabled.
 #[test]
 fn a_number_field_s_buttons_are_gn_39_s() {
-    for (theme, [layer, faded]) in both_schemes()
-        .into_iter()
-        .zip([[0x0000_0614, 0x0000_0603], [0xffff_ff1a, 0xffff_ff04]])
-    {
+    for (theme, layer) in both_schemes().into_iter().zip([0x0000_0614, 0xffff_ff1a]) {
         let input = &theme.input;
         assert_eq!(input.step_buttons, Some(StepButtons::Row));
         assert_eq!(input.step_column, Some([0.0, 33.0, 34.0]));
@@ -186,7 +183,11 @@ fn a_number_field_s_buttons_are_gn_39_s() {
             Paint::Solid(srgb8(layer))
         );
         let off = WidgetState::DISABLED;
-        assert_eq!(stated(off), line(srgb8(faded)));
+        assert_eq!(stated(off), line(srgb8(layer)));
+        assert!(input.step_button(off).stated.contains(PartStated::OPACITY));
+        assert_eq!(input.step_button(off).opacity, 0.3);
+        assert_eq!(input.step_button(WidgetState::NONE).opacity, 1.0);
+        assert_eq!(input.disabled_opacity, Some(0.5));
         assert_eq!(
             input.step_button(off | WidgetState::HOVER),
             input.step_button(off)

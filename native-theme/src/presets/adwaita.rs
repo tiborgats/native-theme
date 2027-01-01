@@ -4412,17 +4412,15 @@ fn text_field(
 ) -> InputWidget {
     let mut field = input(c, roles, typography, input_field(c, roles, layout, motion));
     // `input.step_buttons`, `input.step_column`, `input.step_button`, `input.step_arrow`,
-    // `input.wheel_steps`: gnome.md E22; gnome-rows.md GN-39, GN-23, GN-83.21 (measured): two 33 x
-    // 34 buttons at the field's end, a line of fg 10 % at the start of each, hovered a fill of fg
-    // 10 %, icons 16 in the text's colour; a notch steps by 1. Disabled, each button is at 0.3 in a
-    // field at its own opacity (the sheet's `spin__disabled`): a stated line is final, so it holds
-    // both; the icon states its own opacity alone, and the field's fades it again.
+    // `input.wheel_steps`: gnome.md E22; gnome-rows.md GN-39, GN-23, GN-83.21, GN-89.31 (measured):
+    // two 33 x 34 buttons at the field's end, a line of fg 10 % at the start of each, hovered a
+    // fill of fg 10 %, icons 16 in the text's colour; a notch steps by 1. At a bound that one
+    // button is at 0.3, its line and its icon; in a disabled field both are, and the field's own
+    // opacity comes over them.
     field.step_buttons = Some(StepButtons::Row);
     field.step_column = Some([0.0, STEP_BUTTON_WIDTH, INPUT_MIN_HEIGHT]);
     // Under high contrast the lines at fg 50 % (gnome.md E29; the sheet's `spin__*`, measured).
     let line = layer_of(c.window_foreground, c.contrast.step_line);
-    // `input.disabled_opacity`: platform-facts.md (§2.4, §2.1.6)
-    let disabled_line = layer_of(line, STRONG_DISABLED_OPACITY * roles.disabled_opacity);
     field.step_button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::Fill(Paint::None),
@@ -4434,7 +4432,7 @@ fn text_field(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            [left_line(STEP_BUTTON_LINE_WIDTH, disabled_line)],
+            [PartProp::Opacity(STRONG_DISABLED_OPACITY)],
         )
         .build();
     field.step_arrow = RuleBuilder::new(IconStyle::default())

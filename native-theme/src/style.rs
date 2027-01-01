@@ -1344,7 +1344,11 @@ pub struct IconStyle {
     pub size: f32,
     /// The colour.
     pub color: Color,
-    /// The opacity, `0.0..=1.0`.
+    /// The opacity, `0.0..=1.0`. One a rule states for `DISABLED` is the
+    /// icon's whole fade: the widget's `disabled_opacity` does not fade it
+    /// again, as it does not a disabled colour of its own. The step buttons
+    /// of a number field alone are otherwise:
+    /// [`InputWidget::step_arrow`](crate::widgets::InputWidget::step_arrow).
     pub opacity: f32,
     /// The symbol weight.
     pub weight: u16, // SF Symbols / Material Symbols weight (400 default)
