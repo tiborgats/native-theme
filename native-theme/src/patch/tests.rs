@@ -959,7 +959,7 @@ fn widget_rules_append_rules_patch_static_parts_and_set_metrics() {
             WidgetPatchMap::new()
                 .button(ButtonPatch::new().icon_text_gap(gap))
                 .tooltip(TooltipPatch::new().panel(PartPatch::new().fill(Paint::Solid(RED))))
-                .spinner(SpinnerPatch::new().period_ms(500)),
+                .spinner(SpinnerPatch::new().period_ms(500.5)),
         )
         .button(
             ButtonRule::new()
@@ -984,7 +984,7 @@ fn widget_rules_append_rules_patch_static_parts_and_set_metrics() {
     assert_eq!(theme.tooltip.panel.fill, Paint::Solid(RED));
     assert!(theme.tooltip.panel.stated.contains(PartStated::FILL));
     assert_eq!(theme.tooltip.text, base.tooltip.text);
-    assert_eq!(theme.spinner.period_ms, Some(500));
+    assert_eq!(theme.spinner.period_ms, Some(500.5));
     assert_eq!(theme.spinner.diameter, base.spinner.diameter);
     assert_eq!(theme.checkbox, base.checkbox);
     assert!(theme.dead_rules().iter().all(|(_, dead)| dead.is_empty()));
