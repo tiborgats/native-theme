@@ -4816,6 +4816,8 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
                 // (measured): none
                 PartProp::Stroke(Stroke::None),
                 corners(SLIDER_TRACK_HEIGHT / 2.0),
+                // `slider.track`, `slider.active_track` transition: gnome.md E118 (the gap map)
+                PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
             ])
             .base(contrast_line(c)),
         SLIDER_TRACK_HEIGHT,
@@ -4834,6 +4836,7 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
             fill(roles.accent.fill),
             PartProp::Stroke(Stroke::None),
             corners(SLIDER_TRACK_HEIGHT / 2.0),
+            PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
         ])
         .rules(under_pointer, [fill(accent_hover)])
         .build();

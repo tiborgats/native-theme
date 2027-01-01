@@ -60580,6 +60580,24 @@ value = "none"
 source = "measured/gnome-rows.md GN-91.10: no line"
 
 [[entry]]
+row = "GNOME E118"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.track(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+
+[[entry]]
+row = "GNOME E118"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.track(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+
+[[entry]]
 row = "GNOME 1.37"
 release = "0.8.4"
 preset = "adwaita"
@@ -61684,6 +61702,24 @@ scheme = "dark"
 at = "slider.active_track(NONE).stroke"
 value = "none"
 source = "measured/gnome-rows.md GN-91.10: no line"
+
+[[entry]]
+row = "GNOME E118"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.active_track(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+
+[[entry]]
+row = "GNOME E118"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.active_track(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
+source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
 
 [[entry]]
 row = "GNOME E29"

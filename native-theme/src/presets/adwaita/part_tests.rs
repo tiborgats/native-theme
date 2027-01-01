@@ -320,6 +320,8 @@ fn what_gnome_shows_at_once_takes_no_time() {
             ("drop-down", theme.combo_box.field(NONE)),
             ("toggle", theme.segmented_control.segment(NONE)),
             ("radio", theme.radio.indicator(NONE)),
+            ("slider", theme.slider.track(NONE)),
+            ("slider, filled", theme.slider.active_track(NONE)),
         ] {
             assert_eq!(part.transition, Some(STATE_TRANSITION), "{what}");
         }
