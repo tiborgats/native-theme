@@ -239,12 +239,13 @@ fn a_system_with_two_icon_themes_shows_each_in_its_scheme() {
 }
 
 /// A `button-layout` as GNOME writes it: two lists parted by a colon, one
-/// list alone at the leading end, and names that are no caption button passed
-/// over.
+/// list alone at the leading end, an empty one no button, and names that are
+/// no caption button passed over.
 #[test]
 fn a_button_layout_is_two_lists() {
     use CaptionButtonKind::{Close, Maximize, Minimize};
-    let cases: [(&str, &[CaptionButtonKind], &[CaptionButtonKind]); 6] = [
+    let cases: [(&str, &[CaptionButtonKind], &[CaptionButtonKind]); 7] = [
+        ("", &[], &[]),
         ("appmenu:close", &[], &[Close]),
         (
             "appmenu:minimize,maximize,close",
