@@ -448,7 +448,7 @@ impl Moving {
 
     /// Whether the tab at `ix` is drawn over the others: the dragged tab,
     /// and the released one while it slides.
-    fn on_top(&self, ix: usize) -> bool {
+    pub(super) fn on_top(&self, ix: usize) -> bool {
         self.drag.is_some_and(|drag| drag.tab == ix) || self.released == Some(ix)
     }
 

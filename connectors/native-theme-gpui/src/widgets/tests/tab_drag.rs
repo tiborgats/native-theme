@@ -17,32 +17,43 @@ use super::*;
 const DRAG_NAMES: [&str; 2] = ["drag0", "drag1"];
 
 /// The application's side of a movable bar: its tabs' order, the selected
-/// index, the moves it was handed, whether it makes them, and the part of
-/// each tab the strip shows, as last told.
+/// index, the clicks and the moves it was handed, whether it makes the
+/// moves, and the part of each tab the strip shows, as last told.
 #[derive(Clone)]
 struct Tabs {
     order: Rc<RefCell<Vec<&'static str>>>,
     selected: Rc<Cell<usize>>,
+    clicks: Rc<RefCell<Vec<usize>>>,
     moves: Rc<RefCell<Vec<(usize, usize)>>>,
     follows: bool,
-    seen: Rc<RefCell<[Option<Bounds<Pixels>>; 2]>>,
+    seen: Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>,
 }
 
 impl Tabs {
+    /// [`DRAG_NAMES`]' tabs, moved by the application where it `follows`.
     fn new(follows: bool) -> Self {
         Self {
-            order: Rc::new(RefCell::new(DRAG_NAMES.to_vec())),
-            selected: Rc::default(),
-            moves: Rc::default(),
             follows,
-            seen: Rc::default(),
+            ..Self::of(&DRAG_NAMES)
+        }
+    }
+
+    /// The tabs `names`, moved by the application.
+    fn of(names: &[&'static str]) -> Self {
+        Self {
+            order: Rc::new(RefCell::new(names.to_vec())),
+            selected: Rc::default(),
+            clicks: Rc::default(),
+            moves: Rc::default(),
+            follows: true,
+            seen: Rc::new(RefCell::new(vec![None; names.len()])),
         }
     }
 }
 
-/// A window drawing a bar of [`DRAG_NAMES`]' tabs in `tabs`' order under
-/// `preset`'s light theme, movable, a click and a move told to `tabs` as an
-/// application keeps them.
+/// A window drawing a bar of `tabs` in their order under `preset`'s light
+/// theme, movable, a click and a move told to `tabs` as an application
+/// keeps them.
 fn drag_window<'a>(
     cx: &'a mut TestAppContext,
     preset: Preset,
@@ -64,7 +75,10 @@ fn drag_window<'a>(
                         .map(|name| Tab::new(name).debug_selector(|| name.into())),
                 )
                 .selected_index(tabs.selected.get())
-                .on_click(move |ix, _, _| clicked.selected.set(*ix))
+                .on_click(move |ix, _, _| {
+                    clicked.clicks.borrow_mut().push(*ix);
+                    clicked.selected.set(*ix);
+                })
                 .on_reorder(move |from, to, _, _| {
                     moved.moves.borrow_mut().push((from, to));
                     if !moved.follows {
@@ -220,6 +234,84 @@ fn a_dragged_tab_swaps_and_the_tabs_slide_into_their_slots(cx: &mut TestAppConte
         0,
         "the release's click chose nothing more"
     );
+}
+
+/// A press where the released tab slides over its neighbour is the released
+/// tab's, drawn on top, which is current already: the neighbour under it is
+/// not chosen. Where the tab on top lets the pointer through, the press
+/// makes the neighbour current.
+#[gpui::test]
+fn a_press_on_the_released_tab_chooses_none_under_it(cx: &mut TestAppContext) {
+    let tabs = Tabs::new(true);
+    let cx = drag_window(cx, Preset::KdeBreeze, &tabs);
+    let (first, second) = (bounds(cx, "drag0"), bounds(cx, "drag1"));
+    let at = second.center();
+    press(cx, at);
+    // The left edge 2 px past the first tab's middle: one swap.
+    let pointer = point(at.x - (second.left() - first.center().x) - px(2.0), at.y);
+    drag_to(cx, pointer);
+    assert_eq!(*tabs.moves.borrow(), vec![(1, 0)], "precondition");
+    after(cx, slide_ms() as u64);
+    release(cx, pointer);
+    let (on_top, under) = (bounds(cx, "drag1"), bounds(cx, "drag0"));
+    assert!(
+        under.left() + px(4.0) < on_top.right(),
+        "precondition: {on_top:?} over {under:?}"
+    );
+    let overlap = point((under.left() + on_top.right()) / 2., at.y);
+    press(cx, overlap);
+    assert_eq!(*tabs.clicks.borrow(), vec![1], "the first press alone");
+    release(cx, overlap);
+    assert_eq!(*tabs.clicks.borrow(), vec![1], "nor at the release");
+    assert_eq!(tabs.selected.get(), 0);
+}
+
+/// Whether a quad filled with `colour` has its middle in `b`.
+fn lit(cx: &mut VisualTestContext, b: Bounds<Pixels>, colour: Hsla) -> bool {
+    cx.update(|window, _| {
+        let b = b.scale(window.scale_factor());
+        scene_quads(window)
+            .iter()
+            .filter(|q| b.contains(&q.bounds.center()))
+            .filter_map(|q| q.background.as_solid())
+            .any(|painted| super::button::same(painted, colour))
+    })
+}
+
+/// K1175: the other tabs stay as they are under a drag: a tab grabbed near
+/// its left edge has the pointer over its neighbour, which is not lit. The
+/// pointer there without a drag lights it.
+#[gpui::test]
+fn a_drag_grabbed_off_centre_lights_no_neighbour(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let hovered = crate::fill_of(&r.tab.tab(WidgetState::HOVER), "tab.tab")
+        .ok()
+        .flatten()
+        .expect("kde-breeze fills a hovered tab");
+    let tabs = Tabs::new(true);
+    tabs.selected.set(1);
+    let cx = drag_window(cx, Preset::KdeBreeze, &tabs);
+    let (first, second) = (bounds(cx, "drag0"), bounds(cx, "drag1"));
+    let pointer = point(second.left() - px(12.0), second.center().y);
+    assert!(first.contains(&pointer), "precondition: over the neighbour");
+    // The hover fill's fade runs out within a second.
+    cx.simulate_mouse_move(pointer, None, Modifiers::default());
+    repaint(cx);
+    after(cx, 1000);
+    assert!(lit(cx, first, hovered), "precondition: lit without a drag");
+    let grabbed = point(second.left() + px(4.0), pointer.y);
+    press(cx, grabbed);
+    after(cx, 1000);
+    assert!(
+        !lit(cx, first, hovered),
+        "precondition: the pointer left it"
+    );
+    drag_to(cx, pointer);
+    after(cx, 1000);
+    let dragged = bounds(cx, "drag1");
+    assert!(dragged.contains(&pointer), "precondition: {dragged:?}");
+    assert!(tabs.moves.borrow().is_empty(), "precondition: no swap");
+    assert!(!lit(cx, first, hovered), "the neighbour under the drag");
 }
 
 /// K1175: a press moved no farther than `timings.drag_threshold_px` starts

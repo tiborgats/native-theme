@@ -2301,6 +2301,12 @@ impl RenderOnce for TabBar {
                             }
                         })
                     })
+                    // The tab drawn over the others keeps the pointer from
+                    // those under it: no press chooses them and none is
+                    // lit (K1175).
+                    .when(moving.read(cx).on_top(ix), |tab| {
+                        tab.block_mouse_except_scroll()
+                    })
                     .when_some(tab.selector, |tab, selector| {
                         tab.debug_selector(|| selector)
                     })
