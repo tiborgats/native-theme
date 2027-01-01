@@ -51682,7 +51682,7 @@ context = { window_active = false }
 
 [[not_taken]]
 row = "macOS 34"
-reason = "macos-golden-gate's toolbar button: the gradient of its body, its lit first and last rows (MAC-57.17, MAC-57.18) and the 4 more on each side of a title (MAC-57.16): one fill stands for the body, and no padding of the button is stated"
+reason = "macos-golden-gate's toolbar button: the gradient of its body and its lit first and last rows (MAC-57.17, MAC-57.18): one fill stands for the body"
 
 [[not_taken]]
 row = "macOS E30"
@@ -91851,6 +91851,42 @@ source = "measured/macos-rows.md MAC-60.59: the title 41 wide in a button of 55"
 [[entry]]
 row = "macOS E21"
 release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "toolbar.button(NONE).padding.top"
+value = 0.0
+source = "measured/macos-rows.md MAC-17.1, MAC-60.59: 22 high with a title and with an image: what it holds adds nothing to the height"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "toolbar.button(NONE).padding.bottom"
+value = 0.0
+source = "measured/macos-rows.md MAC-17.1, MAC-60.59: 22 high with a title and with an image: what it holds adds nothing to the height"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "toolbar.button(NONE).padding.top"
+value = 0.0
+source = "measured/macos-rows.md MAC-17.1, MAC-60.59: 22 high with a title and with an image: what it holds adds nothing to the height"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "toolbar.button(NONE).padding.bottom"
+value = 0.0
+source = "measured/macos-rows.md MAC-17.1, MAC-60.59: 22 high with a title and with an image: what it holds adds nothing to the height"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "toolbar.button(NONE).padding.left"
@@ -91887,6 +91923,42 @@ source = "measured/macos-rows.md MAC-60.59: the title at 8 in a button of 57"
 [[entry]]
 row = "macOS E21"
 release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "toolbar.button(NONE).padding.top"
+value = 0.0
+source = "measured/macos-rows.md MAC-17.1, MAC-57.16, MAC-60.59: 36 high with a title and with an image: what it holds adds nothing to the height"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "toolbar.button(NONE).padding.bottom"
+value = 0.0
+source = "measured/macos-rows.md MAC-17.1, MAC-57.16, MAC-60.59: 36 high with a title and with an image: what it holds adds nothing to the height"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "toolbar.button(NONE).padding.top"
+value = 0.0
+source = "measured/macos-rows.md MAC-17.1, MAC-57.16, MAC-60.59: 36 high with a title and with an image: what it holds adds nothing to the height"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "toolbar.button(NONE).padding.bottom"
+value = 0.0
+source = "measured/macos-rows.md MAC-17.1, MAC-57.16, MAC-60.59: 36 high with a title and with an image: what it holds adds nothing to the height"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "toolbar.button(NONE).padding.left"
@@ -91919,6 +91991,42 @@ scheme = "dark"
 at = "toolbar.button(NONE).padding.right"
 value = 12.0
 source = "measured/macos-rows.md MAC-60.59: the title 41 wide in a button of 65"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button(NONE).padding.top"
+value = 0.0
+source = "measured/macos-rows.md MAC-57.16: 36 high with a title, with an image and with both: what it holds adds nothing to the height"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button(NONE).padding.bottom"
+value = 0.0
+source = "measured/macos-rows.md MAC-57.16: 36 high with a title, with an image and with both: what it holds adds nothing to the height"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button(NONE).padding.top"
+value = 0.0
+source = "measured/macos-rows.md MAC-57.16: 36 high with a title, with an image and with both: what it holds adds nothing to the height"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button(NONE).padding.bottom"
+value = 0.0
+source = "measured/macos-rows.md MAC-57.16: 36 high with a title, with an image and with both: what it holds adds nothing to the height"
 
 [[entry]]
 row = "macOS 71"

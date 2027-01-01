@@ -3647,7 +3647,9 @@
         "fill": "#ffffff",
         "corners": "pill",
         "padding": {
+          "top": 0.0,
           "right": 8.0,
+          "bottom": 0.0,
           "left": 8.0
         },
         "min_size": [
