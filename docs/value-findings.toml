@@ -78853,3 +78853,39 @@ scheme = "dark"
 at = "typography.display.line_gap"
 value = 0.0
 source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.thumb(NONE).fill"
+value = "#ffffffd9"
+source = "measured/macos-rows.md MAC-60.29, derived: with the off track's #ffffff19 under it, it gives the #ffffffdd read"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.thumb(NONE).fill"
+value = "#ffffffd9"
+source = "measured/macos-rows.md MAC-60.29, derived: with the off track's #ffffff19 under it, it gives the #ffffffdd read"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.thumb(DISABLED).fill"
+value = "#ffffffd9"
+source = "measured/macos-rows.md MAC-60.29, platform-facts.md §2.21, derived: with the disabled track's #ffffff0d under it, it gives the #ffffffdb read"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.thumb(DISABLED).fill"
+value = "#ffffffd9"
+source = "measured/macos-rows.md MAC-60.29, platform-facts.md §2.21, derived: with the disabled track's #ffffff0d under it, it gives the #ffffffdb read"

@@ -2465,9 +2465,11 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `switch.unchecked_background`: platform-facts.md (§2.21): white at alpha 25/255 (measured),
     // systemFillColor's value (probe); over background_color #343434
     switch_unchecked: srgb8(0xffff_ff19),
-    // `switch.thumb_background`: platform-facts.md (§2.21): white at alpha 221/255 (measured,
-    // renders/darkAqua/switch-regular-off@2x.png)
-    switch_thumb: srgb8(0xffff_ffdd),
+    // `switch.thumb_background`: platform-facts.md (§2.21): white at alpha 221/255 with the off
+    // track under it (measured, renders/darkAqua/switch-regular-off@2x.png); over that track
+    // #ffffffd9 gives it, and over the track that is on, #077cfd, the #daecff read there (derived,
+    // measured/macos-rows.md MAC-60.29)
+    switch_thumb: srgb8(0xffff_ffd9),
     // `switch.track(PRESSED).fill`: the off track pressed, #fafafa at alpha 49/255, at rest #f5f5f5
     // at 26/255 (measured, os-probe run 45217592058, macOS 26, `*.pressed.switch_off` `common`)
     switch_pressed_unchecked: srgb8(0xfafa_fa31),
@@ -2475,9 +2477,10 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // (measured, os-probe run 40348854007, renders/darkAqua/switch-regular-disabled-off@2x.png);
     // over background_color #292929
     switch_disabled_unchecked: srgb8(0xffff_ff0d),
-    // `switch.disabled_thumb_color`: platform-facts.md (§2.21): white at alpha 219/255, where the
-    // enabled knob is 221/255 (measured, the same render); over background_color #dfdfdf
-    switch_disabled_thumb: Some(srgb8(0xffff_ffdb)),
+    // `switch.disabled_thumb_color`: platform-facts.md (§2.21): white at alpha 219/255 with the
+    // disabled track under it (measured, the same render), which the enabled knob's #ffffffd9
+    // gives (derived, measured/macos-rows.md MAC-60.29)
+    switch_disabled_thumb: Some(srgb8(0xffff_ffd9)),
     // `combo_box.background_color`: platform-facts.md (§2.24): drawn in secondarySystemFillColor's
     // value (measured; probe); over background_color #303030
     combo_background: srgb8(0xffff_ff14),

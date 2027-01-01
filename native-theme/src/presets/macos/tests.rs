@@ -173,6 +173,32 @@ fn a_part_on_a_translucent_track_gives_what_was_read_of_the_two() {
     }
 }
 
+/// The switch's knob of macOS 26 and 27 in dark lets the track through: over
+/// the off track, the disabled one and the one that is on it gives what was
+/// read there (platform-facts.md §2.21, macos-rows.md MAC-60.29). Stated as
+/// read over the off track, it held that track twice, #e4e4e4 for #e0e0e0 on
+/// the window's #1e1e1e.
+#[test]
+fn a_dark_knob_gives_what_was_read_over_its_track() {
+    for preset in [Preset::MacosTahoe, Preset::MacosGoldenGate] {
+        let ctx = ThemeContext::default().with_scheme(Scheme::Dark);
+        let theme = Theme::preset(preset).resolve(&ctx);
+        let (off, disabled) = (WidgetState::NONE, WidgetState::DISABLED);
+        let track = |state| solid(&theme.switch.track(state).fill);
+        for (state, under, want) in [
+            (off, track(off), 0xffff_ffdd),
+            (disabled, track(disabled), 0xffff_ffdb),
+            (WidgetState::CHECKED, Some(srgb8(0x077c_fdff)), 0xdaec_ffff),
+        ] {
+            let knob = solid(&theme.switch.thumb(state).fill);
+            let both = knob
+                .zip(under)
+                .map(|(knob, under)| knob.composite_over(under));
+            assert!(within(both, want, 1), "{preset:?} {state:?}: {both:?}");
+        }
+    }
+}
+
 /// The same under Increase Contrast, for what was read there: the separators,
 /// macOS 27's held segment and the disabled slider's filled part
 /// (macos-rows.md MAC-57.28, MAC-57.30, MAC-58.51).
