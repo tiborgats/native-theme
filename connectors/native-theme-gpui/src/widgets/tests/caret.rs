@@ -364,6 +364,36 @@ fn a_caret_of_the_fields_own_keeps_the_other_rules(cx: &mut TestAppContext) {
     }
 }
 
+/// Under `Unaffected` the field draws the caret itself with the theme's blink
+/// and where the theme states none, and leaves it to gpui-base with a blink
+/// the application installed. Were the installed blink not looked at, the
+/// field would draw that one too.
+#[gpui::test]
+fn an_applications_blink_stays_gpui_bases_where_typing_leaves_it_alone(cx: &mut TestAppContext) {
+    cx.update(gpui_component::init);
+    let typing = Some(CaretTyping::Unaffected);
+    let own = CursorBlink::blinking(Duration::from_millis(333));
+    for (stated, installed, drawn) in [
+        (true, None, true),
+        (false, None, true),
+        (true, Some(own), false),
+    ] {
+        let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+        blink(&mut r, 600, 600, None, None);
+        if !stated {
+            (r.caret.blink_on_ms, r.caret.blink_off_ms) = (None, None);
+        }
+        let look = cx.update(|cx| {
+            assert_eq!(crate::apply(&r, cx), Ok(()));
+            if let Some(own) = installed {
+                gpui_component::Theme::global_mut(cx).cursor_blink = own;
+            }
+            crate::widgets::caret::Look::of(&r, typing, cx)
+        });
+        assert_eq!(look.is_some(), drawn, "stated {stated}, {installed:?}");
+    }
+}
+
 /// The presets that state neither a width other than gpui-base's, a fade nor
 /// unequal times keep gpui-base's caret, kde-breeze's among them.
 #[gpui::test]

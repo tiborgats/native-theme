@@ -175,7 +175,7 @@ fn a_closed_popover_fades_out_where_it_stood(cx: &mut TestAppContext) {
         let panel = opened(cx, &page);
         assert!(alpha(cx, &r, panel).is_some_and(|a| a == 1.), "whole");
         let top = bounds(cx, "row").top();
-        cx.simulate_event(gpui::ScrollWheelEvent {
+        cx.simulate_event(gpui::ScrollEvent {
             position: panel.center(),
             delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-40.))),
             ..Default::default()

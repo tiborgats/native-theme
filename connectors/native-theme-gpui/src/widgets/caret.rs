@@ -165,8 +165,10 @@ impl Look {
             None => Blink::of(installed),
         };
         let width = width.unwrap_or(BASE_WIDTH);
-        // gpui-base's blink rests at a key.
-        let goes_on = typing == Some(CaretTyping::Unaffected) && !blink.off.is_zero();
+        // gpui-base's blink rests at a key; the application's own keeps that.
+        let goes_on = typing == Some(CaretTyping::Unaffected)
+            && applied.is_none_or(|applied| applied == installed)
+            && !blink.off.is_zero();
         (width != BASE_WIDTH || !blink.is_base() || goes_on).then_some(Self {
             width,
             blink,
