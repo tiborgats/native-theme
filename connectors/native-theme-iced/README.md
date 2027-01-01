@@ -3200,7 +3200,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
     `list.highlight(SELECTED)`'s fill in that line's place, its number in
     `list.item_label(SELECTED)`'s colour where its own is that fill's;
   - has no days that can't be chosen: every day is a choice, so the theme's
-    look of a refused day (`calendar.refused_day_fill`) is not drawn;
+    look of a refused day (`calendar.refused_day_fill`, and the line over it,
+    `refused_day_strike`) is not drawn;
+  - draws the weekdays' names as the days' numbers, in a day's colour at rest
+    and the same font and size: a size, a weight and a colour of their own
+    (`calendar.weekday_label`) are not drawn, and
+    `widgets::calendar_days_unmapped` names them;
   - lays its days itself, so the rule the theme lays them by on device
     pixels (`calendar.table_placement`) is not read, and holds no rows of
     dates to choose at once below them (`calendar.popup_date_actions`);

@@ -292,12 +292,13 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
             "calendar.day_label(DISABLED).*",
             "calendar.day_label(HOVER; variant=OtherMonth).*",
             "calendar.day_label(NONE; variant=Today).*",
+            "calendar.weekday_label*",
         ],
         kind: "no receiver",
         why: "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and \
              with no line, and tells none as today's, pressed or disabled, nor another month's \
-             under the pointer, and shows no calendar on a page \
-             (src/widgets/calendar.rs, `calendar_days_unmapped`)",
+             under the pointer, draws the weekdays' names in a day's own text, and shows no \
+             calendar on a page (src/widgets/calendar.rs, `calendar_days_unmapped`)",
     },
     UnreadHomes {
         homes: &[
@@ -308,8 +309,9 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
             "calendar.year_popup*",
         ],
         kind: "no receiver",
-        why: "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses and \
-             no year's own field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)",
+        why: "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses, \
+             whose fill and line (`refused_day_strike`) have no day to lie on, and no year's own \
+             field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)",
     },
     // Roles.
     UnreadHomes {

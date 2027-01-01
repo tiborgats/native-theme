@@ -5048,6 +5048,39 @@ fn a_calendars_own_days_are_drawn_or_named() -> TestResult {
     Ok(())
 }
 
+/// The weekdays' names are drawn as `iced_aw` draws a day's number, so a
+/// colour of their own is named where it is not the day's, and their size,
+/// their weight and the line over a day that cannot be chosen always.
+/// Without the three the theme's names are lost in silence.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn a_calendars_own_names_are_named() -> TestResult {
+    let of = |names: &str| -> Result<Vec<&'static str>, Box<dyn std::error::Error>> {
+        let mut r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        r.apply_patch(&ThemePatch::from_toml(&format!(
+            "[widgets.calendar]\n{names}\n\n\
+             [[widgets.calendar.rules]]\nday_label.color = \"#202020\"\n"
+        ))?);
+        Ok((crate::widgets::calendar_days_unmapped(&r).iter())
+            .map(crate::Unmapped::home)
+            .collect())
+    };
+    assert!(of("weekday_label.color = \"#202020\"")?.is_empty());
+    assert_eq!(
+        of(
+            "weekday_label = { color = \"#303030\", size_px = 12.0, weight = 600 }\n\
+            refused_day_strike = { color = \"#404040\", width = 1.0, side_em = 1.0 }"
+        )?,
+        [
+            "calendar.weekday_label.color",
+            "calendar.weekday_label.size_px",
+            "calendar.weekday_label.weight",
+            "calendar.refused_day_strike",
+        ]
+    );
+    Ok(())
+}
+
 /// A chosen day a theme shows by a line of its own alone: `iced_aw` draws
 /// no day's line, so it keeps the list's fill, its number the day's own, and
 /// the list's where the day's is that fill's colour. A day with a fill of
