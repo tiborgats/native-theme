@@ -114,8 +114,8 @@ fn another_font_has_no_baseline() {
 }
 
 /// The parts GNOME draws no line round say so, at rest (GN-91.3, .4, .6 to .8, .10, .11, .14,
-/// .17), under high contrast too but for those that have one there (gnome.md E29). A part that
-/// said nothing got a toolkit's own line.
+/// .17, GN-92.17), under high contrast too but for those that have one there (gnome.md E29). A part
+/// that said nothing got a toolkit's own line.
 #[test]
 fn the_parts_with_no_line_say_so() {
     let badge = StatusQuery::from(StatusKind::Information);
@@ -148,6 +148,11 @@ fn the_parts_with_no_line_say_so() {
             ("side bar row", theme.sidebar.item(NONE)),
             ("tool button", theme.toolbar.button(NONE)),
             ("toggle", theme.segmented_control.segment(NONE)),
+            ("tab's close button", theme.tab.close_button(NONE)),
+            (
+                "tab's close button, hovered",
+                theme.tab.close_button(WidgetState::HOVER),
+            ),
         ] {
             assert!(part.stated.contains(PartStated::STROKE), "{what}");
             assert_eq!(part.stroke, Stroke::None, "{what}");
@@ -176,6 +181,7 @@ fn the_parts_with_no_fill_or_shadow_say_so() {
             ("drop-down row", theme.combo_box.item(NONE)),
             ("frame", theme.group_box.container(NONE)),
             ("tab", theme.tab.tab(NONE)),
+            ("tab's close button", theme.tab.close_button(NONE)),
         ] {
             assert!(part.stated.contains(PartStated::SHADOWS), "{what}");
             assert_eq!(part.shadows, None, "{what}");
@@ -271,7 +277,8 @@ fn the_square_parts_are_square() {
 }
 
 /// The ring is 2 inside a drop-down, a list's row, a side bar's and a tab, and on no box of a check
-/// box, no list and no side bar (GN-15, GN-91.7, .8, .11, GN-92.10, .15). A container that said
+/// box, no list, no side bar and no tab's close button, which the keys pass over (GN-15, GN-91.7,
+/// .8, .11, GN-92.10, .15, .17). A container that said
 /// nothing got a ring beside its row's; a side bar whose row said nothing showed no focus at all.
 /// Its outer edge lies on the part's, with the part's corners: 9 on a side bar's row, 0 on a tab.
 #[test]
@@ -282,6 +289,7 @@ fn the_ring_is_on_the_part_gtk_draws_it_on() -> TestResult {
             ("radio", theme.radio.indicator(NONE)),
             ("list", theme.list.container(NONE)),
             ("side bar", theme.sidebar.container(NONE)),
+            ("tab's close button", theme.tab.close_button(NONE)),
         ] {
             assert!(part.stated.contains(PartStated::FOCUS), "{what}");
             assert!(part.focus.is_none(), "{what}");
@@ -313,9 +321,10 @@ fn the_ring_is_on_the_part_gtk_draws_it_on() -> TestResult {
 /// What GNOME shows at once says that it takes no time (GN-30, GN-73, GN-84.1, GN-84.2; gnome.md
 /// E60; a menu's item and a menu bar's title, a tab and its line, the slider's knob, the
 /// progress's length and the radio button's dot, GN-92.1, .2, .4, .6 to .8), and the other controls
-/// with a button's look change over its 200 ms (GN-73, gnome.md E118). Without the first a toolkit
-/// faded them by its own time. A mark and a dot are there at once (GN-92.8, .9), so nothing is
-/// revealed.
+/// with a button's look change over its 200 ms, on the curve of the recordings, a scroll bar evenly
+/// (GN-92.16, gnome.md E118). Without the first a toolkit faded them by its own time; on the
+/// ease-out quadratic a frame stood up to 0.017 of the way off, and a scroll bar on the others'
+/// curve 0.13. A mark and a dot are there at once (GN-92.8, .9), so nothing is revealed.
 #[test]
 fn what_gnome_shows_at_once_takes_no_time() {
     for theme in both_schemes() {
@@ -348,6 +357,19 @@ fn what_gnome_shows_at_once_takes_no_time() {
         ] {
             assert_eq!(part.transition, Some(STATE_TRANSITION), "{what}");
         }
+        assert_eq!(
+            [STATE_TRANSITION, SCROLLBAR_TRANSITION].map(|t| (t.duration_ms, t.delay_ms, t.timing)),
+            [
+                (200, 0, Timing::CubicBezier(0.25, 0.46, 0.45, 0.94)),
+                (200, 0, Timing::Linear),
+            ]
+        );
+        for (what, part) in [
+            ("scroll bar", theme.scrollbar.track(NONE)),
+            ("scroll bar's handle", theme.scrollbar.thumb(NONE)),
+        ] {
+            assert_eq!(part.transition, Some(SCROLLBAR_TRANSITION), "{what}");
+        }
         assert_eq!(theme.dialog.entrance_distance, Some(0.0));
         assert_eq!(theme.checkbox.check_reveal, None);
         assert_eq!(theme.radio.dot_reveal, None);
@@ -377,15 +399,7 @@ fn a_column_s_title_is_filled_under_the_pointer() {
             let header = theme.list.header(state);
             assert_eq!(header.fill, fill, "{state:?}");
             assert_eq!(header.corners, Corners::NONE, "{state:?}");
-            assert_eq!(
-                header.transition,
-                Some(Transition {
-                    duration_ms: 200,
-                    delay_ms: 0,
-                    timing: Timing::CubicBezier(0.25, 0.46, 0.45, 0.94),
-                }),
-                "{state:?}"
-            );
+            assert_eq!(header.transition, Some(STATE_TRANSITION), "{state:?}");
         }
     }
 }
@@ -405,10 +419,12 @@ fn a_dialog_s_line_stands_above_its_buttons() {
 }
 
 /// The next tooltip comes sooner for 500 ms, counted from the last one's closing, and then 61 ms
-/// after the pointer's last move (GN-92.12).
+/// after the pointer's last move (GN-92.12); it closes as the pointer leaves its control (GN-84.2,
+/// GN-84.3). With the last unstated gpui-base's own grace kept it 300 ms more.
 #[test]
 fn the_next_tooltip_comes_sooner_after_a_closing() {
     let timings = at(&ThemeContext::light()).timings;
+    assert_eq!(timings.tooltip_linger_ms, Some(0));
     assert_eq!(timings.tooltip_reshow_ms, Some(500));
     assert_eq!(timings.tooltip_reshow_from, Some(TooltipReshowFrom::Closed));
     assert_eq!(timings.tooltip_reshow_delay_ms, Some(61));

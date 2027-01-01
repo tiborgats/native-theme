@@ -658,6 +658,17 @@ a_field_is_read_back! {
 }
 
 a_field_is_read_back! {
+    /// `dialog.area_line_placement`, above the footer always; the line itself states none.
+    a_dialog_s_standing_line_s_place_is_read_back:
+    dialog.area_line_placement = crate::DialogAreaLinePlacement::FooterAlways;
+    ThemePatch::new().widget_rules(WidgetPatchMap::new().dialog(
+        DialogPatch::new().area_line_placement(crate::DialogAreaLinePlacement::FooterAlways),
+    ));
+    "[widgets.dialog]\narea_line_placement = \"footer_always\"\n";
+    "[widgets.dialog]\narea_line = { width = 1.0, color = \"#00ff00\" }\n"
+}
+
+a_field_is_read_back! {
     /// `timings.tooltip_reshow_from`; the next tooltip's delay states none.
     a_reshow_window_s_start_is_read_back:
     timings.tooltip_reshow_from = crate::TooltipReshowFrom::Closed;
