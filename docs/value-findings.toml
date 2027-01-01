@@ -51890,7 +51890,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "switch.thumb(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-73: at its end in the first frame"
 
 [[entry]]
@@ -51899,7 +51899,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "switch.thumb(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-73: at its end in the first frame"
 
 [[entry]]
@@ -56739,7 +56739,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "menu.panel(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-84.1: whole in its first frame"
 
 [[entry]]
@@ -56748,7 +56748,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "menu.panel(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-84.1: whole in its first frame"
 
 [[entry]]
@@ -57967,7 +57967,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "popover.panel.transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-84.1: whole in its first frame"
 
 [[entry]]
@@ -57976,7 +57976,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "popover.panel.transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-84.1: whole in its first frame"
 
 [[entry]]
@@ -58147,7 +58147,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "tooltip.panel.transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-84.2: whole in its first frame"
 
 [[entry]]
@@ -58156,7 +58156,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "tooltip.panel.transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-84.2: whole in its first frame"
 
 [[entry]]
@@ -59789,7 +59789,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "list.highlight(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-30, GN-73: in one frame"
 
 [[entry]]
@@ -59798,7 +59798,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "list.highlight(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-30, GN-73: in one frame"
 
 [[entry]]
@@ -61359,7 +61359,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "sidebar.item(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-30, GN-73: in one frame"
 
 [[entry]]
@@ -61368,7 +61368,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "sidebar.item(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-30, GN-73: in one frame"
 
 [[entry]]
@@ -62095,7 +62095,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "combo_box.list(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-84.1: a popover, whole in its first frame"
 
 [[entry]]
@@ -62104,7 +62104,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "combo_box.list(NONE).transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "measured/gnome-rows.md GN-84.1: a popover, whole in its first frame"
 
 [[entry]]
@@ -63697,7 +63697,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "calendar.popup.transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "gnome.md E60; measured/gnome-rows.md GN-84.1: a popover, whole in its first frame"
 
 [[entry]]
@@ -63706,7 +63706,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "calendar.popup.transition"
-value = "none"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 source = "gnome.md E60; measured/gnome-rows.md GN-84.1: a popover, whole in its first frame"
 
 [[not_taken]]

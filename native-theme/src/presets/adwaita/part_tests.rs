@@ -314,7 +314,7 @@ fn what_gnome_shows_at_once_takes_no_time() {
             ("calendar's popup", theme.calendar.popup.clone()),
         ] {
             assert!(part.stated.contains(PartStated::TRANSITION), "{what}");
-            assert_eq!(part.transition, None, "{what}");
+            assert_eq!(part.transition, Some(NO_TRANSITION), "{what}");
         }
         for (what, part) in [
             ("drop-down", theme.combo_box.field(NONE)),

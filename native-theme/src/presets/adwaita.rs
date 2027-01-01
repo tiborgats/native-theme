@@ -1352,6 +1352,15 @@ const STATE_TRANSITION: Transition = Transition {
     timing: Timing::CubicBezier(1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 1.0),
 };
 
+/// A part GNOME changes, or a panel it shows, at once.
+// `transition` of row fills, a switch's thumb and the panels: gnome-rows.md GN-30, GN-73, GN-84.1,
+// GN-84.2 (measured): in one frame, so 0 ms
+const NO_TRANSITION: Transition = Transition {
+    duration_ms: 0,
+    delay_ms: 0,
+    timing: Timing::Linear,
+};
+
 /// The size of a check box's box and of a radio button's circle.
 // `checkbox.indicator_width`: platform-facts.md (§2.5): min-width 14 plus padding 3 on each side
 const CHECKBOX_INDICATOR_SIZE: f32 = 20.0;
@@ -4056,7 +4065,7 @@ fn list(
             PartProp::Corners(Corners::NONE),
             PartProp::Margin(Edges::ZERO),
             // `list.highlight` transition: gnome-rows.md GN-30, GN-73 (measured): in one frame
-            PartProp::Transition(None),
+            PartProp::Transition(Some(NO_TRANSITION)),
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
@@ -4369,7 +4378,7 @@ fn tooltip(
         PartProp::Shadows(None),
         // `tooltip.panel` transition: gnome-rows.md GN-84.2 (measured); measured/gnome.md R2: there
         // in its first frame
-        PartProp::Transition(None),
+        PartProp::Transition(Some(NO_TRANSITION)),
     ]) {
         panel.apply(&prop);
     }
@@ -5691,7 +5700,7 @@ fn sidebar(
             // box is the fill's; GN-15 (measured): inside a list's row by its own width, 2
             focus_ring(roles, FOCUS_RING_OFFSET, motion),
             // `sidebar.item` transition: gnome-rows.md GN-30, GN-73 (measured): in one frame
-            PartProp::Transition(None),
+            PartProp::Transition(Some(NO_TRANSITION)),
         ])
         .base(clear_line(c))
         .rule(
@@ -5796,7 +5805,7 @@ fn popover_panel(c: &SchemeColors, layout: &LayoutMetrics) -> PartStyle {
         )),
         // `popover.panel`, `menu.panel`, `combo_box.list`, `calendar.popup` transition:
         // gnome-rows.md GN-84.1 (measured); measured/gnome.md R2: whole in its first frame
-        PartProp::Transition(None),
+        PartProp::Transition(Some(NO_TRANSITION)),
     ] {
         panel.apply(&prop);
     }
@@ -5902,7 +5911,7 @@ fn switch(
             PartProp::MaxSize([Some(SWITCH_THUMB_DIAMETER); 2]),
             // `switch.thumb` transition: gnome-rows.md GN-73 (measured): at its end in the first
             // frame
-            PartProp::Transition(None),
+            PartProp::Transition(Some(NO_TRANSITION)),
         ])
         // Hovered, $slider_hover_color, white, the on thumb's: gnome.md 3.19 (_switch.scss:36-39
         // at libadwaita 1.10.0).
