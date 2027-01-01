@@ -5,13 +5,25 @@ use super::button::painted;
 use super::*;
 
 use native_theme_egui::Blend as _;
-use native_theme_egui::native_theme::WidgetState as S;
+use native_theme_egui::native_theme::{
+    CheckboxRule, PartPatch, SegmentedControlRule, SwitchRule, ThemePatch, Timing, Transition,
+    WidgetState as S,
+};
 
 /// What a button or a drop-down shows: its frame's fill and line.
 type Frame = (egui::Color32, egui::Stroke);
 
 /// A part that shows neither.
 const NOTHING: Frame = (egui::Color32::TRANSPARENT, egui::Stroke::NONE);
+
+/// A part whose 90 ms transition draws no curve, which a theme file may not state.
+pub(super) fn undrawable() -> PartPatch {
+    PartPatch::new().transition(Some(Transition {
+        duration_ms: 90,
+        delay_ms: 0,
+        timing: Timing::CubicBezier(1.5, 0.0, 0.5, 1.0),
+    }))
+}
 
 /// A widget drawn at stated moments.
 pub(super) struct Scene<A> {
@@ -744,11 +756,8 @@ fn an_undrawable_transition_is_noted_and_at_once() {
     };
     let stock = NtTheme::preset(Preset::KdeBreeze);
     assert_eq!(of(&stock), vec![], "kde-breeze's all draw");
-    let broken = patched_theme(
-        Preset::KdeBreeze,
-        "[[widgets.switch.rules]]\nstates = []\n\
-         thumb.transition = { duration_ms = 90, delay_ms = 0, timing ={ cubic_bezier = [1.5, 0.0, 0.5, 1.0] } }\n",
-    );
+    let broken = NtTheme::preset(Preset::KdeBreeze)
+        .with_patch(ThemePatch::new().switch(SwitchRule::new().thumb(undrawable())));
     assert_eq!(noted(&of(&broken)), 1, "{:?}", of(&broken));
 }
 
@@ -765,8 +774,29 @@ fn each_state_and_property_a_widget_does_not_draw_is_noted() {
         crate::motion::noted(&light(&theme), &mut notes);
         notes
     };
-    let bad =
-        "{ duration_ms = 90, delay_ms = 0, timing = { cubic_bezier = [1.5, 0.0, 0.5, 1.0] } }";
+    for (patch, home) in [
+        (
+            ThemePatch::new().checkbox(
+                CheckboxRule::new()
+                    .states(S::CHECKED)
+                    .indicator(undrawable()),
+            ),
+            "checkbox.indicator(CHECKED).transition",
+        ),
+        (
+            ThemePatch::new().segmented_control(
+                SegmentedControlRule::new()
+                    .states(S::SELECTED)
+                    .segment(undrawable()),
+            ),
+            "segmented_control.segment(SELECTED).transition",
+        ),
+    ] {
+        let mut notes = Vec::new();
+        let theme = NtTheme::preset(Preset::KdeBreeze).with_patch(patch);
+        crate::motion::noted(&light(&theme), &mut notes);
+        assert_eq!(notes, vec![native_theme_egui::Note::unmapped(home)]);
+    }
     let fade = |property: &str| {
         format!(
             "[{{ flags = [\"hover\"], unless = [], properties = [\"{property}\"], \
@@ -774,16 +804,6 @@ fn each_state_and_property_a_widget_does_not_draw_is_noted() {
         )
     };
     for (widget, rule, home) in [
-        (
-            "checkbox",
-            format!("states = [\"checked\"]\nindicator.transition = {bad}"),
-            Some("checkbox.indicator(CHECKED).transition"),
-        ),
-        (
-            "segmented_control",
-            format!("states = [\"selected\"]\nsegment.transition = {bad}"),
-            Some("segmented_control.segment(SELECTED).transition"),
-        ),
         (
             "segmented_control",
             format!("states = []\nsegment.fades = {}", fade("stroke")),

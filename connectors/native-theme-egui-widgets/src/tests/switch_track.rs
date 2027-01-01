@@ -1,10 +1,10 @@
 //! A switch whose track goes to its new look by a transition of its own, as GNOME's does in 200 ms
 //! while its thumb stands at its new end at once (the 0.8.4 specification, GNOME's motion).
 
-use super::motion::Scene;
+use super::motion::{Scene, undrawable};
 use super::*;
 
-use native_theme_egui::native_theme::MotionPreference;
+use native_theme_egui::native_theme::{MotionPreference, SwitchRule, ThemePatch};
 use native_theme_egui::{Blend as _, Note};
 
 const TRACK: &str = "[[widgets.switch.rules]]\nstates = []\ntrack.fill = \"#000000\"\n\
@@ -76,9 +76,9 @@ fn a_fill_that_follows_the_thumb_does_not_blend() -> TestResult {
 /// nothing says why the track changes at once.
 #[test]
 fn a_tracks_undrawable_transition_is_noted() {
-    let broken = TRACK.replace("\"linear\"", "{ cubic_bezier = [1.5, 0.0, 0.5, 1.0] }");
+    let broken = NtTheme::preset(Preset::Adwaita)
+        .with_patch(ThemePatch::new().switch(SwitchRule::new().track(undrawable())));
     let mut notes = Vec::new();
-    let r = light(&patched_theme(Preset::Adwaita, &broken));
-    crate::motion::noted(&r, &mut notes);
+    crate::motion::noted(&light(&broken), &mut notes);
     assert_eq!(notes, vec![Note::unmapped("switch.track(NONE).transition")]);
 }
