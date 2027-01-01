@@ -2,9 +2,19 @@
 //! Preferences, About): one widget whether a dialog is there or not, so the
 //! diff keeps the window's tree, and with it where each page is scrolled, as
 //! a dialog comes and goes. A tree of another shape would lose both.
+//!
+//! The connector's `widgets::Dialog`, which keeps its base the same way and
+//! which the dialog of roles is, does not fit these three: where the theme
+//! states no other width it is as wide as its content, and its content ends
+//! at the theme's padding, none where that is unstated, while these are as
+//! wide as `dialog.panel.max_size` lets them be, padded as gpui's where the
+//! theme states nothing (`dialog_padding`); it has a close button only where
+//! the theme states `dialog.close_button`; and it hides an open menu of its
+//! base without closing it, so the menu stands there again after the dialog,
+//! which a key opens over an open menu here.
 
 use iced::advanced::layout::{Limits, Node};
-use iced::advanced::widget::operation::Focusable;
+use iced::advanced::widget::operation::{Focusable, Scrollable, TextInput};
 use iced::advanced::widget::{Id, Operation, Tree, tree};
 use iced::advanced::{Clipboard, Layout, Shell, Widget, mouse, overlay, renderer};
 use iced::{Element, Event, Length, Rectangle, Size, Theme, Vector, keyboard, touch, window};
@@ -13,7 +23,8 @@ use iced::{Element, Event, Length, Rectangle, Size, Theme, Vector, keyboard, tou
 /// drop-downs close, and the control that holds the keyboard focus gives it
 /// up, and has it back once the dialog is gone: the control of its id, else,
 /// on the same `page`, the one in its place among as many. Meanwhile it takes
-/// no key and no pointer, and shows no overlay.
+/// no key and no pointer, shows no overlay, and no operation finds a control
+/// in it that takes the focus or a letter ([`Covered`]).
 pub fn under_dialog<'a, Message: 'a>(
     content: impl Into<Element<'a, Message>>,
     covered: bool,
@@ -88,7 +99,46 @@ impl Operation for Count {
     }
 }
 
-/// Gives the focus to the control of the id, or to the one at the place.
+/// An operation on the content while it is covered: it reaches everything but
+/// the focus of the controls and what they say of themselves beside it
+/// (`Operation::custom`), by which the connector's hand their letters to the
+/// window (`widgets::MnemonicLine`), as its own `Dialog` keeps them from its
+/// base. A letter of the page would else take the focus from the dialog.
+struct Covered<'o>(&'o mut dyn Operation);
+
+impl Operation for Covered<'_> {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        self.0
+            .traverse(&mut |operation| operate(&mut Covered(operation)));
+    }
+
+    fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
+        self.0.container(id, bounds);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        bounds: Rectangle,
+        content_bounds: Rectangle,
+        translation: Vector,
+        state: &mut dyn Scrollable,
+    ) {
+        self.0
+            .scrollable(id, bounds, content_bounds, translation, state);
+    }
+
+    fn text_input(&mut self, id: Option<&Id>, bounds: Rectangle, state: &mut dyn TextInput) {
+        self.0.text_input(id, bounds, state);
+    }
+
+    fn text(&mut self, id: Option<&Id>, bounds: Rectangle, text: &str) {
+        self.0.text(id, bounds, text);
+    }
+}
+
+/// Gives the focus to the control of the id, or to the one at the place, and
+/// takes it from any other.
 struct Give {
     id: Option<Id>,
     at: usize,
@@ -107,6 +157,8 @@ impl Operation for Give {
         };
         if is_it {
             state.focus();
+        } else if state.is_focused() {
+            state.unfocus();
         }
         self.seen += 1;
     }
@@ -253,9 +305,12 @@ impl<Message> Widget<Message, Theme, iced::Renderer> for UnderDialog<'_, Message
             return;
         };
         self.settle(state, content, layout, renderer);
-        self.content
-            .as_widget_mut()
-            .operate(content, layout, renderer, operation);
+        let widget = self.content.as_widget_mut();
+        if self.covered {
+            widget.operate(content, layout, renderer, &mut Covered(operation));
+        } else {
+            widget.operate(content, layout, renderer, operation);
+        }
     }
 
     fn update(

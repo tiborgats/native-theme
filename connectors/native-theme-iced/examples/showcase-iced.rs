@@ -3438,10 +3438,8 @@ fn update(state: &mut State, message: Message) -> iced::Task<Message> {
 /// moves the focus (K933, K1157), which tell the field they reach that
 /// Tab or Shift+Tab brought the focus (K957). While a dialog is open
 /// (`in_dialog`) the move stays inside it, as a native modal dialog keeps
-/// its Tab order: `Stack::operate` walks every layer (iced_widget 0.14.2
-/// `src/stack.rs:210-229`), so a move over the whole tree would focus the
-/// window's widgets under the dialog, which `opaque` hands the keys on to
-/// (`src/helpers.rs:671-682`).
+/// its Tab order; the window under it has no control to give the focus to
+/// then ([`under_dialog`]).
 fn move_focus(in_dialog: bool, forward: bool) -> iced::Task<Message> {
     use iced::advanced::widget::operation::{Operation, scope};
     use native_theme_iced::widgets::{focus_next_by_tab, focus_previous_by_tab};
@@ -53070,9 +53068,7 @@ mod tests {
     /// With a dialog open, Tab and Shift+Tab keep the keyboard focus inside
     /// it, as a native modal dialog keeps its Tab order: the page is the
     /// window and the dialog in a stack, and iced's `Stack::operate` walks
-    /// every layer (iced_widget 0.14.2 `src/stack.rs:210-229`), so a move
-    /// over the whole tree would focus a widget of the window under the
-    /// dialog, which `opaque` hands the keys on to (`src/helpers.rs:671-682`).
+    /// every layer (iced_widget 0.14.2 `src/stack.rs:210-229`).
     /// The command palette open with nothing focused: Tab focuses a widget,
     /// and every focused widget is inside the dialog; after Shift+Tab every
     /// focused widget still is.
@@ -53143,6 +53139,134 @@ mod tests {
                 field,
                 "{overlay:?}: closed, the field has no focus again"
             );
+        }
+    }
+
+    /// What a dialog covers gives the focus up, not only hides it
+    /// ([`under_dialog`]): a field that held it offers no control to an
+    /// operation while covered, and uncovered on another page no longer
+    /// holds the focus, on its own page does.
+    #[test]
+    fn a_covered_control_holds_no_focus() {
+        let window = |covered: bool, page: usize| {
+            under_dialog::under_dialog(
+                text_input("", "").on_input(Message::TextInputChanged),
+                covered,
+                page,
+            )
+        };
+        let size = Size::new(200.0, 50.0);
+        for (page, back) in [(0, Some(0)), (1, None)] {
+            let mut renderer = headless();
+            let cache = {
+                let mut ui =
+                    UserInterface::build(window(false, 0), size, Default::default(), &mut renderer);
+                run_task(
+                    &mut ui,
+                    &renderer,
+                    iced::widget::operation::focus_next::<Message>(),
+                );
+                let count = focus_count(&mut ui, &renderer, false);
+                assert_eq!(count.focused, Some(0), "the field took no focus");
+                ui.into_cache()
+            };
+            let cache = {
+                let mut ui = UserInterface::build(window(true, 0), size, cache, &mut renderer);
+                let count = focus_count(&mut ui, &renderer, false);
+                assert_eq!((count.focused, count.total), (None, 0), "covered");
+                ui.into_cache()
+            };
+            let mut ui = UserInterface::build(window(false, page), size, cache, &mut renderer);
+            let count = focus_count(&mut ui, &renderer, false);
+            assert_eq!(
+                (count.focused, count.total),
+                (back, 1),
+                "uncovered on page {page}"
+            );
+        }
+    }
+
+    /// Alt and a letter of the page under a dialog does nothing: with the
+    /// command palette open over the Buttons page, whose controls mark N, D,
+    /// W and S ([`letters`]), each leaves the focus on the query, sends no
+    /// message and is not used up. The window asked the covered controls too:
+    /// N, D and W took the focus from the query, and S went nowhere. The
+    /// press carries no text, as iced's own field, which the query is, types
+    /// a letter with Alt held too.
+    #[test]
+    fn a_letter_of_the_page_does_nothing_under_a_dialog() {
+        let mut state = page_state("kde-breeze", Tab::Buttons);
+        let mut renderer = headless();
+        let cache = {
+            let mut ui = operable(&state, Default::default(), &mut renderer);
+            let _ = drawn(&mut ui, &mut renderer, &state.current_theme);
+            ui.into_cache()
+        };
+        let open = update(&mut state, Message::Open(Overlay::CommandPalette));
+        let mut ui = operable(&state, cache, &mut renderer);
+        run_task(&mut ui, &renderer, open);
+        for letter in ["n", "d", "w", "s"] {
+            let mut told = Vec::new();
+            let (_, statuses) = ui.update(
+                &[Event::Keyboard(alt_press(letter, false))],
+                mouse::Cursor::Unavailable,
+                &mut renderer,
+                &mut iced::advanced::clipboard::Null,
+                &mut told,
+            );
+            assert!(told.is_empty(), "Alt+{letter}: {told:?}");
+            assert_eq!(
+                statuses,
+                [iced::event::Status::Ignored],
+                "Alt+{letter} was used up"
+            );
+            assert_eq!(
+                focused_id(&mut ui, &renderer),
+                Some(iced::widget::Id::new(PALETTE_QUERY_ID)),
+                "Alt+{letter}: the focus"
+            );
+            assert_eq!(
+                focused_in_and_out(&mut ui, &renderer),
+                (1, 1),
+                "Alt+{letter}: one control holds the focus"
+            );
+        }
+        let cache = ui.into_cache();
+        let _ = update(&mut state, Message::CloseOverlay);
+        let mut ui = operable(&state, cache, &mut renderer);
+        assert_eq!(
+            focused_id(&mut ui, &renderer),
+            None,
+            "a control of the page took the focus under the dialog"
+        );
+    }
+
+    /// Alt and `letter` pressed, with the text it types where `text`.
+    fn alt_press(letter: &'static str, text: bool) -> iced::keyboard::Event {
+        use iced::keyboard::{Key, Location, Modifiers, key};
+        iced::keyboard::Event::KeyPressed {
+            key: Key::Character(letter.into()),
+            modified_key: Key::Character(letter.into()),
+            physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+            location: Location::Standard,
+            modifiers: Modifiers::ALT,
+            text: text.then(|| letter.into()),
+            repeat: false,
+        }
+    }
+
+    /// The id of the control of `ui` that holds the focus.
+    fn focused_id(
+        ui: &mut UserInterface<'_, Message, iced::Theme, iced::Renderer>,
+        renderer: &iced::Renderer,
+    ) -> Option<iced::widget::Id> {
+        use iced::advanced::widget::Operation;
+        use iced::advanced::widget::operation::{self, Outcome, focusable};
+        let mut find = focusable::find_focused();
+        ui.operate(renderer, &mut operation::black_box(&mut find));
+        match find.finish() {
+            Outcome::Some(id) => Some(id),
+            _ => None,
         }
     }
 
@@ -53414,18 +53538,6 @@ mod tests {
     /// message and no focus.
     #[test]
     fn a_control_with_a_letter_takes_alt_and_it() {
-        use iced::advanced::widget::Operation;
-        use iced::advanced::widget::operation::{self, Outcome, focusable};
-        use iced::keyboard::{Key, Location, Modifiers, key};
-        let focused = |ui: &mut UserInterface<'_, Message, iced::Theme, iced::Renderer>,
-                       renderer: &iced::Renderer| {
-            let mut find = focusable::find_focused();
-            ui.operate(renderer, &mut operation::black_box(&mut find));
-            match find.finish() {
-                Outcome::Some(id) => Some(id),
-                _ => None,
-            }
-        };
         for preset in ["kde-breeze", "adwaita"] {
             let mut state = page_state(preset, Tab::Buttons);
             let marked = native_theme::fonts::mnemonic_keys_active(
@@ -53443,17 +53555,8 @@ mod tests {
                 {
                     let mut ui = operable(&state, Default::default(), &mut renderer);
                     let _ = drawn(&mut ui, &mut renderer, &state.current_theme);
-                    let press = iced::keyboard::Event::KeyPressed {
-                        key: Key::Character(letter.into()),
-                        modified_key: Key::Character(letter.into()),
-                        physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
-                        location: Location::Standard,
-                        modifiers: Modifiers::ALT,
-                        text: Some(letter.into()),
-                        repeat: false,
-                    };
                     let (_, statuses) = ui.update(
-                        &[Event::Keyboard(press)],
+                        &[Event::Keyboard(alt_press(letter, true))],
                         mouse::Cursor::Unavailable,
                         &mut renderer,
                         &mut iced::advanced::clipboard::Null,
@@ -53465,7 +53568,7 @@ mod tests {
                         "{preset}: Alt+{letter}: {statuses:?}"
                     );
                     assert_eq!(
-                        focused(&mut ui, &renderer),
+                        focused_id(&mut ui, &renderer),
                         focus.filter(|_| marked).map(iced::widget::Id::new),
                         "{preset}: Alt+{letter}: the focus"
                     );
