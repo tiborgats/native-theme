@@ -116,11 +116,6 @@ pub fn loaded_table(
 /// the installed theme `native`.
 pub fn loading_table(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     let (info, framed) = table_frame(WidgetInfo::new("DataTable").variant("loading"), t, native);
-    let info = if framed {
-        info
-    } else {
-        info.config("border-radius", format!("radius: {}px", t.radius.as_f32()))
-    };
     loads(bars(table_bars(info, native.is_some(), framed), t))
         .color(claim(
             "placeholder header's bg",

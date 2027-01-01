@@ -16,6 +16,8 @@ use gpui_component::{
 
 #[cfg(feature = "widgets")]
 use super::framed_table;
+#[cfg(not(feature = "widgets"))]
+use super::table_bordered;
 use super::{
     DataTableLook, ListRowState, applies, framed_rows, kit_row, list_gutter, selected_row_shaped,
     tree_row,
@@ -425,12 +427,15 @@ pub(super) fn kit_table<D: TableDelegate>(
         framed_table(cx, id, state, TABLE_HEIGHT, table)
     }
     #[cfg(not(feature = "widgets"))]
-    refined(
-        table.bordered(true).info(ui, id, table_info),
-        look.style.as_ref(),
-    )
-    .h(TABLE_HEIGHT)
-    .debug_selector(move || id.into())
+    {
+        let bordered = table_bordered(cx, &mut table_info);
+        refined(
+            table.bordered(bordered).info(ui, id, table_info),
+            look.style.as_ref(),
+        )
+        .h(TABLE_HEIGHT)
+        .debug_selector(move || id.into())
+    }
 }
 
 /// A table whose cells are selected, a range of them at a time

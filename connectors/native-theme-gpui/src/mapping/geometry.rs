@@ -868,6 +868,16 @@ builders! {
     /// `src/sizing.rs:323-333`), so it inherits the container's, which
     /// [`table`] sets.
     list_header_height -> Option<Pixels>;
+    /// For `DataTable::bordered` (gpui-component 1.2.0
+    /// `src/table/data_table.rs`), on unless the caller turns it off:
+    /// whether `list.container(NONE).stroke` states a line. Without it the
+    /// `DataTable` draws no line, and its corners and its header's are
+    /// square, as [`list`] gives a `List` or a `Tree` none the theme does
+    /// not state. With it the line is gpui-component's, 1 px in
+    /// `Theme::border` round `Theme::radius`, neither of which a caller can
+    /// change; [`widgets::ViewFrame`](crate::widgets::ViewFrame) draws the
+    /// theme's own line round a table, which then takes none.
+    data_table_bordered -> bool;
     /// `Icon::with_size` for toolbar icons:
     /// `toolbar.button_icon(NONE).size`; gpui-component's own default,
     /// `Size::Medium`, where the theme leaves it unstated.
@@ -1970,10 +1980,10 @@ mod tests {
         names
     }
 
-    /// The fewest builders this file declares: the 62 entries of its
+    /// The fewest builders this file declares: the 63 entries of its
     /// `builders!` invocation and its 17 explicit functions, so a scan that
     /// reads none of either cannot pass.
-    const LEAST_BUILDERS: usize = 79;
+    const LEAST_BUILDERS: usize = 80;
 
     /// 5481: where `rich_text.code` states no fill (adwaita), inline code is
     /// filled in the `Theme::muted` the connector installs, a code block's

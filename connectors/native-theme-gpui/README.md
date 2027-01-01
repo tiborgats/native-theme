@@ -291,7 +291,8 @@ Key builders in `geometry` (see the API reference on docs.rs for the full list):
 - **Chrome & containers:** `title_bar`, `title_bar_inactive`, `toolbar`,
   `toolbar_button_rest`, `toolbar_button_checked`, `status_bar`, `list`,
   `list_item`, `list_item_selected`, `table`, `data_table_size`,
-  `list_header_height`, `group_box` (the frame, the title and the content of a
+  `list_header_height`, `data_table_bordered` (whether the theme states a line
+  round a list, for `DataTable::bordered`), `group_box` (the frame, the title and the content of a
   `Normal` `GroupBox`), `group_box_content` (a card's look), `sidebar` (its
   width), `calendar` (its box on a page), `tag`, `status_tag`, `accordion`, `accordion_title`,
   `accordion_hover`, `scrollbar_gutter`.

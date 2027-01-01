@@ -8097,6 +8097,18 @@ impl DataTableLook {
     }
 }
 
+/// Whether a `DataTable` no frame of the connector's holds draws
+/// gpui-component's line and round corners: as
+/// `geometry::data_table_bordered` says, its geometry line added to
+/// `table_info`; gpui-component's default, that it does, with no native
+/// theme.
+#[cfg(not(feature = "widgets"))]
+fn table_bordered(cx: &App, table_info: &mut WidgetInfo) -> bool {
+    use native_theme_gpui::geometry;
+    let build = geometry::data_table_bordered;
+    info::native_value(cx, build, "data_table_bordered", table_info).unwrap_or(true)
+}
+
 /// The connector's frame round `table`, a `DataTable` over `state` without
 /// gpui-component's line and focus ring, and its scroll bars, `height` tall:
 /// `widgets::ViewFrame`. The bars are on the table's own handles, in place
@@ -8129,7 +8141,7 @@ fn framed_table<D: TableDelegate>(
         )
 }
 
-/// The bordered `DataTable` over `state`, striped where
+/// The Data page's `DataTable` over `state`, striped where
 /// `support::data_table_stripes` says, `height` tall, its header
 /// row `native_theme_gpui::geometry::list_header_height` tall where the theme states one
 /// and its body rows' height otherwise. Its rows report themselves through
@@ -8186,12 +8198,15 @@ pub(crate) fn data_table(
         framed_table(cx, id, state, height, room)
     }
     #[cfg(not(feature = "widgets"))]
-    refined(
-        table.bordered(true).info(ui, id, table_info),
-        style.as_ref(),
-    )
-    .h(height)
-    .debug_selector(move || id.into())
+    {
+        let bordered = table_bordered(cx, &mut table_info);
+        refined(
+            table.bordered(bordered).info(ui, id, table_info),
+            style.as_ref(),
+        )
+        .h(height)
+        .debug_selector(move || id.into())
+    }
 }
 
 /// The state of one of the `DataTable`'s own rows, as the table's events

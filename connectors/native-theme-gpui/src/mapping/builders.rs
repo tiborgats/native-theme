@@ -1834,6 +1834,14 @@ fn disabled_field_line(r: &ResolvedTheme) -> Option<Hsla> {
     .or_else(|| r.colors.window.border.map(hsla))
 }
 
+/// [`super::geometry::data_table_bordered`]: a stroke gpui has no one line
+/// for is a line too.
+pub(crate) fn data_table_bordered(r: &ResolvedTheme) -> Mapped<bool> {
+    let container = r.list.container(WidgetState::NONE);
+    Ok(container.stated.contains(PartStated::STROKE)
+        && stroke_width_of(&container).is_none_or(|width| width > 0.0))
+}
+
 #[cfg(test)]
 mod tests {
     use gpui::{AbsoluteLength, TestAppContext};
@@ -2234,6 +2242,27 @@ mod tests {
         assert_eq!(at(Preset::KdeBreeze)?, Some(true));
         assert_eq!(at(Preset::Adwaita)?, Some(true));
         assert_eq!(at(Preset::Material3)?, None);
+        Ok(())
+    }
+
+    /// A list stands in no line of its own under adwaita and windows-11,
+    /// which state none, and under macOS, which states no stroke; under
+    /// kde-breeze, material-3 and ios-13 it stands in one.
+    #[test]
+    fn a_data_table_has_a_line_where_the_list_states_one() -> Mapped<()> {
+        for (preset, lined) in [
+            (Preset::KdeBreeze, true),
+            (Preset::Material3, true),
+            (Preset::Ios13, true),
+            (Preset::Adwaita, false),
+            (Preset::Windows11, false),
+            (Preset::MacosMonterey, false),
+            (Preset::MacosTahoe, false),
+            (Preset::MacosGoldenGate, false),
+        ] {
+            let r = Theme::preset(preset).resolve(&ThemeContext::light());
+            assert_eq!(data_table_bordered(&r)?, lined, "{preset:?}");
+        }
         Ok(())
     }
 

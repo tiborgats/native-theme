@@ -658,6 +658,10 @@ pub const GEOMETRY_NOTES: &[(&str, &str)] = &[
         "list.header(NONE).min_size[1], the height of a table's header row, which DataTable::header_row_height takes (table/data_table.rs, DataTable::header_row_height); where the theme states none, nothing is set and the header keeps the body rows' height (table/state.rs, header_row_height); above a text scale of 1 at least list.item_label(NONE)'s scaled line box at typography.line_height_multiplier, upstream's own cell padding and the header row's 1px bottom border (table/state.rs, border_b_1): a Size::Size header cell sets no text size and inherits the container's, which geometry::table gives list.item_label(NONE) (sizing.rs, table_cell_size)",
     ),
     (
+        "data_table_bordered",
+        "whether list.container(NONE).stroke states a line, which DataTable::bordered takes: where it states none the DataTable draws none, its corners and its header's square (table/data_table.rs, DataTable::bordered; table/state.rs, header_corner_radius); where it states one the line and the corners are gpui-component's, which no caller changes",
+    ),
+    (
         "input",
         "input.field(NONE).min_size[1], or the line, the vertical padding and the stroke the theme states where they come to more, by the control-height rule (the text's stated line as the line height, else typography.line_height_multiplier; that height at a text scale of 1 or less, a minimum with an automatic height above 1; upstream's height where the theme states none), the padding sides input.field(NONE) states -- which reach the field, because upstream pads it before the refinement (input/input.rs, Input::render: input_px then refine_style) --, its corner radius and stroke width, and input.text(NONE)'s font including its colour -- the root sets foreground before the refinement and the editor paints the field's text in the root's, so foreground without it (gpui-component/input/input.rs:991, text_color; gpui-base/input/base/element.rs, prepaint)",
     ),
