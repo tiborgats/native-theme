@@ -169,6 +169,9 @@ struct Section {
 /// chooses nothing, a letter chooses the first item that begins with the
 /// letters typed, a press chooses, and an item pressed that is shown in part
 /// is scrolled whole after the theme's wait (`timings.row_reveal_wait_ms()`).
+/// Where the theme says when a left press chooses its item
+/// (`sidebar.selects_at_press`), at once or by the click at its release, as
+/// macOS 27, that holds under every one of these.
 /// Every other key is gpui-component's in both, and GNOME's click chooses at
 /// its release. Where it states WinUI 3's navigation view the keys are
 /// gpui-component's, a click gives the focus as it chooses, and the focus
@@ -577,6 +580,10 @@ struct Look {
     /// The toolkit whose rules the side bar follows, as the theme states it;
     /// `None` for gpui-component's.
     toolkit: Option<Toolkit>,
+    /// Whether a left press chooses its item, not the click at its release:
+    /// as the theme states it (`sidebar.selects_at_press`), else macOS's
+    /// alone, as on macOS 15 and 26 (macos-rows.md MAC-57.22).
+    at_press: bool,
 }
 
 impl Look {
@@ -638,6 +645,9 @@ impl Look {
                 .flatten(),
             page_view: Toolkit::sidebar(r) == Some(Toolkit::Qt),
             toolkit: Toolkit::sidebar(r),
+            at_press: s
+                .selects_at_press
+                .unwrap_or(Toolkit::sidebar(r) == Some(Toolkit::AppKit)),
         })
     }
 }
@@ -1845,20 +1855,22 @@ impl RowContext<'_> {
                         at_press(event, window, cx);
                     }
                 };
-                // macOS 15 and 26 draw the item chosen at the press
-                // (macos-rows.md MAC-57.22).
-                let appkit = toolkit == Some(Toolkit::AppKit);
+                let at_once = self.look.at_press;
                 let gnome = toolkit == Some(Toolkit::Gtk);
                 let strayed = self.wait.clone();
                 row.when(page_view, |row| {
-                    row.on_mouse_down(gpui::MouseButton::Left, move |event, window, cx| {
-                        let (wait, scroll, places) = &pressed;
-                        press_on_item((wait, scroll, places), ix, event, window, cx);
-                    })
-                    .on_mouse_down(gpui::MouseButton::Right, other.clone())
-                    .on_mouse_down(gpui::MouseButton::Middle, other)
+                    let row = if at_once {
+                        row.on_mouse_down(gpui::MouseButton::Left, other.clone())
+                    } else {
+                        row.on_mouse_down(gpui::MouseButton::Left, move |event, window, cx| {
+                            let (wait, scroll, places) = &pressed;
+                            press_on_item((wait, scroll, places), ix, event, window, cx);
+                        })
+                    };
+                    row.on_mouse_down(gpui::MouseButton::Right, other.clone())
+                        .on_mouse_down(gpui::MouseButton::Middle, other)
                 })
-                .when(appkit, |row| {
+                .when(at_once && !page_view, |row| {
                     row.on_mouse_down(gpui::MouseButton::Left, at_press)
                 })
                 // WinUI 3's item takes the focus at the release, as the
@@ -1886,7 +1898,7 @@ impl RowContext<'_> {
                 .on_click(move |event, window, cx| {
                     let mouse = matches!(event, ClickEvent::Mouse(_));
                     let dragged = gnome && strayed.read(cx).strayed;
-                    if !(mouse && (appkit || dragged)) {
+                    if !(mouse && (at_once || dragged)) {
                         choose(event, window, cx);
                     }
                 })

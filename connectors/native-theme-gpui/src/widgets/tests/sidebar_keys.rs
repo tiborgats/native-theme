@@ -7,6 +7,7 @@ use native_theme::{ResolvedTheme, SidebarInteraction};
 
 use super::*;
 
+mod at_press;
 mod gtk;
 
 gpui::actions!(native_sidebar_keys_test, [Bound]);
