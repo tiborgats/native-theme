@@ -1868,8 +1868,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   tool bar or dialog: `widgets::Popover`, `widgets::Dialog`, `status_bar`,
   `tool_bar`, `card` and `dialog` draw the theme's box round any content. It
   has no custom window title-bar colour (only a light/dark window flag).
-  `ThemeContext::decoration_direction` is not read: the window manager draws
-  the title bar.
+  The window manager draws the title bar: `iced_core` 0.14's
+  `window::Settings` holds whether the window has one and its icon, no more,
+  so `ThemeContext::decoration_direction` is not read, nor what the theme's
+  `window` states of the title bar and the frame: `title_place`,
+  `caption_layout`, `window_icon_rule`, `frame_borders`, `tiled` and
+  `fullscreen_title_bar`.
   `styles::dialog` and `styles::toolbar` style app-built containers with
   iced's one border and one shadow.
 - **Parts not drawn:** four parts the theme states have no widget here that
@@ -1877,7 +1881,35 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `toolbar.handle` (no tool bar is movable), and
   `toolbar.extension_button` and `toolbar.extension_arrow` (no tool bar
   moves the tools it has no room for into an overflow menu). No other kit
-  of this repository draws them either.
+  of this repository draws them either. And some values have no widget that
+  reads them: `toolbar.menu_arrow_room` (no tool button has a part of its
+  own that opens a menu), `message.fill_corners` and
+  `message.icon_centred_up_to` (`styles::container_status` is the style of
+  an application's own container: iced's one border has one radius for the
+  line and the fill, and the icon stands where the application lays it),
+  `tag.remove_gap` (`iced_aw`'s badge has no remove button),
+  `switch.label_side`, `label_gap`, `label_gap_stretches` and
+  `show_state_glyphs` (`widgets::switch` has neither label nor glyphs),
+  `expander.content_indent` and `input.helper_text` (the application lays
+  what stands in an expander and under a field), and
+  `colors.link_visited` (a link here does not know it was visited). The
+  fields are public: an application that lays such a thing reads them.
+- **Misspelled words:** iced 0.14 checks no spelling, and its text input
+  and editor mark no word (`iced_core`'s `text::Span` has an `underline` but
+  no colour for it, and `rich_text` draws it in the text's own, iced_widget
+  0.14.2 `src/text/rich.rs`, `draw`), so `colors.spelling_error` is not
+  drawn.
+- **Passwords:** a secure field hides each character as "•" (U+2022), which
+  iced fixes in its `TextInput` (iced_widget 0.14.2
+  `src/text_input/value.rs`, `Value::secure`), `widgets::TextField`'s inner
+  widget too, so `input.password_mask` (kde-breeze's "●", U+25CF, K823) is not
+  drawn. Nor does it show a typed character for a while first:
+  `input.password_reveal_ms` is not read (kde-breeze's is 0, as iced's).
+- **A scrolled area's edge and end:** iced's `Scrollable`, which
+  `widgets::scroll` wraps, holds the offset to the content (iced_widget
+  0.14.2 `src/scrollable.rs`, `State::scroll`) and has no layer over the
+  content's edge, so `layout.overscroll` and `layout.scroll_edge_fade` are
+  not read: nothing scrolls past its end, and no content fades at an edge.
 - **Mnemonics:** the connector gives no automatic mnemonics: the
   application writes `&` in a label as in Qt. KDE applications get theirs
   from KXmlGui's automatic choice of letters, which is KDE's application
@@ -2440,7 +2472,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
     meaning, the arrow keys as from left to right;
   - names the months and weekdays in English only;
   - has no days that can't be chosen: every day is a choice, so the theme's
-    look of a refused day is not drawn;
+    look of a refused day (`calendar.refused_day_fill`) is not drawn;
+  - lays its days itself, so the rule the theme lays them by on device
+    pixels (`calendar.table_placement`) is not read, and holds no rows of
+    dates to choose at once below them (`calendar.popup_date_actions`);
   - has no month menu and no year field: its arrows step a month or a year
     at a time, so the theme's year field and its popup (`calendar.year_*`)
     are not drawn, and the month menu's keys and place
