@@ -415,7 +415,8 @@ pub struct DialogLook {
     /// `area_line_placement` says.
     pub area_line: Option<(Hsla, f32)>,
     /// `dialog.area_line_placement`; `None` as `HeaderAndFooter`: under the
-    /// title's row and above the buttons' while the body scrolls.
+    /// title's row and above the buttons' while the body scrolls. That of
+    /// `FooterAlways` has a row of its own above the buttons' padding.
     pub area_line_placement: Option<DialogAreaLinePlacement>,
     /// `dialog.button_gap`.
     pub button_gap: f32,
@@ -620,7 +621,8 @@ impl DialogLook {
             area_line_placement: match d.area_line_placement {
                 Some(
                     DialogAreaLinePlacement::HeaderAndFooter
-                    | DialogAreaLinePlacement::FooterOverMore,
+                    | DialogAreaLinePlacement::FooterOverMore
+                    | DialogAreaLinePlacement::FooterAlways,
                 )
                 | None => d.area_line_placement,
                 Some(_) => return Err(Unmapped("dialog.area_line_placement")),
@@ -1923,16 +1925,25 @@ impl Panel<'_> {
         };
         let most = self.body.max_offset().y;
         let over_more = look.area_line_placement == Some(DialogAreaLinePlacement::FooterOverMore);
-        let scrolls = if over_more {
+        let always = look.area_line_placement == Some(DialogAreaLinePlacement::FooterAlways);
+        let drawn = if over_more {
             // Under half a device pixel below the edge is none.
             f32::from(most + self.body.offset().y) * scale >= 0.5
         } else {
-            most > px(0.0)
+            always || most > px(0.0)
         };
         let line = look
             .area_line
-            .filter(|_| scrolls)
+            .filter(|_| drawn)
             .map(|(colour, width)| (colour, px(width)));
+        // The row of its own of a line that always stands.
+        let last = match line {
+            Some((_, width)) if always => Edges {
+                top: last.top + width,
+                ..last
+            },
+            _ => last,
+        };
         let line = |id: &'static str| {
             line.map(|(colour, width)| {
                 div()
@@ -2024,7 +2035,7 @@ impl Panel<'_> {
                 .children(close)
                 .children(
                     line("native-dialog-header-line")
-                        .filter(|_| !over_more)
+                        .filter(|_| !over_more && !always)
                         .map(|line| line.bottom_0()),
                 )
         });

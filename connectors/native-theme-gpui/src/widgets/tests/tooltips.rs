@@ -256,6 +256,21 @@ fn the_tooltip_stays_just_under_300_ms_after_leaving_and_is_gone_after(cx: &mut 
     assert!(!stands_in(cx, 1));
 }
 
+/// Under adwaita a tooltip goes as the pointer leaves its control
+/// (gnome-rows.md GN-84.2, GN-84.3). With `timings.tooltip_linger_ms`
+/// unstated it stood for gpui-base's own 300 ms.
+#[gpui::test]
+fn adwaitas_tooltip_goes_with_the_pointer(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let (mut cx, _) = hosted(cx, &r);
+    let cx = &mut cx;
+    point_at(cx, "a");
+    assert!(stands_in(cx, 500));
+    point_away(cx);
+    assert!(!stands_in(cx, 1));
+    assert!(!vanishes(cx), "nor does it fade");
+}
+
 /// K82: 10 seconds under a resting pointer.
 #[gpui::test]
 fn a_tooltip_stays_ten_seconds(cx: &mut TestAppContext) {

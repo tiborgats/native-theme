@@ -1469,6 +1469,38 @@ fn the_line_above_the_buttons_goes_at_the_bodys_end(cx: &mut TestAppContext) {
     }
 }
 
+/// Under windows-11 the line stands above the command area alone, in a
+/// dialog whose body scrolls and in one whose body does not
+/// (windows-rows.md W-16, W-39), in a row of its own over the area's fill,
+/// 24 above the buttons. Drawn while the body scrolls alone, the second had
+/// none.
+#[gpui::test]
+fn windows_line_stands_over_the_command_area_always(cx: &mut TestAppContext) {
+    let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let Some(native_theme::Stroke::Uniform { color, .. }) = r.dialog.area_line else {
+        panic!("a stated line");
+    };
+    let pad = r.dialog.footer_padding.expect("a stated padding").top;
+    for height in [40., 2000.] {
+        let (mut cx, _) = themed(cx, &r);
+        open(&mut cx, move |dialog| sample(dialog, height));
+        settle(&mut cx);
+        settle(&mut cx);
+        assert!(!shown(&mut cx, "native-dialog-header-line"), "{height}");
+        let line = bounds(&mut cx, "native-dialog-footer-line");
+        let footer = bounds(&mut cx, "native-dialog-footer");
+        let body = bounds(&mut cx, "native-dialog-body");
+        assert_eq!(line.top(), footer.top(), "{height}");
+        assert_eq!(line.top(), body.bottom(), "{height}");
+        assert_eq!(line.size.height, px(1.), "{height}");
+        assert_eq!(line.size.width, footer.size.width, "{height}");
+        assert_eq!(fill_on(&mut cx, line), Some(crate::hsla(color)));
+        let button = bounds(&mut cx, "native-dialog-accept");
+        let gap = f32::from(button.top() - line.bottom());
+        assert!(near(gap, pad), "{height}: {gap}, not {pad}");
+    }
+}
+
 /// A dialog grows to `dialog.panel`'s greatest height and no further, its
 /// body scrolling between its title and its buttons, and to what the window
 /// leaves it where the theme states more (backlog 3248). Without the limit
