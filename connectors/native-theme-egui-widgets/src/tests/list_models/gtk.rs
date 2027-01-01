@@ -129,6 +129,27 @@ fn tab_goes_through_the_rows_of_a_list_box() -> TestResult {
     Ok(())
 }
 
+/// GN-89.7: Tab into a list whose selection the application keeps goes to the row it shows
+/// selected, out of view too, and changes nothing. Were only the rows in view known, Tab would
+/// select the first row in its place.
+#[test]
+fn tab_goes_to_an_applications_row_out_of_view() {
+    use egui::{Key, Modifiers};
+    let window = Window::new(GTK, None, 120.0);
+    window.shown.set(Some(11));
+    window.settle(idle());
+    assert!(window.row(11).is_err(), "the row is out of view");
+    if let Some(before) = window.before.get() {
+        window.ctx.memory_mut(|memory| memory.request_focus(before));
+    }
+    window.settle(idle());
+    tapped(&window, Modifiers::NONE, Key::Tab);
+    assert!(window.in_list(), "into the list");
+    assert_eq!(window.shown.get(), Some(11), "Tab");
+    tapped(&window, Modifiers::NONE, Key::ArrowUp);
+    assert_eq!(window.shown.get(), Some(10), "Up from it");
+}
+
 /// GN-89.8, GN-89.9: the release of a click selects, gives the focus and activates, the press
 /// alone nothing; let go on another row, or dragged off and back, nothing; the other buttons
 /// nothing; a press held for 3 s as a short one, other than GTK's, the model holding no time for

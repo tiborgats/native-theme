@@ -539,6 +539,7 @@ impl<'a> List<'a> {
         } = self;
         let mut table = crate::table::Table::new(ui)
             .list_view()
+            .told_selected(selected.iter().copied().min())
             .row_count(count)
             .vscroll(height.is_some())
             .disabled_rows(&disabled);

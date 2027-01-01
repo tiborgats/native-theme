@@ -82,6 +82,7 @@ pub struct Table<'a> {
     selection: Option<Selection>,
     select: Option<Vec<usize>>,
     list: bool,
+    told: Option<usize>,
     disabled: Option<Vec<usize>>,
     words: Option<Box<dyn Fn(usize) -> String + 'a>>,
 }
@@ -90,6 +91,13 @@ impl<'a> Table<'a> {
     /// The table as a list view's body ([`crate::list::List`]): its keys a `QListWidget`'s.
     pub(crate) fn list_view(mut self) -> Self {
         self.list = true;
+        self
+    }
+
+    /// The first row the application of a list shows selected ([`crate::list::List::selected`]),
+    /// laid or not: the one Tab into a `GtkListBox` goes to (GN-89.7).
+    pub(crate) fn told_selected(mut self, row: Option<usize>) -> Self {
+        self.told = row;
         self
     }
 
@@ -120,6 +128,7 @@ impl<'a> Table<'a> {
             selection: None,
             select: None,
             list: false,
+            told: None,
             disabled: None,
             words: None,
         }
@@ -467,6 +476,7 @@ impl<'a> Table<'a> {
             selection,
             select,
             list,
+            told,
             disabled,
             words,
         } = self;
@@ -481,6 +491,7 @@ impl<'a> Table<'a> {
             sort_indicator,
             selection,
             list,
+            told,
             fade: fade::outer_fade(ui),
             words: words.as_deref(),
         };
@@ -553,6 +564,8 @@ struct Given<'a> {
     selection: Option<Selection>,
     /// [`Table::list_view`].
     list: bool,
+    /// [`Table::told_selected`].
+    told: Option<usize>,
     /// The fade the disabled `Ui` the table is in gave its painter ([`fade::outer_fade`]).
     fade: Option<(f32, f32)>,
     /// [`Table::row_text`].
@@ -1670,15 +1683,19 @@ fn show_themed<R>(
     // application selected one while the view had no focus; under WinUI's and in a `GtkListBox`
     // Tab into the list goes to the selected row (E41, GN-89.7)
     let shown_id = keep.with("shown");
-    let shown_before = ctx
-        .data(|d| d.get_temp::<Option<usize>>(shown_id))
-        .flatten()
-        .filter(|_| walk.is_some() && mode.is_none() && !replaced)
-        .and_then(|row| {
-            let mut changes = changes.iter();
-            changes.try_fold(row, |row, change| change.moved(row))
-        })
-        .filter(|row| *row < rows);
+    let shown_before = if walk == Some(Walk::Gtk) && given.list && mode.is_none() {
+        // a row out of view too, which no pass may have laid yet
+        given.told
+    } else {
+        ctx.data(|d| d.get_temp::<Option<usize>>(shown_id))
+            .flatten()
+            .filter(|_| walk.is_some() && mode.is_none() && !replaced)
+            .and_then(|row| {
+                let mut changes = changes.iter();
+                changes.try_fold(row, |row, change| change.moved(row))
+            })
+    }
+    .filter(|row| *row < rows);
     let shown_first = shown_before.or(picked.set.first().copied());
     let unheld = held.is_none()
         && match walk {
