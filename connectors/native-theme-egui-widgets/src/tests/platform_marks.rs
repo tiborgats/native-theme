@@ -76,8 +76,8 @@ const MIXED: [(&str, [f32; 4], f32, f32); 4] = [
     ("M13", [0.298, 0.438, 0.404, 0.125], 0.062, 16.0),
 ];
 
-/// Adwaita's theme, which states no mark yet, with `marks` and a check `side` high in a pen of
-/// `pen`, in a box as large.
+/// Adwaita's theme with `marks` in place of its own and a check `side` high in a pen of `pen`, in
+/// a box as large.
 fn stated(marks: &str, side: f32, pen: f32) -> NtTheme {
     let patch = format!(
         "[marks]\n{marks}\n\n[[widgets.checkbox.rules]]\nstates = []\n\
@@ -145,7 +145,9 @@ fn a_check_box_paints_each_platforms_check_mark() -> TestResult {
         ];
         assert!(off.iter().all(|off| off.abs() < 0.1), "{row}: {off:?}");
     }
-    let (shapes, _) = check_box(&NtTheme::preset(Preset::Adwaita), true, false)?;
+    let silent = NtTheme::preset(Preset::Material3);
+    assert_eq!(light(&silent).marks.check, None, "the case");
+    let (shapes, _) = check_box(&silent, true, false)?;
     assert!(meshes(&shapes).is_empty(), "the silent theme's is egui's");
     Ok(())
 }

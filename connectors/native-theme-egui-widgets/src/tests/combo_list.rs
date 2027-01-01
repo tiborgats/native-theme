@@ -299,19 +299,19 @@ fn a_list_shows_its_max_rows() -> TestResult {
 
 /// Where the theme states the list or its row, the list's frame is `combo_box.list(NONE)`'s
 /// line; where the list states no line it is framed as the theme's menus are, `menu.panel(NONE)`'s
-/// line, else `popover.panel`'s (kde-breeze; adwaita with its list's padding stated). Where the
-/// theme states neither (adwaita), the list is framed as before 0.8.3, in the drop-down's own
+/// line, else `popover.panel`'s (kde-breeze; ios-13 with its list's padding stated). Where the
+/// theme states neither (ios-13), the list is framed as before 0.8.3, in the drop-down's own
 /// popup line, `Role::ComboBox`'s `window_stroke`: the 0.8.3 spec's E3 keeps such a list as it
 /// was, where 0.8.3 at first framed every theme's list as its menus.
 #[test]
 fn the_list_is_framed_as_stated() -> TestResult {
     use native_theme_egui::native_theme::{ComboBoxRule, Edges, PartPatch, ThemePatch};
     let padded = ComboBoxRule::new().list(PartPatch::new().padding(Edges::all(2.0)));
-    let padded = NtTheme::preset(Preset::Adwaita).with_patch(ThemePatch::new().combo_box(padded));
+    let padded = NtTheme::preset(Preset::Ios13).with_patch(ThemePatch::new().combo_box(padded));
     for (name, theme, stated) in [
         ("kde-breeze", NtTheme::preset(Preset::KdeBreeze), true),
-        ("adwaita, its list's padding stated", padded, true),
-        ("adwaita", NtTheme::preset(Preset::Adwaita), false),
+        ("ios-13, its list's padding stated", padded, true),
+        ("ios-13", NtTheme::preset(Preset::Ios13), false),
     ] {
         let r = light(&theme);
         let list = r.combo_box.list(WidgetState::NONE);
@@ -354,7 +354,7 @@ fn the_list_is_framed_as_stated() -> TestResult {
 
 /// The 0.8.3 spec's E3, the drop-down's list: where the theme states `combo_box.list` or
 /// `combo_box.item` (kde-breeze), the open list is laid in `Role::ComboBoxList`, its rows with
-/// no gap between them; where it states neither (windows-11, adwaita), in the drop-down's own
+/// no gap between them; where it states neither (material-3, ios-13), in the drop-down's own
 /// `Role::ComboBox`, as before 0.8.3: each row at least as tall as the field
 /// (`combo_box.field(NONE).min_size[1]`), padded as the field, the base style's gap between rows
 /// and its popup frame.
@@ -362,8 +362,8 @@ fn the_list_is_framed_as_stated() -> TestResult {
 fn the_list_is_the_drop_downs_own_where_the_theme_states_no_list() -> TestResult {
     for (preset, stated) in [
         (Preset::KdeBreeze, true),
-        (Preset::Windows11, false),
-        (Preset::Adwaita, false),
+        (Preset::Material3, false),
+        (Preset::Ios13, false),
     ] {
         let theme = NtTheme::preset(preset);
         let r = light(&theme);
@@ -652,8 +652,8 @@ fn a_rows_text_is_the_drop_downs_own() -> TestResult {
 /// The open list's rows are `combo_box.item` and their text `combo_box.item_label` alone, no
 /// list view's row, highlight or label under them (kde-more.md K862: the popup's rows are no
 /// list view's): kde-breeze's rows hold nothing its item leaves unstated, and where a theme
-/// states the drop-down's list alone (adwaita, whose list view states its rows and their
-/// text) every row is egui's own.
+/// states the drop-down's list alone (ios-13 with that list's padding, whose list view states
+/// its rows and their text) every row is egui's own.
 #[test]
 fn the_lists_rows_are_the_drop_downs_items_alone() -> TestResult {
     use native_theme_egui::native_theme::PartStated;
@@ -686,17 +686,17 @@ fn the_lists_rows_are_the_drop_downs_items_alone() -> TestResult {
     }
     use native_theme_egui::native_theme::{ComboBoxRule, Edges, PartPatch, ThemePatch};
     let list = ComboBoxRule::new().list(PartPatch::new().padding(Edges::all(2.0)));
-    let r = light(&NtTheme::preset(Preset::Adwaita).with_patch(ThemePatch::new().combo_box(list)));
+    let r = light(&NtTheme::preset(Preset::Ios13).with_patch(ThemePatch::new().combo_box(list)));
     for state in states {
         assert!(
             r.combo_box.item(state).stated.is_empty()
                 && r.combo_box.item_label(state).stated.is_empty(),
-            "adwaita states no drop-down row at {state:?}"
+            "ios-13 states no drop-down row at {state:?}"
         );
         let list = (!r.list.row(state).stated.is_empty()
             || !r.list.highlight(state).stated.is_empty())
             || !r.list.item_label(state).stated.is_empty();
-        assert!(list, "adwaita's list view states its rows at {state:?}");
+        assert!(list, "ios-13's list view states its rows at {state:?}");
         let look = combo_box::RowLook::of(&r, state, &mut Vec::new());
         assert_eq!(
             look,

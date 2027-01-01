@@ -645,15 +645,13 @@ fn a_check_boxs_kerning_label_keeps_its_start_and_is_cut_at_its_rect() -> TestRe
     Ok(())
 }
 
-/// Where the theme states no mode a marked label is shown stripped and takes no key; with no
-/// atlas installed it is shown stripped too.
+/// Where the theme states no mode (ios-13) a marked label is shown stripped and takes no key;
+/// with no atlas installed it is shown stripped too.
 #[test]
 fn with_no_mode_or_no_atlas_a_controls_label_is_stripped_and_takes_no_key() -> TestResult {
-    let window = Controls::new(
-        &NtTheme::preset(Preset::Adwaita),
-        vec![Control::Button("&Apply")],
-        Vec::new(),
-    );
+    let theme = NtTheme::preset(Preset::Ios13);
+    assert_eq!(light(&theme).typography.mnemonic_underline, None);
+    let window = Controls::new(&theme, vec![Control::Button("&Apply")], Vec::new());
     window.modifiers.set(egui::Modifiers::ALT);
     let out = window.pass(Vec::new());
     window.modifiers.set(egui::Modifiers::NONE);

@@ -419,11 +419,16 @@ fn a_context_menu_at_the_screens_edges_lands_on_q27s_pixels() -> TestResult {
 
 /// K705, K706: under kde-breeze a left press outside the open menu, on a push button, closes the
 /// menu and is used up: the button is not clicked; a right press outside closes it and opens none.
-/// Under adwaita, egui's own: the press closes the menu and clicks the button.
+/// GNOME uses the left press up too (GN-84.8). Under material-3, which states nothing of it,
+/// egui's own: the press closes the menu and clicks the button.
 #[test]
 fn a_press_outside_a_context_menu_is_used_up_where_the_theme_says_so() -> TestResult {
     let push = egui::pos2(50.0, 32.0);
-    for (preset, clicked) in [(Preset::KdeBreeze, 0), (Preset::Adwaita, 1)] {
+    for (preset, clicked) in [
+        (Preset::KdeBreeze, 0),
+        (Preset::Adwaita, 0),
+        (Preset::Material3, 1),
+    ] {
         let mut scene = Scene::new(preset, Direction::Ltr, (1.0, egui::pos2(100.0, 80.0)));
         scene.click(egui::pos2(200.0, 100.0), egui::PointerButton::Secondary);
         assert!(scene.menu.is_some(), "{preset:?}: the menu opened");
@@ -550,8 +555,9 @@ fn a_lost_release_takes_no_later_one() -> TestResult {
 /// K705, K706 inside a modal dialog, whose layer egui gives for every place outside the layers
 /// above it (`Memory::layer_id_at`): under kde-breeze a left press outside the open menu, on a
 /// push button in the dialog, closes the menu and is used up, the button not clicked; a press on
-/// the scrim outside the dialog closes the menu alone, the dialog kept open. Under adwaita,
-/// egui's own: the press on the button closes the menu and clicks the button.
+/// the scrim outside the dialog closes the menu alone, the dialog kept open. GNOME uses the press
+/// on the button up too (GN-84.8). Under material-3, which states nothing of it, egui's own: the
+/// press on the button closes the menu and clicks the button.
 #[test]
 fn inside_a_dialog_a_press_outside_a_context_menu_is_used_up_where_the_theme_says_so() -> TestResult
 {
@@ -560,7 +566,11 @@ fn inside_a_dialog_a_press_outside_a_context_menu_is_used_up_where_the_theme_say
             scene.frame(Vec::new());
         }
     };
-    for (preset, clicked) in [(Preset::KdeBreeze, 0), (Preset::Adwaita, 1)] {
+    for (preset, clicked) in [
+        (Preset::KdeBreeze, 0),
+        (Preset::Adwaita, 0),
+        (Preset::Material3, 1),
+    ] {
         let mut scene = Scene::in_dialog(preset, (1.0, egui::pos2(100.0, 80.0)));
         settle(&mut scene);
         let (target, push) = scene.laid.ok_or(format!("{preset:?}: no dialog"))?;

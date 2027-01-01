@@ -29,10 +29,24 @@ fn third_given<R>(
     patch: &str,
     direction: Direction,
     input: impl Fn(f64) -> egui::RawInput,
+    add: impl FnMut(&mut egui::Ui) -> R,
+) -> Result<(egui::Context, egui::FullOutput, R), String> {
+    third_under(
+        &patched_theme(Preset::MacosTahoe, patch),
+        direction,
+        input,
+        add,
+    )
+}
+
+/// [`third_given`] under `theme`.
+fn third_under<R>(
+    theme: &NtTheme,
+    direction: Direction,
+    input: impl Fn(f64) -> egui::RawInput,
     mut add: impl FnMut(&mut egui::Ui) -> R,
 ) -> Result<(egui::Context, egui::FullOutput, R), String> {
-    let theme = patched_theme(Preset::MacosTahoe, patch);
-    let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+    let ctx = installed_atlas(&atlas_of(theme, |c| c.with_direction(direction)));
     let mut shown = None;
     for i in 0..3 {
         let mut got = None;
@@ -422,7 +436,8 @@ fn a_drop_downs_chevron_stands_in_its_box() -> Result<(), String> {
 }
 
 /// A pop-up button's own chevron and an expander's own arrow, here an upright line across most of
-/// their squares, are drawn in place of `marks.arrow`, which is wider than high.
+/// their squares, are drawn in place of `marks.arrow`, which is wider than high. macos-tahoe's own
+/// two shapes are taken from it where `marks.arrow` is to be seen.
 #[test]
 fn a_widgets_own_arrow_is_drawn_in_place_of_the_themes() -> Result<(), String> {
     let line = "{ lines = [[[0.5, 0.1], [0.5, 0.9]]], round = false }";
@@ -430,7 +445,14 @@ fn a_widgets_own_arrow_is_drawn_in_place_of_the_themes() -> Result<(), String> {
         "[marks]\narrow = { lines = [[[0.1, 0.4], [0.5, 0.6], [0.9, 0.4]]], round = false }\n";
     type Shown = fn(&mut egui::Ui) -> egui::Response;
     let upright = |patch: &str, add: Shown| -> Result<bool, String> {
-        let (_, out, response) = third(patch, Direction::Ltr, add)?;
+        let mut theme = patched_theme(Preset::MacosTahoe, patch);
+        if patch == wide {
+            theme = theme.with_transform(|r| {
+                r.combo_box.chevron_shape = None;
+                r.expander.arrow_shape = None;
+            });
+        }
+        let (_, out, response) = third_under(&theme, Direction::Ltr, at, add)?;
         let arrow = Parts::of(&response).and_then(|parts| parts.get("arrow"));
         let arrow = arrow.ok_or("no arrow")?;
         let meshes = meshes_in(&out, arrow);

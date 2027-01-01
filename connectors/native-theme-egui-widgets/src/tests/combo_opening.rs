@@ -64,12 +64,16 @@ impl Long {
         self.field.set(field.rect);
     }
 
-    /// A click on the drop-down and two passes after it, the list's first drawn one among them.
+    /// A click on the drop-down and three passes after it. egui lays the list unseen in the
+    /// click's (`egui-0.38.1/src/containers/area.rs`, a sizing pass), draws it in the next and
+    /// takes the row's wish to be seen up in the one after, whose content it has laid by then
+    /// (`scroll_area.rs`, `ScrollArea::begin`): the third shows the row.
     fn open(&self) {
         let at = self.field.get().center();
         for pressed in [true, false] {
             self.step(pointer(at, pressed).events);
         }
+        self.step(vec![]);
         self.step(vec![]);
         self.step(vec![]);
     }

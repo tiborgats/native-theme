@@ -129,7 +129,8 @@ fn a_checkable_row_of_no_stated_place_has_the_themes_box() -> TestResult {
         if placed.min_size[0].is_some() {
             continue;
         }
-        let ctx = installed(&theme);
+        // the box's first look is faded in where its theme states a transition (adwaita)
+        let ctx = installed_still(&theme);
         for (checked, state) in [(false, WidgetState::NONE), (true, WidgetState::CHECKED)] {
             let Ok(Some(fill)) =
                 crate::reads::fill_of(&r.checkbox.indicator(state), "checkbox.indicator")

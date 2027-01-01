@@ -882,11 +882,11 @@ fn a_very_narrow_spin_box_still_steps() -> TestResult {
     Ok(())
 }
 
-/// Under a theme that states no column and no arrow the arrows still stand in the field, one
-/// above the other, and step.
+/// Under a theme that states no column and no arrow (ios-13) the arrows still stand in the
+/// field, one above the other, and step.
 #[test]
-fn under_adwaita_the_arrows_stand_in_the_field() -> TestResult {
-    let theme = NtTheme::preset(Preset::Adwaita);
+fn without_a_stated_column_the_arrows_stand_in_the_field() -> TestResult {
+    let theme = NtTheme::preset(Preset::Ios13);
     assert_eq!(light(&theme).input.step_column, None, "the case");
     let mut number = Number::of(installed_still(&theme), 5.0);
     let (up, down) = (number.arrow("up")?, number.arrow("down")?);
@@ -978,12 +978,7 @@ fn the_arrows_stand_at_the_fields_own_padding() -> TestResult {
 #[test]
 fn without_a_stated_arrow_each_arrow_keeps_the_chevrons_shape() -> TestResult {
     use crate::marks::{CHEVRON_HEIGHT, CHEVRON_WIDTH};
-    for preset in [
-        Preset::Material3,
-        Preset::Adwaita,
-        Preset::Windows11,
-        Preset::MacosTahoe,
-    ] {
+    for preset in [Preset::Material3, Preset::Ios13] {
         let theme = NtTheme::preset(preset);
         let r = light(&theme);
         let stated = r.marks.arrow.is_some() || r.input.step_arrow(WidgetState::NONE).size > 0.0;
