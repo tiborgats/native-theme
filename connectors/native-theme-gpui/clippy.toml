@@ -48,6 +48,16 @@
 # new), and gpui-base, gpui-component and gpui-kit 0.13.0 against 1.0.0. It
 # added FontFeatureTag::expect_valid, GPUI Fast's alone. The planted counts:
 # 22 on official GPUI, 23 on GPUI Fast, 22 with no default features.
+# Redone for GPUI Kit 1.2.0 (official GPUI unmoved at 0.3.0, gpui-fast 0.1.25)
+# the same way: gpui-base, gpui-component, gpui-kit, its macros and its assets
+# 1.0.0 against 1.2.0, and gpui-fast 0.1.23 and its sub-crates against 0.1.25,
+# the values given to clamp and to a remainder read too, and every public
+# function the upgrade added that takes a number, a range, a list or a text.
+# It added no entry, and every listed function of the two families is still
+# there. What the upgrade added that can panic is in private functions or
+# depends on no argument. gpui-base's SelectionModel, hidden from its
+# documentation, asserts nothing, but its arithmetic can overflow on a row its
+# source does not have (src/selection/mod.rs, extend_to, KeyRange::build).
 # At each GPUI Kit upgrade the sweep and the planted-function count (one
 # temporary call per entry, one disallowed_methods error each, in the
 # official GPUI, GPUI Fast and no-default-features clippy runs) are redone; the
