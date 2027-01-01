@@ -275,11 +275,12 @@ pub struct ComboBoxWidget {
     /// connector runs the stated model whatever the combo box's look, and
     /// where it is `None` leaves the keys to its toolkit's own drop-down.
     pub interaction: Option<ComboBoxInteraction>,
-    /// The shape of the arrow, drawn as it stands and not turned, by
-    /// [`chevron`](Self::chevron)'s and [`edit_chevron`](Self::edit_chevron)'s
-    /// size, colour and stroke width, in place of
-    /// [`Marks::arrow`](crate::Marks::arrow). `None` where no source states
-    /// it: `Marks::arrow`.
+    /// The shape of a plain combo box's arrow, drawn as it stands and not
+    /// turned, by [`chevron`](Self::chevron)'s size, colour and stroke width,
+    /// in place of [`Marks::arrow`](crate::Marks::arrow); an editable one's,
+    /// [`edit_chevron`](Self::edit_chevron), stays `Marks::arrow` (macOS:
+    /// two chevrons on a pop-up button and one on a combo box, fits.md M14 to
+    /// M16). `None` where no source states it: `Marks::arrow`.
     pub chevron_shape: Option<MarkShape>,
     pub(crate) field: PartRules,
     pub(crate) label: TextRules,
