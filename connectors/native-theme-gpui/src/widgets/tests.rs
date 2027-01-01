@@ -71,6 +71,7 @@ mod segmented;
 mod silent;
 mod sliders;
 mod splitter;
+mod stated_states;
 mod status;
 mod tab_corners;
 mod tab_drag;
