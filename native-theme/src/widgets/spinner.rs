@@ -254,7 +254,9 @@ impl SpinnerWidget {
             ArcTurns::TrailingEnd => turned,
             ArcTurns::Middle => (turned - length / 2.0).rem_euclid(360.0),
         };
-        Some([trailing as f32, (trailing + length) as f32])
+        // Just under 360 may round to it.
+        let trailing = trailing as f32 % 360.0;
+        Some([trailing, trailing + length as f32])
     }
 
     /// A spinner that states nothing: the colour and sizes their types'
