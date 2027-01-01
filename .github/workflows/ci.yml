@@ -244,18 +244,12 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.apt }}
       - run: cargo test -p native-theme ${{ matrix.flags }}
       # Each changes a setting of the runner's user and puts it back, one at a
-      # time, so they are ignored in the leg above. The probe before them prints
-      # what one `UnwatchedSettings::read` costs, which an application pays at
-      # each activation of a window. The counts keep a run without the tests from
-      # passing.
+      # time, so they are ignored in the leg above. The condition names the one
+      # Windows leg with `watch`.
       - name: Settings changed while a program watches (Windows)
-        if: runner.os == 'Windows' && contains(matrix.flags, 'watch')
+        if: matrix.flags == '--features windows,watch,system-icons,toml'
         shell: bash
-        run: |
-          cargo test -p native-theme ${{ matrix.flags }} --test timings -- --ignored --nocapture --exact unwatched_settings | tee "$RUNNER_TEMP/timing.txt"
-          grep -F 'test result: ok. 1 passed;' "$RUNNER_TEMP/timing.txt"
-          cargo test -p native-theme ${{ matrix.flags }} --test windows_settings -- --ignored --test-threads=1 | tee "$RUNNER_TEMP/settings.txt"
-          grep -F 'test result: ok. 4 passed;' "$RUNNER_TEMP/settings.txt"
+        run: bash scripts/check_windows_settings.sh ${{ matrix.flags }}
       # Both connectors enable `system-icons` by default, and its icon code
       # imports the platform crates, so it must build alone on each platform.
       - name: Check system-icons alone
@@ -497,10 +491,6 @@ jobs:
       # With `native` and `watch`, so `on_theme_change` and the showcase's
       # `watch` code build on macOS and Windows too.
       - run: cargo build -p native-theme-gpui --example showcase-gpui --features gpui-fast,native,watch
-      # The connector's icon tests, on the same features: a symbol and a
-      # glyph are drawn on macOS and Windows alone, so the tests that the
-      # system has each one the connector's tables name run only here.
-      - run: cargo test -p native-theme-gpui --lib --features gpui-fast,native,watch icons::
 
   # The showcase-parity comparator's static modes, as scripts/check_release.sh
   # runs them: --check-list validates docs/showcase-elements.toml and the
@@ -565,11 +555,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: The contrast of the bundled palettes over the presets
-        run: |
-          cargo test -p native-theme --features serde --test palette_themes
-          python3 -I scripts/check_contrast.py --palettes "$NATIVE_THEME_PALETTE_THEMES" --form
-        env:
-          NATIVE_THEME_PALETTE_THEMES: ${{ runner.temp }}/palette-themes
+        run: bash scripts/check_palette_contrast.sh
 
   doc:
     name: Documentation

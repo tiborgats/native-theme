@@ -296,8 +296,8 @@ pub use geometry::{
 };
 pub use icons::{IconSizes, IconThemeSpec};
 pub use layout::{
-    ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTextAlign,
+    ArrowSide, ContextMenuDismissal, DialogAreaLinePlacement, DialogButtonAlign, DialogButtonOrder,
+    DialogButtonRole, DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTextAlign,
     DialogTitlePlacement, HeaderLinePlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
     OverlayDialogPlacement, PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign,
     WholePixelCentring,
@@ -305,7 +305,7 @@ pub use layout::{
 pub use marks::{MarkShape, Marks};
 pub use motion::{
     CaretDirectionMark, CaretShape, CaretSpec, DialogEntranceStyle, DragRule, MotionTokens,
-    ThemeChangePolicy, Timing, TooltipCharTime, Transition, UiTimings,
+    ThemeChangePolicy, Timing, TooltipCharTime, TooltipReshowFrom, Transition, UiTimings,
 };
 pub use paint::{
     BlendMode, ComplexPaint, GradientStop, MaterialKind, MaterialSpec, Paint, PaintLayer,
@@ -607,6 +607,7 @@ mod model_tests {
         assert_send_sync_clone_debug::<LayoutMetrics>();
         assert_send_sync_clone_debug::<UiTimings>();
         assert_send_sync_clone_debug::<TooltipCharTime>();
+        assert_send_sync_clone_debug::<TooltipReshowFrom>();
         assert_send_sync_clone_debug::<MotionTokens>();
         assert_send_sync_clone_debug::<CaretSpec>();
         assert_send_sync_clone_debug::<CaptionLayout>();

@@ -8265,8 +8265,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
 at = "dialog.panel.padding.bottom"
-value = 8.0
-source = "kde-more.md K136 and S §2.6: the content's padding where header and footer paddings are stated, 8, Kirigami's for a dialog with a text (PromptDialog.qml)"
+value = 0.0
+source = "kde-more.md K136: a PromptDialog's content has 8 on every side, 0 below where there are buttons (PromptDialog.qml); without buttons the footer's 8 stand there (DialogWidget::content_padding)"
 
 [[entry]]
 row = "KDE K136"
@@ -8274,8 +8274,8 @@ release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
 at = "dialog.panel.padding.bottom"
-value = 8.0
-source = "kde-more.md K136 and S §2.6: the content's padding where header and footer paddings are stated, 8, Kirigami's for a dialog with a text (PromptDialog.qml)"
+value = 0.0
+source = "kde-more.md K136: a PromptDialog's content has 8 on every side, 0 below where there are buttons (PromptDialog.qml); without buttons the footer's 8 stand there (DialogWidget::content_padding)"
 
 [[entry]]
 row = "KDE K136"
@@ -8492,6 +8492,24 @@ scheme = "dark"
 at = "dialog.area_line.color"
 value = "#474c51"
 source = "kirigami v6.33.0 Separator.qml :65 linearInterpolation(backgroundColor, textColor, frameContrast 0.2) in the Window set (DialogHeader.qml :68, Dialog.qml :483 set no colorSet; only :329 and :351 set View); computed by sep_color.py; the formula measured on the chip's line and the dialog's outline in quick_*.png 2026-12-15 (facts-settled.md K136)"
+
+[[entry]]
+row = "KDE K136"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "dialog.area_line_placement"
+value = "header_and_footer"
+source = "kde-more.md K136: a line below the header and above the footer while the content scrolls"
+
+[[entry]]
+row = "KDE K136"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "dialog.area_line_placement"
+value = "header_and_footer"
+source = "kde-more.md K136: a line below the header and above the footer while the content scrolls"
 
 # kde-more.md §8: icons (not values of the preset: tests hold them)
 
@@ -27076,6 +27094,24 @@ value = "q_tool_tip"
 source = "kde-more.md K98 (a click, the wheel, or a change of the focus or the window hides the tooltip at once; a click, a key, the wheel or a change of the focus ends the quick reshow); a behaviour of the toolkit, the same datum in both schemes (core round 65, the datums decision's §11)"
 
 [[entry]]
+row = "KDE K98"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "timings.tooltip_reshow_from"
+value = "shown"
+source = "kde-more.md K98, K931: counted from the moment the last tooltip was shown"
+
+[[entry]]
+row = "KDE K98"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "timings.tooltip_reshow_from"
+value = "shown"
+source = "kde-more.md K98, K931: counted from the moment the last tooltip was shown"
+
+[[entry]]
 row = "KDE K231"
 release = "0.8.3"
 preset = "kde-breeze"
@@ -35114,6 +35150,24 @@ scheme = "dark"
 at = "timings.tooltip_reshow_ms"
 value = 200
 source = "windows.md, tooltips: BETWEEN_SHOW_DELAY"
+
+[[entry]]
+row = "Windows E94"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "timings.tooltip_reshow_from"
+value = "closed"
+source = "measured/windows-rows.md W-17: BETWEEN_SHOW_DELAY counts from s_lastToolTipOpenedTime, which is set as a tooltip closes"
+
+[[entry]]
+row = "Windows E94"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "timings.tooltip_reshow_from"
+value = "closed"
+source = "measured/windows-rows.md W-17: BETWEEN_SHOW_DELAY counts from s_lastToolTipOpenedTime, which is set as a tooltip closes"
 
 [[entry]]
 row = "Windows E94"
@@ -58945,8 +58999,8 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "segmented_control.segment(NONE).transition"
-value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
-source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E118, E142: 200 ms (the gap map); the curve of every other fade of a control's look (measured/gnome-rows.md GN-92.16), none of a toggle being recorded frame by frame"
 
 [[entry]]
 row = "GNOME E118"
@@ -58954,8 +59008,8 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "segmented_control.segment(NONE).transition"
-value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
-source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E118, E142: 200 ms (the gap map); the curve of every other fade of a control's look (measured/gnome-rows.md GN-92.16), none of a toggle being recorded frame by frame"
 
 [[entry]]
 row = "GNOME E7"
@@ -60459,8 +60513,8 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "timings.tooltip_reshow_delay_ms"
-value = 75
-source = "gnome.md E65: measured/gnome-rows.md GN-84.3: about 75 ms after the pointer stops on the neighbour"
+value = 61
+source = "gnome.md E65: measured/gnome-rows.md GN-92.12: 61 ms after the pointer's last move, 60.6 to 68.1 in 125 trials"
 
 [[entry]]
 row = "GNOME E65"
@@ -60468,8 +60522,422 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "timings.tooltip_reshow_delay_ms"
-value = 75
-source = "gnome.md E65: measured/gnome-rows.md GN-84.3: about 75 ms after the pointer stops on the neighbour"
+value = 61
+source = "gnome.md E65: measured/gnome-rows.md GN-92.12: 61 ms after the pointer's last move, 60.6 to 68.1 in 125 trials"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.item(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.1: in one frame, by the pointer and by the keys"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.item(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.1: in one frame, by the pointer and by the keys"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu_bar.item(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.2: in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu_bar.item(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.2: in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.4: a GtkNotebook's tab in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.4: a GtkNotebook's tab in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.indicator(SELECTED).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.4: the line at the tab's foot in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.indicator(SELECTED).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.4: the line at the tab's foot in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.thumb(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.6: the knob's fill in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.thumb(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.6: the knob's fill in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "progress_bar.fill(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.7: a new value's length in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "progress_bar.fill(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.7: a new value's length in one frame"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "radio.dot(CHECKED).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.8: whole in its first frame, gone in the first after"
+
+[[entry]]
+row = "GNOME E134"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "radio.dot(CHECKED).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "measured/gnome-rows.md GN-92.8: whole in its first frame, gone in the first after"
+
+[[entry]]
+row = "GNOME E135"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header(HOVER).fill"
+value = "#e0e0e1"
+source = "measured/gnome-rows.md GN-92.5: #0000061f / #ffffff26, the text at 15 %, laid over the view"
+
+[[entry]]
+row = "GNOME E135"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header(HOVER).fill"
+value = "#3f3f41"
+source = "measured/gnome-rows.md GN-92.5: #0000061f / #ffffff26, the text at 15 %, laid over the view"
+
+[[entry]]
+row = "GNOME E135"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header(HOVER|PRESSED).fill"
+value = "#c2c2c3"
+source = "measured/gnome-rows.md GN-92.5: #0000063d / #ffffff4d, the text at 30 %, laid over the view"
+
+[[entry]]
+row = "GNOME E135"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header(HOVER|PRESSED).fill"
+value = "#616163"
+source = "measured/gnome-rows.md GN-92.5: #0000063d / #ffffff4d, the text at 30 %, laid over the view"
+
+[[entry]]
+row = "GNOME E135"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.header(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "measured/gnome-rows.md GN-92.5: 200 ms, both ways"
+
+[[entry]]
+row = "GNOME E135"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.header(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "measured/gnome-rows.md GN-92.5: 200 ms, both ways"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(NONE).focus.offset"
+value = -2.0
+source = "measured/gnome-rows.md GN-92.10: 2 wide, its outer edge on the box"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(NONE).focus.offset"
+value = -2.0
+source = "measured/gnome-rows.md GN-92.10: 2 wide, its outer edge on the box"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(NONE).focus.stroke.width"
+value = 2.0
+source = "measured/gnome-rows.md GN-92.10: 2 wide"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(NONE).focus.stroke.width"
+value = 2.0
+source = "measured/gnome-rows.md GN-92.10: 2 wide"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.tab(NONE).corners"
+value = "none"
+source = "measured/gnome-rows.md GN-92.10: the ring's corners are the part's own"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.tab(NONE).corners"
+value = "none"
+source = "measured/gnome-rows.md GN-92.10: the ring's corners are the part's own"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(NONE).focus.offset"
+value = -2.0
+source = "measured/gnome-rows.md GN-92.15: 2 wide, its outer edge on the box"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(NONE).focus.offset"
+value = -2.0
+source = "measured/gnome-rows.md GN-92.15: 2 wide, its outer edge on the box"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(NONE).focus.stroke.width"
+value = 2.0
+source = "measured/gnome-rows.md GN-92.15: 2 wide"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(NONE).focus.stroke.width"
+value = 2.0
+source = "measured/gnome-rows.md GN-92.15: 2 wide"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "sidebar.item(NONE).corners"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.15: the ring's corners are the part's own"
+
+[[entry]]
+row = "GNOME E136"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "sidebar.item(NONE).corners"
+value = 9.0
+source = "measured/gnome-rows.md GN-92.15: the ring's corners are the part's own"
+
+[[entry]]
+row = "GNOME E137"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.area_line.width"
+value = 1.0
+source = "measured/gnome-rows.md GN-92.11: 1 px"
+
+[[entry]]
+row = "GNOME E137"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.area_line.width"
+value = 1.0
+source = "measured/gnome-rows.md GN-92.11: 1 px"
+
+[[entry]]
+row = "GNOME E137"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.area_line.color"
+value = "#0000060d"
+source = "measured/gnome-rows.md GN-92.11: the line above the buttons"
+
+[[entry]]
+row = "GNOME E137"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.area_line.color"
+value = "#00000630"
+source = "measured/gnome-rows.md GN-92.11: the line above the buttons"
+
+[[entry]]
+row = "GNOME E137"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.area_line_placement"
+value = "footer_over_more"
+source = "measured/gnome-rows.md GN-92.11: above the buttons while text lies below, never under the title"
+
+[[entry]]
+row = "GNOME E137"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.area_line_placement"
+value = "footer_over_more"
+source = "measured/gnome-rows.md GN-92.11: above the buttons while text lies below, never under the title"
+
+[[entry]]
+row = "GNOME E138"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.tooltip_reshow_ms"
+value = 500
+source = "measured/gnome-rows.md GN-92.12: the latest sooner one due 497.6 ms after the closing"
+
+[[entry]]
+row = "GNOME E138"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.tooltip_reshow_ms"
+value = 500
+source = "measured/gnome-rows.md GN-92.12: the latest sooner one due 497.6 ms after the closing"
+
+[[entry]]
+row = "GNOME E138"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.tooltip_reshow_from"
+value = "closed"
+source = "measured/gnome-rows.md GN-92.12: counted from the closing, however long it had been shown"
+
+[[entry]]
+row = "GNOME E138"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.tooltip_reshow_from"
+value = "closed"
+source = "measured/gnome-rows.md GN-92.12: counted from the closing, however long it had been shown"
+
+[[entry]]
+row = "GNOME E139"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "group_box.container(NONE).padding.top"
+value = 4.0
+source = "measured/gnome-rows.md GN-92.13: a text 4 inside the line"
+
+[[entry]]
+row = "GNOME E139"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "group_box.container(NONE).padding.top"
+value = 4.0
+source = "measured/gnome-rows.md GN-92.13: a text 4 inside the line"
+
+[[entry]]
+row = "GNOME E140"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "combo_box.placeholder(NONE).color"
+value = "#000006cc"
+source = "measured/gnome-rows.md GN-92.14: the field's own text colour"
+
+[[entry]]
+row = "GNOME E140"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "combo_box.placeholder(NONE).color"
+value = "#ffffff"
+source = "measured/gnome-rows.md GN-92.14: the field's own text colour"
 
 [[entry]]
 row = "GNOME E70"
@@ -60567,8 +61035,8 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "focus_ring.transition"
-value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
-source = "gnome.md E28: measured/gnome-rows.md GN-84.13: the ring comes in 200 ms, on the curve of measured/gnome.md R2 (GN-73), an ease-out quadratic = Bezier (1/3, 2/3, 2/3, 1) (computed); the 3.4 px it moves in from have no field"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E28, E142: measured/gnome-rows.md GN-84.13, GN-92.10, GN-92.16: the ring comes and goes in 200 ms on cubic-bezier(0.25, 0.46, 0.45, 0.94); the 3.4 px it moves in from have no field"
 
 [[entry]]
 row = "GNOME E28"
@@ -60576,8 +61044,8 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "focus_ring.transition"
-value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
-source = "gnome.md E28: measured/gnome-rows.md GN-84.13: the ring comes in 200 ms, on the curve of measured/gnome.md R2 (GN-73), an ease-out quadratic = Bezier (1/3, 2/3, 2/3, 1) (computed); the 3.4 px it moves in from have no field"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E28, E142: measured/gnome-rows.md GN-84.13, GN-92.10, GN-92.16: the ring comes and goes in 200 ms on cubic-bezier(0.25, 0.46, 0.45, 0.94); the 3.4 px it moves in from have no field"
 
 [[entry]]
 row = "GNOME E22"
@@ -61014,41 +61482,140 @@ source = "measured/gnome-rows.md GN-91.2: the next line follows with nothing bet
 [[entry]]
 row = "GNOME 1.37"
 release = "0.8.4"
-test = "src/presets/adwaita/contrast_tests.rs::a_control_has_a_line_inside_its_edge_under_high_contrast"
+preset = "adwaita"
+scheme = "light"
+at = "input.field(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
 
 [[entry]]
 row = "GNOME 1.37"
 release = "0.8.4"
-test = "src/presets/adwaita/contrast_tests.rs::a_control_keeps_its_size_under_high_contrast"
+preset = "adwaita"
+scheme = "dark"
+at = "input.field(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: a 1 px line in $border_color, the text at 50 %, inside the edge; GN-4"
 
 [[entry]]
 row = "GNOME 1.37"
 release = "0.8.4"
-test = "src/presets/adwaita/contrast_tests.rs::the_outlines_round_panels_and_cards_are_stronger_under_high_contrast"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(NONE).padding.left"
+context = { contrast = "high" }
+value = 16.0
+source = "gnome.md 1.37: the line is an inset shadow, which takes no room: the 17 of the normal look less the line's 1"
 
 [[entry]]
 row = "GNOME 1.37"
 release = "0.8.4"
-test = "src/presets/adwaita/contrast_tests.rs::a_window_and_a_dialog_have_gn_64_s_lines_under_high_contrast"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(NONE).padding.left"
+context = { contrast = "high" }
+value = 16.0
+source = "gnome.md 1.37: the line is an inset shadow, which takes no room: the 17 of the normal look less the line's 1"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "popover.panel.shadows[0].color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md 1.37: the outline of a popover $border_color (_popovers.scss:23-27)"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "popover.panel.shadows[0].color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md 1.37: the outline of a popover $border_color (_popovers.scss:23-27)"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.frame(normal).stroke.color"
+context = { contrast = "high", window_active = false }
+value = "#ffffff4d"
+source = "gnome.md 1.37: white 30 % inside the edge; measured/gnome-rows.md GN-64: an inactive window's too"
+
+[[entry]]
+row = "GNOME 1.37"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.frame(normal).stroke.color"
+context = { contrast = "high", window_active = false }
+value = "#ffffff4d"
+source = "gnome.md 1.37: white 30 % inside the edge; measured/gnome-rows.md GN-64: an inactive window's too"
 
 [[entry]]
 row = "GNOME E29"
 release = "0.8.4"
-test = "src/presets/adwaita/contrast_tests.rs::a_suggested_a_flat_and_a_destructive_button_have_lines_of_their_own"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(NONE; variant=Destructive).stroke.color"
+context = { contrast = "high" }
+value = "#c3000080"
+source = "gnome.md E29: a destructive button's line, its text at 50 %; the sheet's _hc_ dumps"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(NONE; variant=Destructive).stroke.color"
+context = { contrast = "high" }
+value = "#ff938c80"
+source = "gnome.md E29: a destructive button's line, its text at 50 %; the sheet's _hc_ dumps"
 
 [[entry]]
 row = "GNOME 3.8"
 release = "0.8.4"
-test = "src/presets/adwaita/contrast_tests.rs::a_slider_s_filled_part_answers_the_pointer"
+preset = "adwaita"
+scheme = "light"
+at = "slider.active_track(HOVER).fill"
+value = "#4990e7"
+source = "gnome.md 3.8: the filled part under the pointer as the accent's own hover, a tenth of white over #3584e4"
+
+[[entry]]
+row = "GNOME 3.8"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.active_track(HOVER).fill"
+value = "#4990e7"
+source = "gnome.md 3.8: the filled part under the pointer as the accent's own hover, a tenth of white over #3584e4"
 
 [[entry]]
 row = "backlog 5777"
 release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(NONE).stroke.color"
+context = { contrast = "high" }
+value = "#20181080"
+source = "gnome.md 1.37: the text at 50 %; under the test's palette, whose text is #201810"
 test = "src/presets/adwaita/contrast_tests.rs::high_contrast_is_of_the_palette_s_text"
 
 [[entry]]
 row = "backlog 5777"
 release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.success.foreground"
+value = "#ffffff"
+source = "backlog.md 5777: a status's text readable on a palette's fill; the test's palette has #400000 for success"
 test = "src/presets/adwaita/contrast_tests.rs::a_status_s_text_is_readable_on_a_palette_s_fill"
 
 [[entry]]
@@ -61558,21 +62125,51 @@ source = "measured/gnome-rows.md GN-30, GN-73: in one frame"
 [[entry]]
 row = "GNOME 4.1"
 release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.title(normal).weight"
+value = 700
+source = "gnome.md 4.1: the title is the UI font, font-name, in weight 700, whatever titlebar-font says"
 test = "src/reader/portal/tests.rs::the_title_is_the_ui_font_in_bold"
 
 [[entry]]
 row = "GNOME 4.2"
 release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.accent.fill"
+value = "#3584e4"
+source = "gnome.md 4.2; measured/gnome-rows.md GN-72: the portal's Breeze blue #3daee9 is shown as GNOME's blue"
 test = "src/gnome/accent/tests.rs::a_free_colour_is_shown_as_the_accent_measured_for_it"
 
 [[entry]]
 row = "GNOME 4.3"
 release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "colors.accent.fill"
+value = "#9141ac"
+source = "gnome.md 4.3: gsettings' accent-color, purple in the test, where the portal gives none"
 test = "src/gnome/mod.rs::the_accent_is_the_portals_one_of_nine_then_gsettings"
 
 [[entry]]
 row = "backlog 1671"
 release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "icons.theme"
+value = "Papirus"
+source = "backlog.md 1671: GNOME has one icon theme for both schemes, Papirus in the test"
+test = "src/reader/portal/tests.rs::the_icon_theme_holds_in_both_schemes"
+
+[[entry]]
+row = "backlog 1671"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "icons.theme"
+value = "Papirus"
+source = "backlog.md 1671: GNOME has one icon theme for both schemes, Papirus in the test"
 test = "src/reader/portal/tests.rs::the_icon_theme_holds_in_both_schemes"
 
 [[entry]]
@@ -61997,8 +62594,8 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "combo_box.field(NONE).transition"
-value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
-source = "measured/gnome-rows.md GN-30, GN-73: a raised button's 200 ms, ease-out quad"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E132, E142: measured/gnome-rows.md GN-30, GN-73: a raised button; 200 ms on the curve measured on a push button (GN-92.16)"
 
 [[entry]]
 row = "GNOME E132"
@@ -62006,8 +62603,8 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "combo_box.field(NONE).transition"
-value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
-source = "measured/gnome-rows.md GN-30, GN-73: a raised button's 200 ms, ease-out quad"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E132, E142: measured/gnome-rows.md GN-30, GN-73: a raised button; 200 ms on the curve measured on a push button (GN-92.16)"
 
 [[entry]]
 row = "GNOME 1.37"
@@ -62153,8 +62750,8 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "radio.indicator(NONE).transition"
-value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
-source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E118, E142: measured/gnome-rows.md GN-92.8, GN-92.16: 200 ms on cubic-bezier(0.25, 0.46, 0.45, 0.94), as the check box (GN-92.9)"
 
 [[entry]]
 row = "GNOME E118"
@@ -62162,8 +62759,8 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "radio.indicator(NONE).transition"
-value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
-source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E118, E142: measured/gnome-rows.md GN-92.8, GN-92.16: 200 ms on cubic-bezier(0.25, 0.46, 0.45, 0.94), as the check box (GN-92.9)"
 
 [[entry]]
 row = "GNOME E120"
@@ -62339,8 +62936,8 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "slider.track(NONE).transition"
-value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
-source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E118, E142: measured/gnome-rows.md GN-92.6: 200 ms on cubic-bezier(0.25, 0.46, 0.45, 0.94)"
 
 [[entry]]
 row = "GNOME E118"
@@ -62348,8 +62945,8 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "slider.track(NONE).transition"
-value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
-source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E118, E142: measured/gnome-rows.md GN-92.6: 200 ms on cubic-bezier(0.25, 0.46, 0.45, 0.94)"
 
 [[entry]]
 row = "GNOME 1.37"
@@ -63463,8 +64060,8 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "slider.active_track(NONE).transition"
-value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
-source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E118, E142: measured/gnome-rows.md GN-92.6: 200 ms on cubic-bezier(0.25, 0.46, 0.45, 0.94)"
 
 [[entry]]
 row = "GNOME E118"
@@ -63472,8 +64069,8 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "slider.active_track(NONE).transition"
-value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.3333333333333333, 0.6666666666666666, 0.6666666666666666, 1.0] } }
-source = "gnome.md E118: 200 ms, ease-out quad, as measured/gnome-rows.md GN-73"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E118, E142: measured/gnome-rows.md GN-92.6: 200 ms on cubic-bezier(0.25, 0.46, 0.45, 0.94)"
 
 [[entry]]
 row = "GNOME E29"
@@ -73873,6 +74470,45 @@ source = "measured/macos-rows.md RUNA-1.3, RUNA-1.7: derived, over each menu's f
 [[entry]]
 row = "limits L216"
 release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.body(CHECKED).fill"
+context = { contrast = "increased" }
+value = "#003bca"
+source = "measured/macos-rows.md MAC-CTC-3.5: Increase Contrast on; to one step of 255, as the test compares"
+test = "src/presets/macos/tests.rs::increase_contrast_mixes_the_accent_by_its_own_weights"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.body(CHECKED).fill"
+context = { contrast = "increased" }
+value = "#297fdd"
+source = "measured/macos-rows.md MAC-CTC-3.5: Increase Contrast on; to one step of 255, as the test compares"
+test = "src/presets/macos/tests.rs::increase_contrast_mixes_the_accent_by_its_own_weights"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.body(CHECKED).fill"
+context = { contrast = "increased" }
+value = "#003aca"
+source = "measured/macos-rows.md MAC-CTC-3.5: Increase Contrast on; to one step of 255, as the test compares"
+test = "src/presets/macos/tests.rs::increase_contrast_mixes_the_accent_by_its_own_weights"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.body(CHECKED).fill"
+context = { contrast = "increased" }
+value = "#287fdd"
+source = "measured/macos-rows.md MAC-CTC-3.5: Increase Contrast on; to one step of 255, as the test compares"
 test = "src/presets/macos/tests.rs::increase_contrast_mixes_the_accent_by_its_own_weights"
 
 [[not_taken]]
@@ -74040,11 +74676,43 @@ source = "measured/macos-rows.md MAC-56.3: a bar in the switch that is on, a rin
 [[entry]]
 row = "backlog 5892"
 release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.show_state_glyphs"
+value = true
+source = "measured/macos-rows.md MAC-53.1, MAC-56.3: with differentiate without colour on"
 test = "src/reader/macos/tests.rs::each_setting_changes_its_own_rows_alone"
 
 [[entry]]
 row = "backlog 5892"
 release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.show_state_glyphs"
+value = true
+source = "measured/macos-rows.md MAC-53.1, MAC-56.3: with differentiate without colour on"
+test = "src/reader/macos/tests.rs::each_setting_changes_its_own_rows_alone"
+
+[[entry]]
+row = "backlog 5892"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "colors.accent.fill"
+context = { contrast = "increased" }
+value = "#e0383e"
+source = "backlog.md 5892: the accent the user chose, read while Increase Contrast is on, #e0383e in the test"
+test = "src/reader/macos/tests.rs::the_colours_are_filed_under_the_contrast_they_were_read_at"
+
+[[entry]]
+row = "backlog 5892"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "colors.accent.fill"
+context = { contrast = "increased" }
+value = "#e0383e"
+source = "backlog.md 5892: the accent the user chose, read while Increase Contrast is on, #e0383e in the test"
 test = "src/reader/macos/tests.rs::the_colours_are_filed_under_the_contrast_they_were_read_at"
 
 [[not_taken]]
@@ -86571,3 +87239,1020 @@ at = "segmented_control.separator(SELECTED).fill"
 context = { contrast = "increased" }
 value = "none"
 source = "measured/macos-rows.md MAC-60.31: Increase Contrast on"
+
+# 0.8.4, unit N3: GNOME's curve, a tab's close button and a tooltip's end; where Windows' dialog has its line
+
+[[entry]]
+row = "GNOME E142"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "button.body(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E142: measured/gnome-rows.md GN-73, GN-92.16: a push button, hovered, left and pressed: 200 ms on cubic-bezier(0.25, 0.46, 0.45, 0.94)"
+
+[[entry]]
+row = "GNOME E142"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "button.body(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E142: measured/gnome-rows.md GN-73, GN-92.16: a push button, hovered, left and pressed: 200 ms on cubic-bezier(0.25, 0.46, 0.45, 0.94)"
+
+[[entry]]
+row = "GNOME E142"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "checkbox.indicator(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E142: measured/gnome-rows.md GN-73, GN-92.9, GN-92.16: a check box's fill and its line: 200 ms on cubic-bezier(0.25, 0.46, 0.45, 0.94)"
+
+[[entry]]
+row = "GNOME E142"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "checkbox.indicator(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E142: measured/gnome-rows.md GN-73, GN-92.9, GN-92.16: a check box's fill and its line: 200 ms on cubic-bezier(0.25, 0.46, 0.45, 0.94)"
+
+[[entry]]
+row = "GNOME E142"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "switch.track(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E142: measured/gnome-rows.md GN-73, GN-92.16: a switch's track, both ways: 200 ms on cubic-bezier(0.25, 0.46, 0.45, 0.94)"
+
+[[entry]]
+row = "GNOME E142"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "switch.track(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.46, 0.45, 0.94] } }
+source = "gnome.md E142: measured/gnome-rows.md GN-73, GN-92.16: a switch's track, both ways: 200 ms on cubic-bezier(0.25, 0.46, 0.45, 0.94)"
+
+[[entry]]
+row = "GNOME E143"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.track(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = "linear" }
+source = "gnome.md E143: measured/gnome-rows.md GN-84.19, GN-92.16: 200 ms, linear"
+
+[[entry]]
+row = "GNOME E143"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.track(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = "linear" }
+source = "gnome.md E143: measured/gnome-rows.md GN-84.19, GN-92.16: 200 ms, linear"
+
+[[entry]]
+row = "GNOME E143"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = "linear" }
+source = "gnome.md E143: measured/gnome-rows.md GN-84.19, GN-92.16: 200 ms, linear"
+
+[[entry]]
+row = "GNOME E143"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).transition"
+value = { duration_ms = 200, delay_ms = 0, timing = "linear" }
+source = "gnome.md E143: measured/gnome-rows.md GN-84.19, GN-92.16: 200 ms, linear"
+
+[[entry]]
+row = "GNOME E144"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.close_button(NONE).stroke"
+value = "none"
+source = "gnome.md E144: measured/gnome-rows.md GN-83.14, GN-92.17: no line in any state"
+
+[[entry]]
+row = "GNOME E144"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.close_button(NONE).stroke"
+value = "none"
+source = "gnome.md E144: measured/gnome-rows.md GN-83.14, GN-92.17: no line in any state"
+
+[[entry]]
+row = "GNOME E144"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.close_button(HOVER).stroke"
+value = "none"
+source = "gnome.md E144: measured/gnome-rows.md GN-83.14, GN-92.17: no line in any state"
+
+[[entry]]
+row = "GNOME E144"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.close_button(HOVER).stroke"
+value = "none"
+source = "gnome.md E144: measured/gnome-rows.md GN-83.14, GN-92.17: no line in any state"
+
+[[entry]]
+row = "GNOME E144"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.close_button(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "gnome.md E144: measured/gnome-rows.md GN-92.17: under high contrast 1 px inside the edge, hovered and pressed"
+
+[[entry]]
+row = "GNOME E144"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.close_button(HOVER).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "gnome.md E144: measured/gnome-rows.md GN-92.17: under high contrast 1 px inside the edge, hovered and pressed"
+
+[[entry]]
+row = "GNOME E144"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.close_button(NONE).shadows"
+value = "none"
+source = "gnome.md E144: measured/gnome-rows.md GN-92.17: no shadow in any state"
+
+[[entry]]
+row = "GNOME E144"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.close_button(NONE).shadows"
+value = "none"
+source = "gnome.md E144: measured/gnome-rows.md GN-92.17: no shadow in any state"
+
+[[entry]]
+row = "GNOME E144"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.close_button(NONE).focus"
+value = "none"
+source = "gnome.md E144: measured/gnome-rows.md GN-92.17: the keys pass over it; the ring is on the tab (GN-92.10)"
+
+[[entry]]
+row = "GNOME E144"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.close_button(NONE).focus"
+value = "none"
+source = "gnome.md E144: measured/gnome-rows.md GN-92.17: the keys pass over it; the ring is on the tab (GN-92.10)"
+
+[[entry]]
+row = "GNOME E145"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "timings.tooltip_linger_ms"
+value = 0
+source = "gnome.md E145: measured/gnome-rows.md GN-84.2, GN-84.3: gone in the frame after the pointer leaves the control"
+
+[[entry]]
+row = "GNOME E145"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "timings.tooltip_linger_ms"
+value = 0
+source = "gnome.md E145: measured/gnome-rows.md GN-84.2, GN-84.3: gone in the frame after the pointer leaves the control"
+
+[[entry]]
+row = "Windows X2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.area_line_placement"
+value = "footer_always"
+source = "X2; measured/windows-rows.md W-16, W-39: one line above the command area, drawn in a dialog that does not scroll"
+
+[[entry]]
+row = "Windows X2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.area_line_placement"
+value = "footer_always"
+source = "X2; measured/windows-rows.md W-16, W-39: one line above the command area, drawn in a dialog that does not scroll"
+
+# 0.8.4, unit N3: the room between a dialog's content and its buttons, the content's own side drawn over a footer
+
+[[entry]]
+row = "GNOME E146"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.header_padding"
+value = { top = 32.0, right = 24.0, bottom = 10.0, left = 24.0 }
+source = "gnome.md E146: measured/gnome-rows.md GN-92.18: the heading 32 from the panel's edge, 10 over the text"
+
+[[entry]]
+row = "GNOME E146"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.header_padding"
+value = { top = 32.0, right = 24.0, bottom = 10.0, left = 24.0 }
+source = "gnome.md E146: measured/gnome-rows.md GN-92.18: the heading 32 from the panel's edge, 10 over the text"
+
+[[entry]]
+row = "GNOME E146"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.panel.padding"
+value = { top = 0.0, right = 24.0, bottom = 9.0, left = 24.0 }
+source = "gnome.md E146: measured/gnome-rows.md GN-92.18: the text 9 over the buttons' area"
+
+[[entry]]
+row = "GNOME E146"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.panel.padding"
+value = { top = 0.0, right = 24.0, bottom = 9.0, left = 24.0 }
+source = "gnome.md E146: measured/gnome-rows.md GN-92.18: the text 9 over the buttons' area"
+
+[[entry]]
+row = "GNOME E146"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.footer_padding"
+value = { top = 12.0, right = 24.0, bottom = 24.0, left = 24.0 }
+source = "gnome.md E146: measured/gnome-rows.md GN-92.18: the buttons 12 in their area, 24 from the panel's edges"
+
+[[entry]]
+row = "GNOME E146"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.footer_padding"
+value = { top = 12.0, right = 24.0, bottom = 24.0, left = 24.0 }
+source = "gnome.md E146: measured/gnome-rows.md GN-92.18: the buttons 12 in their area, 24 from the panel's edges"
+
+[[entry]]
+row = "GNOME E146"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "dialog.header_footer_from_outer_edge"
+value = true
+source = "gnome.md E146: measured/gnome-rows.md GN-92.18: counted from the panel's own edge, its line inside that (GN-56)"
+
+[[entry]]
+row = "GNOME E146"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "dialog.header_footer_from_outer_edge"
+value = true
+source = "gnome.md E146: measured/gnome-rows.md GN-92.18: counted from the panel's own edge, its line inside that (GN-56)"
+
+[[entry]]
+row = "macOS 89"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.panel.padding.bottom"
+value = 0.0
+source = "measured/macos.md R9; measured/macos-rows.md F2D-2.3: 16 from the last text to the buttons, the footer's padding above them, so none below the text"
+
+[[entry]]
+row = "macOS 89"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.panel.padding.bottom"
+value = 0.0
+source = "measured/macos.md R9; measured/macos-rows.md F2D-2.3: 16 from the last text to the buttons, the footer's padding above them, so none below the text"
+
+[[entry]]
+row = "macOS 89"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.panel.padding.bottom"
+value = 0.0
+source = "measured/macos.md R9; measured/macos-rows.md F2D-2.3: 16 from the last text to the buttons, the footer's padding above them, so none below the text"
+
+[[entry]]
+row = "macOS 89"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.panel.padding.bottom"
+value = 0.0
+source = "measured/macos.md R9; measured/macos-rows.md F2D-2.3: 16 from the last text to the buttons, the footer's padding above them, so none below the text"
+
+[[entry]]
+row = "Windows U40"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.panel.padding.bottom"
+value = 24.0
+source = "U40; measured/windows-rows.md W-16, W-39: ContentDialogPadding's 24 stand below the content, over the line and the command area's own 24"
+
+[[entry]]
+row = "Windows U40"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.panel.padding.bottom"
+value = 24.0
+source = "U40; measured/windows-rows.md W-16, W-39: ContentDialogPadding's 24 stand below the content, over the line and the command area's own 24"
+
+# The rows of 0.8.4 whose value another row's entries held: the same values under their own names.
+
+[[entry]]
+row = "GNOME 2.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tooltip.panel.max_size[0]"
+value = 470.0
+source = "gnome.md 2.22, E55: text wraps at 50 digits of 9 px, 10 of padding each side: 50 x 9 + 20 = 470 at Adwaita Sans 11; measured/gnome-rows.md GN-85"
+
+[[entry]]
+row = "GNOME 2.22"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tooltip.panel.max_size[0]"
+value = 470.0
+source = "gnome.md 2.22, E55: text wraps at 50 digits of 9 px, 10 of padding each side: 50 x 9 + 20 = 470 at Adwaita Sans 11; measured/gnome-rows.md GN-85"
+
+[[entry]]
+row = "GNOME 3.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "spinner.color"
+value = "#000006c5"
+source = "derived from gnome.md E61 (measured/gnome-rows.md GN-57, GN-84.15, GN-85): the arc's pixels are the text's colour at 0.8, the ring's at 0.12; the theme draws the arc over the ring, so its alpha a holds a + 0.12 (1 - a) = 0.8: a = (0.8 - 0.12) / (1 - 0.12) = 0.773, c5"
+
+[[entry]]
+row = "GNOME 3.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "spinner.color"
+value = "#ffffff"
+source = "derived from gnome.md E61 (measured/gnome-rows.md GN-57, GN-84.15, GN-85): the arc's pixels are the text's colour at 1, which over the ring's 0.15 is an alpha of (1 - 0.15) / (1 - 0.15) = 1"
+
+[[entry]]
+row = "GNOME 3.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "spinner.ring_color"
+value = "#0000061f"
+source = "gnome.md E61: measured/gnome-rows.md GN-57, GN-84.15, GN-85: the ring in the text's colour at 15 %"
+
+[[entry]]
+row = "GNOME 3.10"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "spinner.ring_color"
+value = "#ffffff26"
+source = "gnome.md E61: measured/gnome-rows.md GN-57, GN-84.15, GN-85: the ring in the text's colour at 15 %"
+
+[[entry]]
+row = "GNOME E33"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.scroll_arrow(NONE).size"
+value = 16.0
+source = "gnome.md E33: pan-start-symbolic and pan-end-symbolic; measured/gnome-rows.md GN-77: 16 px"
+
+[[entry]]
+row = "GNOME E33"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.scroll_arrow(NONE).size"
+value = 16.0
+source = "gnome.md E33: pan-start-symbolic and pan-end-symbolic; measured/gnome-rows.md GN-77: 16 px"
+
+[[entry]]
+row = "GNOME E33"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "tab.scroll_arrow"
+value = "pan-start-symbolic"
+source = "gnome.md E33, GN-77: the arrows' names, which IconRole::ChevronStart and ChevronEnd give"
+test = "src/icons/types.rs::a_chevron_has_an_icon_in_every_set"
+
+[[entry]]
+row = "GNOME E33"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "tab.scroll_arrow"
+value = "pan-start-symbolic"
+source = "gnome.md E33, GN-77: the arrows' names, which IconRole::ChevronStart and ChevronEnd give"
+test = "src/icons/types.rs::a_chevron_has_an_icon_in_every_set"
+
+[[entry]]
+row = "Windows D6"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.body(DISABLED).fill"
+value = "#ffffff0b"
+source = "D5, D6: ControlFillColorDisabled, a translucent brush"
+
+[[entry]]
+row = "Windows D9"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.item_label(DISABLED).color"
+value = "#ffffff4d"
+source = "D8, D9: a disabled item is drawn at opacity 0.3 over the text colour"
+
+[[entry]]
+row = "Windows D12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).fill"
+value = "#ffffff8b"
+source = "D11, D12: ControlStrongFillColorDefault in every state but disabled"
+
+[[entry]]
+row = "Windows U46"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "card.container(NONE).shadows"
+value = "none"
+source = "D40, U46: a card has no shadow"
+
+[[entry]]
+row = "Windows U46"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "card.container(NONE).shadows"
+value = "none"
+source = "D40, U46: a card has no shadow"
+
+[[entry]]
+row = "Windows X12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.field(FOCUSED).fill"
+value = "#ffffff"
+source = "D22: ControlFillColorInputActive"
+
+[[entry]]
+row = "Windows X12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.field(FOCUSED).fill"
+value = "#1e1e1eb3"
+source = "D22: ControlFillColorInputActive"
+
+[[entry]]
+row = "Windows X12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.field(FOCUS_VISIBLE).focus"
+value = "none"
+source = "X12: a text box draws no focus rectangle"
+
+[[entry]]
+row = "Windows X12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.field(FOCUS_VISIBLE).focus"
+value = "none"
+source = "X12: a text box draws no focus rectangle"
+
+[[entry]]
+row = "Windows X12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.field(HOVER).fill"
+value = "#f9f9f980"
+source = "E4: ControlFillColorSecondary"
+
+[[entry]]
+row = "Windows X12"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.field(HOVER).fill"
+value = "#ffffff15"
+source = "E4: ControlFillColorSecondary"
+
+[[entry]]
+row = "Windows E28"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button(NONE).corners"
+value = 4.0
+source = "windows.md E28, W-40: ControlCornerRadius"
+
+[[entry]]
+row = "Windows E28"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button(NONE).corners"
+value = 4.0
+source = "windows.md E28, W-40: ControlCornerRadius"
+
+[[entry]]
+row = "Windows E28"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button(NONE).min_size[1]"
+value = 36.0
+source = "windows.md E28, W-40: 48 high with its label at the icon's side, of it 6 above and 6 below"
+
+[[entry]]
+row = "Windows E28"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button(NONE).min_size[1]"
+value = 36.0
+source = "windows.md E28, W-40: 48 high with its label at the icon's side, of it 6 above and 6 below"
+
+[[entry]]
+row = "Windows E28"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button(NONE).margin.top"
+value = 6.0
+source = "windows.md E28, W-40: the room above it in the bar's 48"
+
+[[entry]]
+row = "Windows E28"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button(NONE).margin.top"
+value = 6.0
+source = "windows.md E28, W-40: the room above it in the bar's 48"
+
+[[entry]]
+row = "Windows E31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.indicator(DISABLED).fill"
+value = "#ffffff00"
+source = "D7, E31: ControlAltFillColorDisabled is transparent"
+
+[[entry]]
+row = "Windows E31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.indicator(DISABLED).fill"
+value = "#ffffff00"
+source = "D7, E31: ControlAltFillColorDisabled is transparent"
+
+[[entry]]
+row = "Windows E31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.indicator(DISABLED).fill"
+value = "#ffffff00"
+source = "D7, E31: ControlAltFillColorDisabled is transparent"
+
+[[entry]]
+row = "Windows E31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.indicator(DISABLED).fill"
+value = "#ffffff00"
+source = "D7, E31: ControlAltFillColorDisabled is transparent"
+
+[[entry]]
+row = "Windows E32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Vertical).min_size[0]"
+value = 2.0
+source = "D15, E32: the thumb while the pointer is away"
+
+[[entry]]
+row = "Windows E32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Vertical).min_size[0]"
+value = 2.0
+source = "D15, E32: the thumb while the pointer is away"
+
+[[entry]]
+row = "Windows E32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Vertical).min_size[0]"
+value = 6.0
+source = "D15, E32: the thumb while the pointer is over the bar"
+
+[[entry]]
+row = "Windows E32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Vertical).min_size[0]"
+value = 6.0
+source = "D15, E32: the thumb while the pointer is over the bar"
+
+[[entry]]
+row = "Windows E32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Horizontal).min_size[1]"
+value = 6.0
+source = "D15, E32: the thumb while the pointer is over the bar"
+
+[[entry]]
+row = "Windows E32"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Horizontal).min_size[1]"
+value = 6.0
+source = "D15, E32: the thumb while the pointer is over the bar"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.panel(NONE).fill"
+context = { backdrop_blur = true }
+value = "#d8d8d8c6"
+source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.panel(NONE).fill"
+context = { backdrop_blur = true }
+value = "#292929ba"
+source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "popover.panel.fill"
+context = { backdrop_blur = true }
+value = "#d7d7d7a7"
+source = "measured/macos-rows.md MAC-18.4: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "popover.panel.fill"
+context = { backdrop_blur = true }
+value = "#2b2b2ba2"
+source = "measured/macos-rows.md MAC-18.4: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.panel.fill"
+context = { backdrop_blur = true }
+value = "#d7d7d7a7"
+source = "measured/macos-rows.md F2D-4.1: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.panel.fill"
+context = { backdrop_blur = true }
+value = "#2b2b2ba2"
+source = "measured/macos-rows.md F2D-4.1: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "window.title_bar(normal).fill"
+context = { backdrop_blur = true }
+value = "#ececec"
+source = "measured/macos-rows.md F2W-4.1: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.title_bar(normal).fill"
+context = { backdrop_blur = true }
+value = "#343434"
+source = "measured/macos-rows.md F2W-4.1: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.panel(NONE).fill"
+context = { backdrop_blur = true }
+value = "#f8f8f8b3"
+source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.panel(NONE).fill"
+context = { backdrop_blur = true }
+value = "#262626c4"
+source = "measured/macos-rows.md MENUS-1.1, MAC-23.5: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "popover.panel.fill"
+context = { backdrop_blur = true }
+value = "#f9f9f9b4"
+source = "measured/macos-rows.md MAC-18.9, MAC-58.3: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "popover.panel.fill"
+context = { backdrop_blur = true }
+value = "#1f1f1fbb"
+source = "measured/macos-rows.md MAC-18.9, MAC-58.3: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.panel.fill"
+context = { backdrop_blur = true }
+value = "#f7f7f7b9"
+source = "measured/macos-rows.md F2D-4.3, MAC-58.1: the most frequent value: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.panel.fill"
+context = { backdrop_blur = true }
+value = "#161616b1"
+source = "measured/macos-rows.md F2D-4.3, MAC-58.1: the most frequent value: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "window.title_bar(normal).fill"
+context = { backdrop_blur = true }
+value = "#ffffff"
+source = "measured/macos-rows.md F2W-4.3, MAC-58.25: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.title_bar(normal).fill"
+context = { backdrop_blur = true }
+value = "#1b1b1b"
+source = "measured/macos-rows.md F2W-4.3, MAC-58.25: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "window.title_bar(normal).fill"
+context = { window_active = false, backdrop_blur = true }
+value = "#e4e4e4"
+source = "measured/macos-rows.md F2W-4.1: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E10"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.title_bar(normal).fill"
+context = { window_active = false, backdrop_blur = true }
+value = "#242424"
+source = "measured/macos-rows.md F2W-4.1: Reduce Transparency off"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "toolbar.button_focus"
+value = "tab"
+source = "macos.md E19; measured/macos-rows.md MAC-21.1, MAC-30.1: with Full Keyboard Access on every control takes the focus by Tab, and none at a click"
+test = "src/reader/macos/tests.rs::each_setting_changes_its_own_rows_alone"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "toolbar.button_focus"
+value = "tab"
+source = "macos.md E19; measured/macos-rows.md MAC-21.1, MAC-30.1: with Full Keyboard Access on every control takes the focus by Tab, and none at a click"
+test = "src/reader/macos/tests.rs::each_setting_changes_its_own_rows_alone"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "toolbar.button_focus"
+value = "tab"
+source = "macos.md E19; measured/macos-rows.md MAC-21.1, MAC-30.1: with Full Keyboard Access on every control takes the focus by Tab, and none at a click"
+test = "src/reader/macos/tests.rs::each_setting_changes_its_own_rows_alone"
+
+[[entry]]
+row = "macOS E19"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "toolbar.button_focus"
+value = "tab"
+source = "macos.md E19; measured/macos-rows.md MAC-21.1, MAC-30.1: with Full Keyboard Access on every control takes the focus by Tab, and none at a click"
+test = "src/reader/macos/tests.rs::each_setting_changes_its_own_rows_alone"
+
+[[entry]]
+row = "macOS E27"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "splitter.grip(NONE).fill"
+value = "#0000001a"
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS E27"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "splitter.grip(NONE).fill"
+value = "#ffffff1a"
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS E27"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "splitter.grip(NONE).min_size[0]"
+value = 6.0
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS E27"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "splitter.grip(NONE).min_size[0]"
+value = 6.0
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS E27"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "splitter.grip(NONE).min_size[1]"
+value = 6.0
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS E27"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "splitter.grip(NONE).min_size[1]"
+value = 6.0
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS E27"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "splitter.grip(NONE).fill"
+value = "#0000001a"
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS E27"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "splitter.grip(NONE).fill"
+value = "#ffffff1a"
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS E27"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "splitter.grip(NONE).min_size[0]"
+value = 6.0
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS E27"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "splitter.grip(NONE).min_size[0]"
+value = 6.0
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS E27"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "splitter.grip(NONE).min_size[1]"
+value = 6.0
+source = "macos.md 77, E27"
+
+[[entry]]
+row = "macOS E27"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "splitter.grip(NONE).min_size[1]"
+value = 6.0
+source = "macos.md 77, E27"
+
+[[not_taken]]
+row = "macOS E20"
+reason = "the substitutes the text system picks itself for a character its font lacks: hidden names (a leading dot), read for en-US alone, which follow the user's languages and the release (measured/macos-rows.md MAC-8.1, MAC-8.2)"
