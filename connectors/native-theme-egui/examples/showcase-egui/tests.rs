@@ -3123,14 +3123,13 @@ fn the_pointer_moves_the_palettes_highlight() {
     };
     let filled = |harness: &Harness<'_, App>| -> Vec<usize> {
         let rows = rows(harness);
+        // a row's fill is its own box's; what the page behind the palette fills lies elsewhere
+        let shapes = flat_shapes(harness);
         let fills = |row: &egui::Rect| {
-            (flat_shapes(harness).iter()).any(|shape| match shape {
-                egui::Shape::Rect(s) => {
-                    s.fill.a() > 0
-                        && s.rect.contains(row.center())
-                        && s.rect.height() < 1.5 * row.height()
-                }
-                _ => false,
+            (shapes.iter().filter_map(as_rect_shape)).any(|(s, _)| {
+                s.fill.a() > 0
+                    && s.rect.expand(0.6).contains_rect(*row)
+                    && row.expand(0.6).contains_rect(s.rect)
             })
         };
         let marked = |(i, row)| (fills(row)).then_some(i);
@@ -25216,13 +25215,25 @@ fn the_data_pages_check_list_and_captions_are_true_under_every_theme() -> Result
 fn a_lists_selected_row_is_unfocused_only_where_the_focus_is_known_elsewhere() -> Result<(), String>
 {
     use crate::pages::basic::list_query;
-    use native_theme::{ListVariant, WidgetState as S};
+    use native_theme::{Color, ListRule, ListVariant, Paint, PartPatch, ThemePatch};
+    use native_theme::{Preset, WidgetState as S};
     let (mut wrong, mut told_apart) = (Vec::new(), 0);
-    for preset in native_theme::Preset::ALL.iter().map(|p| p.as_str()) {
+    let presets = Preset::ALL.iter().map(|p| (p.as_str(), false));
+    // and material-3, which states no `list.interaction`, with the row of a view without the
+    // focus in a fill of its own, as no preset without an interaction states it
+    for (preset, patched) in presets.chain([(TEST_PRESET, true)]) {
         for theme in [egui::Theme::Light, egui::Theme::Dark] {
-            let mut harness = open_page_under(Page::Basic, theme, preset);
-            let r = harness.state().atlas.resolved(theme).cloned();
-            let r = r.ok_or_else(|| format!("{preset}: no 0.8.0 theme installed"))?;
+            let (mut harness, r) = open_patched(Page::Basic, theme, preset, |_| {
+                let magenta = Paint::Solid(Color::new(1.0, 0.0, 1.0, 1.0));
+                let rule = ListRule::new()
+                    .states(S::SELECTED | S::UNFOCUSED_VIEW)
+                    .highlight(PartPatch::new().fill(magenta));
+                Some(if patched {
+                    ThemePatch::new().list(rule)
+                } else {
+                    ThemePatch::new()
+                })
+            })?;
             let selected = harness.state().demo_state.basic_list.ok_or("no row")?;
             let row = format!("basic.list.row_{}", selected + 1);
             let asked = |view: S| {
@@ -28446,7 +28457,8 @@ fn the_side_bars_icons_are_in_their_rows_text_colour() -> Result<(), String> {
             assert_eq!(tint, ink, "{preset} {theme:?}: {row}");
             inks.push(*ink);
         }
-        if preset == "adwaita" && theme == egui::Theme::Light {
+        // material-3 letters its selected row in a colour of its own
+        if preset == "material-3" {
             assert!(inks.iter().any(|ink| *ink != inks[0]), "a selected row");
         }
     }
