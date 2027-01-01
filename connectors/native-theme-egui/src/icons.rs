@@ -2124,6 +2124,18 @@ mod tests {
         assert_eq!(IconKey::name("x", IconSet::Material).size, None);
     }
 
+    /// A colour written with an alpha has the red, green and blue it has without, in the short and
+    /// in the long form; any other count of digits is no colour.
+    #[test]
+    fn a_hex_colour_is_read_without_its_alpha() {
+        for written in ["#1af", "#1af8", "#11aaff", "#11aaff80"] {
+            assert_eq!(rgb_of(written), Some([0x11, 0xaa, 0xff]), "{written}");
+        }
+        for written in ["11aaff", "#1a", "#1af80", "#11aaff8", "#11aaff800"] {
+            assert_eq!(rgb_of(written), None, "{written}");
+        }
+    }
+
     /// Review O, minor 2: an icon is made white for a tint only where it then paints in white
     /// alone: Breeze's one-class icon, an implicit fill and a black stroke are; a fill in a
     /// `style` attribute the colouring does not reach, a grey, a second colour, a gradient and
