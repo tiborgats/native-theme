@@ -717,6 +717,12 @@ pub enum ScrollbarReveal {
 
 /// A scroll bar. The groove's thickness is exact: `track.min_size` equals
 /// `max_size` across the bar's axis; the thumb's likewise on `thumb`.
+///
+/// The handle stands across the bar where its `margin` says: the distance
+/// between it and the groove's side at the edge of the view, of which that
+/// one side is stated ([`PartStated`](crate::PartStated)): the right one of
+/// an upright bar, the left one from right to left, and the bottom one of a
+/// flat bar. Where none is stated the handle is centred in the groove.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct ScrollbarWidget {
