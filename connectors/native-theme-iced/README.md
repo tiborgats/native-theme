@@ -617,8 +617,10 @@ let controls: Column<'_, Message> = column![
   `marks.arrow`. Where the theme states `combo_box.edit_arrow_button`
   (windows-11, W-129; adwaita, GN-92.28) an editable box has that one instead:
   as wide as it states, its margin from the field's edges, filled as stated for
-  the pointer on the arrow, a press there and the open list, each at once, the
-  arrow staying where it is. iced's own `PickList` draws neither: `pick_list_handle` is a
+  the pointer on the arrow, a press there and the open list, going from one to
+  the other along its stated fades or transition, the arrow staying where it is
+  and drawn as `combo_box.edit_chevron` states it pressed and with the focus.
+  iced's own `PickList` draws neither: `pick_list_handle` is a
   glyph.
 - `widgets::DropDown::swatches` — a colour combo box: each option with a
   colour is a box of it, in the field and in its row, where and as round as
@@ -737,6 +739,16 @@ let controls: Column<'_, Message> = column![
   and padding stand in for it, and then `list.row` leave a side without
   padding too (then iced's button padding there).
   Empty under every preset.
+- The parts that change along the theme's motion: where the theme was resolved
+  for full motion and states `fades` or a `transition` of a part, its fill and
+  its line go from one state's to the next's along them in a button, a text
+  field, a check box, a radio button and a switch, and in a drop-down's field
+  and rows, a menu's rows and its bar's titles, a segment, an expander's header
+  and the box round its arrow, the rows and the frame of a list, a table and a
+  side bar, a table's headers, a tab, its indicator and the scroll buttons, a
+  slider's groove, filled part, handle and dot, a number field's step buttons
+  and a splitter's line under `widgets::pane_grid_splits`. A part at rest asks
+  for no frame.
 - `widgets::transitions_unmapped` — the theme's transitions the widgets do
   not draw, by their names, for an application that reports what it can't
   draw: one whose timing's parameters draw no curve (a piece's of
@@ -2486,31 +2498,30 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   once. This crate's widgets take each part's own transition.
 - **Parts drawn without motion:** a widget or a style here changes these
   parts' looks at once, and draws none of their `transition` and `fades`:
-  a combo box's field, rows and arrow and the box behind an editable one's
-  arrow, a menu's panel, items, separators, scrollers, icons, submenu arrows and scroller arrows, a menu bar's bar
-  and items, a segmented control's track, segments and separators, an
-  expander's frame, header and arrow, a list's rows, highlight, focus
-  frame, check and icons, a table's rows, highlight, focus frame, header
-  line, header rest and sort arrow, a side bar's items, focus frame and
-  icons, a check box's mark, a button's icon, a tool button's icon, a tab
-  bar's bar, indicator, scroll buttons and scroll arrows, a slider's
-  groove, fill and ticks, a scroll bar's and a progress bar's groove, a
-  switch's track whose fill follows the thumb (`switch.slide_fill`), a splitter's handle, a card, a group box, a dialog's
-  panel, a link's box, a tool bar, a status bar, rich text's code blocks,
-  bullets and quotes, a number field's step buttons' boxes, a message's box
-  (`styles::container_status`'s
+  a drop-down's arrow and the box behind it (`combo_box.arrow_button`), a
+  menu's panel, separators, scrollers, icons, submenu arrows and scroller
+  arrows, a menu bar's bar, a segmented control's track and separators, an
+  expander's frame and arrow, a list's check and icons, a table's header
+  line, header rest and sort arrow, a side bar's icons, a check box's mark, a
+  button's icon, a tool button's icon, a tab bar's bar and scroll arrows, a
+  slider's ticks, a scroll bar's and a progress bar's groove, a switch's track
+  whose fill follows the thumb (`switch.slide_fill`), a card, a group box, a
+  dialog's panel, a link's box, a tool bar, a status bar, rich text's code
+  blocks, bullets and quotes, a message's box (`styles::container_status`'s
   success, warning and danger), the window's frame and its tools area, and
-  with `iced_aw` the date picker's panel (`calendar.popup`) and a badge. A
-  radio button's dot is one too, but where the theme states
+  with `iced_aw` the date picker's panel (`calendar.popup`) and a badge, which
+  is a style of `iced_aw`'s widget, one that keeps nothing from frame to frame.
+  A radio button's dot is one too, but where the theme states
   `radio.dot_reveal` `BreezeGrow` and the dot's transition is its
   indicator's: it then grows and fades by that transition (kde-breeze).
   Where the theme was resolved for full motion
   `widgets::transitions_unmapped` names such a transition (kde-breeze: the
-  segment's 100 ms, K34, the menu's panel's, `menu.exit_transition` and,
-  with `iced_aw`, the date picker panel's, K859; adwaita: that of
-  the box behind an editable combo box's arrow too) and
-  `widgets::fades_unmapped` such fades; under less motion a connector
-  animates nothing, and neither names them.
+  menu's panel's, `menu.exit_transition` and, with `iced_aw`, the date picker
+  panel's, K859) and `widgets::fades_unmapped` such fades; under less motion a
+  connector animates nothing, and neither names them. In a part that does move,
+  the label, the icons and the corners change at once. The splitter's line
+  under `widgets::pane_grid_lines` is at once as well, as iced's `PaneGrid`
+  draws it by a style and keeps no state for it.
 - **A fading part with an inner shadow:** iced 0.14 has no opacity for a
   group of primitives, so a part fading with an inner shadow is laid as one
   picture of its fill, shadow and line at full strength, faded once, only
