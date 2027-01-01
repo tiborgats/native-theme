@@ -169,6 +169,14 @@ fn separates_decimals(c: char) -> bool {
     separates(c) && !c.is_whitespace()
 }
 
+/// The beginning of `text` up to the first character no number holds, where `decimal` is its
+/// decimal separator: a long text pasted into the field is not tried as a number at each of its
+/// lengths.
+fn number_part(text: &str, decimal: char) -> &str {
+    let end = text.find(|c| c != decimal && separates(c));
+    end.and_then(|end| text.get(..end)).unwrap_or(text)
+}
+
 /// The key a [`SpinBox`]'s [`Fault`] is kept under, by its response's id.
 fn fault_key(id: egui::Id) -> egui::Id {
     id.with("native_theme_egui_widgets::spin_box::fault")
@@ -393,9 +401,13 @@ impl<'a> SpinBox<'a> {
     }
 
     /// The number `text` begins with, blanks before it skipped: the longest beginning of it that
-    /// is a number ([`Self::parsed`]).
+    /// is a number ([`Self::parsed`]), looked for no further than a number can go on, but where
+    /// the application reads the text itself.
     fn begun(&self, text: &str) -> Option<f64> {
-        let text = text.trim_start();
+        let mut text = text.trim_start();
+        if self.parse.is_none() {
+            text = number_part(text, self.separator);
+        }
         text.char_indices()
             .rev()
             .filter_map(|(at, last)| text.get(..at.saturating_add(last.len_utf8())))
@@ -1223,4 +1235,39 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
     buttons::noted(r, unmapped);
     let arrow = r.input.step_arrow(WidgetState::NONE);
     crate::marks::noted_fades(r, &arrow, "input.step_arrow(NONE).fades", unmapped);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A number is looked for in a text's beginning alone that can hold one. Were it the whole
+    /// text, each length of a long pasted one would be tried.
+    #[test]
+    fn a_texts_number_part_ends_at_the_first_other_character() {
+        for (text, decimal, want) in [
+            ("427x9", '.', "427"),
+            ("lorem ipsum 7", '.', ""),
+            ("1,234", '.', "1"),
+            ("1.5", ',', "1"),
+            ("-1,5e3 mm", ',', "-1,5e3"),
+            ("42", '.', "42"),
+            ("7\u{a0}8", '.', "7"),
+        ] {
+            assert_eq!(number_part(text, decimal), want, "{text:?}, {decimal:?}");
+        }
+    }
+
+    /// Under a parser of the application's the whole text is its to read, its beginnings from
+    /// the longest on. Were the text cut at the `x`, `0x1f` would be 0.
+    #[test]
+    fn a_parser_reads_every_beginning() {
+        let hex = |text: &str| {
+            let digits = text.strip_prefix("0x")?;
+            u32::from_str_radix(digits, 16).ok().map(f64::from)
+        };
+        let mut value = 0.0;
+        let spin = SpinBox::new(&mut value, 0.0..=100.0).parse(hex);
+        assert_eq!(spin.begun("0x1f mm"), Some(31.0));
+    }
 }
