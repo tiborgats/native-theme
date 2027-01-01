@@ -726,7 +726,8 @@ fn a_hovered_switch_track_is_its_stated_whole_fill() -> TestResult {
         ..at(1.0)
     };
     let _ = response(&ctx, hover, add);
-    let (out, r) = response(&ctx, at(1.0), add);
+    // past the 83 ms the track fades in (windows.md E132)
+    let (out, r) = response(&ctx, at(2.0), add);
     assert!(r.hovered(), "the switch is not hovered");
     let hovered = painted_rect(&flat(&out.shapes), track).ok_or("no hovered track painted")?;
     let stated = egui::Color32::from_rgba_unmultiplied(0x00, 0x67, 0xc0, 0xe6);
