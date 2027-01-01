@@ -6778,6 +6778,65 @@ fn button_background_is_the_flat_button_on_the_window() -> TestResult {
     Ok(())
 }
 
+/// A disabled flat button is filled as the theme states it, material-3's in
+/// its 10 % grey, over the window in `button_background` too; and one that is
+/// on in the theme's own answer for the two states, kde-breeze's fill and
+/// line, macOS' label on its fill. Each was the unchecked button without a
+/// fill. Where no rule states a disabled flat fill (adwaita) it still is.
+#[test]
+fn a_disabled_flat_button_is_filled_as_stated() -> TestResult {
+    use iced_widget::button::Status;
+    let (off, on) = (WidgetState::DISABLED, WidgetState::CHECKED);
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let scheme = ctx.scheme;
+        let r = Theme::preset(Preset::Material3).resolve(&ctx);
+        let theme = to_theme(&r)?;
+        let own = fill(&r.button.body(super::flat(off)), "fill")?;
+        assert!(own.a > 0.0, "{scheme:?}");
+        let flat = super::button_flat(&r, false)?(&theme, Status::Disabled);
+        assert_eq!(flat.background, Some(Background::Color(own)), "{scheme:?}");
+        let window = to_color(r.colors.window.background.ok_or("no window background")?);
+        let over = crate::toolkit::styles::composite_over(own, window);
+        let laid = super::button_background(&r)?(&theme, Status::Disabled);
+        assert_eq!(laid.background, Some(Background::Color(over)), "{scheme:?}");
+
+        for preset in [Preset::KdeBreeze, Preset::Ios13, Preset::MacosTahoe] {
+            let r = Theme::preset(preset).resolve(&ctx);
+            let theme = to_theme(&r)?;
+            let asked = super::flat(off | on);
+            let (own, label) = (r.button.body(asked), r.button.label(asked));
+            let drawn = super::button_flat(&r, true)?(&theme, Status::Disabled);
+            let own = fill(&own, "fill")?;
+            assert!(own.a > 0.0, "{preset:?} {scheme:?}");
+            assert_eq!(
+                drawn.background,
+                Some(Background::Color(own)),
+                "{preset:?} {scheme:?}"
+            );
+            assert_eq!(
+                drawn.text_color,
+                text_color(&label, "label")?,
+                "{preset:?} {scheme:?}"
+            );
+            let lined = drawn.border.width > 0.0 && drawn.border.color.a > 0.0;
+            assert_eq!(lined, preset == Preset::KdeBreeze, "{preset:?} {scheme:?}");
+        }
+
+        let r = Theme::preset(Preset::Adwaita).resolve(&ctx);
+        let theme = to_theme(&r)?;
+        let [plain, checked] = [false, true].map(|is_on| super::button_flat(&r, is_on));
+        let (plain, checked) = (plain?, checked?);
+        let drawn = checked(&theme, Status::Disabled);
+        assert_eq!(drawn.background, None, "{scheme:?}");
+        assert_eq!(
+            drawn.text_color,
+            plain(&theme, Status::Disabled).text_color,
+            "{scheme:?}"
+        );
+    }
+    Ok(())
+}
+
 /// A visited link takes `link.label(VISITED)` at rest and the visited
 /// hovered and pressed labels where stated; `button_link` is the unvisited
 /// link.

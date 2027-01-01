@@ -970,10 +970,12 @@ pub fn link(
 /// (its label, its border and its homes) with each status's fill laid over
 /// the window background, `colors.window.background` (opaque in every
 /// preset; a translucent one is handed on as stated): the window
-/// itself at rest and disabled, the stated hovered and pressed flat fills
-/// (`button.body(HOVER; variant=Flat).fill`, `(PRESSED; ..)`) over it, and
+/// itself at rest, the stated hovered, pressed and disabled flat fills
+/// (`button.body(HOVER; variant=Flat).fill`, `(PRESSED; ..)`,
+/// `(DISABLED; ..)`) over it, the window where no rule states the disabled
+/// one, and
 /// iced's own `background.weak` and `background.strong` where a rule states
-/// neither (spec §10, rule 0): the slots iced_widget 0.14.2 `button.rs`
+/// no hovered or pressed one (spec §10, rule 0): the slots iced_widget 0.14.2 `button.rs`
 /// `background` reads hovered and pressed, under the palette the connector
 /// installs, where `background.weak.color` is the theme's surface
 /// (`extended::apply_overrides`).
@@ -1002,11 +1004,16 @@ pub fn button_background(
         &b.body(flat(WidgetState::PRESSED)),
         "button.body(PRESSED; variant=Flat).fill",
     )?;
+    let disabled = state_fill_of(
+        &b.body(flat(WidgetState::DISABLED)),
+        "button.body(DISABLED; variant=Flat).fill",
+    )?;
     let over = move |fill: iced_core::Color| old::composite_over(fill, window);
     Ok(move |theme: &Theme, status: Status| {
         let p = theme.extended_palette();
         let fill = match status {
-            Status::Active | Status::Disabled => window,
+            Status::Active => window,
+            Status::Disabled => disabled.map_or(window, over),
             Status::Hovered => hover.map_or(p.background.weak.color, over),
             Status::Pressed => pressed.map_or(p.background.strong.color, over),
         };
@@ -1029,6 +1036,12 @@ pub(crate) fn flat(state: WidgetState) -> ButtonQuery {
 /// showing, the first `flat(CHECKED)` (spec §2, `from_state`).
 fn flat_checked(state: WidgetState) -> ButtonQuery {
     flat(WidgetState::CHECKED | state).asking(WidgetState::CHECKED)
+}
+
+/// The query of a disabled flat button that is on, asking what a rule
+/// states for `DISABLED`.
+fn flat_disabled_checked() -> ButtonQuery {
+    flat(WidgetState::DISABLED | WidgetState::CHECKED).asking(WidgetState::DISABLED)
 }
 
 /// The border iced is handed for `part`'s stroke, a state's own, on a
@@ -1079,8 +1092,13 @@ fn state_border(
 /// the checked button under the pointer and pressed takes the theme's
 /// answer for `CHECKED | HOVER` and `CHECKED | PRESSED`, as
 /// [`button_toggle`] draws the plain button; where none states the stroke,
-/// it is outlined as the unchecked button in the same status. A disabled
-/// button is drawn unchecked. A label unstated under the pointer or pressed
+/// it is outlined as the unchecked button in the same status.
+///
+/// Disabled, it is filled in `button.body(DISABLED; variant=Flat).fill`
+/// where a rule states it, and while `checked` in the theme's answer for
+/// `button.body(DISABLED | CHECKED; variant=Flat)`, its fill, its stroke and
+/// its label, where a rule states that fill for `DISABLED`; where none does
+/// it is drawn unchecked. A label unstated under the pointer or pressed
 /// is the one at rest; each other property the theme leaves unstated in a
 /// status is iced's own flat button's, `button::text` (spec §10, rule 0).
 /// iced's button takes no keyboard focus; [`crate::widgets::Button`] draws
@@ -1112,14 +1130,21 @@ pub fn button_flat(
         &b.label(flat(WidgetState::PRESSED)),
         "button.label(PRESSED; variant=Flat).color",
     )?;
-    let disabled_label = state_text_color(
-        &b.label(flat(WidgetState::DISABLED)),
+    let disabled = state_fill_of(
+        &b.body(flat(WidgetState::DISABLED)),
+        "button.body(DISABLED; variant=Flat).fill",
+    )?;
+    let off_label = |query: ButtonQuery, home| -> Mapped<Option<iced_core::Color>> {
+        let stated = state_text_color(&b.label(query), home)?;
+        Ok(stated.map(|off| match b.disabled_opacity {
+            Some(opacity) if label == Some(off) => old::faded(off, opacity),
+            _ => off,
+        }))
+    };
+    let disabled_label = off_label(
+        flat(WidgetState::DISABLED),
         "button.label(DISABLED; variant=Flat).color",
-    )?
-    .map(|off| match b.disabled_opacity {
-        Some(opacity) if label == Some(off) => old::faded(off, opacity),
-        _ => off,
-    });
+    )?;
     let checked_part = b.body(flat(WidgetState::CHECKED));
     let checked_fill = state_fill_of(&checked_part, "button.body(CHECKED; variant=Flat).fill")?;
     let checked_label = state_text_color(
@@ -1197,6 +1222,29 @@ pub fn button_flat(
             "button.body(PRESSED; variant=Flat).stroke.width",
         ),
     )?;
+    let off_part = b.body(flat_disabled_checked());
+    let checked_off = match state_fill_of(
+        &off_part,
+        "button.body(DISABLED|CHECKED; variant=Flat).fill",
+    )? {
+        Some(fill) => Some((
+            fill,
+            off_label(
+                flat_disabled_checked(),
+                "button.label(DISABLED|CHECKED; variant=Flat).color",
+            )?
+            .or(disabled_label),
+            edge(
+                &off_part,
+                Some(fill),
+                (
+                    "button.body(DISABLED|CHECKED; variant=Flat).stroke.color",
+                    "button.body(DISABLED|CHECKED; variant=Flat).stroke.width",
+                ),
+            )?,
+        )),
+        None => None,
+    };
     let style = move |theme: &Theme, status: Status| {
         let rest = iced_widget::button::text(theme, Status::Active);
         let own = iced_widget::button::text(theme, status);
@@ -1204,7 +1252,7 @@ pub fn button_flat(
             Status::Active => (None, None, None),
             Status::Hovered => (hover, hover_label, hover_edge),
             Status::Pressed => (pressed, pressed_label, pressed_edge),
-            Status::Disabled => (None, disabled_label, None),
+            Status::Disabled => (disabled, disabled_label, None),
         };
         let border = edge.map_or(own.border, |edge| iced_core::Border {
             radius: own.border.radius,
@@ -1221,8 +1269,19 @@ pub fn button_flat(
             border,
             ..own
         };
-        if !checked || status == Status::Disabled {
+        if !checked {
             return unchecked;
+        }
+        if status == Status::Disabled {
+            return checked_off.map_or(unchecked, |(fill, stated_label, edge)| Style {
+                background: Some(iced_core::Background::Color(fill)),
+                text_color: old::flat_label(stated_label, label, theme, status),
+                border: edge.map_or(unchecked.border, |edge| iced_core::Border {
+                    radius: unchecked.border.radius,
+                    ..edge
+                }),
+                ..unchecked
+            });
         }
         let [at_rest, hovered, held] = &checked_states;
         let (fill, checked_text, edge) = match status {

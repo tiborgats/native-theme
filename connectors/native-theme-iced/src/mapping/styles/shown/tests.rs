@@ -171,8 +171,7 @@ fn every_other_button_draws_its_statuses_gradients() -> TestResult {
         Status::Disabled,
     ];
     let shown = |style: button::Style| style.background.and_then(stops);
-    // A flat button has no fill at rest, and a disabled one is drawn
-    // unchecked.
+    // A flat button has no fill at rest.
     assert_eq!(
         statuses.map(|status| shown(primary(&theme, status))),
         [
@@ -185,12 +184,17 @@ fn every_other_button_draws_its_statuses_gradients() -> TestResult {
     );
     assert_eq!(
         statuses.map(|status| shown(flat(&theme, status))),
-        [None, hovered.clone(), held.clone(), None],
+        [None, hovered.clone(), held.clone(), disabled.clone()],
         "flat"
     );
     assert_eq!(
         statuses.map(|status| shown(flat_on(&theme, status))),
-        [rest.clone(), hovered.clone(), held.clone(), None],
+        [
+            rest.clone(),
+            hovered.clone(),
+            held.clone(),
+            disabled.clone()
+        ],
         "flat, on"
     );
     assert_eq!(
