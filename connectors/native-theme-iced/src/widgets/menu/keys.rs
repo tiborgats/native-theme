@@ -1,7 +1,8 @@
 //! The keys of an open menu where the theme states a `menu.interaction`
 //! other than `QMenu`, whose keys are [`Delayed::key`]'s and
-//! [`ContextLed::key`]'s own: GTK's `GtkPopoverMenu` and AppKit's `NsMenu`,
-//! in a bar's menus and in a context menu alike. An open menu has the
+//! [`ContextLed::key`]'s own: GTK's `GtkPopoverMenu`, AppKit's `NsMenu` and
+//! WinUI's `WinUiMenuFlyout` ([`winui::act`]), in a bar's menus and in a
+//! context menu alike. An open menu has the
 //! keyboard (gnome-rows.md GN-27, GN-84.8): a key no source reads does
 //! nothing in it, and only an application's shortcut goes on.
 
@@ -29,6 +30,11 @@ pub(super) enum Act {
     CloseSubmenu,
     /// Every menu closes.
     CloseAll,
+    /// The row at this index is held pressed by this key, whose release runs
+    /// it.
+    Hold(usize, Named),
+    /// The next title on the screen's right (`true`) or left opens its menu.
+    Title(bool),
 }
 
 /// The deepest open menu as a key finds it.
@@ -42,7 +48,7 @@ pub(super) struct Deepest<'a> {
 }
 
 impl Deepest<'_> {
-    fn opens(&self, index: usize) -> bool {
+    pub(super) fn opens(&self, index: usize) -> bool {
         (self.entries.get(index)).is_some_and(|entry| entry.enabled && !entry.submenu.is_empty())
     }
 
@@ -64,13 +70,16 @@ impl Deepest<'_> {
 }
 
 /// The row that becomes current as a menu opens under `rule`: GTK's first
-/// (gnome-rows.md GN-27), none of AppKit's (macos-rows.md F2I-11.1, F2I-11.3).
+/// (gnome-rows.md GN-27) and WinUI's (windows.md E53), none of AppKit's
+/// (macos-rows.md F2I-11.1, F2I-11.3).
 pub(super) fn current_at_opening(
     rule: Option<MenuInteraction>,
     entries: &[KeyEntry],
 ) -> Option<usize> {
     match rule {
-        Some(MenuInteraction::GtkPopoverMenu) => first_current(entries),
+        Some(MenuInteraction::GtkPopoverMenu | MenuInteraction::WinUiMenuFlyout) => {
+            first_current(entries)
+        }
         _ => None,
     }
 }
@@ -209,18 +218,35 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
             submenu: deepest > 0,
             rtl: self.look.rtl,
         };
-        let act = act(rule, event, &menu, letter_of(event, &self.look), |letter| {
+        let mnemonics = |letter| {
             let items: Vec<MnemonicItem> = entries.iter().map(KeyEntry::item).collect();
             let titles = title_items(&self.marks, &self.keys, self.look.rtl);
             fonts::mnemonic_in_open_menu(&items, &titles, menu.current, letter)
-        });
+        };
+        let letter = letter_of(event, &self.look);
+        let was = self.wait.focused;
+        let act = if winui::is_rule(&self.look) {
+            winui::act(event, &menu, was.held, true, letter, mnemonics)
+        } else {
+            act(rule, event, &menu, letter, mnemonics)
+        };
+        let focused = was.keyed(&act);
+        if winui::is_rule(&self.look) && focused != was {
+            self.wait.focused = focused;
+            shell.request_redraw();
+        }
         match act {
             Act::PassOn => return false,
             Act::Nothing => {
                 shell.capture_event();
                 return true;
             }
-            Act::Current(index) => keyed.current = Some(index),
+            Act::Hold(index, _) | Act::Current(index) => keyed.current = Some(index),
+            Act::Title(right) => {
+                self.next_title(right, layout, cursor, renderer, clipboard, shell);
+                shell.capture_event();
+                return true;
+            }
             Act::Run(index) => {
                 if self.trigger((deepest, index), layout, cursor, renderer, clipboard, shell) {
                     return true;
@@ -247,7 +273,11 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
                 }
             }
             Act::CloseAll => {
+                let title = self.title.filter(|_| winui::is_rule(&self.look));
                 self.close_all(layout, cursor, renderer, clipboard, shell);
+                if let Some(title) = title {
+                    self.wait.focus_title(title);
+                }
                 return true;
             }
         }
@@ -282,18 +312,31 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
             submenu: deepest > 0,
             rtl: self.look.rtl,
         };
-        let act = act(rule, event, &menu, letter_of(event, &self.look), |letter| {
+        let mnemonics = |letter| {
             let items: Vec<MnemonicItem> = entries.iter().map(KeyEntry::item).collect();
             fonts::mnemonic_in_context_menu(&items, &self.titles, menu.current, letter)
-        });
+        };
+        let letter = letter_of(event, &self.look);
+        let was = self.wait.focused;
+        let act = if winui::is_rule(&self.look) {
+            winui::act(event, &menu, was.held, false, letter, mnemonics)
+        } else {
+            act(rule, event, &menu, letter, mnemonics)
+        };
+        let focused = was.keyed(&act);
+        if winui::is_rule(&self.look) && focused != was {
+            self.wait.focused = focused;
+            shell.request_redraw();
+        }
         let mut keyed = menu.current;
         match act {
             Act::PassOn => return false,
-            Act::Nothing => {
+            // A context menu has no titles ([`winui::act`]).
+            Act::Nothing | Act::Title(_) => {
                 shell.capture_event();
                 return true;
             }
-            Act::Current(index) => {
+            Act::Hold(index, _) | Act::Current(index) => {
                 keyed = Some(index);
                 let moved = (self.scroll_at(deepest))
                     .and_then(|scroll| scroll.try_borrow_mut().ok())

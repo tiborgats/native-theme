@@ -416,6 +416,14 @@ let controls: Column<'_, Message> = column![
   Down and Up stop at the ends, Right and Left open and close a submenu
   and Escape closes every menu; under `NsMenu` no row is current at
   first, and a letter makes the first row that begins with it current.
+  Under `WinUiMenuFlyout` the first row has the focus as a menu opens,
+  its ring showing where a key opened it or moved there; Down and Up wrap,
+  Right, Enter and Space open a submenu, Left and Escape close one, in
+  either direction, Enter and Space run a row as they are let go, and a
+  letter acts as an access key alone. A title opens at the press; Left and
+  Right go to the next title, Escape gives the focus to the title, and a
+  title with no entries opens nothing. The pointer lights a row and leaves
+  the focus, and a row runs at the release of a press that began on it.
   A `panel` in an application's own `MenuBar` takes no key: the
   connector's bar leads them. `context` is a context menu
   over an element, opened by the right button at the pointer (where the
@@ -2202,7 +2210,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   press beside it, whatever the press falls on.
 - **Keys no reading gives on GNOME, macOS and Windows:** under `GtkListBox`,
   `NsTableView`, `NsOutlineView`, `WinUiListView`, `WinUiNavigationView`,
-  `GtkPopoverMenu`, `NsMenu`, `GtkDropDown` (the open list's arrows
+  `GtkPopoverMenu`, `NsMenu`, `WinUiMenuFlyout`, `GtkDropDown` (the open list's arrows
   and letters among them) and `NsPopUpButton` a key the
   platform was not read with goes on to the window, but from an open menu or
   a drop-down's open list, which has the keyboard: there it does nothing,

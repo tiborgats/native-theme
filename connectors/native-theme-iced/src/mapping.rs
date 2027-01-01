@@ -2061,6 +2061,20 @@ impl RingHomes {
         inner_stroke: "combo_box.edit_focus.inner_stroke",
         corners: "combo_box.edit_focus.corners",
     };
+    /// A menu's row's own, `menu.item`.
+    pub const MENU_ITEM: Self = Self {
+        kind: "menu.item(FOCUSED).focus.kind",
+        stroke: "menu.item(FOCUSED).focus.stroke",
+        inner_stroke: "menu.item(FOCUSED).focus.inner_stroke",
+        corners: "menu.item(FOCUSED).focus.corners",
+    };
+    /// A menu bar's title's own, `menu_bar.item`.
+    pub const MENU_BAR_ITEM: Self = Self {
+        kind: "menu_bar.item(FOCUSED).focus.kind",
+        stroke: "menu_bar.item(FOCUSED).focus.stroke",
+        inner_stroke: "menu_bar.item(FOCUSED).focus.inner_stroke",
+        corners: "menu_bar.item(FOCUSED).focus.corners",
+    };
     /// The switch's own, `switch.track`.
     pub const SWITCH: Self = Self {
         kind: "switch.track(FOCUSED).focus.kind",
