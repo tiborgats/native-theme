@@ -27,8 +27,8 @@
 //! `headerbar_bg_color`, the active title bar; `sidebar_bg` is
 //! `sidebar_bg_color`; `surface_bg` is `card_bg_color`, `dialog_bg_color`
 //! and `popover_bg_color`, the card's, the dialog's and the panels of the
-//! popover, the menu, the drop-down's list and the calendar, and a message's
-//! fill with them; `foreground` is every `*_fg_color` of those surfaces, the
+//! popover, the menu, the drop-down's list and the calendar; a message's fill
+//! has no slot and is then unstated; `foreground` is every `*_fg_color` of those surfaces, the
 //! window text the preset letters its widgets in, and the tooltip's text with
 //! `tooltip_bg` (§7: one text colour for the eight surfaces), and with it
 //! every layer of the window text (`currentColor` at a part of its alpha):
@@ -80,8 +80,7 @@
 //! notebook's line under its tabs and a hovered tab's line at 0.5 of the
 //! window text ([`TAB_LINE_ALPHA_HIGH`]); and the default border colour, the
 //! menu's separator, the separator's line, the unchecked box's and circle's
-//! outline, the splitter's line, the side bar's edge and the line inside a
-//! window's and a dialog's edge, the window text at 0.5, translucent
+//! outline, the splitter's line and the line inside a window's and a dialog's edge, the window text at 0.5, translucent
 //! ([`lay_high_contrast_lines_over`]; a palette's `border` slot stays its
 //! own). Every other value
 //! at `High` is `Normal`'s, except what GN-46's section I lists beyond these
@@ -245,7 +244,8 @@ struct SchemeColors {
     /// focus ring's, and an expanded row's arrow's.
     accent_standalone: Color,
     accent_foreground: Color,
-    banner_background: Color,
+    /// A message's fill; `None` under a palette, which has no slot for it.
+    banner_background: Option<Color>,
     link: Color,
     link_hover: Color,
     error: Color,
@@ -359,7 +359,7 @@ const LIGHT: SchemeColors = SchemeColors {
     // the accent (libadwaita 1.10.0 adw-style-manager.c:161)
     accent_foreground: srgb8(0xffff_ffff),
     // `message.container` fill: gnome.md E67; gnome-rows.md GN-60 (measured): AdwBanner #d4d4d7
-    banner_background: srgb8(0xd4d4_d7ff),
+    banner_background: Some(srgb8(0xd4d4_d7ff)),
     // `defaults.focus_ring_color`: platform-facts.md §2.1.5 focus_ring_color: $focus_border_color,
     // the standalone accent #0461be at 50 % (libadwaita 1.10.0 _drawing.scss:20, _colors.scss:260,
     // :307, :146; adw-accent-color.c:130-157)
@@ -539,7 +539,7 @@ const DARK: SchemeColors = SchemeColors {
     // (libadwaita 1.10.0 adw-style-manager.c:161)
     accent_foreground: srgb8(0xffff_ffff),
     // `message.container` fill: gnome.md E67; gnome-rows.md GN-60 (measured): AdwBanner #3d3d42
-    banner_background: srgb8(0x3d3d_42ff),
+    banner_background: Some(srgb8(0x3d3d_42ff)),
     // `defaults.focus_ring_color`: platform-facts.md §2.1.5 focus_ring_color: $focus_border_color,
     // the standalone accent #81d0ff at 50 % (libadwaita 1.10.0 _drawing.scss:20, _colors.scss:260,
     // :307, :151; adw-accent-color.c:130-157)
@@ -2308,7 +2308,8 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, scheme: Scheme) {
     c.card_background = Some(p.surface_bg);
     c.dialog_background = p.surface_bg;
     c.popover_background = p.surface_bg;
-    c.banner_background = p.surface_bg;
+    // no row says what libadwaita derives a banner's fill from
+    c.banner_background = None;
     c.tooltip_background = p.tooltip_bg;
     c.window_foreground = p.foreground;
     c.tooltip_foreground = p.foreground;
@@ -5629,13 +5630,14 @@ fn group_box(c: &SchemeColors, typography: &Typography) -> GroupBoxWidget {
 }
 
 /// The message, `AdwBanner`: a bar of a least height, with neither line nor
-/// corners, the same for each kind of message; its text bold.
+/// corners, the same for each kind of message, its fill unstated under a
+/// palette; its text bold.
 fn message(c: &SchemeColors, typography: &Typography) -> MessageWidget {
     MessageWidget::new(
         WidgetOrigin::Native,
         RuleBuilder::new(PartStyle::default())
+            .base(c.banner_background.map(fill))
             .base([
-                fill(c.banner_background),
                 PartProp::Stroke(Stroke::None),
                 PartProp::Corners(Corners::NONE),
                 PartProp::MinSize([None, Some(MESSAGE_MIN_HEIGHT)]),

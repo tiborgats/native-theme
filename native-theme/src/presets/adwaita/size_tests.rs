@@ -590,6 +590,22 @@ fn the_widgets_answer_as_gtk_s() {
     assert_eq!(theme.rich_text.block_spacing, Some(0.0));
 }
 
+/// Under a palette a message states no fill: no row says what libadwaita derives its banner's from,
+/// and the palette's surface, stated before, had no source.
+#[test]
+fn a_message_under_a_palette_states_no_fill() {
+    use crate::query::{StatusKind, StatusQuery};
+    use crate::style::PartStated;
+    let query = StatusQuery::from(StatusKind::Error);
+    let own = light().message.container(query);
+    assert_eq!(own.fill, Paint::Solid(srgb8(0xd4d4_d7ff)));
+    let laid = Theme::preset(Preset::Adwaita)
+        .with_palette(Palette::nord())
+        .resolve(&ThemeContext::dark());
+    let container = laid.message.container(query);
+    assert!(!container.stated.contains(PartStated::FILL));
+}
+
 /// The group box, the message and the badge, which stated nothing: a round 1 px frame with its
 /// title inside at the start; a bar at least 46 high with neither line nor corners, alike for each
 /// kind; the accent, 13 high and fully round, its text 0.6 of the UI font's (gnome.md E67; the
