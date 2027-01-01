@@ -56,8 +56,9 @@ use crate::icons::OwnColours;
 ///   `input.caret_typing` is `SolidUntilRelease`, a single-line field's
 ///   blink starts again, shown, at each key's press and release (K806).
 ///   Where the theme states another width than gpui-base's 1 px
-///   (`caret.width`), a fade (`caret.fade_ms`) or unequal times
-///   (`caret.blink_on_ms`, `caret.blink_off_ms`), a caret of the field's own
+///   (`caret.width`), a fade (`caret.fade_ms`), unequal times
+///   (`caret.blink_on_ms`, `caret.blink_off_ms`) or a blink that typing
+///   leaves alone (`Unaffected`), a caret of the field's own
 ///   in gpui-base's place: as wide as stated, on whole device pixels, shown
 ///   and hidden for the stated times, fading at the end of each, and shown
 ///   for good `caret.blink_timeout_ms` after the last key, edit, movement or
@@ -65,7 +66,9 @@ use crate::icons::OwnColours;
 ///   `input.caret_typing` (a text area's `text_area.caret_typing`) is
 ///   `SolidUntilRelease`, it starts again at a key's release too; where it
 ///   is `ShownAtPress`, at the focus alone, and a key shows the caret until
-///   the blink's next turn. A text area with several carets keeps
+///   the blink's next turn; where it is `Unaffected`, at the focus and at a
+///   key after the blink's end, and every other key leaves the blink as it
+///   is, its time-out counted anew. A text area with several carets keeps
 ///   gpui-base's, and so does an application that set `Theme::cursor_blink`
 ///   itself, but for the width. Elsewhere gpui-base's own.
 /// * **The text's row** in a single-line, a number and a time field: where
