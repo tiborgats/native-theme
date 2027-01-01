@@ -325,9 +325,9 @@ Read from `out/sheet/run{1,2}/{light,dark}_{normal,hc}_t1/` (the high-contrast p
   #dcdcdd / #434346 at normal contrast and #969699 / #919193 under high contrast, over the window's #fafafb / #222226.
 - **Not carried over** (other values high contrast changes, read in the same diff): a 1 px inset line at 50 % of the
   text on push buttons (rest, hover, pressed, disabled, focused), flat buttons hovered and pressed, text entries,
-  drop-downs, spin buttons, progress bars, toggle groups and the tool bar's buttons; a destructive or suggested
-  button's inset in its own colour; an unchecked check box's or radio button's hovered and pressed outline at 0.48 of
+  drop-downs, spin buttons, progress bars, toggle groups and the tool bar's buttons; a destructive
+  button's inset in its own colour (a suggested button has none, GN-88.4); an unchecked check box's or radio button's hovered and pressed outline at 0.48 of
   the text (0.16 and 0.2 at normal contrast); the switch's, the scale's and the classic scroll bar's alphas; dimmed
-  labels at opacity 0.9 (0.55); the menu's outline at 0.64 of the text (0.24); a popover's outer line
+  labels at opacity 0.9 (0.55); the ring of a menu's radio item at 0.64 (0.24; GN-88.5); a popover's outer line
   rgba(0,0,6,0.4) (rgba(0,0,0,0.05)); a card's outline 0.4 (0.03); the spin button's inner lines 0.4 (0.08).
 - The unchecked check box's outline is an inset shadow of spread 2 at both contrasts.

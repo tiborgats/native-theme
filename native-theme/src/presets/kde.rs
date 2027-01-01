@@ -13574,7 +13574,8 @@ fn tab(
         )
         // `tab.tab` corners, unselected: kde-more.md K1283 (read from K249's captures): the first
         // tab's and the last one's outer upper corner round, every other corner square; a tab
-        // alone in its bar and unselected was not read
+        // alone in its bar and unselected was not read, nor a bar from right to left, whose
+        // corners are these mirrored
         .rule(
             RuleSelector::on(WidgetState::NONE)
                 .except(WidgetState::SELECTED)

@@ -1,6 +1,7 @@
 //! The GNOME settings: accent color, color scheme, contrast, fonts, text
-//! scale, accessibility flags, the caret's blink and the icon theme, read
-//! from the XDG Desktop Portal Settings interface (via ashpd) and gsettings
+//! scale and rendering, accessibility flags, the caret's blink, the icon and
+//! cursor themes, the title bar's buttons and the mouse, read from the XDG
+//! Desktop Portal Settings interface (via ashpd) and gsettings
 //! into [`GnomePortalData`](crate::gnome::GnomePortalData), which the 0.8.0 portal reader
 //! (`reader::portal`) turns into the system's settings.
 //!
@@ -29,9 +30,32 @@
 //! - `org.gnome.desktop.interface cursor-blink-timeout`: when the caret stops
 //!   blinking.
 //! - `org.gnome.desktop.interface icon-theme`: the icon theme.
-//! - `org.gnome.desktop.wm.preferences titlebar-font`: the title bar font.
+//! - `org.gnome.desktop.interface accent-color`: the accent's name, where the
+//!   portal gives no accent.
+//! - `org.gnome.desktop.interface font-rendering`: whether GTK takes the
+//!   hinting from the setting below ('manual') or its own.
+//! - `org.gnome.desktop.interface font-hinting`: the text's hinting, read
+//!   where `font-rendering` is 'manual'.
+//! - `org.gnome.desktop.interface cursor-theme`: the pointer's theme.
+//! - `org.gnome.desktop.interface cursor-size`: the pointer's size.
+//! - `org.gnome.desktop.wm.preferences button-layout`: the title bar's
+//!   buttons.
+//! - `org.gnome.desktop.peripherals.mouse double-click`: the double-click
+//!   interval.
+//! - `org.gnome.desktop.peripherals.mouse drag-threshold`: the distance that
+//!   starts a drag.
 //! - `org.gnome.desktop.a11y.interface high-contrast`: high contrast, where
 //!   the portal reports none.
+//! - `org.gnome.desktop.a11y.interface show-status-shapes`: whether a switch
+//!   shows its marks.
+//!
+//! # Sources not read
+//!
+//! - `org.gnome.desktop.wm.preferences titlebar-font`: libadwaita's header
+//!   bar sets its title in the UI font, bold (gnome.md 4.1).
+//! - `org.gnome.desktop.interface font-antialiasing` and `font-rgba-order`:
+//!   GTK draws its text grey whatever they say, under 'manual' too
+//!   (measured/gnome.md R1; measured/gnome-rows.md GN-6, GN-71).
 //!
 //! # Sources not watched
 //!
@@ -42,6 +66,18 @@
 
 use ashpd::desktop::Color;
 use ashpd::desktop::settings::{ColorScheme, Contrast, ReducedMotion};
+
+use crate::typography::FontHinting;
+
+pub(crate) mod accent;
+
+use accent::Accent;
+
+/// Whether `(r, g, b)` is a colour of the portal's: a component outside
+/// 0.0..=1.0 means "unset" (XDG spec).
+fn is_set((r, g, b): (f64, f64, f64)) -> bool {
+    [r, g, b].iter().all(|c| (0.0..=1.0).contains(c))
+}
 
 /// The opaque colour of a portal's `(r, g, b)`, each channel held in 8 bits
 /// ([`crate::Color::to_srgb8`]), as 0.7.2's `Rgba::from_f32` held it.
@@ -60,12 +96,7 @@ pub(crate) fn portal_color_to_rgba(color: &Color) -> Option<crate::Color> {
     let g = color.green();
     let b = color.blue();
 
-    // Per XDG spec: out-of-range means "accent color not set"
-    if !(0.0..=1.0).contains(&r) || !(0.0..=1.0).contains(&g) || !(0.0..=1.0).contains(&b) {
-        return None;
-    }
-
-    Some(opaque_srgb8(r, g, b))
+    is_set((r, g, b)).then(|| opaque_srgb8(r, g, b))
 }
 
 /// One deadline for all the gsettings reads of one GNOME read together, so
@@ -77,18 +108,14 @@ const GSETTINGS_DEADLINE: std::time::Duration = crate::detect::SUBPROCESS_TIMEOU
 /// gsettings is unavailable, fails or outlives it, or `timeout` is zero.
 ///
 /// Single-quote wrapping (gsettings string output format) is stripped from
-/// the result.
+/// the result; an empty string, `''`, is a value ([`gnome_data`] says for
+/// which key).
 fn read_gsetting(schema: &str, key: &str, timeout: std::time::Duration) -> Option<String> {
     if timeout.is_zero() {
         return None;
     }
     let raw = crate::detect::gsettings_get(schema, key, timeout)?;
-    let trimmed = raw.trim_matches('\'').to_string();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed)
-    }
+    Some(raw.trim_matches('\'').to_string())
 }
 
 /// Portal + gsettings data using primitive types only.
@@ -102,6 +129,9 @@ pub(crate) struct GnomePortalData {
     /// Accent color as (R, G, B) with components in 0.0..=1.0 (XDG portal spec).
     /// None means no accent color set.
     pub(crate) accent_rgb: Option<(f64, f64, f64)>,
+    /// The accent gsettings' `accent-color` names, read only where the portal
+    /// gives none. None = not read, not provided, or no name of the nine.
+    pub(crate) gsettings_accent: Option<Accent>,
     /// Whether high contrast is requested (from portal Contrast::High).
     pub(crate) high_contrast: bool,
     /// Whether reduced motion is requested: the portal's answer, else
@@ -112,8 +142,10 @@ pub(crate) struct GnomePortalData {
     pub(crate) font_name: Option<String>,
     /// Monospace font string (e.g. "Source Code Pro 10").
     pub(crate) monospace_font_name: Option<String>,
-    /// Window titlebar font string.
-    pub(crate) titlebar_font: Option<String>,
+    /// `font-hinting` where `font-rendering` is 'manual'. None = GTK's own
+    /// rendering, which takes no hinting from the setting, or a hinting not
+    /// provided.
+    pub(crate) font_hinting: Option<FontHinting>,
     /// Text scaling factor (e.g. 1.0, 1.25).
     pub(crate) text_scaling_factor: Option<f32>,
     /// The session type, `$XDG_SESSION_TYPE` (`x11`, `wayland`, …), as
@@ -131,19 +163,36 @@ pub(crate) struct GnomePortalData {
     pub(crate) cursor_blink_timeout: Option<u32>,
     /// Icon theme name (e.g. "Adwaita", "Papirus").
     pub(crate) icon_theme: Option<String>,
+    /// `cursor-theme`, the pointer's theme (e.g. "Adwaita").
+    pub(crate) cursor_theme: Option<String>,
+    /// `cursor-size` in logical pixels, above 0. None = not provided or 0.
+    pub(crate) cursor_size: Option<u32>,
+    /// `button-layout`, the title bar's buttons (e.g. "appmenu:close"; empty,
+    /// none). None = not provided.
+    pub(crate) button_layout: Option<String>,
+    /// `double-click` in milliseconds, above 0. None = not provided or 0.
+    pub(crate) double_click: Option<u32>,
+    /// `drag-threshold` in logical pixels. None = not provided.
+    pub(crate) drag_threshold: Option<u32>,
     /// High contrast from gsettings fallback (for GNOME < 44).
     /// Only used when `high_contrast` is false (portal didn't report high contrast).
     pub(crate) gsettings_high_contrast: Option<bool>,
+    /// `show-status-shapes`: whether a switch shows its marks. None = not
+    /// provided.
+    pub(crate) show_status_shapes: Option<bool>,
 }
 
 impl GnomePortalData {
-    /// The portal's accent colour, `None` where it gave none or one with a
-    /// component outside 0.0..=1.0 (per the XDG spec, out of range means
-    /// "unset"), held in 8 bits.
+    /// The accent libadwaita shows: the one of its nine for the portal's
+    /// colour ([`Accent::shown_for`]), which on GNOME is that colour itself
+    /// (gnome.md 4.2), else, where the portal gave none or one that is not
+    /// set ([`is_set`]), the one gsettings names (gnome.md 4.3).
     pub(crate) fn accent(&self) -> Option<crate::Color> {
-        let (r, g, b) = self.accent_rgb?;
-        ((0.0..=1.0).contains(&r) && (0.0..=1.0).contains(&g) && (0.0..=1.0).contains(&b))
-            .then(|| opaque_srgb8(r, g, b))
+        self.accent_rgb
+            .filter(|rgb| is_set(*rgb))
+            .map(|(r, g, b)| Accent::shown_for(opaque_srgb8(r, g, b)))
+            .or(self.gsettings_accent)
+            .map(Accent::color)
     }
 }
 
@@ -210,7 +259,10 @@ pub(crate) fn toolkit_scale_carries_text_scale(session_type: Option<&str>) -> bo
 /// The settings of a GNOME read: what the portal answered (`None` for a
 /// setting it did not give), the session type
 /// ([`crate::detect::session_type`]) and the gsettings values `gsetting`
-/// reads, one read per key, each parsed as the reader parses it.
+/// reads, one read per key, each parsed as the reader parses it. An empty
+/// string is no value but in `button-layout`, whose schema describes it as the
+/// names of the title bar's buttons on either side of a colon: an empty one
+/// names none.
 pub(crate) fn gnome_data(
     scheme: Option<ColorScheme>,
     accent: Option<Color>,
@@ -219,26 +271,52 @@ pub(crate) fn gnome_data(
     session_type: Option<String>,
     mut gsetting: impl FnMut(&str, &str) -> Option<String>,
 ) -> GnomePortalData {
+    let mut gsetting = |schema: &str, key: &str| {
+        gsetting(schema, key).filter(|value| !value.is_empty() || key == "button-layout")
+    };
+    let flag = |value: Option<String>| value.and_then(|s| s.parse::<bool>().ok());
+    // First of all: the reads share one deadline, and a slow bus that spends it costs the keys
+    // after it; whoever set high contrast may not be able to read the theme without it.
+    let gsettings_high_contrast = flag(gsetting(
+        "org.gnome.desktop.a11y.interface",
+        "high-contrast",
+    ));
     let portal_dark = scheme.map(|scheme| matches!(scheme, ColorScheme::PreferDark));
     let is_dark = crate::detect::color_scheme_is_dark(portal_dark, &mut gsetting).unwrap_or(false);
     let reduce_motion = crate::detect::gnome_reduce_motion(
         reduced_motion.map(portal_reduces_motion),
         &mut gsetting,
     );
-    let flag = |value: Option<String>| value.and_then(|s| s.parse::<bool>().ok());
     let within = |value: Option<String>, range: std::ops::RangeInclusive<u32>| {
         value
             .and_then(|s| s.parse::<u32>().ok())
             .filter(|n| range.contains(n))
     };
+    let accent_rgb = accent
+        .map(|c| (c.red(), c.green(), c.blue()))
+        .filter(|rgb| is_set(*rgb));
+    let gsettings_accent = if accent_rgb.is_none() {
+        gsetting("org.gnome.desktop.interface", "accent-color")
+            .and_then(|name| Accent::named(&name))
+    } else {
+        None
+    };
+    let manual =
+        gsetting("org.gnome.desktop.interface", "font-rendering").as_deref() == Some("manual");
+    let font_hinting = if manual {
+        gsetting("org.gnome.desktop.interface", "font-hinting").and_then(|value| hinting(&value))
+    } else {
+        None
+    };
     GnomePortalData {
         is_dark,
-        accent_rgb: accent.map(|c| (c.red(), c.green(), c.blue())),
+        accent_rgb,
+        gsettings_accent,
         high_contrast: matches!(contrast, Contrast::High),
         reduce_motion,
         font_name: gsetting("org.gnome.desktop.interface", "font-name"),
         monospace_font_name: gsetting("org.gnome.desktop.interface", "monospace-font-name"),
-        titlebar_font: gsetting("org.gnome.desktop.wm.preferences", "titlebar-font"),
+        font_hinting,
         text_scaling_factor: gsetting("org.gnome.desktop.interface", "text-scaling-factor")
             .and_then(|s| s.parse::<f32>().ok()),
         session_type,
@@ -253,10 +331,36 @@ pub(crate) fn gnome_data(
             1..=2_147_483_647,
         ),
         icon_theme: gsetting("org.gnome.desktop.interface", "icon-theme"),
-        gsettings_high_contrast: flag(gsetting(
+        cursor_theme: gsetting("org.gnome.desktop.interface", "cursor-theme"),
+        cursor_size: within(
+            gsetting("org.gnome.desktop.interface", "cursor-size"),
+            1..=2_147_483_647,
+        ),
+        button_layout: gsetting("org.gnome.desktop.wm.preferences", "button-layout"),
+        double_click: within(
+            gsetting("org.gnome.desktop.peripherals.mouse", "double-click"),
+            1..=2_147_483_647,
+        ),
+        drag_threshold: within(
+            gsetting("org.gnome.desktop.peripherals.mouse", "drag-threshold"),
+            0..=2_147_483_647,
+        ),
+        gsettings_high_contrast,
+        show_status_shapes: flag(gsetting(
             "org.gnome.desktop.a11y.interface",
-            "high-contrast",
+            "show-status-shapes",
         )),
+    }
+}
+
+/// The hinting a `font-hinting` of gsettings names; `None` for another word.
+fn hinting(value: &str) -> Option<FontHinting> {
+    match value {
+        "none" => Some(FontHinting::None),
+        "slight" => Some(FontHinting::Slight),
+        "medium" => Some(FontHinting::Medium),
+        "full" => Some(FontHinting::Full),
+        _ => None,
     }
 }
 
@@ -490,20 +594,115 @@ mod tests {
         assert!(!dark(ColorScheme::NoPreference), "no preference is light");
     }
 
-    #[test]
-    fn the_portals_accent_is_carried() {
-        let read = gnome_data(
-            Some(ColorScheme::NoPreference),
-            Some(Color::new(0.2, 0.4, 0.8)),
+    /// The settings of a read whose portal gave `accent` and whose gsettings
+    /// answer `answers`, each `(schema, key, value)`.
+    fn answered(accent: Option<Color>, answers: &[(&str, &str, &str)]) -> GnomePortalData {
+        gnome_data(
+            None,
+            accent,
             Contrast::NoPreference,
             None,
             None,
-            no_gsettings,
-        );
-        // Each channel times 255, rounded: 51, 102, 204.
+            |schema, key| {
+                answers
+                    .iter()
+                    .find(|(s, k, _)| *s == schema && *k == key)
+                    .map(|(_, _, value)| (*value).to_string())
+            },
+        )
+    }
+
+    /// The accent is the one of libadwaita's nine for the portal's colour
+    /// (gnome.md 4.2), gsettings' where the portal gives none or one out of
+    /// range (4.3), and none where neither names one. Without the fallback
+    /// the second and third are `None`.
+    #[test]
+    fn the_accent_is_the_portals_one_of_nine_then_gsettings() {
+        let named = |word: &'static str| [("org.gnome.desktop.interface", "accent-color", word)];
+        let purple = named("purple");
+        let free = Color::new(0.2, 0.4, 0.8);
         assert_eq!(
-            read.accent(),
-            Some(crate::Color::from_srgb8(51, 102, 204, 255))
+            answered(Some(free), &purple).accent(),
+            Some(Accent::Blue.color())
+        );
+        for unset in [None, Some(Color::new(-1.0, 0.0, 0.0))] {
+            assert_eq!(
+                answered(unset, &purple).accent(),
+                Some(Accent::Purple.color())
+            );
+        }
+        assert_eq!(answered(None, &named("mauve")).accent(), None);
+        assert_eq!(answered(None, &[]).accent(), None);
+    }
+
+    /// `font-hinting` is the text's only where `font-rendering` is 'manual'
+    /// (measured/gnome.md R1); without the condition GNOME's default session, which has both
+    /// keys, would state its setting.
+    #[test]
+    fn the_hinting_is_read_under_manual_rendering_alone() {
+        const INTERFACE: &str = "org.gnome.desktop.interface";
+        let read = |rendering: &'static str, hinting: &'static str| {
+            let answers = [
+                (INTERFACE, "font-rendering", rendering),
+                (INTERFACE, "font-hinting", hinting),
+            ];
+            answered(None, &answers).font_hinting
+        };
+        for (word, hinting) in [
+            ("none", FontHinting::None),
+            ("slight", FontHinting::Slight),
+            ("medium", FontHinting::Medium),
+            ("full", FontHinting::Full),
+        ] {
+            assert_eq!(read("manual", word), Some(hinting));
+            assert_eq!(read("automatic", word), None);
+        }
+        assert_eq!(read("manual", "strong"), None);
+    }
+
+    /// The pointer's, the title bar's and the switch's settings are read from
+    /// their keys, and a number that is none, or 0 where 0 says nothing, is
+    /// not.
+    #[test]
+    fn the_pointer_the_buttons_and_the_shapes_are_read() {
+        const INTERFACE: &str = "org.gnome.desktop.interface";
+        const MOUSE: &str = "org.gnome.desktop.peripherals.mouse";
+        let read = answered(
+            None,
+            &[
+                (INTERFACE, "cursor-theme", "Adwaita"),
+                (INTERFACE, "cursor-size", "48"),
+                (
+                    "org.gnome.desktop.wm.preferences",
+                    "button-layout",
+                    "appmenu:close",
+                ),
+                (MOUSE, "double-click", "600"),
+                (MOUSE, "drag-threshold", "0"),
+                (
+                    "org.gnome.desktop.a11y.interface",
+                    "show-status-shapes",
+                    "true",
+                ),
+            ],
+        );
+        assert_eq!(read.cursor_theme.as_deref(), Some("Adwaita"));
+        assert_eq!(read.cursor_size, Some(48));
+        assert_eq!(read.button_layout.as_deref(), Some("appmenu:close"));
+        assert_eq!(read.double_click, Some(600));
+        assert_eq!(read.drag_threshold, Some(0));
+        assert_eq!(read.show_status_shapes, Some(true));
+        let bad = answered(
+            None,
+            &[
+                (INTERFACE, "cursor-size", "0"),
+                (MOUSE, "double-click", "fast"),
+                (MOUSE, "drag-threshold", "-1"),
+            ],
+        );
+        assert_eq!(
+            (bad.cursor_size, bad.double_click, bad.drag_threshold),
+            (None, None, None)
         );
     }
 
@@ -549,11 +748,15 @@ mod tests {
 
     #[test]
     fn one_gsettings_read_per_key() {
-        for (scheme, reads) in [(None, 12), (Some(ColorScheme::PreferDark), 11)] {
+        for (scheme, reads) in [(None, 20), (Some(ColorScheme::PreferDark), 19)] {
             let mut keys = Vec::new();
             let read = data(scheme, Contrast::NoPreference, |schema, key| {
                 keys.push(format!("{schema} {key}"));
-                (key == "icon-theme").then(|| "Papirus".to_string())
+                match key {
+                    "icon-theme" => Some("Papirus".to_string()),
+                    "font-rendering" => Some("manual".to_string()),
+                    _ => None,
+                }
             });
             assert_eq!(keys.len(), reads, "{keys:?}");
             keys.sort();
@@ -561,6 +764,31 @@ mod tests {
             assert_eq!(keys.len(), reads, "a key read twice");
             assert_eq!(read.icon_theme.as_deref(), Some("Papirus"));
         }
+    }
+
+    /// An empty `button-layout` is one that names no button, where any other
+    /// empty string says nothing. Dropped like those, it gives the preset's
+    /// close button to a user who has none.
+    #[test]
+    fn an_empty_button_layout_is_a_value_and_no_other_empty_string_is() {
+        let read = data(None, Contrast::NoPreference, |_, _| Some(String::new()));
+        assert_eq!(read.button_layout.as_deref(), Some(""));
+        assert_eq!(read.font_name, None);
+        assert_eq!(read.icon_theme, None);
+        assert_eq!(read.cursor_theme, None);
+    }
+
+    /// The reads share one deadline: a bus so slow that the first key spends
+    /// it still gives high contrast. With that key read later the theme would
+    /// be the normal one.
+    #[test]
+    fn high_contrast_is_read_before_the_deadline_is_spent() {
+        let mut reads = 0_u32;
+        let read = data(None, Contrast::NoPreference, |_, key| {
+            reads += 1;
+            (reads == 1 && key == "high-contrast").then(|| "true".to_string())
+        });
+        assert!(effective_high_contrast(&read));
     }
 
     /// Reduced motion is the portal's, else gsettings' `enable-animations`

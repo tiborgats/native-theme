@@ -70,11 +70,12 @@ pub enum CaretTyping {
     /// caret's own place does in the text view and not in the entry.
     Unaffected,
     /// Every key's press, a letter's and an arrow's, starts the blink again:
-    /// the caret is shown in full at once, its next fade comes the shown
-    /// part of a cycle later, and the blink's end is put off to the whole
+    /// the caret is shown in full at once, its next fade comes a whole cycle
+    /// less one fade later, and the blink's end is put off to the whole
     /// time-out after the key. So keys closer together than that keep the
     /// caret shown. GTK's text view (gnome-rows.md GN-86.7: the fade 882 to
-    /// 904 ms after the key at a cycle of 1200 ms, the end 10 s after it).
+    /// 904 ms after the key at a cycle of 1200 ms and fades of 300, the one
+    /// setting read, the end 10 s after it).
     /// A press of the pointer acts as under
     /// [`Unaffected`](Self::Unaffected). Not measured: Backspace, Delete, a
     /// paste; that keys keep it shown follows from the rest and was not run.

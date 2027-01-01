@@ -1685,7 +1685,7 @@ leaking each distinct family once and reusing it.
 | `svg-rasterize` | yes | In-process SVG rasterizer (`resvg`) |
 | `system-fonts` | yes | `system_font_family`, `font` and `settings`; `font` reaches iced's font database through `iced_widget` |
 | `advanced-shaping` | yes | Kerning and fallback shaping by default via `iced_core/advanced-shaping` |
-| `native` | no | OS theme readers (`Theme::from_system`); without one (or native-theme's per-platform `kde`, `portal`, `macos`, `windows`), `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, GNOME, macOS and Windows, and the `adwaita` preset on another Linux desktop |
+| `native` | no | OS theme readers (`Theme::from_system`); without one (or native-theme's per-platform `kde`, `portal`, `macos`, `windows`), `Theme::from_system()` returns `Error::FeatureDisabled` on KDE, macOS and Windows, and the `adwaita` preset on GNOME and Budgie (with a diagnostic that the desktop's settings are not read) and on another Linux desktop |
 | `watch` | no | `theme_changes()` subscription via `iced_futures`; it watches only with a reader feature |
 | `serde`, `toml` | no | Forwarded to `native-theme` (`Theme::from_toml`, `ThemePatch::from_toml`, etc.) |
 
