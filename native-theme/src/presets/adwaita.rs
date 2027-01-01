@@ -4026,11 +4026,13 @@ fn text_field(
     // `input.step_buttons`, `input.step_column`, `input.step_button`, `input.step_arrow`,
     // `input.wheel_steps`: gnome.md E22; gnome-rows.md GN-39, GN-23, GN-83.21 (measured): two 33 x
     // 34 buttons at the field's end, a line of fg 10 % at the start of each, hovered a fill of fg
-    // 10 %, icons 16 in the text's colour; a notch steps by 1. Disabled, each button at 0.3, the
-    // field's own fade apart (the sheet's `spin__disabled`).
+    // 10 %, icons 16 in the text's colour; a notch steps by 1. Disabled, each button is at 0.3 in a
+    // field at its own opacity (the sheet's `spin__disabled`): a stated line is final, so it holds
+    // both; the icon states its own opacity alone, and the field's fades it again.
     field.step_buttons = Some(StepButtons::Row);
     field.step_column = Some([0.0, STEP_BUTTON_WIDTH, INPUT_MIN_HEIGHT]);
     let layer = layer_of(c.window_foreground, BUTTON_ALPHA);
+    let disabled_line = layer_of(layer, STRONG_DISABLED_OPACITY * roles.disabled_opacity);
     field.step_button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::Fill(Paint::None),
@@ -4042,7 +4044,7 @@ fn text_field(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            [left_line(STEP_BUTTON_LINE_WIDTH, strongly_disabled(layer))],
+            [left_line(STEP_BUTTON_LINE_WIDTH, disabled_line)],
         )
         .build();
     field.step_arrow = RuleBuilder::new(IconStyle::default())
