@@ -492,7 +492,7 @@ fn em_ascent(tm_ascent: i32, tm_internal_leading: i32) -> Option<i32> {
 /// (values 0-64), converted to RGBA with scaled alpha and a white
 /// foreground, or `fg_color` where it is given.
 #[cfg(target_os = "windows")]
-fn load_glyph_icon(codepoint: u32, size: u32, fg_color: Option<[u8; 3]>) -> Option<IconData> {
+fn load_glyph_icon(codepoint: u32, size: u32, fg_color: Option<[u8; 4]>) -> Option<IconData> {
     if !crate::icons::raster_size_in_bound(size) {
         return None;
     }
@@ -650,7 +650,7 @@ fn parse_hex_codepoint(name: &str) -> Option<u32> {
 pub(crate) fn load_windows_icon_by_name(
     name: &str,
     size: Option<u32>,
-    fg_color: Option<[u8; 3]>,
+    fg_color: Option<[u8; 4]>,
 ) -> Option<IconData> {
     #[cfg(target_os = "windows")]
     {
