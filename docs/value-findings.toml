@@ -38084,6 +38084,7 @@ scheme = "light"
 at = "window.title(normal).color"
 value = "#979797"
 source = "macos.md E14; measured/macos-rows.md F2W-3.4: derived from the ink by the coverage of the key title, within 4"
+context = { window_active = false }
 
 [[entry]]
 row = "macOS E14"
@@ -38093,6 +38094,7 @@ scheme = "dark"
 at = "window.title(normal).color"
 value = "#7e7e7e"
 source = "macos.md E14; measured/macos-rows.md F2W-3.4: derived from the ink by the coverage of the key title, within 4"
+context = { window_active = false }
 
 [[entry]]
 row = "macOS E14"
@@ -38102,6 +38104,7 @@ scheme = "light"
 at = "window.title(normal).color"
 value = "#a3a3a3"
 source = "macos.md E14; measured/macos-rows.md F2W-3.4: derived from the ink by the coverage of the key title, within 4"
+context = { window_active = false }
 
 [[entry]]
 row = "macOS E14"
@@ -38111,6 +38114,7 @@ scheme = "dark"
 at = "window.title(normal).color"
 value = "#808080"
 source = "macos.md E14; measured/macos-rows.md F2W-3.4: derived from the ink by the coverage of the key title, within 4"
+context = { window_active = false }
 
 [[entry]]
 row = "macOS 69"
