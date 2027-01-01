@@ -279,8 +279,8 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 /// track and thumb, a progress bar's fill. Every part and icon the widgets draw
 /// without motion mixes nothing, so where `r` was resolved for
 /// `MotionPreference::Full` any fade of it that names a property is named:
-/// a drop-down's arrow and the box behind it, a menu's panel, items, separators
-/// and icons, a menu bar's bar and items, a segmented control's track, an
+/// a drop-down's arrow and the box behind it, a menu's panel, separators
+/// and icons, a menu bar's bar, a segmented control's track, an
 /// expander's frame and arrow, a radio button's dot, a
 /// slider's tick marks, a scroll bar's groove, a tool bar, a status bar, a
 /// dialog's panel, a link's box, the window's frame, with the `iced_aw`
@@ -382,6 +382,7 @@ fn read_motions(r: &ResolvedTheme) {
     }
     #[cfg(feature = "iced_aw")]
     {
+        super::menu::read_motions(r);
         let popup = ("calendar.popup.transition", "calendar.popup.fades");
         crate::fade::drawn_at_once(r, |_| r.calendar.popup.clone(), &states, popup);
         for (kind, homes) in BADGE_KINDS {
@@ -486,7 +487,7 @@ const POINTERS: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, Widge
 /// a radio button's dot ([`RADIO_DOT`]), a message's box
 /// ([`MESSAGE_KINDS`]) and the parts only `iced_aw`'s widgets draw, read
 /// beside them.
-const STILL_PARTS: [((&str, &str), Part); 29] = [
+const STILL_PARTS: [((&str, &str), Part); 27] = [
     (
         (
             "card.container(NONE).transition",
@@ -581,10 +582,6 @@ const STILL_PARTS: [((&str, &str), Part); 29] = [
         |r, s| r.menu.panel(s),
     ),
     (
-        ("menu.item(NONE).transition", "menu.item(NONE).fades"),
-        |r, s| r.menu.item(s),
-    ),
-    (
         (
             "menu.separator(NONE).transition",
             "menu.separator(NONE).fades",
@@ -601,13 +598,6 @@ const STILL_PARTS: [((&str, &str), Part); 29] = [
     (
         ("menu_bar.bar(NONE).transition", "menu_bar.bar(NONE).fades"),
         |r, s| r.menu_bar.bar(s),
-    ),
-    (
-        (
-            "menu_bar.item(NONE).transition",
-            "menu_bar.item(NONE).fades",
-        ),
-        |r, s| r.menu_bar.item(s),
     ),
     (
         (
@@ -1079,12 +1069,13 @@ mod tests {
     /// its fill: a segment of a segmented control, a drop-down's field and
     /// its rows, a list's, a table's and a side bar's rows, a number field's
     /// step buttons, an expander's header, a tab bar's indicator and scroll
-    /// buttons, a splitter's line. Without the code each is named.
+    /// buttons, a splitter's line, a slider's groove, a menu's rows and a
+    /// menu bar's titles. Without the code each is named.
     #[test]
     fn a_part_that_moves_names_neither() {
         use native_theme::{
-            ExpanderRule, InputRule, ListRule, SegmentedControlRule, SidebarRule, SplitterRule,
-            TabRule,
+            ExpanderRule, InputRule, ListRule, MenuBarRule, SegmentedControlRule, SidebarRule,
+            SliderRule, SplitterRule, TabRule,
         };
         let moving = |p: &dyn Fn() -> PartPatch| {
             let rows = ListRule::new().row(p()).highlight(p()).item_focus(p());
@@ -1097,6 +1088,14 @@ mod tests {
                     .expander(ExpanderRule::new().header(p()).arrow_button(p()))
                     .tab(TabRule::new().indicator(p()).scroll_button(p()))
                     .splitter(SplitterRule::new().handle(p()).grip(p()))
+                    .slider(
+                        SliderRule::new()
+                            .track(p())
+                            .active_track(p())
+                            .thumb_dot(p()),
+                    )
+                    .menu(MenuRule::new().item(p()))
+                    .menu_bar(MenuBarRule::new().item(p()))
                     .sidebar(SidebarRule::new().item(p()).item_focus(p())),
             )
         };

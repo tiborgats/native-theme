@@ -46,6 +46,16 @@ use crate::{LineAlign, Mapped, RingHomes, part_ring_look};
 /// A style function of iced's button.
 type StyleFn<'a> = Box<dyn Fn(&Theme, Status) -> Style + 'a>;
 
+/// A menu title's style function, told whether the title's menu is open.
+type OpenStyleFn<'a> = Box<dyn Fn(&Theme, Status, bool) -> Style + 'a>;
+
+/// What a menu's title on its way from one look to the next is drawn by:
+/// whether its menu is open, and its style with it open or not.
+struct Opens<'a> {
+    is: Box<dyn Fn() -> bool + 'a>,
+    style: OpenStyleFn<'a>,
+}
+
 /// What a [`Button`] is: which of the crate's style functions draws it and
 /// which part of the theme it reads beside them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1140,6 +1150,8 @@ pub struct Button<'a, Message, Renderer> {
     /// (`toolbar.text_button_as_push_button`): its tool button's form,
     /// which an icon given it brings back ([`Self::icon`]).
     tool: Option<Box<KindForm<'a>>>,
+    /// Set on a menu's title whose body has a way to go ([`Self::going`]).
+    opens: Option<Opens<'a>>,
 }
 
 impl<'a, Message, Renderer> Button<'a, Message, Renderer>
@@ -1248,6 +1260,7 @@ where
             qt: super::drop_down::bounding::qt_metrics(r),
             accepting: false,
             tool,
+            opens: None,
         })
     }
 }
@@ -1407,7 +1420,22 @@ where
             qt: false,
             accepting: false,
             tool: None,
+            opens: None,
         }
+    }
+
+    /// This button of [`Self::of_style`], a title that says with `is` whether
+    /// its menu is open, its body going by `moves` from one of the looks
+    /// `style` gives to the next, each with the menu open or not.
+    pub(crate) fn going(
+        mut self,
+        moves: PartMoves,
+        is: Box<dyn Fn() -> bool + 'a>,
+        style: OpenStyleFn<'a>,
+    ) -> Self {
+        self.look.moves = Some(moves);
+        self.opens = Some(Opens { is, style });
+        self
     }
 
     /// The header of the platform's own expander, drawn by `style` (the
@@ -1682,6 +1710,8 @@ struct ButtonWidget<'a, Message, Renderer> {
     /// a label after an icon laid in that box as Qt lays the two
     /// ([`beside::BesideIcon`]).
     centres_label: bool,
+    /// [`Button::opens`].
+    opens: Option<Opens<'a>>,
 }
 
 /// The button's own state: pressed, its focus, and the status at the last
@@ -1764,10 +1794,14 @@ fn status_of(state: WidgetState) -> Status {
 
 impl<Message, Renderer> ButtonWidget<'_, Message, Renderer> {
     /// The body's state in `status` with `focus`: `FOCUS_VISIBLE` while the
-    /// focus followed a key, as its line shows.
+    /// focus followed a key, as its line shows; of a menu's title with a way
+    /// to go whose menu is open `OPEN` alone, as it is drawn then.
     fn flags(&self, status: Status, focus: Focus) -> WidgetState {
         let state = match status {
             Status::Disabled => return WidgetState::DISABLED,
+            _ if (self.opens.as_ref()).is_some_and(|opens| (opens.is)()) => {
+                return WidgetState::OPEN;
+            }
             Status::Active => WidgetState::NONE,
             Status::Hovered => WidgetState::HOVER,
             Status::Pressed => WidgetState::PRESSED,
@@ -1781,7 +1815,15 @@ impl<Message, Renderer> ButtonWidget<'_, Message, Renderer> {
 
     /// The body at `state` ([`body_look`]).
     fn body(&self, theme: &Theme, state: WidgetState) -> Look {
-        body_look(&self.style, &self.look, self.checked, theme, state)
+        match &self.opens {
+            Some(opens) if !state.contains(WidgetState::DISABLED) => {
+                let open = state.contains(WidgetState::OPEN);
+                let style: StyleFn<'_> =
+                    Box::new(move |theme, status| (opens.style)(theme, status, open));
+                body_look(&style, &self.look, self.checked, theme, state)
+            }
+            _ => body_look(&self.style, &self.look, self.checked, theme, state),
+        }
     }
 
     /// Whether the button is a Tab stop and takes the focus: enabled, of a
@@ -2415,6 +2457,7 @@ where
             expanded: button.expanded,
             mnemonic: button.mnemonic,
             centres_label,
+            opens: button.opens,
         })
     }
 }

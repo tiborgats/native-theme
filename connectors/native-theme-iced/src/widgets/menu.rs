@@ -49,6 +49,7 @@ use super::paint_margin::PaintMargin;
 use super::row::{Dim, menu_row_height, part_opacity, pointed};
 use super::scroll::reaches_disabled;
 use super::text_field::{state_mut, state_of};
+use crate::fade::{PartFade, PartMoves};
 use crate::mapping::styles::shown::Shown;
 use crate::opacity::ink;
 use crate::paint::form::Form;
@@ -267,11 +268,16 @@ const STATES: [WidgetState; 4] = [
     WidgetState::DISABLED,
 ];
 
+/// Where a menu's row states its motion.
+const ITEM_MOTION: (&str, &str) = ("menu.item(NONE).transition", "menu.item(NONE).fades");
+
 /// What a menu's entries draw, read once from the theme ([`menu_look`]).
 pub(crate) struct MenuLook {
     /// The row's part by state ([`STATES`]), rounded by `menu.item`'s
     /// corners, else `menu.panel(NONE)`'s.
     rows: [Look; 4],
+    /// How a row's box goes from one of them to the next.
+    moves: Option<PartMoves>,
     /// The label's, the shortcut's, the icon's and the arrow's colour by
     /// state, each where stated.
     labels: [Option<Color>; 4],
@@ -589,6 +595,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
     };
     Ok(MenuLook {
         rows,
+        moves: PartMoves::of(r, ITEM_MOTION, STATES, |state| m.item(state)),
         labels: STATES.map(|q| text_color_of(&m.item_label(q))),
         shortcuts: STATES.map(|q| text_color_of(&m.shortcut(q))),
         icons: STATES.map(|q| MarkPaint::of(&m.icon(q))),
@@ -1304,6 +1311,52 @@ struct RowState {
     /// The pointer was over the row at the last redraw request, as
     /// `iced_aw` hands the row of an open submenu one at its centre.
     hovered: bool,
+    /// The row's state as last drawn, an index into [`STATES`]: what the
+    /// keys, the focus and a submenu make of it is known only then.
+    drawn: Cell<Option<usize>>,
+    /// The state its box went towards at the last redraw request, and its
+    /// way there ([`MenuLook::moves`]).
+    shown: Option<usize>,
+    way: PartFade,
+    /// The last redraw request asked for this one to take up what it drew.
+    echoed: bool,
+}
+
+impl RowState {
+    /// The frame at `now` of the row's box, by `moves` towards the state the
+    /// row was last drawn in; whether another is to follow: while the box is
+    /// on its way, and once after each redraw, which draws the state the
+    /// next one goes towards.
+    fn frame(&mut self, moves: &PartMoves, now: Instant) -> bool {
+        let Some(at) = self.drawn.get() else {
+            return false;
+        };
+        let Some(state) = STATES.get(at) else {
+            return false;
+        };
+        self.shown = Some(at);
+        let runs = self.way.frame(Some(moves), *state, now);
+        self.echoed = !runs && !self.echoed;
+        runs || self.echoed
+    }
+
+    /// The box, of `rows` by state, of a row drawn in the state `i`: the one
+    /// of the last frame ([`Self::frame`]), which takes `i` up at the next;
+    /// `None` for the state's own, as where no frame reached the row since
+    /// the last draw.
+    fn body(&self, moves: &PartMoves, rows: &[Look; 4], i: usize) -> Option<Look> {
+        let before = self.drawn.replace(Some(i));
+        let at = (self.shown).filter(|at| *at == i || before != Some(i))?;
+        let (state, rest) = (STATES.get(at)?, rows.get(at)?);
+        let look = |state: WidgetState| {
+            (STATES.iter().zip(rows))
+                .find_map(|(one, row)| (*one == state).then_some(row))
+                .unwrap_or(rest)
+                .clone()
+        };
+        let way = self.way.look(Some(moves), *state, look);
+        way.or_else(|| (at != i).then(|| rest.clone()))
+    }
 }
 
 impl<Message> EntryWidget<Message> {
@@ -1510,10 +1563,12 @@ impl<Message> EntryWidget<Message> {
         texts
     }
 
-    /// The row in its state `i` of [`STATES`].
+    /// The row in its state `i` of [`STATES`], its box as `row` shows it on
+    /// its way there.
     fn draw_row<Renderer>(
         &self,
         renderer: &mut Renderer,
+        row: Option<&RowState>,
         i: usize,
         item: Rectangle,
         text_color: Color,
@@ -1537,7 +1592,9 @@ impl<Message> EntryWidget<Message> {
         };
         let look = &*self.look;
         let clip = viewport.intersection(&item).unwrap_or(item);
-        if let Some(part) = look.rows.get(i) {
+        let moved =
+            (row.zip(look.moves.as_ref())).and_then(|(row, moves)| row.body(moves, &look.rows, i));
+        if let Some(part) = moved.as_ref().or(look.rows.get(i)) {
             // QMenu clips each item's painting to its rect.
             let own = look.margin.inside(item);
             crate::scale::with_widget(item, || paint_part(renderer, own, part));
@@ -1815,7 +1872,14 @@ where
             return;
         }
         match event {
-            Event::Window(window::Event::RedrawRequested(_)) => state.hovered = over,
+            Event::Window(window::Event::RedrawRequested(now)) => {
+                state.hovered = over;
+                if let Some(moves) = &self.look.moves
+                    && state.frame(moves, *now)
+                {
+                    shell.request_redraw();
+                }
+            }
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if over && enabled && on_press.is_some() {
@@ -1994,7 +2058,8 @@ where
                         (true, true) => 1,
                         (true, false) => 0,
                     };
-                    self.draw_row(renderer, i, item, style.text_color, viewport);
+                    let row = state_of::<RowState>(tree);
+                    self.draw_row(renderer, row, i, item, style.text_color, viewport);
                 } else if let Some(row) = state_of::<RowState>(tree) {
                     let elsewhere = self.elsewhere(laid, cursor);
                     let over = cursor.is_over(self.shown(laid_item));
@@ -2004,7 +2069,7 @@ where
                     } else {
                         self.state(row, over, elsewhere)
                     };
-                    self.draw_row(renderer, i, item, style.text_color, viewport);
+                    self.draw_row(renderer, Some(row), i, item, style.text_color, viewport);
                     if focus.is_some_and(|row| row.ring) {
                         let [ring, _] = look.rings;
                         let own = look.margin.inside(item);
@@ -2372,6 +2437,16 @@ fn title_style(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
+    let style = title_look(r)?;
+    Ok(move |theme: &Theme, status| style(theme, status, open.get() == Some(index)))
+}
+
+/// The [`title_style`] of a title whose menu is open, or not, as it is told.
+fn title_look(
+    r: &ResolvedTheme,
+) -> Mapped<
+    impl Fn(&Theme, iced_widget::button::Status, bool) -> iced_widget::button::Style + Clone + use<>,
+> {
     use iced_widget::button::{self, Status};
     let (b, m) = (&r.menu_bar, &r.menu);
     let own = states_titles(r);
@@ -2435,8 +2510,7 @@ fn title_style(
                 .map(|text| if as_enabled { dim(text) } else { text }),
         )
     });
-    Ok(move |theme: &Theme, status: Status| {
-        let is_open = open.get() == Some(index);
+    Ok(move |theme: &Theme, status: Status, is_open: bool| {
         let shown = match status {
             Status::Disabled => status,
             _ if is_open => Status::Pressed,
@@ -2894,7 +2968,42 @@ where
     );
     let padding = stated_sides(&r.menu_bar.item(WidgetState::NONE), rows);
     let style = title_style(r, index, Rc::clone(open))?;
-    Ok(Button::of_style(style, padding, title, enabled))
+    let button = Button::of_style(style, padding, title, enabled);
+    Ok(match title_moves(r).filter(|_| enabled) {
+        Some(moves) => {
+            let open = Rc::clone(open);
+            let is_open = move || open.get() == Some(index);
+            button.going(moves, Box::new(is_open), Box::new(title_look(r)?))
+        }
+        None => button,
+    })
+}
+
+/// How an enabled title's box goes from one state's look to the next's, the
+/// part's that is drawn ([`title_style`]).
+fn title_moves(r: &ResolvedTheme) -> Option<PartMoves> {
+    let states = [
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::OPEN,
+    ];
+    if states_titles(r) {
+        let homes = (
+            "menu_bar.item(NONE).transition",
+            "menu_bar.item(NONE).fades",
+        );
+        PartMoves::of(r, homes, states, |state| r.menu_bar.item(state))
+    } else {
+        PartMoves::of(r, ITEM_MOTION, states, |state| r.menu.item(state))
+    }
+}
+
+/// Reads the motion of a menu's rows and of a menu bar's titles of `r`, for
+/// [`super::transitions_unmapped`].
+pub(super) fn read_motions(r: &ResolvedTheme) {
+    let _ = menu_look(r);
+    let _ = title_moves(r);
 }
 
 /// A disabled menu bar of `titles`, laid out as [`bar`]: the bar in
