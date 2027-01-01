@@ -116,20 +116,22 @@ pub(crate) struct AccessibilityData {
 pub(crate) struct UnwatchedWindowsSettings {
     /// Client-area animations are off ([`read_reduce_motion`]).
     pub(crate) reduce_motion: Option<bool>,
-    /// `UISettings.AutoHideScrollBars`.
-    pub(crate) auto_hide_scroll_bars: Option<bool>,
-    /// `SM_CARETBLINKINGENABLED`.
+    /// `UISettings.AutoHideScrollBars`, or the error's text.
+    pub(crate) auto_hide_scroll_bars: Result<bool, String>,
+    /// `SM_CARETBLINKINGENABLED`; a failed call answers 0, which cannot be
+    /// told from the switch off.
     pub(crate) caret_blinking: bool,
     /// What `GetCaretBlinkTime` returned ([`caret_blink`]).
     pub(crate) caret_blink_time: u32,
-    /// `UISettings.DoubleClickTime`, in milliseconds.
-    pub(crate) double_click_time: Option<u32>,
+    /// `UISettings.DoubleClickTime`, in milliseconds, or the error's text.
+    pub(crate) double_click_time: Result<u32, String>,
     /// `SM_CXDRAG`, in logical pixels; 0 where the call fails.
     pub(crate) drag_distance: f32,
-    /// `SM_CXBORDER`, in logical pixels.
+    /// `SM_CXBORDER`, in logical pixels; 0 where the call fails.
     pub(crate) border_width: f32,
-    /// `SM_CXSMICON` and `SM_CXICON`, in logical pixels.
-    pub(crate) icon_sizes: Option<(f32, f32)>,
+    /// `SM_CXSMICON` and `SM_CXICON`, in logical pixels; 0 where the call
+    /// fails.
+    pub(crate) icon_sizes: (f32, f32),
     /// `ColorPrevalence` under [`DWM_KEY`].
     pub(crate) accent_on_title_bars: RegistryRead<u32>,
     /// `MenuShowDelay` under [`DESKTOP_KEY`].
@@ -340,25 +342,28 @@ fn logical_system_metric(index: SYSTEM_METRICS_INDEX) -> f32 {
 }
 
 /// Read the settings no event reports, `settings` giving whether scroll bars
-/// hide and the double-click time.
+/// hide and the double-click time, or why there is none.
 ///
 /// `SM_CXBORDER` is the Windows source of `layout.border_width`
 /// (`docs/platform-facts.md`, the layout table). The focus ring's width is not
 /// read: `SM_CXFOCUSBORDER` is 1, and WinUI 3 draws a 2 px ring, which the
 /// preset states.
 #[cfg(all(target_os = "windows", feature = "windows"))]
-fn read_unwatched(settings: Option<&UISettings>) -> UnwatchedWindowsSettings {
+fn read_unwatched(settings: Result<&UISettings, String>) -> UnwatchedWindowsSettings {
     UnwatchedWindowsSettings {
         reduce_motion: read_reduce_motion(),
-        auto_hide_scroll_bars: settings.and_then(|settings| settings.AutoHideScrollBars().ok()),
+        auto_hide_scroll_bars: settings
+            .clone()
+            .and_then(|settings| settings.AutoHideScrollBars().map_err(|e| e.to_string())),
         caret_blinking: logical_system_metric(SYSTEM_METRICS_INDEX(
             SM_CARETBLINKINGENABLED.cast_signed(),
         )) != 0.0,
         caret_blink_time: read_caret_blink_time(),
-        double_click_time: settings.and_then(|settings| settings.DoubleClickTime().ok()),
+        double_click_time: settings
+            .and_then(|settings| settings.DoubleClickTime().map_err(|e| e.to_string())),
         drag_distance: logical_system_metric(SM_CXDRAG),
         border_width: logical_system_metric(SM_CXBORDER),
-        icon_sizes: Some(read_icon_sizes()),
+        icon_sizes: read_icon_sizes(),
         accent_on_title_bars: read_registry(DWM_KEY, |key| key.get_u32("ColorPrevalence")),
         menu_show_delay: read_registry(DESKTOP_KEY, |key| key.get_string("MenuShowDelay")),
         language: read_language(),
@@ -369,7 +374,10 @@ fn read_unwatched(settings: Option<&UISettings>) -> UnwatchedWindowsSettings {
 /// `watch::UnwatchedSettings`.
 #[cfg(all(target_os = "windows", feature = "windows", feature = "watch"))]
 pub(crate) fn read_unwatched_settings() -> UnwatchedWindowsSettings {
-    read_unwatched(UISettings::new().ok().as_ref())
+    match UISettings::new() {
+        Ok(settings) => read_unwatched(Ok(&settings)),
+        Err(e) => read_unwatched(Err(e.to_string())),
+    }
 }
 
 /// The value `read` reads from the current user's registry key `path`.
@@ -670,7 +678,7 @@ pub(crate) fn read_windows_settings() -> crate::Result<WindowsSettings> {
     let accent_shades = read_accent_shades(&settings);
     let accessibility = read_accessibility(&settings);
     let sys_colors = (accessibility.high_contrast == Some(true)).then(read_sys_colors);
-    let unwatched = read_unwatched(Some(&settings));
+    let unwatched = read_unwatched(Ok(&settings));
 
     Ok(WindowsSettings {
         accent,
@@ -967,13 +975,10 @@ mod tests {
         };
 
         assert_eq!(LOGICAL_DPI, USER_DEFAULT_SCREEN_DPI);
-        let read = read_unwatched(None);
+        let read = read_unwatched(Err("not needed".to_owned()));
         assert_eq!(read.border_width, at_96(SM_CXBORDER));
         assert_eq!(read.drag_distance, at_96(SM_CXDRAG));
-        assert_eq!(
-            read.icon_sizes,
-            Some((at_96(SM_CXSMICON), at_96(SM_CXICON)))
-        );
+        assert_eq!(read.icon_sizes, (at_96(SM_CXSMICON), at_96(SM_CXICON)));
     }
 
     /// What the reader reads of this system: every call answers, none is an
@@ -988,10 +993,17 @@ mod tests {
             Ok(false)
         );
         let unwatched = &read.unwatched;
-        assert!(unwatched.auto_hide_scroll_bars.is_some());
+        assert!(unwatched.auto_hide_scroll_bars.is_ok(), "{unwatched:?}");
         assert!(unwatched.caret_blinking);
-        assert!(unwatched.double_click_time.is_some_and(|time| time > 0));
+        assert_ne!(unwatched.caret_blink_time, CARET_BLINK_FAILED);
+        assert!(
+            unwatched.double_click_time.as_ref().is_ok_and(|t| *t > 0),
+            "{unwatched:?}"
+        );
         assert!(unwatched.drag_distance > 0.0);
+        assert!(unwatched.border_width > 0.0);
+        let (small, large) = unwatched.icon_sizes;
+        assert!(small > 0.0 && large > 0.0);
         assert!(!unwatched.language.is_empty());
         assert!(unwatched.accent_on_title_bars.is_ok(), "{unwatched:?}");
         assert!(

@@ -196,13 +196,13 @@ fn default_windows_settings() -> crate::windows::WindowsSettings {
         sys_colors: None,
         unwatched: UnwatchedWindowsSettings {
             reduce_motion: None,
-            auto_hide_scroll_bars: None,
+            auto_hide_scroll_bars: Err("not read".to_owned()),
             caret_blinking: true,
             caret_blink_time: CARET_BLINK_FAILED,
-            double_click_time: None,
+            double_click_time: Err("not read".to_owned()),
             drag_distance: 0.0,
             border_width: 1.0,
-            icon_sizes: None,
+            icon_sizes: (0.0, 0.0),
             accent_on_title_bars: Ok(None),
             menu_show_delay: Ok(None),
             language: FALLBACK_LANGUAGE.to_owned(),
@@ -318,7 +318,7 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
             "the icon sizes",
             WindowsSettings {
                 unwatched: UnwatchedWindowsSettings {
-                    icon_sizes: Some((16.0, 32.0)),
+                    icon_sizes: (16.0, 32.0),
                     ..unwatched()
                 },
                 ..base()
@@ -328,7 +328,7 @@ pub(crate) fn windows_cases() -> Vec<(&'static str, crate::windows::WindowsSetti
             "other icon sizes and metrics",
             WindowsSettings {
                 unwatched: UnwatchedWindowsSettings {
-                    icon_sizes: Some((20.0, 40.0)),
+                    icon_sizes: (20.0, 40.0),
                     border_width: 2.0,
                     ..unwatched()
                 },
