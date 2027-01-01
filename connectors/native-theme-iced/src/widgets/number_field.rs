@@ -16,7 +16,7 @@ use native_theme::{Direction, IconStated, ResolvedTheme, WidgetState};
 
 pub use self::numbers::FieldNumber;
 use self::numbers::{Numbers, Reading};
-use super::steps::{StepArrows, StepColumn};
+use super::steps::{StepArrows, StepColumn, is_row};
 use super::text_field::{TextField, input_of, state_mut, state_of};
 use crate::Mapped;
 use crate::fade::Fades;
@@ -64,7 +64,11 @@ const ICED_AW_WIDTH: f32 = 127.0;
 /// `input.step_column`, their arrows `marks.arrow` at `input.step_arrow`'s
 /// size, stroke and colours, each state's fading as the theme says. Where
 /// the theme states no column it is as wide as the arrow, at the field's own
-/// padding; without an arrow the renderer's chevrons stand there.
+/// padding; without an arrow the renderer's chevrons stand there. Where the
+/// theme states `input.step_buttons` `Row` the two stand beside each other,
+/// touching, each as large as `input.step_column` says, the decrease button
+/// first in the reading direction, a minus and a plus on them in the
+/// renderer's default font in place of the arrows.
 ///
 /// A step moves the number by [`Self::step`], no further than the range's
 /// end, and, where the theme states `input.interaction` `QLineEdit` (K243),
@@ -172,6 +176,8 @@ struct Look {
     arrows: StepArrows,
     /// `input.step_column`.
     column: Option<StepColumn>,
+    /// `input.step_buttons` `Row`.
+    row: bool,
     /// The arrow's stated size, for the chevrons and their column where the
     /// theme draws no arrow.
     arrow_size: Option<f32>,
@@ -240,6 +246,7 @@ where
             look: Look {
                 arrows: StepArrows::of(r),
                 column: StepColumn::of(r),
+                row: is_row(r),
                 arrow_size,
                 text_size: super::drop_down::text_size(&label),
                 padding: if rtl {
@@ -510,7 +517,7 @@ where
                 .arrow_size
                 .unwrap_or_else(|| self.text_size(renderer));
             let [_, after] = self.look.padding;
-            StepColumn::in_field(after, width, self.look.rtl)
+            StepColumn::in_field(after, width, self.look.rtl).beside(self.look.row)
         })
     }
 
@@ -1071,7 +1078,7 @@ where
             .shown
             .unwrap_or_else(|| self.button_states(None, None));
         let text = ink(self.field.text_color(theme));
-        if self.look.arrows.marks.is_some() {
+        if self.look.arrows.has_glyphs() {
             self.look
                 .arrows
                 .draw(renderer, buttons, &state.arrows, shown, text, *viewport);

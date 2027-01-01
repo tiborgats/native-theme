@@ -304,7 +304,11 @@ let controls: Column<'_, Message> = column![
   down in `input.step_column`, each in `input.step_arrow`'s colour for its
   button's state, fading as that states (where the theme states no column, as
   wide as the arrow at the field's padding; no arrow, the renderer's
-  chevrons). Where the theme states `input.interaction`, as wide as its
+  chevrons). Where the theme states `input.step_buttons` `Row`, a minus and
+  a plus beside each other, each button as large as `input.step_column`
+  says, the minus first in the reading direction, in the renderer's default
+  font at `input.step_arrow`'s size. Where the theme states
+  `input.interaction`, as wide as its
   range needs (K161), else `iced_aw`'s 127, unless `width` says otherwise;
   from right to left the column at its left. An arrow steps at the press and
   while it is held by `timings.spin_repeat_delay_ms` and

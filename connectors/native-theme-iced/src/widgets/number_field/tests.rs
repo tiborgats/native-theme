@@ -19,6 +19,8 @@ use crate::widgets::text_field::tests::{
 };
 use crate::widgets::window_scale;
 
+mod row;
+
 const ID: &str = "number";
 const SIZE: Size = Size::new(160.0, 60.0);
 const NONE: mouse::Cursor = mouse::Cursor::Unavailable;

@@ -49,18 +49,19 @@ fn in_column(column: StepColumn, input: layout::Node) -> layout::Node {
         return input;
     };
     let [up_box, down_box] = column.buttons(field.bounds());
+    let both = up_box.union(&down_box);
     // iced_aw's operations go on into each button's letter.
     let button = |own: &layout::Node, bounds: Rectangle| {
         layout::Node::with_children(bounds.size(), own.children().into())
-            .move_to(Point::new(bounds.x - up_box.x, bounds.y - up_box.y))
+            .move_to(Point::new(bounds.x - both.x, bounds.y - both.y))
     };
     let buttons = layout::Node::with_children(
-        Size::new(up_box.width, up_box.height + down_box.height),
+        both.size(),
         vec![button(up, up_box), button(down, down_box)],
     );
     layout::Node::with_children(
         input.size(),
-        vec![column.clear_of(field), buttons.move_to(up_box.position())],
+        vec![column.clear_of(field), buttons.move_to(both.position())],
     )
 }
 
@@ -390,7 +391,9 @@ where
 /// The buttons have no fill of their own. They stand in `input.step_column`
 /// where the theme states one, a long number cut where it starts, else in
 /// iced_aw's own places; from right to left that column stands at the
-/// field's left.
+/// field's left. Where the theme states `input.step_buttons` `Row` they
+/// stand beside each other in that place, a minus and a plus on them, as
+/// [`crate::widgets::NumberField`]'s.
 ///
 /// [`crate::widgets::NumberField`] is the platform's number field whole.
 /// This is for an application that has iced_aw's: it steps by its own
@@ -447,7 +450,7 @@ where
             ..own
         }
     });
-    let input = if arrows.marks.is_some() {
+    let input = if arrows.has_glyphs() {
         input.style(|_, _| Style {
             button_background: None,
             icon_color: Color::TRANSPARENT,
