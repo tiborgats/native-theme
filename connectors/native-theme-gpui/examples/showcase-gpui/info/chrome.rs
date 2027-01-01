@@ -61,6 +61,13 @@ pub fn title_bar(
         ),
         _ => info,
     };
+    let info = match native.and_then(|r| r.window.inactive_content_opacity) {
+        Some(opacity) if cfg!(feature = "widgets") => info.config(
+            "content, inactive window",
+            format!("the menus at window.inactive_content_opacity, {}; the title, the buttons and the fill are the inactive theme's own (native-theme-gpui/widgets/caption_bar.rs, TitleBar)", px_text(opacity)),
+        ),
+        _ => info,
+    };
     info.instance("window", window)
     .instance(
         "label",

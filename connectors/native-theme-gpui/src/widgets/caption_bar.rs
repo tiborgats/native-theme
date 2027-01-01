@@ -421,7 +421,11 @@ type OnClose = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// hovered #da4453 there). Under an invalid title text the system's colours
 /// state ([`system_colors`](Self::system_colors)) the glyphs KWin leaves
 /// out are left out. A translucent fill or glyph is laid over the bar's
-/// fill, as KWin lays it.
+/// fill, as KWin lays it. Where the theme states
+/// `window.inactive_content_opacity`, the children, and not the title given
+/// with [`title`](Self::title), are drawn at it while the window is
+/// inactive, each in a box of its own round it; gpui has no opacity of a
+/// group, so where two parts of a child overlap the lower one shows through.
 ///
 /// In a full-screen window nothing of the bar is drawn, its children
 /// included, and it takes no room where the theme states
@@ -581,7 +585,26 @@ impl RenderOnce for TitleBar {
                 })
             })
             .flatten();
+        // The application's own content fades while the window is inactive;
+        // its boxes are there in an active window too, so nothing moves.
+        let dim = ThemeSource::of(cx)
+            .and_then(|t| {
+                t.look(|r| {
+                    let r = inactive.as_deref().unwrap_or(r);
+                    Ok(r.window.inactive_content_opacity)
+                })
+            })
+            .flatten()
+            .filter(|opacity| opacity.is_finite())
+            .map(|opacity| if active { 1.0 } else { opacity.clamp(0.0, 1.0) });
         let mut children = self.children;
+        if let Some(dim) = dim {
+            let faded = |child: AnyElement| {
+                let row = div().flex().flex_row().items_center().min_w_0();
+                row.opacity(dim).child(child).into_any_element()
+            };
+            children = children.into_iter().map(faded).collect();
+        }
         let titled = match (self.title, place) {
             (Some((at, title)), Some((place, rtl))) => {
                 let after = children.split_off(at.min(children.len()));
