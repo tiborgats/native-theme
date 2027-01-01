@@ -1454,11 +1454,11 @@ fn is_public(code: &str, at: usize) -> bool {
 // the crate itself (`gpui_component::tag::Tag`).
 //
 // A constructor is any associated function called on such a type,
-// `Tag::new(` and `Tag::primary(` alike. The few calls of one that put no
-// widget on screen are listed in `NOT_WIDGET_CONSTRUCTORS`, each with the
-// upstream code that shows it. Two shapes are not read: a constructor passed
-// as a function item (`.map(Tag::new)`), and a free function that returns a
-// widget (`h_resizable(`), which showcase-app spec §10.1 does not count as a constructor.
+// `Tag::new(` and `Tag::primary(` alike, and any public free function of
+// those crates that returns one, `h_resizable(`. The few calls of one that
+// put no widget on screen are listed in `NOT_WIDGET_CONSTRUCTORS`, each with
+// the upstream code that shows it. One shape is not read: a constructor
+// passed as a function item (`.map(Tag::new)`).
 
 /// The files whose helpers build the widgets and report them (showcase-app spec §5.3).
 const HELPER_FILES: &[&str] = &["demo.rs", "chrome.rs"];
@@ -1559,27 +1559,62 @@ fn drawn_types(source: &str) -> Vec<&str> {
     out
 }
 
-/// The widget types of gpui-component and gpui-base, read from their
-/// sources: every drawn type but the `…State` models.
-fn upstream_widget_types(roots: &[(String, PathBuf)]) -> BTreeSet<String> {
+/// The public free functions of `source` that return one of `types`.
+fn drawn_functions<'a>(source: &'a str, types: &BTreeSet<String>) -> Vec<&'a str> {
+    let code = blanked(source);
+    fn_items(source, &code)
+        .into_iter()
+        .filter(|item| {
+            // At the start of a line, so no method and no test's helper.
+            let before = code.get(..item.at).unwrap_or("");
+            let free = before
+                .strip_suffix("pub ")
+                .is_some_and(|t| t.is_empty() || t.ends_with('\n'));
+            let head = code.get(item.at..item.body.start).unwrap_or("");
+            let head = head.split("\nwhere").next().unwrap_or(head);
+            // What follows the closing parenthesis of the parameters: a `)`
+            // in it would be a parameter's own `Fn(A) -> B`.
+            let returned = head
+                .rsplit_once(") -> ")
+                .map(|(_, ty)| ty)
+                .filter(|ty| !ty.contains(')'))
+                .and_then(|ty| {
+                    ty.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == ':'))
+                        .next()
+                })
+                .and_then(|path| path.rsplit("::").next())
+                .unwrap_or("");
+            free && types.contains(returned)
+        })
+        .map(|item| item.name)
+        .collect()
+}
+
+/// The widgets of gpui-component and gpui-base, read from their sources:
+/// every drawn type but the `…State` models, and every public free function
+/// that returns one. A type's name starts upper-case, a function's does not.
+fn upstream_widgets(roots: &[(String, PathBuf)]) -> BTreeSet<String> {
     let mut files = Vec::new();
     for (name, root) in roots {
         if WIDGET_CRATES.iter().any(|c| c.replace('_', "-") == *name) {
             collect_sources(root, &mut files);
         }
     }
-    let mut out = BTreeSet::new();
-    for file in files {
-        let Ok(text) = std::fs::read_to_string(&file) else {
-            continue;
-        };
-        out.extend(
-            drawn_types(&text)
-                .into_iter()
-                .filter(|name| !name.ends_with("State"))
-                .map(str::to_string),
-        );
-    }
+    let texts: Vec<String> = files
+        .iter()
+        .filter_map(|file| std::fs::read_to_string(file).ok())
+        .collect();
+    let mut out: BTreeSet<String> = texts
+        .iter()
+        .flat_map(|text| drawn_types(text))
+        .filter(|name| !name.ends_with("State"))
+        .map(str::to_string)
+        .collect();
+    let functions: Vec<&str> = texts
+        .iter()
+        .flat_map(|text| drawn_functions(text, &out))
+        .collect();
+    out.extend(functions.into_iter().map(str::to_string));
     out
 }
 
@@ -1612,9 +1647,63 @@ fn toolkit_names(code: &str) -> BTreeSet<&str> {
     out
 }
 
-/// Every call of an associated function of a type in `widgets` in `code`, a
-/// [`blanked`] file, that the file's `use` items resolve to a widget crate:
-/// the offset of the type and `Type::function`.
+/// The first segment of the path `before` ends with, `a` of `… a::b::`, or
+/// `None` where it ends with no path.
+fn path_root(before: &str) -> Option<&str> {
+    let mut root = None;
+    let mut head = before;
+    while let Some(path) = head.strip_suffix("::") {
+        let segment = trailing_ident(path);
+        if segment.is_empty() {
+            break;
+        }
+        root = Some(segment);
+        head = path.get(..path.len() - segment.len()).unwrap_or("");
+    }
+    root
+}
+
+/// Every call in `code`, a [`blanked`] file, of a free function in `widgets`
+/// that the file's `use` items resolve to a widget crate: the function's
+/// offset and name. A bare call of a name the file defines itself is its own
+/// function's, whatever module of that name it imports.
+fn widget_function_calls(code: &str, widgets: &BTreeSet<String>) -> Vec<(usize, String)> {
+    let names = toolkit_names(code);
+    let mut out = Vec::new();
+    for function in widgets
+        .iter()
+        .filter(|name| !name.starts_with(char::is_uppercase))
+    {
+        let own =
+            code.contains(&format!("fn {function}(")) || code.contains(&format!("fn {function}<"));
+        for (at, _) in code.match_indices(function.as_str()) {
+            let before = code.get(..at).unwrap_or("");
+            let called = code
+                .get(at + function.len()..)
+                .is_some_and(|t| t.starts_with('(') || t.starts_with("::<"));
+            if !called
+                || before.ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.')
+                || trailing_ident(before.trim_end()) == "fn"
+            {
+                continue;
+            }
+            let resolves = match path_root(before) {
+                None => !own && names.contains(function.as_str()),
+                Some(root) => WIDGET_CRATES.contains(&root) || names.contains(root),
+            };
+            if resolves {
+                out.push((at, function.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// Every construction of a widget in `code`, a [`blanked`] file, in the
+/// order of the file: a call of an associated function of a type in
+/// `widgets` that the file's `use` items resolve to a widget crate, as the
+/// offset of the type and `Type::function`, and a call of a free function in
+/// `widgets` ([`widget_function_calls`]).
 fn widget_constructions(code: &str, widgets: &BTreeSet<String>) -> Vec<(usize, String)> {
     let names = toolkit_names(code);
     let mut out = Vec::new();
@@ -1636,18 +1725,7 @@ fn widget_constructions(code: &str, widgets: &BTreeSet<String>) -> Vec<(usize, S
             continue;
         }
         let ty_at = sep - ty.len();
-        // The first segment of the path the type is written with, if any.
-        let mut root = None;
-        let mut head = code.get(..ty_at).unwrap_or("");
-        while let Some(path) = head.strip_suffix("::") {
-            let segment = trailing_ident(path);
-            if segment.is_empty() {
-                break;
-            }
-            root = Some(segment);
-            head = path.get(..path.len() - segment.len()).unwrap_or("");
-        }
-        let resolves = match root {
+        let resolves = match path_root(code.get(..ty_at).unwrap_or("")) {
             None => names.contains(ty),
             Some(root) => WIDGET_CRATES.contains(&root) || names.contains(root),
         };
@@ -1655,6 +1733,8 @@ fn widget_constructions(code: &str, widgets: &BTreeSet<String>) -> Vec<(usize, S
             out.push((ty_at, format!("{ty}::{function}")));
         }
     }
+    out.extend(widget_function_calls(code, widgets));
+    out.sort();
     out
 }
 
@@ -1781,13 +1861,15 @@ fn every_widget_reports_itself() {
         located.as_ref().err().cloned().unwrap_or_default()
     );
     let Ok(roots) = located else { return };
-    let widgets = upstream_widget_types(&roots);
-    assert!(
-        widgets.contains("Tag") && widgets.contains("Button"),
-        "the upstream sources yielded {} widget types, not Tag and Button among \
-         them, so this test cannot recognise a widget",
-        widgets.len()
-    );
+    let widgets = upstream_widgets(&roots);
+    for name in ["Tag", "Button", "h_resizable", "resizable_panel"] {
+        assert!(
+            widgets.contains(name),
+            "the upstream sources yielded {} widget types and functions, not {name} \
+             among them, so this test cannot recognise a widget",
+            widgets.len()
+        );
+    }
     let (findings, stale, in_helpers, helpers) =
         unreported_widgets(SHOWCASE_FILES, &widgets, NOT_WIDGET_CONSTRUCTORS);
     assert!(
@@ -1832,6 +1914,46 @@ fn the_widget_scanners_do_their_jobs() {
     assert_eq!(
         widgets.iter().map(String::as_str).collect::<Vec<_>>(),
         vec!["Form", "Label", "Tag"]
+    );
+
+    let functions = "pub fn h_form(id: impl Into<ElementId>) -> Form {\n}\n\
+                     pub fn row<T: Fn(u8) -> u8>(\n    each: T,\n) -> crate::form::Form<T>\n\
+                     where\n    T: Copy,\n{\n}\n\
+                     pub fn with(each: impl Fn(u8) -> Form) {\n}\n\
+                     pub fn size() -> Size {\n}\n\
+                     fn private() -> Form {\n}\n\
+                     impl Form {\n    pub fn vertical() -> Form {\n    }\n}\n";
+    assert_eq!(drawn_functions(functions, &widgets), vec!["h_form", "row"]);
+    let with_functions: BTreeSet<String> = widgets
+        .iter()
+        .cloned()
+        .chain(["h_form", "row"].map(str::to_string))
+        .collect();
+    let calls = r#"use gpui_component::{form, h_form, row::Row};
+fn page() {
+    let a = h_form("a").child(Form::new());
+    // h_form("commented")
+    let b = form::h_form("b");
+    let c = gpui_component::form::row(each);
+    let d = demo::h_form("d");
+    let e = row("the file's own");
+    let f = a.h_form("a method");
+}
+fn row(id: &str) {}
+"#;
+    let code = blanked(calls);
+    let starts = line_offsets(calls);
+    let found: Vec<(usize, String)> = widget_constructions(&code, &with_functions)
+        .into_iter()
+        .map(|(at, call)| (line_at(&starts, at), call))
+        .collect();
+    assert_eq!(
+        found,
+        vec![
+            (3, "h_form".to_string()),
+            (5, "h_form".to_string()),
+            (6, "row".to_string()),
+        ]
     );
 
     let page = r#"use gpui_component::{form, label::Label};
