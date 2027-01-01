@@ -27,7 +27,9 @@ use native_theme::{Edges, Orientation, PartStated, ResolvedTheme, StyleQuery, Wi
 
 use super::dim::Dim;
 use super::frame::{Fading, or_filled, or_rounded, theme_shown};
-use super::{FrameLook, FrameParts, PartFrame, ThemeSource, WheelChain, finite, length};
+use super::{
+    FrameLook, FrameParts, Part, PartBounds, PartFrame, ThemeSource, WheelChain, finite, length,
+};
 use crate::toolkit::base_layer::{UPSTREAM_THUMB_WIDTH, UPSTREAM_TRACK_WIDTH};
 use crate::{Mapped, fill_of};
 
@@ -129,6 +131,7 @@ pub struct ScrollBar {
     mode: Option<ScrollbarMode>,
     from_layout: bool,
     end: Pixels,
+    observer: Option<PartBounds>,
 }
 
 impl ScrollBar {
@@ -162,6 +165,7 @@ impl ScrollBar {
             mode: None,
             from_layout: false,
             end: Pixels::ZERO,
+            observer: None,
         }
     }
 
@@ -263,6 +267,7 @@ impl RenderOnce for ScrollBar {
             mode: self.mode,
             from_layout: self.from_layout,
             end: self.end,
+            observer: self.observer,
             qt,
             floats,
             rtl: LayoutDirection::global(cx).is_rtl(),
@@ -511,6 +516,8 @@ struct Bar {
     mode: Option<ScrollbarMode>,
     from_layout: bool,
     end: Pixels,
+    /// What the groove's and the handle's bounds are handed to.
+    observer: Option<PartBounds>,
     /// Whether the theme states `scrollbar.interaction` `QScrollBar`.
     qt: bool,
     /// Whether the theme's bar floats over the content
@@ -1026,6 +1033,10 @@ impl Element for Bar {
         } else {
             (None, None)
         };
+        if let Some(observer) = self.observer.as_ref().filter(|_| thumb.is_some()) {
+            observer(Part::Track, whole, window, cx);
+            observer(Part::Thumb, thumb_bounds, window, cx);
+        }
         let view = reveal
             .filter(|reveal| reveal.place == Place::View)
             .map(|_| window.insert_hitbox(handle.viewport_bounds(), HitboxBehavior::Normal));
@@ -1294,6 +1305,7 @@ pub struct ScrollBars {
     disabled: bool,
     view: Option<FocusHandle>,
     mode: Option<ScrollbarMode>,
+    observer: Option<PartBounds>,
     style: StyleRefinement,
 }
 
@@ -1309,6 +1321,7 @@ impl ScrollBars {
             disabled: false,
             view: None,
             mode: None,
+            observer: None,
             style: StyleRefinement::default(),
         }
     }
@@ -1357,6 +1370,16 @@ impl ScrollBars {
     #[must_use]
     pub fn mode(mut self, mode: ScrollbarMode) -> Self {
         self.mode = Some(mode);
+        self
+    }
+
+    /// Hands `observer` the bounds of the vertical bar's groove, its whole
+    /// width and length, [`Part::Track`], and of its handle as it is drawn,
+    /// [`Part::Thumb`], in each frame a theme draws the bar and it shows
+    /// ([`PartBounds`]).
+    #[must_use]
+    pub fn on_part_bounds(mut self, observer: PartBounds) -> Self {
+        self.observer = Some(observer);
         self
     }
 
@@ -1411,7 +1434,10 @@ impl Room {
 
 impl RenderOnce for ScrollBars {
     fn render(mut self, _: &mut Window, cx: &mut App) -> impl IntoElement {
-        let vertical = self.vertical.take().map(|bar| self.told(bar));
+        let vertical = self.vertical.take().map(|bar| ScrollBar {
+            observer: self.observer.clone(),
+            ..self.told(bar)
+        });
         let horizontal = self.horizontal.take().map(|bar| self.told(bar));
         let room = ThemeSource::of(cx)
             .and_then(|t| t.look(|r| Room::of(r, self.disabled)))
