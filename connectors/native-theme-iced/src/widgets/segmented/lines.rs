@@ -8,6 +8,7 @@ use native_theme::{PartStyle, ResolvedTheme, WidgetState};
 use super::{index_of, table_states};
 use crate::opacity::ink;
 use crate::paint::bar::Bar;
+use crate::paint::pixels::whole_span;
 use crate::paint::{PenAt, pen_drawn};
 use crate::{Mapped, to_color};
 
@@ -146,10 +147,11 @@ impl Lines {
                 width: self.width,
                 height,
             };
-            let (bounds, color) = pen_drawn(line, true, PenAt::Drawn, color);
+            let (line, color) = pen_drawn(line, true, PenAt::Drawn, color);
+            let (x, width) = whole_span((line.x, line.width), false);
             renderer.fill_quad(
                 Quad {
-                    bounds,
+                    bounds: Rectangle { x, width, ..line },
                     ..Quad::default()
                 },
                 ink(color),

@@ -5,6 +5,7 @@ use iced_core::{Color, Rectangle};
 use native_theme::{PartStyle, ResolvedTheme, WidgetState};
 
 use crate::opacity::ink;
+use crate::paint::pixels::whole_span;
 use crate::paint::{PenAt, pen_drawn};
 use crate::widgets::row::{line_opacity, pointed};
 use crate::{Mapped, fill_of};
@@ -125,10 +126,13 @@ impl Separators {
             let Some((line, color)) = self.between([*tab, *next], states, rtl) else {
                 continue;
             };
-            let (bounds, color) = pen_drawn(line, true, PenAt::Drawn, color);
+            let (line, color) = pen_drawn(line, true, PenAt::Drawn, color);
+            // The last of the first tab ends where the tab does.
+            let last = !rtl && line.x < tab.x + tab.width;
+            let (x, width) = whole_span((line.x, line.width), last);
             renderer.fill_quad(
                 Quad {
-                    bounds,
+                    bounds: Rectangle { x, width, ..line },
                     ..Quad::default()
                 },
                 ink(color),

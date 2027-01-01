@@ -225,6 +225,31 @@ fn a_continuous_corner_starts_before_the_circles() -> TestResult {
     Ok(())
 }
 
+/// At 1.25 a line of 1 beside a continuous corner is one whole pixel, the
+/// fill beside it whole: the box from 12.5 to 62.5 has the pixels 13 to 63.
+/// Laid at its exact width the line covered a quarter of the next pixel
+/// too, and the box's edge half of one.
+#[test]
+fn a_line_beside_a_continuous_corner_is_whole_pixels() -> TestResult {
+    let black = Model::new(0.0, 0.0, 0.0, 1.0);
+    for align in [StrokeAlign::Inside, StrokeAlign::Outside] {
+        let mut part = lined([1.0; 4], [black; 4], align);
+        part.corners.curve = CornerCurve::Continuous;
+        let look = Look::of(&part, "test", None)?;
+        for backend in both_renderers() {
+            let drawn = painted(backend, 1.25, BOUNDS, |renderer| {
+                with_scale(Some(1.25), || paint_part(renderer, BOUNDS, &look));
+            })?;
+            assert_eq!(drawn.xs, Some((13, 63)), "{backend}, {align:?}");
+            assert_eq!([drawn.row[13], drawn.row[62]], [[0; 3]; 2], "{backend}");
+            let middle = drawn.row[38];
+            assert_ne!(middle, [0; 3], "{backend}");
+            assert_eq!([drawn.row[14], drawn.row[61]], [middle; 2], "{backend}");
+        }
+    }
+    Ok(())
+}
+
 /// A shadow round a continuous corner is cut by that curve: over an opaque
 /// layer 2 wider all round, the pixels the curve crosses are opaque, which
 /// a circle's cut-out would leave open.

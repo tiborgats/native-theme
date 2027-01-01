@@ -8,6 +8,7 @@
 use iced_core::{Border, Color, Rectangle};
 use native_theme::{CornerCurve, PartStated, PartStyle, ShadowLayer, Stroke};
 
+use super::pixels::{whole_box, whole_length};
 use super::{
     Lines, Look, band, cut_cells, grown, laid_over, lines, mix_lines, on_device, on_item, physical,
     quad, rgba, shadows_on, sides_of, under_line,
@@ -230,8 +231,10 @@ fn shade(ramp: &Ramp, of: &Shape) -> Shade {
 }
 
 /// Draws `look` on `bounds`, its corners of `radii`, as cells on whole
-/// physical pixels: its outer shadows `outer`, its fill and its line as one
-/// picture, and between the two its inner shadows `inner` where it has any.
+/// physical pixels, its box and its line's widths whole pixels too where no
+/// raster rule holds ([`super::pixels`]): its outer shadows `outer`, its
+/// fill and its line as one picture, and between the two its inner shadows
+/// `inner` where it has any.
 /// `false`, drawing nothing, where the cells cannot be laid
 /// ([`shadow::TooLarge`]).
 pub(super) fn paint_formed<Renderer: iced_core::Renderer>(
@@ -243,7 +246,8 @@ pub(super) fn paint_formed<Renderer: iced_core::Renderer>(
     scale: f32,
 ) -> bool {
     let continuous = look.continuous;
-    let insets = match &look.sides {
+    let bounds = whole_box(bounds);
+    let mut insets = match &look.sides {
         Some(sides) => {
             let (widths, colors, align) = sides_of(sides);
             let mut insets = widths.map(|width| under_line(width, align, look.inset));
@@ -256,6 +260,14 @@ pub(super) fn paint_formed<Renderer: iced_core::Renderer>(
         }
         None => look.fill_insets(),
     };
+    if let Some(line) = look.whole_line() {
+        // The fill ends where it does under the line as it is drawn.
+        for (inset, width) in insets.iter_mut().zip(sides_of(line).0) {
+            if width > 0.0 {
+                *inset *= whole_length(width) / width;
+            }
+        }
+    }
     let filled = grown(bounds, insets.map(|inset| -inset));
     let fill = look.fill.filter(|_| look.draws_fill()).map(|flat| {
         let shape = shape_in(filled, radii, insets, continuous, scale);
@@ -273,7 +285,7 @@ pub(super) fn paint_formed<Renderer: iced_core::Renderer>(
         for (((side, inset), width), color) in each {
             if let Some(color) = color.filter(|_| width > 0.0) {
                 let (width, share) = band(width, scale);
-                *inset = width;
+                *inset = whole_length(width);
                 *side = rgba(color.scale_alpha(share));
             }
         }

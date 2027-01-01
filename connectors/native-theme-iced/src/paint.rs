@@ -28,6 +28,7 @@ use crate::{LineAlign, Mapped, Unmapped, fill_of, text_color_of, to_color};
 
 pub(crate) mod bar;
 pub(crate) mod form;
+pub(crate) mod pixels;
 
 /// What [`paint_part`] draws of a part, read from its style
 /// ([`Look::of`]).

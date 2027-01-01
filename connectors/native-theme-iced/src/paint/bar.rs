@@ -5,6 +5,7 @@
 use iced_core::{Color, Rectangle};
 use native_theme::{Edges, Paint, PartStated, PartStyle};
 
+use super::pixels::{whole_rows, whole_span};
 use super::{Look, paint_part};
 use crate::Mapped;
 
@@ -43,6 +44,14 @@ impl Bar {
         }))
     }
 
+    /// This bar drawn at `opacity` ([`Look::at_opacity`]).
+    pub(crate) fn at_opacity(self, opacity: f32) -> Self {
+        Self {
+            look: self.look.at_opacity(opacity),
+            ..self
+        }
+    }
+
     /// This bar, a disabled part's, faded as one with what it lies on over
     /// the window's colour `backdrop` where it is drawn as the enabled one's
     /// `rest`; else as the theme states it.
@@ -70,9 +79,11 @@ impl Bar {
                 part.width - self.margin.left - self.margin.right,
             ),
         };
+        let y = part.y + part.height - self.margin.bottom - height;
+        let (y, height) = whole_rows((y, height), true);
         shown(Rectangle {
             x,
-            y: part.y + part.height - self.margin.bottom - height,
+            y,
             width,
             height,
         })
@@ -101,6 +112,7 @@ impl Bar {
         } else {
             row.x + left
         };
+        let (x, width) = whole_span((x, width), rtl);
         shown(Rectangle {
             x,
             y,
@@ -115,9 +127,11 @@ impl Bar {
         let [Some(width), Some(height)] = self.size else {
             return None;
         };
+        let (x, width) = whole_span((part.x + (part.width - width) / 2.0, width), false);
+        let (y, height) = whole_rows((part.y + (part.height - height) / 2.0, height), false);
         shown(Rectangle {
-            x: part.x + (part.width - width) / 2.0,
-            y: part.y + (part.height - height) / 2.0,
+            x,
+            y,
             width,
             height,
         })
