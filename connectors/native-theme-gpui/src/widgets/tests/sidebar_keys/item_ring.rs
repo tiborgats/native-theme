@@ -5,11 +5,15 @@ use native_theme::{PartPatch, SidebarRule, ThemePatch};
 use super::*;
 use crate::widgets::tests::part_rings::{is_round, ring_out, rings, with_global_ring};
 
-/// `item`'s focus for the item and `container`'s for the panel, the theme's
-/// own ring in the same colour.
-fn ringed(item: PartPatch, container: PartPatch) -> impl FnOnce(&mut ResolvedTheme) {
+/// `toolkit`'s side bar, `item`'s focus for the item and `container`'s for
+/// the panel, the theme's own ring in the same colour.
+fn ringed(
+    toolkit: SidebarInteraction,
+    item: PartPatch,
+    container: PartPatch,
+) -> impl FnOnce(&mut ResolvedTheme) {
     move |r| {
-        r.sidebar.interaction = Some(WINUI);
+        r.sidebar.interaction = Some(toolkit);
         with_global_ring(r);
         let rule = SidebarRule::new().item(item).container(container);
         r.apply_patch(&ThemePatch::new().sidebar(rule));
@@ -23,10 +27,14 @@ fn ringed(item: PartPatch, container: PartPatch) -> impl FnOnce(&mut ResolvedThe
 #[gpui::test]
 fn a_side_bars_item_has_its_ring(base: &mut TestAppContext) {
     let own = PartPatch::new().focus(Some(ring_out(0.0, None)));
-    for panel in [None, Some(ring_out(4.0, None))] {
-        let what = format!("the panel's: {}", panel.is_some());
+    for (toolkit, panel) in [
+        (WINUI, None),
+        (WINUI, Some(ring_out(4.0, None))),
+        (GTK, None),
+    ] {
+        let what = format!("{toolkit:?}, the panel's: {}", panel.is_some());
         let mut app = base.clone();
-        let edit = ringed(own.clone(), PartPatch::new().focus(panel));
+        let edit = ringed(toolkit, own.clone(), PartPatch::new().focus(panel));
         let (cx, _) = side_window(&mut app, 2, edit);
         press(cx, "down");
         let drawn = rings(cx);
@@ -62,7 +70,8 @@ fn a_side_bars_item_has_its_ring(base: &mut TestAppContext) {
 #[gpui::test]
 fn an_item_without_a_ring_draws_none(base: &mut TestAppContext) {
     let panel = PartPatch::new().focus(Some(ring_out(0.0, None)));
-    let (cx, _) = side_window(base, 2, ringed(PartPatch::new().focus(None), panel));
+    let none = PartPatch::new().focus(None);
+    let (cx, _) = side_window(base, 2, ringed(WINUI, none, panel));
     press(cx, "down");
     assert_eq!(rings(cx).len(), 0);
 }

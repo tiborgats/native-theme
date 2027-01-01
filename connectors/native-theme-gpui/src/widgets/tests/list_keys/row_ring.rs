@@ -26,9 +26,9 @@ fn ringed(offset: f32, toolkit: ListInteraction) -> impl FnOnce(&mut ResolvedThe
 #[gpui::test]
 fn a_lists_current_row_has_its_ring(base: &mut TestAppContext) {
     let mut wide = Vec::new();
-    for offset in [-3.0, -1.0] {
+    for (offset, toolkit) in [(-3.0, WINUI), (-1.0, WINUI), (-2.0, GTK)] {
         let mut app = base.clone();
-        let (cx, list) = list_window(&mut app, SelectionMode::Single, ringed(offset, WINUI));
+        let (cx, list) = list_window(&mut app, SelectionMode::Single, ringed(offset, toolkit));
         let high = f32::from(bounds(cx, NAMES[1]).top() - bounds(cx, NAMES[0]).top());
         click(cx, 2, Modifiers::none(), true);
         assert_eq!(rows_of(cx, &list).0, Some(2), "precondition");
@@ -60,9 +60,9 @@ fn a_lists_current_row_has_its_ring(base: &mut TestAppContext) {
     assert!((wide[2] - wide[0] - 4.0).abs() < 0.6, "{wide:?}");
 }
 
-/// A theme that says nothing of `list.row`'s focus, as kde-breeze and
-/// Adwaita, has none round it, its own ring neither, which a row reading
-/// the theme's ring for its own would draw.
+/// A theme that says nothing of `list.row`'s focus, as kde-breeze, has none
+/// round it, its own ring neither, which a row reading the theme's ring for
+/// its own would draw.
 #[gpui::test]
 fn a_row_without_a_ring_of_its_own_draws_none(base: &mut TestAppContext) {
     let (cx, list) = list_window(base, SelectionMode::Single, |r| {
