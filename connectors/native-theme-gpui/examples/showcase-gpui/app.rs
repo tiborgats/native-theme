@@ -518,7 +518,8 @@ pub(crate) struct Showcase {
     /// the key listeners and the input handler, and a stopped keystroke
     /// reaches none of them (gpui-pre 0.3.12 `src/app.rs`,
     /// `App::intercept_keystrokes`; `src/window.rs`, `dispatch_key_event` and
-    /// `dispatch_keystroke`).
+    /// `dispatch_keystroke`). On macOS the system's own keys pass it: ⌘Q, ⌘W,
+    /// ⌘H, ⌥⌘H and ⌘M (`crate::passes_the_shield`).
     ///
     /// Its limit: an input method's commit of more than one character is no
     /// keystroke. gpui hands it straight to the focused field's input handler

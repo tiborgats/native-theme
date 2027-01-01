@@ -972,8 +972,14 @@ pub(crate) fn dump_layout(
         let mut settle = DumpSettle::default();
         loop {
             cx.background_executor().timer(DUMP_POLL).await;
+            // The next reading's frame is drawn whole. GPUI Fast else draws an
+            // area it saw scroll by moving its last picture, and skips the
+            // children's prepaint, where the elements record their places
+            // (gpui-fast fast/layers, `Window::refresh` turns it off).
             let reading = cx.update_window(window, |_view, window, cx| {
-                layout_dump(showcase.read(cx), window, cx)
+                let reading = layout_dump(showcase.read(cx), window, cx);
+                window.refresh();
+                reading
             });
             let Ok(reading) = reading else { break };
             match settle.read(reading) {
@@ -990,6 +996,23 @@ pub(crate) fn dump_layout(
         }
     })
     .detach();
+}
+
+/// Whether `keystroke` runs its binding while the window is shielded from the
+/// keyboard (`Showcase::keyboard_shield`): on macOS (`mac`) ⌘Q, ⌘W, ⌘H, ⌥⌘H
+/// and ⌘M, the keys of the menu rows that are the system's own in every
+/// application, which the egui showcase leaves running too; elsewhere none.
+/// None of them changes what the window shows.
+pub(crate) fn passes_the_shield(keystroke: &gpui::Keystroke, mac: bool) -> bool {
+    let held = keystroke.modifiers;
+    if !mac || !held.platform || held.control || held.shift {
+        return false;
+    }
+    match keystroke.key.as_str() {
+        "h" => true,
+        "q" | "w" | "m" => !held.alt,
+        _ => false,
+    }
 }
 
 /// Why `--dump-layout` to `path` failed when its layout never settled.
@@ -1114,9 +1137,13 @@ fn apply_cli_args(
     cx: &mut gpui::Context<Showcase>,
 ) {
     s.pointer_shield = cli_args.shields_pointer();
-    s.keyboard_shield = cli_args
-        .shields_keyboard()
-        .then(|| cx.intercept_keystrokes(|_event, _window, cx| cx.stop_propagation()));
+    s.keyboard_shield = cli_args.shields_keyboard().then(|| {
+        cx.intercept_keystrokes(|event, _window, cx| {
+            if !passes_the_shield(&event.keystroke, cfg!(target_os = "macos")) {
+                cx.stop_propagation();
+            }
+        })
+    });
     let mode = cli_args
         .variant
         .as_deref()

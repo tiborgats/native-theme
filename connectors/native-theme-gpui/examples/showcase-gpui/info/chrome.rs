@@ -1323,7 +1323,7 @@ pub fn toolbar(
     WidgetInfo::new("Toolbar")
         .not_themeable(
             "widget",
-            "the application's own h_flex, not gpui-component's Toolbar, which the Buttons page shows (rationale K12): native_theme_gpui::geometry::toolbar gives it the height, gap, fill and padding sides the theme states, and the showcase pads the sides and spaces the items where the theme leaves them unstated, which the padding and gap lines below name",
+            "gpui-base's Toolbar, which draws nothing of its own (gpui-base/toolbar.rs, Toolbar), not gpui-component's, which sizes its items and which the Buttons page shows (rationale K12): native_theme_gpui::geometry::toolbar gives it the height, gap, fill and padding sides the theme states, and the showcase pads the sides and spaces the items where the theme leaves them unstated, which the padding and gap lines below name",
         )
         .config(
             "edge",
@@ -1344,6 +1344,14 @@ pub fn toolbar(
         .instance(
             "items",
             "icon Buttons for the command palette, a theme reload and the Preferences sheet",
+        )
+        .instance(
+            "keys",
+            "Tab goes through the items; Left and Right move the focus between them, round at either end, and Home and End go to the first and the last. These are gpui-base's, as the model states no keys for a tool bar (gpui-base/toolbar.rs, Toolbar)",
+        )
+        .instance(
+            "screen reader",
+            "a toolbar, by the name \"Main toolbar\" (gpui-base/toolbar.rs, Toolbar)",
         )
 }
 

@@ -4541,6 +4541,21 @@ fn the_page_tabs_navigate(cx: &mut TestAppContext) {
             page,
             "clicking the {page:?} tab did not show the {page:?} page"
         );
+        // The tab drawn selected is the page's, and no other: the click's
+        // page alone would not show a bar given the wrong index.
+        let tab = bounds_of(&mut cx, page.tab());
+        let selected: Vec<_> = cx.update(|window, _| {
+            gpui_kit::test::TestQueryExt::find_all_by_role(window, gpui_kit::Role::Tab)
+                .into_iter()
+                .filter(|drawn| drawn.selected() == Some(true))
+                .map(|drawn| drawn.bounds().center())
+                .filter(|center| tabs.contains(center))
+                .collect()
+        });
+        assert!(
+            selected.len() == 1 && selected.iter().all(|center| tab.contains(center)),
+            "the {page:?} page is shown, its tab is at {tab:?}, and the tabs drawn selected are at {selected:?}"
+        );
         let root = bounds_of(&mut cx, PAGE_ROOT);
         assert!(
             root.size.width > px(0.) && root.size.height > px(0.),
@@ -16770,7 +16785,7 @@ fn chrome_icon_names() -> Vec<IconName> {
     let mut names = vec![
         IconName::CircleX,
         IconName::SquareTerminal,
-        IconName::RotateCw,
+        IconName::RefreshCw,
         IconName::PanelLeft,
         IconName::Palette,
         IconName::Settings,
@@ -16780,6 +16795,104 @@ fn chrome_icon_names() -> Vec<IconName> {
     names.extend(Page::ALL.map(Page::icon));
     names.extend(LAYOUT_SIDEBAR_ITEMS.map(|(_, icon, ..)| icon));
     names
+}
+
+/// The toolbar's theme reload draws the icon of reloading, `RefreshCw`, which
+/// the icon roles map `ActionRefresh` to, and not `RotateCw`, the one of
+/// turning an object.
+#[cfg(feature = "material-icons")] // the bundled Material set it chooses
+#[gpui::test]
+fn the_reload_button_draws_the_icon_of_reloading(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    cx.update(|window, cx| {
+        showcase.update(cx, |this, cx| {
+            this.select_icon_set("Material (bundled)", window, cx);
+        });
+    });
+    cx.run_until_parked();
+    draw(&mut cx);
+    let info = settle_on(&mut cx, &showcase, CHROME_TOOLBAR_RELOAD);
+    let text = info.map(|info| info.to_text()).unwrap_or_default();
+    assert!(
+        text.contains("RefreshCw") && !text.contains("RotateCw"),
+        "the reload button's info names another icon than RefreshCw: {text}"
+    );
+}
+
+/// The window's toolbar is a toolbar to a screen reader, and Right moves the
+/// focus from its first button to its second: in a plain row Right does
+/// nothing and no element has the role.
+#[gpui::test]
+fn the_windows_toolbar_has_its_role_and_its_arrow_keys(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    let row = bounds_of(&mut cx, CHROME_TOOLBAR);
+    let toolbars: Vec<Option<String>> = cx.update(|window, _| {
+        gpui_kit::test::TestQueryExt::find_all_by_role(window, gpui_kit::Role::Toolbar)
+            .into_iter()
+            .filter(|toolbar| row.contains(&toolbar.bounds().center()))
+            .map(|toolbar| toolbar.label().map(str::to_owned))
+            .collect()
+    });
+    assert_eq!(
+        toolbars,
+        [Some(crate::demo::TOOLBAR_NAME.to_string())],
+        "the window's toolbar is not one named toolbar to a screen reader"
+    );
+    // Tab until a button of the row has the focus: the first one.
+    let focused_in = |cx: &mut VisualTestContext, selector: &'static str| {
+        let area = bounds_of(cx, selector);
+        cx.update(|window, _| {
+            gpui_kit::test::TestQueryExt::find_all_by_role(window, gpui_kit::Role::Button)
+                .into_iter()
+                .any(|button| {
+                    area.contains(&button.bounds().center())
+                        && button.try_focused().ok().flatten() == Some(true)
+                })
+        })
+    };
+    let mut steps = 0;
+    while !focused_in(&mut cx, CHROME_TOOLBAR_PALETTE) && steps < 200 {
+        cx.simulate_keystrokes("tab");
+        draw(&mut cx);
+        steps += 1;
+    }
+    assert!(
+        focused_in(&mut cx, CHROME_TOOLBAR_PALETTE),
+        "Tab never reached the toolbar's first button"
+    );
+    cx.simulate_keystrokes("right");
+    draw(&mut cx);
+    assert!(
+        focused_in(&mut cx, CHROME_TOOLBAR_RELOAD),
+        "Right did not move the focus to the toolbar's second button"
+    );
+}
+
+/// The keys of the system's own menu rows pass the keyboard shield on macOS
+/// and nowhere else, and no other key does: a shield that stops every key
+/// keeps ⌘Q from quitting a window that is being captured.
+#[test]
+fn the_systems_own_keys_pass_the_keyboard_shield_on_macos() {
+    let passes = |keys: &str, mac: bool| {
+        gpui::Keystroke::parse(keys)
+            .ok()
+            .map(|keystroke| crate::passes_the_shield(&keystroke, mac))
+    };
+    for keys in ["cmd-q", "cmd-w", "cmd-h", "alt-cmd-h", "cmd-m"] {
+        assert_eq!(passes(keys, true), Some(true), "{keys} on macOS");
+        assert_eq!(passes(keys, false), Some(false), "{keys} elsewhere");
+    }
+    for keys in [
+        "q",
+        "cmd-b",
+        "cmd-k",
+        "ctrl-cmd-q",
+        "cmd-shift-m",
+        "alt-cmd-w",
+    ] {
+        assert_eq!(passes(keys, true), Some(false), "{keys} on macOS");
+    }
 }
 
 /// What the chrome draws for `icon` with Material chosen, `material` being

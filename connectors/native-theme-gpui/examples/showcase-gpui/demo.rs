@@ -1706,8 +1706,17 @@ pub(crate) const TOOLBAR_PADDING: Pixels = px(8.);
 /// value, and the row's info says so.
 pub(crate) const TOOLBAR_GAP: Pixels = px(4.);
 
-/// The window's toolbar (showcase-app spec §2.3): the application's own row, refined by
-/// `native_theme_gpui::geometry::toolbar`, holding `items`.
+/// The element id of the window's toolbar.
+const TOOLBAR_ROW: &str = "chrome-toolbar-row";
+
+/// The name a screen reader says for the window's toolbar.
+pub(crate) const TOOLBAR_NAME: &str = "Main toolbar";
+
+/// The window's toolbar (showcase-app spec §2.3): gpui-base's `Toolbar`, which draws
+/// nothing of its own, refined by
+/// `native_theme_gpui::geometry::toolbar`, holding `items`. It is a toolbar
+/// to a screen reader, and the arrow keys, Home and End move the focus
+/// between its items (gpui-base toolbar.rs, `Toolbar`).
 ///
 /// A side `toolbar.bar(NONE)` leaves unstated is padded with
 /// `container_margin`, the installed layout's `layout.container_margin`, and
@@ -1762,7 +1771,11 @@ pub(crate) fn toolbar(
             format!("not drawn: the theme states no {home}, and nothing stands in"),
         );
     }
-    let row = h_flex()
+    let row = gpui_base::Toolbar::new(TOOLBAR_ROW)
+        .aria_label(TOOLBAR_NAME)
+        .flex()
+        .flex_row()
+        .items_center()
         .p(container_margin.unwrap_or(TOOLBAR_PADDING))
         .gap(widget_gap.unwrap_or(TOOLBAR_GAP));
     let row = native_info(

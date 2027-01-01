@@ -611,8 +611,8 @@ pub(crate) fn toolbar(app: &Showcase, active: bool, cx: &App) -> impl IntoElemen
                 cx,
                 demo::ToolbarButton {
                     button_id: "toolbar-reload-theme",
-                    icon: IconName::RotateCw,
-                    drawn: app.chrome_icon(&IconName::RotateCw),
+                    icon: IconName::RefreshCw,
+                    drawn: app.chrome_icon(&IconName::RefreshCw),
                     set: &set,
                     tooltip: "Reload System Theme",
                     action: &ReloadTheme,
