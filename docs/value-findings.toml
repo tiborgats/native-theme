@@ -9027,8 +9027,8 @@ row = "KDE K161"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "light"
-at = "input.step_column"
-value = [2.0, 20.0, 20.0]
+at = "input.step_buttons"
+value = { column = { inset = 2.0, width = 20.0, height = 20.0 } }
 source = "kde-more.md K161, measured 2026-12-15 (scratch-keep/todo_v0.8.3_correct-values/kde-measure/more-controls/ (spin.py, spin_light.txt, spin_dark.txt)): laid out 84 x 32, SC_SpinBoxUp x 62, y 6, 20 x 10 and SC_SpinBoxDown x 62, y 16, 20 x 10: one column 20 wide and 20 high (y 6 to 26, centred in the 32), its right edge at 82, 2 from the widget's 84; up above down, each half the column; the arrows centred in it (strong pixels x 67 to 76)"
 
 [[entry]]
@@ -9036,8 +9036,8 @@ row = "KDE K161"
 release = "0.8.3"
 preset = "kde-breeze"
 scheme = "dark"
-at = "input.step_column"
-value = [2.0, 20.0, 20.0]
+at = "input.step_buttons"
+value = { column = { inset = 2.0, width = 20.0, height = 20.0 } }
 source = "kde-more.md K161, measured 2026-12-15 (scratch-keep/todo_v0.8.3_correct-values/kde-measure/more-controls/ (spin.py, spin_light.txt, spin_dark.txt)): laid out 84 x 32, SC_SpinBoxUp x 62, y 6, 20 x 10 and SC_SpinBoxDown x 62, y 16, 20 x 10: one column 20 wide and 20 high (y 6 to 26, centred in the 32), its right edge at 82, 2 from the widget's 84; up above down, each half the column; the arrows centred in it (strong pixels x 67 to 76)"
 
 [[not_taken]]
@@ -31297,7 +31297,7 @@ row = "KDE K915"
 release = "0.8.4"
 preset = "kde-breeze"
 scheme = "light"
-at = "window.title_place"
+at = "window.title_align"
 value = "center"
 source = "kde-more.md K915, K1051: the caption in the middle of the title bar"
 
@@ -31306,7 +31306,7 @@ row = "KDE K915"
 release = "0.8.4"
 preset = "kde-breeze"
 scheme = "dark"
-at = "window.title_place"
+at = "window.title_align"
 value = "center"
 source = "kde-more.md K915, K1051: the caption in the middle of the title bar"
 
@@ -37934,8 +37934,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "checkbox.indicator(NONE).corners"
-value = 5.5
-source = "macos.md 1, 2; backlog 2418 (the fit of the measured box, as circles)"
+value = { radius = 5.5, curve = "continuous" }
+source = "macos.md 2; backlog 2418; fits.md C1, C2"
 
 [[entry]]
 row = "macOS 2"
@@ -37943,8 +37943,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "checkbox.indicator(NONE).corners"
-value = 5.5
-source = "macos.md 1, 2; backlog 2418 (the fit of the measured box, as circles)"
+value = { radius = 5.5, curve = "continuous" }
+source = "macos.md 2; backlog 2418; fits.md C1, C2"
 
 [[entry]]
 row = "macOS 3"
@@ -40256,8 +40256,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "dialog.panel.corners"
-value = 26.0
-source = "measured/macos.md R1; measured/macos-rows.md F2D-4.2, 4.4, MAC-18.3, 18.8"
+value = { radius = 26.0, curve = "continuous" }
+source = "measured/macos.md R1; measured/macos-rows.md F2D-4.2, 4.4, MAC-18.3, 18.8; fits.md C5"
 
 [[entry]]
 row = "macOS 49"
@@ -40265,8 +40265,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "dialog.panel.corners"
-value = 26.0
-source = "measured/macos.md R1; measured/macos-rows.md F2D-4.2, 4.4, MAC-18.3, 18.8"
+value = { radius = 26.0, curve = "continuous" }
+source = "measured/macos.md R1; measured/macos-rows.md F2D-4.2, 4.4, MAC-18.3, 18.8; fits.md C5"
 
 [[entry]]
 row = "macOS 49"
@@ -40292,8 +40292,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "popover.panel.corners"
-value = 21.0
-source = "measured/macos.md R1; measured/macos-rows.md MAC-18.4, 18.9"
+value = { radius = 21.0, curve = "continuous" }
+source = "measured/macos.md R1; measured/macos-rows.md MAC-18.4, 18.9; fits.md C7"
 
 [[entry]]
 row = "macOS 49"
@@ -40301,8 +40301,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "popover.panel.corners"
-value = 21.0
-source = "measured/macos.md R1; measured/macos-rows.md MAC-18.4, 18.9"
+value = { radius = 21.0, curve = "continuous" }
+source = "measured/macos.md R1; measured/macos-rows.md MAC-18.4, 18.9; fits.md C7"
 
 [[entry]]
 row = "macOS E25"
@@ -40400,8 +40400,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "menu.panel(NONE).corners"
-value = 12.0
-source = "macos.md E11; measured/macos.md R1; measured/macos-rows.md MENUS-1.3"
+value = { radius = 12.0, curve = "continuous" }
+source = "macos.md E11; measured/macos.md R1; measured/macos-rows.md MENUS-1.3; fits.md C6"
 
 [[entry]]
 row = "macOS E11"
@@ -40409,8 +40409,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "menu.panel(NONE).corners"
-value = 12.0
-source = "macos.md E11; measured/macos.md R1; measured/macos-rows.md MENUS-1.3"
+value = { radius = 12.0, curve = "continuous" }
+source = "macos.md E11; measured/macos.md R1; measured/macos-rows.md MENUS-1.3; fits.md C6"
 
 [[entry]]
 row = "macOS E11"
@@ -41192,7 +41192,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "window.frame(normal).corners"
-value = 16.0
+value = { radius = 16.0, curve = "continuous" }
 source = "fits.md C4: the system's own radius, 16.02 left free; macos.md 49"
 
 [[entry]]
@@ -41201,7 +41201,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "window.frame(normal).corners"
-value = 16.0
+value = { radius = 16.0, curve = "continuous" }
 source = "fits.md C4: the system's own radius, 16.02 left free; macos.md 49"
 
 [[entry]]
@@ -44919,7 +44919,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "button.body(NONE; size=Mini).corners"
-value = 4.0
+value = { radius = 4.0, curve = "continuous" }
 source = "fits.md C2; macos.md E48"
 
 [[entry]]
@@ -44928,7 +44928,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "button.body(NONE; size=Mini).corners"
-value = 4.0
+value = { radius = 4.0, curve = "continuous" }
 source = "fits.md C2; macos.md E48"
 
 [[entry]]
@@ -44973,7 +44973,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "button.body(NONE; size=Small).corners"
-value = 5.0
+value = { radius = 5.0, curve = "continuous" }
 source = "fits.md C2; macos.md E48"
 
 [[entry]]
@@ -44982,7 +44982,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "button.body(NONE; size=Small).corners"
-value = 5.0
+value = { radius = 5.0, curve = "continuous" }
 source = "fits.md C2; macos.md E48"
 
 [[entry]]
@@ -45027,7 +45027,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "button.body(NONE; size=Large).corners"
-value = 14.0
+value = { radius = 14.0, curve = "continuous" }
 source = "fits.md C2; macos.md E48"
 
 [[entry]]
@@ -45036,7 +45036,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "button.body(NONE; size=Large).corners"
-value = 14.0
+value = { radius = 14.0, curve = "continuous" }
 source = "fits.md C2; macos.md E48"
 
 [[entry]]
@@ -45448,7 +45448,7 @@ row = "macOS E50"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "progress_bar.busy_motion"
+at = "progress_bar.indeterminate_motion"
 value = { slide = { length = 0.2666667 } }
 source = "macos.md E50; measured/macos-rows.md MAC-49.1: the segment is about 40 of 150"
 
@@ -45457,7 +45457,7 @@ row = "macOS E50"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "progress_bar.busy_motion"
+at = "progress_bar.indeterminate_motion"
 value = { slide = { length = 0.2666667 } }
 source = "macos.md E50; measured/macos-rows.md MAC-49.1: the segment is about 40 of 150"
 
@@ -45466,7 +45466,7 @@ row = "macOS E50"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
-at = "progress_bar.busy_motion"
+at = "progress_bar.indeterminate_motion"
 value = "grow_shrink"
 source = "macos.md E50; measured/macos-rows.md MAC-49.1"
 
@@ -45475,7 +45475,7 @@ row = "macOS E50"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
-at = "progress_bar.busy_motion"
+at = "progress_bar.indeterminate_motion"
 value = "grow_shrink"
 source = "macos.md E50; measured/macos-rows.md MAC-49.1"
 
@@ -46406,7 +46406,7 @@ row = "macOS 116"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "sidebar.width.fraction.least"
+at = "sidebar.width.fraction.min"
 value = 140.0
 source = "measured/macos-rows.md MAC-RDS-5.3"
 
@@ -46415,7 +46415,7 @@ row = "macOS 116"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "sidebar.width.fraction.least"
+at = "sidebar.width.fraction.min"
 value = 140.0
 source = "measured/macos-rows.md MAC-RDS-5.3"
 
@@ -46424,7 +46424,7 @@ row = "macOS 116"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
-at = "sidebar.width.fraction.least"
+at = "sidebar.width.fraction.min"
 value = 140.0
 source = "measured/macos-rows.md MAC-RDS-5.3"
 
@@ -46433,7 +46433,7 @@ row = "macOS 116"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
-at = "sidebar.width.fraction.least"
+at = "sidebar.width.fraction.min"
 value = 140.0
 source = "measured/macos-rows.md MAC-RDS-5.3"
 
@@ -46622,7 +46622,7 @@ row = "macOS E14"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "window.title_place"
+at = "window.title_align"
 value = "center"
 source = "measured/macos-rows.md F2W-3.1"
 
@@ -46631,7 +46631,7 @@ row = "macOS E14"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "window.title_place"
+at = "window.title_align"
 value = "center"
 source = "measured/macos-rows.md F2W-3.1"
 
@@ -46640,7 +46640,7 @@ row = "macOS E14"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
-at = "window.title_place"
+at = "window.title_align"
 value = "start"
 source = "measured/macos-rows.md F2W-3.2"
 
@@ -46649,7 +46649,7 @@ row = "macOS E14"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
-at = "window.title_place"
+at = "window.title_align"
 value = "start"
 source = "measured/macos-rows.md F2W-3.2"
 
@@ -46659,7 +46659,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "typography.mnemonic_underline"
-value = "off"
+value = "no_mnemonics"
 source = "docs/todo_v0.8.4_desktops-spec.md §2.1: macOS has neither the line nor the key"
 
 [[entry]]
@@ -46668,7 +46668,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "typography.mnemonic_underline"
-value = "off"
+value = "no_mnemonics"
 source = "docs/todo_v0.8.4_desktops-spec.md §2.1: macOS has neither the line nor the key"
 
 [[entry]]
@@ -46677,7 +46677,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "typography.mnemonic_underline"
-value = "off"
+value = "no_mnemonics"
 source = "docs/todo_v0.8.4_desktops-spec.md §2.1: macOS has neither the line nor the key"
 
 [[entry]]
@@ -46686,7 +46686,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "typography.mnemonic_underline"
-value = "off"
+value = "no_mnemonics"
 source = "docs/todo_v0.8.4_desktops-spec.md §2.1: macOS has neither the line nor the key"
 
 [[entry]]
@@ -47253,7 +47253,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "checkbox.indicator(NONE; size=Mini).corners"
-value = 3.5
+value = { radius = 3.5, curve = "continuous" }
 source = "fits.md C2; macos.md E48"
 
 [[entry]]
@@ -47262,7 +47262,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "checkbox.indicator(NONE; size=Mini).corners"
-value = 3.5
+value = { radius = 3.5, curve = "continuous" }
 source = "fits.md C2; macos.md E48"
 
 [[entry]]
@@ -47397,7 +47397,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "checkbox.indicator(NONE; size=Small).corners"
-value = 4.5
+value = { radius = 4.5, curve = "continuous" }
 source = "fits.md C2; macos.md E48"
 
 [[entry]]
@@ -47406,7 +47406,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "checkbox.indicator(NONE; size=Small).corners"
-value = 4.5
+value = { radius = 4.5, curve = "continuous" }
 source = "fits.md C2; macos.md E48"
 
 [[entry]]
@@ -47541,7 +47541,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "checkbox.indicator(NONE; size=Large).corners"
-value = 6.5
+value = { radius = 6.5, curve = "continuous" }
 source = "fits.md C2; macos.md E48"
 
 [[entry]]
@@ -47550,7 +47550,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "checkbox.indicator(NONE; size=Large).corners"
-value = 6.5
+value = { radius = 6.5, curve = "continuous" }
 source = "fits.md C2; macos.md E48"
 
 [[entry]]
@@ -47963,7 +47963,7 @@ row = "macOS 112"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "combo_box.arrow_area(DISABLED).fill"
+at = "combo_box.arrow_button(DISABLED).fill"
 value = "none"
 source = "measured/macos-rows.md MAC-CTL-3.1"
 
@@ -47972,7 +47972,7 @@ row = "macOS 112"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "combo_box.arrow_area(DISABLED).fill"
+at = "combo_box.arrow_button(DISABLED).fill"
 value = "none"
 source = "measured/macos-rows.md MAC-CTL-3.1"
 
@@ -47981,7 +47981,7 @@ row = "macOS 112"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "combo_box.arrow_area(NONE).min_size[0]"
+at = "combo_box.arrow_button(NONE).min_size[0]"
 value = 16.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -47990,7 +47990,7 @@ row = "macOS 112"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "combo_box.arrow_area(NONE).min_size[0]"
+at = "combo_box.arrow_button(NONE).min_size[0]"
 value = 16.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -47999,7 +47999,7 @@ row = "macOS 112"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "combo_box.arrow_area(NONE).min_size[1]"
+at = "combo_box.arrow_button(NONE).min_size[1]"
 value = 16.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48008,7 +48008,7 @@ row = "macOS 112"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "combo_box.arrow_area(NONE).min_size[1]"
+at = "combo_box.arrow_button(NONE).min_size[1]"
 value = 16.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48017,7 +48017,7 @@ row = "macOS 112"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "combo_box.arrow_area(NONE).corners"
+at = "combo_box.arrow_button(NONE).corners"
 value = 4.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48026,7 +48026,7 @@ row = "macOS 112"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "combo_box.arrow_area(NONE).corners"
+at = "combo_box.arrow_button(NONE).corners"
 value = 4.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48035,7 +48035,7 @@ row = "macOS 112"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "combo_box.arrow_area(NONE).margin.right"
+at = "combo_box.arrow_button(NONE).margin.right"
 value = 2.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48044,7 +48044,7 @@ row = "macOS 112"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "combo_box.arrow_area(NONE).margin.right"
+at = "combo_box.arrow_button(NONE).margin.right"
 value = 2.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48071,7 +48071,7 @@ row = "macOS E48"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "combo_box.arrow_area(NONE; size=Mini).min_size[0]"
+at = "combo_box.arrow_button(NONE; size=Mini).min_size[0]"
 value = 9.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48080,7 +48080,7 @@ row = "macOS E48"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "combo_box.arrow_area(NONE; size=Mini).min_size[0]"
+at = "combo_box.arrow_button(NONE; size=Mini).min_size[0]"
 value = 9.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48089,7 +48089,7 @@ row = "macOS E48"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "combo_box.arrow_area(NONE; size=Mini).corners"
+at = "combo_box.arrow_button(NONE; size=Mini).corners"
 value = 2.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48098,7 +48098,7 @@ row = "macOS E48"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "combo_box.arrow_area(NONE; size=Mini).corners"
+at = "combo_box.arrow_button(NONE; size=Mini).corners"
 value = 2.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48143,7 +48143,7 @@ row = "macOS E48"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "combo_box.arrow_area(NONE; size=Small).min_size[0]"
+at = "combo_box.arrow_button(NONE; size=Small).min_size[0]"
 value = 12.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48152,7 +48152,7 @@ row = "macOS E48"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "combo_box.arrow_area(NONE; size=Small).min_size[0]"
+at = "combo_box.arrow_button(NONE; size=Small).min_size[0]"
 value = 12.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48161,7 +48161,7 @@ row = "macOS E48"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "combo_box.arrow_area(NONE; size=Small).corners"
+at = "combo_box.arrow_button(NONE; size=Small).corners"
 value = 3.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48170,7 +48170,7 @@ row = "macOS E48"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "combo_box.arrow_area(NONE; size=Small).corners"
+at = "combo_box.arrow_button(NONE; size=Small).corners"
 value = 3.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48215,7 +48215,7 @@ row = "macOS E48"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "combo_box.arrow_area(NONE; size=Large).min_size[0]"
+at = "combo_box.arrow_button(NONE; size=Large).min_size[0]"
 value = 24.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48224,7 +48224,7 @@ row = "macOS E48"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "combo_box.arrow_area(NONE; size=Large).min_size[0]"
+at = "combo_box.arrow_button(NONE; size=Large).min_size[0]"
 value = 24.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48233,7 +48233,7 @@ row = "macOS E48"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "combo_box.arrow_area(NONE; size=Large).corners"
+at = "combo_box.arrow_button(NONE; size=Large).corners"
 value = 5.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48242,7 +48242,7 @@ row = "macOS E48"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "combo_box.arrow_area(NONE; size=Large).corners"
+at = "combo_box.arrow_button(NONE; size=Large).corners"
 value = 5.0
 source = "macos.md 112; measured/macos-rows.md MAC-RDS-1.3"
 
@@ -48270,7 +48270,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "combo_box.field(NONE; size=Mini).corners"
-value = 4.0
+value = { radius = 4.0, curve = "continuous" }
 source = "fits.md C2"
 
 [[entry]]
@@ -48279,7 +48279,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "combo_box.field(NONE; size=Mini).corners"
-value = 4.0
+value = { radius = 4.0, curve = "continuous" }
 source = "fits.md C2"
 
 [[entry]]
@@ -48306,7 +48306,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "combo_box.field(NONE; size=Small).corners"
-value = 5.0
+value = { radius = 5.0, curve = "continuous" }
 source = "fits.md C2"
 
 [[entry]]
@@ -48315,7 +48315,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "combo_box.field(NONE; size=Small).corners"
-value = 5.0
+value = { radius = 5.0, curve = "continuous" }
 source = "fits.md C2"
 
 [[entry]]
@@ -48342,7 +48342,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "combo_box.field(NONE; size=Large).corners"
-value = 14.0
+value = { radius = 14.0, curve = "continuous" }
 source = "fits.md C2"
 
 [[entry]]
@@ -48351,7 +48351,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "combo_box.field(NONE; size=Large).corners"
-value = 14.0
+value = { radius = 14.0, curve = "continuous" }
 source = "fits.md C2"
 
 [[entry]]
@@ -49470,7 +49470,7 @@ row = "macOS 40"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "combo_box.arrow_area(NONE).fill"
+at = "combo_box.arrow_button(NONE).fill"
 value = [{ kind = "solid", color = "#1686ff" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#2c93ff" }, { offset = 0.98, color = "#0079ff" }, { offset = 1.0, color = "#0079ff" }] }]
 source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
 
@@ -49479,7 +49479,7 @@ row = "macOS 40"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "combo_box.arrow_area(NONE).fill"
+at = "combo_box.arrow_button(NONE).fill"
 value = [{ kind = "solid", color = "#1674da" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#187ce8" }, { offset = 1.0, color = "#146ccc" }] }]
 source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
 
@@ -56315,7 +56315,7 @@ row = "Windows E69"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "progress_bar.busy_motion"
+at = "progress_bar.indeterminate_motion"
 value = { segments = [{ length = 0.4, from = -0.4, to = 1.2, start_ms = 0, end_ms = 1500, timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }, { length = 0.6, from = -0.9, to = 0.996, start_ms = 750, end_ms = 2000, timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }] }
 source = "ProgressBar.xaml, Indeterminate; ProgressBar.cpp: 0.4 and 0.6 of the width"
 test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
@@ -56325,7 +56325,7 @@ row = "Windows E69"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "progress_bar.busy_motion"
+at = "progress_bar.indeterminate_motion"
 value = { segments = [{ length = 0.4, from = -0.4, to = 1.2, start_ms = 0, end_ms = 1500, timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }, { length = 0.6, from = -0.9, to = 0.996, start_ms = 750, end_ms = 2000, timing = { cubic_bezier = [0.4, 0.0, 0.6, 1.0] } }] }
 source = "ProgressBar.xaml, Indeterminate; ProgressBar.cpp: 0.4 and 0.6 of the width"
 test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
@@ -56376,7 +56376,7 @@ release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "spinner.arc_motion"
-value = { least = 0.0, greatest = 180.0, grow_ms = 1000, shrink_ms = 1000, rest_ms = 0, turns = "middle" }
+value = { min_degrees = 0.0, max_degrees = 180.0, grow_ms = 1000, shrink_ms = 1000, rest_ms = 0, turns = "middle" }
 source = "ProgressRingIndeterminate.cpp"
 test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
 
@@ -56386,7 +56386,7 @@ release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "spinner.arc_motion"
-value = { least = 0.0, greatest = 180.0, grow_ms = 1000, shrink_ms = 1000, rest_ms = 0, turns = "middle" }
+value = { min_degrees = 0.0, max_degrees = 180.0, grow_ms = 1000, shrink_ms = 1000, rest_ms = 0, turns = "middle" }
 source = "ProgressRingIndeterminate.cpp"
 test = "src/presets/windows/tests.rs::busy_bars_and_spinners_move_as_winui_s"
 
@@ -64226,7 +64226,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
 at = "dialog.button_row_shares"
-value = { equal = { least = 1 } }
+value = { equal = { min_shares = 1 } }
 source = "GN-56: the buttons share the row evenly"
 
 [[entry]]
@@ -64235,7 +64235,7 @@ release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
 at = "dialog.button_row_shares"
-value = { equal = { least = 1 } }
+value = { equal = { min_shares = 1 } }
 source = "GN-56: the buttons share the row evenly"
 
 [[entry]]
@@ -64477,7 +64477,7 @@ row = "GNOME E35"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
-at = "combo_box.item_check_place"
+at = "combo_box.item_check_placement"
 value = "trailing"
 source = "GN-28, GN-83.6: the check at the chosen row's end"
 
@@ -64486,7 +64486,7 @@ row = "GNOME E35"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
-at = "combo_box.item_check_place"
+at = "combo_box.item_check_placement"
 value = "trailing"
 source = "GN-28, GN-83.6: the check at the chosen row's end"
 
@@ -65200,7 +65200,7 @@ release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "dialog.button_row_shares"
-value = { equal = { least = 2 } }
+value = { equal = { min_shares = 2 } }
 source = "W-39: 85, 89 and 80 wide in a row of 270, 8 apart: a third each (84.67), but 89 where the text needs it and the rest to the last; W-16: two parts at least"
 
 [[entry]]
@@ -65209,7 +65209,7 @@ release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "dialog.button_row_shares"
-value = { equal = { least = 2 } }
+value = { equal = { min_shares = 2 } }
 source = "W-39: 85, 89 and 80 wide in a row of 270, 8 apart: a third each (84.67), but 89 where the text needs it and the rest to the last; W-16: two parts at least"
 
 [[entry]]
@@ -65418,7 +65418,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "dialog.button_row_shares"
-value = { equal = { least = 1 } }
+value = { equal = { min_shares = 1 } }
 source = "F2D-2.1, F2D-2.2: two of 110 in a row of 228, one over the whole of it"
 
 [[entry]]
@@ -65427,7 +65427,7 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "dialog.button_row_shares"
-value = { equal = { least = 1 } }
+value = { equal = { min_shares = 1 } }
 source = "F2D-2.1, F2D-2.2: two of 110 in a row of 228, one over the whole of it"
 
 [[entry]]
@@ -65436,7 +65436,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "dialog.button_row_shares"
-value = { equal = { least = 1 } }
+value = { equal = { min_shares = 1 } }
 source = "F2D-2.1, F2D-2.2: two of 110 in a row of 228, one over the whole of it"
 
 [[entry]]
@@ -65445,7 +65445,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "dialog.button_row_shares"
-value = { equal = { least = 1 } }
+value = { equal = { min_shares = 1 } }
 source = "F2D-2.1, F2D-2.2: two of 110 in a row of 228, one over the whole of it"
 
 [[entry]]
@@ -65453,7 +65453,7 @@ row = "macOS 90"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "dialog.button_row_most"
+at = "dialog.button_row_max"
 value = 2
 source = "F2D-2.1, F2D-2.2: three stand in a column"
 
@@ -65462,7 +65462,7 @@ row = "macOS 90"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "dialog.button_row_most"
+at = "dialog.button_row_max"
 value = 2
 source = "F2D-2.1, F2D-2.2: three stand in a column"
 
@@ -65471,7 +65471,7 @@ row = "macOS 90"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
-at = "dialog.button_row_most"
+at = "dialog.button_row_max"
 value = 2
 source = "F2D-2.1, F2D-2.2: three stand in a column"
 
@@ -65480,7 +65480,7 @@ row = "macOS 90"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
-at = "dialog.button_row_most"
+at = "dialog.button_row_max"
 value = 2
 source = "F2D-2.1, F2D-2.2: three stand in a column"
 
@@ -65561,7 +65561,7 @@ row = "macOS 81"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "combo_box.item_check_place"
+at = "combo_box.item_check_placement"
 value = { leading = { inset = 2.74, room = 8.0 } }
 source = "MENUS-5.1, MENUS-4.2: a pop-up's list is a menu; the ink 5 inside the item, 2.26 inside its square of 14 (fits.md M9)"
 
@@ -65570,7 +65570,7 @@ row = "macOS 81"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "combo_box.item_check_place"
+at = "combo_box.item_check_placement"
 value = { leading = { inset = 2.74, room = 8.0 } }
 source = "MENUS-5.1, MENUS-4.2: a pop-up's list is a menu; the ink 5 inside the item, 2.26 inside its square of 14 (fits.md M9)"
 
@@ -65579,7 +65579,7 @@ row = "macOS 81"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
-at = "combo_box.item_check_place"
+at = "combo_box.item_check_placement"
 value = { leading = { inset = 2.0, room = 6.0 } }
 source = "MENUS-5.1, MENUS-4.2: a pop-up's list is a menu; the ink 5 inside the item, 3 inside its square of 16 (fits.md M12)"
 
@@ -65588,7 +65588,7 @@ row = "macOS 81"
 release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
-at = "combo_box.item_check_place"
+at = "combo_box.item_check_placement"
 value = { leading = { inset = 2.0, room = 6.0 } }
 source = "MENUS-5.1, MENUS-4.2: a pop-up's list is a menu; the ink 5 inside the item, 3 inside its square of 16 (fits.md M12)"
 
@@ -65688,7 +65688,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "dialog.button.corners"
-value = 14.0
+value = { radius = 14.0, curve = "continuous" }
 source = "MAC-RDS-2.1, fits.md C2: the 28 high push button is a capsule"
 
 [[entry]]
@@ -65697,7 +65697,7 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "dialog.button.corners"
-value = 14.0
+value = { radius = 14.0, curve = "continuous" }
 source = "MAC-RDS-2.1, fits.md C2: the 28 high push button is a capsule"
 
 [[entry]]
@@ -65760,7 +65760,7 @@ reason = "partly: the 16 before Cancel in macOS 15's column of three buttons (F2
 
 [[not_taken]]
 row = "macOS E11"
-reason = "partly: the list of an editable combo box (NSComboBox), whether its chosen row has a check too, was not read: its pixels lay under the backdrop (MENUS-5.2); combo_box.item_check_place is the pop-up button's (MENUS-5.1)"
+reason = "partly: the list of an editable combo box (NSComboBox), whether its chosen row has a check too, was not read: its pixels lay under the backdrop (MENUS-5.2); combo_box.item_check_placement is the pop-up button's (MENUS-5.1)"
 
 [[not_taken]]
 row = "macOS E16"
@@ -69365,7 +69365,7 @@ row = "Windows E142"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "window.title_place"
+at = "window.title_align"
 value = "start"
 source = "measured/windows-rows.md W-124, W-105, measured at scale 1"
 
@@ -69374,7 +69374,7 @@ row = "Windows E142"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "window.title_place"
+at = "window.title_align"
 value = "start"
 source = "measured/windows-rows.md W-124, W-105, measured at scale 1"
 
@@ -90653,7 +90653,7 @@ row = "limits L216"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
-at = "combo_box.arrow_area(NONE).fill"
+at = "combo_box.arrow_button(NONE).fill"
 context = { contrast = "increased" }
 value = [{ kind = "solid", color = "#1175dc" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#127deb" }, { offset = 1.0, color = "#106ccd" }] }]
 source = "measured/macos-rows.md MAC-60.57: Increase Contrast on, the default accent"
@@ -92111,7 +92111,7 @@ row = "Windows E137"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "combo_box.edit_arrow_area(NONE).fill"
+at = "combo_box.edit_arrow_button(NONE).fill"
 value = "none"
 source = "measured/windows-rows.md W-129: DropDownOverlay, Background Transparent at rest"
 
@@ -92120,7 +92120,7 @@ row = "Windows E137"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "combo_box.edit_arrow_area(NONE).fill"
+at = "combo_box.edit_arrow_button(NONE).fill"
 value = "none"
 source = "measured/windows-rows.md W-129: DropDownOverlay, Background Transparent at rest"
 
@@ -92129,7 +92129,7 @@ row = "Windows E137"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "combo_box.edit_arrow_area(HOVER).fill"
+at = "combo_box.edit_arrow_button(HOVER).fill"
 value = "#00000009"
 source = "measured/windows-rows.md W-129: DropDownOverlay, ComboBoxDropDownBackgroundPointerOver = SubtleFillColorSecondary"
 
@@ -92138,7 +92138,7 @@ row = "Windows E137"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "combo_box.edit_arrow_area(HOVER).fill"
+at = "combo_box.edit_arrow_button(HOVER).fill"
 value = "#ffffff0f"
 source = "measured/windows-rows.md W-129: DropDownOverlay, ComboBoxDropDownBackgroundPointerOver = SubtleFillColorSecondary"
 
@@ -92147,7 +92147,7 @@ row = "Windows E137"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "combo_box.edit_arrow_area(PRESSED).fill"
+at = "combo_box.edit_arrow_button(PRESSED).fill"
 value = "#00000006"
 source = "measured/windows-rows.md W-129: DropDownOverlay, ComboBoxDropDownBackgroundPointerPressed = SubtleFillColorTertiary"
 
@@ -92156,7 +92156,7 @@ row = "Windows E137"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "combo_box.edit_arrow_area(PRESSED).fill"
+at = "combo_box.edit_arrow_button(PRESSED).fill"
 value = "#ffffff0a"
 source = "measured/windows-rows.md W-129: DropDownOverlay, ComboBoxDropDownBackgroundPointerPressed = SubtleFillColorTertiary"
 
@@ -92165,7 +92165,7 @@ row = "Windows E137"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "combo_box.edit_arrow_area(FOCUSED|PRESSED).fill"
+at = "combo_box.edit_arrow_button(FOCUSED|PRESSED).fill"
 value = "#00000018"
 source = "measured/windows-rows.md W-129: DropDownOverlay, ComboBoxFocusedDropDownBackgroundPointerPressed = ControlAltFillColorQuarternary"
 
@@ -92174,7 +92174,7 @@ row = "Windows E137"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "combo_box.edit_arrow_area(FOCUSED|PRESSED).fill"
+at = "combo_box.edit_arrow_button(FOCUSED|PRESSED).fill"
 value = "#ffffff12"
 source = "measured/windows-rows.md W-129: DropDownOverlay, ComboBoxFocusedDropDownBackgroundPointerPressed = ControlAltFillColorQuarternary"
 
@@ -92183,7 +92183,7 @@ row = "Windows E137"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "combo_box.edit_arrow_area(NONE).min_size[0]"
+at = "combo_box.edit_arrow_button(NONE).min_size[0]"
 value = 30.0
 source = "measured/windows-rows.md W-129: DropDownOverlay, Width 30"
 
@@ -92192,7 +92192,7 @@ row = "Windows E137"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "combo_box.edit_arrow_area(NONE).min_size[0]"
+at = "combo_box.edit_arrow_button(NONE).min_size[0]"
 value = 30.0
 source = "measured/windows-rows.md W-129: DropDownOverlay, Width 30"
 
@@ -92201,7 +92201,7 @@ row = "Windows E137"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "combo_box.edit_arrow_area(NONE).corners"
+at = "combo_box.edit_arrow_button(NONE).corners"
 value = 4.0
 source = "measured/windows-rows.md W-129: DropDownOverlay, ComboBoxDropDownButtonBackgroundCornerRadius"
 
@@ -92210,7 +92210,7 @@ row = "Windows E137"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "combo_box.edit_arrow_area(NONE).corners"
+at = "combo_box.edit_arrow_button(NONE).corners"
 value = 4.0
 source = "measured/windows-rows.md W-129: DropDownOverlay, ComboBoxDropDownButtonBackgroundCornerRadius"
 
@@ -92219,7 +92219,7 @@ row = "Windows E137"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
-at = "combo_box.edit_arrow_area(NONE).margin"
+at = "combo_box.edit_arrow_button(NONE).margin"
 value = { top = 4.0, right = 4.0, bottom = 4.0, left = 4.0 }
 source = "measured/windows-rows.md W-129: DropDownOverlay, Margin 4,4,4,4"
 
@@ -92228,7 +92228,7 @@ row = "Windows E137"
 release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
-at = "combo_box.edit_arrow_area(NONE).margin"
+at = "combo_box.edit_arrow_button(NONE).margin"
 value = { top = 4.0, right = 4.0, bottom = 4.0, left = 4.0 }
 source = "measured/windows-rows.md W-129: DropDownOverlay, Margin 4,4,4,4"
 
@@ -92349,7 +92349,7 @@ row = "GNOME E148"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
-at = "combo_box.edit_arrow_area(NONE).fill"
+at = "combo_box.edit_arrow_button(NONE).fill"
 value = "none"
 source = "gnome.md E148: measured/gnome-rows.md GN-92.28: at rest the arrow has the entry's own fill, which lies under this part"
 
@@ -92358,7 +92358,7 @@ row = "GNOME E148"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
-at = "combo_box.edit_arrow_area(NONE).fill"
+at = "combo_box.edit_arrow_button(NONE).fill"
 value = "none"
 source = "gnome.md E148: measured/gnome-rows.md GN-92.28: at rest the arrow has the entry's own fill, which lies under this part"
 
@@ -92367,7 +92367,7 @@ row = "GNOME E148"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
-at = "combo_box.edit_arrow_area(HOVER).fill"
+at = "combo_box.edit_arrow_button(HOVER).fill"
 value = "#0000060b"
 source = "gnome.md E148: measured/gnome-rows.md GN-92.28: #dddddd L / #434346 D, a raised button's 15 % (GN-38), as the layer that makes it over the entry's 10 %"
 
@@ -92376,7 +92376,7 @@ row = "GNOME E148"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
-at = "combo_box.edit_arrow_area(HOVER).fill"
+at = "combo_box.edit_arrow_button(HOVER).fill"
 value = "#ffffff0e"
 source = "gnome.md E148: measured/gnome-rows.md GN-92.28: #dddddd L / #434346 D, a raised button's 15 % (GN-38), as the layer that makes it over the entry's 10 %"
 
@@ -92385,7 +92385,7 @@ row = "GNOME E148"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
-at = "combo_box.edit_arrow_area(PRESSED).fill"
+at = "combo_box.edit_arrow_button(PRESSED).fill"
 value = "#0000062c"
 source = "gnome.md E148: measured/gnome-rows.md GN-92.28: #bebec0 L / #646467 D, a raised button's 30 % (GN-38), as the layer that makes it over the entry's 10 %"
 
@@ -92394,7 +92394,7 @@ row = "GNOME E148"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
-at = "combo_box.edit_arrow_area(PRESSED).fill"
+at = "combo_box.edit_arrow_button(PRESSED).fill"
 value = "#ffffff39"
 source = "gnome.md E148: measured/gnome-rows.md GN-92.28: #bebec0 L / #646467 D, a raised button's 30 % (GN-38), as the layer that makes it over the entry's 10 %"
 
@@ -92403,7 +92403,7 @@ row = "GNOME E148"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
-at = "combo_box.edit_arrow_area(OPEN).fill"
+at = "combo_box.edit_arrow_button(OPEN).fill"
 value = "#0000062c"
 source = "gnome.md E148: measured/gnome-rows.md GN-92.28: the arrow keeps the pressed fill while the list is open"
 
@@ -92412,7 +92412,7 @@ row = "GNOME E148"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
-at = "combo_box.edit_arrow_area(OPEN).fill"
+at = "combo_box.edit_arrow_button(OPEN).fill"
 value = "#ffffff39"
 source = "gnome.md E148: measured/gnome-rows.md GN-92.28: the arrow keeps the pressed fill while the list is open"
 
@@ -92421,7 +92421,7 @@ row = "GNOME E148"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
-at = "combo_box.edit_arrow_area(NONE).corners"
+at = "combo_box.edit_arrow_button(NONE).corners"
 value = { radius = { top_left = 0.0, top_right = 9.0, bottom_right = 9.0, bottom_left = 0.0 } }
 source = "gnome.md E148: measured/gnome-rows.md GN-92.28: corners 0 at the entry and 9 at the end"
 
@@ -92430,7 +92430,7 @@ row = "GNOME E148"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
-at = "combo_box.edit_arrow_area(NONE).corners"
+at = "combo_box.edit_arrow_button(NONE).corners"
 value = { radius = { top_left = 0.0, top_right = 9.0, bottom_right = 9.0, bottom_left = 0.0 } }
 source = "gnome.md E148: measured/gnome-rows.md GN-92.28: corners 0 at the entry and 9 at the end"
 
@@ -92439,7 +92439,7 @@ row = "GNOME E148"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "light"
-at = "combo_box.edit_arrow_area(NONE).min_size[0]"
+at = "combo_box.edit_arrow_button(NONE).min_size[0]"
 value = 36.0
 source = "gnome.md E148: measured/gnome-rows.md GN-92.28: the arrow 36 wide"
 
@@ -92448,7 +92448,7 @@ row = "GNOME E148"
 release = "0.8.4"
 preset = "adwaita"
 scheme = "dark"
-at = "combo_box.edit_arrow_area(NONE).min_size[0]"
+at = "combo_box.edit_arrow_button(NONE).min_size[0]"
 value = 36.0
 source = "gnome.md E148: measured/gnome-rows.md GN-92.28: the arrow 36 wide"
 

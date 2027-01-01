@@ -219,10 +219,10 @@ use crate::typography::{
     Antialiasing, FontHinting, MnemonicUnderline, TextCoverage, TextRendering, Typography,
 };
 use crate::widgets::{
-    ArcMotion, ArcTurns, BusyMotion, ButtonFocus, ButtonInteraction, CaretTyping,
-    ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, ProgressLabelLayout,
-    RowCheckPlace, ScrollbarReveal, SidebarInteraction, SidebarWidth, SpinnerKind, StepButtons,
-    TooltipDismissal,
+    ArcMotion, ArcTurns, ButtonInteraction, CaretTyping, ComboBoxInteraction, IndeterminateMotion,
+    InputInteraction, ListInteraction, MenuInteraction, ProgressLabelLayout, RowCheckPlacement,
+    ScrollbarReveal, SidebarInteraction, SidebarWidth, SpinnerKind, StepButtons,
+    ToolbarButtonFocus, TooltipDismissal,
 };
 use crate::widgets::{
     BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, RichTextWidget,
@@ -419,12 +419,14 @@ const LIGHT: SchemeColors = SchemeColors {
     // `defaults.success_text_color`: platform-facts.md (§2.1.4): success_fg_color white
     // (libadwaita 1.10.0 _colors.scss:17)
     success_foreground: srgb8(0xffff_ffff),
-    // a pressed activatable row's fill, a list's and a boxed list's (the expander's header):
-    // $view_active_color and %boxed_list_row's :active, the text at 8 % (_lists.scss:75-78,
-    // :352-360, :524-526, _colors.scss:275)
+    // `list.highlight` PRESSED, `expander.header` PRESSED: gnome-rows.md GN-49 (measured): a
+    // pressed row #00000610; $view_active_color and %boxed_list_row's :active, the text at 8 %
+    // (_lists.scss:75-78, :352-360, :524-526, _colors.scss:275)
     view_active: srgb8(0x0000_0610),
-    // a pressed sidebar row's fill: $active_color, the text at 16 % (_sidebars.scss:126-129,
-    // _colors.scss:269, :49)
+    // `tab.close_button` PRESSED, `tab.scroll_button` PRESSED: gnome.md E19; gnome-rows.md GN-77
+    // (measured): #00000621
+    // `sidebar.item` PRESSED: $active_color, the text at 16 % (_sidebars.scss:126-129,
+    // _colors.scss:269, :49), the same #00000621
     active_layer: srgb8(0x0000_0621),
     // `tab.hover_background`: a notebook tab hovered or pressed, `&:hover, &:active {
     // background-color: $hover_color }`, the text at 7 % (_notebook.scss:127-129,
@@ -594,12 +596,14 @@ const DARK: SchemeColors = SchemeColors {
     success: srgb8(0x26a2_69ff),
     // `defaults.success_text_color`: success_fg_color white (libadwaita 1.10.0 _colors.scss:17)
     success_foreground: srgb8(0xffff_ffff),
-    // a pressed activatable row's fill, a list's and a boxed list's (the expander's header):
-    // $view_active_color and %boxed_list_row's :active, the text at 8 % (_lists.scss:75-78,
-    // :352-360, :524-526, _colors.scss:275)
+    // `list.highlight` PRESSED, `expander.header` PRESSED: gnome-rows.md GN-49 (measured): a
+    // pressed row at 8 % of the text, here #ffffff14 (0.08 × 255 = 20.4, 0x14); $view_active_color
+    // and %boxed_list_row's :active (_lists.scss:75-78, :352-360, :524-526, _colors.scss:275)
     view_active: srgb8(0xffff_ff14),
-    // a pressed sidebar row's fill: $active_color, the text at 16 % (_sidebars.scss:126-129,
-    // _colors.scss:269, :111)
+    // `tab.close_button` PRESSED, `tab.scroll_button` PRESSED: gnome.md E19; gnome-rows.md GN-77
+    // (measured): #ffffff29
+    // `sidebar.item` PRESSED: $active_color, the text at 16 % (_sidebars.scss:126-129,
+    // _colors.scss:269, :111), the same #ffffff29
     active_layer: srgb8(0xffff_ff29),
     // `tab.hover_background`: a notebook tab hovered or pressed, `&:hover, &:active {
     // background-color: $hover_color }`, the text at 7 % (_notebook.scss:127-129,
@@ -828,6 +832,7 @@ const DISABLED_OPACITY: f32 = 0.5;
 /// The opacity of a disabled control under `Contrast::High`: libadwaita's
 /// `--disabled-opacity: 40%` under `prefers-contrast: more` (libadwaita
 /// 1.10.0 `_colors.scss:323-328`).
+// `defaults.disabled_opacity` under high contrast: gnome-rows.md GN-4 (measured): 0.4, from 0.5
 const DISABLED_OPACITY_HIGH: f32 = 0.4;
 
 /// The focus ring's width.
@@ -843,6 +848,8 @@ const FOCUS_RING_OFFSET: f32 = -2.0;
 /// The primary (suggested-action) button's ring offset: `%opaque_button`
 /// includes `focus-ring($outer: true, $offset: 1px)` (_buttons.scss:158 at
 /// libadwaita 1.10.0), which `.suggested-action` extends (:220-221).
+// `button.body` `variant=Primary` focus: gnome-rows.md GN-15 (measured): offset +1, the ring's
+// outer edge 3 px outside
 const PRIMARY_BUTTON_FOCUS_RING_OFFSET: f32 = 1.0;
 
 /// How long the focus ring stays after the last key.
@@ -853,6 +860,8 @@ const FOCUS_RING_TIMEOUT_MS: u32 = 3000;
 /// The alpha of `currentColor` in the layer over a hovered checked or mixed
 /// check, radio or switch: `color-mix(in srgb, currentColor 10%,
 /// transparent)` (_checks.scss:58, _switch.scss:45 at libadwaita 1.10.0).
+// `checkbox.indicator`, `radio.indicator`, `switch.track` CHECKED and HOVER: gnome-rows.md GN-41,
+// GN-42 (measured): the accent under white at 10 %
 const CHECKED_HOVER_LAYER_ALPHA: f32 = 0.1;
 
 /// The alpha of the window text an off switch's track is filled with:
@@ -879,6 +888,8 @@ const TROUGH_HOVER_ALPHA: f32 = 0.2;
 /// an off switch's track are filled with when pressed:
 /// `$trough_active_color`, currentColor 25 % (_checks.scss:42-44,
 /// _switch.scss:9, _colors.scss:282 at libadwaita 1.10.0).
+// `checkbox.indicator`, `radio.indicator`, `switch.track` PRESSED: gnome-rows.md GN-41, GN-42
+// (measured): 25 %
 const TROUGH_PRESSED_ALPHA: f32 = 0.25;
 
 /// The alpha of the window text a hovered toolbar or flat button is filled
@@ -902,6 +913,8 @@ const TOOLBAR_BUTTON_CHECKED_ALPHA: f32 = 0.1;
 /// libadwaita 1.10.0), `color-mix(in srgb, currentColor 13%, transparent)`
 /// (_colors.scss:271;
 /// `docs/facts/gnome/button.toml` on `v0.8.0-rc1` at `78ee0efd`).
+// `toolbar.button`, `button.body` `variant=Flat` CHECKED and HOVER: gnome.md 1.36; gnome-rows.md
+// GN-51, GN-76 (measured): 13 %
 const FLAT_CHECKED_HOVER_ALPHA: f32 = 0.13;
 
 /// The alpha of the window text a pressed checked flat button is filled
@@ -909,6 +922,8 @@ const FLAT_CHECKED_HOVER_ALPHA: f32 = 0.13;
 /// libadwaita 1.10.0), `color-mix(in srgb, currentColor 19%, transparent)`
 /// (_colors.scss:272;
 /// `docs/facts/gnome/button.toml` on `v0.8.0-rc1` at `78ee0efd`).
+// `toolbar.button`, `button.body` `variant=Flat` CHECKED and PRESSED: gnome.md 1.36;
+// gnome-rows.md GN-51, GN-76 (measured): 19 %
 const FLAT_CHECKED_PRESSED_ALPHA: f32 = 0.19;
 
 /// The alpha of the window text a push button is filled with at rest:
@@ -934,6 +949,7 @@ const BUTTON_HOVER_ALPHA: f32 = 0.15;
 /// :39-41 at libadwaita 1.10.0; `docs/facts/gnome/button.toml` on
 /// `v0.8.0-rc1` at `78ee0efd`); also the pressed drop-down's trigger, a
 /// raised button (_dropdowns.scss:1-12 adds no fill).
+// `button.body` PRESSED: gnome-rows.md GN-38 (measured): 30 %
 const BUTTON_PRESSED_ALPHA: f32 = 0.3;
 
 /// The alpha of the window text a checked push button is filled with:
@@ -948,6 +964,7 @@ const BUTTON_CHECKED_ALPHA: f32 = 0.3;
 /// 35%, transparent)`, on `&:checked { &:hover` (_buttons.scss:5, :47-48 at
 /// libadwaita 1.10.0; `docs/facts/gnome/button.toml` on `v0.8.0-rc1` at
 /// `78ee0efd`).
+// `button.body` CHECKED and HOVER: gnome-rows.md GN-38 (measured): 35 %
 const BUTTON_CHECKED_HOVER_ALPHA: f32 = 0.35;
 
 /// The alpha of the window text a pressed checked push button is filled
@@ -955,11 +972,15 @@ const BUTTON_CHECKED_HOVER_ALPHA: f32 = 0.35;
 /// 40%, transparent)`, on `&:checked { &.keyboard-activating, &:active`
 /// (_buttons.scss:6, :51-53 at libadwaita 1.10.0; `docs/facts/gnome/button.toml`
 /// on `v0.8.0-rc1` at `78ee0efd`).
+// `button.body` CHECKED and PRESSED: $button_checked_active_color, currentColor 40 %
+// (`docs/facts/gnome/button.toml` on `v0.8.0-rc1` at `78ee0efd`)
 const BUTTON_CHECKED_PRESSED_ALPHA: f32 = 0.4;
 
 /// The layer over a pressed checked or mixed check, radio or switch:
 /// `RGB(0 0 6 / 20%)` (_checks.scss:59, _switch.scss:46 at libadwaita
 /// 1.10.0), 20 % of 255 being 51 exactly.
+// `checkbox.indicator`, `radio.indicator`, `switch.track` CHECKED and PRESSED: gnome-rows.md
+// GN-41, GN-42 (measured): black at 20 %, their dumps' rgba(0,0,6,0.2), #00000633
 const CHECKED_PRESSED_LAYER: Color = srgb8(0x0000_0633);
 
 /// The alpha of its text a destructive button is filled with at rest.
@@ -1134,20 +1155,27 @@ const DIALOG_SHADOWS: [ShadowLayer; 3] = [
 ];
 /// The switch's ring offset: `switch` includes `focus-ring($offset: 1px,
 /// $outer: true)` (_switch.scss:18 at libadwaita 1.10.0), outside the track.
+// `switch.track` focus: gnome-rows.md GN-15 (measured): offset +1, 52 x 32 round the 46 x 26
 const SWITCH_FOCUS_RING_OFFSET: f32 = 1.0;
 
 /// The slider thumb's ring offset: `scale` includes `focus-ring("> trough >
 /// slider", $offset: 0)` (_scale.scss:29 at libadwaita 1.10.0).
+// `slider.thumb` focus: gnome-rows.md GN-15, GN-43 (measured): 24 x 24 round the thumb of 20, so
+// 2 px of ring on each side and 0 between
 const SLIDER_THUMB_FOCUS_RING_OFFSET: f32 = 0.0;
 
 /// A segment's ring offset: a toggle group's `> toggle` includes
 /// `focus-ring($outer: true, $offset: 0)` (_toggle-group.scss:28, :63 at
 /// libadwaita 1.10.0).
+// `segmented_control.segment` focus: gnome-rows.md GN-15 (measured): radius 8 round the toggle's 6,
+// so 2 px of ring and 0 between
 const SEGMENT_FOCUS_RING_OFFSET: f32 = 0.0;
 
 /// The expander header's ring offset: the header is a `%boxed_list_row`
 /// (_lists.scss:524-526 at libadwaita 1.10.0), which includes
 /// `focus-ring($offset: -1px)` (:343-344).
+// `expander.header` focus: %boxed_list_row's ring, offset -1 (_lists.scss at libadwaita 1.10.0); no
+// run drew it yet
 const EXPANDER_HEADER_FOCUS_RING_OFFSET: f32 = -1.0;
 
 /// An activatable card's ring offset: the ring's outer edge 1 px outside the
@@ -1159,6 +1187,7 @@ const CARD_FOCUS_RING_OFFSET: f32 = -1.0;
 /// standalone accent at 50 % (libadwaita 1.10.0 `_colors.scss:260`, `:307`;
 /// `_drawing.scss:20`), as 0.7.2's GNOME reader states it for the system's
 /// accent (`src/gnome/accent.rs`, `focus_ring`).
+// `defaults.focus_ring_color`: gnome-rows.md GN-15 (measured): #0461be80, #81d0ff80 dark: 50 %
 const FOCUS_RING_ALPHA: f32 = 0.5;
 
 /// The focus ring's alpha under `Contrast::High`: libadwaita's
@@ -1168,6 +1197,7 @@ const FOCUS_RING_ALPHA: f32 = 0.5;
 /// (`src/gnome/accent.rs`, `focus_ring`). It applies to the default accent
 /// too: the ring is `var(--accent-color)`, the standalone colour of whatever
 /// `--accent-bg-color` is (libadwaita 1.10.0 `_colors.scss:166-170`).
+// `defaults.focus_ring_color` under high contrast: gnome-rows.md GN-4, GN-15 (measured): 80 %
 const FOCUS_RING_ALPHA_HIGH: f32 = 0.8;
 
 /// The icon set.
@@ -1602,7 +1632,7 @@ const INPUT_PADDING_HORIZONTAL: f32 = 9.0;
 const INPUT_PADDING_VERTICAL: f32 = 0.0;
 
 /// The width of each of a number field's two step buttons.
-// `input.step_column`: gnome.md E22; gnome-rows.md GN-39 (measured): 33 x 34
+// `input.step_buttons`: gnome.md E22; gnome-rows.md GN-39 (measured): 33 x 34
 const STEP_BUTTON_WIDTH: f32 = 33.0;
 
 /// The line at the start of a number field's step button.
@@ -1682,7 +1712,7 @@ const SEPARATOR_MARGIN: f32 = 0.0;
 const PROGRESS_BAR_BUSY_PERIOD_MS: u32 = 3100;
 
 /// The length of a busy bar's block, as a part of the groove's.
-// `progress_bar.busy_motion`: gnome.md E62; gnome-rows.md GN-44 (measured): 48 in 240
+// `progress_bar.indeterminate_motion`: gnome.md E62; gnome-rows.md GN-44 (measured): 48 in 240
 const PROGRESS_BAR_BUSY_LENGTH: f32 = 0.2;
 
 /// The progress bar's outline width.
@@ -2222,7 +2252,7 @@ const COMBO_BOX_MIN_HEIGHT: f32 = 34.0;
 const COMBO_BOX_ARROW_SIZE: f32 = 16.0;
 
 /// The width of an editable combo box's arrow, a button beside its entry.
-// `combo_box.edit_arrow_area` size: gnome-rows.md GN-92.28 (measured): 36 of the box's 203
+// `combo_box.edit_arrow_button` size: gnome-rows.md GN-92.28 (measured): 36 of the box's 203
 const COMBO_BOX_EDIT_ARROW_WIDTH: f32 = 36.0;
 
 /// The combo box's outline width.
@@ -2441,6 +2471,7 @@ const PRESSED_HOVER: &[&[WidgetState]] = &[&[WidgetState::PRESSED, WidgetState::
 /// The font DPI a point size converts at: 0.7.2's on every desktop but
 /// macOS (`ResolutionContext::from_system`, `src/resolve/context.rs`; spec
 /// §4, `Typography::font_dpi`).
+// `typography.font_dpi`: gnome-rows.md GN-7 (measured): body 14.667 px, 11 pt at 96 dpi
 const FONT_DPI: f32 = 96.0;
 
 /// The colour of `rgba`, 8-bit sRGB `0xRRGGBBAA`, each channel over 255 as
@@ -2865,7 +2896,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         input: text_field(c, &colors, &typography, &layout, motion),
         text_area: InputWidget {
             // `text_area.caret_typing`: gnome-rows.md GN-86.7 (measured)
-            caret_typing: Some(CaretTyping::RestartsAtPress),
+            caret_typing: Some(CaretTyping::RestartsAtKey),
             ..input(c, &colors, &typography, text_area_field(c), 0.0)
         },
         link: link(c, &colors, &typography),
@@ -4686,8 +4717,8 @@ fn window(
     // (measured): the header bar's whole content at 0.5
     window.inactive_content_opacity = Some(BACKDROP_OPACITY);
     window.fullscreen_title_bar = Some(true);
-    // `window.title_place`: gnome-rows.md GN-20 (measured): the title centred
-    window.title_place = Some(TitleAlign::Center);
+    // `window.title_align`: gnome-rows.md GN-20 (measured): the title centred
+    window.title_align = Some(TitleAlign::Center);
     window
 }
 
@@ -4764,14 +4795,16 @@ fn text_field(
         input_field(c, roles, layout, motion),
         INPUT_MIN_HEIGHT - 2.0 * INPUT_PADDING_VERTICAL,
     );
-    // `input.step_buttons`, `input.step_column`, `input.step_button`, `input.step_arrow`,
-    // `input.wheel_steps`: gnome.md E22; gnome-rows.md GN-39, GN-23, GN-83.21, GN-89.31 (measured):
-    // two 33 x 34 buttons at the field's end, a line of fg 10 % at the start of each, hovered a
-    // fill of fg 10 %, icons 16 in the text's colour; a notch steps by 1. At a bound that one
-    // button is at 0.3, its line and its icon; in a disabled field both are, and the field's own
-    // opacity comes over them.
-    field.step_buttons = Some(StepButtons::Row);
-    field.step_column = Some([0.0, STEP_BUTTON_WIDTH, INPUT_MIN_HEIGHT]);
+    // `input.step_buttons`, `input.step_button`, `input.step_arrow`, `input.wheel_steps`: gnome.md
+    // E22; gnome-rows.md GN-39, GN-23, GN-83.21, GN-89.31 (measured): two 33 x 34 buttons at the
+    // field's end, a line of fg 10 % at the start of each, hovered a fill of fg 10 %, icons 16 in
+    // the text's colour; a notch steps by 1. At a bound that one button is at 0.3, its line and its
+    // icon; in a disabled field both are, and the field's own opacity comes over them.
+    field.step_buttons = Some(StepButtons::Row {
+        inset: 0.0,
+        button_width: STEP_BUTTON_WIDTH,
+        button_height: INPUT_MIN_HEIGHT,
+    });
     // Under high contrast the lines at fg 50 % (gnome.md E29; the sheet's `spin__*`, measured).
     let line = layer_of(c.window_foreground, c.contrast.step_line);
     field.step_button = RuleBuilder::new(PartStyle::default())
@@ -5086,7 +5119,7 @@ fn progress_bar(
         .build();
     let mut bar = ProgressBarWidget::new(WidgetOrigin::Native, track, progress, None);
     bar.indeterminate_period_ms = Some(PROGRESS_BAR_BUSY_PERIOD_MS);
-    bar.busy_motion = Some(BusyMotion::Slide {
+    bar.indeterminate_motion = Some(IndeterminateMotion::Slide {
         length: PROGRESS_BAR_BUSY_LENGTH,
     });
     // `progress_bar.indeterminate_ignores_motion`: gnome.md E74; gnome-rows.md GN-84.17 (measured)
@@ -5168,11 +5201,11 @@ fn spinner(c: &SchemeColors) -> SpinnerWidget {
     // 16, 32 and 64
     spinner.stroke_scales = Some(true);
     spinner.ring_color = Some(ring);
-    let [least, greatest] = SPINNER_ARC;
+    let [min_degrees, max_degrees] = SPINNER_ARC;
     let [grow_ms, shrink_ms, rest_ms] = SPINNER_ARC_TIMES_MS;
     spinner.arc_motion = Some(ArcMotion::new(
-        least,
-        greatest,
+        min_degrees,
+        max_degrees,
         grow_ms,
         shrink_ms,
         rest_ms,
@@ -5791,7 +5824,7 @@ fn toolbar(
     toolbar.text_button_as_push_button = Some(true);
     // `toolbar.button_focus`: measured/gnome.md 4c; gnome-rows.md GN-83.18 (measured): a header
     // bar's buttons are stops of Tab, and a click focuses them too
-    toolbar.button_focus = Some(ButtonFocus::TabAndClick);
+    toolbar.button_focus = Some(ToolbarButtonFocus::TabAndClick);
     toolbar
 }
 
@@ -5956,11 +5989,11 @@ fn sidebar(
     );
     sidebar.icon_inset = Some(sides.left);
     sidebar.icon_text_gap = Some(SIDEBAR_ICON_TEXT_GAP);
-    let [least, greatest] = SIDEBAR_WIDTH_LIMITS.map(|limit| limit * text_scale);
+    let [min, max] = SIDEBAR_WIDTH_LIMITS.map(|limit| limit * text_scale);
     sidebar.width = Some(SidebarWidth::Fraction {
         of_window: SIDEBAR_WIDTH_FRACTION,
-        least,
-        greatest: Some(greatest),
+        min,
+        max: Some(max),
     });
     // `sidebar.interaction`: gnome.md E35 (measured): GTK's list box
     sidebar.interaction = Some(SidebarInteraction::GtkListBox);
@@ -6248,7 +6281,7 @@ fn dialog(
     ] {
         dialog.button.apply(&prop);
     }
-    dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 1 });
+    dialog.button_row_shares = Some(DialogButtonShares::Equal { min_shares: 1 });
     dialog.text_align = Some(DialogTextAlign::Center);
     dialog.title_close_gap = Some(DIALOG_TITLE_CLOSE_GAP);
     dialog.header_padding = Some(physical_edges(
@@ -6409,13 +6442,13 @@ fn combo_box(
         .build();
     combo_box.item_label =
         RuleBuilder::new(self::label(&typography.body, Some(c.window_foreground))).build();
-    // `combo_box.item_check`, `combo_box.item_check_place`: gnome-rows.md GN-83.6 (measured): the
-    // chosen row's check at the row's end, 12 x 10, the check box's path (GN-17), in the text's
-    // colour
+    // `combo_box.item_check`, `combo_box.item_check_placement`: gnome-rows.md GN-83.6 (measured):
+    // the chosen row's check at the row's end, 12 x 10, the check box's path (GN-17), in the
+    // text's colour
     combo_box.item_check = RuleBuilder::new(check_icon())
         .base([IconProp::Color(c.window_foreground)])
         .build();
-    combo_box.item_check_place = Some(RowCheckPlace::Trailing);
+    combo_box.item_check_placement = Some(RowCheckPlacement::Trailing);
     combo_box.row_padding = Some(COMBO_BOX_ROW_PADDING);
     combo_box.chevron_shape = Some(arrow_mark(&BUTTON_ARROW_MARK_LINE));
     // `combo_box.placeholder`: gnome-rows.md GN-92.14 (measured): GTK has no placeholder; the one
@@ -6434,9 +6467,9 @@ fn combo_box(
     // keyboard shows it
     combo_box.edit_focus = Some(entry_ring(roles, motion));
     combo_box.edit_arrow_focus = Some(keyboard_ring(roles, FOCUS_RING_OFFSET, motion));
-    // `combo_box.edit_arrow_area`: gnome-rows.md GN-92.28 (measured): the arrow is a button beside
-    // the entry, square where the two meet, with a button's corners at its end. At rest both have
-    // one fill; hovered, pressed, and with the list open as pressed, the arrow's is a button's
+    // `combo_box.edit_arrow_button`: gnome-rows.md GN-92.28 (measured): the arrow is a button
+    // beside the entry, square where the two meet, with a button's corners at its end. At rest both
+    // have one fill; hovered, pressed, and with the list open as pressed, the arrow's is a button's
     // (GN-38: the text at 15 and 30 %) where the entry's would be. The field's own fill lies under
     // this part, so each is the layer that makes the button's fill over it.
     let text = c.window_foreground;
@@ -6447,13 +6480,13 @@ fn combo_box(
             (button - field) / (1.0 - field),
         ))
     };
-    // `combo_box.edit_arrow_area` corners: gnome-rows.md GN-92.28 (measured): a button's 9
+    // `combo_box.edit_arrow_button` corners: gnome-rows.md GN-92.28 (measured): a button's 9
     let round = layout.corner_radius;
     let (left, right) = match direction {
         Direction::Ltr => (0.0, round),
         Direction::Rtl => (round, 0.0),
     };
-    combo_box.edit_arrow_area = RuleBuilder::new(PartStyle::default())
+    combo_box.edit_arrow_button = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::Fill(Paint::None),
             PartProp::Stroke(Stroke::None),
@@ -6469,7 +6502,7 @@ fn combo_box(
             PartProp::Margin(Edges::ZERO),
             PartProp::MinSize([Some(COMBO_BOX_EDIT_ARROW_WIDTH), None]),
             PartProp::MaxSize([Some(COMBO_BOX_EDIT_ARROW_WIDTH), None]),
-            // `combo_box.edit_arrow_area` transition: gnome-rows.md GN-30, GN-73, GN-92.16
+            // `combo_box.edit_arrow_button` transition: gnome-rows.md GN-30, GN-73, GN-92.16
             // (measured on a push button): a raised button
             PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
         ])

@@ -67,12 +67,14 @@ pub enum Timing {
 impl Timing {
     /// How far a motion of `duration_ms` along this curve has gone once
     /// `part` of its time has passed: 0 at the start, 1 from the end on, and
-    /// past both in between where a Bézier or a spring overshoots. `None`
-    /// where its numbers draw no curve: a Bézier whose `x1` or `x2` lies
-    /// outside `0.0..=1.0` (CSS Easing Functions Level 1: no function of
-    /// time), a spring whose mass or stiffness is not positive or whose
-    /// damping is negative, no steps, a number that is not finite.
-    pub(crate) fn eased(self, part: f64, duration_ms: f64) -> Option<f64> {
+    /// past both in between where a Bézier or a spring overshoots. Only a
+    /// spring reads `duration_ms`. `None` where its numbers draw no curve: a
+    /// Bézier whose `x1` or `x2` lies outside `0.0..=1.0` (CSS Easing
+    /// Functions Level 1: no function of time), a spring whose mass or
+    /// stiffness is not positive or whose damping is negative, no steps, a
+    /// number that is not finite.
+    #[must_use]
+    pub fn eased(self, part: f64, duration_ms: f64) -> Option<f64> {
         let t = part.clamp(0.0, 1.0);
         let gone = match self {
             Self::Linear => t,
@@ -191,7 +193,9 @@ pub struct CaretSpec {
     /// `blink_on_ms` and in over the last `fade_ms` of `blink_off_ms`, a time
     /// shorter than that as a whole. `None` where unstated, `Some(0)` where
     /// the caret goes and comes at once. Read only where both times are
-    /// stated.
+    /// stated: elsewhere it has no effect. A theme file states the fade
+    /// ([`CaretPatch`](crate::CaretPatch)) but not the two times, which come
+    /// from the preset or the system.
     pub fade_ms: Option<u32>,
     /// The shape; `None` where unstated.
     pub shape: Option<CaretShape>,

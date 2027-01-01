@@ -656,7 +656,7 @@ pub enum DialogButtonShares {
         /// buttons take the shares at the row's trailing end, and the others
         /// stay empty: with 2 a lone button is half the row, with 1 the
         /// whole row.
-        least: u32,
+        min_shares: u32,
     },
 }
 

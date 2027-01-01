@@ -1839,7 +1839,7 @@ fn a_dialog_s_buttons_share_the_row() {
         let dialog = &theme.dialog;
         assert_eq!(
             dialog.button_row_shares,
-            Some(DialogButtonShares::Equal { least: 2 })
+            Some(DialogButtonShares::Equal { min_shares: 2 })
         );
         assert_eq!(dialog.text_align, Some(DialogTextAlign::Start));
     }
@@ -2003,10 +2003,10 @@ fn busy_bars_and_spinners_move_as_winui_s() {
         assert_eq!(bar.indeterminate_period_ms, Some(2000));
         let curve = Timing::CubicBezier(0.4, 0.0, 0.6, 1.0);
         assert_eq!(
-            bar.busy_motion,
-            Some(BusyMotion::Segments(Arc::from([
-                BusySegment::new(0.4, -0.4, 1.2, 0, 1500, curve),
-                BusySegment::new(0.6, -0.9, 0.996, 750, 2000, curve),
+            bar.indeterminate_motion,
+            Some(IndeterminateMotion::Segments(Arc::from([
+                IndeterminateSegment::new(0.4, -0.4, 1.2, 0, 1500, curve),
+                IndeterminateSegment::new(0.6, -0.9, 0.996, 750, 2000, curve),
             ])))
         );
         let spinner = &theme.spinner;
@@ -4387,7 +4387,7 @@ fn an_editable_combo_box_has_a_box_behind_its_arrow() {
             (DISABLED, None),
             (DISABLED | HOVER | PRESSED, None),
         ] {
-            let area = combo.edit_arrow_area(state);
+            let area = combo.edit_arrow_button(state);
             assert_eq!(
                 area.fill,
                 fill.map_or(Paint::None, |fill| Paint::Solid(srgb8(fill))),
@@ -4398,7 +4398,7 @@ fn an_editable_combo_box_has_a_box_behind_its_arrow() {
             assert_eq!(area.margin, Edges::all(4.0), "{state:?}");
             assert_eq!(area.min_size, [Some(30.0), None], "{state:?}");
             assert_eq!(area.max_size, [Some(30.0), None], "{state:?}");
-            assert_eq!(combo.arrow_area(state), PartStyle::default(), "{state:?}");
+            assert_eq!(combo.arrow_button(state), PartStyle::default(), "{state:?}");
         }
     }
 }
@@ -4446,7 +4446,7 @@ fn the_title_bar_is_as_measured() {
         let bar = window.title_bar(WindowState::default());
         assert!(bar.stated.contains(PartStated::STROKE));
         assert_eq!(bar.stroke, Stroke::None);
-        assert_eq!(window.title_place, Some(TitleAlign::Start));
+        assert_eq!(window.title_align, Some(TitleAlign::Start));
         assert_eq!(window.title_bar_height(maximized), None);
         let bar = window.title_bar(maximized);
         assert!(bar.stated.contains(PartStated::CORNERS));

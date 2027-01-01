@@ -5835,7 +5835,7 @@ fn a_mnemonic_s_line_follows_breeze_s_mode() {
             Preset::Windows11 => Some(MnemonicUnderline::Never),
             // docs/todo_v0.8.4_desktops-spec.md §2.1: no mnemonics
             Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate => {
-                Some(MnemonicUnderline::Off)
+                Some(MnemonicUnderline::NoMnemonics)
             }
             _ => None,
         };
@@ -7625,9 +7625,14 @@ fn a_spin_box_s_arrows_are_breeze_s() {
         ] {
             assert_eq!(arrow(state).color, hex(disabled), "{state:?}");
         }
-        assert_eq!(theme.input.step_column, Some([2.0, 20.0, 20.0]));
-        assert_eq!(theme.input.step_buttons, Some(StepButtons::Column));
-        assert_eq!(theme.text_area.step_column, None);
+        assert_eq!(
+            theme.input.step_buttons,
+            Some(StepButtons::Column {
+                inset: 2.0,
+                width: 20.0,
+                height: 20.0,
+            })
+        );
         assert_eq!(theme.text_area.step_buttons, None);
         assert!(
             theme
@@ -10236,7 +10241,7 @@ fn the_helper_text_is_the_window_s_inactive_text() {
 #[test]
 fn the_small_fields_are_kde_s() {
     for (theme, stripe) in both_schemes().iter().zip([0xbadc_efff, 0x294d_61ff]) {
-        assert_eq!(theme.toolbar.button_focus, Some(ButtonFocus::Never));
+        assert_eq!(theme.toolbar.button_focus, Some(ToolbarButtonFocus::Never));
         assert_eq!(theme.timings.menu_hover_close_ms, Some(300));
         assert_eq!(theme.timings.drag_rule, Some(DragRule::Manhattan));
         assert_eq!(theme.combo_box.list_enter_reaches_parent, Some(true));
@@ -14049,7 +14054,7 @@ fn the_caret_beyond_its_blink_is_qt_s() {
             );
             assert_eq!(
                 theme.text_area.caret_typing,
-                gnome.then_some(CaretTyping::RestartsAtPress),
+                gnome.then_some(CaretTyping::RestartsAtKey),
                 "{preset:?}"
             );
         }
