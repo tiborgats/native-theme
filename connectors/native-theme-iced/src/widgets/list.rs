@@ -518,8 +518,8 @@ where
     /// a click and a moving key select their row alone and Space adds the
     /// current one; under `WinUiListView`, as in WinUI's mode Extended
     /// (windows.md E43), a click, a moving key and Space select their row
-    /// alone, Shift with a click or a moving key the range from the anchor
-    /// alone, or with Control beside the rest, Control with a click or Space
+    /// alone, Shift with a click, a moving key, Space or Enter the range from
+    /// the anchor alone, or with Control beside the rest, Control with a click or Space
     /// turns a row over and Ctrl+A selects every row, or none where every
     /// one is selected; where no `list.interaction` is stated the keys are not
     /// the list's and every press selects its row alone.

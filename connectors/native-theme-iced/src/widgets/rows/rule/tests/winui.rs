@@ -335,7 +335,8 @@ fn tab_enters_a_view_with_no_row_chosen() -> TestResult {
 }
 
 /// E43, the mode Extended: what each click and key selects of several rows,
-/// one after another, the application taking every change. Qt's Shift
+/// one after another, the application taking every change; Shift with Space
+/// or Enter selects the range as with a click (E118). Qt's Shift
 /// would leave row 1 beside the range from row 3, GTK's read no modifier.
 #[test]
 fn several_rows_are_selected_as_in_extended_mode() -> TestResult {
@@ -378,6 +379,17 @@ fn several_rows_are_selected_as_in_extended_mode() -> TestResult {
         (Key(key(Named::ArrowUp, control)), vec![10, 11]),
         (Key(key(Named::Space, control)), vec![9, 10, 11]),
         (Key(key(Named::Space, none)), vec![9]),
+        (Key(key(Named::ArrowUp, control)), vec![9]),
+        (Key(key(Named::ArrowUp, control)), vec![9]),
+        (Key(key(Named::Space, shift)), vec![7, 8, 9]),
+        (Click(1, control), vec![1, 7, 8, 9]),
+        (Key(key(Named::ArrowDown, control)), vec![1, 7, 8, 9]),
+        (Key(key(Named::ArrowDown, control)), vec![1, 7, 8, 9]),
+        (
+            Key(key(Named::Enter, control | shift)),
+            vec![1, 2, 3, 7, 8, 9],
+        ),
+        (Key(key(Named::Enter, shift)), vec![1, 2, 3]),
         (all(), (0..NAMES.len()).collect()),
         (all(), vec![]),
     ]

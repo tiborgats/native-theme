@@ -273,7 +273,8 @@ impl Anchor {
     /// anchor yet runs from `from`, the current item, which a view gives as
     /// the row at its top where none is current (K1266: after a Tab in,
     /// Shift+Down 0-1; row 3 current by code, a Shift+click on 6 3-6; none
-    /// current, a Shift+click on row 6 0-6), else from `to`. The items
+    /// current, a Shift+click on row 6 0-6), else from `to`; WinUI's
+    /// [`Change::Range`] from the first selected one (E117). The items
     /// kept beside a range are only those `now` still holds: the
     /// application's own change of the selection, a clear in code, drops
     /// the others; the anchor it keeps, a later Shift range running from
@@ -333,7 +334,10 @@ impl Anchor {
                 }
             }
             Change::Range(keep) => {
-                let anchor = *self.at.get_or_insert(from.unwrap_or(to));
+                // With no anchor yet the first selected item is it, else the
+                // first of all (windows.md E117).
+                let anchor =
+                    *(self.at).get_or_insert_with(|| now.first().copied().unwrap_or_default());
                 self.kept.clear();
                 let rest = now.iter().copied().filter(|_| keep);
                 (anchor.min(to)..=anchor.max(to))
@@ -503,6 +507,22 @@ mod tests {
             assert_eq!(now, want, "to {to}");
             at = to;
         }
+    }
+
+    /// E117: WinUI's range with no anchor yet runs from the first selected
+    /// row, the later ones from there too, and from the first row of all
+    /// where none is selected; from the current row, as Qt's runs, it would
+    /// be 6-7 and 7.
+    #[test]
+    fn winuis_range_without_an_anchor_runs_from_the_first_selected_row() {
+        let mut anchor = Anchor::default();
+        let now = anchor.apply(Change::Range(false), (Some(6), 7), &set(&[4, 9]), 40, &[]);
+        assert_eq!(now, set(&[4, 5, 6, 7]));
+        let now = anchor.apply(Change::Range(false), (Some(7), 2), &now, 40, &[]);
+        assert_eq!(now, set(&[2, 3, 4]));
+        let mut anchor = Anchor::default();
+        let now = anchor.apply(Change::Range(false), (Some(7), 2), &set(&[]), 40, &[]);
+        assert_eq!(now, set(&[0, 1, 2]));
     }
 
     /// K1173: after a Ctrl+click on row 8 (rows 5 and 8 selected) Shift

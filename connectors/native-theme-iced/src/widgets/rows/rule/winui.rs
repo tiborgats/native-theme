@@ -1,6 +1,6 @@
 //! The keys of a view of rows as WinUI's `ListView` and `NavigationView`
-//! have them (windows.md E36 to E39, E43, E45 to E47, E109). A key those rows do
-//! not name goes on.
+//! have them (windows.md E36 to E39, E43, E45 to E47, E109, E117, E118). A key
+//! those rows do not name goes on.
 
 use iced_core::keyboard::key::Named;
 use iced_core::keyboard::{self, Modifiers};
@@ -48,6 +48,17 @@ pub(super) fn act(
     match named {
         Named::Enter | Named::Space if plain && side_bar && *repeat => Act::Stay,
         Named::Enter | Named::Space if plain => focused.map_or(Act::PassOn, Act::To),
+        // Shift selects the range, as with a click (E118); it is held here
+        // over several rows alone.
+        Named::Enter | Named::Space
+            if !side_bar
+                && shift
+                && modifiers
+                    .difference(Modifiers::CTRL | Modifiers::SHIFT)
+                    .is_empty() =>
+        {
+            focused.map_or(Act::PassOn, |row| Act::Range(row, control))
+        }
         Named::Space if !side_bar && modifiers == Modifiers::CTRL => {
             focused.map_or(Act::PassOn, Act::Toggle)
         }
