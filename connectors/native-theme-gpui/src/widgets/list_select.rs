@@ -82,9 +82,8 @@ pub struct RowSelection {
     /// The view's own selected row as it was last set to the current one;
     /// another is the application's or the view's own key's.
     own: Option<usize>,
-    /// A list's first row's box as its rows were last drawn, from the view's
-    /// top left corner with the view scrolled to its top ([`key_menu`]).
-    first: Option<Bounds<Pixels>>,
+    /// Where a list's rows were last drawn.
+    laid: Option<LaidRow>,
     /// The last press in the view, on the row that took it, by which the
     /// next one makes a double click or not ([`RowSelection::press_on`]).
     press: Option<PressSeen>,
@@ -112,6 +111,21 @@ pub struct RowSelection {
     /// Whether the last press was dragged off its row, whose click then
     /// confirms nothing ([`RowSelection::strays`]).
     strayed: bool,
+}
+
+/// A row of a List as it was drawn, which tells where the others lie
+/// ([`list_places`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct LaidRow {
+    /// Its box from the view's top left corner with the view scrolled to its
+    /// top, less the heights of the rows before it: the first row's where
+    /// nothing stands between the sections.
+    first: Bounds<Pixels>,
+    /// How many sections with rows lie before its own.
+    section: usize,
+    /// What stands between the rows of two sections, once rows of two were
+    /// drawn.
+    between: Option<f32>,
 }
 
 /// Whether a view about to be drawn has the focus in the active window, and in
@@ -146,7 +160,7 @@ impl RowSelection {
             focused: false,
             focus: RowFocus::default(),
             own: None,
-            first: None,
+            laid: None,
             press: None,
             count: None,
             field: None,
@@ -406,7 +420,7 @@ impl RowSelection {
     }
 
     /// [`RowAsk::Go`]: `key` without Control moves the current row, a page
-    /// key to `page_row` ([`page_row`]) or the nearest enabled row past it,
+    /// key to `page_row` ([`RowPlaces::page_row`]) or the nearest enabled row past it,
     /// else before it, and the selection does as `how` says (windows.md E36,
     /// E37, E43).
     fn go(
@@ -850,75 +864,126 @@ fn timings(cx: &App) -> native_theme::UiTimings {
         .unwrap_or_default()
 }
 
-/// How many of a view's `rows` rows, as high as each other, its scroll
-/// `handle` shows whole, at least one, and which row lies at its top edge:
-/// the rows' height read from the content's, which is at least the view's
-/// and which the view's own padding adds to (not handled).
-pub(super) fn in_view(handle: &impl ScrollbarHandle, rows: usize) -> (usize, Option<usize>) {
-    let content = f64::from(f32::from(handle.content_size().height));
-    let view = f64::from(f32::from(handle.viewport_bounds().size.height));
-    let count = rows as f64;
-    if !(content > 0. && count > 0. && view.is_finite()) {
-        return (1, (rows > 0).then_some(0));
-    }
-    let high = content / count;
-    // A thousandth of a row: the sizes are `f32` pixels, so a view as high
-    // as its rows may come out a rounding short of them.
-    let whole = (view / high + 1e-3).floor().clamp(1., count);
-    let down = -f64::from(f32::from(handle.offset().y));
-    let first = (down / high + 1e-3).floor().clamp(0., count - 1.);
-    (whole as usize, Some(first as usize))
-}
-
-/// The row a page key goes to, `down` or up, from the row `from` of `rows`
-/// in a view that scrolls by `handle`, by WinUI 3's rule (windows.md E37):
-/// the last, or the first, row in view whole; where `from` is it or past it,
-/// the one that is so once the view has scrolled one page, and one row on at
-/// least. `None` where the view is not laid out.
-pub(super) fn page_row(
-    handle: &impl ScrollbarHandle,
+/// Where a view's rows lie in what it scrolls, one under the other and each
+/// as high, those of a List's sections with the same height between one
+/// section's and the next's, its header and footer.
+#[derive(Clone, Debug, PartialEq)]
+struct RowPlaces {
     rows: usize,
-    from: usize,
-    down: bool,
-) -> Option<usize> {
-    let content = f64::from(f32::from(handle.content_size().height));
-    let view = f64::from(f32::from(handle.viewport_bounds().size.height));
-    let last_row = rows.checked_sub(1)?;
-    if !(content > 0. && view > 0. && view.is_finite()) {
-        return None;
-    }
-    let high = content / rows as f64;
-    let top = -f64::from(f32::from(handle.offset().y));
-    // A thousandth of a row, as in `in_view`.
-    let last = |top: f64| {
-        let rows = ((top + view) / high + 1e-3).floor() - 1.;
-        (rows.max(0.) as usize).min(last_row)
-    };
-    let first = |top: f64| ((top / high - 1e-3).ceil().max(0.) as usize).min(last_row);
-    Some(if down {
-        let shown = last(top);
-        if from < shown {
-            shown
-        } else {
-            let paged = last((top + view).min((content - view).max(0.)));
-            paged.max(from.saturating_add(1)).min(last_row)
-        }
-    } else {
-        let shown = first(top);
-        if from > shown {
-            shown
-        } else {
-            let paged = first((top - view).max(0.));
-            paged.min(from.saturating_sub(1))
-        }
-    })
+    high: f64,
+    /// Where the first row begins.
+    first: f64,
+    /// The row after the last one of each section that has rows.
+    ends: Vec<usize>,
+    /// What stands between the rows of two sections.
+    between: f64,
 }
 
-/// [`page_row`] of `ask` from the row `current`; `None` for another key.
+impl RowPlaces {
+    /// Of a view of `rows` rows of one section that scrolls by `handle`: the
+    /// rows' height read from the content's, which is at least the view's and
+    /// which the view's own padding adds to (not handled). `None` without
+    /// rows and where the view is not laid out.
+    fn even(handle: &impl ScrollbarHandle, rows: usize) -> Option<Self> {
+        let content = f64::from(f32::from(handle.content_size().height));
+        (content > 0. && rows > 0).then(|| Self {
+            rows,
+            high: content / rows as f64,
+            first: 0.,
+            ends: vec![rows],
+            between: 0.,
+        })
+    }
+
+    /// How many sections with rows lie before the one of `row`.
+    fn section(&self, row: usize) -> usize {
+        self.ends.partition_point(|&end| end <= row)
+    }
+
+    /// Where `row` begins.
+    fn top(&self, row: usize) -> f64 {
+        self.first + row as f64 * self.high + self.section(row) as f64 * self.between
+    }
+
+    /// A thousandth of a row: the sizes are `f32` pixels, so a view as high
+    /// as its rows may come out a rounding short of them.
+    fn slack(&self) -> f64 {
+        self.high * 1e-3
+    }
+
+    /// How many rows a view that scrolls by `handle` shows whole, at least
+    /// one: from the row at its top edge, or from the one above it whose page
+    /// ends at the last row; and which row that at its top edge is.
+    fn in_view(&self, handle: &impl ScrollbarHandle) -> (usize, Option<usize>) {
+        let view = f64::from(f32::from(handle.viewport_bounds().size.height));
+        let Some(last) = self.rows.checked_sub(1) else {
+            return (1, None);
+        };
+        if !view.is_finite() {
+            return (1, Some(0));
+        }
+        let down = -f64::from(f32::from(handle.offset().y));
+        let first = (0..last)
+            .find(|&row| self.top(row) + self.high > down + self.slack())
+            .unwrap_or(last);
+        let fits = |from: usize, to: usize| {
+            self.top(to) + self.high - self.top(from) <= view + self.slack()
+        };
+        let from = (0..first).find(|&row| fits(row, last)).unwrap_or(first);
+        let whole = (from..self.rows).take_while(|&to| fits(from, to)).count();
+        (whole.max(1), Some(first))
+    }
+
+    /// The row a page key goes to, `down` or up, from the row `from` in a
+    /// view that scrolls by `handle`, by WinUI 3's rule (windows.md E37): the
+    /// last, or the first, row in view whole; where `from` is it or past it,
+    /// the one that is so once the view has scrolled one page, and one row on
+    /// at least. `None` where the view is not laid out.
+    fn page_row(&self, handle: &impl ScrollbarHandle, from: usize, down: bool) -> Option<usize> {
+        let content = f64::from(f32::from(handle.content_size().height));
+        let view = f64::from(f32::from(handle.viewport_bounds().size.height));
+        let last_row = self.rows.checked_sub(1)?;
+        if !(view > 0. && view.is_finite()) {
+            return None;
+        }
+        let top = -f64::from(f32::from(handle.offset().y));
+        let last = |top: f64| {
+            (0..self.rows)
+                .rev()
+                .find(|&row| self.top(row) + self.high <= top + view + self.slack())
+        };
+        let first = |top: f64| {
+            (0..last_row)
+                .find(|&row| self.top(row) >= top - self.slack())
+                .unwrap_or(last_row)
+        };
+        Some(if down {
+            match last(top) {
+                Some(shown) if from < shown => shown,
+                _ => {
+                    let next = from.saturating_add(1);
+                    let paged = last((top + view).min((content - view).max(0.)));
+                    paged.map_or(next, |paged| paged.max(next)).min(last_row)
+                }
+            }
+        } else {
+            let shown = first(top);
+            if from > shown {
+                shown
+            } else {
+                let paged = first((top - view).max(0.));
+                paged.min(from.saturating_sub(1))
+            }
+        })
+    }
+}
+
+/// [`RowPlaces::page_row`] of `ask` from the row `current`; `None` for
+/// another key.
 fn page_row_of(
     ask: RowAsk,
     handle: &impl ScrollbarHandle,
-    rows: usize,
+    places: Option<RowPlaces>,
     current: Option<usize>,
 ) -> Option<usize> {
     let down = match ask {
@@ -926,7 +991,19 @@ fn page_row_of(
         RowAsk::Go(CurrentKey::PageUp, _) => false,
         _ => return None,
     };
-    page_row(handle, rows, current?, down)
+    places?.page_row(handle, current?, down)
+}
+
+/// [`RowPlaces::in_view`] of a view of `rows` rows at `places`, one row where
+/// it is not laid out.
+fn rows_in_view(
+    handle: &impl ScrollbarHandle,
+    places: Option<RowPlaces>,
+    rows: usize,
+) -> (usize, Option<usize>) {
+    places.map_or((1, (rows > 0).then_some(0)), |places| {
+        places.in_view(handle)
+    })
 }
 
 /// The row shown after the key `ask` did `act` in a view of `rows` rows:
@@ -1162,9 +1239,12 @@ fn off(disabled: &[bool]) -> impl Fn(usize) -> bool + '_ {
 // ---------------------------------------------------------------------------
 
 /// A gpui-component `ListDelegate` that keeps a [`RowSelection`], whose
-/// list a [`SelectingList`] holds and whose rows are [`SelectRow`]s. Its
-/// first section's rows are the rows; a list of several sections is not
-/// handled.
+/// list a [`SelectingList`] holds and whose rows are [`SelectRow`]s. The
+/// rows of all its sections are the [`RowSelection`]'s, counted through them
+/// in their order, their headers and footers left out
+/// ([`SelectingListDelegate::row_of`], [`SelectingListDelegate::row_at`]), as
+/// gpui-component's own `List` of several selectable rows counts them; the
+/// keys, a range and Ctrl+A go through all.
 #[allow(unused_variables)]
 pub trait SelectingListDelegate: ListDelegate {
     /// The list's current row and selection.
@@ -1172,6 +1252,29 @@ pub trait SelectingListDelegate: ListDelegate {
 
     /// The same, to change.
     fn row_selection_mut(&mut self) -> &mut RowSelection;
+
+    /// The row of the [`RowSelection`] that the item at `ix` is: the items of
+    /// the sections before its own counted, then its place in that one.
+    fn row_of(&self, ix: IndexPath, cx: &App) -> usize {
+        let before: usize = (0..ix.section)
+            .map(|section| self.items_count(section, cx))
+            .sum();
+        before.saturating_add(ix.row)
+    }
+
+    /// The item that the [`RowSelection`]'s row `row` is; `None` past the
+    /// last one.
+    fn row_at(&self, row: usize, cx: &App) -> Option<IndexPath> {
+        let mut left = row;
+        for section in 0..self.sections_count(cx).max(1) {
+            let count = self.items_count(section, cx);
+            if left < count {
+                return Some(IndexPath::default().section(section).row(left));
+            }
+            left -= count;
+        }
+        None
+    }
 
     /// The selection changed to `selection`, by a key, a press or Ctrl+A.
     fn selection_changed(
@@ -1216,12 +1319,61 @@ type RowRelease = Rc<dyn Fn(&MouseUpEvent, &mut Window, &mut App)>;
 type RowDrawn = Box<dyn FnOnce(Bounds<Pixels>, &mut App)>;
 
 /// Each of `list`'s rows' being disabled (`ListDelegate::is_item_disabled`),
-/// its first section's.
+/// through its sections.
 fn list_disabled<D: SelectingListDelegate>(list: &ListState<D>, cx: &App) -> Vec<bool> {
     let delegate = list.delegate();
-    (0..delegate.items_count(0, cx))
-        .map(|row| delegate.is_item_disabled(IndexPath::default().row(row), cx))
+    (0..delegate.sections_count(cx).max(1))
+        .flat_map(|section| {
+            let ix = IndexPath::default().section(section);
+            (0..delegate.items_count(section, cx)).map(move |row| ix.row(row))
+        })
+        .map(|ix| delegate.is_item_disabled(ix, cx))
         .collect()
+}
+
+/// The row after the last one of each of `delegate`'s sections that has rows.
+fn section_ends<D: SelectingListDelegate>(delegate: &D, cx: &App) -> Vec<usize> {
+    let mut end = 0;
+    (0..delegate.sections_count(cx).max(1))
+        .map(|section| delegate.items_count(section, cx))
+        .filter(|&count| count > 0)
+        .map(|count| {
+            end += count;
+            end
+        })
+        .collect()
+}
+
+/// Where `list`'s rows lie, told by a row as it was drawn ([`LaidRow`]), each
+/// as high as that one. What stands between two sections is as it was drawn
+/// where rows of two were in view since, else what the content's height
+/// leaves beside the rows, a part for each section. Before a row was drawn as
+/// [`RowPlaces::even`] has it.
+fn list_places<D: SelectingListDelegate>(list: &ListState<D>, cx: &App) -> Option<RowPlaces> {
+    let (delegate, handle) = (list.delegate(), list.scroll_handle());
+    let ends = section_ends(delegate, cx);
+    let rows = ends.last().copied()?;
+    let laid = delegate
+        .row_selection()
+        .laid
+        .filter(|laid| laid.first.size.height > px(0.));
+    let Some(laid) = laid else {
+        return RowPlaces::even(handle, rows);
+    };
+    let high = f64::from(f32::from(laid.first.size.height));
+    let content = f64::from(f32::from(handle.content_size().height));
+    let between = match laid.between {
+        _ if ends.len() < 2 => 0.,
+        Some(between) => f64::from(between),
+        None => ((content - rows as f64 * high) / ends.len() as f64).max(0.),
+    };
+    Some(RowPlaces {
+        rows,
+        high,
+        first: f64::from(f32::from(laid.first.top())) - laid.section as f64 * between,
+        ends,
+        between,
+    })
 }
 
 /// `change` made to `list`'s [`RowSelection`], given the rows' being
@@ -1237,7 +1389,8 @@ fn change_list<D: SelectingListDelegate, T>(
     change: impl FnOnce(&mut RowSelection, &[bool], (usize, Option<usize>)) -> T,
 ) -> T {
     let disabled = list_disabled(list, cx);
-    let view = in_view(list.scroll_handle(), disabled.len());
+    let places = list_places(list, cx);
+    let view = rows_in_view(list.scroll_handle(), places, disabled.len());
     let before = list.delegate().row_selection().clone();
     let out = change(list.delegate_mut().row_selection_mut(), &disabled, view);
     follow_current(list, window, cx);
@@ -1258,7 +1411,7 @@ fn follow_current<D: SelectingListDelegate>(
 ) {
     let current = list.delegate().row_selection().current();
     list.delegate_mut().row_selection_mut().own = current;
-    let ix = current.map(|row| IndexPath::default().row(row));
+    let ix = current.and_then(|row| list.delegate().row_at(row, cx));
     if list.selected_index() != ix {
         list.set_selected_index(ix, window, cx);
     }
@@ -1301,10 +1454,12 @@ fn list_drawn<D: SelectingListDelegate>(
 ) {
     let disabled = list_disabled(list, cx);
     let count = disabled.len();
+    let delegate = list.delegate();
     let own = list
         .selected_index()
-        .filter(|ix| ix.section == 0)
-        .map(|ix| ix.row);
+        .filter(|ix| ix.section < delegate.sections_count(cx).max(1))
+        .filter(|ix| ix.row < delegate.items_count(ix.section, cx))
+        .map(|ix| delegate.row_of(ix, cx));
     let rows = list.delegate_mut().row_selection_mut();
     let searched = rows.searched(field, cx);
     let changed = searched || rows.count.is_some_and(|before| before != count);
@@ -1356,8 +1511,8 @@ fn list_key<D: SelectingListDelegate>(
     cx: &mut Context<ListState<D>>,
 ) -> bool {
     let current = list.delegate().row_selection().current();
-    let count = list.delegate().items_count(0, cx);
-    let page_row = page_row_of(ask, list.scroll_handle(), count, current);
+    let places = list_places(list, cx);
+    let page_row = page_row_of(ask, list.scroll_handle(), places, current);
     let (act, rows) = change_list(list, window, cx, |rows, disabled, (page, _)| {
         let act = rows.asked(ask, (disabled.len(), page), page_row, &off(disabled));
         (act, disabled.len())
@@ -1376,8 +1531,9 @@ fn list_shows<D: SelectingListDelegate>(
     window: &mut Window,
     cx: &mut Context<ListState<D>>,
 ) {
-    let ix = IndexPath::default().row(row);
-    list.scroll_to_item(ix, ScrollStrategy::Nearest, window, cx);
+    if let Some(ix) = list.delegate().row_at(row, cx) {
+        list.scroll_to_item(ix, ScrollStrategy::Nearest, window, cx);
+    }
 }
 
 /// `letter` typed in `list` ([`RowSelection::letter`]): the row it chose is
@@ -1482,21 +1638,48 @@ fn list_menu<D: SelectingListDelegate>(
     cx: &mut Context<ListState<D>>,
 ) -> bool {
     let rows = list.delegate().row_selection();
-    let (first, current) = (rows.first, rows.current());
+    let (laid, current) = (rows.laid, rows.current());
+    // The first row's box as if the current row's section followed it.
+    let first = laid
+        .zip(list_places(list, cx))
+        .zip(current)
+        .map(|((laid, places), current)| {
+            let on = places.section(current) as f64 - laid.section as f64;
+            let mut first = laid.first;
+            first.origin.y += px((on * places.between) as f32);
+            first
+        });
     let menu = key_menu(list.scroll_handle(), first, current, px(0.), window, cx);
     list.delegate_mut().menu_key(menu, window, cx)
 }
 
-/// `list`'s row `row` drawn at `at` in the window ([`RowSelection::first`]).
+/// `list`'s row `row` drawn at `at` in the window ([`LaidRow`]).
 fn list_row_drawn<D: SelectingListDelegate>(
     list: &mut ListState<D>,
     row: usize,
     at: Bounds<Pixels>,
+    cx: &App,
 ) {
     let handle = list.scroll_handle();
     let mut first = at - handle.viewport_bounds().origin;
     first.origin.y -= handle.offset().y + at.size.height * row as f32;
-    list.delegate_mut().row_selection_mut().first = Some(first);
+    let section = section_ends(list.delegate(), cx).partition_point(|&end| end <= row);
+    let rows = list.delegate_mut().row_selection_mut();
+    let before = rows
+        .laid
+        .filter(|laid| laid.first.size.height == first.size.height);
+    let between = before.and_then(|laid| {
+        if laid.section == section {
+            return laid.between;
+        }
+        let sections = section as f32 - laid.section as f32;
+        Some(f32::from(first.top() - laid.first.top()) / sections)
+    });
+    rows.laid = Some(LaidRow {
+        first,
+        section,
+        between,
+    });
 }
 
 /// The focus of `list` shows as no key's from now on ([`RowFocus::cleared`]).
@@ -1535,9 +1718,10 @@ fn list_pressed<D: SelectingListDelegate>(
     // the focus from the query as the press goes on to it.
     window.prevent_default();
     let gnome = toolkit == Toolkit::Gtk;
-    let disabled = list
-        .delegate()
-        .is_item_disabled(IndexPath::default().row(row), cx);
+    let delegate = list.delegate();
+    let disabled = delegate
+        .row_at(row, cx)
+        .is_none_or(|ix| delegate.is_item_disabled(ix, cx));
     if gnome && (!toolkit.answers(event.button) || disabled) {
         return;
     }
@@ -1636,7 +1820,8 @@ pub(super) fn releases(
 /// (`list.takes_focus_at_press`).
 #[derive(IntoElement)]
 pub struct SelectRow {
-    /// The row's index in its section.
+    /// The row's index among its List's rows
+    /// ([`SelectingListDelegate::row_of`]).
     at: usize,
     row: ListRow,
     /// Whose rules the delegate's selection draws it by, the List's marks
@@ -1666,7 +1851,7 @@ impl SelectRow {
         row: ListRow,
         cx: &mut Context<ListState<D>>,
     ) -> Self {
-        let at = ix.row;
+        let at = delegate.row_of(ix, cx);
         let Some(toolkit) = view_of(cx) else {
             let keeps_focus: RowPress =
                 Rc::new(|_: &MouseDownEvent, window: &mut Window, _: &mut App| {
@@ -1688,9 +1873,15 @@ impl SelectRow {
         let disabled = delegate.is_item_disabled(ix, cx);
         let focused = rows.view_focused();
         let picked = |row: Option<usize>| row.is_some_and(|row| rows.is_selected(row));
+        // A header or a footer stands between two sections' rows.
+        let follows = ix.row > 0;
+        let leads = ix.row.saturating_add(1) < delegate.items_count(ix.section, cx);
         let row = row
             .selected(!disabled && rows.is_selected(at))
-            .selected_neighbors(picked(at.checked_sub(1)), picked(at.checked_add(1)))
+            .selected_neighbors(
+                follows && picked(at.checked_sub(1)),
+                leads && picked(at.checked_add(1)),
+            )
             .current(focused && rows.is_current(at))
             .by_key(rows.focus.by_key())
             .view_focused(focused)
@@ -1720,7 +1911,7 @@ impl SelectRow {
         });
         let list = cx.entity().downgrade();
         let drawn: RowDrawn = Box::new(move |place: Bounds<Pixels>, cx: &mut App| {
-            let _ = list.update(cx, |list, _| list_row_drawn(list, at, place));
+            let _ = list.update(cx, |list, cx| list_row_drawn(list, at, place, cx));
         });
         Self {
             at,
@@ -2226,7 +2417,9 @@ fn change_tree<T>(
     change: impl FnOnce(&mut RowSelection, &[bool], (usize, Option<usize>)) -> T,
 ) -> T {
     let (ids, disabled) = tree_rows(tree.read(cx));
-    let view = in_view(tree.read(cx).scroll_handle(), disabled.len());
+    let handle = tree.read(cx).scroll_handle();
+    let places = RowPlaces::even(handle, disabled.len());
+    let view = rows_in_view(handle, places, disabled.len());
     let gone = selection.read(cx).current_gone(&ids, tree.read(cx));
     let (out, current) = selection.update(cx, |selection, cx| {
         let before = selection.rows.clone();
@@ -2372,7 +2565,8 @@ fn tree_key(
     };
     let (current, state) = (selection.read(cx).rows.current(), tree.read(cx));
     let count = (0..).map_while(|row| state.entry(row)).count();
-    let page_row = page_row_of(ask, state.scroll_handle(), count, current);
+    let places = RowPlaces::even(state.scroll_handle(), count);
+    let page_row = page_row_of(ask, state.scroll_handle(), places, current);
     let (act, rows) = change_tree(&selection, &tree, cx, |rows, disabled, (page, _)| {
         let act = rows.asked(ask, (disabled.len(), page), page_row, &off(disabled));
         (act, disabled.len())

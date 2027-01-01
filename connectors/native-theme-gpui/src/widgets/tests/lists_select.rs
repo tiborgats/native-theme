@@ -35,6 +35,9 @@ const ROW_NAMES: [&str; ROWS] = [
 struct Rows {
     rows: RowSelection,
     count: usize,
+    /// How many of them each section holds, each then under a header
+    /// [`HEADER`] high; none, one section of them all without one.
+    sections: &'static [usize],
     disabled: Option<usize>,
     told: Rc<RefCell<Vec<Vec<usize>>>>,
     menus: Vec<KeyMenuPlace>,
@@ -44,8 +47,24 @@ struct Rows {
 impl ListDelegate for Rows {
     type Item = SelectRow;
 
-    fn items_count(&self, _: usize, _: &App) -> usize {
-        self.count
+    fn sections_count(&self, _: &App) -> usize {
+        self.sections.len().max(1)
+    }
+
+    fn items_count(&self, section: usize, _: &App) -> usize {
+        match self.sections.get(section) {
+            Some(count) => *count,
+            None => self.count,
+        }
+    }
+
+    fn render_section_header(
+        &mut self,
+        _: usize,
+        _: &mut Window,
+        _: &mut Context<ListState<Self>>,
+    ) -> Option<impl IntoElement> {
+        (!self.sections.is_empty()).then(|| div().h(px(HEADER)).child("Header"))
     }
 
     fn render_item(
@@ -54,17 +73,18 @@ impl ListDelegate for Rows {
         _: &mut Window,
         cx: &mut Context<ListState<Self>>,
     ) -> Option<SelectRow> {
-        let name = ROW_NAMES.get(ix.row).copied()?;
-        let row = ListRow::new(("select-row", ix.row)).child(
+        let at = self.row_of(ix, cx);
+        let name = ROW_NAMES.get(at).copied()?;
+        let row = ListRow::new(("select-row", at)).child(
             div()
                 .debug_selector(move || name.into())
-                .child(format!("Row {}", ix.row)),
+                .child(format!("Row {at}")),
         );
         Some(SelectRow::new(self, ix, row, cx))
     }
 
-    fn is_item_disabled(&self, ix: IndexPath, _: &App) -> bool {
-        self.disabled == Some(ix.row)
+    fn is_item_disabled(&self, ix: IndexPath, cx: &App) -> bool {
+        self.disabled == Some(self.row_of(ix, cx))
     }
 
     fn set_selected_index(
@@ -112,8 +132,12 @@ impl SelectingListDelegate for Rows {
 /// The list of a [`rows_window`].
 type RowsState = Entity<ListState<Rows>>;
 
-/// The debug selector of the box a view is drawn in.
+/// The debug selector of the box a view is drawn in, and how high it is.
 const VIEW: &str = "select-view";
+const HIGH: f32 = 200.;
+
+/// How high a section's header is.
+const HEADER: f32 = 30.;
 
 /// A window under kde-breeze light drawing [`Rows`] (`disabled`
 /// disabled) through [`SelectingList`] in a box 300 wide and 200 high,
@@ -158,6 +182,20 @@ fn rows_window_with(
     RowsState,
     Rc<RefCell<Vec<Vec<usize>>>>,
 ) {
+    rows_window_in(cx, disabled, searchable, &[])
+}
+
+/// [`rows_window_with`], the rows in `sections` ([`Rows::sections`]).
+fn rows_window_in(
+    cx: &mut TestAppContext,
+    disabled: Option<usize>,
+    searchable: bool,
+    sections: &'static [usize],
+) -> (
+    &mut VisualTestContext,
+    RowsState,
+    Rc<RefCell<Vec<Vec<usize>>>>,
+) {
     let held: Rc<RefCell<Option<RowsState>>> = Rc::default();
     let told: Rc<RefCell<Vec<Vec<usize>>>> = Rc::default();
     let (kept, heard) = (held.clone(), told.clone());
@@ -167,6 +205,7 @@ fn rows_window_with(
             let rows = Rows {
                 rows: RowSelection::new(SelectionMode::Extended),
                 count: ROWS,
+                sections,
                 disabled,
                 told: heard,
                 menus: Vec::new(),
@@ -178,7 +217,7 @@ fn rows_window_with(
         div()
             .debug_selector(|| VIEW.into())
             .w(px(300.))
-            .h(px(200.))
+            .h(px(HIGH))
             .child(SelectingList::new(&state, List::new(&state)))
             .into_any_element()
     });
@@ -603,6 +642,77 @@ fn right_to_left_a_lists_menu_ends_near_the_pointer(base: &mut TestAppContext) {
     let on = last_menu(cx, &state);
     assert_eq!(on.at, away.at);
     assert!(on.ends_at, "the pointer on the point");
+}
+
+/// A list of three sections, the second without rows, selects in all of
+/// them: Down goes on into the next one, a Shift click ranges over its
+/// header, Ctrl+A takes every row, End goes to the last one's last row and
+/// shows it, and Page Down goes as far as the view shows whole rows, the
+/// headers between them counted. Under the first section's rows alone a
+/// press on row 4 would choose row 1.
+#[gpui::test]
+fn a_list_of_several_sections_selects_in_all(base: &mut TestAppContext) {
+    let (cx, state, _) = rows_window_in(base, None, false, &[3, 0, 9]);
+    click_row(cx, 2, Modifiers::none());
+    press(cx, "down");
+    assert_eq!(selected(cx, &state), [3], "Down into the third section");
+    let own = cx.update(|_, cx| state.read(cx).selected_index());
+    assert_eq!(own, Some(IndexPath::default().section(2).row(0)));
+    click_row(cx, 1, Modifiers::none());
+    click_row(cx, 4, Modifiers::shift());
+    assert_eq!(selected(cx, &state), [1, 2, 3, 4], "over the header");
+
+    click_row(cx, 0, Modifiers::none());
+    let (first, second) = (bounds(cx, ROW_NAMES[0]), bounds(cx, ROW_NAMES[1]));
+    let high = f32::from(second.top() - first.top());
+    let whole = (0..ROWS)
+        .filter(|&row| {
+            let header = if row >= 3 { HEADER } else { 0. };
+            (row + 1) as f32 * high + header <= HIGH
+        })
+        .count();
+    press(cx, "pagedown");
+    assert_eq!(current(cx, &state), Some(whole - 1), "Page Down");
+
+    press(cx, "ctrl-a");
+    assert_eq!(selected(cx, &state), (0..ROWS).collect::<Vec<_>>());
+    press(cx, "end");
+    redraw(cx);
+    assert_eq!(selected(cx, &state), [ROWS - 1], "End");
+    let (last, view) = (bounds(cx, ROW_NAMES[ROWS - 1]), bounds(cx, VIEW));
+    assert!(last.bottom() <= view.bottom(), "shown");
+}
+
+/// K1218 in a `List` of several sections: the Menu key's point is the centre
+/// of the current row's box past its section's header, in view and scrolled
+/// out of it.
+#[gpui::test]
+fn the_menu_key_opens_past_a_sections_header(base: &mut TestAppContext) {
+    let (cx, state, _) = rows_window_in(base, None, false, &[3, 9]);
+    click_row(cx, 4, Modifiers::none());
+    press(cx, "menu");
+    let fifth = last_menu(cx, &state);
+    assert_eq!(fifth.item, Some((4, 0)));
+    let row = centre(bounds(cx, ROW_NAMES[4])).y;
+    let off = f32::from(fifth.at.y - row).abs();
+    assert!(off <= 1.5, "{fifth:?} not at row 4's centre, {row:?}");
+
+    click_row(cx, 0, Modifiers::none());
+    let row = f32::from(centre(bounds(cx, ROW_NAMES[0])).y);
+    cx.update(|window, cx| {
+        state.update(cx, |list, cx| {
+            let last = IndexPath::default().section(1).row(8);
+            list.scroll_to_item(last, gpui::ScrollStrategy::Nearest, window, cx);
+        });
+    });
+    redraw(cx);
+    redraw(cx);
+    let down = list_down(cx, &state);
+    assert!(down > 0., "precondition: scrolled to the end");
+    press(cx, "menu");
+    let above = last_menu(cx, &state);
+    let off = (f32::from(above.at.y) - (row - down)).abs();
+    assert!(off <= 1.5, "{above:?} not at row 0, {down} above");
 }
 
 /// The debug selectors of the tree's rows: a folder of three, then two
