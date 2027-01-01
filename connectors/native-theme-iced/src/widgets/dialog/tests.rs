@@ -6,7 +6,7 @@ use iced_core::widget::operation::{self, Focusable, TextInput, focusable};
 use iced_core::{InputMethod, clipboard, window};
 use iced_test::runtime::user_interface::{Cache, State as UiState, UserInterface};
 use iced_widget::{column, container, text};
-use native_theme::{MotionPreference, Preset, Theme as Model, ThemeContext, Timing};
+use native_theme::{MotionPreference, Paint, Preset, Theme as Model, ThemeContext, Timing};
 
 use super::*;
 use crate::widgets::drop_down::tests::{held_key, key_event, not_static_noto_sans};
@@ -812,6 +812,37 @@ fn area_line_only_while_the_content_scrolls() -> TestResult {
             .filter(|&y| stage.px(x, y as f32) == line)
             .count();
         assert_eq!(lines, usize::from(scrolls), "under the header at {height}");
+    }
+    Ok(())
+}
+
+/// The fill the theme states for the button row (WinUI's command space) is
+/// laid over the panel's, inside its line, from where the footer begins to
+/// the panel's foot; above it, and where none is stated, the panel's shows.
+#[test]
+fn the_button_rows_fill_reaches_the_panels_foot() -> TestResult {
+    let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
+    for stated in [false, true] {
+        let mut r = kde();
+        assert!(!r.dialog.button_row.stated.contains(PartStated::FILL));
+        if stated {
+            r.dialog.button_row.fill = Paint::solid(red);
+            r.dialog.button_row.stated |= PartStated::FILL;
+        }
+        let panel_fill = panel_fill(&r)?;
+        let row = if stated { [255, 0, 0] } else { panel_fill };
+        let mut stage = Stage::settled(App::new(r, Content::Box(200.0, 60.0)))?;
+        let (at, ok) = (panel(&mut stage)?, stage.bounds("ok")?);
+        // The footer begins 8 above the buttons; the panel's line is 1.
+        let (x, top, foot) = (at.center_x(), ok.y - 8.0, at.y + at.height);
+        assert_eq!(stage.px(x, top - 1.0), panel_fill, "{stated}: above it");
+        assert_eq!(stage.px(x, top), row, "{stated}: its first row");
+        assert_eq!(stage.px(x, foot - 2.0), row, "{stated}: its last row");
+        assert_ne!(stage.px(x, foot - 1.0), [255, 0, 0], "{stated}: the line");
+        assert_eq!(stage.px(at.x + 1.0, top), row, "{stated}: its first column");
+        assert_ne!(stage.px(at.x, top), [255, 0, 0], "{stated}: the line");
+        // A round corner's pixel inside the line stays clear of the fill.
+        assert_ne!(stage.px(at.x, foot - 1.0), [255, 0, 0], "{stated}");
     }
     Ok(())
 }

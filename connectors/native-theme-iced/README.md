@@ -1240,7 +1240,8 @@ let controls: Column<'_, Message> = column![
   Kirigami's (K269). It is as wide as its widest part where
   `dialog.width_from_content` says so, inside the panel's least and greatest
   size and `dialog.window_margin` from the window's edges; each area has its
-  own padding, and `dialog.area_line` parts them while the content scrolls.
+  own padding, and `dialog.area_line` parts them while the content scrolls;
+  `dialog.button_row`'s fill, where stated, lies under the buttons' area.
   It comes in by `dialog.entrance` and leaves the same way back over
   `dialog.exit_transition` (`Dialog::open(false)`). While it is there the
   window behind takes no input, and a focus the application sets as it
