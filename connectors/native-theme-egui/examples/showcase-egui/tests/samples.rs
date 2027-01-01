@@ -43,7 +43,7 @@ fn whole_page(page: Page, preset: &str) -> Harness<'static, App> {
 }
 
 /// The window's toolbar lays its buttons centred on one line where they differ in height: under
-/// macos-tahoe with an icon theme that has the Preferences icon alone, the two buttons before
+/// kde-breeze, which states no least height of a tool button, with an icon theme that has the Preferences icon alone, the two buttons before
 /// it, their labels in place of their icons, stand on the middle of the taller icon button. In a
 /// row that grows while it is laid they stood at the middle of the height it had before that
 /// button, above it. The icon theme is a fixture in a child process.
@@ -52,14 +52,8 @@ fn whole_page(page: Page, preset: &str) -> Harness<'static, App> {
 fn the_toolbars_text_buttons_stand_level_with_its_icon_button() -> Result<(), String> {
     const NAME: &str = "tests::samples::the_toolbars_text_buttons_stand_level_with_its_icon_button";
     if native_theme_test_fixtures::in_child() {
-        let mut harness = open(
-            egui::Theme::Light,
-            cli(&[
-                ("--theme", "macos-tahoe"),
-                ("--variant", "light"),
-                ("--icon-set", "named"),
-            ]),
-        );
+        let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
+        harness.state_mut().settings.icon = IconSetChoice::Freedesktop("named".into());
         harness.run_steps(SETTLE);
         let [palette, reload, gear] = [
             "chrome.toolbar.command_palette",
@@ -164,7 +158,16 @@ fn a_long_widget_info_title_ends_before_copy() -> Result<(), String> {
     hover_and_settle(&mut harness, pos);
     let copy = place_of(&harness, "chrome.info.copy");
     let title = place_of(&harness, "chrome.info.title");
-    let (text, clip) = words_painted(&harness, TITLE).ok_or("the title is not painted")?;
+    // the title's own text, not the status bar's line of the same words
+    let painted = (harness.output().shapes.iter()).find_map(|clipped| match &clipped.shape {
+        egui::Shape::Text(text)
+            if text.galley.job.text == TITLE && title.expand(1.0).contains(text.pos) =>
+        {
+            Some((text.clone(), clipped.clip_rect))
+        }
+        _ => None,
+    });
+    let (text, clip) = painted.ok_or("the title is not painted")?;
     assert!(
         text.pos.x + text.galley.size().x > copy.left(),
         "the title is no wider than the room before Copy, so this test proves nothing"
