@@ -11,13 +11,29 @@
 
 use native_theme::Scheme;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use std::cell::Cell;
 use std::num::NonZeroIsize;
+
+thread_local! {
+    /// The calls of [`show_scheme`] on this thread, as [`take_asked`] tells
+    /// them.
+    static ASKED: Cell<(u32, Option<Scheme>)> = const { Cell::new((0, None)) };
+}
+
+/// How many times [`show_scheme`] was called on this thread since the last
+/// call of this function, and the scheme of its last call: counted on every
+/// platform, so that the showcases' self-tests see the call itself.
+#[must_use]
+pub fn take_asked() -> (u32, Option<Scheme>) {
+    ASKED.take()
+}
 
 /// Gives the title bar of `window` the scheme `scheme`
 /// ([`native_theme::set_title_bar_scheme`]) on Windows, and does nothing on
 /// another platform. A title bar that cannot be set is reported on stderr and
 /// stays as it is.
 pub fn show_scheme(window: &(impl HasWindowHandle + ?Sized), scheme: Scheme) {
+    ASKED.set((ASKED.get().0.saturating_add(1), Some(scheme)));
     if !cfg!(target_os = "windows") {
         return;
     }
