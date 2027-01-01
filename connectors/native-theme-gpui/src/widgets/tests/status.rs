@@ -2267,7 +2267,21 @@ fn every_presets_sidebar_items_are_the_themes(cx: &mut TestAppContext) {
             // The press gives the sidebar the focus.
             cx.simulate_mouse_down(at, gpui::MouseButton::Left, Modifiers::default());
             settle(cx);
-            check(cx, 1, WidgetState::HOVER | WidgetState::PRESSED);
+            // macOS 15 and 26 draw it chosen at the press, 27 after the click
+            // (macos-rows.md MAC-57.22).
+            let at_press = r.sidebar.interaction
+                == Some(native_theme::SidebarInteraction::NsOutlineView)
+                && r.sidebar.selects_at_press != Some(false);
+            let held = WidgetState::HOVER | WidgetState::PRESSED;
+            check(
+                cx,
+                1,
+                if at_press {
+                    held | WidgetState::SELECTED
+                } else {
+                    held
+                },
+            );
             cx.simulate_mouse_up(at, gpui::MouseButton::Left, Modifiers::default());
             assert_eq!(*chosen.borrow(), [1], "{what}");
             let after = bounds(cx, "after").center();
