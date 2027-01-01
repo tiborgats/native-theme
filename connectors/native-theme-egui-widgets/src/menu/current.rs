@@ -13,7 +13,7 @@ use native_theme_egui::egui::{self, Id, Key};
 use native_theme_egui::native_theme::WidgetState;
 
 use super::mnemonic::{self, MenuMove};
-use crate::keyboard;
+use crate::{keyboard, popups};
 
 mod behind;
 mod buttons;
@@ -21,7 +21,8 @@ mod gtk;
 mod walked;
 
 pub(super) use behind::{asked, shows, shows_of_title, watch};
-pub(crate) use behind::{kept_focus, view_behind};
+pub(crate) use behind::{is_view, kept_focus, view_behind};
+pub(super) use buttons::{is_entered, on_button};
 pub(super) use gtk::let_go;
 pub(super) use walked::{Model, back_from, say, use_keys, use_rows_keys};
 
@@ -44,6 +45,8 @@ struct Drawn {
     last_rows: Vec<Row>,
     titles: Vec<Id>,
     last_titles: Vec<Id>,
+    /// Whether the pass drew a row that cannot be chosen, which is not among the rows.
+    disabled: bool,
 }
 
 impl Drawn {
@@ -59,6 +62,7 @@ impl Drawn {
                 drawn.pass = pass;
                 drawn.last_rows = std::mem::take(&mut drawn.rows);
                 drawn.last_titles = std::mem::take(&mut drawn.titles);
+                drawn.disabled = false;
             }
             add(drawn);
         });
@@ -87,7 +91,22 @@ impl Drawn {
 
     /// Whether a row of a menu was drawn in this pass or the one before.
     fn shown(&self, ctx: &egui::Context) -> bool {
-        self.pass.saturating_add(1) >= ctx.cumulative_pass_nr() && !self.rows.is_empty()
+        let drew = self.disabled || !self.rows.is_empty();
+        drew && self.pass.saturating_add(1) >= ctx.cumulative_pass_nr()
+    }
+
+    /// The row that opens the submenu `menu`, of this pass or the one before; `None` for a menu that
+    /// is none.
+    fn opener(&self, menu: Id) -> Option<Row> {
+        let mut rows = self.rows.iter().chain(&self.last_rows);
+        rows.find(|row| row.submenu && EguiSubMenu::id_from_widget_id(row.row) == menu)
+            .copied()
+    }
+
+    /// Whether `menu` is the menu of a title of a bar of this pass or the one before.
+    fn in_a_bar(&self, menu: Id) -> bool {
+        let mut titles = self.titles.iter().chain(&self.last_titles);
+        titles.any(|title| title.with("popup") == menu)
     }
 
     /// Whether `id` is a title of a bar of this pass or the one before.
@@ -97,6 +116,11 @@ impl Drawn {
             .chain(&self.last_titles)
             .any(|t| *t == id)
     }
+}
+
+/// Whether `id` is a row of a menu that can be chosen, of this pass or the one before.
+pub(crate) fn is_row(ctx: &egui::Context, id: Id) -> bool {
+    Drawn::of(ctx).row(id).is_some()
 }
 
 /// The menus opened one from another from `menu` on, `menu` first; each once.
@@ -212,7 +236,15 @@ pub(super) fn state(
     let menu = find_menu_root(ui).unique_id;
     let now = ctx.cumulative_pass_nr();
     let focus = WidgetState::FOCUSED | WidgetState::FOCUS_VISIBLE;
+    let qt = model.is_none() && super::q_menu_in(ctx);
+    if qt {
+        own_keyboard(ui);
+    }
     if state.contains(WidgetState::DISABLED) {
+        Drawn::add(ctx, now, |drawn| drawn.disabled = true);
+        if qt && !ui.is_sizing_pass() && first_time(ctx, menu, now) {
+            menu_keys(ui, menu, rtl, now);
+        }
         return state;
     }
     Drawn::add(ctx, now, |drawn| {
@@ -224,13 +256,11 @@ pub(super) fn state(
     });
     if model.is_some() {
         walked::own_keyboard(ui);
-    } else if super::q_menu_in(ctx) {
-        keyboard::own_all(ctx, ui.layer_id(), Q_MENU_KEYS);
     }
     if !ui.is_sizing_pass() {
         let asked = first_time(ctx, menu, now);
         match model {
-            None if asked => menu_keys(ui, menu, now),
+            None if asked => menu_keys(ui, menu, rtl, now),
             Some(model) if asked => walked::keys(ui, menu, model, now),
             _ => {}
         }
@@ -278,11 +308,33 @@ pub(super) fn state(
     state
 }
 
-/// The keys a `QMenu` reads ([`menu_keys`]) and its bar ([`Bar::way`]), left in egui's input, which
-/// moves the focus and clicks the focused row by them. The letters of its mnemonics are kept for it,
-/// and with any other key they reach neither the view behind it nor the application (kde-more.md
-/// K1300).
+/// Gives the open `QMenu` of `ui` the window's keyboard, a row of it drawn, one that cannot be chosen
+/// too. The widget behind it that has the focus, a text field or any other, gets no key (kde-more.md
+/// K1300): it keeps the focus until a key takes it to a row, and has it back at the menu's end, as a
+/// view does ([`behind::view_behind`]).
+fn own_keyboard(ui: &egui::Ui) {
+    let ctx = ui.ctx();
+    keyboard::own_all(ctx, ui.layer_id(), Q_MENU_KEYS);
+    let Some(focused) = ui.memory(|m| m.focused()) else {
+        return;
+    };
+    let drawn = Drawn::of(ctx);
+    let of_a_menu = drawn.title(focused) || drawn.row(focused).is_some();
+    if !of_a_menu
+        && !is_view(ctx, focused)
+        && popups::any_open(ctx)
+        && popups::outside(ctx, focused)
+    {
+        view_behind(ctx, focused);
+    }
+}
+
+/// The keys a `QMenu` reads ([`menu_keys`]) and its bar ([`Bar::way`]), which are in the input while
+/// its rows and its title are laid alone ([`keyboard::given`]): egui clicks the focused row by them.
+/// Tab is the month menu's of a calendar. The letters of its mnemonics are kept for it, and neither
+/// the widget behind it nor the application gets a key (kde-more.md K1300).
 const Q_MENU_KEYS: &[Key] = &[
+    Key::Tab,
     Key::ArrowDown,
     Key::ArrowUp,
     Key::ArrowLeft,
@@ -316,18 +368,18 @@ fn first_time(ctx: &egui::Context, menu: Id, now: u64) -> bool {
 }
 
 /// The keys of a `QMenu` that egui's menus lack, taken once a pass for `menu` by its first row
-/// that can be chosen ([`first_time`]), before any of its rows meets the pass's input; the rows
-/// are the pass before's (probe Q15). Home and End move the focus to its first and its last row,
+/// ([`first_time`]), before any of its rows meets the pass's input; the rows
+/// are the pass before's that can be chosen (probe Q15). Home and End move the focus to its first and its last row,
 /// where a row of it has the focus or none has and no submenu of it is open (K574); Page Up and
 /// Page Down do so only from a row of it (K574: menus shorter than a page). Return with no row in
 /// focus puts the focus on the first and runs nothing (K577). Escape in a submenu with no submenu
 /// of its own open closes it alone, its row in the menu below keeping the focus (K578: egui
 /// closes every menu of the chain).
 ///
-/// Over a list, a table or a side bar that has kept the focus ([`behind::view_behind`]) the keys
+/// Over a widget that has kept the focus ([`behind::view_behind`]) the keys
 /// are the menu's all the same (K643): they go on from the row the pointer lights (K1058), from
 /// none as with no widget in focus, and the row they reach takes the focus until the menu closes.
-fn menu_keys(ui: &egui::Ui, menu: Id, now: u64) {
+fn menu_keys(ui: &egui::Ui, menu: Id, rtl: bool, now: u64) {
     let ctx = ui.ctx();
     let drawn = Drawn::of(ctx);
     let rows: Vec<Id> = drawn
@@ -354,6 +406,19 @@ fn menu_keys(ui: &egui::Ui, menu: Id, now: u64) {
     let deepest = MenuState::from_id(ctx, menu, |state| state.open_item).is_none();
     let free = deepest && !on_row && (view || focused.is_none_or(|id| drawn.title(id)));
     let (first, last) = (rows.first().copied(), rows.last().copied());
+    // egui's way back from a row goes to what the menu opened from, and a `QMenu` no bar has does
+    // nothing (K576)
+    let back = if rtl { Key::ArrowRight } else { Key::ArrowLeft };
+    if super::q_menu_in(ctx)
+        && on_row
+        && pressed(ui, back)
+        && drawn.opener(menu).is_none()
+        && !drawn.in_a_bar(menu)
+    {
+        ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, back));
+        ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+        return;
+    }
     let to = if view && (on_row || free) && pressed(ui, Key::ArrowDown) {
         let next = lit.and_then(|at| rows.get(at.saturating_add(1)));
         Some((Key::ArrowDown, next.copied().or(first)))
@@ -399,21 +464,18 @@ fn menu_keys(ui: &egui::Ui, menu: Id, now: u64) {
 }
 
 /// Closes `menu` alone at this pass's Escape where a row of another menu opened it, that row
-/// taking the focus, the key used.
+/// taking the focus, the key used; any other `QMenu` with the menus it is opened from, as egui, which
+/// reads the key once the menu is laid, where that is the application's (`egui::Popup::show`).
 fn close_submenu(ui: &egui::Ui, drawn: &Drawn, menu: Id, now: u64) {
     let ctx = ui.ctx();
-    let parent = drawn
-        .rows
-        .iter()
-        .chain(&drawn.last_rows)
-        .find(|row| row.submenu && EguiSubMenu::id_from_widget_id(row.row) == menu)
-        .copied();
-    if let Some(parent) = parent {
+    if let Some(parent) = drawn.opener(menu) {
         ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
         MenuState::from_id(ctx, parent.menu, |state| state.open_item = None);
         ctx.data_mut(|d| d.insert_temp(closed_key(menu), now));
         ctx.memory_mut(|m| m.request_focus(parent.row));
         ctx.request_repaint();
+    } else if super::q_menu_in(ctx) && popups::in_one(ui) {
+        ui.close();
     }
 }
 
@@ -749,10 +811,12 @@ impl Bar {
     /// right to left where `rtl`. The way into a submenu is Right, from right to left Left
     /// (K246): it goes to the next menu unless the row of a submenu has the focus, at any depth;
     /// the other way from a row of the menu itself. With the focus on a title of a bar, or on
-    /// nothing, both go where no submenu is open. Over a list, a table or a side bar that has kept
+    /// nothing, both go where no submenu is open. Over a widget that has kept
     /// the focus ([`behind::view_behind`]) they go so from the row the pointer lights, and as from
-    /// nothing where it lights none (K575). `None` for any other focus, as a text field's in the
-    /// menu. Where the keys `stay` at the row of a submenu neither leaves it (windows.md E52, E55).
+    /// nothing where it lights none (K575). From a button of egui's own over such a widget they go as
+    /// from a row; whether Right opens a submenu of it shows only once it is laid ([`is_entered`]).
+    /// `None` for any other focus, as a text field's in the menu. Where the keys `stay` at the row of
+    /// a submenu neither leaves it (windows.md E52, E55).
     pub(super) fn way(ui: &egui::Ui, popup: Id, rtl: bool, stay: bool) -> Option<Way> {
         let ctx = ui.ctx();
         let way = if pressed(ui, Key::ArrowRight) {
@@ -762,6 +826,14 @@ impl Bar {
         } else {
             return None;
         };
+        if let Some((menu, _)) = on_button(ctx) {
+            // egui opens a submenu by Right from right to left too
+            let goes = match way {
+                Way::Right => chain(ctx, popup).contains(&menu),
+                Way::Left => menu == popup,
+            };
+            return goes.then_some(way);
+        }
         let into = if rtl { Way::Left } else { Way::Right };
         let drawn = Drawn::of(ctx);
         let focused = ui.memory(|m| m.focused());

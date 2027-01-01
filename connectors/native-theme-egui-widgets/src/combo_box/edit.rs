@@ -20,7 +20,7 @@ use crate::keyboard;
 use crate::keys;
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
-use crate::{scope, small_parts};
+use crate::{popups, scope, small_parts};
 
 /// What an editable drop-down answers ([`ComboBox::show_editable`]).
 #[derive(Clone, Debug)]
@@ -375,6 +375,7 @@ impl ComboBox {
             let laid = list.get_popup_rect();
             let clicked = list.show(|ui| {
                 register_popup(ui, Role::ComboBoxList);
+                popups::no_menu(ui.ctx(), popup);
                 if let Some(model) = model {
                     model.own_beside(ui, id);
                 }

@@ -91,7 +91,8 @@ impl Behind {
 }
 
 /// Says that a popup is open in this pass over a list, a table or a side bar whose widget `holder`
-/// has the focus. Until the popup is closed a menu of Qt's model has the keys as if nothing had the
+/// has the focus, or a `QMenu` of this crate's rows over any widget `holder` that has it
+/// ([`super::own_keyboard`]). Until the popup is closed a menu of Qt's model has the keys as if nothing had the
 /// focus ([`super::menu_keys`], and [`super::buttons`] for one of egui's own buttons), and egui's own
 /// move of the focus by a key takes it to nothing
 /// behind the menu ([`end`]); then the view has the focus again, as KDE's view keeps it all along
@@ -119,7 +120,7 @@ pub(super) fn view(ctx: &egui::Context) -> Option<Id> {
 }
 
 /// Whether `id` is that view.
-pub(super) fn is_view(ctx: &egui::Context, id: Id) -> bool {
+pub(crate) fn is_view(ctx: &egui::Context, id: Id) -> bool {
     view(ctx) == Some(id)
 }
 

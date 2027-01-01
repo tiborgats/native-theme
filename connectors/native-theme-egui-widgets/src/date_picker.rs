@@ -17,7 +17,7 @@ use native_theme_egui::{
 
 use crate::button::{Button, ButtonKind, in_icon_square};
 use crate::combo_box::ComboBox;
-use crate::{dialog, field, menu, popups, scope, text};
+use crate::{dialog, field, keyboard, menu, popups, scope, text};
 
 mod actions;
 mod day;
@@ -478,6 +478,7 @@ impl DatePickerButton<'_> {
         let laid = popup.get_popup_rect();
         let inner = popup.show(|ui| {
             register_popup(ui, Role::Menu);
+            popups::no_menu(ctx, calendar);
             let parts = Parts {
                 picker: self,
                 id,
@@ -857,7 +858,7 @@ impl Parts<'_, '_> {
             .open_bool(&mut open)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClick);
         if self.kdate_picker() && !fresh {
-            month_menu_keys(ui.ctx());
+            keyboard::given(ui.ctx(), || month_menu_keys(ui.ctx()));
         }
         let laid = popup.get_popup_rect();
         let inner = popup.show(|ui| {
@@ -942,6 +943,7 @@ impl Parts<'_, '_> {
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
             .show(|ui| {
                 register_popup(ui, Role::Menu);
+                popups::no_menu(ui.ctx(), popup);
                 let response = match &raised {
                     Some(raised) => raised.show(ui, id, &mut text),
                     None => field::single_line(ui, id, &mut text, width).0,

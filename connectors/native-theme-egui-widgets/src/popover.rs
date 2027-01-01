@@ -7,7 +7,7 @@ use native_theme_egui::native_theme::{PartStated, PartStyle, ResolvedTheme as Nt
 use native_theme_egui::{Note, PixelGrid, ThemeAtlas, grow_popup_from, part_fill};
 
 use crate::parts::{Parts, inside};
-use crate::{reads, scope};
+use crate::{popups, reads, scope};
 
 /// The home of the arrow's fill.
 const FILL_HOME: &str = "popover.arrow.fill";
@@ -42,6 +42,7 @@ pub fn show<R>(
     frame: egui::Frame,
     content: impl FnOnce(&mut egui::Ui) -> R,
 ) -> Option<egui::InnerResponse<R>> {
+    popups::no_menu(popup.ctx(), popup.get_id());
     let atlas = ThemeAtlas::from_ctx(popup.ctx());
     let arrow = atlas
         .as_ref()

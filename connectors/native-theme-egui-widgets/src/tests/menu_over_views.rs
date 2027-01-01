@@ -5,7 +5,7 @@ use super::*;
 
 use std::cell::{Cell, RefCell};
 
-use native_theme_egui::egui::containers::menu::MenuConfig;
+use native_theme_egui::egui::containers::menu::{MenuConfig, SubMenuButton};
 use native_theme_egui::egui::{Event, Key, Modifiers};
 
 use super::mnemonics::typed;
@@ -40,6 +40,8 @@ struct Window {
     asks: Cell<bool>,
     /// Whether the window has a menu bar.
     barred: Cell<bool>,
+    /// Whether the rows of the bar's menus are egui's own buttons.
+    buttons: Cell<bool>,
     /// The bar's first title, in the last pass.
     title: Cell<egui::Rect>,
     /// The widgets beside the view, in the last pass.
@@ -58,6 +60,7 @@ impl Window {
             rows: RefCell::default(),
             asks: Cell::new(false),
             barred: Cell::new(false),
+            buttons: Cell::new(false),
             title: Cell::new(egui::Rect::NOTHING),
             beside: RefCell::default(),
             menu: RefCell::default(),
@@ -111,14 +114,22 @@ impl Window {
         let style = native_theme_egui::role_modifier(ui, Role::Menu, RoleVariant::Normal)
             .unwrap_or_default();
         let row = |ui: &mut egui::Ui, words: &'static str| {
-            let row = ui.add(Item::new(words));
+            let row = if self.buttons.get() {
+                ui.button(words)
+            } else {
+                ui.add(Item::new(words))
+            };
             self.menu.borrow_mut().push((words, row));
         };
         let bar = egui::MenuBar::new().config(MenuConfig::new().style(style));
         let titles = bar.ui(ui, |ui| {
             let (file, _) = BarTitle::new("File").show(ui, |ui| {
                 row(ui, "New");
-                let (more, _) = SubMenu::new("More").show(ui, |ui| row(ui, "Recent"));
+                let (more, _) = if self.buttons.get() {
+                    SubMenuButton::new("More").ui(ui, |ui| row(ui, "Recent"))
+                } else {
+                    SubMenu::new("More").show(ui, |ui| row(ui, "Recent"))
+                };
                 self.menu.borrow_mut().push(("More", more));
             });
             let (help, _) = BarTitle::new("Help").show(ui, |ui| row(ui, "Handbook"));
@@ -378,6 +389,51 @@ fn left_and_right_leave_a_bars_menu_over_a_view() -> TestResult {
                 window.key(Key::Escape);
                 assert!(!window.is_open() && window.in_view(), "{case}: closed");
             }
+            assert_eq!(window.selected(), [1], "{case}");
+        }
+    }
+    Ok(())
+}
+
+/// K171, K575, K576: in a bar's menu of egui's own buttons over a focused view Left and Right go from
+/// the button the keys have reached to the next title's menu, its first button in focus; Right on the
+/// button of a submenu goes into it, from a plain button of that on to the next title, and Left
+/// closes the submenu alone. Before, neither key left File's menu from a button.
+#[test]
+fn left_and_right_leave_a_bars_menu_of_buttons() -> TestResult {
+    let runs: [(&[Key], &str, bool); 6] = [
+        (&[Key::ArrowDown, Key::ArrowRight], "Handbook", false),
+        (&[Key::ArrowDown, Key::ArrowLeft], "Handbook", false),
+        (&[Key::End, Key::ArrowLeft], "Handbook", false),
+        (&[Key::End, Key::ArrowRight], "Recent", true),
+        (
+            &[Key::End, Key::ArrowRight, Key::ArrowRight],
+            "Handbook",
+            false,
+        ),
+        (&[Key::End, Key::ArrowRight, Key::ArrowLeft], "More", true),
+    ];
+    for view in [View::Table, View::SideBar] {
+        for (keys, on, files) in runs {
+            let case = format!("{view:?}, {keys:?}");
+            let window = Window::new(Preset::KdeBreeze, view);
+            let never = egui::SurrenderFocusOn::Never;
+            (window.ctx).options_mut(|o| o.input_options.surrender_focus_on = never);
+            window.barred.set(true);
+            window.buttons.set(true);
+            window.settle(vec![]);
+            window.click(1)?;
+            let file = window.title.get().center();
+            for down in [true, false] {
+                window.settle(pointer(file, down).events);
+            }
+            assert!(window.is_open() && window.in_view(), "{case}: open");
+            for key in keys {
+                window.key(*key);
+            }
+            assert_eq!(window.on(), Some(on), "{case}");
+            let shown = |words| window.menu.borrow().iter().any(|(row, _)| *row == words);
+            assert_eq!(shown("New"), files, "{case}: File's menu");
             assert_eq!(window.selected(), [1], "{case}");
         }
     }

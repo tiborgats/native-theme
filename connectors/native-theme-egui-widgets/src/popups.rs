@@ -36,15 +36,49 @@ pub(crate) fn inside(ctx: &egui::Context, id: egui::Id) -> bool {
     })
 }
 
+/// Whether the widget `id` lies in none, laid by this pass or the one before.
+pub(crate) fn outside(ctx: &egui::Context, id: egui::Id) -> bool {
+    let laid = ctx.viewport(|viewport| {
+        let passes = [&viewport.this_pass, &viewport.prev_pass];
+        passes.iter().any(|pass| pass.widgets.get(id).is_some())
+    });
+    laid && !inside(ctx, id)
+}
+
+/// Where the pass is kept that last showed the popup `id` as no menu ([`no_menu`]).
+fn no_menu_key(id: egui::Id) -> egui::Id {
+    id.with("native_theme_egui_widgets::popups::no menu")
+}
+
+/// Says that the popup `id`, shown in this pass, is no menu, but a popover, a calendar or a list: its
+/// buttons have egui's keys, not a `QMenu`'s, and the application hears its own. egui tells a popup's
+/// kind to its contents alone (egui-0.38.1 `src/containers/popup.rs`, `Popup::show`).
+pub(crate) fn no_menu(ctx: &egui::Context, id: egui::Id) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(no_menu_key(id), pass));
+}
+
+/// Whether the popup `id`, shown in this pass or the one before, may be a menu ([`no_menu`]).
+pub(crate) fn may_be_a_menu(ctx: &egui::Context, id: egui::Id) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    let shown = ctx.data(|d| d.get_temp::<u64>(no_menu_key(id)));
+    shown.is_none_or(|shown| shown.saturating_add(1) < pass)
+}
+
+/// Whether `ui` lies in a popup.
+pub(crate) fn in_one(ui: &egui::Ui) -> bool {
+    let popup = [Some(egui::UiKind::Popup), Some(egui::UiKind::Menu)];
+    ui.stack().iter().any(|stack| popup.contains(&stack.kind()))
+}
+
 /// Whether a popup is open over what stands in `ui`, which then lies in none itself: this pass's
 /// keys are the popup's.
 pub(crate) fn open_over(ui: &egui::Ui) -> bool {
-    let popup = [Some(egui::UiKind::Popup), Some(egui::UiKind::Menu)];
-    any_open(ui.ctx()) && !ui.stack().iter().any(|stack| popup.contains(&stack.kind()))
+    any_open(ui.ctx()) && !in_one(ui)
 }
 
 /// Whether this pass's keys are a popup's, open over the view in `ui` whose widget `holder` has the
-/// focus. The view then acts on none of them, whichever they are, and leaves them in the input; a
+/// focus. The view then acts on none of them, whichever they are, and leaves those in the input; a
 /// menu has them while the focus stays with the view, which has them again once the popup is closed
 /// ([`crate::menu::view_behind`]; kde-more.md K643, K1300; GN-27, GN-84.8). The one place a list, a
 /// table and a side bar ask it, before they take a key.

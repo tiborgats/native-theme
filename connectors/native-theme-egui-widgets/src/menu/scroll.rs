@@ -7,7 +7,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{ThemeAtlas, fill_of};
 
-use crate::{marks, reads, scope};
+use crate::{keyboard, marks, reads, scope};
 
 /// How often the pointer resting on a scroller scrolls the rows a step: about every 50 ms
 /// (kde-more.md K1005, read under load), in seconds.
@@ -211,7 +211,7 @@ pub(super) fn by_keys(ui: &egui::Ui, keys: &[egui::Event]) {
         (egui::Key::PageDown, kept + PAGE * view),
     ]
     .into_iter()
-    .find(|(key, _)| crate::keyboard::presses(keys, *key));
+    .find(|(key, _)| keyboard::presses(keys, *key));
     if let Some((_, to)) = to {
         let to = to.clamp(0.0, (natural - view).max(0.0));
         ui.data_mut(|d| d.insert_temp(key, Asked(to)));
@@ -263,6 +263,13 @@ pub(super) fn record(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, enabled: boo
 /// theme states `GtkPopoverMenu` Home, End and the page keys scroll it there, the current row left
 /// as it is (GN-89.15). A menu that fits is laid as it is.
 pub fn scrolled<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    let ctx = ui.ctx().clone();
+    let add = |ui: &mut egui::Ui| keyboard::apart(&ctx, || add(ui));
+    keyboard::given(&ctx, || with_its_keys(ui, add))
+}
+
+/// [`scrolled`], the menu's keys in the input ([`keyboard::given`]).
+fn with_its_keys<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let look = atlas
         .as_ref()

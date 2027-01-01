@@ -31,20 +31,39 @@ enum View {
 /// What a row is drawn with: the fills on it and the colours of its text.
 type Look = (Vec<egui::Color32>, Vec<egui::Color32>);
 
+/// The presses in this pass's input.
+fn presses(ui: &egui::Ui) -> Vec<Key> {
+    ui.input(|i| {
+        let keys = i.events.iter().filter_map(|event| match event {
+            Event::Key {
+                key, pressed: true, ..
+            } => Some(*key),
+            _ => None,
+        });
+        keys.collect()
+    })
+}
+
 /// A button, a view, and a label with a menu.
 struct Window {
     ctx: egui::Context,
     view: View,
     /// Whether the menu's rows are this crate's own and not egui's buttons.
     own_rows: bool,
+    /// Whether none of them can be chosen.
+    disabled: Cell<bool>,
+    /// Whether the buttons are in a popover and not in a menu.
+    popover: Cell<bool>,
     selected: RefCell<Vec<usize>>,
     rows: RefCell<Vec<egui::Rect>>,
     asks: Cell<bool>,
     before: Cell<Option<egui::Id>>,
     menu: RefCell<Vec<(&'static str, egui::Response)>>,
     ran: RefCell<Vec<&'static str>>,
-    /// The presses the application found in its passes' input.
+    /// The presses the application found in its passes' input, before the view and after the menu.
     heard: RefCell<Vec<Key>>,
+    /// Those it found in the contents of the menu.
+    in_menu: RefCell<Vec<Key>>,
     drawn: RefCell<Vec<egui::epaint::ClippedShape>>,
 }
 
@@ -54,6 +73,8 @@ impl Window {
             ctx: installed_still(&NtTheme::preset(Preset::KdeBreeze)),
             view,
             own_rows,
+            disabled: Cell::new(false),
+            popover: Cell::new(false),
             selected: RefCell::default(),
             rows: RefCell::default(),
             asks: Cell::new(false),
@@ -61,6 +82,7 @@ impl Window {
             menu: RefCell::default(),
             ran: RefCell::default(),
             heard: RefCell::default(),
+            in_menu: RefCell::default(),
             drawn: RefCell::default(),
         };
         window.settle(vec![]);
@@ -69,7 +91,12 @@ impl Window {
 
     /// The window with row 1 selected, the view focused, and its menu open.
     fn opened(view: View, own_rows: bool) -> Result<Self, Box<dyn std::error::Error>> {
-        let window = Self::new(view, own_rows);
+        Self::new(view, own_rows).open()
+    }
+
+    /// The window so.
+    fn open(self) -> Result<Self, Box<dyn std::error::Error>> {
+        let (window, view) = (&self, self.view);
         let at = window.rows.borrow().get(1).ok_or("no row")?.center();
         for down in [true, false] {
             window.settle(pointer(at, down).events);
@@ -80,7 +107,7 @@ impl Window {
         window.asks.set(true);
         window.settle(vec![]);
         assert!(window.is_open(), "{view:?}: open");
-        Ok(window)
+        Ok(self)
     }
 
     fn table(&self, ui: &mut egui::Ui) {
@@ -129,16 +156,8 @@ impl Window {
             self.rows.borrow_mut().clear();
             self.menu.borrow_mut().clear();
             ui.set_max_width(200.0);
-            let heard = ui.input(|i| {
-                let keys = i.events.iter().filter_map(|event| match event {
-                    Event::Key {
-                        key, pressed: true, ..
-                    } => Some(*key),
-                    _ => None,
-                });
-                keys.collect::<Vec<_>>()
-            });
-            self.heard.borrow_mut().extend(heard);
+            let heard = presses(ui);
+            self.heard.borrow_mut().extend(&heard);
             self.before.set(Some(ui.button("before").id));
             match self.view {
                 View::Table => self.table(ui),
@@ -148,9 +167,9 @@ impl Window {
             let rows = |ui: &mut egui::Ui| {
                 for words in WORDS {
                     let row = if self.own_rows {
-                        ui.add(Item::new(words))
+                        ui.add_enabled(!self.disabled.get(), Item::new(words))
                     } else {
-                        ui.button(words)
+                        ui.add_enabled(!self.disabled.get(), egui::Button::new(words))
                     };
                     if row.clicked() {
                         self.ran.borrow_mut().push(words);
@@ -158,14 +177,23 @@ impl Window {
                     }
                     self.menu.borrow_mut().push((words, row));
                 }
+                self.in_menu.borrow_mut().extend(presses(ui));
             };
-            if self.own_rows {
+            let opens = asks.then_some(egui::SetOpenCommand::Bool(true));
+            if self.popover.get() {
+                let frame = egui::Frame::popup(ui.style());
+                let popup = egui::Popup::from_response(&label).open_memory(opens);
+                let _ = crate::popover::show(popup, frame, rows);
+            } else if self.own_rows {
                 let at = asks.then_some(egui::pos2(400.0, 300.0));
                 let _ = ContextMenu::new(&label).by_key(at).show(rows);
             } else {
-                let opens = asks.then_some(egui::SetOpenCommand::Bool(true));
                 let _ = egui::Popup::menu(&label).open_memory(opens).show(rows);
             }
+            // what came after the view and the menu, where that was not in the input before them
+            let after = presses(ui);
+            let after = after.iter().filter(|key| !heard.contains(key));
+            self.heard.borrow_mut().extend(after);
         });
         *self.drawn.borrow_mut() = out.shapes;
     }
@@ -294,8 +322,10 @@ fn the_keys_go_on_from_the_button_under_the_pointer() -> TestResult {
 
 /// K580, K1300: a letter does nothing in the menu and reaches neither the view, which would find a
 /// row by it, nor the application, and neither do Ctrl with a letter and Space, with the focus
-/// still on the view and on a button; once the menu is closed the application hears them again.
-/// Without the keys taken from the input the application heard each.
+/// still on the view and on a button; nor do the keys the menu acts on, the one that runs a row or
+/// closes the menu too, which the application does not find in the menu's own contents either. Once
+/// the menu is closed the application hears them again. Without the keys taken from the input the
+/// application heard each.
 #[test]
 fn no_other_key_passes_an_open_menu() -> TestResult {
     for (view, own_rows) in [
@@ -303,7 +333,7 @@ fn no_other_key_passes_an_open_menu() -> TestResult {
         (View::SideBar, false),
         (View::Table, true),
     ] {
-        for first in [None, Some(Key::ArrowDown)] {
+        for (first, closes) in [(None, Key::Escape), (Some(Key::ArrowDown), Key::Enter)] {
             let case = format!("{view:?}, {first:?}, its own rows {own_rows}");
             let window = Window::opened(view, own_rows)?;
             if let Some(key) = first {
@@ -324,12 +354,171 @@ fn no_other_key_passes_an_open_menu() -> TestResult {
             assert!(window.is_open(), "{case}: open");
             assert_eq!(window.on(), on, "{case}: the focus");
             assert_eq!(window.selected(), [1], "{case}");
-            window.key(Key::Escape);
+            for key in [
+                Key::ArrowDown,
+                Key::ArrowUp,
+                Key::ArrowLeft,
+                Key::ArrowRight,
+                Key::End,
+                Key::Home,
+                Key::PageDown,
+                Key::PageUp,
+            ] {
+                window.key(key);
+                assert!(window.is_open(), "{case}, {key:?}: open");
+            }
+            assert_eq!(window.on(), Some("Open"), "{case}: the keys act");
+            assert_eq!(window.selected(), [1], "{case}: the keys that move");
+            window.key(closes);
             assert!(!window.is_open() && window.in_view(), "{case}: closed");
-            window.heard.take();
+            let ran = usize::from(closes == Key::Enter);
+            assert_eq!(window.ran.borrow().len(), ran, "{case}, {closes:?}");
+            assert!(window.heard.borrow().is_empty(), "{case}, {closes:?}");
+            assert!(window.in_menu.borrow().is_empty(), "{case}, {closes:?}");
             window.key_with(Modifiers::CTRL, Key::S);
             assert_eq!(*window.heard.borrow(), [Key::S], "{case}: closed");
         }
+    }
+    Ok(())
+}
+
+/// K1300: a menu none of whose rows can be chosen has the keyboard too, and Escape closes it. Were
+/// it taken for no menu, Ctrl with a letter and the arrows would go past it.
+#[test]
+fn a_menu_of_disabled_rows_has_the_keyboard() -> TestResult {
+    for own_rows in [false, true] {
+        let case = format!("its own rows {own_rows}");
+        let window = Window::new(View::Table, own_rows);
+        window.disabled.set(true);
+        let window = window.open()?;
+        window.heard.take();
+        window.key_with(Modifiers::CTRL, Key::S);
+        for key in [Key::ArrowDown, Key::End, Key::Enter, Key::Space] {
+            window.key(key);
+        }
+        assert!(window.heard.borrow().is_empty(), "{case}");
+        assert!(window.is_open() && window.in_view(), "{case}: open");
+        assert_eq!(window.selected(), [1], "{case}");
+        window.key(Key::Escape);
+        assert!(!window.is_open() && window.in_view(), "{case}: closed");
+        assert!(window.heard.borrow().is_empty(), "{case}: Escape");
+        assert!(window.ran.borrow().is_empty(), "{case}");
+    }
+    Ok(())
+}
+
+/// A popover of buttons over a focused view is no menu: the application hears its shortcut, its
+/// function key and a letter, Tab goes to the popover's buttons, and Space clicks one. Were it taken
+/// for a `QMenu` none of them would do anything.
+#[test]
+fn a_popover_is_no_menu() -> TestResult {
+    for view in [View::Table, View::SideBar] {
+        let window = Window::new(view, false);
+        window.popover.set(true);
+        let window = window.open()?;
+        window.heard.take();
+        window.key_with(Modifiers::CTRL, Key::S);
+        window.key(Key::F5);
+        window.settle(typed('r', false, false).1);
+        assert_eq!(
+            *window.heard.borrow(),
+            [Key::S, Key::F5, Key::R],
+            "{view:?}"
+        );
+        assert!(window.is_open(), "{view:?}: open");
+        assert_eq!(window.selected(), [1], "{view:?}");
+        // past the view's own widgets and the label
+        for _ in 0..8 {
+            if window.on().is_none() {
+                window.key(Key::Tab);
+            }
+        }
+        let on = window.on().ok_or("Tab reached no button")?;
+        window.key(Key::Space);
+        assert_eq!(*window.ran.borrow(), [on], "{view:?}");
+    }
+    Ok(())
+}
+
+/// K1300: a text field that has the focus gets no key and no text while a menu of this crate's rows
+/// is open: not the letters, what an input method types, the arrows, nor the key that runs a row or
+/// closes the menu. Its caret stays, the keys go to the menu's rows, and the field has the focus
+/// again once it is closed. Without it the letters and the arrows were the field's.
+#[test]
+fn a_field_behind_a_menu_gets_no_key() -> TestResult {
+    use native_theme_egui::egui::ImeEvent;
+    for closes in [Key::Enter, Key::Escape] {
+        let ctx = installed_still(&NtTheme::preset(Preset::KdeBreeze));
+        let field = egui::Id::unique("the field");
+        let text = RefCell::new("abc".to_owned());
+        let (rows, ran) = (RefCell::new(Vec::new()), RefCell::new(Vec::new()));
+        let asks = Cell::new(false);
+        let settle = |events: Vec<Event>| {
+            for events in [events, vec![], vec![], vec![]] {
+                let asks = asks.take().then_some(egui::pos2(400.0, 300.0));
+                let _ = pass(&ctx, egui::RawInput { events, ..idle() }, |ui| {
+                    let mut text = text.borrow_mut();
+                    ui.add(egui::TextEdit::singleline(&mut *text).id(field));
+                    let label = ui.add(egui::Label::new("a label").sense(egui::Sense::click()));
+                    rows.borrow_mut().clear();
+                    let _ = ContextMenu::new(&label).by_key(asks).show(|ui| {
+                        for words in WORDS {
+                            let row = ui.add(Item::new(words));
+                            if row.clicked() {
+                                ran.borrow_mut().push(words);
+                            }
+                            rows.borrow_mut().push(row.id);
+                        }
+                    });
+                });
+            }
+        };
+        let key = |key| {
+            let event = |pressed| Event::Key {
+                key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            };
+            settle(vec![event(true)]);
+            settle(vec![event(false)]);
+        };
+        let caret = || {
+            let state = egui::TextEdit::load_state(&ctx, field)?;
+            state.cursor.char_range()
+        };
+        let focused = || ctx.memory(|m| m.focused());
+        let row = |at: usize| rows.borrow().get(at).copied();
+        settle(vec![]);
+        ctx.memory_mut(|m| m.request_focus(field));
+        settle(vec![]);
+        key(Key::ArrowLeft);
+        let before = caret();
+        assert!(before.is_some(), "a caret in the field");
+        asks.set(true);
+        settle(vec![]);
+        assert!(egui::Popup::is_any_open(&ctx), "open");
+        settle(typed('x', false, false).1);
+        settle(vec![Event::Ime(ImeEvent::Commit("日".to_owned()))]);
+        for side in [Key::ArrowLeft, Key::ArrowRight] {
+            key(side);
+        }
+        assert_eq!(focused(), Some(field), "no row reached yet");
+        assert_eq!(caret(), before, "the sides");
+        for (to, at) in [(Key::ArrowDown, 0), (Key::End, 2), (Key::Home, 0)] {
+            key(to);
+            assert!(row(at).is_some() && focused() == row(at), "{to:?}");
+        }
+        key(closes);
+        assert!(!egui::Popup::is_any_open(&ctx), "{closes:?}: closed");
+        let runs: &[&str] = if closes == Key::Enter { &["Open"] } else { &[] };
+        assert_eq!(*ran.borrow(), runs, "{closes:?}");
+        assert_eq!(*text.borrow(), "abc", "{closes:?}");
+        assert_eq!(focused(), Some(field), "{closes:?}: the field again");
+        assert_eq!(caret(), before, "{closes:?}");
+        settle(vec![Event::Text("x".to_owned())]);
+        assert_eq!(*text.borrow(), "abxc", "{closes:?}: its keys again");
     }
     Ok(())
 }

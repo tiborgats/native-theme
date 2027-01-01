@@ -29,7 +29,7 @@ use crate::button::in_icon_square;
 use crate::fade::outer_fade;
 use crate::indicator::{Outline, line_inset, under_line};
 use crate::radio_button::EGUI_DOT_DIVISOR;
-use crate::{fade, keys, look, marks, popups, reads, scope, text};
+use crate::{fade, keyboard, keys, look, marks, popups, reads, scope, text};
 
 mod current;
 pub(crate) mod mnemonic;
@@ -37,7 +37,7 @@ mod scroll;
 mod title_place;
 
 use current::Bar;
-pub(crate) use current::{kept_focus, view_behind};
+pub(crate) use current::{is_row, is_view, kept_focus, view_behind};
 pub use mnemonic::{AltShortcut, ShortcutPress, alt_shortcut_press, alt_shortcuts};
 use mnemonic::{Keep, Marked};
 pub use scroll::scrolled;
@@ -248,6 +248,14 @@ impl<'a> Item<'a> {
 
 impl egui::Widget for Item<'_> {
     fn ui(self, ui: &mut egui::Ui) -> egui::Response {
+        let ctx = ui.ctx().clone();
+        keyboard::given(&ctx, || self.with_its_keys(ui))
+    }
+}
+
+impl Item<'_> {
+    /// Adds the item, its menu's keys in the input ([`keyboard::given`]).
+    fn with_its_keys(self, ui: &mut egui::Ui) -> egui::Response {
         let mut response = draw(ui, self.row, false, false);
         current::let_go(&mut response);
         scroll::record(ui, response.id, response.rect, response.enabled());
@@ -325,6 +333,17 @@ impl<'a> SubMenu<'a> {
 
     /// The row, and the submenu's contents `add` where it is open.
     pub fn show<R>(
+        self,
+        ui: &mut egui::Ui,
+        add: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> (egui::Response, Option<egui::InnerResponse<R>>) {
+        let ctx = ui.ctx().clone();
+        let add = |ui: &mut egui::Ui| keyboard::apart(&ctx, || add(ui));
+        keyboard::given(&ctx, || self.with_its_keys(ui, add))
+    }
+
+    /// [`Self::show`], the keys of its menu in the input ([`keyboard::given`]).
+    fn with_its_keys<R>(
         self,
         ui: &mut egui::Ui,
         add: impl FnOnce(&mut egui::Ui) -> R,
@@ -754,6 +773,17 @@ impl<'a> BarTitle<'a> {
         ui: &mut egui::Ui,
         add: impl FnOnce(&mut egui::Ui) -> R,
     ) -> (egui::Response, Option<egui::InnerResponse<R>>) {
+        let ctx = ui.ctx().clone();
+        let add = |ui: &mut egui::Ui| keyboard::apart(&ctx, || add(ui));
+        keyboard::given(&ctx, || self.with_its_keys(ui, add))
+    }
+
+    /// [`Self::show`], the keys of an open menu in the input ([`keyboard::given`]).
+    fn with_its_keys<R>(
+        self,
+        ui: &mut egui::Ui,
+        add: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> (egui::Response, Option<egui::InnerResponse<R>>) {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|a| a.resolved(ui.ctx())) else {
             return MenuButton::new(self.laid(ui, None).0).ui(ui, add);
@@ -823,6 +853,7 @@ impl<'a> BarTitle<'a> {
                 .map(|last| egui::Popup::default_response_id(&last))
                 .filter(|_| open && (qt || win_ui || gtk))
                 .and_then(|popup| Bar::way(ui, popup, rtl && qt, win_ui));
+            let button = way.and_then(|_| current::on_button(ui.ctx()));
             let right = qt && open && current::right_clicked_on_bar(ui, bar_rect);
             let first = text::next_shape(ui);
             let repeats = if keyed {
@@ -846,7 +877,9 @@ impl<'a> BarTitle<'a> {
                     .request_discard("a menu kept open at a right press on its bar");
             }
             bar.title(ui, (response.id, popup), response.rect, (enabled, false));
-            if let Some(way) = way {
+            // the Right that has opened a submenu of egui's own button goes no further (K576)
+            let entered = button.is_some_and(|button| current::is_entered(ui.ctx(), button));
+            if let Some(way) = way.filter(|way| !entered || *way == current::Way::Left) {
                 bar.go(ui, popup, way);
             }
             if let Some(shown) = &inner {
@@ -890,6 +923,12 @@ impl<'a> BarTitle<'a> {
     /// none it is [`BarTitle::show`] with an empty menu, as egui's own `MenuButton`. With no atlas
     /// installed it is egui's own `MenuButton`, its menu empty.
     pub fn empty(self, ui: &mut egui::Ui) -> egui::Response {
+        let ctx = ui.ctx().clone();
+        keyboard::given(&ctx, || self.empty_with_its_keys(ui))
+    }
+
+    /// [`Self::empty`], the keys of an open menu in the input ([`keyboard::given`]).
+    fn empty_with_its_keys(self, ui: &mut egui::Ui) -> egui::Response {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let Some(r) = atlas.as_ref().and_then(|a| a.resolved(ui.ctx())) else {
             return MenuButton::new(self.laid(ui, None).0).ui(ui, |_| ()).0;
@@ -919,7 +958,7 @@ impl<'a> BarTitle<'a> {
                 .inner;
         }
         if !q_menu(r) {
-            return self.show(ui, |_| ()).0;
+            return self.with_its_keys(ui, |_| ()).0;
         }
         let mark = self.marked.as_ref().map(Marked::mark);
         let bar_rect = ui.min_rect();
@@ -1147,7 +1186,8 @@ impl<'a> ContextMenu<'a> {
                 current::shows(ctx, id, |_| None);
             }
         }
-        let shown = popup.show(add)?;
+        let add = |ui: &mut egui::Ui| keyboard::apart(ctx, || add(ui));
+        let shown = keyboard::given(ctx, || popup.show(add))?;
         current::use_keys(ctx);
         current::asked(ctx, id, shown.response.layer_id);
         let rect = shown.response.rect;
@@ -1888,12 +1928,15 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         };
         current::say(ui.ctx(), menu_id, id, words);
     }
-    let pass = if enabled && lights_one_row(r) {
-        current::state(ui, id, arrow, rtl, model, look::pass_state(ui, id))
-    } else if enabled {
+    let pass = if enabled {
         look::pass_state(ui, id)
     } else {
         WidgetState::DISABLED
+    };
+    let pass = if lights_one_row(r) {
+        current::state(ui, id, arrow, rtl, model, pass)
+    } else {
+        pass
     };
     let q = row_state(enabled, pass, open);
     let menu = &r.menu;

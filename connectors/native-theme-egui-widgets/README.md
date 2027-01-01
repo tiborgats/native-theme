@@ -798,14 +798,31 @@ egui_extras' own `TableBuilder::striped`.
   menu keeps the focus it has, for the rows that act on it: Down then goes to the
   first row and Up to the last. Not measured, and chosen here: AppKit's Up stays on the first
   row; Enter and Space on a row run it and close every menu.
+- While a menu of this crate's rows is open under `q_menu`, neither the application nor
+  the widget behind it, a text field too, gets a key, the arrows, Return and Escape
+  included (K1300), nor what an input method types. The widget has the focus again once
+  the menu is closed; egui draws a text field without its caret and its selection while
+  a row has it. A widget of the application's own in such a menu is clicked by Return,
+  and only one that takes a drag, a field or a slider, reads the other keys. A menu the
+  application holds open itself (`egui::Popup::open_bool`) keeps egui's keys.
 - Under `q_menu` a menu of egui's own buttons (`egui::Popup::menu`,
   `Response::context_menu`) over a focused table, list or side bar has a `QMenu`'s
-  arrows, Home, End, page keys and Return, and no key reaches the view behind it or the
+  arrows, Home, End, page keys, Return and Escape, in a `menu::BarTitle` Left and Right
+  to the next title's menu too, and no key reaches the view behind it or the
   application (K1300). Its buttons mark no letter, so none does anything in it (K580);
   Return runs a button, and the menu closes only where the application closes it
-  (`Ui::close`); a menu with a text field or a slider of egui's keeps egui's own keys.
+  (`Ui::close`); an arrow that comes to a submenu's button opens the submenu, as
+  egui's; Escape closes a submenu alone, but every menu where the pointer rests on the
+  submenu's button, at which egui would open it again; a menu with a text field or a
+  slider of egui's keeps egui's own keys.
   Letters need rows of `menu::Item` and `menu::SubMenu`. Over anything else that has the
-  focus such a menu has egui's keys, and the application hears the others.
+  focus, a text field too, such a menu has egui's keys, and the application hears the
+  others: egui tells a menu from no other popup, and one under a field may complete what
+  is typed in it.
+- For the same reason a bare `egui::Popup` with buttons, open over a focused table, list
+  or side bar under `q_menu`, counts as such a menu, whatever it is. `popover::show`,
+  the calendar and the lists of the drop-downs do not: their buttons have egui's keys,
+  and the application hears its own.
 - Tab does nothing in a menu open under `q_menu` (not measured, and chosen here).
 - `list.takes_focus_at_press` says whether a press on a row gives the list or the
   table the focus, where the theme states no Qt view: `true`, it does; `false`,

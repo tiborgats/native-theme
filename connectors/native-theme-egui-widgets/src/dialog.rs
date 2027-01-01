@@ -24,6 +24,7 @@ use native_theme_egui::{
 
 use crate::button::{Button, ButtonKind, in_icon_square, tool_margin};
 use crate::indicator::Outline;
+use crate::keyboard::click_on;
 use crate::{keys, popups, reads, scope, small_parts, text};
 
 pub(crate) mod row_button;
@@ -1587,16 +1588,6 @@ fn closes<R>(modal: &egui::ModalResponse<R>, held: bool) -> bool {
     outside
         || modal.response.should_close()
         || (modal.is_top_modal && !modal.any_popup_open && escape())
-}
-
-/// The event that clicks `button`, whatever has the focus.
-fn click_on(button: egui::Id) -> egui::Event {
-    egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
-        action: egui::accesskit::Action::Click,
-        target_tree: egui::accesskit::TreeId::ROOT,
-        target_node: button.accesskit_id(),
-        data: None,
-    })
 }
 
 /// Half of the room `spare` a box leaves, a whole number of points, the half rounded up, so the

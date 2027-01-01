@@ -597,6 +597,7 @@ impl ComboBox {
                 let knows = !rows.is_empty();
                 let contents = |ui: &mut egui::Ui| {
                     register_popup(ui, Role::ComboBoxList);
+                    popups::no_menu(ui.ctx(), ui.layer_id().id);
                     if let Some(model) = model {
                         model.own_keyboard(ui, button_id, knows);
                     }
