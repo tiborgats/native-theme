@@ -54,7 +54,9 @@
 //! ```
 //!
 //! The OS theme is installed the same way from `Theme::from_system_or_default()`, resolved
-//! in each scheme with the context it carries (`Theme::context`).
+//! in each scheme with the context it carries (`Theme::context`), told the window's scale and,
+//! on Linux, its display backend (`ThemeContext::with_display_scale`, `with_display_backend`),
+//! as the README's Quick start does.
 //!
 //! The crate's README covers the rest: the OS theme in both schemes, the window background
 //! under eframe, the per-widget geometry, fonts and icons, the features, accessibility, the

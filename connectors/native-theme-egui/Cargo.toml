@@ -118,8 +118,9 @@ epaint_default_fonts = { version = "0.38.0", features = ["monochrome_emoji_fonts
 # `serde_json` is dev-only (`native-theme/Cargo.toml:134`).
 serde_json = "1.0.151"
 toml = { workspace = true }
-# The README's title bar example, compiled as a doctest: eframe gives a window's
-# handle in this crate's types and does not re-export it. The version eframe
+# The README's Quick start and title bar example, compiled as doctests, and the
+# showcase read a window's handle, which eframe gives in this crate's types and
+# does not re-export. The version eframe
 # requires, already in Cargo.lock.
 raw-window-handle = "0.6.2"
 # The showcase draws every widget of the companion widget crate. A path with no version:

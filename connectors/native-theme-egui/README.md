@@ -100,6 +100,7 @@ Verified against ecolor 0.38.1, eframe 0.38.1, egui 0.38.1, egui-wgpu 0.38.1, eg
 [dependencies]
 eframe = "0.38.0"
 native-theme-egui = { version = "0.8", features = ["native"] }
+raw-window-handle = "0.6"
 ```
 
 Install the OS theme once when `eframe` gives you `egui::Context`. The atlas
@@ -110,7 +111,8 @@ preset:
 
 ```rust,no_run
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::{Scheme, Theme};
+use native_theme_egui::native_theme::{DisplayBackend, Scheme, Theme};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 struct MyApp;
 
@@ -125,9 +127,24 @@ impl eframe::App for MyApp {
     }
 }
 
-fn install(ctx: &egui::Context) -> Result<(), Box<dyn std::error::Error>> {
+// See "The window's display backend" below.
+fn display_backend(window: &impl HasWindowHandle) -> Option<DisplayBackend> {
+    match window.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_) => Some(DisplayBackend::X11),
+        RawWindowHandle::Wayland(_) => Some(DisplayBackend::Wayland),
+        _ => None,
+    }
+}
+
+fn install(
+    ctx: &egui::Context,
+    backend: Option<DisplayBackend>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let theme = Theme::from_system_or_default();
-    let os = theme.context().clone().with_display_scale(ctx.pixels_per_point());
+    let mut os = theme.context().clone().with_display_scale(ctx.pixels_per_point());
+    if let Some(backend) = backend {
+        os = os.with_display_backend(backend);
+    }
     let [light, light_inactive, dark, dark_inactive] = [
         os.clone().with_scheme(Scheme::Light),
         os.clone().with_scheme(Scheme::Light).with_window_active(false),
@@ -149,7 +166,7 @@ fn main() -> eframe::Result {
         "my-app",
         eframe::NativeOptions::default(),
         Box::new(|cc| {
-            if let Err(error) = install(&cc.egui_ctx) {
+            if let Err(error) = install(&cc.egui_ctx, display_backend(cc)) {
                 eprintln!("the theme was not installed: {error}");
             }
             Ok(Box::new(MyApp))
@@ -194,7 +211,8 @@ struct MyApp {
 }
 
 impl MyApp {
-    /// Called each pass, with the Quick start's `install`.
+    /// Called each pass, with a closure that runs the Quick start's
+    /// `install(ctx, display_backend(frame))`.
     fn follow_scale(&mut self, ctx: &egui::Context, install: impl Fn(&egui::Context)) {
         let scale = ctx.pixels_per_point();
         if self.display_scale != scale {
@@ -204,6 +222,19 @@ impl MyApp {
     }
 }
 ```
+
+### The window's display backend
+
+On Linux a window stands on an X server or on a Wayland compositor, and
+`ThemeContext::with_display_backend` tells a theme which. X11's font size holds
+the desktop's text scale already, and the window takes its scale from that
+size, so a theme on X11 must not apply the text scale again. Without the call
+the session's type decides, and that is wrong for a program that runs through
+Xwayland in a GNOME Wayland session: its text is scaled twice. eframe has made
+the window before it makes the application, so the Quick start reads the
+window's handle from the `CreationContext`, and no frame is drawn without the
+backend; `eframe::Frame` gives the same handle later. On macOS and Windows
+there is no backend to tell.
 
 ### Bundled preset + palette
 
@@ -640,11 +671,18 @@ palette with `with_palette`, anything else with a `ThemePatch` (`with_patch`).
 
 ```rust,no_run
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::{Color, Scheme, Theme};
+use native_theme_egui::native_theme::{Color, DisplayBackend, Scheme, Theme};
 
-fn install_customised(ctx: &egui::Context) -> Result<(), Box<dyn std::error::Error>> {
+// `backend` is the Quick start's `display_backend(cc)`.
+fn install_customised(
+    ctx: &egui::Context,
+    backend: Option<DisplayBackend>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let theme = Theme::from_system()?.with_accent(Color::from_hex("#ff6600")?);
-    let os = theme.context().clone().with_display_scale(ctx.pixels_per_point());
+    let mut os = theme.context().clone().with_display_scale(ctx.pixels_per_point());
+    if let Some(backend) = backend {
+        os = os.with_display_backend(backend);
+    }
     let [light, light_inactive, dark, dark_inactive] = [
         os.clone().with_scheme(Scheme::Light),
         os.clone().with_scheme(Scheme::Light).with_window_active(false),
@@ -661,16 +699,22 @@ fn install_customised(ctx: &egui::Context) -> Result<(), Box<dyn std::error::Err
 
 ```rust,no_run
 use native_theme_egui::egui;
-use native_theme_egui::native_theme::{Scheme, Theme};
+use native_theme_egui::native_theme::{DisplayBackend, Scheme, Theme};
 use native_theme_egui::{ThemeAtlas, ThemeWatcher};
 
 struct MyApp {
     watcher: Option<ThemeWatcher>,
 }
 
-fn rebuild(display_scale: f32) -> native_theme_egui::native_theme::Result<ThemeAtlas> {
+fn rebuild(
+    display_scale: f32,
+    backend: Option<DisplayBackend>,
+) -> native_theme_egui::native_theme::Result<ThemeAtlas> {
     let theme = Theme::from_system()?;
-    let os = theme.context().clone().with_display_scale(display_scale);
+    let mut os = theme.context().clone().with_display_scale(display_scale);
+    if let Some(backend) = backend {
+        os = os.with_display_backend(backend);
+    }
     let [light, light_inactive, dark, dark_inactive] = [
         os.clone().with_scheme(Scheme::Light),
         os.clone().with_scheme(Scheme::Light).with_window_active(false),
@@ -687,10 +731,11 @@ fn rebuild(display_scale: f32) -> native_theme_egui::native_theme::Result<ThemeA
 }
 
 impl MyApp {
-    fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    // `backend` is the Quick start's `display_backend(cc)`.
+    fn new(cc: &eframe::CreationContext<'_>, backend: Option<DisplayBackend>) -> Self {
         let ctx = cc.egui_ctx.clone();
-        let watcher =
-            ThemeWatcher::start(&cc.egui_ctx, move || rebuild(ctx.pixels_per_point())).ok();
+        let rebuilt = move || rebuild(ctx.pixels_per_point(), backend);
+        let watcher = ThemeWatcher::start(&cc.egui_ctx, rebuilt).ok();
         Self { watcher }
     }
 }
@@ -711,8 +756,9 @@ impl eframe::App for MyApp {
 `rebuild` runs on the watcher thread on every OS theme change and must build
 exactly what the application built at start-up, every builder input included;
 `ThemeWatcher::system_rebuild` is the ready-made one for an application with
-no fonts or style patch of its own; it tells the themes no display scale (see
-"The window's scale"). The watcher clears native-theme's
+no fonts or style patch of its own; it tells the themes no display scale and no
+display backend (see "The window's scale" and "The window's display backend").
+The watcher clears native-theme's
 detection caches before each rebuild, wakes egui, keeps the installed atlas
 when a rebuild fails (its message in `last_error`), and stops when dropped.
 KDE Plasma, GNOME and Budgie, macOS and Windows are watched; where no
