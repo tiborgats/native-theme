@@ -301,7 +301,9 @@ impl CheckRow<'_> {
 /// and its keys are the table's ([`Look`](crate::table::Look),
 /// [`Rows::row`](crate::table::Rows::row)) but for a list's
 /// own (kde-more.md K271, K275, K277): Tab and Shift+Tab pass the focus on, as a
-/// `QListWidget` takes no Tab; Home and End go to the first and the last row, PageDown and
+/// `QListWidget` takes no Tab, and Ctrl+Tab and Ctrl+Shift+Tab do nothing (K293), but that they
+/// end the wait a press starts, as any key (K363; a list of no rows passes them on as Tab, not
+/// measured); Home and End go to the first and the last row, PageDown and
 /// PageUp a page down and up, each doing nothing where that row is disabled, from a disabled
 /// current row too. The Menu key asks for the menu at the current row's centre
 /// ([`ListOutput::menu_key_point`]; K300, KQ-72.2), as the table's.

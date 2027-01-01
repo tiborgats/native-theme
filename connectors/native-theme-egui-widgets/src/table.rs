@@ -1189,7 +1189,8 @@ fn short_of(target: usize, from: usize, disabled: &[usize]) -> Option<usize> {
 /// K275 (2), K277). With no current item every moving key makes the first row that is not
 /// disabled current, its first cell, and Space and Ctrl+Space do nothing; with every row
 /// disabled no key makes one current, and Tab leaves. A `list` (a `QListWidget`, which takes
-/// no Tab) leaves Tab and Shift+Tab to the focus, and its Home, End, PageDown and PageUp go to
+/// no Tab) leaves Tab and Shift+Tab to the focus (with Ctrl, where it has rows, [`take_keys`]
+/// takes them and they do nothing, K293), and its Home, End, PageDown and PageUp go to
 /// the first row, the last, and a page down and up, nothing where that row is disabled, from a
 /// disabled current row too (K275 (2), K277).
 fn moved(
@@ -1340,7 +1341,8 @@ fn key_went_down(input: &egui::InputState, before: egui::Modifiers) -> bool {
 /// they were pressed, each taken from egui's input so no widget of the table acts on it too,
 /// egui's move of its focus by Tab or an arrow called off, the rows `disabled` passed over; a Tab
 /// the view leaves ([`Moved::Leaves`]) is left in the input with the keys after it, and egui
-/// moves the focus on: `cursor` with the item they leave current; whether one moved or chose it,
+/// moves the focus on, but Ctrl+Tab and Ctrl+Shift+Tab in a `list` of rows, which do nothing and
+/// keep the focus (kde-more.md K293, K363): `cursor` with the item they leave current; whether one moved or chose it,
 /// the row the last one chose and whether Ctrl was held for it, and where a Tab leaves, whether
 /// it is a Shift+Tab. Where the table keeps its selection (`acts`, [`Table::selection`]), what
 /// each key does to it, in their order, and Ctrl+A taken too where several lines may be
@@ -1380,7 +1382,13 @@ fn take_keys(
             };
             moving |= step != Step::Key(egui::Key::Space);
             let from = cursor.current;
-            match moved(step, from, shape, disabled) {
+            let kept_tab = list && rows > 0 && ctrl && matches!(step, Step::Along { .. });
+            let does = if kept_tab {
+                Moved::Stays
+            } else {
+                moved(step, from, shape, disabled)
+            };
+            match does {
                 Moved::To(to) => {
                     cursor.current = Some(to);
                     moved_any = true;

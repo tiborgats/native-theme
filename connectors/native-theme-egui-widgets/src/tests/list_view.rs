@@ -151,6 +151,43 @@ impl Window {
         self.buttons.borrow().iter().position(|b| b.id == held)
     }
 
+    /// Whether the focus is in the list: on a widget, and on neither button.
+    fn list_focused(&self) -> bool {
+        self.ctx.memory(|m| m.focused()).is_some() && self.focused_button().is_none()
+    }
+
+    /// A left click under the rows of a view higher than they are: the list has the focus, and
+    /// no row is current (kde-more.md K293's set-up).
+    fn click_under_the_rows(&mut self) {
+        self.high.set(480.0);
+        self.settle(idle());
+        let at = self.list.borrow().center_bottom() + egui::vec2(0.0, 40.0);
+        self.pass(pointer(at, true));
+        self.settle(pointer(at, false));
+    }
+
+    /// A left click on the part in view of the last row laid, which the view cuts at its foot,
+    /// the list at its top: the row, and the view's foot.
+    fn click_the_cut_row(&mut self) -> Result<(usize, f32), String> {
+        let foot = self.row(0)?.top() + self.high.get();
+        let (row, place) = (0..self.count.get())
+            .filter_map(|row| Some((row, self.row(row).ok()?)))
+            .find(|(_, place)| place.top() < foot - 2.0 && place.bottom() > foot + 2.0)
+            .ok_or("no row is cut")?;
+        let at = egui::pos2(place.center().x, 0.5 * (place.top() + foot));
+        self.pass(pointer(at, true));
+        self.settle(pointer(at, false));
+        Ok((row, foot))
+    }
+
+    /// Passes enough for the wait a press starts to end, and its scroll (one second at egui's 60
+    /// passes a second).
+    fn rest(&mut self) {
+        for _ in 0..60 {
+            self.pass(idle());
+        }
+    }
+
     fn selected(&self) -> Vec<usize> {
         self.out.borrow().selected.clone()
     }
@@ -205,6 +242,43 @@ fn tab_passes_the_focus_on() -> TestResult {
     window.key_with(M::SHIFT, Key::Tab);
     assert_eq!(window.focused_button(), Some(0), "Shift+Tab to before");
     assert_eq!(window.selected(), [3], "the selection kept");
+    Ok(())
+}
+
+/// kde-more.md K293, K363: Ctrl+Tab and Ctrl+Shift+Tab do nothing in a list, with a row current
+/// and with none, but that they end the wait a press on a row shown in part starts, as any key,
+/// so that it is not scrolled to. Taken as Tab, they passed the focus on to "after" and
+/// "before".
+#[test]
+fn ctrl_tab_keeps_the_focus_and_ends_the_wait() -> TestResult {
+    use egui::{Key, Modifiers as M};
+    for held in [None, Some(M::CTRL), Some(M::CTRL | M::SHIFT)] {
+        let mut window = Window::new(Some(Selection::Row));
+        let (row, foot) = window.click_the_cut_row()?;
+        if let Some(held) = held {
+            window.key_with(held, Key::Tab);
+        }
+        assert!(window.list_focused(), "{held:?}: the list keeps the focus");
+        assert_eq!(window.selected(), [row], "{held:?}: the selection kept");
+        window.rest();
+        let whole = window.row(row)?.bottom() <= foot + 0.5;
+        assert_eq!(whole, held.is_none(), "{held:?}: row {row} scrolled to");
+        window.key(Key::ArrowDown);
+        assert_eq!(window.selected(), [row + 1], "{held:?}: row {row} current");
+        let Some(held) = held else {
+            continue;
+        };
+        let mut window = Window::new(Some(Selection::Row));
+        window.click_under_the_rows();
+        window.key_with(held, Key::Tab);
+        assert!(window.list_focused(), "{held:?}, none current: the focus");
+        window.key(Key::Space);
+        assert_eq!(
+            window.selected(),
+            [] as [usize; 0],
+            "{held:?}: none made current"
+        );
+    }
     Ok(())
 }
 
