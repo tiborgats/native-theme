@@ -14690,10 +14690,11 @@ fn a_tab_dragged_past_another_takes_its_place(cx: &mut TestAppContext) {
     );
 }
 
-/// A middle click on a tab of the Layout page's DockArea closes its panel,
-/// and the button above the area opens it again; the centre's first panel,
-/// which cannot be closed, stays. The third tab is the centre's alone: no
-/// other tab bar of the area has three.
+/// A middle click on a tab of the Layout page's DockArea closes its panel
+/// and no other, and the button above the area opens it again. The third tab
+/// is the centre's: no other tab bar of the area has three. Without
+/// `closable` on the sample's panel the click closes nothing, and without
+/// the button's handler the panel stays closed.
 #[gpui::test]
 fn a_middle_click_closes_a_dock_tab_and_the_button_opens_it_again(cx: &mut TestAppContext) {
     use crate::demo::dock_kit::{CENTRE_PANELS, DOCK_RESTORE};
