@@ -126,11 +126,15 @@ const fn glass_light(normal: SchemeColors) -> SchemeColors {
         switch_pressed_unchecked: srgb8(0x0000_0093),
         switch_disabled_unchecked: srgb8(0x0000_002d),
         // `scrollbar.thumb.fill`, its one knob colour as on the normal level: over the track it
-        // gives the #000000ca read (derived, measured/macos-rows.md MAC-CTC-4.4)
+        // gives the #000000ca read (derived, measured/macos-rows.md MAC-CTC-4.4, MAC-60.56); the
+        // overlay style's was read on macOS 27 alone, whose bar is macOS 26's in every other look
         scrollbar_thumb_legacy: srgb8(0x0000_00c1),
         scrollbar_thumb_legacy_active: srgb8(0x0000_00c1),
-        // #d9d9d9 over white (measured, measured/macos-rows.md TEXTC-1.6)
+        scrollbar_thumb_overlay: srgb8(0x0000_00c1),
+        // `scrollbar.track.fill`, legacy style and, with the pointer on it, overlay style (measured,
+        // measured/macos-rows.md MAC-60.56): #d9d9d9 over white (TEXTC-1.6)
         scrollbar_track_legacy: srgb8(0x0000_0026),
+        scrollbar_track_overlay_active: srgb8(0x0000_0026),
         ..light(normal)
     }
 }
@@ -171,11 +175,13 @@ const fn glass_dark(normal: SchemeColors) -> SchemeColors {
         // MAC-60.28)
         switch_thumb: srgb8(0xffff_ffd9),
         switch_disabled_thumb: Some(srgb8(0xffff_ffd9)),
-        // over the track it gives the #ffffffbe read
+        // over the track it gives the #ffffffbe read (derived, measured/macos-rows.md MAC-60.56)
         scrollbar_thumb_legacy: srgb8(0xffff_ffb3),
         scrollbar_thumb_legacy_active: srgb8(0xffff_ffb3),
-        // #404040 over the text view's #202020
-        scrollbar_track_legacy: srgb8(0xffff_ff25),
+        scrollbar_thumb_overlay: srgb8(0xffff_ffb3),
+        // (measured, measured/macos-rows.md MAC-60.56)
+        scrollbar_track_legacy: srgb8(0xffff_ff26),
+        scrollbar_track_overlay_active: srgb8(0xffff_ff26),
         ..dark(normal)
     }
 }
@@ -411,6 +417,10 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
         card_border: Some(srgb8(0xffff_ff80)),
         scrollbar_thumb_legacy: srgb8(0xc8c8_c8ff),
         scrollbar_thumb_legacy_active: srgb8(0xc8c8_c8ff),
+        // `scrollbar.thumb.shadows`: black at 0.10 round the legacy knob, where the normal level
+        // has 0.18 (measured, measured/macos-rows.md MAC-60.56); the overlay one's, as at the
+        // normal level, was not read
+        scrollbar_thumb_lines: [Some(srgb8(0x0000_001a)), Some(srgb8(0x0000_002e))],
         // (measured, measured/macos-rows.md MAC-CTC-4.4, TEXTC-1.6)
         scrollbar_track_legacy: srgb8(0x4646_46ff),
         scrollbar_track_legacy_lines: Some([srgb8(0x5454_54ff), srgb8(0x4d4d_4dff)]),
