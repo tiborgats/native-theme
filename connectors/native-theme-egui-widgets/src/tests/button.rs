@@ -1747,9 +1747,9 @@ fn a_label_box_is_made_even_only_where_stated_and_in_its_room() -> TestResult {
 /// takes one.
 #[test]
 fn tab_skips_a_tool_button_where_the_theme_says_so() {
-    use native_theme_egui::native_theme::ButtonFocus;
+    use native_theme_egui::native_theme::ToolbarButtonFocus;
     let kde = NtTheme::preset(Preset::KdeBreeze);
-    let kde_skips = light(&kde).toolbar.button_focus == Some(ButtonFocus::Never);
+    let kde_skips = light(&kde).toolbar.button_focus == Some(ToolbarButtonFocus::Never);
     let taking = patched_theme(
         Preset::KdeBreeze,
         "[widgets.toolbar]\nbutton_focus = \"tab_and_click\"\n",
