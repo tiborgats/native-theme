@@ -212,9 +212,9 @@ use crate::typography::{
     Antialiasing, FontHinting, MnemonicUnderline, TextCoverage, TextRendering, Typography,
 };
 use crate::widgets::{
-    ArcMotion, ArcTurns, BusyMotion, ButtonFocus, CaretTyping, ComboBoxInteraction,
-    InputInteraction, ListInteraction, MenuInteraction, ProgressLabelLayout, RowCheckPlace,
-    ScrollbarReveal, SidebarInteraction, SidebarWidth, SpinnerKind, StepButtons,
+    ArcMotion, ArcTurns, BusyMotion, ButtonFocus, ButtonInteraction, CaretTyping,
+    ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, ProgressLabelLayout,
+    RowCheckPlace, ScrollbarReveal, SidebarInteraction, SidebarWidth, SpinnerKind, StepButtons,
 };
 use crate::widgets::{
     BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, RichTextWidget,
@@ -3552,7 +3552,7 @@ fn button(
             [IconProp::Color(flat_disabled)],
         )
         .build();
-    ButtonWidget::new(
+    let mut button = ButtonWidget::new(
         WidgetOrigin::Native,
         body,
         label,
@@ -3560,7 +3560,11 @@ fn button(
         BUTTON_ICON_TEXT_GAP,
         // 0.7.2: `button.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
-    )
+    );
+    // `button.interaction`: gnome-rows.md GN-89.25, GN-89.26 (measured): GTK's buttons, check
+    // boxes, switches and toggles
+    button.interaction = Some(ButtonInteraction::GtkButton);
+    button
 }
 
 /// The box of a check box or the circle of a radio button, which 0.7.2's
