@@ -5828,9 +5828,9 @@ fn the_bars_end_round_and_the_ticks_have_their_colour() {
 }
 
 /// The selected tab is the selected segment's shape, macOS 15's shadow with it
-/// (MAC-60.19); macOS 27's was not fitted. An unselected one of either has no
-/// fill of a segment, no line and no shadow: unstated, a toolkit's frames
-/// would part them.
+/// (MAC-60.19); macOS 27's corners were not fitted. An unselected one of either
+/// has no fill of a segment, no line and no shadow: unstated, a toolkit's
+/// frames would part them.
 #[test]
 fn a_selected_tab_has_the_selected_segment_s_shape() {
     let (none, selected) = (WidgetState::NONE, WidgetState::SELECTED);
@@ -5846,15 +5846,42 @@ fn a_selected_tab_has_the_selected_segment_s_shape() {
         if fitted {
             assert_eq!(tab.tab(selected).corners, corners, "{preset:?}");
         }
-        let cast = tab.tab(selected).shadows;
-        assert_eq!(cast, segment.segment(selected).shadows, "{preset:?}");
-        assert_eq!(cast.is_some(), preset == Preset::MacosMonterey);
+        if preset != Preset::MacosGoldenGate {
+            let cast = tab.tab(selected).shadows;
+            assert_eq!(cast, segment.segment(selected).shadows, "{preset:?}");
+        }
         for part in [tab.tab(none), segment.segment(none)] {
             assert_eq!((part.stroke, part.shadows), (Stroke::None, None));
             assert_eq!(part.margin, Edges::all(0.0), "{preset:?}");
         }
         assert_eq!(segment.segment(none).fill, Paint::None, "{preset:?}");
         assert_eq!(tab.item_gap, Some(0.0), "{preset:?}");
+    }
+}
+
+/// The selected tab casts a shadow on macOS 15 in light and on macOS 27, there
+/// in both schemes, under every accent and under Increase Contrast too, and
+/// fades below it from 3 of 255 to nothing in nine rows (MAC-60.19,
+/// MAC-60.24). Without its own, macOS 27's raised tab lay flat on its strip.
+#[test]
+fn a_raised_selected_tab_casts_its_shadow() {
+    let selected = WidgetState::SELECTED;
+    for (preset, scheme) in every_scheme() {
+        let fallen = preset == Preset::MacosGoldenGate
+            || (preset == Preset::MacosMonterey && scheme == Scheme::Light);
+        let plain = ThemeContext::default().with_scheme(scheme);
+        for ctx in [plain, increased(scheme)] {
+            let theme = || Theme::preset(preset);
+            for theme in [theme(), theme().with_accent(hex(RED))] {
+                let tab = theme.resolve(&ctx).tab.tab(selected);
+                let at = format!("{preset:?} {scheme:?} {:?}", ctx.contrast);
+                assert_eq!(tab.shadows.is_some(), fallen, "{at}");
+                if preset == Preset::MacosGoldenGate {
+                    let layer = shadow_layer(3.0 / 255.0, 5.0, 0.0, 6.25);
+                    assert_eq!(tab.shadows.as_deref(), Some(&[layer][..]), "{at}");
+                }
+            }
+        }
     }
 }
 
@@ -5946,11 +5973,11 @@ fn golden_gate_s_held_row_is_as_at_rest() {
 }
 
 /// The selected tab of macOS 27 is a raised neutral shape with a line outside
-/// its two sides, its label as the other tabs', under every accent, and a
-/// palette's border colours the line where it shows (MAC-57.9); macOS 15 and
-/// 26 draw none.
+/// it, strong at its two sides and in light faint above and below, its label
+/// as the other tabs', under every accent, and a palette's border colours the
+/// line where it shows (MAC-57.9, MAC-60.24); macOS 15 and 26 draw none.
 #[test]
-fn golden_gate_s_selected_tab_is_neutral_with_a_line_at_its_sides() {
+fn golden_gate_s_selected_tab_is_neutral_with_a_line_round_it() {
     let selected = WidgetState::SELECTED;
     for (preset, scheme) in every_scheme() {
         let ctx = ThemeContext::default().with_scheme(scheme);
@@ -5960,38 +5987,48 @@ fn golden_gate_s_selected_tab_is_neutral_with_a_line_at_its_sides() {
             assert_eq!(plain.tab.tab(selected).stroke, Stroke::None, "{preset:?}");
             continue;
         }
-        let sides = |side: Color| {
+        let sides = |[top, side, bottom]: [Color; 3]| {
             let line = |color| StrokeSide {
                 width: 1.0,
                 paint: Paint::Solid(color),
             };
-            let clear = || line(srgb8(0x0000_0000));
             Stroke::sides(
-                clear(),
+                line(top),
                 line(side),
-                clear(),
+                line(bottom),
                 line(side),
                 StrokeAlign::Outside,
             )
         };
-        let (body, side, label) = match scheme {
-            Scheme::Light => (0xeded_ed90, 0x0000_0057, 0x1818_18ec),
-            Scheme::Dark => (0x6c6c_6c78, 0x0909_0993, 0xf3f3_f3eb),
+        let p = distinct_palette(scheme);
+        let clear = srgb8(0x0000_0000);
+        let (body, edge, recoloured, label) = match scheme {
+            Scheme::Light => (
+                0xeded_ed90,
+                [0x0000_000b, 0x0000_0057, 0x0000_000e],
+                Stroke::uniform_aligned(1.0, p.border, StrokeAlign::Outside),
+                0x1818_18ec,
+            ),
+            Scheme::Dark => (
+                0x6c6c_6c78,
+                [0x0000_0000, 0x0909_0993, 0x0000_0000],
+                sides([clear, p.border, clear]),
+                0xf3f3_f3eb,
+            ),
         };
         let red = theme().with_accent(hex(RED)).resolve(&ctx);
         for theme in [&plain, &red] {
             let tab = theme.tab.tab(selected);
             let fill = solid(&tab.fill);
             assert!(within(fill, body, 0), "{scheme:?} {fill:?}");
-            assert_eq!(tab.stroke, sides(srgb8(side)), "{scheme:?}");
+            assert_eq!(tab.stroke, sides(edge.map(srgb8)), "{scheme:?}");
             assert_eq!(theme.tab.tab(WidgetState::NONE).stroke, Stroke::None);
             let text = theme.tab.label(selected).color;
             let drawn = fill.map(|fill| text.composite_over(fill));
             assert!(within(drawn, label, 2), "{scheme:?} {drawn:?}");
         }
-        let p = distinct_palette(scheme);
-        let under = theme().with_palette(p.clone()).resolve(&ctx);
-        assert_eq!(under.tab.tab(selected).stroke, sides(p.border));
+        let under = theme().with_palette(p).resolve(&ctx);
+        assert_eq!(under.tab.tab(selected).stroke, recoloured);
     }
 }
 

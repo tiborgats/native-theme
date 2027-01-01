@@ -49921,8 +49921,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "tab.tab(SELECTED).stroke.top.paint"
-value = "#00000000"
-source = "measured/macos-rows.md MAC-57.9: the line stands at the sides alone"
+value = "#0000000b"
+source = "measured/macos-rows.md MAC-60.24"
 
 [[entry]]
 row = "macOS 42"
@@ -49939,8 +49939,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "light"
 at = "tab.tab(SELECTED).stroke.bottom.paint"
-value = "#00000000"
-source = "measured/macos-rows.md MAC-57.9: the line stands at the sides alone"
+value = "#0000000e"
+source = "measured/macos-rows.md MAC-60.24"
 
 [[entry]]
 row = "macOS 42"
@@ -78167,3 +78167,61 @@ scheme = "dark"
 at = "switch.track(NONE).focus.trigger"
 value = "keyboard_only"
 source = "measured/macos-rows.md F2F-2.1, F2F-2.2"
+
+[[entry]]
+row = "macOS 42"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.tab(SELECTED).shadows"
+value = [{ offset_x = 0.0, offset_y = 6.25, blur = 5.0, spread = 0.0, color = "#00000003", inset = false }]
+source = "measured/macos-rows.md MAC-60.24 (fitted)"
+
+[[entry]]
+row = "macOS 42"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.tab(SELECTED).shadows"
+value = [{ offset_x = 0.0, offset_y = 6.25, blur = 5.0, spread = 0.0, color = "#00000003", inset = false }]
+source = "measured/macos-rows.md MAC-60.24 (fitted)"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.tab(SELECTED).shadows"
+context = { contrast = "increased" }
+value = [{ offset_x = 0.0, offset_y = 6.25, blur = 5.0, spread = 0.0, color = "#00000003", inset = false }]
+source = "measured/macos-rows.md MAC-60.24 (fitted): as on the normal level"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.tab(SELECTED).shadows"
+context = { contrast = "increased" }
+value = [{ offset_x = 0.0, offset_y = 6.25, blur = 5.0, spread = 0.0, color = "#00000003", inset = false }]
+source = "measured/macos-rows.md MAC-60.24 (fitted): as on the normal level"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.tab(SELECTED).stroke.top.paint"
+context = { contrast = "increased" }
+value = "#0000000b"
+source = "measured/macos-rows.md MAC-60.24: as on the normal level"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.tab(SELECTED).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#0000000e"
+source = "measured/macos-rows.md MAC-60.24: as on the normal level"

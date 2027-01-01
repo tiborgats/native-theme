@@ -464,6 +464,9 @@ struct SchemeColors {
     tab_selected_off_accent: Option<(Color, Color)>,
     /// The line outside a selected tab; `None` where it was not read.
     tab_selected_edge: Option<FieldEdge>,
+    /// A selected tab's shadow where it has one of its own; `None` where it
+    /// casts the selected segment's ([`segment_shadow`](Self::segment_shadow)).
+    tab_selected_shadow: Option<ShadowLayer>,
     sidebar_background: Color,
     sidebar_foreground: Color,
     /// A pressed source-list row's fill, measured on the default accent;
@@ -1009,6 +1012,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // Reduce Transparency off, `aqua.normal.tab_One` `fill`, `label`)
     tab_selected_off_accent: Some((srgb8(0xffff_ffff), srgb8(0x2626_26ff))),
     tab_selected_edge: None,
+    tab_selected_shadow: None,
     // `sidebar.background_color`: platform-facts.md (§2.12): NSVisualEffectView's sidebar
     // material, which blends what lies behind the window (#dddddd over the runners' black
     // desktop, os-probe run 45252258079, macOS 15, Reduce Transparency off,
@@ -1490,6 +1494,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // 45252258079, macOS 15, Reduce Transparency off, `darkAqua.normal.tab_One` `fill`, `label`)
     tab_selected_off_accent: Some((srgb8(0xffff_ff49), srgb8(0xffff_ffd8))),
     tab_selected_edge: None,
+    tab_selected_shadow: None,
     // `sidebar.background_color`: platform-facts.md (§2.12): the sidebar material, which blends
     // what lies behind the window (#424242 over the runners' black desktop, os-probe run
     // 45252258079, macOS 15, Reduce Transparency off, `*.normal.source_list_row` `fill`), stated
@@ -1978,6 +1983,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     tab_selected: Some(srgb8(0x0077_f9ff)),
     tab_selected_off_accent: None,
     tab_selected_edge: None,
+    tab_selected_shadow: None,
     // `sidebar.background_color`: platform-facts.md (§2.12): the sidebar material, which blends
     // what lies behind the window (#dddddd over the runners' black desktop, os-probe run
     // 45252258079, macOS 26, Reduce Transparency off, `*.normal.source_list_row` `fill`), stated
@@ -2428,6 +2434,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     tab_selected: Some(srgb8(0x077d_ffff)),
     tab_selected_off_accent: None,
     tab_selected_edge: None,
+    tab_selected_shadow: None,
     // `sidebar.background_color`: platform-facts.md (§2.12): the sidebar material, which blends
     // what lies behind the window (#424242 over the runners' black desktop, os-probe run
     // 45252258079, macOS 26, Reduce Transparency off, `*.normal.source_list_row` `fill`), stated
@@ -2684,13 +2691,15 @@ const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     // label labelColor, which over the body gives the #181818ec read (measured and derived,
     // measured/macos-rows.md MAC-57.9)
     tab_selected_off_accent: Some((srgb8(0xeded_ed90), srgb8(0x0000_00d8))),
-    // `tab.tab(SELECTED).stroke`: the line outside it at the sides, none above or below (measured,
-    // measured/macos-rows.md MAC-57.9)
+    // `tab.tab(SELECTED).stroke`: the line outside it, strong at the sides and faint above and
+    // below (measured, measured/macos-rows.md MAC-57.9, MAC-60.24)
     tab_selected_edge: Some(FieldEdge {
-        top: srgb8(0x0000_0000),
+        top: srgb8(0x0000_000b),
         side: srgb8(0x0000_0057),
-        bottom: srgb8(0x0000_0000),
+        bottom: srgb8(0x0000_000e),
     }),
+    // `tab.tab(SELECTED).shadows` (fitted, measured/macos-rows.md MAC-60.24)
+    tab_selected_shadow: Some(shadow_layer(3.0 / 255.0, 5.0, 0.0, 6.25)),
     sidebar_pressed: None,
     // `toolbar.button.fill`, `(HOVER)`, `(PRESSED)`: the middle of the body, #f9f9f9, #efefef and
     // #e5e5e5, up to 8 levels lighter at its top and its bottom, opaque over the opaque title bar,
@@ -2790,6 +2799,8 @@ const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
         side: srgb8(0x0909_0993),
         bottom: srgb8(0x0000_0000),
     }),
+    // `tab.tab(SELECTED).shadows`, as in light (fitted, measured/macos-rows.md MAC-60.24)
+    tab_selected_shadow: Some(shadow_layer(3.0 / 255.0, 5.0, 0.0, 6.25)),
     sidebar_pressed: None,
     // `toolbar.button.fill`, `(HOVER)`, `(PRESSED)`: the middle of the body, #404040, #545454 and
     // #545454, lighter in its first and last rows, opaque over the opaque title bar, Reduce
@@ -7176,8 +7187,9 @@ fn menu_bar(c: &SchemeColors) -> MenuBarWidget {
 /// off the accent without a measured label (0.7.2: `tab.font` is
 /// `defaults.font`, `hover_text_color` `tab.font.color` and
 /// `active_text_color` `defaults.text_color` where unstated).
-/// The selected tab's line where it was read ([`SchemeColors::tab_selected_edge`]);
-/// 0.7.2 states no outline, corners, shadow or indicator.
+/// The selected tab's line where it was read ([`SchemeColors::tab_selected_edge`])
+/// and its shadow ([`SchemeColors::tab_selected_shadow`]); 0.7.2 states no
+/// outline, corners, shadow or indicator.
 fn tab(
     c: &SchemeColors,
     g: &Generation,
@@ -7193,6 +7205,10 @@ fn tab(
             PartProp::Padding(Edges::all(0.0)),
         ])
         .build();
+    let cast: Option<Arc<[ShadowLayer]>> = c
+        .tab_selected_shadow
+        .map(|layer| Arc::from([layer]))
+        .or_else(|| c.segment_shadow.map(Arc::from));
     let tab = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.tab_fill),
@@ -7213,12 +7229,12 @@ fn tab(
             g.tab_corner_radius
                 .map(|radius| PartProp::Corners(Corners::uniform(radius))),
         )
-        // Selected, the selected segment's shadow, its pixels the same (measured,
-        // measured/macos-rows.md MAC-60.19).
+        // Selected, its own shadow, else the selected segment's, its pixels the same (measured,
+        // measured/macos-rows.md MAC-60.19, MAC-60.24).
         .rules(
-            c.segment_shadow
+            cast.as_ref()
                 .map(|_| RuleSelector::on(WidgetState::SELECTED)),
-            c.segment_shadow.map(|layers| shadows(Some(layers))),
+            cast.map(|layers| PartProp::Shadows(Some(layers))),
         )
         // Hovered, the fill as at rest (the label's measurement below), where 0.7.2
         // macos-monterey.toml states an uncited hover fill (#e8e8ed / #3a3a3c); an unselected tab

@@ -465,10 +465,12 @@ pub(super) const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     // (measured, measured/macos-rows.md MAC-57.30)
     segment_separator: srgb8(0x0000_00ff),
     tab_selected_off_accent: Some((srgb8(0xffff_ffeb), srgb8(0x0000_00ff))),
+    // above and below it, and its shadow, as on the normal level (measured, measured/macos-rows.md
+    // MAC-60.24)
     tab_selected_edge: Some(FieldEdge {
-        top: srgb8(0x0000_0000),
+        top: srgb8(0x0000_000b),
         side: srgb8(0x0000_0073),
-        bottom: srgb8(0x0000_0000),
+        bottom: srgb8(0x0000_000e),
     }),
     // `slider.active_track(DISABLED).fill`: #878787 over the window's #ffffff, black at alpha
     // 120/255 (measured, measured/macos-rows.md MAC-58.51) with the normal level's groove under it
