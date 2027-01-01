@@ -4529,7 +4529,9 @@ mod t13_accessibility {
     /// width of the lines under composed text, which is the field's text's underline
     /// (`style::base::compose_lines`), a tooltip's greatest width, which adwaita states in digits
     /// of its text, the caret's width, which adwaita counts from the line's height
-    /// (gnome-rows.md GN-34), and nothing else — in the base styles, the 78 cells and the 11 surface frames (`atlas_diff`), none of
+    /// (gnome-rows.md GN-34), the `Role::Scrollbar` cells' `hover_highlight.delay`, the wait before
+    /// windows-11's handle narrows (windows-rows.md W-55), which the scaled atlas's reduced motion
+    /// takes away as it takes each duration, and nothing else — in the base styles, the 78 cells and the 11 surface frames (`atlas_diff`), none of
     /// whose fields may move: scaling never turns into a zoom of every length.
     #[test]
     fn t13b_scaling_moves_only_text_sizes_and_what_follows_them() -> TestResult {
@@ -4549,6 +4551,7 @@ mod t13_accessibility {
                 // the padding fills a least height the theme states round the text's own line
                 let is_field = matches!(location, Location::Cell(_, Role::Input | Role::Slider, _));
                 let is_frame = matches!(location, Location::Frame(..));
+                let is_bar = matches!(location, Location::Cell(_, Role::Scrollbar, _));
                 let is_list_rows = match location {
                     Location::Cell(_, Role::ComboBox, _) => path == "spacing.combo_height",
                     Location::Cell(_, Role::ComboBoxList, _) => path == "spacing.interact_size.y",
@@ -4575,6 +4578,7 @@ mod t13_accessibility {
                             || (is_slider
                                 && path.starts_with("visuals.widgets.")
                                 && path.ends_with(".expansion"))
+                            || (is_bar && path == "hover_highlight.delay")
                             || ((is_row || is_field) && path == "spacing.button_padding.y"));
                 assert!(allowed, "{key} {location:?}: scaling moved `{path}`");
             }

@@ -8841,7 +8841,7 @@ fn the_text_role_labels_are_drawn_at_their_weight() -> Result<(), String> {
 /// The tables' header rows are `list_header_height` tall where the theme states one
 /// (material-3, macos-monterey), and that height holds the line under them, else a row of the
 /// header font ([`UNSTATED_PRESET`]), `list.header(NONE)`'s padding above and below its line
-/// box, a side the theme leaves unstated the cells' margin, the line below it: so the Basic
+/// ([`laid_line`]), a side the theme leaves unstated the cells' margin, the line below it: so the Basic
 /// table's titles' cells (`basic.table.header`, `table::Look::header_height`); in the Data and
 /// Theme Map
 /// tables, all of the installed 0.8.0 theme, the header and the line under it together are as
@@ -8890,7 +8890,7 @@ fn the_tables_headers_take_the_themes_header_height() -> Result<(), String> {
         let line = list_table(&basic)?.header_stroke.width;
         let want = match stated {
             Some(h) => rule(&rb, h, &header_label, padding + line),
-            None => crate::demo::line_box(&rb, &header_label, size) + padding,
+            None => laid_line(&basic, &rb, &header_label, size) + padding,
         };
         // the titles' cells and the line under them, which a stated height holds and a padding
         // does not (`table::Look::header_height`)
@@ -9504,17 +9504,39 @@ fn table_query() -> native_theme::ListQuery {
     })
 }
 
+/// The height egui lays a table's line of `label` in, drawn at `drawn`
+/// (`table::Look::row_height`, `header_height`, where the part states no height): its stated
+/// `line_height` as it is, else its size times `typography.line_height_multiplier`, the theme's
+/// font's own row, and no lower than the row of the font drawn in its place, in whole pixels, as
+/// a galley is: a row lower than its galley would leave the ground between it and the next.
+fn laid_line(
+    harness: &Harness<'_, App>,
+    r: &native_theme::ResolvedTheme,
+    label: &native_theme::TextStyle,
+    drawn: f32,
+) -> f32 {
+    use egui::emath::GuiRounding as _;
+    let line = crate::demo::line_box(r, label, drawn);
+    if label.stated.contains(native_theme::TextStated::LINE_HEIGHT) {
+        return line;
+    }
+    let row = harness
+        .ctx
+        .fonts_mut(|f| f.row_height(&egui::FontId::proportional(drawn)));
+    line.max(row)
+        .round_to_pixels(harness.ctx.pixels_per_point())
+        .round_ui()
+}
+
 /// The height of a body row with its grid line, or `header`, the header with the line under
 /// it, of the tables (`table::Look::row_height`, `header_height`, 0.8.3 E7's "Heights"), of the
 /// installed 0.8.0 theme `r` in `harness`, a table's ([`table_query`]): the stated height,
 /// `list.row(NONE).min_size[1]` (the header's `list.header(NONE).min_size[1]`, the row's where
 /// it states neither that nor a padding above and below), as [`rule`] grows it with the part's padding above and below and its line; where the theme states none,
-/// the line box of the label (`list.item_label(NONE)`, `list.header_label(NONE)`) drawn at
-/// `drawn`, that padding and the line; at least the cells' margin and the line; on egui's
-/// layout grid. A
-/// side of the padding the theme leaves unstated is the List scope's cell margin's
-/// ([`list_table`]). A line box is the style's stated `line_height`, else its size times
-/// `typography.line_height_multiplier`.
+/// the line of the label (`list.item_label(NONE)`, `list.header_label(NONE)`) drawn at
+/// `drawn` ([`laid_line`]), that padding and the line; at least the cells' margin and the line;
+/// on egui's layout grid. A side of the padding the theme leaves unstated is the List scope's
+/// cell margin's ([`list_table`]).
 fn table_row(
     harness: &Harness<'_, App>,
     r: &native_theme::ResolvedTheme,
@@ -9542,11 +9564,6 @@ fn table_row(
     };
     let [top, _, bottom, _] = native_theme_egui::padding_of(&part);
     let padding = top.unwrap_or(margin_top) + bottom.unwrap_or(margin_bottom);
-    let line_box = if style.stated.contains(native_theme::TextStated::LINE_HEIGHT) {
-        style.line_height
-    } else {
-        drawn * r.typography.line_height_multiplier
-    };
     // the header's line, and a body row's grid line, which its stated height holds (kde-more.md
     // K152) and egui_extras lays in a gap of its own below it (`TableStyle::row_stroke`)
     let line = if header {
@@ -9557,7 +9574,7 @@ fn table_row(
     // a stated height holds the line, a padding does not (`table::Look::header_height`)
     let height = match stated {
         Some(h) => rule(r, h, &style, padding + line),
-        None => line_box + padding + line,
+        None => laid_line(harness, r, &style, drawn) + padding + line,
     };
     // at least the cells' margin and the line, an inner height of 0
     // (`table::Look::header_overrun`)
@@ -12955,7 +12972,7 @@ fn open_menu_insets_first_item() -> Result<(), String> {
 /// the header take a table's `list.header_separator` fill where the theme states it, the column line over
 /// the rows `list.grid_color`: kde-breeze light's Breeze `WindowText` at `frameContrast`,
 /// #23262933 (docs/platform-facts.md §2.15), laid once over the header's fill; adwaita states
-/// no line's width, and draws none, egui_extras' own.
+/// its own clear (gnome-rows.md GN-91.3) and no line's width, and draws none.
 #[test]
 fn the_table_headers_lines_take_the_header_separator_colour() -> Result<(), String> {
     use native_theme::ListVariant;
@@ -12978,7 +12995,7 @@ fn the_table_headers_lines_take_the_header_separator_colour() -> Result<(), Stri
             );
             stated.unwrap_or(grid)
         } else {
-            assert_eq!(stated, None, "{preset}");
+            assert_eq!(stated, Some(egui::Color32::TRANSPARENT), "{preset}");
             grid
         };
         let header = place_of(&harness, "basic.table.header");
@@ -15548,7 +15565,9 @@ fn open_curving_out(
     open_curving_out_at(theme, radius, 1.0, edit_next)
 }
 
-/// [`open_curving_out`] at `pixels_per_point` physical pixels per point.
+/// [`open_curving_out`] at `pixels_per_point` physical pixels per point, in a window twice as
+/// high, whose page shows the Basic page's tab bar whole: in the window's own height the page's
+/// end cuts the bar and its clip the flares at the tabs' feet.
 fn open_curving_out_at(
     theme: egui::Theme,
     radius: Option<f32>,
@@ -15560,6 +15579,7 @@ fn open_curving_out_at(
         cli(&[("--theme", TEST_PRESET), ("--tab", "basic")]),
         pixels_per_point,
     );
+    harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 2.0 * crate::WINDOW_SIZE.y));
     harness.run_steps(4);
     install_under(&mut harness, theme, "windows-11");
     let atlas = harness.state().atlas.edited(|r| {
@@ -16515,8 +16535,10 @@ fn the_column_rule_takes_an_unstated_layout_length_as_egui_s_own() -> Result<(),
 /// `apply_base`), else egui's own `ScrollStyle` stays, so the column rule takes the bar's
 /// floating and its width both from the theme only then, and else both from the page style:
 /// under every bundled preset in both schemes the rule's bar is the one the installed style
-/// lays out, floating where egui's style floats and as wide as it allocates (its `bar_width`
-/// where it floats, `allocated_width()` where it does not); and with a page style whose scroll
+/// lays out, floating where egui's style floats and as wide as it allocates where it does not
+/// (`allocated_width()`); where it floats the style holds the bar under the pointer, its groove
+/// the handle and the margins beside it, and the rule the groove at rest (adwaita's 24 and 11,
+/// gnome-rows.md GN-84.19); and with a page style whose scroll
 /// style is set apart from egui's default, the rule takes the theme's bar exactly where both
 /// widths are stated, and the page style's where either is not (every bundled preset states
 /// both today, in both schemes, so only a theme of the future reaches the page style's bar).
@@ -16544,18 +16566,25 @@ fn the_column_rule_takes_the_scroll_bar_the_connector_lays_out() -> Result<(), S
                 "{preset} {theme:?}: the rule's bar floats where the installed style's does not, \
                  or the reverse"
             );
-            let width = if laid.floating {
-                laid.bar_width
-            } else {
-                laid.allocated_width()
-            };
-            assert!(
-                (rule.groove - width).abs() < 1e-4,
-                "{preset} {theme:?}: the rule's groove {} against the installed style's {width}",
-                rule.groove
-            );
             let groove = r.scrollbar.track(vertical()).min_size[0];
             let thumb = r.scrollbar.thumb(vertical()).min_size[0];
+            let (holds, want) = if laid.floating {
+                let pointed = StyleQuery::<()>::new(WidgetState::HOVER | WidgetState::HOVER_WITHIN)
+                    .orientation(Orientation::Vertical);
+                (
+                    laid.bar_inner_margin + laid.bar_width + laid.bar_outer_margin,
+                    r.scrollbar.track(pointed).min_size[0],
+                )
+            } else {
+                (laid.allocated_width(), Some(rule.groove))
+            };
+            let want = want.ok_or_else(|| format!("{preset} {theme:?}: no groove's width"))?;
+            assert!(
+                (holds - want).abs() < 1e-4,
+                "{preset} {theme:?}: the installed style's bar is {holds} wide, not {want}, the \
+                 rule's groove {}",
+                rule.groove
+            );
             let apart = ColumnRule::of(Some(r), &own);
             match (groove, thumb) {
                 (Some(groove), Some(_)) => {
@@ -16624,11 +16653,11 @@ fn the_column_rule_counts_an_unstated_tab_gap_as_the_rows_own() -> Result<(), St
 }
 
 /// The Basic page's tabs on the 0.8.0 model (`demo::TabLook::of`): under each bundled preset
-/// that leaves `tab.item_gap` unstated (ios-13, the macOS presets, material-3), the two
+/// that leaves `tab.item_gap` unstated (ios-13, material-3), the two
 /// tabs stand the tab scope's own `item_spacing.x` apart (0.8.0 spec §10 rule 0), the gap egui lays
 /// a row's widgets out by and where stated the connector's `layout.widget_gap`, not side by side
-/// as 0.7.2 drew them, and the bar's Widget Info names it; under one stating it (kde-breeze),
-/// the stated gap. A patched `tab.tab(NONE).min_size[0]` widens the tabs, so the page reads the
+/// as 0.7.2 drew them, and the bar's Widget Info names it; under one stating it, the stated gap
+/// (kde-breeze's and the macOS presets' 0, macos.md 82, adwaita's 8, GN-46). A patched `tab.tab(NONE).min_size[0]` widens the tabs, so the page reads the
 /// 0.8.0 theme.
 #[test]
 fn the_basic_tabs_stand_the_tab_scopes_gap_apart() -> Result<(), String> {
@@ -16698,13 +16727,7 @@ fn basic_tabs_gap_apart() -> Result<(), String> {
     }
     assert_eq!(
         unstated,
-        [
-            "macos-monterey",
-            "macos-tahoe",
-            "macos-golden-gate",
-            "material-3",
-            "ios-13"
-        ],
+        ["material-3", "ios-13"],
         "the presets leaving tab.item_gap unstated"
     );
     let stock = open_page_under(Page::Basic, egui::Theme::Light, "kde-breeze");
@@ -22872,7 +22895,8 @@ fn the_basic_edit_button_takes_the_checked_toolbar_buttons_hovered_and_pressed_l
 /// a pill, egui's largest radius (os-probe run 45634379188, macOS 26, toolbar states sheet,
 /// `aqua.normal.toolbar_button` `fill`, `*.normal.toolbar_image` `box`;
 /// native-theme/src/presets/macos.rs, `toolbar_button_rest`, `toolbar_button_corners`),
-/// not the Ghost's transparent one; kde-breeze, which states no rest fill, keeps the Ghost.
+/// not the Ghost's transparent one; kde-breeze, which states its rest fill as none
+/// (kde-more.md K268), keeps the Ghost.
 #[test]
 fn a_toolbar_button_at_rest_is_the_stated_capsule() -> Result<(), String> {
     let capsule = |harness: &Harness<'_, App>, id: &str| {
@@ -22914,7 +22938,7 @@ fn a_toolbar_button_at_rest_is_the_stated_capsule() -> Result<(), String> {
     for id in ids {
         assert!(
             !capsule(&harness, id),
-            "kde-breeze light: {id} at rest is filled, though the theme states no rest fill"
+            "kde-breeze light: {id} at rest is filled, though the theme states none there"
         );
         assert!(
             every_record_notes(&harness, id, &[crate::demo::GHOST_NOTE.0]),
@@ -23446,14 +23470,15 @@ fn the_disabled_tool_button_takes_the_stated_disabled_look() -> Result<(), Strin
 /// label (the lib's `a_disabled_tool_button_is_lettered_in_the_disabled_label`), and its icon,
 /// loaded in the scope's text colour, is painted from the texture Save's icon loaded in that
 /// colour takes (a cache hit of the same key in the same context, so an icon loaded in any other
-/// colour fails), not the label at rest. Where the theme states its greys (kde-breeze, light and
+/// colour fails), not the label at rest: windows-11 states the icon's own colour, the label's
+/// (windows.md E140). Where the theme states its greys (kde-breeze, light and
 /// dark), the texture is the greyed icon of the label at rest, drawn at half its strength: the
 /// enabled window text's grey, 37 and 252 (kde-more.md K224), not that of an icon in a tool bar.
 #[cfg(feature = "material-icons")]
 #[test]
 fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), String> {
     use native_theme::icons::IconRole;
-    use native_theme::{IconStated, TextStated, WidgetState};
+    use native_theme::{IconRenderingMode, IconStated, TextStated, WidgetState};
     use native_theme_egui::icons::{IconKey, custom_icon_to_gray_image, custom_icon_to_image};
     use native_theme_egui::to_color32;
     const ID: &str = "basic.icons.save";
@@ -23482,8 +23507,13 @@ fn the_disabled_tool_button_takes_the_stated_disabled_label() -> Result<(), Stri
             ));
         }
         let icon = r.toolbar.button_icon(WidgetState::DISABLED);
-        let own = icon.from_state.contains(IconStated::COLOR);
-        assert_eq!(own, preset == "kde-breeze", "{preset}'s disabled icon");
+        let stated = icon.from_state.contains(IconStated::COLOR);
+        assert_eq!(stated, preset != "material-3", "{preset}'s disabled icon");
+        let own = stated && icon.rendering_mode == IconRenderingMode::Grayscale;
+        assert_eq!(own, preset == "kde-breeze", "{preset}'s greyed icon");
+        if stated && !own {
+            assert_eq!(icon.color, label.color, "{preset}: one colour for both");
+        }
         let rest = r.toolbar.button_label(WidgetState::NONE).color;
         // kde-breeze's are its greys, drawn at half their strength (K224).
         let (want, tint) = if own {
@@ -24872,9 +24902,10 @@ fn disabled_parts_light_up() -> Result<(), String> {
     Ok(())
 }
 
-/// Where a theme's tabs stand apart (both macOS presets, 8 px), an unselected page tab between two
-/// others keeps both its upper corners, as the theme states them; joined, as kde-breeze's and
-/// windows-11's, it has neither: over every preset that fills an unselected tab, light and dark.
+/// Where a theme's tabs stand apart (material-3 and ios-13, which state no gap, by egui's own
+/// spacing), an unselected page tab between two others keeps both its upper corners, as the
+/// theme states them; joined, as kde-breeze's and windows-11's and the macOS presets'
+/// (macos.md 82), it has neither: over every preset that fills an unselected tab, light and dark.
 #[test]
 fn a_tab_with_a_gap_beside_it_keeps_its_corners() -> Result<(), String> {
     use native_theme::WidgetState;
@@ -24927,7 +24958,7 @@ fn a_tab_with_a_gap_beside_it_keeps_its_corners() -> Result<(), String> {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    for preset in ["macos-tahoe", "macos-monterey"] {
+    for preset in ["material-3", "ios-13"] {
         assert!(apart.contains(&preset), "the case: {apart:?}");
     }
     Ok(())
@@ -28444,13 +28475,13 @@ fn inks_in(harness: &Harness<'_, App>, place: egui::Rect) -> (Inked<String>, Ink
 }
 
 /// An open menu's rows touch, as 0.8.2's do, where the theme states no margin of a menu item
-/// (material-3, adwaita), and stand its `menu::row_spacing` apart where it states one
-/// (kde-breeze).
+/// (material-3), and stand its `menu::row_spacing` apart where it states one (kde-breeze;
+/// adwaita's none, gnome-rows.md GN-47).
 #[test]
 fn an_open_menus_rows_touch_where_the_theme_states_no_margin() -> Result<(), String> {
     for (preset, stated) in [
         ("material-3", false),
-        ("adwaita", false),
+        ("adwaita", true),
         ("kde-breeze", true),
     ] {
         let mut harness = open_page_under(Page::Text, egui::Theme::Light, preset);
@@ -28459,6 +28490,9 @@ fn an_open_menus_rows_touch_where_the_theme_states_no_margin() -> Result<(), Str
         let r = harness.state().atlas.shown(&harness.ctx).ok_or("a theme")?;
         let between = native_theme_egui_widgets::menu::row_spacing(r);
         assert_eq!(between.is_some(), stated, "{preset}: the case");
+        if preset == "adwaita" {
+            assert_eq!(between, Some(0.0), "an item beside the next (GN-47)");
+        }
         let rows: Vec<egui::Rect> = harness
             .state()
             .registry
@@ -28575,17 +28609,31 @@ fn the_side_bars_icons_are_in_their_rows_text_colour() -> Result<(), String> {
     Ok(())
 }
 
-/// The Range page's bar shows its percentage beside its groove where the theme puts it there
-/// (kde-breeze), and none over a bar too thin for it (material-3, adwaita).
+/// The Range page's bar shows its percentage where the theme puts it: beside its groove
+/// (kde-breeze), or above it (adwaita, gnome-rows.md GN-44, GN-91.10), and none over a bar too
+/// thin for it (material-3, which states no place).
 #[test]
 fn a_thin_bar_shows_no_percentage() -> Result<(), String> {
-    for (preset, want) in [("material-3", 0), ("adwaita", 0), ("kde-breeze", 1)] {
+    for (preset, want) in [("material-3", 0), ("adwaita", 1), ("kde-breeze", 1)] {
         let mut harness = open_page_under(Page::Range, egui::Theme::Light, preset);
         harness.run_steps(SETTLE);
         let kind = "ProgressBar (native-theme-egui-widgets, with its percentage)";
         let (_, bar) = shown_of(&harness, kind)?;
         let texts = inks_in(&harness, bar.expand(1.0)).0;
         assert_eq!(texts.len(), want, "{preset}: {texts:?} in {bar:?}");
+        let r = harness.state().atlas.shown(&harness.ctx).ok_or("a theme")?;
+        let layout = r.progress_bar.label_layout;
+        assert_eq!(layout.is_some(), want == 1, "{preset}: the case");
+        if layout == Some(native_theme::ProgressLabelLayout::GtkProgressBar) {
+            let track = r.progress_bar.track(native_theme::WidgetState::NONE);
+            let [_, groove] = track.min_size;
+            let top = bar.bottom() - groove.ok_or("adwaita states its groove's height")?;
+            let (text, ..) = texts.first().ok_or("no text")?;
+            assert!(
+                text.bottom() <= top,
+                "{text:?} not above the groove at {top}"
+            );
+        }
     }
     Ok(())
 }

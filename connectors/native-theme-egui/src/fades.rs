@@ -339,9 +339,10 @@ impl<T: Blend> Fade<T> {
         moved(self.position, passed, self.forward)
     }
 
-    /// The look at `now`.
+    /// The look at `now`; arrived, its target itself, which the end of the way is not always: a
+    /// line faded to none ends at a width, transparent ([`Blend`] of a [`Stroke`]).
     fn look(&self, now: f64) -> T {
-        match self.motion {
+        match self.motion.filter(|_| self.is_running(now)) {
             Some(motion) => self
                 .left
                 .part_way(&self.goes_to, motion.at(self.position_at(motion, now))),

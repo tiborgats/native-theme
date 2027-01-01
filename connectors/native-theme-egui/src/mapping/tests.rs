@@ -3700,13 +3700,16 @@ const LINE: Color = Color::rgb(0.5, 0.25, 0.75);
 /// egui paints the panel's separator on, the edge that faces the content (the status bar's top,
 /// the toolbar's bottom, the sidebar's right or left), it is that separator, in its width and
 /// colour, noted nowhere, and the panel's frame strokes no other side; on another side it is
-/// noted at its home and egui's own separator stays.
+/// noted at its home and egui's own separator stays, but for a bar whose corners the theme
+/// states too (kde-breeze's toolbar: square): its frame draws the line where it stands, and
+/// nothing is left to note.
 #[test]
 fn a_panel_line_on_the_side_facing_the_content_is_its_separator()
 -> Result<(), Box<dyn std::error::Error>> {
     use crate::{Note, PanelSide, Role, RoleVariant, Surface};
     use native_theme::{
-        SidebarPatch, SidebarRule, StatusBarPatch, ToolbarPatch, ToolbarRule, WidgetPatchMap,
+        PartStated, SidebarPatch, SidebarRule, StatusBarPatch, ToolbarPatch, ToolbarRule,
+        WidgetPatchMap,
     };
     let panels: [(Role, PanelSide, &str, &[usize]); 3] = [
         (
@@ -3738,7 +3741,17 @@ fn a_panel_line_on_the_side_facing_the_content_is_its_separator()
                     .toolbar(ToolbarPatch::new().rule(ToolbarRule::new().bar(line())))
                     .sidebar(SidebarPatch::new().rule(SidebarRule::new().container(line()))),
             );
-            let atlas = atlas_of(&Theme::preset(Preset::KdeBreeze).with_patch(patch))?;
+            let theme = Theme::preset(Preset::KdeBreeze).with_patch(patch);
+            let r = theme.resolve(&ThemeContext::light());
+            let (toolbar, status_bar) = (r.toolbar.bar(WidgetState::NONE), &r.status_bar.bar);
+            assert!(toolbar.stated.contains(PartStated::CORNERS), "the case");
+            assert!(!status_bar.stated.contains(PartStated::CORNERS), "the case");
+            assert_eq!(
+                super::build::bar_frame_draws_stroke(&toolbar, "toolbar"),
+                side != 2,
+                "{width} px on the toolbar's side {side}"
+            );
+            let atlas = atlas_of(&theme)?;
             for scheme in [egui::Theme::Light, egui::Theme::Dark] {
                 for &(role, panel, home, facing) in &panels {
                     let at = format!("{role:?}, {width} px on side {side}, {scheme:?}");
@@ -3760,7 +3773,7 @@ fn a_panel_line_on_the_side_facing_the_content_is_its_separator()
                             "{at}: the frame strokes a side"
                         );
                     } else {
-                        assert!(noted, "{at}: not noted");
+                        assert_eq!(noted, role != Role::Toolbar, "{at}: noted or not");
                         assert_ne!(separator.color, drawn.color, "{at}");
                     }
                 }

@@ -27,12 +27,15 @@ fn the_pages_row_is_told_the_list_and_the_lists_read_back() {
 }
 
 /// The list's view is as high as its first three rows, at every text scale, also where the scale
-/// changed on the open page. With a height read once, the rows of the larger text would be cut.
+/// changed on the open page, here in a window that shows the whole list, as a view that cuts it
+/// lays fewer rows. With a height read once, the rows of the larger text would be cut.
 #[test]
 fn the_list_shows_three_whole_rows_at_every_text_scale() {
     for preset in ["kde-breeze", "adwaita", "material-3"] {
         for factor in [1.0, 1.75] {
-            let harness = open_page_scaled(Page::Basic, preset, factor);
+            let mut harness = open_page_scaled(Page::Basic, preset, factor);
+            harness.set_size(egui::vec2(crate::WINDOW_SIZE.x, 4.0 * crate::WINDOW_SIZE.y));
+            harness.run_steps(SETTLE);
             let frame = place_of(&harness, "basic.list.frame");
             let first = place_of(&harness, "basic.list.row_1");
             let last = place_of(&harness, &format!("basic.list.row_{LIST_VISIBLE}"));

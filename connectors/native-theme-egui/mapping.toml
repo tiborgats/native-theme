@@ -3803,24 +3803,27 @@ sinks   = [
 
 ["segmented_control.segment(HOVER).stroke.width"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover outline width; the width a rule states for HOVER (mapping::build::state_line), else egui's own (0.8.0 spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no hover outline width; the width a rule states for HOVER (mapping::build::state_line); with none, egui's own where the theme states a width at rest or for the other state (0.8.0 spec §10, rule 0), else the base's (style::roles::role_state_borders)"
 sinks   = [
-  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "segmented_control", when = "a rule states the stroke for HOVER; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "segmented_control", when = "a rule states the stroke for HOVER; else the base's or egui's own" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "segmented_control", when = "the theme states no width for PRESSED, nor one at rest: PRESSED then keeps the base's while neither state has one, and takes egui's own once HOVER has (style::roles::role_state_borders)" },
 ]
 
 ["segmented_control.segment(PRESSED).stroke.width"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line), else egui's own (0.8.0 spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's model has no pressed outline width; the width a rule states for PRESSED (mapping::build::state_line); with none, egui's own where the theme states a width at rest or for the other state (0.8.0 spec §10, rule 0), else the base's (style::roles::role_state_borders)"
 sinks   = [
-  { path = "visuals.widgets.active.bg_stroke.width", scope = "segmented_control", when = "a rule states the stroke for PRESSED; else egui's own (0.8.0 spec §10, rule 0)" },
+  { path = "visuals.widgets.active.bg_stroke.width", scope = "segmented_control", when = "a rule states the stroke for PRESSED; else the base's or egui's own" },
+  { path = "visuals.widgets.hovered.bg_stroke.width", scope = "segmented_control", when = "the theme states no width for HOVER, nor one at rest: HOVER then keeps the base's while neither state has one, and takes egui's own once PRESSED has (style::roles::role_state_borders)" },
 ]
 probe   = 2.0
 
 ["segmented_control.segment(HOVER).stroke.color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no hover outline; the outline a rule states for HOVER (mapping::build::state_line), drawn over the hovered fill; with none, the base's hovered outline where the theme states an outline at rest or for either state (style::roles::role_state_borders), else egui's own (0.8.0 spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no hover outline; the outline a rule states for HOVER (mapping::build::state_line), drawn over the hovered fill; with none, egui's own where the theme states an outline at rest or for the other state (0.8.0 spec §10, rule 0), else the base's hovered outline (style::roles::role_state_borders)"
 sinks   = [
   { path = "visuals.widgets.hovered.bg_stroke.color", scope = "segmented_control", when = "a rule states the stroke for HOVER; else the base's or egui's own" },
+  { path = "visuals.widgets.active.bg_stroke.color", scope = "segmented_control", when = "the theme states no outline for PRESSED, nor one at rest: PRESSED then keeps the base's while neither state has one, and takes egui's own once HOVER has (style::roles::role_state_borders)" },
 ]
 
 ["segmented_control.segment(PRESSED).fill"]
@@ -3833,9 +3836,10 @@ sinks   = [
 
 ["segmented_control.segment(PRESSED).stroke.color"]
 verdict = "scoped"
-note    = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no pressed outline; the outline a rule states for PRESSED (mapping::build::state_line), drawn over the pressed fill; with none, the base's pressed outline where the theme states an outline at rest or for either state (style::roles::role_state_borders), else egui's own (0.8.0 spec §10, rule 0)"
+note    = "a home of the 0.8.0 model alone: 0.7.2's [segmented_control] has no pressed outline; the outline a rule states for PRESSED (mapping::build::state_line), drawn over the pressed fill; with none, egui's own where the theme states an outline at rest or for the other state (0.8.0 spec §10, rule 0), else the base's pressed outline (style::roles::role_state_borders)"
 sinks   = [
   { path = "visuals.widgets.active.bg_stroke.color", scope = "segmented_control", when = "a rule states the stroke for PRESSED; else the base's or egui's own" },
+  { path = "visuals.widgets.hovered.bg_stroke.color", scope = "segmented_control", when = "the theme states no outline for HOVER, nor one at rest: HOVER then keeps the base's while neither state has one, and takes egui's own once PRESSED has (style::roles::role_state_borders)" },
 ]
 
 ["segmented_control.segment(NONE).min_size[1]"]

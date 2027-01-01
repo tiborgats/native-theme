@@ -88,16 +88,19 @@ fn a_windows_title_stands_where_the_theme_says() -> TestResult {
         let mirrored = room(&placed(Some(right), direction)?, false)?;
         let apart = (mirrored[1] - before).abs() + (mirrored[0] - after).abs();
         assert!(apart < 2.5, "{direction:?}: {mirrored:?}, {before}");
-        let [before, after] = room(&placed(Some("center"), direction)?, false)?;
-        assert!((before - after).abs() < 2.5, "{before}, {after}");
+        // kde-breeze's own place is the middle (kde-more.md K915)
+        for place in [Some("center"), None] {
+            let [before, after] = room(&placed(place, direction)?, false)?;
+            assert!((before - after).abs() < 2.5, "{place:?}: {before}, {after}");
+        }
     }
     Ok(())
 }
 
-/// A theme that states no place leaves the title as egui places it.
+/// A theme that states no place (material-3) leaves the title as egui places it.
 #[test]
 fn a_silent_theme_leaves_the_title_to_egui() -> TestResult {
-    let r = placed(None, Direction::Ltr)?;
+    let r = patched(Preset::Material3, "")?.resolve(&ThemeContext::light());
     assert_eq!(r.window.title_place, None, "the case");
     assert_eq!(room(&r, false)?, room(&r, true)?);
     Ok(())

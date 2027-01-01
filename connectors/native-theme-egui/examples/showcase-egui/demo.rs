@@ -2515,17 +2515,25 @@ pub(crate) fn tool_separator(ui: &mut egui::Ui, items: egui::Rangef) -> egui::Re
 /// the theme states it, else from `button.body(NONE).padding`, with the line's width
 /// (`native-theme-egui` style/base.rs, `button_padding_of`), outlined under the pointer and pressed
 /// as the scope states (0.8.0 spec §10, rule 0), filled at rest in `toolbar.button(NONE).fill` where the installed 0.8.0
-/// theme `r` states it ([`drawn_fill`]), as the connector's toolbar cell fills the scope's resting
-/// entry, and transparent where it states none. Returns whether it is filled at rest, so
+/// theme `r` states it ([`tool_rest_fill`]), as the connector's toolbar cell fills the scope's
+/// resting entry, and transparent where it states none. Returns whether it is filled at rest, so
 /// that a `Button::frame_when_inactive(false)` is framed at rest there. Its corners are the
 /// scope's, `toolbar.button(NONE).corners` where stated.
 pub(crate) fn toolbar_button(ui: &mut egui::Ui, r: Option<&native_theme::ResolvedTheme>) -> bool {
     ghost(ui);
-    let rest = r.and_then(|r| drawn_fill(&r.toolbar.button(native_theme::WidgetState::NONE)));
+    let rest = tool_rest_fill(r);
     if let Some(fill) = rest {
         ui.visuals_mut().widgets.inactive.weak_bg_fill = fill;
     }
     rest.is_some()
+}
+
+/// The fill `toolbar.button(NONE).fill` of the installed 0.8.0 theme `r` states for a toolbar
+/// button at rest ([`drawn_fill`]), where it shows: one stated as none (kde-breeze,
+/// kde-more.md K268) is no fill, as the widgets crate's tool button reads it.
+pub(crate) fn tool_rest_fill(r: Option<&native_theme::ResolvedTheme>) -> Option<egui::Color32> {
+    r.and_then(|r| drawn_fill(&r.toolbar.button(native_theme::WidgetState::NONE)))
+        .filter(|fill| fill.a() > 0)
 }
 
 /// `button`, a toolbar button the showcase lays itself (an `egui::Button` inside
@@ -2620,7 +2628,8 @@ pub(crate) const PUSHED_TOOL_NOTE: (&str, &str) = (
 /// scope's resting entry, which egui draws a disabled button in,
 /// `toolbar.button(DISABLED).fill` where a rule states it for the state, else the Normal cell's
 /// `toolbar.button(NONE).fill`, wherever the installed 0.8.0 theme `r` states a fill for
-/// `DISABLED` ([`drawn_fill`]), and Ghost, transparent, where it states none. Returns whether it
+/// `DISABLED` that shows ([`drawn_fill`]), and Ghost, transparent, where it states none, or one as
+/// none (kde-breeze, kde-more.md K223). Returns whether it
 /// is filled. Its corners are the scope's, `toolbar.button(DISABLED).corners` where a rule states
 /// it for the state, else `toolbar.button(NONE).corners` where stated; egui fades it all by the
 /// scope's `disabled_alpha` (`Ui::disable`), 1 where the theme states a disabled label of its own
@@ -2633,7 +2642,7 @@ pub(crate) fn disabled_toolbar_button(
     ghost(ui);
     let filled = r
         .and_then(|r| drawn_fill(&r.toolbar.button(native_theme::WidgetState::DISABLED)))
-        .is_some();
+        .is_some_and(|fill| fill.a() > 0);
     if filled {
         ui.visuals_mut().widgets.inactive.weak_bg_fill = cell;
     }
@@ -4170,11 +4179,13 @@ pub(crate) fn no_unstated_edge_fade(ui: &mut egui::Ui, r: Option<&native_theme::
 /// shows nothing, under the status bar. The page's area takes the inner area's rect as its own
 /// target here, after the inner one has ended, unanimated as the request's own target is
 /// (`ScrollAnimation::none()`). The inner area centres the widget in its view as clipped by the
-/// page's (`Prepared::end`'s `visible_range`, the size of `content_ui.clip_rect()`), so where the
-/// request came while the inner area lay outside the page's view, wholly or in part, it scrolled
-/// by the hidden part, and a widget at its top was left above its view: the request is handed to
-/// the inner area once more [`REPLAY_PASSES`] passes on, where the page's scroll has landed, and
-/// the inner area centres the widget in what the page shows of it.
+/// page's (`Prepared::end`'s `visible_range`, the size of `content_ui.clip_rect()`, below zero
+/// where the area lies wholly outside), so an area the page's view cuts would scroll by the hidden
+/// part, and a virtual row at its top would no longer be laid: in a pass with a request such an
+/// area is laid with the page's clip let out over its height, and the pass is laid again in the
+/// page's own. The request is handed to the inner area once more [`REPLAY_PASSES`] passes on,
+/// where the page's scroll has landed, and the inner area centres the widget in what the page
+/// shows of it.
 pub(crate) fn nested_scroll<R>(
     ui: &mut egui::Ui,
     show: impl FnOnce(&mut egui::Ui) -> egui::scroll_area::ScrollAreaOutput<R>,
@@ -4229,11 +4240,25 @@ pub(crate) fn nested_scroll_in<T>(
     }
     let view = ui.clip_rect();
     let before = requests(ui);
+    // where the area lay the last pass
+    let area_id = ui.scope_id().with("nested scroll area");
+    let cut = ui
+        .data(|d| d.get_temp::<egui::Rect>(area_id))
+        .filter(|area| !before.is_empty() && !replaying && !view.contains_rect(*area));
+    if let Some(area) = cut {
+        let high = view.y_range();
+        let high = egui::Rangef::new(high.min.min(area.top()), high.max.max(area.bottom()));
+        ui.set_clip_rect(egui::Rect::from_x_y_ranges(view.x_range(), high));
+        ui.ctx()
+            .request_discard("a nested scroll area laid past the page's view");
+    }
     let out = show(ui);
+    ui.set_clip_rect(view);
+    let area = rect(&out);
+    ui.data_mut(|d| d.insert_temp(area_id, area));
     let after = requests(ui);
     let taken: Vec<_> = before.into_iter().filter(|r| !after.contains(r)).collect();
     if !taken.is_empty() {
-        let area = rect(&out);
         ui.scroll_to_rect_animation(area, None, egui::style::ScrollAnimation::none());
         if !replaying && !view.contains_rect(area) {
             ui.data_mut(|d| d.insert_temp::<Pending>(replay_id, (pass, taken)));

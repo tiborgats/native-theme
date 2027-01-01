@@ -1604,10 +1604,7 @@ fn icon_buttons(
                 if pushed {
                     reg.pushed_tool_last(RoleVariant::Normal);
                 } else if !on {
-                    let filled = r
-                        .and_then(|r| demo::drawn_fill(&r.toolbar.button(NtState::NONE)))
-                        .is_some();
-                    reg.tool_rest_last(filled);
+                    reg.tool_rest_last(demo::tool_rest_fill(r).is_some());
                 }
                 unsized_note(reg);
                 if on {
@@ -2033,8 +2030,9 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
         |ui, list, reg| {
             ui.set_max_width(BASIC_WIDE);
             scroll = ui.spacing().scroll;
-            let kept_id = egui::Id::unique("basic/list/kept");
-            let height_id = egui::Id::unique("basic/list/height");
+            // by the scope the list keeps its selection in: one laid in another has kept none yet
+            let kept_id = ui.scope_id().with("basic/list/kept");
+            let height_id = ui.scope_id().with("basic/list/height");
             let (kept, height) = ui.data(|d| {
                 (
                     d.get_temp::<Option<usize>>(kept_id),
