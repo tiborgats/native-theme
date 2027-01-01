@@ -37309,3 +37309,331 @@ scheme = "dark"
 at = "slider.thumb_dot(DISABLED).fill"
 value = "#ffffff28"
 source = "X10: AccentFillColorDisabled"
+
+# the dialog's button row
+
+[[entry]]
+row = "Windows X2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.button_row.fill"
+value = "#f3f3f3"
+source = "X2: ContentDialogBackground behind the buttons, the window's background"
+
+[[entry]]
+row = "Windows X2"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.button_row.fill"
+value = "#202020"
+source = "X2: ContentDialogBackground behind the buttons, the window's background"
+
+# the bar at a selected item
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.selection_indicator(SELECTED).fill"
+value = "#0067c0"
+source = "W-65"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.selection_indicator(SELECTED).fill"
+value = "#4cc2ff"
+source = "W-65"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.selection_indicator(SELECTED|DISABLED).fill"
+value = "#00000037"
+source = "ListViewItemSelectionIndicatorDisabledBrush: #b8b8b8 and #4e4e4e over the window"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.selection_indicator(SELECTED|DISABLED).fill"
+value = "#ffffff28"
+source = "ListViewItemSelectionIndicatorDisabledBrush: #b8b8b8 and #4e4e4e over the window"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.selection_indicator(SELECTED).fill"
+value = "#0067c0"
+source = "W-23"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.selection_indicator(SELECTED).fill"
+value = "#4cc2ff"
+source = "W-23"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED).fill"
+value = "#0067c0"
+source = "W-11"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.selection_indicator(SELECTED).fill"
+value = "#4cc2ff"
+source = "W-11"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.selection_indicator(SELECTED).corners"
+value = 1.5
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E13"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.selection_indicator(SELECTED).corners"
+value = 1.5
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.selection_indicator(SELECTED).corners"
+value = 2.0
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E14"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.selection_indicator(SELECTED).corners"
+value = 2.0
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.selection_indicator(SELECTED).min_size"
+value = [3.0, 16.0]
+source = "W-65, W-23, W-11: 3 x 16"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED).corners"
+value = 1.5
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.selection_indicator(SELECTED).corners"
+value = 1.5
+source = "the corner radius of the indicator, W-65, W-23, W-11"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.selection_indicator(SELECTED|PRESSED).min_size"
+value = [3.0, 10.0]
+source = "W-11: least scale 0.625"
+
+[[entry]]
+row = "Windows E15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.selection_indicator(SELECTED|PRESSED).min_size"
+value = [3.0, 10.0]
+source = "W-11: least scale 0.625"
+
+[[entry]]
+row = "Windows E116"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED).fill"
+value = "#0067c0"
+source = "W-14: AccentFillColorDefault"
+
+[[entry]]
+row = "Windows E116"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED).fill"
+value = "#4cc2ff"
+source = "W-14: AccentFillColorDefault"
+
+[[entry]]
+row = "Windows E116"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED|HOVER).fill"
+value = "#0067c0e6"
+source = "W-14: Secondary"
+
+[[entry]]
+row = "Windows E116"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED|HOVER).fill"
+value = "#4cc2ffe6"
+source = "W-14: Secondary"
+
+[[entry]]
+row = "Windows E116"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED|PRESSED).fill"
+value = "#0067c0cc"
+source = "W-14: Tertiary"
+
+[[entry]]
+row = "Windows E116"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED|PRESSED).fill"
+value = "#4cc2ffcc"
+source = "W-14: Tertiary"
+
+[[entry]]
+row = "Windows E116"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED|DISABLED).fill"
+value = "#00000037"
+source = "W-14: AccentFillColorDisabled"
+
+[[entry]]
+row = "Windows E116"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED|DISABLED).fill"
+value = "#ffffff28"
+source = "W-14: AccentFillColorDisabled"
+
+[[entry]]
+row = "Windows E116"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED).min_size"
+value = [16.0, 3.0]
+source = "W-14: 4 x 3 scaled 4"
+
+[[entry]]
+row = "Windows E116"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED).min_size"
+value = [16.0, 3.0]
+source = "W-14: 4 x 3 scaled 4"
+
+[[entry]]
+row = "Windows E116"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.indicator(SELECTED|PRESSED).min_size"
+value = [8.0, 3.0]
+source = "W-14: 4 x 3 scaled 2"
+
+[[entry]]
+row = "Windows E116"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.indicator(SELECTED|PRESSED).min_size"
+value = [8.0, 3.0]
+source = "W-14: 4 x 3 scaled 2"

@@ -1454,6 +1454,27 @@ fn a_high_contrast_combo_box_takes_the_button_text_and_the_grey_text() {
     }
 }
 
+/// Only a selected item has the accent's bar (windows.md E13 to E15, E116);
+/// without the `SELECTED` rule each item would have one.
+#[test]
+fn only_a_selected_item_has_the_bar() {
+    for theme in both_schemes() {
+        for state in [REST, HOVER, PRESSED, DISABLED] {
+            for (name, bar) in [
+                (
+                    "list",
+                    theme.list.selection_indicator(ListQuery::new(state)),
+                ),
+                ("sidebar", theme.sidebar.selection_indicator(state)),
+                ("combo box", theme.combo_box.selection_indicator(state)),
+                ("segment", theme.segmented_control.indicator(state)),
+            ] {
+                assert_eq!(bar.fill, PartStyle::default().fill, "{name}, {state:?}");
+            }
+        }
+    }
+}
+
 /// The colours a contrast theme gives.
 #[derive(Clone, Copy, Debug)]
 struct ContrastTheme {
@@ -1626,6 +1647,26 @@ fn contrast_themes_colour_lists_and_menus() {
                 "combo list outline",
                 look(&combo.list(REST)).1,
                 t.button_text,
+            ),
+            (
+                "selected row's bar",
+                look(&list.selection_indicator(item(SELECTED))).0,
+                t.highlight_text,
+            ),
+            (
+                "selected row's bar, disabled",
+                look(&list.selection_indicator(item(SELECTED | DISABLED))).0,
+                t.gray,
+            ),
+            (
+                "side bar's bar",
+                look(&sidebar.selection_indicator(SELECTED)).0,
+                t.highlight_text,
+            ),
+            (
+                "combo item's bar",
+                look(&combo.selection_indicator(SELECTED)).0,
+                t.highlight,
             ),
         ]);
         for state in [HOVER, PRESSED] {
@@ -1822,6 +1863,21 @@ fn contrast_themes_colour_tabs_links_and_fields() {
                 "selected segment's outline",
                 look(&segments.segment(SELECTED)).1,
                 t.window_text,
+            ),
+            (
+                "selected segment's line",
+                look(&segments.indicator(SELECTED)).0,
+                t.window,
+            ),
+            (
+                "selected segment's line, pressed",
+                look(&segments.indicator(SELECTED | PRESSED)).0,
+                t.window,
+            ),
+            (
+                "dialog's button row",
+                look(&theme.dialog.button_row).0,
+                t.window,
             ),
             (
                 "link, hovered",

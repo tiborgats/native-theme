@@ -1435,6 +1435,14 @@ const LIST_ROW_PADDING_RIGHT: f32 = 12.0;
 const LIST_ROW_PADDING_LEFT: f32 = 16.0;
 // the highlight in its row: 4 in at the sides, 2 above and below (windows.md E13, W-65)
 const LIST_HIGHLIGHT_MARGIN: Edges = Edges::symmetric(2.0, 4.0);
+// the bar at a selected item's start: a list row's, a sidebar item's
+// (NavigationViewSelectionIndicatorWidth, …Height) and a combo box row's (ComboBoxItemPillWidth,
+// …Height; pressed at ComboBoxItemPillMinScale 0.625) (windows.md E13 to E15, W-11, W-23, W-65)
+const SELECTION_BAR_WIDTH: f32 = 3.0;
+const SELECTION_BAR_HEIGHT: f32 = 16.0;
+const SELECTION_BAR_CORNER_RADIUS: f32 = 1.5;
+const SIDEBAR_SELECTION_BAR_CORNER_RADIUS: f32 = 2.0;
+const COMBO_BOX_PRESSED_BAR_HEIGHT: f32 = 10.0;
 
 // `scrollbar.groove_width`: ScrollBarSize 12 (windows.md U19)
 const SCROLLBAR_GROOVE_WIDTH: f32 = 12.0;
@@ -1762,6 +1770,13 @@ const COMBO_BOX_PADDING_LEFT: f32 = 12.0;
 // apart (windows.md D31, R7, W-53)
 const SEGMENT_HEIGHT: f32 = 32.0;
 const SEGMENT_GAP: f32 = 1.0;
+// PART_Pill, 4 x 3 at the scales 4 and, pressed, 2, inside the item's line of 1 (windows.md E116,
+// W-14)
+const SEGMENT_PILL_WIDTH: f32 = 16.0;
+const SEGMENT_PILL_WIDTH_PRESSED: f32 = 8.0;
+const SEGMENT_PILL_HEIGHT: f32 = 3.0;
+const SEGMENT_PILL_CORNER_RADIUS: f32 = 1.0;
+const SEGMENT_PILL_MARGIN_BOTTOM: f32 = 1.0;
 // `segmented_control.separator_width`: platform-facts.md (§2.25): no separator line, the items 1
 // apart on the group's fill
 const SEGMENT_SEPARATOR_WIDTH: f32 = 0.0;
@@ -3951,6 +3966,20 @@ fn item_fills<M: Default>(
         )
 }
 
+/// The bar at the start of a selected item, in `color`, at the edge of the
+/// item's fill (windows.md E13 to E15).
+fn selection_bar<M: Default>(
+    corner_radius: f32,
+    color: Color,
+) -> RuleBuilder<PartStyle, PartProp, M> {
+    RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::MinSize([Some(SELECTION_BAR_WIDTH), Some(SELECTION_BAR_HEIGHT)]),
+            corners(corner_radius),
+        ])
+        .rule(RuleSelector::on(WidgetState::SELECTED), [fill(color)])
+}
+
 /// The text of an item [`item_fills`] fills: `text` hovered and selected,
 /// `pressed` pressed, `disabled` disabled; under high contrast the button text
 /// at rest and the highlight's text on the highlight (windows.md, *High
@@ -4049,7 +4078,7 @@ fn list(
     let header = RuleBuilder::new(PartStyle::default())
         .base([fill(c.window_background)])
         .build();
-    ListWidget::new(
+    let mut list = ListWidget::new(
         WidgetOrigin::Native,
         container,
         row,
@@ -4059,7 +4088,19 @@ fn list(
         RuleBuilder::new(label(&typography.body, None)).build(),
         RuleBuilder::new(PartStyle::default()).build(),
         roles.window.border.unwrap_or(c.window_border),
+    );
+    // ListViewItemSelectionIndicatorBrush, the same hovered and pressed, and …DisabledBrush
+    // (ListViewItem_themeresources.xaml at microsoft-ui-xaml 2.7.2).
+    list.selection_indicator = selection_bar(
+        SELECTION_BAR_CORNER_RADIUS,
+        hc.highlight_text.unwrap_or(c.accent_fill),
     )
+    .rule(
+        RuleSelector::on(WidgetState::SELECTED | WidgetState::DISABLED),
+        [fill(hc.gray_text.unwrap_or(c.accent_fill_disabled))],
+    )
+    .build();
+    list
 }
 
 /// The parts `builder` sizes across their orientation: `thickness` wide on a
@@ -5370,6 +5411,13 @@ fn sidebar(
     );
     sidebar.icon_inset = Some(SIDEBAR_ICON_INSET);
     sidebar.icon_text_gap = Some(SIDEBAR_ICON_TEXT_GAP);
+    // NavigationViewSelectionIndicatorForeground (NavigationView_themeresources.xaml at
+    // microsoft-ui-xaml 2.7.2).
+    sidebar.selection_indicator = selection_bar(
+        SIDEBAR_SELECTION_BAR_CORNER_RADIUS,
+        hc.highlight_text.unwrap_or(c.accent_fill),
+    )
+    .build();
     sidebar
 }
 
@@ -5654,6 +5702,11 @@ fn dialog(
         DIALOG_AREA_LINE_WIDTH,
         hc.window_text.unwrap_or(c.window_border),
     ));
+    // ContentDialog's CommandSpace in ContentDialogBackground, the window's background
+    // (ContentDialog_themeresources.xaml at microsoft-ui-xaml 2.7.2; windows.md X2).
+    dialog.button_row.apply(&fill(
+        roles.window.background.unwrap_or(c.window_background),
+    ));
     dialog.placement = Some(DialogPlacement::Centered);
     dialog.button_icons = Some(false);
     dialog.exit_transition = Some(transition(DIALOG_EXIT, motion));
@@ -5845,6 +5898,21 @@ fn combo_box(
     combo_box.list = list;
     combo_box.item = item;
     combo_box.item_label = item_label;
+    // ComboBoxItemPillFillBrush, under high contrast SystemControlHighlightListAccentLowBrush, the
+    // highlight (ComboBox_themeresources.xaml at microsoft-ui-xaml 2.7.2).
+    combo_box.selection_indicator = selection_bar(
+        SELECTION_BAR_CORNER_RADIUS,
+        hc.highlight.unwrap_or(c.accent_fill),
+    )
+    .rule(
+        RuleSelector::on(WidgetState::SELECTED | WidgetState::PRESSED)
+            .except(WidgetState::DISABLED),
+        [PartProp::MinSize([
+            Some(SELECTION_BAR_WIDTH),
+            Some(COMBO_BOX_PRESSED_BAR_HEIGHT),
+        ])],
+    )
+    .build();
     combo_box.list_exit_transition = Some(transition(COMBO_BOX_LIST_EXIT, motion));
     combo_box
 }
@@ -5971,6 +6039,37 @@ fn segmented_control(
         Some(SEGMENT_DISABLED_OPACITY),
     );
     segmented.segment_gap = Some(SEGMENT_GAP);
+    // SegmentedPillBackground, …PointerOver, …Pressed and …Disabled: the accent's fills, under
+    // high contrast the window colour in each (SegmentedItem.xaml at Windows Community Toolkit
+    // v8.2.251219; Common_themeresources_any.xaml at microsoft-ui-xaml 2.7.2).
+    let pill = |color: Color| fill(hc.window.unwrap_or(color));
+    segmented.indicator = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::MinSize([Some(SEGMENT_PILL_WIDTH), Some(SEGMENT_PILL_HEIGHT)]),
+            corners(SEGMENT_PILL_CORNER_RADIUS),
+            PartProp::Margin(Edges::new(0.0, 0.0, SEGMENT_PILL_MARGIN_BOTTOM, 0.0)),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED),
+            [pill(c.accent_fill)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED | WidgetState::HOVER),
+            [pill(c.accent_fill.mul_alpha(ACCENT_FILL_SECONDARY_OPACITY))],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED | WidgetState::PRESSED)
+                .except(WidgetState::DISABLED),
+            [
+                pill(c.accent_fill.mul_alpha(ACCENT_FILL_TERTIARY_OPACITY)),
+                PartProp::MinSize([Some(SEGMENT_PILL_WIDTH_PRESSED), Some(SEGMENT_PILL_HEIGHT)]),
+            ],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED | WidgetState::DISABLED),
+            [pill(c.accent_fill_disabled)],
+        )
+        .build();
     segmented
 }
 
