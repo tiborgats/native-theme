@@ -132,6 +132,95 @@ pub(super) fn forget(ctx: &egui::Context, popup: Id) {
     });
 }
 
+/// What the keys of this pass do to the closed editable drop-down of `items`, whose chosen row is
+/// `chosen`, where its text or its arrow has the focus (GN-92.26): the row whose word Down or Up
+/// takes, the one after or before, and whether Alt+Down opens the list. Those keys are used, and
+/// egui's move of its focus by them is called off; Space and Enter on the arrow are egui's click.
+/// At either end, and from no row, as [`Move`] goes: not measured.
+pub(super) fn closed(
+    ctx: &egui::Context,
+    items: &[Item],
+    chosen: Option<usize>,
+) -> (Option<usize>, bool) {
+    let (mut row, mut opens, mut used) = (chosen, false, false);
+    ctx.input_mut(|i| {
+        i.events.retain(|event| {
+            let Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } = event
+            else {
+                return true;
+            };
+            let step = match key {
+                Key::ArrowDown if modifiers.alt && !(modifiers.shift || modifiers.ctrl) => {
+                    (opens, used) = (true, true);
+                    return false;
+                }
+                Key::ArrowDown if modifiers.is_none() => Move::Next,
+                Key::ArrowUp if modifiers.is_none() => Move::Previous,
+                _ => return true,
+            };
+            row = step.to(items, row).or(row);
+            used = true;
+            false
+        });
+    });
+    if used {
+        ctx.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+    }
+    (row.filter(|_| row != chosen), opens)
+}
+
+/// Where the editable drop-down of the list `popup` keeps the last pass its list was open in.
+fn shown(popup: Id) -> Id {
+    popup.with("native_theme_egui_widgets::combo_box::gtk::shown")
+}
+
+/// At the end of an editable drop-down's pass: its list `popup` is `open` or not.
+pub(super) fn keep_shown(ctx: &egui::Context, popup: Id, open: bool) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| {
+        if open {
+            d.insert_temp(shown(popup), pass);
+        } else {
+            d.remove::<u64>(shown(popup));
+        }
+    });
+}
+
+/// Whether the list `popup` of an editable drop-down, closed now, was open at the end of the last
+/// pass: a press outside it has closed it between the two
+/// ([`native_theme_egui::consume_outside_press`]).
+pub(super) fn was_shut(ctx: &egui::Context, popup: Id) -> bool {
+    let pass = ctx.cumulative_pass_nr();
+    let last = ctx.data(|d| d.get_temp::<u64>(shown(popup)));
+    !egui::Popup::is_id_open(ctx, popup) && last.is_some_and(|at| at.saturating_add(1) >= pass)
+}
+
+/// Where the open list `popup` of an editable drop-down keeps the last pass its rows were laid in.
+fn lighting(popup: Id) -> Id {
+    popup.with("native_theme_egui_widgets::combo_box::gtk::lighting")
+}
+
+/// The rows laid next in `ui`, the open list of an editable drop-down, are drawn as [`lit`] says.
+pub(super) fn light(ui: &egui::Ui) {
+    let pass = ui.ctx().cumulative_pass_nr();
+    let key = lighting(ui.layer_id().id);
+    ui.ctx().data_mut(|d| d.insert_temp(key, pass));
+}
+
+/// Whether the row `id` of the open list `ui` is in is the one drawn as the pointer's, the one
+/// with the focus, in an editable drop-down's list (GN-92.27); `None` in another.
+pub(super) fn lit(ui: &egui::Ui, id: Id) -> Option<bool> {
+    let pass = ui.ctx().cumulative_pass_nr();
+    let key = lighting(ui.layer_id().id);
+    let last = ui.ctx().data(|d| d.get_temp::<u64>(key));
+    (last == Some(pass)).then(|| ui.ctx().memory(|m| m.has_focus(id)))
+}
+
 /// Where the list `popup` of an editable drop-down keeps that it opens.
 fn opening(popup: Id) -> Id {
     popup.with("native_theme_egui_widgets::combo_box::gtk::opening")
@@ -144,7 +233,8 @@ pub(super) fn opens(ctx: &egui::Context, popup: Id) {
 }
 
 /// After the `rows` of an editable drop-down's open list were laid: the first enabled one has the
-/// focus as the list opens, whichever is chosen (GN-92.22).
+/// focus as the list opens, whichever is chosen (GN-92.22), and a row the pointer moves on takes
+/// it.
 pub(super) fn entered(ui: &egui::Ui, items: &[Item], rows: &[egui::Response]) {
     if ui.is_sizing_pass() {
         return;
@@ -152,6 +242,9 @@ pub(super) fn entered(ui: &egui::Ui, items: &[Item], rows: &[egui::Response]) {
     let key = opening(ui.layer_id().id);
     if ui.ctx().data_mut(|d| d.remove_temp::<bool>(key)).is_some() {
         show_row(rows, Move::First.to(items, None), None);
+    } else if ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO) {
+        let under = rows.iter().position(egui::Response::hovered);
+        show_row(rows, under, under);
     }
 }
 

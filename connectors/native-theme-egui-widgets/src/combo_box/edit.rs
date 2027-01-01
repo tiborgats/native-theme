@@ -15,7 +15,7 @@ use super::{
     q_combo_box, qt_list_inside, qt_rows, rows_width, shown_height,
 };
 use super::{gtk, win_ui};
-use crate::field::{Field, cursor_at_end, select_all};
+use crate::field::{Field, cursor_at_end, cursor_at_start, select_all};
 use crate::keyboard;
 use crate::keys;
 use crate::marks::{self, Arrow};
@@ -59,10 +59,16 @@ impl ComboBox {
     /// close with it, [`Edited::activated`] telling the Enter on a text that is no row's (E104,
     /// E106). Another text written in place of the field's is selected (E121), and a click on the
     /// arrow, which opens the list and closes it at its release, takes the focus to the field, all
-    /// of its text selected, or with a finger the cursor at its end (W-127). Under `GtkDropDown` the
-    /// press takes the focus to the arrow and the release opens the list, the focus on its first
-    /// row, among which Up and Down then move it and Enter chooses; as the list closes the focus
-    /// goes to the field, all of its text selected (GN-92.22).
+    /// of its text selected, or with a finger the cursor at its end (W-127). Under `GtkDropDown`
+    /// (GN-92.22 to GN-92.29) the press takes the focus to the arrow and the release on it opens the
+    /// list, the focus on its first row, which alone is marked, as the pointer's, whatever is
+    /// chosen, among which Up and Down then move it and Enter chooses; a row is taken at the press;
+    /// a press beside the list, on the arrow too, closes it and does nothing else; as the list
+    /// closes the focus goes to the field, all of its text selected. Alt+Down opens the closed
+    /// list, from the text or the arrow, which is the Tab stop after the text and which Space and
+    /// Enter open it from too; Up and Down take the word before or after, and F4 does nothing; a
+    /// text typed that is no row's leaves none chosen. Where the theme states
+    /// `combo_box.edit_arrow_focus` the arrow and the text have a ring each.
     /// [`Self::selected_text`], [`Self::selected_image`] and [`Self::truncate`] do nothing here.
     /// Without an atlas the field
     /// and the list are in egui's own look.
@@ -82,14 +88,16 @@ impl ComboBox {
         let enabled = self.enabled && ui.is_enabled();
 
         // the row a key moves on from: the text's, else the one chosen last, but under AppKit's
-        // model, where a typed text that is no row's leaves none chosen (F2I-5.2)
+        // and GTK's models, where a typed text that is no row's leaves none chosen (F2I-5.2,
+        // GN-92.27)
         let key = id.with("native_theme_egui_widgets::combo_box::chosen");
+        let model = r.and_then(PopUp::of);
         let mut chosen = items
             .iter()
             .position(|item| item.text == *text)
             .or_else(|| {
                 let last: Option<usize> = ctx.data(|d| d.get_temp(key));
-                last.filter(|_| r.and_then(PopUp::of) != Some(PopUp::AppKit))
+                last.filter(|_| !matches!(model, Some(PopUp::AppKit | PopUp::Gtk)))
             });
         let of_a_row = |text: &str| items.iter().any(|item| item.text == text);
         let before = text.clone();
@@ -97,8 +105,10 @@ impl ComboBox {
         let mut picked = None;
         let mut passed = false;
         let qt = r.is_some_and(q_combo_box);
-        let model = r.and_then(PopUp::of);
         let app_kit = model == Some(PopUp::AppKit);
+        // a press beside GTK's open list has closed it before this pass (GN-92.24)
+        let was_shut = model == Some(PopUp::Gtk) && gtk::was_shut(&ctx, popup);
+        let mut stepped = false;
         let keyed = qt || app_kit;
         let focused = ctx.memory(|m| m.has_focus(id));
         // under WinUI's model ([`win_ui`]): the Tab that closed the list, which takes the focus
@@ -161,6 +171,17 @@ impl ComboBox {
             && !items.is_empty()
         {
             egui::Popup::open_id(&ctx, popup);
+        } else if enabled
+            && !was_open
+            && model == Some(PopUp::Gtk)
+            && ctx.memory(|m| m.has_focus(id) || m.has_focus(arrow_of(id)))
+        {
+            let (row, opens) = gtk::closed(&ctx, &items, chosen);
+            (picked, stepped) = (row, row.is_some());
+            if opens && !items.is_empty() {
+                gtk::opens(&ctx, popup);
+                egui::Popup::open_id(&ctx, popup);
+            }
         }
         let take = |picked: Option<usize>, chosen: &mut Option<usize>, text: &mut String| {
             if let Some((row, item)) = picked.and_then(|row| Some((row, items.get(row)?))) {
@@ -174,6 +195,9 @@ impl ComboBox {
             }
         };
         take(picked, &mut chosen, text);
+        if stepped {
+            cursor_at_start(&ctx, id);
+        }
         // a letter typed in this pass, which completes the text under WinUI's model
         let typed = model == Some(PopUp::WinUi) && ui.input(|i| win_ui::types(&i.events));
         let taken = text.clone();
@@ -216,11 +240,15 @@ impl ComboBox {
                 // the editable combo box's ring, not the text field's (kde-more.md K948)
                 native_theme_egui::ring_as_editable_combo_box(ui);
                 let column = column.place(field.rect, r);
+                if model == Some(PopUp::Gtk) {
+                    ring_parts(ui, r, id, (field.rect, column));
+                }
                 let mut parts = Parts::default();
                 parts.push("text", words);
                 parts.push("arrow", column);
                 parts.store(ui.ctx(), id);
-                arrow = Some(draw_arrow(ui, r, id, column, items.is_empty()));
+                let boxes = (field.rect, column);
+                arrow = Some(draw_arrow(ui, r, id, boxes, items.is_empty()));
             })
         };
         // the Enter that chose a row in the list is not the field's
@@ -247,6 +275,8 @@ impl ComboBox {
             chosen = row.or(chosen.filter(|_| !was_open));
         }
 
+        // where the open list was drawn
+        let mut listed = None;
         if let Some(arrow) = arrow.filter(|_| enabled) {
             let pressed =
                 arrow.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_pressed());
@@ -334,6 +364,7 @@ impl ComboBox {
                     }
                 }
             });
+            listed = clicked.as_ref().map(|out| out.response.rect);
             if let Some((out, laid)) = clicked.as_ref().zip(laid) {
                 // on whole device pixels as KDE's Qt puts a popup on X11 (K558)
                 let layer = out.response.layer_id;
@@ -342,12 +373,21 @@ impl ComboBox {
             let clicked = clicked.and_then(|out| out.inner);
             take(clicked, &mut chosen, text);
             if clicked.is_some() && model == Some(PopUp::Gtk) {
-                // egui closes it at a pointer's click alone, and Enter chooses a row too (GN-86.2)
+                // egui closes it at a pointer's click alone, and Enter chooses a row too (GN-86.2),
+                // and the press (GN-92.29)
                 egui::Popup::close_id(&ctx, popup);
             }
         }
         let open = egui::Popup::is_id_open(&ctx, popup);
-        if was_open && !open {
+        if let Some(rect) = listed.filter(|_| open) {
+            // a press beside it closes GTK's list and reaches nothing else (GN-92.24, GN-92.25)
+            let role = Role::ComboBoxList;
+            let _ = native_theme_egui::consume_outside_press(&ctx, popup, rect, role);
+        }
+        if model == Some(PopUp::Gtk) {
+            gtk::keep_shown(&ctx, popup, open);
+        }
+        if (was_open || was_shut) && !open {
             if keyed {
                 close(&ctx, id);
             }
@@ -403,7 +443,9 @@ impl ComboBox {
 /// (`docs/todo_v0.8.3_correct-values-facts/kde-more.md` K250, K160), else where the plain
 /// drop-down's ends ([`Sides`]), else as wide as the plain drop-down's arrow ([`arrow_box`]) with
 /// egui's spacing before it, at the drop-down's padding, or the field's where it states none
-/// ([`field_end`]).
+/// ([`field_end`]). An arrow with a ring of its own (`combo_box.edit_arrow_focus`) has that
+/// padding on both its sides, its part of the field (gnome-rows.md GN-92.28), and the field's
+/// before it.
 #[derive(Clone, Copy, Debug)]
 struct Column {
     distance: f32,
@@ -427,11 +469,17 @@ impl Column {
             let end = sides.and_then(|s| Some(s.right? + s.border.unwrap_or_default()));
             let distance = end.unwrap_or_else(|| field_end(ui, r));
             let (width, gap) = arrow_box(ui);
+            let alone = r.is_some_and(|r| r.combo_box.edit_arrow_focus.is_some());
             match sides.and_then(|sides| sides.column) {
                 Some(width) => Self {
                     distance,
                     width,
                     gap: 0.0,
+                },
+                None if alone => Self {
+                    distance: 0.0,
+                    width: distance + width + distance,
+                    gap: field_end(ui, r),
                 },
                 None => Self {
                     distance,
@@ -462,15 +510,54 @@ pub(super) fn arrow_of(field: egui::Id) -> egui::Id {
     field.with("arrow")
 }
 
-/// The arrow of the field `field` in the middle of `column`, in its look under the pointer where
-/// the pointer is on it, and its disabled one where the field is disabled or the list is `empty`;
-/// its size and its pen the plain drop-down's (`combo_box.chevron`) where the theme states none for
-/// it.
+/// Names for the focus rings of GTK's editable drop-down the parts of its `frame` they go round:
+/// the arrow's from the inner edge of its `column` to the frame's end and the text's, the rest,
+/// each with square corners where the two meet, where the theme rings the arrow alone
+/// (`combo_box.edit_arrow_focus`, GN-92.28); else one for both, the whole frame.
+fn ring_parts(
+    ui: &egui::Ui,
+    r: Option<&NtResolvedTheme>,
+    field: egui::Id,
+    (frame, column): (egui::Rect, egui::Rect),
+) {
+    let corners = ui.visuals().widgets.active.corner_radius;
+    let named = |id, rect, corners| {
+        native_theme_egui::register_focus_shape(ui.ctx(), id, rect, corners);
+    };
+    let Some(r) = r.filter(|r| r.combo_box.edit_arrow_focus.is_some()) else {
+        named(arrow_of(field), frame, corners);
+        return;
+    };
+    let left = egui::CornerRadius {
+        ne: 0,
+        se: 0,
+        ..corners
+    };
+    let right = egui::CornerRadius {
+        nw: 0,
+        sw: 0,
+        ..corners
+    };
+    if r.context.direction == Direction::Rtl {
+        named(field, frame.with_min_x(column.right()), right);
+        named(arrow_of(field), frame.with_max_x(column.right()), left);
+    } else {
+        named(field, frame.with_max_x(column.left()), left);
+        named(arrow_of(field), frame.with_min_x(column.left()), right);
+    }
+}
+
+/// The arrow of the field `field`, whose whole box is `frame`, in the middle of `column`, in its
+/// look under the pointer where the pointer is on it, and its disabled one where the field is
+/// disabled or the list is `empty`; its size and its pen the plain drop-down's
+/// (`combo_box.chevron`) where the theme states none for it. Behind it `combo_box.edit_arrow_area`
+/// at the frame's end where the theme states it (windows-rows.md W-129), else
+/// `combo_box.arrow_area`.
 fn draw_arrow(
     ui: &egui::Ui,
     r: Option<&NtResolvedTheme>,
     field: egui::Id,
-    column: egui::Rect,
+    (frame, column): (egui::Rect, egui::Rect),
     empty: bool,
 ) -> egui::Response {
     let id = arrow_of(field);
@@ -501,12 +588,31 @@ fn draw_arrow(
             let color = marks::color(ui.ctx(), id, r, state, look, own.color);
             let stroke = egui::Stroke::new(own.width, color);
             let plain = Arrow::of(r, &r.combo_box.chevron(WidgetState::NONE));
-            // the same box behind it as the pop-up button's, `marks.arrow` in its middle
-            let area = r.combo_box.arrow_area(state);
-            let boxed = small_parts::arrow_area(&area, column.x_range(), column, false);
-            if let Some(boxed) = boxed {
-                small_parts::paint(ui, boxed, state, |q| r.combo_box.arrow_area(q));
+            let mut at = state;
+            if !at.contains(WidgetState::DISABLED) {
+                if ui.ctx().memory(|m| m.has_focus(field)) {
+                    at |= WidgetState::FOCUSED;
+                }
+                if at.contains(WidgetState::HOVER) && response.is_pointer_button_down_on() {
+                    at |= WidgetState::PRESSED;
+                }
             }
+            let end = r.combo_box.edit_arrow_area(at);
+            let rtl = r.context.direction == Direction::Rtl;
+            let boxed = if !end.stated.is_empty() {
+                if let Some(place) = small_parts::end_area(&end, frame, rtl) {
+                    small_parts::paint(ui, place, at, |q| r.combo_box.edit_arrow_area(q));
+                }
+                None
+            } else {
+                // the same box behind it as the pop-up button's, `marks.arrow` in its middle
+                let area = r.combo_box.arrow_area(state);
+                let boxed = small_parts::arrow_area(&area, column.x_range(), column, false);
+                if let Some(boxed) = boxed {
+                    small_parts::paint(ui, boxed, state, |q| r.combo_box.arrow_area(q));
+                }
+                boxed
+            };
             Arrow::of(r, &look(WidgetState::NONE)).or(plain).shape(
                 ui.ctx(),
                 boxed.unwrap_or(column),

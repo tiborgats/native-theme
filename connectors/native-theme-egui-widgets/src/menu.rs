@@ -1149,7 +1149,8 @@ impl<'a> ContextMenu<'a> {
         let shown = popup.show(add)?;
         current::use_keys(ctx);
         current::asked(ctx, id, shown.response.layer_id);
-        let _ = native_theme_egui::consume_outside_press(ctx, id, shown.response.rect);
+        let rect = shown.response.rect;
+        let _ = native_theme_egui::consume_outside_press(ctx, id, rect, Role::Menu);
         Some(shown)
     }
 }

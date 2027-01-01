@@ -74,8 +74,17 @@ pub fn context_menu_place_by_key(
 /// reaches no widget, opens no menu and moves no focus, a modal dialog's the menu stands in
 /// included (kde-more.md K705, K706). Call it each pass the menu is shown, after it is laid;
 /// elsewhere a press keeps egui's way.
-pub fn consume_outside_press(ctx: &Context, popup: egui::Id, rect: egui::Rect) -> bool {
-    context::consume(ctx, popup, rect)
+///
+/// `role` is the popup's: for the open list of an editable combo box, `Role::ComboBoxList`, the
+/// theme states it with `combo_box.interaction` `GtkDropDown` (gnome-rows.md GN-92.24,
+/// GN-92.25).
+pub fn consume_outside_press(
+    ctx: &Context,
+    popup: egui::Id,
+    rect: egui::Rect,
+    role: crate::Role,
+) -> bool {
+    context::consume(ctx, popup, rect, role)
 }
 
 /// Ask that the popup drawn in `layer` this pass lands where KDE's Qt puts a popup on X11

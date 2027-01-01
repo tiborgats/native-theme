@@ -672,11 +672,16 @@ pub(super) fn rows(
 ) -> Option<usize> {
     let colors = of_colors(items);
     let model = PopUp::in_ctx(ui.ctx());
-    let marked = if model == Some(PopUp::Gtk) && !field {
-        gtk::mark(ui.ctx(), ui.layer_id().id, items, chosen)
-    } else {
-        chosen
+    let marked = match model {
+        Some(PopUp::Gtk) if field => {
+            gtk::light(ui);
+            None
+        }
+        Some(PopUp::Gtk) => gtk::mark(ui.ctx(), ui.layer_id().id, items, chosen),
+        _ => chosen,
     };
+    // GTK's editable one takes a row at the press (GN-92.29)
+    let at_press = model == Some(PopUp::Gtk) && field && ui.input(|i| i.pointer.primary_pressed());
     let mut clicked = None;
     let mut laid = Vec::new();
     for (row, item) in items.iter().enumerate() {
@@ -691,7 +696,7 @@ pub(super) fn rows(
                 }
             })
             .inner;
-        if response.clicked() {
+        if response.clicked() || (at_press && response.is_pointer_button_down_on()) {
             clicked = Some(row);
         }
         laid.push(response);

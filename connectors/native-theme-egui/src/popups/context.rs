@@ -1,12 +1,13 @@
 //! A context menu opened at the pointer as KDE's Qt opens and closes it on X11 (kde-more.md K701
 //! to K706): its place, where the theme states `layout.popup_placement` `GlobalRounded`
 //! ([`crate::context_menu_place`]), and a press outside it, where the theme states
-//! `layout.context_menu_dismissal` `OutsidePressConsumed` ([`crate::consume_outside_press`]).
+//! `layout.context_menu_dismissal` `OutsidePressConsumed` ([`crate::consume_outside_press`]),
+//! which closes the open list of GNOME's editable combo box too (gnome-rows.md GN-92.24).
 
 use egui::{Context, Id, LayerId, Order, PointerButton, Pos2, Rect, Vec2, ViewportId};
-use native_theme::{ContextMenuDismissal, Direction, PopupPlacement};
+use native_theme::{ComboBoxInteraction, ContextMenuDismissal, Direction, PopupPlacement};
 
-use crate::ThemeAtlas;
+use crate::{Role, ThemeAtlas};
 
 /// Qt's rounding of a logical length to a whole one, `floor(v + 0.5)`: halves up.
 fn qt_round(v: f32) -> f32 {
@@ -126,19 +127,22 @@ fn closed_key(viewport: ViewportId) -> Id {
     Id::unique(("native-theme-egui/context-closed", viewport))
 }
 
-/// [`crate::consume_outside_press`]: where the theme states `OutsidePressConsumed`, record the
+/// [`crate::consume_outside_press`]: where the theme states it of a popup of `role`, record the
 /// menu `popup` drawn in `rect` (points in the window) for the next pass's input; whether it was.
 /// A press keeps the menu open in its rect and in those of the popup layers drawn above the
 /// menu's own that are shown (its submenus), each as egui's layer transform moves it, all read
 /// in this pass, the viewport's own; not in a layer below the menu's, a modal dialog's the menu
 /// was opened in among them (K706).
-pub(crate) fn consume(ctx: &Context, popup: Id, rect: Rect) -> bool {
-    let dismissal = ThemeAtlas::from_ctx(ctx).and_then(|atlas| {
-        atlas
-            .resolved(ctx)
-            .and_then(|r| r.layout.context_menu_dismissal)
+pub(crate) fn consume(ctx: &Context, popup: Id, rect: Rect, role: Role) -> bool {
+    let consumes = ThemeAtlas::from_ctx(ctx).is_some_and(|atlas| {
+        atlas.resolved(ctx).is_some_and(|r| match role {
+            Role::ComboBoxList => r.combo_box.interaction == Some(ComboBoxInteraction::GtkDropDown),
+            _ => {
+                r.layout.context_menu_dismissal == Some(ContextMenuDismissal::OutsidePressConsumed)
+            }
+        })
     });
-    if dismissal != Some(ContextMenuDismissal::OutsidePressConsumed) {
+    if !consumes {
         return false;
     }
     // closed by a press outside where no `on_begin_pass` closed it ([`close_closed`])
