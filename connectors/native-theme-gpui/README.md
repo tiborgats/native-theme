@@ -466,6 +466,7 @@ gpui-component's where the theme's cannot be seen:
 | `ColorField` | KDE's colour combo box over the application's own colours, its rows a list's (`list.highlight`, `list.item_label`) round the colours' boxes of `combo_box.swatch`; a `ColorChoice::custom` row asks the application for a colour of the user's own, as the field has no picker (gpui-component's `ColorSelect` has one, in its own frame) |
 | `DateField`, `DateLocale`, `DateWords` | The drop-down's trigger and, open, a calendar of `calendar.*`, `list.item_label` and `list.highlight` in `menu.panel`, its weekday names, other months' days and today KDE's date picker's where `calendar.table_placement` is `KDateTable` and gpui-component's calendar's elsewhere: the month's and the year's button and the arrows, the grid with today, the chosen day and the free days, and below it today's button, a field to type the date in and the year's weeks, the controls of each row `layout.widget_gap` apart where the theme states no `KDateTable`; dates are `jiff::civil::Date` (jiff 1) |
 | `Pagination` | Flat `Button`s for the pages, the current one checked, and a menu of the pages a gap stands for |
+| `group_box_mnemonic` | gpui-component's `GroupBox` in `geometry::group_box`'s styles (`group_box.*`), at rest or disabled, its title read with mnemonics: Alt and the letter give the focus to the first Tab stop in it |
 | `CodeEditor`, `SearchWords` | An `Editor`'s search panel: `TextField`s and flat `Button`s over gpui-base's search session, opened by the editor's own keys in place of gpui-component's panel, with every option that one has |
 | `open_dialog`, `open_sheet`, `show_toast` | Overlays from `dialog.*` (panel, title, body, the buttons' order and icons, scrim, place, entrance and exit), `card.container` (a sheet) and `popover.panel` with `popover.text` (a toast), shown over the window; a dialog keeps the focus within |
 | `Message` | `message.container`, `message.label` and the theme's own icon of the status kind, in its own colours, at `message.icon`'s size, where an `Alert` draws an icon in one colour; an optional title and close button |
@@ -1053,7 +1054,8 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   its `&` as written. The connectors give no automatic mnemonics: the
   application writes `&` as in Qt; KXmlGui's automatic choice of letters is
   KDE's application framework's. `Button`, `Checkbox`, `Radio` and `TabBar`
-  read theirs with their own `mnemonics`. While Alt is held the line under
+  read theirs with their own `mnemonics`, a group box's title is read by
+  `widgets::group_box_mnemonic`. While Alt is held the line under
   the marked letter shows where the theme places it as Qt's band
   (`typography.mnemonic_line`, `kde-breeze`; gpui draws no line of its own
   elsewhere), the label drawn in Qt's pieces. Qt's band lies under the

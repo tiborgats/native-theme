@@ -1356,24 +1356,34 @@ fn lettered(
 
 /// [`super::geometry::group_box`].
 pub(crate) fn group_box(r: &ResolvedTheme) -> Mapped<super::geometry::GroupBoxStyles> {
+    let g = &r.group_box;
+    group_box_of(
+        r,
+        &g.container(WidgetState::NONE),
+        &g.title(WidgetState::NONE),
+        [
+            "group_box.container(NONE).fill",
+            "group_box.container(NONE).stroke.color",
+            "group_box.title(NONE)",
+        ],
+    )
+}
+
+/// [`super::geometry::group_box`] of the frame `container` and the title
+/// `title`, `homes` the frame's fill's, its line's and the title's.
+pub(crate) fn group_box_of(
+    r: &ResolvedTheme,
+    container: &PartStyle,
+    title: &TextStyle,
+    homes: [&'static str; 3],
+) -> Mapped<super::geometry::GroupBoxStyles> {
     use super::geometry::GroupBoxStyles;
     use native_theme::{Direction, TitleAlign};
     let g = &r.group_box;
-    let container = g.container(WidgetState::NONE);
-    let title = g.title(WidgetState::NONE);
-    let padding = padding_of(&container);
-    let root = boxed(
-        StyleRefinement::default(),
-        &container,
-        "group_box.container(NONE).fill",
-        "group_box.container(NONE).stroke.color",
-    )?;
-    let lettering = lettered(
-        r,
-        StyleRefinement::default(),
-        &title,
-        "group_box.title(NONE)",
-    )?;
+    let [fill, line, letters] = homes;
+    let padding = padding_of(container);
+    let root = boxed(StyleRefinement::default(), container, fill, line)?;
+    let lettering = lettered(r, StyleRefinement::default(), title, letters)?;
     let rtl = r.context.direction == Direction::Rtl;
     let lettering = match g.title_align {
         None => lettering,

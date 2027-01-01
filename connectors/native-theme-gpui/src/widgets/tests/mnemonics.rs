@@ -9,6 +9,8 @@ use native_theme::{ResolvedTheme, ThemeContext};
 
 use super::*;
 
+mod group_box;
+
 /// What the controls of a stage did, by name.
 type Log = Rc<RefCell<Vec<&'static str>>>;
 

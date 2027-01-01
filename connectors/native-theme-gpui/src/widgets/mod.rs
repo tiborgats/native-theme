@@ -1564,6 +1564,13 @@ pub use code_editor::{CodeEditor, SearchWords};
 
 into_element!(CodeEditor);
 
+// The group box whose title is read with mnemonics.
+mod group_box;
+
+pub use group_box::group_box_mnemonic;
+
+into_element!(group_box::Titled);
+
 // The keys of the controls above, kept from what lies round them.
 mod keys;
 

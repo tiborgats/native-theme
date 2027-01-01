@@ -556,8 +556,9 @@ impl Parts {
     ) {
         use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
 
+        let id = (self.id.clone(), "mnemonic");
         if mark.is_none() {
-            return;
+            return super::mnemonic::offer_in_box(id, !self.disabled, focus, window, cx);
         }
         let kind = if round {
             MnemonicControlKind::Radio {
@@ -582,7 +583,6 @@ impl Parts {
                 change(&value, window, cx);
             }
         });
-        let id = (self.id.clone(), "mnemonic");
         super::mnemonic::offer(id, control, Some(focus), act, window, cx);
     }
 

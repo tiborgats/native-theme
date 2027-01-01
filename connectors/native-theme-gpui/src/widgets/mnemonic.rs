@@ -1,7 +1,8 @@
 //! A window's mnemonics (design ruling on mnemonics, §4 "Each lane", slices
 //! 1 and 2): the controls read with mnemonics ([`super::Button::mnemonics`],
 //! [`super::Checkbox::mnemonics`], [`super::Radio::mnemonics`],
-//! [`super::TabBar::mnemonics`]) and the menu bar read with them
+//! [`super::TabBar::mnemonics`]), a group box's title read with them
+//! ([`super::group_box_mnemonic`]) and the menu bar read with them
 //! ([`super::MenuBar::mnemonics`]) offer their marks here while they are
 //! drawn, and one keystroke interceptor asks core's
 //! `native_theme::fonts::mnemonic_in_window` what an Alt+letter does with
@@ -32,8 +33,8 @@ use std::rc::Rc;
 ))]
 use gpui::{AnyElement, Bounds, Hsla, IntoElement, Pixels, StyledText, TextLayout, point, px};
 use gpui::{
-    AnyWindowHandle, App, ElementId, Entity, FocusHandle, Global, Keystroke, SharedString,
-    Subscription, WeakEntity, Window,
+    AnyWindowHandle, App, ElementId, Entity, FocusHandle, Global, GlobalElementId, Keystroke,
+    SharedString, Subscription, WeakEntity, Window,
 };
 use native_theme::fonts::{
     MnemonicAction, MnemonicControl, MnemonicControlKind, MnemonicEffect, MnemonicItem,
@@ -83,6 +84,9 @@ pub(super) type Act = Rc<dyn Fn(MnemonicEffect, &mut Window, &mut App)>;
 /// A control's mark as the keys see it, kept while the control is drawn.
 pub(super) struct Offer {
     window: AnyWindowHandle,
+    /// Its place among the window's elements, which starts with that of the
+    /// group box it is drawn in.
+    path: GlobalElementId,
     control: MnemonicControl,
     /// Its focus, by which a dialog's controls are told from those under it.
     focus: Option<FocusHandle>,
@@ -247,6 +251,13 @@ pub(super) enum LabelOwner {
     /// is cut: whether Qt cuts one reaching past the tab's own room for it,
     /// by half of what the split adds, was not measured.
     Tab,
+    /// A group box's title, centred on the width drawn where the theme
+    /// centres it, as every label Qt centres (K638), else keeping its start.
+    /// Nothing of it is cut: whether Qt cuts its line was not measured.
+    Title {
+        /// Whether the theme centres it (`group_box.title_align`).
+        centred: bool,
+    },
 }
 
 impl LabelOwner {
@@ -260,6 +271,7 @@ impl LabelOwner {
         match self {
             Self::PushButton(_) | Self::Tab => true,
             Self::CheckBox => false,
+            Self::Title { centred } => *centred,
         }
     }
 }
@@ -654,10 +666,10 @@ impl Underlined {
     /// `QtMnemonicLine::cut_to_label`, K670), a title's from its left edge,
     /// an entry's or a control's to its left edge plus its width rounded up
     /// to a whole pixel, and not cut where no rule says whether it kerns (a
-    /// label drawn whole) nor in a tab ([`LabelOwner::Tab`]); a push
-    /// button's, kerning or not, at its rect less
-    /// 2 logical pixels on each side (`QtMnemonicLine::cut_to_push_button`,
-    /// K708), the rect the button's prepaint recorded before this paint;
+    /// label drawn whole) nor in a tab or a group box's title
+    /// ([`LabelOwner::Tab`], [`LabelOwner::Title`]); a push button's,
+    /// kerning or not, at its rect less 2 logical pixels on each side
+    /// (`QtMnemonicLine::cut_to_push_button`, K708), the rect the button's prepaint recorded before this paint;
     /// antialiased row by row by its cover, or solid on its rows and columns.
     ///
     /// Nothing where a face is not known or the core cannot follow the rule
@@ -732,7 +744,7 @@ impl Underlined {
                 let [l, r] = [rect.left(), rect.right()].map(|v| f32::from(v) * scale);
                 line.cut_to_push_button(l, r, scale)
             })
-        } else if !kerns || matches!(self.owner, Some(LabelOwner::Tab)) {
+        } else if !kerns || matches!(self.owner, Some(LabelOwner::Tab | LabelOwner::Title { .. })) {
             Some(line)
         } else if line.antialiased {
             line.cut_to_label(left * scale, f32::INFINITY)
@@ -929,8 +941,11 @@ pub(super) fn offer(
     cx: &mut App,
 ) {
     let at = window.window_handle();
+    let id = id.into();
+    let path = window.with_global_id(id.clone(), |path, _| path.clone());
     let offer: Entity<Offer> = window.use_keyed_state(id, cx, |_, _| Offer {
         window: at,
+        path,
         control,
         focus: focus.cloned(),
         act: act.clone(),
@@ -963,6 +978,69 @@ pub(super) fn offer(
         offer.act = act;
     });
     hear(cx);
+}
+
+/// The name in the element id of a group box read with mnemonics, by which a
+/// control drawn in one is told ([`offer_in_box`]).
+pub(super) const GROUP_BOX: &str = "native-mnemonic-group-box";
+
+/// Offers the control keyed `id`, which marks no letter, where it is drawn in
+/// a group box read with mnemonics, so that the box's letter finds it among
+/// its children, disabled or not ([`stopped_before`]); nothing elsewhere.
+pub(super) fn offer_in_box(
+    id: impl Into<ElementId>,
+    enabled: bool,
+    focus: &FocusHandle,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if !mnemonic_keys_on(cx) {
+        return;
+    }
+    let id = id.into();
+    let boxed = window.with_global_id(id.clone(), |path, _| {
+        path.iter()
+            .any(|id| matches!(id, ElementId::NamedChild(_, name) if **name == *GROUP_BOX))
+    });
+    if boxed {
+        let control = MnemonicControl::new(None, enabled, true, MnemonicControlKind::Button);
+        offer(id, control, Some(focus), Rc::new(|_, _, _| {}), window, cx);
+    }
+}
+
+/// Whether a push button, a check box, a radio button or a text field of the
+/// connector's that is disabled stands before the one that has `found` among
+/// those drawn in the group box at `path`, in the order they are drawn: it
+/// stops the box's letter (K657). Not where `found` is no such control's,
+/// whose place among them nothing tells.
+pub(super) fn stopped_before(
+    found: &FocusHandle,
+    path: &GlobalElementId,
+    window: &Window,
+    cx: &App,
+) -> bool {
+    let Some(all) = cx.try_global::<Mnemonics>() else {
+        return false;
+    };
+    let at = window.window_handle();
+    let mut stopped = false;
+    for offer in all.offers.iter().filter_map(WeakEntity::upgrade) {
+        let offer = offer.read(cx);
+        let child = matches!(
+            offer.control.kind,
+            MnemonicControlKind::Button
+                | MnemonicControlKind::CheckBox
+                | MnemonicControlKind::Radio { .. }
+        );
+        if !child || offer.window != at || !offer.path.starts_with(path) {
+            continue;
+        }
+        if offer.focus.as_ref() == Some(found) {
+            return stopped;
+        }
+        stopped |= !offer.control.enabled;
+    }
+    false
 }
 
 /// Takes `bar`, read with mnemonics, as its window's bar for the keys

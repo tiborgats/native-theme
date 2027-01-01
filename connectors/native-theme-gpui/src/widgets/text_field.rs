@@ -291,7 +291,7 @@ impl TextField {
 
 /// What the layer reads and sets of a field's state: gpui-component's
 /// single-line and multi-line states, which share gpui-base's engine.
-trait FieldState: 'static + Sized {
+trait FieldState: gpui::Focusable + Sized {
     fn is_off(&self) -> bool;
     fn is_read_only(&self) -> bool;
     /// Starts the caret's blink again, shown, where the field has the
@@ -1864,6 +1864,8 @@ fn layered<S: FieldState>(
     let masked_all = focused && !read.selected().is_empty() && read.masked_all_selected();
     let empty = read.shows_placeholder();
     let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+    let focus = state.focus_handle(cx);
+    super::mnemonic::offer_in_box((id.clone(), "mnemonic"), !off, &focus, window, cx);
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let (menu_handler, menu) = {
         let open = window.use_keyed_state((id.clone(), "context-menu"), cx, |_, _| {
