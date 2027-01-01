@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use gpui::{
     Action as _, App, Global, InvalidKeystrokeError, KeyBinding, KeyBindingContextPredicate,
-    NoAction, Unbind, Window,
+    Keystroke, NoAction, Unbind, Window,
 };
 use gpui_base::actions::Confirm;
 use gpui_component::input::ToggleSearchRegex;
@@ -23,6 +23,18 @@ use gpui_component::menu::ShowContextMenu;
 pub(super) const DROP_DOWN: &str = "NativeOpens NativeSteps NativeJumps";
 /// That of a multiple choice, which has no value to step from.
 pub(super) const MULTIPLE: &str = "NativeOpens";
+/// A closed drop-down's trigger under macOS's rules, which Down opens, with
+/// Alt too; a single choice's and a multiple one's.
+pub(super) const POP_UP_BUTTON: &str = "NativePopUpButton";
+/// A closed drop-down's trigger under GNOME's rules, whose Enter opens the
+/// list and whose Up and Down move the focus.
+pub(super) const GTK_BUTTON: &str = "NativePresses NativeStepsFocus";
+/// A closed drop-down's trigger under WinUI 3's rules, a multiple choice's,
+/// which opens alone, and an editable one's field and arrow (windows.md E56,
+/// E58). The page keys go on from all three.
+pub(super) const WIN_BOX: &str = "NativePresses NativeOpensBothWays NativeWalks";
+pub(super) const WIN_MULTIPLE: &str = "NativePresses NativeOpens NativeOpensBothWays";
+pub(super) const WIN_EDITABLE: &str = "NativeOpensBothWays";
 /// A closed date field under `calendar.interaction` `KDatePicker`; under no
 /// such rule it takes [`LINK`]'s Enter alone, which opens it.
 pub(super) const DATE_FIELD: &str = "NativeOpens NativeSteps";
@@ -32,12 +44,20 @@ pub(super) const EDITABLE: &str = "NativeEditable";
 pub(super) const POPUP: &str = "NativePopup";
 /// An open list or menu, whose rows are one place for the focus.
 pub(super) const LIST: &str = "NativePopup NativePopupList";
+/// An open menu, or a drop-down's open list, of another toolkit's than Qt's:
+/// it owns the keyboard (gnome-rows.md GN-27, GN-84.8), so the keys that move
+/// in a list, a tree or a table it opened over, with Shift or Control too, and
+/// Shift+F10 reach none behind it.
+pub(super) const MENU: &str = "NativePopup NativePopupList NativeOwnsKeys";
 /// A drop-down's open list, which the keys that opened it close.
 pub(super) const DROP_LIST: &str = "NativePopup NativePopupList NativeDropList";
 /// A menu laid in place, which leaves Tab and Escape to what lies round it.
 pub(super) const INLINE_MENU: &str = "NativeInlineMenu";
 /// The same while a submenu of it is open, which Escape closes.
 pub(super) const INLINE_MENU_OPEN: &str = "NativeInlineMenu NativeSubmenu";
+/// What holds a drop-down under WinUI 3's rules from the Escape that closed
+/// its list to that key's release (windows.md E120).
+pub(super) const ESCAPE_HELD: &str = "NativeEscapeHeld";
 /// An editor's search panel, in which Alt+R (Command+Option+R on macOS)
 /// takes the query as a regular expression, as in gpui-component's.
 pub(super) const SEARCH: &str = "NativeSearchPanel";
@@ -90,9 +110,18 @@ pub(super) fn enter_pressed_in_kirigami(event: &gpui::ClickEvent, window: &Windo
 /// A number field, KDE's spin box, which steps by Page Up and Page Down
 /// and by Up and Down with the step modifier.
 pub(super) const SPIN: &str = "NativeSpin";
+/// The same under GNOME's and WinUI 3's rules, which takes Up, Down and the
+/// page keys from its text field, whose bindings hand them to gpui-base's own
+/// steps.
+pub(super) const SPIN_STEPS: &str = "NativeSpin NativeSpinKeys";
+
+/// What holds a text field of one line under macOS's rules, whose Home and
+/// End move no caret (macos-rows.md F2I-1.1), while the other keys bound to
+/// gpui-base's actions for the line's ends do (F2I-1.2).
+pub(super) const MAC_FIELD: &str = "NativeMacField";
 
 /// The keys of each name in the contexts.
-const CLAIMED: [(&str, &[&str]); 16] = [
+const CLAIMED: [(&str, &[&str]); 22] = [
     (
         "NativeSpin",
         &["pageup", "pagedown", "secondary-up", "secondary-down"],
@@ -105,6 +134,10 @@ const CLAIMED: [(&str, &[&str]); 16] = [
         "NativeEditable",
         &["alt-up", "alt-down", "f4", "pageup", "pagedown"],
     ),
+    ("NativePopUpButton", &["down", "alt-down"]),
+    ("NativeStepsFocus", &["up", "down"]),
+    ("NativeOpensBothWays", &["alt-up", "alt-down", "f4"]),
+    ("NativeWalks", &["space", "up", "down", "home", "end"]),
     ("NativeDropList", &["alt-down", "f4"]),
     (
         "NativePopup",
@@ -115,12 +148,35 @@ const CLAIMED: [(&str, &[&str]); 16] = [
     ),
     ("NativePopupList", &["tab", "shift-tab"]),
     (
+        "NativeOwnsKeys",
+        &[
+            "shift-up",
+            "shift-down",
+            "shift-left",
+            "shift-right",
+            "shift-home",
+            "shift-end",
+            "shift-pageup",
+            "shift-pagedown",
+            "secondary-up",
+            "secondary-down",
+            "secondary-left",
+            "secondary-right",
+            "secondary-home",
+            "secondary-end",
+            "secondary-pageup",
+            "secondary-pagedown",
+            "secondary-enter",
+        ],
+    ),
+    (
         "NativeInlineMenu",
         &[
             "enter", "up", "down", "left", "right", "home", "end", "pageup", "pagedown",
         ],
     ),
     ("NativeSubmenu", &["escape"]),
+    ("NativeEscapeHeld", &["escape"]),
     ("NativeSearchPanel", &["escape"]),
     (
         "NativeMenuBar",
@@ -176,8 +232,16 @@ pub(super) const TABLE_SELECTS: &str = "NativeTableKeys NativeTableSelects Nativ
 
 /// What holds a list or a tree whose selection is a
 /// [`super::ListSelection`] ([`super::SelectingList`],
-/// [`super::SelectingTree`]).
-pub(super) const ITEM_ROWS: &str = "NativeItemRows NativeItemView";
+/// [`super::SelectingTree`]): `qt`'s opens no menu at Shift+F10
+/// ([`ITEM_VIEW`]), another toolkit's, where the key is not measured, keeps
+/// gpui-component's.
+pub(super) fn item_rows(qt: bool) -> &'static str {
+    if qt {
+        "NativeItemRows NativeItemView"
+    } else {
+        "NativeItemRows"
+    }
+}
 
 /// The views in them and the keys taken from gpui-component's own bindings
 /// there, which then reach the room round the view: the keys a table's
@@ -185,7 +249,14 @@ pub(super) const ITEM_ROWS: &str = "NativeItemRows NativeItemView";
 /// 1.2.0), and those that move a list's or a tree's one selected row or
 /// select several its own way (`list/list.rs`, `init`; gpui-base `tree.rs`,
 /// `init`).
-const SELECTING_VIEWS: [(&str, &[&str]); 4] = [
+const SELECTING_VIEWS: [(&str, &[&str]); 6] = [
+    // No view, but macOS's text field ([`MAC_FIELD`]).
+    ("NativeMacField > Input", &["home", "end"]),
+    // No view, but the number field's text field ([`SPIN_STEPS`]).
+    (
+        "NativeSpinKeys > Input",
+        &["up", "down", "pageup", "pagedown"],
+    ),
     (
         "NativeTableSelects > DataTable",
         &["shift-left", "shift-right"],
@@ -215,10 +286,12 @@ pub(super) const ITEM_VIEW: &str = "NativeItemView";
 /// gpui-component binds it without a context (`menu/context_menu.rs`,
 /// `init`), which ranks with the innermost one (gpui `keymap.rs`,
 /// `Keymap::bindings_for_input`), the view's own while it has the focus.
-const ITEM_VIEWS: [&str; 3] = [
+const ITEM_VIEWS: [&str; 4] = [
     "NativeItemView > DataTable",
     "NativeItemView > List",
     "NativeItemView > Tree",
+    // An open menu or list, as `MENU` says.
+    "NativeOwnsKeys",
 ];
 
 gpui::actions!(
@@ -340,20 +413,29 @@ pub(super) fn claim(cx: &mut App) {
 /// focus, since gpui types only a key no listener stopped
 /// (`Window::dispatch_keystroke`).
 pub(super) fn stays(key: &str, window: &Window) -> bool {
-    // gpui-component's text field (`input/base/state.rs`, `CONTEXT`), inside
-    // the popup: the contexts round the popup are the application's.
-    let types = || {
-        window
-            .context_stack()
-            .iter()
-            .rev()
-            .take_while(|context| !context.contains("NativePopup"))
-            .any(|context| context.contains("Input"))
-    };
     CLAIMED
         .iter()
         .any(|(context, keys)| *context == "NativePopup" && keys.contains(&key))
-        && !(key == "space" && types())
+        && !(key == "space" && types(window))
+}
+
+/// Whether `stroke` may be an application's shortcut, which goes on from an
+/// open menu or list that owns the keyboard ([`MENU`]): the secondary
+/// modifier with a key that types a character.
+pub(super) fn is_shortcut(stroke: &Keystroke, cx: &App) -> bool {
+    stroke.modifiers.secondary(cx) && stroke.key.chars().count() == 1
+}
+
+/// Whether a text field inside an open popup has the focus: gpui-component's
+/// (`input/base/state.rs`, `CONTEXT`); the contexts round the popup are the
+/// application's.
+pub(super) fn types(window: &Window) -> bool {
+    window
+        .context_stack()
+        .iter()
+        .rev()
+        .take_while(|context| !context.contains("NativePopup"))
+        .any(|context| context.contains("Input"))
 }
 
 /// Whether what has the focus lies in a context of the name `context`.
@@ -379,6 +461,6 @@ mod tests {
         let keys: usize = CLAIMED.iter().map(|(_, keys)| keys.len()).sum();
         let bound = cx.update(|cx| bindings(cx).map(|bound| bound.len()));
         let selecting: usize = SELECTING_VIEWS.iter().map(|(_, keys)| keys.len()).sum();
-        assert!(matches!(bound, Ok(n) if n == keys + selecting + 7));
+        assert!(matches!(bound, Ok(n) if n == keys + selecting + ITEM_VIEWS.len() + 4));
     }
 }

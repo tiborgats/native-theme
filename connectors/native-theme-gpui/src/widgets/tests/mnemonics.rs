@@ -675,8 +675,8 @@ fn line_rows(cx: &mut VisualTestContext, label: Bounds<Pixels>) -> (Vec<Band>, V
 /// The line under a mark is Qt's band, drawn where the theme places it so
 /// (`typography.mnemonic_line` `QtBand`, kde-breeze's alone): with the
 /// placement unstated, kde-breeze's mode left as it is, a bar title's mark
-/// has no line while Alt is held, as gpui draws none of its own; skipped
-/// as the test below.
+/// has no band while Alt is held but gpui's own underline
+/// (`tests/mnemonic_line.rs`); skipped as the test below.
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
@@ -716,7 +716,7 @@ fn without_qts_band_no_line_is_drawn_under_a_mark(base: &mut TestAppContext) {
     let (rows, after) = line_rows(cx, title);
     assert!(
         rows.is_empty() && after.is_empty(),
-        "a line without Qt's band: {rows:?}, {after:?}"
+        "a band the theme does not place: {rows:?}, {after:?}"
     );
 }
 

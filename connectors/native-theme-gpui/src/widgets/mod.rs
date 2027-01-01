@@ -1520,6 +1520,7 @@ pub use diff::diff_sized;
 // List rows and tables (0.8.3 spec, the gpui part, G7).
 mod current_item;
 mod item_selection;
+mod list_keys;
 mod list_row;
 mod list_select;
 mod table;
@@ -1609,6 +1610,8 @@ into_element!(group_box::Titled);
 
 // The keys of the controls above, kept from what lies round them.
 mod keys;
+// Whose widget each control answers as.
+mod interaction;
 
 // The parts of a page that tell or sort (G17).
 mod badge;
@@ -1892,3 +1895,8 @@ pub(crate) use ring_stay::hear_presses;
 mod caret;
 
 pub use mnemonic::mnemonic_line_unmapped;
+
+// When the line under a label's mark shows, and the line gpui itself draws.
+mod mnemonic_line;
+
+pub use mnemonic_line::mnemonic_line_root;

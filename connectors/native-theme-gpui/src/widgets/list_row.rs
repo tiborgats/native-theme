@@ -21,6 +21,7 @@ use native_theme::{
 
 use super::dim::Dim;
 use super::frame::{FramePointer, Place, RoundClip, Spot, pointer_area, under_pointer};
+use super::interaction::Toolkit;
 use super::{
     BUTTON_ICON_SIZE, ButtonIcon, FrameLook, FrameParts, LabelFont, PartFrame, ThemeSource,
     at_opacity, item_icon_opacity, item_opacity, item_own_colours,
@@ -95,7 +96,7 @@ impl ListRowLook {
             asked
         };
         let part = |s| dim.part(s, |s| r.list.highlight(at(s)));
-        let answers = r.list.interaction.is_some();
+        let answers = Toolkit::list(r) == Some(Toolkit::Qt);
         let highlight = if query.state.contains(WidgetState::DISABLED) {
             FrameParts::inert(query.state, answers, part)
         } else {
@@ -157,7 +158,7 @@ impl ListRowLook {
             asked
         };
         let row = |s| r.list.row(at(s));
-        let hovered = under_pointer(query.state, r.list.interaction.is_some());
+        let hovered = under_pointer(query.state, Toolkit::list(r) == Some(Toolkit::Qt));
         self.dims = [query.state, hovered].map(|s| {
             let view = super::dim::ground_of(r, [ground.clone()]);
             let under = super::dim::ground_of(r, [ground.clone(), dim.part(s, row)]);
@@ -232,7 +233,7 @@ impl RowIcon {
             l.item_icon(asked)
         };
         let mut hovered = query;
-        hovered.state = under_pointer(query.state, l.interaction.is_some());
+        hovered.state = under_pointer(query.state, Toolkit::list(r) == Some(Toolkit::Qt));
         let label = |s: WidgetState| {
             let mut asked = query;
             asked.state = s;
@@ -797,7 +798,7 @@ impl RenderOnce for ListRow {
                     r.list.item_focus(asked)
                 };
                 Ok(if focused.contains(WidgetState::DISABLED) {
-                    FrameParts::inert(focused, r.list.interaction.is_some(), part)
+                    FrameParts::inert(focused, Toolkit::list(r) == Some(Toolkit::Qt), part)
                 } else {
                     FrameParts::pointed(focused, part)
                 })

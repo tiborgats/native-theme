@@ -2077,3 +2077,66 @@ fn the_text_field_keeps_the_insert_and_delete_clipboard_keys(cx: &mut TestAppCon
         "the cut text on the clipboard"
     );
 }
+
+/// A text field's keys by `input.interaction`, the caret in "quick" before:
+/// macOS's Home and End do nothing and its Up and Down go to the text's ends
+/// (macos-rows.md F2I-1.1, F2I-1.5), and Command with Left and Right, which
+/// gpui-base binds on macOS alone, to the line's (F2I-1.2); Escape keeps the
+/// text and the focus in
+/// macOS's and GNOME's (F2I-1.7; gnome-rows.md GN-23). Under a silent theme
+/// Home and End go to the ends.
+#[gpui::test]
+fn a_text_fields_keys_are_its_toolkits(base: &mut TestAppContext) {
+    use native_theme::InputInteraction::{GtkEntry, NsTextField};
+    const TEXT: &str = "a quick fox";
+    for (toolkit, key, caret) in [
+        (Some(NsTextField), "home", 4),
+        (Some(NsTextField), "end", 4),
+        (Some(NsTextField), "up", 0),
+        (Some(NsTextField), "down", TEXT.len()),
+        (Some(NsTextField), "escape", 4),
+        #[cfg(target_os = "macos")]
+        (Some(NsTextField), "cmd-left", 0),
+        #[cfg(target_os = "macos")]
+        (Some(NsTextField), "cmd-right", TEXT.len()),
+        (Some(GtkEntry), "escape", 4),
+        (None, "home", 0),
+        (None, "end", TEXT.len()),
+    ] {
+        let mut base = base.clone();
+        let held: Rc<RefCell<Option<Entity<InputState>>>> = Rc::default();
+        let kept = held.clone();
+        let cx = window_with_resolved(
+            &mut base,
+            Preset::KdeBreeze,
+            ThemeContext::light(),
+            |r| r.input.interaction = toolkit,
+            Box::new(move |window, cx| {
+                let state = window.use_keyed_state("field-state", cx, |window, cx| {
+                    InputState::new(window, cx).default_value(TEXT)
+                });
+                *kept.borrow_mut() = Some(state.clone());
+                TextField::input(&state, Input::new(&state)).into_any_element()
+            }),
+        );
+        redraw(cx);
+        let state = held.borrow().clone().expect("the field was drawn");
+        cx.update(|window, cx| {
+            state.update(cx, |state, cx| {
+                state.focus(window, cx);
+                state.set_selected_range(4..4, cx);
+            });
+        });
+        cx.run_until_parked();
+        redraw(cx);
+        activate_key(cx, key);
+        cx.run_until_parked();
+        let (text, selected, focused) = cx.update(|window, cx| {
+            let focused = gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window);
+            let state = state.read(cx);
+            (state.value().to_string(), state.selected_range(), focused)
+        });
+        assert_eq!(selected, caret..caret, "{toolkit:?}: {key}");
+        assert_eq!((text.as_str(), focused), (TEXT, true), "{toolkit:?}: {key}");
+    }
+}

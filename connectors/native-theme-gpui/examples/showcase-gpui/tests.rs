@@ -23736,7 +23736,8 @@ fn the_basic_tables_pointer_lights_a_cell_or_its_row(cx: &mut TestAppContext) {
         let Some(fill) = stated else {
             continue;
         };
-        let alone = r.is_some_and(|r| r.list.interaction.is_some());
+        let alone = r
+            .is_some_and(|r| r.list.interaction == Some(native_theme::ListInteraction::QtItemView));
         kinds.push(alone);
         hover(&mut cx, far);
         draw(&mut cx);

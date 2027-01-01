@@ -2,9 +2,9 @@
 
 use gpui::Pixels;
 use gpui_component::theme::Theme;
-#[cfg(feature = "widgets")]
-use native_theme::TabIndicatorSide;
 use native_theme::{ResolvedTheme as NtTheme, WidgetState};
+#[cfg(feature = "widgets")]
+use native_theme::{SidebarInteraction, TabIndicatorSide};
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::ring_stroke_color_of;
 #[cfg(feature = "widgets")]
@@ -2924,7 +2924,8 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
             && native_theme_gpui::label_font_unmapped(&label, "sidebar.item_label").is_none()
     });
     let info = WidgetInfo::new("Sidebar").variant("native_theme_gpui::widgets::Sidebar");
-    let answers = drawn.is_none_or(|r| r.sidebar.interaction.is_some());
+    let interaction = drawn.and_then(|r| r.sidebar.interaction);
+    let answers = interaction == Some(SidebarInteraction::KPageView);
     let info = match drawn {
         Some(r) => {
             let label = r.sidebar.item_label(WidgetState::NONE);
@@ -3024,10 +3025,12 @@ pub fn native_sidebar(t: &Theme, native: Option<&NtTheme>, labels: &str) -> Widg
     };
     info.config(
         "keys",
-        if answers {
-            "one Tab stop: Up, Down, Home and End move through the items, Enter activates the current one and goes on to what holds the sidebar"
-        } else {
-            "one Tab stop, the theme stating no sidebar.interaction: Up, Down, Home and End move the current item and choose nothing, Enter and Space choose it, as gpui-component's own (native-theme-gpui/widgets/sidebar.rs, Sidebar)"
+        match interaction {
+            Some(SidebarInteraction::KPageView) => "one Tab stop: Up, Down, Home and End move through the items, Enter activates the current one and goes on to what holds the sidebar",
+            Some(SidebarInteraction::GtkListBox) => "one Tab stop: Up, Down, Home, End, Page Up and Page Down choose the item they reach, Control with Up and Down moves the focus alone, Ctrl+Space and Enter choose the focused item (gnome-rows.md GN-83.19; native-theme-gpui/widgets/sidebar.rs, Sidebar)",
+            Some(SidebarInteraction::WinUiNavigationView) => "one Tab stop, the chosen item, where none is chosen the first, by Shift+Tab the last: Up, Down, Home and End move the focus alone, Enter and Space choose the focused item, letters and the page keys do nothing (windows.md E45 to E49; native-theme-gpui/widgets/sidebar.rs, Sidebar)",
+            Some(SidebarInteraction::NsOutlineView) => "one Tab stop: Up and Down choose the item they reach, End scrolls to the last one and chooses nothing, a letter chooses the first item that begins with the letters typed (macos-rows.md F2I-3.1 to F2I-3.3; native-theme-gpui/widgets/sidebar.rs, Sidebar)",
+            _ => "one Tab stop, the theme stating no sidebar.interaction: Up, Down, Home and End move the current item and choose nothing, Enter and Space choose it, as gpui-component's own (native-theme-gpui/widgets/sidebar.rs, Sidebar)",
         },
     )
     .instance("items", format!("{labels}, the last under a section header; a click chooses one. The Sidebar draws its items itself, so it reports for them"))

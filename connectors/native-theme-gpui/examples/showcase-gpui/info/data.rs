@@ -393,12 +393,18 @@ pub fn data_table_header(t: &Theme, columns: &str, native: Option<&NtTheme>) -> 
         .instance("corners", "a bordered DataTable rounds the header's parts at its top corners at the theme's radius less 1px, so the head's fill meets the inside of the border (gpui-component/table/state.rs:3383-3387, header_corner_radius); the Data page's table is bordered where no frame of the connector's holds it (native_theme_gpui::widgets::TablePlace::bordered)")
 }
 
+/// Whether `r` states Qt's item views, whose cell alone the pointer lights
+/// and whose disabled rows answer it.
+fn qt_item_view(r: &NtTheme) -> bool {
+    r.list.interaction == Some(native_theme::ListInteraction::QtItemView)
+}
+
 /// What the pointer lights in a table that selects rows, under `r`.
 fn hover_reach(r: &NtTheme) -> &'static str {
-    if r.list.interaction.is_some() {
-        "lights the cell under it alone, as the theme states list.interaction (native-theme-gpui/widgets/table_parts.rs, TableParts::cell)"
+    if qt_item_view(r) {
+        "lights the cell under it alone, as the theme states list.interaction QtItemView (native-theme-gpui/widgets/table_parts.rs, TableParts::cell)"
     } else {
-        "lights the row, which a click selects, as the theme states no list.interaction (native-theme-gpui/widgets/table_parts.rs, TableParts::row)"
+        "lights the row, which a click selects, as the theme states no list.interaction QtItemView (native-theme-gpui/widgets/table_parts.rs, TableParts::row)"
     }
 }
 
@@ -940,10 +946,10 @@ pub fn native_table_row(r: &NtTheme, t: &Theme, selected: bool, cells: &str) -> 
             ));
         let info = info.config(
             "pointer",
-            if r.list.interaction.is_some() {
-                "lights the cell under it alone, as the theme states list.interaction (demo::files_table, TableLook)"
+            if qt_item_view(r) {
+                "lights the cell under it alone, as the theme states list.interaction QtItemView (demo::files_table, TableLook)"
             } else {
-                "lights the row, as the theme states no list.interaction (demo::files_table, TableLook)"
+                "lights the row, as the theme states no list.interaction QtItemView (demo::files_table, TableLook)"
             },
         );
         let hovered = fill_of(
@@ -1581,7 +1587,7 @@ fn disabled_row_claims(
             "showcase",
         ))
     };
-    let answers = r.list.interaction.is_some();
+    let answers = qt_item_view(r);
     let info = if !answers {
         info
     } else if unfocused {
@@ -1666,7 +1672,7 @@ fn disabled_row_claims(
     let pointer = if answers {
         "under the pointer with HOVER too"
     } else {
-        "the same under the pointer, as the theme states no list.interaction"
+        "the same under the pointer, as the theme states no list.interaction QtItemView"
     };
     let input = format!(
         "a press on it gives the {view} the focus and changes neither its current row nor its selection, and the keys step over it or stop short of it (kde-more.md K274 (6), K275, K277)"

@@ -16393,7 +16393,7 @@ impl<'a> TableLook<'a> {
                         px(width),
                     ))
                 }),
-            lights_cells: l.interaction.is_some(),
+            lights_cells: l.interaction == Some(native_theme::ListInteraction::QtItemView),
             selected: selection_pair(r, window_active)?,
             header_label,
             item_label,

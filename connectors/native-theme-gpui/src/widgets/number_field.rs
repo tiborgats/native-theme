@@ -14,6 +14,8 @@ use gpui::{
 use gpui_base::input::{MaskPattern, NumberStep};
 use gpui_component::input::{InputEvent, InputState};
 
+use super::interaction::Toolkit;
+
 /// How many lines of gpui's wheel event a notch of the wheel is: gpui's
 /// Linux platform sends 3 a notch (gpui_platform_linux, `SCROLL_LINES`:
 /// Wayland's `value120` over 120 times 3, X11's 3), and Windows the lines
@@ -32,12 +34,55 @@ const GROUPED_FROM: f64 = 1000.0;
 /// as Qt's spin boxes count them (kde-more.md K243).
 const LONG: u32 = 10;
 
+/// By how much Page Up and Page Down move the number under WinUI 3's rules,
+/// whose `NumberBox` has it beside the step (windows.md E62, `LargeChange`'s
+/// default).
+const LARGE_CHANGE: f64 = 10.0;
+
+/// How many steps of GNOME's spin button are of one before they grow, its
+/// arrow held (gnome-rows.md GN-84.11) and its Up or Down key held
+/// (GN-84.12).
+const ONES_HELD: u32 = 8;
+const ONES_KEYED: u32 = 6;
+
+/// The steps of the step `at`, counted from 0, of GNOME's spin button held:
+/// one in each of the first `ones`, two in each of the next six, and so on
+/// to ten (gnome-rows.md GN-84.11, GN-84.12).
+fn grown(at: u32, ones: u32) -> u32 {
+    match at.checked_sub(ones) {
+        Some(past) => (past / 6).saturating_add(2).min(10),
+        None => 1,
+    }
+}
+
+/// The whole notches `event` turned up (above zero) or down, with `turned`,
+/// the part of one kept from before; the new part is kept there. A notch
+/// sideways is none, and neither is a touchpad's scroll by pixels.
+pub(super) fn whole_notches(turned: &mut f32, event: &ScrollEvent) -> i32 {
+    let notches = match event.delta {
+        ScrollDelta::Lines(delta) => delta.y / NOTCH_LINES,
+        ScrollDelta::Pixels(_) => 0.0,
+        // GPUI Fast's Windows wheel set to a screen at a time sends a
+        // notch as one page (gpui-fast-windows `page_wheel.rs`,
+        // `scroll_delta`).
+        #[cfg(feature = "gpui-fast")]
+        ScrollDelta::Pages(delta) => delta.y,
+    };
+    if notches.is_finite() {
+        *turned += notches;
+    }
+    let whole = turned.trunc();
+    *turned -= whole;
+    whole as i32
+}
+
 /// What a [`NumberFieldState`] tells: its number, changed by typing, a step
 /// or the wheel.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum NumberFieldEvent {
-    /// The new number.
+    /// The new number; NaN, no number, where WinUI 3's text was emptied
+    /// (windows.md E64).
     Change(f64),
 }
 
@@ -92,8 +137,20 @@ pub enum NumberFieldFault {
 /// theme states `input.wheel_steps` true, moves the number by
 /// [`step`](Self::step), no further than the range's end, gives the field
 /// the focus and selects the number; Page Up and Page Down are ten steps,
-/// and where the theme states `input.interaction` so is a step with Control
-/// (Command on macOS) held, which adds none elsewhere. An arrow steps at the
+/// and where `input.interaction` is Qt's so is a step with Control (Command
+/// on macOS) held, which adds none elsewhere. Where it is GNOME's, no key
+/// steps with Control or Shift held, and a notch or an arrow steps once
+/// with them (gnome-rows.md GN-83.21), and an arrow or Up or Down held steps
+/// further the longer it is held (GN-84.11, GN-84.12). Where it is WinUI 3's
+/// (windows.md E62 to E66), any text may be typed, and it is read by Enter at
+/// the key's release, by a step and as the focus leaves: brought into the
+/// range, a text that is no number replaced by the number's, and an empty
+/// one no number ([`value`](Self::value) NaN); Escape at its release brings
+/// back the number's text, and both keys go no further; Page Up and Page
+/// Down move the number by 10, Control changes no step, a step leaves the
+/// caret at the end and nothing selected, every focus selects the text, the
+/// wheel steps once an event and only with the focus, and a held arrow rests
+/// while the pointer is off it. An arrow steps at the
 /// press and, held, again after `timings.spin_repeat_delay_ms` and then every
 /// `timings.spin_repeat_interval_ms`, once where the theme leaves either
 /// unstated; the hold ends where the pointer moves off both arrows, the
@@ -136,6 +193,13 @@ pub struct NumberFieldState {
     held: Option<bool>,
     /// The held arrow's repeat.
     repeat: Option<Task<()>>,
+    /// The steps the held arrow made before the one it makes now, and those
+    /// the held Up or Down key did ([`grown`]).
+    made: u32,
+    keyed: u32,
+    /// A step of WinUI 3's gives the field the focus, which selects nothing
+    /// then.
+    stepped: bool,
     /// Alive while the window's last frame drew the field's arrows: a hold
     /// whose field is gone ends.
     drawn: std::rc::Weak<()>,
@@ -151,6 +215,9 @@ pub struct NumberFieldState {
 struct Judge {
     numbers: Numbers,
     shown: String,
+    /// Whether any text may be typed, read only once it is taken: WinUI 3's
+    /// (windows.md E64).
+    free: bool,
 }
 
 impl Judge {
@@ -161,6 +228,9 @@ impl Judge {
     /// White space added at an end alone is refused here, so the input
     /// keeps its text, caret and history as they were.
     fn allows(&self, text: &str) -> bool {
+        if self.free {
+            return true;
+        }
         let trimmed = text.trim();
         if trimmed == self.shown && text != self.shown {
             return false;
@@ -230,6 +300,7 @@ impl NumberFieldState {
         let judge = Rc::new(RefCell::new(Judge {
             numbers,
             shown: shown.clone(),
+            free: false,
         }));
         let validator = judge.clone();
         let input = cx.new(|cx| {
@@ -250,6 +321,9 @@ impl NumberFieldState {
             stale: true,
             held: None,
             repeat: None,
+            made: 0,
+            keyed: 0,
+            stepped: false,
             drawn: std::rc::Weak::new(),
             before_edit: None,
             refused,
@@ -418,6 +492,10 @@ impl NumberFieldState {
     /// the number ([`at_ends`](Self::at_ends)), and gpui-base, which reads
     /// the number from the text with `.`, draws none.
     pub(crate) fn sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let free = Self::winui(cx);
+        if let Ok(mut judge) = self.judge.try_borrow_mut() {
+            judge.free = free;
+        }
         if !self.stale {
             return;
         }
@@ -432,6 +510,51 @@ impl NumberFieldState {
             input.set_step(NumberStep::from(step), window, cx);
         });
         self.set(self.value, false, window, cx);
+    }
+
+    /// Whether the field is WinUI 3's number box (`input.interaction`
+    /// `WinUiTextBox`).
+    fn winui(cx: &App) -> bool {
+        Toolkit::installed(cx, Toolkit::input) == Some(Toolkit::WinUi)
+    }
+
+    /// Reads the text as WinUI 3's number box does (windows.md E64): a
+    /// number, brought into the range, is the field's; an empty text is no
+    /// number; any other gives way to the number's. The caret is at the end
+    /// then, and nothing selected (E63).
+    fn take_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.input.read(cx).value().to_string();
+        let text = text.trim();
+        if text.is_empty() {
+            let told = self.value.is_finite();
+            self.value = f64::NAN;
+            self.set(f64::NAN, false, window, cx);
+            if told {
+                cx.emit(NumberFieldEvent::Change(f64::NAN));
+            }
+            return;
+        }
+        let value = self.numbers().any(text).unwrap_or(self.value);
+        self.set(value, false, window, cx);
+    }
+
+    /// WinUI 3's Enter and Escape, at their release (windows.md E64):
+    /// whether `key` was one.
+    pub(crate) fn key_up(
+        &mut self,
+        key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        match key {
+            "enter" => self.take_text(window, cx),
+            "escape" => self.set(self.value, false, window, cx),
+            _ => return false,
+        }
+        let end = self.input.read(cx).value().len();
+        self.input
+            .update(cx, |input, cx| input.set_selected_range(end..end, cx));
+        true
     }
 
     /// Shows `value`, selected where `select`, and tells it where it is
@@ -499,6 +622,29 @@ impl NumberFieldState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if Self::winui(cx) {
+            match event {
+                InputEvent::Change => {
+                    let text = self.input.read(cx).value().to_string();
+                    if let Ok(mut judge) = self.judge.try_borrow_mut() {
+                        judge.shown = text;
+                    }
+                }
+                // Enter's release reads the text ([`Self::key_up`]).
+                InputEvent::PressEnter { .. } => {}
+                InputEvent::Blur => {
+                    self.stepped = false;
+                    self.take_text(window, cx);
+                }
+                InputEvent::Focus if std::mem::take(&mut self.stepped) => {}
+                InputEvent::Focus => {
+                    let length = self.input.read(cx).value().len();
+                    self.input
+                        .update(cx, |input, cx| input.set_selected_range(0..length, cx));
+                }
+            }
+            return;
+        }
         match event {
             InputEvent::Change => self.typed(window, cx),
             InputEvent::PressEnter { .. } => self.set(self.taken(cx), true, window, cx),
@@ -603,6 +749,10 @@ impl NumberFieldState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if Self::winui(cx) {
+            self.win_step(|numbers, value| numbers.moved(value, up, count), window, cx);
+            return;
+        }
         let (value, held) = self.read(cx);
         let value = if held {
             self.numbers().moved(value, up, count)
@@ -638,11 +788,44 @@ impl NumberFieldState {
         }
     }
 
+    /// A step of WinUI 3's number box, `moved` from the number the typed text
+    /// reads as (windows.md E62): the field has the focus, the caret at the
+    /// text's end and nothing selected (E63).
+    fn win_step(
+        &mut self,
+        moved: impl FnOnce(&Numbers, f64) -> f64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.take_text(window, cx);
+        if !self.input.focus_handle(cx).is_focused(window) {
+            self.stepped = true;
+            self.input.update(cx, |input, cx| input.focus(window, cx));
+        }
+        let value = moved(&self.numbers(), self.value);
+        self.set(value, false, window, cx);
+        let end = self.input.read(cx).value().len();
+        self.input
+            .update(cx, |input, cx| input.set_selected_range(end..end, cx));
+    }
+
     /// A press on the up arrow, or the down one where not `up`: a step at
     /// once, and the held arrow's repeat ([`repeat_from`](Self::repeat_from)).
     pub(crate) fn press(&mut self, up: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.held = Some(up);
         self.repeat_from(up, window, cx);
+    }
+
+    /// The steps of the held arrow's next step: [`steps_with`](Self::steps_with)'s,
+    /// under GNOME's rules [`grown`].
+    fn held_steps(&mut self, window: &Window, cx: &App) -> u32 {
+        let at = self.made;
+        self.made = at.saturating_add(1);
+        if Toolkit::installed(cx, Toolkit::input) == Some(Toolkit::Gtk) {
+            grown(at, ONES_HELD)
+        } else {
+            Self::steps_with(&window.modifiers(), cx)
+        }
     }
 
     /// The button came up, or the field was disabled: the held arrow, if
@@ -670,13 +853,26 @@ impl NumberFieldState {
     /// there; off both the hold ends, so coming back onto either arrow does
     /// nothing (design run 15, Q8). Qt's spin box does so once it repeats;
     /// before its first repeat it judges no move and goes on repeating
-    /// (kde-more.md K243), a difference `limits.md` names.
+    /// (kde-more.md K243), a difference `limits.md` names. WinUI 3's held
+    /// arrow rests while the pointer is off it and repeats again once it is
+    /// back, after the delay (windows.md E65: it stops while the pointer is
+    /// off the button).
     pub(crate) fn pointer_over(
         &mut self,
         over: Option<bool>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if Self::winui(cx) {
+            if let Some(held) = self.held {
+                if over != Some(held) {
+                    self.repeat = None;
+                } else if self.repeat.is_none() {
+                    self.repeat(held, window, cx);
+                }
+            }
+            return;
+        }
         match (self.held, over) {
             (Some(held), Some(up)) if held != up => {
                 self.held = Some(up);
@@ -693,8 +889,14 @@ impl NumberFieldState {
     /// stands at the range's end, where the hold ends; no repeat where the
     /// theme leaves either unstated.
     fn repeat_from(&mut self, up: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let count = Self::steps_with(&window.modifiers(), cx);
+        self.made = 0;
+        let count = self.held_steps(window, cx);
         self.step_by(up, count, window, cx);
+        self.repeat(up, window, cx);
+    }
+
+    /// The held arrow's steps after its first ([`repeat_from`](Self::repeat_from)).
+    fn repeat(&mut self, up: bool, window: &mut Window, cx: &mut Context<Self>) {
         let timings = super::ThemeSource::of(cx).and_then(|super::ThemeSource::Next(r)| {
             r.timings
                 .spin_repeat_delay_ms
@@ -725,7 +927,7 @@ impl NumberFieldState {
                             this.release();
                             return false;
                         }
-                        let count = Self::steps_with(&window.modifiers(), cx);
+                        let count = this.held_steps(window, cx);
                         this.step_by(up, count, window, cx);
                         true
                     });
@@ -745,7 +947,8 @@ impl NumberFieldState {
 
     /// The steps of one step while `modifiers` are held: [`LONG`] with the
     /// platform's step modifier where the theme states a field as Qt's, else
-    /// one (GTK's spin button steps by one with Control held, GN-83.21).
+    /// one: GNOME's wheel steps alike with Ctrl or Shift held (gnome-rows.md
+    /// GN-83.21), and WinUI 3's keys do (windows.md E62).
     pub(crate) fn steps_with(modifiers: &Modifiers, cx: &App) -> u32 {
         if modifiers.secondary(cx) && super::text_field::line_edit(cx) {
             LONG
@@ -754,11 +957,15 @@ impl NumberFieldState {
         }
     }
 
-    /// Takes a key the field steps by where the theme states it as Qt's:
-    /// Page Up and Page Down [`LONG`] steps, Up and Down [`LONG`] with the
-    /// step modifier; whether it was one of them. What gpui-base's
-    /// `NumberInput` binds, the page keys alone and the arrows alone, goes
-    /// to it first ([`step_asked`](Self::step_asked)).
+    /// Takes a key the field steps by where the theme states whose field it
+    /// is: Page Up and Page Down [`LONG`] steps, Up and Down [`LONG`] with
+    /// Qt's step modifier; whether it was one of them. What gpui-base's
+    /// `NumberInput` binds under Qt's rules, the page keys alone and the
+    /// arrows alone, goes to it first ([`step_asked`](Self::step_asked)).
+    /// Under GNOME's rules with no modifier alone (gnome-rows.md GN-83.21),
+    /// Up and Down held [`grown`] (GN-84.12); under WinUI 3's with Control or
+    /// without, Page Up and Page Down by [`LARGE_CHANGE`] (windows.md E62;
+    /// Shift and Alt were not read).
     pub(crate) fn key(
         &mut self,
         event: &KeyDownEvent,
@@ -766,6 +973,35 @@ impl NumberFieldState {
         cx: &mut Context<Self>,
     ) -> bool {
         let stroke = &event.keystroke;
+        let m = stroke.modifiers;
+        let up_key = matches!(stroke.key.as_str(), "up" | "pageup");
+        match Toolkit::installed(cx, Toolkit::input) {
+            Some(Toolkit::Gtk) if m.modified() => return false,
+            Some(Toolkit::Gtk) if matches!(stroke.key.as_str(), "up" | "down") => {
+                self.keyed = if event.is_held {
+                    self.keyed.saturating_add(1)
+                } else {
+                    0
+                };
+                self.step_by(up_key, grown(self.keyed, ONES_KEYED), window, cx);
+                return true;
+            }
+            Some(Toolkit::WinUi) => {
+                if m.alt || m.shift || m.platform || m.function {
+                    return false;
+                }
+                match stroke.key.as_str() {
+                    "up" | "down" => self.step_by(up_key, 1, window, cx),
+                    "pageup" | "pagedown" => {
+                        let by = if up_key { LARGE_CHANGE } else { -LARGE_CHANGE };
+                        self.win_step(|numbers, value| numbers.fitted(value + by), window, cx);
+                    }
+                    _ => return false,
+                }
+                return true;
+            }
+            _ => {}
+        }
         let long = Self::steps_with(&stroke.modifiers, cx) == LONG;
         let up = match stroke.key.as_str() {
             "pageup" => true,
@@ -784,29 +1020,33 @@ impl NumberFieldState {
     /// zero ([`NOTCH_LINES`]); a notch sideways is none, and a touchpad's
     /// scroll by pixels never steps (kde-more.md K1081: the angle delta
     /// alone steps, `trunc(r / 120)` of its kept sum; a pixel delta alone
-    /// none).
+    /// none). WinUI 3's steps once an event, whatever its size, and only
+    /// with the focus (windows.md E66). Whether the field took it.
     pub(crate) fn wheel(
         &mut self,
         event: &ScrollEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
-        let notches = match event.delta {
-            ScrollDelta::Lines(delta) => delta.y / NOTCH_LINES,
-            ScrollDelta::Pixels(_) => 0.0,
-            // GPUI Fast's Windows wheel set to a screen at a time sends a
-            // notch as one page (gpui-fast-windows `page_wheel.rs`,
-            // `scroll_delta`).
-            #[cfg(feature = "gpui-fast")]
-            ScrollDelta::Pages(delta) => delta.y,
-        };
-        if notches.is_finite() {
-            self.wheel += notches;
+    ) -> bool {
+        if Self::winui(cx) {
+            let turned = match event.delta {
+                ScrollDelta::Lines(delta) => delta.y,
+                ScrollDelta::Pixels(delta) => f32::from(delta.y),
+                #[cfg(feature = "gpui-fast")]
+                ScrollDelta::Pages(delta) => delta.y,
+            };
+            let takes = self.input.focus_handle(cx).is_focused(window);
+            if takes && turned != 0.0 {
+                self.step_by(turned > 0.0, 1, window, cx);
+            }
+            return takes;
         }
-        let whole = self.wheel.trunc();
-        self.wheel -= whole;
-        let count = (whole.abs() as u32).saturating_mul(Self::steps_with(&event.modifiers, cx));
-        self.step_by(whole > 0.0, count, window, cx);
+        let whole = whole_notches(&mut self.wheel, event);
+        let count = whole
+            .unsigned_abs()
+            .saturating_mul(Self::steps_with(&event.modifiers, cx));
+        self.step_by(whole > 0, count, window, cx);
+        true
     }
 }
 
@@ -934,6 +1174,14 @@ impl Numbers {
     fn grouped_range(&self) -> bool {
         let (low, high) = self.ends();
         low.abs().max(high.abs()) >= GROUPED_FROM
+    }
+
+    /// The number `text` is, brought into the range, its group separators
+    /// left out; `None` where it is none.
+    fn any(&self, text: &str) -> Option<f64> {
+        let plain = self.group().map(|group| without(text, group));
+        let number = self.decimal(text).or_else(|| self.decimal(&plain?))?;
+        Some(self.fitted(number))
     }
 
     /// What `text`, typed, is to the range, as Qt's spin box's validator
@@ -1314,6 +1562,7 @@ mod tests {
         let judge = Judge {
             numbers: decimal_in(0.0, 10.0, 2),
             shown: "1.5".into(),
+            free: false,
         };
         assert!(judge.allows("1..5"));
         assert!(!judge.allows("1..55"));
@@ -1322,6 +1571,7 @@ mod tests {
         let judge = Judge {
             numbers: whole_in(0.0, 10.0),
             shown: "1".into(),
+            free: false,
         };
         assert!(!judge.allows("1.."));
     }

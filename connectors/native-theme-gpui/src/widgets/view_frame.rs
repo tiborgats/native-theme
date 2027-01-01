@@ -18,6 +18,7 @@ use super::button::bands_inside;
 use super::dim::Dim;
 use super::frame::{Fading, RoundClip, line_room, padding_inside, rounded};
 use super::inert::keep_focus_out;
+use super::interaction::Toolkit;
 use super::{
     FrameParts, OwnTrigger, PartFrame, RingHomes, ThemeSource, focus_seen, focus_state,
     ring_corners, states_own_focus,
@@ -507,7 +508,7 @@ impl RenderOnce for ViewFrame {
         let framed = ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
             let part = |state| container(r, state);
             let parts = if disabled {
-                FrameParts::inert(state, r.list.interaction.is_some(), |s| {
+                FrameParts::inert(state, Toolkit::list(r) == Some(Toolkit::Qt), |s| {
                     Dim::of(r).part(s, part)
                 })
             } else {

@@ -294,7 +294,7 @@ impl ItemSelection {
     /// them (kde-more.md K1173: after a Ctrl+click on row 8 with row 5
     /// selected, Shift+Down gives 5 and 8-9; K1275: Ctrl+Shift+Home, then
     /// Shift+click 2 after a click on 3 and a Ctrl+click on 5 gives 0-3).
-    fn toggle_anchored(&mut self, at: (usize, usize), disabled: &dyn Fn(usize) -> bool) {
+    pub(super) fn toggle_anchored(&mut self, at: (usize, usize), disabled: &dyn Fn(usize) -> bool) {
         let unit = self.unit_of(at);
         if !self.set.remove(&unit) && (self.unit == SelectionUnit::Columns || !disabled(at.0)) {
             self.set.insert(unit);
@@ -311,6 +311,51 @@ impl ItemSelection {
         self.alone(at, disabled);
         self.anchor = Some(at);
         self.kept.clear();
+    }
+
+    /// The range from the anchor to `to` as WinUI 3's `ListView` selects it
+    /// by Shift (windows.md E43, E117): alone, beside what was selected where
+    /// `keep`; where no anchor is kept from the first selected item, which
+    /// becomes the anchor, else from the view's first. Under
+    /// [`SelectionMode::Multi`] the range is selected where the item it
+    /// starts at is, else unselected, and the others stay. Under
+    /// [`SelectionMode::Single`] `to` alone, under
+    /// [`SelectionMode::NoSelection`] nothing.
+    pub(super) fn ranged(
+        &mut self,
+        to: (usize, usize),
+        keep: bool,
+        disabled: &dyn Fn(usize) -> bool,
+    ) {
+        self.pending = None;
+        self.anchor = self.anchor.or_else(|| self.set.first().copied());
+        let from = self.anchor.unwrap_or_default();
+        match self.mode {
+            SelectionMode::NoSelection => {}
+            SelectionMode::Single => self.anchored_alone(to, disabled),
+            SelectionMode::Multi => {
+                let range = self.range(from, to, disabled);
+                if self.set.contains(&self.unit_of(from)) {
+                    self.set.extend(range);
+                } else {
+                    self.set.retain(|unit| !range.contains(unit));
+                }
+            }
+            SelectionMode::Extended | SelectionMode::Contiguous => {
+                let range = self.range(from, to, disabled);
+                if !keep {
+                    self.set.clear();
+                }
+                self.set.extend(range);
+                self.kept.clear();
+            }
+        }
+    }
+
+    /// The current item moved to `at` under WinUI 3's mode Multiple, by
+    /// whatever key: the anchor goes with it (windows.md E117).
+    pub(super) fn anchored(&mut self, at: (usize, usize)) {
+        self.anchor = Some(at);
     }
 
     /// A key moved the current item from `from` (none where none was

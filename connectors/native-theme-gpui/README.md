@@ -1189,6 +1189,27 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   onto it, as each tab's focus handle is gpui-base's own (`tabs.rs`,
   `Tab::render`), and from the page Control with Tab never reaches a bar
   that does not hold the page.
+- **GNOME's, macOS's and Windows' keys and presses:** where the theme states
+  GNOME's, macOS's or Windows' `interaction`, a `SelectingList`, a
+  `SelectingTree`, a `Sidebar`, a `Menu`, a `DropDown`, an
+  `EditableDropDown`, a number field (not macOS's) and a text field (macOS's
+  alone) answer the keys and the buttons as measured or read there
+  (gnome-rows.md GN-23, GN-27 to GN-29, GN-83, GN-84, GN-86; macos-rows.md
+  F2I, MENUS, MAC-57; windows.md E35 to E67, E103 to E109, E116 to E126). A
+  key of a closed control that was not measured does what it does where the
+  theme states nothing; an open menu or list keeps it, an application's
+  shortcut alone going on. Only the keys of Windows' menus, the letters of
+  its drop-down and GNOME's Tab in an open list go round at an end. A list's
+  row is chosen at the button's release under GNOME's and Windows', at the
+  press under macOS's, as on macOS 15 and 26; whether a press gives the list
+  the focus is `list.takes_focus_at_press`, under Windows' the release gives
+  it. A letter goes to the first row that begins with what was typed under
+  macOS's, the typed beginning given up when no row has it and at any other
+  key, a press or the focus leaving, since the time after which the platform
+  gives it up was not measured; under Windows' it chooses in a drop-down
+  alone, a new word after a second, and accents and width are told apart
+  there, which Windows does not do. Tables keep gpui-component's keys under
+  all three.
 - **A selected row's edge tints:** a selected alternate row of a striped
   `TableMirror` table tints the device row its edge cuts by
   `list.selected_edge_fill` (kde-breeze, K747 to K752) only where Qt and gpui
@@ -1233,10 +1254,17 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   application writes `&` as in Qt; KXmlGui's automatic choice of letters is
   KDE's application framework's. `Button`, `Checkbox`, `Radio` and `TabBar`
   read theirs with their own `mnemonics`, a group box's title is read by
-  `widgets::group_box_mnemonic`. While Alt is held the line under
-  the marked letter shows where the theme places it as Qt's band
-  (`typography.mnemonic_line`, `kde-breeze`; gpui draws no line of its own
-  elsewhere), the label drawn in Qt's pieces. Qt's band lies under the
+  `widgets::group_box_mnemonic`. The line under the marked letter
+  shows as `typography.mnemonic_underline` says: while Alt is held, once it
+  has been down for `typography.mnemonic_delay_ms` where stated, always or
+  never; under `Off` (macOS) the keys are off too. For a line that comes and
+  goes with Alt the application gives its window's outer element to
+  `widgets::mnemonic_line_root`, as gpui tells a modifier's press to the
+  elements round the focused one alone; without it the line comes with the
+  next frame drawn for another reason. Where the theme places the line as
+  Qt's band (`typography.mnemonic_line`, `kde-breeze`) the label is drawn in
+  Qt's pieces; where it states no place, the line is the one gpui draws
+  under underlined text. Qt's band lies under the
   system's font hinting the theme read (`typography.rendering.hinting`;
   medium or full at a scale of 1 round the face's descent, and its ascent,
   which lays the baseline the line is placed from, K783, K1024); where it

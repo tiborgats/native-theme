@@ -6,16 +6,20 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui::{
     AnyElement, App, AppContext as _, Bounds, Context, Div, ElementId, Entity, FocusHandle,
-    Focusable as _, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, MouseMoveEvent,
-    ParentElement, Pixels, RenderOnce, Role, ScrollStrategy, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, WeakEntity, Window,
-    deferred, div, prelude::FluentBuilder as _, px,
+    Focusable as _, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, KeyUpEvent,
+    MouseMoveEvent, ParentElement, Pixels, RenderOnce, Role, ScrollEvent, ScrollStrategy,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Task,
+    WeakEntity, Window, canvas, deferred, div, prelude::FluentBuilder as _, px,
 };
 use gpui_base::{Align, DeferredPopover, GlobalState, Placement, Positioner};
-use gpui_component::input::{Input, InputState, MoveDown, MoveUp};
+use gpui_component::input::{
+    Enter, Escape, Input, InputEditsEvent, InputEvent, InputState, MoveDown, MovePageDown,
+    MovePageUp, MoveUp,
+};
 use gpui_component::list::{List, ListDelegate, ListState};
 use gpui_component::searchable_list::{
     SearchableListChange, SearchableListDelegate, SearchableListItem, SearchableVec,
@@ -33,6 +37,9 @@ use super::dim::Dim;
 use super::frame::{
     Fade, FramePointer, Motion, Place, Spot, Tint, line_room, pointer_area, under_pointer,
 };
+use super::interaction::Toolkit;
+use super::list_keys::letter_of;
+use super::list_select::{in_view, page_row};
 use super::popup::{Inert, QtPlaced};
 use super::{
     ButtonIcon, FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame,
@@ -134,7 +141,7 @@ impl DropDownLook {
         let on = |s| on_field(r, s, dim);
         let label_at = |s| crate::text_color_of(&on(s).text(s, |s| r.combo_box.label(s)));
         let label = label_at(state).ok_or(Unmapped("combo_box.label"))?;
-        let pointed = under_pointer(state, r.combo_box.interaction.is_some());
+        let pointed = under_pointer(state, Toolkit::combo_box(r) == Some(Toolkit::Qt));
         let hover_label = label_at(pointed).unwrap_or(label);
         let chevron = r.combo_box.chevron(state);
         let (chevron_colour, hover_chevron) = chevron_colours(r, state, dim);
@@ -268,13 +275,34 @@ fn item_stated(r: &ResolvedTheme) -> bool {
     .any(|s| !r.combo_box.item(s).stated.is_empty())
 }
 
-/// Whether the installed theme states `combo_box.interaction` (kde-breeze's
+/// Whether the installed theme states Qt's combo box (`combo_box.interaction`
 /// `QComboBox`, K185, K132): its keys closed and open, and the open list's
 /// one current row. Where it does not, a press opens and chooses, gpui's
 /// click on Enter and Space opens, and the open list's keys are
 /// gpui-component's `List`'s.
 fn qcombo(cx: &App) -> bool {
-    ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| r.combo_box.interaction.is_some())
+    Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::Qt)
+}
+
+/// Whether the theme states WinUI 3's combo box (`combo_box.interaction`
+/// `WinUiComboBox`).
+fn winui(cx: &App) -> bool {
+    Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::WinUi)
+}
+
+/// How long after its last letter the word typed on WinUI 3's combo box ends
+/// (windows.md E57).
+const WORD_ENDS: Duration = Duration::from_millis(1000);
+
+/// What a single choice does once it is made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Then {
+    /// The list closes and the trigger has the focus.
+    Back,
+    /// The list closes and the focus stays where it went.
+    Leave,
+    /// The list stays open, the row its current one.
+    Stay,
 }
 
 /// The swatch a list of `colours` is drawn from, where `r` states one.
@@ -476,6 +504,30 @@ pub struct DropDownState<D: SearchableListDelegate> {
     /// An editable combo box's text ([`EditableDropDown`]), which a choice
     /// sets to its title.
     edit: Option<Entity<InputState>>,
+    /// What the editable one's text tells it, and under WinUI 3's rules: the
+    /// text last searched for or written (windows.md E123); the row it was
+    /// completed with or the keys moved to, which is taken with it (E104);
+    /// and the text taken last, which Escape brings back (E121).
+    edited: Vec<Subscription>,
+    searched: SharedString,
+    stands_for: Option<IndexPath>,
+    taken: SharedString,
+    /// The focus on a row of GNOME's searched list, which its search field
+    /// has given up ([`Self::gtk_key`]).
+    rows_focus: FocusHandle,
+    searchable: bool,
+    /// The row chosen as WinUI 3's list opened, which Escape brings back
+    /// ([`Self::escape`]).
+    before: Option<IndexPath>,
+    /// Whether Escape closed WinUI 3's list and was not released since
+    /// ([`escape_ends_here`]).
+    escape_held: bool,
+    /// The word typed on WinUI 3's box, closed or open, and its end
+    /// ([`WORD_ENDS`]).
+    word: String,
+    word_ends: Option<Task<()>>,
+    /// The part of a notch the wheel turned since its last whole one.
+    wheel: f32,
     /// The widest of its rows' texts ([`DropDownState::sized`]), measured
     /// while no search filters them, kept through one and until the rows or
     /// the font change.
@@ -538,6 +590,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             highlight: false,
             swatch: false,
             icon: None,
+            unlit: false,
+            searched: false,
+            pointed: None,
+            marked: None,
         };
         let list = cx.new(|cx| {
             let mut list = ListState::new(rows, window, cx);
@@ -563,6 +619,17 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             watched: Vec::new(),
             subscriptions: Vec::new(),
             edit: None,
+            edited: Vec::new(),
+            searched: SharedString::default(),
+            stands_for: None,
+            taken: SharedString::default(),
+            rows_focus: cx.focus_handle(),
+            searchable: false,
+            before: None,
+            escape_held: false,
+            word: String::new(),
+            word_ends: None,
+            wheel: 0.0,
             sized: Cell::default(),
             #[cfg(test)]
             laid: Cell::default(),
@@ -676,7 +743,9 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     fn sync(&self, cursor: Option<IndexPath>, window: &mut Window, cx: &mut Context<Self>) {
         let chosen = self.selection.clone();
         self.list.update(cx, |list, cx| {
-            list.delegate_mut().chosen = chosen;
+            let rows = list.delegate_mut();
+            rows.chosen = chosen;
+            rows.marked = None;
             list.set_selected_index(cursor, window, cx);
             cx.notify();
         });
@@ -709,7 +778,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     /// searchable).
     fn watch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let list = self.list.read(cx).focus_handle(cx);
-        for handle in [self.focus.clone(), list] {
+        for handle in [self.focus.clone(), list, self.rows_focus.clone()] {
             if !self.watched.contains(&handle) {
                 self.subscriptions
                     .push(cx.on_blur(&handle, window, |state, window, cx| {
@@ -740,11 +809,39 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             self.held.set(None);
             self.popover = Some(GlobalState::register_deferred_popover(cx));
             let cursor = self.selection.first().map(|(ix, _)| *ix);
+            // GNOME's list opens at its top with its first row focused,
+            // whatever is chosen, and nothing drawn of that (gnome-rows.md
+            // GN-83.6, GN-86.2); a searched one's search field has the focus
+            // (GN-86.3).
+            let gtk = self.edit.is_none()
+                && Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::Gtk);
+            let first = gtk.then(|| self.enabled_rows(cx).first().copied());
+            let searchable = self.searchable;
+            // WinUI 3's with the chosen row focused, the first where none is
+            // (windows.md E60).
+            self.before = cursor.filter(|_| winui(cx));
+            let cursor = cursor.or_else(|| {
+                let rows = winui(cx).then(|| self.enabled_rows(cx))?;
+                rows.first().copied()
+            });
             self.list.update(cx, |list, cx| {
+                list.delegate_mut().pointed = None;
+                if let Some(first) = first {
+                    list.set_selected_index(first.filter(|_| !searchable), window, cx);
+                    list.delegate_mut().unlit = true;
+                    if let Some(first) = first {
+                        list.scroll_to_item(first, ScrollStrategy::Nearest, window, cx);
+                    }
+                    return;
+                }
                 list.set_selected_index(cursor, window, cx);
                 list.scroll_to_selected_item(window, cx);
             });
-            let focus = self.list.read(cx).focus_handle(cx);
+            let focus = if self.writes(cx) {
+                self.focus.clone()
+            } else {
+                self.list.read(cx).focus_handle(cx)
+            };
             focus.focus(window, cx);
         } else {
             self.popover = None;
@@ -792,6 +889,32 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         self.focus.focus(window, cx);
     }
 
+    /// Escape on the open list: it closes without a choice. The row chosen as
+    /// it opened is chosen again where WinUI 3's letters chose another since
+    /// (windows.md E105), and its editable box's text is as it was (E104).
+    fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.escape_held = winui(cx);
+        if self.writes(cx) {
+            self.dismiss(window, cx);
+            self.text_back(window, cx);
+            return;
+        }
+        let now = self.selection.first().map(|(ix, _)| *ix);
+        match self.before.take() {
+            Some(before) if !self.multiple && Some(before) != now => {
+                self.choose(before, window, cx);
+            }
+            _ => self.dismiss(window, cx),
+        }
+    }
+
+    /// Whether this is WinUI 3's editable combo box, whose text keeps the
+    /// focus while its list is open and is written by the keys that move in
+    /// it (windows.md E104).
+    fn writes(&self, cx: &App) -> bool {
+        self.edit.is_some() && winui(cx)
+    }
+
     /// Closes the list without a choice and clears the search. It goes as it
     /// was drawn last, its current row too, which is the chosen one again
     /// once it is gone ([`Self::share`]) or open anew ([`Self::set_open`]);
@@ -818,6 +941,17 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     /// list open; then [`DropDown::on_change`] runs with the values chosen.
     /// Whether the application was asked instead ([`TakesRow`]).
     fn choose(&mut self, ix: IndexPath, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        self.choose_then(ix, Then::Back, window, cx)
+    }
+
+    /// [`Self::choose`], after which a single choice does `then`.
+    fn choose_then(
+        &mut self,
+        ix: IndexPath,
+        then: Then,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(item) = self.list.read(cx).delegate().delegate.item(ix).cloned() else {
             return false;
         };
@@ -828,6 +962,13 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             return true;
         }
         let mut selection = self.selection.clone();
+        // Under WinUI 3's and GNOME's rules the chosen row taken again, as
+        // Enter does after a letter chose it, is no change to tell.
+        let same = matches!(
+            Toolkit::installed(cx, Toolkit::combo_box),
+            Some(Toolkit::WinUi | Toolkit::Gtk)
+        ) && !self.multiple
+            && selection.iter().any(|(_, s)| s.value() == item.value());
         let changes: Vec<SearchableListChange> = if self.multiple {
             if selection.iter().any(|(_, s)| s.value() == item.value()) {
                 vec![SearchableListChange::Deselect { index: ix }]
@@ -849,6 +990,9 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         self.selection = selection;
         if self.multiple {
             self.sync(Some(ix), window, cx);
+        } else if then == Then::Stay {
+            self.sync(Some(ix), window, cx);
+            self.go_to(ix, window, cx);
         } else {
             let searched = self.clear_query(window, cx);
             let at = self
@@ -866,10 +1010,26 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             self.leaving &= !searched;
             if let Some(input) = self.edit.clone() {
                 let title = item.title();
-                input.update(cx, |input, cx| input.set_value(title, window, cx));
+                if winui(cx) {
+                    self.write(title, Some(at), window, cx);
+                } else {
+                    input.update(cx, |input, cx| input.set_value(title, window, cx));
+                }
+                self.taken = input.read(cx).value();
             }
-            self.focus.focus(window, cx);
+            if then == Then::Back {
+                self.focus.focus(window, cx);
+            }
         }
+        if !same {
+            self.tell(window, cx);
+        }
+        cx.notify();
+        false
+    }
+
+    /// Tells the choice as it is now, which the user made.
+    fn tell(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let chosen = self.selection.clone();
         self.list.update(cx, |list, _| {
             list.delegate_mut().delegate.on_confirm(&chosen);
@@ -882,7 +1042,6 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         }
         cx.emit(DropDownEvent::Change(values));
         cx.notify();
-        false
     }
 
     /// The width the drop-down of `state` takes by its rows in `room`
@@ -1057,6 +1216,322 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         true
     }
 
+    /// A key on the closed trigger, as WinUI 3's `ComboBox` takes it
+    /// (windows.md E56, E57): Enter, Space, F4, Alt+Down and Alt+Up open the
+    /// list; Down, Up, Home and End choose the next enabled row, the one
+    /// before, the first and the last at once, not round; letters choose by
+    /// the word they make ([`Self::word_typed`]), and while it lasts Space is
+    /// one of its letters and Enter does nothing. Whether it took the key. A
+    /// multiple choice opens alone.
+    fn win_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let key = event.keystroke.key.as_str();
+        let plain = unmodified(event);
+        let in_word = !self.word.is_empty();
+        if let Some(letter) = self.letter_typed(event).filter(|_| !self.multiple) {
+            self.word_typed(&letter, window, cx);
+            return true;
+        }
+        match key {
+            "enter" if plain && in_word => {}
+            "enter" | "space" if plain => self.set_open(true, window, cx),
+            _ if opens(event) || alt_up(event) => self.set_open(true, window, cx),
+            "down" | "up" if plain && !self.multiple => self.step(key == "down", window, cx),
+            "home" | "end" if plain && !self.multiple => {
+                let rows = self.enabled_rows(cx);
+                let end = if key == "home" {
+                    rows.first()
+                } else {
+                    rows.last()
+                };
+                self.choose_other(end.copied(), window, cx);
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// `letter`, lower-cased, typed on WinUI 3's box: the word it makes with
+    /// those before it chooses the next enabled row that begins with it,
+    /// round the end, a word of one letter from the row after the chosen one
+    /// on (windows.md E57); an open list stays open, that row current (E105).
+    /// The case of letters is not counted;
+    /// WinUI 3 counts neither their accents nor their width, which takes
+    /// Unicode's tables this crate does not carry.
+    fn word_typed(&mut self, letter: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let past = usize::from(self.word.is_empty());
+        self.word.push_str(letter);
+        self.word_ends = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(WORD_ENDS).await;
+            // The state is gone where its drop-down was dropped meanwhile.
+            let _ = this.update(cx, |this, _| this.word.clear());
+        }));
+        let rows = self.rows(cx);
+        let start = self.chosen_at(&rows).map(|at| at.saturating_add(past));
+        let start = start.unwrap_or_default();
+        let count = rows.len();
+        let row = (0..count)
+            .filter_map(|step| rows.get(start.saturating_add(step).checked_rem(count)?))
+            .find_map(|(ix, on)| (*on && self.begins(*ix, &self.word, cx)).then_some(*ix));
+        match row {
+            Some(ix) if !self.open => self.choose_other(Some(ix), window, cx),
+            Some(ix) if Some(ix) == self.selection.first().map(|(ix, _)| *ix) => {
+                self.go_to(ix, window, cx);
+            }
+            Some(ix) => {
+                self.choose_then(ix, Then::Stay, window, cx);
+            }
+            None => {}
+        }
+    }
+
+    /// The letter `event` adds to WinUI 3's typed word, lower-cased: Space
+    /// one of them while there is a word (windows.md E57, E105).
+    fn letter_typed(&self, event: &KeyDownEvent) -> Option<String> {
+        let blank = event.keystroke.key == "space" && unmodified(event) && !self.word.is_empty();
+        letter_of(event).or_else(|| blank.then(|| " ".to_owned()))
+    }
+
+    /// Whether the title of the row at `ix` begins with `text`, lower-cased.
+    fn begins(&self, ix: IndexPath, text: &str, cx: &App) -> bool {
+        let delegate = &self.list.read(cx).delegate().delegate;
+        delegate
+            .item(ix)
+            .is_some_and(|item| item.title().to_lowercase().starts_with(text))
+    }
+
+    /// The wheel turned over WinUI 3's focused box, plain or editable: closed,
+    /// a notch down chooses the next enabled row, one up the row before
+    /// (windows.md E61, E122), the parts of a notch adding up as a number
+    /// field's; open, or of a multiple choice, it does nothing.
+    fn wheel(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.open || self.multiple {
+            return;
+        }
+        let whole = super::number_field::whole_notches(&mut self.wheel, event);
+        for _ in 0..whole.unsigned_abs() {
+            self.step(whole < 0, window, cx);
+        }
+    }
+
+    /// What WinUI 3's editable combo box does as its text gains or loses the
+    /// focus or hears Enter (windows.md E58).
+    fn on_edit(
+        &mut self,
+        input: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !winui(cx) {
+            return;
+        }
+        match event {
+            InputEvent::Focus => {
+                let text = input.read(cx).value();
+                self.searched = text.clone();
+                self.taken = text;
+                self.stands_for = None;
+            }
+            InputEvent::Change => {}
+            InputEvent::PressEnter { .. } => {
+                if self.open {
+                    self.close(window, cx);
+                }
+                self.take_text(input, Then::Back, window, cx);
+            }
+            InputEvent::Blur => self.take_text(input, Then::Leave, window, cx),
+        }
+    }
+
+    /// A key that moves in WinUI 3's open list while its text has the focus
+    /// (windows.md E104): the row moved to is written into the text, and
+    /// taken as the list closes.
+    fn write_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.list_key(key, window, cx);
+        let row = self.current(cx);
+        if let Some(title) = row.and_then(|ix| self.title_at(ix, cx)) {
+            self.write(title, row, window, cx);
+        }
+    }
+
+    /// The title of the row at `ix`.
+    fn title_at(&self, ix: IndexPath, cx: &App) -> Option<SharedString> {
+        let delegate = &self.list.read(cx).delegate().delegate;
+        delegate.item(ix).map(SearchableListItem::title)
+    }
+
+    /// Writes `text`, which stands for `row`, into WinUI 3's editable box,
+    /// all of it selected; where it is the text already, the case of letters
+    /// not counted, that one and its selection stay (windows.md E121).
+    fn write(
+        &mut self,
+        text: SharedString,
+        row: Option<IndexPath>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(input) = self.edit.clone() else {
+            return;
+        };
+        self.searched = text.clone();
+        self.stands_for = row;
+        if input.read(cx).value().to_lowercase() == text.to_lowercase() {
+            return;
+        }
+        input.update(cx, |input, cx| {
+            input.set_value(text, window, cx);
+            input.select_all(window, cx);
+        });
+    }
+
+    /// A key on WinUI 3's editable combo box that its text has no action for
+    /// (windows.md E58, E104): closed, F4, Alt+Down and Alt+Up open the list;
+    /// open, F4 closes it and takes the text, and the others move in it.
+    /// Whether it took the key.
+    fn win_edit_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !(opens(event) || alt_up(event)) {
+            return false;
+        }
+        let key = event.keystroke.key.as_str();
+        if !self.open {
+            self.set_open(true, window, cx);
+        } else if key == "f4" {
+            self.close(window, cx);
+            if let Some(input) = self.edit.clone() {
+                self.take_text(&input, Then::Back, window, cx);
+            }
+        } else {
+            self.write_key(key, window, cx);
+        }
+        true
+    }
+
+    /// An edit of WinUI 3's editable combo box's text (windows.md E58, E106,
+    /// E123). Text put in, wherever it was, completes the whole to the first
+    /// enabled row that begins so, that row's own letters, all after the
+    /// caret selected. After text taken out only a row of just that title is
+    /// looked for, and nothing completed. An open list's current row is the
+    /// one found, or none.
+    fn on_typed(
+        &mut self,
+        input: &Entity<InputState>,
+        event: &InputEditsEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !winui(cx) {
+            return;
+        }
+        let put_in = event
+            .edits()
+            .last()
+            .is_some_and(|(edit, _)| edit.new_end_byte > edit.start_byte);
+        let (text, caret, composing) = {
+            let input = input.read(cx);
+            (input.value(), input.cursor(), input.is_composing())
+        };
+        let typed = text.to_lowercase();
+        if composing || typed == self.searched.to_lowercase() {
+            return;
+        }
+        self.searched = text.clone();
+        let row = if typed.is_empty() {
+            None
+        } else if put_in {
+            let rows = self.enabled_rows(cx);
+            rows.into_iter().find(|ix| self.begins(*ix, &typed, cx))
+        } else {
+            self.titled(&typed, cx)
+        };
+        self.stands_for = row;
+        if self.open {
+            match row {
+                Some(ix) => self.go_to(ix, window, cx),
+                None => self
+                    .list
+                    .update(cx, |list, cx| list.set_selected_index(None, window, cx)),
+            }
+        }
+        let title = row.and_then(|ix| self.title_at(ix, cx));
+        let title = title.filter(|title| title.to_lowercase() != typed);
+        let (Some(title), Some(before)) = (title, text.get(..caret)) else {
+            return;
+        };
+        let kept: String = title.chars().take(before.chars().count()).collect();
+        let selected = kept.len()..title.len();
+        self.searched = title.clone();
+        input.update(cx, |input, cx| {
+            input.replace_all(title, window, cx);
+            input.set_selected_range(selected, cx);
+        });
+    }
+
+    /// The first enabled row whose title is `text`, lower-cased.
+    fn titled(&self, text: &str, cx: &App) -> Option<IndexPath> {
+        let is = |ix: &IndexPath| {
+            self.title_at(*ix, cx)
+                .is_some_and(|title| title.to_lowercase() == text)
+        };
+        self.enabled_rows(cx).into_iter().find(is)
+    }
+
+    /// Takes the text: the row it stands for is chosen, else the first with
+    /// that title, where it is not chosen yet; any other text stands as it
+    /// is, the application's ([`InputEvent::PressEnter`]), but for an empty
+    /// one or one of spaces alone, which is none: the text taken last comes
+    /// back (windows.md E104, E121).
+    fn take_text(
+        &mut self,
+        input: &Entity<InputState>,
+        then: Then,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = input.read(cx).value();
+        let typed = text.to_lowercase();
+        let own = self.stands_for.filter(|ix| {
+            self.title_at(*ix, cx)
+                .is_some_and(|title| title.to_lowercase() == typed)
+        });
+        let chosen = self.selection.first().map(|(ix, _)| *ix);
+        if text == self.taken && own.is_none_or(|ix| Some(ix) == chosen) {
+            return;
+        }
+        if text.trim_start_matches(' ').is_empty() {
+            self.text_back(window, cx);
+            return;
+        }
+        self.searched = text.clone();
+        self.taken = text;
+        if let Some(ix) = own.or_else(|| self.titled(&typed, cx)) {
+            self.choose_then(ix, then, window, cx);
+        }
+    }
+
+    /// Escape in WinUI 3's editable combo box: the text taken last comes
+    /// back, all of it selected (windows.md E58, E121). Whether there was
+    /// another.
+    fn text_back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(input) = self.edit.clone() else {
+            return false;
+        };
+        if input.read(cx).value().to_lowercase() == self.taken.to_lowercase() {
+            return false;
+        }
+        self.write(self.taken.clone(), None, window, cx);
+        true
+    }
+
     /// The first enabled row after (`forward`) or before the row at
     /// `current` in `rows`, which may itself be disabled; with none current
     /// the first enabled row forward and none backward, as `QComboBox`
@@ -1133,7 +1608,8 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     /// the enabled row before or after, stopping at either end, the current
     /// row staying there (at the ends not measured), the first enabled row
     /// where none is current; Home and End to the first or the last enabled
-    /// one.
+    /// one; Page Up and Page Down, WinUI 3's alone, by a page as in its list
+    /// (windows.md E59, E37), past a disabled row to the next enabled one.
     /// Whether it took the key.
     fn list_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let current = self.current(cx);
@@ -1145,15 +1621,176 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             "up" | "down" => Self::neighbour(&rows, at, key == "down")
                 .or(current)
                 .or_else(|| Self::neighbour(&rows, None, true)),
+            "pageup" | "pagedown" => {
+                let down = key == "pagedown";
+                let handle = self.list.read(cx).scroll_handle().clone();
+                let to = at.and_then(|at| page_row(&handle, rows.len(), at, down));
+                to.and_then(|to| Self::nearest(&rows, to, down))
+            }
             _ => return false,
         };
         if let Some(ix) = target {
-            self.list.update(cx, |list, cx| {
-                list.set_selected_index(Some(ix), window, cx);
-                list.scroll_to_item(ix, ScrollStrategy::Nearest, window, cx);
-            });
+            self.go_to(ix, window, cx);
         }
         true
+    }
+
+    /// The row `to` of `rows`, or where it is disabled the next enabled one
+    /// that way, else the other way.
+    fn nearest(rows: &[(IndexPath, bool)], to: usize, down: bool) -> Option<IndexPath> {
+        match rows.get(to) {
+            Some((ix, true)) => Some(*ix),
+            _ => Self::neighbour(rows, Some(to), down)
+                .or_else(|| Self::neighbour(rows, Some(to), !down)),
+        }
+    }
+
+    /// A key on GNOME's open list (gnome-rows.md GN-86.2), Tab with Shift
+    /// where `back`. The keys move a mark and the focus, the current row;
+    /// the choice changes at Return alone, which takes the marked row, or the
+    /// one under the pointer since (GN-28):
+    ///
+    /// * Up, Down, Left and Right mark the current row where it is not the
+    ///   marked one; Up and Down go on from it else, stopping at either end
+    ///   (Left and Right there were not read).
+    /// * Home, End and Page Down mark the first row, the last and the one a
+    ///   page on, a page being the whole rows in view less one; Page Up is
+    ///   Page Down's mirror, read on the first row alone.
+    /// * Space marks the current row; Tab moves to the next one and marks
+    ///   none, round the ends.
+    /// * Escape closes the list; any other key does nothing.
+    ///
+    /// A searched list (GN-86.3) opens with the focus in its search field,
+    /// where Down and Tab go to its first row and Return and Escape do
+    /// nothing; Tab past either end goes back there. A multiple choice, which
+    /// GNOME does not have, marks none: its keys move the current row, which
+    /// Space and Return turn on or off.
+    fn gtk_key(&mut self, key: &str, back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let rows = self.rows(cx);
+        if self.searchable && !self.rows_focus.is_focused(window) {
+            let first = Self::neighbour(&rows, None, true);
+            if let (Some(ix), "down" | "tab") = (first, key) {
+                self.list
+                    .update(cx, |list, _| list.delegate_mut().pointed = None);
+                self.go_to(ix, window, cx);
+                self.rows_focus.focus(window, cx);
+            }
+            return;
+        }
+        let current = self.current(cx);
+        let at = current.and_then(|ix| rows.iter().position(|(row, _)| *row == ix));
+        let (mark, pointed) = {
+            let list = self.list.read(cx).delegate();
+            (list.mark(cx), list.pointed)
+        };
+        let mark = if self.multiple { current } else { mark };
+        let to = match key {
+            "escape" => return self.dismiss(window, cx),
+            "enter" if self.multiple => return self.list_enter(window, cx),
+            "enter" => return self.take_mark(pointed.or(mark), window, cx),
+            "tab" => {
+                let next = Self::neighbour(&rows, at, !back);
+                if next.is_none() && self.searchable {
+                    self.list
+                        .update(cx, |list, cx| list.set_selected_index(None, window, cx));
+                    let field = self.list.read(cx).focus_handle(cx);
+                    field.focus(window, cx);
+                    return;
+                }
+                let round = if back {
+                    rows.iter().rev().find_map(|(ix, on)| on.then_some(*ix))
+                } else {
+                    Self::neighbour(&rows, None, true)
+                };
+                self.list
+                    .update(cx, |list, _| list.delegate_mut().pointed = None);
+                if let Some(ix) = next.or(round) {
+                    self.go_to(ix, window, cx);
+                }
+                return;
+            }
+            "space" if self.multiple => {
+                if let Some(ix) = current {
+                    self.choose(ix, window, cx);
+                }
+                return;
+            }
+            "space" => current,
+            "up" | "down" | "left" | "right" if current != mark => current,
+            "up" | "down" => Self::neighbour(&rows, at, key == "down").or(current),
+            "home" => Self::neighbour(&rows, None, true),
+            "end" => rows.iter().rev().find_map(|(ix, on)| on.then_some(*ix)),
+            "pageup" | "pagedown" => {
+                let (whole, _) = in_view(self.list.read(cx).scroll_handle(), rows.len());
+                let page = whole.saturating_sub(1).max(1);
+                let to = match (at, key) {
+                    (Some(0), "pageup") | (None, _) => None,
+                    (Some(at), "pageup") => Some(at.saturating_sub(page)),
+                    (Some(at), _) => {
+                        Some(at.saturating_add(page).min(rows.len().saturating_sub(1)))
+                    }
+                };
+                to.and_then(|to| Self::nearest(&rows, to, key == "pagedown"))
+            }
+            _ => None,
+        };
+        let Some(ix) = to else {
+            return;
+        };
+        self.list.update(cx, |list, _| {
+            let rows = list.delegate_mut();
+            rows.marked = rows.delegate.item(ix).cloned();
+            rows.pointed = None;
+        });
+        self.go_to(ix, window, cx);
+    }
+
+    /// GNOME's Return: the list closes, and the row `ix` is chosen where it
+    /// is another than the chosen one.
+    fn take_mark(&mut self, ix: Option<IndexPath>, window: &mut Window, cx: &mut Context<Self>) {
+        let delegate = &self.list.read(cx).delegate().delegate;
+        let other = ix.filter(|ix| {
+            let chosen = self.selection.first().map(|(_, item)| item.value());
+            delegate.item(*ix).map(SearchableListItem::value) != chosen
+        });
+        match other {
+            Some(ix) => {
+                self.choose(ix, window, cx);
+            }
+            None => self.dismiss(window, cx),
+        }
+    }
+
+    /// Makes `ix` the open list's current row, in view.
+    fn go_to(&self, ix: IndexPath, window: &mut Window, cx: &mut Context<Self>) {
+        self.list.update(cx, |list, cx| {
+            list.set_selected_index(Some(ix), window, cx);
+            list.scroll_to_item(ix, ScrollStrategy::Nearest, window, cx);
+        });
+    }
+
+    /// `letter`, lower-cased, typed on macOS's open list: the first enabled
+    /// row whose title begins with it is the current one, as in its menu
+    /// (macos-rows.md F2I-11.2).
+    fn list_letter(&mut self, letter: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let row = self.enabled_rows(cx).into_iter().find(|ix| {
+            let delegate = &self.list.read(cx).delegate().delegate;
+            delegate
+                .item(*ix)
+                .is_some_and(|item| item.title().to_lowercase().starts_with(letter))
+        });
+        if let Some(ix) = row {
+            self.go_to(ix, window, cx);
+        }
+    }
+
+    /// The pointer left GNOME's open list: no row is drawn as the current
+    /// one, which Enter still chooses (gnome-rows.md GN-28).
+    fn pointer_left(&mut self, cx: &mut Context<Self>) {
+        self.list.update(cx, |list, cx| {
+            list.delegate_mut().unlit = true;
+            cx.notify();
+        });
     }
 
     /// Enter or Return on the open list (K185): the current row is chosen
@@ -1176,26 +1813,152 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         if asked || self.open || !goes_on {
             return;
         }
-        // As a key event alone: `Window::dispatch_keystroke` would type a
-        // line break into a focused field the key leaves unhandled. It runs
-        // after `on_change`, and what that gave the focus to (a dialog, whose
-        // default button would take it) is not meant by the key.
-        let trigger = self.focus.clone();
         if let Ok(keystroke) = gpui::Keystroke::parse("enter") {
-            window.defer(cx, move |window, cx| {
-                if !trigger.is_focused(window) {
-                    return;
-                }
-                window.dispatch_event(
-                    gpui::PlatformInput::KeyDown(KeyDownEvent {
-                        keystroke,
-                        is_held: false,
-                        prefer_character_input: false,
-                    }),
-                    cx,
-                );
-            });
+            self.send_on(keystroke, window, cx);
         }
+    }
+
+    /// Dispatches a key the closed list had again, now that the trigger has
+    /// the focus. As a key event alone: `Window::dispatch_keystroke` would
+    /// type a line break into a focused field the key leaves unhandled. It
+    /// runs after `on_change`, and what that gave the focus to (a dialog,
+    /// whose default button would take Enter) is not meant by the key.
+    fn send_on(&self, keystroke: gpui::Keystroke, window: &mut Window, cx: &mut Context<Self>) {
+        let trigger = self.focus.clone();
+        window.defer(cx, move |window, cx| {
+            if !trigger.is_focused(window) {
+                return;
+            }
+            window.dispatch_event(
+                gpui::PlatformInput::KeyDown(KeyDownEvent {
+                    keystroke,
+                    is_held: false,
+                    prefer_character_input: false,
+                }),
+                cx,
+            );
+        });
+    }
+
+    /// A key gpui-component's `List` binds, on the open list of `toolkit`'s:
+    /// Up, Down, Home, End, Enter or Escape.
+    fn open_action(
+        &mut self,
+        toolkit: Toolkit,
+        key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match (toolkit, key) {
+            (Toolkit::Gtk, _) => self.gtk_key(key, false, window, cx),
+            (_, "escape") => self.escape(window, cx),
+            (_, "enter") => self.list_enter(window, cx),
+            // Not measured (macos-rows.md F2I-11).
+            (Toolkit::AppKit, "home" | "end") => {}
+            _ => {
+                self.list_key(key, window, cx);
+            }
+        }
+    }
+
+    /// A key on the open list of another toolkit's than Qt's, of those
+    /// gpui-component's `List` binds and the others alike, but Enter and
+    /// Escape ([`answering`]). The list owns the keyboard as a menu does
+    /// (gnome-rows.md GN-27, GN-84.8): a key that toolkit's list was not seen
+    /// to answer does nothing, and only an application's shortcut and what
+    /// types in the list's search field go on. Whether it kept the key.
+    ///
+    /// * GNOME's: [`Self::gtk_key`].
+    /// * macOS's, a menu (macos-rows.md F2I-11.1, F2I-11.2): Down, and Up as
+    ///   its mirror, which was not measured; a letter to the first row that
+    ///   begins with it.
+    /// * WinUI 3's (windows.md E59, E103, E105): the moving keys; Space
+    ///   chooses as Enter does, and with Control either clears the choice
+    ///   where the current row is the chosen one; F4, Alt+Up and Alt+Down
+    ///   close the list, nothing taken; Tab does too and goes on from the
+    ///   trigger; letters choose at once.
+    fn open_key(
+        &mut self,
+        toolkit: Toolkit,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let stroke = &event.keystroke;
+        let m = stroke.modifiers;
+        let key = stroke.key.as_str();
+        let typing = keys::types(window);
+        if keys::is_shortcut(stroke, cx)
+            || (typing && (letter_of(event).is_some() || key == "space"))
+        {
+            return false;
+        }
+        if toolkit == Toolkit::Gtk {
+            let back = key == "tab" && m.shift && !(m.control || m.alt || m.platform || m.function);
+            if back || !m.modified() {
+                self.gtk_key(key, back, window, cx);
+            }
+            return true;
+        }
+        if toolkit == Toolkit::WinUi {
+            let word = self.letter_typed(event);
+            match key {
+                _ if word.is_some() && !self.multiple => {
+                    if let Some(letter) = word {
+                        self.word_typed(&letter, window, cx);
+                    }
+                }
+                "escape" => self.escape(window, cx),
+                "f4" if !m.modified() => self.dismiss(window, cx),
+                "up" | "down" if m.alt && !(m.control || m.platform) => self.dismiss(window, cx),
+                "tab" if !(m.control || m.alt || m.platform || m.function) => {
+                    self.dismiss(window, cx);
+                    self.send_on(stroke.clone(), window, cx);
+                }
+                "enter" | "space" if m.secondary(cx) && !m.alt && !m.shift => {
+                    self.list_clear(window, cx);
+                }
+                "space" if !m.modified() => self.list_enter(window, cx),
+                _ if !m.modified() => {
+                    self.list_key(key, window, cx);
+                }
+                _ => {}
+            }
+            return true;
+        }
+        if toolkit.letters_choose()
+            && let Some(letter) = letter_of(event)
+        {
+            self.list_letter(&letter, window, cx);
+        } else if toolkit == Toolkit::AppKit && matches!(key, "up" | "down") && !m.modified() {
+            self.list_key(key, window, cx);
+        }
+        true
+    }
+
+    /// Control with Enter or Space on WinUI 3's open list (windows.md E59,
+    /// E124): the chosen row, where it is the current one, is chosen no more,
+    /// and stays the current one of the list, which stays open; another row
+    /// is chosen as without Control.
+    fn list_clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let chosen = self.selection.first().map(|(ix, _)| *ix);
+        if self.multiple || chosen.is_none() || self.current(cx) != chosen {
+            self.list_enter(window, cx);
+            return;
+        }
+        let mut selection = std::mem::take(&mut self.selection);
+        let changes: Vec<SearchableListChange> = selection
+            .iter()
+            .map(|(index, _)| SearchableListChange::Deselect { index: *index })
+            .collect();
+        self.list.update(cx, |list, _| {
+            list.delegate_mut()
+                .delegate
+                .on_will_change(&mut selection, &changes);
+        });
+        self.selection = selection;
+        self.sync(chosen, window, cx);
+        self.tell(window, cx);
     }
 
     /// Alt+Down or F4 on the open list (K185): the list closes with its
@@ -1265,9 +2028,44 @@ struct Rows<D: SearchableListDelegate> {
     swatch: bool,
     /// A row's leading icon ([`DropDown::row_icon`]).
     icon: Option<RowIconOf<D>>,
+    /// Whether the current row is not drawn as such: in GNOME's list until a
+    /// key or the pointer is on a row (gnome-rows.md GN-83.6), and once the
+    /// pointer has left the list (GN-28), where Enter still chooses it.
+    unlit: bool,
+    /// Whether a search of GNOME's list is about to make its first row the
+    /// current one ([`ListDelegate::perform_search`]).
+    searched: bool,
+    /// The row WinUI 3's pointer lights, or lit last, which leaves the
+    /// current one (windows.md E60); in GNOME's list the one the pointer was
+    /// on last since a key moved there, which Return takes (gnome-rows.md
+    /// GN-28).
+    pointed: Option<IndexPath>,
+    /// The row GNOME's keys marked, where it is not the chosen one
+    /// ([`Self::mark`]); it outlives the open list (gnome-rows.md GN-86.2).
+    marked: Option<D::Item>,
 }
 
 impl<D: SearchableListDelegate> Rows<D> {
+    /// The row marked in GNOME's list, which bears the check and which Return
+    /// takes (gnome-rows.md GN-86.2): the one its keys marked, else the
+    /// chosen one; the first of those a search leaves where it is not among
+    /// them (GN-86.3, read with one row left).
+    fn mark(&self, cx: &App) -> Option<IndexPath> {
+        let item = self
+            .marked
+            .as_ref()
+            .or(self.chosen.first().map(|(_, item)| item));
+        let row = item.and_then(|item| self.delegate.position(item.value()));
+        row.or_else(|| {
+            let searched = !self.query.trim().is_empty();
+            let section = (0..self.delegate.sections_count(cx))
+                .find(|section| self.delegate.items_count(*section) > 0);
+            section
+                .filter(|_| searched)
+                .map(|section| IndexPath::default().section(section))
+        })
+    }
+
     /// The rows from the list's top to its foot.
     fn indices(&self, cx: &App) -> impl Iterator<Item = IndexPath> {
         let delegate = &self.delegate;
@@ -1294,6 +2092,11 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
         cx: &mut Context<ListState<Self>>,
     ) -> gpui::Task<()> {
         query.clone_into(&mut self.query);
+        // Other rows come, and component's list makes the first of them its
+        // current one right after this; GNOME's focus is in the field still,
+        // and no row is drawn for it (gnome-rows.md GN-86.3).
+        self.pointed = None;
+        self.searched = Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::Gtk);
         self.delegate.perform_search(query, window, cx)
     }
 
@@ -1321,7 +2124,12 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
         cx: &mut Context<ListState<Self>>,
     ) -> Option<DropRow> {
         let item = self.delegate.item(ix)?;
-        let checked = self.delegate.is_item_checked(ix, item, &self.chosen, cx);
+        let gtk = Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::Gtk);
+        let checked = if gtk && !self.multiple {
+            self.mark(cx) == Some(ix)
+        } else {
+            self.delegate.is_item_checked(ix, item, &self.chosen, cx)
+        };
         let enabled = self.delegate.is_item_enabled(ix, item, cx);
         let query = self.query.trim();
         let content = match self.delegate.render_item(ix, item, checked, window, cx) {
@@ -1334,11 +2142,20 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
         let colours = self.swatch;
         let follows = enabled
             && ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
-                r.combo_box.interaction.is_some() || swatch_of(r, colours).is_some()
+                Toolkit::combo_box(r).is_some() || swatch_of(r, colours).is_some()
             });
+        let winui = winui(cx);
         let hover = follows.then(|| {
             Rc::new(cx.listener(move |list, _: &MouseMoveEvent, window, cx| {
-                if list.selected_index() != Some(ix) {
+                if gtk {
+                    list.delegate_mut().pointed = Some(ix);
+                }
+                if winui {
+                    let rows = list.delegate_mut();
+                    if rows.pointed.replace(ix) != Some(ix) {
+                        cx.notify();
+                    }
+                } else if list.selected_index() != Some(ix) || list.delegate().unlit {
                     list.set_selected_index(Some(ix), window, cx);
                     cx.notify();
                 }
@@ -1353,6 +2170,8 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
             swatch: self.swatch,
             first: self.indices(cx).next() == Some(ix),
             icon: self.icon_of(ix),
+            unlit: self.unlit,
+            pointed: winui && self.pointed == Some(ix),
             content,
             hover,
         })
@@ -1378,6 +2197,7 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
         _: &mut Context<ListState<Self>>,
     ) {
         self.cursor = ix;
+        self.unlit = std::mem::take(&mut self.searched);
     }
 
     fn confirm(&mut self, _: bool, window: &mut Window, cx: &mut Context<ListState<Self>>) {
@@ -1417,13 +2237,18 @@ struct DropRow {
     first: bool,
     /// The icon before the content.
     icon: Option<ButtonIcon>,
+    /// Whether it is drawn as any other row while it is the current one
+    /// ([`Rows`]).
+    unlit: bool,
+    /// Whether WinUI 3's pointer lights it ([`Rows`]).
+    pointed: bool,
     content: AnyElement,
     hover: Option<OnHover>,
 }
 
 impl Selectable for DropRow {
     fn selected(mut self, selected: bool) -> Self {
-        self.selected = selected;
+        self.selected = selected && !self.unlit;
         self
     }
 
@@ -1498,7 +2323,7 @@ impl DropRow {
             (false, true) => WidgetState::SELECTED,
             (false, false) => WidgetState::NONE,
         };
-        let answers = r.list.interaction.is_some();
+        let answers = Toolkit::list(r) == Some(Toolkit::Qt);
         let part = |s: WidgetState| r.list.highlight(ListQuery::new(s));
         let highlight = if self.disabled {
             FrameParts::inert(state, answers, part)
@@ -1658,6 +2483,12 @@ impl DropRow {
                 )
                 .into_any_element();
         };
+        // WinUI 3's pointer lights a row beside the current one.
+        let state = if self.pointed {
+            state | WidgetState::HOVER
+        } else {
+            state
+        };
         let frame = PartFrame::new(&r.combo_box.item(state), "combo_box.item")
             .and_then(|frame| Ok(frame.children(row_bar(r, state)?.map(Spot::over))));
         let Ok(frame) = frame else {
@@ -1689,7 +2520,7 @@ impl DropRow {
             line: line.map_or_else(|| window.line_height(), px),
         };
         let icon = self.icon.map(|i| icon::element(i, r, place, window, cx));
-        let check = (self.multiple || r.combo_box.interaction.is_none()).then(|| {
+        let check = (self.multiple || Toolkit::combo_box(r) != Some(Toolkit::Qt)).then(|| {
             at_opacity(div(), opacity)
                 .flex_none()
                 .child(check_mark(Some(r), self.checked))
@@ -1880,6 +2711,26 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   Home, End and a letter choose without opening, Space, Alt+Down and F4
 ///   open, Enter and Return are left to the window; open: Up, Down, Home and
 ///   End move the current row, Enter chooses it, Escape closes the list.
+///   Where `combo_box.interaction` is GNOME's the closed one opens by Space,
+///   Enter and a click, Up and Down moving the focus on, and the open list
+///   begins at its first row, which shows once a key or the pointer is on
+///   it; its keys move the check, and Enter alone chooses the row that bears
+///   it (gnome-rows.md GN-86.1 to GN-86.3); where it is macOS's the closed one opens at the press
+///   and by Space, Down and Alt+Down, no letter choosing, and the open list
+///   takes Up, Down, Enter, Escape and a letter, which goes to the first row
+///   that begins with it. Where it is WinUI 3's (windows.md E56 to E61, E103,
+///   E105) the closed one opens by Enter, Space, F4, Alt+Down, Alt+Up and a
+///   click; Up, Down, Home, End and the wheel, while it has the focus, choose
+///   without opening, and so do the letters typed within a second of each
+///   other, as one word; the open list takes those and the page keys, Enter
+///   and Space choosing its current row, F4, Alt+Down, Alt+Up and Tab closing
+///   it with nothing taken, Control with Enter or Space on the chosen row
+///   clearing the choice and leaving the list open (E124), and the row under
+///   the pointer lit beside the current one. Escape held after it closed the
+///   list goes no further until its release (E120). Every open list but `QComboBox`'s keeps any other key but
+///   an application's shortcut. Where the theme states none, a click, Space
+///   and Enter open it and the open list's keys are gpui-component's
+///   `List`'s.
 ///
 /// Without an installed theme, or where [`DropDownLook::of`] gives
 /// [`Unmapped`], the trigger is drawn in
@@ -2171,6 +3022,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
         state.update(cx, |s, cx| {
             s.takes = takes;
             s.multiple = multiple;
+            s.searchable = searchable;
             s.disabled = disabled;
             s.on_change = on_change;
             if (disabled || super::popup::leaving()) && s.open {
@@ -2196,6 +3048,14 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
         let focused = !disabled && focus.is_focused(window);
         let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
         let qcombo = qcombo(cx);
+        // macOS's opens by Down, with Alt too, and at the press of the left
+        // button (macos-rows.md F2I-5.1, MENUS-5.1). GNOME's closed one opens
+        // at the release and by Space and Enter, which is gpui's click alone,
+        // and Up and Down give the focus to what stands before and after it
+        // (gnome-rows.md GN-28, GN-83.6, GN-86.1).
+        let gtk = Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::Gtk);
+        let appkit = Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::AppKit);
+        let winui = winui(cx);
         let label = div()
             .id((id.clone(), "label"))
             .debug_selector({
@@ -2235,6 +3095,15 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                     keys::DROP_DOWN
                 })
             })
+            .when(appkit, |t| t.key_context(keys::POP_UP_BUTTON))
+            .when(gtk, |t| t.key_context(keys::GTK_BUTTON))
+            .when(winui, |t| {
+                t.key_context(if multiple {
+                    keys::WIN_MULTIPLE
+                } else {
+                    keys::WIN_BOX
+                })
+            })
             .when(!disabled, |t| t.track_focus(&focus.clone().tab_stop(true)))
             .on_prepaint({
                 let state = state.clone();
@@ -2242,24 +3111,66 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             })
             .when(!disabled, |t| {
                 let keys = state.clone();
-                t.when(qcombo, |t| {
+                t.when(qcombo || winui, |t| {
                     t.on_key_down(move |event: &KeyDownEvent, window, cx| {
                         if keys.read(cx).open {
                             return;
                         }
-                        if keys.update(cx, |s, cx| s.key(event, window, cx)) {
+                        let taken = keys.update(cx, |s, cx| {
+                            if winui {
+                                s.win_key(event, window, cx)
+                            } else {
+                                s.key(event, window, cx)
+                            }
+                        });
+                        if taken {
                             cx.stop_propagation();
+                        }
+                    })
+                })
+                .when(gtk && !open, |t| {
+                    t.on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        let key = event.keystroke.key.as_str();
+                        if !event.keystroke.modifiers.modified() && matches!(key, "up" | "down") {
+                            cx.stop_propagation();
+                            if key == "up" {
+                                window.focus_prev(cx);
+                            } else {
+                                window.focus_next(cx);
+                            }
+                        }
+                    })
+                })
+                .when(appkit && !open, |t| {
+                    let (by_pointer, by_key) = (state.clone(), state.clone());
+                    t.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                        // The focus is the list's then.
+                        window.prevent_default();
+                        by_pointer.update(cx, |s, cx| s.toggle(window, cx));
+                    })
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        let m = event.keystroke.modifiers;
+                        let held = m.control || m.shift || m.platform || m.function;
+                        if event.keystroke.key == "down" && !held {
+                            cx.stop_propagation();
+                            by_key.update(cx, |s, cx| s.toggle(window, cx));
                         }
                     })
                 })
                 .when(!open, |t| {
                     let state = state.clone();
                     // gpui clicks a focused element on Enter and Space too;
-                    // under `QComboBox` the keys are taken by
-                    // `DropDownState::key` alone, elsewhere gpui's click
-                    // opens the list.
+                    // under `QComboBox` and WinUI 3's `ComboBox` the keys are
+                    // taken by `DropDownState::key` and `win_key` alone,
+                    // elsewhere gpui's click opens the list. macOS's mouse
+                    // click has opened it at its press.
                     t.on_click(move |event, window, cx| {
-                        if !(qcombo && matches!(event, gpui::ClickEvent::Keyboard(_))) {
+                        let taken = match event {
+                            gpui::ClickEvent::Keyboard(_) => qcombo || winui,
+                            gpui::ClickEvent::Mouse(_) => appkit,
+                            _ => false,
+                        };
+                        if !taken {
                             state.update(cx, |s, cx| s.toggle(window, cx));
                         }
                     })
@@ -2311,13 +3222,68 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
         let room = theme.and_then(|r| RowsRoom::of(r, false, rtl));
         let width =
             room.and_then(|room| DropDownState::sized(&state, room, placeholder, window, cx));
+        // The open list has the focus in the box's stead.
+        let turned = winui && (open || focused && !multiple);
         div()
             .relative()
+            .when(winui, |d| escape_ends_here(d, &state, cx))
             .when_some(width, |d, width| d.w(width))
             .refine_style(&style)
             .child(trigger)
+            .when(turned, |d| {
+                d.child(wheel_steps(state.clone()).absolute().inset_0())
+            })
             .children(panel)
     }
+}
+
+/// `box_` holding a drop-down under WinUI 3's rules, which Escape does not
+/// leave once it has closed the list, neither as it repeats nor at its
+/// release (windows.md E120): a dialog round it stays open.
+fn escape_ends_here<D: SearchableListDelegate>(
+    box_: Div,
+    state: &Entity<DropDownState<D>>,
+    cx: &App,
+) -> Div {
+    let (pressed, released) = (state.clone(), state.clone());
+    box_.when(state.read(cx).escape_held, |d| {
+        d.key_context(keys::ESCAPE_HELD)
+    })
+    .on_key_down(move |event: &KeyDownEvent, _, cx| {
+        if event.keystroke.key == "escape" && pressed.read(cx).escape_held {
+            cx.stop_propagation();
+        }
+    })
+    .on_key_up(move |event: &KeyUpEvent, _, cx| {
+        if event.keystroke.key != "escape" {
+            return;
+        }
+        released.update(cx, |s, cx| {
+            if std::mem::take(&mut s.escape_held) {
+                cx.stop_propagation();
+                cx.notify();
+            }
+        });
+    })
+}
+
+/// A box that hands the wheel turned over it to `state` and keeps it there,
+/// in the capture phase, ahead of a scroll area round it, as the number
+/// field's ([`super::text_field`]).
+fn wheel_steps<D: SearchableListDelegate>(
+    state: Entity<DropDownState<D>>,
+) -> gpui::Canvas<gpui::Hitbox> {
+    canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+        move |_, hitbox, window, _| {
+            window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                if phase == gpui::DispatchPhase::Capture && hitbox.should_handle_scroll(window) {
+                    state.update(cx, |s, cx| s.wheel(event, window, cx));
+                    cx.stop_propagation();
+                }
+            });
+        },
+    )
 }
 
 /// An editable combo box (0.8.3 spec, the gpui part, G8; design run 9,
@@ -2355,7 +3321,19 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
 ///   before or after; Alt+Down and F4 open the list; Space, Home, End,
 ///   Enter and Return are the text's, Enter reaching the parent as the
 ///   field's `InputEvent::PressEnter`, which hands the typed text to the
-///   application. On the open list, as [`DropDown`]'s.
+///   application. Where `combo_box.interaction` is macOS's, Down opens the
+///   list and Alt+Down does not (macos-rows.md F2I-5.2); where it is GNOME's,
+///   which has no such control, or unstated, every key is the text's. On the
+///   open list, as [`DropDown`]'s. Where it is WinUI 3's (windows.md E58,
+///   E60, E104, E106) Up, Down, with Alt or without, and F4 open the list,
+///   and the arrow does at the release; the wheel over it, while it has the
+///   focus, chooses as a [`DropDown`]'s (E122); the text keeps the focus, and what is
+///   typed in it is completed to the first row that begins so, what follows
+///   the caret selected, and what is taken out of it is not (E123); on the
+///   open list Up, Down and the page keys write the row they move to into the
+///   text; Enter, F4 and the focus leaving take the text, choosing the row of
+///   that title, and Escape brings back the text taken last, which an empty
+///   text does too (E121).
 #[derive(IntoElement)]
 pub struct EditableDropDown<D: SearchableListDelegate> {
     state: Entity<DropDownState<D>>,
@@ -2434,9 +3412,19 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         keys::claim(cx);
         state.update(cx, |s, cx| {
             s.multiple = false;
+            s.searchable = false;
             s.disabled = disabled;
             s.on_change = on_change;
-            s.edit = Some(input.clone());
+            if s.edit.as_ref() != Some(&input) {
+                let text = input.read(cx).value();
+                s.searched = text.clone();
+                s.taken = text;
+                s.edited = vec![
+                    cx.subscribe_in(&input, window, DropDownState::on_edit),
+                    cx.subscribe_in(&input, window, DropDownState::on_typed),
+                ];
+                s.edit = Some(input.clone());
+            }
             if s.focus != handle {
                 s.focus = handle.clone();
             }
@@ -2512,16 +3500,25 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
             })
             .unwrap_or_default();
         let toggle = state.clone();
+        let winui = winui(cx);
         // Only while closed: on an open list the press outside the panel
         // has closed it already (`on_mouse_down_out`), as on the trigger of
-        // a `DropDown`.
+        // a `DropDown`. WinUI 3's opens at the release (windows.md E60).
         let arrow = arrow
             .when_some(column, |a, w| a.w(px(w)).self_stretch())
             .when(!disabled && !open, |a| {
+                let release = toggle.clone();
                 a.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
                     cx.stop_propagation();
                     window.prevent_default();
-                    toggle.update(cx, |s, cx| s.toggle(window, cx));
+                    if !winui {
+                        toggle.update(cx, |s, cx| s.toggle(window, cx));
+                    }
+                })
+                .when(winui, |a| {
+                    a.on_click(move |_, window, cx| {
+                        release.update(cx, |s, cx| s.toggle(window, cx));
+                    })
                 })
             });
         // The arrow at the field's inner edge in either direction (K45), as
@@ -2570,6 +3567,9 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         .disabled(disabled);
         let (up, down, keys) = (state.clone(), state.clone(), state.clone());
         let qcombo = qcombo(cx);
+        // macOS's opens by Down, and not with Alt (macos-rows.md F2I-5.2).
+        let appkit = Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::AppKit);
+        let opening = state.clone();
         let trigger = div()
             .id(id.clone())
             .debug_selector({
@@ -2577,12 +3577,19 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
                 move || format!("{id}")
             })
             .when(qcombo, |t| t.key_context(keys::EDITABLE))
+            .when(winui, |t| t.key_context(keys::WIN_EDITABLE))
             .role(Role::ComboBox)
             .aria_expanded(open)
             .when_some(title, |t, title| t.aria_value(title))
             .on_prepaint({
                 let state = state.clone();
                 move |bounds, _, cx| state.update(cx, |s, _| s.trigger = bounds)
+            })
+            .when(appkit && !disabled && !open, |t| {
+                t.capture_action(move |_: &MoveDown, window, cx| {
+                    cx.stop_propagation();
+                    opening.update(cx, |s, cx| s.set_open(true, window, cx));
+                })
             })
             .when(qcombo && !disabled && !open, |t| {
                 t.capture_action(move |_: &MoveUp, window, cx| {
@@ -2599,6 +3606,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
                     }
                 })
             })
+            .when(winui && !disabled, |t| win_editing(t, &state, open))
             .child(field);
         // The list counts from the editable field, the whole box, unless the
         // theme states that it stands as a plain box's does
@@ -2632,11 +3640,71 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         let width = room.and_then(|room| DropDownState::sized(&state, room, None, window, cx));
         div()
             .relative()
+            .when(winui, |d| escape_ends_here(d, &state, cx))
             .when_some(width, |d, width| d.w(width))
             .refine_style(&style)
             .child(trigger)
+            .when(winui && (open || focused), |d| {
+                d.child(wheel_steps(state.clone()).absolute().inset_0())
+            })
             .children(panel)
     }
+}
+
+/// `field` with the keys of WinUI 3's editable combo box (windows.md E58,
+/// E104), whose text keeps the focus while its list is `open`: closed, Up and
+/// Down open it; open, they and the page keys move in it, and Enter, which
+/// takes the text, goes no further; Escape brings the text taken last back.
+/// What the text has no action for is [`DropDownState::win_edit_key`]'s.
+fn win_editing<D: SearchableListDelegate>(
+    field: gpui::Stateful<Div>,
+    state: &Entity<DropDownState<D>>,
+    open: bool,
+) -> gpui::Stateful<Div> {
+    let moves = |key: &'static str| {
+        let state = state.clone();
+        move |window: &mut Window, cx: &mut App| {
+            cx.stop_propagation();
+            state.update(cx, |s, cx| {
+                if s.open {
+                    s.write_key(key, window, cx);
+                } else {
+                    s.set_open(true, window, cx);
+                }
+            });
+        }
+    };
+    let (up, down) = (moves("up"), moves("down"));
+    let (page_up, page_down) = (moves("pageup"), moves("pagedown"));
+    let (back, keys) = (state.clone(), state.clone());
+    field
+        .capture_action(move |_: &MoveUp, window, cx| up(window, cx))
+        .capture_action(move |_: &MoveDown, window, cx| down(window, cx))
+        .when(open, |field| {
+            field
+                .capture_action(move |_: &MovePageUp, window, cx| page_up(window, cx))
+                .capture_action(move |_: &MovePageDown, window, cx| page_down(window, cx))
+                // The text has told its Enter (`InputEvent::PressEnter`) and
+                // hands it on; `DropDownState::on_edit` closes the list.
+                .on_action(|_: &Enter, _, cx| cx.stop_propagation())
+        })
+        .capture_action(move |_: &Escape, window, cx| {
+            let taken = back.update(cx, |s, cx| {
+                if s.open {
+                    s.escape(window, cx);
+                    return true;
+                }
+                s.escape_held || s.text_back(window, cx)
+            });
+            if taken {
+                cx.stop_propagation();
+            }
+        })
+        .on_key_down(move |event: &KeyDownEvent, window, cx| {
+            if keys.update(cx, |s, cx| s.win_edit_key(event, window, cx)) {
+                cx.stop_propagation();
+            }
+        })
 }
 
 /// An editable combo box's arrow (K160): `combo_box.edit_chevron` at `at`,
@@ -3256,7 +4324,7 @@ fn themed(
     // while the field and its ring answer the focus they show: where the
     // theme states `QComboBox` (`combo_box.interaction`); elsewhere the arrow
     // answers the focus the field shows.
-    if let Some(by_key) = seen.filter(|_| r.combo_box.interaction.is_some()) {
+    if let Some(by_key) = seen.filter(|_| Toolkit::combo_box(r) == Some(Toolkit::Qt)) {
         (look.chevron, look.hover_chevron) =
             chevron_colours(r, at | super::focus_state(by_key), dim);
     }
@@ -3563,9 +4631,12 @@ fn panel<D: SearchableListDelegate>(
             .debug_selector(|| "native-drop-down-vanishing".into())
             .child(Inert(surface))
     } else {
-        let qcombo = theme.is_some_and(|r| r.combo_box.interaction.is_some());
-        if qcombo {
-            answering(popup, state).child(surface)
+        if let Some(toolkit) = theme.and_then(Toolkit::combo_box) {
+            answering(popup, state, toolkit)
+                .when(toolkit == Toolkit::Gtk, |popup| {
+                    popup.track_focus(&s.rows_focus)
+                })
+                .child(surface)
         } else {
             let escape = state.clone();
             // Escape closes the list and gives the field the focus, as
@@ -3616,47 +4687,68 @@ fn dismissing<D: SearchableListDelegate>(
         })
 }
 
-/// `popup` as the surface of `state`'s open list ([`dismissing`]), with
-/// `QComboBox`'s keys (`combo_box.interaction`, K185).
+/// `popup` as the surface of `state`'s open list ([`dismissing`]), with the
+/// keys of `toolkit`'s (`combo_box.interaction`): `QComboBox`'s (K185), or
+/// another's ([`DropDownState::open_key`]), in each of which Enter chooses
+/// the current row and Escape closes the list. Once the pointer has left
+/// GNOME's list no row is drawn as the current one, and Enter still chooses
+/// the one it was on last (gnome-rows.md GN-28).
 fn answering<D: SearchableListDelegate>(
     popup: gpui::Stateful<Div>,
     state: &Entity<DropDownState<D>>,
+    toolkit: Toolkit,
 ) -> gpui::Stateful<Div> {
+    let qt = toolkit == Toolkit::Qt;
+    let pressed = |key: &'static str| {
+        let state = state.clone();
+        move |window: &mut Window, cx: &mut App| {
+            cx.stop_propagation();
+            state.update(cx, |s, cx| s.open_action(toolkit, key, window, cx));
+        }
+    };
+    let (first, last) = (pressed("home"), pressed("end"));
+    let (up, down) = (pressed("up"), pressed("down"));
+    let (enter, escape) = (pressed("enter"), pressed("escape"));
     dismissing(popup, state)
-        .key_context(keys::DROP_LIST)
+        .key_context(if qt { keys::DROP_LIST } else { keys::MENU })
+        .when(!qt, |popup| {
+            popup
+                .capture_action(move |_: &gpui_base::actions::SelectFirst, window, cx| {
+                    first(window, cx);
+                })
+                .capture_action(move |_: &gpui_base::actions::SelectLast, window, cx| {
+                    last(window, cx);
+                })
+        })
+        .when(toolkit == Toolkit::Gtk, |popup| {
+            let state = state.clone();
+            // A key press must not count as the pointer leaving the list.
+            popup
+                .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
+                .on_hover(move |inside, _, cx| {
+                    if !*inside {
+                        state.update(cx, |s, cx| s.pointer_left(cx));
+                    }
+                })
+        })
         // Before component's `List`, which takes its current row away on
         // Escape (`on_action_cancel`), wraps round at its ends
         // (`RowsCache::prev`, `next`) and keeps Enter to itself
         // (`on_action_confirm`).
-        .capture_action({
-            let state = state.clone();
-            move |_: &gpui_base::actions::Cancel, window, cx| {
-                cx.stop_propagation();
-                state.update(cx, |s, cx| s.dismiss(window, cx));
-            }
-        })
-        .capture_action({
-            let state = state.clone();
-            move |_: &gpui_base::actions::SelectUp, window, cx| {
-                cx.stop_propagation();
-                state.update(cx, |s, cx| s.list_key("up", window, cx));
-            }
-        })
-        .capture_action({
-            let state = state.clone();
-            move |_: &gpui_base::actions::SelectDown, window, cx| {
-                cx.stop_propagation();
-                state.update(cx, |s, cx| s.list_key("down", window, cx));
-            }
-        })
+        .capture_action(move |_: &gpui_base::actions::Cancel, window, cx| escape(window, cx))
+        .capture_action(move |_: &gpui_base::actions::SelectUp, window, cx| up(window, cx))
+        .capture_action(move |_: &gpui_base::actions::SelectDown, window, cx| down(window, cx))
         .capture_action({
             let state = state.clone();
             move |confirm: &gpui_base::actions::Confirm, window, cx| {
-                if confirm.secondary {
-                    return;
+                if !confirm.secondary {
+                    enter(window, cx);
+                } else if !qt {
+                    cx.stop_propagation();
+                    if toolkit == Toolkit::WinUi {
+                        state.update(cx, |s, cx| s.list_clear(window, cx));
+                    }
                 }
-                cx.stop_propagation();
-                state.update(cx, |s, cx| s.list_enter(window, cx));
             }
         })
         .on_key_down({
@@ -3664,6 +4756,12 @@ fn answering<D: SearchableListDelegate>(
             move |event: &KeyDownEvent, window, cx| {
                 let m = event.keystroke.modifiers;
                 let key = event.keystroke.key.as_str();
+                if !qt {
+                    if state.update(cx, |s, cx| s.open_key(toolkit, event, window, cx)) {
+                        cx.stop_propagation();
+                    }
+                    return;
+                }
                 if opens(event) {
                     cx.stop_propagation();
                     state.update(cx, |s, cx| s.take_current(window, cx));

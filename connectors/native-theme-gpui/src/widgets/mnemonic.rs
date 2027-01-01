@@ -46,7 +46,7 @@ use native_theme::fonts::{
     any(target_os = "linux", target_os = "freebsd")
 ))]
 use native_theme::{
-    FontHinting, MnemonicUnderline,
+    FontHinting, MnemonicLinePlacement, MnemonicUnderline,
     fonts::{
         MnemonicLineHost, QtMnemonicLine, mnemonic_line_shown, qt_line_ascent,
         qt_line_ascent_hinted, qt_mark_kerns, qt_mnemonic_line, qt_mnemonic_line_hinted,
@@ -54,7 +54,13 @@ use native_theme::{
     },
 };
 
-use super::{Menu, MenuBar, ThemeSource, keys};
+use super::mnemonic_line::LineMode;
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+use super::mnemonic_line::{line_origin, marked};
+use super::{Menu, MenuBar, ThemeSource, keys, mnemonic_line};
 
 /// The homes of `r` the mnemonic's line of Qt's band
 /// (`typography.mnemonic_line` `QtBand`) is laid without: the system's font
@@ -198,32 +204,32 @@ pub(super) fn mark_of(label: &str) -> Option<char> {
 /// KDE's Qt draws it (`fonts::qt_mnemonic_line`, kde-more.md K667 to K674),
 /// to stand where the shown text would: the line is painted in the text's
 /// colour over the text while it shows (`fonts::mnemonic_line_shown`: the
-/// theme's mode and Alt held, K593), and Alt pressed or released asks for a
-/// new frame. `None` where the theme states no mode that shows a line, or
-/// `label` marks no character or several (K599's: the rule was measured
-/// under one), or holds more than one line.
+/// theme's mode and Alt held, K593, [`mnemonic_line::alt_held`]), and Alt
+/// pressed or released asks for a new frame; where the theme states no
+/// place for the line, as gpui underlines text
+/// ([`mnemonic_line::under`]). `None` where the theme states no mode that
+/// shows a line, or `label` marks no character or several (K599's: the rule
+/// was measured under one), or holds more than one line.
 #[cfg(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
 ))]
 pub(super) fn line_under(label: &str, host: MnemonicLineHost, cx: &App) -> Option<AnyElement> {
-    let marked = Marked::of(label, line_mode(cx))?;
+    let Some(marked) = Marked::of(label, line_mode(cx)) else {
+        return mnemonic_line::under(label, cx);
+    };
     let text = StyledText::new(marked.shown.clone());
     let laid = (text.layout().clone(), text.into_any_element(), false);
     Some(Underlined::new(marked, host, laid).into_any_element())
 }
 
-/// The installed theme's mnemonic mode (`typography.mnemonic_underline`),
-/// as [`lined`] takes it, where the theme places the line as Qt's band
+/// When the installed theme shows the line and where it places it, as
+/// [`lined`] takes them: drawn as Qt's band where the theme places it so
 /// (`typography.mnemonic_line` `MnemonicLinePlacement::QtBand`, K667 to
-/// K673), the one line the connector draws; `None` without a theme or
-/// that placement, as gpui and gpui-component draw no line under a
-/// mnemonic of their own.
-pub(super) fn line_mode(cx: &App) -> Option<Option<native_theme::MnemonicUnderline>> {
-    ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| {
-        (r.typography.mnemonic_line == Some(native_theme::MnemonicLinePlacement::QtBand))
-            .then_some(r.typography.mnemonic_underline)
-    })
+/// K673), as gpui underlines text where it states no place
+/// ([`mnemonic_line::over`]).
+pub(super) fn line_mode(cx: &App) -> Option<LineMode> {
+    LineMode::installed(cx)
 }
 
 /// The control a label read with mnemonics belongs to, which says where its
@@ -281,7 +287,8 @@ impl LabelOwner {
 /// `centred` (`paragraph::laid`), with the line under its mark as
 /// [`line_under`] draws a menu's (its host `MnemonicLineHost::Control`,
 /// K667 to K669, K674) under the theme's mode `mode` ([`line_mode`]), placed
-/// and cut as its `owner`'s; `text` alone in [`line_under`]'s cases of
+/// and cut as its `owner`'s, or as gpui underlines text where the theme
+/// states no place for it; `text` alone in [`line_under`]'s cases of
 /// `None`.
 #[cfg(all(
     feature = "system-fonts",
@@ -290,7 +297,7 @@ impl LabelOwner {
 pub(super) fn lined(
     label: &str,
     (text, shaped, centred): (AnyElement, TextLayout, bool),
-    mode: Option<Option<MnemonicUnderline>>,
+    mode: Option<LineMode>,
     owner: LabelOwner,
 ) -> AnyElement {
     match Marked::of(label, mode) {
@@ -300,23 +307,24 @@ pub(super) fn lined(
             lined.owner = Some(owner);
             lined.into_any_element()
         }
-        None => text,
+        None => mnemonic_line::over(label, (text, shaped, centred), mode),
     }
 }
 
-/// A control's label `text` ([`lined`] where the system's faces are read):
-/// no line is drawn without them.
+/// A control's label `text` ([`lined`] where the system's faces are read)
+/// with gpui's own underline where the theme does not place the line: Qt's
+/// band is not drawn without the faces.
 #[cfg(not(all(
     feature = "system-fonts",
     any(target_os = "linux", target_os = "freebsd")
 )))]
 pub(super) fn lined(
-    _: &str,
-    (text, _, _): (gpui::AnyElement, gpui::TextLayout, bool),
-    _: Option<Option<native_theme::MnemonicUnderline>>,
+    label: &str,
+    laid: (gpui::AnyElement, gpui::TextLayout, bool),
+    mode: Option<LineMode>,
     _: LabelOwner,
 ) -> gpui::AnyElement {
-    text
+    mnemonic_line::over(label, laid, mode)
 }
 
 /// What a label read with mnemonics shows and marks, for the line under
@@ -340,10 +348,12 @@ struct Marked {
 ))]
 impl Marked {
     /// `label` as [`line_under`] reads it under the theme's mode `mode`
-    /// ([`line_mode`]); `None` in its cases.
-    fn of(label: &str, mode: Option<Option<MnemonicUnderline>>) -> Option<Self> {
-        let mode = mode?;
-        if !mnemonic_line_shown(mode, true) {
+    /// ([`line_mode`]); `None` in its cases, and where the theme does not
+    /// place the line as Qt's band.
+    fn of(label: &str, mode: Option<LineMode>) -> Option<Self> {
+        let LineMode { mode, placed } = mode?;
+        let mode = Some(mode);
+        if placed != Some(MnemonicLinePlacement::QtBand) || !mnemonic_line_shown(mode, true) {
             return None;
         }
         let [mark] = <[Range<usize>; 1]>::try_from(qt_mnemonic_underlines(label)).ok()?;
@@ -432,12 +442,7 @@ impl gpui::Element for Underlined {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let alt = window.modifiers().alt;
-        window.on_modifiers_changed(move |event, window, _| {
-            if event.modifiers.alt != alt {
-                window.refresh();
-            }
-        });
+        let alt = mnemonic_line::alt_held(window, cx);
         if !mnemonic_line_shown(self.mode, alt) {
             self.text.paint(window, cx);
             return;
@@ -553,26 +558,10 @@ impl Underlined {
         }
     }
 
-    /// The left edge and the top of the line box gpui paints the laid text
-    /// `laid` in: the place its text element was prepainted at, the line
-    /// moved along it as gpui aligns it in that box (text_system/line.rs,
-    /// `aligned_origin_x`, in its order of operations), by the text's own
-    /// centring where `centred`, else by the style's alignment.
+    /// The left edge and the top of the line box of the laid text `laid`
+    /// ([`line_origin`]).
     fn origin(&self, laid: &gpui::LineLayout, window: &Window) -> (f32, f32) {
-        let at = self.shaped.bounds();
-        let align = if self.centred {
-            gpui::TextAlign::Center
-        } else {
-            window.text_style().text_align
-        };
-        let [left, top, room, width] =
-            [at.left(), at.top(), at.size.width, laid.width].map(f32::from);
-        let left = match align {
-            gpui::TextAlign::Left => left,
-            gpui::TextAlign::Center => (left + left + room - width) / 2.0,
-            gpui::TextAlign::Right => left + room - width,
-        };
-        (left, top)
+        line_origin(&self.shaped, self.centred, laid, window)
     }
 
     /// The label split as KDE's Qt draws it while the line shows (K637):
@@ -847,43 +836,6 @@ pub(super) fn qt_line(
         ),
         None => qt_mnemonic_line(face, index, size, scale, host, baseline, piece),
     }
-}
-
-/// The left and right edges, from the line's start, of the glyphs gpui
-/// shaped the characters `mark` of `laid`'s text into, whichever way they
-/// run: a glyph from where it stands to where the next glyph to its right
-/// does, or the line's end; and the font they are drawn in. `None` where the
-/// line holds none of them, or they are drawn in more than one font.
-#[cfg(all(
-    feature = "system-fonts",
-    any(target_os = "linux", target_os = "freebsd")
-))]
-fn marked(laid: &gpui::LineLayout, mark: &Range<usize>) -> Option<(Range<f32>, gpui::FontId)> {
-    let glyphs = || {
-        laid.runs.iter().flat_map(|run| {
-            run.glyphs
-                .iter()
-                .map(move |glyph| (f32::from(glyph.position.x), glyph.index, run.font_id))
-        })
-    };
-    let end = f32::from(laid.width);
-    let mut font = None;
-    let mut edges: Option<Range<f32>> = None;
-    for (x, _, id) in glyphs().filter(|(_, at, _)| mark.contains(at)) {
-        if font.is_some_and(|font| font != id) {
-            return None;
-        }
-        font = Some(id);
-        let right = glyphs()
-            .map(|(other, _, _)| other)
-            .filter(|other| *other > x)
-            .fold(end, f32::min);
-        edges = Some(match edges {
-            Some(edges) => edges.start.min(x)..edges.end.max(right),
-            None => x..right,
-        });
-    }
-    Some((edges?, font?))
 }
 
 /// A face as `bounding` keys it: a family, a weight and a slant.

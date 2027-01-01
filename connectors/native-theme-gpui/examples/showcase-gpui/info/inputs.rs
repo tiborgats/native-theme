@@ -4,7 +4,10 @@
 use gpui::{Hsla, Pixels};
 use gpui_component::theme::Theme;
 #[cfg(feature = "widgets")]
-use native_theme::{FocusTrigger, IconStated, PartStated, Stroke, TextStated, TextStyle};
+use native_theme::{
+    ComboBoxInteraction, FocusTrigger, IconStated, InputInteraction, PartStated, Stroke,
+    TextStated, TextStyle,
+};
 use native_theme::{ResolvedTheme as NtTheme, WidgetState};
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::{
@@ -656,11 +659,16 @@ pub fn framed_number(r: &NtTheme, bounded: bool) -> WidgetInfo {
         .config("step column", column)
         .config("step arrow colours", "input.step_arrow at the arrow's state: at rest, under the pointer, pressed, and DISABLED where the number stands at that end of its range (native-theme-gpui/widgets/text_field.rs, spin_arrow); where it states none, gpui-component's step button: button.label's colour, dimmed by button.disabled_opacity at a bound, on the field's line at 40% under the pointer and at 60% pressed (native-theme-gpui/widgets/text_field.rs, StepGround)")
         .config("value", "geometry::input's refinement on the value, the field's padding, height and font (native-theme-gpui/widgets/text_field.rs, TextField::number_field)")
-        .config("typing", "judged as Qt's QSpinBox judges it: refused text keeps the text and the caret, unfinished text gives way to the number on Enter, the loss of the focus and a step (native-theme-gpui/widgets/number_field.rs, NumberFieldState::typed)")
-        .config("keys", if r.input.interaction.is_some() {
-            "Up and Down a step, Page Up and Page Down ten, Control with Up, Down, an arrow or the wheel ten: input.interaction; each step and a focus by Tab select the number (native-theme-gpui/widgets/number_field.rs, NumberFieldState::key)"
-        } else {
-            "gpui-base's: Up and Down a step, Page Up and Page Down ten, none with Control, the theme stating no input.interaction; each step and a focus by Tab select the number (native-theme-gpui/widgets/number_field.rs, NumberFieldState::step_asked)"
+        .config("typing", match r.input.interaction {
+            Some(InputInteraction::WinUiTextBox) => "NumberBox's: any text stands until Enter, the loss of the focus or a step reads it; then an empty one is no number, and another that is none gives way to the number (windows.md E64; native-theme-gpui/widgets/number_field.rs, NumberFieldState::take_text)",
+            Some(InputInteraction::QLineEdit) => "judged as Qt's QSpinBox judges it: refused text keeps the text and the caret, unfinished text gives way to the number on Enter, the loss of the focus and a step (native-theme-gpui/widgets/number_field.rs, NumberFieldState::typed)",
+            _ => "the theme states no number field's typing: refused text keeps the text and the caret, unfinished text gives way to the number on Enter, the loss of the focus and a step (native-theme-gpui/widgets/number_field.rs, NumberFieldState::typed)",
+        })
+        .config("keys", match r.input.interaction {
+            Some(InputInteraction::QLineEdit) => "Up and Down a step, Page Up and Page Down ten, Control with Up, Down, an arrow or the wheel ten; each step and a focus by Tab select the number (native-theme-gpui/widgets/number_field.rs, NumberFieldState::key)",
+            Some(InputInteraction::GtkEntry) => "GtkSpinButton's: Up and Down a step, Page Up and Page Down ten, none with Ctrl or Shift, the wheel a step a notch with them too; each step selects the number; held, an arrow or the key takes ever more steps, to ten (gnome-rows.md GN-83.21, GN-84.11, GN-84.12; native-theme-gpui/widgets/number_field.rs, NumberFieldState::key)",
+            Some(InputInteraction::WinUiTextBox) => "NumberBox's: Up and Down a step, Page Up and Page Down ten, Control changing neither; the wheel a step a turn, only with the focus; each step puts the caret at the end; any text may be typed, Enter reads it and Escape brings the number back, both at their release (windows.md E62 to E66; native-theme-gpui/widgets/number_field.rs, NumberFieldState::key)",
+            _ => "gpui-base's, the theme stating no number field's keys: Up and Down a step, Page Up and Page Down ten, none with Control; each step and a focus by Tab select the number (native-theme-gpui/widgets/number_field.rs, NumberFieldState::step_asked)",
         })
         .config("held arrow", repeat)
         .config("wheel", wheel)
@@ -2915,7 +2923,13 @@ fn drop_down_closed(r: &NtTheme) -> native_theme_gpui::Mapped<(WidgetInfo, &'sta
     };
     let info = drop_down_field(WidgetInfo::new("DropDown"), r)
         .config("drawn by", "native_theme_gpui::widgets::DropDown over a DropDownState: the trigger a frame of combo_box.field at rest, hovered, pressed, open, focused or disabled, the label in combo_box.label's font and colour, the arrow marks.arrow at combo_box.chevron's size and stroke in its own column combo_box.arrow_area_width wide at the line's inner edge, turning with the focus (FOCUSED except HOVER), the ring the field's (native-theme-gpui/widgets/drop_down.rs, themed); given no width, as wide as the field's leading line and padding, the widest text, a row's or the placeholder's, 7 times the advance of x without rows, and combo_box.text_end_room, measured again only when the rows, the placeholder or the font change; each text by the advance gpui lays it out at, where QComboBox widens each glyph's box to whole pixels (native-theme-gpui/widgets/drop_down.rs, DropDownState::sized)")
-        .config("keys", "QComboBox's: closed, Up, Down, Page Up, Page Down, Home, End and a letter choose without opening, Space, Alt+Down and F4 open, Enter is the parent's; open, Up, Down, Home and End move the current row, Enter chooses, Escape closes (native-theme-gpui/widgets/drop_down.rs, DropDownState::key)");
+        .config("keys", match r.combo_box.interaction {
+            Some(ComboBoxInteraction::QComboBox) => "QComboBox's: closed, Up, Down, Page Up, Page Down, Home, End and a letter choose without opening, Space, Alt+Down and F4 open, Enter is the parent's; open, Up, Down, Home and End move the current row, Enter chooses, Escape closes (native-theme-gpui/widgets/drop_down.rs, DropDownState::key)",
+            Some(ComboBoxInteraction::GtkDropDown) => "GtkDropDown's: closed, Space and Enter open, Up and Down move the focus to the next control; open, the first row is the current one, the moving keys and Space put the check mark on a row, Tab goes through the rows alone, Enter chooses the marked row or the one the pointer was on last, Escape closes (gnome-rows.md GN-28, GN-86.1 to GN-86.4; native-theme-gpui/widgets/drop_down.rs, DropDown)",
+            Some(ComboBoxInteraction::NsPopUpButton) => "NSPopUpButton's: closed, Space, Down and Alt+Down open and a letter does nothing; open, Down stops at the last row, a letter goes to the first row that begins with it, Escape closes (macos-rows.md F2I-5.1, F2I-11.1, F2I-11.2; native-theme-gpui/widgets/drop_down.rs, DropDown)",
+            Some(ComboBoxInteraction::WinUiComboBox) => "ComboBox's: closed, Up, Down, Home, End, letters and the wheel with the focus choose without opening, Space, Enter, F4, Alt+Up and Alt+Down open; open, the moving keys move, Enter and Space choose, letters choose at once, F4, Alt+Up, Alt+Down and Tab close and choose nothing, Control with Enter or Space on the chosen row clears the choice and closes nothing, Escape brings the old choice back (windows.md E56, E57, E59 to E61, E103, E105, E124;native-theme-gpui/widgets/drop_down.rs, DropDown)",
+            _ => "the theme states no combo_box.interaction: closed, Space and Enter open; open, the keys are gpui-component's List's (native-theme-gpui/widgets/drop_down.rs, DropDown)",
+        });
     let info = if home == "combo_box.list" {
         info.colors(stated_claim(
             "list fill",
@@ -3026,7 +3040,12 @@ fn color_rows(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
 pub fn editable_select(native: Option<&NtTheme>) -> WidgetInfo {
     let info = WidgetInfo::new("EditableDropDown")
         .config("drawn by", "native_theme_gpui::widgets::EditableDropDown: gpui-component's Input drawn as a TextField (input.field's frame and ring, the editor's letters), with the arrow in its own column combo_box.arrow_area_width wide, combo_box.edit_arrow_inset from the trailing edge where stated, else, without a column, inside the trailing padding of a plain drop-down's field, as large as combo_box.chevron where edit_chevron states no size, and the open list of a DropDown below it (native-theme-gpui/widgets/drop_down.rs, EditableDropDown)")
-        .config("keys", "the editor's own, and QComboBox's while closed: Up and Down choose the next row, Alt+Down and F4 open the list (native-theme-gpui/widgets/drop_down.rs, DropDownState::edit_key)")
+        .config("keys", match native.and_then(|r| r.combo_box.interaction) {
+            Some(ComboBoxInteraction::QComboBox) => "the editor's own, and QComboBox's while closed: Up and Down choose the next row, Alt+Down and F4 open the list (native-theme-gpui/widgets/drop_down.rs, DropDownState::edit_key)",
+            Some(ComboBoxInteraction::NsPopUpButton) => "the editor's own, and NSComboBox's while closed: Down opens the list, and Alt+Down does not (macos-rows.md F2I-5.2; native-theme-gpui/widgets/drop_down.rs, EditableDropDown)",
+            Some(ComboBoxInteraction::WinUiComboBox) => "the editor's own, the typed text completed by the first row that begins with it, and ComboBox's: Up, Down, Alt+Up, Alt+Down and F4 open the list, the moving keys write their row, Enter, Tab and F4 take the text, Escape brings the old one back; the wheel with the focus chooses without opening (windows.md E58, E104, E106, E122, E123;native-theme-gpui/widgets/drop_down.rs, EditableDropDown)",
+            _ => "the editor's own; the arrow opens the list (native-theme-gpui/widgets/drop_down.rs, EditableDropDown)",
+        })
         .instance("rows", "the Inputs page's searchable rows; choosing one sets the text");
     // The arrow takes `combo_box.edit_chevron`'s colour, else a plain
     // drop-down's arrow's (native-theme-gpui/widgets/drop_down.rs,
