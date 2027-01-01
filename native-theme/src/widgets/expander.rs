@@ -4,6 +4,7 @@ use super::{
     IconRules, PartRules, TextRules, WidgetOrigin, unstated_icon, unstated_part, unstated_text,
 };
 use crate::layout::ArrowSide;
+use crate::marks::MarkShape;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
@@ -27,6 +28,12 @@ pub struct ExpanderWidget {
     /// Whether the expander draws its frame; `None` where no source states
     /// it.
     pub frame_enabled: Option<bool>,
+    /// The shape of the disclosure arrow, pointing down as
+    /// [`Marks::arrow`](crate::Marks::arrow) does, drawn in its place by
+    /// [`arrow`](Self::arrow)'s size, colour and stroke width, and turned as
+    /// that one is: a closed expander's and an open one's are the same shape.
+    /// `None` where no source states it: `Marks::arrow`.
+    pub arrow_shape: Option<MarkShape>,
     pub(crate) container: PartRules,
     pub(crate) header: PartRules,
     pub(crate) header_label: TextRules,
@@ -73,6 +80,7 @@ impl ExpanderWidget {
             arrow_gap,
             content_indent,
             frame_enabled,
+            arrow_shape: None,
             container,
             header,
             header_label,

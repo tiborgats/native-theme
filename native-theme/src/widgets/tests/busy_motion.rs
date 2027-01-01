@@ -221,14 +221,11 @@ fn segments_follow_their_own_curves() {
 /// draws none is not placed; a segment out of its time asks its curve for nothing.
 #[test]
 fn a_busy_bar_without_a_motion_or_a_cycle_is_not_placed() {
-    let undrawn = BusyMotion::Segments(Arc::from([BusySegment::new(
-        0.1,
-        0.0,
-        0.9,
-        500,
-        900,
-        Timing::CubicBezier(2.0, 0.0, 0.5, 1.0),
-    )]));
+    let undrawn = Timing::CubicBezier(2.0, 0.0, 0.5, 1.0);
+    let undrawn = BusyMotion::Segments(Arc::from([
+        BusySegment::new(0.1, 0.0, 0.9, 0, 400, Timing::Linear),
+        BusySegment::new(0.1, 0.0, 0.9, 500, 900, undrawn),
+    ]));
     for bar in [
         bar(None, Some(1000)),
         bar(Some(BusyMotion::GrowShrink), None),
@@ -237,8 +234,11 @@ fn a_busy_bar_without_a_motion_or_a_cycle_is_not_placed() {
     ] {
         assert_eq!(bar.busy_spans(ms(600)), None);
     }
-    assert_eq!(
-        bar(Some(undrawn), Some(1000)).busy_spans(ms(100)),
-        Some(vec![])
-    );
+    // Out of that segment's time too, where the other one alone would stand.
+    for at in [200, 450, 950] {
+        assert_eq!(
+            bar(Some(undrawn.clone()), Some(1000)).busy_spans(ms(at)),
+            None
+        );
+    }
 }
