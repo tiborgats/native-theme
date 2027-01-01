@@ -135,8 +135,9 @@ Colour overrides from an OS reader apply only to the `(Scheme, Contrast)` they
 were read for (KDE: the active scheme at normal contrast, and with Plasma's
 automatic switch of global themes on, the other global theme's scheme with the
 user's accent laid in; macOS: both normal
-appearances; Windows: high contrast only; portal: none); other contexts use the
-preset's colours. On other Linux desktops, `from_system()` returns `adwaita`
+appearances; Windows: the active scheme under high contrast and, with the accent
+on title bars switched on, the title bar's in both schemes at normal contrast;
+portal: none); other contexts use the preset's colours. On other Linux desktops, `from_system()` returns `adwaita`
 with the detected scheme and motion preference and no live reading. When a desktop's reader feature
 is disabled, `from_system()` returns `Error::FeatureDisabled` — use
 `Theme::from_system_or_default()` to fall back cleanly to the platform's preset.
