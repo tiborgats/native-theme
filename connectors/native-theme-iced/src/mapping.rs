@@ -1366,10 +1366,11 @@ fn switch_look_of(
 
 /// A switch at the platform's size: a track `switch.track(NONE).min_size`
 /// wide and tall, holding a thumb `switch.thumb(CHECKED).min_size[0]`
-/// across (`switch.thumb(NONE).min_size[0]` while not `is_toggled`), inset
-/// by half the difference of the two heights, at the right end while
-/// `is_toggled`; a thumb taller than the track overhangs it above and below
-/// and sits flush with its ends, and the switch is the thumb's height.
+/// across (`switch.thumb(NONE).min_size[0]` while not `is_toggled`), at the
+/// right end while `is_toggled`, `switch.thumb_inset` from the end, else half
+/// the difference of the two heights; a thumb taller than the track overhangs
+/// it above and below and, where no inset is stated, sits flush with its
+/// ends, and the switch is the thumb's height.
 /// `on_toggle` is the message a press sends; `None` is a disabled switch,
 /// faded over the window (`colors.window.background`).
 ///
@@ -1487,6 +1488,7 @@ pub(crate) fn switch_slide(r: &ResolvedTheme) -> crate::SwitchSlide {
             each(WidgetState::DISABLED),
         ],
         rtl: r.context.direction == native_theme::Direction::Rtl,
+        inset: r.switch.thumb_inset,
         breeze_fill: matches!(
             r.switch.slide_fill,
             Some(native_theme::SlideFill::BreezeTrack)

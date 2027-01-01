@@ -235,7 +235,9 @@ let controls: Column<'_, Message> = column![
   gap where the viewer lays no numbers.
 - `switch` / `switch_over` — renders exact non-2:1 switch tracks (e.g.
   Material 3 52×32, Adwaita 46×26) and overhanging thumbs (KDE Breeze); a
-  size the theme leaves unstated is iced's own `Toggler`'s. A press toggles
+  size the theme leaves unstated is iced's own `Toggler`'s. Its thumb stands
+  `switch.thumb_inset` from the track's end, where unstated half what the
+  track is taller. A press toggles
   it. Where the theme states `button.interaction` `QAbstractButton`
   (kde-breeze, K177) it takes the keyboard focus by Tab and by a press,
   Space and Select toggling it once per key press, at the key's release, as

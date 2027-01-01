@@ -229,6 +229,9 @@ pub(crate) struct SwitchSlide {
     pub(crate) motions: [[Option<fade::Motion>; 2]; 3],
     /// Right to left: off is the right end.
     pub(crate) rtl: bool,
+    /// The thumb's distance from the track's end it stands at
+    /// (`switch.thumb_inset`), [`switch_parts`]'s own where unstated.
+    pub(crate) inset: Option<f32>,
     /// `switch.slide_fill` `BreezeTrack`: while the thumb slides the track
     /// is filled as the unchecked one, the checked fill from its off end to
     /// the thumb's far edge (K190); else it is the target state's at once.
@@ -399,8 +402,13 @@ impl<Message> SwitchBox<'_, Message> {
         use fade::Blend as _;
         let [off, on] = self.diameters;
         let rtl = self.slide.rtl;
-        let (track, from) = switch_parts(bounds, self.track_height, off, rtl);
-        let (_, to) = switch_parts(bounds, self.track_height, on, !rtl);
+        let (track, mut from) = switch_parts(bounds, self.track_height, off, rtl);
+        let (_, mut to) = switch_parts(bounds, self.track_height, on, !rtl);
+        if let Some(inset) = self.slide.inset {
+            let right = track.x + track.width - inset;
+            from.x = if rtl { right - off } else { track.x + inset };
+            to.x = if rtl { track.x + inset } else { right - on };
+        }
         let thumb = iced_core::Rectangle {
             x: from.x.blend(&to.x, position),
             y: from.y.blend(&to.y, position),
