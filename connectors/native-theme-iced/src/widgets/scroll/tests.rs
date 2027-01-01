@@ -8,6 +8,7 @@ use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_be
 const ID: &str = "area";
 const WINDOW: Size = Size::new(300.0, 300.0);
 
+mod floating;
 mod painted_width;
 mod reveal;
 mod widths;

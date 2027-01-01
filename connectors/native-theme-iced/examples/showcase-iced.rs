@@ -6561,8 +6561,8 @@ const SCROLLED_VIEW: WidgetState = WidgetState::UNFOCUSED_VIEW;
 /// `content`, scrolled vertically, `width` wide and `height` tall, in the
 /// connector's scroll area, `native_theme_iced::widgets::scroll`, of a view
 /// without the keyboard focus ([`SCROLLED_VIEW`]): the groove
-/// `scrollbar.track(NONE)` with its line on the inner edge, the handle
-/// `scrollbar.thumb` in the pointer's state (off the bar, `HOVER_WITHIN` on
+/// `scrollbar.track` in the pointer's state with its line on the inner edge,
+/// the handle `scrollbar.thumb` in it too (off the bar, `HOVER_WITHIN` on
 /// the groove, `HOVER` on the handle, `PRESSED` held) at least
 /// `scrollbar.min_thumb_length` long, beside the content or over it as
 /// `scrollbar.overlay_mode` says, the wheel handed on at the end as

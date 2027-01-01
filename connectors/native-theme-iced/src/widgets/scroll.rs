@@ -278,6 +278,17 @@ impl BarLook {
         Some([*self.grooves.get(pointer)?, *self.handles.get(pointer)?])
     }
 
+    /// The handle's thickness with the pointer on it, where the groove is as
+    /// thick then as off the bar: the handle of such a bar laid over the
+    /// content grows away from the area's edge, as far from it off the bar
+    /// as in the groove's middle (windows-11's 2 and 6 in 12, both 3 from
+    /// the edge: windows-rows.md W-55). `None` where the groove widens with
+    /// its handle (GNOME's), which is in the middle of it in both.
+    fn widened(&self) -> Option<f32> {
+        let ([off, _, on, _], [_, _, handle, _]) = (&self.grooves, &self.handles);
+        (off.across == on.across).then_some(handle.across)
+    }
+
     /// Where the groove at `groove` of a bar, `vertical` or not, is painted.
     fn strip(&self, groove: Rectangle, vertical: bool) -> Rectangle {
         match self.painted {
@@ -588,8 +599,12 @@ fn scroll_look_with(
 /// and a handle are as thick as the theme states them off the bar, on the
 /// groove, on the handle and held (GNOME's floating bar widens under the
 /// pointer): a bar grows from the area's edge over the content, whose room
-/// stays what the bar at rest leaves it. A press
-/// on the handle holds it where it was pressed; a press on the groove moves
+/// stays what the bar at rest leaves it. The handle is in the middle of the
+/// groove; that of a floating bar as thick off the bar as on the handle
+/// (windows-11's) stays as far from the area's edge as it is there. A
+/// floating bar's groove goes to its state's look by its transition. A press
+/// on the handle holds it where it was pressed, in a floating bar one beside
+/// it too, at any place across the bar; a press on the groove moves
 /// the handle's middle there and holds it; the wheel over a bar scrolls
 /// the area as over its content. Where `layout.scroll_chaining`
 /// is `Some(true)`, a notch of the wheel that moves nothing in the area
@@ -791,6 +806,11 @@ impl Bar {
         }
     }
 
+    /// Whether the handle stands `along` the groove.
+    fn in_line(&self, along: f32) -> bool {
+        (self.start()..self.start() + self.length()).contains(&along)
+    }
+
     /// The offset that puts the handle's start at `start`, held to the
     /// content.
     fn offset_at(&self, start: f32) -> f32 {
@@ -854,6 +874,9 @@ struct State {
     /// Those thicknesses at the last frame: what the bars are drawn in and
     /// answer the pointer by.
     widths: Option<[[f32; 2]; 2]>,
+    /// Each floating bar's groove's look on its way to the pointer's, and
+    /// that look at the last frame, the vertical bar's first.
+    tracks: [Option<(Fade<Look>, Look)>; 2],
     /// Whether Shift is held, which turns the wheel's axes.
     shift: bool,
     /// Whether an operation moved the content since [`take_operated`] last
@@ -1037,13 +1060,14 @@ where
         };
         let y = |height: f32| room.y + room.height - height;
         let start = if self.look.rtl { room.x + gv } else { room.x };
+        let widened = |bar: &BarLook| bar.widened().filter(|_| self.look.overlay);
         let vertical = v.then(|| {
             self.bar(
                 Rectangle::new(
                     Point::new(x(v_groove), room.y),
                     Size::new(v_groove, room.height - gh),
                 ),
-                (v_handle, v_look.inside),
+                (v_handle, widened(v_look), v_look.inside),
                 (view.height, content.height, offset.y),
                 true,
             )
@@ -1054,7 +1078,7 @@ where
                     Point::new(start, y(h_groove)),
                     Size::new(room.width - gv, h_groove),
                 ),
-                (h_handle, h_look.inside),
+                (h_handle, widened(h_look), h_look.inside),
                 (view.width, content.width, offset.x),
                 false,
             )
@@ -1070,11 +1094,13 @@ where
     /// groove's line by `inside` ([`BarLook::inside`]), for a view `view`
     /// long over content `content` long at `offset`: the handle its share
     /// of the groove, at least the least length and at most the groove,
-    /// placed by the offset, centred across the groove's inside.
+    /// placed by the offset, centred across the groove's inside; where
+    /// `widened` holds a thickness ([`BarLook::widened`]), as far from the
+    /// area's edge as one that thick.
     fn bar(
         &self,
         groove: Rectangle,
-        (thumb, inside): (f32, [f32; 2]),
+        (thumb, widened, inside): (f32, Option<f32>, [f32; 2]),
         (view, content, offset): (f32, f32, f32),
         vertical: bool,
     ) -> Bar {
@@ -1098,7 +1124,15 @@ where
             0.0
         };
         let [before, after] = inside;
-        let over = before + (across - before - after - thumb) / 2.0;
+        let free = across - before - after;
+        let widest = widened.unwrap_or(thumb).min(free);
+        let to_edge = (widest - thumb).max(0.0) / 2.0;
+        let middle = before + (free - thumb) / 2.0;
+        let over = if vertical && self.look.rtl {
+            middle - to_edge
+        } else {
+            middle + to_edge
+        };
         let handle = if vertical {
             Rectangle::new(
                 Point::new(groove.x + over, groove.y + start),
@@ -1369,17 +1403,20 @@ where
                         .flatten()
                         .find(|bar| bar.groove.contains(point))
                     {
-                        // A press on the handle holds it where it is; one
-                        // on the groove beside it moves the handle's
-                        // middle to the press.
+                        // A press on the handle holds it where it is, in a
+                        // floating bar one beside it too, at any place
+                        // across the bar; one on the rest of the groove
+                        // moves the handle's middle to the press.
                         let along = bar.along(point);
+                        let on_handle =
+                            bar.handle.contains(point) || (self.look.overlay && bar.in_line(along));
                         let held = |offset: f32| Held {
                             vertical: bar.vertical,
                             pressed: along,
                             last: along,
                             offset,
                         };
-                        if bar.handle.contains(point) {
+                        if on_handle {
                             state.held = Some(held(bar.offset_at(bar.start())));
                         } else {
                             let offset = bar.offset_at(along - bar.length() / 2.0);
@@ -1564,6 +1601,19 @@ where
                 }
             }
             state.widths = Some(widths);
+            for ((bar, track), at) in look.bars.iter().zip(&mut state.tracks).zip(pointer.0) {
+                let (Some(asked), Some([groove, _]), true) =
+                    (bar.tracks.get(at), bar.widths(at), look.overlay)
+                else {
+                    *track = None;
+                    continue;
+                };
+                let (fade, drawn) =
+                    track.get_or_insert_with(|| (Fade::new(asked.clone(), *now), asked.clone()));
+                fade.go(asked.clone(), groove.motion, *now);
+                fade.request_frames(*now, shell);
+                *drawn = fade.look(*now);
+            }
             // A part that grew or shrank may lie under the pointer now, or
             // no more.
             let bars = self.bars_at(layout, state).unwrap_or_default();
@@ -1629,13 +1679,15 @@ where
             None => paint_part(renderer, bounds, look),
         };
         let paint = |renderer: &mut Renderer| {
-            for (((bar, bar_look), at), fades) in [bars.vertical, bars.horizontal]
+            for ((((bar, bar_look), at), fades), on_its_way) in [bars.vertical, bars.horizontal]
                 .into_iter()
                 .zip(look.bars.iter())
                 .zip(pointer)
                 .zip(&state.fades)
+                .zip(&state.tracks)
             {
-                let (Some(bar), Some(track)) = (bar, bar_look.tracks.get(at)) else {
+                let on_its_way = on_its_way.as_ref().map(|(_, drawn)| drawn);
+                let (Some(bar), Some(track)) = (bar, on_its_way.or(bar_look.tracks.get(at))) else {
                     continue;
                 };
                 // The scroll bar is a widget of its own, which KDE clips
