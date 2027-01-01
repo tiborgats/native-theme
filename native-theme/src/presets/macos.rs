@@ -2444,8 +2444,9 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // bar, disabled unchanged, the image-only button's the same (measured, os-probe run
     // 45634379188, macOS 26, toolbar states sheet, `darkAqua.normal.toolbar_button`,
     // `darkAqua.normal.toolbar_button_disabled`, `darkAqua.normal.toolbar_image` `fill`); the
-    // 1 px rim on its edge (#3e3e3e at rest) not stated, as it is not settled as one fixed layer
-    // (`toolbar_bezel_fitted-toolbar_states_sheet.toml`, `edge_*`)
+    // 1 px rim on its edge (#3e3e3e at rest) not stated, as it is no fixed layer: it follows what
+    // lies under the glass (`toolbar_bezel_fitted-toolbar_states_sheet.toml`, `edge_*`;
+    // measured/macos-rows.md MAC-51.3)
     toolbar_button_rest: Some(srgb8(0x2525_25ff)),
     toolbar_button_edge: None,
     // as in light

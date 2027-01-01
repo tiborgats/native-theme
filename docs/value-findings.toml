@@ -66440,3 +66440,11 @@ reason = "bold text: macOS has no such setting (MAC-55.1, MAC-56.5), so no row f
 [[not_taken]]
 row = "limits L194"
 reason = "macos-golden-gate's \"Show borders\" (MAC-56.4): what it writes and draws was not read"
+
+[[not_taken]]
+row = "limits L195"
+reason = "the rim of macos-tahoe's toolbar button (MAC-51.3): it follows what lies under the glass, one value per background only, so no fixed layer states it"
+
+[[not_taken]]
+row = "limits L199"
+reason = "the line round a pressed segment of macos-monterey (MAC-51.2): a raised bezel whose top, bottom and left columns change apart, two rows deep at the top; the sides are the separators', and no one stroke holds it"

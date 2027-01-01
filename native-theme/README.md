@@ -129,14 +129,14 @@ value.
 |---|---|---|---|
 | KDE Plasma | `kde` | `kdeglobals`, the colour scheme files, `kwinrc`'s window border size, `breezerc`'s animations and busy bars and fontconfig's hint style (plus portal accent when `portal` is enabled) | `kde-breeze` |
 | GNOME, Budgie | `portal` | XDG Desktop Portal settings and `gsettings` | `adwaita` |
-| macOS 11+ | `macos` | `NSColor` (light & dark appearances), `NSFont`, scroller style, accessibility options | `macos-monterey` (< 26; measured on 14 and 15), `macos-tahoe` (26), `macos-golden-gate` (27+) |
+| macOS 11+ | `macos` | `NSColor` (light & dark appearances), `NSFont`, scroller style, accessibility options, full keyboard access, font smoothing | `macos-monterey` (< 26; measured on 14 and 15), `macos-tahoe` (26), `macos-golden-gate` (27+) |
 | Windows | `windows` | `UISettings`, system metrics, the family of WinUI's text, caret blink time, two registry values | `windows-11` |
 
 Colour overrides from an OS reader apply only to the `(Scheme, Contrast)` they
 were read for (KDE: the active scheme at normal contrast, and with Plasma's
 automatic switch of global themes on, the other global theme's scheme with the
-user's accent laid in; macOS: both normal
-appearances; Windows: the active scheme under high contrast and, with the accent
+user's accent laid in; macOS: both
+appearances, at the contrast level the system is in; Windows: the active scheme under high contrast and, with the accent
 on title bars switched on, the title bar's in both schemes at normal contrast;
 portal: none); other contexts use the preset's colours. On other Linux desktops,
 `from_system()` returns `adwaita` with the detected scheme and motion
