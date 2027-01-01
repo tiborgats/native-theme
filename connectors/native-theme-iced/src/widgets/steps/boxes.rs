@@ -4,7 +4,7 @@
 use iced_core::Rectangle;
 use native_theme::{Direction, PartStyle, ResolvedTheme, Stroke, WidgetState};
 
-use super::super::row::{at_a_frames_corner, paint_inside, part_opacity};
+use super::super::row::{at_a_frames_corner, paint_inside, part_opacity_of};
 use crate::Mapped;
 use crate::paint::Look;
 
@@ -30,8 +30,9 @@ pub(super) struct StepBoxes {
 
 impl StepBoxes {
     /// `r`'s, each line that is stated by sides with its left and its right
-    /// side in each other's place from right to left; `None` where no state
-    /// draws one.
+    /// side in each other's place from right to left, a disabled one that
+    /// looks as the one at rest at `input.disabled_opacity`, as the field and
+    /// the glyph are; `None` where no state draws one.
     ///
     /// # Errors
     ///
@@ -44,13 +45,13 @@ impl StepBoxes {
             if rtl { mirrored(part) } else { part }
         };
         let look = |state: WidgetState| -> Mapped<Look> {
-            let always = if state == WidgetState::DISABLED {
-                state
-            } else {
-                WidgetState::NONE
+            let look = Look::of(&part(state), HOME, None)?;
+            let own = r.input.disabled_opacity;
+            let Some(dimmed) = own.filter(|_| state == WidgetState::DISABLED) else {
+                return Ok(look);
             };
-            let dim = part_opacity(r, always, state, part, HOME)?;
-            Ok(Look::of(&part(state), HOME, None)?.at_opacity(dim))
+            let dim = part_opacity_of(dimmed, state, state, part, HOME)?;
+            Ok(look.at_opacity(dim))
         };
         let [rest, hover, pressed, disabled] = STATES;
         let looks = [look(rest)?, look(hover)?, look(pressed)?, look(disabled)?];

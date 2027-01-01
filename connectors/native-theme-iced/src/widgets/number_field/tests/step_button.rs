@@ -133,6 +133,44 @@ fn an_unstated_box_is_none() -> TestResult {
     Ok(())
 }
 
+/// A disabled button whose box the theme states no other look for is drawn
+/// at `input.disabled_opacity`, the field's own, and as at rest where the
+/// field has none. With `colors.disabled_opacity` in its place the first is
+/// drawn whole and the second faded.
+#[test]
+fn a_disabled_box_fades_as_the_field_does() -> TestResult {
+    let patch = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().input(InputPatch::new().step_buttons(StepButtons::Row)))
+        .input(InputRule::new().step_button(PartPatch::new().fill(Paint::Solid(BLUE))));
+    let boxed = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let corner = |r: &ResolvedTheme,
+                  own: Option<f32>,
+                  general: f32|
+     -> Result<Option<[u8; 3]>, Box<dyn std::error::Error>> {
+        let mut r = r.clone();
+        r.input.step_column = Some([2.0, 33.0, 28.0]);
+        r.input.disabled_opacity = own;
+        r.colors.disabled_opacity = general;
+        // At the range's end, where the increase button steps no further.
+        let mut app = App::new(&r, 100, 0..=100, |field| field.width(140.0))?;
+        let _ = app.at(0, NONE)?;
+        let [up, _] = app.arrows();
+        Ok(at(&mut app, up, 4.0, 4.0))
+    };
+    let bare = theme(Direction::Ltr, [2.0, 28.0], false);
+    let [red, green, blue] = corner(&bare, Some(1.0), 1.0)?.ok_or("no pixel")?;
+    let ground = iced_core::Color::from_rgb8(red, green, blue);
+    let fill = crate::to_color(BLUE);
+    let half = crate::widgets::drop_down::tests::over(ground, fill.scale_alpha(0.5));
+    let faded = corner(&boxed, Some(0.5), 1.0)?;
+    assert!(near(faded, half, 2.0), "{faded:?}, not {half:?}");
+    let whole = corner(&boxed, None, 0.5)?;
+    assert!(near(whole, fill, 2.0), "{whole:?}");
+    Ok(())
+}
+
 /// iced_aw's number input has the boxes under its glyphs too.
 #[cfg(feature = "iced_aw")]
 #[test]
