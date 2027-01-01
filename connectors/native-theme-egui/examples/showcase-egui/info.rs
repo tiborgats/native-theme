@@ -1898,12 +1898,12 @@ const PER_CALL_ROUTES: &[(&str, &str, &str)] = &[
     (
         "chrome.page_tabs.rule",
         "tab.bar(NONE).stroke.color",
-        "egui: per call, the rule's fill, open under the selected tab (chrome::page_rule)",
+        "egui: per call, the rule's fill, open under the selected tab (demo::tab_bar)",
     ),
     (
         "chrome.page_tabs.rule",
         "tab.bar(NONE).stroke.width",
-        "egui: per call, the rule's height (chrome::page_rule)",
+        "egui: per call, the rule's height (demo::tab_bar)",
     ),
     // The push button's states on the flat buttons, which flat_button replaces.
     (

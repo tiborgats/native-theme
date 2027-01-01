@@ -2024,10 +2024,8 @@ pub(crate) fn page_tabs(app: &mut App, ui: &mut egui::Ui) {
 }
 
 /// The rule under the page tabs, across the content, between the tab row and the page: where
-/// the theme states the bar's stroke, the line the tab bar lays in a row of its own under its
-/// tabs (`demo::tab_bar`), which the rule only places; where it states the stroke but lays its
-/// bar in no stated way (`tab.layout` unstated), the stroke's bottom side in the rule's own row,
-/// open under the selected tab inside its side lines; else a separator line,
+/// the theme states the bar's stroke, the line the tab bar lays itself (`demo::tab_bar`), which
+/// the rule only places; else a separator line in a row of its own,
 /// `separator.thickness` tall in `separator.color` of the installed 0.8.0 theme; without one,
 /// egui's own separator's line, the `noninteractive.bg_stroke` (egui-0.37.0
 /// `src/theme/default_style.rs:207-215`).
@@ -2043,29 +2041,11 @@ fn page_rule(app: &mut App, ui: &mut egui::Ui) {
     // none where the theme states the bar's stroke with no line under the tabs; where it states
     // no stroke, the separator's line, `separator.thickness` in `separator.color`, from edge to
     // edge, as the gpui showcase's
-    let (stroked, own_row) = demo::value(ui, |r| {
-        let bar = r.tab.bar(WidgetState::NONE);
-        let [_, _, bottom, _] = native_theme_egui::edge_strokes_of(&bar);
-        let stroked = bar.stated.contains(native_theme::PartStated::STROKE);
-        (
-            stroked,
-            bottom.filter(|_| stroked && r.tab.layout.is_none()),
-        )
-    })
-    .unwrap_or((false, None));
-    let mut open = None;
-    let (width, colour) = if let Some(line) = own_row {
-        let sides = demo::value(ui, |r| {
-            let [_, right, _, left] =
-                native_theme_egui::edge_strokes_of(&r.tab.tab(WidgetState::SELECTED));
-            [left, right]
-        });
-        open = ui
-            .ctx()
-            .data(|d| d.get_temp::<egui::Rect>(demo::selected_tab_id("chrome.page_tabs")))
-            .map(|tab| demo::inside_side_lines(tab, sides));
-        (line.width, line.color)
-    } else if stroked {
+    let stroked = demo::value(ui, |r| {
+        let stated = r.tab.bar(WidgetState::NONE).stated;
+        stated.contains(native_theme::PartStated::STROKE)
+    });
+    let (width, colour) = if stroked == Some(true) {
         (0.0, egui::Color32::TRANSPARENT)
     } else {
         demo::value(ui, |r| {
@@ -2083,7 +2063,8 @@ fn page_rule(app: &mut App, ui: &mut egui::Ui) {
         egui::vec2(ui.available_width(), width),
         egui::Sense::hover(),
     );
-    demo::paint_open_line(ui.painter(), rect, colour, open);
+    ui.painter()
+        .rect_filled(rect, egui::CornerRadius::ZERO, colour);
     app.registry
         .place_on(ui.ctx(), response.layer_id, "chrome.page_tabs.rule", rect);
 }
