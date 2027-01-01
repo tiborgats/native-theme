@@ -211,7 +211,8 @@ pub(crate) fn show(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, 
                                 demo::base(reg, ui, "scrolled label", |ui| {
                                     ui.add(
                                         egui::Label::new(format!(
-                                            "Row {row}, a line wider than the area it scrolls in"
+                                            "Row {row}, a line wider than the area it scrolls in, \
+                                             so the area scrolls sideways as well as up and down"
                                         ))
                                         .extend(),
                                     )
@@ -546,12 +547,24 @@ fn drag_and_drop(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
         }
     });
     if let Some((column, item)) = dropped {
-        for items in &mut state.dnd_columns {
-            items.retain(|i| *i != item);
-        }
-        if let Some(items) = state.dnd_columns.get_mut(column) {
-            items.push(item);
-        }
+        drop_item(&mut state.dnd_columns, column, item);
+    }
+}
+
+/// Moves `item` to the end of `column`; dropped on the column it is in, as a click on it is, it
+/// stays where it is.
+pub(crate) fn drop_item(columns: &mut [Vec<&'static str>; 2], column: usize, item: &'static str) {
+    if columns
+        .get(column)
+        .is_none_or(|items| items.contains(&item))
+    {
+        return;
+    }
+    for items in columns.iter_mut() {
+        items.retain(|i| *i != item);
+    }
+    if let Some(items) = columns.get_mut(column) {
+        items.push(item);
     }
 }
 
@@ -559,21 +572,24 @@ fn drag_and_drop(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
 fn layouts(reg: &mut Registry, ui: &mut egui::Ui) {
     demo::base(reg, ui, "ui.add", |ui| ui.add(egui::Label::new("ui.add")));
     let size = ui.spacing().interact_size;
-    demo::base(reg, ui, "ui.add_sized", |ui| {
-        ui.add_sized(size, egui::Label::new("ui.add_sized"))
-    });
-    // A room as wide as the label, at least the interact size: in a narrower one the label
-    // wraps and its second line runs into the next.
-    let room = |ui: &mut egui::Ui, text: &str| {
+    // As wide as the label, at least the interact size: in a narrower room the label breaks
+    // inside its words and its second line runs into the next.
+    let wide = |ui: &egui::Ui, text: &str| {
         let galley = egui::WidgetText::from(text).into_galley(
             ui,
             Some(egui::TextWrapMode::Extend),
             f32::INFINITY,
             egui::TextStyle::Body,
         );
-        let wide = egui::vec2(size.x.max(galley.size().x), size.y);
+        egui::vec2(size.x.max(galley.size().x.ceil()), size.y)
+    };
+    let room = |ui: &mut egui::Ui, text: &str| {
+        let wide = wide(ui, text);
         ui.allocate_exact_size(wide, egui::Sense::hover()).0
     };
+    demo::base(reg, ui, "ui.add_sized", |ui| {
+        ui.add_sized(wide(ui, "ui.add_sized"), egui::Label::new("ui.add_sized"))
+    });
     let rect = room(ui, "ui.place");
     demo::base(reg, ui, "ui.place", |ui| {
         ui.place(rect, egui::Label::new("ui.place"))
