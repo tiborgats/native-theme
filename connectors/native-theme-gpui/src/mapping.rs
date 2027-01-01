@@ -2210,17 +2210,57 @@ mod tests {
     /// No bundled preset, light or dark, in an active or an inactive
     /// window, at normal or high contrast, with transparency reduced or not
     /// (the showcase's preferences), states a fill as layers that are all
-    /// gradients, on any part,
-    /// at rest or by a state rule: where one did, [`fill_of`] and
-    /// [`state_fill_of`], the readers the connector and the showcase take
-    /// every fill through, would be `Unmapped` there and the widget
-    /// gpui-component's own. Every fill the resolved theme states is read
-    /// off its serialised form (the golden snapshots'), each part's base and
-    /// rules; [`an_all_gradient_fill_is_unmapped`] proves the walk finds a
-    /// planted one.
+    /// gradients, on any part but those whose frame paints them
+    /// (`frame_filled`), at rest or by a state rule: where one did,
+    /// [`fill_of`] and [`state_fill_of`], the readers the connector and the
+    /// showcase take every other fill through, would be `Unmapped` there and
+    /// the widget gpui-component's own. Every fill the resolved theme states
+    /// is read off its serialised form (the golden snapshots'), each part's
+    /// base and rules; [`an_all_gradient_fill_is_unmapped`] proves the walk
+    /// finds a planted one.
     #[test]
     fn no_bundled_preset_states_a_fill_gpui_cannot_paint() -> Result<(), serde_json::Error> {
         use native_theme::{Preset, Theme, ThemeContext};
+        // The controls macos-monterey fills in gradients, painted by a
+        // `PartFrame`, which each of their fills is asked of.
+        let frame_filled = [
+            ".checkbox.indicator.",
+            ".radio.indicator.",
+            ".switch.track.",
+        ];
+        #[cfg(feature = "widgets")]
+        let frames_refuse = |r: &ResolvedTheme| {
+            let flags = [
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+                WidgetState::CHECKED,
+                WidgetState::INDETERMINATE,
+                WidgetState::DISABLED,
+                WidgetState::UNFOCUSED_VIEW,
+            ];
+            let mut refused = Vec::new();
+            for bits in 0..1_usize << flags.len() {
+                let state = flags
+                    .iter()
+                    .enumerate()
+                    .filter(|(ix, _)| (bits >> ix) & 1 == 1)
+                    .fold(WidgetState::NONE, |state, (_, flag)| state | *flag);
+                for (home, part) in [
+                    ("checkbox.indicator", r.checkbox.indicator(state)),
+                    ("radio.indicator", r.radio.indicator(state)),
+                    ("switch.track", r.switch.track(state)),
+                ] {
+                    if matches!(part.fill, Paint::Complex(_))
+                        && crate::widgets::PartFrame::new(&part, home).is_err()
+                    {
+                        refused.push(format!("{home}({state:?}).fill, by its frame"));
+                    }
+                }
+            }
+            refused
+        };
+        #[cfg(not(feature = "widgets"))]
+        let frames_refuse = |_: &ResolvedTheme| Vec::<String>::new();
         let mut unpaintable = Vec::new();
         for preset in Preset::ALL {
             for mut ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -2239,6 +2279,10 @@ mod tests {
                             unpaintable.extend(
                                 unpaintable_fills(&serde_json::to_value(&r)?)
                                     .into_iter()
+                                    .filter(|fill| {
+                                        !frame_filled.iter().any(|part| fill.starts_with(part))
+                                    })
+                                    .chain(frames_refuse(&r))
                                     .map(|fill| format!("{at}: {fill}")),
                             );
                         }
