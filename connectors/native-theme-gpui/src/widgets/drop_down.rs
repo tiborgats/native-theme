@@ -32,6 +32,7 @@ use native_theme::{
 use super::dim::Dim;
 use super::frame::{Fade, FramePointer, Motion, Tint, pointer_area, under_pointer};
 use super::interaction::Toolkit;
+use super::list_keys::letter_of;
 use super::popup::{Inert, QtPlaced};
 use super::{
     FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame, RingHomes,
@@ -391,6 +392,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             multiple: false,
             highlight: false,
             swatch: false,
+            unlit: false,
         };
         let list = cx.new(|cx| {
             let mut list = ListState::new(rows, window, cx);
@@ -593,9 +595,18 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             self.held.set(None);
             self.popover = Some(GlobalState::register_deferred_popover(cx));
             let cursor = self.selection.first().map(|(ix, _)| *ix);
+            // GNOME's list opens with its first row focused and nothing
+            // drawn of that (gnome-rows.md GN-83.6).
+            let gtk = self.edit.is_none()
+                && Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::Gtk);
+            let first = gtk.then(|| self.enabled_rows(cx).first().copied());
             self.list.update(cx, |list, cx| {
                 list.set_selected_index(cursor, window, cx);
                 list.scroll_to_selected_item(window, cx);
+                if let Some(first) = first {
+                    list.set_selected_index(first, window, cx);
+                    list.delegate_mut().unlit = true;
+                }
             });
             let focus = self.list.read(cx).focus_handle(cx);
             focus.focus(window, cx);
@@ -1001,12 +1012,41 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             _ => return false,
         };
         if let Some(ix) = target {
-            self.list.update(cx, |list, cx| {
-                list.set_selected_index(Some(ix), window, cx);
-                list.scroll_to_item(ix, ScrollStrategy::Nearest, window, cx);
-            });
+            self.go_to(ix, window, cx);
         }
         true
+    }
+
+    /// Makes `ix` the open list's current row, in view.
+    fn go_to(&self, ix: IndexPath, window: &mut Window, cx: &mut Context<Self>) {
+        self.list.update(cx, |list, cx| {
+            list.set_selected_index(Some(ix), window, cx);
+            list.scroll_to_item(ix, ScrollStrategy::Nearest, window, cx);
+        });
+    }
+
+    /// `letter`, lower-cased, typed on macOS's open list: the first enabled
+    /// row whose title begins with it is the current one, as in its menu
+    /// (macos-rows.md F2I-11.2).
+    fn list_letter(&mut self, letter: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let row = self.enabled_rows(cx).into_iter().find(|ix| {
+            let delegate = &self.list.read(cx).delegate().delegate;
+            delegate
+                .item(*ix)
+                .is_some_and(|item| item.title().to_lowercase().starts_with(letter))
+        });
+        if let Some(ix) = row {
+            self.go_to(ix, window, cx);
+        }
+    }
+
+    /// The pointer left GNOME's open list: no row is drawn as the current
+    /// one, which Enter still chooses (gnome-rows.md GN-28).
+    fn pointer_left(&mut self, cx: &mut Context<Self>) {
+        self.list.update(cx, |list, cx| {
+            list.delegate_mut().unlit = true;
+            cx.notify();
+        });
     }
 
     /// Enter or Return on the open list (K185): the current row is chosen
@@ -1116,6 +1156,10 @@ struct Rows<D: SearchableListDelegate> {
     highlight: bool,
     /// Rows of colours ([`ColorField`]).
     swatch: bool,
+    /// Whether the current row is not drawn as such: in GNOME's list until a
+    /// key or the pointer is on a row (gnome-rows.md GN-83.6), and once the
+    /// pointer has left the list (GN-28), where Enter still chooses it.
+    unlit: bool,
 }
 
 impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
@@ -1159,11 +1203,11 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
         let colours = self.swatch;
         let follows = enabled
             && ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
-                Toolkit::combo_box(r) == Some(Toolkit::Qt) || swatch_of(r, colours).is_some()
+                Toolkit::combo_box(r).is_some() || swatch_of(r, colours).is_some()
             });
         let hover = follows.then(|| {
             Rc::new(cx.listener(move |list, _: &MouseMoveEvent, window, cx| {
-                if list.selected_index() != Some(ix) {
+                if list.selected_index() != Some(ix) || list.delegate().unlit {
                     list.set_selected_index(Some(ix), window, cx);
                     cx.notify();
                 }
@@ -1176,6 +1220,7 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
             multiple: self.multiple,
             disabled: !enabled,
             swatch: self.swatch,
+            unlit: self.unlit,
             content,
             hover,
         })
@@ -1201,6 +1246,7 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
         _: &mut Context<ListState<Self>>,
     ) {
         self.cursor = ix;
+        self.unlit = false;
     }
 
     fn confirm(&mut self, _: bool, window: &mut Window, cx: &mut Context<ListState<Self>>) {
@@ -1236,13 +1282,16 @@ struct DropRow {
     disabled: bool,
     /// A colour's row, its content the colour's box.
     swatch: bool,
+    /// Whether it is drawn as any other row while it is the current one
+    /// ([`Rows`]).
+    unlit: bool,
     content: AnyElement,
     hover: Option<OnHover>,
 }
 
 impl Selectable for DropRow {
     fn selected(mut self, selected: bool) -> Self {
-        self.selected = selected;
+        self.selected = selected && !self.unlit;
         self
     }
 
@@ -1621,6 +1670,14 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   Home, End and a letter choose without opening, Space, Alt+Down and F4
 ///   open, Enter and Return are left to the window; open: Up, Down, Home and
 ///   End move the current row, Enter chooses it, Escape closes the list.
+///   Where `combo_box.interaction` is GNOME's the closed one opens by Space,
+///   Enter and a click and takes no other key, and the open list begins at
+///   its first row, which shows once a key or the pointer is on it; where
+///   it is macOS's the closed one opens at the press and by Space, Down and
+///   Alt+Down, no letter choosing, and on the open list a letter goes to
+///   the first row that begins with it. Where the theme states none, a click,
+///   Space and Enter open it and the open list's keys are gpui-component's
+///   `List`'s.
 ///
 /// Without an installed theme, or where [`DropDownLook::of`] gives
 /// [`Unmapped`], the trigger is drawn in
@@ -1922,6 +1979,11 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
         let focused = !disabled && focus.is_focused(window);
         let seen = focus_seen((id.clone(), "focus-visible"), focused, window, cx);
         let qcombo = qcombo(cx);
+        // macOS's opens by Down, with Alt too, and at the press of the left
+        // button (macos-rows.md F2I-5.1, MENUS-5.1). GNOME's closed one opens
+        // at the release and by Space and Enter, and takes no other key
+        // (gnome-rows.md GN-28, GN-83.6), which is gpui's click alone.
+        let appkit = Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::AppKit);
         let label = div()
             .id((id.clone(), "label"))
             .debug_selector({
@@ -1961,6 +2023,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                     keys::DROP_DOWN
                 })
             })
+            .when(appkit, |t| t.key_context(keys::POP_UP_BUTTON))
             .when(!disabled, |t| t.track_focus(&focus.clone().tab_stop(true)))
             .on_prepaint({
                 let state = state.clone();
@@ -1978,14 +2041,36 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
                         }
                     })
                 })
+                .when(appkit && !open, |t| {
+                    let (by_pointer, by_key) = (state.clone(), state.clone());
+                    t.on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                        // The focus is the list's then.
+                        window.prevent_default();
+                        by_pointer.update(cx, |s, cx| s.toggle(window, cx));
+                    })
+                    .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                        let m = event.keystroke.modifiers;
+                        let held = m.control || m.shift || m.platform || m.function;
+                        if event.keystroke.key == "down" && !held {
+                            cx.stop_propagation();
+                            by_key.update(cx, |s, cx| s.toggle(window, cx));
+                        }
+                    })
+                })
                 .when(!open, |t| {
                     let state = state.clone();
                     // gpui clicks a focused element on Enter and Space too;
                     // under `QComboBox` the keys are taken by
                     // `DropDownState::key` alone, elsewhere gpui's click
-                    // opens the list.
+                    // opens the list. macOS's mouse click has opened it at
+                    // its press.
                     t.on_click(move |event, window, cx| {
-                        if !(qcombo && matches!(event, gpui::ClickEvent::Keyboard(_))) {
+                        let taken = match event {
+                            gpui::ClickEvent::Keyboard(_) => qcombo,
+                            gpui::ClickEvent::Mouse(_) => appkit,
+                            _ => false,
+                        };
+                        if !taken {
                             state.update(cx, |s, cx| s.toggle(window, cx));
                         }
                     })
@@ -2069,7 +2154,10 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
 ///   before or after; Alt+Down and F4 open the list; Space, Home, End,
 ///   Enter and Return are the text's, Enter reaching the parent as the
 ///   field's `InputEvent::PressEnter`, which hands the typed text to the
-///   application. On the open list, as [`DropDown`]'s.
+///   application. Where `combo_box.interaction` is macOS's, Down opens the
+///   list and Alt+Down does not (macos-rows.md F2I-5.2); where it is GNOME's,
+///   which has no such control, or unstated, every key is the text's. On the
+///   open list, as [`DropDown`]'s.
 #[derive(IntoElement)]
 pub struct EditableDropDown<D: SearchableListDelegate> {
     state: Entity<DropDownState<D>>,
@@ -2272,6 +2360,9 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         .disabled(disabled);
         let (up, down, keys) = (state.clone(), state.clone(), state.clone());
         let qcombo = qcombo(cx);
+        // macOS's opens by Down, and not with Alt (macos-rows.md F2I-5.2).
+        let appkit = Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::AppKit);
+        let opening = state.clone();
         let trigger = div()
             .id(id.clone())
             .debug_selector({
@@ -2285,6 +2376,12 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
             .on_prepaint({
                 let state = state.clone();
                 move |bounds, _, cx| state.update(cx, |s, _| s.trigger = bounds)
+            })
+            .when(appkit && !disabled && !open, |t| {
+                t.capture_action(move |_: &MoveDown, window, cx| {
+                    cx.stop_propagation();
+                    opening.update(cx, |s, cx| s.set_open(true, window, cx));
+                })
             })
             .when(qcombo && !disabled && !open, |t| {
                 t.capture_action(move |_: &MoveUp, window, cx| {
@@ -3233,9 +3330,8 @@ fn panel<D: SearchableListDelegate>(
             .debug_selector(|| "native-drop-down-vanishing".into())
             .child(Inert(surface))
     } else {
-        let qcombo = theme.and_then(Toolkit::combo_box) == Some(Toolkit::Qt);
-        if qcombo {
-            answering(popup, state).child(surface)
+        if let Some(toolkit) = theme.and_then(Toolkit::combo_box) {
+            answering(popup, state, toolkit).child(surface)
         } else {
             let escape = state.clone();
             // Escape closes the list and gives the field the focus, as
@@ -3286,14 +3382,34 @@ fn dismissing<D: SearchableListDelegate>(
         })
 }
 
-/// `popup` as the surface of `state`'s open list ([`dismissing`]), with
-/// `QComboBox`'s keys (`combo_box.interaction`, K185).
+/// `popup` as the surface of `state`'s open list ([`dismissing`]), with the
+/// keys of `toolkit`'s (`combo_box.interaction`): `QComboBox`'s (K185); in
+/// GNOME's and macOS's Up, Down, Home, End, Enter and Escape alike, as
+/// gpui-component's `List` takes them but not round at an end (macos-rows.md
+/// F2I-11.1, a pop-up button's list being a menu; the others not measured),
+/// Tab leaving the list, as there. In macOS's a letter goes to the first row
+/// that begins with it (F2I-11.2). Once the pointer has left GNOME's list no
+/// row is drawn as the current one, and Enter still chooses the one it was
+/// on last (gnome-rows.md GN-28).
 fn answering<D: SearchableListDelegate>(
     popup: gpui::Stateful<Div>,
     state: &Entity<DropDownState<D>>,
+    toolkit: Toolkit,
 ) -> gpui::Stateful<Div> {
+    let qt = toolkit == Toolkit::Qt;
     dismissing(popup, state)
-        .key_context(keys::DROP_LIST)
+        .key_context(if qt { keys::DROP_LIST } else { keys::POPUP })
+        .when(toolkit == Toolkit::Gtk, |popup| {
+            let state = state.clone();
+            // A key press must not count as the pointer leaving the list.
+            popup
+                .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
+                .on_hover(move |inside, _, cx| {
+                    if !*inside {
+                        state.update(cx, |s, cx| s.pointer_left(cx));
+                    }
+                })
+        })
         // Before component's `List`, which takes its current row away on
         // Escape (`on_action_cancel`), wraps round at its ends
         // (`RowsCache::prev`, `next`) and keeps Enter to itself
@@ -3334,7 +3450,7 @@ fn answering<D: SearchableListDelegate>(
             move |event: &KeyDownEvent, window, cx| {
                 let m = event.keystroke.modifiers;
                 let key = event.keystroke.key.as_str();
-                if opens(event) {
+                if qt && opens(event) {
                     cx.stop_propagation();
                     state.update(cx, |s, cx| s.take_current(window, cx));
                     return;
@@ -3342,9 +3458,17 @@ fn answering<D: SearchableListDelegate>(
                 if m.control || m.alt || m.platform || m.function {
                     return;
                 }
+                if toolkit.letters_choose()
+                    && !keys::types(window)
+                    && let Some(letter) = letter_of(event)
+                {
+                    cx.stop_propagation();
+                    state.update(cx, |s, cx| s.list_letter(&letter, window, cx));
+                    return;
+                }
                 let taken = matches!(key, "home" | "end")
                     && state.update(cx, |s, cx| s.list_key(key, window, cx));
-                if taken || key == "tab" || keys::stays(key, window) {
+                if taken || (qt && key == "tab") || keys::stays(key, window) {
                     cx.stop_propagation();
                 }
             }

@@ -22,6 +22,9 @@ use gpui_component::menu::ShowContextMenu;
 pub(super) const DROP_DOWN: &str = "NativeOpens NativeSteps NativeJumps";
 /// That of a multiple choice, which has no value to step from.
 pub(super) const MULTIPLE: &str = "NativeOpens";
+/// A closed drop-down's trigger under macOS's rules, which Down opens, with
+/// Alt too; a single choice's and a multiple one's.
+pub(super) const POP_UP_BUTTON: &str = "NativePopUpButton";
 /// A closed date field under `calendar.interaction` `KDatePicker`; under no
 /// such rule it takes [`LINK`]'s Enter alone, which opens it.
 pub(super) const DATE_FIELD: &str = "NativeOpens NativeSteps";
@@ -90,7 +93,7 @@ pub(super) fn enter_pressed_in_kirigami(event: &gpui::ClickEvent, window: &Windo
 pub(super) const SPIN: &str = "NativeSpin";
 
 /// The keys of each name in the contexts.
-const CLAIMED: [(&str, &[&str]); 16] = [
+const CLAIMED: [(&str, &[&str]); 17] = [
     (
         "NativeSpin",
         &["pageup", "pagedown", "secondary-up", "secondary-down"],
@@ -103,6 +106,7 @@ const CLAIMED: [(&str, &[&str]); 16] = [
         "NativeEditable",
         &["alt-up", "alt-down", "f4", "pageup", "pagedown"],
     ),
+    ("NativePopUpButton", &["down", "alt-down"]),
     ("NativeDropList", &["alt-down", "f4"]),
     (
         "NativePopup",
@@ -329,20 +333,22 @@ pub(super) fn claim(cx: &mut App) {
 /// focus, since gpui types only a key no listener stopped
 /// (`Window::dispatch_keystroke`).
 pub(super) fn stays(key: &str, window: &Window) -> bool {
-    // gpui-component's text field (`input/base/state.rs`, `CONTEXT`), inside
-    // the popup: the contexts round the popup are the application's.
-    let types = || {
-        window
-            .context_stack()
-            .iter()
-            .rev()
-            .take_while(|context| !context.contains("NativePopup"))
-            .any(|context| context.contains("Input"))
-    };
     CLAIMED
         .iter()
         .any(|(context, keys)| *context == "NativePopup" && keys.contains(&key))
-        && !(key == "space" && types())
+        && !(key == "space" && types(window))
+}
+
+/// Whether a text field inside an open popup has the focus: gpui-component's
+/// (`input/base/state.rs`, `CONTEXT`); the contexts round the popup are the
+/// application's.
+pub(super) fn types(window: &Window) -> bool {
+    window
+        .context_stack()
+        .iter()
+        .rev()
+        .take_while(|context| !context.contains("NativePopup"))
+        .any(|context| context.contains("Input"))
 }
 
 /// Whether what has the focus lies in a context of the name `context`.

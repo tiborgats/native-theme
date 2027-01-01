@@ -4,7 +4,9 @@
 use gpui::{Hsla, Pixels};
 use gpui_component::theme::Theme;
 #[cfg(feature = "widgets")]
-use native_theme::{FocusTrigger, IconStated, PartStated, Stroke, TextStated, TextStyle};
+use native_theme::{
+    ComboBoxInteraction, FocusTrigger, IconStated, PartStated, Stroke, TextStated, TextStyle,
+};
 use native_theme::{ResolvedTheme as NtTheme, WidgetState};
 #[cfg(not(feature = "widgets"))]
 use native_theme_gpui::state_fill_of;
@@ -2892,7 +2894,12 @@ fn drop_down_closed(r: &NtTheme) -> native_theme_gpui::Mapped<(WidgetInfo, &'sta
     };
     let info = drop_down_field(WidgetInfo::new("DropDown"), r)
         .config("drawn by", "native_theme_gpui::widgets::DropDown over a DropDownState: the trigger a frame of combo_box.field at rest, hovered, pressed, open, focused or disabled, the label in combo_box.label's font and colour, the arrow marks.arrow at combo_box.chevron's size and stroke in its own column combo_box.arrow_area_width wide at the line's inner edge, turning with the focus (FOCUSED except HOVER), the ring the field's (native-theme-gpui/widgets/drop_down.rs, themed); given no width, as wide as the field's leading line and padding, the widest text, a row's or the placeholder's, 7 times the advance of x without rows, and combo_box.text_end_room, measured again only when the rows, the placeholder or the font change; each text by the advance gpui lays it out at, where QComboBox widens each glyph's box to whole pixels (native-theme-gpui/widgets/drop_down.rs, DropDownState::sized)")
-        .config("keys", "QComboBox's: closed, Up, Down, Page Up, Page Down, Home, End and a letter choose without opening, Space, Alt+Down and F4 open, Enter is the parent's; open, Up, Down, Home and End move the current row, Enter chooses, Escape closes (native-theme-gpui/widgets/drop_down.rs, DropDownState::key)");
+        .config("keys", match r.combo_box.interaction {
+            Some(ComboBoxInteraction::QComboBox) => "QComboBox's: closed, Up, Down, Page Up, Page Down, Home, End and a letter choose without opening, Space, Alt+Down and F4 open, Enter is the parent's; open, Up, Down, Home and End move the current row, Enter chooses, Escape closes (native-theme-gpui/widgets/drop_down.rs, DropDownState::key)",
+            Some(ComboBoxInteraction::GtkDropDown) => "GtkDropDown's: closed, Space and Enter open, and no other key does anything; open, the first row is the current one, drawn once a key or the pointer is on a row, Enter chooses the row the pointer was on last, Escape closes (gnome-rows.md GN-28, GN-83.6; native-theme-gpui/widgets/drop_down.rs, DropDown)",
+            Some(ComboBoxInteraction::NsPopUpButton) => "NSPopUpButton's: closed, Space, Down and Alt+Down open and a letter does nothing; open, Down stops at the last row, a letter goes to the first row that begins with it, Escape closes (macos-rows.md F2I-5.1, F2I-11.1, F2I-11.2; native-theme-gpui/widgets/drop_down.rs, DropDown)",
+            _ => "the theme states no combo_box.interaction: closed, Space and Enter open; open, the keys are gpui-component's List's (native-theme-gpui/widgets/drop_down.rs, DropDown)",
+        });
     let info = if home == "combo_box.list" {
         info.colors(stated_claim(
             "list fill",
@@ -3003,7 +3010,11 @@ fn color_rows(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
 pub fn editable_select(native: Option<&NtTheme>) -> WidgetInfo {
     let info = WidgetInfo::new("EditableDropDown")
         .config("drawn by", "native_theme_gpui::widgets::EditableDropDown: gpui-component's Input drawn as a TextField (input.field's frame and ring, the editor's letters), with the arrow in its own column combo_box.arrow_area_width wide, combo_box.edit_arrow_inset from the trailing edge where stated, else, without a column, inside the trailing padding of a plain drop-down's field, as large as combo_box.chevron where edit_chevron states no size, and the open list of a DropDown below it (native-theme-gpui/widgets/drop_down.rs, EditableDropDown)")
-        .config("keys", "the editor's own, and QComboBox's while closed: Up and Down choose the next row, Alt+Down and F4 open the list (native-theme-gpui/widgets/drop_down.rs, DropDownState::edit_key)")
+        .config("keys", match native.and_then(|r| r.combo_box.interaction) {
+            Some(ComboBoxInteraction::QComboBox) => "the editor's own, and QComboBox's while closed: Up and Down choose the next row, Alt+Down and F4 open the list (native-theme-gpui/widgets/drop_down.rs, DropDownState::edit_key)",
+            Some(ComboBoxInteraction::NsPopUpButton) => "the editor's own, and NSComboBox's while closed: Down opens the list, and Alt+Down does not (macos-rows.md F2I-5.2; native-theme-gpui/widgets/drop_down.rs, EditableDropDown)",
+            _ => "the editor's own; the arrow opens the list (native-theme-gpui/widgets/drop_down.rs, EditableDropDown)",
+        })
         .instance("rows", "the Inputs page's searchable rows; choosing one sets the text");
     // The arrow takes `combo_box.edit_chevron`'s colour, else a plain
     // drop-down's arrow's (native-theme-gpui/widgets/drop_down.rs,

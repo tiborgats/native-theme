@@ -13,6 +13,9 @@ use native_theme::WidgetState;
 
 use super::*;
 
+#[path = "drop_down_keys.rs"]
+mod toolkit_keys;
+
 /// A row of the tests' lists, disabled where `off`.
 #[derive(Clone)]
 struct Item {
