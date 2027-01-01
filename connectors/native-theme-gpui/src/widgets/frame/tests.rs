@@ -389,16 +389,36 @@ fn assert_within_one_step(cases: Vec<Case>) {
         .map(|scale| (scale, PLAIN))
         .into_iter()
         .chain([(OFF_GRID_SCALE, off_grid)]);
+    // One case after the other took minutes, the formula being summed for
+    // every pixel of every layer's reach.
+    let trials: Vec<_> = cases
+        .into_iter()
+        .map(|case| {
+            let runs = runs.clone();
+            let name = case.name;
+            let trials = std::thread::spawn(move || {
+                runs.map(|(scale, setting)| {
+                    let what = format!("{name} at {scale}, {setting:?}");
+                    (what, trial(&case, scale, setting))
+                })
+                .collect::<Vec<_>>()
+            });
+            (name, trials)
+        })
+        .collect();
     let mut failed = Vec::new();
-    for case in cases {
-        for (scale, setting) in runs.clone() {
-            let steps = trial(&case, scale, setting);
+    for (name, trials) in trials {
+        let Ok(trials) = trials.join() else {
+            failed.push(format!("{name}: its trial stopped"));
+            continue;
+        };
+        for (what, steps) in trials {
             eprintln!(
-                "{engine}: {} at {scale}, {setting:?}: outside worst {:.2} at {:?}, {} over one; inside worst {:.2}",
-                case.name, steps.outside, steps.outside_at, steps.over_one, steps.inside
+                "{engine}: {what}: outside worst {:.2} at {:?}, {} over one; inside worst {:.2}",
+                steps.outside, steps.outside_at, steps.over_one, steps.inside
             );
             if steps.outside > BOUND || steps.inside > BOUND {
-                failed.push(format!("{} at {scale}, {setting:?}", case.name));
+                failed.push(what);
             }
         }
     }
