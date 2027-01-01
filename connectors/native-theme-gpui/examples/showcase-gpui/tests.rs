@@ -15456,6 +15456,69 @@ fn the_overlays_dialog_is_the_themes_and_reports_itself(cx: &mut TestAppContext)
     }
 }
 
+/// The Overlays page's Popover is the connector's: opened by its button it
+/// draws the theme's panel, with the arrow where the theme states its size,
+/// here by a patch over kde-breeze, which states none, and its trigger and its
+/// content report it, the arrow and the panel's 200 ms (kde-more.md K60) among
+/// its lines. With gpui-component's popover in its place neither the panel nor
+/// the arrow's strip is laid out.
+#[cfg(feature = "widgets")]
+#[gpui::test]
+fn the_overlays_popover_is_the_themes_and_reports_itself(cx: &mut TestAppContext) {
+    use native_theme::{PartPatch, PopoverPatch, ThemePatch, WidgetPatchMap};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    without_motion(&mut cx);
+    let line = |info: &Option<WidgetInfo>, what: &str| {
+        let info = info.as_ref()?;
+        let note = info.config.iter().find(|note| note.what == what)?;
+        Some(note.text.clone())
+    };
+    for (size, arrow) in [
+        ([None, None], "none: "),
+        (
+            [Some(24.), Some(12.)],
+            "24px wide at the panel and 12px high",
+        ),
+    ] {
+        let installed = install_patched_breeze(&mut cx, &showcase, Page::Overlays, |_| {
+            let arrow = PopoverPatch::new().arrow(PartPatch::new().min_size(size));
+            Some(ThemePatch::new().widgets(WidgetPatchMap::new().popover(arrow)))
+        });
+        assert!(installed.is_some(), "the patched theme did not install");
+        draw(&mut cx);
+        click(&mut cx, "overlays-popover");
+        draw(&mut cx);
+        draw(&mut cx);
+        assert!(
+            cx.debug_bounds("native-popover-panel").is_some(),
+            "the connector's Popover did not open"
+        );
+        assert_eq!(
+            cx.debug_bounds("native-popover-host").is_some(),
+            size != [None, None],
+            "the arrow's strip with {size:?}"
+        );
+        let content = settle_on(&mut cx, &showcase, "overlays-popover-content");
+        assert_eq!(
+            content.as_ref().map(|info| info.title()).as_deref(),
+            Some("Popover")
+        );
+        assert!(
+            line(&content, "arrow").is_some_and(|text| text.starts_with(arrow)),
+            "{size:?}: {content:?}"
+        );
+        assert!(
+            line(&content, "motion").is_some_and(|text| text.matches("200ms").count() == 2),
+            "{content:?}"
+        );
+        press(&mut cx, "escape");
+        assert!(
+            cx.debug_bounds("native-popover-panel").is_none(),
+            "Escape did not close it"
+        );
+    }
+}
+
 /// K66's demo: the Overlays page's dialog of four roles, open under
 /// kde-breeze, shows Help, OK, Apply and Cancel (`native-dialog-button-` by
 /// the application's index) on one row, in the order the theme places

@@ -276,10 +276,11 @@ pub fn sheet(t: &Theme, side: SheetSide, reduce_motion: bool) -> WidgetInfo {
     )
 }
 
-/// What a surface `popover_style` paints -- a Popover's and a HoverCard's --
-/// and the showcase's own muted line on it. `native` is the installed 0.8.0
-/// theme `geometry::popover` refined it from, where it applies: the
-/// refinement replaces the corners and draws the popover's edge.
+/// What a surface `popover_style` paints -- a HoverCard's, and a Popover's
+/// where gpui-component's look is drawn -- and the showcase's own muted line
+/// on it. `native` is the installed 0.8.0 theme `geometry::popover` refined
+/// it from, where it applies: the refinement replaces the corners and draws
+/// the popover's edge.
 fn popover_surface(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     let info = info
         .color(claim(
@@ -338,10 +339,142 @@ fn popover_surface(info: WidgetInfo, t: &Theme, native: Option<&NtTheme>) -> Wid
     }
 }
 
+/// The page's Popover, `widgets::Popover`, whose trigger and content both
+/// report it. `native` is the installed 0.8.0 theme.
+#[cfg(feature = "widgets")]
+pub fn popover(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
+    let drawn = native.filter(|r| {
+        native_theme_gpui::widgets::PartFrame::new(&r.popover.panel, "popover.panel").is_ok()
+            && fill_of(&r.popover.arrow, "popover.arrow.fill").is_ok()
+    });
+    let info = match drawn {
+        Some(r) => drawn_popover(t, r),
+        None => popover_surface(WidgetInfo::new("Popover"), t, None).config(
+            "drawn by",
+            "native_theme_gpui::widgets::Popover with gpui-component's look, popover_style and 0.75rem of padding, 0.25rem from its trigger and without an arrow: no native theme is installed, or it states popover.panel or popover.arrow in a form gpui cannot draw (native-theme-gpui/widgets/popover.rs, surface)",
+        ),
+    };
+    info.instance(
+            "trigger",
+            "any Selectable element through Popover::trigger, or one built through Popover::trigger_with: here a Default Button reading Click for Popover, which reports the Popover and is drawn selected while it is open (native-theme-gpui/widgets/popover.rs, trigger_with). Its own colours are a Default Button's, which the Buttons page's Default Button states",
+        )
+        .instance(
+            "anchor",
+            "Anchor::TopLeft, under the trigger from its start, unless Popover::anchor picks another; where the window has no room on that side and has it on the other, it opens there, and where it has room on neither it is pushed back into the window over its trigger, without an arrow (native-theme-gpui/widgets/popover/side.rs, Sided)",
+        )
+        .instance(
+            "opens",
+            "on a click on the trigger; a press outside it or Escape closes it, and the focus goes back to where it was (gpui-base/popover.rs, PopoverState)",
+        )
+        .instance(
+            "content",
+            "a title in the surface's text colour over a line in muted_foreground, set by this showcase on its own content rather than by the widget",
+        )
+        .instance(
+            "unreported",
+            "the surface's padding and its arrow show no info of their own: the widget builds the surface around the content the showcase passes in, so only the trigger and the content report",
+        )
+}
+
+/// The colours and the lines of the page's Popover as `widgets::Popover`
+/// draws it under `r`.
+#[cfg(feature = "widgets")]
+fn drawn_popover(t: &Theme, r: &NtTheme) -> WidgetInfo {
+    let info = super::unstated_shadow(
+        WidgetInfo::new("Popover"),
+        &r.popover.panel,
+        "popover.panel",
+        "popover_shadow, two layers",
+    )
+    .colors(stated_claim(
+        "fill",
+        "popover.panel.fill",
+        fill_of(&r.popover.panel, "popover.panel.fill"),
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "edge",
+        "popover.panel.stroke.color",
+        stroke_color_of(&r.popover.panel),
+        stroke_width_of(&r.popover.panel),
+        "showcase",
+    ));
+    let info = match text_color_of(&r.popover.text) {
+        Some(_) => info.colors(stated_claim(
+            "text",
+            "popover.text.color",
+            text_color_of(&r.popover.text),
+            "showcase",
+        )),
+        None => info.color(claim(
+            "text",
+            "popover_foreground",
+            t.popover_foreground,
+            "showcase",
+        )),
+    };
+    let info = info
+        .color(claim(
+            "secondary text",
+            "muted_foreground",
+            t.muted_foreground,
+            "showcase",
+        ))
+        .config("drawn by", "native_theme_gpui::widgets::Popover, on gpui-base's popover: popover.panel with the shadows it states and popover.text in it (native-theme-gpui/widgets/popover.rs, PopoverLook)")
+    .config("text font", super::drawn_font(&r.popover.text, super::LINE_AT_THE_MULTIPLIER))
+    .config(
+        "motion",
+        format!(
+            "in: {}, popover.panel.transition; out: {}, popover.exit_transition; both at once under reduced motion (native-theme-gpui/widgets/popover.rs, PopoverLook)",
+            over_text(r.popover.panel.transition),
+            over_text(r.popover.exit_transition),
+        ),
+    );
+    let sized = |side: Option<f32>| side.filter(|side| side.is_finite() && *side > 0.0);
+    let [base, depth] = r.popover.arrow.min_size.map(sized);
+    let (Some(base), Some(depth)) = (base, depth) else {
+        return info.config(
+            "arrow",
+            "none: the theme states no size of popover.arrow, and the panel opens 0.25rem from its trigger, as gpui-component's",
+        );
+    };
+    info.colors(stated_claim(
+        "arrow",
+        "popover.arrow.fill",
+        fill_of(&r.popover.arrow, "popover.arrow.fill"),
+        "showcase",
+    ))
+    .colors(edge_claim(
+        "arrow's line",
+        "popover.arrow.stroke.color",
+        stroke_color_of(&r.popover.arrow),
+        stroke_width_of(&r.popover.arrow),
+        "showcase",
+    ))
+    .config(
+        "arrow",
+        format!(
+            "{}px wide at the panel and {}px high, popover.arrow's least size, its tip on the trigger's edge at the trigger's middle, clear of the panel's round corners; in the panel's fill where popover.arrow states none (native-theme-gpui/widgets/popover.rs, Arrow)",
+            px_text(base),
+            px_text(depth),
+        ),
+    )
+}
+
+/// How long `transition` takes, for a surface's motion line.
+#[cfg(feature = "widgets")]
+fn over_text(transition: Option<native_theme::Transition>) -> String {
+    transition.map_or_else(
+        || "at once, as the theme states none".to_string(),
+        |transition| format!("a fade over {}ms", transition.duration_ms),
+    )
+}
+
 /// The page's Popover, whose trigger and content both report it. `native`
 /// is the installed 0.8.0 theme `geometry::popover` refined it from, where
 /// it applies; its geometry lines are recorded where `demo::popover`
 /// applies the builders.
+#[cfg(not(feature = "widgets"))]
 pub fn popover(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     let info = popover_surface(WidgetInfo::new("Popover"), t, native);
     let info = match native {
