@@ -397,8 +397,9 @@ The daemons of Arch's packages, run on a private Xvfb with a session bus and a h
 
 ### Read on 1 January 2027: what the preset left unstated (A4)
 
-Measured, from the dumps of December: [measured/gnome-rows.md](measured/gnome-rows.md), GN-91. The rows below come from two
-other places that were not read for this file yet: the vectors `native-theme/tests/vectors/adw_standalone.tsv`, made with
+Measured, from the dumps of December: [measured/gnome-rows.md](measured/gnome-rows.md), GN-91; E120
+to E133 say part by part what those rows and the older ones give the preset. E116 to E119 come from two other places
+that were not read for this file yet: the vectors `native-theme/tests/vectors/adw_standalone.tsv`, made with
 libadwaita 1.10.0 and GTK 4.24.1, and the gap map, `docs/todo_v0.7.1_model-completeness-gap-map-gnome.md` on `v0.8.0-rc1`
 at `78ee0efd`, which cites libadwaita 1.10.0 and GTK 4.24.1 for each of its rows.
 
@@ -408,3 +409,17 @@ at `78ee0efd`, which cites libadwaita 1.10.0 and GTK 4.24.1 for each of its rows
 | E117 | `colors.find_highlight` | unstated | none: GTK's text widgets mark no found text of their own; an editor's comes from GtkSourceView's own scheme files | gap map C17, GN-SF08 | no such part | A4 |
 | E118 | `transition` of the radio button, the toggle group, the slider; `motion_tokens` | the radio's "not read" (measured/gnome.md R2) | check boxes and radio buttons are one rule: fill and line over 200 ms, ease-out quad, as GN-73 measured on the check box. A toggle group's toggle: the same time and curve. A slider's groove and filled part: the same. libadwaita has no named speeds: each part states its own time | gap map GN-1.64, GN-1.106, GN-1.249, GN-3.18 | UNSTATED | A4 |
 | E119 | `menu.icon` | size 16 alone | a menu's item that has a text shows no icon | gap map GN-1.285; 2.31 | stated | A4 |
+| E120 | the texts' `centre_baseline` | unstated | the line in whole pixels in the middle of its part, its box on a whole pixel, the baseline the face's ascent below its top: 5.208 below the centre at 11 pt, 6.823 in an alert's title; no value under another font than the preset's | GN-91.1 | UNSTATED | A4 |
+| E121 | the texts' `line_gap` | unstated | 0: the next line follows with nothing between | GN-91.2 | UNSTATED | A4 |
+| E122 | `list`: column title, row, row fill, list | a column title's line and padding, the row fill's line, margin and corners, the list's padding and ring unstated | a column title's line as high as the body's size, its padding 3 and 6, its baseline 3.708 below the centre, no line; between two titles nothing drawn; the row fill square, with no line and no room; the list with no padding and no ring of its own, a row's ring 2 inside it | GN-91.3, GN-91.7 | UNSTATED | A4 |
+| E123 | `toolbar.bar`, `toolbar.button`, `toolbar.separator`, `menu_bar.item`, `menu.item` | corners, lines and margins unstated | a bar square, its buttons and a menu bar's titles round at 9; no line round a button, a title or a menu's item; no room round a menu's item and a bar's separator | GN-47, GN-91.4, GN-91.6 | UNSTATED | A4 |
+| E124 | `tab.tab`, `tab.indicator`, `tab.close_button` | corners, shadow and margins unstated | a tab and the line under it square, no shadow, no room round a tab and its close button | GN-91.9 | UNSTATED | A4 |
+| E125 | `combo_box.field`, `.list`, `.item` | margins, a row's line and shadow, the field's ring unstated | no room round the three, no line and no shadow on a row; the field's ring 2 inside its edge | GN-91.11 | UNSTATED | A4 |
+| E126 | `segmented_control.segment`, `.separator` | unstated at rest | a toggle that is off has no fill, no line, no shadow and no room; nothing drawn round the divider | GN-83.7, GN-91.17 | UNSTATED | A4 |
+| E127 | `calendar.container`, `calendar.day`, `expander.header` | unstated at rest | the calendar square; a day and an expander's title row with no fill, a day with no line | GN-91.5, GN-91.17 | UNSTATED | A4 |
+| E128 | `slider`, `progress_bar`, `scrollbar` | lines, margins, `label_gap`, `tick_length_above_only` unstated | no line round a groove, its filled part, a scroll bar and its handle; no room round the knob and a mark; the marks above the groove 6 long as below it; a progress bar's text stands on its groove | GN-83.12, GN-91.10 | UNSTATED | A4 |
+| E129 | `button.body`, `button.icon`, `toolbar.button` | shadow, margin, icon size and the tool button's fill at rest unstated | a button with no shadow and no room of its own, its icon 16; a tool button with no fill at rest | GN-38, GN-91.13, GN-91.17 | UNSTATED | A4 |
+| E130 | `sidebar.item`, `sidebar.container` | line, margin, padding above and below, the ring of the list unstated | a row with no line, no room round it and none above or below its text; no ring round the side bar | GN-91.8, GN-91.19 | UNSTATED | A4 |
+| E131 | `card`, `message`, `badge`, `group_box` | paddings, the badge's line, the frame's shadow unstated | a card with no padding, a banner 6 on every side, a badge with no line, a frame with no shadow and 4 at its foot | GN-91.14, GN-91.18 | UNSTATED | A4 |
+| E132 | `transition` of the row fill, the side bar's row, a menu, a popover, a tooltip, a drop-down's list, a switch's knob, a drop-down; `dialog.entrance_distance` | unstated | none: the row fills, the panels and the knob's look change at once; a drop-down's look over 200 ms, ease-out quad; an alert comes in its place, 0 | GN-30, GN-73, GN-84.1, GN-84.2, GN-84.4 | UNSTATED | A4 |
+| E133 | `separator.{inset,margin}`, `{checkbox,radio}.indicator.focus`, `caret.shape`, `dialog.close_button` | unstated | a separator its full length with no room of its own; the ring of a check box and a radio button goes round the box and its label, none round the box; the caret a plain bar; an alert is closed by a button of its own | GN-15, GN-34, GN-58, GN-83.13 | UNSTATED | A4 |
