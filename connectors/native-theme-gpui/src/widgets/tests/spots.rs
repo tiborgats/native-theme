@@ -357,6 +357,61 @@ fn a_separator_stands_in_the_middle_of_the_gap(cx: &mut TestAppContext) {
     }
 }
 
+/// With no gap between the segments (macOS: a line 1 wide) the lines on
+/// both sides of the chosen segment are drawn over its opaque fill. In the
+/// chosen segment's own pass, in the row's order, the line before it lay
+/// under that fill and the one after it over it.
+#[gpui::test]
+fn the_lines_on_both_sides_of_the_chosen_segment_lie_over_it(cx: &mut TestAppContext) {
+    const CHOSEN: Color = Color::rgb(0.0, 1.0, 0.0);
+    let rule = SegmentedControlRule::new().separator(inked(None, None));
+    let chosen = SegmentedControlRule::new()
+        .states(WidgetState::SELECTED)
+        .segment(PartPatch::new().fill(Paint::Solid(CHOSEN)));
+    let mut r = patched(
+        windows(),
+        [rule, chosen].map(|rule| ThemePatch::new().segmented_control(rule)),
+    );
+    r.segmented_control.segment_gap = Some(0.0);
+    for (scale, width) in [(1.25, 1.0), (1.25, 3.0), (2.0, 1.0), (2.0, 3.0)] {
+        r.segmented_control.separator_width = width;
+        let mut app = cx.clone();
+        let cx = three_segments(&mut app, &r, (1, false), scale);
+        let segment = bounds(cx, "two");
+        let places = cx.update(|window, _| {
+            let filled = |quad: &gpui::Quad, colour: Color| {
+                quad.background.as_solid() == Some(crate::hsla(colour))
+            };
+            let middle = segment.center().x.scale(scale);
+            let box_of = |before: bool| {
+                scene_quads(window)
+                    .into_iter()
+                    .filter(|quad| filled(quad, INK))
+                    .map(|quad| quad.bounds)
+                    .find(|bounds| (bounds.left() < middle) == before)
+            };
+            let fill = scene_read::painted_place(window, &|quad| filled(quad, CHOSEN));
+            let lines = [true, false].map(|before| {
+                let line = box_of(before)?;
+                let place = scene_read::painted_place(window, &|quad| {
+                    filled(quad, INK) && quad.bounds == line
+                })?;
+                Some((line.intersects(&segment.scale(scale)), place))
+            });
+            (fill, lines)
+        });
+        let what = format!("{width} wide at {scale}");
+        let (Some(fill), [Some(before), Some(after)]) = places else {
+            panic!("{what}: the chosen fill and two lines: {places:?}");
+        };
+        for (over, place) in [before, after] {
+            // A line of one device pixel may lie beside the segment alone.
+            assert!(over || scale * width < 2.0, "{what}: precondition");
+            assert!(!over || place > fill, "{what}: {places:?}");
+        }
+    }
+}
+
 /// A bar of four tabs, the second one selected, whose separators are hidden
 /// beside a selected and beside a hovered tab: the one left at rest stands
 /// between the last two, and none while either is hovered. Without them

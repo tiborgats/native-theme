@@ -518,10 +518,14 @@ impl RenderOnce for SegmentedControl {
                 let told = observer.clone().filter(|_| look.gap.is_none());
                 let told = told.map(|observer| (Part::SegmentLine(ix), observer));
                 let neighbours = [beside(ix.saturating_sub(1)).1, beside(ix).1];
-                // Over the neighbours that are in no highlight, where it has
-                // no room of its own between them.
-                let over = line.lies_over();
-                row.push(line.draw(neighbours, rtl, told), None, over);
+                // Over both neighbours where it has no room of its own
+                // between them.
+                let layer = if line.lies_over() {
+                    RowLayer::Line
+                } else {
+                    RowLayer::Rest
+                };
+                row.push(line.draw(neighbours, rtl, told), None, layer);
             }
             let pointer = pointers.get(ix).cloned().unwrap_or_default();
             let inset = |stated: Option<f32>, unstated: Pixels| {
@@ -622,7 +626,12 @@ impl RenderOnce for SegmentedControl {
                 None => frame,
             });
             let lifted = state.intersects(WidgetState::SELECTED | WidgetState::FOCUS_VISIBLE);
-            row.push(toggle.into_any_element(), Some(pointer), lifted);
+            let layer = if lifted {
+                RowLayer::Lifted
+            } else {
+                RowLayer::Rest
+            };
+            row.push(toggle.into_any_element(), Some(pointer), layer);
         }
         let [track_top, track_right, track_bottom, track_left] = look.drawn_track_padding(rem);
         // A tab group of its own: the segments' Tab order is their index
@@ -667,12 +676,24 @@ const SEGMENT_RING: RingHomes = RingHomes {
 /// The row of a [`SegmentedControl`]: its segments and lines laid out once
 /// as a flex row (reversed right to left), each laid out and given its
 /// hitboxes in index order, so in a shared column the later segment takes
-/// the pointer; painted in two passes, the segments that show no highlight
-/// first, then those hovered, pressed, focused or selected, in index order
-/// (kde-more.md K25).
+/// the pointer; painted in a pass a [`RowLayer`], the segments that show no
+/// highlight first, then those hovered, pressed, focused or selected, in
+/// index order (kde-more.md K25), then the lines that lie over segments.
 struct SegmentRow {
     rtl: bool,
-    items: Vec<(AnyElement, Option<FramePointer>, bool)>,
+    items: Vec<(AnyElement, Option<FramePointer>, RowLayer)>,
+}
+
+/// What an item of a [`SegmentRow`] is painted with, the lowest first.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RowLayer {
+    /// The segments that show no highlight, and the lines between segments.
+    Rest,
+    /// The segments that show one.
+    Lifted,
+    /// The lines that reach over the segments beside them, a chosen one's
+    /// fill too, whichever side of it they stand on.
+    Line,
 }
 
 impl SegmentRow {
@@ -683,10 +704,11 @@ impl SegmentRow {
         }
     }
 
-    /// `element`, a segment where `pointer` is its frame's slot, `lifted`
-    /// where it shows a highlight whatever the pointer does.
-    fn push(&mut self, element: AnyElement, pointer: Option<FramePointer>, lifted: bool) {
-        self.items.push((element, pointer, lifted));
+    /// `element`, a segment where `pointer` is its frame's slot, painted
+    /// with `layer`, or as one that shows a highlight while the pointer
+    /// gives it one.
+    fn push(&mut self, element: AnyElement, pointer: Option<FramePointer>, layer: RowLayer) {
+        self.items.push((element, pointer, layer));
     }
 }
 
@@ -752,19 +774,19 @@ impl Element for SegmentRow {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let lifted: Vec<bool> = self
+        let layers: Vec<RowLayer> = self
             .items
             .iter()
-            .map(|(_, pointer, lifted)| {
-                *lifted
-                    || pointer
-                        .as_ref()
-                        .is_some_and(|p| p.look(window) != FrameLook::Rest)
+            .map(|(_, pointer, layer)| {
+                let pointed = pointer
+                    .as_ref()
+                    .is_some_and(|p| p.look(window) != FrameLook::Rest);
+                if pointed { RowLayer::Lifted } else { *layer }
             })
             .collect();
-        for pass in [false, true] {
-            for ((element, ..), &up) in self.items.iter_mut().zip(&lifted) {
-                if up == pass {
+        for pass in [RowLayer::Rest, RowLayer::Lifted, RowLayer::Line] {
+            for ((element, ..), &layer) in self.items.iter_mut().zip(&layers) {
+                if layer == pass {
                     element.paint(window, cx);
                 }
             }
