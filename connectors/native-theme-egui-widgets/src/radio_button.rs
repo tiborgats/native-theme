@@ -8,6 +8,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::{Role, ThemeAtlas};
 
 use crate::contained::{self, Room};
+use crate::fade::OwnParts;
 use crate::indicator::{self, Indicator, Outline};
 use crate::menu::mnemonic::{self, Keep, Marked};
 use crate::parts::Parts;
@@ -176,13 +177,17 @@ impl Look {
 /// egui's radio button, `checked` or not, its text `text` taking `label`, added to `ui` as widget
 /// `id`, and its parts recorded. Where the theme `r` states how its indicator is painted or how
 /// it changes ([`indicator::stated`]), the circle and the dot are painted here, at `state`,
-/// `ground` the colour under the radio button; else they are egui's. In the `room` its container
-/// states, where it states one.
+/// `ground` the colour under the radio button and the parts of a disabled one that take no fade
+/// over it; else they are egui's. In the `room` its container states, where it states one.
 fn add_circle(
     ui: &mut egui::Ui,
     id: egui::Id,
     (checked, text, label, room): (bool, egui::WidgetText, egui::Vec2, Option<Room>),
-    (r, state, ground): (&NtResolvedTheme, WidgetState, Option<egui::Color32>),
+    (r, state, ground): (
+        &NtResolvedTheme,
+        WidgetState,
+        (Option<egui::Color32>, OwnParts),
+    ),
 ) -> egui::Response {
     let radio = &r.radio;
     let rest = radio.indicator(WidgetState::NONE);
@@ -247,7 +252,14 @@ fn add_circle(
             bg_fill: own.fg_stroke.color,
             ..own
         };
-        let (fill, _) = indicator::look_of(ui, &part, &own, ground);
+        // over the circle's fill where that is not faded
+        let (under, kept) = ground;
+        let under = under.map(|under| if kept.fill { look(state).0 } else { under });
+        let kept = OwnParts {
+            fill: kept.mark,
+            ..kept
+        };
+        let (fill, _) = indicator::look_of(ui, &part, &own, (under, kept));
         let fill = opacity.map_or(fill, |c| fill.gamma_multiply(c));
         ui.painter().circle_filled(dot.center(), radius, fill);
     };
@@ -348,7 +360,24 @@ impl egui::Widget for RadioButton {
             });
         };
         let ground = backdrop.or(Look::of(r).background);
-        scope::open_faded(ui, Role::Radio, checked, enabled, ground, |ui| {
+        let shown = if checked {
+            WidgetState::CHECKED
+        } else {
+            WidgetState::NONE
+        };
+        let own = OwnParts::of(
+            WidgetState::DISABLED | shown,
+            |q| r.radio.indicator(q),
+            |q| {
+                reads::fill_of(&r.radio.dot(q), "radio.dot.fill")
+                    .ok()
+                    .flatten()
+            },
+            |q| r.radio.label(q),
+        );
+        let under = ground.map(|ground| (ground, own));
+        let ground = (ground, own);
+        scope::open_faded(ui, Role::Radio, checked, enabled, under, |ui| {
             // a marked label laid in the label's font, split at its mark and keeping its start
             // while its line shows (K637, K709)
             let mut underlined = None;

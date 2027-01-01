@@ -331,7 +331,7 @@ fn a_click_on_a_number_box_moves_nothing_under_it() -> TestResult {
                 stage.ctx.memory(|m| m.focused()).is_some(),
                 "{preset:?} {role:?}: the click was to open the field"
             );
-            if (after - before).abs() > 0.5 {
+            if (after - before).abs() > 0.01 {
                 wrong.push(format!("{preset:?} {role:?}: {before} to {after}"));
             }
         }

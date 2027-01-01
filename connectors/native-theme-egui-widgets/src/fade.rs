@@ -3,7 +3,7 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    IconStated, IconStyle, ResolvedTheme, StyleQuery, TextStyle, WidgetState,
+    IconStated, IconStyle, PartStyle, ResolvedTheme, StyleQuery, TextStyle, WidgetState,
 };
 
 use crate::{reads, text};
@@ -24,16 +24,57 @@ use crate::{reads, text};
 /// `Ui::disable`, for a widget egui paints from those cells (a `Checkbox`, a `RadioButton`).
 /// Where `disabled_alpha` is 1 the platform dims by colour alone, and it is `Ui::disable`: the
 /// colours stay as stated.
+///
+/// Every colour the cells hold is faded. A widget of this crate leaves out the parts the theme
+/// gives a disabled colour of their own, other than the enabled one: each is drawn in it as
+/// stated.
 pub fn fade_as_one(ui: &mut egui::Ui, ground: egui::Color32) {
+    fade_others(ui, ground, OwnParts::default());
+}
+
+/// [`fade_as_one`] of every part but those `own` names.
+pub(crate) fn fade_others(ui: &mut egui::Ui, ground: egui::Color32, own: OwnParts) {
     let alpha = ui.visuals().disabled_alpha();
     if alpha >= 1.0 {
         ui.disable();
         return;
     }
     let opacity = ui.opacity();
-    fade_cells(ui.visuals_mut(), ground, alpha);
+    fade_cells(ui.visuals_mut(), ground, alpha, own);
     ui.disable();
     ui.set_opacity(opacity);
+}
+
+/// The parts of a disabled check box or radio button the theme gives a colour of their own
+/// ([`own_disabled`]): each is drawn in it as stated, and the fade dims the others alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct OwnParts {
+    /// The box's or the circle's fill.
+    pub(crate) fill: bool,
+    /// Its line.
+    pub(crate) line: bool,
+    /// The check mark's or the dot's colour.
+    pub(crate) mark: bool,
+    pub(crate) label: bool,
+}
+
+impl OwnParts {
+    /// Those of a control at `state`, a disabled one's: `part` its box or circle, `mark` its
+    /// mark's colour, `label` its label.
+    pub(crate) fn of(
+        state: WidgetState,
+        part: impl Fn(WidgetState) -> PartStyle,
+        mark: impl Fn(WidgetState) -> Option<egui::Color32>,
+        label: impl Fn(WidgetState) -> TextStyle,
+    ) -> Self {
+        let fill = |q| reads::fill_of(&part(q), "indicator.fill").ok().flatten();
+        Self {
+            fill: own_disabled(state, fill).is_some(),
+            line: own_disabled(state, |q| reads::stroke_color_of(&part(q))).is_some(),
+            mark: own_disabled(state, mark).is_some(),
+            label: own_disabled_label(state, label).is_some(),
+        }
+    }
 }
 
 /// The fade a disabled calling `ui` gave its painter, read before a widget's scope opens:
@@ -52,16 +93,16 @@ pub(crate) fn outer_fade(ui: &egui::Ui) -> Option<(f32, f32)> {
     (!ui.is_enabled() && alpha > 0.0 && alpha < 1.0).then(|| (alpha, before()))
 }
 
-/// [`fade_as_one`] inside a scope whose calling `Ui` was disabled already, with its
+/// [`fade_others`] inside a scope whose calling `Ui` was disabled already, with its
 /// [`outer_fade`]: the scope's cells faded by that `alpha`, which becomes the scope's
 /// `disabled_alpha`, and the painter set back to `opacity`.
 pub(crate) fn fade_as_one_under(
     ui: &mut egui::Ui,
-    ground: egui::Color32,
+    (ground, own): (egui::Color32, OwnParts),
     (alpha, opacity): (f32, f32),
 ) {
     let visuals = ui.visuals_mut();
-    fade_cells(visuals, ground, alpha);
+    fade_cells(visuals, ground, alpha, own);
     visuals.disabled_alpha = alpha;
     ui.set_opacity(opacity);
 }
@@ -316,19 +357,86 @@ pub(crate) fn refaded<R>(
 }
 
 /// The resting cells' colours composed over what lies under them and faded by `alpha` over
-/// `ground` ([`fade_as_one`]).
-fn fade_cells(visuals: &mut egui::Visuals, ground: egui::Color32, alpha: f32) {
+/// `ground` ([`fade_as_one`]), but for the parts `own` names; what lies on a fill that is not
+/// faded fades over that fill.
+fn fade_cells(visuals: &mut egui::Visuals, ground: egui::Color32, alpha: f32, own: OwnParts) {
     let fade = |colour: egui::Color32| faded(ground, colour, alpha);
+    if own.label != own.mark && visuals.override_text_color.is_none() {
+        // egui letters the label in the mark's colour
+        visuals.override_text_color = Some(visuals.widgets.inactive.text_color());
+    }
     let widgets = &mut visuals.widgets;
     for cell in [&mut widgets.noninteractive, &mut widgets.inactive] {
         let fill = ground.blend(cell.bg_fill);
-        cell.bg_fill = fade(fill);
-        cell.bg_stroke.color = fade(fill.blend(cell.bg_stroke.color));
-        cell.fg_stroke.color = fade(fill.blend(cell.fg_stroke.color));
+        let on_fill =
+            |colour: &mut egui::Color32| *colour = over(ground, (fill, own.fill), *colour, alpha);
+        if !own.fill {
+            cell.bg_fill = fade(fill);
+        }
+        if !own.line {
+            on_fill(&mut cell.bg_stroke.color);
+        }
+        if !own.mark {
+            on_fill(&mut cell.fg_stroke.color);
+        }
     }
-    visuals.override_text_color = visuals
-        .override_text_color
-        .map(|colour| fade(ground.blend(colour)));
+    if !own.label {
+        visuals.override_text_color = visuals
+            .override_text_color
+            .map(|colour| fade(ground.blend(colour)));
+    }
+}
+
+/// `colour` on `fill`, the opaque colour of the part it lies on, where a disabled control over
+/// `ground` is faded by `alpha`: the two fade over `ground` as one, or `colour` alone over `fill`
+/// where that is `kept`, a colour the theme gives the disabled part of its own.
+pub(crate) fn over(
+    ground: egui::Color32,
+    (fill, kept): (egui::Color32, bool),
+    colour: egui::Color32,
+    alpha: f32,
+) -> egui::Color32 {
+    faded(if kept { fill } else { ground }, fill.blend(colour), alpha)
+}
+
+/// A control faded as one widget that a widget of this crate paints, for what lies on one part of
+/// it: the colour faded over, the part's colour unfaded, and how much of the control is left.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Faded {
+    base: egui::Color32,
+    fill: egui::Color32,
+    alpha: f32,
+}
+
+impl Faded {
+    /// For what lies on `ground`, the colour under the control.
+    pub(crate) fn over(ground: egui::Color32, alpha: f32) -> Self {
+        Self {
+            base: ground,
+            fill: ground,
+            alpha,
+        }
+    }
+
+    /// `colour` as the faded control shows it: as it is where it is `own`, one the theme gives
+    /// the disabled part of its own ([`own_disabled`]).
+    pub(crate) fn shown(self, (colour, own): (egui::Color32, bool)) -> egui::Color32 {
+        if own {
+            return colour;
+        }
+        faded(self.base, self.fill.blend(colour), self.alpha)
+    }
+
+    /// The fade of what lies on `fill`, a part on this one: over that part where its colour is
+    /// `own`, as it is not faded itself.
+    pub(crate) fn on(self, (fill, own): (egui::Color32, bool)) -> Self {
+        let fill = self.fill.blend(fill);
+        Self {
+            base: if own { fill } else { self.base },
+            fill,
+            ..self
+        }
+    }
 }
 
 /// An opaque `colour` faded by `alpha` over `ground`: the pixel a control faded as one shows

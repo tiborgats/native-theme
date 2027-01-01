@@ -9,8 +9,9 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{FlagFades, ThemeAtlas, egui};
 
+use crate::fade::{self, OwnParts};
 use crate::motion::way;
-use crate::{fade, reads};
+use crate::reads;
 
 /// What an indicator's widget states beside its part: `checked_fill_alpha`, `hover_line_over`.
 pub(crate) type Stated = (Option<f32>, Option<bool>);
@@ -577,12 +578,12 @@ pub(crate) fn inset_box(
 
 /// The fill and the line the theme states of `part`, `own`'s where it states none; those of a
 /// disabled widget faded over `ground`, the colour under it, where its cells are
-/// ([`fade::fade_as_one`]).
+/// ([`fade::fade_others`]), but for the fill and the line `kept` names.
 pub(crate) fn look_of(
     ui: &egui::Ui,
     part: &PartStyle,
     own: &egui::style::WidgetVisuals,
-    ground: Option<egui::Color32>,
+    (ground, kept): (Option<egui::Color32>, OwnParts),
 ) -> (egui::Color32, egui::Stroke) {
     let stated = reads::fill_of(part, "indicator.fill").ok().flatten();
     let width = reads::stroke_width_of(part).unwrap_or(own.bg_stroke.width);
@@ -590,14 +591,19 @@ pub(crate) fn look_of(
     let alpha = ui.visuals().disabled_alpha();
     let ground = ground.filter(|_| !ui.is_enabled() && alpha < 1.0);
     let under = ground.map(|ground| ground.blend(stated.unwrap_or(own.bg_fill)));
-    let faded = |color: egui::Color32| match ground.zip(under) {
-        Some((ground, under)) => fade::faded(ground, under.blend(color), alpha),
-        None => color,
+    let faded = |color: egui::Color32, (own, on_kept): (bool, bool)| match ground.zip(under) {
+        Some((ground, under)) if !own => fade::over(ground, (under, on_kept), color, alpha),
+        _ => color,
     };
     // `own` is faded already
     (
-        stated.map_or(own.bg_fill, faded),
-        egui::Stroke::new(width, color.map_or(own.bg_stroke.color, faded)),
+        stated.map_or(own.bg_fill, |fill| faded(fill, (kept.fill, false))),
+        egui::Stroke::new(
+            width,
+            color.map_or(own.bg_stroke.color, |line| {
+                faded(line, (kept.line, kept.fill))
+            }),
+        ),
     )
 }
 

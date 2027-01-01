@@ -696,9 +696,10 @@ fn input_role(
 /// line leaves of the least height (`interact_size.y`), floored to the whole points egui pads by:
 /// egui lays a field's text at the top of its box (`TextEditStyle`, `align2`, egui 0.38.1
 /// `src/theme/default_style.rs`), where a theme that states a small padding or none (adwaita)
-/// and a least height has it in the middle. And the least height is at least the field's, its line
-/// and its padding: a `DragValue` at rest is a button whose text has no line spacing, and would be
-/// less high than the field it turns into at a click. Nothing where no row is measured.
+/// and a least height has it in the middle. And where the field's line is spaced, the least height
+/// is at least the field's, its line and its padding: a `DragValue` at rest is a button whose text
+/// has no line spacing, and would be less high than the field it turns into at a click. Nothing
+/// where no row is measured.
 fn field_height(s: &mut egui::Style, cx: &Cx<'_>) {
     let Some(row) = cx.defs.and_then(|defs| {
         let font = s.text_styles.get(&TextStyle::Body)?;
@@ -709,8 +710,10 @@ fn field_height(s: &mut egui::Style, cx: &Cx<'_>) {
     let line = row + s.spacing.extra_text_line_spacing;
     let room = clamp_length(((s.spacing.interact_size.y - line) / 2.0).floor());
     s.spacing.button_padding.y = s.spacing.button_padding.y.max(room);
-    let height = (line + 2.0 * s.spacing.button_padding.y.round()).ceil();
-    s.spacing.interact_size.y = s.spacing.interact_size.y.max(clamp_length(height));
+    if s.spacing.extra_text_line_spacing > 0.0 {
+        let height = (line + 2.0 * s.spacing.button_padding.y.round()).ceil();
+        s.spacing.interact_size.y = s.spacing.interact_size.y.max(clamp_length(height));
+    }
 }
 
 /// The field's own line box where the theme states one (`input.text(NONE).line_height`), in

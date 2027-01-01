@@ -14,6 +14,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{Note, disabled_label, focus_by_key, padding_of, register_focus_shape};
 
+use crate::fade::{Faded, own_disabled};
 use crate::indicator::{Outline, under_line};
 use crate::parts::Parts;
 use crate::{keys, layers, motion, reads, scope, text};
@@ -236,25 +237,6 @@ struct Segment {
     on_top: bool,
 }
 
-/// A control faded as one widget ([`crate::fade`]): the colour under it and how much of it is
-/// left.
-#[derive(Clone, Copy)]
-pub(super) struct Faded {
-    pub(super) ground: egui::Color32,
-    pub(super) alpha: f32,
-}
-
-impl Faded {
-    /// `colour` on `under`, which lies on the ground, as the faded control shows it.
-    fn over(self, under: egui::Color32, colour: egui::Color32) -> egui::Color32 {
-        crate::fade::faded(
-            self.ground,
-            self.ground.blend(under).blend(colour),
-            self.alpha,
-        )
-    }
-}
-
 /// The segments `labels` in the segmented control's scope `ui`, laid as `boxes` says, faded
 /// where `faded` says so; a click on one sets `selected` to its index and marks the answer
 /// changed.
@@ -350,6 +332,12 @@ pub(super) fn show(
             parts.push(format!("segment_{i}"), rect);
             answers.push((response, held));
         }
+        let off = WidgetState::DISABLED;
+        let own_track =
+            own_disabled(off, |q| reads::fill(&sc.track(q), home, &mut Vec::new())).is_some();
+        let shown = |faded: Option<Faded>, (colour, own)| {
+            faded.map_or(colour, |faded| faded.shown((colour, own)))
+        };
         let mut drawn = Vec::with_capacity(count);
         for (i, ((response, held), (text, galley))) in answers.into_iter().zip(segments).enumerate()
         {
@@ -401,16 +389,21 @@ pub(super) fn show(
                     v.widgets.inactive.text_color()
                 }
             });
-            let over = |under: egui::Color32, colour| match faded {
-                Some(faded) => faded.over(track_fill.blend(under), colour),
-                None => colour,
+            let own = |color: &dyn Fn(SegmentLook) -> Option<egui::Color32>| {
+                let own = own_disabled(state, |q| color(SegmentLook::of(r, q, place)));
+                faded.is_some() && own.is_some()
             };
+            let own_fill = own(&|look| look.fill);
+            let on_track = faded.map(|faded| faded.on((track_fill, own_track)));
+            let on_segment = on_track.map(|track| track.on((fill, own_fill)));
+            let own_line = own(&|look| look.line.map(|line| line.color));
+            let own_label = own(&|look| look.label);
             drawn.push(Segment {
                 rect: response.rect,
                 corners,
-                fill: over(egui::Color32::TRANSPARENT, fill),
-                line: egui::Stroke::new(line.width, over(fill, line.color)),
-                label: over(fill, label),
+                fill: shown(on_track, (fill, own_fill)),
+                line: egui::Stroke::new(line.width, shown(on_segment, (line.color, own_line))),
+                label: shown(on_segment, (label, own_label)),
                 galley,
                 text: sc.label(StyleQuery::new(state).position(place)),
                 on_top: state.intersects(
@@ -423,14 +416,12 @@ pub(super) fn show(
             });
         }
 
-        let on_ground = |colour| match faded {
-            Some(faded) => faded.over(egui::Color32::TRANSPARENT, colour),
-            None => colour,
-        };
+        let own_line = own_disabled(off, |q| reads::stroke_color_of(&sc.track(q))).is_some();
+        let track_line_color = shown(faded, (track_line.color, own_line));
         Outline::Box(outer, ui.visuals().widgets.inactive.corner_radius).paint(
             ui.painter(),
-            Some(on_ground(track_fill)),
-            egui::Stroke::new(track_line.width, on_ground(track_line.color)),
+            Some(shown(faded, (track_fill, own_track))),
+            egui::Stroke::new(track_line.width, track_line_color),
             under_line(&track),
         );
         for on_top in [false, true] {

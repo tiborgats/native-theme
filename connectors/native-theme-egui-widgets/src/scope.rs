@@ -4,6 +4,8 @@ use native_theme_egui::convert::clamp_length;
 use native_theme_egui::egui;
 use native_theme_egui::{NativeThemeUiExt as _, Role, RoleVariant, ThemeAtlas};
 
+use crate::fade::OwnParts;
+
 /// Run `add` in `role`'s scope: the `Disabled` variant with `Ui::disable` called inside it
 /// when `enabled` is `false` or the calling `Ui` is disabled (`egui/src/ui.rs:497-502`), the
 /// `Normal` one otherwise. The `Disabled` cell carries the platform's disabled colours and
@@ -33,15 +35,15 @@ pub(crate) fn open_selected<R>(
 }
 
 /// [`open_selected`], and where `ground` is given a control disabled here is faded as one
-/// widget over it ([`crate::fade::fade_as_one`]) instead of by `Ui::disable` alone, and one
-/// whose calling `Ui` is disabled is faded as one by that `Ui`'s `disabled_alpha`, the fade
-/// egui gave its painter taken back ([`crate::fade::outer_fade`]).
+/// widget over its colour, but for the parts it names ([`crate::fade::fade_others`]), instead of
+/// by `Ui::disable` alone, and one whose calling `Ui` is disabled is faded as one by that `Ui`'s
+/// `disabled_alpha`, the fade egui gave its painter taken back ([`crate::fade::outer_fade`]).
 pub(crate) fn open_faded<R>(
     ui: &mut egui::Ui,
     role: Role,
     selected: bool,
     enabled: bool,
-    ground: Option<egui::Color32>,
+    ground: Option<(egui::Color32, OwnParts)>,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     open_faded_with(ui, role, selected, enabled, ground, |_, _| {}, add)
@@ -54,7 +56,7 @@ pub(crate) fn open_faded_with<R>(
     role: Role,
     selected: bool,
     enabled: bool,
-    ground: Option<egui::Color32>,
+    ground: Option<(egui::Color32, OwnParts)>,
     prepare: impl FnOnce(&mut egui::Ui, bool),
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
@@ -97,7 +99,7 @@ fn scoped<R>(
     ui: &mut egui::Ui,
     role: Role,
     (selected, enabled): (bool, bool),
-    ground: Option<egui::Color32>,
+    ground: Option<(egui::Color32, OwnParts)>,
     prepare: impl FnOnce(&mut egui::Ui, bool),
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::InnerResponse<R> {
@@ -116,7 +118,7 @@ fn scoped<R>(
         prepare(ui, !(enabled && outer));
         if !enabled && outer {
             match ground {
-                Some(ground) => crate::fade::fade_as_one(ui, ground),
+                Some((ground, own)) => crate::fade::fade_others(ui, ground, own),
                 None => ui.disable(),
             }
         } else if let (Some(ground), Some(under)) = (ground, under) {

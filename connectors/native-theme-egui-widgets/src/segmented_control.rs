@@ -3,7 +3,7 @@
 use native_theme_egui::convert::u8_from_f32_saturating;
 use native_theme_egui::egui::{self, accesskit};
 use native_theme_egui::native_theme::{
-    Direction, ResolvedTheme as NtResolvedTheme, StyleQuery, WidgetState,
+    Direction, PartStyle, ResolvedTheme as NtResolvedTheme, StyleQuery, WidgetState,
 };
 use native_theme_egui::{
     NativeThemeUiExt as _, Note, Role, RoleVariant, ThemeAtlas, disabled_label, padding_of,
@@ -176,7 +176,51 @@ struct DisabledLook {
     selected_label: Option<egui::Color32>,
 }
 
+/// The parts of a disabled control in one frame the theme gives a colour of their own, other
+/// than the enabled one ([`crate::fade::own_disabled`]): each is drawn in it as stated, and the
+/// fade dims the others alone.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct OwnDisabled {
+    track: bool,
+    line: bool,
+    separator: bool,
+    segment: bool,
+    selected: bool,
+    label: bool,
+    selected_label: bool,
+}
+
 impl DisabledLook {
+    /// Which of the colours this look holds are the theme `r`'s own for a disabled part.
+    fn own(&self, r: &NtResolvedTheme) -> OwnDisabled {
+        let sc = &r.segmented_control;
+        let off = WidgetState::DISABLED;
+        let chosen = off | WidgetState::SELECTED;
+        let fill = |part: PartStyle| {
+            reads::fill(
+                &part,
+                "segmented_control.segment(NONE).fill",
+                &mut Vec::new(),
+            )
+        };
+        let own = |held: Option<egui::Color32>,
+                   state: WidgetState,
+                   color: &dyn Fn(WidgetState) -> Option<egui::Color32>| {
+            held.is_some() && crate::fade::own_disabled(state, color).is_some()
+        };
+        let segment = |q| fill(sc.segment(q));
+        let label = |q| text_color_of(&sc.label(q));
+        OwnDisabled {
+            track: own(self.track, off, &|q| fill(sc.track(q))),
+            line: own(self.line, off, &|q| reads::stroke_color_of(&sc.track(q))),
+            separator: own(self.separator, off, &|q| fill(sc.separator(q))),
+            segment: own(self.segment, off, &segment),
+            selected: own(self.selected, chosen, &segment),
+            label: own(self.label, off, &label),
+            selected_label: own(self.selected_label, chosen, &label),
+        }
+    }
+
     fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) -> Self {
         let sc = &r.segmented_control;
         let off = WidgetState::DISABLED;
@@ -365,7 +409,7 @@ impl egui::Widget for SegmentedControl<'_> {
                         let faded = disabled.and_then(|(ground, before)| {
                             let alpha = ui.visuals().disabled_alpha();
                             ui.set_opacity(before);
-                            (alpha < 1.0).then_some(boxes::Faded { ground, alpha })
+                            (alpha < 1.0).then_some(crate::fade::Faded::over(ground, alpha))
                         });
                         return boxes::show(
                             ui,
@@ -403,7 +447,8 @@ impl egui::Widget for SegmentedControl<'_> {
                     if let Some((ground, before)) = disabled {
                         let alpha = ui.visuals().disabled_alpha();
                         if alpha < 1.0 {
-                            fade_as_one(&mut outline, ui.visuals_mut(), ground, alpha);
+                            let own = look.disabled.own(r);
+                            fade_as_one(&mut outline, ui.visuals_mut(), (ground, alpha), own);
                         }
                         ui.set_opacity(before);
                     }
@@ -772,26 +817,41 @@ fn keep_resting_margin(v: &mut egui::Visuals) {
 /// on and faded over `ground` -- the group fill and the outline over `ground`, as the iced
 /// connector lays them and `docs/platform-facts.md` §2.25 composites them, the lines and each
 /// segment's fill, where it has one, over the group, each label over its segment -- so a part
-/// keeps its colour on the part under it and the whole fades. A disabled segment is in its
+/// keeps its colour on the part under it and the whole fades. A part of `own` is drawn as
+/// stated, and what lies on it fades over it. A disabled segment is in its
 /// `inactive` state, as egui hovers no disabled widget (`egui/src/context.rs:1496-1500`).
-fn fade_as_one(outline: &mut Outline, v: &mut egui::Visuals, ground: egui::Color32, alpha: f32) {
-    let fade = |colour: egui::Color32| crate::fade::faded(ground, colour, alpha);
+fn fade_as_one(
+    outline: &mut Outline,
+    v: &mut egui::Visuals,
+    (ground, alpha): (egui::Color32, f32),
+    own: OwnDisabled,
+) {
     let group = ground.blend(outline.group);
-    outline.stroke.color = fade(ground.blend(outline.stroke.color));
-    outline.lines = fade(group.blend(outline.lines));
-    outline.group = fade(group);
+    // the colour the parts on the group fade over, and the parts on a segment
+    let base = if own.track { group } else { ground };
+    let over = |base, fill: (egui::Color32, bool), own: bool, colour: &mut egui::Color32| {
+        if !own {
+            *colour = crate::fade::over(base, fill, *colour, alpha);
+        }
+    };
+    over(ground, (ground, false), own.line, &mut outline.stroke.color);
+    over(base, (group, false), own.separator, &mut outline.lines);
+    over(ground, (ground, false), own.track, &mut outline.group);
     // egui letters both in the override where there is one
     let letters = v.override_text_color.take();
     let idle = &mut v.widgets.inactive;
+    idle.fg_stroke.color = letters.unwrap_or(idle.fg_stroke.color);
+    v.selection.stroke.color = letters.unwrap_or(v.selection.stroke.color);
     let segment = group.blend(idle.weak_bg_fill);
     if idle.weak_bg_fill != egui::Color32::TRANSPARENT {
-        idle.weak_bg_fill = fade(segment);
+        over(base, (group, false), own.segment, &mut idle.weak_bg_fill);
     }
-    idle.fg_stroke.color = fade(segment.blend(letters.unwrap_or(idle.fg_stroke.color)));
+    let on = (segment, own.segment);
+    over(base, on, own.label, &mut idle.fg_stroke.color);
     let selected = group.blend(v.selection.bg_fill);
-    v.selection.bg_fill = fade(selected);
-    let label = letters.unwrap_or(v.selection.stroke.color);
-    v.selection.stroke.color = fade(selected.blend(label));
+    over(base, (group, false), own.selected, &mut v.selection.bg_fill);
+    let on = (selected, own.selected);
+    over(base, on, own.selected_label, &mut v.selection.stroke.color);
 }
 
 /// The corners of `rect`, a part of `inside`, that lie on `inside`'s own corners, rounded to

@@ -9,6 +9,7 @@ use native_theme_egui::native_theme::{
 use native_theme_egui::{Role, ThemeAtlas, mixed_checkbox_state, stroke_color_over};
 
 use crate::contained::{self, Room};
+use crate::fade::OwnParts;
 use crate::indicator::{self, Indicator, Outline};
 use crate::menu::mnemonic::{self, Keep, Marked};
 use crate::parts::Parts;
@@ -162,6 +163,7 @@ impl egui::Widget for CheckBox<'_> {
         };
         let ground = backdrop.or(reads::window_background(r));
         let selected = *checked && !indeterminate;
+        let own = own_parts(r, *checked, indeterminate);
         let over = |ui: &mut egui::Ui, disabled: bool| {
             if indeterminate {
                 let scheme = ui.ctx().theme();
@@ -183,8 +185,9 @@ impl egui::Widget for CheckBox<'_> {
             let label = |q| r.checkbox.label(q);
             !ui.is_enabled() && fade::own_disabled_label(WidgetState::DISABLED, label).is_some()
         });
+        let under = ground.map(|ground| (ground, own));
         fade::refaded(ui, alpha, |ui| {
-            scope::open_faded_with(ui, Role::Checkbox, selected, enabled, ground, over, |ui| {
+            scope::open_faded_with(ui, Role::Checkbox, selected, enabled, under, over, |ui| {
                 let id = ui.next_auto_id();
                 keys::add(ui, id, keys::Enter::Passes, |ui, press| {
                     // Alt and its letter of this pass, before the box is laid: toggled and focused
@@ -211,6 +214,7 @@ impl egui::Widget for CheckBox<'_> {
                     if press.held {
                         state |= WidgetState::PRESSED;
                     }
+                    let ground = (ground, own);
                     let painted = Painted { r, state, ground };
                     let mut response = add_box(
                         ui,
@@ -231,6 +235,23 @@ impl egui::Widget for CheckBox<'_> {
             })
         })
     }
+}
+
+/// The parts of a disabled check box, `checked` or not, half checked where `indeterminate`, the
+/// theme gives a colour of their own.
+fn own_parts(r: &ResolvedTheme, checked: bool, indeterminate: bool) -> OwnParts {
+    let c = &r.checkbox;
+    let shown = match (indeterminate, checked) {
+        (true, _) => mixed_checkbox_state(r),
+        (false, true) => WidgetState::CHECKED,
+        (false, false) => WidgetState::NONE,
+    };
+    OwnParts::of(
+        WidgetState::DISABLED | shown,
+        |q| c.indicator(q),
+        |q| reads::icon(&c.checkmark(q)),
+        |q| c.label(q),
+    )
 }
 
 /// The half-checked box of a disabled check box over `visuals`, the `Disabled` cell with
@@ -298,8 +319,8 @@ struct Painted<'a> {
     r: &'a ResolvedTheme,
     /// The box's state but for its check.
     state: WidgetState,
-    /// The colour under it.
-    ground: Option<egui::Color32>,
+    /// The colour under it, and the parts of a disabled one that take no fade over it.
+    ground: (Option<egui::Color32>, OwnParts),
 }
 
 /// egui's check box of `checked`, labelled `atoms`, half checked where `indeterminate`, added

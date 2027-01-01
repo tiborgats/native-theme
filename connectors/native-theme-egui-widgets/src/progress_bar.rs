@@ -7,11 +7,12 @@ use std::time::Duration;
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, PartStyle, ProgressLabelLayout, ProgressShortFill, ResolvedTheme as NtResolvedTheme,
-    TextStyle, WidgetState,
+    Direction, PartStyle, ProgressLabelLayout, ProgressShortFill, ProgressStripes,
+    ResolvedTheme as NtResolvedTheme, TextStyle, WidgetState,
 };
 use native_theme_egui::{Note, Role, ThemeAtlas};
 
+use crate::fade::Faded;
 use crate::indicator::{
     Outline, fill_end, inset_box, line_centre, line_inset, off_half, under_line,
 };
@@ -234,6 +235,39 @@ pub(crate) struct Busy {
     /// way where the theme states them seen moving against the reading direction
     /// (`indeterminate_reversed`, K532).
     pub(crate) leftwards: bool,
+    /// The colours of a disabled bar that take no fade.
+    own: OwnBusy,
+}
+
+/// The parts of a disabled busy bar the theme gives a colour of their own, other than the
+/// enabled one ([`fade::own_disabled`]): each is drawn in it as stated, and the fade dims the
+/// others alone.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct OwnBusy {
+    track: bool,
+    line: bool,
+    first: bool,
+    second: bool,
+    fill_line: bool,
+}
+
+impl OwnBusy {
+    /// Those of `r`, whose bands are `stripes`.
+    fn of(r: &NtResolvedTheme, stripes: &ProgressStripes) -> Self {
+        let p = &r.progress_bar;
+        let own = |color: &dyn Fn(WidgetState) -> Option<egui::Color32>| {
+            let off = WidgetState::INDETERMINATE | WidgetState::DISABLED;
+            fade::own_disabled(off, color).is_some()
+        };
+        let fill = |part: PartStyle| reads::fill(&part, BUSY_FILL_HOME, &mut Vec::new());
+        Self {
+            track: own(&|q| fill(p.track(q))),
+            line: own(&|q| reads::stroke_color_of(&p.track(q))),
+            first: own(&|q| fill(p.fill(q))),
+            second: stripes.disabled_color.is_some_and(|c| c != stripes.color),
+            fill_line: own(&|q| reads::stroke_color_of(&p.fill(q))),
+        }
+    }
 }
 
 impl Busy {
@@ -270,6 +304,11 @@ impl Busy {
             period,
             leftwards: (r.context.direction == Direction::Rtl)
                 != (r.progress_bar.indeterminate_reversed == Some(true)),
+            own: if enabled {
+                OwnBusy::default()
+            } else {
+                OwnBusy::of(r, &stripes)
+            },
         })
     }
 
@@ -440,24 +479,27 @@ fn striped(
         &mut Vec::new(),
     )
     .unwrap_or(ui.visuals().extreme_bg_color);
-    // each part's colour over those under it, faded with them where the bar is faded as one
-    let shown = |under: &[egui::Color32], colour: egui::Color32| match as_one {
-        Some(as_one) => as_one.over(&[under, &[colour]].concat()),
-        None => colour,
+    // each part's colour over those under it, faded with them where the bar is faded as one but
+    // for the colours the theme gives the disabled bar of its own
+    let own = look.own;
+    let under = as_one.map(|as_one| Faded::over(as_one.ground, as_one.alpha));
+    let on_track = under.map(|under| under.on((ground, own.track)));
+    let on_bands = on_track.map(|track| track.on((look.first, own.first)));
+    let shown = |on: Option<Faded>, (colour, own): (egui::Color32, bool)| {
+        on.map_or(colour, |on| on.shown((colour, own)))
     };
-    let bed = look.first;
     let look = &Busy {
-        first: shown(&[ground], look.first),
-        second: shown(&[ground], look.second),
+        first: shown(on_track, (look.first, own.first)),
+        second: shown(on_track, (look.second, own.second)),
         ..*look
     };
     let outline = match bar.outline {
-        Some((line, color)) => egui::Stroke::new(line, shown(&[ground], color)),
+        Some((line, color)) => egui::Stroke::new(line, shown(on_track, (color, own.line))),
         None => egui::Stroke::NONE,
     };
     Outline::Box(rect, track_radius.into()).paint_at(
         painter,
-        Some(shown(&[], ground)),
+        Some(shown(under, (ground, own.track))),
         outline,
         (under_line(track), line_inset(track)),
     );
@@ -480,7 +522,7 @@ fn striped(
         .filter(|w| *w > 0.0)
         .zip(reads::stroke_color_of(fill));
     let line = match line {
-        Some((line, color)) => egui::Stroke::new(line, shown(&[ground, bed], color)),
+        Some((line, color)) => egui::Stroke::new(line, shown(on_bands, (color, own.fill_line))),
         None => egui::Stroke::NONE,
     };
     // the bands end under the line as a fill does, each staying where it is on the bar
@@ -595,6 +637,8 @@ struct Label {
     gap: f32,
     /// From the box to the bar's edge.
     inset: f32,
+    /// Whether it is in a disabled colour of its own, which takes no fade.
+    own: bool,
 }
 
 impl Label {
@@ -619,6 +663,9 @@ impl Label {
             galley,
             gap,
             inset: inset.unwrap_or_default(),
+            own: !ui.is_enabled()
+                && fade::own_disabled_label(WidgetState::DISABLED, |q| r.progress_bar.label(q))
+                    .is_some(),
             style,
         })
     }
@@ -700,6 +747,7 @@ fn determinate(
     let sided = Some(track).filter(sided);
     let least = least_width(desired_width, min_width);
     let as_one = AsOne::of(ui, r, backdrop);
+    let taken = fade::outer_fade(ui);
     scope::open_in_line(ui, Role::ProgressBar, true, |ui| {
         let (groove, filling) = {
             let visuals = ui.visuals();
@@ -712,7 +760,8 @@ fn determinate(
                 None => bar,
             };
             // The bar faded as one is painted in the composed colours, at the opacity before the
-            // fade; the text beside the groove takes the fade by itself.
+            // fade; the text beside the groove takes the fade by itself, or none in a disabled
+            // colour of its own.
             let egui_paints = |ui: &mut egui::Ui, bar: egui::ProgressBar| {
                 if let Some(as_one) = as_one {
                     as_one.lay(ui.visuals_mut());
@@ -803,7 +852,9 @@ fn determinate(
             let response = match beside {
                 Some((label, whole)) => {
                     parts.push("groove", outer);
-                    parts.push("label", label.paint(ui, whole, rtl));
+                    let taken = taken.filter(|_| label.own);
+                    let place = fade::unfaded(ui, taken, |ui| label.paint(ui, whole, rtl));
+                    parts.push("label", place);
                     // the whole bar answers, its text too
                     ui.interact(whole, response.id, egui::Sense::hover())
                 }

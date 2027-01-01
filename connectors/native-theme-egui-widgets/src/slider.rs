@@ -15,6 +15,7 @@ use native_theme_egui::{
     register_focus_shape, stroke_width_of,
 };
 
+use crate::fade::OwnParts;
 use crate::indicator::{Outline, line_inset, under_line};
 use crate::parts::Parts;
 use crate::{layers, motion, reads, scope, text};
@@ -380,7 +381,7 @@ struct Fade {
     /// The scope's `inactive` visuals before the fade: egui's knob outline, and egui's rail and
     /// knob fill where the theme states none.
     before: egui::style::WidgetVisuals,
-    /// The colours that take no fade: a [`RangeSlider`]'s, none of a [`Slider`]'s.
+    /// The colours that take no fade.
     own: OwnDisabled,
 }
 
@@ -1330,7 +1331,9 @@ fn show_scoped(
             let shown = ui.native_scope(Role::Slider, RoleVariant::Disabled, |ui| {
                 let before = ui.visuals().widgets.inactive;
                 match under {
-                    Some(under) => crate::fade::fade_as_one_under(ui, ground, under),
+                    Some(under) => {
+                        crate::fade::fade_as_one_under(ui, (ground, OwnParts::default()), under)
+                    }
                     None => crate::fade::fade_as_one(ui, ground),
                 }
                 let fade = Fade::of(ui, ground, before);
@@ -1442,13 +1445,24 @@ impl egui::Widget for Slider<'_> {
             }
             return ui.add_enabled(enabled, slider);
         };
+        let atlas = ThemeAtlas::from_ctx(ui.ctx());
+        let own = atlas
+            .as_ref()
+            .and_then(|atlas| atlas.resolved(ui.ctx()))
+            .filter(|_| !enabled || !ui.is_enabled())
+            .map(|r| sl.own_disabled(r))
+            .unwrap_or_default();
+        let sl = Look {
+            thumb_border_color: own.thumb_line.or(sl.thumb_border_color),
+            ..sl
+        };
         let ring = ui.visuals().widgets.active.corner_radius;
         show_scoped(ui, enabled, ground, under, |ui, fade| {
             let marks = ticks.drawn(&range, tg, &sl, ui.is_enabled());
             let parts = SliderParts {
                 g: geometry,
                 sl: &sl,
-                fade,
+                fade: fade.map(|fade| Fade { own, ..fade }),
                 ticks: &ticks,
                 marks,
                 axis,
