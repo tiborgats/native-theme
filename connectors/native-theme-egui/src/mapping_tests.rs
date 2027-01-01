@@ -2027,7 +2027,8 @@ const MODEL_ONLY: &[&str] = &[
     // a table's grid line width, the line between two titles and the line under the header
     // (kde.md B22, kde-more.md K818)
     "list.grid_width",
-    // 0.8.4, K6: the strip a splitter is taken hold of in
+    // 0.8.4, K6: the strip a splitter is taken hold of in, and where a dialog stands
+    "dialog.placement",
     "splitter.grab_width",
     "list.header_separator(NONE).min_size[0]",
     "list.header(NONE).stroke.width",

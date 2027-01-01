@@ -980,6 +980,12 @@ leaf    = "dialog.border.line_width"
 verdict = "scoped"
 sinks   = [{ path = "stroke.width", surface = "dialog" }]
 
+["dialog.placement"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no place; centred over its window, the one place the model names, which is where the widget and egui's own Modal stand"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog, centred over its window; egui's Modal has no other place"
+
 ["dialog.title.color"]
 leaf    = "dialog.title_font.color"
 verdict   = "derived"
