@@ -23,7 +23,7 @@ use gpui_base::{
     LayoutDirection, ScrollBounce, Scrollbar as BaseScrollbar, ScrollbarAxis, ScrollbarHandle,
     ScrollbarMode, StyledExt as _,
 };
-use native_theme::{Orientation, PartStated, ResolvedTheme, StyleQuery, WidgetState};
+use native_theme::{Edges, Orientation, PartStated, ResolvedTheme, StyleQuery, WidgetState};
 
 use super::dim::Dim;
 use super::frame::{Fading, or_filled, or_rounded, theme_shown};
@@ -87,11 +87,14 @@ const CORNER: &str = "native-scroll-bar-corner";
 /// ends of the bar (the top and the bottom one, a horizontal bar's left and
 /// right one), the track is painted from that far inside one end to that far
 /// inside the other, and the handle runs between them; the pointer keeps the
-/// whole.
+/// whole. The track's `padding` there is room inside the track the handle
+/// does not enter, and the handle's own `margin` there is a part of its length,
+/// its least one too, that is not drawn: a press in it is on the handle.
 ///
 /// A press on the handle holds it, in a floating bar one beside it too, at
 /// any place across the bar and, where the handle stands at an end of the
-/// track, in the track's margin there; a press on the track moves the handle's
+/// track, in the track's margin there, but for a track with a `padding` at
+/// that end, whose room parts the two; a press on the track moves the handle's
 /// middle to the press, as gpui-base's bar does, and a handle as long as its
 /// track, which has nowhere to go, scrolls nothing. Where the theme states
 /// `scrollbar.interaction` `QScrollBar`, that press then holds it, as Qt's
@@ -285,32 +288,62 @@ struct Metrics {
     /// How far inside the bar's start and its end the groove begins and
     /// ends, its `margin` there, none where unstated.
     ends: [Pixels; 2],
+    /// The room inside the groove's start and its end the handle does not
+    /// enter, the groove's `padding` there, none where unstated.
+    room: [Pixels; 2],
+    /// The handle's own room at its start and its end, its `margin` there,
+    /// which belongs to its length and is not drawn, none where unstated.
+    undrawn: [Pixels; 2],
     /// Whether the handle keeps as far from the groove's ends as from its
     /// side at the view's edge, gpui-base's (`scrollbar.rs`,
-    /// `ThumbGeometry`), where the theme states no corners of it.
+    /// `ThumbGeometry`), where the theme states no corners of it and no
+    /// margin at that end.
     inset: bool,
 }
 
-impl Metrics {
-    /// The groove in a bar that stands in `region` along `axis`, which the
-    /// handle runs in: all of it but its [`ends`](Self::ends).
-    fn run(&self, region: Bounds<Pixels>, axis: Axis) -> Bounds<Pixels> {
-        let whole = along(region.size, axis);
-        let [start, end] = self.ends;
-        let start = start.min(whole);
-        let long = px((less(whole, start) - f32::from(end)).max(0.));
-        match axis {
-            Axis::Vertical => Bounds::new(
-                point(region.left(), region.top() + start),
-                size(region.size.width, long),
-            ),
-            Axis::Horizontal => Bounds::new(
-                point(region.left() + start, region.top()),
-                size(long, region.size.height),
-            ),
-        }
+/// What is left of `region` along `axis` without `ends` at its start and its
+/// end.
+fn within(region: Bounds<Pixels>, axis: Axis, [start, end]: [Pixels; 2]) -> Bounds<Pixels> {
+    let whole = along(region.size, axis);
+    let start = start.min(whole);
+    let long = px((less(whole, start) - f32::from(end)).max(0.));
+    match axis {
+        Axis::Vertical => Bounds::new(
+            point(region.left(), region.top() + start),
+            size(region.size.width, long),
+        ),
+        Axis::Horizontal => Bounds::new(
+            point(region.left() + start, region.top()),
+            size(long, region.size.height),
+        ),
     }
+}
 
+/// The lengths `edges` holds at the start and the end of a bar along `axis`,
+/// none at one whose side, of `sides` (top, right, bottom, left), is not
+/// `stated`.
+fn at_ends(
+    axis: Axis,
+    stated: PartStated,
+    sides: [PartStated; 4],
+    edges: Edges,
+    home: &'static str,
+) -> Mapped<[Pixels; 2]> {
+    let [top, right, bottom, left] = sides;
+    let end = |side: PartStated, room: f32| {
+        if stated.contains(side) {
+            finite(length(room), home)
+        } else {
+            Ok(Pixels::ZERO)
+        }
+    };
+    Ok(match axis {
+        Axis::Vertical => [end(top, edges.top)?, end(bottom, edges.bottom)?],
+        Axis::Horizontal => [end(left, edges.left)?, end(right, edges.right)?],
+    })
+}
+
+impl Metrics {
     /// What `r` states for a bar along `axis`: the track's and the handle's
     /// least size across it, gpui-base's own where unstated.
     fn of(r: &ResolvedTheme, axis: Axis) -> Mapped<Self> {
@@ -323,25 +356,40 @@ impl Metrics {
         let groove = across(track.min_size);
         let handle = s.thumb(query(WidgetState::NONE, axis));
         let thumb = across(handle.min_size);
-        let end = |side: PartStated, margin: f32| {
-            if track.stated.contains(side) {
-                finite(length(margin), "scrollbar.track.margin")
-            } else {
-                Ok(Pixels::ZERO)
-            }
-        };
-        let margin = track.margin;
+        let margins = [
+            PartStated::MARGIN_TOP,
+            PartStated::MARGIN_RIGHT,
+            PartStated::MARGIN_BOTTOM,
+            PartStated::MARGIN_LEFT,
+        ];
+        let paddings = [
+            PartStated::PADDING_TOP,
+            PartStated::PADDING_RIGHT,
+            PartStated::PADDING_BOTTOM,
+            PartStated::PADDING_LEFT,
+        ];
         Ok(Self {
-            ends: match axis {
-                Axis::Vertical => [
-                    end(PartStated::MARGIN_TOP, margin.top)?,
-                    end(PartStated::MARGIN_BOTTOM, margin.bottom)?,
-                ],
-                Axis::Horizontal => [
-                    end(PartStated::MARGIN_LEFT, margin.left)?,
-                    end(PartStated::MARGIN_RIGHT, margin.right)?,
-                ],
-            },
+            ends: at_ends(
+                axis,
+                track.stated,
+                margins,
+                track.margin,
+                "scrollbar.track.margin",
+            )?,
+            room: at_ends(
+                axis,
+                track.stated,
+                paddings,
+                track.padding,
+                "scrollbar.track.padding",
+            )?,
+            undrawn: at_ends(
+                axis,
+                handle.stated,
+                margins,
+                handle.margin,
+                "scrollbar.thumb.margin",
+            )?,
             inset: !handle.stated.contains(PartStated::CORNERS),
             groove: finite(
                 length(groove.unwrap_or(UPSTREAM_TRACK_WIDTH)),
@@ -560,10 +608,15 @@ pub struct Laid {
     visible: bool,
     track: Option<AnyElement>,
     thumb: Option<AnyElement>,
-    /// The track's bounds, the handle's start from them and its length.
-    region: Bounds<Pixels>,
+    /// What the handle runs in, its start from there and its length.
+    run: Bounds<Pixels>,
     start: Pixels,
     length: Pixels,
+    /// Whether the handle reaches the track's start at its first place, and
+    /// the track's end at its last.
+    reaches: [bool; 2],
+    /// Where the pointer is on the handle: as it is drawn, and in its own
+    /// margin at its ends.
     thumb_bounds: Bounds<Pixels>,
 }
 
@@ -889,8 +942,9 @@ impl Element for Bar {
 
         // The pointer keeps the whole region.
         let whole = region;
-        let region = metrics.run(whole, axis);
-        let track_len = along(region.size, axis);
+        let region = within(whole, axis, metrics.ends);
+        let run = within(region, axis, metrics.room);
+        let track_len = along(run.size, axis);
         let view_len = along(handle.viewport_bounds().size, axis);
         let content_len = along(handle.content_size(), axis);
         let (start, length) =
@@ -908,25 +962,35 @@ impl Element for Bar {
         } else {
             spare - inset
         };
-        let (left, top) = (f32::from(region.left()), f32::from(region.top()));
+        let (left, top) = (f32::from(run.left()), f32::from(run.top()));
         // The handle travels at its whole length and is drawn shorter.
-        let ends = if metrics.inset {
-            inset.clamp(0., f32::from(length) / 2.)
+        let half = f32::from(length) / 2.;
+        let undrawn = metrics
+            .undrawn
+            .map(|margin| f32::from(margin).clamp(0., half));
+        let own = if metrics.inset {
+            inset.clamp(0., half)
         } else {
             0.
         };
-        let start_at = f32::from(start) + ends;
-        let drawn = px(f32::from(length) - ends - ends);
-        let thumb_bounds = match axis {
-            Axis::Vertical => Bounds::new(
-                point(px(left + beside), px(top + start_at)),
-                size(thumb_across, drawn),
-            ),
-            Axis::Horizontal => Bounds::new(
-                point(px(left + start_at), px(top + beside)),
-                size(drawn, thumb_across),
-            ),
+        let placed_less = |[before, after]: [f32; 2]| {
+            let start_at = f32::from(start) + before;
+            let long = px(f32::from(length) - before - after);
+            match axis {
+                Axis::Vertical => Bounds::new(
+                    point(px(left + beside), px(top + start_at)),
+                    size(thumb_across, long),
+                ),
+                Axis::Horizontal => Bounds::new(
+                    point(px(left + start_at), px(top + beside)),
+                    size(long, thumb_across),
+                ),
+            }
         };
+        let thumb_bounds =
+            placed_less(undrawn.map(|margin| if margin > 0. { margin } else { own }));
+        // Its margin is on it for the pointer, gpui-base's inset is not.
+        let taken = placed_less(undrawn.map(|margin| if margin > 0. { 0. } else { own }));
         let painted = match metrics.painted.filter(|painted| *painted < thickness) {
             Some(painted) => {
                 let beside = px(less(thickness, painted) / 2.);
@@ -979,10 +1043,11 @@ impl Element for Bar {
             visible: opacity > 0.,
             track,
             thumb,
-            region,
+            run,
             start,
             length,
-            thumb_bounds,
+            reaches: metrics.room.map(|room| room <= Pixels::ZERO),
+            thumb_bounds: taken,
         })
     }
 
@@ -1042,12 +1107,12 @@ fn placed(
 fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
     let view = window.current_view();
     let axis = bar.axis;
-    let region = laid.region;
-    let track_len = along(region.size, axis);
-    let origin = at(region.origin, axis);
+    let track_len = along(laid.run.size, axis);
+    let origin = at(laid.run.origin, axis);
     let length = laid.length;
     let start = laid.start;
     let thumb_bounds = laid.thumb_bounds;
+    let [to_start, to_end] = laid.reaches;
     {
         let hitbox = laid.hitbox.clone();
         let memory = laid.memory.clone();
@@ -1126,9 +1191,10 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
             let pressed = less(at(event.position, axis), origin);
             let from_start = pressed - f32::from(start);
             // A floating bar's handle, thinner than the bar, is taken across
-            // all of it, and at either end of its track to the bar's end.
-            let first = f32::from(start) <= ROUNDING;
-            let last = f32::from(start) + ROUNDING >= less(track_len, length);
+            // all of it, and where it reaches an end of its track to the
+            // bar's end.
+            let first = to_start && f32::from(start) <= ROUNDING;
+            let last = to_end && f32::from(start) + ROUNDING >= less(track_len, length);
             let on_thumb = thumb_bounds.contains(&event.position)
                 || (floats
                     && (first || from_start >= 0.)

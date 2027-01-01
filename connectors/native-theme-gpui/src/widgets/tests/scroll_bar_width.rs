@@ -450,6 +450,124 @@ fn pressed_and_dragged(
     [pressed, dragged]
 }
 
+/// The room at the ends of a bar along `flat`: 4 and 6 outside the groove, 12
+/// and 10 inside it, and 3 and 2 of the handle that are not drawn. In a bar
+/// [`SIDE`] long the handle runs from 16 to 184.
+fn roomy(r: &mut ResolvedTheme, flat: bool) {
+    let ends = |start: f32, end: f32| {
+        if flat {
+            Edges::new(0., end, 0., start)
+        } else {
+            Edges::new(start, 0., end, 0.)
+        }
+    };
+    let track = PartPatch::new()
+        .margin(ends(4., 6.))
+        .padding(ends(12., 10.));
+    let thumb = PartPatch::new().margin(ends(3., 2.));
+    let rule = ScrollbarRule::new().track(track).thumb(thumb);
+    r.apply_patch(&ThemePatch::new().scrollbar(rule));
+}
+
+/// The handle does not enter the groove's padding at the bar's ends, and its
+/// own margin there is a part of its length that is not drawn: its share of
+/// the run, and its least length, hold the margin, and a press in it holds
+/// the handle where it is. The groove is drawn to its own ends. Without the
+/// two read the handle ran to the groove's ends at its whole length.
+#[gpui::test]
+fn a_handle_runs_inside_the_padding_of_its_groove(base: &mut TestAppContext) {
+    for axis in [ScrollbarAxis::Vertical, ScrollbarAxis::Horizontal] {
+        let flat = axis == ScrollbarAxis::Horizontal;
+        let [track, thumb] = if flat {
+            [
+                "native-scroll-bar-horizontal-track",
+                "native-scroll-bar-horizontal-thumb",
+            ]
+        } else {
+            [TRACK, THUMB]
+        };
+        let along = |b: Bounds<Pixels>| {
+            let ends = if flat {
+                [b.left(), b.right()]
+            } else {
+                [b.top(), b.bottom()]
+            };
+            ends.map(f32::from)
+        };
+        // The handle's length, its margin in it: its share of the run of 168,
+        // then its least length.
+        for (least, long) in [(10., 42.), (60., 60.)] {
+            let handle = ScrollHandle::new();
+            let mut app = base.clone();
+            let stated = |r: &mut ResolvedTheme| {
+                r.scrollbar.min_thumb_length = least;
+                roomy(r, flat);
+            };
+            let cx = area_along(&mut app, stated, &handle, axis, ScrollbarMode::Always);
+            let what = format!("{axis:?}, at least {least}");
+            assert_eq!(along(bounds(cx, track)), [4., SIDE - 6.], "{what}");
+            let drawn = bounds(cx, thumb);
+            assert_eq!(along(drawn), [19., 16. + long - 2.], "{what}: start");
+
+            let middle = drawn.center();
+            let at = |place: f32| {
+                if flat {
+                    point(px(place), middle.y)
+                } else {
+                    point(middle.x, px(place))
+                }
+            };
+            let scrolled = || {
+                let offset = handle.offset();
+                f32::from(if flat { offset.x } else { offset.y })
+            };
+            for pressed in [17., 16. + long - 1.] {
+                cx.simulate_mouse_move(at(pressed), None, Modifiers::default());
+                settle(cx);
+                cx.simulate_mouse_down(at(pressed), MouseButton::Left, Modifiers::default());
+                settle(cx);
+                assert_eq!(scrolled(), 0., "{what}: pressed at {pressed}");
+                let to = at(pressed + 24.);
+                cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+                settle(cx);
+                let [start, _] = along(bounds(cx, thumb));
+                assert!((start - 43.).abs() < 0.1, "{what}: dragged to {start}");
+                let back = at(pressed);
+                cx.simulate_mouse_move(back, MouseButton::Left, Modifiers::default());
+                settle(cx);
+                cx.simulate_mouse_up(back, MouseButton::Left, Modifiers::default());
+            }
+
+            let past = at(SIDE - 2.);
+            cx.simulate_mouse_move(past, None, Modifiers::default());
+            settle(cx);
+            cx.simulate_mouse_down(past, MouseButton::Left, Modifiers::default());
+            settle(cx);
+            assert_eq!(scrolled(), -3. * SIDE, "{what}: past the run");
+            let [_, end] = along(bounds(cx, thumb));
+            assert!((end - 182.).abs() < 0.1, "{what}: its end, {end}");
+            cx.simulate_mouse_up(past, MouseButton::Left, Modifiers::default());
+        }
+    }
+}
+
+/// A floating bar's handle is not held by a press in the room its groove
+/// keeps free at the end: the press brings the handle's middle as near to the
+/// pointer as the run lets it, which a drag by 24 does not yet take from
+/// there, so nothing scrolls. Held, the content went with the pointer.
+#[gpui::test]
+fn a_press_in_the_padding_of_a_groove_is_not_on_the_handle(base: &mut TestAppContext) {
+    let handle = ScrollHandle::new();
+    let stated = |r: &mut ResolvedTheme| {
+        r.scrollbar.overlay_mode = true;
+        r.scrollbar.min_thumb_length = 10.;
+        roomy(r, false);
+    };
+    let (down, always) = (ScrollbarAxis::Vertical, ScrollbarMode::Always);
+    let cx = area_along(base, stated, &handle, down, always);
+    assert_eq!(pressed_and_dragged(cx, &handle, 10., 34.), [0., 0.]);
+}
+
 /// A handle as long as its groove has nowhere to go: a press in the groove's
 /// margin and a drag leave the content where it is scrolled, in a bar beside
 /// its content and in a floating one. Each scrolled it to its start.
@@ -643,19 +761,18 @@ fn a_press_at_the_very_edge_holds_a_floating_handle(base: &mut TestAppContext) {
         let (down, always) = (ScrollbarAxis::Vertical, ScrollbarMode::Always);
         let own = |r: &mut ResolvedTheme| *r = preset_resolved(preset, &ThemeContext::light());
         let cx = area_along(base, own, &handle, down, always);
-        let length = f32::from(bounds(cx, THUMB).size.height);
-        let edge = point(px(SIDE - 1.), px(10.));
+        let drawn = bounds(cx, THUMB);
+        let edge = point(px(SIDE - 1.), drawn.center().y);
         cx.simulate_mouse_move(edge, None, Modifiers::default());
         settle(cx);
         cx.simulate_mouse_down(edge, MouseButton::Left, Modifiers::default());
         settle(cx);
         assert_eq!(handle.offset().y, px(0.), "{preset:?}: no jump");
-        let to = point(edge.x, px(40.));
+        let to = point(edge.x, edge.y + px(30.));
         cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
         settle(cx);
-        let want = -30. * 3. * SIDE / (SIDE - length);
-        let offset = f32::from(handle.offset().y);
-        assert!((offset - want).abs() < 0.5, "{preset:?}: {offset}, {want}");
+        let gone = f32::from(bounds(cx, THUMB).top() - drawn.top());
+        assert!((gone - 30.).abs() < 0.5, "{preset:?}: dragged {gone}");
         cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
     }
 }
