@@ -507,10 +507,11 @@ fn checked_states<V: Default>(
 
 /// [`ToolbarButtonSource`] of the 0.8.0 model: a checked button's fill and
 /// label under the pointer and pressed as [`checked_states`] reads them,
-/// and a disabled one's fill the theme's answer for the state it is in,
-/// `DISABLED | CHECKED` where checked.
+/// and a disabled one's fill and label the theme's answers for the state it
+/// is in, `DISABLED | CHECKED` where checked.
 fn toolbar_button_source(r: &ResolvedTheme) -> Mapped<ToolbarButtonSource> {
     let t = &r.toolbar;
+    let both = WidgetState::DISABLED | WidgetState::CHECKED;
     let hover = t.button(WidgetState::HOVER);
     let checked = t.button(WidgetState::CHECKED);
     let checked_background = state_fill_of(&checked, "toolbar.button(CHECKED).fill")?;
@@ -526,7 +527,7 @@ fn toolbar_button_source(r: &ResolvedTheme) -> Mapped<ToolbarButtonSource> {
             "toolbar.button(DISABLED).fill",
         )?,
         checked_disabled_background: fill_of(
-            &t.button(WidgetState::DISABLED | WidgetState::CHECKED),
+            &t.button(both),
             "toolbar.button(DISABLED|CHECKED).fill",
         )?,
         hover_background: state_layer(&hover, "toolbar.button(HOVER).fill")?,
@@ -573,6 +574,16 @@ fn toolbar_button_source(r: &ResolvedTheme) -> Mapped<ToolbarButtonSource> {
                 &t.button_label(WidgetState::DISABLED),
                 "toolbar.button_label(DISABLED).color",
             )?,
+            checked_disabled: t
+                .button_label(WidgetState::DISABLED)
+                .from_state
+                .union(
+                    t.button_label(asking(both, WidgetState::DISABLED))
+                        .from_state,
+                )
+                .contains(TextStated::COLOR)
+                .then(|| text_color_of(&t.button_label(both)))
+                .flatten(),
         },
     })
 }
@@ -682,8 +693,10 @@ pub fn button_toggle(
 /// `toolbar.button(PRESSED)`'s where a rule states it, else iced's own
 /// (spec §10, rule 0), never the push button's. The labels are
 /// `toolbar.button_label(<state>)`'s: at rest where stated, else iced's
-/// own; another state's where a rule states it, else as iced's own class
-/// derives it from the label at rest, never the push button's. The outline
+/// own; another state's where a rule states it, a disabled checked one's that
+/// of `(DISABLED | CHECKED)` where a rule states one for `DISABLED`, else as
+/// iced's own class derives it from the label at rest, never the push
+/// button's. The outline
 /// is the toolbar button's own (spec §5, the toolbar's `button` part):
 /// `toolbar.button(NONE)`'s stroke, iced's own neutral class's where
 /// unstated (spec §10, rule 0), and a state's stroke a rule states drawn at
@@ -2029,12 +2042,12 @@ pub(crate) fn toggler_with(
 
 /// [`toggler_over`]'s look of a pressed switch, on and off (the `bool`),
 /// `also` in `HOVER` under the pointer, or in `FOCUS_VISIBLE` where Space
-/// holds it with the pointer away: the track as `switch.track(PRESSED)`
-/// states it, with `HOVER` only under the pointer (Breeze draws a hover look
-/// only for the pointer, all-lanes item 8a), its lines and the thumb's as
-/// they are pressed in `also`; where the theme states nothing for a pressed
-/// track, the hovered look under the pointer and the one at rest away from
-/// it.
+/// holds it with the pointer away: the track and the thumb as
+/// `switch.track(PRESSED)` and `switch.thumb(PRESSED)` state them, with
+/// `HOVER` only under the pointer (Breeze draws a hover look only for the
+/// pointer, all-lanes item 8a), their lines as they are pressed in `also`;
+/// where the theme states a fill of neither for a pressed switch, the
+/// hovered look under the pointer and the one at rest away from it.
 ///
 /// # Errors
 ///
@@ -2070,9 +2083,34 @@ pub(crate) fn toggler_pressed_over(
         |p| layer(p, "switch.track(PRESSED).fill"),
     )?
     .map(Layer::as_given);
-    let stated = (unchecked.is_some(), checked.is_some());
+    let checked_thumb = flagged(
+        &s.thumb(pressed),
+        &s.thumb(asking(at | WidgetState::CHECKED, pressed)),
+        PartStated::FILL,
+        |p| layer(p, "switch.thumb(PRESSED|CHECKED).fill"),
+    )?
+    .map(Layer::as_given);
+    let unchecked_thumb = flagged(
+        &s.thumb(pressed),
+        &s.thumb(asking(at, pressed)),
+        PartStated::FILL,
+        |p| layer(p, "switch.thumb(PRESSED).fill"),
+    )?
+    .map(Layer::as_given);
+    let stated = (
+        unchecked.is_some() || unchecked_thumb.is_some(),
+        checked.is_some() || checked_thumb.is_some(),
+    );
+    // Away from the pointer a pressed switch that states its thumb alone
+    // keeps the track at rest.
+    if !pointed {
+        source.hovered_checked_background = source.checked_background;
+        source.hovered_unchecked_background = source.unchecked_background;
+    }
     source.hovered_checked_background = checked.or(source.hovered_checked_background);
     source.hovered_unchecked_background = unchecked.or(source.hovered_unchecked_background);
+    source.hovered_thumb = checked_thumb.or(source.hovered_thumb);
+    source.hovered_unchecked_thumb = unchecked_thumb.or(source.hovered_unchecked_thumb);
     let style = old::toggler_from(&source, backdrop);
     let style = shown_toggler(r, backdrop, at, style);
     Ok(move |theme: &Theme, is_toggled: bool| {
@@ -2868,6 +2906,8 @@ fn expander_source(r: &ResolvedTheme) -> Mapped<ExpanderSource> {
         )?
         .map(Layer::as_given),
         label: text_color_of(&label(WidgetState::NONE)),
+        hover_label: text_color_of(&label(WidgetState::HOVER)),
+        pressed_label: text_color_of(&label(WidgetState::PRESSED)),
         disabled_label,
         disabled_opacity: r.colors.disabled_opacity,
         border: part_outline!(frame, "expander.container(NONE)")?,
@@ -2893,9 +2933,10 @@ fn expander_source(r: &ResolvedTheme) -> Mapped<ExpanderSource> {
 /// The header's fill is `expander.header(NONE)`'s, none where the theme
 /// states none; a hovered, pressed or disabled header's the one the theme
 /// states for the state, else the one at rest, which `colors.disabled_opacity`
-/// dims on a disabled header. A disabled header's label is `expander.header_label(DISABLED)`'s; where that is the one at
-/// rest it is dimmed by `colors.disabled_opacity`, and where the theme dims
-/// by no opacity it is `colors.disabled_text`.
+/// dims on a disabled header. Its label is `expander.header_label`'s for the
+/// state; where a disabled header's is the one at rest it is dimmed by
+/// `colors.disabled_opacity`, and where the theme dims by no opacity it is
+/// `colors.disabled_text`.
 ///
 /// # Errors
 ///

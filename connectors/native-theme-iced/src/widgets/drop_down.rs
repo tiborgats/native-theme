@@ -63,10 +63,10 @@ pub(crate) struct FieldLook {
     pub(crate) field: Look,
     /// `combo_box.label(q).color`, where stated.
     pub(crate) label: Option<Color>,
-    /// `combo_box.placeholder(q).color` (kde-breeze #707d8a, K820), else
-    /// `input.placeholder(q).color`, where stated: `NONE`'s, and
-    /// `DISABLED`'s in a disabled field (kde-breeze #c2c8ce light, #42464a
-    /// dark, K896).
+    /// `combo_box.placeholder(q).color` (kde-breeze #707d8a, in a disabled
+    /// field #c2c8ce light, #42464a dark, K820, K896), else
+    /// `input.placeholder`'s, `NONE`'s and in a disabled field `DISABLED`'s;
+    /// where stated.
     pub(crate) placeholder: Option<Color>,
     /// `combo_box.chevron(q)`'s colour and opacity, where stated.
     pub(crate) arrow: MarkPaint,
@@ -507,7 +507,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         Ok(FieldLook {
             field: Look::of(&c.field(flags), "combo_box.field", None)?,
             label: text_color_of(&c.label(flags)),
-            placeholder: text_color_of(&c.placeholder(off))
+            placeholder: text_color_of(&c.placeholder(flags))
                 .or_else(|| text_color_of(&r.input.placeholder(off))),
             arrow: MarkPaint::of(&c.chevron(flags)),
             area: ArrowArea::of(&c.arrow_area(flags))?,
@@ -2836,8 +2836,8 @@ where
     }
 
     /// The text shown while nothing is chosen, in
-    /// `combo_box.placeholder(NONE)`'s colour (kde-breeze #707d8a, K820),
-    /// else `input.placeholder(NONE)`'s; in a disabled drop-down in
+    /// `combo_box.placeholder`'s colour in each state (kde-breeze #707d8a,
+    /// K820), else `input.placeholder(NONE)`'s; in a disabled drop-down in
     /// `DISABLED`'s, which is dimmed where it is the one at rest.
     #[must_use]
     pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {

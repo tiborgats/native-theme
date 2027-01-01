@@ -306,6 +306,45 @@ fn a_disabled_checked_toolbar_button_takes_the_disabled_checked_fill() -> TestRe
     Ok(())
 }
 
+/// A disabled toolbar button is lettered in the theme's answer for the state
+/// it is in: `toolbar.button_label(DISABLED)`'s off, `(DISABLED |
+/// CHECKED)`'s checked, as windows-11 and adwaita state them apart. Without
+/// the code both are `(DISABLED)`'s.
+#[test]
+fn a_disabled_checked_toolbar_button_takes_the_disabled_checked_label() -> TestResult {
+    use iced_widget::button::Status;
+    let patch = ThemePatch::new()
+        .toolbar(
+            ToolbarRule::new()
+                .states(WidgetState::DISABLED)
+                .button_label(TextPatch::new().color(DISTINCT)),
+        )
+        .toolbar(
+            ToolbarRule::new()
+                .states(WidgetState::DISABLED | WidgetState::CHECKED)
+                .button_label(TextPatch::new().color(LABEL)),
+        );
+    for (preset, r) in every_preset_with(&patch) {
+        let theme = to_theme(&r)?;
+        for (checked, label) in [(false, DISTINCT), (true, LABEL)] {
+            assert_eq!(
+                super::toolbar_button(&r, checked)?(&theme, Status::Disabled).text_color,
+                to_color(label),
+                "{preset:?} checked {checked}"
+            );
+        }
+    }
+    for (preset, r) in every_preset() {
+        let theme = to_theme(&r)?;
+        let [off, on] = [false, true].map(|checked| {
+            super::toolbar_button(&r, checked).map(|s| s(&theme, Status::Disabled).text_color)
+        });
+        let apart = matches!(preset, Preset::Adwaita | Preset::Windows11);
+        assert_eq!(off? != on?, apart, "{preset:?}");
+    }
+    Ok(())
+}
+
 /// A disabled checked toolbar button is outlined in the theme's answer for
 /// `DISABLED | CHECKED`, at its width, where the theme states the stroke for
 /// `CHECKED` or for `DISABLED` by the spec's two queries (spec §2,
@@ -2457,6 +2496,39 @@ fn a_switch_thumb_no_hover_rule_states_is_iceds_own() -> TestResult {
     Ok(())
 }
 
+/// A pressed switch's thumb is filled as `switch.thumb(PRESSED)` states it,
+/// or `PRESSED` with `CHECKED` while it is on, held by the pointer and by a
+/// key, its track the hovered one and the one at rest where the theme states
+/// none pressed. Without the code the thumb keeps the hovered fill, and a
+/// key shows no press.
+#[test]
+fn a_pressed_switchs_thumb_is_the_stated_one() -> TestResult {
+    const TRACK: Color = Color::new(0.8, 0.9, 0.7, 1.0);
+    let fill = |color| PartPatch::new().fill(Paint::Solid(color));
+    let (hover, pressed) = (WidgetState::HOVER, WidgetState::PRESSED);
+    let rule = |states| SwitchRule::new().states(states);
+    let patch = ThemePatch::new()
+        .switch(SwitchRule::new().track(fill(TRACK)))
+        .switch(rule(hover).track(fill(LABEL)))
+        .switch(rule(pressed).thumb(fill(DISTINCT)))
+        .switch(rule(pressed | WidgetState::CHECKED).thumb(fill(LABEL)));
+    for (preset, r) in every_preset_with(&patch) {
+        let theme = to_theme(&r)?;
+        for (also, track) in [(hover, LABEL), (WidgetState::FOCUS_VISIBLE, TRACK)] {
+            let style = super::toggler_pressed_over(&r, IcedColor::WHITE, also)?;
+            for (is_toggled, thumb) in [(false, DISTINCT), (true, LABEL)] {
+                let drawn = style(&theme, is_toggled);
+                assert_eq!(
+                    [drawn.background, drawn.foreground].map(|fill| background_color(Some(fill))),
+                    [track, thumb].map(|color| Some(to_color(color))),
+                    "{preset:?} {also:?} {is_toggled}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A switch's thumb is outlined in the stroke its own state states, on and
 /// off, at rest and under the pointer: a checked thumb's stated outline is
 /// the checked one, not the off thumb's (spec §10, rule 0, per property).
@@ -3571,6 +3643,42 @@ fn an_expander_header_is_filled_in_every_status() -> TestResult {
                     "{preset:?} {status:?}"
                 );
             }
+        }
+    }
+    Ok(())
+}
+
+/// An expander header under the pointer and pressed is lettered in
+/// `expander.header_label`'s colour for the state, as iOS states a touched
+/// header's. Without the code both keep the label at rest.
+#[test]
+fn an_expander_header_is_lettered_as_its_state() -> TestResult {
+    use iced_widget::button::Status;
+    const HELD: Color = Color::new(0.8, 0.9, 0.7, 1.0);
+    let lettered = |rule: ExpanderRule, color| rule.header_label(TextPatch::new().color(color));
+    let patch = ThemePatch::new()
+        .expander(lettered(ExpanderRule::new(), LABEL))
+        .expander(lettered(
+            ExpanderRule::new().states(WidgetState::HOVER),
+            DISTINCT,
+        ))
+        .expander(lettered(
+            ExpanderRule::new().states(WidgetState::PRESSED),
+            HELD,
+        ));
+    for (preset, r) in every_preset_with(&patch) {
+        let theme = to_theme(&r)?;
+        let style = super::expander(&r)?;
+        for (status, color) in [
+            (Status::Active, LABEL),
+            (Status::Hovered, DISTINCT),
+            (Status::Pressed, HELD),
+        ] {
+            assert_eq!(
+                style(&theme, status).text_color,
+                to_color(color),
+                "{preset:?} {status:?}"
+            );
         }
     }
     Ok(())

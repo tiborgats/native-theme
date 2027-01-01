@@ -87,7 +87,11 @@ impl Lines {
                     (Some(bar), Some((window, opacity)))
                         if state.contains(WidgetState::DISABLED) =>
                     {
-                        let rest = indicator(state.difference(WidgetState::DISABLED))?;
+                        let enabled = state.difference(WidgetState::DISABLED);
+                        let rest = match indicator(enabled)? {
+                            Some(rest) if rest == bar => Some(rest),
+                            _ => indicator(enabled.difference(WidgetState::HOVER))?,
+                        };
                         Ok(Some(bar.dimmed(rest.as_ref(), window, opacity)))
                     }
                     (bar, _) => Ok(bar),
@@ -123,6 +127,12 @@ impl Lines {
                 continue;
             };
             let between = (*left | *right) & (BESIDE | WidgetState::DISABLED);
+            // A disabled control's are asked without the pointer.
+            let between = if between.contains(WidgetState::DISABLED) {
+                between.difference(WidgetState::HOVER)
+            } else {
+                between
+            };
             let separator = (BETWEEN.iter().zip(&self.separators))
                 .find_map(|(state, separator)| (*state == between).then_some(*separator));
             let Some(Separator {

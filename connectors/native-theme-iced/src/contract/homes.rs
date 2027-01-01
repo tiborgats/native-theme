@@ -67,14 +67,11 @@ const WHOLE: bool = cfg!(all(feature = "spinner", feature = "markdown"));
 /// compared.
 const EQUAL_HOMES: &[(&str, &str)] = &[
     ("calendar.title.color", "colors.window.foreground"),
-    ("colors.error.standalone", "colors.error.fill"),
     (
         "colors.header.foreground",
         "toolbar.button_label(NONE).color",
     ),
-    ("colors.info.standalone", "colors.info.fill"),
     ("colors.link_visited", "link.label(VISITED).color"),
-    ("colors.success.standalone", "colors.success.fill"),
     ("colors.tooltip.background", "tooltip.panel.fill"),
     ("colors.tooltip.foreground", "tooltip.text.color"),
     ("colors.view.foreground", "list.item_label(NONE).color"),
@@ -82,19 +79,8 @@ const EQUAL_HOMES: &[(&str, &str)] = &[
         "colors.view.foreground_muted",
         "input.placeholder(NONE).color",
     ),
-    ("colors.warning.standalone", "colors.warning.fill"),
     ("list.item_check*", "checkbox.indicator*"),
-    (
-        "list.row(NONE).focus.stroke.color",
-        "focus_ring.stroke.color",
-    ),
-    // A row whose submenu is open is the current row, drawn hovered.
-    ("menu.item(OPEN).fill", "menu.item(HOVER).fill"),
     ("rich_text.link.color", "colors.link"),
-    (
-        "slider.container(NONE).focus.stroke.color",
-        "focus_ring.stroke.color",
-    ),
     ("typography.body.color", "colors.window.foreground"),
     ("typography.monospace.color", "colors.window.foreground"),
 ];
@@ -215,19 +201,17 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
             "card.container(HOVER).*",
             "card.container(PRESSED).*",
             "card.container(DISABLED).*",
+            "card.container(NONE).focus*",
         ],
         kind: "ruled",
-        why: "a card is iced's `container`, whose style is told no status \
-             (`iced_widget-0.14.2/src/container.rs`, `Catalog::style`)",
+        why: "a card is iced's `container`, which takes no focus and whose style is told no \
+             status (`iced_widget-0.14.2/src/container.rs`, `Catalog::style`)",
     },
     UnreadHomes {
-        homes: &[
-            "switch.track(HOVER|DISABLED).stroke*",
-            "switch.thumb(HOVER|DISABLED).stroke*",
-        ],
+        homes: &["radio.indicator(INDETERMINATE).*"],
         kind: "ruled",
-        why: "a disabled `Toggler` does not tell the pointer on it \
-             (`iced_widget-0.14.2/src/toggler.rs`, `Status::Disabled`)",
+        why: "a radio button is on or off: the check box alone is drawn mixed \
+             (src/widgets/checkbox.rs, `Control::checks`)",
     },
     UnreadHomes {
         homes: &["menu.separator(DISABLED).*"],
@@ -239,6 +223,7 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
         homes: &[
             "combo_box.item_label(DISABLED).*",
             "combo_box.item_icon(DISABLED).*",
+            "combo_box.item_check(DISABLED).*",
         ],
         kind: "ruled",
         why: "`widgets::DropDown` and `ComboBox` have no disabled row in an open list",
@@ -275,6 +260,18 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
         kind: "not read",
         why: "`widgets::Button` shows the focus by a line, over the status's own fill, and the \
              preset that states one states a transparent one",
+    },
+    UnreadHomes {
+        homes: &["button.body(NONE; variant=Link).shadows*"],
+        kind: "not read",
+        why: "a link button is its text, and no box of it is drawn that would cast a shadow \
+             (src/widgets/button.rs, `button_look`)",
+    },
+    UnreadHomes {
+        homes: &["combo_box.edit_chevron(PRESSED|FOCUS_VISIBLE).*"],
+        kind: "not read",
+        why: "`widgets::ComboBox` draws its arrow at rest, with the pointer on its column and \
+             disabled (src/widgets/combo_box.rs, `arrow_state`)",
     },
     // `iced_aw`'s calendar.
     UnreadHomes {
@@ -315,11 +312,10 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
              home, `window.tools_area.fill`",
     },
     UnreadHomes {
-        homes: &["colors.selection.foreground"],
-        kind: "inherited",
-        why: "the selected labels the rows read state it or a colour of their own: \
-             `list.item_label(SELECTED).color`, `sidebar.item_label(SELECTED).color` and \
-             `menu.item_label(HOVER).color` (docs/inheritance-rules.toml)",
+        homes: &["colors.info.standalone"],
+        kind: "not read",
+        why: "a text in it on the window is the application's own, and an icon's style sheet has \
+             no class for it: `IconColors` holds the positive, the neutral and the negative text",
     },
     UnreadHomes {
         homes: &["colors.shadow"],
@@ -1120,6 +1116,12 @@ impl Reading {
                     .map(|look| look.outline)
             }),
         );
+        // The colours an icon's `current-color-scheme` style sheet is
+        // written with.
+        x.accessor(
+            "crate::icons (style sheet's colours)",
+            native_theme::icons::IconColors::from_theme(r),
+        );
         // The ring round a field of the theme's corner radius, as the
         // root parity reads it: its colour and its inner ring's.
         x.accessor(
@@ -1185,11 +1187,16 @@ impl Reading {
         }
         // What the segmented control draws on its own where the theme
         // states a gap: each segment's part and label colour, by position
-        // and state; and its rings, by position.
+        // and state; its rings, by position; and the lines between the
+        // segments and along their bottom.
         let segmented = crate::widgets::segmented_look(r);
         x.accessor(
             "crate::widgets::Segmented (ring)",
             segmented.as_ref().map(|look| look.rings),
+        );
+        x.accessor(
+            "crate::widgets::Segmented (separators, indicators)",
+            segmented.as_ref().map(|look| look.lines.clone()),
         );
         for (p, position) in crate::widgets::SEGMENT_POSITIONS.iter().enumerate() {
             for i in 0..crate::widgets::SEGMENT_STATES {
@@ -1424,8 +1431,8 @@ impl Reading {
         }
         // What the slider draws, along each orientation, by the pointer's
         // state and the focus's, and disabled: the groove, the filled part,
-        // the handle and the marks; and its focus ring. The part comes
-        // before the state, so that a row's prefix names one part.
+        // the handle, its dot and the marks; and its focus ring. The part
+        // comes before the state, so that a row's prefix names one part.
         for orientation in [
             native_theme::Orientation::Horizontal,
             native_theme::Orientation::Vertical,
@@ -1477,6 +1484,10 @@ impl Reading {
                     parts.as_ref().map(|p| p.as_ref().map(|p| p.thumb.clone())),
                 );
                 x.accessor(
+                    &row("dot"),
+                    parts.as_ref().map(|p| p.as_ref().map(|p| p.dot.clone())),
+                );
+                x.accessor(
                     &row("marks"),
                     parts.as_ref().map(|p| p.as_ref().map(|p| p.ticks)),
                 );
@@ -1505,7 +1516,8 @@ impl Reading {
         // What the check box and the radio button draw, by the check's
         // state, the pointer's and the focus's, and disabled: the box or
         // the circle, the mark's or the dot's paint, the label's colour;
-        // and the focus ring.
+        // the focus ring; and what is laid and drawn round the whole
+        // control.
         for (control, name, checks) in [
             (
                 crate::widgets::Control::Checkbox,
@@ -1518,6 +1530,10 @@ impl Reading {
             x.accessor(
                 &format!("crate::widgets::{name} (ring)"),
                 look.as_ref().map(|look| look.rings),
+            );
+            x.accessor(
+                &format!("crate::widgets::{name} (whole control)"),
+                look.as_ref().map(|look| look.container.clone()),
             );
             for (c, check) in checks.iter().enumerate() {
                 for (p, pointer) in ["rest", "hovered", "pressed", "pressed by a key"]
@@ -1548,6 +1564,10 @@ impl Reading {
             }
         }
         x.accessor("crate::switch (ring)", crate::mapping::switch_rings(r));
+        x.accessor(
+            "crate::switch (thumb's shadows)",
+            crate::switch_thumb::ThumbShadows::of(r, crate::mapping::switch_look(r).thumb_diameter),
+        );
         // The expander's arrow at rest and hovered, closed and open: its
         // paint where stated; and what its header draws beside its style
         // function.
@@ -1765,8 +1785,8 @@ impl Reading {
         );
         // What the drop-down and the editable combo box draw: the field by
         // open or not, the pointer's state and the focus's, and disabled;
-        // its placeholder and ring; the editable box's arrow; the open
-        // list's panel and its rows at rest, current and pressed.
+        // its placeholder and ring; the editable box's ring and arrow; the
+        // open list's panel and its rows at rest, current and pressed.
         let drop_down = crate::widgets::drop_down_look(r);
         let field = |enabled: bool, open: bool, pointer: usize, focus: usize| {
             let look = drop_down.as_ref().map(|look| {
@@ -1804,8 +1824,20 @@ impl Reading {
             field(false, false, 0, 0).map(|(_, placeholder)| placeholder),
         );
         x.accessor(
+            "crate::widgets::DropDown (placeholder, pressed)",
+            field(true, false, 2, 0).map(|(_, placeholder)| placeholder),
+        );
+        x.accessor(
+            "crate::widgets::DropDown (placeholder, pressed, focused by key)",
+            field(true, false, 2, 2).map(|(_, placeholder)| placeholder),
+        );
+        x.accessor(
             "crate::widgets::DropDown (ring)",
             drop_down.as_ref().map(|look| look.rings),
+        );
+        x.accessor(
+            "crate::widgets::ComboBox (ring)",
+            crate::mapping::edit_focus_rings(r, 0.0),
         );
         x.accessor(
             "crate::widgets::ComboBox (arrow)",
@@ -2005,21 +2037,31 @@ impl Reading {
             TOGGLER_STATUSES,
             toggler_texts,
         );
-        // The switch's track while a key holds it, the pointer away, off
-        // and on, over the window as `crate::switch` draws it.
+        // The switch while a key holds it, the pointer away, and disabled
+        // under the pointer, off and on, over the window as `crate::switch`
+        // draws it.
+        let window = (r.colors.window.background.map(crate::to_color))
+            .ok_or(crate::Unmapped("colors.window.background"));
         x.style(
             s,
             "crate::switch (pressed by a key)",
-            r.colors
-                .window
-                .background
-                .map(crate::to_color)
-                .ok_or(crate::Unmapped("colors.window.background"))
-                .and_then(|window| {
-                    let by_key = WidgetState::FOCUS_VISIBLE;
-                    crate::mapping::styles::toggler_pressed_over(r, window, by_key)
-                }),
+            window.and_then(|window| {
+                let by_key = WidgetState::FOCUS_VISIBLE;
+                crate::mapping::styles::toggler_pressed_over(r, window, by_key)
+            }),
             &[false, true],
+            toggler_texts,
+        );
+        x.style(
+            s,
+            "crate::switch (disabled, under the pointer)",
+            window.and_then(|window| {
+                crate::mapping::styles::toggler_with(r, window, WidgetState::HOVER)
+            }),
+            &[
+                toggler::Status::Disabled { is_toggled: false },
+                toggler::Status::Disabled { is_toggled: true },
+            ],
             toggler_texts,
         );
         x.style(

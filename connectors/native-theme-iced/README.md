@@ -241,9 +241,9 @@ let controls: Column<'_, Message> = column![
   size the theme leaves unstated is iced's own `Toggler`'s. Its thumb stands
   `switch.thumb_inset` from the track's end, where unstated half what the
   track is taller. A press toggles
-  it. Held, by the pointer or by a key, its track is drawn as
-  `switch.track(PRESSED)` states it, or `PRESSED` with `CHECKED` while it
-  is on. Where the theme states `button.interaction` `QAbstractButton`
+  it. Held, by the pointer or by a key, its track and its thumb are drawn as
+  `switch.track(PRESSED)` and `switch.thumb(PRESSED)` state them, or
+  `PRESSED` with `CHECKED` while it is on. Where the theme states `button.interaction` `QAbstractButton`
   (kde-breeze, K177) it takes the keyboard focus by Tab and by a press,
   Space and Select toggling it once per key press, at the key's release, as
   Qt's buttons, Escape or the focus leaving
@@ -314,7 +314,8 @@ let controls: Column<'_, Message> = column![
   laid from the right where the theme's direction is
   right to left. Where the theme states `segmented_control.segment_gap`,
   each segment draws `segmented_control.segment` at its position and
-  state, the neighbours the gap apart (KDE's -1: one shared line), the
+  state (`DISABLED` with `HOVER` for a disabled one under the pointer),
+  the neighbours the gap apart (KDE's -1: one shared line), the
   highlighted ones over the others, at least as wide as high where
   `segment_at_least_square` says so, over the track where one is stated;
   else it is the control `segmented_control` and `segment` style. In both a
@@ -1488,7 +1489,8 @@ let controls: Column<'_, Message> = column![
   is one always open. Where it stands is the application's;
   `Popover::beside` names the side of its anchor it is on, and where the theme
   states the size of `popover.arrow` the popover then points at the anchor with
-  it, a triangle in the panel's fill or its own.
+  it, a triangle in the panel's fill or its own, with the line the arrow
+  states.
 - `widgets::AnchoredPopover` — a control, the trigger, with a `Popover` over
   the window beside it: `AnchoredPopover::new(&resolved, trigger, content,
   Position::Bottom)?.open(open).on_dismiss(Message::Close)`. It stands on the

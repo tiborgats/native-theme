@@ -90,7 +90,7 @@ pub(crate) struct PartsLook {
     /// The handle.
     pub(crate) thumb: Look,
     /// The dot in the middle of the handle, where the theme states one.
-    dot: Option<Bar>,
+    pub(crate) dot: Option<Bar>,
     /// A mark's colour past the value and up to it (`CHECKED`); `None`
     /// where the theme states no fill, and no mark is drawn.
     pub(crate) ticks: [Option<Color>; 2],

@@ -18,6 +18,10 @@ pub(super) struct Arrow {
     /// From the panel's edge to the tip.
     height: f32,
     color: Color,
+    /// The width and the colour of the line inside its two edges, by the side
+    /// of the panel it is on: top, right, bottom, left; `None` where the
+    /// theme states none for the arrow there.
+    lines: [Option<(f32, Color)>; 4],
     /// How far under the panel's edge the foot goes: the panel's line, which
     /// does not cross it.
     foot: f32,
@@ -26,12 +30,13 @@ pub(super) struct Arrow {
 }
 
 impl Arrow {
-    /// `r`'s arrow, in its own fill or else its panel's; `None` where the
-    /// theme states no least width or no least height for it, or no fill.
+    /// `r`'s arrow, in its own fill or else its panel's, and with the line of
+    /// its own; `None` where the theme states no least width or no least
+    /// height for it, or no fill.
     ///
     /// # Errors
     ///
-    /// [`crate::Unmapped`] where a fill or the panel's line cannot be drawn.
+    /// [`crate::Unmapped`] where a fill or a line cannot be drawn.
     pub(super) fn of(r: &ResolvedTheme) -> Mapped<Option<Self>> {
         let part = &r.popover.arrow;
         let [width, height] =
@@ -45,10 +50,12 @@ impl Arrow {
         } else {
             panel.fill()
         };
+        let own = Look::of(part, "popover.arrow", None)?;
         Ok(fill.map(|color| Self {
             width,
             height,
             color,
+            lines: [0, 1, 2, 3].map(|side| own.line_on(side)),
             foot: panel.line_width(),
             corner: panel.radii().into_iter().fold(0.0, f32::max),
         }))
@@ -82,10 +89,47 @@ impl Arrow {
         self.foot.max(under)
     }
 
+    /// The line of the arrow on the side of the panel that faces the anchor,
+    /// where the panel stands on the side `position` of it.
+    fn line(self, position: Position) -> Option<(f32, Color)> {
+        let [top, right, bottom, left] = self.lines;
+        match position {
+            Position::Bottom => top,
+            Position::Left => right,
+            Position::Top => bottom,
+            Position::Right => left,
+            Position::FollowCursor => None,
+        }
+    }
+
+    /// The corners of a line `width` wide inside the arrow's two edges, each
+    /// how far along the panel's edge from the tip's place and how far out of
+    /// the panel. It goes as far under the panel's edge as the panel's own
+    /// line, so that this one runs on into it.
+    fn band(self, width: f32) -> [(f32, f32); 8] {
+        let (half, height) = (self.width / 2.0, self.height);
+        let long = half.hypot(height);
+        // The inner side, as far from the edges measured along the panel and
+        // measured out of it.
+        let (across, down) = (width * long / height, width * long / half);
+        let foot = self.foot.min(down);
+        let inner = (half - across + foot * half / height).max(0.0);
+        [
+            (-half, -foot),
+            (-half, 0.0),
+            (0.0, height),
+            (half, 0.0),
+            (half, -foot),
+            (inner, -foot),
+            (0.0, (height - down).max(-foot)),
+            (-inner, -foot),
+        ]
+    }
+
     /// Draws the arrow of `panel`, which stands on the side `position` of its
     /// anchor: its tip `along` the panel's edge from the panel's left or top,
     /// in its middle where `None`, as near to it as the round corners leave
-    /// room for the foot.
+    /// room for the foot; its line over its fill.
     pub(super) fn draw<Renderer: svg::Renderer>(
         self,
         renderer: &mut Renderer,
@@ -93,10 +137,6 @@ impl Arrow {
         (position, along): (Position, Option<f32>),
         clip: &Rectangle,
     ) {
-        let color = ink(self.color);
-        if color.a <= 0.0 {
-            return;
-        }
         let scale = crate::scale::current();
         let foot = self.depth(scale);
         let middle = |long: f32| {
@@ -128,16 +168,35 @@ impl Arrow {
             point(half, 0.0),
             point(half, -foot),
         ];
-        let Some((svg, bounds)) = polygon(&corners, scale) else {
-            return;
-        };
-        let svg = Svg::new(svg)
-            .color(Color { a: 1.0, ..color })
-            .opacity(color.a.min(1.0));
-        // Over the panel, whose parts may lie in a layer of their own.
-        if let Some(clip) = clip.intersection(&bounds) {
-            renderer.with_layer(clip, |renderer| renderer.draw_svg(svg, bounds, clip));
+        paint(renderer, &corners, self.color, scale, clip);
+        if let Some((width, color)) = self.line(position) {
+            let corners = self.band(width).map(|(a, out)| point(a, out));
+            paint(renderer, &corners, color, scale, clip);
         }
+    }
+}
+
+/// Draws the polygon of `corners` filled in `color`, in a layer of its own:
+/// over the panel, whose parts may lie in one of theirs.
+fn paint<Renderer: svg::Renderer>(
+    renderer: &mut Renderer,
+    corners: &[Point],
+    color: Color,
+    scale: f32,
+    clip: &Rectangle,
+) {
+    let color = ink(color);
+    if color.a <= 0.0 {
+        return;
+    }
+    let Some((svg, bounds)) = polygon(corners, scale) else {
+        return;
+    };
+    let svg = Svg::new(svg)
+        .color(Color { a: 1.0, ..color })
+        .opacity(color.a.min(1.0));
+    if let Some(clip) = clip.intersection(&bounds) {
+        renderer.with_layer(clip, |renderer| renderer.draw_svg(svg, bounds, clip));
     }
 }
 
