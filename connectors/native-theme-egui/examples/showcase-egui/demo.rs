@@ -2181,7 +2181,7 @@ type DrawnPart = (
 /// window focused or not, selected or not, and the list's hovered or not; the table's rows are
 /// never hovered), the Basic list's current item (hovered or not), and the
 /// table's header, its hovered and pressed sections (`header_section_fill`) and its line;
-/// a disabled tab bar's ([`lay_disabled_tabs`]) and a disabled list's; and a notebook row's
+/// a disabled tab's under the pointer ([`lay_disabled_tabs`]) and a disabled list's; and a notebook row's
 /// scroll buttons' in each state ([`notebook_button`]).
 const DRAWN_FILLS: &[DrawnPart] = {
     use native_theme::ListVariant::{Plain, Table};
@@ -2200,10 +2200,11 @@ const DRAWN_FILLS: &[DrawnPart] = {
         ("tab.indicator(SELECTED).fill", false, |r| {
             r.tab.indicator(SEL)
         }),
-        ("tab.bar(DISABLED).fill", false, |r| r.tab.bar(OFF)),
-        ("tab.tab(DISABLED).fill", false, |r| r.tab.tab(OFF)),
-        ("tab.tab(DISABLED|SELECTED).fill", false, |r| {
-            r.tab.tab(OFF | SEL)
+        ("tab.tab(DISABLED|HOVER).fill", false, |r| {
+            r.tab.tab(OFF | H)
+        }),
+        ("tab.tab(DISABLED|HOVER|SELECTED).fill", false, |r| {
+            r.tab.tab(OFF | H | SEL)
         }),
         ("tab.indicator(DISABLED|SELECTED).fill", false, |r| {
             r.tab.indicator(OFF | SEL)
@@ -3202,34 +3203,32 @@ fn lay_selected_lines(ui: &mut egui::Ui) {
     w.active.bg_stroke = pressed.unwrap_or(w.active.bg_stroke);
 }
 
-/// The tabs of a disabled bar in the visuals of `ui`, its tab scope: the fills, the labels'
-/// colours and the selected one's outline the theme states for `tab.tab` and `tab.label` at
-/// `DISABLED`, with `hover` on the tab under the pointer of Qt's bar; an unstated one the scope's,
-/// a label nothing dims in the theme's disabled text; the chosen tab keeps its selected label where
-/// that text could hardly be read on its fill (`native_theme_egui::disabled_label`).
+/// What a disabled bar's tabs take beside their tab scope's `Disabled` look, in the visuals of
+/// `ui`, that scope: a label nothing dims in the theme's disabled text, the chosen tab keeping its
+/// selected one where that text could hardly be read on its fill
+/// (`native_theme_egui::disabled_label`); and, for the tab under the pointer of Qt's bar, the
+/// fills stated for `tab.tab` at `DISABLED` with `hover`.
 fn lay_disabled_tabs(ui: &mut egui::Ui, hover: native_theme::WidgetState) {
     use native_theme::WidgetState as S;
     let off = S::DISABLED | hover;
     let alpha = ui.visuals().disabled_alpha();
-    let (under, strip) = (ui.stack().bg_color(), ui.visuals().panel_fill);
+    let ground = ui.stack().bg_color().blend(ui.visuals().panel_fill);
     let stated = value(ui, |r| {
-        let bar = drawn_fill(&r.tab.bar(S::DISABLED)).unwrap_or(strip);
         [off, off | S::SELECTED].map(|state| {
-            let tab = r.tab.tab(state);
             let query =
                 |q: native_theme::StyleQuery| native_theme::TabQuery::new(q.state).asking(q.asked);
             let label = native_theme_egui::disabled_label(
                 r,
                 state,
                 alpha,
-                under.blend(bar),
+                ground,
                 |q| r.tab.tab(query(q)),
                 |q| r.tab.label(query(q)),
             );
+            let lit = (hover != S::NONE).then(|| r.tab.tab(state));
             (
-                drawn_fill(&tab),
+                lit.as_ref().and_then(drawn_fill),
                 native_theme_egui::text_color_of(&label),
-                native_theme_egui::stroke_color_of(&tab),
             )
         })
     });
@@ -3248,9 +3247,6 @@ fn lay_disabled_tabs(ui: &mut egui::Ui, hover: native_theme::WidgetState) {
     }
     if let Some(color) = selected.1 {
         v.selection.stroke.color = color;
-    }
-    if let Some(color) = selected.2 {
-        v.widgets.inactive.bg_stroke.color = color;
     }
 }
 
@@ -4284,7 +4280,8 @@ fn step_tab(ui: &egui::Ui, tab: &egui::Response, index: usize) -> Option<usize> 
     }
 }
 
-/// A row of tabs as the theme states them, in one `Role::Tab` scope (§10.4): each tab a
+/// A row of tabs as the theme states them, in one `Role::Tab` scope (§10.4), its `Disabled` one
+/// where `ui` is disabled: each tab a
 /// `Button::new(label).selected(..)`, whose own flag picks the selected tab's colours (§6.2) —
 /// the cell's `tab.tab(NONE).fill`, `tab.tab(SELECTED).fill` and `tab.label(SELECTED).color`,
 /// `tab.tab(HOVER).fill` (in place of the idle fill, over the strip) and
@@ -4334,28 +4331,25 @@ pub(crate) fn tab_bar<T: Copy + PartialEq>(
     let min_width = look.min_width;
     let flare = look.flare;
     let mut picked = None;
+    let off = !ui.is_enabled();
     let strip = scoped_container(
         reg,
         ui,
         Role::Tab,
-        RoleVariant::Normal,
+        if off {
+            RoleVariant::Disabled
+        } else {
+            RoleVariant::Normal
+        },
         bar.kind,
         |ui, tab, reg| {
-            let off = !ui.is_enabled();
             let mut line = look.line;
-            // The strip in `tab.bar(NONE).fill`, the tab scope's `panel_fill`.
-            let mut strip_fill = ui.visuals().panel_fill;
+            // The strip in `tab.bar(NONE).fill`, `DISABLED`'s in a disabled bar, the tab scope's
+            // `panel_fill`.
+            let strip_fill = ui.visuals().panel_fill;
             if off {
-                use native_theme::WidgetState as S;
-                let stated = value(ui, |r| {
-                    let bar = drawn_fill(&r.tab.bar(S::DISABLED));
-                    (bar, indicator_line(r, false))
-                });
-                if let Some((bar, indicator)) = stated {
-                    strip_fill = bar.unwrap_or(strip_fill);
-                    line = indicator;
-                }
-                lay_disabled_tabs(ui, S::NONE);
+                line = value(ui, |r| indicator_line(r, false)).unwrap_or(line);
+                lay_disabled_tabs(ui, native_theme::WidgetState::NONE);
             }
             let layout = value(ui, |r| r.tab.layout).flatten();
             let qt_bar = layout == Some(native_theme::TabLayout::QTabBar);
