@@ -2784,6 +2784,31 @@ pub fn sidebar(t: &Theme, collapsed: bool, header: &str) -> WidgetInfo {
     }
 }
 
+/// The `SidebarToggleButton` of the Layout page's first `Sidebar` sample,
+/// which is `collapsed` or not.
+pub fn sidebar_toggle(t: &Theme, collapsed: bool) -> WidgetInfo {
+    WidgetInfo::new("SidebarToggleButton")
+        .variant(if collapsed { "collapsed" } else { "expanded" })
+        .colors(ghost_colours(t, GhostContent::Icon))
+        .config("border-radius", format!("radius: {}px", t.radius.as_f32()))
+        .not_themeable(
+            "box",
+            "the square of a small icon Button, its icon 1 rem: the widget builds both, with no setter (sidebar/mod.rs, SidebarToggleButton::new and RenderOnce for SidebarToggleButton)",
+        )
+        .not_themeable(
+            "variant",
+            "gpui-component's own .ghost(), which the widget gives its Button: it hovers with the item-highlight pair (button/button.rs, ButtonVariant::hovered Ghost arm)",
+        )
+        .not_themeable(
+            "own icons",
+            super::own_icons("PanelLeftClose while the sidebar is expanded and PanelLeftOpen while it is collapsed, mirrored to the right-hand pair in a right-to-left window (sidebar/mod.rs, RenderOnce for SidebarToggleButton)"),
+        )
+        .instance(
+            "click",
+            "collapses the sample to its icon rail, or expands it again",
+        )
+}
+
 /// A widget of the Layout page's disabled section, drawn by `widget` of
 /// the connector, each part at its state with `DISABLED`: `homes` are the
 /// parts it asks so, and `behaves` what it still answers.

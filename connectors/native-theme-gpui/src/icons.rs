@@ -9,6 +9,8 @@
 //! | [`material_name_for_gpui_icon`] | Map [`IconName`] → Material name (`Option<&str>`) |
 //! | [`freedesktop_name_for_gpui_icon`] | Deprecated: map [`IconName`] → freedesktop name by desktop (`Option<&str>`, Linux only) |
 //! | [`freedesktop_name_candidates`] | Map [`IconName`] → freedesktop names to try in one theme (`&[&str]`, Linux only) |
+//! | [`sf_symbols_name_for_gpui_icon`] | Map [`IconName`] → SF Symbols name (`Option<&str>`) |
+//! | [`segoe_fluent_name_for_gpui_icon`] | Map [`IconName`] → Segoe Fluent glyph (`Option<&str>`) |
 //! | [`to_image_source`] | Convert [`IconData`] → [`ImageSource`] with optional color/size |
 //! | [`into_image_source`] | Consuming variant of [`to_image_source`] (an RGBA icon's buffer is not copied) |
 //! | [`custom_icon_to_image_source`] | Load + convert via [`IconProvider`] |
@@ -22,6 +24,8 @@
 //! | [`load_gpui_icon`] | Look up gpui-component's [`IconName`] in an icon set by the connector's tables, as the widgets' own icons are served |
 //! | [`load_gpui_icon_with_scheme`] | [`load_gpui_icon`], a freedesktop icon's style sheet in a theme's colours |
 //! | [`mask_drawable`] | Whether gpui's one-colour mask carries an icon |
+//! | `mask_svg` | The SVG a mask carries an icon by, a pixel icon's pixels in one (feature `svg-rasterize`) |
+//! | `has_own_colour` | Whether an icon of one colour is in a scheme's colour other than the text's (feature `svg-rasterize`) |
 //! | `WidgetIcons` | Serve gpui-component's widgets the theme's icons (feature `svg-rasterize`) |
 //!
 //! # Role icons
@@ -112,8 +116,9 @@
 //! (feature `svg-rasterize`), installed with the application's asset source
 //! wrapped in it, serves them from the theme's icon set instead, following the
 //! theme's icons and its colour mode, or the icons the application fixes. A
-//! set that lacks one of the essential icons, a set that gives nothing, and SF
-//! Symbols and Segoe Fluent are not served, so the widgets keep
+//! set that lacks one of the essential icons and a set that gives nothing, as SF
+//! Symbols off macOS and Segoe Fluent off Windows, are not served, so the
+//! widgets keep
 //! gpui-component's glyphs, and an icon a served set lacks is drawn empty. The
 //! handle's documentation and the README's *Widget icons* say how
 //! to install it and what its report tells.
@@ -134,7 +139,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 #[cfg(feature = "svg-rasterize")]
+mod mask;
+mod platform;
+#[cfg(feature = "svg-rasterize")]
 mod widget;
+#[cfg(feature = "svg-rasterize")]
+pub use mask::{has_own_colour, mask_svg};
+pub use platform::{segoe_fluent_name_for_gpui_icon, sf_symbols_name_for_gpui_icon};
 #[cfg(feature = "widgets")]
 pub(crate) use widget::OwnColours;
 #[cfg(feature = "svg-rasterize")]
@@ -266,7 +277,7 @@ pub fn icon_name(role: IconRole) -> Option<IconName> {
 /// Returns the kebab-case Lucide name for use with
 /// [`native_theme::icons::LucideLoader::new`].
 ///
-/// Covers all 107 gpui-component 1.0.0 `IconName` variants; a newer variant
+/// Covers all 108 gpui-component 1.2.0 `IconName` variants; a newer variant
 /// returns `None`. Returns `None` where Lucide has no equivalent (today only
 /// `StarFill`, `docs/archive/todo_v0.5.8_gpui-component-0.6-spec.md`
 /// §10.2); every `Some` is Lucide's own file name (`LucideLoader::new(name)`
@@ -356,6 +367,7 @@ pub fn lucide_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
         IconName::Redo => "redo",
         IconName::Redo2 => "redo-2",
         IconName::RefreshCw => "refresh-cw",
+        IconName::Regex => "regex",
         IconName::Replace => "replace",
         IconName::ResizeCorner => "grip",
         IconName::RotateCw => "rotate-cw",
@@ -400,7 +412,7 @@ pub fn lucide_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
 /// Returns the snake_case Material Symbols name for use with
 /// [`native_theme::icons::MaterialLoader`].
 ///
-/// Covers all 107 gpui-component 1.0.0 `IconName` variants; a newer variant
+/// Covers all 108 gpui-component 1.2.0 `IconName` variants; a newer variant
 /// returns `None`. Returns `None` where Material Symbols has no equivalent
 /// (today only `StarOff`); every `Some` is a bundled Material Symbols Outlined
 /// 24px file.
@@ -412,7 +424,6 @@ pub fn lucide_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
 /// - Dash, Minus -> "remove"
 /// - File, FileText -> "description"
 /// - Folder, FolderClosed -> "folder"
-/// - Maximize, WindowMaximize -> "open_in_full"
 /// - Minimize, WindowMinimize -> "minimize"
 /// - PanelRight, PanelRightClose -> "right_panel_close"
 /// - Redo, Redo2 -> "redo"
@@ -502,6 +513,7 @@ pub fn material_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
         IconName::Redo => "redo",
         IconName::Redo2 => "redo",
         IconName::RefreshCw => "refresh", // close: one circular arrow, Lucide's has two
+        IconName::Regex => "regular_expression", // exact
         IconName::Replace => "find_replace",
         IconName::ResizeCorner => "drag_indicator",
         IconName::RotateCw => "rotate_right", // exact
@@ -525,9 +537,9 @@ pub fn material_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
         IconName::Undo2 => "undo",
         IconName::User => "person",
         IconName::WindowClose => "close",
-        IconName::WindowMaximize => "open_in_full",
+        IconName::WindowMaximize => "crop_square",
         IconName::WindowMinimize => "minimize",
-        IconName::WindowRestore => "close_fullscreen",
+        IconName::WindowRestore => "filter_none",
         IconName::WholeWord => "match_word",
         // An `IconName` newer than this table (upstream adds icons in patch
         // releases) draws nothing from this set rather than another set's
@@ -556,8 +568,9 @@ pub fn material_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
 /// (Adwaita) name, every other desktop the Breeze name; where the two
 /// conventions agree the DE is ignored.
 ///
-/// Returns `None` for an `IconName` newer than gpui-component 1.0.0, as
-/// [`freedesktop_name_candidates`] returns no name for it.
+/// Returns `None` for `Regex` and for an `IconName` newer than
+/// gpui-component 1.2.0, as [`freedesktop_name_candidates`] returns no name
+/// for them.
 #[cfg(target_os = "linux")]
 #[deprecated(
     since = "0.7.0",
@@ -579,8 +592,10 @@ pub fn freedesktop_name_for_gpui_icon(
             | LinuxDesktop::Mate
             | LinuxDesktop::Xfce
     );
+    // The dots' names are GTK's, which stand first.
+    let gtk_first = matches!(icon, IconName::Ellipsis | IconName::EllipsisVertical);
     let candidates = freedesktop_name_candidates(icon);
-    if is_gtk {
+    if is_gtk != gtk_first {
         candidates.last()
     } else {
         candidates.first()
@@ -593,7 +608,8 @@ pub fn freedesktop_name_for_gpui_icon(
 /// the one icon theme the icon is loaded from.
 ///
 /// One name where the GTK (Adwaita) and Breeze conventions agree, else two:
-/// Breeze's, then GTK's. Which one exists is the icon theme's convention, not
+/// Breeze's, then GTK's (GTK's first for the two ellipses, whose Breeze name
+/// is a menu's). Which one exists is the icon theme's convention, not
 /// the desktop's. `FreedesktopLoader::any` searches the theme for every name
 /// before the theme it inherits from, so the theme's own icon wins: loaded
 /// name by name, Adwaita's `Heart` would be AdwaitaLegacy's raster
@@ -617,10 +633,12 @@ pub fn freedesktop_name_for_gpui_icon(
 /// - `close`: same concept, minor visual difference
 /// - `approximate`: best available match, different metaphor
 ///
-/// Covers all 107 gpui-component 1.0.0 `IconName` variants; a newer variant
-/// returns an empty slice. Every variant has a name today, some only as a
-/// labelled `close` or `approximate` substitute: `StarOff` and `HeartOff`
-/// both take `non-starred`, the "not starred / not favourite" state.
+/// Covers all 108 gpui-component 1.2.0 `IconName` variants; a newer variant
+/// returns an empty slice. `Regex` returns one too: no freedesktop name for
+/// a regular expression is known. Every other variant has a name, some only
+/// as a labelled `close` or `approximate` substitute: `StarOff` and
+/// `HeartOff` both take `non-starred`, the "not starred / not favourite"
+/// state.
 #[cfg(target_os = "linux")]
 #[must_use]
 pub fn freedesktop_name_candidates(icon: IconName) -> &'static [&'static str] {
@@ -637,7 +655,6 @@ pub fn freedesktop_name_candidates(icon: IconName) -> &'static [&'static str] {
         IconName::CircleAlert => &["emblem-important"], // close: Adwaita a circle with "!", Breeze a bare "!"
         IconName::CircleX => &["dialog-error"],         // close
         IconName::Copy => &["edit-copy"],               // exact
-        IconName::Dash => &["list-remove"],             // exact
         IconName::Delete => &["edit-delete"],           // exact
         IconName::File => &["text-x-generic"],          // exact
         IconName::FileText => &["text-x-generic"],      // exact
@@ -653,7 +670,6 @@ pub fn freedesktop_name_candidates(icon: IconName) -> &'static [&'static str] {
         IconName::Menu => &["open-menu"],       // exact
         IconName::Mic => &["audio-input-microphone"], // exact (Icon Naming Spec, Devices)
         IconName::Minimize => &["window-minimize"], // exact
-        IconName::Minus => &["list-remove"],    // exact
         IconName::Moon => &["weather-clear-night"], // close: dark mode toggle
         IconName::Network => &["network-workgroup"], // close
         IconName::Pause => &["media-playback-pause"], // exact
@@ -702,12 +718,17 @@ pub fn freedesktop_name_candidates(icon: IconName) -> &'static [&'static str] {
         IconName::CircleUser => &["user-identity", "avatar-default"],    // close
         IconName::Close => &["tab-close", "window-close"],               // close
         IconName::Cpu => &["cpu", "computer"], // approximate (GNOME) / exact (KDE)
-        IconName::Ellipsis => &["overflow-menu", "view-more-horizontal"], // exact
-        IconName::EllipsisVertical => &["overflow-menu", "view-more"], // close: no vertical variant in KDE
-        IconName::Eye => &["view-visible", "view-reveal"],             // exact
-        IconName::EyeOff => &["view-hidden", "view-conceal"],          // exact
-        IconName::Frame => &["select-rectangular", "selection-mode"],  // close
-        IconName::Heart => &["emblem-favorite", "starred"],            // close
+        // Breeze's list-remove is a cross, not a minus.
+        IconName::Dash => &["value-decrease", "list-remove"], // exact
+        IconName::Minus => &["value-decrease", "list-remove"], // exact
+        // The dots first, whichever theme has them: Breeze's overflow-menu is
+        // the menu's three lines.
+        IconName::Ellipsis => &["view-more-horizontal", "overflow-menu"], // exact
+        IconName::EllipsisVertical => &["view-more", "overflow-menu"],    // exact
+        IconName::Eye => &["view-visible", "view-reveal"],                // exact
+        IconName::EyeOff => &["view-hidden", "view-conceal"],             // exact
+        IconName::Frame => &["select-rectangular", "selection-mode"],     // close
+        IconName::Heart => &["emblem-favorite", "starred"],               // close
         IconName::Loader => &["process-working-symbolic", "content-loading"], // exact: the symbolic name outright, so Breeze's strip of frames under the plain name is never found
         IconName::LoaderCircle => &["process-working-symbolic", "content-loading"], // exact: as Loader
         IconName::MemoryStick => &["memory", "media-flash"], // approximate (GNOME) / exact (KDE: devices/64/memory.svg is a RAM module)
@@ -739,6 +760,11 @@ pub fn freedesktop_name_candidates(icon: IconName) -> &'static [&'static str] {
         IconName::PanelBottomOpen => &["view-split-top-bottom", "view-dual"], // close
         IconName::ThumbsDown => &["rating-unrated", "process-stop"],    // approximate
         IconName::ThumbsUp => &["approved", "checkbox-checked"],        // approximate
+
+        // --- Icons with no freedesktop name ---
+        // The Icon Naming Specification has no regular expression icon, and
+        // none is known of Breeze or Adwaita.
+        IconName::Regex => &[],
         // An `IconName` newer than this table (upstream adds icons in patch
         // releases) draws nothing from this set rather than another set's
         // glyph. The dependency canary, the test module's
@@ -1401,26 +1427,32 @@ pub struct GpuiIcon {
 /// system's icon theme) has, through
 /// [`FreedesktopLoader::any`](native_theme::icons::FreedesktopLoader::any), at
 /// `size` (else the loader's default) and with `color` given to a symbolic
-/// icon; `None` under every other set, and off Linux under Freedesktop. A
+/// icon; under SF Symbols, on macOS, and Segoe Fluent, on Windows, the symbol
+/// or glyph of the table's name ([`sf_symbols_name_for_gpui_icon`],
+/// [`segoe_fluent_name_for_gpui_icon`]) at `size` (else the loader's default)
+/// and in `color`, or as the loader draws it without one. `None` where the
+/// set has no such icon, and for a system's set on another system. A
 /// set's own feature off (`lucide-icons`, `material-icons`, `system-icons`),
 /// its loader finds nothing, so neither does the lookup. `size` and `color`
-/// reach the freedesktop loader only: the bundled sets are scalable and
+/// reach the system sets' loaders only: the bundled sets are scalable and
 /// coloured where they are drawn.
 ///
 /// Under [`IconUse::Mask`] a freedesktop icon that [`mask_drawable`] does not
 /// judge `Some(true)` is passed over for the next one the loader's order comes
 /// to ([`FreedesktopLoader::load_where`](native_theme::icons::FreedesktopLoader::load_where)),
-/// and a bundled one gives `None`; under [`IconUse::Any`] the first icon found
+/// a bundled one gives `None`, and a symbol or a glyph, which is pixels, comes
+/// as the SVG `mask_svg` makes of them, a symbol in the square the set's own
+/// `square` fills, so a chevron keeps its size beside it; gpui draws a mask at
+/// twice the device pixels it is shown at, so ask for as many. Under
+/// [`IconUse::Any`] the first icon found
 /// is served. The result's [`GpuiIcon::mask`] is the judgement.
 ///
 /// This is the lookup the `WidgetIcons` handle serves gpui-component's widgets
 /// from, with `Some(16)`, no colour and `IconUse::Mask`, a freedesktop icon's
 /// style sheet in the told theme's colours (`IconColors::from_theme`), and
 /// `WidgetIcons::icon` at the size it draws at; an application's own icons
-/// for the same names take their size and colour. Under SF Symbols and
-/// Segoe Fluent the connector has no table from a name to an icon, so there is
-/// none. Without `svg-rasterize` no SVG is judged, and `IconUse::Mask` finds
-/// none.
+/// for the same names take their size and colour. Without `svg-rasterize` no
+/// SVG is judged, and `IconUse::Mask` finds none.
 #[must_use]
 pub fn load_gpui_icon(
     icon: IconName,
@@ -1452,7 +1484,26 @@ pub fn load_gpui_icon_with_scheme(
     usage: IconUse,
 ) -> Option<GpuiIcon> {
     #[cfg(not(target_os = "linux"))]
-    let _ = (icon_theme, size, color, scheme_colors);
+    let _ = (icon_theme, scheme_colors);
+    // A symbol or a glyph is pixels: for a mask, an SVG with them in it, in a
+    // square at least `side` across.
+    let pixels = |data: IconData, side: Option<u32>| match usage {
+        IconUse::Any => {
+            let mask = mask_drawable(&data);
+            Some(GpuiIcon { data, mask })
+        }
+        #[cfg(feature = "svg-rasterize")]
+        IconUse::Mask => {
+            let data = mask::framed_icon(&data, side)?;
+            let mask = mask_drawable(&data);
+            Some(GpuiIcon { data, mask })
+        }
+        #[cfg(not(feature = "svg-rasterize"))]
+        IconUse::Mask => {
+            let _ = side;
+            None
+        }
+    };
     let bundled = |data: Option<IconData>| {
         let data = data?;
         let mask = mask_drawable(&data);
@@ -1465,6 +1516,34 @@ pub fn load_gpui_icon_with_scheme(
         IconSet::Material => bundled(
             native_theme::icons::MaterialLoader::new(material_name_for_gpui_icon(icon)?).load(),
         ),
+        IconSet::SfSymbols => {
+            let symbol = |name: &'static str| {
+                let mut loader = native_theme::icons::SfSymbolsLoader::new(name).color_opt(color);
+                if let Some(size) = size {
+                    loader = loader.size(size);
+                }
+                loader.load()
+            };
+            let data = symbol(sf_symbols_name_for_gpui_icon(icon)?)?;
+            // A symbol's pixels end where its drawing does, so a chevron or a
+            // cross alone would fill its box: the set's own square is the box.
+            let side = match usage {
+                IconUse::Mask => match symbol("square")? {
+                    IconData::Rgba(square) => Some(square.width().max(square.height())),
+                    _ => None,
+                },
+                IconUse::Any => None,
+            };
+            pixels(data, side)
+        }
+        IconSet::SegoeFluent => {
+            let name = segoe_fluent_name_for_gpui_icon(icon)?;
+            let mut loader = native_theme::icons::SegoeFluentLoader::new(name).color_opt(color);
+            if let Some(size) = size {
+                loader = loader.size(size);
+            }
+            pixels(loader.load()?, None)
+        }
         #[cfg(target_os = "linux")]
         IconSet::Freedesktop => {
             let mut loader =
@@ -1506,9 +1585,10 @@ pub fn load_gpui_icon_with_scheme(
 /// colour, and so is one of a colour that is not grey, which gpui paints in
 /// the widget's colour, as it paints every icon. `Some(false)` for an SVG in
 /// several colours, one that paints nothing, one that embeds an image
-/// (native-theme's rasteriser does not draw it and gpui's does), and for
-/// pixels; `None` for an SVG without the `svg-rasterize` feature, which has no
-/// rasteriser to judge it. The test is by what the icon paints, not by its
+/// (native-theme's rasteriser does not draw it and gpui's does) but for the
+/// SVG `mask_svg` makes of an icon's pixels, and for pixels, which `mask_svg`
+/// makes an SVG of where they are of one colour; `None` for an SVG without the
+/// `svg-rasterize` feature, which has no rasteriser to judge it. The test is by what the icon paints, not by its
 /// text: an icon may set its colours through a stylesheet, as Breeze's do. For
 /// an application that draws an icon it loaded itself (by role, through
 /// [`native_theme::icons::load_custom_icon_in`], or by a loader) as an
@@ -1522,6 +1602,9 @@ pub fn mask_drawable(data: &IconData) -> Option<bool> {
         IconData::Svg(bytes) => {
             #[cfg(feature = "svg-rasterize")]
             {
+                if mask::is_framed(bytes) {
+                    return Some(true);
+                }
                 if embeds_image(bytes) {
                     return Some(false);
                 }
@@ -1606,20 +1689,7 @@ fn embeds_image(svg: &[u8]) -> bool {
 /// The largest of these; `None` where no pixel is painted.
 #[cfg(feature = "svg-rasterize")]
 fn one_colour_deviation(rgba: &native_theme::icons::RgbaData) -> Option<u32> {
-    let painted = || {
-        rgba.data()
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .filter(|&&[_, _, _, a]| a > 0)
-    };
-    let &[rr, rg, rb, ra] = painted().fold(None, |best: Option<&[u8; 4]>, pixel| {
-        let [_, _, _, a] = *pixel;
-        match best {
-            Some(&[_, _, _, best_a]) if best_a >= a => best,
-            _ => Some(pixel),
-        }
-    })?;
+    let [rr, rg, rb, ra] = densest_pixel(rgba)?;
     let allowance = if ra == 255 {
         0
     } else {
@@ -1627,7 +1697,7 @@ fn one_colour_deviation(rgba: &native_theme::icons::RgbaData) -> Option<u32> {
             .saturating_add(u32::from(ra))
             .checked_div(u32::from(ra))?
     };
-    painted()
+    painted_pixels(rgba)
         .map(|&[r, g, b, a]| {
             [(r, rr), (g, rg), (b, rb)]
                 .into_iter()
@@ -1638,6 +1708,31 @@ fn one_colour_deviation(rgba: &native_theme::icons::RgbaData) -> Option<u32> {
                 .fold(0, u32::max)
         })
         .max()
+}
+
+/// The pixels `rgba` paints: those of an alpha above 0.
+#[cfg(feature = "svg-rasterize")]
+fn painted_pixels(rgba: &native_theme::icons::RgbaData) -> impl Iterator<Item = &[u8; 4]> {
+    rgba.data()
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .filter(|&&[_, _, _, a]| a > 0)
+}
+
+/// The first painted pixel of the greatest alpha: an icon of one colour's
+/// colour. `None` where no pixel is painted.
+#[cfg(feature = "svg-rasterize")]
+fn densest_pixel(rgba: &native_theme::icons::RgbaData) -> Option<[u8; 4]> {
+    painted_pixels(rgba)
+        .fold(None, |best: Option<&[u8; 4]>, pixel| {
+            let [_, _, _, a] = *pixel;
+            match best {
+                Some(&[_, _, _, best_a]) if best_a >= a => best,
+                _ => Some(pixel),
+            }
+        })
+        .copied()
 }
 
 /// The freedesktop icon a title bar under
@@ -2082,6 +2177,7 @@ mod tests {
         Redo,
         Redo2,
         RefreshCw,
+        Regex,
         Replace,
         ResizeCorner,
         RotateCw,
@@ -2109,7 +2205,7 @@ mod tests {
         WholeWord,
     );
 
-    fn same_variant(a: &IconName, b: &IconName) -> bool {
+    pub(super) fn same_variant(a: &IconName, b: &IconName) -> bool {
         // IconName derives neither PartialEq nor Debug (icon_named! emits Clone only).
         std::mem::discriminant(a) == std::mem::discriminant(b)
     }
@@ -2123,6 +2219,37 @@ mod tests {
     )];
     const MATERIAL_NONE_ALLOWED: &[(IconName, &str)] =
         &[(IconName::StarOff, "Material Symbols has no star-off glyph")];
+    #[cfg(target_os = "linux")]
+    pub(super) const FREEDESKTOP_NONE_ALLOWED: &[(IconName, &str)] = &[(
+        IconName::Regex,
+        "no freedesktop name for a regular expression is known",
+    )];
+
+    /// Whether the freedesktop table may have no name for `icon`.
+    #[cfg(target_os = "linux")]
+    pub(super) fn freedesktop_gap(icon: &IconName) -> bool {
+        FREEDESKTOP_NONE_ALLOWED
+            .iter()
+            .any(|(gap, _)| same_variant(gap, icon))
+    }
+
+    /// Without `Regex` in the tables the find bar's regular expression button
+    /// draws gpui-component's Lucide glyph under every set, or, under a served
+    /// one, nothing.
+    #[test]
+    fn regex_maps_in_every_table_that_has_one() {
+        assert_eq!(lucide_name_for_gpui_icon(IconName::Regex), Some("regex"));
+        assert_eq!(
+            material_name_for_gpui_icon(IconName::Regex),
+            Some("regular_expression")
+        );
+        #[cfg(target_os = "linux")]
+        assert_eq!(
+            freedesktop_name_candidates(IconName::Regex),
+            &[] as &[&str],
+            "a name found for it is an icon to check, and its gap to drop"
+        );
+    }
 
     #[test]
     fn whole_word_maps_in_every_table() {
@@ -2138,6 +2265,33 @@ mod tests {
         assert_eq!(
             freedesktop_name_candidates(IconName::WholeWord),
             &["format-text-underline"]
+        );
+    }
+
+    /// The window's maximize and restore glyphs are the core's for the two
+    /// roles in both bundled sets, not the arrows of a full screen
+    /// (`Maximize`, a panel's zoom, keeps those).
+    #[test]
+    fn the_window_glyphs_are_the_roles() {
+        use native_theme::icons::icon_name as role_name;
+        for (icon, role) in [
+            (IconName::WindowMaximize, IconRole::WindowMaximize),
+            (IconName::WindowRestore, IconRole::WindowRestore),
+        ] {
+            assert_eq!(
+                material_name_for_gpui_icon(icon.clone()),
+                role_name(role, IconSet::Material),
+                "{role:?}"
+            );
+            assert_eq!(
+                lucide_name_for_gpui_icon(icon),
+                role_name(role, IconSet::Lucide),
+                "{role:?}"
+            );
+        }
+        assert_eq!(
+            material_name_for_gpui_icon(IconName::Maximize),
+            Some("open_in_full")
         );
     }
 
@@ -2383,7 +2537,7 @@ mod tests {
     fn all_icon_names_count_matches_gpui_component() {
         assert_eq!(
             ALL_ICON_NAMES.len(),
-            107,
+            108,
             "ALL_ICON_NAMES count changed (got {}) -- update the list",
             ALL_ICON_NAMES.len()
         );
@@ -4012,8 +4166,11 @@ mod tests {
         );
     }
 
+    /// A system's own set has no icon on another system, and none of
+    /// another set stands in.
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     #[test]
-    fn the_lookup_has_no_icon_under_sf_symbols_and_segoe_fluent() {
+    fn sf_symbols_and_segoe_fluent_have_no_icon_on_another_system() {
         for icon in ALL_ICON_NAMES {
             for set in [IconSet::SfSymbols, IconSet::SegoeFluent] {
                 for usage in [IconUse::Any, IconUse::Mask] {
@@ -4121,7 +4278,7 @@ mod tests {
 #[cfg(target_os = "linux")]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod freedesktop_mapping_tests {
-    use super::tests::ALL_ICON_NAMES;
+    use super::tests::{ALL_ICON_NAMES, freedesktop_gap, variant_name};
     use super::*;
     #[cfg(all(target_os = "linux", feature = "system-icons"))]
     use crate::icon_fixture::Child;
@@ -4129,16 +4286,24 @@ mod freedesktop_mapping_tests {
     #[cfg(feature = "system-icons")]
     use native_theme::icons::FreedesktopLoader;
 
-    #[test]
+    /// Every `IconName` has a name of its own on `de`, but for the gaps
+    /// listed with their reason.
     #[allow(deprecated)]
-    fn every_gpui_icon_has_a_freedesktop_name_on_kde() {
+    fn every_icon_has_a_name(de: LinuxDesktop) {
         for name in ALL_ICON_NAMES {
-            let fd_name = freedesktop_name_for_gpui_icon(name.clone(), LinuxDesktop::Kde);
-            assert!(
+            let fd_name = freedesktop_name_for_gpui_icon(name.clone(), de);
+            assert_eq!(
                 fd_name.is_some_and(|n| !n.is_empty()),
-                "Empty KDE freedesktop mapping for an IconName variant",
+                !freedesktop_gap(name),
+                "{} is {fd_name:?} on {de:?}: a name for every icon outside FREEDESKTOP_NONE_ALLOWED, none for those in it",
+                variant_name(name)
             );
         }
+    }
+
+    #[test]
+    fn every_gpui_icon_has_a_freedesktop_name_on_kde() {
+        every_icon_has_a_name(LinuxDesktop::Kde);
     }
 
     #[test]
@@ -4200,15 +4365,8 @@ mod freedesktop_mapping_tests {
     }
 
     #[test]
-    #[allow(deprecated)]
     fn every_gpui_icon_has_a_freedesktop_name_on_gnome() {
-        for name in ALL_ICON_NAMES {
-            let fd_name = freedesktop_name_for_gpui_icon(name.clone(), LinuxDesktop::Gnome);
-            assert!(
-                fd_name.is_some_and(|n| !n.is_empty()),
-                "Empty GNOME freedesktop mapping for an IconName variant",
-            );
-        }
+        every_icon_has_a_name(LinuxDesktop::Gnome);
     }
 
     /// §10.4: the two star states must not share a glyph.
@@ -4308,8 +4466,9 @@ mod freedesktop_mapping_tests {
         );
     }
 
-    /// Every `IconName` with its Breeze and its GTK (Adwaita) freedesktop
-    /// name, the same name twice where the conventions agree: the fixture
+    /// Every `IconName` that has one (`FREEDESKTOP_NONE_ALLOWED` lists the
+    /// others) with its Breeze and its GTK (Adwaita) freedesktop name, the
+    /// same name twice where the conventions agree: the fixture
     /// themes of [`the_theme_s_own_name_wins_in_each_convention_s_theme`] are
     /// written from this copy of the table, not from the functions under
     /// test.
@@ -4330,7 +4489,7 @@ mod freedesktop_mapping_tests {
         ),
         (IconName::CircleX, "dialog-error", "dialog-error"),
         (IconName::Copy, "edit-copy", "edit-copy"),
-        (IconName::Dash, "list-remove", "list-remove"),
+        (IconName::Dash, "value-decrease", "list-remove"),
         (IconName::Delete, "edit-delete", "edit-delete"),
         (IconName::File, "text-x-generic", "text-x-generic"),
         (IconName::FileText, "text-x-generic", "text-x-generic"),
@@ -4350,7 +4509,7 @@ mod freedesktop_mapping_tests {
             "audio-input-microphone",
         ),
         (IconName::Minimize, "window-minimize", "window-minimize"),
-        (IconName::Minus, "list-remove", "list-remove"),
+        (IconName::Minus, "value-decrease", "list-remove"),
         (IconName::Moon, "weather-clear-night", "weather-clear-night"),
         (IconName::Network, "network-workgroup", "network-workgroup"),
         (
@@ -4524,6 +4683,59 @@ mod freedesktop_mapping_tests {
         ),
     ];
 
+    /// The icons whose GTK name is asked for first: a theme that has both
+    /// names shows the dots under it, and the menu's lines under Breeze's.
+    #[cfg(feature = "system-icons")]
+    const GTK_NAME_FIRST: [IconName; 2] = [IconName::Ellipsis, IconName::EllipsisVertical];
+
+    /// In the installed Breeze, a minus is a horizontal stroke: wider than
+    /// twice its height. Asked for as `list-remove` alone it is a cross, as
+    /// high as it is wide.
+    #[cfg(all(feature = "system-icons", feature = "svg-rasterize"))]
+    #[test]
+    fn a_minus_is_a_stroke_in_breeze() {
+        for icon in [IconName::Minus, IconName::Dash] {
+            let name = super::tests::variant_name(&icon);
+            let Some(GpuiIcon {
+                data: IconData::Svg(svg),
+                ..
+            }) = load_gpui_icon(
+                icon,
+                IconSet::Freedesktop,
+                Some("breeze"),
+                Some(16),
+                None,
+                IconUse::Mask,
+            )
+            else {
+                eprintln!("Skipping: Breeze is not installed");
+                return;
+            };
+            let Ok(IconData::Rgba(drawn)) = native_theme::rasterize::rasterize_svg(&svg, 64) else {
+                panic!("Breeze's {name} is not drawn");
+            };
+            let width = drawn.width() as usize;
+            let inked: Vec<(usize, usize)> = drawn
+                .data()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .enumerate()
+                .filter(|(_, [_, _, _, alpha])| *alpha > 127)
+                .map(|(at, _)| (at % width, at / width))
+                .collect();
+            let span = |of: fn(&(usize, usize)) -> usize| {
+                let at = || inked.iter().map(of);
+                at().max().unwrap() - at().min().unwrap() + 1
+            };
+            let (across, down) = (span(|p| p.0), span(|p| p.1));
+            assert!(
+                across > 2 * down,
+                "Breeze's {name} is {across} across and {down} down: not a minus"
+            );
+        }
+    }
+
     /// The theme a fixture icon came from and the name it has there, as the
     /// fixture writes them into each SVG.
     #[cfg(feature = "system-icons")]
@@ -4541,7 +4753,8 @@ mod freedesktop_mapping_tests {
     /// `applications-office`), the theme's own GTK-named SVG, not its
     /// parent's raster. A theme holding both names, as some themes have both
     /// (Breeze ships `object-select-symbolic` beside `dialog-ok`), gives the
-    /// first candidate, Breeze's, so the table's order is pinned too. The
+    /// first candidate, Breeze's but for `GTK_NAME_FIRST`, so the table's
+    /// order is pinned too. The
     /// code under test never reads the desktop; the child process is for the
     /// fixture's icon dirs ([`crate::icon_fixture`]).
     #[cfg(feature = "system-icons")]
@@ -4555,19 +4768,27 @@ mod freedesktop_mapping_tests {
             .collect();
         let mut all: Vec<&str> = ALL_ICON_NAMES
             .iter()
+            .filter(|icon| !freedesktop_gap(icon))
             .map(super::tests::variant_name)
             .collect();
         listed.sort_unstable();
         all.sort_unstable();
-        assert_eq!(listed, all, "CONVENTIONS lists every IconName once");
+        assert_eq!(
+            listed, all,
+            "CONVENTIONS lists every IconName that has a name, once"
+        );
         if crate::icon_fixture::in_child() {
             let mut wrong = Vec::new();
             for &(ref icon, breeze, gtk) in CONVENTIONS {
+                let gtk_first = GTK_NAME_FIRST
+                    .iter()
+                    .any(|first| super::tests::same_variant(first, icon));
+                let first = if gtk_first { gtk } else { breeze };
                 for (theme, expected) in [
                     ("gtk-only", format!("gtk-only/{gtk}")),
                     ("breeze-only", format!("breeze-only/{breeze}")),
                     ("gtk-over-legacy", format!("gtk-over-legacy/{gtk}")),
-                    ("both-names", format!("both-names/{breeze}")),
+                    ("both-names", format!("both-names/{first}")),
                 ] {
                     let candidates = freedesktop_name_candidates(icon.clone());
                     let loaded = FreedesktopLoader::any(candidates).theme(theme).load();

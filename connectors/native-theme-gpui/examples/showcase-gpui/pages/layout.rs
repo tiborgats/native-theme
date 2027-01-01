@@ -20,7 +20,8 @@ use crate::{
     LAYOUT_FOLDER_TAB_DISABLED, LAYOUT_FOLDER_TAB_LABELS, LAYOUT_FOLDER_TABS,
     LAYOUT_GROUP_BOX_NORMAL, LAYOUT_GROUP_BOX_OUTLINE, LAYOUT_SEPARATOR_DASHED,
     LAYOUT_SEPARATOR_SOLID, LAYOUT_SIDEBAR_COLLAPSED, LAYOUT_SIDEBAR_EXPANDED,
-    LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR, PROBE_STEPPER, Page, WINDOW_TITLE, probe,
+    LAYOUT_SIDEBAR_ITEMS, LAYOUT_SIDEBAR_TOGGLE, LAYOUT_TITLE_BAR, PROBE_STEPPER, Page,
+    WINDOW_TITLE, probe,
 };
 
 /// The Separators, as `(id, kind)`.
@@ -244,6 +245,10 @@ impl Showcase {
             .map(|(_, icon)| self.sample_icon(icon.clone()))
             .collect();
         let presets = native_theme::Preset::ALL.len();
+        let toggle_sidebar = cx.listener(|this, _ev, _w, cx| {
+            this.sidebar_collapsed = !this.sidebar_collapsed;
+            cx.notify();
+        });
         let toggle_collapsible = cx.listener(|this, _ev, _w, cx| {
             this.collapsible_open = !this.collapsible_open;
             cx.notify();
@@ -327,32 +332,47 @@ impl Showcase {
                 ui,
                 cx,
                 "layout-heading-sidebar",
-                "Sidebar (expanded / collapsed to its icons)",
+                "Sidebar & SidebarToggleButton (expanded / collapsed to its icons)",
             ))
             .child(
-                with_gap(h_flex(), widget_gap).items_start().children(
-                    [
-                        (LAYOUT_SIDEBAR_EXPANDED, false),
-                        (LAYOUT_SIDEBAR_COLLAPSED, true),
-                    ]
-                    .map(|(id, collapsed)| {
-                        demo::sidebar(
-                            ui,
-                            cx,
-                            SidebarSample {
-                                id,
-                                collapsed,
-                                header: SIDEBAR_HEADER,
-                                items: LAYOUT_SIDEBAR_ITEMS.map(|(label, icon, expanded, rail)| {
-                                    let item = if collapsed { rail } else { expanded };
-                                    (item, label, icon.clone(), self.chrome_icon(&icon))
-                                }),
-                                set: self.icon_set_label().into(),
-                                height: SIDEBAR_HEIGHT,
-                            },
-                        )
-                    }),
-                ),
+                with_gap(h_flex(), widget_gap)
+                    .items_start()
+                    .child(demo::sidebar_toggle(
+                        ui,
+                        cx,
+                        LAYOUT_SIDEBAR_TOGGLE,
+                        self.sidebar_collapsed,
+                        toggle_sidebar,
+                    ))
+                    .children(
+                        [
+                            (LAYOUT_SIDEBAR_EXPANDED, self.sidebar_collapsed),
+                            (LAYOUT_SIDEBAR_COLLAPSED, true),
+                        ]
+                        .map(|(id, collapsed)| {
+                            demo::sidebar(
+                                ui,
+                                cx,
+                                SidebarSample {
+                                    id,
+                                    collapsed,
+                                    header: SIDEBAR_HEADER,
+                                    items: LAYOUT_SIDEBAR_ITEMS.map(
+                                        |(label, icon, first, second)| {
+                                            let item = if id == LAYOUT_SIDEBAR_EXPANDED {
+                                                first
+                                            } else {
+                                                second
+                                            };
+                                            (item, label, icon.clone(), self.chrome_icon(&icon))
+                                        },
+                                    ),
+                                    set: self.icon_set_label().into(),
+                                    height: SIDEBAR_HEIGHT,
+                                },
+                            )
+                        }),
+                    ),
             )
             .children(native_sidebar)
             // Where the window manager draws the window's frame, the

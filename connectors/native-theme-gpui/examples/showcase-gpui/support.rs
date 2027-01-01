@@ -856,7 +856,7 @@ pub(crate) fn role_for_gpui_icon(icon: &IconName) -> Option<IconRole> {
     })
 }
 
-/// The 107 gpui-component 1.0.0 IconName variants shown in the gallery.
+/// The 108 gpui-component 1.2.0 IconName variants shown in the gallery.
 pub(crate) const GPUI_ICONS: &[(&str, IconName)] = &[
     ("ALargeSmall", IconName::ALargeSmall),
     ("ArrowDown", IconName::ArrowDown),
@@ -940,6 +940,7 @@ pub(crate) const GPUI_ICONS: &[(&str, IconName)] = &[
     ("Redo", IconName::Redo),
     ("Redo2", IconName::Redo2),
     ("RefreshCw", IconName::RefreshCw),
+    ("Regex", IconName::Regex),
     ("Replace", IconName::Replace),
     ("ResizeCorner", IconName::ResizeCorner),
     ("RotateCw", IconName::RotateCw),
@@ -977,11 +978,51 @@ pub(crate) type IconEntry = (
     IconSource,
 );
 
+/// What a mask of one colour, which an `Icon` is drawn as, makes of a loaded
+/// icon, judged once, where the icon is loaded. The default is an icon no
+/// mask carries.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct IconMask {
+    /// The SVG a mask carries the icon by: its own, or one with its pixels
+    /// in it (`native_theme_gpui::icons::mask_svg`).
+    pub(crate) svg: Option<Cow<'static, [u8]>>,
+    /// Whether the icon's one colour is its own
+    /// (`native_theme_gpui::icons::has_own_colour`), which a mask takes from
+    /// it, so it is drawn as an image where an image is taken.
+    pub(crate) own_colour: bool,
+}
+
+impl IconMask {
+    /// The judgement of `data`. An SVG not judged, in a build without
+    /// `svg-rasterize`, counts as one a mask carries.
+    pub(crate) fn of(data: &IconData) -> Self {
+        let svg = match data {
+            IconData::Svg(svg) if mask_drawable(data) != Some(false) => Some(svg.clone()),
+            #[cfg(feature = "svg-rasterize")]
+            IconData::Rgba(_) => {
+                native_theme_gpui::icons::mask_svg(data).map(|svg| Cow::Owned(svg.into_owned()))
+            }
+            _ => None,
+        };
+        #[cfg(feature = "svg-rasterize")]
+        let own_colour = native_theme_gpui::icons::has_own_colour(data);
+        #[cfg(not(feature = "svg-rasterize"))]
+        let own_colour = false;
+        Self { svg, own_colour }
+    }
+}
+
 /// The gallery's entries as `load_gpui_icons` loads them, and, in the same
-/// order, whether a mask of one colour carries each one's icon
-/// (`native_theme_gpui::icons::mask_drawable`; `None` where nothing was
-/// loaded or judged).
-pub(crate) type GpuiIconsLoad = (Vec<IconEntry>, Vec<Option<bool>>);
+/// order, what a mask makes of each.
+pub(crate) type GpuiIconsLoad = (Vec<IconEntry>, Vec<IconMask>);
+
+/// The size an SF Symbol, in points, and a Segoe Fluent glyph, in pixels for
+/// a display of two to one, are loaded at for a mask, which gpui draws at
+/// twice the device pixels it is shown at (gpui svg_renderer.rs,
+/// `SMOOTH_SVG_SCALE_FACTOR`): that of an icon of 24 px; a smaller one is
+/// scaled down from it, a larger one up.
+const SYMBOL_MASK_SIZE: u32 = 48;
+const GLYPH_MASK_SIZE: u32 = 96;
 
 /// Pre-load native-theme icons for gpui-component IconName variants, and
 /// judge each.
@@ -989,8 +1030,8 @@ pub(crate) type GpuiIconsLoad = (Vec<IconEntry>, Vec<Option<bool>>);
 /// The lookup is the connector's
 /// (`native_theme_gpui::icons::load_gpui_icon_with_scheme`): each name by the
 /// connector's table, at the page's size (the loader's own), any icon the
-/// set has; under SF Symbols and Segoe Fluent, which the connector has no
-/// table for, by the role the showcase maps the name to.
+/// set has. An SF Symbol and a Segoe Fluent glyph, which are pixels, are
+/// looked up once more as a mask draws them.
 /// `theme`: the freedesktop theme a freedesktop set loads from
 /// (`Showcase::freedesktop_theme`), the system's own where `None`, and
 /// `scheme_colors` the installed theme's colours for a freedesktop icon's
@@ -1012,7 +1053,7 @@ pub(crate) fn load_gpui_icons(
                 (*name, icon.clone(), role, None, IconSource::Bundled)
             })
             .collect();
-        return (entries, vec![None; GPUI_ICONS.len()]);
+        return (entries, vec![IconMask::default(); GPUI_ICONS.len()]);
     };
 
     let is_system_set = is_system_set(icon_set);
@@ -1044,29 +1085,32 @@ pub(crate) fn load_gpui_icons(
         .iter()
         .map(|(name, icon)| {
             let role = role_for_gpui_icon(icon);
-            let (data, mask) = match icon_set {
-                // Known by role only: the connector has no table from a
-                // name to an SF Symbol or a Segoe glyph.
-                IconSet::SfSymbols | IconSet::SegoeFluent => {
-                    let data = role.and_then(|r| match icon_set {
-                        IconSet::SfSymbols => SfSymbolsLoader::new(r).color_opt(fg_color).load(),
-                        _ => SegoeFluentLoader::new(r).color_opt(fg_color).load(),
-                    });
-                    let mask = data.as_ref().and_then(mask_drawable);
-                    (data, mask)
+            let look = |size: Option<u32>, usage| {
+                if no_theme {
+                    return None;
                 }
-                _ if no_theme => (None, None),
-                _ => load_gpui_icon_with_scheme(
+                load_gpui_icon_with_scheme(
                     icon.clone(),
                     icon_set,
                     fd_theme.as_deref(),
-                    None,
+                    size,
                     fg_color,
                     scheme_colors,
-                    IconUse::Any,
+                    usage,
                 )
-                .map_or((None, None), |found| (Some(found.data), found.mask)),
+                .map(|found| found.data)
             };
+            let data = look(None, IconUse::Any);
+            let mask_size = match icon_set {
+                IconSet::SfSymbols => Some(SYMBOL_MASK_SIZE),
+                IconSet::SegoeFluent => Some(GLYPH_MASK_SIZE),
+                _ => None,
+            };
+            let for_mask = match mask_size {
+                Some(_) => look(mask_size, IconUse::Mask),
+                None => data.clone(),
+            };
+            let mask = for_mask.as_ref().map(IconMask::of).unwrap_or_default();
             let source = source_of(&data);
             ((*name, icon.clone(), role, data, source), mask)
         })
@@ -1083,14 +1127,17 @@ pub(crate) enum ChromeIcon {
     /// one chosen: its IconName's name, or its asset path where the gallery
     /// does not list it.
     Builtin(SharedString),
-    /// The chosen set's SVG for the IconName of this name, as the Icons
-    /// page loads it (`load_gpui_icons`).
+    /// The chosen set's icon for the IconName of this name as an SVG a mask
+    /// of one colour carries (`IconMask::svg`): the SVG the Icons page loads
+    /// (`load_gpui_icons`), or one with the pixels of an SF Symbol, a Segoe
+    /// Fluent glyph or a raster icon of one colour in it.
     Loaded(&'static str, Cow<'static, [u8]>),
-    /// The chosen set's pixels for the IconName of this name: an SF Symbol
-    /// or a Segoe Fluent glyph, which the system loaders give as pixels
-    /// only (`IconData::Rgba`), or a freedesktop theme's raster icon; or an
-    /// SVG in several colours, which a mask would show as a silhouette
-    /// (native_theme_gpui::icons::mask_drawable). It is
+    /// The chosen set's icon for the IconName of this name that keeps its own
+    /// colours: in several, as pixels (a stock icon of Windows, a freedesktop
+    /// theme's raster icon) or as an SVG, which a mask would show as a
+    /// silhouette
+    /// (native_theme_gpui::icons::mask_drawable), or in one that is not the
+    /// text's (native_theme_gpui::icons::has_own_colour). It is
     /// the Icons page's decoded image of it (`Showcase::gpui_icon_sources`,
     /// `loaded_icon_sources`), drawn as that page draws one, with
     /// `gpui::img`: an `Icon` takes a path or SVG bytes alone (icon.rs,
@@ -1107,9 +1154,11 @@ pub(crate) enum ChromeIcon {
 /// A raster icon as gpui draws it: the decoded image the Icons page keeps
 /// for it (`Showcase::rebuild_icon_caches`), which a rebuild of that cache
 /// releases. A chrome icon is looked up again every frame, so it never
-/// holds an image past that rebuild.
+/// holds an image past that rebuild. Beside it the SVG a mask carries the
+/// icon by, where its one colour is its own: what a widget that takes an
+/// `Icon` and nothing else draws it by (`ChromeIcon::svg_only`).
 #[derive(Clone)]
-pub(crate) struct RasterIcon(pub(crate) ImageSource);
+pub(crate) struct RasterIcon(pub(crate) ImageSource, Option<Cow<'static, [u8]>>);
 
 impl PartialEq for RasterIcon {
     /// The same decoded image: gpui's sources compare by nothing else.
@@ -1133,14 +1182,13 @@ impl ChromeIcon {
     /// `load_gpui_icons` loaded them, `sources` their decoded images and
     /// `masks` their judgements in the same order
     /// (`Showcase::gpui_icon_sources`, `Showcase::gpui_icon_masks`), and
-    /// `builtin` is whether that set is gpui-component's own. An SVG judged
-    /// not to be one colour is drawn as an image, as pixels are; a judgement
-    /// missing counts as a mask. With another set chosen, an IconName the
+    /// `builtin` is whether that set is gpui-component's own. With another
+    /// set chosen, an IconName the
     /// gallery does not list is `Unlisted`: nothing was loaded for it.
     pub(crate) fn of(
         icons: &[IconEntry],
         sources: &[Option<ImageSource>],
-        masks: &[Option<bool>],
+        masks: &[IconMask],
         builtin: bool,
         icon: &IconName,
     ) -> Self {
@@ -1152,26 +1200,28 @@ impl ChromeIcon {
         match listed {
             Some((_, (name, ..))) if builtin => Self::Builtin((*name).into()),
             None if builtin => Self::Builtin(path),
-            Some((ix, (name, _, _, Some(IconData::Svg(_)), _)))
-                if masks.get(ix).copied().flatten() == Some(false) =>
-            {
-                Self::raster(name, sources, ix)
-            }
-            Some((_, (name, _, _, Some(IconData::Svg(bytes)), _))) => {
-                Self::Loaded(name, bytes.clone())
-            }
-            Some((ix, (name, _, _, Some(IconData::Rgba(_)), _))) => Self::raster(name, sources, ix),
+            Some((ix, (name, _, _, Some(_), _))) => Self::loaded(name, sources, masks, ix),
             Some((_, (name, ..))) => Self::Missing(name),
             None => Self::Unlisted(path),
         }
     }
 
-    /// The raster icon `name` at `ix` of the decoded images `sources`, or
-    /// `Missing` where it did not decode.
-    pub(crate) fn raster(name: &'static str, sources: &[Option<ImageSource>], ix: usize) -> Self {
-        match sources.get(ix) {
-            Some(Some(source)) => Self::Raster(name, RasterIcon(source.clone())),
-            _ => Self::Missing(name),
+    /// The loaded icon `name` at `ix` of the decoded images `sources` and
+    /// their judgements `masks`: as a mask draws it, or, where none carries
+    /// it or its one colour is its own, its image; `Missing` where that did
+    /// not decode.
+    pub(crate) fn loaded(
+        name: &'static str,
+        sources: &[Option<ImageSource>],
+        masks: &[IconMask],
+        ix: usize,
+    ) -> Self {
+        let mask = masks.get(ix).cloned().unwrap_or_default();
+        match (mask.svg, sources.get(ix)) {
+            (Some(svg), _) if !mask.own_colour => Self::Loaded(name, svg),
+            (svg, Some(Some(source))) => Self::Raster(name, RasterIcon(source.clone(), svg)),
+            (Some(svg), _) => Self::Loaded(name, svg),
+            (None, _) => Self::Missing(name),
         }
     }
 
@@ -1189,13 +1239,14 @@ impl ChromeIcon {
     /// This icon for a widget that takes an `Icon` and nothing else -- a
     /// `Toggle`'s, a `CommandItem`'s, an `Alert`'s, a `StepperItem`'s, a
     /// `SidebarMenuItem`'s, a `Button`'s icon beside its label
-    /// (`ButtonIcon`): a raster icon is `Missing` there, since an `Icon`
-    /// draws a path or SVG bytes alone (icon.rs, `IconSource`), and the
-    /// widget shows what it shows where the set has none. An SVG in several
-    /// colours is `Missing` there too: an `Icon` would draw it as a mask of
-    /// one colour.
+    /// (`ButtonIcon`): an icon in several colours is `Missing` there, since an
+    /// `Icon` draws a path or SVG bytes alone (icon.rs, `IconSource`), as a
+    /// mask of one colour, and the
+    /// widget shows what it shows where the set has none. An icon whose one
+    /// colour is its own is drawn there in the widget's.
     pub(crate) fn svg_only(self) -> Self {
         match self {
+            Self::Raster(name, RasterIcon(_, Some(svg))) => Self::Loaded(name, svg),
             Self::Raster(name, _) => Self::Missing(name),
             other => other,
         }

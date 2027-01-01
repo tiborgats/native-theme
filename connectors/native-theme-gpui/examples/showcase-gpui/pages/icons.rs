@@ -235,10 +235,6 @@ impl Showcase {
         let ui = &self.info_ui;
         let set = self.icon_set_label();
         let builtin = self.icon_set_enum.is_none();
-        let by_role = matches!(
-            self.icon_set_enum,
-            Some(IconSet::SfSymbols | IconSet::SegoeFluent)
-        );
         let fg = self.icon_cache_fg;
 
         let arts: Vec<_> = self
@@ -259,8 +255,8 @@ impl Showcase {
                 }
             })
             .collect();
-        // The names whose cell draws an icon the lookup found, by name or by
-        // role: gpui-component's own icons are looked up by nothing.
+        // The names whose cell draws an icon the lookup found:
+        // gpui-component's own icons are looked up by nothing.
         let mapped = arts
             .iter()
             .filter(|art| matches!(art, IconArt::System(_) | IconArt::Bundled(_)))
@@ -270,8 +266,7 @@ impl Showcase {
             .gpui_icons
             .iter()
             .zip(arts)
-            .map(|((name, _, role, _, _), art)| {
-                let role_name = role.map(|r| format!("{r:?}"));
+            .map(|((name, ..), art)| {
                 demo::gpui_icon(
                     ui,
                     cx,
@@ -281,8 +276,6 @@ impl Showcase {
                         set: &set,
                         art,
                     },
-                    role_name.as_deref(),
-                    by_role,
                     fg,
                 )
             })
@@ -392,7 +385,7 @@ pub(crate) fn gallery_lookup_caption(set: Option<IconSet>) -> &'static str {
     match set {
         None => "This gallery: gpui-component's own icons, which nothing looks up",
         Some(IconSet::SfSymbols | IconSet::SegoeFluent) => {
-            "This gallery: SF Symbols and Segoe Fluent are known by role only, so a name shows its role's icon, and a name with no role none"
+            "This gallery: each name looked up as the page draws it, at the system's own size, in the connector's table of the set's symbols or glyphs; a name it does not find is marked"
         }
         Some(_) => {
             "This gallery: each name looked up as the page draws it, at the icon theme's 24 px or the bundled set's own, any icon the set has; a name it does not find is marked"
@@ -415,7 +408,7 @@ pub(crate) fn widget_icons_caption(report: Option<&WidgetIconsReport>) -> String
         }
         Some(WidgetIconsReport::NotTold) => format!("{OWN} (no icon set given yet)"),
         Some(WidgetIconsReport::NotServed { set, .. }) => format!(
-            "{OWN}: {} is not served to them in this release",
+            "{OWN}: {} is a set the widget icons do not know",
             set.name()
         ),
         Some(WidgetIconsReport::NoAssetSource) => {

@@ -2031,7 +2031,7 @@ pub fn icon_set_select(t: &Theme, native: Option<&native_theme::ResolvedTheme>) 
         )
         .instance(
             "raster sets",
-            "on macOS and Windows the system icon sets come as pixels, not SVG -- native-theme's loaders there return IconData::Rgba (native-theme/sficons.rs, load_sf_icon_by_name; native-theme/winicons.rs, hicon_to_rgba) -- and an Icon draws only a path or SVG bytes (icon.rs, Icon::data), so with the system icon theme chosen there the showcase draws those pixels as images (gpui::img, demo::Glyph) wherever the widget takes any element, at the size the SVG would take, in the colour their loader drew them in; only the widgets that take an Icon alone -- a Toggle, a Button's icon beside its label, a command-palette entry, the Alert, a Stepper step and a Sidebar item -- show none of theirs there, each info saying so; an SVG icon in several colours is drawn as an image too, and as none in those widgets, since a mask would show its outline in one colour (native-theme-gpui/icons.rs, mask_drawable). The icons gpui-component's widgets draw of their own stay gpui-component's under these two sets: the connector's widget icons do not serve a set of pixels in this release",
+            "on macOS and Windows the system icon sets come as pixels, not SVG -- native-theme's loaders there return IconData::Rgba (native-theme/sficons.rs, load_sf_icon_by_name; native-theme/winicons.rs, hicon_to_rgba) -- and an Icon draws only a path or SVG bytes (icon.rs, Icon::data), so a symbol or a glyph, of one colour, is drawn as every Icon is, its pixels inside an SVG (native-theme-gpui/icons/mask.rs, mask_svg); the icons gpui-component's widgets draw of their own are the set's in the same way. An icon in several colours, one of Windows' stock icons or a freedesktop theme's, is drawn in its own: pixels as images (gpui::img, demo::Glyph) and an SVG as one too, wherever the widget takes any element, at the size an Icon would take; only the widgets that take an Icon alone -- a Toggle, a Button's icon beside its label, a command-palette entry, the Alert, a Stepper step and a Sidebar item -- show none of it, each info saying so, since a mask would show its outline in one colour (native-theme-gpui/icons.rs, mask_drawable). An icon whose one colour is its own, as Breeze's trash can's red, is drawn as an image too, and in the widget's colour in those widgets (native-theme-gpui/icons/mask.rs, has_own_colour)",
         )
         .not_themeable(
             "widgets' own icons",
@@ -2136,9 +2136,7 @@ pub(crate) fn action_tooltip(
 /// colour.
 pub(crate) fn child_icon_line(icon: &ChromeIcon) -> String {
     let colour = if icon.is_raster() {
-        format!(
-            "is pixels, or an SVG in several colours, drawn as an image (gpui::img), {RASTER_ICON_COLOUR}"
-        )
+        format!("is in its own colours, drawn as an image (gpui::img), {RASTER_ICON_COLOUR}")
     } else {
         "is tinted in the colour the \"icon colour\" line names where that line is shown, else takes the text colour above".to_string()
     };
@@ -2147,9 +2145,9 @@ pub(crate) fn child_icon_line(icon: &ChromeIcon) -> String {
     )
 }
 
-/// The colour a raster icon of the chosen set is drawn in
+/// The colour an icon of the chosen set in its own colours is drawn in
 /// (`ChromeIcon::Raster`), which no widget's colour reaches.
-pub(crate) const RASTER_ICON_COLOUR: &str = "which takes no text colour: it shows the colour its loader drew it in -- an SF Symbol or a Segoe Fluent glyph in typography.body.color where a native theme is installed (the showcase's icon_tint), else in the loader's own (SF Symbols black, Segoe Fluent white: native-theme icons.rs, SfSymbolsLoader, SegoeFluentLoader); a freedesktop theme's raster icon, or its SVG in several colours, in its own colours";
+pub(crate) const RASTER_ICON_COLOUR: &str = "which takes no text colour: a stock icon of Windows, a freedesktop theme's raster icon or its SVG in several colours shows the colours of its own, and an SVG whose one colour is not the text's in the theme's colour scheme, as Breeze's trash can in its negative text, shows that colour";
 
 /// What a chrome icon's info says it is: `icon` as the icon theme named
 /// `set` gives it, and `absent` what its widget shows where the icon theme
@@ -2163,7 +2161,7 @@ pub(crate) fn chrome_icon_note(icon: &ChromeIcon, set: &str, absent: &str) -> St
             "{set}'s icon for {name}, the icon theme the theme settings' Icon theme Select chose. It is drawn as every Icon is, as a mask in its widget's text colour (gpui/window.rs, Window::paint_svg), which carries an icon of one colour"
         ),
         ChromeIcon::Raster(name, _) => format!(
-            "{set}'s icon for {name}, the icon theme the theme settings' Icon theme Select chose. {set} gives it as pixels, or as an SVG in several colours, which a mask of one colour cannot show (native-theme-gpui/icons.rs, mask_drawable), so it is drawn as the Icons page draws it, as an image (gpui::img), {RASTER_ICON_COLOUR}"
+            "{set}'s icon for {name}, the icon theme the theme settings' Icon theme Select chose. {set} gives it in colours of its own, which a mask of one colour cannot show (native-theme-gpui/icons.rs, mask_drawable; native-theme-gpui/icons/mask.rs, has_own_colour), so it is drawn as the Icons page draws it, as an image (gpui::img), {RASTER_ICON_COLOUR}"
         ),
         ChromeIcon::Missing(name) => format!(
             "none: {set} holds no SVG of one colour for {name}, and no other icon theme's icon stands in -- {absent}"

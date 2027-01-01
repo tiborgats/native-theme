@@ -11,8 +11,8 @@ use crate::pages::page_root;
 use crate::support::{metric, with_gap};
 use crate::{
     INPUTS_CHECKBOX_AUTOSAVE, INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD,
-    INPUTS_FIELD_HEIGHT_ONLY, INPUTS_LIST_INPUT, INPUTS_SELECT_HIGHLIGHT, INPUTS_SPELLING_INPUT,
-    INPUTS_TEXTAREA, INPUTS_TOKEN_LABEL, PROBE_RATING, probe,
+    INPUTS_FIELD_HEIGHT_ONLY, INPUTS_LIST_INPUT, INPUTS_SELECT_HIGHLIGHT, INPUTS_SPEECH_BUTTON,
+    INPUTS_SPELLING_INPUT, INPUTS_TEXTAREA, INPUTS_TOKEN_LABEL, PROBE_RATING, probe,
 };
 
 impl Showcase {
@@ -389,7 +389,7 @@ impl Showcase {
                 ui,
                 cx,
                 "inputs-heading-speech-waveform",
-                "SpeechWaveform & SpeechIndicator",
+                "SpeechButton, SpeechWaveform & SpeechIndicator",
             ))
             .child(
                 with_gap(v_flex(), widget_gap)
@@ -403,6 +403,12 @@ impl Showcase {
                                 speech_label,
                                 "starts the synthetic input, or stops it",
                                 move |_, _, cx| speech_state.update(cx, |s, cx| s.toggle(cx)),
+                            ))
+                            .child(demo::speech_button(
+                                ui,
+                                cx,
+                                INPUTS_SPEECH_BUTTON,
+                                &self.speech_state,
                             ))
                             .child(demo::speech_waveform(
                                 ui,

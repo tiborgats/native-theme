@@ -49,22 +49,22 @@ use crate::{
     FEEDBACK_CIRCLE_LOADING, FEEDBACK_LIVE_BUTTON, FEEDBACK_LIVE_REGION, FEEDBACK_SPINNER_SMALL,
     FEEDBACK_TAG_DANGER, FEEDBACK_TAG_PRIMARY, INPUTS_CHECKBOX_AUTOSAVE,
     INPUTS_CHECKBOX_NOTIFICATIONS, INPUTS_FIELD, INPUTS_FIELD_HEIGHT_ONLY, INPUTS_GROUP_COPY,
-    INPUTS_TEXTAREA, INSPECTOR_COPY, INSPECTOR_INFO, INSPECTOR_PANEL, INSPECTOR_TABS,
-    INSPECTOR_TITLE, INSPECTOR_TOKENS_NOTE, LAYOUT_BREADCRUMB, LAYOUT_COLLAPSIBLE,
+    INPUTS_SPEECH_BUTTON, INPUTS_TEXTAREA, INSPECTOR_COPY, INSPECTOR_INFO, INSPECTOR_PANEL,
+    INSPECTOR_TABS, INSPECTOR_TITLE, INSPECTOR_TOKENS_NOTE, LAYOUT_BREADCRUMB, LAYOUT_COLLAPSIBLE,
     LAYOUT_COLLAPSIBLE_CONTENT, LAYOUT_COLLAPSIBLE_TOGGLE, LAYOUT_FOLDER_TAB_DISABLED,
     LAYOUT_FOLDER_TAB_LABELS, LAYOUT_FOLDER_TABS, LAYOUT_GROUP_BOX_NORMAL,
     LAYOUT_GROUP_BOX_OUTLINE, LAYOUT_SEPARATOR_DASHED, LAYOUT_SEPARATOR_SOLID,
     LAYOUT_SETTINGS_REVEAL, LAYOUT_SIDEBAR_COLLAPSED, LAYOUT_SIDEBAR_EXPANDED,
-    LAYOUT_SIDEBAR_ITEMS, LAYOUT_TITLE_BAR, LEFT_PANEL_WIDTH, LIST_DEMO, OVERLAY_ABOUT_LINK,
-    OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE, OVERLAY_PALETTE,
-    OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_TRIGGER, OVERLAYS_SHEET_BOTTOM,
-    OVERLAYS_SHEET_BOTTOM_TITLE, OVERLAYS_SHEET_RIGHT, OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT,
-    PAGE_WIDTH_PX, POINTER_SHIELD, PREF_HIGH_CONTRAST, PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG,
-    PROBE_ATTACHMENT, PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND, PROBE_CLIPBOARD, PROBE_COLOR_MODE,
-    PROBE_COMBOBOX, PROBE_ICON_THEME, PROBE_NOTIFICATION, PROBE_PAGINATION, PROBE_PALETTE,
-    PROBE_RATING, PROBE_SETTINGS_ROW, PROBE_STEPPER, Page, STATUS_ENVIRONMENT, STATUS_HOVERED,
-    STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2, TYPOGRAPHY_LABEL_PLAIN,
-    TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
+    LAYOUT_SIDEBAR_ITEMS, LAYOUT_SIDEBAR_TOGGLE, LAYOUT_TITLE_BAR, LEFT_PANEL_WIDTH, LIST_DEMO,
+    OVERLAY_ABOUT_LINK, OVERLAY_ABOUT_NAME, OVERLAY_ABOUT_TEXT, OVERLAY_ABOUT_TITLE,
+    OVERLAY_PALETTE, OVERLAY_PALETTE_TITLE, OVERLAY_PREFERENCES, OVERLAYS_DIALOG_TRIGGER,
+    OVERLAYS_SHEET_BOTTOM, OVERLAYS_SHEET_BOTTOM_TITLE, OVERLAYS_SHEET_RIGHT,
+    OVERLAYS_SHEET_RIGHT_TITLE, PAGE_ROOT, PAGE_WIDTH_PX, POINTER_SHIELD, PREF_HIGH_CONTRAST,
+    PREF_REDUCE_MOTION, PROBE_ALERT_DIALOG, PROBE_ATTACHMENT, PROBE_CAROUSEL_LAST, PROBE_CHAT_SEND,
+    PROBE_CLIPBOARD, PROBE_COLOR_MODE, PROBE_COMBOBOX, PROBE_ICON_THEME, PROBE_NOTIFICATION,
+    PROBE_PAGINATION, PROBE_PALETTE, PROBE_RATING, PROBE_SETTINGS_ROW, PROBE_STEPPER, Page,
+    STATUS_ENVIRONMENT, STATUS_HOVERED, STATUS_MIDDLE, TREE_DEMO, TYPOGRAPHY_H1, TYPOGRAPHY_H2,
+    TYPOGRAPHY_LABEL_PLAIN, TYPOGRAPHY_LABEL_SECONDARY, WINDOW_SIZE, WINDOW_TITLE,
 };
 use native_theme::icons::IconSetChoice;
 
@@ -7716,6 +7716,39 @@ fn the_sidebar_samples_report_themselves(cx: &mut TestAppContext) {
             Some(title),
             "the pointer settled on {selector}'s ground, and the inspector does not show it"
         );
+    }
+}
+
+/// The Layout page's SidebarToggleButton collapses the first Sidebar sample
+/// to its rail and expands it again, and its info follows; without it the
+/// page shows no such button, and the sample stays as wide as it was.
+#[gpui::test]
+fn the_sidebar_toggle_collapses_its_sample(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    for (title, next) in [
+        (
+            "SidebarToggleButton · expanded",
+            "SidebarToggleButton · collapsed",
+        ),
+        (
+            "SidebarToggleButton · collapsed",
+            "SidebarToggleButton · expanded",
+        ),
+    ] {
+        let before = bounds_of(&mut cx, LAYOUT_SIDEBAR_EXPANDED).size.width;
+        let info = settle_on(&mut cx, &showcase, LAYOUT_SIDEBAR_TOGGLE);
+        assert_eq!(info.map(|info| info.title()).as_deref(), Some(title));
+        click(&mut cx, LAYOUT_SIDEBAR_TOGGLE);
+        pass_transitions(&mut cx);
+        let after = bounds_of(&mut cx, LAYOUT_SIDEBAR_EXPANDED).size.width;
+        assert_eq!(
+            after < before,
+            next.ends_with("collapsed"),
+            "{title}: a click took the sample from {before:?} to {after:?} wide"
+        );
+        let info = settle_on(&mut cx, &showcase, LAYOUT_SIDEBAR_TOGGLE);
+        assert_eq!(info.map(|info| info.title()).as_deref(), Some(next));
     }
 }
 
@@ -30102,6 +30135,30 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
     }
 }
 
+/// The Inputs page's SpeechButton starts the synthetic input's session and
+/// stops it, and its info says which it shows; without it the page shows no
+/// such button, and a click there starts nothing.
+#[gpui::test]
+fn the_speech_button_starts_and_stops_the_session(cx: &mut TestAppContext) {
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Inputs);
+    let state = read(&mut cx, &showcase, |this, _| this.speech_state.clone());
+    for (title, capturing) in [
+        ("SpeechButton", true),
+        ("SpeechButton · capturing", false),
+        ("SpeechButton", true),
+    ] {
+        let info = settle_on(&mut cx, &showcase, INPUTS_SPEECH_BUTTON);
+        assert_eq!(info.map(|info| info.title()).as_deref(), Some(title));
+        click(&mut cx, INPUTS_SPEECH_BUTTON);
+        assert_eq!(
+            cx.read(|cx| state.read(cx).status().is_capturing()),
+            capturing,
+            "{title}: a click did not turn the session over"
+        );
+    }
+}
+
 /// The Basic page's toggle button that is on is the theme-drawn Button at
 /// CHECKED under each platform preset's 0.8.0 theme (G3, Q8): its info
 /// names the checked state and claims its label as `button.label(CHECKED)`
@@ -37312,10 +37369,9 @@ fn a_labels_weight_note_says_what_sets_the_weight() {
 
 /// The chosen set's icons of the gallery's `names`, of their roles
 /// (`role_for_gpui_icon`), which the chrome takes first, and of `roles` as
-/// pixels, as the SF Symbols and Segoe Fluent loaders give every icon
-/// (`IconData::Rgba`), decoded as an install decodes them
-/// (`Showcase::rebuild_icon_caches`): what macOS and Windows draw, on this
-/// platform.
+/// pixels in two colours, as the loaders give a stock icon of Windows or a
+/// freedesktop theme's raster icon (`IconData::Rgba`), judged and decoded as
+/// an install does (`Showcase::rebuild_icon_caches`).
 #[cfg(feature = "material-icons")]
 fn rasterize_icons(
     cx: &mut VisualTestContext,
@@ -37323,7 +37379,11 @@ fn rasterize_icons(
     names: &[&str],
     roles: &[native_theme::icons::IconRole],
 ) {
-    let pixels = || native_theme::icons::IconData::rgba(24, 24, vec![128; 24 * 24 * 4]);
+    let pixels = || {
+        let mut data = [200, 0, 0, 255].repeat(24 * 12);
+        data.extend([0, 0, 200, 255].repeat(24 * 12));
+        native_theme::icons::IconData::rgba(24, 24, data)
+    };
     cx.update(|window, cx| {
         showcase.update(cx, |this, cx| {
             let mut roles = roles.to_vec();
@@ -37338,6 +37398,8 @@ fn rasterize_icons(
                     entry.1 = pixels();
                 }
             }
+            this.gpui_icon_masks = this.gpui_icons.iter().map(|e| judged(&e.3)).collect();
+            this.loaded_icon_masks = this.loaded_icons.iter().map(|e| judged(&e.1)).collect();
             let fg = this.icon_cache_fg;
             this.rebuild_icon_caches(fg, window, cx);
             cx.notify();
@@ -37345,6 +37407,14 @@ fn rasterize_icons(
     });
     cx.run_until_parked();
     draw(cx);
+}
+
+/// What a mask makes of `data`, as a load judges it.
+#[cfg(any(feature = "material-icons", feature = "svg-rasterize"))]
+fn judged(data: &Option<native_theme::icons::IconData>) -> crate::support::IconMask {
+    data.as_ref()
+        .map(crate::support::IconMask::of)
+        .unwrap_or_default()
 }
 
 /// Where the raster glyph `selector` names was laid out: `raster-` and the
@@ -37373,8 +37443,8 @@ fn icon_side(
     }
 }
 
-/// A set that gives its icons as pixels -- SF Symbols, Segoe Fluent --
-/// has them drawn on the Basic page as the Icons page draws them, as
+/// A set that gives its icons as pixels in several colours has them drawn
+/// on the Basic page as the Icons page draws them, as
 /// images, never the icon's name in its place (M9-163): each icon Button
 /// shows its role's image at `toolbar.button_icon(NONE).size`, says it is an icon
 /// Button, and each sized folder cell shows its image at its size.
@@ -38668,9 +38738,7 @@ fn a_name_with_a_role_takes_the_roles_icon_and_the_gallery_the_tables(cx: &mut T
 }
 
 /// An SVG in several colours is drawn as an image in the chrome, as pixels
-/// are: an entry judged `Some(false)` with a decoded image is `Raster`, and
-/// `Missing` in a widget that takes an `Icon` alone; one judged a mask, or
-/// not judged, stays `Loaded`.
+/// are: `Raster`, and `Missing` in a widget that takes an `Icon` alone.
 #[cfg(feature = "svg-rasterize")]
 #[test]
 fn an_svg_in_several_colours_is_an_image_in_the_chrome() {
@@ -38692,19 +38760,73 @@ fn an_svg_in_several_colours_is_an_image_in_the_chrome() {
         sources.iter().all(Option::is_some),
         "the fixture decodes to no image"
     );
-    let drawn = ChromeIcon::of(&entries, &sources, &[Some(false)], false, &IconName::Search);
+    let masks = [crate::support::IconMask::of(&svg)];
+    let drawn = ChromeIcon::of(&entries, &sources, &masks, false, &IconName::Search);
     assert!(
         matches!(drawn, ChromeIcon::Raster("Search", _)),
         "an SVG in several colours is not an image in the chrome: {drawn:?}"
     );
     assert_eq!(drawn.svg_only(), ChromeIcon::Missing("Search"));
-    for mask in [Some(true), None] {
-        let drawn = ChromeIcon::of(&entries, &sources, &[mask], false, &IconName::Search);
-        assert!(
-            matches!(drawn, ChromeIcon::Loaded("Search", _)),
-            "an SVG judged {mask:?} is not a mask in the chrome: {drawn:?}"
-        );
-    }
+}
+
+/// An SF Symbol and a Segoe Fluent glyph, pixels of one colour, take the
+/// widget's text colour in the chrome, as every `Icon` does (563), in a
+/// widget that takes an `Icon` alone too; drawn as images they kept the
+/// colour their loader drew them in, and those widgets showed none.
+#[cfg(feature = "svg-rasterize")]
+#[test]
+fn a_symbol_s_pixels_take_the_text_colour_in_the_chrome() {
+    let glyph = native_theme::icons::IconData::rgba(4, 4, [0, 0, 0, 255].repeat(16));
+    let sources = [glyph
+        .as_ref()
+        .and_then(|data| native_theme_gpui::icons::to_image_source(data, None, None))];
+    let masks = [judged(&glyph)];
+    let entries = [(
+        "Search",
+        IconName::Search,
+        None,
+        glyph,
+        crate::support::IconSource::System,
+    )];
+    let drawn = ChromeIcon::of(&entries, &sources, &masks, false, &IconName::Search);
+    assert!(
+        matches!(drawn, ChromeIcon::Loaded("Search", _)),
+        "a glyph's pixels are not a mask in the chrome: {drawn:?}"
+    );
+    assert_eq!(drawn.clone().svg_only(), drawn);
+}
+
+/// An icon whose one colour is its own, as Breeze's trash can, is drawn in
+/// it where the widget takes an image (536), and in the widget's colour
+/// where it takes an `Icon` alone, never left out there.
+#[cfg(feature = "svg-rasterize")]
+#[test]
+fn an_icon_of_its_own_colour_is_an_image_in_the_chrome() {
+    let trash = native_theme::icons::IconData::Svg(
+        br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><defs><style type="text/css" id="current-color-scheme">.ColorScheme-Text { color:#232629; }.ColorScheme-NegativeText { color:#da4453; }</style></defs><path style="fill:currentColor" d="M2 2h12v12H2z" class="ColorScheme-NegativeText"/></svg>"#
+            .as_slice()
+            .into(),
+    );
+    let sources = [native_theme_gpui::icons::to_image_source(
+        &trash, None, None,
+    )];
+    let masks = [crate::support::IconMask::of(&trash)];
+    let entries = [(
+        "Delete",
+        IconName::Delete,
+        None,
+        Some(trash),
+        crate::support::IconSource::System,
+    )];
+    let drawn = ChromeIcon::of(&entries, &sources, &masks, false, &IconName::Delete);
+    assert!(
+        drawn.is_raster(),
+        "an icon of its own colour is not an image: {drawn:?}"
+    );
+    assert!(
+        matches!(drawn.clone().svg_only(), ChromeIcon::Loaded("Delete", _)),
+        "an icon of its own colour is none where an Icon alone is taken: {drawn:?}"
+    );
 }
 
 /// A role's icon in several colours is drawn as an image, as pixels are:
@@ -38736,14 +38858,7 @@ fn a_role_icon_in_several_colours_is_an_image(cx: &mut TestAppContext) {
                     entry.1 = Some(svg.clone());
                 }
             }
-            this.loaded_icon_masks = this
-                .loaded_icons
-                .iter()
-                .map(|(_, data, _)| {
-                    data.as_ref()
-                        .and_then(native_theme_gpui::icons::mask_drawable)
-                })
-                .collect();
+            this.loaded_icon_masks = this.loaded_icons.iter().map(|e| judged(&e.1)).collect();
             let fg = this.icon_cache_fg;
             this.rebuild_icon_caches(fg, window, cx);
             cx.notify();

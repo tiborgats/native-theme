@@ -42,7 +42,7 @@ widgets = ["dep:jiff", "dep:unicode-bidi", "svg-rasterize"]
 material-icons = ["native-theme/material-icons"]
 lucide-icons = ["native-theme/lucide-icons"]
 system-icons = ["native-theme/system-icons"]
-svg-rasterize = ["native-theme/svg-rasterize"]
+svg-rasterize = ["native-theme/svg-rasterize", "image/png"]
 # `system-fonts`: a theme font family the system lacks is drawn in the family
 # the platform substitutes for it (`native_theme::fonts::substitute_family_cached`,
 # fontconfig on Linux), not in gpui's own fallback list; on Linux and
@@ -122,8 +122,9 @@ gpui-fast-scheduler = { version = "=0.1.25", optional = true, default-features =
 # background. Pinned to the version both GPUI engines resolve (gpui 0.3.0
 # and gpui-fast 0.1.25 each ask for `image` 0.25.1 and up, which resolves
 # to 0.25.10), because the connector's `image` and GPUI's have to be the same
-# for the `Frame` type to match; no default features, since the connector
-# encodes and decodes nothing itself.
+# for the `Frame` type to match; no default features: the one format the
+# connector writes is the PNG of a symbol's or a glyph's pixels inside an SVG
+# (`icons::mask_svg`), for which `svg-rasterize` turns on `png`.
 image = { version = "0.25.10", default-features = false }
 native-theme = { workspace = true }
 # The date field's `civil::Date`, which neither gpui-base nor gpui-component
