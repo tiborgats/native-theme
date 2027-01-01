@@ -40236,46 +40236,6 @@ value = 32.0
 source = "measured/macos-rows.md F2W-1.1, 1.2: the plain window's title bar"
 
 [[entry]]
-row = "macOS E14"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "light"
-at = "window.title(normal).color"
-value = "#a4a4a4"
-source = "macos.md E14; measured/macos-rows.md F2W-3.4: the darkest (light) or lightest (dark) ink"
-context = { window_active = false }
-
-[[entry]]
-row = "macOS E14"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "window.title(normal).color"
-value = "#656565"
-source = "macos.md E14; measured/macos-rows.md F2W-3.4: the darkest (light) or lightest (dark) ink"
-context = { window_active = false }
-
-[[entry]]
-row = "macOS E14"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "light"
-at = "window.title(normal).color"
-value = "#b8b8b8"
-source = "macos.md E14; measured/macos-rows.md F2W-3.4: the darkest (light) or lightest (dark) ink"
-context = { window_active = false }
-
-[[entry]]
-row = "macOS E14"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "dark"
-at = "window.title(normal).color"
-value = "#5c5c5c"
-source = "macos.md E14; measured/macos-rows.md F2W-3.4: the darkest (light) or lightest (dark) ink"
-context = { window_active = false }
-
-[[entry]]
 row = "macOS E15"
 release = "0.8.4"
 preset = "macos-monterey"
@@ -42881,114 +42841,6 @@ value = 2.0
 source = "macos.md 68; measured/macos-rows.md EVENTS-2.2"
 
 [[entry]]
-row = "macOS 71"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "light"
-at = "tooltip.panel.max_size[0]"
-value = 263.0
-source = "measured/macos.md R12; measured/macos-rows.md MAC-42.1: the widest panel read, its text wrapped at 247"
-
-[[entry]]
-row = "macOS 71"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "tooltip.panel.max_size[0]"
-value = 263.0
-source = "measured/macos.md R12; measured/macos-rows.md MAC-42.1: the widest panel read, its text wrapped at 247"
-
-[[entry]]
-row = "macOS 71"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "light"
-at = "tooltip.panel.max_size[0]"
-value = 263.0
-source = "measured/macos.md R12; measured/macos-rows.md MAC-42.1: the widest panel read, its text wrapped at 247"
-
-[[entry]]
-row = "macOS 71"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "dark"
-at = "tooltip.panel.max_size[0]"
-value = 263.0
-source = "measured/macos.md R12; measured/macos-rows.md MAC-42.1: the widest panel read, its text wrapped at 247"
-
-[[entry]]
-row = "macOS 69"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "light"
-at = "tooltip.panel.fill"
-value = "#d9d9d9e6"
-source = "measured/macos.md R11; measured/macos-rows.md MAC-31.1 (Reduce Transparency off; 26's first reading of its range)"
-
-[[entry]]
-row = "macOS 70"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "tooltip.panel.fill"
-value = "#292929d1"
-source = "measured/macos.md R11; measured/macos-rows.md MAC-31.1 (Reduce Transparency off; 26's first reading of its range)"
-
-[[entry]]
-row = "macOS 69"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "light"
-at = "tooltip.panel.fill"
-value = "#e0e0e0e6"
-source = "measured/macos.md R11; measured/macos-rows.md MAC-31.1 (Reduce Transparency off; 26's first reading of its range)"
-
-[[entry]]
-row = "macOS 70"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "dark"
-at = "tooltip.panel.fill"
-value = "#2b2b2bd1"
-source = "measured/macos.md R11; measured/macos-rows.md MAC-31.1 (Reduce Transparency off; 26's first reading of its range)"
-
-[[entry]]
-row = "macOS 69"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "light"
-at = "tooltip.text.color"
-value = "#000000d8"
-source = "macos.md 69 (controlTextColor); 26 the ink read, measured/macos-rows.md MAC-31.1"
-
-[[entry]]
-row = "macOS 70"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "tooltip.text.color"
-value = "#ffffffd8"
-source = "macos.md 69 (controlTextColor); 26 the ink read, measured/macos-rows.md MAC-31.1"
-
-[[entry]]
-row = "macOS 69"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "light"
-at = "tooltip.text.color"
-value = "#3f3f3f"
-source = "macos.md 69 (controlTextColor); 26 the ink read, measured/macos-rows.md MAC-31.1"
-
-[[entry]]
-row = "macOS 70"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "dark"
-at = "tooltip.text.color"
-value = "#ededed"
-source = "macos.md 69 (controlTextColor); 26 the ink read, measured/macos-rows.md MAC-31.1"
-
-[[entry]]
 row = "macOS 73"
 release = "0.8.4"
 preset = "macos-monterey"
@@ -43758,42 +43610,6 @@ row = "macOS E34"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "tag.label(NONE).color"
-value = "#1b2126"
-source = "measured/macos-rows.md MAC-CTL-6.1"
-
-[[entry]]
-row = "macOS E34"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "tag.label(NONE).color"
-value = "#f3f9ffe5"
-source = "measured/macos-rows.md MAC-CTL-6.1"
-
-[[entry]]
-row = "macOS E34"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "light"
-at = "tag.label(NONE).color"
-value = "#1b2126"
-source = "measured/macos-rows.md MAC-CTL-6.1"
-
-[[entry]]
-row = "macOS E34"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "dark"
-at = "tag.label(NONE).color"
-value = "#dce2e7"
-source = "measured/macos-rows.md MAC-CTL-6.1"
-
-[[entry]]
-row = "macOS E34"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "light"
 at = "breadcrumb.item_label(NONE).color"
 value = "#0000007f"
 source = "measured/macos-rows.md MAC-CTL-7.1: every reading is secondaryLabelColor over its ground"
@@ -44438,6 +44254,1014 @@ source = "macos.md 118, 14, 15: stated by the preset"
 [[not_taken]]
 row = "macOS 35"
 reason = "a gradient: no source gives it in one colour; unit M2"
+
+[[entry]]
+row = "macOS E29"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "spinner.kind"
+value = "spokes"
+source = "macos.md E29; fits.md M17: eight spokes, no ring"
+
+[[entry]]
+row = "macOS E29"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "spinner.kind"
+value = "spokes"
+source = "macos.md E29; fits.md M17: eight spokes, no ring"
+
+[[entry]]
+row = "macOS E29"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "spinner.kind"
+value = "spokes"
+source = "macos.md E29; fits.md M17: eight spokes, no ring"
+
+[[entry]]
+row = "macOS E29"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "spinner.kind"
+value = "spokes"
+source = "macos.md E29; fits.md M17: eight spokes, no ring"
+
+[[entry]]
+row = "macOS E29"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "spinner.spokes.length"
+value = 0.308
+source = "fits.md M17"
+
+[[entry]]
+row = "macOS E29"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "spinner.spokes.length"
+value = 0.308
+source = "fits.md M17"
+
+[[entry]]
+row = "macOS E29"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "spinner.spokes.width"
+value = 0.126
+source = "fits.md M17"
+
+[[entry]]
+row = "macOS E29"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "spinner.spokes.width"
+value = 0.126
+source = "fits.md M17"
+
+[[entry]]
+row = "macOS E29"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "spinner.spokes.opacities"
+value = [0.286, 0.255, 0.216, 0.184, 0.145, 0.11, 0.071, 0.031]
+source = "macos.md E29: 73, 65, 55, 47, 37, 28, 18, 8 of 255, the medians of each spoke's core"
+
+[[entry]]
+row = "macOS E29"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "spinner.spokes.opacities"
+value = [0.286, 0.255, 0.216, 0.184, 0.145, 0.11, 0.071, 0.031]
+source = "macos.md E29: 73, 65, 55, 47, 37, 28, 18, 8 of 255, the medians of each spoke's core"
+
+[[entry]]
+row = "macOS E29"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "spinner.spokes.length"
+value = 0.308
+source = "fits.md M17"
+
+[[entry]]
+row = "macOS E29"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "spinner.spokes.length"
+value = 0.308
+source = "fits.md M17"
+
+[[entry]]
+row = "macOS E29"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "spinner.spokes.width"
+value = 0.126
+source = "fits.md M17"
+
+[[entry]]
+row = "macOS E29"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "spinner.spokes.width"
+value = 0.126
+source = "fits.md M17"
+
+[[entry]]
+row = "macOS E29"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "spinner.spokes.opacities"
+value = [0.286, 0.255, 0.216, 0.184, 0.145, 0.11, 0.071, 0.031]
+source = "macos.md E29: 73, 65, 55, 47, 37, 28, 18, 8 of 255, the medians of each spoke's core"
+
+[[entry]]
+row = "macOS E29"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "spinner.spokes.opacities"
+value = [0.286, 0.255, 0.216, 0.184, 0.145, 0.11, 0.071, 0.031]
+source = "macos.md E29: 73, 65, 55, 47, 37, 28, 18, 8 of 255, the medians of each spoke's core"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "spinner.ignores_motion"
+value = true
+source = "macos.md E49; measured/macos-rows.md MAC-33.4"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "spinner.ignores_motion"
+value = true
+source = "macos.md E49; measured/macos-rows.md MAC-33.4"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "spinner.ignores_motion"
+value = true
+source = "macos.md E49; measured/macos-rows.md MAC-33.4"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "spinner.ignores_motion"
+value = true
+source = "macos.md E49; measured/macos-rows.md MAC-33.4"
+
+[[entry]]
+row = "macOS E50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "progress_bar.busy_motion"
+value = { slide = { length = 0.2666667 } }
+source = "macos.md E50; measured/macos-rows.md MAC-49.1: the segment is about 40 of 150"
+
+[[entry]]
+row = "macOS E50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "progress_bar.busy_motion"
+value = { slide = { length = 0.2666667 } }
+source = "macos.md E50; measured/macos-rows.md MAC-49.1: the segment is about 40 of 150"
+
+[[entry]]
+row = "macOS E50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "progress_bar.busy_motion"
+value = "grow_shrink"
+source = "macos.md E50; measured/macos-rows.md MAC-49.1"
+
+[[entry]]
+row = "macOS E50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "progress_bar.busy_motion"
+value = "grow_shrink"
+source = "macos.md E50; measured/macos-rows.md MAC-49.1"
+
+[[entry]]
+row = "macOS 31"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "caret.fade_ms"
+value = 120
+source = "measured/macos.md A19; measured/macos-rows.md MAC-22.1: 100 to 133 at each edge"
+
+[[entry]]
+row = "macOS 31"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "caret.fade_ms"
+value = 120
+source = "measured/macos.md A19; measured/macos-rows.md MAC-22.1: 100 to 133 at each edge"
+
+[[entry]]
+row = "macOS 31"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "caret.fade_ms"
+value = 120
+source = "measured/macos.md A19; measured/macos-rows.md MAC-22.1: 100 to 133 at each edge"
+
+[[entry]]
+row = "macOS 31"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "caret.fade_ms"
+value = 120
+source = "measured/macos.md A19; measured/macos-rows.md MAC-22.1: 100 to 133 at each edge"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.entrance_scale"
+value = 0.84
+source = "fits.md T3; measured/macos-rows.md MAC-28.3"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.entrance_scale"
+value = 0.84
+source = "fits.md T3; measured/macos-rows.md MAC-28.3"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "window.title(normal).color"
+value = "#979797"
+source = "macos.md E14; measured/macos-rows.md F2W-3.4: derived from the ink by the coverage of the key title, within 4"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.title(normal).color"
+value = "#7e7e7e"
+source = "macos.md E14; measured/macos-rows.md F2W-3.4: derived from the ink by the coverage of the key title, within 4"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "window.title(normal).color"
+value = "#a3a3a3"
+source = "macos.md E14; measured/macos-rows.md F2W-3.4: derived from the ink by the coverage of the key title, within 4"
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.title(normal).color"
+value = "#808080"
+source = "macos.md E14; measured/macos-rows.md F2W-3.4: derived from the ink by the coverage of the key title, within 4"
+
+[[entry]]
+row = "macOS 69"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tooltip.text.color"
+value = "#000000d8"
+source = "macos.md 69 (controlTextColor); measured/macos-rows.md MAC-52.1: the ink fits it (derived)"
+
+[[entry]]
+row = "macOS 70"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tooltip.text.color"
+value = "unstated"
+source = "measured/macos-rows.md MAC-52.1: the ink is lighter than controlTextColor at any coverage, and its coverage is not known"
+
+[[entry]]
+row = "macOS 69"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tooltip.text.color"
+value = "#000000d8"
+source = "macos.md 69 (controlTextColor); measured/macos-rows.md MAC-52.1: the ink fits it (derived)"
+
+[[entry]]
+row = "macOS 70"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tooltip.text.color"
+value = "unstated"
+source = "measured/macos-rows.md MAC-52.1: the ink is lighter than controlTextColor at any coverage, and its coverage is not known"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tag.label(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-CTL-6.1: labelColor, which over each fill gives the pixels read (derived)"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tag.label(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-CTL-6.1: labelColor, which over each fill gives the pixels read (derived)"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tag.label(NONE).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-CTL-6.1: labelColor, which over each fill gives the pixels read (derived)"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tag.label(NONE).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-CTL-6.1: labelColor, which over each fill gives the pixels read (derived)"
+
+[[entry]]
+row = "macOS 25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.field(NONE).shadows"
+value = "unstated"
+source = "macos.md 25: the push button's shadow, whose layers wait for fits.md S21"
+
+[[entry]]
+row = "macOS 25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.field(NONE).shadows"
+value = "unstated"
+source = "macos.md 25: the push button's shadow, whose layers wait for fits.md S21"
+
+[[entry]]
+row = "macOS 41"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(CHECKED).stroke"
+value = "none"
+source = "os-probe run 45198750893, *.normal.checkbox_on edge_*: the edge pixels are the accent's fill, no line"
+
+[[entry]]
+row = "macOS 41"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(CHECKED).stroke"
+value = "none"
+source = "os-probe run 45198750893, *.normal.checkbox_on edge_*: the edge pixels are the accent's fill, no line"
+
+[[entry]]
+row = "macOS 41"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.indicator(CHECKED).stroke"
+value = "none"
+source = "os-probe run 45198750893, *.normal.checkbox_on edge_*: the edge pixels are the accent's fill, no line"
+
+[[entry]]
+row = "macOS 41"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.indicator(CHECKED).stroke"
+value = "none"
+source = "os-probe run 45198750893, *.normal.checkbox_on edge_*: the edge pixels are the accent's fill, no line"
+
+[[entry]]
+row = "macOS 95"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.separator(NONE).fill"
+value = "#36363634"
+source = "macos.md 95; os-probe run 45198750893, darkAqua.normal.segment edge_right: between two segments that are both not selected"
+
+[[entry]]
+row = "macOS 95"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.separator(NONE).fill"
+value = "#ffffff2a"
+source = "macos.md 95; os-probe run 45198750893, darkAqua.normal.segment edge_right"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.track(NONE).stroke.top.paint"
+value = "#a0a0a03b"
+source = "macos.md 107; os-probe run 45198750893, darkAqua.normal.segment"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.track(NONE).stroke.left.paint"
+value = "#e6e6e61e"
+source = "macos.md 107; os-probe run 45198750893, darkAqua.normal.segment"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.track(NONE).stroke.right.paint"
+value = "#e6e6e61e"
+source = "macos.md 107; os-probe run 45198750893, darkAqua.normal.segment"
+
+[[entry]]
+row = "macOS 107"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.track(NONE).stroke.bottom.paint"
+value = "#ffffff42"
+source = "macos.md 107; os-probe run 45198750893, darkAqua.normal.segment"
+
+[[entry]]
+row = "macOS 69"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tooltip.panel.fill"
+value = "#f6f6f6"
+source = "measured/macos-rows.md MAC-52.1: opaque, Reduce Transparency on, as every other panel"
+
+[[entry]]
+row = "macOS 70"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tooltip.panel.fill"
+value = "#383838"
+source = "measured/macos-rows.md MAC-52.1: opaque, Reduce Transparency on, as every other panel"
+
+[[entry]]
+row = "macOS 69"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tooltip.panel.fill"
+value = "#f6f6f6"
+source = "measured/macos-rows.md MAC-52.1: opaque, Reduce Transparency on, as every other panel"
+
+[[entry]]
+row = "macOS 70"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tooltip.panel.fill"
+value = "#383838"
+source = "measured/macos-rows.md MAC-52.1: opaque, Reduce Transparency on, as every other panel"
+
+[[entry]]
+row = "macOS 71"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tooltip.panel.max_size[0]"
+value = 255.0
+source = "measured/macos.md R12; measured/macos-rows.md MAC-42.1: the text wraps at 247, and the padding beside it is 4"
+
+[[entry]]
+row = "macOS 71"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tooltip.panel.max_size[0]"
+value = 255.0
+source = "measured/macos.md R12; measured/macos-rows.md MAC-42.1: the text wraps at 247, and the padding beside it is 4"
+
+[[entry]]
+row = "macOS 71"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tooltip.panel.max_size[0]"
+value = 247.0
+source = "measured/macos.md R12; measured/macos-rows.md MAC-42.1: the text wraps at 247; the padding beside it is not stated"
+
+[[entry]]
+row = "macOS 71"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tooltip.panel.max_size[0]"
+value = 247.0
+source = "measured/macos.md R12; measured/macos-rows.md MAC-42.1: the text wraps at 247; the padding beside it is not stated"
+
+[[entry]]
+row = "macOS E5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "input.field(DISABLED).stroke.left.paint"
+value = "#00000005"
+source = "measured/macos-rows.md MAC-CTL-4.1, its sides"
+
+[[entry]]
+row = "macOS E5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "input.field(DISABLED).stroke.left.paint"
+value = "#ededed0e"
+source = "measured/macos-rows.md MAC-CTL-4.1, its sides"
+
+[[entry]]
+row = "macOS E5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "input.field(DISABLED).stroke.right.paint"
+value = "#00000005"
+source = "measured/macos-rows.md MAC-CTL-4.1, its sides"
+
+[[entry]]
+row = "macOS E5"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "input.field(DISABLED).stroke.right.paint"
+value = "#ededed0e"
+source = "measured/macos-rows.md MAC-CTL-4.1, its sides"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.segment(NONE; size=Mini).min_size[1]"
+value = 15.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.5"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.segment(NONE; size=Mini).min_size[1]"
+value = 15.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.5"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.segment(NONE; size=Mini).min_size[1]"
+value = 16.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.4"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.segment(NONE; size=Mini).min_size[1]"
+value = 16.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.4"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.track(NONE; size=Mini).corners"
+value = 3.875
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-2.2"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.track(NONE; size=Mini).corners"
+value = 3.875
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-2.2"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.segment(NONE; size=Small).min_size[1]"
+value = 18.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.5"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.segment(NONE; size=Small).min_size[1]"
+value = 18.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.5"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.segment(NONE; size=Small).min_size[1]"
+value = 20.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.4"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.segment(NONE; size=Small).min_size[1]"
+value = 20.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.4"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.track(NONE; size=Small).corners"
+value = 4.875
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-2.2"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.track(NONE; size=Small).corners"
+value = 4.875
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-2.2"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.segment(NONE; size=Large).min_size[1]"
+value = 30.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.5"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.segment(NONE; size=Large).min_size[1]"
+value = 30.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.5"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.segment(NONE; size=Large).min_size[1]"
+value = 28.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.4"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.segment(NONE; size=Large).min_size[1]"
+value = 28.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.4"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.track(NONE; size=Large).corners"
+value = 14.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-2.2"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.track(NONE; size=Large).corners"
+value = 14.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-2.2"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE; size=Mini).min_size[0]"
+value = 26.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(NONE; size=Mini).min_size[0]"
+value = 26.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE; size=Mini).min_size[1]"
+value = 15.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(NONE; size=Mini).min_size[1]"
+value = 15.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.thumb(NONE; size=Mini).min_size[0]"
+value = 13.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.thumb(NONE; size=Mini).min_size[0]"
+value = 13.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE; size=Mini).max_size[0]"
+value = 26.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(NONE; size=Mini).max_size[0]"
+value = 26.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE; size=Mini).max_size[1]"
+value = 15.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(NONE; size=Mini).max_size[1]"
+value = 15.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.thumb(NONE; size=Mini).max_size[0]"
+value = 13.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.thumb(NONE; size=Mini).max_size[0]"
+value = 13.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE; size=Mini).corners"
+value = 7.5
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9, half the height"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(NONE; size=Mini).corners"
+value = 7.5
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9, half the height"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE; size=Small).min_size[0]"
+value = 32.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(NONE; size=Small).min_size[0]"
+value = 32.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE; size=Small).min_size[1]"
+value = 18.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(NONE; size=Small).min_size[1]"
+value = 18.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.thumb(NONE; size=Small).min_size[0]"
+value = 16.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.thumb(NONE; size=Small).min_size[0]"
+value = 16.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE; size=Small).max_size[0]"
+value = 32.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(NONE; size=Small).max_size[0]"
+value = 32.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE; size=Small).max_size[1]"
+value = 18.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(NONE; size=Small).max_size[1]"
+value = 18.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.thumb(NONE; size=Small).max_size[0]"
+value = 16.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.thumb(NONE; size=Small).max_size[0]"
+value = 16.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE; size=Small).corners"
+value = 9.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9, half the height"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(NONE; size=Small).corners"
+value = 9.0
+source = "macos.md E48; measured/macos-rows.md MAC-RDS-1.9, half the height"
 
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 
