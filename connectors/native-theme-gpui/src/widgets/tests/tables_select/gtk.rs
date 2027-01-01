@@ -70,6 +70,7 @@ pub(super) fn rows_window_high<'a>(
                     told: Rc::default(),
                     menus: Rc::default(),
                     heads: Rc::default(),
+                    row_menus: false,
                     slot: None,
                 };
                 TableMirror::state(source, window, cx)

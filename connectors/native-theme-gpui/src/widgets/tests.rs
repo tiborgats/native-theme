@@ -8959,21 +8959,22 @@ fn a_tab_ring_offset_the_band_cannot_place_is_unmapped() {
         )))),
         []
     );
-    // kde-breeze states the tab's own line (kde-more.md K164), so the global
-    // ring is asked of a preset that states none for the tab.
-    let mut r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    // kde-breeze states the tab's own line (kde-more.md K164) and adwaita the
+    // tab's own ring (gnome-rows.md GN-92.10), so the global ring is asked of
+    // a preset that states none for the tab.
+    let mut r = NtTheme::preset(Preset::Material3).resolve(&ThemeContext::light());
     assert!(
         !r.tab
             .tab(WidgetState::FOCUSED)
             .stated
             .contains(native_theme::PartStated::FOCUS),
-        "adwaita states no ring of the tab's own"
+        "material-3 states no ring of the tab's own"
     );
     let width = match r.focus_ring.stroke {
         Stroke::Uniform { width, .. } => width,
         _ => 0.0,
     };
-    assert!(width > 0.0, "adwaita states a ring of one stroke");
+    assert!(width > 0.0, "material-3 states a ring of one stroke");
     r.focus_ring.offset = -width;
     assert_eq!(unmapped(&r), []);
     r.focus_ring.offset = 0.0;

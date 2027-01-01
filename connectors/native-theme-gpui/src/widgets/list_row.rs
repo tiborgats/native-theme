@@ -686,7 +686,7 @@ impl RenderOnce for ListRow {
             None if super::part_rings::row_has_ring(query, cx) => {
                 let key = (self.id.clone(), "row-focus-visible");
                 let away = self.current && !self.view_disabled && !window.is_window_active();
-                let (kept, seen) = super::focus_kept(key, current || away, window, cx);
+                let (kept, seen) = super::focus_kept(key, current || away, false, window, cx);
                 let seen = seen.filter(|_| current);
                 (Some(kept).filter(|_| seen == Some(true)), seen)
             }
