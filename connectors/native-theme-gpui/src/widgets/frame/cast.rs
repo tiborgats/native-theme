@@ -129,7 +129,7 @@ fn record_cast(bounds: Bounds<Pixels>, shadows: &[BoxShadow]) {
 
 /// What was cast on this thread since the last call, in paint order: a
 /// shadow cut out of its box is no shadow in the scene, but quads.
-#[cfg(test)]
+#[cfg(all(test, feature = "gpui-fast"))]
 pub(crate) fn take_casts() -> Vec<Cast> {
     CASTS.with(|casts| {
         casts

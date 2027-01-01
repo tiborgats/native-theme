@@ -26,7 +26,7 @@ use super::frame::{
 };
 use super::inert::keep_focus_out;
 use super::interaction::Toolkit;
-use super::list_keys::{RowAsk, TypedLetters, letter_of};
+use super::list_keys::{RowAsk, TypedLetters, hear_keys, letter_in, letter_of};
 use super::list_row::margin_of;
 use super::list_select::{reveal_left, stroke_key};
 use super::{
@@ -1241,8 +1241,16 @@ impl RenderOnce for Sidebar {
             unselected: at.unselected.then_some(current),
             by_key,
         };
-        let labels: Vec<Option<SharedString>> = if look.toolkit.is_some_and(Toolkit::letters_choose)
-        {
+        let letters = look.toolkit.is_some_and(Toolkit::letters_choose);
+        if letters {
+            let heard = wait.downgrade();
+            hear_keys((id.clone(), "heard"), window, cx, move |stroke, cx| {
+                if letter_in(stroke).is_none() {
+                    let _ = heard.update(cx, |wait, _| wait.letters.clear());
+                }
+            });
+        }
+        let labels: Vec<Option<SharedString>> = if letters {
             items().map(|item| Some(item.label.clone())).collect()
         } else {
             Vec::new()
@@ -1323,10 +1331,7 @@ impl RenderOnce for Sidebar {
                             cx.stop_propagation();
                             return;
                         }
-                        None => {
-                            wait.update(cx, |wait, _| wait.letters.clear());
-                            walked_by(toolkit, event, (current, count), &page, cx)
-                        }
+                        None => walked_by(toolkit, event, (current, count), &page, cx),
                     };
                     // A key no row measured is gpui-component's, below.
                     if let Some(walked) = walked {

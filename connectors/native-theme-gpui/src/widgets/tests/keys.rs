@@ -297,6 +297,38 @@ fn windowss_held_escape_closes_the_list_alone(base: &mut TestAppContext) {
     }
 }
 
+/// The Escape that closed Windows' list, whose release goes elsewhere since
+/// the focus or the window left, holds the next one back no more
+/// (windows.md E120).
+#[gpui::test]
+fn windowss_held_escape_ends_as_the_focus_leaves(base: &mut TestAppContext) {
+    for leaves in ["the focus", "the window"] {
+        let mut base = base.clone();
+        let mut r = kde();
+        r.combo_box.interaction = Some(native_theme::ComboBoxInteraction::WinUiComboBox);
+        let (mut cx, controls) = rooted_under(&mut base, Some(Which::List), &r);
+        let cx = &mut cx;
+        focus_list(cx, &controls);
+        press(cx, "f4");
+        cx.simulate_keystrokes("escape");
+        settle(cx);
+        controls.kept("escape");
+        assert!(!controls.list_open(cx), "{leaves}: closed");
+        if leaves == "the window" {
+            cx.deactivate_window();
+            settle(cx);
+            cx.update(|window, _| window.activate_window());
+            cx.run_until_parked();
+        } else {
+            cx.update(|window, cx| window.focus_next(cx));
+            settle(cx);
+        }
+        focus_list(cx, &controls);
+        press(cx, "escape");
+        assert_eq!(*controls.outer.borrow(), ["Cancel"], "{leaves}");
+    }
+}
+
 /// E104: Tab from Windows' open editable list closes it, takes the row moved
 /// to, which the text stands for, and goes on.
 #[gpui::test]

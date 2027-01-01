@@ -2131,7 +2131,7 @@ pub fn segmented_toggle_group(
         .not_themeable("disabled look", "the toggle's own look at half strength, label and edge (gpui-component/button/toggle.rs, Toggle; gpui-component/styled.rs, DISABLED_OPACITY)")
         .instance("toggles", format!("{}, {checked}, {last} disabled. ToggleGroup::child takes a Toggle, not an element a target could wrap, so they report through the group (button/toggle.rs, ToggleGroup::child)", labels.join(", ")))
         .instance("click", "checks it and clears the others; on the checked one, clears it; the showcase keeps the state")
-        .instance("keys", "one Tab stop, the checked toggle; Left, Right, Home and End move the focus, Enter and Space click (gpui-base/toggle_group.rs, ToggleGroup)")
+        .instance("keys", "one Tab stop, the checked toggle, the first enabled one where none is; Left, Right, Home and End move the focus, Enter and Space click (gpui-base/toggle_group.rs, ToggleGroup)")
 }
 
 /// A `Clipboard` copying `value`, reading `label` beside its icon where one

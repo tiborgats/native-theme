@@ -12,6 +12,8 @@ use native_theme::{ListInteraction, ResolvedTheme};
 
 use super::*;
 
+gpui::actions!(native_list_keys_test, [Bound, ToList]);
+
 /// The rows' texts, by which letters choose them.
 const TEXTS: [&str; 12] = [
     "alpha", "bravo", "beta", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india",
@@ -117,14 +119,23 @@ fn list_window(
     mode: SelectionMode,
     edit: impl FnOnce(&mut ResolvedTheme),
 ) -> (&mut VisualTestContext, Drawn) {
-    list_window_in(cx, mode, false, edit)
+    list_window_in(cx, mode, None, edit)
 }
 
-/// [`list_window`], the list in a box with a context menu where `menu`.
+/// What has a menu at the list.
+#[derive(Clone, Copy, PartialEq)]
+enum With {
+    /// A context menu on the list's box.
+    ContextMenu,
+    /// A menu bar above it.
+    MenuBar,
+}
+
+/// [`list_window`], the list with a menu.
 fn list_window_in(
     cx: &mut TestAppContext,
     mode: SelectionMode,
-    menu: bool,
+    with: Option<With>,
     edit: impl FnOnce(&mut ResolvedTheme),
 ) -> (&mut VisualTestContext, Drawn) {
     let held: Rc<RefCell<Option<(Entity<ListState<Rows>>, FocusHandle)>>> = Rc::default();
@@ -152,8 +163,19 @@ fn list_window_in(
                 .read(cx)
                 .clone();
             *kept.borrow_mut() = Some((state.clone(), other.clone()));
+            let bar = (with == Some(With::MenuBar)).then(|| {
+                window.use_keyed_state("list-keys-bar", cx, |_, cx| {
+                    MenuBar::of(Vec::new(), cx).menu("File", |b| b.item(MenuItem::new("Quit")))
+                })
+            });
+            let tabbed = state.clone();
             div()
                 .on_key_down(move |_, _, _| went.set(went.get() + 1))
+                .on_action(|_: &Bound, _, _| {})
+                .on_action(move |_: &ToList, window, cx| {
+                    tabbed.update(cx, |list, cx| list.focus(window, cx));
+                })
+                .children(bar)
                 .child(
                     div()
                         .debug_selector(|| OTHER.into())
@@ -166,7 +188,7 @@ fn list_window_in(
                         .w(px(300.))
                         .h(px(HIGH))
                         .child(SelectingList::new(&state, List::new(&state)));
-                    if menu {
+                    if with == Some(With::ContextMenu) {
                         view.native_context_menu(|b| b.item(MenuItem::new("Cut")))
                             .into_any_element()
                     } else {
@@ -481,18 +503,23 @@ fn windowss_multiple_ranges(base: &mut TestAppContext) {
 }
 
 /// E118: Shift with Space or Enter in a list of several rows selects the
-/// range as Shift and a click does.
+/// range as Shift and a click does, and with Control held too keeps what is
+/// selected beside it.
 #[gpui::test]
 fn windowss_shifted_choice_is_the_range(base: &mut TestAppContext) {
     for (keys, rows) in [
         ("shift-space", vec![1, 2, 3]),
         ("shift-enter", vec![1, 2, 3]),
+        ("secondary-shift-space", vec![1, 2, 3, 5]),
+        ("secondary-shift-enter", vec![1, 2, 3, 5]),
     ] {
         let mut base = base.clone();
         let (cx, list) = list_window(&mut base, SelectionMode::Extended, |r| {
             r.list.interaction = Some(WINUI);
         });
-        click(cx, 1, Modifiers::none(), true);
+        let control = cx.update(|_, cx| Modifiers::secondary_key(cx));
+        click(cx, 5, Modifiers::none(), true);
+        click(cx, 1, control, true);
         press(cx, "secondary-down secondary-down");
         press(cx, keys);
         assert_eq!(rows_of(cx, &list), (Some(3), rows), "{keys}");
@@ -528,7 +555,8 @@ fn windowss_right_button_under_a_menu(base: &mut TestAppContext) {
     ] {
         let mut base = base.clone();
         base.update(|cx| direction.set_global(cx));
-        let (cx, list) = list_window_in(&mut base, SelectionMode::Single, true, |r| {
+        let with = Some(With::ContextMenu);
+        let (cx, list) = list_window_in(&mut base, SelectionMode::Single, with, |r| {
             r.list.interaction = Some(WINUI);
         });
         click(cx, 1, Modifiers::none(), true);
@@ -590,10 +618,11 @@ fn a_release_off_the_list_ends_the_press(base: &mut TestAppContext) {
 }
 
 /// E40: the focus comes at the release, the right button's at its press, to
-/// its row, which it does not select. E41: coming back another way it goes to the
-/// selected row.
+/// its row, which it does not select. E125: given back by code it stays on
+/// that row; E41: coming by Tab it goes to the selected one.
 #[gpui::test]
 fn windowss_focus_comes_at_the_release(base: &mut TestAppContext) {
+    base.update(|cx| cx.bind_keys([gpui::KeyBinding::new("tab", ToList, None)]));
     let (cx, list) = list_window(base, SelectionMode::Single, |r| {
         r.list.interaction = Some(WINUI);
     });
@@ -614,7 +643,38 @@ fn windowss_focus_comes_at_the_release(base: &mut TestAppContext) {
     redraw(cx);
     cx.update(|window, cx| list.state.update(cx, |list, cx| list.focus(window, cx)));
     redraw(cx);
-    assert_eq!(rows_of(cx, &list), (Some(2), vec![2]), "back by key");
+    assert_eq!(rows_of(cx, &list), (Some(4), vec![2]), "back by code");
+    cx.update(|window, cx| list.other.focus(window, cx));
+    redraw(cx);
+    press(cx, "tab");
+    assert_eq!(rows_of(cx, &list), (Some(2), vec![2]), "back by Tab");
+}
+
+/// E125: the focus a menu of the menu bar gives back stays on the row that
+/// had it, which Control moved it to, not the selected one; the bar is
+/// KDE's, whose rules are its own.
+#[gpui::test]
+fn windowss_focus_from_the_menu_bar_stays(base: &mut TestAppContext) {
+    let with = Some(With::MenuBar);
+    let (cx, list) = list_window_in(base, SelectionMode::Single, with, |r| {
+        r.list.interaction = Some(WINUI);
+    });
+    click(cx, 1, Modifiers::none(), true);
+    press(cx, "secondary-down secondary-down");
+    assert_eq!(rows_of(cx, &list), (Some(3), vec![1]), "precondition");
+    let held = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        cx.update(|window, cx| {
+            let focus = gpui::Focusable::focus_handle(list.state.read(cx), cx);
+            focus.contains_focused(window, cx)
+        })
+    };
+    let title = centre(bounds(cx, "native-menu-title-0"));
+    cx.simulate_click(title, Modifiers::none());
+    assert!(!held(cx), "the menu's");
+    press(cx, "escape");
+    assert!(held(cx), "the list's again");
+    assert_eq!(rows_of(cx, &list), (Some(3), vec![1]), "where it was");
 }
 
 /// E44: Shift+F10 asks for the context menu at its press, the Menu key at
@@ -825,12 +885,23 @@ fn macoss_wait_ends_at_a_scroll(base: &mut TestAppContext) {
     assert!((scrolled(cx, &list) - now).abs() < 0.5, "it stays");
 }
 
-/// Every key but a letter ends macOS's word, those the list leaves to others
-/// too: "b" goes to "bravo", and "e" after it to "echo", not to "beta".
+/// Every key but a letter ends macOS's word, those the list leaves to others,
+/// the one that selects all and the application's own, which no key listener
+/// hears, too: "b" goes to "bravo", and "e" after it to "echo", not to
+/// "beta".
 #[gpui::test]
 fn macoss_word_ends_at_another_key(base: &mut TestAppContext) {
-    for key in ["space", "enter", "escape", "pagedown", "left"] {
+    for key in [
+        "space",
+        "enter",
+        "escape",
+        "pagedown",
+        "left",
+        "secondary-a",
+        "secondary-j",
+    ] {
         let mut base = base.clone();
+        base.update(|cx| cx.bind_keys([gpui::KeyBinding::new("secondary-j", Bound, None)]));
         let (cx, list) = list_window(&mut base, SelectionMode::Single, |r| {
             r.list.interaction = Some(APPKIT);
         });
@@ -899,23 +970,26 @@ fn a_silent_themes_list_is_gpui_components(base: &mut TestAppContext) {
     assert_eq!(rows_of(cx, &list), (None, Vec::new()), "nothing kept");
 }
 
-/// F2I-4.1: in macOS's outline Right opens the selected folder, Down goes
-/// into it, Left to the parent, and Left again closes it; Right on an open
-/// folder, which goes to its first child under Qt's rules, stays.
-#[gpui::test]
-fn macoss_outline_opens_and_closes(base: &mut TestAppContext) {
-    type Kept = Option<(Entity<TreeState>, Entity<TreeSelection>)>;
-    let held: Rc<RefCell<Kept>> = Rc::default();
+/// A tree and its selection.
+type Outline = (Entity<TreeState>, Entity<TreeSelection>);
+
+/// A focused tree that selects one row under `toolkit`'s rules, of a closed
+/// folder, chosen, with two children and of one more row.
+fn outline_window(
+    base: &mut TestAppContext,
+    toolkit: ListInteraction,
+) -> (&mut VisualTestContext, Outline) {
+    let held: Rc<RefCell<Option<Outline>>> = Rc::default();
     let kept = held.clone();
     let cx = window_with_resolved(
         base,
         Preset::KdeBreeze,
         ThemeContext::light(),
-        |r| r.list.interaction = Some(ListInteraction::NsTableView),
+        |r| r.list.interaction = Some(toolkit),
         Box::new(move |window, cx| {
             let state = window.use_keyed_state("outline", cx, |_, cx| {
                 TreeState::new(cx).items(vec![
-                    TreeItem::new("p", "Parent").children([
+                    TreeItem::new("p", "Oak").children([
                         TreeItem::new("c1", "Child 1"),
                         TreeItem::new("c2", "Child 2"),
                     ]),
@@ -943,6 +1017,37 @@ fn macoss_outline_opens_and_closes(base: &mut TestAppContext) {
     cx.run_until_parked();
     redraw(cx);
     redraw(cx);
+    (cx, (state, selection))
+}
+
+/// E125 in a tree: the focus given back by code stays on the row Control
+/// moved it to, not the selected one.
+#[gpui::test]
+fn windowss_tree_keeps_the_row_the_focus_was_on(base: &mut TestAppContext) {
+    let (cx, (state, selection)) = outline_window(base, WINUI);
+    let rows = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        cx.update(|_, cx| {
+            let rows = selection.read(cx).rows();
+            (rows.current(), rows.rows())
+        })
+    };
+    press(cx, "secondary-down");
+    assert_eq!(rows(cx), (Some(1), vec![0]), "precondition");
+    cx.update(|window, cx| window.blur(cx));
+    redraw(cx);
+    cx.update(|window, cx| state.update(cx, |tree, cx| tree.focus(window, cx)));
+    redraw(cx);
+    assert_eq!(rows(cx), (Some(1), vec![0]));
+}
+
+/// F2I-4.1: in macOS's outline Right opens the selected folder, Down goes
+/// into it, Left to the parent, and Left again closes it; Right on an open
+/// folder, which goes to its first child under Qt's rules, stays. "ot" is
+/// Other (F2I-3.3), and "t" alone, after the key that selects all, no row.
+#[gpui::test]
+fn macoss_outline_opens_and_closes(base: &mut TestAppContext) {
+    let (cx, (state, selection)) = outline_window(base, APPKIT);
     let steps = [
         ("down", 1, 2),
         ("up", 0, 2),
@@ -951,7 +1056,11 @@ fn macoss_outline_opens_and_closes(base: &mut TestAppContext) {
         ("down", 1, 4),
         ("left", 0, 4),
         ("left", 0, 2),
-        ("o", 1, 2),
+        ("o", 0, 2),
+        ("t", 1, 2),
+        ("o", 0, 2),
+        ("secondary-a", 0, 2),
+        ("t", 0, 2),
     ];
     for (step, (key, row, rows)) in steps.into_iter().enumerate() {
         press(cx, key);

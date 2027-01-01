@@ -15,13 +15,14 @@ use super::scene_read::scene_quads;
 use super::*;
 use crate::widgets::{Button, ButtonLook, DropDown, DropDownState, ListRow, MenuBar, MenuItem};
 
-/// A list's row under macos-tahoe, which states no padding of it, keeps
-/// the `px_3` of gpui-component's `ListItem` at its sides; under
-/// macos-monterey its stated 4.
+/// A list's row under macos-tahoe and macos-golden-gate, which state no
+/// padding of it, keeps the `px_3` of gpui-component's `ListItem` at its
+/// sides; under macos-monterey its stated 4.
 #[gpui::test]
 fn a_rows_text_keeps_gpui_components_side_padding(cx: &mut TestAppContext) {
     for (preset, stated, inset) in [
         (Preset::MacosTahoe, None, 12.0),
+        (Preset::MacosGoldenGate, None, 12.0),
         (Preset::MacosMonterey, Some(4.0), 4.0),
     ] {
         let r = preset_resolved(preset, &ThemeContext::light());
@@ -90,7 +91,11 @@ fn a_row_keeps_gpui_components_padding_above_and_below(cx: &mut TestAppContext) 
 /// `Select` ends its own: 10 from the line's inner edge.
 #[gpui::test]
 fn a_drop_downs_arrow_keeps_gpui_components_trailing_padding(cx: &mut TestAppContext) {
-    for preset in [Preset::MacosTahoe, Preset::MacosMonterey] {
+    for preset in [
+        Preset::MacosTahoe,
+        Preset::MacosMonterey,
+        Preset::MacosGoldenGate,
+    ] {
         let r = preset_resolved(preset, &ThemeContext::light());
         let part = r.combo_box.field(WidgetState::NONE);
         let [top, right, bottom, left] = crate::padding_of(&part);
@@ -149,7 +154,11 @@ fn a_drop_downs_list_keeps_gpui_components_padding(cx: &mut TestAppContext) {
         }
     }
 
-    for (preset, side) in [(Preset::MacosTahoe, 7.0), (Preset::MacosMonterey, 4.0)] {
+    for (preset, side) in [
+        (Preset::MacosTahoe, 7.0),
+        (Preset::MacosGoldenGate, 7.0),
+        (Preset::MacosMonterey, 4.0),
+    ] {
         let r = preset_resolved(preset, &ThemeContext::light());
         assert_eq!(
             crate::padding_of(&r.popover.panel),
@@ -194,6 +203,7 @@ fn themes() -> impl Iterator<Item = (String, ResolvedTheme)> {
         Preset::Windows11,
         Preset::MacosMonterey,
         Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
         Preset::Material3,
     ]
     .into_iter()
@@ -461,9 +471,10 @@ fn a_menu_title_is_padded_and_lit_as_a_menu_row(cx: &mut TestAppContext) {
         let title = bounds(cx, "native-menu-title-0");
         let label = bounds(cx, "native-menu-title-label");
         let [_, right, _, left] = crate::padding_of(&row);
-        // macos-tahoe and ios-13 state no menu row's padding: the title keeps
-        // the Kit's.
-        let stated = !at.starts_with("MacosTahoe") && !at.starts_with("Ios13");
+        // macos-tahoe, macos-golden-gate and ios-13 state no menu row's
+        // padding: the title keeps the Kit's.
+        let silent = ["MacosTahoe", "MacosGoldenGate", "Ios13"];
+        let stated = !silent.iter().any(|name| at.starts_with(name));
         assert_eq!(left.is_some(), stated, "precondition: {at}");
         assert_eq!(right.is_some(), stated, "precondition: {at}");
         if let (Some(left), Some(right)) = (own_left.or(left), own_right.or(right)) {

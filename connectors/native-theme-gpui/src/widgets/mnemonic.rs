@@ -897,11 +897,10 @@ pub(super) fn offer(
         return;
     }
     let at = window.window_handle();
-    let id = id.into();
-    let path = window.with_global_id(id.clone(), |path, _| path.clone());
-    let offer: Entity<Offer> = window.use_keyed_state(id, cx, |_, _| Offer {
+    let offer: Entity<Offer> = window.use_keyed_state(id, cx, |window, _| Offer {
         window: at,
-        path,
+        // gpui tells a path only with an id of its own at the end.
+        path: window.with_global_id("offer".into(), |path, _| path.clone()),
         control,
         focus: focus.cloned(),
         act: act.clone(),

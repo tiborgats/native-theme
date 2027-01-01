@@ -101,7 +101,7 @@ fn a_dialog_grows_from_its_stated_scale(cx: &mut TestAppContext) {
     settle(cx);
     assert_eq!(bounds(cx, "native-dialog-0"), laid, "laid at its full size");
     assert!(panel_at(cx, &r, laid, 1.).is_some_and(|a| (a - 1.).abs() < 0.01));
-    let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+    let asked = next_frame(cx);
     assert_eq!(asked, 0, "nothing moves any more");
 }
 
@@ -168,7 +168,7 @@ fn a_growing_dialog_is_there_at_once_under_reduced_motion(cx: &mut TestAppContex
     let laid = bounds(cx, "native-dialog-0");
     assert!(panel_at(cx, &r, laid, 1.).is_some_and(|a| (a - 1.).abs() < 0.01));
     later(cx, 1);
-    let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+    let asked = next_frame(cx);
     assert_eq!(asked, 0, "nothing moves");
 }
 

@@ -1012,6 +1012,7 @@ fn medium_and_full_hinting_lay_whole_lines_at_scale_1() -> TestResult {
                     Some(hinting),
                     None,
                     None,
+                    None,
                 )),
                 ..SystemOverrides::default()
             })
@@ -5760,8 +5761,8 @@ fn a_submenu_opens_where_the_session_places_it() {
 }
 
 /// Probe M (K593 to K595): a mnemonic's line shows while Alt is held where the reader reads
-/// no `MnemonicsMode` (breezerc absent) and as the reader reads it where it does; no other
-/// preset states it.
+/// no `MnemonicsMode` (breezerc absent) and as the reader reads it where it does; the other
+/// presets state their own platform's.
 #[test]
 fn a_mnemonic_s_line_follows_breeze_s_mode() {
     for (read, shown) in [
@@ -5793,6 +5794,10 @@ fn a_mnemonic_s_line_follows_breeze_s_mode() {
             Preset::KdeBreeze | Preset::Adwaita => Some(MnemonicUnderline::WhileAltHeld),
             // windows.md E24
             Preset::Windows11 => Some(MnemonicUnderline::Never),
+            // docs/todo_v0.8.4_desktops-spec.md §2.1: no mnemonics
+            Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate => {
+                Some(MnemonicUnderline::Off)
+            }
             _ => None,
         };
         assert_eq!(stated, want, "{preset:?}");
@@ -18219,7 +18224,7 @@ fn another_title_font_lays_the_bar_by_its_m_height() {
     };
     let at_one = ThemeContext::light().with_display_scale(1.0);
     let rendering =
-        |antialiasing, hinting| Some(TextRendering::new(antialiasing, hinting, None, None));
+        |antialiasing, hinting| Some(TextRendering::new(antialiasing, hinting, None, None, None));
     let font_at = |points: f32, m_height: Option<u32>, text_rendering| SystemOverrides {
         title_bar_font: Some(noto(points)),
         kde_title_font_m_height: m_height,

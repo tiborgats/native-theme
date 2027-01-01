@@ -3,7 +3,7 @@
 //! Cross-platform theme model for Rust GUI toolkits: semantic colour roles,
 //! typography, icons, layout metrics, timings, the focus ring, the caret, the
 //! window's chrome and the widgets, each part of a widget asked per state,
-//! variant, size, surface, position or orientation. It builds any of seven
+//! variant, size, surface, position or orientation. It builds any of eight
 //! bundled platform presets ([`Preset`]), optionally coloured by one of the
 //! bundled palettes ([`Palette`], feature `palettes`), reads the OS theme from
 //! KDE Plasma, GNOME (via `xdg-desktop-portal`), macOS and Windows, and
@@ -372,7 +372,7 @@ pub use style::{
 };
 pub use typography::{
     Antialiasing, FontHinting, MnemonicLinePlacement, MnemonicUnderline, SubpixelOrder,
-    TextMetrics, TextRendering, Typography,
+    TextCoverage, TextMetrics, TextRendering, Typography,
 };
 pub use widgets::{
     ArcMotion, ArcTurns, BusyMotion, BusySegment, ButtonFocus, RowCheckPlace, ScrollbarReveal,

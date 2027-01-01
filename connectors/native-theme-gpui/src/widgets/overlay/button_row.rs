@@ -1,7 +1,8 @@
 //! How a dialog's buttons stand along its footer, and where they have no
 //! room beside one another (`dialog.button_row_stacks`,
-//! `dialog.button_row_shares`); and the fill under them, `dialog.button_row`
-//! (docs/platform-facts.md §2.9: WinUI's `ContentDialog`'s command space).
+//! `dialog.button_row_shares`, `dialog.button_row_most`); and the fill under
+//! them, `dialog.button_row` (docs/platform-facts.md §2.9: WinUI's
+//! `ContentDialog`'s command space).
 
 use gpui::{
     AnyElement, App, Div, ElementId, ParentElement as _, Pixels, Styled as _, Window, div,
@@ -9,9 +10,11 @@ use gpui::{
 };
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
 use native_theme::{
-    CornerRadius, DialogButtonAlign, DialogButtonShares, DialogWidget, PartStated, PartStyle,
+    CornerRadius, DialogButtonAlign, DialogButtonRole, DialogButtonShares, DialogWidget,
+    PartStated, PartStyle,
 };
 
+use super::button_shares::{Shares, Stand};
 use crate::Mapped;
 use crate::widgets::frame::Ground;
 
@@ -27,14 +30,22 @@ pub(super) enum Narrow {
     /// what a narrower one leaves goes to no other, and none has a least
     /// width.
     Shares,
+    /// Each as wide as its part of the row at every width
+    /// ([`super::button_shares`]).
+    Even(Stand),
 }
 
 impl Narrow {
     /// What the theme states of a row with an action of the application's
     /// own among its buttons (`acts`) or without one. Such an action never
-    /// narrows (K1070), so its row takes as many rows as it needs.
+    /// narrows (K1070), so its row takes as many rows as it needs, but for
+    /// one in equal shares, where every button has the width of its share.
     pub(super) fn of(d: &DialogWidget, acts: bool) -> Self {
         match (d.button_row_stacks, d.button_row_shares) {
+            (stacks, Some(DialogButtonShares::Equal { least })) => Self::Even(Stand::Row {
+                least,
+                stacks: stacks == Some(true),
+            }),
             (Some(true), _) => Self::Stacked,
             (_, Some(DialogButtonShares::EqualUpToNatural)) if !acts => Self::Shares,
             _ => Self::Rows,
@@ -42,15 +53,43 @@ impl Narrow {
     }
 }
 
-/// `buttons`, `gap` apart at the end of the footer `align` names in the
-/// reading direction: the trailing end where unstated, and for an end this
-/// crate does not know; as `narrow` says where they have no room. `dialog`
-/// is the id of theirs, which two dialogs open at once tell apart by.
+/// The places of a row's buttons, by their `(number, role)`s in the
+/// application's order, in a column from its top down: the first accepting
+/// one, the others in the application's order, the first rejecting one
+/// (`dialog.button_row_most`).
+pub(super) fn column(buttons: &[(usize, DialogButtonRole)]) -> Vec<usize> {
+    let first = |wanted: DialogButtonRole| {
+        let of_role = buttons.iter().filter(|(_, role)| *role == wanted);
+        of_role.map(|(number, _)| *number).min()
+    };
+    let (accept, reject) = (
+        first(DialogButtonRole::Accept),
+        first(DialogButtonRole::Reject),
+    );
+    let rank = |number: usize| match Some(number) {
+        number if number == accept => 0,
+        number if number == reject => 2,
+        _ => 1,
+    };
+    let mut places: Vec<(u8, usize, usize)> = (buttons.iter().enumerate())
+        .map(|(at, (number, _))| (rank(*number), *number, at))
+        .collect();
+    places.sort_unstable();
+    places.into_iter().map(|(_, _, at)| at).collect()
+}
+
+/// `buttons`, apart by the first of `gaps` at the end of the footer `align`
+/// names in the reading direction: the trailing end where unstated, and for
+/// an end this crate does not know; as `narrow` says where they have no
+/// room, one above another by the second of `gaps`, in the order `column`
+/// where each is as wide as the row ([`column()`]). `dialog` is the id of
+/// theirs, which two dialogs open at once tell apart by.
 pub(super) fn laid(
     dialog: &ElementId,
     buttons: Vec<AnyElement>,
     (narrow, align): (Narrow, Option<DialogButtonAlign>),
-    gap: Pixels,
+    gaps @ [gap, _]: [Pixels; 2],
+    column: Vec<usize>,
     window: &mut Window,
     cx: &mut App,
 ) -> Div {
@@ -83,7 +122,8 @@ pub(super) fn laid(
                         .child(button)
                 }))
         }
-        Narrow::Stacked => stacked(dialog, buttons, (align, gap), row, window, cx),
+        Narrow::Stacked => stacked(dialog, buttons, (align, gaps), row, window, cx),
+        Narrow::Even(stand) => row.child(Shares::new(buttons, column, stand, gaps.map(f32::from))),
     }
 }
 
@@ -92,7 +132,7 @@ pub(super) fn laid(
 fn stacked(
     dialog: &ElementId,
     buttons: Vec<AnyElement>,
-    (align, gap): (Option<DialogButtonAlign>, Pixels),
+    (align, [gap, above]): (Option<DialogButtonAlign>, [Pixels; 2]),
     row: Div,
     window: &mut Window,
     cx: &mut App,
@@ -111,7 +151,7 @@ fn stacked(
             .flex_col()
             .flex_grow(1.)
             .min_w_0()
-            .gap(gap)
+            .gap(above)
             .map(|column| match align {
                 Some(DialogButtonAlign::Center) => column.items_center(),
                 Some(DialogButtonAlign::Start) if !rtl => column.items_start(),
@@ -121,7 +161,7 @@ fn stacked(
             })
             .children(buttons)
             // The dialog stays as wide as the one row makes it.
-            .child(div().flex_none().h_0().w(wide).mt(px(0.0) - gap)),
+            .child(div().flex_none().h_0().w(wide).mt(px(0.0) - above)),
     };
     whole
         .relative()

@@ -247,23 +247,33 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         "tests.rs",
         include_str!("../examples/showcase-gpui/tests.rs"),
     ),
+    (
+        "tests/icon_alpha.rs",
+        include_str!("../examples/showcase-gpui/tests/icon_alpha.rs"),
+    ),
+    (
+        "tests/kit_colours.rs",
+        include_str!("../examples/showcase-gpui/tests/kit_colours.rs"),
+    ),
 ];
 
-/// The showcase's own test module.
+/// Whether `file` is of the showcase's own test module.
 ///
 /// Everything in it is test code: it builds widgets and calls builders for
 /// reasons that have nothing to do with a demo, so the gates that measure
 /// what the showcase shows its reader leave it out. The gates that ask what
 /// the showcase does *at all* -- which builders it calls, which colours it
 /// paints -- read it too.
-const TEST_MODULE: &str = "tests.rs";
+fn in_test_module(file: &str) -> bool {
+    file == "tests.rs" || file.starts_with("tests/")
+}
 
 /// The showcase files that hold demos: every one but the test module.
 fn demo_files() -> impl Iterator<Item = (&'static str, &'static str)> {
     SHOWCASE_FILES
         .iter()
         .copied()
-        .filter(|(path, _)| *path != TEST_MODULE)
+        .filter(|(path, _)| !in_test_module(path))
 }
 
 /// The functions the 0.8.0 builders hand the theme's values to, which
@@ -1030,7 +1040,7 @@ fn native_info_names_the_builder_it_applies() {
                     .map(move |open| (open, at))
             });
         for (open, at) in opens {
-            calls += usize::from(*file != TEST_MODULE);
+            calls += usize::from(!in_test_module(file));
             let args = call_args(raw, open).unwrap_or_default();
             let applied = args.get(at).map(|a| a.trim());
             let recorded = args.get(at + 1).map(|a| a.trim());
@@ -1040,9 +1050,11 @@ fn native_info_names_the_builder_it_applies() {
             {
                 continue;
             }
+            // By its name, or called in a closure that hands it more than the
+            // theme.
             let builder = applied
                 .and_then(|a| a.rsplit_once("geometry::"))
-                .map(|(_, builder)| builder);
+                .map(|(_, builder)| builder.split_once('(').map_or(builder, |(name, _)| name));
             if builder.is_none() || builder != recorded.and_then(unquote) {
                 findings.push(format!(
                     "{file}:{}: applies {} but records {}",
@@ -1576,7 +1588,7 @@ const NOT_WIDGET_CONSTRUCTORS: &[(&str, &str, &str)] = &[(
 fn exempt_from_the_first_rule(file: &str) -> bool {
     is_helper_file(file)
         || file == UNREPORTED_MODULE
-        || file == TEST_MODULE
+        || in_test_module(file)
         || file.starts_with(INFO_DIR)
 }
 
@@ -3571,7 +3583,7 @@ fn every_colour_claim_is_read_at_the_line_it_cites() {
     let Ok(roots) = located else { return };
     let (claims, _) = showcase_claims();
     assert!(
-        claims.iter().any(|c| c.file != TEST_MODULE),
+        claims.iter().any(|c| !in_test_module(c.file)),
         "no colour claims found outside the test module, so this test would pass \
          vacuously for every claim the showcase shows"
     );
@@ -3842,7 +3854,7 @@ const THEME_MAP_INFO: &str = "info/theme_map.rs";
 /// Whether a claim or a note in `file` is one a widget's panel shows: not the
 /// test module's, and not a Theme Map swatch's.
 fn is_widget_panel(file: &str) -> bool {
-    file != TEST_MODULE && file != THEME_MAP_INFO
+    !in_test_module(file) && file != THEME_MAP_INFO
 }
 
 /// Spec section 5: the theme fields the cited files read that no widget's
@@ -4475,7 +4487,7 @@ fn every_prose_citation_still_exists() {
     let (_, mut prose) = showcase_claims();
     let note_citations: usize = prose
         .iter()
-        .filter(|(file, _, _, _)| *file != TEST_MODULE)
+        .filter(|(file, _, _, _)| !in_test_module(file))
         .map(|(_, _, _, text)| prose_citations(text).len())
         .sum();
     // The geometry lines' texts, which a widget's info carries without a note

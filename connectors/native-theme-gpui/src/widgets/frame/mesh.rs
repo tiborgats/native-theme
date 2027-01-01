@@ -988,7 +988,13 @@ pub(crate) fn frame_watch(window: u64) -> Option<FrameEnd> {
                 .try_borrow_mut()
                 .is_ok_and(|mut watched| watched.insert(window))
         })
-        .then_some(FrameEnd(window))
+        .then(|| FrameEnd(window))
+}
+
+/// Whether a [`FrameEnd`] of the window `window` is out.
+#[cfg(test)]
+pub(crate) fn watched(window: u64) -> bool {
+    WATCHED.with(|watched| watched.borrow().contains(&window))
 }
 
 /// A window's frame's end, which [`frame_watch`] gives out. When it ends,

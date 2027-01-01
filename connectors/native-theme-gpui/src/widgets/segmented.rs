@@ -114,7 +114,9 @@ type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// `DISABLED`, `FOCUS_VISIBLE` for a focus that followed a key press, and
 /// the pointer's `HOVER` and `PRESSED`) and its position in the row
 /// (`First`, `Middle`, `Last`, `Single`): its fill, line, corners, shadows and
-/// fade; no line in a track the theme outlines. Where the theme states
+/// fade; no line in a track the theme outlines. Its `margin` is paint alone:
+/// the box is drawn that far inside the segment's place, outside where
+/// negative, and the label and the ring stay. Where the theme states
 /// `segmented_control.indicator`'s fill at that state, a line of its size
 /// lies over the fill along the segment's foot. Where the theme states no
 /// corners there, an end segment's outer corners are concentric with the
@@ -468,6 +470,7 @@ impl RenderOnce for SegmentedControl {
                     Some((_, true)) => PartFrame::answering(id, &d.held, home),
                     _ => PartFrame::answering(id, &d.parts, home),
                 }
+                .and_then(PartFrame::off_its_place)
             })
             .collect();
         let track = with_corners(
@@ -596,6 +599,9 @@ impl RenderOnce for SegmentedControl {
                         )
                 });
             let on_change = on_change.clone();
+            if qt && (!disabled || handle.is_focused(window)) {
+                row.stop(&handle, !disabled);
+            }
             let toggle = super::checkbox::space_only(Toggle::new(("native-segment", ix)), qt);
             let toggle = match holds.get(ix) {
                 Some((hold, _)) if !disabled && qt => {
@@ -604,10 +610,7 @@ impl RenderOnce for SegmentedControl {
                 _ => toggle,
             }
             .track_focus(&handle)
-            .map(|toggle| match isize::try_from(ix) {
-                Ok(order) => toggle.tab_index(order),
-                Err(_) => toggle,
-            })
+            .tab_stop(!qt)
             .pressed(ix == self.selected)
             .disabled(disabled)
             .accessibility_label(segment.label)
@@ -650,8 +653,6 @@ impl RenderOnce for SegmentedControl {
             row.push(toggle.into_any_element(), Some(pointer), layer);
         }
         let [track_top, track_right, track_bottom, track_left] = look.drawn_track_padding(rem);
-        // A tab group of its own: the segments' Tab order is their index
-        // order, not the order the row paints them in.
         let line = look.frame.map_or(px(0.), |(_, width)| px(width.max(0.0)));
         let outside = px(-f32::from(line));
         let track = track
@@ -661,8 +662,9 @@ impl RenderOnce for SegmentedControl {
             .bottom(outside)
             .left(outside);
         let padding = [track_top, track_right, track_bottom, track_left].map(px);
-        // A `ToggleGroup` is one Tab stop and takes the arrow keys; a
-        // `Toggle` outside of one keeps a stop of its own.
+        // A `ToggleGroup` is one Tab stop and takes the arrow keys; under
+        // Qt's buttons each segment has a stop of its own
+        // ([`SegmentRow::stop`]).
         if qt {
             let group = div()
                 .id(self.id)
@@ -690,7 +692,6 @@ where
     let [top, right, bottom, left] = padding;
     group
         .relative()
-        .tab_group()
         .flex()
         .flex_none()
         .pt(top)
@@ -724,6 +725,8 @@ const SEGMENT_RING: RingHomes = RingHomes {
 struct SegmentRow {
     rtl: bool,
     items: Vec<(AnyElement, Option<FramePointer>, RowLayer)>,
+    /// The segments' Tab stops, in index order ([`SegmentRow::stop`]).
+    stops: Vec<AnyElement>,
 }
 
 /// What an item of a [`SegmentRow`] is painted with, the lowest first.
@@ -743,7 +746,21 @@ impl SegmentRow {
         Self {
             rtl,
             items: Vec::new(),
+            stops: Vec::new(),
         }
+    }
+
+    /// The Tab stop of the next segment, which has `handle`, one that Tab
+    /// stops at where `reached`. gpui orders the stops of one tab index as
+    /// they are painted, which the row does by layer, and puts those of a tab
+    /// group or of a higher index after every other one of the page
+    /// (`tab_stop.rs`, `TabStopNode`). So each segment's stop is a box of no
+    /// size, painted in index order after all segments: of two places that
+    /// have one handle the last painted is the handle's.
+    fn stop(&mut self, handle: &gpui::FocusHandle, reached: bool) {
+        let handle = handle.clone().tab_index(0).tab_stop(reached);
+        let stop = div().absolute().size_0().track_focus(&handle);
+        self.stops.push(stop.into_any_element());
     }
 
     /// `element`, a segment where `pointer` is its frame's slot, painted
@@ -776,7 +793,9 @@ impl Element for SegmentRow {
         let children: Vec<LayoutId> = self
             .items
             .iter_mut()
-            .map(|(element, ..)| element.request_layout(window, cx))
+            .map(|(element, ..)| element)
+            .chain(&mut self.stops)
+            .map(|element| element.request_layout(window, cx))
             .collect();
         let mut style = Style {
             display: gpui::Display::Flex,
@@ -801,6 +820,11 @@ impl Element for SegmentRow {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
+        // First, so that the keys of a handle go to its segment, the last
+        // element laid out with it.
+        for stop in &mut self.stops {
+            stop.prepaint(window, cx);
+        }
         for (element, ..) in &mut self.items {
             element.prepaint(window, cx);
         }
@@ -832,6 +856,9 @@ impl Element for SegmentRow {
                     element.paint(window, cx);
                 }
             }
+        }
+        for stop in &mut self.stops {
+            stop.paint(window, cx);
         }
     }
 }

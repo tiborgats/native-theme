@@ -147,8 +147,8 @@ pub(crate) struct ThemeScalars {
     /// 0.13.0 round a `Button`, `Checkbox`, `Radio`, `Switch` and `Toggle` only
     /// while the last input was the keyboard.
     pub(crate) focus_band: bool,
-    /// Whether the platform draws overlay scrollbars.
-    pub(crate) overlay_scrollbars: bool,
+    /// When gpui-base's own scrollbars show (`mapping::scrollbar_mode`).
+    pub(crate) scrollbar_mode: ScrollbarMode,
     /// The corner radius of a client-decorated window.
     pub(crate) window_radius: f32,
     /// The caret's blink, `None` where the theme states none
@@ -191,13 +191,8 @@ pub(crate) fn apply_scalars(theme: &mut GpuiTheme, s: &ThemeScalars) {
     // have no receiver.
     theme.focus_ring = s.focus_band;
 
-    // §8.3: Scrolling (overlay, auto-hide) when the platform draws overlay
-    // scrollbars, Always otherwise.
-    theme.scrollbar_mode = if s.overlay_scrollbars {
-        ScrollbarMode::Scrolling
-    } else {
-        ScrollbarMode::Always
-    };
+    // §8.3.
+    theme.scrollbar_mode = s.scrollbar_mode;
 
     // The corner radius of a client-decorated window, which gpui-component's
     // WindowBorder, Root and TitleBar round (gpui-component

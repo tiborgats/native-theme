@@ -40,7 +40,7 @@ const PADDING_X: Rems = rems(0.75);
 
 /// Its padding above and below where `list.row(NONE)` states none: that
 /// `ListItem`'s `py_1`.
-const PADDING_Y: Rems = rems(0.25);
+pub(super) const PADDING_Y: Rems = rems(0.25);
 
 /// The group a row's label takes its hovered colour from.
 const ROW_GROUP: &str = "native-list-row";

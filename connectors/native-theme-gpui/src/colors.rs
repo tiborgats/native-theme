@@ -862,7 +862,8 @@ mod tests {
         Mapped, fill, hsla, slice_colors, stated, stroke_color, text_color, widget_colors,
     };
     use native_theme::{
-        ButtonQuery, Palette, Preset, ResolvedTheme, Theme, ThemeContext, WidgetState, WindowState,
+        ButtonQuery, Palette, PartStated, Preset, ResolvedTheme, Stroke, Theme, ThemeContext,
+        WidgetState, WindowState,
     };
 
     /// `preset` resolved for the light or the dark scheme.
@@ -1245,6 +1246,7 @@ mod tests {
         for (r, discriminates) in [
             (mocha(), false),
             (resolved(Preset::MacosTahoe, false), true),
+            (resolved(Preset::MacosGoldenGate, false), true),
         ] {
             let tc = colours(&r)?;
             assert_eq!(
@@ -1707,9 +1709,15 @@ mod tests {
             let tc = colours(&r)?;
             // A field whose source the theme states transparent holds it, as
             // assigned: kde-breeze's scroll bar track, its flat button's
-            // hovered fill and its segmented control, which has no track
-            // (kde-more.md K18).
+            // hovered fill, its segmented control, which has no track
+            // (kde-more.md K18), and its title bar, which draws no line
+            // (K914).
             let (flat_hover, _) = crate::flat_button_states(&r)?;
+            let bar = r.window.title_bar(normal());
+            assert!(
+                bar.stated.contains(PartStated::STROKE) && bar.stroke == Stroke::None,
+                "kde-breeze states that its title bar draws no line"
+            );
             let track = fill(
                 &r.scrollbar.track(WidgetState::NONE),
                 "scrollbar.track(NONE).fill",
@@ -1722,6 +1730,7 @@ mod tests {
                 ("scrollbar", tc.scrollbar, track),
                 ("secondary_hover", tc.secondary_hover, flat_hover),
                 ("tab_bar_segmented", tc.tab_bar_segmented, segmented_track),
+                ("title_bar_border", tc.title_bar_border, Hsla::default()),
             ]
             .into_iter()
             .filter(|(_, field, source)| field == source && *source == Hsla::default())
@@ -1825,11 +1834,11 @@ mod tests {
 
     #[test]
     fn coverage_scrollbar_slider_fields_mapped() -> Mapped<()> {
-        // adwaita, whose scroll bar track has a fill: kde-breeze states its
-        // track transparent, which `!= default` cannot tell from unassigned
-        // (`no_theme_color_field_is_left_at_default` and
-        // `per_widget_fields_used` cover it there).
-        let tc = colours(&resolved(Preset::Adwaita, true))?;
+        // material-3, whose scroll bar track has a fill: the desktops state
+        // their track transparent, which `!= default` cannot tell from
+        // unassigned (`no_theme_color_field_is_left_at_default` and
+        // `per_widget_fields_used` cover it under kde-breeze).
+        let tc = colours(&resolved(Preset::Material3, true))?;
         let d = ThemeColor::default();
         let mapped = [
             tc.scrollbar != d.scrollbar,
@@ -2278,10 +2287,9 @@ mod tests {
                 "window.title_bar(normal).fill"
             )?
         );
-        assert_eq!(
-            tc.title_bar_border,
-            stroke_color(&frame, "window.frame(normal).stroke.color")?
-        );
+        // kde-breeze states that its title bar draws no line (kde-more.md
+        // K914), so its foot is not the frame's.
+        assert_eq!(tc.title_bar_border, Hsla::transparent_black());
         assert_eq!(
             tc.window_border,
             stroke_color(&frame, "window.frame(normal).stroke.color")?

@@ -63,6 +63,21 @@ pub fn title_bar(
         ),
         _ => info,
     };
+    let info = match native.and_then(|r| r.window.inactive_content_opacity) {
+        Some(opacity) if cfg!(feature = "widgets") => info.config(
+            "content, inactive window",
+            format!("the menus at window.inactive_content_opacity, {}; the title, the buttons and the fill are the inactive theme's own (native-theme-gpui/widgets/caption_bar.rs, TitleBar)", px_text(opacity)),
+        ),
+        _ => info,
+    };
+    let tiled_line = native
+        .and_then(|r| r.window.tiled.as_ref())
+        .is_some_and(|tiled| tiled.line.is_some());
+    let info = if tiled_line {
+        info.not_themeable("frame's line, tiled window", "Root draws its own, window_border inside the frame at the sides that are not tiled, one colour for every state of a window; window.tiled.line states another (gpui-component/window_border.rs, WindowBorder)")
+    } else {
+        info
+    };
     info.instance("window", window)
     .instance(
         "label",
@@ -545,7 +560,7 @@ pub fn app_menus(t: &Theme, host: MenuHost, native: Option<&NtTheme>) -> WidgetI
             match native.and_then(|r| r.menu.interaction) {
                 Some(MenuInteraction::GtkPopoverMenu) => "as GtkPopoverMenu, the first item highlighted as it opens: Up and Down move between the items and stop at the ends, Enter runs the highlighted one, Right opens a submenu, Left closes it, Left and Right else move to the neighbouring menu, Escape closes the menu; an open menu keeps every other key but a shortcut (gnome-rows.md GN-27; widgets/menu.rs, Menu, MenuBar)",
                 Some(MenuInteraction::NsMenu) => "as NSMenu, no item highlighted as it opens: Down and Up move between the items and stop at the ends, a letter goes to the first item that begins with it, Enter runs the highlighted one, Right opens a submenu, Left closes it, Left and Right else move to the neighbouring menu, Escape closes the menu; an open menu keeps every other key but a shortcut (macos-rows.md F2I-11.1 to F2I-11.4; widgets/menu.rs, Menu, MenuBar)",
-                Some(MenuInteraction::WinUiMenuFlyout) => "as MenuFlyout and MenuBar: Up and Down move between the items, wrapping; Enter and Space run the focused one at their release and open a submenu at the press; Right opens a submenu, Left and Escape close one level, Left and Right else move to the neighbouring menu; the bar is one Tab stop, whose title with the focus opens its menu by Down, Enter and Space, an empty one nothing; an open menu keeps every other key but a shortcut (windows.md E50 to E55, E116;widgets/menu.rs, Menu, MenuBar)",
+                Some(MenuInteraction::WinUiMenuFlyout) => "as MenuFlyout and MenuBar: Up and Down move between the items, wrapping; Enter and Space run the focused one at their release and open a submenu at the press; Right opens a submenu, Left and Escape close one level, Left and Right else move to the neighbouring menu; the bar is one Tab stop, whose title with the focus opens its menu by Down, Enter and Space, an empty one nothing; an open menu keeps every other key but a shortcut (windows.md E50 to E55, E116; widgets/menu.rs, Menu, MenuBar)",
                 _ => "as QMenu and QMenuBar under Breeze: Up and Down (Tab and Shift+Tab alike) move between the items over the separators, wrapping; Home and End go to the first and the last; Page Up and Page Down move by a view in a menu that scrolls; Enter runs the highlighted one, or highlights the first where none is; Space does nothing; Left and Right move to the neighbouring menu, or out of and into a submenu; Escape closes the menu and hands the focus back, the bar keeping no title current; one row is highlighted at a time, so an open submenu's is at rest while the pointer is on another (widgets/menu.rs, Menu, MenuBar)",
             },
         )
@@ -1128,13 +1143,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3755",
+                "native-theme-gpui/widgets/menu.rs:3794",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3762",
+                "native-theme-gpui/widgets/menu.rs:3801",
             ))
         } else {
             info
@@ -1151,9 +1166,9 @@ pub(super) fn widget_menu(
                 "menu item text",
                 "popover_foreground",
                 t.popover_foreground,
-                "native-theme-gpui/widgets/menu.rs:3759",
+                "native-theme-gpui/widgets/menu.rs:3798",
             ))
-            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3763"))
+            .color(claim("menu item hover", "accent", t.accent, "native-theme-gpui/widgets/menu.rs:3802"))
             .config(
                 "panel",
                 "as gpui-component's PopupMenu: its ring and shadow, no line, 0.25rem of padding, the rows 0.125rem apart and rounded 0.25rem less than the panel, a separator a row 2px high with a 1px line of border along its foot (gpui-component/styled.rs, popover_style; menu/popup_menu.rs, PopupMenu::render and render_item)",
@@ -1196,13 +1211,13 @@ pub(super) fn widget_menu(
                 "danger item text",
                 "danger",
                 t.danger,
-                "native-theme-gpui/widgets/menu.rs:3514",
+                "native-theme-gpui/widgets/menu.rs:3553",
             ))
             .color(claim(
                 "danger item, hovered",
                 "danger",
                 t.danger.opacity(0.12),
-                "native-theme-gpui/widgets/menu.rs:3598",
+                "native-theme-gpui/widgets/menu.rs:3637",
             ))
             .config(
                 "danger row",
@@ -1233,7 +1248,7 @@ pub(super) fn widget_menu(
     )
     .config(
         "rows",
-        "menu.item(state) in one frame per row, at rest, highlighted by the pointer or a key (HOVER), pressed and disabled; the text in menu.item_label(state)'s font and colour, a shortcut in menu.shortcut(state), or as the text where the theme states no colour of it, a submenu's arrow menu.submenu_arrow_shape, else marks.arrow, at menu.submenu_arrow(state), a checked item's mark menu.check_shape, else marks.check; a highlight whose corners the theme does not state rounded as gpui-component's (widgets/menu.rs, RowParts); a row whose height and padding above and below the theme all leaves unstated gpui-component's 1.625rem high, at least that at a text scale above 1; the rows touching where menu.panel(NONE) states a padding above or below them, else 0.125rem apart, upstream's gap_y_0p5",
+        "menu.item(state) in one frame per row, at rest, highlighted by the pointer or a key (HOVER), pressed and disabled; the text in menu.item_label(state)'s font and colour, a shortcut in menu.shortcut(state), or as the text where the theme states no colour of it, a submenu's arrow menu.submenu_arrow_shape, else marks.arrow, at menu.submenu_arrow(state), a checked item's mark menu.check_shape, else marks.check, a bare one at menu.check(state)'s size, stroke width and colour, else the check box's mark's size and stroke width in the text's colour; a highlight whose corners the theme does not state rounded as gpui-component's (widgets/menu.rs, RowParts); a row whose height and padding above and below the theme all leaves unstated gpui-component's 1.625rem high, at least that at a text scale above 1; the rows touching where menu.panel(NONE) states a padding above or below them, else 0.125rem apart, upstream's gap_y_0p5",
     )
     .config(
         "font",

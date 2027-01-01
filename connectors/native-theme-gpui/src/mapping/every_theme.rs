@@ -270,6 +270,7 @@ fn failures(
             container_margin,
             window_margin,
             section_gap,
+            calendar,
         ]
     );
     succeeds!(

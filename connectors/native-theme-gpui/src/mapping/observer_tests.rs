@@ -953,19 +953,22 @@ fn apply_accessibility_keeps_the_stored_next_variant(cx: &mut TestAppContext) {
     }
 }
 
-/// kde-breeze, adwaita and macos-monterey, light, the last without its
-/// tooltip's times: a theme that states `timings.tooltip_show_ms`, a second
-/// that states another, and one that states none.
+/// kde-breeze, adwaita and macos-monterey, light, the last two without their
+/// tool tip's way from control to control and the last without its delay: a
+/// theme that states `timings.tooltip_show_ms`, a second that states another
+/// and nothing beside it, and one that states none.
 fn tooltip_delay_themes() -> [ResolvedTheme; 3] {
     let light = ThemeContext::light();
-    let (breeze, adwaita, mut monterey) = (
+    let (breeze, mut adwaita, mut monterey) = (
         resolved(Preset::KdeBreeze, &light),
         resolved(Preset::Adwaita, &light),
         resolved(Preset::MacosMonterey, &light),
     );
     assert_eq!(breeze.timings.tooltip_show_ms, Some(700), "precondition");
     assert_eq!(adwaita.timings.tooltip_show_ms, Some(500), "precondition");
+    adwaita.tooltip.glides = None;
     monterey.timings.tooltip_show_ms = None;
+    monterey.tooltip.glides = None;
     [breeze, adwaita, monterey]
 }
 
@@ -985,7 +988,7 @@ fn breezes_tooltip() -> gpui_base::TooltipDefaults {
 
 /// GPUI Kit 0.7.3 spec §7.4: the theme's delay becomes the application-wide
 /// `TooltipDefaults` show delay; the grace period and the move transition,
-/// which Adwaita does not state, stay gpui-base's.
+/// which the theme here does not state, stay gpui-base's.
 #[gpui::test]
 fn a_stated_tooltip_delay_is_installed(cx: &mut TestAppContext) {
     let [_, adwaita, _] = tooltip_delay_themes();
@@ -1701,7 +1704,7 @@ fn base_overrides_fallback_takes_geometry_from_the_other_variant_and_colours_fro
 
 /// `TextRendering` of an antialiasing and a subpixel order alone.
 fn rendering(aa: Option<Antialiasing>, order: Option<SubpixelOrder>) -> TextRendering {
-    TextRendering::new(aa, None, order, None)
+    TextRendering::new(aa, None, order, None, None)
 }
 
 /// G16: each answer of `typography.rendering` and gpui's mode for it: an
@@ -1770,6 +1773,22 @@ fn apply_installs_the_themes_text_rendering(cx: &mut TestAppContext) {
         assert_eq!(cx.text_rendering_mode(), TextRenderingMode::PlatformDefault);
         apply(&grey, cx)?;
         assert_eq!(cx.text_rendering_mode(), TextRenderingMode::Grayscale);
+        Ok(())
+    });
+    passes(ran);
+}
+
+/// windows-11 states greyscale text (windows-rows.md W-42), so `apply` takes
+/// LCD colours away even where the application's own mode asks for them, in
+/// either scheme.
+#[gpui::test]
+fn windows_11s_text_is_greyscale(cx: &mut TestAppContext) {
+    let ran = cx.update(|cx| -> TestResult {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            cx.set_text_rendering_mode(TextRenderingMode::Subpixel);
+            apply(&resolved(Preset::Windows11, &ctx), cx)?;
+            assert_eq!(cx.text_rendering_mode(), TextRenderingMode::Grayscale);
+        }
         Ok(())
     });
     passes(ran);

@@ -18,7 +18,10 @@ use native_theme::{
 use super::ThemeSource;
 use crate::{Mapped, Unmapped};
 
+mod faded;
 mod title;
+
+use faded::Faded;
 
 /// gpui-component's title bar's left padding, where the application states
 /// none (title_bar.rs, `TITLE_BAR_LEFT_PADDING`): the buttons at the bar's
@@ -326,6 +329,20 @@ pub fn caption_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
     .collect()
 }
 
+/// The line `r` states round a window tiled at an edge (`window.tiled.line`,
+/// `window.tiled.line_inset`), which nothing draws in a window that draws its
+/// own frame: gpui-component's `Root` draws that frame, and its line is one
+/// of 1 px just inside the edge at each side that is not tiled, in
+/// `Theme::window_border`, one colour for every window and every state of it
+/// (`window_border.rs`, `WindowBorder`), where the connector's `to_theme`
+/// puts the normal frame's. `None` where the theme states none: the tiled
+/// frame's line is then the normal one's.
+#[must_use]
+pub fn tiled_line_unmapped(r: &native_theme::ResolvedTheme) -> Option<Unmapped> {
+    let tiled = r.window.tiled.as_ref()?;
+    tiled.line.as_ref().map(|_| Unmapped("window.tiled.line"))
+}
+
 /// The caption buttons a theme lays out: each end's in its list's order
 /// with its look, the title bar's direction, and whether the window is
 /// maximised (its maximise button then the restore one).
@@ -421,7 +438,11 @@ type OnClose = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// hovered #da4453 there). Under an invalid title text the system's colours
 /// state ([`system_colors`](Self::system_colors)) the glyphs KWin leaves
 /// out are left out. A translucent fill or glyph is laid over the bar's
-/// fill, as KWin lays it.
+/// fill, as KWin lays it. Where the theme states
+/// `window.inactive_content_opacity`, the children, and not the title given
+/// with [`title`](Self::title), are drawn at it while the window is
+/// inactive, each laid out as in an active one; gpui has no opacity of a
+/// group, so where two parts of a child overlap the lower one shows through.
 ///
 /// In a full-screen window nothing of the bar is drawn, its children
 /// included, and it takes no room where the theme states
@@ -581,7 +602,22 @@ impl RenderOnce for TitleBar {
                 })
             })
             .flatten();
+        // The application's own content fades while the window is inactive.
+        let dim = ThemeSource::of(cx)
+            .filter(|_| !active)
+            .and_then(|t| {
+                t.look(|r| {
+                    let r = inactive.as_deref().unwrap_or(r);
+                    Ok(r.window.inactive_content_opacity)
+                })
+            })
+            .flatten()
+            .filter(|opacity| opacity.is_finite());
         let mut children = self.children;
+        if let Some(dim) = dim {
+            let faded = |child| Faded::new(child, dim.clamp(0.0, 1.0)).into_any_element();
+            children = children.into_iter().map(faded).collect();
+        }
         let titled = match (self.title, place) {
             (Some((at, title)), Some((place, rtl))) => {
                 let after = children.split_off(at.min(children.len()));

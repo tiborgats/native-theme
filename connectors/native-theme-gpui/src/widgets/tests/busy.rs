@@ -3,8 +3,8 @@
 //! and the busy bar's motion, each at a moment of the test clock moved by
 //! hand, with full and with reduced motion, and without them what the same
 //! theme draws. The values are the facts' (gnome.md E61, E62; windows.md E69,
-//! E71; macos.md E50; fits.md M17), put on one of today's presets, none of
-//! which states them.
+//! E71; macos.md E50; fits.md M17), put on GNOME's preset, whose own are
+//! taken out first.
 
 use std::time::Duration;
 
@@ -55,14 +55,20 @@ fn mac_wheel() -> SpinnerPatch {
         .period_ms(1000.)
 }
 
-/// A spinner under Adwaita with `patch`'s changes, with Lucide's indicator
-/// to draw where the theme's own is not.
+/// A spinner under Adwaita, its own arc, ring and motion taken out, with
+/// `patch`'s changes, with Lucide's indicator to draw where the theme's own
+/// is not.
 fn spinner_window(cx: &mut TestAppContext, patch: SpinnerPatch) -> &mut VisualTestContext {
     window_with_resolved(
         cx,
         Preset::Adwaita,
         ThemeContext::light(),
-        |r| r.apply_patch(&ThemePatch::new().widget_rules(WidgetPatchMap::new().spinner(patch))),
+        |r| {
+            let s = &mut r.spinner;
+            (s.kind, s.arc_motion, s.ring_color) = (None, None, None);
+            (s.period_ms, s.ignores_motion) = (None, None);
+            r.apply_patch(&ThemePatch::new().widget_rules(WidgetPatchMap::new().spinner(patch)));
+        },
         Box::new(|_, _| {
             Spinner::new("s")
                 .icon_set(IconSet::Lucide)
@@ -75,7 +81,7 @@ fn spinner_window(cx: &mut TestAppContext, patch: SpinnerPatch) -> &mut VisualTe
 /// one was asked for.
 fn pass(cx: &mut VisualTestContext, ms: u64) -> bool {
     cx.executor().advance_clock(Duration::from_millis(ms));
-    let asked = cx.update(|window, cx| window.simulate_next_frame(cx));
+    let asked = next_frame(cx);
     redraw(cx);
     asked > 0
 }
@@ -309,8 +315,8 @@ fn an_indicator_goes_on_under_reduced_motion_where_the_theme_says_so(cx: &mut Te
 const FILL: Color = Color::new(1.0, 0.0, 0.0, 1.0);
 const GROOVE: Color = Color::new(0.0, 1.0, 0.0, 1.0);
 
-/// A busy bar 200 wide under Adwaita with `motion` and its cycle, its busy
-/// fill [`FILL`] with corners of 2, its groove [`GROOVE`] but, where `bare`,
+/// A busy bar 200 wide under Adwaita with `motion` and its cycle in place of
+/// its own, its busy fill [`FILL`] with corners of 2, its groove [`GROOVE`] but, where `bare`,
 /// none while it is busy.
 fn busy_window(
     cx: &mut TestAppContext,
@@ -339,7 +345,11 @@ fn busy_window(
         cx,
         Preset::Adwaita,
         ThemeContext::light(),
-        |r| r.apply_patch(&patch),
+        |r| {
+            r.progress_bar.busy_motion = None;
+            r.progress_bar.indeterminate_period_ms = None;
+            r.apply_patch(&patch);
+        },
         Box::new(|_, _| {
             div()
                 .w(px(200.))

@@ -17,7 +17,11 @@ use crate::widgets::{DropDown, DropDownState, Sidebar, SidebarItem};
 /// fill covers it.
 #[gpui::test]
 fn an_open_lists_rows_stand_off_a_line_of_half_a_pixel(base: &mut TestAppContext) {
-    for preset in [Preset::MacosTahoe, Preset::MacosMonterey] {
+    for preset in [
+        Preset::MacosTahoe,
+        Preset::MacosMonterey,
+        Preset::MacosGoldenGate,
+    ] {
         let r = preset_resolved(preset, &ThemeContext::light());
         for scale in [1.0, 2.0] {
             let mut app = base.clone();

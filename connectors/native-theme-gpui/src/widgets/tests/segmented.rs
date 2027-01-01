@@ -367,6 +367,68 @@ fn every_enabled_segment_is_a_tab_stop_and_arrows_choose_nothing(cx: &mut TestAp
     );
 }
 
+/// Tab goes through the page in its order: the control in front, each
+/// segment in index order, the chosen one too, which is painted last, and the
+/// control behind; Shift+Tab back. In a tab group the segments come after the
+/// control behind, and as the stops are painted the chosen one comes last.
+#[gpui::test]
+fn the_segments_stand_in_the_pages_tab_order(cx: &mut TestAppContext) {
+    let handle = || cx.update(|cx| cx.focus_handle().tab_index(0).tab_stop(true));
+    let (before, after) = (handle(), handle());
+    let (first, last) = (before.clone(), after.clone());
+    let log: Rc<RefCell<Vec<usize>>> = Rc::default();
+    let chosen = log.clone();
+    let cx = window_with(
+        cx,
+        Some((Preset::KdeBreeze, ThemeContext::light())),
+        Box::new(move |_, _| {
+            let chosen = chosen.clone();
+            div()
+                .child(div().id("before").track_focus(&first).size(px(10.)))
+                .child(
+                    SegmentedControl::new("seg")
+                        .segments(LABELS.map(Segment::new))
+                        .selected(1)
+                        .on_change(move |ix, _, _| chosen.borrow_mut().push(*ix)),
+                )
+                .child(div().id("after").track_focus(&last).size(px(10.)))
+                .into_any_element()
+        }),
+    );
+    redraw(cx);
+    // What Space chooses at each place: nothing outside of the control, nor
+    // on the chosen segment.
+    let here = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        activate_key(cx, "space");
+        let name = cx.update(|window, _| {
+            if before.is_focused(window) {
+                "before"
+            } else if after.is_focused(window) {
+                "after"
+            } else {
+                "a segment"
+            }
+        });
+        (name, std::mem::take(&mut *log.borrow_mut()))
+    };
+    let order = [
+        ("before", vec![]),
+        ("a segment", vec![0]),
+        ("a segment", vec![]),
+        ("a segment", vec![2]),
+        ("after", vec![]),
+    ];
+    for place in &order {
+        focus_next(cx);
+        assert_eq!(&here(cx), place, "Tab");
+    }
+    for place in order.iter().rev().skip(1) {
+        cx.update(|window, cx| window.focus_prev(cx));
+        assert_eq!(&here(cx), place, "Shift+Tab");
+    }
+}
+
 /// Measured 2026-12-15 (`kde-measure/keys-and-marks`): a segment is a QQC2 `AbstractButton`,
 /// pressed by Space on its release; Enter (gpui's name for Return too)
 /// chooses nothing and goes on to a listener round the control.
