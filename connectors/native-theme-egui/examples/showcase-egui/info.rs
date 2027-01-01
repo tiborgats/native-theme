@@ -1428,7 +1428,9 @@ pub(crate) const TOOL_PAD_LEFT: &str = "egui: the scope's spacing.button_padding
      where stated, plus the button's line width, the padding lying inside the line \
      (native-theme-egui style/base.rs, button_padding_of), or on a tool bar's button, which has \
      no line, .left alone where toolbar.button(NONE) states no padding \
-     (native-theme-egui-widgets button::in_tool_margin); else egui's own";
+     (native-theme-egui-widgets button::in_tool_margin); else egui's own; none beside the icon \
+     of a tool bar's button that shows its icon alone where the theme states \
+     toolbar.image_button_width, the button's width then (demo::tool_least_size)";
 /// The route of a tool button's bottom padding, which pads with the top side.
 pub(crate) const TOOL_PAD_BOTTOM: &str = TOOL_PAD_TOP;
 /// The route of a tool button's right padding, which pads with the left side.
