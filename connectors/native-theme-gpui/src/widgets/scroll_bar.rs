@@ -64,7 +64,10 @@ const CORNER: &str = "native-scroll-bar-corner";
 /// It goes from look to look by the fades the theme states for it
 /// (`PartStyle::stated_fades`), else over the look's `transition`. Each is
 /// as thick as its part's least size across the bar states, gpui-base's own
-/// widths where it states none, the handle centred.
+/// widths where it states none, the handle centred. Where the theme states
+/// `scrollbar.track_painted_width` narrower than the track, the track's
+/// fill and line are painted that wide in its middle; the handle and the
+/// pointer keep the whole.
 ///
 /// A press on the handle holds it; a press on the track moves the handle's
 /// middle to the press, as gpui-base's bar does. Where the theme states
@@ -240,6 +243,9 @@ struct Metrics {
     groove: Pixels,
     thumb: Pixels,
     least: Pixels,
+    /// The width the groove's fill and line are painted in, in the middle
+    /// of its own, where the theme states one (`scrollbar.track_painted_width`).
+    painted: Option<Pixels>,
     /// Whether the handle keeps as far from the groove's ends as from its
     /// sides, gpui-base's (`scrollbar.rs`, `ThumbGeometry`), where the theme
     /// states no corners of it.
@@ -269,6 +275,10 @@ impl Metrics {
                 "scrollbar.thumb.min_size",
             )?,
             least: finite(length(s.min_thumb_length), "scrollbar.min_thumb_length")?,
+            painted: s
+                .track_painted_width
+                .map(|width| finite(length(width), "scrollbar.track_painted_width"))
+                .transpose()?,
         })
     }
 }
@@ -721,6 +731,23 @@ impl Element for Bar {
                 size(drawn, thumb_across),
             ),
         };
+        // The pointer keeps the whole region.
+        let painted = match metrics.painted.filter(|painted| *painted < thickness) {
+            Some(painted) => {
+                let beside = px(less(thickness, painted) / 2.);
+                match axis {
+                    Axis::Vertical => Bounds::new(
+                        point(region.left() + beside, region.top()),
+                        size(painted, region.size.height),
+                    ),
+                    Axis::Horizontal => Bounds::new(
+                        point(region.left(), region.top() + beside),
+                        size(region.size.width, painted),
+                    ),
+                }
+            }
+            None => region,
+        };
         memory.set(bar);
 
         let (track, thumb) = if opacity > 0. {
@@ -731,7 +758,7 @@ impl Element for Bar {
                         Axis::Horizontal => (HORIZONTAL_TRACK, HORIZONTAL_THUMB),
                     };
                     (
-                        Some(placed(track, region, opacity, track_tag, window, cx)),
+                        Some(placed(track, painted, opacity, track_tag, window, cx)),
                         Some(placed(thumb, thumb_bounds, opacity, thumb_tag, window, cx)),
                     )
                 }

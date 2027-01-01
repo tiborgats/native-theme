@@ -50,6 +50,7 @@ mod mnemonics;
 mod number_field;
 mod overlay;
 mod pagination;
+mod painted_groove;
 
 mod date_field;
 mod dimmed;
