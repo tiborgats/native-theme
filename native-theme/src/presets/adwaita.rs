@@ -1239,6 +1239,11 @@ const TOOLTIP_RESHOW_MS: u32 = 500;
 // last move (60.6 to 68.1 in 125 trials), which refines GN-84.3's 75 and gnome.md E65
 const TOOLTIP_RESHOW_DELAY_MS: u32 = 61;
 
+/// How long a tooltip stays after the pointer has left its control.
+// `timings.tooltip_linger_ms`: gnome-rows.md GN-84.2, GN-84.3 (measured): gone in the frame the
+// pointer leaves in
+const TOOLTIP_LINGER_MS: u32 = 0;
+
 /// How long an overlay scroll bar stays after the last move.
 // `timings.scrollbar_auto_hide_ms`: gnome.md E24; gnome-rows.md GN-84.19 (measured)
 const SCROLLBAR_AUTO_HIDE_MS: u32 = 2000;
@@ -1354,15 +1359,21 @@ const ICON_BUTTON_SIZE: f32 = 34.0;
 // gnome-rows.md GN-13, GN-76 (measured): a 34 x 34 image button's content is 24 x 24, so 5
 const ICON_BUTTON_PADDING: f32 = 5.0;
 
-/// How a button's, a check's, a switch's track's and a toolbar button's
-/// colours go from one state's to the next; a row, an expander's arrow and a
-/// switch's thumb change at once.
-// measured/gnome.md R2; gnome-rows.md GN-73 (measured): 200 ms, the progress of an ease-out
-// quadratic, `1 - (1 - t)²`, which is this Bézier curve exactly
+/// How a button's, a check's, a column title's, a slider's groove's, a
+/// switch's track's and a toolbar button's colours go from one state's to the
+/// next, and how the focus ring comes and goes; a row, an expander's arrow and
+/// a switch's thumb change at once, a scroll bar evenly
+/// ([`SCROLLBAR_TRANSITION`]).
+// gnome-rows.md GN-92.5, GN-92.6, GN-92.8 to GN-92.10 and GN-92.16 (measured): 200 ms on
+// cubic-bezier(0.25, 0.46, 0.45, 0.94), both ways, no frame off it by more than 0.001 of the way
+// (colours recorded in 8 bits: by about what those round off), on a column's title, a slider's
+// groove and its filled part, a check box and a radio button, a push button, a switch's track, a
+// caption button and the ring. No recording frame by frame of a tool bar's button, a drop-down's
+// field and a toggle: one stylesheet, eight parts measured on it, so the same
 const STATE_TRANSITION: Transition = Transition {
     duration_ms: 200,
     delay_ms: 0,
-    timing: Timing::CubicBezier(1.0 / 3.0, 2.0 / 3.0, 2.0 / 3.0, 1.0),
+    timing: Timing::CubicBezier(0.25, 0.46, 0.45, 0.94),
 };
 
 /// A part GNOME changes, or a panel it shows, at once.
@@ -1463,16 +1474,6 @@ const LIST_ICON_TEXT_GAP: f32 = 12.0;
 // white at 0.16 dark
 const LIST_SORT_ARROW_ALPHA: f32 = 0.16;
 
-/// How a column title's fill comes and goes under the pointer.
-// `list.header` transition: gnome-rows.md GN-92.5 (measured): 200 ms on
-// cubic-bezier(0.25, 0.46, 0.45, 0.94), both ways, no frame off it by more than 0.0001; the
-// title's text changes in one frame
-const LIST_HEADER_TRANSITION: Transition = Transition {
-    duration_ms: 200,
-    delay_ms: 0,
-    timing: Timing::CubicBezier(0.25, 0.46, 0.45, 0.94),
-};
-
 /// A list header's height.
 // `list.header_height`: platform-facts.md (§2.15): the column title button's min-height 24 +
 // padding 3 + 3 (_column-view.scss:12-35; _buttons.scss:18-22)
@@ -1495,6 +1496,18 @@ const SCROLLBAR_GROOVE_WIDTH: f32 = 24.0;
 /// The thickness of an overlay scroll bar at rest.
 // gnome.md 2.19, E38; gnome-rows.md GN-84.19 (measured): 11
 const SCROLLBAR_REST_GROOVE_WIDTH: f32 = 11.0;
+
+/// How a scroll bar's widths and fills go from one state's to the next:
+/// evenly, where the other parts slow down ([`STATE_TRANSITION`]).
+// `scrollbar.track`, `scrollbar.thumb` transition: gnome-rows.md GN-92.16 (measured on an overlay
+// bar, the pointer onto its groove, onto its handle and off): 200 ms, linear, no frame off it by
+// more than its 8 bits round off; STATE_TRANSITION's curve is off by 0.13 there. No recording of a
+// classic bar: one stylesheet, so the same
+const SCROLLBAR_TRANSITION: Transition = Transition {
+    duration_ms: 200,
+    delay_ms: 0,
+    timing: Timing::Linear,
+};
 
 /// The width the groove's fill is painted in.
 // `scrollbar.track_painted_width`: gnome.md 2.19; gnome-rows.md GN-84.19 (measured): the trough
@@ -2703,7 +2716,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_reshow_ms: Some(TOOLTIP_RESHOW_MS),
             tooltip_reshow_from: Some(TooltipReshowFrom::Closed),
             tooltip_reshow_delay_ms: Some(TOOLTIP_RESHOW_DELAY_MS),
-            tooltip_linger_ms: None,
+            tooltip_linger_ms: Some(TOOLTIP_LINGER_MS),
             double_click_ms: system
                 .and_then(|s| s.double_click_ms)
                 .or(Some(DOUBLE_CLICK_MS)),
@@ -3799,8 +3812,8 @@ fn indicator(
             // `checkbox.indicator`, `radio.indicator` focus: gnome-rows.md GN-15 (measured): the
             // ring is round the box and its label, none round the box
             PartProp::Focus(None),
-            // `checkbox.indicator`, `radio.indicator` transition: gnome-rows.md GN-73 (measured, a
-            // check box); gnome.md E118: one rule for both
+            // `checkbox.indicator`, `radio.indicator` transition: gnome-rows.md GN-92.8, GN-92.9
+            // (measured); gnome.md E118
             PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
         ])
         // An unchecked check or radio under the pointer: its outline $trough_hover_color, no fill,
@@ -4173,7 +4186,9 @@ fn list(
                 LIST_HEADER_PADDING_HORIZONTAL,
             )),
             PartProp::Stroke(Stroke::None),
-            PartProp::Transition(Some(transition(LIST_HEADER_TRANSITION, motion))),
+            // `list.header` transition: gnome-rows.md GN-92.5 (measured); the title's text changes
+            // in one frame
+            PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
@@ -4331,7 +4346,7 @@ fn scrollbar(c: &SchemeColors, overlay: bool, motion: Motion) -> ScrollbarWidget
             // `scrollbar.track`, `scrollbar.thumb` stroke: gnome-rows.md GN-26, GN-84.19, GN-91.10
             // (measured): no line, an overlay bar's thumb's edge is the shadow below
             PartProp::Stroke(Stroke::None),
-            PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
+            PartProp::Transition(Some(transition(SCROLLBAR_TRANSITION, motion))),
         ]),
         SCROLLBAR_REST_GROOVE_WIDTH,
         SCROLLBAR_GROOVE_WIDTH,
@@ -4364,7 +4379,7 @@ fn scrollbar(c: &SchemeColors, overlay: bool, motion: Motion) -> ScrollbarWidget
                 layer(c.contrast.scroll_thumb),
                 PartProp::Stroke(Stroke::None),
                 corners(SCROLLBAR_THUMB_CORNER_RADIUS),
-                PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
+                PartProp::Transition(Some(transition(SCROLLBAR_TRANSITION, motion))),
             ])
             .base(edge),
         SCROLLBAR_REST_THUMB_WIDTH,
@@ -4864,7 +4879,8 @@ fn slider(c: &SchemeColors, roles: &ColorRoles, motion: Motion) -> SliderWidget 
                 // (measured): none
                 PartProp::Stroke(Stroke::None),
                 corners(SLIDER_TRACK_HEIGHT / 2.0),
-                // `slider.track`, `slider.active_track` transition: gnome.md E118 (the gap map)
+                // `slider.track`, `slider.active_track` transition: gnome-rows.md GN-92.6
+                // (measured); gnome.md E118
                 PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
             ])
             .base(contrast_line(c)),
@@ -5423,7 +5439,24 @@ fn tab(
             PartProp::MaxSize([Some(TAB_CLOSE_BUTTON_SIZE); 2]),
             // `tab.close_button` margin: gnome-rows.md GN-91.9 (measured): at the tab's padding
             PartProp::Margin(Edges::ZERO),
+            // `tab.close_button` stroke, shadows, focus: gnome-rows.md GN-92.17 (measured): no line
+            // and no shadow in any state, but the line of high contrast under the pointer; no ring,
+            // since the focus passes over it to the next control
+            PartProp::Stroke(Stroke::None),
+            PartProp::Shadows(None),
+            PartProp::Focus(None),
         ])
+        .base(clear_line(c))
+        .rules(
+            where_lined(
+                c,
+                [
+                    RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                    RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+                ],
+            ),
+            contrast_line(c),
+        )
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.hover_layer)],
@@ -6193,7 +6226,8 @@ fn combo_box(
             // `combo_box.field` margin, focus: gnome-rows.md GN-15, GN-91.11 (measured)
             PartProp::Margin(Edges::ZERO),
             focus_ring(roles, FOCUS_RING_OFFSET, motion),
-            // `combo_box.field` transition: gnome-rows.md GN-30, GN-73 (measured): a raised button
+            // `combo_box.field` transition: gnome-rows.md GN-30, GN-73, GN-92.16 (measured on a
+            // push button): a raised button
             PartProp::Transition(Some(transition(STATE_TRANSITION, motion))),
         ])
         // Hovered and pressed, the outline as at rest: the trigger is a raised button, whose
