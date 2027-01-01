@@ -757,9 +757,8 @@ fn the_widest_part_sets_the_width() -> TestResult {
 }
 
 /// kde-breeze's header 8, 8, 9, 8 (from the panel's outer edge, K255) and
-/// footer 8 stand apart from the content's 8, whose lower one a footer
-/// takes away; where the theme states
-/// only one of the two, the panel's 8 goes round everything.
+/// footer 8 stand apart from the content's 8, 8, 0, 8; where the theme states
+/// only one of the two, the panel's, 8 here, goes round everything.
 #[test]
 fn dialog_three_paddings() -> TestResult {
     if let Some(ran) = in_close_icons_child("widgets::dialog::tests::dialog_three_paddings") {
@@ -780,6 +779,7 @@ fn dialog_three_paddings() -> TestResult {
     assert!(close >= line, "the header holds the title's line: {close}");
 
     r.dialog.footer_padding = None;
+    r.dialog.panel.padding.bottom = 8.0;
     r.layout.widget_gap = Some(5.0);
     let mut stage = Stage::new(App::new(r, Content::Form))?;
     let (at, field) = (panel(&mut stage)?, stage.bounds("field")?);

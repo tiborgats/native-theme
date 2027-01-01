@@ -27,7 +27,7 @@ use super::button::{Button, ButtonKind, Icon};
 use super::scroll::{Scroll, offset_of, scroll};
 use super::text_field::state_of;
 use super::text_line::TextLine;
-use crate::mapping::{line_width, padding_inside};
+use crate::mapping::{dialog_content_padding, line_width};
 use crate::opacity::{ink, with_opacity};
 use crate::paint::pixels::{whole_box, whole_length};
 use crate::paint::{Look, paint_part};
@@ -191,8 +191,12 @@ impl DialogLook {
 /// The paddings of the header, the content and the footer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Paddings {
-    /// The panel's own with its line, and the line.
+    /// The content's with the panel's line between a header and a footer, or
+    /// the whole dialog's where one goes round all; the content's in a dialog
+    /// with neither, each end of which stands where that end's area is
+    /// missing; and the line.
     panel: Padding,
+    alone: Padding,
     line: f32,
     /// The header's and the footer's, where the theme states both, each
     /// from the panel's outer edge. Where the theme counts them from there
@@ -239,7 +243,8 @@ impl Paddings {
             }
         };
         Self {
-            panel: padding_inside(&d.panel, Padding::ZERO),
+            panel: dialog_content_padding(d, [true, true], Padding::ZERO),
+            alone: dialog_content_padding(d, [false, false], Padding::ZERO),
             line,
             ends: (d.header_padding.as_ref())
                 .zip(d.footer_padding.as_ref())
@@ -271,9 +276,13 @@ impl Paddings {
                     top: if header {
                         (panel.top - self.line).max(0.0)
                     } else {
-                        panel.top
+                        self.alone.top
                     },
-                    bottom: if footer { 0.0 } else { panel.bottom },
+                    bottom: if footer {
+                        (panel.bottom - self.line).max(0.0)
+                    } else {
+                        self.alone.bottom
+                    },
                     ..panel
                 },
                 below,

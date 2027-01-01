@@ -52271,8 +52271,8 @@ mod tests {
 
     /// Addendum G, H m2 and I m2: a dialog is padded as gpui's `Dialog` is,
     /// under every bundled preset in both modes, on the installed 0.8.0
-    /// theme: each side `dialog.panel`'s padding states, else
-    /// [`DIALOG_PADDING_PX`], inside the panel's stroke, which iced measures
+    /// theme: each side `dialog.panel`'s padding states, as it goes round
+    /// content with neither header nor footer, else [`DIALOG_PADDING_PX`], inside the panel's stroke, which iced measures
     /// from the bounds; and on a theme that states a padding on one side
     /// alone, that side's value there and gpui's on the others.
     #[test]
@@ -52305,7 +52305,7 @@ mod tests {
                     ));
                 }
             };
-            let stated = native_theme_iced::padding_of(panel);
+            let stated = state.shown().dialog.content_padding(false, false);
             let drawn = dialog_padding(state);
             for (side, at, stated) in [
                 ("top", drawn.top, stated[0]),

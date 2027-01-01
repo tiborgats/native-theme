@@ -11,7 +11,7 @@ use iced_widget::container;
 use native_theme::{PartStyle, ResolvedTheme, TextStyle, WidgetState};
 
 use super::{Button, ButtonKind, Icon};
-use crate::mapping::{padding_inside, padding_with};
+use crate::mapping::{dialog_content_padding, padding_inside, padding_with};
 use crate::paint::part_box;
 use crate::{IconRole, Mapped};
 
@@ -185,7 +185,8 @@ where
 }
 
 /// `content` in the theme's dialog panel: `dialog.panel`'s box (KDE's
-/// shadow K12) in `dialog.body`'s colour. The panel alone: where it stands
+/// shadow K12) in `dialog.body`'s colour, padded as content with neither
+/// header nor footer ([`crate::dialog_padding`]). The panel alone: where it stands
 /// and what holds it are the application's.
 ///
 /// # Errors
@@ -200,11 +201,12 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    boxed(
+    let padding = dialog_content_padding(&r.dialog, [false, false], Padding::ZERO);
+    part_box(
         &r.dialog.panel,
         "dialog.panel",
         Some(&r.dialog.body),
-        content,
+        container(content).padding(padding),
     )
 }
 

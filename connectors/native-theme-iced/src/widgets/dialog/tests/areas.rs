@@ -52,6 +52,40 @@ fn an_areas_padding_counts_from_the_lines_inner_edge() -> TestResult {
     Ok(())
 }
 
+/// The content keeps its own padding over the buttons, as far from them as
+/// each platform has it: kde-breeze's 0 and the footer's 8 (kde-more.md
+/// K136), adwaita's 9 and 12 (gnome-rows.md GN-92.18), macOS' 0 and 16
+/// (macos-rows.md F2D-2.3), windows-11's 24 on either side of its line
+/// (windows-rows.md W-39). Without the content's own, adwaita's were 12 and
+/// windows-11's 25. Content alone is as far in above and below as the
+/// header and the footer would be.
+#[test]
+fn the_content_keeps_its_own_padding_over_the_footer() -> TestResult {
+    for (preset, between, [top, bottom]) in [
+        (Preset::KdeBreeze, 8.0, [8.0, 8.0]),
+        (Preset::Adwaita, 21.0, [32.0, 24.0]),
+        (Preset::MacosTahoe, 16.0, [20.0, 16.0]),
+        (Preset::Windows11, 49.0, [24.0, 24.0]),
+    ] {
+        let r = Model::preset(preset).resolve(&ThemeContext::light());
+        let pads = Paddings::of(&r);
+        let [_, around, below] = pads.laid(true, true);
+        assert_eq!(around.bottom + below.top, between, "{preset:?}");
+        let [_, alone, _] = pads.laid(false, false);
+        let ends = [alone.top, alone.bottom];
+        assert_eq!(ends, [top, bottom].map(|v| v + pads.line), "{preset:?}");
+
+        let mut app = App::new(r, Content::Form);
+        // higher than every preset's dialog, so that no content scrolls
+        app.size = Size::new(600.0, 600.0);
+        let mut stage = Stage::new(app)?;
+        let (inner, ok) = (stage.bounds("inner")?, stage.bounds("ok")?);
+        let gap = ok.y - inner.y - inner.height;
+        assert!(gap >= between - 0.01, "{preset:?}: {gap}, not {between}");
+    }
+    Ok(())
+}
+
 /// A dialog stands in the middle of its window where the theme states
 /// `dialog.placement` `Centered` and where it states no place, as iced has
 /// none of its own: the dialog reads no such field, and one it came to read

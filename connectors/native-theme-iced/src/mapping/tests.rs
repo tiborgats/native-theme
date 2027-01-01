@@ -1579,7 +1579,8 @@ fn each_widgets_padding_is_its_parts_over_its_own_default() -> TestResult {
 }
 
 /// The dialog's and the toolbar's padding are the stated sides: adwaita's
-/// dialog panel 32 at the top and 24 elsewhere, inside its stroke, and
+/// dialog 32 at the top and 24 elsewhere, as its header and footer end it,
+/// inside its stroke, and
 /// windows-11's toolbar bar 0 at the top, right and bottom and 4 at the
 /// left, with no line width; the caller's default on a side the theme
 /// leaves unstated.
