@@ -71,6 +71,19 @@ impl Width {
         Ok(widest)
     }
 
+    /// The handle's width with the pointer on it, of a bar along `axis`
+    /// whose track is as wide then as at rest: such a handle grows away from
+    /// the view's edge, as far from it at rest as in the middle of the track
+    /// (windows-11's 2 and 6 in 12, both 3 from the edge: windows-rows.md
+    /// W-55). `None` where the track widens with its handle (GNOME's), which
+    /// is in the middle of it in both.
+    pub(super) fn widened(r: &ResolvedTheme, axis: Axis) -> Mapped<Option<Pixels>> {
+        let on = WidgetState::HOVER_WITHIN | WidgetState::HOVER;
+        let [rest, _] = Self::of(r, axis, WidgetState::NONE, WidgetState::NONE)?;
+        let [track, thumb] = Self::of(r, axis, on, on)?;
+        Ok((rest.to == track.to).then_some(thumb.to))
+    }
+
     /// This width, reached at once.
     pub(super) fn at_once(self) -> Self {
         Self {

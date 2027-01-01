@@ -201,6 +201,66 @@ fn a_bar_that_does_not_show_does_not_widen(cx: &mut TestAppContext) {
     assert_eq!(widths(cx, "scrolled"), [11., 3.]);
 }
 
+/// windows-11's bar is 12 wide at rest and under the pointer, its handle 2
+/// and 6, both 3 from the view's edge (windows-rows.md W-55), along either
+/// axis. Centred in both, it was 5 from it at rest.
+#[gpui::test]
+fn a_handle_keeps_its_distance_from_the_edge_in_a_bar_as_wide(base: &mut TestAppContext) {
+    for (axis, thumb) in [
+        (ScrollbarAxis::Vertical, THUMB),
+        (
+            ScrollbarAxis::Horizontal,
+            "native-scroll-bar-horizontal-thumb",
+        ),
+    ] {
+        let handle = ScrollHandle::new();
+        let windows = |r: &mut ResolvedTheme| {
+            *r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+        };
+        let cx = area_along(base, windows, &handle, axis, ScrollbarMode::Always);
+        let across = |cx: &mut VisualTestContext| {
+            let b = bounds(cx, thumb);
+            match axis {
+                ScrollbarAxis::Horizontal => (px(SIDE) - b.bottom(), b.size.height),
+                _ => (px(SIDE) - b.right(), b.size.width),
+            }
+        };
+        assert_eq!(across(cx), (px(3.), px(2.)), "at rest");
+        let on = bounds(cx, thumb).center();
+        cx.simulate_mouse_move(on, None, Modifiers::default());
+        settle(cx);
+        assert_eq!(across(cx), (px(3.), px(6.)), "under the pointer");
+    }
+}
+
+/// A floating bar's handle is taken at the very edge of the view, 1 from it
+/// and beside the handle as drawn: it stays where it is and goes with the
+/// pointer. Without the code the press moved the handle's middle there and
+/// held nothing.
+#[gpui::test]
+fn a_press_at_the_very_edge_holds_a_floating_handle(base: &mut TestAppContext) {
+    for preset in [Preset::Adwaita, Preset::Windows11] {
+        let handle = ScrollHandle::new();
+        let (down, always) = (ScrollbarAxis::Vertical, ScrollbarMode::Always);
+        let own = |r: &mut ResolvedTheme| *r = preset_resolved(preset, &ThemeContext::light());
+        let cx = area_along(base, own, &handle, down, always);
+        let length = f32::from(bounds(cx, THUMB).size.height);
+        let edge = point(px(SIDE - 1.), px(10.));
+        cx.simulate_mouse_move(edge, None, Modifiers::default());
+        settle(cx);
+        cx.simulate_mouse_down(edge, MouseButton::Left, Modifiers::default());
+        settle(cx);
+        assert_eq!(handle.offset().y, px(0.), "{preset:?}: no jump");
+        let to = point(edge.x, px(40.));
+        cx.simulate_mouse_move(to, MouseButton::Left, Modifiers::default());
+        settle(cx);
+        let want = -30. * 3. * SIDE / (SIDE - length);
+        let offset = f32::from(handle.offset().y);
+        assert!((offset - want).abs() < 0.5, "{preset:?}: {offset}, {want}");
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+    }
+}
+
 /// kde-breeze states one width for every state: its bar keeps both with the
 /// pointer on it, as before the widths were asked by state.
 #[gpui::test]
