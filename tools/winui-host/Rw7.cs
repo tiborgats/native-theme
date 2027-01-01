@@ -21,6 +21,13 @@
 //                    moving keys
 //   sidebar_keys     E108: a NavigationView with a menu and a footer and no
 //                    item chosen, Tab and Shift+Tab into it
+//   dialog_keys      E127: a ContentDialog with a default button and a TextBox,
+//                    a NumberBox or an editable ComboBox in it, a key typed
+//                    and not taken, then Enter, in a second dialog Escape,
+//                    pressed and 800 ms later released: after each the
+//                    dialog's state and result, the field's value and text,
+//                    and whether KeyDown and KeyUp were handled as they came
+//                    to the dialog's content and to the dialog
 //   ring_return      RW7: the ring of a Button focused by Tab and by a click
 //                    while another window is active and after the return, by
 //                    Activate, by a click on the title bar and by Alt+Tab
@@ -64,6 +71,7 @@ public partial class App
         await Rw7Case("combo_keys", ComboKeysCase);
         await Rw7Case("list_keys", ListKeysCase);
         await Rw7Case("sidebar_keys", SidebarKeysCase);
+        await Rw7Case("dialog_keys", DialogKeysCase);
         await Rw7Case("ring_return", RingReturnCase);
         await Rw7Case("context_press", ContextPressCase);
         await Rw7Case("wheel_lines", WheelLinesCase);
@@ -521,6 +529,111 @@ public partial class App
         }
     }
 
+    // ── E127: Enter and Escape in a dialog's field ──────────────────────────
+
+    private async Task DialogKeysCase()
+    {
+        ComboBox EditableCombo()
+        {
+            ComboBox combo = new() { Width = 200, IsEditable = true };
+            foreach (string item in new[] { "Alpha", "Beta", "Gamma" })
+            {
+                combo.Items.Add(item);
+            }
+            combo.SelectedIndex = 0;
+            return combo;
+        }
+        foreach ((string name, Func<Control> create, byte typed) in new (string, Func<Control>, byte)[]
+        {
+            ("textbox", () => new TextBox { Width = 200, Text = "old" }, NativeRw7.VK_7),
+            ("numberbox", () => new NumberBox { Width = 200, Value = 5 }, NativeRw7.VK_7),
+            ("combobox", EditableCombo, NativeRw7.VK_B),
+        })
+        {
+            foreach ((string key, byte vk) in new[] { ("enter", NativeRw7.VK_RETURN), ("escape", NativeProbe.VK_ESCAPE) })
+            {
+                Control control = create();
+                StackPanel panel = new() { HorizontalAlignment = HorizontalAlignment.Left };
+                panel.Children.Add(control);
+                ContentDialog dialog = new()
+                {
+                    XamlRoot = root!.XamlRoot,
+                    Title = "Dialog",
+                    Content = panel,
+                    PrimaryButtonText = "Primary",
+                    CloseButtonText = "Close",
+                    DefaultButton = ContentDialogButton.Primary,
+                };
+                List<string> events = new();
+                TaskCompletionSource opened = new();
+                dialog.Opened += (_, _) => opened.TrySetResult();
+                dialog.PrimaryButtonClick += (_, _) => events.Add("PrimaryButtonClick");
+                dialog.CloseButtonClick += (_, _) => events.Add("CloseButtonClick");
+                dialog.Closing += (_, e) => events.Add($"Closing, result {e.Result}");
+                // The panel lies between the field and the dialog's own key
+                // handler (its template's LayoutRoot); the dialog outside it.
+                foreach ((string where, UIElement element) in new (string, UIElement)[] { ("panel", panel), ("dialog", dialog) })
+                {
+                    element.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) => events.Add($"KeyDown {e.Key} at the {where}, handled {e.Handled}, from {e.OriginalSource?.GetType().Name ?? "none"}")), true);
+                    element.AddHandler(UIElement.KeyUpEvent, new KeyEventHandler((_, e) => events.Add($"KeyUp {e.Key} at the {where}, handled {e.Handled}, from {e.OriginalSource?.GetType().Name ?? "none"}")), true);
+                }
+                Toml.Section section = Probe("rw", $"dialog_keys_{name}_{key}");
+                MovePointer(0, 0);
+                Task<ContentDialogResult> shown = dialog.ShowAsync().AsTask();
+                try
+                {
+                    section.Bool("opened_event", await WithTimeout(opened.Task, EventTimeoutMilliseconds));
+                    await Task.Delay(SettleMilliseconds);
+                    TextBox? field = control as TextBox ?? Descendants(control).OfType<TextBox>().FirstOrDefault();
+                    string State()
+                    {
+                        string result = shown.IsCompletedSuccessfully ? $"closed, result {shown.Result}" : shown.IsCompleted ? "failed" : "open";
+                        string value = control switch
+                        {
+                            NumberBox number => $"value {Number(number.Value)}; text '{number.Text}'",
+                            ComboBox combo => $"selected {combo.SelectedIndex}; text '{combo.Text}'; list open {combo.IsDropDownOpen}",
+                            _ => "",
+                        };
+                        return $"dialog {result}; {value}; field '{field?.Text ?? "none"}'; focused {FocusedText()}";
+                    }
+                    section.Bool("focused", (field ?? control).Focus(FocusState.Keyboard));
+                    await Task.Delay(400);
+                    section.Str("before_typing", State());
+                    NativeRw7.Press(typed);
+                    await Task.Delay(1200);
+                    section.Str("typed", State());
+                    events.Clear();
+                    NativeRw7.Key(vk, true);
+                    try
+                    {
+                        await Task.Delay(800);
+                        section.Str("after_down", State());
+                        section.StrArray("events_at_down", events);
+                        using System.Drawing.Bitmap shot = Grab();
+                        SaveShot(section, "png", shot, "rw", $"dialog_keys_{name}_{key}", WindowDevice(), 0);
+                        events.Clear();
+                    }
+                    finally
+                    {
+                        NativeRw7.Key(vk, false);
+                    }
+                    await Task.Delay(800);
+                    section.Str("after_up", State());
+                    section.StrArray("events_at_up", events);
+                }
+                finally
+                {
+                    if (!shown.IsCompleted)
+                    {
+                        dialog.Hide();
+                        await WithTimeout(shown, EventTimeoutMilliseconds);
+                    }
+                    await Task.Delay(800);
+                }
+            }
+        }
+    }
+
     // ── RW7 ──────────────────────────────────────────────────────────────
 
     private async Task RingReturnCase()
@@ -833,6 +946,7 @@ internal static class NativeRw7
     public const byte VK_END = 0x23;
     public const byte VK_HOME = 0x24;
     public const byte VK_UP = 0x26;
+    public const byte VK_7 = 0x37;
     public const byte VK_B = 0x42;
     public const byte VK_F4 = 0x73;
     private const uint KEYEVENTF_EXTENDEDKEY = 0x1;
@@ -886,6 +1000,10 @@ internal static class NativeRw7
             keybd_event(modifiers[i], 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
         }
     }
+
+    // One half of a press of a key that is no extended one.
+    public static void Key(byte vk, bool down) =>
+        keybd_event(vk, 0, down ? 0 : KEYEVENTF_KEYUP, UIntPtr.Zero);
 
     public static void Button(bool right, bool down) =>
         mouse_event(right ? (down ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_RIGHTUP) : (down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP), 0, 0, 0, UIntPtr.Zero);

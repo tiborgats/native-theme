@@ -381,7 +381,7 @@ $rw3Sets = @(
 )
 # Not named L: a failed case must not keep the scale step from running.
 $rw7Args = @('--expect-theme', 'light')
-foreach ($case in 'glyphs', 'combo_keys', 'list_keys', 'sidebar_keys', 'ring_return', 'context_press', 'wheel_lines') { $rw7Args += @('--rw-case', $case) }
+foreach ($case in 'glyphs', 'combo_keys', 'list_keys', 'sidebar_keys', 'dialog_keys', 'ring_return', 'context_press', 'wheel_lines') { $rw7Args += @('--rw-case', $case) }
 $rw7Sets = @(
     @{ Name = 'L-RW7'; Writes = $lightKeys; Args = $rw7Args }
 )
