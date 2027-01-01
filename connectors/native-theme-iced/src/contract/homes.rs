@@ -6,9 +6,17 @@
 //! at the crate root and held to the walk by
 //! `every_colour_home_moves_a_row_or_is_named`.
 //!
-//! The homes walked are the ones `contract-homes.toml` lists, each with the
-//! 0.7.2 colour leaves the file places there: fixed data, which every
-//! regeneration writes back as it reads it ([`colour_homes`]).
+//! The homes walked are every one a platform preset states a colour at, in
+//! either scheme, as its serialised form holds them ([`places`]), a ruled
+//! part's at each query a rule of it answers, and the showcases' listed
+//! elements' ([`colour_homes`]): a colour a preset states is looked at
+//! though nothing of the connector asks for it.
+//!
+//! A home that moves no row is explained by a rule the test holds to the
+//! walk, or the test fails: another home that moves a row states the same
+//! colour wherever a preset states this one ([`equal_home`]), so what is
+//! drawn is drawn right, or [`UNREAD_HOMES`] says of a group of homes why
+//! nothing reads them, with the evidence.
 //!
 //! The rows are named as the 0.7.2 walk named them ([`Reached`]): a palette
 //! slot by its path ([`palette_slots`]), `styles::<fn>.<field>` for a field
@@ -17,6 +25,7 @@
 //! [`render_named`] and [`render_rows`], the reasons of its `except` lists
 //! by [`render_excepted`].
 
+use super::places::{Place, Query, places};
 use super::*;
 
 use crate::styles;
@@ -31,196 +40,405 @@ use iced_core::theme::Theme;
 use iced_widget::overlay::menu;
 use iced_widget::{container, pane_grid, progress_bar, rule};
 use native_theme::{StatusKind, Stroke, TextStated, ThemeContext, ThemePatch, WidgetState};
+use native_theme_showcase_support::elements::elements;
 use native_theme_showcase_support::patch::home_patch_toml;
+use native_theme_showcase_support::values::{StatedFont, home_value, theme_json};
 
 /// The exported home-to-row map as committed: the iced showcase reads it to
-/// name the rows a colour home moves in its Widget Info, and the walk takes
-/// its homes from it.
+/// name the rows a colour home moves in its Widget Info.
 const CONTRACT_HOMES: &str = include_str!("../../contract-homes.toml");
-
-/// How many colour homes `contract-homes.toml` lists: the 316 it listed when
-/// the 0.7.2 walk last wrote it (5e8ce7e41), which the walk takes as fixed
-/// data, `expander.container(NONE).fill`, which `styles::
-/// expander_frame` draws since M5 B8 and the showcases list,
-/// `menu.shortcut(NONE).color`, which kde-breeze states and the showcases
-/// list since 0.8.1, and `colors.text_selection.unfocused_background` and
-/// `unfocused_foreground`, which `widgets::TextField` and `TextArea` read
-/// since 0.8.3 (I6), and the 14 of the combo
-/// box's list, rows, row labels and editable arrow, which
-/// `widgets::DropDown` and `widgets::ComboBox` read since 0.8.3 (I8), and
-/// the primary button's hovered and pressed fills and labels, which
-/// `styles::button_primary` reads since 0.8.3 (design run 7, ID1), the 4
-/// of a number input's arrows, `input.step_arrow`'s, which
-/// `widgets::NumberField` and `widgets::number_arrows` read since 0.8.3, a
-/// progress bar's fill while its value is unknown, which
-/// `widgets::ProgressBar` reads since 0.8.3, and the group box's 3 and the
-/// badge's 3 of each of its 4 kinds, which `widgets::group_box` and
-/// `styles::aw::badge` read since 0.8.3, and the current item's fill and
-/// line, `list.item_focus(FOCUSED)`'s, which `widgets::List` and
-/// `widgets::Table` read since 0.8.3 (K267), and a disabled row's hovered
-/// fill, line and label, `list.highlight(HOVER|DISABLED)`'s and
-/// `list.item_label(HOVER|DISABLED)`'s, which the showcases list on the
-/// Basic list's disabled row since 0.8.3 (K275 (1)), and the side bar's
-/// current item's fill and line, `sidebar.item_focus(FOCUSED)`'s, which
-/// `widgets::SideBar` reads since 0.8.3 (K278), and a disabled current
-/// row's fill and line, `list.item_focus(FOCUSED|DISABLED)`'s, which the
-/// showcases list on the Basic list's disabled row since 0.8.3 (K275 (5)),
-/// and the line of a message's box of each status kind,
-/// `message.container(NONE; variant=<kind>).stroke.color`, which
-/// `styles::container_status` draws round the success, warning and danger
-/// classes since 0.8.3, and a disabled side bar's current row's fill and
-/// line, `sidebar.item_focus(FOCUSED|DISABLED)`'s, which `widgets::SideBar`
-/// reads since 0.8.3 (K278, K275 (5)), and a menu bar's title's text at
-/// rest, `menu_bar.item_label(NONE).color`, which `widgets::menu`'s titles
-/// read and the showcases list on the menu titles since 0.8.3 (K809).
-const HOMES_LISTED: usize = 373;
 
 /// The command that rewrites `contract-homes.toml`, which
 /// `every_colour_home_moves_a_row_or_is_named` names when the file is stale.
 const REGENERATE_HOMES: &str =
     "cargo test -p native-theme-iced --all-features --lib -- --ignored regenerate_contract_homes";
 
-/// A colour home that moves no row in any preset, and why: the kind of
-/// reason, as the 0.7.2 tables give it, and the reason.
-struct UnreadHome {
-    home: &'static str,
-    kind: &'static str,
-    why: &'static str,
-}
+/// Whether this build has every row of the walk: the `Spinner`'s and the
+/// `RichText`'s exist under a feature each, and a home only they read moves
+/// nothing without them.
+const WHOLE: bool = cfg!(all(feature = "spinner", feature = "markdown"));
 
-/// Why no row reads the switch's label colour.
-const SWITCH_LABEL: &str = "the showcase colours the switch's label, the text it lays beside \
-     iced's `Toggler`; no connector style reads it (`styles::toggler` keeps iced's own \
-     `text_color`, src/styles.rs, `toggler_from`)";
-
-/// Why no row reads a list's selection while the window is in the
-/// background.
-const VIEW_SELECTION_UNFOCUSED: &str = "a list's selection is not a text's: `widgets::TextField` \
-     and `TextArea` read `colors.text_selection`'s unfocused colours, else the focused \
-     selection, as iced draws one selection colour whatever the window's focus (iced round 47, \
-     sweep O10); no list widget of the connector draws a background window's selection apart";
-
-/// The colour homes no row reads, or no patch states, that [`LEAF_HOMES`]
-/// does not name.
-const UNREAD_HOMES: &[UnreadHome] = &[
-    UnreadHome {
-        home: "colors.selection.unfocused_background",
-        kind: "ruled",
-        why: VIEW_SELECTION_UNFOCUSED,
-    },
-    UnreadHome {
-        home: "colors.selection.unfocused_foreground",
-        kind: "ruled",
-        why: VIEW_SELECTION_UNFOCUSED,
-    },
-    UnreadHome {
-        home: "switch.label(CHECKED).color",
-        kind: "ruled",
-        why: SWITCH_LABEL,
-    },
-    UnreadHome {
-        home: "switch.label(DISABLED).color",
-        kind: "ruled",
-        why: SWITCH_LABEL,
-    },
-    UnreadHome {
-        home: "switch.label(DISABLED|CHECKED).color",
-        kind: "ruled",
-        why: SWITCH_LABEL,
-    },
-    UnreadHome {
-        home: "switch.label(NONE).color",
-        kind: "ruled",
-        why: SWITCH_LABEL,
-    },
-    UnreadHome {
-        home: "window.frame(normal).fill",
-        kind: "no patch",
-        why: "`ThemePatch::from_toml` takes no `widgets.window` table (the walk's patch for it \
-             does not parse) and `WindowChrome`'s parts are private, so the walk states no \
-             colour there; `styles::application` reads it (src/mapping/styles.rs, \
-             `application`)",
-    },
+/// A home that moves no row and another that does and states the same colour
+/// wherever a preset states the first ([`equal_home`]): a global role and
+/// the part that takes it, or two parts of one look. Both end in `*` where
+/// the pair holds for every ending.
+///
+/// Of one part, a home needs no entry: the next home by its rules is
+/// compared.
+const EQUAL_HOMES: &[(&str, &str)] = &[
+    ("calendar.title.color", "colors.window.foreground"),
+    ("colors.error.standalone", "colors.error.fill"),
+    (
+        "colors.header.foreground",
+        "toolbar.button_label(NONE).color",
+    ),
+    ("colors.info.standalone", "colors.info.fill"),
+    ("colors.link_visited", "link.label(VISITED).color"),
+    ("colors.success.standalone", "colors.success.fill"),
+    ("colors.tooltip.background", "tooltip.panel.fill"),
+    ("colors.tooltip.foreground", "tooltip.text.color"),
+    ("colors.view.foreground", "list.item_label(NONE).color"),
+    (
+        "colors.view.foreground_muted",
+        "input.placeholder(NONE).color",
+    ),
+    ("colors.warning.standalone", "colors.warning.fill"),
+    ("list.item_check*", "checkbox.indicator*"),
+    (
+        "list.row(NONE).focus.stroke.color",
+        "focus_ring.stroke.color",
+    ),
+    // A row whose submenu is open is the current row, drawn hovered.
+    ("menu.item(OPEN).fill", "menu.item(HOVER).fill"),
+    ("rich_text.link.color", "colors.link"),
+    (
+        "slider.container(NONE).focus.stroke.color",
+        "focus_ring.stroke.color",
+    ),
+    ("typography.body.color", "colors.window.foreground"),
+    ("typography.monospace.color", "colors.window.foreground"),
 ];
 
-/// A colour home the 0.7.2 tables (`UNREAD_COLOURS`, `UNREACHABLE`) named by
-/// the colour leaf it holds, re-keyed by home: the table, the entry's name
-/// (the leaf, or the widget that is a prefix of it), the kind of reason and
-/// the reason, as the export records them.
-struct LeafHome {
-    home: &'static str,
-    table: &'static str,
-    entry: &'static str,
+/// Homes that move no row in any preset, and why: the kind of reason the
+/// showcase words its route by, and the evidence.
+///
+/// A name that ends in `*` is every home it begins; where it holds a query,
+/// of every home of that part that asks for its states, whatever others
+/// beside them, and for its matcher where it has one
+/// (`input.field(PRESSED).*`, [`names`]). A home named that does move a row
+/// fails the test, so a name holds no more than its reason explains.
+struct UnreadHomes {
+    homes: &'static [&'static str],
     kind: &'static str,
     why: &'static str,
 }
 
-const WINDOW_DECORATIONS: &str = "iced's window takes `decorations: bool` -- whether the OS draws \
-     a border and a title bar at all -- and nothing to colour them with \
-     (`iced_core-0.14.0/src/window/settings.rs:65-66`)";
-
-/// The colour homes no row reads that the 0.7.2 tables named by a leaf the
-/// home holds.
-const LEAF_HOMES: &[LeafHome] = &[
-    LeafHome {
-        home: "colors.selection.foreground",
-        table: "UNREAD_COLOURS",
-        entry: "defaults.selection_text_color",
-        kind: "inherited",
-        why: "the selected-item labels that rows read inherit it: `menu.hover_text_color`, \
-             `sidebar.selection_text_color` and `list.selection_text_color` \
-             (`docs/inheritance-rules.toml:198`, `:227`, `:243`)",
+const UNREAD_HOMES: &[UnreadHomes] = &[
+    // Widgets and parts nothing of iced or of the connector draws.
+    UnreadHomes {
+        homes: &["breadcrumb.*", "tag.*"],
+        kind: "no widget",
+        why: "iced and `iced_aw` have no breadcrumb bar and no tag, and the connector has no \
+             widget of either",
     },
-    LeafHome {
-        home: "colors.shadow",
-        table: "UNREAD_COLOURS",
-        entry: "defaults.shadow_color",
+    UnreadHomes {
+        homes: &["input.helper_text*", "text_area.helper_text*"],
+        kind: "no widget",
+        why: "`widgets::TextField` and `TextArea` are the field alone; a line under it is the \
+             application's own text",
+    },
+    UnreadHomes {
+        homes: &["list.drop_indicator*"],
+        kind: "no widget",
+        why: "no list, table or tree of the connector takes a dragged row, so none marks where \
+             one would drop",
+    },
+    UnreadHomes {
+        homes: &["tab.close_button*", "tab.close_icon*"],
+        kind: "not read",
+        why: "`widgets::TabBar` draws no close button (README, `widgets::TabBar`)",
+    },
+    UnreadHomes {
+        homes: &["toolbar.separator*"],
+        kind: "not read",
+        why: "`widgets::tool_bar` is the bar's box round the application's buttons, and the \
+             connector has no line to stand between two of them",
+    },
+    UnreadHomes {
+        homes: &[
+            "toolbar.handle*",
+            "toolbar.extension_button*",
+            "toolbar.extension_arrow*",
+        ],
+        kind: "no widget",
+        why: "`widgets::tool_bar` is the bar's box: it is not moved by a handle and folds no \
+             button away behind another",
+    },
+    UnreadHomes {
+        homes: &[
+            "button.body(NONE; variant=Secondary).*",
+            "button.body(NONE; variant=Outlined).*",
+            "button.body(NONE; variant=Glass).*",
+        ],
+        kind: "no widget",
+        why: "`widgets::ButtonKind` has no secondary, outlined or glass button, and no style \
+             function is one's",
+    },
+    UnreadHomes {
+        homes: &["button.body(DEFAULT; variant=Flat).fill*"],
+        kind: "no widget",
+        why: "the connector's default button is the push button's \
+             (`widgets::ButtonKind::Default`), none a flat one",
+    },
+    UnreadHomes {
+        homes: &[
+            "button.body(CHECKED; variant=Primary).*",
+            "button.label(CHECKED; variant=Primary).*",
+        ],
+        kind: "no widget",
+        why: "a button that is on is the push, the flat or the tool button: \
+             `styles::button_primary` takes no `checked`",
+    },
+    UnreadHomes {
+        homes: &[
+            "rich_text.rule.*",
+            "rich_text.table*",
+            "rich_text.task_box*",
+        ],
+        kind: "no widget",
+        why: "`widgets::RichText` draws a document's lists, quotes and inline code; a rule, a \
+             table and a task's check box are iced's own (src/widgets/rich_text.rs, `RichText`)",
+    },
+    UnreadHomes {
+        homes: &[
+            "message.label*",
+            "message.icon*",
+            "message.container(NONE).fill*",
+            "message.container(DISABLED).stroke*",
+            "message.container(NONE; variant=Information).stroke.color",
+        ],
+        kind: "no widget",
+        why: "a message is the application's `widgets::part_box` of `message.container` with its \
+             own icon and text; `styles::container_status` takes the line and the corners of the \
+             error, success and warning kinds alone and fills with the status role",
+    },
+    // States iced or the connector's widget does not have.
+    UnreadHomes {
+        homes: &["input.field(PRESSED).*", "text_area.field(PRESSED).*"],
+        kind: "ruled",
+        why: "iced's text input and text editor tell no press: `Active`, `Hovered`, `Focused` \
+             and `Disabled` are their statuses (`iced_widget-0.14.2/src/text_input.rs` and \
+             `text_editor.rs`, `Status`)",
+    },
+    UnreadHomes {
+        homes: &["badge.container(DISABLED).*", "badge.label(DISABLED).*"],
+        kind: "ruled",
+        why: "`iced_aw`'s badge is under the pointer or not and never disabled \
+             (`iced_aw-0.14.1/src/widget/badge.rs`, `update`)",
+    },
+    UnreadHomes {
+        homes: &[
+            "card.container(HOVER).*",
+            "card.container(PRESSED).*",
+            "card.container(DISABLED).*",
+        ],
+        kind: "ruled",
+        why: "a card is iced's `container`, whose style is told no status \
+             (`iced_widget-0.14.2/src/container.rs`, `Catalog::style`)",
+    },
+    UnreadHomes {
+        homes: &[
+            "switch.track(HOVER|DISABLED).stroke*",
+            "switch.thumb(HOVER|DISABLED).stroke*",
+        ],
+        kind: "ruled",
+        why: "a disabled `Toggler` does not tell the pointer on it \
+             (`iced_widget-0.14.2/src/toggler.rs`, `Status::Disabled`)",
+    },
+    UnreadHomes {
+        homes: &["menu.separator(DISABLED).*"],
+        kind: "ruled",
+        why: "a menu's rows are disabled one by one, and its separators are none of them \
+             (`widgets::menu::separator`)",
+    },
+    UnreadHomes {
+        homes: &[
+            "combo_box.item_label(DISABLED).*",
+            "combo_box.item_icon(DISABLED).*",
+        ],
+        kind: "ruled",
+        why: "`widgets::DropDown` and `ComboBox` have no disabled row in an open list",
+    },
+    UnreadHomes {
+        homes: &["spinner.disabled_color"],
+        kind: "ruled",
+        why: "the `Spinner` has no disabled state",
+    },
+    UnreadHomes {
+        homes: &["switch.label*"],
+        kind: "ruled",
+        why: "the showcase colours the switch's label, the text it lays beside iced's `Toggler`; \
+             no connector style reads it (`styles::toggler` keeps iced's own `text_color`, \
+             src/toolkit/styles.rs, `toggler_from`)",
+    },
+    UnreadHomes {
+        homes: &["colors.selection.unfocused_*"],
+        kind: "ruled",
+        why: "a list's selection is not a text's: `widgets::TextField` and `TextArea` read \
+             `colors.text_selection`'s unfocused colours, else the focused selection, as iced \
+             draws one selection colour whatever the window's focus; the list, the table and \
+             the side bar read their own rows' colours",
+    },
+    // States the connector could draw and does not.
+    UnreadHomes {
+        homes: &["combo_box.item(SELECTED).*"],
+        kind: "not read",
+        why: "the open list of `widgets::DropDown` and `ComboBox` tells the chosen row by its \
+             mark and its bar: away from the pointer its row is filled as one at rest",
+    },
+    UnreadHomes {
+        homes: &["expander.arrow(PRESSED).*"],
+        kind: "not read",
+        why: "`widgets::expander_arrow` is told whether it is hovered and open, not that its \
+             header is pressed",
+    },
+    UnreadHomes {
+        homes: &[
+            "button.body(DISABLED; variant=Flat).fill",
+            "button.body(DISABLED|CHECKED; variant=Flat).fill",
+        ],
+        kind: "not read",
+        why: "`styles::button_flat` draws a disabled flat button unchecked and with no fill",
+    },
+    UnreadHomes {
+        homes: &["button.body(NONE; variant=Flat).fill"],
+        kind: "not read",
+        why: "`styles::button_flat` draws no fill at rest, and the presets that state one state \
+             a transparent one",
+    },
+    UnreadHomes {
+        homes: &["button.body(FOCUS_VISIBLE; variant=Flat).fill"],
+        kind: "not read",
+        why: "`widgets::Button` shows the focus by a line, over the status's own fill, and the \
+             preset that states one states a transparent one",
+    },
+    // `iced_aw`'s calendar.
+    UnreadHomes {
+        homes: &[
+            "calendar.container*",
+            "calendar.day(NONE).stroke*",
+            "calendar.day(PRESSED).fill*",
+            "calendar.day(DISABLED).fill*",
+            "calendar.day(NONE; variant=Today).fill*",
+            "calendar.day_label(PRESSED).*",
+            "calendar.day_label(DISABLED).*",
+            "calendar.day_label(HOVER; variant=OtherMonth).*",
+            "calendar.day_label(NONE; variant=Today).*",
+        ],
+        kind: "no receiver",
+        why: "`iced_aw`'s date picker lays and draws the days itself, in one fill at rest and \
+             with no line, and tells none as today's, pressed or disabled, nor another month's \
+             under the pointer, and shows no calendar on a page \
+             (src/widgets/calendar.rs, `calendar_days_unmapped`)",
+    },
+    UnreadHomes {
+        homes: &[
+            "calendar.holiday",
+            "calendar.popup.shadows.color",
+            "calendar.refused_day*",
+            "calendar.year_bevel",
+            "calendar.year_popup*",
+        ],
+        kind: "no receiver",
+        why: "`iced_aw`'s date picker draws no shadow and knows no holiday, no day it refuses and \
+             no year's own field (`iced_aw-0.14.1/src/style/date_picker.rs`, `Style`)",
+    },
+    // Roles.
+    UnreadHomes {
+        homes: &["colors.header.background"],
+        kind: "inherited",
+        why: "the ground of the window's tools area, which `widgets::MainWindow` reads at its own \
+             home, `window.tools_area.fill`",
+    },
+    UnreadHomes {
+        homes: &["colors.selection.foreground"],
+        kind: "inherited",
+        why: "the selected labels the rows read state it or a colour of their own: \
+             `list.item_label(SELECTED).color`, `sidebar.item_label(SELECTED).color` and \
+             `menu.item_label(HOVER).color` (docs/inheritance-rules.toml)",
+    },
+    UnreadHomes {
+        homes: &["colors.shadow"],
         kind: "no receiver",
         why: "an iced `Shadow` is a colour, an offset and a blur radius \
-             (`iced_core-0.14.0/src/shadow.rs:5-14`), which the role states the colour of alone; \
-             the shadows drawn are the parts' own layers, each with its own colour \
+             (`iced_core-0.14.0/src/shadow.rs`, `Shadow`), which the role states the colour of \
+             alone; the shadows drawn are the parts' own layers, each with its own colour \
              (`ShadowLayer::color`): the first outset one in `styles::*`, every one in `part_box`",
     },
-    LeafHome {
-        home: "typography.body.color",
-        table: "UNREAD_COLOURS",
-        entry: "defaults.font.color",
+    UnreadHomes {
+        homes: &["colors.spelling_error"],
         kind: "no receiver",
-        why: "an iced `Font` is a family, a weight, a stretch and a style \
-             (`iced_core-0.14.0/src/font.rs:6-15`), with no colour: a text is drawn in its \
-             widget's style colour or the window's `palette.text`, which is \
-             `defaults.text_color`, and each widget's own `font.color` reaches its row",
+        why: "iced's text widgets check no spelling and mark no word \
+             (`iced_widget-0.14.2/src/text_editor.rs`, `Style`)",
     },
-    LeafHome {
-        home: "typography.monospace.color",
-        table: "UNREAD_COLOURS",
-        entry: "defaults.mono_font.color",
-        kind: "no receiver",
-        why: "the same: an iced `Font` has no colour (`iced_core-0.14.0/src/font.rs:6-15`), and \
-             iced has no monospace text class to colour apart",
+    // The window, which a patch states no colour of.
+    UnreadHomes {
+        homes: &["window.frame(normal).fill", "window.tools_area*"],
+        kind: "no patch",
+        why: "`ThemePatch` states none of the window's parts, which are private, so the walk \
+             states no colour there; `styles::application` and `styles::pane` read the frame's \
+             fill and `widgets::MainWindow` the tools area's fill and line",
     },
-    LeafHome {
-        home: "window.frame(normal).stroke.color",
-        table: "UNREAD_COLOURS",
-        entry: "window.border.color",
+    UnreadHomes {
+        homes: &[
+            "window.caption_button*",
+            "window.caption_icon*",
+            "window.frame(normal).shadows.color",
+            "window.frame(normal).stroke.color",
+            "window.frame_maximized*",
+            "window.tiled",
+            "window.title(normal).color",
+            "window.title_bar*",
+        ],
         kind: "no receiver",
-        why: WINDOW_DECORATIONS,
-    },
-    LeafHome {
-        home: "window.title(normal).color",
-        table: "UNREAD_COLOURS",
-        entry: "window.inactive_title_bar_text_color",
-        kind: "no receiver",
-        why: WINDOW_DECORATIONS,
-    },
-    LeafHome {
-        home: "window.title_bar(normal).fill",
-        table: "UNREAD_COLOURS",
-        entry: "window.title_bar_background",
-        kind: "no receiver",
-        why: WINDOW_DECORATIONS,
+        why: "iced's window takes `decorations: bool` -- whether the OS draws a border and a \
+             title bar at all -- and nothing to colour them with \
+             (`iced_core-0.14.0/src/window/settings.rs`, `Settings`)",
     },
 ];
+
+/// Whether `name`, of an [`UnreadHomes`] entry, names `home`.
+fn names(name: &str, home: &str) -> bool {
+    let Some(start) = name.strip_suffix('*') else {
+        return is_one_home(name, home);
+    };
+    match (Query::of(start), Query::of(home)) {
+        (Some(named), Some(query)) => {
+            named.answers(&query) && query.property().starts_with(named.property())
+        }
+        _ => home.starts_with(start),
+    }
+}
+
+/// Whether `a` and `b` name one home, in whatever order either writes its
+/// states.
+fn is_one_home(a: &str, b: &str) -> bool {
+    a == b || Query::of(a).is_some_and(|a| Some(a) == Query::of(b))
+}
+
+/// Names of [`UNREAD_HOMES`]: whole, a start, and a query's start, which
+/// takes more states and another order of them and no other matcher, state
+/// or property.
+#[test]
+fn a_name_holds_the_homes_of_its_query() {
+    let fill = "button.body(DISABLED|CHECKED; variant=Flat).fill";
+    assert!(names(
+        fill,
+        "button.body(CHECKED|DISABLED; variant=Flat).fill"
+    ));
+    assert!(!names(fill, "button.body(DISABLED; variant=Flat).fill"));
+    assert!(names("tag.*", "tag.container(NONE).fill"));
+    assert!(!names("tag.*", "tab.tab(NONE).fill"));
+    let line = "button.body(DISABLED).stroke*";
+    for home in [
+        "button.body(DISABLED).stroke.color",
+        "button.body(HOVER|DISABLED).stroke.color",
+        "button.body(DISABLED; variant=Flat).stroke.color",
+    ] {
+        assert!(names(line, home), "{home}");
+    }
+    for home in [
+        "button.body(NONE).stroke.color",
+        "button.body(DISABLED).fill",
+        "button.label(DISABLED).color",
+    ] {
+        assert!(!names(line, home), "{home}");
+    }
+    assert!(!names(
+        "button.body(NONE; variant=Flat).*",
+        "button.body(NONE).fill"
+    ));
+}
 
 /// A preset whose combinations a home's `except` list names for a row it
 /// moves elsewhere, and why: the home, the row, the preset and the reason.
@@ -2089,57 +2307,69 @@ impl Reading {
 struct HomeReach {
     /// The combinations' names, `<preset>/<scheme>`, in the walk's order.
     labels: Vec<String>,
-    /// Every colour home, with the 0.7.2 colour leaves the export places
-    /// there (none for a state query no 0.7.2 leaf has).
-    homes: BTreeMap<String, Vec<String>>,
+    /// Every colour home ([`colour_homes`]).
+    homes: BTreeSet<String>,
+    /// Per base, the homes it states a colour at itself, with the colours.
+    stated: Vec<BTreeMap<String, Place>>,
     /// Per home, each row and status a colour there moves, with the bases
     /// (indices into `labels`) it moves it in.
     moves: BTreeMap<String, BTreeMap<Reached, BTreeSet<usize>>>,
-    /// The homes no patch states a colour at, with the base it failed in.
-    unpatched: BTreeMap<String, String>,
+    /// The homes the walk can state no colour at in any base.
+    unpatched: BTreeSet<String>,
 }
 
-/// The colour homes, with the 0.7.2 colour leaves at each: the homes
-/// `contract-homes.toml` lists and their `leaves`, read as fixed data.
-///
-/// The list was made by the 0.7.2 walk (the homes the table of homes named
-/// for the colour leaves of a bundled preset's serialised 0.7.2 theme) and
-/// the state queries the 0.8.0 style functions ask that it named for none;
-/// with the 0.7.2 model gone, each regeneration writes it back unchanged.
-/// So that a home deleted from the file is not a home the walk stops
-/// asking about, the file must list [`HOMES_LISTED`] of them.
-fn colour_homes() -> Result<BTreeMap<String, Vec<String>>, String> {
-    let file: toml::Table = CONTRACT_HOMES
-        .parse()
-        .map_err(|e| format!("contract-homes.toml does not parse: {e}"))?;
-    let listed = file
-        .get("homes")
-        .and_then(toml::Value::as_table)
-        .ok_or("contract-homes.toml has no homes")?;
-    let mut homes = BTreeMap::new();
-    for (home, table) in listed {
-        let mut leaves = Vec::new();
-        if let Some(value) = table.get("leaves") {
-            let items = value
-                .as_array()
-                .ok_or_else(|| format!("{home}: leaves is not an array"))?;
-            for item in items {
-                let leaf = item
-                    .as_str()
-                    .ok_or_else(|| format!("{home}: a leaf is not a string"))?;
-                leaves.push(leaf.to_owned());
+/// Every colour home, and per theme of `bases` the ones it states itself:
+/// each theme's [`places`], and the homes the showcases' elements list that
+/// hold a colour in one of them, some of which no theme states on their own
+/// (`button.body(DISABLED).stroke.color` where the theme's line is the
+/// body's at rest). A place is named as an element writes it, which the
+/// showcase looks it up by.
+fn colour_homes(
+    bases: &[(String, native_theme::ResolvedTheme)],
+) -> Result<(BTreeSet<String>, Vec<BTreeMap<String, Place>>), String> {
+    let listed: BTreeSet<&str> = elements()
+        .iter()
+        .flat_map(|element| element.homes.iter().map(String::as_str))
+        .collect();
+    let spelled: BTreeMap<Query<'_>, &str> = listed
+        .iter()
+        .filter_map(|home| Some((Query::of(home)?, *home)))
+        .collect();
+    let family = |_: &str, font: &StatedFont| font.family.clone();
+    let mut homes = BTreeSet::new();
+    let mut stated = Vec::new();
+    for (_, r) in bases {
+        let json = theme_json(r)?;
+        let of_base: BTreeMap<String, Place> = places(&json)
+            .into_iter()
+            .map(|(home, place)| {
+                let listed = Query::of(&home).and_then(|query| spelled.get(&query).copied());
+                (listed.map_or_else(|| home.clone(), str::to_owned), place)
+            })
+            .collect();
+        homes.extend(of_base.keys().cloned());
+        for home in &listed {
+            if home_value(home, r, &json, &family).is_ok_and(|value| value.colour.is_some()) {
+                homes.insert((*home).to_owned());
             }
         }
-        homes.insert(home.clone(), leaves);
+        stated.push(of_base);
     }
-    if homes.len() != HOMES_LISTED {
-        return Err(format!(
-            "contract-homes.toml lists {} colour homes, not the {HOMES_LISTED} the walk \
-             takes as fixed data",
-            homes.len()
-        ));
-    }
-    Ok(homes)
+    Ok((homes, stated))
+}
+
+/// The rows that tell the colours of [`COLOURS`] apart, `painted` giving the
+/// theme with each stated at a home; `None` where it can state one not.
+fn rows_moved(
+    painted: impl Fn(&str) -> Option<native_theme::ResolvedTheme>,
+) -> Option<BTreeSet<Reached>> {
+    let readings: Option<Vec<Reading>> = COLOURS
+        .iter()
+        .map(|colour| painted(colour).map(|r| Reading::of(&r)))
+        .collect();
+    let readings = readings?;
+    let (first, rest) = readings.split_first()?;
+    Some(rest.iter().flat_map(|other| first.moved(other)).collect())
 }
 
 /// State each colour of [`COLOURS`] at every colour home in every base, and
@@ -2150,8 +2380,14 @@ fn colour_homes() -> Result<BTreeMap<String, Vec<String>>, String> {
 /// rule the preset states, a stroke it leaves unstated), which the export
 /// records. The bases are independent, so each is walked on a thread of its
 /// own.
+///
+/// A home is stated as the showcase states it ([`with_home`]), a part at
+/// rest in no state at all and no form but a fill's, a text's and a line's.
+/// One that so moves nothing in any base is stated once more, in the bases
+/// that state it, in the place of the preset's own colour
+/// ([`Place::painted`]): at rest it then answers in every state the preset
+/// states no other colour for.
 fn reach_homes() -> Result<HomeReach, String> {
-    let homes = colour_homes()?;
     let bases: Vec<(String, native_theme::ResolvedTheme)> = native_theme::Preset::ALL
         .iter()
         .flat_map(|&preset| {
@@ -2168,41 +2404,58 @@ fn reach_homes() -> Result<HomeReach, String> {
             })
         })
         .collect();
+    let (homes, stated) = colour_homes(&bases)?;
 
-    type Found = (
-        BTreeMap<String, BTreeSet<Reached>>,
-        BTreeMap<String, String>,
-    );
-    let per_base: Vec<Found> = std::thread::scope(|scope| {
+    let mut reach = HomeReach {
+        labels: bases.iter().map(|(label, _)| label.clone()).collect(),
+        unpatched: homes.clone(),
+        homes,
+        stated,
+        moves: BTreeMap::new(),
+    };
+    let all: Vec<&String> = reach.homes.iter().collect();
+    let found = walk_bases(&bases, |_, r| {
+        all.iter()
+            .filter_map(|home| {
+                let rows = rows_moved(|colour| with_home(r, home, colour))?;
+                Some(((*home).clone(), rows))
+            })
+            .collect()
+    });
+    record(&mut reach.moves, &mut reach.unpatched, found);
+
+    let (stated, moves) = (&reach.stated, &reach.moves);
+    let found = walk_bases(&bases, |i, r| {
+        stated
+            .get(i)
+            .into_iter()
+            .flatten()
+            .filter(|(home, _)| !moves.contains_key(*home))
+            .filter_map(|(home, place)| {
+                let rows = rows_moved(|colour| place.painted(r, colour))?;
+                Some((home.clone(), rows))
+            })
+            .collect()
+    });
+    record(&mut reach.moves, &mut reach.unpatched, found);
+    Ok(reach)
+}
+
+/// The homes a walk of one base stated a colour at, with the rows each
+/// moves there.
+type Found = BTreeMap<String, BTreeSet<Reached>>;
+
+/// `walk` of each base, given its index, each on a thread of its own.
+fn walk_bases(
+    bases: &[(String, native_theme::ResolvedTheme)],
+    walk: impl Fn(usize, &native_theme::ResolvedTheme) -> Found + Sync,
+) -> Vec<Found> {
+    let walk = &walk;
+    std::thread::scope(|scope| {
         let walks: Vec<_> = bases
             .iter()
-            .map(|(label, r)| {
-                let homes = &homes;
-                scope.spawn(move || {
-                    let mut moved = BTreeMap::new();
-                    let mut unpatched = BTreeMap::new();
-                    for home in homes.keys() {
-                        let readings: Option<Vec<Reading>> = COLOURS
-                            .iter()
-                            .map(|colour| with_home(r, home, colour).map(|p| Reading::of(&p)))
-                            .collect();
-                        let Some(readings) = readings else {
-                            unpatched.insert(home.clone(), label.clone());
-                            continue;
-                        };
-                        let rows: BTreeSet<Reached> = readings
-                            .split_first()
-                            .map(|(first, rest)| {
-                                rest.iter().flat_map(|other| first.moved(other)).collect()
-                            })
-                            .unwrap_or_default();
-                        if !rows.is_empty() {
-                            moved.insert(home.clone(), rows);
-                        }
-                    }
-                    (moved, unpatched)
-                })
-            })
+            .enumerate()
+            .map(|(i, (_, r))| scope.spawn(move || walk(i, r)))
             .collect();
         walks
             .into_iter()
@@ -2211,39 +2464,105 @@ fn reach_homes() -> Result<HomeReach, String> {
                     .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
             })
             .collect()
-    });
+    })
+}
 
-    let mut moves: BTreeMap<String, BTreeMap<Reached, BTreeSet<usize>>> = BTreeMap::new();
-    let mut unpatched = BTreeMap::new();
-    for (i, (moved, failed)) in per_base.into_iter().enumerate() {
-        for (home, rows) in moved {
+/// What a walk `found`, per base, in `moves`; a home it stated a colour at
+/// is out of `unpatched`.
+fn record(
+    moves: &mut BTreeMap<String, BTreeMap<Reached, BTreeSet<usize>>>,
+    unpatched: &mut BTreeSet<String>,
+    found: Vec<Found>,
+) {
+    for (i, of_base) in found.into_iter().enumerate() {
+        for (home, rows) in of_base {
+            unpatched.remove(&home);
+            if rows.is_empty() {
+                continue;
+            }
             let entry = moves.entry(home).or_default();
             for row in rows {
                 entry.entry(row).or_default().insert(i);
             }
         }
-        for (home, label) in failed {
-            unpatched.entry(home).or_insert(label);
-        }
     }
-    Ok(HomeReach {
-        labels: bases.into_iter().map(|(label, _)| label).collect(),
-        homes,
-        moves,
-        unpatched,
-    })
 }
 
-/// The entry that names a home no row reads: [`UNREAD_HOMES`]'s, else
-/// [`LEAF_HOMES`]'s (the table, the entry, the kind, the reason).
-fn home_naming(home: &str) -> Option<(&'static str, &'static str, &'static str, &'static str)> {
-    if let Some(entry) = UNREAD_HOMES.iter().find(|e| e.home == home) {
-        return Some(("UNREAD_HOMES", entry.home, entry.kind, entry.why));
-    }
-    LEAF_HOMES
+/// The home that says what is drawn in place of `home`, which moves no row:
+/// one that moves a row and states the same colours in every base that
+/// states `home`, so nothing is drawn wrong by leaving `home` unread. None
+/// where no base states `home` itself.
+///
+/// [`EQUAL_HOMES`]' other home, or, of `home`'s own part, the next one by
+/// its rules: of the homes a base states that answer `home`'s query too
+/// ([`Query::answers`]), those that ask for the most. All of these must
+/// state `home`'s colours, one of them moving a row, or the connector draws
+/// another colour than the theme's.
+fn equal_home<'a>(reach: &'a HomeReach, home: &str) -> Option<&'a str> {
+    let stating: Vec<(&'a BTreeMap<String, Place>, &'a Place)> = reach
+        .stated
         .iter()
-        .find(|e| e.home == home)
-        .map(|e| (e.table, e.entry, e.kind, e.why))
+        .filter_map(|places| Some((places, places.get(home)?)))
+        .collect();
+    if stating.is_empty() {
+        return None;
+    }
+    let paired = EQUAL_HOMES
+        .iter()
+        .filter_map(|(of, other)| equal_name(of, other, home))
+        .filter_map(|other| reach.moves.get_key_value(&other))
+        .find(|(other, _)| {
+            stating.iter().all(|(places, place)| {
+                places
+                    .get(*other)
+                    .is_some_and(|equal| equal.colours == place.colours)
+            })
+        });
+    if let Some((other, _)) = paired {
+        return Some(other);
+    }
+
+    let query = Query::of(home)?;
+    let mut found = None;
+    for (places, place) in stating {
+        let answering: Vec<((usize, bool), &'a String, &'a Place)> = places
+            .iter()
+            .filter(|(other, _)| other.as_str() != home)
+            .filter_map(|(other, place)| {
+                let asked = Query::of(other)?;
+                let is_next = asked.answers(&query) && asked.property() == query.property();
+                is_next.then(|| (asked.rank(), other, place))
+            })
+            .collect();
+        let most = answering.iter().map(|(rank, ..)| *rank).max()?;
+        let mut next = answering.iter().filter(|(rank, ..)| *rank == most);
+        if next
+            .clone()
+            .any(|(.., equal)| equal.colours != place.colours)
+        {
+            return None;
+        }
+        let (_, moving, _) = next.find(|(_, other, _)| reach.moves.contains_key(*other))?;
+        found = found.or(Some(moving.as_str()));
+    }
+    found
+}
+
+/// The home an [`EQUAL_HOMES`] pair (`of`, `other`) compares `home` with;
+/// `None` where the pair is not `home`'s.
+fn equal_name(of: &str, other: &str, home: &str) -> Option<String> {
+    match (of.strip_suffix('*'), other.strip_suffix('*')) {
+        (Some(of), Some(other)) => home.strip_prefix(of).map(|rest| format!("{other}{rest}")),
+        _ => (of == home).then(|| other.to_owned()),
+    }
+}
+
+/// The [`UNREAD_HOMES`] entries that name `home`, each with the name.
+fn unread(home: &str) -> impl Iterator<Item = (&'static str, &'static UnreadHomes)> {
+    UNREAD_HOMES.iter().filter_map(move |entry| {
+        let name = entry.homes.iter().find(|name| names(name, home))?;
+        Some((*name, entry))
+    })
 }
 
 /// `contract-homes.toml` as the walk finds it.
@@ -2262,16 +2581,13 @@ fn render_contract_homes(reach: &HomeReach) -> String {
 # run); a default `cargo test` does not compare the file.
 # The iced showcase reads it for the colour rows of its Widget Info.
 #
-# Every colour home this file lists, which the walk reads back as fixed data -- the homes
-# the table of homes (native-theme/tests/next_homes.toml, removed at the 0.8.0 cut)
-# named for the 0.7.2 model's colour leaves (those of a
-# bundled preset's serialised ResolvedTheme), and the state queries the 0.8.0 style
-# functions ask that it named for none -- stated in
+# Every colour home a platform preset states a colour at, in either scheme, a ruled part's at
+# each query a rule of it answers, and those of the showcases' listed elements
+# (docs/showcase-elements.toml), stated in
 # each of the {} platform preset/scheme combinations in two opaque colours and a translucent
 # one in turn (a patch as showcase-support's `home_patch_toml` writes it; the focus ring's
-# and a text style's colour written into the resolved theme), is a [homes.\"<home>\"] table:
-#   leaves: the 0.7.2 colour leaves next_homes.toml placed at the home, read back with the
-#           home; absent for a state query it named for none;
+# and a text style's colour written into the resolved theme; a home that so moves no row, by
+# the preset's own rule in another colour), is a [homes.\"<home>\"] table:
 #   moves: each row of the 0.8.0 path (`native_theme_iced`) the colours tell apart, as
 #          {{ row, statuses, except }}:
 #     row       a palette slot (`palette.*`, `extended.*`), a colour accessor or the
@@ -2285,14 +2601,14 @@ fn render_contract_homes(reach: &HomeReach) -> String {
 #   excepted: where EXCEPTED_HOMES (src/contract/homes.rs) explains a preset an except list
 #             names, per entry {{ row, preset, why }}: the row, the preset and the reason;
 #             absent where it explains none.
-#   A home that moves no row in any combination, or that no patch states a colour at, has
-#   instead the entry that names it:
-#     named     UNREAD_HOMES (src/contract/homes.rs), or UNREAD_COLOURS or UNREACHABLE,
-#               the 0.7.2 tables, for a 0.7.2 leaf the home holds (LEAF_HOMES, by home);
-#     entry     the entry's name;
-#     kind      why: no receiver, inherited, no widget, ruled, fallback of <option>, read at
-#               another query, not read, or no patch (the walk cannot state a colour there);
-#     why       the entry's evidence.
+#   A home that moves no row in any combination has instead what explains it:
+#     named     `equal to`, where another home that moves a row states the same colours in
+#               every combination that states this one, or UNREAD_HOMES
+#               (src/contract/homes.rs);
+#     entry     that other home, or the name of UNREAD_HOMES that holds this one;
+#     kind      why: inherited (every `equal to`), no receiver, no widget, ruled, not read, or
+#               no patch (the walk cannot state a colour there);
+#     why       the evidence.
 # Every row a home moves is a [rows.\"<row>\"] table: homes, the homes that move it, and cfg,
 # the feature it exists under where a build can lack it.
 # combinations lists the {} combinations' names, in the walk's order.
@@ -2304,25 +2620,19 @@ combinations = {}
         reach.labels.len(),
         toml_strings(reach.labels.iter().map(String::as_str))
     );
-    for (home, keys) in &reach.homes {
+    for home in &reach.homes {
         let _ = write!(out, "\n[homes.{}]\n", toml_string(home));
-        if !keys.is_empty() {
-            let _ = writeln!(
-                out,
-                "leaves = {}",
-                toml_strings(keys.iter().map(String::as_str))
+        if let Some(rows) = reach.moves.get(home) {
+            render_moves(&mut out, rows, &reach.labels);
+            render_excepted(&mut out, home);
+        } else if let Some(equal) = equal_home(reach, home) {
+            let why = format!(
+                "`{equal}`, which moves a row, states the same colour in every preset that \
+                 states this one"
             );
-        }
-        match reach.moves.get(home) {
-            Some(rows) => {
-                render_moves(&mut out, rows, &reach.labels);
-                render_excepted(&mut out, home);
-            }
-            None => {
-                if let Some((named, entry, kind, why)) = home_naming(home) {
-                    render_named(&mut out, named, entry, kind, why);
-                }
-            }
+            render_named(&mut out, "equal to", equal, "inherited", &why);
+        } else if let Some((name, entry)) = unread(home).next() {
+            render_named(&mut out, "UNREAD_HOMES", name, entry.kind, entry.why);
         }
     }
     render_rows(&mut out, &reach.moves, "homes");
@@ -2379,95 +2689,95 @@ fn regenerate_contract_homes() -> Result<(), String> {
     std::fs::write(path, render_contract_homes(&reach)).map_err(|e| format!("write {path}: {e}"))
 }
 
-/// The 0.8.0 half of M1-T7-03: every colour home of the 0.8.0 model moves a
-/// row of the 0.8.0 path, or a table says why it does not.
+/// The 0.8.0 half of M1-T7-03: every colour home a platform preset states
+/// ([`colour_homes`]) moves a row of the 0.8.0 path, or a rule says why it
+/// does not.
 ///
 /// A home is stated in two opaque colours and a translucent one in turn on
 /// each platform preset in both schemes ([`reach_homes`]); it moves a row in
 /// a status where the row's text tells two of them apart. Every home that
-/// moves no row must be named, by [`UNREAD_HOMES`] or [`LEAF_HOMES`], and
-/// so must every home no patch reaches, by [`LEAF_HOMES`] or an
-/// [`UNREAD_HOMES`] entry of the kind "no patch". An entry of either that
-/// names a home a row reads is stale, and so is "no patch" for a home a
-/// patch reaches, an entry that names no colour home or one another entry
-/// names already (in either table), and an
-/// [`EXCEPTED_HOMES`] entry whose preset no `except` list of its home's row
-/// names.
+/// moves no row must be explained, by another that does and states the same
+/// colours ([`equal_home`]) or by [`UNREAD_HOMES`]: a home neither explains
+/// is a colour a preset states and the connector does not draw. A name of
+/// [`UNREAD_HOMES`] that holds a home a row reads is stale, and so is one
+/// that holds no colour home or one another entry holds already, the kind
+/// "no patch" for a home the walk can state a colour at, an [`EQUAL_HOMES`]
+/// pair of no home that moves no row, and an [`EXCEPTED_HOMES`] entry whose
+/// preset no `except` list of its home's row names.
 ///
 /// And `contract-homes.toml`, the walk's export, must be what the walk
 /// finds: a file that differs fails, naming the command that rewrites it.
-/// The test exists only with `--features iced_aw`, and compares the file
-/// only with `spinner` as well, the default feature the `Spinner` rows need.
+/// The test exists only with `--features iced_aw`. A build without every row
+/// ([`WHOLE`]) neither compares the file nor asks why a home moves none.
 #[test]
 fn every_colour_home_moves_a_row_or_is_named() -> Result<(), String> {
     let started = std::time::Instant::now();
     let reach = reach_homes()?;
     let mut failures = Vec::new();
-    let (mut moving, mut named) = (0, 0);
-    for (home, keys) in &reach.homes {
-        let entry = UNREAD_HOMES.iter().find(|e| e.home == home.as_str());
-        let listed = if entry.is_some() {
-            Some("UNREAD_HOMES")
-        } else {
-            LEAF_HOMES
-                .iter()
-                .any(|e| e.home == home.as_str())
-                .then_some("LEAF_HOMES")
-        };
-        let unpatched = reach.unpatched.get(home);
-        match (unpatched, entry.map(|e| e.kind)) {
-            (Some(label), Some(kind)) if kind != "no patch" => failures.push(format!(
-                "{home}: no patch states a colour there (on {label}), yet UNREAD_HOMES \
-                 names it {kind}"
-            )),
-            (Some(label), None) if home_naming(home).is_none() => failures.push(format!(
-                "{home}: no patch states a colour there (on {label}), and no table names it"
-            )),
-            (None, Some("no patch")) => failures.push(format!(
-                "{home}: UNREAD_HOMES says no patch states a colour there, yet one does"
-            )),
-            _ => {}
+    let (mut moving, mut equal, mut named) = (0, 0, 0);
+    for home in &reach.homes {
+        let entries: Vec<_> = unread(home).collect();
+        if let [(first, _), (second, _), ..] = entries.as_slice() {
+            failures.push(format!(
+                "{home}: UNREAD_HOMES names it twice, {first} and {second}"
+            ));
         }
-        if unpatched.is_some() {
-            named += 1;
+        let entry = entries.first();
+        if let Some(rows) = reach.moves.get(home) {
+            moving += 1;
+            if let Some((name, _)) = entry {
+                let rows: Vec<String> = rows.keys().map(Reached::to_string).collect();
+                failures.push(format!(
+                    "{home}: moves {} yet UNREAD_HOMES names it, by {name}",
+                    rows.join(", ")
+                ));
+            }
             continue;
         }
-        match (reach.moves.get(home), home_naming(home)) {
-            (Some(rows), _) => {
-                moving += 1;
-                if let Some(table) = listed {
-                    failures.push(format!(
-                        "{home}: moves {} yet {table} names it",
-                        rows.keys()
-                            .map(Reached::to_string)
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    ));
-                }
-            }
-            (None, Some(_)) => named += 1,
-            (None, None) => failures.push(format!(
-                "{home} (holding {}): moves no row, and no table names it",
-                if keys.is_empty() {
-                    "no 0.7.2 leaf".to_owned()
-                } else {
-                    keys.join(", ")
-                }
-            )),
+        if let Some((
+            name,
+            UnreadHomes {
+                kind: "no patch", ..
+            },
+        )) = entry
+            && !reach.unpatched.contains(home)
+        {
+            failures.push(format!(
+                "{home}: UNREAD_HOMES says by {name} that no patch states a colour there, yet \
+                 one does"
+            ));
+        }
+        if equal_home(&reach, home).is_some() {
+            equal += 1;
+        } else if entry.is_some() {
+            named += 1;
+        } else if WHOLE {
+            let stated: Vec<String> = (reach.labels.iter().zip(&reach.stated))
+                .filter_map(|(label, places)| {
+                    let colours = places.get(home)?.colours.join(" ");
+                    Some(format!("{label} {colours}"))
+                })
+                .collect();
+            failures.push(format!(
+                "{home}: moves no row and nothing explains it; stated by {}",
+                stated.join(", ")
+            ));
         }
     }
-    let entries = UNREAD_HOMES
-        .iter()
-        .map(|e| ("UNREAD_HOMES", e.home))
-        .chain(LEAF_HOMES.iter().map(|e| ("LEAF_HOMES", e.home)));
-    let mut seen: BTreeMap<&str, &str> = BTreeMap::new();
-    for (table, home) in entries {
-        if !reach.homes.contains_key(home) {
-            failures.push(format!("{table} names {home}, which is no colour home"));
-        }
-        if let Some(first) = seen.insert(home, table) {
+    for name in UNREAD_HOMES.iter().flat_map(|entry| entry.homes) {
+        if !reach.homes.iter().any(|home| names(name, home)) {
             failures.push(format!(
-                "{table} names {home}, which {first} names already; a home is named once"
+                "UNREAD_HOMES names {name}, which is no colour home"
+            ));
+        }
+    }
+    for (of, other) in EQUAL_HOMES {
+        let is_asked = |home: &String| {
+            !reach.moves.contains_key(home) && equal_name(of, other, home).is_some()
+        };
+        if WHOLE && !reach.homes.iter().any(is_asked) {
+            failures.push(format!(
+                "EQUAL_HOMES pairs {of} with {other}, and no home it holds moves no row"
             ));
         }
     }
@@ -2479,15 +2789,15 @@ fn every_colour_home_moves_a_row_or_is_named() -> Result<(), String> {
             ));
         }
     }
-    #[cfg(feature = "spinner")]
-    if CONTRACT_HOMES != render_contract_homes(&reach) {
+    if WHOLE && CONTRACT_HOMES != render_contract_homes(&reach) {
         failures.push(format!(
             "contract-homes.toml differs from what the colour-home walk finds; run \
              `{REGENERATE_HOMES}`"
         ));
     }
     println!(
-        "{} colour homes: {moving} move a row, {named} named; {} rows; {:.2?}",
+        "{} colour homes: {moving} move a row, {equal} equal one that does, {named} named; \
+         {} rows; {:.2?}",
         reach.homes.len(),
         reach
             .moves

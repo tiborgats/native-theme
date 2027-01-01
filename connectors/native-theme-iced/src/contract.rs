@@ -1,6 +1,7 @@
 //! The theme contract on the 0.8.0 model: the colour-home walk (`homes`),
 //! whose export is `contract-homes.toml` at the crate root, which the iced
-//! showcase reads for its Widget Info and its test holds to the walk. Here:
+//! showcase reads for its Widget Info and its test holds to the walk, and
+//! the homes the presets state, which it walks (`places`). Here:
 //! the status lists the walk reads each style function under, the name of
 //! what a colour moves ([`Reached`]), and the export's renderers.
 //!
@@ -14,6 +15,7 @@ use iced_widget::{
 use std::collections::{BTreeMap, BTreeSet};
 
 mod homes;
+mod places;
 
 /// Every value of `iced_aw`'s shared `Status`, which each of its widgets
 /// requests only the values it has a meaning for (`style/status.rs:5-18`).
