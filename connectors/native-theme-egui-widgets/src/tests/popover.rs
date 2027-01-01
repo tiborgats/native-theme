@@ -1,0 +1,194 @@
+//! The arrow of a popover (gnome.md E54: 24 wide at the panel, 12 high, its tip on the anchor's
+//! edge).
+
+use super::pixels::Picture;
+use super::*;
+
+use native_theme_egui::{Note, Surface};
+
+use crate::parts::Parts;
+use crate::popover;
+
+/// GNOME's arrow, red, so that it is told from the panel.
+const ARROW: &str = "[widgets.popover]\narrow.fill = \"#ff0000\"\narrow.min_size = [24.0, 12.0]\n";
+
+/// What is anchored: far from every edge of the window.
+const ANCHOR: egui::Rect =
+    egui::Rect::from_min_max(egui::pos2(400.0, 300.0), egui::pos2(460.0, 330.0));
+
+/// A popover of `size` opened at [`ANCHOR`] as `align` lays it: what its third pass drew, the
+/// popup's response and its content's rect; by the crate's function, or, not `ours`, by egui's.
+fn popped(
+    ctx: &egui::Context,
+    align: egui::RectAlign,
+    size: egui::Vec2,
+    ours: bool,
+) -> Result<(egui::FullOutput, egui::Response, egui::Rect), String> {
+    let mut last = None;
+    for step in 1..=3_u8 {
+        let mut shown = None;
+        let out = pass(ctx, at(f64::from(step)), |ui| {
+            let anchor = ui.allocate_rect(ANCHOR, egui::Sense::click());
+            let frame = ui.native_frame(Surface::Popover);
+            let popup = egui::Popup::from_response(&anchor)
+                .align(align)
+                .align_alternatives(&[]);
+            let content = |ui: &mut egui::Ui| ui.allocate_space(size).1;
+            shown = if ours {
+                popover::show(popup, frame, content)
+            } else {
+                popup.frame(frame).show(content)
+            };
+        });
+        last = shown.map(|shown| (out, shown.response, shown.inner));
+    }
+    last.ok_or_else(|| "the popup is open".into())
+}
+
+/// On each side of the anchor the panel stands 12 from it, and the arrow, its sides at 45 degrees,
+/// reaches from the panel's edge to the middle of the anchor's; what lies beside the arrow is the
+/// popup's, so that nothing under it takes the pointer. Without the code the panel touches the
+/// anchor and there is no arrow.
+#[test]
+fn the_arrow_reaches_from_the_panel_to_the_anchor() -> TestResult {
+    use egui::RectAlign as A;
+    let size = egui::vec2(120.0, 90.0);
+    for (align, down) in [
+        (A::BOTTOM, egui::vec2(0.0, 1.0)),
+        (A::BOTTOM_START, egui::vec2(0.0, 1.0)),
+        (A::TOP, egui::vec2(0.0, -1.0)),
+        (A::RIGHT, egui::vec2(1.0, 0.0)),
+        (A::LEFT, egui::vec2(-1.0, 0.0)),
+    ] {
+        let ctx = installed_still(&patched_theme(Preset::Adwaita, ARROW));
+        let (out, popup, _) = popped(&ctx, align, size, true)?;
+        let parts = Parts::of(&popup).ok_or("no parts")?;
+        let panel = parts.get("panel").ok_or("no panel")?;
+        let arrow = parts.get("arrow").ok_or("no arrow")?;
+        let towards = |rect: egui::Rect, side: f32| {
+            let half = 0.5 * side * (rect.width() * down.x.abs() + rect.height() * down.y.abs());
+            rect.center() + half * down
+        };
+        let tip = towards(ANCHOR, 1.0);
+        let foot = towards(panel, -1.0);
+        let apart = (foot - tip).dot(down);
+        assert!((apart - 12.0).abs() <= 0.5, "{align:?}: {apart} apart");
+        assert!(popup.rect.contains_rect(arrow), "{align:?}: {arrow:?}");
+        assert!(popup.rect.contains_rect(panel), "{align:?}: {panel:?}");
+        let picture = Picture::of(&ctx, out.shapes);
+        let along = egui::vec2(down.y, down.x);
+        let red = |from_tip: f32, aside: f32| {
+            let shown = picture.at(egui::Color32::GREEN, tip + from_tip * down + aside * along);
+            shown == egui::Color32::RED
+        };
+        for from_tip in [3.0, 6.0, 9.0, 11.0] {
+            for side in [-1.0, 1.0] {
+                assert!(red(from_tip, 0.0), "{align:?}: {from_tip} from the tip");
+                let inside = side * (from_tip - 1.5);
+                assert!(red(from_tip, inside), "{align:?}: {from_tip}, {inside}");
+                let outside = side * (from_tip + 1.5);
+                assert!(!red(from_tip, outside), "{align:?}: {from_tip}, {outside}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A panel narrower than the anchor, laid at its start, has the arrow as near to the anchor's
+/// middle as its round corner leaves room. Without the limit the arrow would stand past the
+/// panel's end.
+#[test]
+fn the_arrow_stays_between_the_panels_corners() -> TestResult {
+    let ctx = installed_still(&patched_theme(Preset::Adwaita, ARROW));
+    let size = egui::vec2(20.0, 20.0);
+    let mut wide = None;
+    for step in 1..=3_u8 {
+        let _ = pass(&ctx, at(f64::from(step)), |ui| {
+            let long = egui::Rect::from_min_size(ANCHOR.min, egui::vec2(600.0, 30.0));
+            let anchor = ui.allocate_rect(long, egui::Sense::click());
+            let frame = ui.native_frame(Surface::Popover);
+            let popup = egui::Popup::from_response(&anchor).align_alternatives(&[]);
+            wide = popover::show(popup, frame, |ui| ui.allocate_space(size).1)
+                .map(|shown| (shown.response, frame));
+        });
+    }
+    let (popup, frame) = wide.ok_or("the popup is open")?;
+    let parts = Parts::of(&popup).ok_or("no parts")?;
+    let panel = parts.get("panel").ok_or("no panel")?;
+    let arrow = parts.get("arrow").ok_or("no arrow")?;
+    let corner = f32::from(frame.corner_radius.ne);
+    let room = panel.width() - corner - corner;
+    let end = if room >= 24.0 {
+        panel.right() - corner
+    } else {
+        panel.center().x + 12.0
+    };
+    assert!((arrow.right() - end).abs() < 0.01, "{arrow:?} in {panel:?}");
+    Ok(())
+}
+
+/// Over every preset, none of which states an arrow yet, and where the popup lies over its anchor
+/// under a theme that states one, the popup is egui's own to the shape.
+#[test]
+fn without_an_arrow_the_popup_is_eguis() -> TestResult {
+    let size = egui::vec2(120.0, 90.0);
+    let over = egui::RectAlign::from_align2(egui::Align2::CENTER_CENTER);
+    let mut cases: Vec<_> = Preset::ALL
+        .iter()
+        .map(|&preset| (NtTheme::preset(preset), egui::RectAlign::BOTTOM_START))
+        .filter(|(theme, _)| light(theme).popover.arrow.min_size == [None, None])
+        .collect();
+    assert!(!cases.is_empty());
+    cases.push((patched_theme(Preset::Adwaita, ARROW), over));
+    for (theme, align) in cases {
+        let drawn = |ours| -> Result<_, String> {
+            let ctx = installed_still(&theme);
+            let (out, popup, content) = popped(&ctx, align, size, ours)?;
+            Ok((flat(&out.shapes), popup.rect, content))
+        };
+        assert_eq!(drawn(true)?, drawn(false)?);
+    }
+    Ok(())
+}
+
+/// An arrow with a line of its own has it along its two free sides, inside them, and none at the
+/// panel; one whose fill is unstated has the panel's. Without the code neither is drawn.
+#[test]
+fn the_arrows_own_line_and_the_panels_fill() -> TestResult {
+    let patch = "[widgets.popover]\npanel.fill = \"#0000ff\"\narrow.min_size = [24.0, 12.0]\n\
+        arrow.stroke = { width = 2.0, color = \"#ff0000\" }\n";
+    let ctx = installed_still(&patched_theme(Preset::Adwaita, patch));
+    let size = egui::vec2(120.0, 90.0);
+    let (out, _, _) = popped(&ctx, egui::RectAlign::BOTTOM, size, true)?;
+    let picture = Picture::of(&ctx, out.shapes);
+    let tip = ANCHOR.center_bottom();
+    let shown =
+        |aside: f32, down: f32| picture.at(egui::Color32::GREEN, tip + egui::vec2(aside, down));
+    // 8 below the tip the side is 8 aside, its line from there 2.8 inwards
+    for side in [-1.0, 1.0] {
+        assert_eq!(shown(side * 6.6, 8.0), egui::Color32::RED);
+    }
+    assert_eq!(shown(0.0, 8.0), egui::Color32::BLUE);
+    assert_eq!(shown(0.0, 12.0), egui::Color32::BLUE, "no line at the foot");
+    Ok(())
+}
+
+/// A fill of gradients alone, which egui cannot paint as one colour, is noted at its home.
+/// Without the code nothing says why there is no arrow.
+#[test]
+fn an_arrow_of_gradients_alone_is_noted() {
+    use native_theme_egui::native_theme::{Color, GradientStop, Paint, PaintLayer};
+    let stops = [(0.0, Color::BLACK), (1.0, Color::TRANSPARENT)]
+        .map(|(offset, color)| GradientStop { offset, color });
+    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
+        angle_deg: 90.0,
+        stops: std::sync::Arc::from(stops),
+        blend: Default::default(),
+    }]);
+    let theme = patched_theme(Preset::Adwaita, ARROW)
+        .with_transform(move |r| r.popover.arrow.fill = gradient.clone());
+    let home = Note::unmapped("popover.arrow.fill");
+    assert!(crate::fills_unmapped(&light(&theme)).contains(&home));
+    let stated = patched_theme(Preset::Adwaita, ARROW);
+    assert!(!crate::fills_unmapped(&light(&stated)).contains(&home));
+}

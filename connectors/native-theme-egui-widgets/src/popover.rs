@@ -1,0 +1,233 @@
+//! [`show`]: an egui popup with the theme's arrow pointing at its anchor.
+
+use native_theme_egui::convert::to_margin;
+use native_theme_egui::egui;
+use native_theme_egui::egui::emath::GuiRounding as _;
+use native_theme_egui::native_theme::{PartStated, PartStyle, ResolvedTheme as NtResolvedTheme};
+use native_theme_egui::{Note, ThemeAtlas};
+
+use crate::parts::{Parts, inside};
+use crate::{reads, scope};
+
+/// The home of the arrow's fill.
+const FILL_HOME: &str = "popover.arrow.fill";
+
+/// Shows `popup` framed by `frame`, as `popup.frame(frame).show(content)`, with the arrow of the
+/// installed theme's popover.
+///
+/// Where the theme states `popover.arrow`'s least size, as wide as the arrow is at the panel and
+/// as high as it stands out of it, and a fill, its own or `popover.panel`'s, the panel stands that
+/// far from the anchor and the arrow, a triangle, from the panel to the anchor: at the anchor's
+/// middle, or as near to it as the panel's round corners leave room, on whichever side of the
+/// anchor egui lays the popup (`egui::Popup::get_best_align`). It is painted over the panel's
+/// line at its foot; its own line, where the theme states one, runs along its two free sides. The
+/// pointer over the arrow is over the popup.
+///
+/// Where the theme states no arrow, where the popup lies over its anchor or at a corner of it,
+/// and with no atlas installed, the popup is egui's own.
+///
+/// Give the popup its role as any other ([`native_theme_egui::register_popup`]); the arrow then
+/// comes and goes with it. `frame` is the theme's panel,
+/// `native_theme_egui::NativeThemeUiExt::native_frame(Surface::Popover)`.
+///
+/// Returns `None` if the popup is not open, as `egui::Popup::show`; the response's rect is the
+/// panel's and the arrow's.
+pub fn show<R>(
+    popup: egui::Popup<'_>,
+    frame: egui::Frame,
+    content: impl FnOnce(&mut egui::Ui) -> R,
+) -> Option<egui::InnerResponse<R>> {
+    let atlas = ThemeAtlas::from_ctx(popup.ctx());
+    let arrow = atlas
+        .as_ref()
+        .and_then(|a| a.resolved(popup.ctx()))
+        .and_then(|r| Arrow::of(r, &mut Vec::new()));
+    let side = Side::of(popup.get_best_align());
+    let anchor = popup.get_anchor_rect();
+    let Some(((arrow, side), anchor)) = arrow.zip(side).zip(anchor) else {
+        return popup.frame(frame).show(content);
+    };
+    let room = side.margin(frame.outer_margin, arrow.height);
+    let mut painter = None;
+    let shown = popup.frame(frame.outer_margin(room)).show(|ui| {
+        painter = Some(ui.painter().clone());
+        content(ui)
+    })?;
+    if let Some(painter) = painter {
+        let panel = inside(shown.response.rect, room.into());
+        let panel = panel.round_to_pixels(painter.pixels_per_point());
+        let at = arrow.paint(&painter, side, (panel, &frame), anchor);
+        let mut parts = Parts::default();
+        parts.push("panel", panel);
+        parts.push("arrow", at);
+        parts.store(painter.ctx(), shown.response.id);
+    }
+    Some(shown)
+}
+
+/// The side of the panel the arrow stands on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Side {
+    Top,
+    Bottom,
+    Left,
+    Right,
+}
+
+impl Side {
+    /// The one that faces the anchor under `align`; `None` where the panel lies over the anchor
+    /// or at a corner of it.
+    fn of(align: egui::RectAlign) -> Option<Self> {
+        // over it, the anchor's point and the panel's are the same
+        if align.parent == align.child {
+            return None;
+        }
+        let gap = align.gap_vector();
+        match (gap.x, gap.y) {
+            (0.0, y) if y > 0.0 => Some(Self::Top),
+            (0.0, y) if y < 0.0 => Some(Self::Bottom),
+            (x, 0.0) if x > 0.0 => Some(Self::Left),
+            (x, 0.0) if x < 0.0 => Some(Self::Right),
+            _ => None,
+        }
+    }
+
+    /// `margin` with `height` more on this side.
+    fn margin(self, margin: egui::Margin, height: f32) -> egui::Margin {
+        let stated = |side: Self, own: i8| (side == self).then(|| f32::from(own) + height);
+        to_margin(
+            margin,
+            [
+                stated(Self::Top, margin.top),
+                stated(Self::Right, margin.right),
+                stated(Self::Bottom, margin.bottom),
+                stated(Self::Left, margin.left),
+            ],
+        )
+    }
+
+    /// The point `along` this side of `panel`, `out` of it.
+    fn point(self, panel: egui::Rect, along: f32, out: f32) -> egui::Pos2 {
+        match self {
+            Self::Top => egui::pos2(along, panel.top() - out),
+            Self::Bottom => egui::pos2(along, panel.bottom() + out),
+            Self::Left => egui::pos2(panel.left() - out, along),
+            Self::Right => egui::pos2(panel.right() + out, along),
+        }
+    }
+
+    /// Where `rect` lies along this side.
+    fn range(self, rect: egui::Rect) -> egui::Rangef {
+        match self {
+            Self::Top | Self::Bottom => rect.x_range(),
+            Self::Left | Self::Right => rect.y_range(),
+        }
+    }
+
+    /// The longer of the radii of `corners` at this side's two ends.
+    fn corner(self, corners: egui::CornerRadius) -> f32 {
+        let egui::CornerRadius { nw, ne, sw, se } = corners;
+        f32::from(match self {
+            Self::Top => nw.max(ne),
+            Self::Bottom => sw.max(se),
+            Self::Left => nw.max(sw),
+            Self::Right => ne.max(se),
+        })
+    }
+}
+
+/// The arrow a theme states.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Arrow {
+    /// At the panel.
+    width: f32,
+    /// From the panel to the tip.
+    height: f32,
+    fill: egui::Color32,
+    /// Its line, inside its edge.
+    line: Option<egui::Stroke>,
+}
+
+impl Arrow {
+    /// `popover.arrow` of `r`, where it states a size and a fill, else `popover.panel`'s, can be
+    /// painted; a fill that cannot is noted in `unmapped`.
+    fn of(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) -> Option<Self> {
+        let part = &r.popover.arrow;
+        let [width, height] = part
+            .min_size
+            .map(|side| side.and_then(scope::length).filter(|side| *side > 0.0));
+        let fill = if part.stated.contains(PartStated::FILL) {
+            reads::fill(part, FILL_HOME, unmapped)
+        } else {
+            reads::fill(&r.popover.panel, "popover.panel.fill", &mut Vec::new())
+        };
+        Some(Self {
+            width: width?,
+            height: height?,
+            fill: fill?,
+            line: line(part),
+        })
+    }
+
+    /// Paints it on `side` of `panel`, framed by `frame`, towards the middle of `anchor`, and
+    /// gives its box.
+    fn paint(
+        self,
+        painter: &egui::Painter,
+        side: Side,
+        (panel, frame): (egui::Rect, &egui::Frame),
+        anchor: egui::Rect,
+    ) -> egui::Rect {
+        let half = 0.5 * self.width;
+        let corner = side.corner(frame.corner_radius);
+        let along = side.range(panel);
+        let (first, last) = (along.min + corner + half, along.max - corner - half);
+        let middle = if first <= last {
+            side.range(anchor).center().max(first).min(last)
+        } else {
+            along.center()
+        };
+        let point = |along: f32, out: f32| side.point(panel, middle + along, out);
+        // over the panel's line, and at least a pixel into the panel, so that no seam shows
+        let foot = -frame.stroke.width.max(1.0 / painter.pixels_per_point());
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                point(-half, foot),
+                point(-half, 0.0),
+                point(0.0, self.height),
+                point(half, 0.0),
+                point(half, foot),
+            ],
+            self.fill,
+            egui::Stroke::NONE,
+        ));
+        if let Some(line) = self.line {
+            // the line's middle, half its width in from the two sides
+            let side_length = half.hypot(self.height);
+            let in_half = 0.5 * line.width * side_length;
+            let (in_along, in_out) = (in_half / self.height, in_half / half);
+            painter.add(egui::Shape::line(
+                vec![
+                    point(in_along - half, 0.0),
+                    point(0.0, self.height - in_out),
+                    point(half - in_along, 0.0),
+                ],
+                line,
+            ));
+        }
+        egui::Rect::from_points(&[point(-half, 0.0), point(half, 0.0), point(0.0, self.height)])
+    }
+}
+
+/// The line `part` states, where it is wider than nothing and has one colour.
+fn line(part: &PartStyle) -> Option<egui::Stroke> {
+    let width = reads::stroke_width_of(part)
+        .and_then(scope::length)
+        .filter(|width| *width > 0.0)?;
+    Some(egui::Stroke::new(width, reads::stroke_color_of(part)?))
+}
+
+/// [`Arrow::of`]'s notes for `r`, for [`crate::fills_unmapped`].
+pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
+    let _ = Arrow::of(r, unmapped);
+}
