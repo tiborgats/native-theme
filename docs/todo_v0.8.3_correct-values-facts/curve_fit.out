@@ -1,0 +1,547 @@
+## push 26
+26 aqua push button, 2x (validation, C1) (16, 16, 146, 64) [tl tr bl br] 0 to 20; corners alike to 0
+    circle plain r 6.061 rms 0.43 gr 2.7; n 1376
+    curve  plain r 6.006 rms 0.10 gr 0.5; n 1376
+    circle at 6: rms 0.46 gr 3.04
+    curve  at 6: rms 0.10 gr 0.66
+26 darkAqua push button, 2x (validation, C1) (16, 16, 146, 64) [tl tr bl br] 0 to 20; corners alike to 0
+    circle plain r 6.061 rms 0.43 gr 2.7; n 1376
+    curve  plain r 6.006 rms 0.10 gr 0.5; n 1376
+    circle at 6: rms 0.46 gr 3.04
+    curve  at 6: rms 0.10 gr 0.66
+## push 27
+27 aqua push button, 2x (validation, C1) (16, 16, 146, 64) [tl tr bl br] 0 to 20; corners alike to 0
+    circle plain r 6.061 rms 0.43 gr 2.7; n 1376
+    curve  plain r 6.006 rms 0.10 gr 0.5; n 1376
+    circle at 6: rms 0.46 gr 3.04
+    curve  at 6: rms 0.10 gr 0.66
+27 darkAqua push button, 2x (validation, C1) (16, 16, 146, 64) [tl tr bl br] 0 to 20; corners alike to 0
+    circle plain r 6.061 rms 0.43 gr 2.7; n 1376
+    curve  plain r 6.006 rms 0.10 gr 0.5; n 1376
+    circle at 6: rms 0.46 gr 3.04
+    curve  at 6: rms 0.10 gr 0.66
+## field 26 text_field regular 12
+26 aqua regular text_field, 2x (16, 16, 94, 64) line 23 fill 255; corners alike to 2
+    circle the line's outer edge r 6.534 rms 0.69 gr 3.1 (n 672); fill and line r 5.815, line 6.534, 2nd pass a 0.00: rms 2.35 gr 24.0; n 1800
+    curve  the line's outer edge r 6.469 rms 0.32 gr 1.3 (n 672); fill and line r 6.039, line 6.469, 2nd pass a 0.99: rms 0.69 gr 7.5; n 1800
+26 darkAqua regular text_field, 2x (16, 16, 94, 64) line 22 fill 255; corners alike to 1
+    circle the line's outer edge r 6.529 rms 0.67 gr 2.9 (n 672); fill and line r 5.814, line 6.529, 2nd pass a 0.00: rms 2.34 gr 23.5; n 1800
+    curve  the line's outer edge r 6.464 rms 0.26 gr 1.3 (n 672); fill and line r 6.038, line 6.464, 2nd pass a 0.99: rms 0.66 gr 7.3; n 1800
+## field 26 text_field mini 8
+26 aqua mini text_field, 2x (16, 16, 80, 54) line 23 fill 255; corners alike to 1
+    circle the line's outer edge r 5.291 rms 2.11 gr 8.0 (n 480); fill and line r 4.077, line 5.634, 2nd pass a 0.00: rms 3.48 gr 23.0; n 1188
+    curve  the line's outer edge r 5.218 rms 1.72 gr 8.0 (n 480); fill and line r 4.064, line 5.503, 2nd pass a 0.09: rms 1.68 gr 8.1; n 1188
+26 darkAqua mini text_field, 2x (16, 16, 80, 54) line 22 fill 255; corners alike to 1
+    circle the line's outer edge r 5.387 rms 2.03 gr 7.7 (n 480); fill and line r 4.075, line 5.792, 2nd pass a 0.00: rms 3.42 gr 23.1; n 1188
+    curve  the line's outer edge r 5.280 rms 1.66 gr 7.9 (n 480); fill and line r 4.063, line 5.672, 2nd pass a 0.09: rms 1.58 gr 8.6; n 1188
+## field 26 text_field small 10
+26 aqua small text_field, 2x (16, 16, 86, 60) line 23 fill 255; corners alike to 1
+    circle the line's outer edge r 6.018 rms 1.01 gr 3.7 (n 572); fill and line r 5.062, line 6.020, 2nd pass a 0.00: rms 2.39 gr 18.4; n 1404
+    curve  the line's outer edge r 5.956 rms 0.66 gr 3.3 (n 572); fill and line r 5.168, line 5.956, 2nd pass a 0.53: rms 1.55 gr 13.3; n 1404
+26 darkAqua small text_field, 2x (16, 16, 86, 60) line 22 fill 255; corners alike to 1
+    circle the line's outer edge r 6.046 rms 0.95 gr 3.7 (n 572); fill and line r 5.061, line 6.050, 2nd pass a 0.00: rms 2.39 gr 18.4; n 1404
+    curve  the line's outer edge r 5.979 rms 0.67 gr 3.2 (n 572); fill and line r 5.167, line 5.980, 2nd pass a 0.52: rms 1.56 gr 13.1; n 1404
+## field 26 text_field large 14
+26 aqua large text_field, 2x (16, 16, 94, 64) line 23 fill 255; corners alike to 1
+    circle the line's outer edge r 7.043 rms 1.10 gr 4.0 (n 728); fill and line r 6.066, line 7.043, 2nd pass a 0.00: rms 2.97 gr 26.4; n 2068
+    curve  the line's outer edge r 6.942 rms 0.73 gr 3.5 (n 728); fill and line r 6.143, line 6.942, 2nd pass a 0.47: rms 1.75 gr 16.5; n 2068
+26 darkAqua large text_field, 2x (16, 16, 94, 64) line 22 fill 255; corners alike to 1
+    circle the line's outer edge r 7.004 rms 1.01 gr 3.9 (n 728); fill and line r 6.065, line 7.004, 2nd pass a 0.00: rms 2.95 gr 26.1; n 2068
+    curve  the line's outer edge r 6.909 rms 0.64 gr 3.0 (n 728); fill and line r 6.144, line 6.909, 2nd pass a 0.48: rms 1.71 gr 16.1; n 2068
+## field 26 combobox regular 12
+26 aqua regular combobox, 2x (16, 16, 154, 64) line 23 fill 255; corners alike to 2
+    circle the line's outer edge r 6.534 rms 0.69 gr 3.1 (n 672); fill and line r 5.815, line 6.534, 2nd pass a 0.00: rms 2.35 gr 24.0; n 1800
+    curve  the line's outer edge r 6.469 rms 0.32 gr 1.3 (n 672); fill and line r 6.039, line 6.469, 2nd pass a 0.99: rms 0.69 gr 7.5; n 1800
+26 darkAqua regular combobox, 2x (16, 16, 154, 64) line 22 fill 255; corners alike to 1
+    circle the line's outer edge r 6.529 rms 0.67 gr 2.9 (n 672); fill and line r 5.814, line 6.529, 2nd pass a 0.00: rms 2.34 gr 23.5; n 1800
+    curve  the line's outer edge r 6.464 rms 0.26 gr 1.3 (n 672); fill and line r 6.038, line 6.464, 2nd pass a 0.99: rms 0.66 gr 7.3; n 1800
+## field 26 combobox mini 8
+26 aqua mini combobox, 2x (16, 8, 112, 56) line 12 fill 255; corners alike to 1
+    circle the line's outer edge r 6.645 rms 3.55 gr 11.0 (n 480); fill and line r 6.094, line 6.566, 2nd pass a 0.00: rms 6.47 gr 36.3; n 1188
+    curve  the line's outer edge r 6.449 rms 3.56 gr 11.0 (n 480); fill and line r 6.031, line 6.482, 2nd pass a 0.00: rms 2.43 gr 11.0; n 1188
+26 darkAqua mini combobox, 2x (16, 8, 112, 56) line 12 fill 255; corners alike to 1
+    circle the line's outer edge r 6.645 rms 3.27 gr 10.0 (n 480); fill and line r 6.094, line 6.566, 2nd pass a 0.00: rms 6.42 gr 36.3; n 1188
+    curve  the line's outer edge r 6.453 rms 3.26 gr 10.1 (n 480); fill and line r 6.031, line 6.484, 2nd pass a 0.00: rms 2.25 gr 10.1; n 1188
+## field 26 combobox small 10
+26 aqua small combobox, 2x (16, 12, 126, 60) line 12 fill 255; corners alike to 1
+    circle the line's outer edge r 6.567 rms 4.37 gr 11.0 (n 572); fill and line r 6.071, line 6.544, 2nd pass a 0.00: rms 5.81 gr 37.8; n 1404
+    curve  the line's outer edge r 6.436 rms 4.41 gr 11.1 (n 572); fill and line r 6.042, line 6.439, 2nd pass a 0.11: rms 3.46 gr 18.5; n 1404
+26 darkAqua small combobox, 2x (16, 12, 126, 60) line 12 fill 255; corners alike to 1
+    circle the line's outer edge r 6.571 rms 4.01 gr 10.0 (n 572); fill and line r 6.072, line 6.547, 2nd pass a 0.00: rms 5.70 gr 37.7; n 1404
+    curve  the line's outer edge r 6.442 rms 4.06 gr 10.3 (n 572); fill and line r 6.044, line 6.445, 2nd pass a 0.12: rms 3.27 gr 18.5; n 1404
+## field 26 combobox large 14
+26 aqua large combobox, 2x (16, 16, 152, 72) line 12 fill 255; corners alike to 1
+    circle the line's outer edge r 7.568 rms 4.55 gr 11.0 (n 776); fill and line r 7.094, line 7.568, 2nd pass a 0.00: rms 5.64 gr 43.7; n 2244
+    curve  the line's outer edge r 7.455 rms 4.59 gr 11.1 (n 776); fill and line r 7.073, line 7.455, 2nd pass a 0.20: rms 3.27 gr 19.8; n 2244
+26 darkAqua large combobox, 2x (16, 16, 152, 72) line 11 fill 255; corners alike to 1
+    circle the line's outer edge r 7.540 rms 4.57 gr 11.0 (n 776); fill and line r 7.093, line 7.540, 2nd pass a 0.00: rms 5.66 gr 43.7; n 2244
+    curve  the line's outer edge r 7.423 rms 4.60 gr 11.4 (n 776); fill and line r 7.073, line 7.423, 2nd pass a 0.20: rms 3.28 gr 19.6; n 2244
+## field 27 text_field regular 12
+27 aqua regular text_field, 2x (16, 16, 94, 64) line 38 fill 249; corners alike to 2
+    circle the line's outer edge r 7.074 rms 1.21 gr 5.4 (n 672); fill and line r 5.851, line 7.065, 2nd pass a 0.00: rms 2.16 gr 14.2; n 1800
+    curve  the line's outer edge r 6.991 rms 0.35 gr 1.6 (n 672); fill and line r 6.009, line 6.990, 2nd pass a 0.71: rms 0.51 gr 6.0; n 1800
+27 darkAqua regular text_field, 2x (16, 16, 94, 64) line 23 fill 249; corners alike to 1
+    circle the line's outer edge r 7.038 rms 0.74 gr 3.5 (n 672); fill and line r 5.860, line 7.030, 2nd pass a 0.00: rms 2.30 gr 17.7; n 1800
+    curve  the line's outer edge r 6.958 rms 0.31 gr 1.3 (n 672); fill and line r 6.010, line 6.957, 2nd pass a 0.70: rms 0.46 gr 5.0; n 1800
+## field 27 text_field mini 8
+27 aqua mini text_field, 2x (16, 16, 80, 54) line 38 fill 249; corners alike to 2
+    circle the line's outer edge r 5.041 rms 0.83 gr 4.1 (n 480); fill and line r 3.986, line 5.041, 2nd pass a 0.47: rms 1.57 gr 10.0; n 1188
+    curve  the line's outer edge r 4.996 rms 0.50 gr 2.2 (n 480); fill and line r 4.051, line 4.996, 2nd pass a 0.79: rms 0.40 gr 2.2; n 1188
+27 darkAqua mini text_field, 2x (16, 16, 80, 54) line 23 fill 249; corners alike to 0
+    circle the line's outer edge r 5.008 rms 0.45 gr 2.2 (n 480); fill and line r 3.991, line 5.008, 2nd pass a 0.47: rms 1.54 gr 9.5; n 1188
+    curve  the line's outer edge r 4.963 rms 0.40 gr 2.0 (n 480); fill and line r 4.052, line 4.963, 2nd pass a 0.78: rms 0.32 gr 2.0; n 1188
+## field 27 text_field small 10
+27 aqua small text_field, 2x (16, 16, 86, 60) line 38 fill 249; corners alike to 2
+    circle the line's outer edge r 6.055 rms 1.06 gr 4.8 (n 572); fill and line r 4.862, line 6.055, 2nd pass a 0.04: rms 1.60 gr 11.4; n 1404
+    curve  the line's outer edge r 5.997 rms 0.43 gr 2.3 (n 572); fill and line r 5.026, line 5.997, 2nd pass a 0.71: rms 0.49 gr 3.8; n 1404
+27 darkAqua small text_field, 2x (16, 16, 86, 60) line 23 fill 249; corners alike to 2
+    circle the line's outer edge r 6.057 rms 0.66 gr 2.8 (n 572); fill and line r 4.867, line 6.057, 2nd pass a 0.04: rms 1.66 gr 11.4; n 1404
+    curve  the line's outer edge r 5.998 rms 0.32 gr 1.3 (n 572); fill and line r 5.020, line 5.998, 2nd pass a 0.70: rms 0.50 gr 4.5; n 1404
+## field 27 text_field large 14
+27 aqua large text_field, 2x (16, 16, 94, 64) line 38 fill 249; corners alike to 2
+    circle the line's outer edge r 8.104 rms 1.40 gr 6.2 (n 728); fill and line r 6.875, line 8.061, 2nd pass a 0.00: rms 2.92 gr 26.0; n 2068
+    curve  the line's outer edge r 7.976 rms 0.46 gr 2.2 (n 728); fill and line r 7.031, line 7.973, 2nd pass a 0.74: rms 0.70 gr 7.2; n 2068
+27 darkAqua large text_field, 2x (16, 16, 94, 64) line 23 fill 249; corners alike to 2
+    circle the line's outer edge r 8.122 rms 0.80 gr 3.6 (n 728); fill and line r 6.882, line 8.074, 2nd pass a 0.00: rms 3.00 gr 28.2; n 2068
+    curve  the line's outer edge r 7.991 rms 0.41 gr 1.8 (n 728); fill and line r 7.031, line 7.986, 2nd pass a 0.75: rms 0.67 gr 6.9; n 2068
+## field 27 combobox regular 12
+27 aqua regular combobox, 2x (16, 16, 154, 64) line 38 fill 249; corners alike to 2
+    circle the line's outer edge r 7.074 rms 1.21 gr 5.4 (n 672); fill and line r 5.851, line 7.065, 2nd pass a 0.00: rms 2.17 gr 14.2; n 1800
+    curve  the line's outer edge r 6.991 rms 0.35 gr 1.6 (n 672); fill and line r 6.009, line 6.990, 2nd pass a 0.71: rms 0.54 gr 6.0; n 1800
+27 darkAqua regular combobox, 2x (16, 16, 154, 64) line 23 fill 249; corners alike to 1
+    circle the line's outer edge r 7.038 rms 0.74 gr 3.5 (n 672); fill and line r 5.860, line 7.030, 2nd pass a 0.00: rms 2.30 gr 17.7; n 1800
+    curve  the line's outer edge r 6.958 rms 0.31 gr 1.3 (n 672); fill and line r 6.010, line 6.957, 2nd pass a 0.70: rms 0.49 gr 5.0; n 1800
+## field 27 combobox mini 8
+27 aqua mini combobox, 2x (16, 16, 112, 48) line 38 fill 249; corners alike to 2
+    circle the line's outer edge r 5.041 rms 0.85 gr 4.1 (n 456); fill and line r 3.986, line 5.041, 2nd pass a 0.47: rms 1.62 gr 10.0; n 1116
+    curve  the line's outer edge r 4.996 rms 0.52 gr 2.2 (n 456); fill and line r 4.051, line 4.996, 2nd pass a 0.79: rms 0.41 gr 2.2; n 1116
+27 darkAqua mini combobox, 2x (16, 16, 112, 48) line 23 fill 249; corners alike to 0
+    circle the line's outer edge r 5.008 rms 0.46 gr 2.2 (n 456); fill and line r 3.991, line 5.008, 2nd pass a 0.47: rms 1.59 gr 9.5; n 1116
+    curve  the line's outer edge r 4.963 rms 0.41 gr 2.0 (n 456); fill and line r 4.052, line 4.963, 2nd pass a 0.78: rms 0.33 gr 2.0; n 1116
+## field 27 combobox small 10
+27 aqua small combobox, 2x (16, 16, 126, 56) line 38 fill 249; corners alike to 2
+    circle the line's outer edge r 6.055 rms 1.07 gr 4.8 (n 560); fill and line r 4.862, line 6.055, 2nd pass a 0.04: rms 1.63 gr 11.4; n 1368
+    curve  the line's outer edge r 5.997 rms 0.43 gr 2.3 (n 560); fill and line r 5.026, line 5.997, 2nd pass a 0.71: rms 0.51 gr 3.8; n 1368
+27 darkAqua small combobox, 2x (16, 16, 126, 56) line 23 fill 249; corners alike to 2
+    circle the line's outer edge r 6.057 rms 0.66 gr 2.8 (n 560); fill and line r 4.867, line 6.057, 2nd pass a 0.04: rms 1.69 gr 11.4; n 1368
+    curve  the line's outer edge r 5.998 rms 0.32 gr 1.3 (n 560); fill and line r 5.020, line 5.998, 2nd pass a 0.70: rms 0.52 gr 4.5; n 1368
+## field 27 combobox large 14
+27 aqua large combobox, 2x (16, 16, 152, 72) line 38 fill 249; corners alike to 2
+    circle the line's outer edge r 8.104 rms 1.36 gr 6.2 (n 776); fill and line r 6.875, line 8.061, 2nd pass a 0.00: rms 2.80 gr 26.0; n 2244
+    curve  the line's outer edge r 7.976 rms 0.44 gr 2.2 (n 776); fill and line r 7.031, line 7.973, 2nd pass a 0.74: rms 0.67 gr 7.2; n 2244
+27 darkAqua large combobox, 2x (16, 16, 152, 72) line 23 fill 249; corners alike to 2
+    circle the line's outer edge r 8.122 rms 0.78 gr 3.6 (n 776); fill and line r 6.882, line 8.074, 2nd pass a 0.00: rms 2.88 gr 28.2; n 2244
+    curve  the line's outer edge r 7.991 rms 0.39 gr 1.8 (n 776); fill and line r 7.031, line 7.986, 2nd pass a 0.75: rms 0.64 gr 6.9; n 2244
+## segmented 26
+26 aqua mini segmented, 2x: track (16, 16, 204, 48) [tr br] 0 to 20; corners alike to 0
+    circle plain r 4.068 rms 0.35 gr 2.4; n 406
+    curve  plain r 4.030 rms 0.10 gr 0.6; n 406
+26 aqua mini segmented, 2x: segment, outer corners (16, 16, 80, 48) [tl bl] 0 to 255; corners alike to 0
+    circle plain r 3.816 rms 2.89 gr 16.5; 2nd pass r 4.004 (a 0.71) rms 1.74 gr 10.1; n 406
+    curve  plain r 3.776 rms 4.82 gr 30.0; 2nd pass r 4.030 (a 0.92) rms 0.50 gr 2.5; n 406
+26 aqua mini segmented, 2x: segment, inner corners (16, 16, 80, 48) [tr br] 20 to 255; corners alike to 0
+    circle plain r 3.826 rms 2.67 gr 13.9; 2nd pass r 4.002 (a 0.66) rms 1.73 gr 8.8; n 368
+    curve  plain r 3.786 rms 4.46 gr 26.7; 2nd pass r 4.032 (a 0.88) rms 0.43 gr 2.1; n 368
+26 darkAqua mini segmented, 2x: track (16, 16, 204, 48) [tr br] 0 to 20; corners alike to 0
+    circle plain r 4.068 rms 0.35 gr 2.4; n 406
+    curve  plain r 4.030 rms 0.10 gr 0.6; n 406
+26 darkAqua mini segmented, 2x: segment, outer corners (16, 16, 80, 48) [tl bl] 0 to 255; corners alike to 0
+    circle plain r 3.816 rms 2.89 gr 16.5; 2nd pass r 4.004 (a 0.71) rms 1.74 gr 10.1; n 406
+    curve  plain r 3.776 rms 4.82 gr 30.0; 2nd pass r 4.030 (a 0.92) rms 0.50 gr 2.5; n 406
+26 darkAqua mini segmented, 2x: segment, inner corners (16, 16, 80, 48) [tr br] 20 to 255; corners alike to 0
+    circle plain r 3.826 rms 2.67 gr 13.9; 2nd pass r 4.002 (a 0.66) rms 1.73 gr 8.8; n 368
+    curve  plain r 3.786 rms 4.46 gr 26.7; 2nd pass r 4.032 (a 0.88) rms 0.43 gr 2.1; n 368
+26 aqua small segmented, 2x: track (16, 16, 248, 56) [tr br] 0 to 20; corners alike to 0
+    circle plain r 5.084 rms 0.48 gr 2.8; n 504
+    curve  plain r 5.040 rms 0.17 gr 0.9; n 504
+26 aqua small segmented, 2x: segment, outer corners (16, 16, 96, 56) [tl bl] 0 to 255; corners alike to 1
+    circle plain r 4.800 rms 2.43 gr 18.2; 2nd pass r 4.901 (a 0.37) rms 2.04 gr 12.9; n 504
+    curve  plain r 4.750 rms 4.60 gr 29.3; 2nd pass r 4.990 (a 0.83) rms 0.79 gr 6.2; n 504
+26 aqua small segmented, 2x: segment, inner corners (16, 16, 96, 56) [tr br] 20 to 255; corners alike to 1
+    circle plain r 4.812 rms 2.27 gr 15.9; 2nd pass r 4.901 (a 0.33) rms 1.98 gr 11.7; n 460
+    curve  plain r 4.761 rms 4.28 gr 26.5; 2nd pass r 4.996 (a 0.80) rms 0.73 gr 5.5; n 460
+26 darkAqua small segmented, 2x: track (16, 16, 248, 56) [tr br] 0 to 20; corners alike to 0
+    circle plain r 5.084 rms 0.48 gr 2.8; n 504
+    curve  plain r 5.040 rms 0.17 gr 0.9; n 504
+26 darkAqua small segmented, 2x: segment, outer corners (16, 16, 96, 56) [tl bl] 0 to 255; corners alike to 1
+    circle plain r 4.800 rms 2.43 gr 18.2; 2nd pass r 4.901 (a 0.37) rms 2.04 gr 12.9; n 504
+    curve  plain r 4.750 rms 4.60 gr 29.3; 2nd pass r 4.990 (a 0.83) rms 0.79 gr 6.2; n 504
+26 darkAqua small segmented, 2x: segment, inner corners (16, 16, 96, 56) [tr br] 20 to 255; corners alike to 1
+    circle plain r 4.812 rms 2.27 gr 15.9; 2nd pass r 4.901 (a 0.33) rms 1.98 gr 11.7; n 460
+    curve  plain r 4.761 rms 4.28 gr 26.5; 2nd pass r 4.996 (a 0.80) rms 0.73 gr 5.5; n 460
+26 aqua regular segmented, 2x: track (16, 16, 278, 64) [tr br] 0 to 20; corners alike to 0
+    circle plain r 6.061 rms 0.43 gr 2.7; n 688
+    curve  plain r 6.006 rms 0.10 gr 0.5; n 688
+26 aqua regular segmented, 2x: segment, outer corners (16, 16, 106, 64) [tl bl] 0 to 255; corners alike to 0
+    circle plain r 5.806 rms 2.56 gr 22.0; 2nd pass r 5.806 (a 0.00) rms 2.56 gr 22.0; n 688
+    curve  plain r 5.751 rms 4.44 gr 33.4; 2nd pass r 5.985 (a 0.85) rms 0.37 gr 2.8; n 688
+26 aqua regular segmented, 2x: segment, inner corners (16, 16, 106, 64) [tr br] 20 to 255; corners alike to 0
+    circle plain r 5.819 rms 2.57 gr 20.3; 2nd pass r 5.819 (a 0.00) rms 2.57 gr 20.3; n 636
+    curve  plain r 5.764 rms 4.09 gr 29.7; 2nd pass r 5.991 (a 0.82) rms 0.41 gr 3.3; n 636
+26 darkAqua regular segmented, 2x: track (16, 16, 278, 64) [tr br] 0 to 20; corners alike to 0
+    circle plain r 6.061 rms 0.43 gr 2.7; n 688
+    curve  plain r 6.006 rms 0.10 gr 0.5; n 688
+26 darkAqua regular segmented, 2x: segment, outer corners (16, 16, 106, 64) [tl bl] 0 to 255; corners alike to 0
+    circle plain r 5.806 rms 2.56 gr 22.0; 2nd pass r 5.806 (a 0.00) rms 2.56 gr 22.0; n 688
+    curve  plain r 5.751 rms 4.44 gr 33.4; 2nd pass r 5.985 (a 0.85) rms 0.37 gr 2.8; n 688
+26 darkAqua regular segmented, 2x: segment, inner corners (16, 16, 106, 64) [tr br] 20 to 255; corners alike to 0
+    circle plain r 5.819 rms 2.57 gr 20.3; 2nd pass r 5.819 (a 0.00) rms 2.57 gr 20.3; n 636
+    curve  plain r 5.764 rms 4.09 gr 29.7; 2nd pass r 5.991 (a 0.82) rms 0.41 gr 3.3; n 636
+26 aqua large segmented, 2x: track (16, 16, 302, 72) [tr br] 0 to 20; corners alike to 0
+    circle plain r 14.000 rms 0.93 gr 8.6; n 1904
+    curve  plain r 14.029 rms 0.12 gr 1.1; n 1904
+26 aqua large segmented, 2x: segment, outer corners (16, 16, 114, 72) [tl bl] 0 to 255; corners alike to 3
+    circle plain r 13.895 rms 7.14 gr 85.0; 2nd pass r 13.895 (a 0.00) rms 7.14 gr 85.0; n 1820
+    curve  plain r 13.768 rms 5.21 gr 45.6; 2nd pass r 14.007 (a 0.90) rms 1.10 gr 19.5; n 1820
+26 aqua large segmented, 2x: segment, inner corners (16, 16, 114, 72) [tr br] 20 to 255; corners alike to 1
+    circle plain r 13.907 rms 6.88 gr 79.2; 2nd pass r 13.907 (a 0.00) rms 6.88 gr 79.2; n 1720
+    curve  plain r 13.780 rms 4.73 gr 40.5; 2nd pass r 14.012 (a 0.87) rms 0.99 gr 16.6; n 1720
+26 darkAqua large segmented, 2x: track (16, 16, 302, 72) [tr br] 0 to 20; corners alike to 0
+    circle plain r 14.000 rms 0.93 gr 8.6; n 1904
+    curve  plain r 14.029 rms 0.12 gr 1.1; n 1904
+26 darkAqua large segmented, 2x: segment, outer corners (16, 16, 114, 72) [tl bl] 0 to 255; corners alike to 3
+    circle plain r 13.895 rms 7.14 gr 85.0; 2nd pass r 13.895 (a 0.00) rms 7.14 gr 85.0; n 1820
+    curve  plain r 13.768 rms 5.21 gr 45.6; 2nd pass r 14.007 (a 0.90) rms 1.10 gr 19.5; n 1820
+26 darkAqua large segmented, 2x: segment, inner corners (16, 16, 114, 72) [tr br] 20 to 255; corners alike to 1
+    circle plain r 13.907 rms 6.88 gr 79.2; 2nd pass r 13.907 (a 0.00) rms 6.88 gr 79.2; n 1720
+    curve  plain r 13.780 rms 4.73 gr 40.5; 2nd pass r 14.012 (a 0.87) rms 0.99 gr 16.6; n 1720
+## segmented 27
+27 aqua mini segmented, 2x: track (16, 16, 212, 48) [tr br] 0 to 20; corners alike to 0
+    circle plain r 4.068 rms 0.35 gr 2.4; n 406
+    curve  plain r 4.030 rms 0.10 gr 0.6; n 406
+27 aqua mini segmented, 2x: segment, outer corners (16, 16, 84, 48) [tl bl] 0 to 255; corners alike to 0
+    circle plain r 3.844 rms 2.70 gr 14.7; 2nd pass r 4.011 (a 0.63) rms 1.92 gr 10.6; n 406
+    curve  plain r 3.804 rms 4.47 gr 26.2; 2nd pass r 4.047 (a 0.87) rms 0.36 gr 2.0; n 406
+27 aqua mini segmented, 2x: segment, inner corners (16, 16, 84, 48) [tr br] 20 to 255; corners alike to 0
+    circle plain r 3.857 rms 2.49 gr 12.1; 2nd pass r 4.009 (a 0.57) rms 1.89 gr 9.5; n 368
+    curve  plain r 3.817 rms 4.10 gr 22.9; 2nd pass r 4.050 (a 0.83) rms 0.29 gr 1.5; n 368
+27 darkAqua mini segmented, 2x: track (16, 16, 212, 48) [tr br] 0 to 20; corners alike to 0
+    circle plain r 4.068 rms 0.35 gr 2.4; n 406
+    curve  plain r 4.030 rms 0.10 gr 0.6; n 406
+27 darkAqua mini segmented, 2x: segment, outer corners (16, 16, 84, 48) [tl bl] 0 to 255; corners alike to 0
+    circle plain r 3.844 rms 2.70 gr 14.7; 2nd pass r 4.011 (a 0.63) rms 1.92 gr 10.6; n 406
+    curve  plain r 3.804 rms 4.47 gr 26.2; 2nd pass r 4.047 (a 0.87) rms 0.36 gr 2.0; n 406
+27 darkAqua mini segmented, 2x: segment, inner corners (16, 16, 84, 48) [tr br] 20 to 255; corners alike to 0
+    circle plain r 3.857 rms 2.49 gr 12.1; 2nd pass r 4.009 (a 0.57) rms 1.89 gr 9.5; n 368
+    curve  plain r 3.817 rms 4.10 gr 22.9; 2nd pass r 4.050 (a 0.83) rms 0.29 gr 1.5; n 368
+27 aqua small segmented, 2x: track (16, 16, 256, 56) [tr br] 0 to 20; corners alike to 0
+    circle plain r 5.084 rms 0.48 gr 2.8; n 504
+    curve  plain r 5.040 rms 0.17 gr 0.9; n 504
+27 aqua small segmented, 2x: segment, outer corners (16, 16, 100, 56) [tl bl] 0 to 255; corners alike to 0
+    circle plain r 4.836 rms 2.12 gr 15.1; 2nd pass r 4.892 (a 0.21) rms 2.01 gr 12.5; n 504
+    curve  plain r 4.785 rms 4.14 gr 25.6; 2nd pass r 5.013 (a 0.78) rms 0.59 gr 5.2; n 504
+27 aqua small segmented, 2x: segment, inner corners (16, 16, 100, 56) [tr br] 20 to 255; corners alike to 0
+    circle plain r 4.849 rms 2.07 gr 13.1; 2nd pass r 4.889 (a 0.15) rms 2.02 gr 11.5; n 460
+    curve  plain r 4.799 rms 3.80 gr 22.8; 2nd pass r 5.017 (a 0.75) rms 0.57 gr 4.8; n 460
+27 darkAqua small segmented, 2x: track (16, 16, 256, 56) [tr br] 0 to 20; corners alike to 0
+    circle plain r 5.084 rms 0.48 gr 2.8; n 504
+    curve  plain r 5.040 rms 0.17 gr 0.9; n 504
+27 darkAqua small segmented, 2x: segment, outer corners (16, 16, 100, 56) [tl bl] 0 to 255; corners alike to 0
+    circle plain r 4.836 rms 2.12 gr 15.1; 2nd pass r 4.892 (a 0.21) rms 2.01 gr 12.5; n 504
+    curve  plain r 4.785 rms 4.14 gr 25.6; 2nd pass r 5.013 (a 0.78) rms 0.59 gr 5.2; n 504
+27 darkAqua small segmented, 2x: segment, inner corners (16, 16, 100, 56) [tr br] 20 to 255; corners alike to 0
+    circle plain r 4.849 rms 2.07 gr 13.1; 2nd pass r 4.889 (a 0.15) rms 2.02 gr 11.5; n 460
+    curve  plain r 4.799 rms 3.80 gr 22.8; 2nd pass r 5.017 (a 0.75) rms 0.57 gr 4.8; n 460
+27 aqua regular segmented, 2x: track (16, 16, 298, 64) [tr br] 0 to 20; corners alike to 0
+    circle plain r 6.061 rms 0.43 gr 2.7; n 688
+    curve  plain r 6.006 rms 0.10 gr 0.5; n 688
+27 aqua regular segmented, 2x: segment, outer corners (16, 16, 114, 64) [tl bl] 0 to 255; corners alike to 0
+    circle plain r 5.842 rms 2.70 gr 21.3; 2nd pass r 5.842 (a 0.00) rms 2.70 gr 21.4; n 688
+    curve  plain r 5.786 rms 4.08 gr 30.3; 2nd pass r 6.005 (a 0.79) rms 0.49 gr 5.5; n 688
+27 aqua regular segmented, 2x: segment, inner corners (16, 16, 114, 64) [tr br] 20 to 255; corners alike to 0
+    circle plain r 5.854 rms 2.72 gr 19.1; 2nd pass r 5.854 (a 0.00) rms 2.72 gr 19.1; n 636
+    curve  plain r 5.799 rms 3.70 gr 26.4; 2nd pass r 6.008 (a 0.75) rms 0.58 gr 6.3; n 636
+27 darkAqua regular segmented, 2x: track (16, 16, 298, 64) [tr br] 0 to 20; corners alike to 0
+    circle plain r 6.061 rms 0.43 gr 2.7; n 688
+    curve  plain r 6.006 rms 0.10 gr 0.5; n 688
+27 darkAqua regular segmented, 2x: segment, outer corners (16, 16, 114, 64) [tl bl] 0 to 255; corners alike to 0
+    circle plain r 5.842 rms 2.70 gr 21.3; 2nd pass r 5.842 (a 0.00) rms 2.70 gr 21.4; n 688
+    curve  plain r 5.786 rms 4.08 gr 30.3; 2nd pass r 6.005 (a 0.79) rms 0.49 gr 5.5; n 688
+27 darkAqua regular segmented, 2x: segment, inner corners (16, 16, 114, 64) [tr br] 20 to 255; corners alike to 0
+    circle plain r 5.854 rms 2.72 gr 19.1; 2nd pass r 5.854 (a 0.00) rms 2.72 gr 19.1; n 636
+    curve  plain r 5.799 rms 3.70 gr 26.4; 2nd pass r 6.008 (a 0.75) rms 0.58 gr 6.3; n 636
+27 aqua large segmented, 2x: track (16, 16, 322, 72) [tr br] 0 to 20; corners alike to 0
+    circle plain r 14.000 rms 0.93 gr 8.6; n 1904
+    curve  plain r 14.029 rms 0.12 gr 1.1; n 1904
+27 aqua large segmented, 2x: segment, outer corners (16, 16, 122, 72) [tl bl] 0 to 255; corners alike to 2
+    circle plain r 13.930 rms 7.35 gr 86.8; 2nd pass r 13.930 (a 0.00) rms 7.35 gr 86.8; n 1904
+    curve  plain r 13.803 rms 4.58 gr 40.5; 2nd pass r 14.028 (a 0.83) rms 0.87 gr 16.8; n 1904
+27 aqua large segmented, 2x: segment, inner corners (16, 16, 122, 72) [tr br] 20 to 255; corners alike to 2
+    circle plain r 13.944 rms 7.10 gr 80.1; 2nd pass r 13.944 (a 0.00) rms 7.10 gr 80.1; n 1798
+    curve  plain r 13.816 rms 4.13 gr 35.3; 2nd pass r 14.033 (a 0.80) rms 0.80 gr 14.9; n 1798
+27 darkAqua large segmented, 2x: track (16, 16, 322, 72) [tr br] 0 to 20; corners alike to 0
+    circle plain r 14.000 rms 0.93 gr 8.6; n 1904
+    curve  plain r 14.029 rms 0.12 gr 1.1; n 1904
+27 darkAqua large segmented, 2x: segment, outer corners (16, 16, 122, 72) [tl bl] 0 to 255; corners alike to 2
+    circle plain r 13.930 rms 7.35 gr 86.8; 2nd pass r 13.930 (a 0.00) rms 7.35 gr 86.8; n 1904
+    curve  plain r 13.803 rms 4.58 gr 40.5; 2nd pass r 14.028 (a 0.83) rms 0.87 gr 16.8; n 1904
+27 darkAqua large segmented, 2x: segment, inner corners (16, 16, 122, 72) [tr br] 20 to 255; corners alike to 2
+    circle plain r 13.944 rms 7.10 gr 80.1; 2nd pass r 13.944 (a 0.00) rms 7.10 gr 80.1; n 1798
+    curve  plain r 13.816 rms 4.13 gr 35.3; 2nd pass r 14.033 (a 0.80) rms 0.80 gr 14.9; n 1798
+## tab26
+26 aqua selected tab, 1x, alpha (510, 423, 561, 447) [tl bl] 0 to 255; corners alike to 11
+    circle plain r 5.246 rms 4.86 gr 25.4; edge r 5.154 (1.13) rms 4.79 gr 26.1; 2nd pass r 5.340 (a 0.18) rms 4.80 gr 23.9; n 276
+    curve  plain r 5.193 rms 4.33 gr 26.7; edge r 5.251 (0.93) rms 4.29 gr 26.3; 2nd pass r 5.361 (a 0.30) rms 4.14 gr 24.4; n 276
+26 aqua selected segment, 1x, alpha (to compare) (340, 190, 391, 214) [tl bl] 0 to 255; corners alike to 0
+    circle plain r 5.298 rms 3.83 gr 22.2; edge r 5.272 (1.04) rms 3.82 gr 22.3; 2nd pass r 5.437 (a 0.27) rms 3.66 gr 20.3; n 276
+    curve  plain r 5.244 rms 3.41 gr 23.8; edge r 5.369 (0.85) rms 3.19 gr 23.2; 2nd pass r 5.473 (a 0.41) rms 2.85 gr 20.6; n 276
+    tab less segment, the first 20 columns: 10 of 480 pixels differ by more than 2, by at most 22
+26 darkAqua selected tab, 1x, alpha (510, 423, 561, 447) [tl bl] 0 to 255; corners alike to 30
+    circle plain r 5.243 rms 5.27 gr 38.0; edge r 5.152 (1.13) rms 5.21 gr 38.0; 2nd pass r 5.338 (a 0.18) rms 5.21 gr 38.0; n 276
+    curve  plain r 5.190 rms 4.80 gr 38.0; edge r 5.249 (0.93) rms 4.77 gr 38.0; 2nd pass r 5.359 (a 0.30) rms 4.63 gr 38.0; n 276
+26 darkAqua selected segment, 1x, alpha (to compare) (340, 190, 391, 214) [tl bl] 0 to 255; corners alike to 1
+    circle plain r 5.298 rms 3.88 gr 22.2; edge r 5.272 (1.04) rms 3.87 gr 22.3; 2nd pass r 5.438 (a 0.27) rms 3.71 gr 20.4; n 276
+    curve  plain r 5.245 rms 3.43 gr 23.8; edge r 5.367 (0.86) rms 3.21 gr 23.2; 2nd pass r 5.472 (a 0.41) rms 2.87 gr 20.6; n 276
+    tab less segment, the first 20 columns: 14 of 480 pixels differ by more than 2, by at most 22
+## menu 26
+26 aqua menu row, 1x (45, 69, 106, 93) [tl tr bl br] channel RGBA, step 166; corners alike to 4
+    circle plain r 6.61 rms 1.21 gr 7.4; blur r 6.61 (0.28) rms 1.19 gr 7.2; ramp r 6.63 (0.96) rms 0.98 gr 6.6; edge r 6.67 (0.93) rms 1.16 gr 8.5; n 500
+    curve  plain r 6.54 rms 3.17 gr 17.3; blur r 6.54 (0.03) rms 3.17 gr 17.3; ramp r 6.57 (0.83) rms 2.09 gr 12.4; edge r 6.88 (0.66) rms 1.94 gr 13.2; n 500
+26 darkAqua menu row, 1x (45, 69, 106, 93) [tl tr bl br] channel RGBA, step 143; corners alike to 8
+    circle plain r 6.85 rms 3.25 gr 18.9; blur r 6.85 (0.35) rms 2.88 gr 15.6; ramp r 6.94 (1.18) rms 2.18 gr 11.9; edge r 6.62 (1.35) rms 2.86 gr 19.9; n 500
+    curve  plain r 6.77 rms 2.97 gr 20.2; blur r 6.77 (0.33) rms 2.87 gr 18.6; ramp r 6.77 (0.98) rms 3.03 gr 22.6; edge r 6.80 (0.97) rms 2.96 gr 20.1; n 500
+## menu 27
+27 aqua menu row, 1x (45, 69, 106, 93) [tl tr bl br] channel RGBA, step 133; corners alike to 8
+    circle plain r 6.92 rms 2.90 gr 16.0; blur r 6.92 (0.35) rms 2.54 gr 12.9; ramp r 7.00 (1.17) rms 1.78 gr 9.5; edge r 6.67 (1.39) rms 2.44 gr 16.7; n 500
+    curve  plain r 6.84 rms 2.64 gr 17.6; blur r 6.84 (0.33) rms 2.54 gr 16.0; ramp r 6.96 (1.03) rms 3.02 gr 18.8; edge r 6.87 (0.97) rms 2.63 gr 17.5; n 500
+27 darkAqua menu row, 1x (45, 69, 106, 93) [tl tr bl br] channel RGBA, step 224; corners alike to 13
+    circle plain r 6.92 rms 4.89 gr 27.0; blur r 6.92 (0.35) rms 4.34 gr 22.0; ramp r 7.00 (1.17) rms 3.05 gr 15.8; edge r 6.67 (1.39) rms 4.12 gr 28.1; n 500
+    curve  plain r 6.84 rms 4.47 gr 29.6; blur r 6.84 (0.32) rms 4.34 gr 27.3; ramp r 6.96 (1.03) rms 5.14 gr 31.8; edge r 6.87 (0.97) rms 4.46 gr 29.5; n 500
+## lists 26
+26 aqua list selection emphasized, 1x (30, 89, 910, 121) [tl tr bl br] channel G, step 155; corners alike to 0
+    circle plain r 8.15 rms 5.67 gr 24.2; blur r 8.13 (0.38) rms 4.90 gr 19.8; ramp r 8.09 (1.32) rms 3.75 gr 17.0; edge r 7.47 (2.15) rms 4.07 gr 19.8; n 512
+    curve  plain r 8.07 rms 3.75 gr 18.2; blur r 8.05 (0.36) rms 3.23 gr 14.3; ramp r 7.98 (1.10) rms 2.90 gr 15.1; edge r 7.73 (1.40) rms 2.90 gr 16.6; n 512
+26 aqua list selection unemphasized, 1x (30, 89, 910, 121) [tl tr bl br] channel G, step 35; corners alike to 0
+    circle plain r 8.14 rms 1.25 gr 5.0; blur r 8.12 (0.38) rms 1.08 gr 4.3; ramp r 8.09 (1.31) rms 0.83 gr 4.0; edge r 7.48 (2.11) rms 0.90 gr 4.0; n 512
+    curve  plain r 8.06 rms 0.83 gr 3.9; blur r 8.05 (0.36) rms 0.72 gr 3.0; ramp r 7.98 (1.09) rms 0.65 gr 3.2; edge r 7.75 (1.37) rms 0.66 gr 3.8; n 512
+26 darkAqua list selection emphasized, 1x (30, 89, 910, 121) [tl tr bl br] channel G, step 59; corners alike to 0
+    circle plain r 8.15 rms 2.18 gr 9.2; blur r 8.13 (0.38) rms 1.88 gr 7.5; ramp r 8.09 (1.32) rms 1.47 gr 7.0; edge r 7.47 (2.13) rms 1.59 gr 7.5; n 512
+    curve  plain r 8.07 rms 1.48 gr 7.2; blur r 8.05 (0.36) rms 1.28 gr 5.7; ramp r 7.98 (1.10) rms 1.14 gr 5.9; edge r 7.73 (1.40) rms 1.17 gr 6.1; n 512
+26 darkAqua list selection unemphasized, 1x (30, 89, 910, 121) [tl tr bl br] channel G, step 40; corners alike to 0
+    circle plain r 8.15 rms 1.49 gr 6.0; blur r 8.13 (0.38) rms 1.30 gr 5.3; ramp r 8.09 (1.32) rms 0.98 gr 4.3; edge r 7.44 (2.23) rms 1.03 gr 4.6; n 512
+    curve  plain r 8.07 rms 0.99 gr 4.9; blur r 8.05 (0.36) rms 0.86 gr 4.0; ramp r 7.98 (1.10) rms 0.79 gr 4.0; edge r 7.71 (1.42) rms 0.75 gr 4.7; n 512
+## lists 27
+27 aqua list selection emphasized, 1x (30, 89, 910, 121) [tl tr bl br] channel G, step 155; corners alike to 0
+    circle plain r 8.15 rms 5.67 gr 24.2; blur r 8.13 (0.38) rms 4.90 gr 19.8; ramp r 8.09 (1.32) rms 3.75 gr 17.0; edge r 7.47 (2.15) rms 4.07 gr 19.8; n 512
+    curve  plain r 8.07 rms 3.75 gr 18.2; blur r 8.05 (0.36) rms 3.23 gr 14.3; ramp r 7.98 (1.10) rms 2.90 gr 15.1; edge r 7.73 (1.40) rms 2.90 gr 16.6; n 512
+27 aqua list selection unemphasized, 1x (30, 89, 910, 121) [tl tr bl br] channel G, step 35; corners alike to 0
+    circle plain r 8.14 rms 1.25 gr 5.0; blur r 8.12 (0.38) rms 1.08 gr 4.3; ramp r 8.09 (1.31) rms 0.83 gr 4.0; edge r 7.48 (2.11) rms 0.90 gr 4.0; n 512
+    curve  plain r 8.06 rms 0.83 gr 3.9; blur r 8.05 (0.36) rms 0.72 gr 3.0; ramp r 7.98 (1.09) rms 0.65 gr 3.2; edge r 7.75 (1.37) rms 0.66 gr 3.8; n 512
+27 darkAqua list selection emphasized, 1x (30, 89, 910, 121) [tl tr bl br] channel G, step 59; corners alike to 0
+    circle plain r 8.15 rms 2.18 gr 9.2; blur r 8.13 (0.38) rms 1.88 gr 7.5; ramp r 8.09 (1.32) rms 1.47 gr 7.0; edge r 7.47 (2.13) rms 1.59 gr 7.5; n 512
+    curve  plain r 8.07 rms 1.48 gr 7.2; blur r 8.05 (0.36) rms 1.28 gr 5.7; ramp r 7.98 (1.10) rms 1.14 gr 5.9; edge r 7.73 (1.40) rms 1.17 gr 6.1; n 512
+27 darkAqua list selection unemphasized, 1x (30, 89, 910, 121) [tl tr bl br] channel G, step 40; corners alike to 0
+    circle plain r 8.15 rms 1.49 gr 6.0; blur r 8.13 (0.38) rms 1.30 gr 5.3; ramp r 8.09 (1.32) rms 0.98 gr 4.3; edge r 7.44 (2.23) rms 1.03 gr 4.6; n 512
+    curve  plain r 8.07 rms 0.99 gr 4.9; blur r 8.05 (0.36) rms 0.86 gr 4.0; ramp r 7.98 (1.10) rms 0.79 gr 4.0; edge r 7.71 (1.42) rms 0.75 gr 4.7; n 512
+## rows26
+26 aqua table row, 1x (30, 532, 210, 556) [tr br] channel G, step 155; corners alike to 0
+    circle plain r 8.15 rms 5.76 gr 24.1; blur r 8.13 (0.38) rms 4.85 gr 19.3; ramp r 8.09 (1.30) rms 3.87 gr 15.7; edge r 7.50 (2.10) rms 4.11 gr 19.7; n 224
+    curve  plain r 8.07 rms 3.69 gr 15.3; blur r 8.06 (0.36) rms 3.06 gr 11.1; ramp r 7.99 (1.10) rms 2.84 gr 12.8; edge r 7.77 (1.37) rms 2.83 gr 14.9; n 224
+26 aqua source_list row, 1x (250, 532, 430, 556) [tr br] channel G, step 116; corners alike to 0
+    circle plain r 8.03 rms 2.60 gr 11.9; blur r 8.02 (0.35) rms 2.34 gr 10.0; ramp r 7.96 (1.17) rms 1.58 gr 7.0; edge r 7.68 (1.48) rms 2.08 gr 10.4; n 224
+    curve  plain r 7.93 rms 3.06 gr 16.1; blur r 7.92 (0.32) rms 3.01 gr 15.4; ramp r 7.87 (1.01) rms 2.69 gr 14.3; edge r 8.02 (0.91) rms 3.01 gr 15.6; n 224
+26 darkAqua table row, 1x (30, 532, 210, 556) [tr br] channel G, step 62; corners alike to 0
+    circle plain r 8.15 rms 2.30 gr 10.1; blur r 8.13 (0.38) rms 1.93 gr 8.1; ramp r 8.09 (1.30) rms 1.56 gr 6.3; edge r 7.51 (2.07) rms 1.69 gr 8.3; n 224
+    curve  plain r 8.07 rms 1.48 gr 6.1; blur r 8.05 (0.36) rms 1.22 gr 4.5; ramp r 7.99 (1.10) rms 1.13 gr 5.1; edge r 7.77 (1.36) rms 1.15 gr 6.2; n 224
+26 darkAqua source_list row, 1x (250, 532, 430, 556) [tr br] channel G, step 89; corners alike to 0
+    circle plain r 8.02 rms 1.99 gr 9.1; blur r 8.01 (0.35) rms 1.79 gr 7.4; ramp r 7.96 (1.17) rms 1.23 gr 5.5; edge r 7.68 (1.48) rms 1.60 gr 8.2; n 224
+    curve  plain r 7.92 rms 2.36 gr 12.5; blur r 7.92 (0.32) rms 2.33 gr 12.0; ramp r 7.87 (1.01) rms 2.08 gr 11.2; edge r 8.02 (0.90) rms 2.32 gr 12.2; n 224
+## box_stack 26
+26 aqua box, 2x, in alpha steps of 1/255 (20, 36, 340, 140) [bl br] 0 to 8; corners alike to 0
+    circle plain r 12.127 rms 0.33 gr 2.7; n 1920
+    curve  plain r 12.012 rms 0.07 gr 0.6; n 1920
+    circle rounded to whole steps: 76 of 1920 pixels off, by at most 3
+    curve  rounded to whole steps: 8 of 1920 pixels off, by at most 1
+26 aqua box, 1x, in alpha steps of 1/255 (10, 18, 170, 70) [bl br] 0 to 8; corners alike to 0
+    circle plain r 12.074 rms 0.16 gr 1.1; n 704
+    curve  plain r 11.969 rms 0.06 gr 0.3; n 704
+    circle rounded to whole steps: 22 of 704 pixels off, by at most 1
+    curve  rounded to whole steps: 0 of 704 pixels off, by at most 0
+26 darkAqua box, 2x, in alpha steps of 1/255 (20, 36, 340, 140) [bl br] 0 to 8; corners alike to 0
+    circle plain r 12.127 rms 0.33 gr 2.7; n 1920
+    curve  plain r 12.012 rms 0.07 gr 0.6; n 1920
+    circle rounded to whole steps: 76 of 1920 pixels off, by at most 3
+    curve  rounded to whole steps: 8 of 1920 pixels off, by at most 1
+26 darkAqua box, 1x, in alpha steps of 1/255 (10, 18, 170, 70) [bl br] 0 to 8; corners alike to 0
+    circle plain r 12.074 rms 0.16 gr 1.1; n 704
+    curve  plain r 11.969 rms 0.06 gr 0.3; n 704
+    circle rounded to whole steps: 22 of 704 pixels off, by at most 1
+    curve  rounded to whole steps: 0 of 704 pixels off, by at most 0
+## box_stack 27
+27 aqua box, 2x, in alpha steps of 1/255 (20, 36, 340, 140) [bl br] 0 to 8; corners alike to 0
+    circle plain r 12.127 rms 0.33 gr 2.7; n 1920
+    curve  plain r 12.012 rms 0.07 gr 0.6; n 1920
+    circle rounded to whole steps: 76 of 1920 pixels off, by at most 3
+    curve  rounded to whole steps: 8 of 1920 pixels off, by at most 1
+27 aqua box, 1x, in alpha steps of 1/255 (10, 18, 170, 70) [bl br] 0 to 8; corners alike to 0
+    circle plain r 12.074 rms 0.16 gr 1.1; n 704
+    curve  plain r 11.969 rms 0.06 gr 0.3; n 704
+    circle rounded to whole steps: 22 of 704 pixels off, by at most 1
+    curve  rounded to whole steps: 0 of 704 pixels off, by at most 0
+27 darkAqua box, 2x, in alpha steps of 1/255 (20, 36, 340, 140) [bl br] 0 to 8; corners alike to 0
+    circle plain r 12.127 rms 0.33 gr 2.7; n 1920
+    curve  plain r 12.012 rms 0.07 gr 0.6; n 1920
+    circle rounded to whole steps: 76 of 1920 pixels off, by at most 3
+    curve  rounded to whole steps: 8 of 1920 pixels off, by at most 1
+27 darkAqua box, 1x, in alpha steps of 1/255 (10, 18, 170, 70) [bl br] 0 to 8; corners alike to 0
+    circle plain r 12.074 rms 0.16 gr 1.1; n 704
+    curve  plain r 11.969 rms 0.06 gr 0.3; n 704
+    circle rounded to whole steps: 22 of 704 pixels off, by at most 1
+    curve  rounded to whole steps: 0 of 704 pixels off, by at most 0
+## tooltip 26
+26 aqua tool tip, 1x over black (40, 40, 293, 142) [tl tr bl br] body 197 line 203; corners alike to 0
+    circle plain r 0.300 rms 0.83 gr 3.6 (body 197 line 203); blur r 0.300 (0.11) rms 0.83 gr 3.6 (body 197 line 203); ramp r 0.621 (0.90) rms 0.61 gr 1.0 (body 197 line 203); edge r 0.300 (0.30) rms 0.61 gr 1.0 (body 197 line 203); n 180
+    curve  plain r 0.300 rms 0.85 gr 3.8 (body 197 line 203); blur r 0.300 (0.11) rms 0.85 gr 3.8 (body 197 line 203); ramp r 0.611 (0.91) rms 0.61 gr 1.0 (body 197 line 203); edge r 0.300 (0.30) rms 0.61 gr 1.0 (body 197 line 203); n 180
+26 darkAqua tool tip, 1x over black (40, 40, 293, 142) [tl tr bl br] body 34 line 67; corners alike to 0
+    circle plain r 0.300 rms 2.36 gr 4.0 (body 37 line 67); blur r 0.300 (0.36) rms 2.25 gr 3.7 (body 36 line 70); ramp r 0.621 (0.90) rms 2.36 gr 4.0 (body 37 line 67); edge r 0.323 (0.33) rms 2.36 gr 4.0 (body 37 line 67); n 180
+    curve  plain r 0.300 rms 2.36 gr 4.0 (body 37 line 67); blur r 0.300 (0.36) rms 2.25 gr 3.7 (body 36 line 70); ramp r 0.612 (0.91) rms 2.36 gr 4.0 (body 37 line 67); edge r 0.322 (0.33) rms 2.36 gr 4.0 (body 37 line 67); n 180
+## tooltip 27
+27 aqua tool tip, 1x over black (40, 40, 293, 144) [tl tr bl br] body 197 line 203; corners alike to 7
+    circle plain r 5.312 rms 2.53 gr 16.1 (body 197 line 201); blur r 5.320 (0.31) rms 2.49 gr 15.8 (body 197 line 202); ramp r 5.401 (1.11) rms 1.10 gr 6.2 (body 197 line 203); edge r 4.939 (1.61) rms 1.10 gr 9.3 (body 197 line 202); n 460
+    curve  plain r 5.267 rms 1.48 gr 7.5 (body 197 line 203); blur r 5.270 (0.28) rms 1.48 gr 7.5 (body 197 line 204); ramp r 5.335 (0.96) rms 1.17 gr 6.5 (body 197 line 203); edge r 5.208 (1.08) rms 1.40 gr 8.3 (body 197 line 204); n 460
+27 darkAqua tool tip, 1x over black (40, 40, 293, 144) [tl tr bl br] body 34 line 52; corners alike to 1
+    circle plain r 5.283 rms 1.49 gr 3.4 (body 35 line 52); blur r 5.315 (0.36) rms 1.43 gr 3.3 (body 35 line 54); ramp r 5.363 (1.06) rms 1.43 gr 3.0 (body 35 line 52); edge r 5.045 (1.35) rms 1.44 gr 2.9 (body 35 line 52); n 460
+    curve  plain r 5.240 rms 1.43 gr 3.0 (body 35 line 53); blur r 5.266 (0.35) rms 1.38 gr 2.8 (body 35 line 54); ramp r 5.315 (1.01) rms 1.43 gr 3.0 (body 35 line 53); edge r 5.270 (0.96) rms 1.43 gr 2.9 (body 35 line 53); n 460
+## token 26
+26 aqua token, 1x (190, 129, 254, 144) [tl tr bl br] channel R, step 77; corners alike to 0
+    circle plain r 4.04 rms 0.14 gr 0.5; blur r 4.04 (0.11) rms 0.14 gr 0.5; ramp r 4.09 (0.98) rms 0.38 gr 1.6; edge r 4.07 (0.96) rms 0.10 gr 0.5; n 256
+    curve  plain r 3.98 rms 0.69 gr 3.0; blur r 3.98 (0.12) rms 0.69 gr 3.0; ramp r 4.08 (0.92) rms 0.54 gr 3.3; edge r 4.18 (0.80) rms 0.34 gr 1.4; n 256
+26 darkAqua token, 1x (190, 129, 254, 144) [tl tr bl br] channel G, step 35; corners alike to 0
+    circle plain r 4.09 rms 0.08 gr 0.4; blur r 4.09 (0.28) rms 0.08 gr 0.3; ramp r 4.13 (1.00) rms 0.05 gr 0.2; edge r 4.02 (1.09) rms 0.02 gr 0.2; n 256
+    curve  plain r 4.04 rms 0.30 gr 1.4; blur r 4.04 (0.02) rms 0.30 gr 1.4; ramp r 4.11 (0.94) rms 0.24 gr 1.3; edge r 4.17 (0.87) rms 0.25 gr 1.0; n 256
+## token 27
+27 aqua token, 1x (190, 129, 254, 144) [tl tr bl br] channel R, step 64; corners alike to 0
+    circle plain r 4.01 rms 0.27 gr 1.0; blur r 4.01 (0.02) rms 0.27 gr 1.0; ramp r 4.07 (0.95) rms 0.28 gr 1.3; edge r 4.11 (0.88) rms 0.16 gr 1.0; n 256
+    curve  plain r 3.95 rms 0.78 gr 3.6; blur r 3.95 (0.07) rms 0.78 gr 3.6; ramp r 4.03 (0.86) rms 0.36 gr 2.9; edge r 4.21 (0.74) rms 0.40 gr 1.9; n 256
+27 darkAqua token, 1x (190, 129, 254, 144) [tl tr bl br] channel G, step 38; corners alike to 0
+    circle plain r 4.05 rms 0.17 gr 0.9; blur r 4.05 (0.04) rms 0.17 gr 0.9; ramp r 4.11 (0.95) rms 0.09 gr 0.5; edge r 4.10 (0.94) rms 0.16 gr 0.8; n 256
+    curve  plain r 3.99 rms 0.51 gr 2.6; blur r 3.99 (0.09) rms 0.51 gr 2.6; ramp r 4.09 (0.90) rms 0.36 gr 2.1; edge r 4.24 (0.76) rms 0.35 gr 1.6; n 256
+## tool 26
+26 aqua tool button, the pressed tint alone, 1x, whole (835, 8, 892, 44) [bl] 0 to 52; corners alike to 0
+    circle plain r 18.001 rms 2.46 gr 15.5 of 51; blur r 18.001 (0.41) rms 2.19 gr 13.6 of 52; n 287
+    curve  plain r 17.999 rms 1.97 gr 10.7 of 52; blur r 17.995 (0.39) rms 1.79 gr 10.1 of 52; n 287
+    pill   plain r 18.001 rms 1.43 gr 8.0 of 52; blur r 18.001 (0.39) rms 1.20 gr 6.2 of 52; n 287
+26 aqua tool button, the pressed tint alone, 1x, long side (835, 8, 892, 44) [bl] 0 to 52; corners alike to 0
+    circle plain r 18.001 rms 2.87 gr 15.3 of 51; blur r 18.001 (0.42) rms 2.57 gr 13.2 of 52; n 182
+    curve  plain r 18.166 rms 1.34 gr 7.7 of 52; blur r 18.154 (0.39) rms 1.12 gr 6.0 of 52; n 182
+    pill   plain r 18.001 rms 1.44 gr 7.9 of 52; blur r 18.001 (0.39) rms 1.22 gr 6.2 of 52; n 182
+26 aqua tool button, the pressed tint alone, 1x, short side (835, 8, 892, 44) [bl] 0 to 52; corners alike to 0
+    circle plain r 18.001 rms 1.53 gr 7.1 of 52; blur r 18.001 (0.40) rms 1.22 gr 5.0 of 52; n 112
+    curve  plain r 17.887 rms 2.59 gr 10.3 of 52; blur r 17.883 (0.41) rms 2.36 gr 9.6 of 53; n 112
+    pill   plain r 18.001 rms 1.55 gr 7.5 of 52; blur r 18.001 (0.40) rms 1.23 gr 5.4 of 52; n 112
+26 darkAqua tool button, the pressed tint alone, 1x, whole (835, 8, 892, 44) [bl] 0 to 52; corners alike to 0
+    circle plain r 18.001 rms 2.46 gr 15.5 of 51; blur r 18.001 (0.41) rms 2.19 gr 13.6 of 52; n 287
+    curve  plain r 17.999 rms 1.97 gr 10.7 of 52; blur r 17.995 (0.39) rms 1.79 gr 10.1 of 52; n 287
+    pill   plain r 18.001 rms 1.43 gr 8.0 of 52; blur r 18.001 (0.39) rms 1.20 gr 6.2 of 52; n 287
+26 darkAqua tool button, the pressed tint alone, 1x, long side (835, 8, 892, 44) [bl] 0 to 52; corners alike to 0
+    circle plain r 18.001 rms 2.87 gr 15.3 of 51; blur r 18.001 (0.42) rms 2.57 gr 13.2 of 52; n 182
+    curve  plain r 18.166 rms 1.34 gr 7.7 of 52; blur r 18.154 (0.39) rms 1.12 gr 6.0 of 52; n 182
+    pill   plain r 18.001 rms 1.44 gr 7.9 of 52; blur r 18.001 (0.39) rms 1.22 gr 6.2 of 52; n 182
+26 darkAqua tool button, the pressed tint alone, 1x, short side (835, 8, 892, 44) [bl] 0 to 52; corners alike to 0
+    circle plain r 18.001 rms 1.53 gr 7.1 of 52; blur r 18.001 (0.40) rms 1.22 gr 5.0 of 52; n 112
+    curve  plain r 17.887 rms 2.59 gr 10.3 of 52; blur r 17.883 (0.41) rms 2.36 gr 9.6 of 53; n 112
+    pill   plain r 18.001 rms 1.55 gr 7.5 of 52; blur r 18.001 (0.40) rms 1.23 gr 5.4 of 52; n 112
+## tool 27
+27 aqua tool button, 1x, alpha, whole (827, 8, 892, 44) [bl] body 136 line 161; corners alike to 0
+    circle plain r 17.412 rms 9.85 gr 38.3 (body 137 line 131); blur r 18.001 (0.64) rms 6.87 gr 31.0 (body 135 line 176); ramp r 17.662 (1.79) rms 6.02 gr 25.3 (body 137 line 147); n 264
+    curve  plain r 17.328 rms 9.37 gr 42.9 (body 137 line 138); blur r 18.094 (0.65) rms 5.52 gr 23.4 (body 135 line 190); ramp r 17.664 (1.55) rms 7.26 gr 33.0 (body 136 line 159); n 264
+    pill   plain r 17.390 rms 8.98 gr 37.8 (body 137 line 136); blur r 18.001 (0.62) rms 5.33 gr 20.5 (body 135 line 182); ramp r 17.763 (1.59) rms 6.71 gr 32.6 (body 136 line 159); n 264
+27 aqua tool button, 1x, alpha, long side (827, 8, 892, 44) [bl] body 136 line 161; corners alike to 0
+    circle plain r 17.855 rms 9.24 gr 36.8 (body 137 line 139); blur r 18.001 (0.57) rms 7.38 gr 32.1 (body 136 line 169); ramp r 17.804 (1.78) rms 5.83 gr 25.5 (body 137 line 148); n 177
+    curve  plain r 17.701 rms 7.62 gr 30.4 (body 137 line 145); blur r 18.196 (0.59) rms 4.48 gr 13.6 (body 135 line 185); ramp r 17.828 (1.39) rms 5.97 gr 24.0 (body 137 line 160); n 177
+    pill   plain r 17.707 rms 7.58 gr 28.9 (body 137 line 145); blur r 18.001 (0.56) rms 4.63 gr 14.9 (body 136 line 179); ramp r 17.820 (1.38) rms 5.91 gr 23.7 (body 137 line 159); n 177
+27 darkAqua tool button, 1x, alpha, whole (827, 8, 892, 44) [bl] body 104 line 120; corners alike to 0
+    circle plain r 16.111 rms 10.37 gr 53.4 (body 104 line 95); blur r 17.239 (0.81) rms 8.85 gr 46.0 (body 103 line 148); ramp r 16.535 (2.28) rms 8.01 gr 48.1 (body 104 line 111); n 264
+    curve  plain r 16.014 rms 10.32 gr 65.2 (body 104 line 99); blur r 17.197 (0.79) rms 8.48 gr 54.8 (body 102 line 153); ramp r 16.742 (2.04) rms 8.77 gr 54.1 (body 104 line 125); n 264
+    pill   plain r 16.101 rms 9.22 gr 51.9 (body 104 line 99); blur r 17.019 (0.70) rms 7.75 gr 45.8 (body 103 line 141); ramp r 16.727 (1.98) rms 8.00 gr 44.5 (body 104 line 122); n 264
+27 darkAqua tool button, 1x, alpha, long side (827, 8, 892, 44) [bl] body 104 line 120; corners alike to 0
+    circle plain r 17.157 rms 8.07 gr 29.9 (body 105 line 101); blur r 17.816 (0.62) rms 6.85 gr 29.6 (body 103 line 134); ramp r 17.143 (2.13) rms 5.73 gr 31.3 (body 104 line 108); n 177
+    curve  plain r 17.077 rms 6.17 gr 28.9 (body 104 line 106); blur r 17.662 (0.58) rms 4.67 gr 20.1 (body 103 line 135); ramp r 17.501 (1.42) rms 5.47 gr 29.0 (body 104 line 120); n 177
+    pill   plain r 17.083 rms 6.17 gr 29.0 (body 104 line 106); blur r 17.657 (0.58) rms 4.68 gr 20.2 (body 103 line 135); ramp r 17.494 (1.42) rms 5.44 gr 29.0 (body 104 line 120); n 177
+## search 26
+26 aqua search field, 2x, the long side's half (16, 16, 336, 64) line 23 fill 255; corners alike to 1
+    circle the line's outer edge r 13.000 rms 1.41 gr 7.9 (n 700); fill and line r 11.853, line 13.000, 2nd pass a 0.00: rms 5.03 gr 69.6; n 2324
+    curve  the line's outer edge r 12.903 rms 0.31 gr 1.7 (n 700); fill and line r 12.028, line 12.983, 2nd pass a 0.98: rms 0.37 gr 3.6; n 2324
+26 darkAqua search field, 2x, the long side's half (16, 16, 336, 64) line 22 fill 255; corners alike to 1
+    circle the line's outer edge r 13.000 rms 1.52 gr 7.3 (n 700); fill and line r 11.856, line 13.000, 2nd pass a 0.00: rms 5.09 gr 70.1; n 2324
+    curve  the line's outer edge r 12.965 rms 0.17 gr 1.0 (n 700); fill and line r 12.030, line 13.020, 2nd pass a 0.99: rms 0.33 gr 3.5; n 2324
+## search 27
+27 aqua search field, 2x, the long side's half (16, 16, 336, 64) line 38 fill 249; corners alike to 4
+    circle the line's outer edge r 13.000 rms 2.37 gr 11.6 (n 700); fill and line r 11.908, line 13.000, 2nd pass a 0.00: rms 5.15 gr 55.9; n 2324
+    curve  the line's outer edge r 12.915 rms 0.34 gr 2.1 (n 700); fill and line r 12.022, line 12.985, 2nd pass a 0.73: rms 0.40 gr 4.0; n 2324
+27 darkAqua search field, 2x, the long side's half (16, 16, 336, 64) line 23 fill 249; corners alike to 4
+    circle the line's outer edge r 13.000 rms 1.41 gr 7.9 (n 700); fill and line r 11.917, line 13.000, 2nd pass a 0.00: rms 5.43 gr 63.5; n 2324
+    curve  the line's outer edge r 12.903 rms 0.31 gr 1.7 (n 700); fill and line r 12.026, line 12.983, 2nd pass a 0.73: rms 0.38 gr 4.0; n 2324
+## bars 26
+26 aqua slider, 2x, filled end (16, 26, 336, 38) [tl bl] 0 to 58; corners alike to 0
+    circle plain r 3.000 rms 0.84 gr 5.4; n 204
+    curve  plain r 3.010 rms 0.22 gr 1.0; n 204
+26 aqua slider, 2x, empty end (16, 26, 336, 38) [tr br] 0 to 25; corners alike to 0
+    circle plain r 3.000 rms 0.44 gr 2.3; n 204
+    curve  plain r 3.036 rms 0.09 gr 0.4; n 204
+26 aqua progress bar, 2x, filled end (16, 28, 336, 44) [tl bl] 0 to 255; corners alike to 0
+    circle plain r 4.000 rms 1.70 gr 13.3; 2nd pass r 4.000 (a 0.00) rms 1.70 gr 13.3; n 294
+    curve  plain r 3.976 rms 3.65 gr 22.4; 2nd pass r 4.151 (a 0.60) rms 2.00 gr 14.5; n 294
+26 aqua progress bar, 2x, empty end (16, 28, 336, 44) [tr br] body 15 line 32; corners alike to 6
+    circle plain r 4.000 rms 0.58 gr 5.9 (body 15 line 32); n 294
+    curve  plain r 4.008 rms 0.67 gr 5.6 (body 15 line 33); n 294
+26 darkAqua slider, 2x, filled end (16, 26, 336, 38) [tl bl] 0 to 58; corners alike to 0
+    circle plain r 3.000 rms 0.84 gr 5.4; n 204
+    curve  plain r 3.010 rms 0.22 gr 1.0; n 204
+26 darkAqua slider, 2x, empty end (16, 26, 336, 38) [tr br] 0 to 25; corners alike to 0
+    circle plain r 3.000 rms 0.44 gr 2.3; n 204
+    curve  plain r 3.036 rms 0.09 gr 0.4; n 204
+26 darkAqua progress bar, 2x, filled end (16, 28, 336, 44) [tl bl] 0 to 255; corners alike to 0
+    circle plain r 4.000 rms 1.74 gr 13.3; 2nd pass r 4.000 (a 0.00) rms 1.74 gr 13.3; n 294
+    curve  plain r 3.979 rms 3.71 gr 22.6; 2nd pass r 4.157 (a 0.61) rms 2.02 gr 14.2; n 294
+26 darkAqua progress bar, 2x, empty end (16, 28, 336, 44) [tr br] body 20 line 29; corners alike to 3
+    circle plain r 4.000 rms 0.35 gr 3.0 (body 20 line 29); n 294
+    curve  plain r 3.992 rms 0.51 gr 2.8 (body 20 line 30); n 294
+## bars 27
+27 aqua slider, 2x, filled end (16, 26, 336, 38) [tl bl] 0 to 58; corners alike to 0
+    circle plain r 3.000 rms 0.84 gr 5.4; n 204
+    curve  plain r 3.010 rms 0.22 gr 1.0; n 204
+27 aqua slider, 2x, empty end (16, 26, 336, 38) [tr br] 0 to 25; corners alike to 0
+    circle plain r 3.000 rms 0.44 gr 2.3; n 204
+    curve  plain r 3.036 rms 0.09 gr 0.4; n 204
+27 aqua progress bar, 2x, filled end (16, 28, 336, 44) [tl bl] 0 to 255; corners alike to 0
+    circle plain r 4.000 rms 1.70 gr 13.3; 2nd pass r 4.000 (a 0.00) rms 1.70 gr 13.3; n 294
+    curve  plain r 3.976 rms 3.65 gr 22.4; 2nd pass r 4.151 (a 0.60) rms 2.00 gr 14.5; n 294
+27 aqua progress bar, 2x, empty end (16, 28, 336, 44) [tr br] body 15 line 32; corners alike to 6
+    circle plain r 4.000 rms 0.58 gr 5.9 (body 15 line 32); n 294
+    curve  plain r 4.008 rms 0.67 gr 5.6 (body 15 line 33); n 294
+27 darkAqua slider, 2x, filled end (16, 26, 336, 38) [tl bl] 0 to 58; corners alike to 0
+    circle plain r 3.000 rms 0.84 gr 5.4; n 204
+    curve  plain r 3.010 rms 0.22 gr 1.0; n 204
+27 darkAqua slider, 2x, empty end (16, 26, 336, 38) [tr br] 0 to 25; corners alike to 0
+    circle plain r 3.000 rms 0.44 gr 2.3; n 204
+    curve  plain r 3.036 rms 0.09 gr 0.4; n 204
+27 darkAqua progress bar, 2x, filled end (16, 28, 336, 44) [tl bl] 0 to 255; corners alike to 0
+    circle plain r 4.000 rms 1.74 gr 13.3; 2nd pass r 4.000 (a 0.00) rms 1.74 gr 13.3; n 294
+    curve  plain r 3.979 rms 3.71 gr 22.6; 2nd pass r 4.157 (a 0.61) rms 2.02 gr 14.2; n 294
+27 darkAqua progress bar, 2x, empty end (16, 28, 336, 44) [tr br] body 20 line 29; corners alike to 3
+    circle plain r 4.000 rms 0.35 gr 3.0 (body 20 line 29); n 294
+    curve  plain r 3.992 rms 0.51 gr 2.8 (body 20 line 30); n 294
+## combo 26
+26 aqua open NSComboBox list, 1x over black (40, 44, 207, 140) [bl] body 73 line 177; corners alike to 0
+    circle plain r 12.901 rms 2.22 gr 8.2 (body 170 line 179); blur r 12.901 (0.09) rms 2.22 gr 8.2 (body 170 line 179); ramp r 12.877 (0.89) rms 2.54 gr 12.0 (body 170 line 177); edge r 13.050 (0.81) rms 1.80 gr 7.2 (body 170 line 177); n 135
+    curve  plain r 12.866 rms 6.31 gr 30.7 (body 169 line 191); blur r 12.879 (0.32) rms 6.29 gr 30.5 (body 168 line 193); ramp r 12.847 (0.92) rms 6.00 gr 30.2 (body 169 line 188); edge r 13.300 (0.50) rms 2.91 gr 15.1 (body 170 line 177); n 135
+26 darkAqua open NSComboBox list, 1x over black (40, 44, 207, 140) [bl] body 178 line 97; corners alike to 0
+    circle plain r 13.193 rms 2.79 gr 7.9 (body 33 line 78); blur r 13.229 (0.38) rms 2.63 gr 7.0 (body 33 line 81); ramp r 13.220 (1.10) rms 2.66 gr 7.3 (body 33 line 80); edge r 12.897 (1.44) rms 2.50 gr 7.3 (body 33 line 79); n 135
+    curve  plain r 13.118 rms 2.55 gr 9.8 (body 32 line 83); blur r 13.145 (0.37) rms 2.43 gr 9.5 (body 31 line 86); ramp r 13.151 (1.13) rms 2.22 gr 8.8 (body 31 line 86); edge r 13.272 (0.82) rms 2.40 gr 7.2 (body 32 line 81); n 135
+## combo 27
+27 aqua open NSComboBox list, 1x over black (40, 44, 207, 140) [bl] body 113 line 134; corners alike to 0
+    circle plain r 13.195 rms 9.79 gr 32.2 (body 172 line 138); blur r 13.195 (0.03) rms 9.79 gr 32.2 (body 172 line 138); ramp r 13.129 (1.20) rms 9.07 gr 27.6 (body 172 line 138); edge r 12.320 (3.56) rms 6.40 gr 27.0 (body 171 line 154); n 135
+    curve  plain r 13.372 rms 5.50 gr 16.9 (body 171 line 159); blur r 13.382 (0.31) rms 5.49 gr 17.2 (body 171 line 160); ramp r 13.346 (1.12) rms 4.94 gr 15.9 (body 171 line 161); edge r 13.001 (1.76) rms 1.56 gr 7.2 (body 169 line 173); n 135
+27 darkAqua open NSComboBox list, 1x over black (40, 44, 207, 140) [bl] body 135 line 136; corners alike to 0
+    circle plain r 13.311 rms 2.57 gr 8.2 (body 32 line 43); blur r 13.371 (0.39) rms 2.50 gr 8.3 (body 32 line 46); ramp r 13.298 (1.16) rms 2.37 gr 7.8 (body 32 line 44); edge r 12.491 (2.84) rms 1.47 gr 5.5 (body 32 line 46); n 135
+    curve  plain r 13.318 rms 1.28 gr 4.7 (body 31 line 47); blur r 13.379 (0.39) rms 1.10 gr 3.3 (body 31 line 50); ramp r 13.342 (1.15) rms 1.00 gr 4.9 (body 31 line 49); edge r 13.042 (1.40) rms 0.84 gr 3.7 (body 31 line 49); n 135
+## capsules
+pill 11 px high: circle less curve, the greatest covered part 0.072, sum per corner 0.25 px
+pill 12 px high: circle less curve, the greatest covered part 0.077, sum per corner 0.31 px
+pill 16 px high: circle less curve, the greatest covered part 0.105, sum per corner 0.56 px
+pill 22 px high: circle less curve, the greatest covered part 0.152, sum per corner 1.05 px
+pill 24 px high: circle less curve, the greatest covered part 0.165, sum per corner 1.25 px
+pill 36 px high: circle less curve, the greatest covered part 0.250, sum per corner 2.82 px
+pill 48 px high: circle less curve, the greatest covered part 0.333, sum per corner 5.01 px
+pill 56 px high: circle less curve, the greatest covered part 0.389, sum per corner 6.82 px

@@ -136,7 +136,7 @@ fn the_ring_the_title_the_message_and_the_row_s_icon_are_kde_s() {
             assert_eq!(ring.map(|t| (t.duration_ms, t.delay_ms)), Some((0, 0)));
         }
         assert_eq!(theme.popover.entrance_scale, Some(1.0));
-        assert_eq!(theme.window.title_place, Some(TitleAlign::Center));
+        assert_eq!(theme.window.title_align, Some(TitleAlign::Center));
         assert_eq!(theme.message.label_align, Some(TitleAlign::Start));
         assert_eq!(theme.combo_box.item_icon(NONE).size, 16.0);
     }

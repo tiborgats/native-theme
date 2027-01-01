@@ -78,15 +78,17 @@ mod switch;
 mod tab;
 mod tag;
 mod toolbar;
+#[cfg(feature = "text-search")]
+mod win_ui_search;
 
 pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
 pub use calendar::{
-    BevelFrame, CalendarInteraction, CalendarParts, CalendarWidget, DateTablePlacement,
+    BevelFrame, CalendarInteraction, CalendarParts, CalendarWidget, DateTablePlacement, DayStrike,
 };
 pub use card::{CardParts, CardWidget};
 pub use combo_box::{
-    ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget, RowCheckPlace,
+    ColorSwatch, ComboBoxInteraction, ComboBoxParts, ComboBoxWidget, RowCheckPlacement,
 };
 pub use dialog::{DialogButtonPlaces, DialogInteraction, DialogWidget};
 pub use expander::{ExpanderParts, ExpanderWidget};
@@ -98,8 +100,8 @@ pub use menu_bar::{MenuBarParts, MenuBarWidget};
 pub use message::{MessageParts, MessageWidget};
 pub use popover::PopoverWidget;
 pub use progress_bar::{
-    BusyMotion, BusySegment, ProgressBarParts, ProgressBarWidget, ProgressLabelLayout,
-    ProgressShortFill, ProgressStripes,
+    IndeterminateMotion, IndeterminateSegment, ProgressBarParts, ProgressBarWidget,
+    ProgressLabelLayout, ProgressShortFill, ProgressStripes,
 };
 pub use rich_text::{RichTextLayout, RichTextWidget};
 pub use segmented_control::{SegmentedControlParts, SegmentedControlWidget};
@@ -112,7 +114,9 @@ pub use status_bar::StatusBarWidget;
 pub use switch::{SlideFill, SwitchParts, SwitchWidget};
 pub use tab::{TabInteraction, TabLayout, TabParts, TabWidget};
 pub use tag::{TagParts, TagWidget};
-pub use toolbar::{ButtonFocus, ToolbarLayout, ToolbarParts, ToolbarWidget};
+pub use toolbar::{ToolbarButtonFocus, ToolbarLayout, ToolbarParts, ToolbarWidget};
+#[cfg(feature = "text-search")]
+pub use win_ui_search::win_ui_search_key;
 
 /// A part rule set that states nothing: an empty base style, no rule.
 fn unstated_part<M>() -> PartRules<M> {
@@ -208,6 +212,41 @@ pub enum ButtonInteraction {
     ///
     /// Not measured: a held key's repeats, touch, an expander's header.
     GtkButton,
+    /// WinUI 3's buttons (`Button`, `ToggleButton`, `CheckBox`,
+    /// `RadioButton`, `ToggleSwitch`, `RadioButtons`), as WinUI 2.7.2 runs
+    /// them (windows.md E144, from its source; the rings
+    /// measured/windows-rows.md W-51):
+    ///
+    /// * **The keys**: Space presses the control at the key's press, drawn
+    ///   pressed, a repeat of the held key no further press, and acts at the
+    ///   key's release; another key pressed between the two drops it, with no
+    ///   action, and so does the loss of the focus. Enter does the same on a
+    ///   push button and a toggle button and
+    ///   nothing on a check box, a radio button or a switch. A switch acts at
+    ///   Space's release too, but the key does not draw it pressed. On a check
+    ///   box of two states the keypad's `+` checks and its `-` unchecks, each
+    ///   at the key's press.
+    /// * **The pointer**: a left press gives the control the focus, whose ring
+    ///   does not show, and acts at the release over the control.
+    /// * **A group of radio buttons** (`RadioButtons`) is one Tab stop, at the
+    ///   chosen one. The arrows move the focus and choose, with Ctrl they move
+    ///   the focus alone; at either end they do not go round.
+    /// * **Radio buttons by themselves** (`RadioButton`s of one `GroupName` or
+    ///   one parent, outside such a group): the four arrows move the focus
+    ///   among them, round the ends, and choose nothing.
+    WinUiButton,
+    /// AppKit's buttons (`NSButton`, its check boxes and radio buttons,
+    /// `NSSwitch`, `NSSegmentedControl`), on macOS 15 and 26
+    /// (measured/macos-rows.md):
+    ///
+    /// * **The pointer** (F2F-2.1): a press gives the control no focus, with
+    ///   Full Keyboard Access on or off.
+    /// * **Tab** (F2F-1.1, F2F-1.2) reaches the control as
+    ///   [`takes_tab`](ButtonWidget::takes_tab) says.
+    ///
+    /// Not measured, and so left to the toolkit's own under this rule: which
+    /// key works a focused button, and whether at its press or its release.
+    NsButton,
 }
 
 /// A push button.
@@ -246,6 +285,12 @@ pub struct ButtonWidget {
     /// choosing it, the application's callbacks and the toolkit's focus
     /// traversal, and binds no platform key.
     pub interaction: Option<ButtonInteraction>,
+    /// Whether Tab reaches the controls [`interaction`](Self::interaction)
+    /// speaks of, the slider and the drop-down that is no text field; `None`
+    /// where no source states it: it does. Whether a press gives one of them
+    /// the focus is its interaction's. A tool bar's buttons have a rule of
+    /// their own, [`ToolbarWidget::button_focus`](crate::ToolbarWidget::button_focus).
+    pub takes_tab: Option<bool>,
     pub(crate) body: PartRules<ButtonMatcher>,
     pub(crate) label: TextRules<ButtonMatcher>,
     pub(crate) icon: IconRules<ButtonMatcher>,
@@ -279,6 +324,7 @@ impl ButtonWidget {
             disabled_opacity,
             even_label_box: None,
             interaction: None,
+            takes_tab: None,
             body,
             label,
             icon,
@@ -357,6 +403,12 @@ pub enum MarkReveal {
     /// half tinted as [`indicator_passes`](crate::indicator_passes) lays it
     /// (K208). How the fill's fade runs is the indicator's fade's
     /// ([`FadeDrawn`](crate::FadeDrawn) says which way).
+    ///
+    /// Where
+    /// [`check_reveal_transition`](CheckboxWidget::check_reveal_transition)
+    /// is stated, WinUI's (windows.md E146), the mark is drawn along its
+    /// lines by that, at its whole opacity from the first moment, and the
+    /// partial mark is there at once; the box changes by its own transitions.
     DrawnAlong,
 }
 
@@ -393,6 +445,11 @@ pub struct CheckboxWidget {
     /// its first frame and gone at once, however long the box behind it
     /// fades; where that is unstated too, the mark comes as the toolkit's own.
     pub check_reveal: Option<MarkReveal>,
+    /// How long [`check_reveal`](Self::check_reveal) draws the mark, from
+    /// unchecked to checked alone, apart from the indicator's fade; the mark
+    /// goes with the fill. Read only where `check_reveal` is stated; `None`
+    /// where no source states it: the mark is drawn by the indicator's fade.
+    pub check_reveal_transition: Option<Transition>,
     pub(crate) indicator: PartRules,
     pub(crate) checkmark: IconRules,
     pub(crate) label: TextRules,
@@ -437,6 +494,7 @@ impl CheckboxWidget {
             checked_fill_alpha: None,
             hover_line_over: None,
             check_reveal: None,
+            check_reveal_transition: None,
             indicator,
             checkmark,
             label,
@@ -782,6 +840,16 @@ pub struct ScrollbarWidget {
     /// `None` where no source states it (the toolkit's own). A bar that does
     /// not hide reads nothing of it.
     pub reveal: Option<ScrollbarReveal>,
+    /// How a bar that hides comes: its opacity, the groove's and the handle's
+    /// as one, from nothing to the whole as it is shown. An event while it
+    /// goes turns it round from where it stands. `None` where no source
+    /// states it: at once. A bar that does not hide reads nothing of it.
+    pub reveal_transition: Option<Transition>,
+    /// How a bar that hides goes, after
+    /// [`UiTimings::scrollbar_auto_hide_ms`](crate::UiTimings::scrollbar_auto_hide_ms):
+    /// the same opacity back to nothing. `None` where no source states it: at
+    /// once. A bar that does not hide reads nothing of it.
+    pub hide_transition: Option<Transition>,
     pub(crate) track: PartRules,
     pub(crate) thumb: PartRules,
 }
@@ -814,6 +882,8 @@ impl ScrollbarWidget {
             track_painted_width: None,
             interaction: None,
             reveal: None,
+            reveal_transition: None,
+            hide_transition: None,
             track,
             thumb,
         }
@@ -1280,6 +1350,9 @@ pub enum ListInteraction {
     ///   at least one row on. They select as Down does.
     /// * **The focus alone** (E36): with Ctrl these keys move it and leave
     ///   the selection.
+    /// * **Shift** (E109) changes nothing where one row is selected at a
+    ///   time: with a key that moves, with Ctrl and such a key, with Enter,
+    ///   Space or a click it is as without it.
     /// * **Enter and Space** (E38) select the focused row at the press and
     ///   change nothing on a selected one; Ctrl+Space turns its selection
     ///   over, the one selected row's too. Alt+Space is the window's.
@@ -1291,7 +1364,11 @@ pub enum ListInteraction {
     ///   click.
     /// * **Tab** (E41): the list is one stop. Tab into it focuses the
     ///   selected row, and where none is, selects nothing; the next Tab
-    ///   leaves it.
+    ///   leaves it. With none selected (E107) Tab and Shift+Tab alike focus
+    ///   the row that had the focus last, or, where none had it, the first
+    ///   row that can take it, a disabled one passed. A header that can take
+    ///   the focus comes before the rows, with Shift a footer. A list that
+    ///   keeps its last row in view starts at that one.
     /// * **A row shown in part** is scrolled whole at once when the release
     ///   focuses it, and when a key does (E35, E42).
     /// * **Several selected rows** (E43), in the two modes WinUI has for
@@ -1307,10 +1384,8 @@ pub enum ListInteraction {
     ///   the key's press, the Menu key at its release; a touch held for 500
     ///   ms opens it too.
     ///
-    /// Not read: Shift with these keys where one row is selected at a time,
-    /// the row Tab focuses where none is selected, a tree's keys. WinUI has
-    /// no table with columns (E102), so what a table adds to a list is not
-    /// stated.
+    /// Not read: a tree's keys. WinUI has no table with columns (E102), so
+    /// what a table adds to a list is not stated.
     WinUiListView,
 }
 
@@ -1388,6 +1463,13 @@ pub struct ListWidget {
     ///
     /// [`grid_line_after_last_column`]: Self::grid_line_after_last_column
     pub rows_end_at_last_column: Option<bool>,
+    /// Whether in a list or a table that shows alternate rows or grid lines
+    /// the highlight is the row's whole box with square corners, in place of
+    /// [`highlight`](Self::highlight)'s margin and corners (`true`), or as in
+    /// any other (`false`). AppKit's was read with both shown
+    /// (macos-rows.md MAC-60.58); which of the two does it is not known.
+    /// `None` where no source states it: as in any other.
+    pub striped_highlight_fills_row: Option<bool>,
     /// The colour of the device row that holds the edge between a selected
     /// alternate row of a table and its neighbour, where an edge cuts a
     /// device row, that device row goes to the selected row and no grid line
@@ -1530,6 +1612,7 @@ impl ListWidget {
             grid_color_disabled: None,
             grid_line_after_last_column: None,
             rows_end_at_last_column: None,
+            striped_highlight_fills_row: None,
             selected_edge_fills: None,
             header_line_placement: None,
             header_min_section_size: None,
@@ -1814,6 +1897,14 @@ pub enum TooltipDismissal {
     /// click, a key (a modifier alone too), the wheel or a change of the
     /// focus ends it.
     ///
+    /// A key cancels a tooltip that is still to come (K1284): any key
+    /// received before
+    /// [`UiTimings::tooltip_show_ms`](crate::UiTimings::tooltip_show_ms) has
+    /// passed, a letter wherever the focus is, a modifier alone and Escape.
+    /// The tooltip comes neither at its time nor later, until the pointer
+    /// moves inside the control, and then after the whole time again. Qt
+    /// Quick's tooltip comes at its time whatever is pressed.
+    ///
     /// A tooltip hidden by the window going inactive does not come back by
     /// itself when the window is active again with the pointer still on the
     /// control: it waits for a move of the pointer inside the control, and
@@ -1826,7 +1917,8 @@ pub enum TooltipDismissal {
     /// from the last tooltip (K1063: a move 300 ms after the window came
     /// back, its tooltip 684 to 982 ms after the move, 0 of 12 shown at rest).
     ///
-    /// Not measured: a window switch under Plasma's own window manager.
+    /// Not measured: a window switch under Plasma's own window manager, and a
+    /// key at the very end of the wait.
     QToolTip,
     /// GTK 4's tooltip, as GNOME runs it (gnome-rows.md GN-92.19 to
     /// GN-92.21):

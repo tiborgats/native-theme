@@ -61,6 +61,59 @@ impl BevelFrame {
     }
 }
 
+/// A straight line over a day that cannot be chosen
+/// ([`CalendarWidget::refused_day_strike`]), from the top left to the bottom
+/// right corner of a square in the middle of the day's box
+/// ([`line`](Self::line)): WinUI's (windows.md E147). It is a diagonal, which
+/// no decoration of the number's text is, and is laid over the day, its
+/// number too.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct DayStrike {
+    /// The line's colour, but on today and in a disabled calendar
+    /// ([`CalendarWidget::refused_day_strike`]).
+    pub color: Color,
+    /// The line's width, in logical pixels, above zero.
+    pub width: f32,
+    /// The square's side, in font sizes of the day's number, above zero.
+    pub side_em: f32,
+}
+
+impl DayStrike {
+    /// A line of this colour and width over a square `side_em` font sizes
+    /// wide.
+    #[must_use]
+    pub const fn new(color: Color, width: f32, side_em: f32) -> Self {
+        Self {
+            color,
+            width,
+            side_em,
+        }
+    }
+
+    /// The line's two ends, in logical pixels from the top left corner of
+    /// the day's box of the size `cell`, its number `font_px` large: the near
+    /// end on whole pixels, rounded down and never outside the box, the far
+    /// one as far from the opposite corner. It is not mirrored from right to
+    /// left: the source has no rule of its own there, and how WinUI draws it
+    /// was not seen.
+    #[must_use]
+    pub fn line(&self, cell: [f32; 2], font_px: f32) -> [[f32; 2]; 2] {
+        let near = cell.map(|side| {
+            let room = (side - self.side_em * font_px) / 2.0;
+            room.floor().max(0.0)
+        });
+        let [x, y] = near;
+        let [width, height] = cell;
+        [near, [width - x, height - y]]
+    }
+}
+
 /// How a date table lays its weekday names' row and its rows on device
 /// pixels ([`CalendarWidget::table_placement`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -337,6 +390,11 @@ pub struct CalendarWidget {
     pub holiday: Option<Color>,
     /// The month's and the year's text above the days.
     pub title: TextStyle,
+    /// The weekdays' names above the days. Each property it does not state is
+    /// the day's own text's ([`day_label`](Self::day_label)). Where
+    /// [`table_placement`](Self::table_placement) is stated, that placement's
+    /// rules for the names hold.
+    pub weekday_label: TextStyle,
     /// A row's least height, the weekday names' row too, in logical pixels;
     /// `None` where no source states it. Where the preset derives it from
     /// the body's face, a patch that changes that face takes it away
@@ -367,6 +425,12 @@ pub struct CalendarWidget {
     /// ([`refused_day_fill`](Self::refused_day_fill)). Read only where
     /// `refused_day_fill` is stated.
     pub refused_day_hover_fill: Option<Color>,
+    /// The line over a day that cannot be chosen, beside or in place of
+    /// [`refused_day_fill`](Self::refused_day_fill); `None` where no source
+    /// states it. On today, and on every such day of a disabled calendar, the
+    /// line is not in its own colour but in that of the day's number there,
+    /// [`day_label`](Self::day_label)'s in that state (windows.md E147).
+    pub refused_day_strike: Option<DayStrike>,
     /// The box that opens over the year to enter another one: its fill, its
     /// corners and its padding, which counts from the box's edge and so
     /// holds the [`year_bevel`](Self::year_bevel). Read only where
@@ -463,11 +527,13 @@ impl CalendarWidget {
             origin,
             holiday,
             title,
+            weekday_label: TextStyle::default(),
             cell_min_height,
             cell_extra_width,
             highlight_margin,
             refused_day_fill: None,
             refused_day_hover_fill: None,
+            refused_day_strike: None,
             year_popup: PartStyle::default(),
             year_bevel: None,
             year_field_chars: None,
@@ -528,8 +594,8 @@ impl CalendarWidget {
         ]
     }
 
-    /// A calendar that states nothing: no holiday colour, the title and the
-    /// year's box empty, no metric.
+    /// A calendar that states nothing: no holiday colour, the title, the
+    /// weekdays' names and the year's box empty, no metric.
     pub(crate) fn unstated(origin: WidgetOrigin) -> Self {
         Self::new(origin, None, TextStyle::default(), None, None, None)
     }

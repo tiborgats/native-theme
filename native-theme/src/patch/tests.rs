@@ -1712,6 +1712,12 @@ a_patch_states! {
     also: [
         // gnome-rows.md GN-89.25, GN-89.26
         Adwaita => crate::ButtonInteraction::GtkButton,
+        // windows.md E144
+        Windows11 => crate::ButtonInteraction::WinUiButton,
+        // macos-rows.md F2F-2.1
+        MacosMonterey => crate::ButtonInteraction::NsButton,
+        MacosTahoe => crate::ButtonInteraction::NsButton,
+        MacosGoldenGate => crate::ButtonInteraction::NsButton,
     ]
 }
 
@@ -1945,7 +1951,17 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().slider(SliderPatch::new().tick_length(4.0)));
     widgets(WidgetPatchMap::new().slider(
         SliderPatch::new().interaction(crate::SliderInteraction::QSlider),
-    ))
+    ));
+    also: [
+        // gnome-rows.md GN-92.6
+        Adwaita => crate::SliderInteraction::GtkScale,
+        // windows.md E145
+        Windows11 => crate::SliderInteraction::WinUiSlider,
+        // macos-rows.md F2I-9.1, MAC-48.2
+        MacosMonterey => crate::SliderInteraction::NsSlider,
+        MacosTahoe => crate::SliderInteraction::NsSlider,
+        MacosGoldenGate => crate::SliderInteraction::NsSlider,
+    ]
 }
 
 a_patch_states! {
@@ -2221,13 +2237,13 @@ a_patch_states! {
     ));
     also: [
         // windows-rows.md W-16, W-39
-        Windows11 => crate::DialogButtonShares::Equal { least: 2 },
+        Windows11 => crate::DialogButtonShares::Equal { min_shares:2 },
         // gnome-rows.md GN-56
-        Adwaita => crate::DialogButtonShares::Equal { least: 1 },
+        Adwaita => crate::DialogButtonShares::Equal { min_shares:1 },
         // macos-rows.md F2D-2.1, F2D-2.2
-        MacosMonterey => crate::DialogButtonShares::Equal { least: 1 },
-        MacosTahoe => crate::DialogButtonShares::Equal { least: 1 },
-        MacosGoldenGate => crate::DialogButtonShares::Equal { least: 1 },
+        MacosMonterey => crate::DialogButtonShares::Equal { min_shares:1 },
+        MacosTahoe => crate::DialogButtonShares::Equal { min_shares:1 },
+        MacosGoldenGate => crate::DialogButtonShares::Equal { min_shares:1 },
     ]
 }
 
@@ -2288,7 +2304,9 @@ a_patch_states! {
     widgets(WidgetPatchMap::new().checkbox(CheckboxPatch::new().hover_line_over(true)));
     widgets(WidgetPatchMap::new().checkbox(
         CheckboxPatch::new().check_reveal(crate::MarkReveal::DrawnAlong),
-    ))
+    ));
+    // windows.md E146
+    also: [Windows11 => crate::MarkReveal::DrawnAlong]
 }
 
 a_patch_states! {
@@ -2550,11 +2568,16 @@ fn a_negative_title_padding_is_refused() -> Result<(), String> {
     assert_rejected(
         &ThemePatch::new().widget_rules(
             WidgetPatchMap::new()
-                .group_box(GroupBoxPatch::new().title_padding(Edges::new(0.0, 0.0, -1.0, 0.0))),
+                .group_box(GroupBoxPatch::new().title_padding(Edges::new(0.0, 0.0, -2.0, -1.0))),
         ),
-        "widgets.group_box.title_padding.bottom",
+        "widgets.group_box.title_padding.left",
         "negative",
     )?;
+    // Below the title it may be: a title above the frame that reaches over it.
+    let over = Edges::new(0.0, 11.0, -2.0, 11.0);
+    let theme = patched([ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().group_box(GroupBoxPatch::new().title_padding(over)))]);
+    assert_eq!(theme.group_box.title_padding, Some(over));
     assert_rejected(
         &ThemePatch::new()
             .widget_rules(WidgetPatchMap::new().message(MessagePatch::new().icon_text_gap(-1.0))),
@@ -2936,15 +2959,15 @@ fn spacing_scale_leaves_the_list_container_s_padding() -> Result<(), String> {
     Ok(())
 }
 
-/// `spacing_scale` leaves a control's own sizes as they are: the spin box's step column, the
-/// combo box's room after its text and its editable arrow's place, the slider's marks above only
-/// and the spinner's icon sizes (S §2).
+/// `spacing_scale` leaves a control's own sizes as they are: the spin box's step buttons,
+/// the combo box's room after its text and its editable arrow's place, the slider's marks above
+/// only and the spinner's icon sizes (S §2).
 #[test]
 fn spacing_scale_leaves_a_control_s_own_sizes() {
     let base = breeze();
     let theme = patched([ThemePatch::new().spacing_scale(SCALE)]);
-    assert!(base.input.step_column.is_some());
-    assert_eq!(theme.input.step_column, base.input.step_column);
+    assert!(base.input.step_buttons.is_some());
+    assert_eq!(theme.input.step_buttons, base.input.step_buttons);
     assert!(base.input.text_box_height.is_some());
     assert_eq!(theme.input.text_box_height, base.input.text_box_height);
     assert!(base.combo_box.text_end_room.is_some());

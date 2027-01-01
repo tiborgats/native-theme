@@ -4,7 +4,7 @@ use crate::preset::Theme;
 use crate::query::{
     ButtonQuery, CalendarQuery, ListQuery, MotionPreference, StatusQuery, StyleQuery,
 };
-use crate::style::PartStated;
+use crate::style::{PartStated, fade_states};
 use crate::window::WindowState;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -34,6 +34,107 @@ fn a_tag_and_the_exits_without_a_source_are_unstated() {
         assert_eq!(theme.tooltip.exit_transition, None);
         assert_eq!(theme.popover.exit_transition, None);
     }
+}
+
+/// An Expander's open content stands on a fill of its own, CardBackgroundFillColorSecondary, 16 in
+/// from it, under high contrast on the window's colour (windows.md E26, E141); under a palette the
+/// fill is the palette's at WinUI's alpha, as its other neutral fills are. No other preset states a
+/// ground there.
+#[test]
+fn winui_fills_an_expanders_content() {
+    use crate::reader::{OsColors, OsSurfaceOverrides};
+    let content = |theme: &ResolvedTheme| theme.expander.content(WidgetState::NONE);
+    for (theme, want) in both_schemes()
+        .iter()
+        .zip([srgb8(0xf6f6_f680), srgb8(0xffff_ff08)])
+    {
+        let content = content(theme);
+        assert_eq!(content.fill, Paint::Solid(want));
+        assert_eq!(content.padding, Edges::all(16.0));
+    }
+    let window = Color::from_srgb8(0, 0, 1, 0xff);
+    let colors = OsColors {
+        surfaces: Some(OsSurfaceOverrides {
+            window: Some(SurfaceColors {
+                background: Some(window),
+                ..SurfaceColors::default()
+            }),
+            ..OsSurfaceOverrides::default()
+        }),
+        ..OsColors::default()
+    };
+    let high = Theme::preset(Preset::Windows11)
+        .with_system_overrides(SystemOverrides {
+            color_schemes: vec![((Scheme::Light, Contrast::High), colors)],
+            ..SystemOverrides::default()
+        })
+        .resolve(&ThemeContext::light().with_contrast(Contrast::High));
+    assert_eq!(content(&high).fill, Paint::Solid(window));
+    for (scheme, ctx) in [
+        (Scheme::Light, ThemeContext::light()),
+        (Scheme::Dark, ThemeContext::dark()),
+    ] {
+        let p = distinct_palette(scheme);
+        let want = match scheme {
+            Scheme::Dark => p.foreground.mul_alpha(DARK.card_fill_secondary.a),
+            Scheme::Light => p.surface_bg.mul_alpha(LIGHT.card_fill_secondary.a),
+        };
+        let theme = Theme::preset(Preset::Windows11)
+            .with_palette(p)
+            .resolve(&ctx);
+        assert_eq!(content(&theme).fill, Paint::Solid(want), "{scheme:?}");
+    }
+    for &preset in Preset::ALL {
+        let stated = content(&Theme::preset(preset).resolve_current()).stated;
+        assert_eq!(stated.is_empty(), preset != Preset::Windows11, "{preset:?}");
+    }
+}
+
+/// A day that cannot be chosen has one straight line over it, from the top left to the bottom right
+/// of a square of 1.25 font sizes (windows.md E147); the weekdays' names are the day's text, semibold
+/// (windows-rows.md W-27). No other preset states either.
+#[test]
+fn a_refused_day_is_struck_through() -> TestResult {
+    for (theme, color) in both_schemes()
+        .iter()
+        .zip([srgb8(0x0000_0072), srgb8(0xffff_ff8b)])
+    {
+        let calendar = &theme.calendar;
+        let strike = calendar.refused_day_strike.ok_or("no line")?;
+        assert_eq!(strike, DayStrike::new(color, 1.0, 1.25));
+        assert_eq!(strike.line([40.0; 2], 14.0), [[11.0; 2], [29.0; 2]]);
+        // A text wider than the box: the corners of the box.
+        assert_eq!(strike.line([40.0, 30.0], 40.0), [[0.0; 2], [40.0, 30.0]]);
+        let names = &calendar.weekday_label;
+        let day = calendar.day_label(CalendarQuery::new(WidgetState::NONE));
+        assert_eq!((names.weight, names.size_px), (600, day.size_px));
+        assert_eq!((&names.family, names.color), (&day.family, day.color));
+    }
+    for &preset in Preset::ALL {
+        let calendar = Theme::preset(preset).resolve_current().calendar;
+        let windows = preset == Preset::Windows11;
+        assert_eq!(calendar.refused_day_strike.is_some(), windows, "{preset:?}");
+        let names = &calendar.weekday_label;
+        assert_eq!(!names.stated.is_empty(), windows, "{preset:?}");
+    }
+    let [button_text, highlight, highlight_text, gray] =
+        [2, 3, 4, 5].map(|b| Color::from_srgb8(0, 0, b, 0xff));
+    let high = Theme::preset(Preset::Windows11)
+        .with_system_overrides(high_contrast_system(
+            button_text,
+            Some([highlight, highlight_text]),
+            gray,
+        ))
+        .resolve(&ThemeContext::light().with_contrast(Contrast::High));
+    let strike = high.calendar.refused_day_strike.ok_or("no line")?;
+    assert_eq!(strike.color, button_text);
+    // The names and the days' numbers are of one brush, CalendarItemForeground (windows.md E130).
+    let day = high
+        .calendar
+        .day_label(CalendarQuery::new(WidgetState::NONE));
+    assert_eq!(high.calendar.weekday_label.color, button_text);
+    assert_eq!(day.color, button_text);
+    Ok(())
 }
 
 /// The left button's press, Ctrl alone, the control moved and the focus leaving it close a tooltip
@@ -949,8 +1050,10 @@ fn a_face_no_row_measures_states_no_baseline() {
 /// With *Animation effects* off every change between states ends at once
 /// (windows.md E101): `MotionPreference::Reduced`, which the reader gives for
 /// it, collapses the exits, the motion tokens and the parts' transitions, the
-/// scroll bar's wait with them, as `None` does. The preset states no entrance
-/// of the dialog.
+/// scroll bar's wait with them, as `None` does. The one exception is the fade
+/// of a scroll bar that hides: it was measured with the effects off too
+/// (windows-rows.md W-99), so `Reduced` keeps it, and the application's own
+/// `None` ends it. The preset states no entrance of the dialog.
 #[test]
 fn reduced_motion_ends_every_change_at_once() {
     let resolve = |motion: MotionPreference| {
@@ -969,6 +1072,15 @@ fn reduced_motion_ends_every_change_at_once() {
         // windows.md E74, E75, E18
         [Some((83, 0)), Some((83, 84)), Some((167, 0))]
     );
+    for (motion, hides) in [
+        (MotionPreference::Full, 123),
+        (MotionPreference::Reduced, 123),
+        (MotionPreference::None, 0),
+    ] {
+        let fade = resolve(motion).scrollbar.hide_transition;
+        let fade = fade.map(|t| (t.duration_ms, t.delay_ms));
+        assert_eq!(fade, Some((hides, 0)), "{motion:?}");
+    }
     for motion in [MotionPreference::None, MotionPreference::Reduced] {
         let theme = resolve(motion);
         assert_eq!(exits(&theme), [Some((0, 0)); 3], "{motion:?}");
@@ -977,9 +1089,6 @@ fn reduced_motion_ends_every_change_at_once() {
         let changes = [
             theme.motion_tokens.fast,
             theme.motion_tokens.standard,
-            theme.button.body(ButtonQuery::new(none)).transition,
-            theme.toolbar.button(none).transition,
-            theme.segmented_control.segment(none).transition,
             theme.switch.track(none).transition,
             theme.switch.thumb(none).transition,
             theme.radio.dot(WidgetState::HOVER).transition,
@@ -989,7 +1098,7 @@ fn reduced_motion_ends_every_change_at_once() {
         ];
         assert_eq!(
             changes.map(|change| change.map(|t| (t.duration_ms, t.delay_ms))),
-            [Some((0, 0)); 11],
+            [Some((0, 0)); 8],
             "{motion:?}"
         );
         assert_eq!(theme.dialog.entrance, None, "{motion:?}");
@@ -1839,7 +1948,7 @@ fn a_dialog_s_buttons_share_the_row() {
         let dialog = &theme.dialog;
         assert_eq!(
             dialog.button_row_shares,
-            Some(DialogButtonShares::Equal { least: 2 })
+            Some(DialogButtonShares::Equal { min_shares: 2 })
         );
         assert_eq!(dialog.text_align, Some(DialogTextAlign::Start));
     }
@@ -2003,10 +2112,10 @@ fn busy_bars_and_spinners_move_as_winui_s() {
         assert_eq!(bar.indeterminate_period_ms, Some(2000));
         let curve = Timing::CubicBezier(0.4, 0.0, 0.6, 1.0);
         assert_eq!(
-            bar.busy_motion,
-            Some(BusyMotion::Segments(Arc::from([
-                BusySegment::new(0.4, -0.4, 1.2, 0, 1500, curve),
-                BusySegment::new(0.6, -0.9, 0.996, 750, 2000, curve),
+            bar.indeterminate_motion,
+            Some(IndeterminateMotion::Segments(Arc::from([
+                IndeterminateSegment::new(0.4, -0.4, 1.2, 0, 1500, curve),
+                IndeterminateSegment::new(0.6, -0.9, 0.996, 750, 2000, curve),
             ])))
         );
         let spinner = &theme.spinner;
@@ -3014,7 +3123,7 @@ fn the_focus_visual_is_two_rings_and_a_list_row_s_lies_inside_it() -> TestResult
             (theme.checkbox.container(WidgetState::NONE), 1.0, 5.0, 8.0),
             (theme.radio.container(WidgetState::NONE), 1.0, 5.0, 8.0),
             (theme.slider.container(WidgetState::NONE), -2.0, 5.0, 6.5),
-            (theme.switch.track(WidgetState::NONE), 6.0, 5.0, 8.0),
+            (theme.switch.container(WidgetState::NONE), 6.0, 5.0, 8.0),
             (theme.sidebar.item(WidgetState::NONE), 0.0, 2.0, 3.0),
         ] {
             let Some(control_ring) = part.focus.as_deref() else {
@@ -3867,19 +3976,62 @@ fn change(transition: Option<Transition>) -> Option<(u32, u32, bool)> {
     })
 }
 
-/// What fades and what changes at once (windows.md E132): a button's fill in 83 ms, a field's, a
-/// row's and a box's in one frame. Unstated, a toolkit's own fade, or its jump, would stay.
+/// The fill of a push button, a tool button and a segment goes to the next state's in 83 ms,
+/// their line and text at once (windows.md E132): a fade per state, of the fill alone, and no
+/// transition of the whole part. A release that checks the button starts at the pressed fill, and
+/// under no motion nothing fades.
 #[test]
-fn a_button_fades_and_a_row_changes_at_once() {
+fn winui_fades_the_fill_alone() -> TestResult {
+    let parts = |theme: &ResolvedTheme| {
+        [
+            (
+                theme.button.body(ButtonQuery::new(REST)),
+                WidgetState::CHECKED,
+            ),
+            (theme.toolbar.button(REST), WidgetState::CHECKED),
+            (theme.segmented_control.segment(REST), WidgetState::SELECTED),
+        ]
+    };
     for theme in both_schemes() {
-        for (name, part) in [
-            ("button", theme.button.body(ButtonQuery::new(REST))),
-            ("tool button", theme.toolbar.button(REST)),
-            ("segment", theme.segmented_control.segment(REST)),
-            ("switch", theme.switch.track(REST)),
-        ] {
-            assert_eq!(change(part.transition), Some((83, 0, false)), "{name}");
+        for (part, chosen) in parts(&theme) {
+            assert_eq!(part.transition, None, "{chosen:?}");
+            let fades = part.stated_fades().ok_or("no fades")?;
+            assert_eq!(
+                fades.iter().map(|fade| fade.flags).collect::<Vec<_>>(),
+                [HOVER, PRESSED, chosen, DISABLED]
+            );
+            for fade in fades {
+                assert_eq!(fade.properties, PartStated::FILL);
+                assert_eq!(fade.drawn, FadeDrawn::Both);
+                assert_eq!(change(Some(fade.transition)), Some((83, 0, false)));
+            }
+            let released = [None, Some(1.0), Some(0.0), None];
+            let states = fade_states(fades, HOVER | chosen, PartStated::FILL, &released)
+                .ok_or("one property")?;
+            let whole = states.iter().filter(|(_, weight)| *weight == 1.0);
+            assert_eq!(
+                whole.map(|(state, _)| *state).collect::<Vec<_>>(),
+                [HOVER | PRESSED]
+            );
         }
+    }
+    for motion in [MotionPreference::None, MotionPreference::Reduced] {
+        let still = ThemeContext::light().with_motion(motion);
+        for (part, _) in parts(&Theme::preset(Preset::Windows11).resolve(&still)) {
+            let fades = part.stated_fades().ok_or("no fades")?;
+            assert!(fades.iter().all(|fade| !fade.runs(true, 0.0)));
+        }
+    }
+    Ok(())
+}
+
+/// What fades and what changes at once (windows.md E132): the switch's track in 83 ms, a field's,
+/// a row's and a box's look in one frame. Unstated, a toolkit's own fade, or its jump, would stay.
+#[test]
+fn a_switch_fades_and_a_row_changes_at_once() {
+    for theme in both_schemes() {
+        let track = theme.switch.track(REST);
+        assert_eq!(change(track.transition), Some((83, 0, false)));
         for (name, part) in [
             ("check box", theme.checkbox.indicator(REST)),
             ("radio button", theme.radio.indicator(REST)),
@@ -4092,7 +4244,7 @@ fn every_control_the_keys_reach_has_its_ring() {
         for (name, part) in [
             ("check box", theme.checkbox.container(REST)),
             ("radio button", theme.radio.container(REST)),
-            ("switch", theme.switch.track(REST)),
+            ("switch", theme.switch.container(REST)),
             ("slider", theme.slider.container(REST)),
             ("list", theme.list.row(ListQuery::new(REST))),
             ("sidebar", theme.sidebar.item(REST)),
@@ -4109,6 +4261,26 @@ fn every_control_the_keys_reach_has_its_ring() {
             ("expander", theme.expander.header(REST)),
         ] {
             assert!(!part.stated.contains(PartStated::FOCUS), "{name}");
+        }
+    }
+}
+
+/// The switch's ring goes round its track and its content alike (windows.md E134): the box of both
+/// states it, and the track states that it has none. On the track alone the ring left the On and
+/// Off text outside.
+#[test]
+fn winuis_switch_rings_its_content() {
+    for theme in both_schemes() {
+        for state in [REST, WidgetState::FOCUS_VISIBLE, WidgetState::CHECKED] {
+            let track = theme.switch.track(state);
+            assert!(track.stated.contains(PartStated::FOCUS), "{state:?}");
+            assert_eq!(track.focus, None, "{state:?}");
+            let ring = theme.switch.container(state).focus;
+            let ring = ring
+                .as_deref()
+                .map(|r| (r.offset, r.offset_sides, r.corners));
+            let want = (6.0, Some(5.0), Some(Corners::uniform(8.0)));
+            assert_eq!(ring, Some(want), "{state:?}");
         }
     }
 }
@@ -4263,8 +4435,57 @@ fn an_icon_has_the_colour_of_its_text() {
                 "tool bar, {state:?}"
             );
         }
-        let icon = theme.message.icon(StatusKind::Error);
-        assert_eq!(icon.rendering_mode, IconRenderingMode::Palette);
+    }
+}
+
+/// The InfoBar's icon is two glyphs of one colour each: a disc in the kind's colour and, on it, the
+/// kind's symbol in TextFillColorInverse, both 16 (windows.md E140, windows-rows.md W-64); under high
+/// contrast the highlight and its text (W-108). One picture in the kind's colour had no symbol. No
+/// other preset lays a picture on a message's icon.
+#[test]
+fn an_info_bar_has_a_disc_and_a_symbol() {
+    let kinds = STATUS_KINDS;
+    let inverse = [srgb8(0xffff_ffff), srgb8(0x0000_00e4)];
+    for (theme, inverse) in both_schemes().iter().zip(inverse) {
+        let colors = &theme.colors;
+        let fills = [
+            colors.error.fill,
+            colors.warning.fill,
+            colors.success.fill,
+            colors.info.fill,
+        ];
+        for (kind, fill) in kinds.into_iter().zip(fills) {
+            let (icon, symbol) = (theme.message.icon(kind), theme.message.symbol(kind));
+            assert_eq!((icon.color, symbol.color), (fill, inverse), "{kind:?}");
+            for part in [icon, symbol] {
+                assert_eq!(part.size, 16.0, "{kind:?}");
+                assert_eq!(part.rendering_mode, IconRenderingMode::Monochrome);
+            }
+        }
+    }
+    let [button_text, highlight, highlight_text, gray] =
+        [2, 3, 4, 5].map(|b| Color::from_srgb8(0, 0, b, 0xff));
+    let high = Theme::preset(Preset::Windows11)
+        .with_system_overrides(high_contrast_system(
+            button_text,
+            Some([highlight, highlight_text]),
+            gray,
+        ))
+        .resolve(&ThemeContext::light().with_contrast(Contrast::High));
+    for kind in kinds {
+        assert_eq!(high.message.icon(kind).color, highlight, "{kind:?}");
+        assert_eq!(high.message.symbol(kind).color, highlight_text, "{kind:?}");
+    }
+    for &preset in Preset::ALL {
+        let symbol = Theme::preset(preset)
+            .resolve_current()
+            .message
+            .symbol(StatusKind::Error);
+        assert_eq!(
+            symbol.stated.is_empty(),
+            preset != Preset::Windows11,
+            "{preset:?}"
+        );
     }
 }
 
@@ -4387,7 +4608,7 @@ fn an_editable_combo_box_has_a_box_behind_its_arrow() {
             (DISABLED, None),
             (DISABLED | HOVER | PRESSED, None),
         ] {
-            let area = combo.edit_arrow_area(state);
+            let area = combo.edit_arrow_button(state);
             assert_eq!(
                 area.fill,
                 fill.map_or(Paint::None, |fill| Paint::Solid(srgb8(fill))),
@@ -4398,7 +4619,7 @@ fn an_editable_combo_box_has_a_box_behind_its_arrow() {
             assert_eq!(area.margin, Edges::all(4.0), "{state:?}");
             assert_eq!(area.min_size, [Some(30.0), None], "{state:?}");
             assert_eq!(area.max_size, [Some(30.0), None], "{state:?}");
-            assert_eq!(combo.arrow_area(state), PartStyle::default(), "{state:?}");
+            assert_eq!(combo.arrow_button(state), PartStyle::default(), "{state:?}");
         }
     }
 }
@@ -4446,7 +4667,7 @@ fn the_title_bar_is_as_measured() {
         let bar = window.title_bar(WindowState::default());
         assert!(bar.stated.contains(PartStated::STROKE));
         assert_eq!(bar.stroke, Stroke::None);
-        assert_eq!(window.title_place, Some(TitleAlign::Start));
+        assert_eq!(window.title_align, Some(TitleAlign::Start));
         assert_eq!(window.title_bar_height(maximized), None);
         let bar = window.title_bar(maximized);
         assert!(bar.stated.contains(PartStated::CORNERS));

@@ -22,8 +22,9 @@ pub struct ExpanderWidget {
     /// The space between the arrow and the header's text, in logical
     /// pixels; `None` where no source states it.
     pub arrow_gap: Option<f32>,
-    /// The indent of the content below the header, in logical pixels;
-    /// `None` where no source states it.
+    /// The indent of the content below the header, in logical pixels, read
+    /// where [`content`](Self::content) states no padding; `None` where no
+    /// source states it.
     pub content_indent: Option<f32>,
     /// Whether the expander draws its frame; `None` where no source states
     /// it.
@@ -39,6 +40,7 @@ pub struct ExpanderWidget {
     pub(crate) header_label: TextRules,
     pub(crate) arrow: IconRules,
     pub(crate) arrow_button: PartRules,
+    pub(crate) content: PartRules,
 }
 
 /// The parts of an expander for one query.
@@ -55,6 +57,8 @@ pub struct ExpanderParts {
     pub arrow: IconStyle,
     /// The box round the disclosure arrow.
     pub arrow_button: PartStyle,
+    /// The box of the open content.
+    pub content: PartStyle,
 }
 
 impl ExpanderWidget {
@@ -86,6 +90,7 @@ impl ExpanderWidget {
             header_label,
             arrow,
             arrow_button: unstated_part(),
+            content: unstated_part(),
         }
     }
 
@@ -146,6 +151,16 @@ impl ExpanderWidget {
         self.arrow_button.eval(&query.into())
     }
 
+    /// The style for `query` of the open content's box, from the header's
+    /// foot to the [`container`](Self::container)'s edge, inside its line:
+    /// its fill and its padding. Its lower corners are the container's.
+    /// Where it states nothing, nothing is drawn there and the container's
+    /// fill shows.
+    #[must_use]
+    pub fn content(&self, query: impl Into<StyleQuery>) -> PartStyle {
+        self.content.eval(&query.into())
+    }
+
     /// Every part's style for `query`.
     #[must_use]
     pub fn parts(&self, query: impl Into<StyleQuery>) -> ExpanderParts {
@@ -156,6 +171,7 @@ impl ExpanderWidget {
             header_label: self.header_label.eval(&query),
             arrow: self.arrow.eval(&query),
             arrow_button: self.arrow_button.eval(&query),
+            content: self.content.eval(&query),
         }
     }
 
@@ -168,6 +184,7 @@ impl ExpanderWidget {
             ("expander.header_label", self.header_label.dead_rules()),
             ("expander.arrow", self.arrow.dead_rules()),
             ("expander.arrow_button", self.arrow_button.dead_rules()),
+            ("expander.content", self.content.dead_rules()),
         ]
     }
 }

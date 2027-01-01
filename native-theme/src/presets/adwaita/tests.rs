@@ -1342,8 +1342,8 @@ fn an_inactive_window_s_title_is_at_half_opacity() {
 
 /// From right to left three things change: the side bar's line, which stays on the edge to the
 /// content, the left one there (gnome.md 3.22), and would lie on the window's were it stated for
-/// the right edge alone; the corners of an editable combo box's arrow, round at its end; and the
-/// side of the scroll handle's distance
+/// the right edge alone; the corners of an editable combo box's arrow, round at its end, and its
+/// line toward the entry; and the side of the scroll handle's distance
 /// ([`the_scroll_handle_stands_at_its_distance_from_the_edge`]).
 #[test]
 fn right_to_left_moves_a_line_an_arrow_s_corners_and_the_scroll_handle_alone() {
@@ -1364,7 +1364,7 @@ fn right_to_left_moves_a_line_an_arrow_s_corners_and_the_scroll_handle_alone() {
             rtl.sidebar.container(WidgetState::NONE).stroke,
             Stroke::sides(none(), none(), none(), line(), StrokeAlign::Inside)
         );
-        let arrow = |theme: &ResolvedTheme| theme.combo_box.edit_arrow_area(WidgetState::NONE);
+        let arrow = |theme: &ResolvedTheme| theme.combo_box.edit_arrow_button(WidgetState::NONE);
         let round = |left: f32, right: f32| CornerRadius::PerCorner {
             top_left: left,
             top_right: right,
@@ -1376,7 +1376,7 @@ fn right_to_left_moves_a_line_an_arrow_s_corners_and_the_scroll_handle_alone() {
         rtl.context = ctx.clone();
         rtl.sidebar.container = ltr.sidebar.container.clone();
         rtl.scrollbar.thumb = ltr.scrollbar.thumb.clone();
-        rtl.combo_box.edit_arrow_area = ltr.combo_box.edit_arrow_area.clone();
+        rtl.combo_box.edit_arrow_button = ltr.combo_box.edit_arrow_button.clone();
         assert_eq!(rtl, ltr);
     }
 }
@@ -1903,6 +1903,7 @@ fn a_part_with_its_own_ring_offset_states_its_ring() -> TestResult {
             global.timeout_ms = Some(3000);
             global.transition = Some(STATE_TRANSITION);
             global.exit_transition = Some(STATE_TRANSITION);
+            global.travel = Some(FocusTravel::new(4.0, 6.0));
             assert_eq!(theme.focus_ring, global);
             // An editable combo box has an entry's ring round its text and the keyboard's round
             // its arrow (gnome-rows.md GN-92.28); without them one stood round the whole box.

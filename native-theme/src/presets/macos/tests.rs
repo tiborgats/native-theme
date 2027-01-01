@@ -15,6 +15,12 @@ const PRESETS: [Preset; 3] = [
     Preset::MacosGoldenGate,
 ];
 
+/// Half the part's height, in the continuous curve.
+const CONTINUOUS_PILL: Corners = Corners {
+    radius: CornerRadius::Pill,
+    curve: CornerCurve::Continuous,
+};
+
 /// Every preset, each in both schemes.
 fn every_theme() -> Vec<(Preset, ResolvedTheme)> {
     PRESETS
@@ -35,6 +41,87 @@ fn the_tool_bar_states_no_line_and_no_corners() {
         assert!(!bar.stated.contains(PartStated::STROKE), "{preset:?}");
         assert!(!bar.stated.contains(PartStated::CORNERS), "{preset:?}");
         assert_eq!(bar.stroke, Stroke::None, "{preset:?}");
+    }
+}
+
+/// The last button of a tool bar ends 12 before the window on macOS 15, 8 on macOS 26 and 27
+/// (MAC-60.60); from right to left that is the left end. The room at the other end is macOS 15's 8
+/// (platform-facts.md §2.13), which no source gives for the two others.
+#[test]
+fn a_tool_bar_ends_before_the_window_does() {
+    for (preset, scheme) in every_scheme() {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let bar = |ctx: &ThemeContext| {
+            let theme = Theme::preset(preset).resolve(ctx);
+            let bar = theme.toolbar.bar(WidgetState::NONE);
+            let stated = |side| bar.stated.contains(side);
+            [
+                stated(PartStated::PADDING_LEFT).then_some(bar.padding.left),
+                stated(PartStated::PADDING_RIGHT).then_some(bar.padding.right),
+            ]
+        };
+        let want = if preset == Preset::MacosMonterey {
+            [Some(8.0), Some(12.0)]
+        } else {
+            [None, Some(8.0)]
+        };
+        assert_eq!(bar(&ctx), want, "{preset:?}");
+        let [left, right] = want;
+        let rtl = ctx.with_direction(Direction::Rtl);
+        assert_eq!(bar(&rtl), [right, left], "{preset:?}");
+    }
+}
+
+/// Under Increase Contrast macOS 27 draws a line of one row under the title bar and one of two
+/// under a table's header, in dark of two colours, the lighter one below (MAC-57.31).
+#[test]
+fn golden_gate_s_lines_under_increase_contrast() {
+    for (scheme, title, header, above) in [
+        (Scheme::Light, 0x0059_5959, (2.0, 0x0059_5959), None),
+        (
+            Scheme::Dark,
+            0x00af_afaf,
+            (1.0, 0x00af_afaf),
+            Some(0x0086_8686),
+        ),
+    ] {
+        let ctx = ThemeContext::default()
+            .with_scheme(scheme)
+            .with_contrast(Contrast::Increased);
+        let theme = Theme::preset(Preset::MacosGoldenGate).resolve(&ctx);
+        let foot = |width: f32, color: u32, align: StrokeAlign| {
+            let side = StrokeSide {
+                width,
+                paint: Paint::Solid(hex(color)),
+            };
+            let none = StrokeSide::default;
+            Stroke::sides(none(), none(), side, none(), align)
+        };
+        assert_eq!(
+            theme.window.title_bar(WindowState::default()).stroke,
+            foot(1.0, title, StrokeAlign::Outside),
+            "{scheme:?}"
+        );
+        let (width, color) = header;
+        let header = theme.list.header(ListQuery::new(WidgetState::NONE));
+        assert_eq!(
+            header.stroke,
+            foot(width, color, StrokeAlign::Inside),
+            "{scheme:?}"
+        );
+        let row = above.map(|color| ShadowLayer {
+            offset_x: 0.0,
+            offset_y: -1.0,
+            blur: 0.0,
+            spread: 0.0,
+            color: hex(color),
+            inset: true,
+        });
+        assert_eq!(
+            header.shadows.as_deref(),
+            row.as_ref().map(std::slice::from_ref),
+            "{scheme:?}"
+        );
     }
 }
 
@@ -620,10 +707,10 @@ fn the_control_sizes_state_their_heights() {
                 .field(InputQuery::new(WidgetState::NONE).size(size));
             assert_eq!(field.min_size[1], Some(input), "{preset:?} {size:?}");
         }
-        // macos-rows.md MAC-CTL-5.1.
+        // macos-rows.md MAC-CTL-5.1; fits.md C21.
         let (height, corners) = match preset {
             Preset::MacosMonterey => (22.0, Corners::uniform(5.0)),
-            _ => (24.0, Corners::pill()),
+            _ => (24.0, CONTINUOUS_PILL),
         };
         let search = theme
             .input
@@ -637,8 +724,8 @@ fn the_control_sizes_state_their_heights() {
 }
 
 /// The segments and, where its knob was read, the switch follow the control
-/// size (macos.md E48; macos-rows.md MAC-RDS-1.4, 1.5, 1.9, 2.2): without the
-/// size rules every size is the regular one.
+/// size (macos.md E48; macos-rows.md MAC-RDS-1.4, 1.5, 1.9; macOS 26's
+/// corners, fits.md C9): without the size rules every size is the regular one.
 #[test]
 fn the_segments_and_the_switch_follow_the_control_size() {
     let sizes = [
@@ -651,14 +738,14 @@ fn the_segments_and_the_switch_follow_the_control_size() {
         (
             Preset::MacosMonterey,
             [15.0, 18.0, 22.0, 30.0],
-            [5.0; 4],
+            [5.0; 4].map(Corners::uniform),
             [[26.0, 15.0], [32.0, 18.0], [38.0, 22.0], [38.0, 22.0]],
             [13.0, 16.0, 20.0, 20.0],
         ),
         (
             Preset::MacosTahoe,
             [16.0, 20.0, 24.0, 28.0],
-            [3.875, 4.875, 6.0, 14.0],
+            [4.0, 5.0, 6.0, 14.0].map(Corners::continuous),
             [[54.0, 24.0]; 4],
             [20.0; 4],
         ),
@@ -672,7 +759,7 @@ fn the_segments_and_the_switch_follow_the_control_size() {
                     control.segment(query).min_size[1],
                     control.track(query).corners
                 ),
-                (Some(heights[i]), Corners::uniform(corners[i])),
+                (Some(heights[i]), corners[i]),
                 "{preset:?} {size:?}"
             );
             let on: StyleQuery = StyleQuery::new(WidgetState::CHECKED).size(size);
@@ -1397,7 +1484,7 @@ fn the_toolbar_button_takes_its_measured_states() -> TestResult {
         let t = &theme.toolbar;
         let corners = match preset {
             Preset::MacosMonterey => Corners::uniform(5.0),
-            _ => Corners::pill(),
+            _ => CONTINUOUS_PILL,
         };
         for state in [WidgetState::NONE, WidgetState::HOVER, checked] {
             assert_eq!(t.button(state).corners, corners, "{preset:?} {scheme:?}");
@@ -2289,7 +2376,7 @@ fn right_to_left_mirrors_the_pop_up_button_s_the_title_bar_s_and_the_scroll_bar_
             assert_ne!(r.stated, l.stated, "{preset:?}");
             // Up to macOS 15 the accent square stands 2 from the field's trailing edge; macOS 26
             // has none.
-            let square = |t: &ResolvedTheme| t.combo_box.arrow_area(WidgetState::NONE).margin;
+            let square = |t: &ResolvedTheme| t.combo_box.arrow_button(WidgetState::NONE).margin;
             let (l, r) = (square(&ltr), square(&rtl));
             let inset = if preset == Preset::MacosMonterey {
                 2.0
@@ -2314,6 +2401,7 @@ fn right_to_left_mirrors_the_pop_up_button_s_the_title_bar_s_and_the_scroll_bar_
             same.window = ltr.window.clone();
             same.scrollbar.thumb = ltr.scrollbar.thumb.clone();
             same.scrollbar.track = ltr.scrollbar.track.clone();
+            same.toolbar.bar = ltr.toolbar.bar.clone();
             assert_eq!(same, ltr, "{preset:?}");
         }
     }
@@ -2405,25 +2493,44 @@ fn an_alert_s_buttons_and_texts_stand_as_measured() {
         let dialog = &theme.dialog;
         assert_eq!(
             dialog.button_row_shares,
-            Some(DialogButtonShares::Equal { least: 1 })
+            Some(DialogButtonShares::Equal { min_shares: 1 })
         );
-        assert_eq!(dialog.button_row_most, Some(2));
+        assert_eq!(dialog.button_row_max, Some(2));
         assert_eq!(dialog.button_stack_gap, Some(6.0));
         assert_eq!(dialog.button.min_size, [None, Some(28.0)]);
-        // 26's large push button is a capsule (MAC-RDS-2.1); 15's alert button's corners are
-        // rounder than its push button's (MAC-60.49)
+        // 26's large push button is a capsule (MAC-RDS-2.1), its ends the continuous curve
+        // (fits.md C2); 15's alert button's corners are rounder than its push button's (MAC-60.49)
         let corners = match preset {
-            Preset::MacosMonterey => 5.8,
-            _ => 14.0,
+            Preset::MacosMonterey => Corners::uniform(5.8),
+            _ => Corners::continuous(14.0),
         };
         assert!(dialog.button.stated.contains(PartStated::CORNERS));
-        assert_eq!(dialog.button.corners, Corners::uniform(corners));
-        let align = if preset == Preset::MacosTahoe {
-            DialogTextAlign::StartWithBody
-        } else {
-            DialogTextAlign::Center
+        assert_eq!(dialog.button.corners, corners);
+        // 15 sets its Cancel apart (F2D-2.4)
+        let before_cancel = (preset == Preset::MacosMonterey).then_some(16.0);
+        assert_eq!(dialog.button_stack_cancel_gap, before_cancel, "{preset:?}");
+        let align = match preset {
+            Preset::MacosMonterey => Some(DialogTextAlign::Center),
+            Preset::MacosTahoe => Some(DialogTextAlign::StartWithBody),
+            _ => continue,
         };
-        assert_eq!(dialog.text_align, Some(align), "{preset:?}");
+        assert_eq!(dialog.text_align, align, "{preset:?}");
+    }
+}
+
+/// macOS 27's alert leads with a control of the application's, with the check box that keeps it
+/// from being shown again and with a long informative text, and is centred with a short one
+/// (measured/macos-rows.md MAC-58.8).
+#[test]
+fn golden_gates_alert_leads_with_content() {
+    for (_, theme) in every_theme()
+        .into_iter()
+        .filter(|(preset, _)| *preset == Preset::MacosGoldenGate)
+    {
+        assert_eq!(
+            theme.dialog.text_align,
+            Some(DialogTextAlign::StartWithContent { body_lines: 12 })
+        );
     }
 }
 
@@ -2454,8 +2561,8 @@ fn a_pop_up_s_chosen_row_has_the_menu_s_check() {
             "{preset:?}: {ink:?}"
         );
         assert_eq!(column.map(|[_, room]| room), Some(room), "{preset:?}");
-        let place = column.map(|[inset, room]| RowCheckPlace::Leading { inset, room });
-        assert_eq!(theme.combo_box.item_check_place, place, "{preset:?}");
+        let place = column.map(|[inset, room]| RowCheckPlacement::Leading { inset, room });
+        assert_eq!(theme.combo_box.item_check_placement, place, "{preset:?}");
     }
 }
 
@@ -2720,11 +2827,12 @@ fn the_spinner_is_a_wheel_of_spokes_that_turns_under_reduced_motion() {
 #[test]
 fn the_busy_bar_moves_as_its_generation_s() {
     for (preset, theme) in every_theme() {
-        let motion = theme.progress_bar.busy_motion;
+        let motion = theme.progress_bar.indeterminate_motion;
         if preset != Preset::MacosMonterey {
-            assert_eq!(motion, Some(BusyMotion::GrowShrink));
+            assert_eq!(motion, Some(IndeterminateMotion::GrowShrink));
         } else {
-            let slides = matches!(motion, Some(BusyMotion::Slide { length }) if length < 0.5);
+            let slides =
+                matches!(motion, Some(IndeterminateMotion::Slide { length }) if length < 0.5);
             assert!(slides, "{motion:?}");
         }
     }
@@ -2772,13 +2880,179 @@ fn the_check_box_and_its_mark_follow_the_control_size() {
             let side = [Some(widths[i]); 2];
             let check = theme.checkbox.indicator(on);
             assert_eq!(check.min_size, side, "{preset:?} {size:?}");
-            assert_eq!(check.corners, Corners::uniform(corners[i]));
+            assert_eq!(check.corners.radius, CornerRadius::Uniform(corners[i]));
             assert_eq!(theme.radio.indicator(on).min_size, side);
             let mark = theme.checkbox.checkmark(on);
             assert_eq!(mark.size, widths[i], "{preset:?} {size:?}");
             assert_eq!(mark.stroke_width, Some(strokes[i]));
             let dot = theme.radio.dot(on).min_size;
             assert_eq!(dot, [Some(dots[i]); 2], "{preset:?} {size:?}");
+        }
+    }
+}
+
+/// On macOS 26 and 27 the corners that fit the continuous curve better have it
+/// (fits.md C1, C2, C4 to C11, C14, C16, C20 to C22), with the alert's buttons,
+/// which are large push buttons, the pop-up button's list, which is a menu
+/// (MENUS-5.1), and the text area, which is drawn as a text field; macOS 15's
+/// are circles (macos.md 1, 44, 48, MAC-43.2, MAC-60.49, MAC-RDS-2.6). The
+/// parts of the last list are circles in all three. The menu item, whose shape
+/// the drop-down list's has, macOS 26's side bar item, the tag and the
+/// progress bar's fill were fitted as such (C13, C15, C19, C23), and macOS
+/// 26's tooltip is square (C17); macOS 27's tab and tooltip, the progress bar's track and the scroll
+/// bar's handle do not tell the two apart (C12, C18, C23, MAC-60.46); macOS
+/// 27's side bar item has no row, as no capture shows it. Without the curve
+/// 26's would be circles of these radii, which lie further from the captures.
+#[test]
+fn the_corners_fitted_as_continuous_are_so_on_26_and_27_alone() {
+    let none = WidgetState::NONE;
+    let sizes = [
+        ControlSize::Mini,
+        ControlSize::Small,
+        ControlSize::Regular,
+        ControlSize::Large,
+    ];
+    for (preset, theme) in every_theme() {
+        let circles = preset == Preset::MacosMonterey;
+        let fitted: fn(f32) -> Corners = if circles {
+            Corners::uniform
+        } else {
+            Corners::continuous
+        };
+        let (buttons, boxes, segments) = if circles {
+            ([5.0; 4], [3.5; 4], [5.0; 4])
+        } else {
+            (
+                [4.0, 5.0, 6.0, 14.0],
+                [3.5, 4.5, 5.5, 6.5],
+                [4.0, 5.0, 6.0, 14.0],
+            )
+        };
+        // the text field's and the editable combo box's, by size (C8, MAC-RDS-2.6)
+        let (inputs, edits) = match preset {
+            Preset::MacosMonterey => ([0.0; 4], [3.0, 4.0, 5.0, 5.0]),
+            Preset::MacosTahoe => ([4.0, 5.0, 6.0, 6.0], [6.0, 6.0, 6.0, 7.0]),
+            _ => ([4.0, 5.0, 6.0, 7.0], [4.0, 5.0, 6.0, 7.0]),
+        };
+        let segmented = &theme.segmented_control;
+        for (i, size) in sizes.into_iter().enumerate() {
+            let query: StyleQuery = StyleQuery::new(none).size(size);
+            let button = theme.button.body(ButtonQuery::new(none).size(size));
+            let field = theme.input.field(InputQuery::new(none).size(size));
+            for (part, corners, radius) in [
+                ("button.body", button.corners, buttons[i]),
+                (
+                    "combo_box.field",
+                    theme.combo_box.field(query).corners,
+                    buttons[i],
+                ),
+                (
+                    "checkbox.indicator",
+                    theme.checkbox.indicator(query).corners,
+                    boxes[i],
+                ),
+                ("input.field", field.corners, inputs[i]),
+                (
+                    "segmented_control.track",
+                    segmented.track(query).corners,
+                    segments[i],
+                ),
+                (
+                    "segmented_control.segment",
+                    segmented.segment(query).corners,
+                    segments[i],
+                ),
+            ] {
+                assert_eq!(corners, fitted(radius), "{preset:?} {part} {size:?}");
+            }
+            let edit = theme.combo_box.edit_field(query);
+            assert!(
+                edit.stated.contains(PartStated::CORNERS),
+                "{preset:?} {size:?}"
+            );
+            assert_eq!(edit.corners, fitted(edits[i]), "{preset:?} {size:?}");
+        }
+        let [window, menu, dialog, button, popover] = if circles {
+            [10.0, 5.0, 10.0, 5.8, 10.0]
+        } else {
+            [16.0, 12.0, 26.0, 14.0, 21.0]
+        };
+        let [highlight, boxed, groove, text_area] = if circles {
+            [5.0, 5.0, 2.0, 0.0]
+        } else {
+            [8.0, 12.0, 3.0, 6.0]
+        };
+        let frame = theme.window.frame(WindowState::default());
+        for (part, corners, radius) in [
+            ("window.frame", frame.corners, window),
+            ("menu.panel", theme.menu.panel(none).corners, menu),
+            ("combo_box.list", theme.combo_box.list(none).corners, menu),
+            ("dialog.panel", theme.dialog.panel.corners, dialog),
+            ("dialog.button", theme.dialog.button.corners, button),
+            ("popover.panel", theme.popover.panel.corners, popover),
+            (
+                "text_area.field",
+                theme.text_area.field(none).corners,
+                text_area,
+            ),
+            (
+                "list.highlight",
+                theme.list.highlight(none).corners,
+                highlight,
+            ),
+            ("card.container", theme.card.container(none).corners, boxed),
+            (
+                "group_box.container",
+                theme.group_box.container(none).corners,
+                boxed,
+            ),
+            ("slider.track", theme.slider.track(none).corners, groove),
+            (
+                "slider.active_track",
+                theme.slider.active_track(none).corners,
+                groove,
+            ),
+        ] {
+            assert_eq!(corners, fitted(radius), "{preset:?} {part}");
+        }
+        let capsule = if circles {
+            Corners::uniform(5.0)
+        } else {
+            CONTINUOUS_PILL
+        };
+        let search = InputQuery::new(none).variant(InputVariant::Search);
+        let tab = match preset {
+            Preset::MacosMonterey => Corners::uniform(5.0),
+            Preset::MacosTahoe => Corners::continuous(6.0),
+            _ => Corners::uniform(4.0),
+        };
+        for (part, corners, expected) in [
+            (
+                "the search field",
+                theme.input.field(search).corners,
+                capsule,
+            ),
+            (
+                "toolbar.button",
+                theme.toolbar.button(none).corners,
+                capsule,
+            ),
+            ("tab.tab", theme.tab.tab(none).corners, tab),
+        ] {
+            assert_eq!(corners, expected, "{preset:?} {part}");
+        }
+
+        for (part, corners) in [
+            ("menu.item", theme.menu.item(none).corners),
+            ("combo_box.item", theme.combo_box.item(none).corners),
+            ("sidebar.item", theme.sidebar.item(none).corners),
+            ("tag.container", theme.tag.container(none).corners),
+            ("progress_bar.track", theme.progress_bar.track(none).corners),
+            ("progress_bar.fill", theme.progress_bar.fill(none).corners),
+            ("scrollbar.thumb", theme.scrollbar.thumb(none).corners),
+            ("tooltip.panel", theme.tooltip.panel.corners),
+        ] {
+            assert_eq!(corners.curve, CornerCurve::Circular, "{preset:?} {part}");
         }
     }
 }
@@ -2850,12 +3124,12 @@ fn the_pop_up_button_s_chevron_lies_on_the_accent_square_up_to_macos_15() {
         {
             let field = combo.field(sized(size));
             assert_eq!(field.min_size[1], Some(height), "{preset:?} {size:?}");
-            let square = combo.arrow_area(sized(size));
+            let square = combo.arrow_button(sized(size));
             let side = (!tahoe).then_some(side);
             assert_eq!(square.min_size, [side; 2], "{preset:?} {size:?}");
         }
         // The square is the default button's gradient (MAC-50.3).
-        let square = |state| combo.arrow_area(state).fill;
+        let square = |state| combo.arrow_button(state).fill;
         let accent = if tahoe {
             Paint::None
         } else {
@@ -2878,7 +3152,7 @@ fn the_pop_up_button_s_chevron_lies_on_the_accent_square_up_to_macos_15() {
             assert!(within(drawn, read, 1), "{scheme:?} {drawn:?}");
         } else {
             assert_eq!(rest.color, white_on_accent(preset, scheme, false));
-            assert_eq!(combo.arrow_area(WidgetState::NONE).margin.right, 2.0);
+            assert_eq!(combo.arrow_button(WidgetState::NONE).margin.right, 2.0);
         }
         assert_eq!(
             combo.item_icon(WidgetState::NONE).size,
@@ -2932,15 +3206,19 @@ fn the_controls_answer_as_app_kit_s() {
         for field in [&theme.input, &theme.text_area] {
             assert_eq!(field.interaction, Some(InputInteraction::NsTextField));
         }
-        assert_eq!(theme.toolbar.button_focus, Some(ButtonFocus::Never));
+        assert_eq!(theme.toolbar.button_focus, Some(ToolbarButtonFocus::Never));
         let underline = theme.typography.mnemonic_underline;
-        assert_eq!(underline, Some(MnemonicUnderline::Off), "{preset:?}");
-        let place = if preset == Preset::MacosMonterey {
+        assert_eq!(
+            underline,
+            Some(MnemonicUnderline::NoMnemonics),
+            "{preset:?}"
+        );
+        let align = if preset == Preset::MacosMonterey {
             TitleAlign::Center
         } else {
             TitleAlign::Start
         };
-        assert_eq!(theme.window.title_place, Some(place), "{preset:?}");
+        assert_eq!(theme.window.title_align, Some(align), "{preset:?}");
         let width = theme.sidebar.width;
         assert_eq!(width.map(|w| w.in_window(800.0)), Some(140.0));
         assert_eq!(width.map(|w| w.in_window(2000.0)), Some(300.0));
@@ -3143,7 +3421,7 @@ fn accent_fills(
         ));
     }
     if let Some(want) = paints.arrow_square {
-        let square = theme.combo_box.arrow_area(rest).fill;
+        let square = theme.combo_box.arrow_button(rest).fill;
         fills.push(("pop-up button's square", square, want));
     }
     fills
@@ -5029,7 +5307,7 @@ fn the_eight_accents_have_their_own_flat_colours() {
             }
             if graphite && dark {
                 let field = theme.combo_box.field(none);
-                let square = on(&theme.combo_box.arrow_area(none).fill, &field.fill);
+                let square = on(&theme.combo_box.arrow_button(none).fill, &field.fill);
                 assert!(within(square, 0xffff_ffa0, 1), "{square:?}");
             }
         }
@@ -7229,7 +7507,10 @@ fn a_source_list_s_rows_are_a_table_s() {
         let highlight = theme.list.highlight(list);
         assert_eq!(item.margin, Edges::symmetric(0.0, 10.0), "{preset:?}");
         assert_eq!(item.margin, highlight.margin, "{preset:?}");
-        assert_eq!(item.corners, highlight.corners, "{preset:?}");
+        // the radius alone: on macOS 26 the table's is the continuous curve's and the source list's
+        // a circle's (fits.md C14, C15)
+        let radii = [item.corners.radius, highlight.corners.radius];
+        assert_eq!(radii[0], radii[1], "{preset:?}");
         assert_eq!(item.padding, Edges::symmetric(4.0, 8.0), "{preset:?}");
         assert_eq!(item.min_size, [None, Some(24.0)], "{preset:?}");
         assert_eq!(theme.sidebar.item_gap, Some(0.0), "{preset:?}");
@@ -7315,15 +7596,16 @@ fn the_bars_end_round_and_the_ticks_have_their_colour() {
         (Preset::MacosGoldenGate, Scheme::Dark, 0xffff_ff3f),
     ] {
         let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
-        let (track, active, bar, cap, height) = match preset {
-            Preset::MacosMonterey => (2.0, 2.0, 3.0, 6.0, 6.0),
-            _ => (3.0, 2.5, 4.0, 4.0, 8.0),
+        let (ends, bar, cap, height) = match preset {
+            Preset::MacosMonterey => (Corners::uniform(2.0), 3.0, 6.0, 6.0),
+            // the curve of the groove and of its filled part: fits.md C22
+            _ => (Corners::continuous(3.0), 4.0, 4.0, 8.0),
         };
         let slider = &theme.slider;
         let groove = slider.track(none);
-        assert_eq!(groove.corners, Corners::uniform(track), "{preset:?}");
+        assert_eq!(groove.corners, ends, "{preset:?}");
         let filled = slider.active_track(none);
-        assert_eq!(filled.corners, Corners::uniform(active), "{preset:?}");
+        assert_eq!(filled.corners, ends, "{preset:?}");
         assert_eq!(slider.thumb(none).corners, Corners::pill(), "{preset:?}");
         assert_eq!(
             solid(&slider.tick(none).fill),
@@ -7342,7 +7624,8 @@ fn the_bars_end_round_and_the_ticks_have_their_colour() {
 }
 
 /// The selected tab is the selected segment's shape, macOS 15's shadow with it
-/// (MAC-60.19); macOS 27's corners are 4, its segment's 6 (MAC-60.48). An
+/// (MAC-60.19) and macOS 26's curve (fits.md C10, C11); macOS 27's corners are
+/// 4, its segment's 6 (MAC-60.48). An
 /// unselected one of either has no fill of a segment, no line and no shadow:
 /// unstated, a toolkit's frames would part them.
 #[test]
@@ -7351,11 +7634,10 @@ fn a_selected_tab_has_the_selected_segment_s_shape() {
     for (preset, theme) in every_theme() {
         let (tab, segment) = (&theme.tab, &theme.segmented_control);
         let [segment_corners, tab_corners] = match preset {
-            Preset::MacosMonterey => [5.0, 5.0],
-            Preset::MacosTahoe => [6.0, 6.0],
-            _ => [6.0, 4.0],
-        }
-        .map(Corners::uniform);
+            Preset::MacosMonterey => [Corners::uniform(5.0); 2],
+            Preset::MacosTahoe => [Corners::continuous(6.0); 2],
+            _ => [Corners::continuous(6.0), Corners::uniform(4.0)],
+        };
         assert_eq!(
             segment.segment(selected).corners,
             segment_corners,
@@ -7721,10 +8003,10 @@ fn golden_gate_s_sizes_are_the_ones_read() {
         assert_eq!(theme.toolbar.item_gap, Some(8.0));
         let tab = theme.tab.tab(WidgetState::NONE).padding;
         assert_eq!((tab.left, tab.right), (14.0, 14.0));
-        // MAC-58.52.
-        let line = match theme.context.scheme {
-            Scheme::Dark => 0x383838,
-            _ => 0xe5e5e5,
+        // MAC-58.52: two rows, in dark #383838 and below it #2e2e2e.
+        let (width, line, above) = match theme.context.scheme {
+            Scheme::Dark => (1.0, 0x2e2e2e, Some(0x383838)),
+            _ => (2.0, 0xe5e5e5, None),
         };
         let header = theme.list.header(ListQuery::new(WidgetState::NONE));
         assert_eq!(
@@ -7733,12 +8015,22 @@ fn golden_gate_s_sizes_are_the_ones_read() {
                 StrokeSide::default(),
                 StrokeSide::default(),
                 StrokeSide {
-                    width: 2.0,
+                    width,
                     paint: Paint::Solid(hex(line)),
                 },
                 StrokeSide::default(),
                 StrokeAlign::Inside,
             )
+        );
+        let row = above.map(|color| ShadowLayer {
+            offset_y: -1.0,
+            color: hex(color),
+            inset: true,
+            ..ShadowLayer::default()
+        });
+        assert_eq!(
+            header.shadows.as_deref(),
+            row.as_ref().map(std::slice::from_ref)
         );
     }
 }

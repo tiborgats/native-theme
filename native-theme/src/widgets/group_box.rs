@@ -2,7 +2,7 @@
 
 use super::{PartRules, TextRules, WidgetOrigin, unstated_part, unstated_text};
 use crate::geometry::Edges;
-use crate::layout::TitleAlign;
+use crate::layout::{TitleAlign, TitlePlacement};
 use crate::query::StyleQuery;
 use crate::style::{PartStyle, TextStyle};
 
@@ -15,6 +15,13 @@ use crate::style::{PartStyle, TextStyle};
 /// `title_padding.bottom` below the title, in place of
 /// `container.padding.top`; without a title `container.padding` applies on
 /// all four sides.
+///
+/// So where [`title_placement`](GroupBoxWidget::title_placement) is not
+/// [`TitlePlacement::Above`]; there the title's line stands on top of the
+/// frame, which begins `title_padding.bottom` under it, or reaches over it by
+/// so much where that is negative; `title_padding.left` or `.right` is the
+/// title's distance from the frame's side, `title_padding.top` is not read,
+/// and the content keeps `container.padding.top`.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct GroupBoxWidget {
@@ -27,8 +34,12 @@ pub struct GroupBoxWidget {
     pub title_align: Option<TitleAlign>,
     /// The title's distances from the line's inner edge, and below it the
     /// content's distance from the title; `None` where no source states
-    /// them.
+    /// them. Of a title above the frame, as
+    /// [`title_placement`](Self::title_placement) has it.
     pub title_padding: Option<Edges>,
+    /// Whether the title stands inside the frame or on top of it; `None`
+    /// where no source states it: inside.
+    pub title_placement: Option<TitlePlacement>,
     pub(crate) container: PartRules,
     pub(crate) title: TextRules,
 }
@@ -56,6 +67,7 @@ impl GroupBoxWidget {
             origin,
             title_align,
             title_padding,
+            title_placement: None,
             container,
             title,
         }

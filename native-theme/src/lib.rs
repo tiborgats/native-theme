@@ -300,12 +300,13 @@ pub use layout::{
     DialogButtonRole, DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTextAlign,
     DialogTitlePlacement, HeaderLinePlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
     OverlayDialogPlacement, PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign,
-    WholePixelCentring,
+    TitlePlacement, WholePixelCentring,
 };
 pub use marks::{MarkShape, Marks};
 pub use motion::{
     CaretDirectionMark, CaretShape, CaretSpec, DialogEntranceStyle, DragRule, MotionTokens,
-    ThemeChangePolicy, Timing, TooltipCharTime, TooltipReshowFrom, Transition, UiTimings,
+    PanelUnroll, ThemeChangePolicy, Timing, TooltipCharTime, TooltipReshowFrom, Transition,
+    UiTimings,
 };
 pub use paint::{
     BlendMode, ComplexPaint, GradientStop, MaterialKind, MaterialSpec, Paint, PaintLayer,
@@ -365,23 +366,25 @@ pub use rules::{
     ButtonMatcher, IconProp, ListMatcher, PartProp, RuleSelector, RuleSet, TextProp, VariantMatcher,
 };
 pub use style::{
-    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FocusTrigger, FontSize,
-    FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle, IndicatorFill, IndicatorPass,
-    PartClip, PartStated, PartStyle, RippleSpec, TextDecoration, TextStated, TextStyle,
-    fade_states, indicator_passes, scrollbar_thumb_line_states,
+    DecorationKind, FadeDrawn, FlagFade, FocusIndicator, FocusKind, FocusTravel, FocusTrigger,
+    FontSize, FontStyle, FontWidth, IconRenderingMode, IconStated, IconStyle, IndicatorFill,
+    IndicatorPass, PartClip, PartStated, PartStyle, RippleSpec, TextDecoration, TextStated,
+    TextStyle, fade_states, indicator_passes, scrollbar_thumb_line_states,
 };
 pub use typography::{
     Antialiasing, FontHinting, MnemonicLinePlacement, MnemonicUnderline, SubpixelOrder,
     TextCoverage, TextMetrics, TextRendering, Typography,
 };
+#[cfg(feature = "text-search")]
+pub use widgets::win_ui_search_key;
 pub use widgets::{
-    ArcMotion, ArcTurns, BusyMotion, BusySegment, ButtonFocus, RowCheckPlace, ScrollbarReveal,
-    SidebarWidth, SpinnerSpokes, StepButtons,
+    ArcMotion, ArcTurns, IndeterminateMotion, IndeterminateSegment, RowCheckPlacement,
+    ScrollbarReveal, SidebarWidth, SpinnerSpokes, StepButtons, ToolbarButtonFocus,
 };
 pub use widgets::{
     BadgeParts, BadgeWidget, BevelFrame, BreadcrumbParts, BreadcrumbWidget, CalendarParts,
-    CalendarWidget, DateTablePlacement, GroupBoxParts, GroupBoxWidget, MessageParts, MessageWidget,
-    RichTextLayout, RichTextWidget, TagParts, TagWidget,
+    CalendarWidget, DateTablePlacement, DayStrike, GroupBoxParts, GroupBoxWidget, MessageParts,
+    MessageWidget, RichTextLayout, RichTextWidget, TagParts, TagWidget,
 };
 pub use widgets::{
     ButtonInteraction, CalendarInteraction, DialogInteraction, DotReveal, ScrollbarInteraction,
@@ -608,6 +611,7 @@ mod model_tests {
         assert_send_sync_clone_debug::<UiTimings>();
         assert_send_sync_clone_debug::<TooltipCharTime>();
         assert_send_sync_clone_debug::<TooltipReshowFrom>();
+        assert_send_sync_clone_debug::<PanelUnroll>();
         assert_send_sync_clone_debug::<MotionTokens>();
         assert_send_sync_clone_debug::<CaretSpec>();
         assert_send_sync_clone_debug::<CaptionLayout>();
