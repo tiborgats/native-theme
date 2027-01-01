@@ -51,8 +51,8 @@ fn filled() -> ResolvedTheme {
 /// under the pointer.
 #[test]
 fn a_held_toggle_is_drawn_pressed_without_an_interaction() -> TestResult {
-    let r = filled();
-    assert_eq!(r.button.interaction, None);
+    let mut r = filled();
+    r.button.interaction = None;
     let away = mouse::Cursor::Available(Point::new(1.0, 1.0));
     let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
     let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));

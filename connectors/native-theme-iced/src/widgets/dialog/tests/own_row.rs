@@ -153,10 +153,12 @@ fn more_buttons_than_a_row_holds_stand_in_a_column() -> TestResult {
             above = Some(button);
         }
         let column = ids(["OK", "First", "Second", "Cancel"]);
-        let met: Vec<_> = (stage.reach()?.bounds.into_iter())
+        let mut met: Vec<_> = (stage.reach()?.bounds.into_iter())
             .map(|(id, _)| id)
             .filter(|id| column.contains(id))
             .collect();
+        // Each is met as a container and as a stop of the focus.
+        met.dedup();
         assert_eq!(met, column);
     }
     // As many as the row holds stay in it.

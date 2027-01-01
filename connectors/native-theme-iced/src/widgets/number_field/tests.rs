@@ -1397,6 +1397,7 @@ fn with_no_interaction_stated_no_spin_box_rule_acts() -> TestResult {
 #[test]
 fn with_no_interaction_stated_an_arrow_steps_by_one_and_takes_no_focus() -> TestResult {
     let mut r = adwaita();
+    r.input.interaction = None;
     r.input.wheel_steps = Some(true);
     let mut app = App::new(&r, 0, 0..=100, |field| field.width(100.0))?;
     app.ctrl(true)?;

@@ -517,12 +517,7 @@ fn without_a_scale_the_stand_ins_are_drawn() -> Result<(), Unmapped> {
 /// presets that state none is laid as cells here.
 #[test]
 fn a_silent_theme_is_drawn_as_before() -> Result<(), Unmapped> {
-    let silent = [
-        Preset::KdeBreeze,
-        Preset::Adwaita,
-        Preset::MacosMonterey,
-        Preset::Material3,
-    ];
+    let silent = [Preset::KdeBreeze, Preset::Adwaita, Preset::Material3];
     for preset in silent {
         for context in [ThemeContext::light(), ThemeContext::dark()] {
             let r = native_theme::Theme::preset(preset).resolve(&context);

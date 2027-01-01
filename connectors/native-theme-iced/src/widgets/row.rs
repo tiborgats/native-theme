@@ -222,9 +222,9 @@ impl RowLook {
 /// it: each drawn in the opaque colour it has at the opacity over what lies
 /// under the filled part. Faded over the faded fill instead they would show
 /// it through, as a platform that fades the whole widget does not
-/// (platform-facts.md §2.1.6). On no fill, on a translucent one and on one
-/// with a disabled look of its own they are at the opacity alone, as is an
-/// icon in its own colours.
+/// (platform-facts.md §2.1.6). On no fill, on a translucent one over no
+/// opaque one and on one with a disabled look of its own they are at the
+/// opacity alone, as is an icon in its own colours.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Dim {
     /// The label's.
@@ -248,10 +248,11 @@ struct DimmedFill {
 impl DimmedFill {
     /// What dims a label with the topmost fill among `layers`, the parts
     /// under it by state, the lowest first and the view's own, asked with
-    /// `state`: `None` where that fill is translucent or not dimmed
-    /// ([`part_opacity`]), where there is none, and where the theme states
-    /// no window background or a fill iced cannot draw, which the part's own
-    /// look reports. The view's own part is a disabled one's where
+    /// `state`, a translucent one together with the opaque one under it:
+    /// `None` where that fill is not dimmed ([`part_opacity`]) or is
+    /// translucent over none that is, where there is none, and where the
+    /// theme states no window background or a fill iced cannot draw, which
+    /// the part's own look reports. The view's own part is a disabled one's where
     /// `view_disabled`, else an enabled one's, which is not dimmed.
     fn of<const N: usize>(
         r: &ResolvedTheme,
@@ -275,7 +276,14 @@ impl DimmedFill {
                 continue;
             };
             let dims = !enabled && alike(rest, off, home).ok()?;
-            found = (dims && color.a >= 1.0).then_some(Self { color, ground });
+            found = match found.filter(|_| dims && color.a < 1.0) {
+                // A chosen row's translucent fill over the view's own.
+                Some(Self { color: on, ground }) => Some(Self {
+                    color: composite_over(color, on),
+                    ground,
+                }),
+                None => (dims && color.a >= 1.0).then_some(Self { color, ground }),
+            };
             let drawn = if dims { faded(color, opacity) } else { color };
             ground = composite_over(drawn, ground);
         }

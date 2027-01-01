@@ -9,8 +9,8 @@ use super::*;
 const GROOVE: [u8; 3] = [0, 255, 0];
 const HANDLE: [u8; 3] = [255, 0, 0];
 
-/// adwaita with a floating bar of a green groove and a red handle, 11 and 3
-/// wide off the bar, 24 and 8 on the groove, on the handle and held, going
+/// adwaita with a floating bar that shows while the pointer is over the
+/// area, of a green groove and a red handle, 11 and 3 wide off the bar, 24 and 8 on the groove, on the handle and held, going
 /// from one to the other by `transition`.
 fn theme(transition: Option<Transition>) -> ResolvedTheme {
     let part = |color, width| {
@@ -41,6 +41,7 @@ fn theme(transition: Option<Transition>) -> ResolvedTheme {
         .with_patch(patch)
         .resolve(&ThemeContext::light().with_motion(MotionPreference::Full));
     r.scrollbar.overlay_mode = true;
+    r.scrollbar.reveal = None;
     r.scrollbar.track_painted_width = None;
     r
 }

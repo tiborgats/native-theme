@@ -512,6 +512,12 @@ impl Look {
         self.whole_line().is_some()
     }
 
+    /// Whether the part's line would end in one of its round corners, or
+    /// change there, so that no quad draws it ([`Self::held`]).
+    pub(crate) fn line_ends_round(&self) -> bool {
+        self.sides.is_some() && self.line.is_none()
+    }
+
     /// The fill as it is drawn: none where it is clear.
     fn drawn_fill(&self) -> Option<Color> {
         self.fill.filter(|fill| fill.a > 0.0)
@@ -845,7 +851,7 @@ fn mix_lines(looks: &[(Look, f32)], of: impl Fn(&Look) -> Option<&Lines>) -> Opt
 /// # Errors
 ///
 /// [`Unmapped`] at `home` where a layer is not one the painter draws: a
-/// number not finite, a negative blur, a colour channel outside 0 to 1;
+/// number not finite, a negative blur, an alpha outside 0 to 1;
 /// or where the layers' cells, with the tables of the corners the part
 /// states, would take more than the shadow cache's bound (8 MiB) at scale
 /// 1 at some size of the box ([`shadow::fits`]); a radius of a kind iced
@@ -873,16 +879,16 @@ pub(crate) fn shadows_of(part: &PartStyle, home: &'static str) -> Mapped<Arc<[Sh
 }
 
 /// Whether the painter draws `layer`: its numbers finite, its blur not
-/// negative and its colour's channels within 0 to 1.
+/// negative and its colour's alpha within 0 to 1; a colour beyond sRGB is
+/// drawn as [`crate::to_color`] holds it.
 fn drawable(layer: &ShadowLayer) -> bool {
     let c = layer.color;
     [layer.offset_x, layer.offset_y, layer.blur, layer.spread]
         .iter()
+        .chain(&[c.r, c.g, c.b])
         .all(|v| v.is_finite())
         && layer.blur >= 0.0
-        && [c.r, c.g, c.b, c.a]
-            .iter()
-            .all(|v| v.is_finite() && (0.0..=1.0).contains(v))
+        && (0.0..=1.0).contains(&c.a)
 }
 
 /// How a per-side line runs at the rounded corners of its part
@@ -3076,7 +3082,9 @@ pub(crate) fn paint_indicator<Renderer: iced_core::Renderer>(
     let half = bounds.width.min(bounds.height).max(0.0) / 2.0;
     let radii = now.radii.map(|r| r.min(half).max(0.0));
     for pass in over {
+        // The line as wide as the first pass's.
         let drawn = mixed(pass);
+        let drawn = drawn.on_whole_pixels().unwrap_or(drawn);
         let in_line_color = matches!(&pass.fill, Some(IndicatorFill::LineColor { .. }));
         if !in_line_color
             && drawn.is_formed(radii)
@@ -3422,7 +3430,7 @@ fn physical_layers(layers: &[ShadowLayer], scale: f64) -> Vec<shadow::Layer> {
             offset_y: physical(layer.offset_y),
             blur: physical(layer.blur),
             spread: physical(layer.spread),
-            color: [layer.color.r, layer.color.g, layer.color.b, layer.color.a].map(f64::from),
+            color: rgba(crate::to_color(layer.color)),
             inset: layer.inset,
         })
         .collect()

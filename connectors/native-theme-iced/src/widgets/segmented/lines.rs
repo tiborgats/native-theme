@@ -278,13 +278,16 @@ mod tests {
         Ok(())
     }
 
-    /// Under every preset a separator is the one of a control at rest in
-    /// every state, in the style function's colour and as high as the
-    /// segments, and no segment has an indicator.
+    /// Under every preset but adwaita, which states its separator by the
+    /// segments' states, it is the one of a control at rest in every state:
+    /// in the style function's colour, as high as stated, else as the
+    /// segments; no segment has an indicator.
     #[test]
     fn a_silent_theme_keeps_its_separators() -> TestResult {
-        for &preset in Preset::ALL {
+        let silent = |preset: &&Preset| **preset != Preset::Adwaita;
+        for &preset in Preset::ALL.iter().filter(silent) {
             let r = Theme::preset(preset).resolve(&ThemeContext::light());
+            let [_, height] = r.segmented_control.separator(WidgetState::NONE).min_size;
             let lines = Lines::of(&r)?;
             assert!(lines.indicators.iter().all(Option::is_none), "{preset:?}");
             if lines.separators.is_empty() {
@@ -297,7 +300,7 @@ mod tests {
                     crate::styles::segment_separator(&r, disabled)?(&iced_core::Theme::Light);
                 let drawn = separator.color.map(iced_core::Background::Color);
                 assert_eq!(drawn, style.background, "{preset:?} {state:?}");
-                assert_eq!(separator.height, None, "{preset:?} {state:?}");
+                assert_eq!(separator.height, height, "{preset:?} {state:?}");
             }
         }
         Ok(())

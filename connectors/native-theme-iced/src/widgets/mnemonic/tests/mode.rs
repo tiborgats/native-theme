@@ -43,6 +43,7 @@ fn the_line_waits_the_delay_and_the_letter_does_not() -> TestResult {
     r.typography.mnemonic_delay_ms = Some(300);
     let none = mouse::Cursor::Unavailable;
     let mut window = window(vec![button(&r, "&Save", "save", true)?])?;
+    let _ = window.event(frame(Instant::now()), none);
     let bare = window.shot(1.0);
     let before = Instant::now();
     let _ = window.event(held(Modifiers::ALT), none);

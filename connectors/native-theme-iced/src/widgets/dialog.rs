@@ -533,7 +533,7 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 ///
 /// Requires the `widgets` feature (on by default).
 pub struct Dialog<'a, Message, Renderer> {
-    look: DialogLook,
+    look: Box<DialogLook>,
     /// The base, the content, the title, the buttons and the close button,
     /// in the order Tab meets them; an empty widget where there is none.
     parts: [Element<'a, Message, Theme, Renderer>; 5],
@@ -592,7 +592,7 @@ where
             None
         };
         Ok(Self {
-            look: dialog_look(r)?,
+            look: Box::new(dialog_look(r)?),
             parts: [
                 base.into(),
                 body.width(Length::Fill).into(),

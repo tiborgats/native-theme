@@ -1819,8 +1819,9 @@ fn escape_and_a_release_outside_dismiss() -> TestResult {
 /// back to no control.
 #[test]
 fn without_an_interaction_the_dialog_binds_no_key() -> TestResult {
-    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let mut adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     assert_eq!(adwaita.dialog.interaction, None);
+    adwaita.button.interaction = None;
     let mut app = App::new(adwaita.clone(), Content::Form);
     app.stays = true;
     let mut stage = Stage::settled(app)?;
@@ -1832,10 +1833,9 @@ fn without_an_interaction_the_dialog_binds_no_key() -> TestResult {
     stage.click(AWAY)?;
     stage.frame(1020)?;
     assert_eq!(stage.log(), [], "no key and no press outside");
-    // adwaita states no close button and no `button.interaction`, so its
-    // buttons are no Tab stops, as iced's: the field is the only control.
+    // adwaita states no close button, and without a `button.interaction`
+    // its buttons are no Tab stops, as iced's: the field is the only control.
     assert_ne!(stage.app.r.dialog.close_button, Some(true));
-    assert_eq!(stage.app.r.button.interaction, None);
     stage.focus("cancel")?;
     assert_eq!(stage.focused()?, [], "a button takes no focus");
     stage.focus("field")?;

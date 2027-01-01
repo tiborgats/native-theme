@@ -193,6 +193,45 @@ fn a_row_stands_in_its_items_margin_and_padding() -> TestResult {
     Ok(())
 }
 
+/// Under `GtkDropDown` the mark stands on the row the keys marked
+/// (gnome-rows.md GN-86.2), the chosen one at first though the focus is on
+/// the first row: Home takes it there, before Enter chooses, and Tab, which
+/// moves the focus alone, leaves it.
+#[test]
+fn gtks_mark_goes_with_the_keys() -> TestResult {
+    use keyboard::key::Named;
+    let all = options(3);
+    let place = RowCheckPlace::Leading {
+        inset: 8.0,
+        room: 30.0,
+    };
+    let mut r = marked(place, Direction::Ltr);
+    r.combo_box.interaction = Some(native_theme::ComboBoxInteraction::GtkDropDown);
+    for (keys, row) in [
+        (&[][..], 1),
+        (&[Named::Tab], 1),
+        (&[Named::Home], 0),
+        (&[Named::Home, Named::Tab], 0),
+    ] {
+        let picked = Picked::default();
+        let drop = drop_down(&r, &all, all.get(1), &picked)?.width(200.0);
+        let mut window = Window::new(framed(drop, None), SIZE)?;
+        window.focus(ID);
+        for named in std::iter::once(&Named::Space).chain(keys) {
+            let event = key_event(keyboard::Key::Named(*named), None, false);
+            let _ = send(&mut window, event, mouse::Cursor::Unavailable);
+        }
+        let (_, area) = list(&mut window).ok_or("no list")?;
+        let shot = shot(&mut window);
+        for (at, y) in [15.0, 46.0, 76.0].into_iter().enumerate() {
+            let want = if at == row { (Some(8), 10) } else { (None, 0) };
+            assert_eq!(reds(&shot, area, y), want, "{keys:?}: row {at}");
+        }
+        assert!(picked.borrow().is_empty(), "{keys:?}");
+    }
+    Ok(())
+}
+
 /// A mark after the text ends at the chosen row's trailing padding, and the
 /// other rows' texts stand as without one; stated without a colour it is in
 /// the row's text colour. Without the reader nothing is red.

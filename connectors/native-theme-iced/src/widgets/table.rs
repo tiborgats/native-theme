@@ -17,8 +17,8 @@ use iced_core::{
     Vector, keyboard, mouse, renderer, svg, text, touch, window,
 };
 use native_theme::{
-    Direction, IconStated, ListKind, ListQuery, ListVariant, ListWidget, PartStated, PartStyle,
-    ResolvedTheme, RowEdge, TitleAlign, WidgetState,
+    Direction, IconStated, ListKind, ListQuery, ListVariant, ListWidget, MarkShape, PartStated,
+    PartStyle, ResolvedTheme, RowEdge, TitleAlign, WidgetState,
 };
 
 use super::drop_down::{Reveal, moved, text_size};
@@ -798,7 +798,16 @@ pub(crate) fn table_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TableLook> 
     let stated = crate::padding_with(&header, 0.0, ICED_CELL_PADDING);
     let own = l.sort_arrow(q(WidgetState::NONE));
     let own_size = own.stated.contains(IconStated::SIZE).then_some(own.size);
-    let arrows = match l.ascending_arrow_up.zip(r.marks.arrow.as_ref()) {
+    // A size with no pen (the macOS presets, MAC-CTL-11.4) draws no lines.
+    let drawn = |shape: &&MarkShape| {
+        own_size.is_none()
+            || own.stated.contains(IconStated::STROKE_WIDTH)
+            || !matches!(shape, MarkShape::Lines { .. })
+    };
+    let arrows = match l
+        .ascending_arrow_up
+        .zip(r.marks.arrow.as_ref().filter(drawn))
+    {
         None => None,
         Some((up, shape)) => {
             // The sort arrow's own size and pen where stated (kde-breeze:

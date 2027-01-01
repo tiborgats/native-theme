@@ -11,13 +11,12 @@ use super::*;
 fn the_current_row_leaves_a_half_pixel_line() -> TestResult {
     let all = options(3);
     let none = mouse::Cursor::Unavailable;
-    let silent = native_theme::Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
-    for preset in [Preset::MacosTahoe, Preset::MacosMonterey, Preset::Ios13] {
-        let mut r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
-        r.combo_box = silent.combo_box.clone();
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = native_theme::Theme::preset(Preset::Ios13).resolve(&context);
+        let scheme = context.scheme;
         let look = drop_down_look(&r)?;
-        assert!(!look.list.field_wide, "{preset:?} states its own list");
-        assert_eq!(look.list.line, 0.5, "{preset:?}");
+        assert!(!look.list.field_wide, "{scheme:?} states its own list");
+        assert_eq!(look.list.line, 0.5, "{scheme:?}");
         for (stated, scale) in [
             (None, 1.0_f32),
             (Some(1.0), 1.0),
@@ -25,7 +24,7 @@ fn the_current_row_leaves_a_half_pixel_line() -> TestResult {
             (Some(1.5), 1.5),
             (Some(2.0), 2.0),
         ] {
-            let what = format!("{preset:?} at {scale}, stated {stated:?}");
+            let what = format!("{scheme:?} at {scale}, stated {stated:?}");
             // The open list with row `current` lit, or none.
             let shown = |current: Option<usize>| {
                 let picked = Picked::default();

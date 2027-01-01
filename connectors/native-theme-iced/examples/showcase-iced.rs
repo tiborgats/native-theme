@@ -91,7 +91,7 @@ use native_theme::{
 use native_theme_iced::icons::to_svg_handle;
 use native_theme_iced::styles;
 use native_theme_iced::widgets::{Checked, RichText, TextLine, own_colors_icon};
-use native_theme_iced::{AccessibilityPreferences, at_least_axes};
+use native_theme_iced::{AccessibilityPreferences, at_least_axes, to_color as iced_colour};
 // The colour-mode picker's rows: its `Display` is the Mode drop-down's and
 // the Theme menu's name of a mode, its `label` the command palette's.
 use native_theme_showcase_support::cli::ColorModeChoice as AppColorMode;
@@ -28172,18 +28172,6 @@ trait Dressed: Sized {
 
 impl<T> Dressed for T {}
 
-/// A colour of the 0.8.0 model as iced's: the same four gamma-encoded
-/// channels with straight alpha, as the connector's own conversion
-/// (`native_theme_iced`'s `to_color`, which it does not export).
-fn iced_colour(c: native_theme::Color) -> Color {
-    Color {
-        r: c.r,
-        g: c.g,
-        b: c.b,
-        a: c.a,
-    }
-}
-
 /// A Widget Info row for text on the 0.8.0 model: `style`, a text style of the installed
 /// 0.8.0 theme read at `home`, by what iced draws it in
 /// ([`themed_font_from_database`]); where it gives no font iced can draw, its
@@ -34235,6 +34223,7 @@ mod tests {
             "adwaita",
             "macos-monterey",
             "macos-tahoe",
+            "macos-golden-gate",
             "windows-11",
         ];
         let mut seen = 0;
@@ -41937,7 +41926,7 @@ mod tests {
             listed, named,
             "the export's combinations, the presets' installs"
         );
-        assert_eq!(listed.len(), 14, "7 platform presets in both schemes");
+        assert_eq!(listed.len(), 16, "8 platform presets in both schemes");
         // RV-iced3 Q1: a combination is named only where the installed
         // theme is the one the walk resolved: not under a palette, not in
         // another context.

@@ -1014,10 +1014,11 @@ let controls: Column<'_, Message> = column![
   the line between two titles in `list.header_separator`, the title aligned by
   `list.header_align` and the sort arrow `marks.arrow` at `list.sort_arrow`'s
   size and stroke (kde-breeze 10 and 1.0, K817; else the chevron's), turned by
-  `list.ascending_arrow_up`; where the theme leaves that unstated (every
-  bundled preset but kde-breeze) the widget draws an arrow of its own, the
-  chevron a drop-down's falls back to, as large as the title's text and in its
-  colour, up for ascending and down for descending; the arrow stands
+  `list.ascending_arrow_up`; where the theme states no `marks.arrow`, no way
+  for it, or a size of it with no stroke, the widget draws a chevron of its
+  own, in `list.sort_arrow`'s size and colour (else the title's text's),
+  turned by `list.ascending_arrow_up` (else up for ascending and down for
+  descending); the arrow stands
   `list.sort_arrow_gap` from the title, `layout.widget_gap` where that is
   unstated;
   the cells highlighted one by one, square, the grid in `list.grid_color`
@@ -2089,11 +2090,11 @@ last argument is the size the system set's loader takes (at most
 ```rust,no_run
 use iced::Element;
 use iced::widget::image;
-use native_theme_iced::icon_sizes;
 use native_theme_iced::icons::{custom_icon_to_image_handle, custom_icon_to_svg_handle};
 use native_theme_iced::native_theme::ResolvedTheme;
 use native_theme_iced::native_theme::icons::IconRole;
 use native_theme_iced::widgets::own_colors_icon;
+use native_theme_iced::{icon_sizes, to_color};
 
 # #[derive(Debug, Clone)]
 # enum Message {}
@@ -2103,7 +2104,7 @@ let (Some(fg), Some(size)) = (resolved.colors.window.foreground, icon_sizes(reso
 else {
     return;
 };
-let colour = Some(iced::Color::from_rgba(fg.r, fg.g, fg.b, fg.a));
+let colour = Some(to_color(fg));
 let role = IconRole::ActionCopy;
 let _icon: Option<Element<'_, Message>> =
     match custom_icon_to_svg_handle(&role, set, icon_theme, colour, None) {
@@ -3099,7 +3100,7 @@ show is listed, with a reason, in `docs/showcase-exceptions.toml`;
 
 Captured on GitHub's `macos-26` runner (macOS 26.7.2); `macos-monterey` covers
 macOS 12–15 (so its pair shows that preset drawn on macOS 26), `macos-tahoe`
-is macOS 26's own look.
+is macOS 26's own look. `macos-golden-gate`, macOS 27's, has no pair here.
 
 | Light | Dark |
 |---|---|

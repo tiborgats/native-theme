@@ -116,13 +116,15 @@ pub(crate) enum LineAlign {
 }
 
 /// A colour of the model as iced's: the same four gamma-encoded channels
-/// with straight alpha.
-pub(crate) fn to_color(c: Color) -> IcedColor {
+/// with straight alpha, each held to `0.0..=1.0`, the range iced's own
+/// constructors assert: a theme's colour may lie beyond sRGB.
+#[must_use]
+pub fn to_color(c: Color) -> IcedColor {
     IcedColor {
-        r: c.r,
-        g: c.g,
-        b: c.b,
-        a: c.a,
+        r: c.r.clamp(0.0, 1.0),
+        g: c.g.clamp(0.0, 1.0),
+        b: c.b.clamp(0.0, 1.0),
+        a: c.a.clamp(0.0, 1.0),
     }
 }
 

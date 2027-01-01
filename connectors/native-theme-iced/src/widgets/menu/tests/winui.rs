@@ -60,7 +60,7 @@ fn rows(r: &ResolvedTheme) -> Vec<Entry<'static, (), iced::Renderer>> {
 /// what it leaves (windows.md E50 to E52). Right on a row of a submenu is
 /// not read and does nothing.
 fn cases() -> Vec<(Event, Left)> {
-    use Left::{At, Closed, GoesOn, Kept};
+    use self::Left::{At, Closed, GoesOn, Kept};
     let top = |row: usize| At(Vec::new(), Some(row));
     let sub = |row: usize| At(vec![1], Some(row));
     vec![

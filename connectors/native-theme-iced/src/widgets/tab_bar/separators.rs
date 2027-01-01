@@ -250,10 +250,12 @@ mod tests {
         Ok(())
     }
 
-    /// No preset states a separator: no bar draws one.
+    /// windows-11 alone of the presets states a separator: no other's bar
+    /// draws one.
     #[test]
     fn a_silent_theme_has_no_separators() -> TestResult {
-        for &preset in Preset::ALL {
+        let silent = |preset: &&Preset| **preset != Preset::Windows11;
+        for &preset in Preset::ALL.iter().filter(silent) {
             let r = Theme::preset(preset).resolve(&ThemeContext::light());
             for always in [WidgetState::NONE, WidgetState::DISABLED] {
                 let separators = Separators::of(&r, always, false)?;

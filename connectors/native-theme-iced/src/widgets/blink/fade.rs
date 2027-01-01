@@ -124,7 +124,7 @@ mod tests {
         let gnome = blink(Some(600), Some(600), Some(300), Some(10_000));
         assert_opacities(gnome, &[(10_001, 1.0), (10_300, 1.0), (60_650, 1.0)]);
         let past = Duration::from_millis(10_001);
-        assert_eq!(gnome.next_change_quiet(past, past), None);
+        assert_eq!(gnome.next_change(past), None);
     }
 
     /// Between the fades the next frame is where the next one sets off,
@@ -210,10 +210,7 @@ mod tests {
                 &[(0, 1.0), (499, 1.0), (500, 0.0), (999, 0.0), (1000, 1.0)],
             );
             let since = Duration::from_millis(400);
-            assert_eq!(
-                blink.next_change_quiet(since, since),
-                Some(Duration::from_millis(100))
-            );
+            assert_eq!(blink.next_change(since), Some(Duration::from_millis(100)));
         }
         let steady = blink(Some(500), Some(0), Some(300), None);
         assert_opacities(steady, &[(0, 1.0), (450, 1.0), (700, 1.0)]);

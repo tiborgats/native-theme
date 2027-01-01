@@ -28,7 +28,10 @@ type Rgb = [u8; 3];
 type Text = Content<iced::Renderer>;
 type Make = for<'a> fn(&ResolvedTheme, bool, &'a Text) -> Mapped<El<'a>>;
 
-const INK: Rgb = [0x2e, 0x34, 0x36];
+/// The text, 80 % of a near black, on the window, a field and white.
+const INK: Rgb = [0x32, 0x32, 0x37];
+const FIELD_INK: Rgb = [0x2e, 0x2e, 0x33];
+const WHITE_INK: Rgb = [0x33, 0x33, 0x38];
 const ACCENT: Rgb = [0x35, 0x84, 0xe4];
 /// The destructive button's letters, and they at 15 % on the window.
 const DANGER: Rgb = [0xc3, 0x00, 0x00];
@@ -40,7 +43,9 @@ const RED: Rgb = [0xd4, 0x22, 0x35];
 const FIELD: Rgb = [0xe6, 0xe6, 0xe7];
 const LINE: Rgb = [0xdc, 0xdc, 0xdd];
 const TAB_LINE: Rgb = [0xdb, 0xdb, 0xdd];
-const GROOVE: Rgb = [0x92; 3];
+/// A field's placeholder, a selected row on white.
+const HINT: Rgb = [0x81, 0x81, 0x85];
+const CHOSEN_ROW: Rgb = [0xcc, 0xe0, 0xf8];
 const SIDE_BAR: Rgb = [0xeb, 0xeb, 0xed];
 
 /// A part of an enabled widget under adwaita light: its colour, and how the
@@ -57,7 +62,14 @@ struct Part {
     partly_over: Option<Rgb>,
     /// The opacity stated for `DISABLED`, in place of the theme's.
     opacity: Option<f32>,
+    /// The disabled one's colour as drawn, where the theme states one that is
+    /// not the enabled one's at an opacity.
+    stated: Option<Rgb>,
 }
+
+/// What adwaita fades a flat button, an unchecked tool button and a
+/// segment's label to (gnome.md 3.23).
+const FLAT: f32 = 0.3;
 
 const fn part(name: &'static str, enabled: Rgb) -> Part {
     Part {
@@ -66,6 +78,7 @@ const fn part(name: &'static str, enabled: Rgb) -> Part {
         over: &[],
         partly_over: None,
         opacity: None,
+        stated: None,
     }
 }
 
@@ -88,9 +101,19 @@ impl Part {
         }
     }
 
+    const fn stated(self, disabled: Rgb) -> Self {
+        Self {
+            stated: Some(disabled),
+            ..self
+        }
+    }
+
     /// The colours of the disabled part, on `ground`, each part dimmed once
     /// by `dim`: on [`Self::over`] and on [`Self::partly_over`] too.
     fn disabled(&self, ground: Rgb, dim: f32) -> [[f32; 3]; 2] {
+        if let Some(stated) = self.stated {
+            return [stated.map(f32::from); 2];
+        }
         let ground = ground.map(f32::from);
         let under = (self.over.iter()).fold(ground, |under, on| mixed(under, *on, dim));
         let partly = (self.partly_over).map_or(under, |on| mixed(under, on, dim));
@@ -379,8 +402,10 @@ fn a_disabled_views_chosen_label_is_kept_where_the_disabled_text_is_hardly_read(
         "{table}"
     );
     assert!(
-        kept.iter()
-            .all(|preset| matches!(preset, Preset::MacosMonterey | Preset::MacosTahoe)),
+        kept.iter().all(|preset| matches!(
+            preset,
+            Preset::MacosMonterey | Preset::MacosTahoe | Preset::MacosGoldenGate
+        )),
         "{table}"
     );
     assert!(wrong.is_empty(), "{}\n\n{table}", wrong.join("\n"));
@@ -433,7 +458,8 @@ struct Ground {
     /// That part's fill as stated, and as drawn.
     fill: iced_core::Color,
     drawn: [f32; 3],
-    /// Whether the fill is opaque and the opacity dims it.
+    /// Whether the fill is opaque, by itself or with the one under it, and
+    /// the opacity dims it.
     dimmed: bool,
 }
 
@@ -461,11 +487,23 @@ fn ground_of(
             continue;
         };
         let drawn = over(under, fill, if dims { opacity } else { 1.0 });
-        found = Some(Ground {
-            under,
-            fill,
-            drawn,
-            dimmed: dims && fill.a >= 1.0,
+        // A translucent fill is faded with the dimmed opaque one under it.
+        let below = found.filter(|ground: &Ground| dims && fill.a < 1.0 && ground.dimmed);
+        found = Some(match below {
+            Some(below) => {
+                let [r, g, b] = over(over([0.0; 3], below.fill, 1.0), fill, 1.0).map(|c| c / 255.0);
+                Ground {
+                    fill: iced_core::Color::from_rgb(r, g, b),
+                    drawn,
+                    ..below
+                }
+            }
+            None => Ground {
+                under,
+                fill,
+                drawn,
+                dimmed: dims && fill.a >= 1.0,
+            },
         });
         under = drawn;
     }
@@ -898,7 +936,7 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
         (
             "push button",
             |r, on, _| labelled(r, on, ButtonKind::Plain),
-            vec![part("fill", FIELD), part("label", INK).over(&[FIELD])],
+            vec![part("fill", FIELD), part("label", FIELD_INK).over(&[FIELD])],
         ),
         (
             "primary button",
@@ -926,17 +964,18 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
         (
             "warning button",
             |r, on, _| labelled(r, on, ButtonKind::Warning),
-            vec![part("fill", WARNING), part("label", INK)],
+            vec![part("fill", WARNING), part("label", [0x2e, 0x21, 0x02])],
         ),
         (
             "link button",
             |r, on, _| labelled(r, on, ButtonKind::Link),
-            vec![part("label", [0x1b, 0x6a, 0xcb])],
+            // The window's text at 0.3 of the opacity (gnome.md 3.23).
+            vec![part("label", [0x04, 0x61, 0xbe]).stated([0xdc, 0xdc, 0xdd])],
         ),
         (
             "flat button",
             |r, on, _| labelled(r, on, ButtonKind::Flat),
-            vec![part("label", INK)],
+            vec![part("label", INK).at(FLAT)],
         ),
         (
             "tool button, checked",
@@ -946,7 +985,7 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
         (
             "tool button",
             |r, on, _| tool(r, on, Icon::in_text_color(picture()), false),
-            vec![part("text icon", INK)],
+            vec![part("text icon", INK).at(FLAT)],
         ),
         (
             "check box, off",
@@ -955,11 +994,7 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
                     .on_toggle_maybe(on.then_some(|_| ()))
                     .into())
             },
-            vec![
-                part("fill", WHITE),
-                part("frame", [0xe0, 0xe0, 0xe1]),
-                part("label", INK),
-            ],
+            vec![part("frame", LINE), part("label", INK)],
         ),
         (
             "check box, on",
@@ -1013,7 +1048,7 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
             },
             vec![
                 part("field", FIELD),
-                part("text and arrow", INK).over(&[FIELD]),
+                part("text and arrow", FIELD_INK).over(&[FIELD]),
             ],
         ),
         (
@@ -1023,7 +1058,7 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
                     .enabled(on)
                     .into())
             },
-            vec![part("field", FIELD), part("text and arrow", INK)],
+            vec![part("field", FIELD), part("text and arrow", FIELD_INK)],
         ),
         (
             "drop-down, nothing chosen",
@@ -1035,19 +1070,19 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
             },
             vec![
                 part("field", FIELD),
-                part("placeholder", [0x92, 0x95, 0x95]),
-                part("arrow", INK),
+                part("placeholder", HINT),
+                part("arrow", FIELD_INK),
             ],
         ),
         (
             "list",
             |r, on, _| Ok(List::new(r, rows(), Some(2), |_| ())?.enabled(on).into()),
             vec![
-                part("frame", LINE),
-                part("selection", ACCENT),
-                part("label and text icon", INK),
+                part("fill", WHITE),
+                part("selection", CHOSEN_ROW),
+                part("label and text icon", WHITE_INK),
                 part("own icon", RED),
-                part("selected label", WHITE),
+                part("selected label", [0x29, 0x2d, 0x36]),
             ],
         ),
         (
@@ -1061,11 +1096,11 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
             },
             vec![
                 part("fill", SIDE_BAR),
-                part("line", LINE).over(&[SIDE_BAR]),
-                part("selection", ACCENT).over(&[SIDE_BAR]),
-                part("header, label and text icon", INK),
+                part("line", [0xda, 0xda, 0xdd]),
+                part("selection", [0xd9, 0xd9, 0xdb]),
+                part("header, label and text icon", [0x2f, 0x2f, 0x34]),
                 part("own icon", RED).over(&[SIDE_BAR]),
-                part("selected label", WHITE).over(&[SIDE_BAR]),
+                part("selected label", [0x2b, 0x2b, 0x31]),
             ],
         ),
         (
@@ -1092,10 +1127,11 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
             },
             vec![
                 part("header", WHITE),
-                part("frame and grid", LINE),
-                part("selection", ACCENT),
-                part("titles and labels", INK),
-                part("scroll handle", GROOVE),
+                part("grid", LINE),
+                part("selection", CHOSEN_ROW),
+                part("titles", [0xad, 0xad, 0xaf]),
+                part("labels", WHITE_INK),
+                part("scroll handle", [0xd6, 0xd6, 0xd7]),
             ],
         ),
         (
@@ -1108,7 +1144,9 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
             },
             vec![
                 part("field", FIELD),
-                part("text and steps", INK).over(&[FIELD]),
+                part("signs", FIELD_INK).over(&[FIELD]).at(FLAT * 0.5),
+                // Its own 0.3 of the opacity: 1.2 % on the faded field.
+                part("step line", [0xd4, 0xd4, 0xd5]).stated([0xed, 0xed, 0xee]),
             ],
         ),
         (
@@ -1120,9 +1158,9 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
                     .into())
             },
             vec![
-                part("groove", GROOVE),
+                part("groove", LINE),
                 part("fill", ACCENT),
-                part("label", INK),
+                part("label", [0x8c, 0x8c, 0x8f]),
             ],
         ),
         (
@@ -1143,8 +1181,8 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
                 part("fill", FIELD),
                 part("chosen segment", WHITE),
                 part("separator", [0xca, 0xca, 0xcc]),
-                part("label", INK),
-                part("chosen label", [0x33, 0x33, 0x38]),
+                part("label", FIELD_INK).over(&[FIELD]).at(FLAT),
+                part("chosen label", WHITE_INK).over(&[WHITE]).at(FLAT),
             ],
         ),
         (
@@ -1156,7 +1194,7 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
                     .into())
             },
             vec![
-                part("groove", GROOVE),
+                part("groove", LINE),
                 part("fill", ACCENT),
                 part("handle", WHITE),
             ],
@@ -1180,8 +1218,8 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
                 Ok(
                     TabBar::new(r, (0..12).map(|_| swatch()).collect(), 6, |_| ())?
                         .scroll_arrows(
-                            Some(Icon::in_text_color(picture())),
-                            Some(Icon::in_text_color(picture())),
+                            Some(Icon::in_own_colors(picture())),
+                            Some(Icon::in_own_colors(picture())),
                         )
                         .enabled(on)
                         .into(),
@@ -1192,7 +1230,7 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
                 part("indicator", ACCENT).partly_over(TAB_LINE),
                 part("label", INK),
                 // The arrow's own opacity while disabled (GN-77).
-                part("scroll arrow", [0x32, 0x32, 0x37]).at(0.3),
+                part("scroll arrow", RED).at(FLAT),
             ],
         ),
         (
@@ -1205,7 +1243,7 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
                     field.into()
                 })
             },
-            vec![part("field", FIELD), part("text", INK).over(&[FIELD])],
+            vec![part("field", FIELD), part("text", FIELD_INK).over(&[FIELD])],
         ),
         (
             "empty text field",
@@ -1219,7 +1257,8 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
             },
             vec![
                 part("field", FIELD),
-                part("placeholder", [0x92, 0x95, 0x95]).over(&[FIELD]),
+                // 44 % of a near black, at half on the faded field.
+                part("placeholder", HINT).stated([0xbc, 0xbc, 0xbe]),
             ],
         ),
         (
@@ -1232,7 +1271,7 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
                     area.into()
                 })
             },
-            vec![part("field", FIELD), part("text", INK).over(&[FIELD])],
+            vec![part("field", WHITE), part("text", WHITE_INK).over(&[WHITE])],
         ),
         (
             "scroll area",
@@ -1242,7 +1281,7 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
                     .height(80.0)
                     .into())
             },
-            vec![part("handle", GROOVE)],
+            vec![part("handle", [0xd2, 0xd2, 0xd4])],
         ),
     ];
     #[cfg(feature = "iced_aw")]
@@ -1253,7 +1292,7 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
                 let inside = iced_widget::space().width(60.0).height(30.0);
                 group_box(r, state_of_view(on), Some("Title"), inside)
             }) as Make,
-            vec![part("frame", [0xb1; 3]), part("title", INK)],
+            vec![part("frame", LINE), part("title", INK)],
         ),
         (
             "menu bar",
@@ -1331,12 +1370,21 @@ fn theme(preset: Preset, ctx: &ThemeContext) -> ResolvedTheme {
 /// Under adwaita, whose disabled parts look as at rest, each part of a
 /// disabled widget is the enabled one's at `colors.disabled_opacity` once,
 /// over the parts below it drawn so too, whether the widget fades each part
-/// or all of it as one; a tab bar's scroll arrow, which states an opacity of
-/// its own, is at that alone. No part is left out of the table, and nothing
-/// shows in the disabled widget alone.
+/// or all of it as one; a part that states a disabled look of its own, a tab
+/// bar's scroll arrow, a flat button, is in that alone. No part is left out
+/// of the table, and nothing shows in the disabled widget alone; the shadows,
+/// of which adwaita states none or fewer for a disabled part, are none here.
 #[test]
 fn each_part_of_a_disabled_widget_is_dimmed_once() -> TestResult {
-    let r = theme(Preset::Adwaita, &ThemeContext::light());
+    use native_theme::{PartPatch, ScrollbarRule, SegmentedControlRule, SliderRule, ThemePatch};
+    let mut r = theme(Preset::Adwaita, &ThemeContext::light());
+    let bare = || PartPatch::new().shadows(None);
+    r.apply_patch(
+        &ThemePatch::new()
+            .segmented_control(SegmentedControlRule::new().segment(bare()))
+            .slider(SliderRule::new().thumb(bare()))
+            .scrollbar(ScrollbarRule::new().thumb(bare())),
+    );
     let dim = r.colors.disabled_opacity;
     assert_eq!(dim, 0.5);
     let mut wrong = Vec::new();
@@ -1460,7 +1508,12 @@ fn a_disabled_widget_does_not_light_up_under_the_pointer() -> TestResult {
                 let element = make(&r, false, &content).map_err(|e| format!("{e:?}"))?;
                 let mut window = on_the_ground(&r, element)?;
                 let rest = window.shot(1.0);
-                for at in middles(&window) {
+                let middles = middles(&window);
+                // The header of an enabled table is none of its rows.
+                let header = (middles.first())
+                    .map(|first| first.y)
+                    .filter(|_| *widget == "rows of a table");
+                for at in middles.into_iter().filter(|at| Some(at.y) != header) {
                     let cursor = mouse::Cursor::Available(at);
                     let moved = mouse::Event::CursorMoved { position: at };
                     let _ = window.event(Event::Mouse(moved), cursor);

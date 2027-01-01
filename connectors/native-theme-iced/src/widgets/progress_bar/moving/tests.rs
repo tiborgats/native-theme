@@ -174,6 +174,9 @@ fn stated_pieces_move_each_in_its_own_time() -> TestResult {
 /// round end.
 #[test]
 fn a_short_piece_stays_in_the_round_ends() -> TestResult {
+    // tiny-skia covers a pixel in 16 steps of 16; a round end that is a whole
+    // circle and one of a long bar fall one apart.
+    const STEP: u8 = 16;
     let light = ThemeContext::light();
     let grow = || ProgressBarPatch::new().busy_motion(BusyMotion::GrowShrink);
     let beside = ProgressBarPatch::new().busy_motion(BusyMotion::Segments(
@@ -203,7 +206,10 @@ fn a_short_piece_stays_in_the_round_ends() -> TestResult {
         for (x, y) in (0..WIDTH as u32).flat_map(|x| (0..20).map(move |y| (x, y))) {
             let (got, most) = (red(&window, x, y), red(&whole, x, y));
             drawn |= got > 0;
-            assert!(got <= most.saturating_add(2), "{ms}: {got} at {x}, {y}");
+            assert!(
+                got <= most.saturating_add(STEP),
+                "{ms}: {got} at {x}, {y}, {most} in the whole bar"
+            );
         }
         assert!(drawn, "{ms}: no piece");
     }

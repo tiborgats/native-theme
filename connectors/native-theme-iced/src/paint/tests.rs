@@ -3431,7 +3431,7 @@ fn a_line_narrower_than_a_pixel_is_one_pixel_at_its_share() {
 
 /// A theme that states no raster rule (adwaita, every preset but
 /// kde-breeze) gets iced's own pixels at 0.75: a part's fill and its line 1
-/// wide are quads, the line's border 1 logical pixel wide at its own alpha,
+/// wide are quads, the line's border 1 device pixel wide at its own alpha,
 /// and nothing is laid by Qt's raster engine or its thin pen; the same part
 /// under kde-breeze's rule is laid by Qt's pen (K388, K389). A tree wrapped
 /// by [`window_scale`], which states no rule, draws no Qt pixel at 0.75, 1
@@ -3457,7 +3457,7 @@ fn a_theme_with_no_raster_rule_gets_iceds_own_pixels() {
         .filter(|(quad, _)| quad.border.width > 0.0)
         .map(|(quad, _)| (quad.border.width, quad.border.color.a))
         .collect();
-    assert_eq!(borders, vec![(1.0, 0.8)], "{quads:?}");
+    assert_eq!(borders, vec![(1.0 / 0.75, 0.8)], "{quads:?}");
     let ruled = passes_laid(|| {
         let _ = quads_ruled(&part, Some(0.75), kde.layout.raster_rule);
     });
@@ -5086,12 +5086,12 @@ fn with_no_scale_stated_a_cells_pen_is_cut_by_its_clip() -> Result<(), &'static 
     Ok(())
 }
 
-/// At 1.25 and 1.5 the fill ends inside a device pixel: the line's first
-/// pixel holds it by its share, 1 less half the line at `Center`, all of it
+/// At 1.25 the fill ends inside a device pixel, the line 1 device pixel
+/// wide, and at 1.5 between two, the line 2 wide: the line's first pixel
+/// holds the fill by its share, 1 less half the line at `Center`, all of it
 /// at `Inside`, none at `Outside`, under the translucent line. tiny-skia
 /// covers a pixel in quarters (0.11.4 `src/scan/path_aa.rs`,
-/// `SUPERSAMPLE_SHIFT`), so the share is met within half of one: 0.375 at
-/// 1.25 is drawn as 0.25.
+/// `SUPERSAMPLE_SHIFT`), so the share is met within half of one.
 #[test]
 fn a_fill_that_ends_inside_a_pixel_covers_its_share() {
     let alpha = 0.4;
@@ -5099,7 +5099,7 @@ fn a_fill_that_ends_inside_a_pixel_covers_its_share() {
     for scale in [1.25_f32, 1.5] {
         for (align, share) in [
             (StrokeAlign::Inside, 1.0),
-            (StrokeAlign::Center, 1.0 - scale / 2.0),
+            (StrokeAlign::Center, 1.0 - scale.round() / 2.0),
             (StrokeAlign::Outside, 0.0),
         ] {
             let mut part = PartStyle::default();
@@ -5624,15 +5624,13 @@ fn no_preset_states_a_line_its_corners_cut() {
             return false;
         };
         match Look::of(part, "sweep", None) {
-            Ok(look) => match look.line {
-                None => true,
-                Some(_) => {
-                    if look.radii.iter().any(|radius| *radius > 0.0) {
-                        rounded.set(rounded.get() + 1);
-                    }
-                    false
+            Ok(look) if !look.draws_line() => true,
+            Ok(look) => {
+                if look.radii.iter().any(|radius| *radius > 0.0) {
+                    rounded.set(rounded.get() + 1);
                 }
-            },
+                false
+            }
             Err(_) => false,
         }
     };
@@ -5891,8 +5889,13 @@ fn the_crates_grounds_lie_on_their_span() -> Result<(), String> {
     use native_theme::{Preset, ThemeContext};
     let r = native_theme::Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
     let mapped = |e: Unmapped| format!("{e:?}");
-    // Segments with a gap between them draw no track.
-    let mut adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    // Segments with a gap between them draw no track, and a chosen one's
+    // shadow reaches past it.
+    let flat = native_theme::SegmentedControlRule::new()
+        .segment(native_theme::PartPatch::new().shadows(None));
+    let mut adwaita = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(native_theme::ThemePatch::new().segmented_control(flat))
+        .resolve(&ThemeContext::light());
     adwaita.segmented_control.segment_gap = None;
     let track = crate::styles::segmented_control(&adwaita, false).map_err(mapped)?(&Theme::Light);
     if track.background.is_none() {

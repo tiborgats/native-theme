@@ -13,11 +13,12 @@ fn theme(width: Option<f32>, line: Stroke) -> ResolvedTheme {
     let track = PartPatch::new()
         .fill(native_theme::Paint::Solid(red))
         .stroke(line);
-    let mut patch = ThemePatch::new().scrollbar(ScrollbarRule::new().track(track));
+    let mut patch = ThemePatch::new();
     if let Some(width) = width {
         let painted = ScrollbarPatch::new().track_painted_width(width);
         patch = patch.widget_rules(WidgetPatchMap::new().scrollbar(painted));
     }
+    let patch = patch.scrollbar(ScrollbarRule::new().track(track));
     native_theme::Theme::preset(Preset::KdeBreeze)
         .with_patch(patch)
         .resolve(&ThemeContext::light())

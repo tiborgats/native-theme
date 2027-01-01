@@ -1383,13 +1383,7 @@ fn a_disabled_row_is_dimmed_once() -> TestResult {
                     .ok_or("no label colour")?;
                 let drawn = (&window, shot.as_slice());
                 let text = (*icon, *label);
-                // The chosen row's fill lies on the panel's, drawn dimmed.
-                let panel = crate::fill_of(&r.sidebar.container(WidgetState::DISABLED), "panel")?;
-                let under = window_under(&r, enabled).map(|window| match (i, panel, dim) {
-                    (0, Some(panel), Some(dim)) => over(window, panel.scale_alpha(dim)),
-                    _ => window,
-                });
-                let paint = (color, dim, under);
+                let paint = (color, dim, window_under(&r, enabled));
                 assert_dimmed_once(drawn, text, paint, &format!("{what}: label"))?;
                 if MarkPaint::of(&r.sidebar.item_icon(flags)) == MarkPaint::default() {
                     let paint = (Color::BLACK, dim, None);

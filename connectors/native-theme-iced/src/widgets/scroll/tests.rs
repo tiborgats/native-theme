@@ -973,23 +973,23 @@ fn no_chaining_keeps_only_the_wheel_along_the_area() -> TestResult {
     Ok(())
 }
 
-/// The handle keeps off the groove's line only where the line is drawn:
-/// a line on the vertical groove's left side moves the handle 1 px right,
-/// and none where the groove's corners are rounded, on which the painter
-/// draws a line of one side as none.
+/// The handle keeps off the groove's line: one on the vertical groove's
+/// left side moves it 1 px right, whose corners round or not (a line that
+/// ends in a round one is drawn where the window's scale is stated), and one
+/// of no width by nothing.
 #[test]
 fn the_handle_keeps_off_only_a_drawn_line() -> TestResult {
-    let left = native_theme::StrokeSide {
-        width: 1.0,
+    let left = |width| native_theme::StrokeSide {
+        width,
         paint: Paint::Solid(native_theme::Color::new(0.2, 0.3, 0.9, 1.0)),
     };
     let none = || native_theme::StrokeSide {
         width: 0.0,
         paint: Paint::None,
     };
-    let line = Stroke::sides(none(), none(), none(), left, StrokeAlign::Inside);
-    for (corners, inside) in [(None, [1.0, 0.0]), (Some(4.0), [0.0, 0.0])] {
-        let mut part = native_theme::PartPatch::new().stroke(line.clone());
+    for (corners, width) in [(None, 1.0), (Some(4.0), 1.0), (None, 0.0), (Some(4.0), 0.0)] {
+        let line = Stroke::sides(none(), none(), none(), left(width), StrokeAlign::Inside);
+        let mut part = native_theme::PartPatch::new().stroke(line);
         if let Some(radius) = corners {
             part = part.corners(native_theme::Corners::uniform(radius));
         }
@@ -998,9 +998,10 @@ fn the_handle_keeps_off_only_a_drawn_line() -> TestResult {
             .with_patch(patch)
             .resolve(&ThemeContext::light());
         let look = scroll_look(&r, WidgetState::UNFOCUSED_VIEW)?;
-        assert_eq!(look.bars[0].inside, inside, "corners {corners:?}");
+        let what = format!("corners {corners:?}, a line of {width}");
+        assert_eq!(look.bars[0].inside, [width, 0.0], "{what}");
         for track in &look.bars[0].tracks {
-            assert_eq!(track.draws_line(), corners.is_none());
+            assert_eq!(track.line_width(), width, "{what}");
         }
     }
     Ok(())
@@ -1065,8 +1066,9 @@ fn floating_bars_show_while_the_pointer_is_over() -> TestResult {
 /// the area and off its bar.
 #[test]
 fn an_unstated_handle_is_iceds_own() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
+    let mut r = native_theme::Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
     assert!(r.scrollbar.overlay_mode);
+    r.scrollbar.reveal = None;
     let look = scroll_look(&r, WidgetState::NONE)?;
     let [bar, _] = &*look.bars;
     let [off_the_bar, ..] = &bar.thumbs;
@@ -1135,6 +1137,7 @@ fn a_nested_framed_views_bars_end_at_the_outer_area() -> TestResult {
         for overlay in [false, true] {
             let mut r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
             r.scrollbar.overlay_mode = overlay;
+            r.scrollbar.reveal = None;
             for (head, turned) in [(true, -20.0), (false, 0.0)] {
                 let what = format!("{preset:?}, overlay {overlay}, head {head}");
                 let cell = || Space::new().width(20.0).height(20.0);

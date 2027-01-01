@@ -11,6 +11,7 @@ use crate::widgets::text_field::tests::{El, Swatch, TestResult, Window, kde};
 
 mod keys;
 mod lit;
+mod margin;
 mod over_list;
 mod press;
 mod shapes;
@@ -293,13 +294,14 @@ fn a_disabled_row_is_dimmed_once() -> TestResult {
                     .icon(icon.clone())
                     .on_press_maybe(on.then_some(()))
             };
-            let mut window = bar_of(&r, vec![row(true), row(false)])?;
+            // The first is lit as GTK's menu opens (GN-27).
+            let mut window = bar_of(&r, vec![row(true), row(true), row(false)])?;
             let file = *titles(&window).first().ok_or("no title")?;
             let _ = click(&mut window, file.center());
             let menu = open(&mut window).into_iter().next().ok_or("not open")?;
             let shot = shot(&mut window, mouse::Cursor::Unavailable);
-            let [on, off] = menu.rows.as_slice() else {
-                return Err("not two rows".into());
+            let [_, on, off] = menu.rows.as_slice() else {
+                return Err("not three rows".into());
             };
             let (width, height) = (on.width as u32, on.height as u32);
             let pixel = |row: &Rectangle, x: u32, y: u32| {
@@ -600,6 +602,10 @@ fn submenu_waits_the_stated_delay() -> TestResult {
         let mut r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
         r.timings.menu_hover_open_ms = r.timings.menu_hover_open_ms.and(wait);
         assert_eq!(r.timings.menu_hover_open_ms, wait, "{preset:?}");
+        if wait.is_none() {
+            // GTK's own opens at a press (GN-27).
+            r.menu.interaction = None;
+        }
         let entries = vec![
             Entry::new(&r, "Open").on_press_maybe(Some(())),
             Entry::new(&r, "Recent").submenu(vec![Entry::new(&r, "one").on_press_maybe(Some(()))]),
@@ -1661,6 +1667,7 @@ fn a_title_the_theme_says_nothing_of_is_lit_as_a_row() -> TestResult {
         Preset::Windows11,
         Preset::MacosMonterey,
         Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
         Preset::Material3,
         Preset::Ios13,
     ] {
@@ -6045,6 +6052,8 @@ fn a_context_menus_submenu_opens_and_closes_under_the_pointer() -> TestResult {
 fn a_pointer_on_its_way_to_a_context_menus_submenu_keeps_it() -> TestResult {
     let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
     (r.timings.menu_hover_open_ms, r.timings.menu_hover_close_ms) = (None, None);
+    // GTK's own submenus open at a press (GN-27).
+    r.menu.interaction = None;
     let row = |label: &str| Entry::new(&r, label).on_press_maybe(Some(()));
     let four = ["1", "2", "3", "4"].map(row).into();
     let entries = vec![

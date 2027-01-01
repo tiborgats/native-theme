@@ -384,7 +384,7 @@ fn every_segment_a_tab_stop_space_chooses() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no `button.interaction` (adwaita), the control,
+/// Where the theme states no `button.interaction`, the control,
 /// which iced lacks, keeps a press choosing a segment and binds no key
 /// (`native_theme`'s `ButtonWidget::interaction`): a left press chooses at
 /// the press and gives no focus, its release does nothing, its segments
@@ -392,8 +392,8 @@ fn every_segment_a_tab_stop_space_chooses() -> TestResult {
 /// Space, Select or Enter.
 #[test]
 fn without_an_interaction_a_press_chooses_and_no_key_does() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.button.interaction, None);
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.button.interaction = None;
     let (mut window, chosen) = window_of(&r, 0, true)?;
     let second = *segments(&window).get(1).ok_or("no second segment")?;
     let at = mouse::Cursor::Available(second.center());
@@ -432,7 +432,7 @@ const PRESSED_FILLS: [native_theme::Color; 3] = [
     native_theme::Color::new(0.0, 1.0, 0.0, 1.0),
 ];
 
-/// Adwaita, which states no `button.interaction`, its segments filled in
+/// Adwaita without its `button.interaction`, its segments filled in
 /// [`PRESSED_FILLS`].
 fn pressed_in_colors() -> ResolvedTheme {
     use native_theme::{Paint, PartPatch, SegmentedControlRule, ThemePatch};
@@ -446,9 +446,11 @@ fn pressed_in_colors() -> ResolvedTheme {
         .segmented_control(rule(WidgetState::PRESSED, pressed))
         .segmented_control(rule(WidgetState::SELECTED, selected))
         .segmented_control(rule(WidgetState::SELECTED | WidgetState::PRESSED, both));
-    native_theme::Theme::preset(Preset::Adwaita)
+    let mut r = native_theme::Theme::preset(Preset::Adwaita)
         .with_patch(patch)
-        .resolve(&ThemeContext::light())
+        .resolve(&ThemeContext::light());
+    r.button.interaction = None;
+    r
 }
 
 /// Under a theme that states no `button.interaction` a segment held by the
@@ -581,7 +583,9 @@ fn assert_held(
         assert_eq!(send_told(&mut window, down, pointer).1, 1, "{at}, {i}");
         let shot = window.shot_under(1.0, pointer);
         let (x, y) = (segment.center_x(), segment.center_y());
-        let drawn = px(&window, &shot, x, segment.y + 3.0);
+        // Above the swatch of 10 and inside the margin of 4 windows-11
+        // states round a segment 32 high.
+        let drawn = px(&window, &shot, x, y - 8.0);
         assert!(
             near(drawn, fill, 2.0),
             "{at}, {i}: {drawn:?}, not the fill {fill:?}"

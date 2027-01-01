@@ -24,17 +24,15 @@ fn with_menu(preset: Preset, menu: MenuRule) -> ResolvedTheme {
 /// inside a popover's line.
 #[test]
 fn a_list_without_corners_takes_the_popovers() -> TestResult {
-    for preset in [Preset::Adwaita, Preset::Windows11] {
-        let r = Theme::preset(preset).resolve(&ThemeContext::light());
-        let menu = r.menu.panel(WidgetState::NONE);
-        assert!(!menu.stated.contains(PartStated::CORNERS), "{preset:?}");
-        let popover = crate::radius_of(&r.popover.panel).ok_or("no popover corners")?;
-        assert!(popover > 0.0, "{preset:?}");
-        let list = drop_down_look(&r)?.list;
-        assert_eq!(list.panel.radii(), [popover; 4], "{preset:?}");
-        assert_eq!(list.inner_radius, popover - list.line, "{preset:?}");
-        assert!(list.rows.iter().all(|row| !row.corners), "{preset:?}");
-    }
+    let r = Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
+    let menu = r.menu.panel(WidgetState::NONE);
+    assert!(!menu.stated.contains(PartStated::CORNERS));
+    let popover = crate::radius_of(&r.popover.panel).ok_or("no popover corners")?;
+    assert!(popover > 0.0);
+    let list = drop_down_look(&r)?.list;
+    assert_eq!(list.panel.radii(), [popover; 4]);
+    assert_eq!(list.inner_radius, popover - list.line);
+    assert!(list.rows.iter().all(|row| !row.corners));
     Ok(())
 }
 
@@ -46,7 +44,7 @@ fn a_lists_row_and_its_panel_are_rounded_apart() -> TestResult {
     let menu = MenuRule::new()
         .panel(PartPatch::new().corners(Corners::uniform(9.0)))
         .item(PartPatch::new().corners(Corners::uniform(4.0)));
-    let r = with_menu(Preset::Adwaita, menu);
+    let r = with_menu(Preset::Ios13, menu);
     let list = drop_down_look(&r)?.list;
     assert_eq!(list.panel.radii(), [9.0; 4]);
     let item = r.menu.item(WidgetState::HOVER);
@@ -65,14 +63,14 @@ fn a_lists_row_and_its_panel_are_rounded_apart() -> TestResult {
 /// own where it does. Taken from the menu's part alone it had none of them.
 #[test]
 fn a_menus_panel_takes_what_it_leaves_unstated() {
-    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let r = Theme::preset(Preset::Ios13).resolve(&ThemeContext::light());
     let (own, taken) = (r.menu.panel(WidgetState::NONE), menu_panel(&r));
     let popover = &r.popover.panel;
     assert!(!own.stated.contains(PartStated::CORNERS));
     assert_eq!(taken.corners, popover.corners);
     assert_eq!(taken.fill, own.fill);
     let menu = MenuRule::new().panel(PartPatch::new().corners(Corners::uniform(9.0)));
-    let r = with_menu(Preset::Adwaita, menu);
+    let r = with_menu(Preset::Ios13, menu);
     assert_eq!(menu_panel(&r).corners, Corners::uniform(9.0));
 }
 
@@ -84,6 +82,7 @@ fn the_chosen_row_has_the_bar() -> TestResult {
     let red = native_theme::Color::rgb(1.0, 0.0, 0.0);
     let bar = PartPatch::new()
         .fill(Paint::solid(red))
+        .corners(native_theme::Corners::uniform(0.0))
         .min_size([Some(3.0), Some(16.0)]);
     let rule = ComboBoxRule::new()
         .states(WidgetState::SELECTED)
@@ -93,7 +92,8 @@ fn the_chosen_row_has_the_bar() -> TestResult {
         .resolve(&ThemeContext::light());
     let all: Vec<String> = ["One", "Two", "Three"].map(str::to_owned).into();
     let ours = DropDown::new(&r, &all, all.get(1), |_| ())?;
-    let mut window = Window::new(framed(ours, None), SIZE)?;
+    let page = crate::widgets::window_scale(Some(1.0), framed(ours, None));
+    let mut window = Window::new(page, SIZE)?;
     let at = field(&window).ok_or("no field")?;
     let _ = press(&mut window, at.center());
     for keys in 0..2 {
@@ -114,7 +114,10 @@ fn the_chosen_row_has_the_bar() -> TestResult {
                 columns.any(|x| px(&pixels, x, *y) == Some([255, 0, 0]))
             })
             .collect();
-        assert_eq!(found.len(), 16, "{keys} keys: {found:?}");
+        let near: Vec<_> = (100..124)
+            .map(|y| px(&pixels, rows.x + 6.0, y as f32))
+            .collect();
+        assert_eq!(found.len(), 16, "{keys} keys: {found:?} {rows:?} {near:?}");
         let third = rows.height / 3.0;
         let second = rows.y + third..rows.y + third + third;
         assert!(

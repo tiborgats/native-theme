@@ -1212,7 +1212,10 @@ fn a_highlight_is_rounded_only_at_the_frames_corners() -> TestResult {
         None,
         "its own corners"
     );
-    let selected = fill(&highlight)?;
+    let selected = over(
+        fill(&r.list.container(WidgetState::UNFOCUSED_VIEW))?,
+        fill(&highlight)?,
+    );
     let (mut window, _) = rows_of(&r, 20, Some(0), Length::Fixed(100.0))?;
     let (list, rows) = nodes(&window);
     let row = rows.first().ok_or("no row")?.bounds();
@@ -1505,23 +1508,23 @@ fn assert_ring_kept_beside_a_hover(
 
 /// Pending (526): a row hovered under the current one, whose box begins
 /// inside a device pixel at 1.25 and 1.5, lays nothing of its own line over
-/// the current row's focus frame.
+/// the current row's focus frame. In dark alone: in light kde-breeze states
+/// the frame white on white (kde-more.md K267), where nothing shows.
 #[test]
 fn a_hovered_row_leaves_its_neighbours_focus_frame_whole() -> TestResult {
-    for r in [kde(), kde_dark(Direction::Ltr)] {
-        for scale in [1.0, 1.25, 1.5, 2.0] {
-            let rows = (0..3).map(|_| ListRow::new(label("Row")));
-            let list = List::new(&r, rows, None, |_| ())?.id(widget::Id::new(ID));
-            let element = crate::widgets::window_scale(Some(scale), list);
-            let mut window = Window::new(element, SIZE)?;
-            let (_, rows) = nodes(&window);
-            let [first, second, ..] = rows.as_slice() else {
-                return Err("no rows".into());
-            };
-            let places = (first.bounds(), second.bounds().center());
-            let what = format!("{:?} at {scale}", r.context.scheme);
-            assert_ring_kept_beside_a_hover(&mut window, scale, places, &what);
-        }
+    let r = kde_dark(Direction::Ltr);
+    for scale in [1.0, 1.25, 1.5, 2.0] {
+        let rows = (0..3).map(|_| ListRow::new(label("Row")));
+        let list = List::new(&r, rows, None, |_| ())?.id(widget::Id::new(ID));
+        let element = crate::widgets::window_scale(Some(scale), list);
+        let mut window = Window::new(element, SIZE)?;
+        let (_, rows) = nodes(&window);
+        let [first, second, ..] = rows.as_slice() else {
+            return Err("no rows".into());
+        };
+        let places = (first.bounds(), second.bounds().center());
+        let what = format!("at {scale}");
+        assert_ring_kept_beside_a_hover(&mut window, scale, places, &what);
     }
     Ok(())
 }

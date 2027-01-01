@@ -12,10 +12,11 @@ type Read = fn(&ResolvedTheme) -> Mapped<Vec<Look>>;
 
 /// The presets of a column each in the tables. kde-breeze, whose lines and
 /// corners are measured, is in none.
-const PRESETS: [Preset; 6] = [
+const PRESETS: [Preset; 7] = [
     Preset::Adwaita,
     Preset::MacosMonterey,
     Preset::MacosTahoe,
+    Preset::MacosGoldenGate,
     Preset::Windows11,
     Preset::Material3,
     Preset::Ios13,
@@ -77,7 +78,8 @@ fn side_bar_items(r: &ResolvedTheme) -> Mapped<Vec<Look>> {
 /// The radii of every corner of each part the presets leave unstated, those
 /// 0.8.2's styles had: iced's own 2 for a slider's rail and a scroll bar's
 /// groove and handle; the groove's for a progress bar's filled part; the
-/// menu's panel's for a drop-down's rows, whose list has them too; else none.
+/// menu's panel's for a drop-down's rows, whose list has them too, and the
+/// popover's where that panel states none (ios-13); else none.
 #[test]
 fn unstated_corners_are_the_styles_own() -> text_field::tests::TestResult {
     // Under material-3 and ios-13, the last of `PRESETS`, which state none
@@ -130,7 +132,7 @@ fn unstated_corners_are_the_styles_own() -> text_field::tests::TestResult {
         (
             "drop-down, list",
             |r| Ok(vec![drop_down::drop_down_look(r)?.list.panel]),
-            [4.0, 0.0],
+            [4.0, 13.0],
         ),
         (
             "drop-down, row",
@@ -175,9 +177,12 @@ fn unstated_corners_are_the_styles_own() -> text_field::tests::TestResult {
 #[test]
 fn an_unstated_line_is_the_styles_own() -> text_field::tests::TestResult {
     let (width, grey) = AW_TAB_LINE;
-    let over_pages = [None, Some(0.0), Some(0.0), None, None, Some(0.0)];
-    let alone = over_pages.map(|line| line.map(|_| width));
-    let table: [(&str, Read, [Option<f32>; 6]); 5] = [
+    let macos = Some(0.0);
+    let over_pages = [None, macos, macos, macos, None, None, Some(0.0)];
+    // macos-golden-gate states a selected tab's.
+    let own = Some(width);
+    let alone = [None, own, own, None, None, None, own];
+    let table: [(&str, Read, [Option<f32>; PRESETS.len()]); 5] = [
         (
             "tab bar alone, unselected tab",
             |r| tabs(r, true, false),
@@ -198,7 +203,7 @@ fn an_unstated_line_is_the_styles_own() -> text_field::tests::TestResult {
             |r| tabs(r, false, true),
             over_pages,
         ),
-        ("side bar, item", side_bar_items, [Some(0.0); 6]),
+        ("side bar, item", side_bar_items, [Some(0.0); PRESETS.len()]),
     ];
     let mut wrong = Vec::new();
     for (name, read, widths) in table {

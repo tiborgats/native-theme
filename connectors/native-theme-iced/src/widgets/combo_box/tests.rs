@@ -330,9 +330,9 @@ impl<'a> Run<'a> {
 /// light and dark, focused by a press and by Tab, the box whose open list
 /// has a row taken with the mouse or with Enter, is left by Escape or by a
 /// press outside is drawn as after an operation, which asks it for its
-/// focus; where the theme states no `combo_box.interaction` a row taken
-/// gives the focus up, in the list's own events, which the box's ring does
-/// not see.
+/// focus; where the theme states no `combo_box.interaction`, or
+/// `GtkDropDown`, a row taken gives the focus up, in the list's own events,
+/// which the box's ring does not see.
 #[test]
 fn the_ring_goes_with_the_focus_a_taken_row_gives_up() -> TestResult {
     let options = fruit();
@@ -341,7 +341,9 @@ fn the_ring_goes_with_the_focus_a_taken_row_gives_up() -> TestResult {
     for preset in Preset::ALL {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let r = native_theme::Theme::preset(*preset).resolve(&ctx);
-            let own_rule = r.combo_box.interaction.is_none();
+            let rule = r.combo_box.interaction;
+            let gtk = native_theme::ComboBoxInteraction::GtkDropDown;
+            let own_rule = rule.is_none_or(|rule| rule == gtk);
             for by_key in [false, true] {
                 for way in ["a row", "Enter", "Escape", "outside"] {
                     let what = format!("{preset:?} {ctx:?}, by a key {by_key}: {way}");

@@ -300,9 +300,9 @@ fn each_kind_and_state_draws_the_style_functions_look() -> TestResult {
 /// Under a theme without a raster rule of its own (every bundled preset but
 /// kde-breeze) a button's fill and line are iced's one quad of its style,
 /// pixel for pixel as an iced container of that style, at scale 1 and at 1.5,
-/// on either renderer (`ICED_TEST_BACKEND`): macos-monterey dark's
-/// translucent line of half a pixel alike on all four sides, no darker dot in
-/// the round corners of windows-11's default button.
+/// on either renderer (`ICED_TEST_BACKEND`): a translucent line of half a
+/// pixel, laid on macos-monterey dark's without their shadows, alike on all four
+/// sides, no darker dot in the round corners of windows-11's default button.
 #[test]
 fn a_buttons_fill_and_line_are_iceds_one_quad() -> TestResult {
     let (mut wrong, mut seen) = (Vec::new(), Vec::new());
@@ -311,7 +311,15 @@ fn a_buttons_fill_and_line_are_iceds_one_quad() -> TestResult {
             continue;
         }
         for context in [ThemeContext::light(), ThemeContext::dark()] {
-            let r = native_theme::Theme::preset(preset).resolve(&context);
+            let mut theme = native_theme::Theme::preset(preset);
+            if (preset, context.scheme) == (Preset::MacosMonterey, native_theme::Scheme::Dark) {
+                let line = native_theme::Color::new(1.0, 1.0, 1.0, 0.25);
+                let body = PartPatch::new()
+                    .shadows(None)
+                    .stroke(native_theme::Stroke::uniform(0.5, line));
+                theme = theme.with_patch(ThemePatch::new().button(ButtonRule::new().body(body)));
+            }
+            let r = theme.resolve(&context);
             let ground = to_color(r.colors.window.background.ok_or("no window colour")?);
             let on_ground = |element: El<'static>| -> El<'static> {
                 iced_widget::container(element)
@@ -335,7 +343,8 @@ fn a_buttons_fill_and_line_are_iceds_one_quad() -> TestResult {
                     let style = (button.style)(&Theme::Light, status);
                     let shadowed = (button.look.state(false, status))
                         .is_some_and(|look| !look.shadows.is_empty());
-                    if shadowed || style.background.is_none() || style.border.width == 0.0 {
+                    let flat = matches!(style.background, Some(iced_core::Background::Color(_)));
+                    if shadowed || !flat || style.border.width == 0.0 {
                         continue;
                     }
                     let name = format!("{preset:?} {:?} {kind:?} {status:?}", context.scheme);
@@ -1130,7 +1139,7 @@ fn space_and_enter_press_once_for_each_press() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no `button.interaction` (adwaita), a button
+/// Where the theme states no `button.interaction`, a button
 /// answers as iced's own `button` (iced_widget 0.14.2 `src/button.rs`,
 /// `update`): a left press and its release over it click it once, the
 /// press giving no focus; it is no Tab stop, takes no focus and no Space,
@@ -1138,8 +1147,8 @@ fn space_and_enter_press_once_for_each_press() -> TestResult {
 /// at a left press alone and takes no key.
 #[test]
 fn without_an_interaction_a_button_is_iceds_own() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.button.interaction, None);
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.button.interaction = None;
     let none = mouse::Cursor::Unavailable;
     let press = |button| Event::Mouse(mouse::Event::ButtonPressed(button));
     let release = |button| Event::Mouse(mouse::Event::ButtonReleased(button));

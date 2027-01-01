@@ -363,6 +363,7 @@ fn a_disabled_checked_toolbar_button_takes_the_disabled_checked_stroke() -> Test
             Preset::KdeBreeze,
             Preset::MacosMonterey,
             Preset::MacosTahoe,
+            Preset::MacosGoldenGate,
             Preset::Windows11
         ]
     );
@@ -1387,9 +1388,11 @@ fn a_class_button_and_a_checked_toggle_with_no_disabled_opacity_halve_what_is_le
 
         let toggle = super::button_toggle(&r, true)?;
         let checked = toggle(&theme, Status::Active);
-        let checked_fill = background_color(checked.background).ok_or("no checked fill")?;
-        let (fill, label, _) =
-            disabled_without_opacity(&r, true, checked_fill, checked.text_color)?;
+        // A gradient is the theme's own, whose disabled fill is stated too.
+        let checked_fill = background_color(checked.background);
+        let idle = checked_fill.unwrap_or(IcedColor::TRANSPARENT);
+        let (fill, label, own) = disabled_without_opacity(&r, true, idle, checked.text_color)?;
+        assert!(own || checked_fill.is_some(), "{preset:?} checked");
         let style = toggle(&theme, Status::Disabled);
         assert_eq!(
             background_color(style.background),
@@ -2720,7 +2723,19 @@ fn no_section_fill_overdraws_the_cards_border() -> TestResult {
 fn an_unstated_checked_fill_is_the_primary_buttons() -> TestResult {
     use iced_widget::button::Status;
     let mut unstated = (0, 0);
-    for (preset, r) in every_preset() {
+    // A fill for every state leaves the checked one no fill of its own.
+    let cleared = ThemePatch::new()
+        .button(ButtonRule::new().body(PartPatch::new().fill(Paint::Solid(LABEL))))
+        .button(
+            ButtonRule::new()
+                .variant(ButtonVariant::Primary)
+                .body(PartPatch::new().fill(Paint::Solid(DISTINCT))),
+        )
+        .toolbar(ToolbarRule::new().button(PartPatch::new().fill(Paint::Solid(LABEL))));
+    for (preset, r) in every_preset()
+        .into_iter()
+        .chain(every_preset_with(&cleared))
+    {
         let theme = to_theme(&r)?;
         let primary = super::button_primary(&r)?;
         let stated_label = |label: native_theme::TextStyle| {
@@ -2730,18 +2745,23 @@ fn an_unstated_checked_fill_is_the_primary_buttons() -> TestResult {
                 .then(|| text_color(&label, "label"))
                 .transpose()
         };
+        // At rest, and held: a theme may state that label too.
+        let labels = |of: &dyn Fn(WidgetState) -> native_theme::TextStyle| -> crate::Mapped<_> {
+            let (on, held) = (WidgetState::CHECKED, WidgetState::PRESSED);
+            Ok([stated_label(of(on))?, stated_label(of(on | held))?])
+        };
         type Styled = Box<dyn Fn(&iced_core::theme::Theme, Status) -> iced_widget::button::Style>;
-        for (stated, checked_label, style, unchecked, counted) in [
+        for (stated, checked_labels, style, unchecked, counted) in [
             (
                 r.button.body(WidgetState::CHECKED),
-                stated_label(r.button.label(WidgetState::CHECKED))?,
+                labels(&|state| r.button.label(state))?,
                 Box::new(super::button_toggle(&r, true)?) as Styled,
                 Box::new(super::button(&r)?) as Styled,
                 &mut unstated.0,
             ),
             (
                 r.toolbar.button(WidgetState::CHECKED),
-                stated_label(r.toolbar.button_label(WidgetState::CHECKED))?,
+                labels(&|state| r.toolbar.button_label(state))?,
                 Box::new(super::toolbar_button(&r, true)?),
                 Box::new(super::toolbar_button(&r, false)?),
                 &mut unstated.1,
@@ -2757,6 +2777,11 @@ fn an_unstated_checked_fill_is_the_primary_buttons() -> TestResult {
                     checked.background, shown.background,
                     "{preset:?} {status:?}"
                 );
+                let [at_rest, held] = checked_labels;
+                let checked_label = match status {
+                    Status::Pressed => held.or(at_rest),
+                    _ => at_rest,
+                };
                 assert_eq!(
                     checked.text_color,
                     checked_label.unwrap_or(shown.text_color),
@@ -2816,29 +2841,42 @@ fn an_unstated_checked_fill_is_the_primary_buttons() -> TestResult {
 #[test]
 fn a_stated_checked_fill_without_a_checked_label_is_lettered_at_rest() -> TestResult {
     use iced_widget::button::Status;
-    let patch = ThemePatch::new()
-        .button(
-            ButtonRule::new()
-                .states(WidgetState::CHECKED)
-                .body(PartPatch::new().fill(Paint::Solid(DISTINCT))),
-        )
-        .button(
-            ButtonRule::new()
-                .states(WidgetState::PRESSED)
-                .label(TextPatch::new().color(LABEL)),
-        )
-        .toolbar(
-            ToolbarRule::new()
-                .states(WidgetState::CHECKED)
-                .button(PartPatch::new().fill(Paint::Solid(DISTINCT))),
-        )
-        .toolbar(
-            ToolbarRule::new()
-                .states(WidgetState::PRESSED)
-                .button_label(TextPatch::new().color(LABEL)),
-        );
+    const AT_REST: Color = Color::new(0.8, 0.9, 0.7, 1.0);
+    let stating = |patch: ThemePatch| {
+        patch
+            .button(
+                ButtonRule::new()
+                    .states(WidgetState::CHECKED)
+                    .body(PartPatch::new().fill(Paint::Solid(DISTINCT))),
+            )
+            .button(
+                ButtonRule::new()
+                    .states(WidgetState::PRESSED)
+                    .label(TextPatch::new().color(LABEL)),
+            )
+            .toolbar(
+                ToolbarRule::new()
+                    .states(WidgetState::CHECKED)
+                    .button(PartPatch::new().fill(Paint::Solid(DISTINCT))),
+            )
+            .toolbar(
+                ToolbarRule::new()
+                    .states(WidgetState::PRESSED)
+                    .button_label(TextPatch::new().color(LABEL)),
+            )
+    };
+    let stated = stating(ThemePatch::new());
+    // A colour for every state leaves the checked label none of its own.
+    let cleared = stating(
+        ThemePatch::new()
+            .button(ButtonRule::new().label(TextPatch::new().color(AT_REST)))
+            .toolbar(ToolbarRule::new().button_label(TextPatch::new().color(AT_REST))),
+    );
     let (mut covered, mut toolbars) = (0, 0);
-    for (preset, r) in every_preset_with(&patch) {
+    for (preset, r) in every_preset_with(&stated)
+        .into_iter()
+        .chain(every_preset_with(&cleared))
+    {
         let theme = to_theme(&r)?;
         let pressed = r.toolbar.button_label(WidgetState::PRESSED);
         assert!(pressed.from_state.contains(TextStated::COLOR), "{preset:?}");
@@ -3085,7 +3123,11 @@ fn a_macos_buttons_hovered_fill_is_its_resting_one() -> TestResult {
 
     let mut tried = 0;
     let mut layered_would_differ = 0;
-    for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let r = Theme::preset(preset).resolve(&ctx);
             let hover = r.button.body(WidgetState::HOVER);
@@ -5771,7 +5813,13 @@ fn primary_vs_iced(
                 source.primary_active_background.is_some(),
                 source.primary_active_label.is_some(),
             ),
-            Status::Active | Status::Disabled => (false, false),
+            // The theme's gradient (macos-monterey, MAC-CTL-1.4), which the
+            // pair holds as one colour.
+            Status::Active => (
+                matches!(got.background, Some(Background::Gradient(_))),
+                false,
+            ),
+            Status::Disabled => (false, false),
         };
         if !fill_stated {
             checks += 1;

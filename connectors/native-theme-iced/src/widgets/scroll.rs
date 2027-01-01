@@ -381,15 +381,14 @@ fn iced_rail(theme: &Theme) -> scrollable::Rail {
 /// The look of `part` at `home`, its corners rounded by `radius`, iced's
 /// own, where the theme states none; but square where a line it states on
 /// some of the sides alone would end in a round corner (kde-breeze's
-/// groove), which leaves that line undrawn.
+/// groove).
 fn rail_look(part: PartStyle, radius: f32, home: &'static str) -> Mapped<Look> {
-    let square = Look::of(&part, home, None)?;
-    let round = Look::of(&rounded_or(part, radius), home, None)?;
-    Ok(if round.draws_line() == square.draws_line() {
-        round
+    let round = Look::of(&rounded_or(part.clone(), radius), home, None)?;
+    if round.line_ends_round() {
+        Look::of(&part, home, None)
     } else {
-        square
-    })
+        Ok(round)
+    }
 }
 
 /// [`BarLook::inside`] of the groove `track` of a bar, vertical or not: its

@@ -15,7 +15,8 @@ const ON: [u8; 3] = [255, 0, 0];
 const HOVERED: [u8; 3] = [0, 0, 255];
 
 /// Adwaita with a track black off, red on and blue off under the pointer,
-/// no line round it, its `timing` over 200 ms, and a white thumb.
+/// no line round it, its `timing` over 200 ms, and a white thumb that casts
+/// no shadow on it.
 fn blending(timing: Option<Timing>, motion: MotionPreference) -> ResolvedTheme {
     let fill = |[r, g, b]: [u8; 3]| {
         let channel = |v: u8| f32::from(v) / 255.0;
@@ -33,7 +34,11 @@ fn blending(timing: Option<Timing>, motion: MotionPreference) -> ResolvedTheme {
         timing,
     }));
     let patch = ThemePatch::new()
-        .switch(SwitchRule::new().track(rest).thumb(fill([255; 3])))
+        .switch(
+            SwitchRule::new()
+                .track(rest)
+                .thumb(fill([255; 3]).shadows(None)),
+        )
         .switch(
             SwitchRule::new()
                 .states(WidgetState::HOVER)

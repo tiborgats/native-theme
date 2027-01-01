@@ -4,8 +4,8 @@
 use iced_core::{Element, Length, Rectangle, Size};
 use iced_widget::Space;
 use native_theme::{
-    Direction, Edges, ListRule, Paint, PartPatch, Preset, SidebarRule, Theme, ThemeContext,
-    ThemePatch,
+    Corners, Direction, Edges, ListRule, Paint, PartPatch, Preset, SidebarRule, Theme,
+    ThemeContext, ThemePatch,
 };
 
 use super::*;
@@ -15,7 +15,7 @@ use crate::widgets::{Column, List, ListRow, SideBar, Table};
 const SIZE: Size = Size::new(200.0, 160.0);
 const RED: [u8; 3] = [255, 0, 0];
 
-/// A bar 3 by 16 in red, 4 from the row's start, as WinUI's is laid, the
+/// A square bar 3 by 16 in red, 4 from the row's start, as WinUI's is laid, the
 /// margin on the side a preset states it on in `direction`.
 fn pill(direction: Direction) -> PartPatch {
     let (left, right) = match direction {
@@ -25,6 +25,7 @@ fn pill(direction: Direction) -> PartPatch {
     PartPatch::new()
         .fill(Paint::solid(native_theme::Color::rgb(1.0, 0.0, 0.0)))
         .min_size([Some(3.0), Some(16.0)])
+        .corners(Corners::uniform(0.0))
         .margin(Edges {
             left,
             right,

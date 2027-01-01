@@ -429,7 +429,7 @@ pub struct Segmented<'a, Message, Renderer> {
     id: Option<widget::Id>,
     look: Arc<SegmentedLook>,
     /// Today's control's styles, where the theme states no gap.
-    today: Option<Today<'a>>,
+    today: Option<Box<Today<'a>>>,
 }
 
 /// The style functions of today's control: the track, enabled and disabled,
@@ -481,7 +481,7 @@ where
             let form = Form::of(&r.segmented_control.track(WidgetState::NONE));
             let window = r.colors.window.background.map(to_color);
             let off = (form.clone()).dimmed_over(window, r.segmented_control.disabled_opacity);
-            Some(Today {
+            Some(Box::new(Today {
                 track: [
                     boxed(crate::styles::segmented_control(r, false)?),
                     boxed(crate::styles::segmented_control(r, true)?),
@@ -489,7 +489,7 @@ where
                 forms: [form, off],
                 parts: Parts::of(r)?,
                 segments,
-            })
+            }))
         } else {
             None
         };

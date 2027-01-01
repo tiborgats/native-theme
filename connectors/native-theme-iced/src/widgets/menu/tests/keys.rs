@@ -69,8 +69,8 @@ fn rows(r: &ResolvedTheme) -> Vec<Entry<'static, (), iced::Renderer>> {
 /// other key no row reads does nothing, the open menu having the keyboard
 /// (GN-27, GN-84.8), but a shortcut of the application, which goes on.
 fn cases(rule: MenuInteraction) -> Vec<(Key, Left)> {
+    use self::Left::{At, Closed, GoesOn};
     use Key::{Held, Named as N, Shortcut, Typed};
-    use Left::{At, Closed, GoesOn};
     let top = |row: usize| At(Vec::new(), Some(row));
     if rule == GTK {
         vec![
@@ -363,9 +363,10 @@ fn a_titles_line_waits_the_stated_delay() -> TestResult {
         };
         let mut window = Window::new(framed(element?, None), SIZE)?;
         let none = mouse::Cursor::Unavailable;
-        let rest = shot(&mut window, none);
         let alt = |held| Event::Keyboard(keyboard::Event::ModifiersChanged(held));
         let frame = |now: Instant| Event::Window(window::Event::RedrawRequested(now));
+        let _ = send(&mut window, frame(Instant::now()), none);
+        let rest = shot(&mut window, none);
         let before = Instant::now();
         let _ = send(&mut window, alt(Modifiers::ALT), none);
         let after = Instant::now();

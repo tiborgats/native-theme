@@ -248,13 +248,14 @@ fn a_slanting_gradient_is_not_laid() {
 }
 
 /// As [`a_box_round_at_one_end_keeps_its_curve`], a shadow's, grown by its
-/// spread and with the box cut out of it.
+/// spread and with the box cut out of it. Half as much blur takes more
+/// tables round the largest radius than the bound of a shadow's cells.
 #[test]
 fn a_shadow_of_a_box_round_at_one_end_keeps_its_curve() -> TestResult {
     let layer = Layer {
         offset_x: 0.0,
         offset_y: 3.0,
-        blur: 1.0,
+        blur: 2.0,
         spread: 2.0,
         color: [0.0, 0.0, 0.0, 1.0],
         inset: false,

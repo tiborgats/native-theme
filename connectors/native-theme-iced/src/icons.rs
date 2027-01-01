@@ -15,11 +15,11 @@
 //! # {
 //! use iced::Element;
 //! use iced::widget::image;
-//! use native_theme_iced::icon_sizes;
 //! use native_theme_iced::icons::{custom_icon_to_image_handle, custom_icon_to_svg_handle};
 //! use native_theme_iced::native_theme::ResolvedTheme;
 //! use native_theme_iced::native_theme::icons::IconRole;
 //! use native_theme_iced::widgets::own_colors_icon;
+//! use native_theme_iced::{icon_sizes, to_color};
 //!
 //! # fn f(resolved: &ResolvedTheme) {
 //! let (set, icon_theme) = (resolved.icons.set, resolved.icons.theme.as_deref());
@@ -27,7 +27,7 @@
 //! else {
 //!     return;
 //! };
-//! let colour = Some(iced::Color::from_rgba(fg.r, fg.g, fg.b, fg.a));
+//! let colour = Some(to_color(fg));
 //! let role = IconRole::ActionCopy;
 //! let icon: Option<Element<'_, ()>> =
 //!     match custom_icon_to_svg_handle(&role, set, icon_theme, colour, None) {
@@ -414,7 +414,7 @@ impl<'a> ThemedLoad<'a> {
 /// let Some(fg) = resolved.colors.window.foreground else {
 ///     return;
 /// };
-/// let text_color = iced::Color::from_rgba(fg.r, fg.g, fg.b, fg.a);
+/// let text_color = native_theme_iced::to_color(fg);
 /// if let Some(anim) = MaterialLoader::load_indicator() {
 ///     if let Some(anim_handles) = animated_frames_to_svg_handles(&anim, Some(text_color)) {
 ///         // Cache `anim_handles`, then in subscription():
@@ -466,7 +466,7 @@ pub fn animated_frames_to_svg_handles(
 /// let Some(fg) = resolved.colors.window.foreground else {
 ///     return;
 /// };
-/// let text_color = iced::Color::from_rgba(fg.r, fg.g, fg.b, fg.a);
+/// let text_color = native_theme_iced::to_color(fg);
 /// let set = resolved.icons.set;
 /// let frames = load_icon_indicator(set, resolved.icons.theme.as_deref())
 ///     .and_then(|anim| animated_frames_to_svg_handles_for(set, &anim, Some(text_color)));

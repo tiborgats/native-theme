@@ -810,6 +810,16 @@ fn the_sort_arrow_points_up_for_ascending() -> TestResult {
         assert!(look.arrows.is_none());
         assert_eq!((look.own_arrow, look.own_arrow_up), (Some(10.0), up));
     }
+    // macOS states its size and no line to draw the theme's arrow with.
+    let r = native_theme::Theme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
+    assert!(r.marks.arrow.is_some());
+    let arrow = r.list.sort_arrow(table_query(WidgetState::NONE, false));
+    let look = table_look(&r, true)?;
+    assert!(look.arrows.is_none());
+    assert_eq!(
+        (arrow.stroke_width, look.own_arrow),
+        (None, Some(arrow.size))
+    );
     Ok(())
 }
 
@@ -1800,7 +1810,10 @@ fn headers_and_cells_are_rounded_only_at_the_frames_corners() -> TestResult {
         None,
         "its own corners"
     );
-    let selected = fill(&highlight)?;
+    let selected = over(
+        fill(&r.list.container(q(WidgetState::UNFOCUSED_VIEW)))?,
+        fill(&highlight)?,
+    );
     let header = fill(&r.list.header(q(WidgetState::SELECTED)))?;
     for row in [0, 2] {
         let spec = Spec {
@@ -6014,12 +6027,16 @@ fn a_disabled_tables_titles_are_dimmed_once() -> TestResult {
                 .or_else(|| text_color_of(&r.list.header_label(q(flags))))
                 .ok_or("no title colour")?;
             let dim = dim.filter(|_| !enabled);
-            // the second one, whose leading pixels lie in the header whatever
-            // the padding
+            // the header's ground is read past the title, its leading side
+            // being the line between two headers where the padding is small
             let title = *titles.get(1).ok_or("no second title")?;
+            let past = Rectangle {
+                x: title.x + title.width + 4.0,
+                ..title
+            };
             let what = format!("{what}, the table enabled {enabled}: its title");
             let paint = (color, dim, window_under(&r, enabled));
-            assert_dimmed_once((&window, &shot), (title, title), paint, &what)?;
+            assert_dimmed_once((&window, &shot), (past, title), paint, &what)?;
         }
     }
     Ok(())
@@ -6112,6 +6129,7 @@ fn an_unstated_grid_is_the_line_between_two_columns() -> TestResult {
     for preset in [
         Preset::Windows11,
         Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
         Preset::MacosMonterey,
         Preset::Material3,
     ] {

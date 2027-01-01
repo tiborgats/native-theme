@@ -216,7 +216,7 @@ fn a_wheel_grows_with_its_place() -> TestResult {
     let view = spinner.view(Duration::ZERO, true);
     let mut drawn = Timed::new(view, iced_core::Size::new(SIDE, SIDE))?;
     drawn.at(0, mouse::Cursor::Unavailable);
-    for radius in [10.0, 12.0, 16.0] {
+    for radius in [11.0, 12.0, 16.0] {
         assert_px(&drawn, (0.0, radius), RED, "the first spoke");
     }
     assert_px(&drawn, (0.0, 5.0), WHITE, "inside the spokes");

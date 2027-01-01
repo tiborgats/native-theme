@@ -1,7 +1,7 @@
 //! How far the box drawn of a part stands from the sides of the place laid
 //! out: a tab's and a segment's margin, which is paint alone (`tab.tab`,
-//! `segmented_control.segment`), and an open list's row's
-//! (`combo_box.item`).
+//! `segmented_control.segment`), an open list's row's
+//! (`combo_box.item`) and a menu's (`menu.item`).
 
 use iced_core::Rectangle;
 use native_theme::{PartStated, PartStyle};

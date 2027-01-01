@@ -2029,7 +2029,7 @@ fn colour_homes() -> Result<BTreeMap<String, Vec<String>>, String> {
 /// State each colour of [`COLOURS`] at every colour home in every base, and
 /// record the rows that tell them apart.
 ///
-/// Each of the seven platform presets in both schemes is a base. A row a
+/// Each of the eight platform presets in both schemes is a base. A row a
 /// home reaches in one base is not reached in every base (a soft state's
 /// rule the preset states, a stroke it leaves unstated), which the export
 /// records. The bases are independent, so each is walked on a thread of its

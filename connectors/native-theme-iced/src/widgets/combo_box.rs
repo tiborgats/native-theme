@@ -839,7 +839,19 @@ where
         let mut unfocus = false;
         let follows = self.look.edit_follows_the_focus();
         if follows && self.enabled {
-            if focused && taken {
+            // A field that keeps its focus at Escape (`GtkEntry`) gives it
+            // up here, as iced's own does.
+            let escaped = matches!(
+                event,
+                Event::Keyboard(keyboard::Event::KeyPressed {
+                    key: keyboard::Key::Named(keyboard::key::Named::Escape),
+                    ..
+                })
+            ) && !shell.is_event_captured();
+            if focused && escaped {
+                unfocus = true;
+                shell.capture_event();
+            } else if focused && taken {
                 unfocus = true;
             } else if focused && !state.list.open && !self.texts.is_empty() {
                 self.open(state, renderer);

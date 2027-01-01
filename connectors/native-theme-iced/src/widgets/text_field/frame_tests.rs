@@ -29,7 +29,10 @@ fn patched(rule: &InputRule) -> ResolvedTheme {
 /// `r`, each 10 in from the window's edges.
 fn columns(r: &ResolvedTheme) -> Result<[Vec<[u8; 3]>; 2], Box<dyn std::error::Error>> {
     let content = Content::with_text("");
-    let field: El<'_> = TextField::new(r, "", "")?.on_input(|_| ()).into();
+    // As high as the theme states, a whole number of pixels.
+    let field: El<'_> = (TextField::new(r, "", "")?.on_input(|_| ()))
+        .in_theme_text(r, crate::input_padding(r)?)
+        .into();
     let area: El<'_> = (TextArea::new(r, &content)?.on_action(|_| ()))
         .height(Length::Fixed(50.0))
         .into();

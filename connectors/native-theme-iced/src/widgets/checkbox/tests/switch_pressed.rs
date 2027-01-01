@@ -25,7 +25,9 @@ fn filled(states: &[(WidgetState, [u8; 3])]) -> ResolvedTheme {
             .stroke(Stroke::None)
             .transition(None)
     };
-    let mut patch = ThemePatch::new().switch(SwitchRule::new().track(fill(OFF)));
+    // Its thumb without a shadow, which would lie on the track.
+    let bare = PartPatch::new().shadows(None);
+    let mut patch = ThemePatch::new().switch(SwitchRule::new().track(fill(OFF)).thumb(bare));
     for (state, color) in states {
         patch = patch.switch(SwitchRule::new().states(*state).track(fill(*color)));
     }
@@ -40,13 +42,13 @@ fn filled(states: &[(WidgetState, [u8; 3])]) -> ResolvedTheme {
 /// keeps the fill it has under the pointer.
 #[test]
 fn a_held_switch_is_drawn_pressed_without_an_interaction() -> TestResult {
-    let r = filled(&[
+    let mut r = filled(&[
         (WidgetState::HOVER, HOVERED),
         (WidgetState::CHECKED, ON),
         (WidgetState::PRESSED, PRESSED),
         (WidgetState::PRESSED | WidgetState::CHECKED, PRESSED_ON),
     ]);
-    assert_eq!(r.button.interaction, None);
+    r.button.interaction = None;
     let mut t = Timed::new(switch(&r, false)?, SIZE)?;
     let b = bounds(&t.window).ok_or("no switch")?;
     let track = ((b.x + 1.5) as u32, b.center_y() as u32);

@@ -45,6 +45,7 @@ use super::marked::{Marks, Place, TextLook};
 use super::marked::{certain_columns, draw_qt_line};
 use super::mnemonic::held::{AltHeld, alt_delay};
 use super::mnemonic::mnemonic_key;
+use super::paint_margin::PaintMargin;
 use super::row::{Dim, menu_row_height, part_opacity, pointed};
 use super::scroll::reaches_disabled;
 use super::text_field::{state_mut, state_of};
@@ -285,10 +286,14 @@ pub(crate) struct MenuLook {
     /// The shortcut's text: `menu.shortcut(NONE)`'s size, line and face
     /// where stated, the label's where not.
     shortcut: TextLook,
-    /// The row's padding: `menu.item(NONE).padding`'s stated sides, iced's
-    /// button padding on the others.
+    /// The room between a row's place and its content: inside the margin,
+    /// `menu.item(NONE).padding`'s stated sides, iced's button padding on
+    /// the others.
     padding: Padding,
-    /// `menu.item(NONE)`'s height (`max_size[1]`) and least height.
+    /// `menu.item(NONE).margin`: how far a row's box stands from its place.
+    margin: PaintMargin,
+    /// The height of a row's place, `menu.item(NONE)`'s (`max_size[1]`) and
+    /// least height with its margin above and below.
     height: [Option<f32>; 2],
     text_scale: f32,
     /// The space before a submenu's arrow, `layout.widget_gap`.
@@ -506,6 +511,8 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
     };
     let item = m.item(WidgetState::NONE);
     let padding = stated_sides(&item, iced_widget::button::DEFAULT_PADDING);
+    let margin = PaintMargin::of(&item);
+    let [above, right_of, below, left_of] = margin.sides();
     let section = match &m.section {
         Some(s) => SectionLook {
             text: TextLook::of(r, &m.section_label),
@@ -589,8 +596,14 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         arrows: STATES.map(|q| MarkPaint::of(&m.submenu_arrow(q))),
         label,
         shortcut: TextLook::stated_over(r, &m.shortcut(WidgetState::NONE), label),
-        padding,
-        height: [item.max_size[1], item.min_size[1]],
+        padding: Padding {
+            top: padding.top + above,
+            right: padding.right + right_of,
+            bottom: padding.bottom + below,
+            left: padding.left + left_of,
+        },
+        margin,
+        height: [item.max_size[1], item.min_size[1]].map(|h| h.map(|h| h + above + below)),
         text_scale: r.context.text_scale,
         gap: r.layout.widget_gap,
         shortcut_gap: m.shortcut_gap.or(r.layout.widget_gap),
@@ -1521,7 +1534,8 @@ impl<Message> EntryWidget<Message> {
         let clip = viewport.intersection(&item).unwrap_or(item);
         if let Some(part) = look.rows.get(i) {
             // QMenu clips each item's painting to its rect.
-            crate::scale::with_widget(item, || paint_part(renderer, item, part));
+            let own = look.margin.inside(item);
+            crate::scale::with_widget(item, || paint_part(renderer, own, part));
         }
         let pick = |colors: &[Option<Color>; 4]| colors.get(i).copied().flatten();
         let undimmed = pick(&look.labels).map_or(text_color, ink);
@@ -1988,7 +2002,8 @@ where
                     self.draw_row(renderer, i, item, style.text_color, viewport);
                     if focus.is_some_and(|row| row.ring) {
                         let [ring, _] = look.rings;
-                        winui::paint_focus(renderer, ring, item, *viewport);
+                        let own = look.margin.inside(item);
+                        winui::paint_focus(renderer, ring, own, *viewport);
                     }
                 }
             }
@@ -2337,7 +2352,8 @@ fn states_titles(r: &ResolvedTheme) -> bool {
 /// `menu.item` and `menu.item_label` in the same states, a disabled title
 /// alike under the pointer and away from it, rounded by
 /// `menu.item(NONE).corners`, else `menu.panel(NONE).corners`. A disabled
-/// title whose stated colour is the one at rest is lettered in it at
+/// title whose stated colour is the one at rest, or that is stated none
+/// while that opacity is below 1, is lettered in the one at rest at
 /// `colors.disabled_opacity`. A label unstated under the pointer, open or
 /// pressed is the title's own at rest ([`flat_label`]). Each other property
 /// a status leaves unstated is iced's own flat button's (`button::text`).
@@ -2394,12 +2410,15 @@ fn title_style(
         off
     };
     // Lettered as at rest, a disabled title is dimmed by the theme's opacity.
+    let opacity = r.colors.disabled_opacity;
+    let dimmed = label.filter(|_| opacity < 1.0);
     let disabled = [off, off_pointed].map(|(fill, text)| {
-        let as_enabled = off.1 == label;
-        let dim = |text: Color| text.scale_alpha(r.colors.disabled_opacity);
+        let as_enabled = off.1.is_none() || off.1 == label;
+        let dim = |text: Color| text.scale_alpha(opacity);
         (
             fill,
-            text.map(|text| if as_enabled { dim(text) } else { text }),
+            text.or(dimmed)
+                .map(|text| if as_enabled { dim(text) } else { text }),
         )
     });
     Ok(move |theme: &Theme, status: Status| {

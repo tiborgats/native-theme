@@ -1639,13 +1639,13 @@ fn the_handles_dot_is_drawn_in_its_state() -> TestResult {
             .min_size([Some(size); 2])
     };
     let patch = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().slider(SliderPatch::new().disabled_opacity(0.5)))
         .slider(SliderRule::new().thumb_dot(dot(6.0)))
         .slider(
             SliderRule::new()
                 .states(WidgetState::HOVER)
                 .thumb_dot(dot(10.0)),
-        )
-        .widget_rules(WidgetPatchMap::new().slider(SliderPatch::new().disabled_opacity(0.5)));
+        );
     let r = native_theme::Theme::preset(Preset::Adwaita)
         .with_patch(patch)
         .resolve(&ThemeContext::light());
@@ -1688,11 +1688,13 @@ fn the_handles_dot_is_drawn_in_its_state() -> TestResult {
 /// handle is stated as at rest (adwaita) is faded as one over the window's
 /// colour, or over the backdrop it is given, its handle's fill mixed towards
 /// it by the opacity; a handle stated another for `DISABLED` (kde-breeze)
-/// stays as stated.
+/// stays as stated. Without adwaita's shadows, which a disabled handle has
+/// one less of.
 #[test]
 fn a_disabled_slider_fades_over_its_backdrop() -> TestResult {
     let patch = ThemePatch::new()
-        .widget_rules(WidgetPatchMap::new().slider(SliderPatch::new().disabled_opacity(0.5)));
+        .widget_rules(WidgetPatchMap::new().slider(SliderPatch::new().disabled_opacity(0.5)))
+        .slider(SliderRule::new().thumb(PartPatch::new().shadows(None)));
     let r = |preset| {
         native_theme::Theme::preset(preset)
             .with_patch(patch.clone())
