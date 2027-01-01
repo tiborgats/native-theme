@@ -518,7 +518,8 @@ fn text_being_composed_is_plain() {
 
 /// GNOME's keys and presses are GTK's own widgets' (gnome.md E35), and a dialog and a calendar
 /// state none; with the gaps, the bar's text and the document's blocks (GN-83.2, GN-83.13,
-/// GN-83.16, GN-44). Unstated, a connector kept its own toolkit's.
+/// GN-83.16, GN-44), and a tool bar's buttons that take the focus by Tab and by a click
+/// (GN-83.18). Unstated, a connector kept its own toolkit's.
 #[test]
 fn the_widgets_answer_as_gtk_s() {
     let theme = light();
@@ -538,6 +539,7 @@ fn the_widgets_answer_as_gtk_s() {
     assert_eq!(theme.input.interaction, Some(InputInteraction::GtkEntry));
     assert_eq!(theme.dialog.interaction, None);
     assert_eq!(theme.calendar.interaction, None);
+    assert_eq!(theme.toolbar.button_focus, Some(ButtonFocus::TabAndClick));
     assert_eq!(theme.menu.shortcut_gap, Some(12.0));
     assert_eq!(theme.dialog.title_close_gap, Some(6.0));
     assert_eq!(

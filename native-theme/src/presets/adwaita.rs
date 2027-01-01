@@ -204,9 +204,9 @@ use crate::style::{
 };
 use crate::typography::{MnemonicUnderline, TextRendering, Typography};
 use crate::widgets::{
-    ArcMotion, ArcTurns, BusyMotion, CaretTyping, ComboBoxInteraction, InputInteraction,
-    ListInteraction, MenuInteraction, ProgressLabelLayout, SidebarInteraction, SidebarWidth,
-    SpinnerKind, StepButtons,
+    ArcMotion, ArcTurns, BusyMotion, ButtonFocus, CaretTyping, ComboBoxInteraction,
+    InputInteraction, ListInteraction, MenuInteraction, ProgressLabelLayout, SidebarInteraction,
+    SidebarWidth, SpinnerKind, StepButtons,
 };
 use crate::widgets::{
     BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, RichTextWidget,
@@ -4838,6 +4838,9 @@ fn toolbar(
     // 34 (`button.body`); only the arrow, image and image-text buttons are flattened
     // (_toolbars.scss:1-8 at libadwaita 1.10.0)
     toolbar.text_button_as_push_button = Some(true);
+    // `toolbar.button_focus`: measured/gnome.md 4c; gnome-rows.md GN-83.18 (measured): a header
+    // bar's buttons are stops of Tab, and a click focuses them too
+    toolbar.button_focus = Some(ButtonFocus::TabAndClick);
     toolbar
 }
 
