@@ -1664,7 +1664,7 @@ let controls: Column<'_, Message> = column![
   title stands along the dialog as `dialog.text_align` states;
   `dialog_text_align(r, has_body_text)` gives the same place for the content's own text and
   icon, which are the application's widgets. `StartWithBody` asks whether the dialog has a body text, or the check
-  box that keeps it from being shown again: the application says so, there and by `Dialog::body_text`; where it does
+  box that keeps it from being shown again: the application says so, there and by `Dialog::has_body_text`; where it does
   not, a dialog whose content takes no room has neither, and every other one has.
 - `dialog_button_icon(r, accept)` — the icon of a dialog's accepting or
   cancelling button (`dialog-ok`, `dialog-cancel` of the icon theme) where

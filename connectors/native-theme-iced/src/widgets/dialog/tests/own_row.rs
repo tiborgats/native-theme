@@ -260,7 +260,7 @@ fn the_title_stands_as_the_theme_aligns_it() -> TestResult {
         let app = &stage.app;
         let dialog = Dialog::new(&app.r, app.window()?, app.body()?)?.title("Title");
         let dialog = match has_body_text {
-            Some(has_body_text) => dialog.body_text(has_body_text),
+            Some(has_body_text) => dialog.has_body_text(has_body_text),
             None => dialog,
         };
         let mut view: View<'_> = dialog.into();
