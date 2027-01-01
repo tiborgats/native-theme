@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use gpui::{
     Action as _, App, Global, InvalidKeystrokeError, KeyBinding, KeyBindingContextPredicate,
-    NoAction, Unbind, Window,
+    Keystroke, NoAction, Unbind, Window,
 };
 use gpui_base::actions::Confirm;
 use gpui_component::menu::ShowContextMenu;
@@ -34,6 +34,13 @@ pub(super) const EDITABLE: &str = "NativeEditable";
 pub(super) const POPUP: &str = "NativePopup";
 /// An open list or menu, whose rows are one place for the focus.
 pub(super) const LIST: &str = "NativePopup NativePopupList";
+/// An open menu, or a drop-down's open list, of another toolkit's than Qt's:
+/// it owns the keyboard (gnome-rows.md GN-27, GN-84.8), so the keys that move
+/// in a list, a tree or a table it opened over, with Shift or Control too, and
+/// Shift+F10 reach none behind it.
+pub(super) const MENU: &str = "NativePopup NativePopupList NativeOwnsKeys";
+/// The same where a field in it may have the focus, as a searchable list's.
+pub(super) const OWNING_POPUP: &str = "NativePopup NativeOwnsKeys";
 /// A drop-down's open list, which the keys that opened it close.
 pub(super) const DROP_LIST: &str = "NativePopup NativePopupList NativeDropList";
 /// A menu laid in place, which leaves Tab and Escape to what lies round it.
@@ -93,7 +100,7 @@ pub(super) fn enter_pressed_in_kirigami(event: &gpui::ClickEvent, window: &Windo
 pub(super) const SPIN: &str = "NativeSpin";
 
 /// The keys of each name in the contexts.
-const CLAIMED: [(&str, &[&str]); 17] = [
+const CLAIMED: [(&str, &[&str]); 18] = [
     (
         "NativeSpin",
         &["pageup", "pagedown", "secondary-up", "secondary-down"],
@@ -116,6 +123,28 @@ const CLAIMED: [(&str, &[&str]); 17] = [
         ],
     ),
     ("NativePopupList", &["tab", "shift-tab"]),
+    (
+        "NativeOwnsKeys",
+        &[
+            "shift-up",
+            "shift-down",
+            "shift-left",
+            "shift-right",
+            "shift-home",
+            "shift-end",
+            "shift-pageup",
+            "shift-pagedown",
+            "secondary-up",
+            "secondary-down",
+            "secondary-left",
+            "secondary-right",
+            "secondary-home",
+            "secondary-end",
+            "secondary-pageup",
+            "secondary-pagedown",
+            "secondary-enter",
+        ],
+    ),
     (
         "NativeInlineMenu",
         &[
@@ -222,10 +251,12 @@ pub(super) const ITEM_VIEW: &str = "NativeItemView";
 /// gpui-component binds it without a context (`menu/context_menu.rs`,
 /// `init`), which ranks with the innermost one (gpui `keymap.rs`,
 /// `Keymap::bindings_for_input`), the view's own while it has the focus.
-const ITEM_VIEWS: [&str; 3] = [
+const ITEM_VIEWS: [&str; 4] = [
     "NativeItemView > DataTable",
     "NativeItemView > List",
     "NativeItemView > Tree",
+    // An open menu or list, as `MENU` says.
+    "NativeOwnsKeys",
 ];
 
 gpui::actions!(
@@ -339,6 +370,13 @@ pub(super) fn stays(key: &str, window: &Window) -> bool {
         && !(key == "space" && types(window))
 }
 
+/// Whether `stroke` may be an application's shortcut, which goes on from an
+/// open menu or list that owns the keyboard ([`MENU`]): the secondary
+/// modifier with a key that types a character.
+pub(super) fn is_shortcut(stroke: &Keystroke, cx: &App) -> bool {
+    stroke.modifiers.secondary(cx) && stroke.key.chars().count() == 1
+}
+
 /// Whether a text field inside an open popup has the focus: gpui-component's
 /// (`input/base/state.rs`, `CONTEXT`); the contexts round the popup are the
 /// application's.
@@ -374,6 +412,6 @@ mod tests {
         let keys: usize = CLAIMED.iter().map(|(_, keys)| keys.len()).sum();
         let bound = cx.update(|cx| bindings(cx).map(|bound| bound.len()));
         let selecting: usize = SELECTING_VIEWS.iter().map(|(_, keys)| keys.len()).sum();
-        assert!(matches!(bound, Ok(n) if n == keys + selecting + 6));
+        assert!(matches!(bound, Ok(n) if n == keys + selecting + ITEM_VIEWS.len() + 3));
     }
 }

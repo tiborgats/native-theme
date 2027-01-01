@@ -202,7 +202,7 @@ fn whole(cx: &mut VisualTestContext, ix: usize) -> bool {
 fn windowss_focus_goes_to_the_chosen_item(base: &mut TestAppContext) {
     let (cx, choice) = side_window(base, 2, |r| r.sidebar.interaction = Some(WINUI));
     press(cx, "down down");
-    cx.update(|window, _| window.blur());
+    cx.update(|window, cx| window.blur(cx));
     redraw(cx);
     redraw(cx);
     let focused = |cx: &mut VisualTestContext| cx.update(|window, cx| window.focused(cx).is_some());
@@ -211,7 +211,7 @@ fn windowss_focus_goes_to_the_chosen_item(base: &mut TestAppContext) {
     redraw(cx);
     press(cx, "down enter");
     assert_eq!(choice.at.get(), Some(3), "from the chosen item");
-    cx.update(|window, _| window.blur());
+    cx.update(|window, cx| window.blur(cx));
     redraw(cx);
     let (first, other) = (centre(bounds(cx, ITEMS[0])), centre(bounds(cx, ITEMS[1])));
     cx.simulate_mouse_down(first, MouseButton::Left, Modifiers::none());

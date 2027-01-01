@@ -11,9 +11,9 @@ use std::time::Duration;
 use gpui::{
     Action, AnyElement, App, AppContext as _, Bounds, BoxShadow, ClickEvent, Context, DismissEvent,
     Element, ElementId, Entity, EventEmitter, FocusHandle, Focusable, GlobalElementId, Hsla,
-    InspectorElementId, InteractiveElement as _, IntoElement, KeyDownEvent, Keystroke, LayoutId,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point,
-    Position, Render, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString,
+    InspectorElementId, InteractiveElement as _, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke,
+    LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement as _,
+    Pixels, Point, Position, Render, RenderOnce, Role, ScrollEvent, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Style, Styled, Subscription, Task, WeakEntity, Window, canvas,
     deferred, div, prelude::FluentBuilder as _, px, rems, svg,
 };
@@ -585,6 +585,12 @@ fn placed_as_kdes(cx: &App) -> bool {
 /// click.
 fn qmenu(cx: &App) -> bool {
     Toolkit::installed(cx, Toolkit::menu) == Some(Toolkit::Qt)
+}
+
+/// Whether the theme states WinUI 3's menus (`menu.interaction`
+/// `WinUiMenuFlyout`).
+fn winui(cx: &App) -> bool {
+    Toolkit::installed(cx, Toolkit::menu) == Some(Toolkit::WinUi)
 }
 
 /// Whether the pointer on a submenu's row opens the submenu: in GNOME's menu
@@ -1368,12 +1374,15 @@ pub enum MenuEvent {
 ///
 /// Where the theme leaves `menu.interaction` unstated, a menu and a menu
 /// bar answer no key but Escape, which closes them, a click choosing a row.
-/// Where it states GNOME's menu or macOS's, the keys are theirs
-/// (`Menu::key_of`): in both Up and Down go to the enabled row before and
-/// after, not round, Enter runs the highlighted one, Right and Left open and
-/// close a submenu and Escape closes the menu; GNOME's opens with its first
-/// row highlighted, and macOS's with none, where a letter goes to the first
-/// row that begins with it. The keys below are where it states `QMenu`
+/// Where it states GNOME's menu, macOS's or Windows', the keys are theirs
+/// (`Menu::key_of`): Up and Down go to the enabled row before and after, in
+/// Windows' alone round the ends, Enter runs the highlighted one, in
+/// Windows' at its release and Space too, Right and Left open and close a
+/// submenu and Escape closes the menu, in Windows' one level; GNOME's and
+/// Windows' open with their first row current, and macOS's with none, where
+/// a letter goes to the first row that begins with it. The pointer leaves
+/// Windows' current row, lights the one under it, and runs the one its press
+/// began on. The keys and the pointer below are where it states `QMenu`
 /// (kde-breeze).
 ///
 /// Keys, as `QMenu` takes them under Breeze: Up and Down (Tab and
@@ -1429,6 +1438,16 @@ pub struct Menu {
     most: Option<Pixels>,
     highlighted: Option<usize>,
     pressed: Option<usize>,
+    /// Under WinUI 3's rules, where `highlighted` is the row the keys act on
+    /// and the pointer leaves it (windows.md E54): the row under the
+    /// pointer; whether `highlighted` shows, the keyboard having opened the
+    /// menu or moved it (E53); the row whose press the button's release now
+    /// heard began on; and the key that shows a row pressed until its own
+    /// release runs it (E51).
+    pointed: Option<usize>,
+    keyed: bool,
+    let_up: Option<usize>,
+    armed: Option<(String, usize)>,
     submenu: Option<(usize, Entity<Menu>, Subscription)>,
     focus: FocusHandle,
     restore: Option<FocusHandle>,
@@ -1568,6 +1587,10 @@ impl Menu {
             most: built.most,
             rows: built.rows,
             pressed: None,
+            pointed: None,
+            keyed: false,
+            let_up: None,
+            armed: None,
             submenu: None,
             focus,
             restore,
@@ -1631,7 +1654,9 @@ impl Menu {
         self.label = Some(label.into());
     }
 
-    /// The highlighted row, by its index among the rows built.
+    /// The highlighted row, by its index among the rows built: the one the
+    /// keys act on, which under WinUI 3's rules (`menu.interaction`
+    /// `WinUiMenuFlyout`) the pointer does not move.
     pub fn highlighted(&self) -> Option<usize> {
         self.highlighted
     }
@@ -1661,6 +1686,7 @@ impl Menu {
     /// Highlights the first enabled row, as a menu opened by key does.
     pub fn highlight_first(&mut self, cx: &mut Context<Self>) {
         self.highlighted = self.next(None, true);
+        self.keyed = true;
         cx.notify();
     }
 
@@ -1694,14 +1720,31 @@ impl Menu {
     /// The row highlighted as the menu opens, `by_key` where a key opened
     /// it: GNOME's first, however it opened (gnome-rows.md GN-27), a
     /// submenu's by a key alone, as it is not measured; none in macOS's
-    /// (macos-rows.md F2I-11.1, MENUS-4.7); else the first by a key alone.
+    /// (macos-rows.md F2I-11.1, MENUS-4.7); WinUI 3's first at every opening
+    /// (windows.md E53), which shows by a key alone ([`Menu::lit`]); else
+    /// the first by a key alone.
     fn current_at_opening(&self, by_key: bool, cx: &App) -> Option<usize> {
         let first = match Toolkit::installed(cx, Toolkit::menu) {
+            Some(Toolkit::WinUi) => true,
             Some(Toolkit::Gtk) => by_key || self.depth == 0,
             Some(Toolkit::AppKit) => false,
             Some(Toolkit::Qt) | None => by_key,
         };
         first.then(|| self.next(None, true)).flatten()
+    }
+
+    /// Whether row `ix` is drawn lit: the highlighted one, and under WinUI
+    /// 3's rules where `winui` the one under the pointer, the one whose
+    /// submenu is open (windows-rows.md W-76), and the highlighted one once
+    /// the keyboard showed it, so that two may be (windows.md E53, E54).
+    fn lit(&self, ix: usize, winui: bool) -> bool {
+        let highlighted = self.highlighted == Some(ix);
+        if !winui {
+            return highlighted;
+        }
+        self.pointed == Some(ix)
+            || (highlighted && self.keyed)
+            || self.submenu.as_ref().is_some_and(|(at, ..)| *at == ix)
     }
 
     /// The enabled row after the highlighted one, or before it, which at an
@@ -1851,6 +1894,7 @@ impl Menu {
             menu.update(cx, |menu, cx| {
                 if by_key {
                     menu.highlighted = menu.current_at_opening(true, cx);
+                    menu.keyed = true;
                     cx.notify();
                 }
                 menu.focus.focus(window, cx);
@@ -1883,6 +1927,7 @@ impl Menu {
             }
             menu.context = context;
             menu.label = Some(label);
+            menu.keyed = by_key;
             if let Some(row) = menu.current_at_opening(by_key, cx) {
                 menu.highlighted = Some(row);
             }
@@ -1969,6 +2014,7 @@ impl Menu {
     /// Highlights `row` for a key, in view.
     fn highlight(&mut self, row: Option<usize>, cx: &mut Context<Self>) {
         self.highlighted = row;
+        self.keyed = true;
         self.reveal();
         cx.notify();
     }
@@ -2125,11 +2171,22 @@ impl Menu {
     ///   staying highlighted and none in the submenu; Left closes it; Escape
     ///   closes the menu.
     ///
-    /// What neither row says is as gpui-component's `PopupMenu`
+    /// * WinUI 3's `MenuFlyout` (windows.md E50 to E52, E55): Up and Down go
+    ///   to the item before and after, round the ends; Home, End, Tab and
+    ///   letters do nothing; Enter and Space open a submenu at the press, and
+    ///   show another item pressed until their release runs it
+    ///   ([`Menu::key_released`]); Right opens a submenu, Left and Escape
+    ///   close one level, right to left too; else Left and Right ask the bar
+    ///   for its neighbour.
+    ///
+    /// What no row says of Enter, macOS's Home and End, and Escape in
+    /// GNOME's and macOS's submenus is as gpui-component's `PopupMenu`
     /// (`menu/popup_menu.rs`): Enter runs the highlighted item, or does
-    /// nothing with none; macOS's Home and End go to the first and the last;
-    /// Escape in a submenu closes every menu; but at an end no key goes
-    /// round. Every other key a popup keeps, and it does nothing.
+    /// nothing with none; Home and End go to the first and the last; Escape
+    /// closes every menu; but at an end no key goes round. An open menu owns
+    /// the keyboard (gnome-rows.md GN-27, GN-84.8): every other key does
+    /// nothing, in it or behind it, an application's shortcut alone, the
+    /// secondary modifier with a character, going on.
     fn key_of(
         &mut self,
         toolkit: Toolkit,
@@ -2149,11 +2206,38 @@ impl Menu {
             return;
         }
         if event.keystroke.modifiers.modified() {
+            if !self.inline && !keys::is_shortcut(&event.keystroke, cx) {
+                self.disarm(cx);
+                cx.stop_propagation();
+            }
             return;
         }
         let rtl = LayoutDirection::global(cx).is_rtl();
         let key = event.keystroke.key.as_str();
+        let winui = toolkit == Toolkit::WinUi;
+        if !(event.is_held && self.armed.as_ref().is_some_and(|(held, _)| held == key)) {
+            self.disarm(cx);
+        }
         match key {
+            "up" | "down" if winui => {
+                self.highlight(self.next(self.highlighted, key == "down"), cx);
+            }
+            "enter" | "space" if winui => {
+                if let Some(ix) = self.highlighted.filter(|_| !event.is_held) {
+                    if matches!(self.rows.get(ix), Some(Row::Submenu(..))) {
+                        self.choose(ix, true, window, cx);
+                    } else {
+                        self.armed = Some((key.to_owned(), ix));
+                        self.keyed = true;
+                        cx.notify();
+                    }
+                }
+            }
+            "left" if winui && self.parent.is_some() => self.sideways(false, window, cx),
+            "right" if winui && self.on_a_submenu() => self.sideways(true, window, cx),
+            "left" | "right" if winui => self.neighbour((key == "right") != rtl, cx),
+            "home" | "end" if winui => {}
+            "escape" if winui && !self.inline => self.escape(window, cx),
             "up" | "down" => {
                 let row = self.beside(key == "down");
                 if row.is_some() {
@@ -2173,10 +2257,40 @@ impl Menu {
             "escape" if self.inline && self.submenu.is_some() => self.close_submenu(window, cx),
             _ if self.inline => return,
             "escape" => self.kit_escape(window, cx),
-            _ if keys::stays(key, window) => {}
-            _ => return,
+            _ => {}
         }
         cx.stop_propagation();
+    }
+
+    /// The key that showed a row pressed is over, unheard at its release.
+    fn disarm(&mut self, cx: &mut Context<Self>) {
+        if self.armed.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    /// A key let go in WinUI 3's menu: the one that showed a row pressed
+    /// runs it (windows.md E51).
+    fn key_released(&mut self, event: &KeyUpEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((_, ix)) = self.armed.take_if(|(key, _)| *key == event.keystroke.key) {
+            self.choose(ix, true, window, cx);
+            cx.stop_propagation();
+        }
+    }
+
+    /// Whether the highlighted row opens a submenu.
+    fn on_a_submenu(&self) -> bool {
+        self.highlighted
+            .is_some_and(|ix| matches!(self.rows.get(ix), Some(Row::Submenu(..))))
+    }
+
+    /// Asks the bar this menu, or the one it is a submenu of, opened from
+    /// for the menu after it, or before it.
+    fn neighbour(&mut self, forward: bool, cx: &mut Context<Self>) {
+        match self.root(cx) {
+            Some(root) => root.update(cx, |_, cx| cx.emit(MenuEvent::Neighbour(forward))),
+            None => cx.emit(MenuEvent::Neighbour(forward)),
+        }
     }
 
     /// `label` as the menu shows it: its mnemonics' marks stripped where it
@@ -2285,10 +2399,7 @@ impl Menu {
             Some(ix) if matches!(self.rows.get(ix), Some(Row::Submenu(..))) => {
                 self.open_submenu(ix, true, window, cx);
             }
-            _ => match self.root(cx) {
-                Some(root) => root.update(cx, |_, cx| cx.emit(MenuEvent::Neighbour(true))),
-                None => cx.emit(MenuEvent::Neighbour(true)),
-            },
+            _ => self.neighbour(true, cx),
         }
     }
 
@@ -2313,10 +2424,14 @@ impl Menu {
     ) {
         let at = self.row_at(event.position);
         let row = at.filter(|ix| self.rows.get(*ix).and_then(Row::chosen).is_some());
-        if self.under == Some(at) && self.highlighted == row {
+        if self.under == Some(at) && self.pointers(cx) == row {
             return;
         }
         self.under = Some(at);
+        // Leaving WinUI 3's pressed item drops its press (windows.md E54).
+        if winui(cx) && self.pressed.is_some() && self.pressed != row {
+            self.pressed = None;
+        }
         self.hovered(row, window, cx);
     }
 
@@ -2335,8 +2450,14 @@ impl Menu {
         }
         self.under = None;
         self.hover_task = None;
+        let winui = winui(cx);
+        if winui {
+            self.pressed = None;
+            self.pointed = None;
+            cx.notify();
+        }
         if self.submenu.is_none() {
-            if self.highlighted.take().is_some() {
+            if !winui && self.highlighted.take().is_some() {
                 cx.notify();
             }
         } else if !self.holds_pointer(cx) {
@@ -2383,7 +2504,7 @@ impl Menu {
             cx.background_executor().timer(stays).await;
             this.update_in(cx, |this, window, cx| {
                 this.sloppy_task = None;
-                if this.under.is_none() {
+                if this.under.is_none() && !winui(cx) {
                     this.highlighted = None;
                 }
                 this.settle_hover(window, cx);
@@ -2397,11 +2518,16 @@ impl Menu {
     /// stays open for `menu_hover_close_ms`, so the pointer can cross others
     /// on its way into it; once there, the submenu's row is highlighted
     /// again (Qt's sloppy submenus, which Breeze turns on: kde-more.md
-    /// K225).
+    /// K225). WinUI 3's pointer only lights the row, the keys and the row
+    /// they act on staying where they were (windows.md E54).
     fn hovered(&mut self, row: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
-        self.highlighted = row;
-        if row.is_some() && !self.inline && !self.focus.is_focused(window) {
-            self.focus.focus(window, cx);
+        if winui(cx) {
+            self.pointed = row;
+        } else {
+            self.highlighted = row;
+            if row.is_some() && !self.inline && !self.focus.is_focused(window) {
+                self.focus.focus(window, cx);
+            }
         }
         let open_at = self.submenu.as_ref().map(|(at, ..)| *at);
         let wants = row
@@ -2437,8 +2563,20 @@ impl Menu {
     /// row under the pointer runs from its own handler where it is the
     /// highlighted one, wherever the press was (not measured).
     fn released(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if self.pressed.take().is_some() {
+        // The row's own handler hears the release after this one.
+        self.let_up = self.pressed.take();
+        if self.let_up.is_some() {
             cx.notify();
+        }
+    }
+
+    /// The row the pointer lights: the highlighted one, under WinUI 3's
+    /// rules its own.
+    fn pointers(&self, cx: &App) -> Option<usize> {
+        if winui(cx) {
+            self.pointed
+        } else {
+            self.highlighted
         }
     }
 
@@ -2450,7 +2588,7 @@ impl Menu {
     fn child_entered(&mut self, cx: &mut Context<Self>) {
         self.hover_task = None;
         self.sloppy_task = None;
-        if let Some((at, ..)) = &self.submenu {
+        if let Some((at, ..)) = self.submenu.as_ref().filter(|_| !winui(cx)) {
             self.highlighted = Some(*at);
         }
         if let Some(parent) = self.parent.as_ref().and_then(WeakEntity::upgrade) {
@@ -2463,7 +2601,7 @@ impl Menu {
     /// where the highlighted row has none.
     fn settle_hover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.hover_task = None;
-        match self.highlighted {
+        match self.pointers(cx) {
             Some(ix)
                 if matches!(self.rows.get(ix), Some(Row::Submenu(..))) && opens_by_pointer(cx) =>
             {
@@ -2771,7 +2909,9 @@ impl Render for Menu {
             super::mnemonic::offer_menu(cx.weak_entity(), cx);
         }
         let skin = Skin::of(cx);
-        let answers = skin.look().is_some_and(|look| look.toolkit.is_some());
+        let toolkit = skin.look().and_then(|look| look.toolkit);
+        let answers = toolkit.is_some();
+        let winui = toolkit == Some(Toolkit::WinUi);
         // The panel's padding from its line's inner edge (K88: Breeze's
         // items 3 inside the 1 px line); the frame paints the line without
         // taking room in the layout.
@@ -2842,8 +2982,9 @@ impl Render for Menu {
                     position = position.saturating_add(1);
                     // One row alone, `QMenu`'s current action (K225): an open
                     // submenu's is at rest while the pointer is on another.
-                    let highlighted = self.highlighted == Some(ix);
-                    let pressed = highlighted && self.pressed == Some(ix);
+                    let highlighted = self.lit(ix, winui);
+                    let armed = self.armed.as_ref().is_some_and(|(_, at)| *at == ix);
+                    let pressed = highlighted && (self.pressed == Some(ix) || armed);
                     let label = self.shown(&item.label);
                     let parts = RowParts {
                         ix,
@@ -2893,7 +3034,11 @@ impl Render for Menu {
                                             this.focus.focus(window, cx);
                                         }
                                         this.pressed = Some(ix);
-                                        this.highlighted = Some(ix);
+                                        if winui {
+                                            this.pointed = Some(ix);
+                                        } else {
+                                            this.highlighted = Some(ix);
+                                        }
                                         cx.notify();
                                     }),
                                 )
@@ -2901,7 +3046,15 @@ impl Render for Menu {
                                     MouseButton::Left,
                                     cx.listener(move |this, _, window, cx| {
                                         this.pressed = None;
-                                        if this.highlighted == Some(ix) {
+                                        // WinUI 3 runs the item the press
+                                        // began on (windows.md E54).
+                                        let began = this.let_up.take() == Some(ix);
+                                        let runs = if winui {
+                                            began
+                                        } else {
+                                            this.highlighted == Some(ix)
+                                        };
+                                        if runs {
                                             this.choose(ix, false, window, cx);
                                         }
                                     }),
@@ -3045,8 +3198,12 @@ impl Render for Menu {
         menu.role(Role::Menu)
             .when_some(self.label.clone(), |menu, label| menu.aria_label(label))
             .when(answers, |menu| {
-                menu.key_context(match (self.inline, self.submenu.is_some()) {
-                    (false, _) => keys::LIST,
+                menu.when(winui, |menu| {
+                    menu.on_key_up(cx.listener(Self::key_released))
+                })
+                .key_context(match (self.inline, self.submenu.is_some()) {
+                    (false, _) if toolkit == Some(Toolkit::Qt) => keys::LIST,
+                    (false, _) => keys::MENU,
                     (true, false) => keys::INLINE_MENU,
                     (true, true) => keys::INLINE_MENU_OPEN,
                 })
@@ -3950,7 +4107,10 @@ impl MenuBar {
             return;
         };
         if rows.is_empty() {
-            self.light(ix, window, cx);
+            // An empty title of WinUI 3's opens nothing (windows.md E55).
+            if !winui(cx) {
+                self.light(ix, window, cx);
+            }
             return;
         }
         // The bar's own focus came from a menu: the focus before it stays
@@ -3972,6 +4132,7 @@ impl MenuBar {
         let title = self.shown_title(ix).unwrap_or(title);
         let menu = cx.new(|cx| {
             let mut menu = Menu::with(rows, cx.focus_handle(), restore, None, 0);
+            menu.keyed = by_key;
             if let Some(row) = menu.current_at_opening(by_key, cx) {
                 menu.highlighted = Some(row);
             }
@@ -3996,6 +4157,7 @@ impl MenuBar {
             window,
             move |this, _, event: &MenuEvent, window, cx| match event {
                 MenuEvent::Neighbour(forward) => this.step(ix, *forward, window, cx),
+                MenuEvent::Escaped if winui(cx) => this.hold(ix, window, cx),
                 MenuEvent::Escaped => this.close(window, cx),
             },
         );
@@ -4020,6 +4182,42 @@ impl MenuBar {
         }
         self.lit = Some(ix);
         cx.notify();
+    }
+
+    /// Escape in title `ix`'s menu under WinUI 3's rules: the menu closes and
+    /// the focus is the title's (windows-rows.md W-76), which is lit while
+    /// it has it, and whose keys [`MenuBar::title_key`] takes.
+    fn hold(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        self.let_menu_go(cx);
+        self.lit = Some(ix);
+        self.focus.focus(window, cx);
+        cx.notify();
+    }
+
+    /// A key on WinUI 3's focused title `lit` (windows.md E55): Down, Enter
+    /// and Space open its menu, Left and Right go to the next title, round
+    /// the ends and turned right to left. Escape, which is not measured,
+    /// hands the focus back. Whether the title took the key.
+    fn title_key(
+        &mut self,
+        lit: usize,
+        key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let count = self.menus.len();
+        let forward = (key == "right") != LayoutDirection::global(cx).is_rtl();
+        match key {
+            "down" | "enter" | "space" => self.open(lit, true, window, cx),
+            "left" | "right" => {
+                let on = if forward { 1 } else { count.saturating_sub(1) };
+                self.lit = lit.saturating_add(on).checked_rem(count);
+                cx.notify();
+            }
+            "escape" => self.close(window, cx),
+            _ => return false,
+        }
+        true
     }
 
     /// The title the bar holds open: its menu's, or one lit with none.
@@ -4320,6 +4518,11 @@ impl Render for MenuBar {
             Some(inactive) => ResolvedTheme::clone(inactive),
             None => r.clone(),
         });
+        // WinUI 3's title is lit by the focus alone ([`MenuBar::hold`]).
+        if self.lit.is_some() && winui(cx) && !self.focus.is_focused(window) {
+            self.lit = None;
+            self.restore = None;
+        }
         let open = self.held();
         let lit = self.lit;
         let count = self.menus.len();
@@ -4373,11 +4576,13 @@ impl Render for MenuBar {
                             cx.listener(move |this, _, window, cx| {
                                 window.prevent_default();
                                 cx.stop_propagation();
-                                // A lit title stays lit at a press (K556).
-                                if lit == Some(ix) {
+                                // A lit title stays lit at a press (K556);
+                                // WinUI 3's, which has the focus alone,
+                                // opens (windows.md E55).
+                                if lit == Some(ix) && !winui(cx) {
                                     return;
                                 }
-                                if open == Some(ix) {
+                                if open == Some(ix) && lit != Some(ix) {
                                     this.close(window, cx);
                                 } else {
                                     this.open(ix, false, window, cx);
@@ -4385,7 +4590,9 @@ impl Render for MenuBar {
                             }),
                         )
                         .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
-                            if *hovered && this.held().is_some_and(|held| held != ix) {
+                            // WinUI 3's only while a menu is open (E55).
+                            let by = this.held().filter(|_| this.open.is_some() || !winui(cx));
+                            if *hovered && by.is_some_and(|held| held != ix) {
                                 this.open(ix, false, window, cx);
                             }
                         }))
@@ -4465,12 +4672,13 @@ impl Render for MenuBar {
         let [pad_top, pad_right, pad_bottom, pad_left] = room;
         // The bar's focus, in an element of no size that a press cannot
         // reach.
-        let qmenu = theme.as_ref().and_then(Toolkit::menu) == Some(Toolkit::Qt);
+        let toolkit = theme.as_ref().and_then(Toolkit::menu);
+        let answers = matches!(toolkit, Some(Toolkit::Qt | Toolkit::WinUi));
         let own_focus = div()
             .absolute()
             .track_focus(&self.focus)
-            .when(qmenu, |bar| bar.key_context(keys::MENU_BAR));
-        let own_focus = if !qmenu {
+            .when(answers, |bar| bar.key_context(keys::MENU_BAR));
+        let own_focus = if !answers {
             own_focus
         } else {
             own_focus.on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
@@ -4478,6 +4686,13 @@ impl Render for MenuBar {
                 let Some(lit) = this.lit.filter(|_| !key.modifiers.modified()) else {
                     return;
                 };
+                if winui(cx) {
+                    if this.title_key(lit, &key.key, window, cx) {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    }
+                    return;
+                }
                 let bar_key = match key.key.as_str() {
                     "left" => BarKey::Left,
                     "right" => BarKey::Right,
