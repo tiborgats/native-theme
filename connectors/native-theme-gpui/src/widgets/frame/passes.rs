@@ -87,6 +87,7 @@ impl Passes {
                 let (fill, sides) = self.pass(r, look, pass)?;
                 let mut painted = look.clone();
                 painted.fill = fill;
+                painted.gradients = Vec::new();
                 painted.sides = sides;
                 painted.fine = true;
                 painted.opacity = look.opacity * pass.opacity;

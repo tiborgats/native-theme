@@ -781,7 +781,7 @@ fn the_scroll_bar_thumbs_corners_are_qts_quarter_ellipses() {
                     "kde-breeze states Qt's painter"
                 );
                 look.qt_corners = true;
-                let Some((_, width)) = border_colour(&look.sides) else {
+                let Some(Ring { width, .. }) = look.ring() else {
                     panic!("{what}: one line round the thumb");
                 };
                 let bounds = Bounds::new(point(px(0.0), px(0.0)), size(px(w), px(h)));

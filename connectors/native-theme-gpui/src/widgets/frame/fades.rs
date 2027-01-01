@@ -494,6 +494,7 @@ impl Fading {
             |_| or.clone(),
             |look| Look {
                 radii: or.radii,
+                continuous: or.continuous,
                 fill_radii: or.fill_radii,
                 fine: or.fine,
                 ..look
@@ -570,6 +571,11 @@ impl Look {
         match property {
             PartStated::FILL => {
                 self.fill = summed(looks.iter().map(|(look, w)| (look.fill, *w)));
+                // Each look's gradients lie over the sum at its weight.
+                self.gradients = looks
+                    .iter()
+                    .flat_map(|(look, w)| look.gradients.iter().map(|one| one.faded(*w)))
+                    .collect();
             }
             PartStated::STROKE => {
                 let sides: Vec<_> = looks.iter().map(|(look, w)| (look.sides, *w)).collect();

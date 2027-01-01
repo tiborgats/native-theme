@@ -449,10 +449,12 @@ fn rounded_with_one_odd_side(odd: usize, width: f32, paint: Paint) -> PartStyle 
 }
 
 /// Beside a round corner, three sides of one colour and a fourth of
-/// another are drawn as the three's line (`Stroke::prevailing`, the gpui
-/// spec's §10 rule 2): one rounded quad with a `RED` border, no `BLUE`.
+/// another are each drawn in their own (L27, Windows' darker lower edge):
+/// the `RED` line down to the last device row of the box, the `BLUE` one on
+/// that row alone, so no pixel holds both. Without the edge's own colour
+/// one `RED` line is drawn on all four sides.
 #[gpui::test]
-fn a_round_corner_beside_three_sides_of_one_colour_draws_their_line(cx: &mut TestAppContext) {
+fn a_side_of_its_own_colour_beside_round_corners_is_drawn_on_its_edge(cx: &mut TestAppContext) {
     let part = rounded_with_one_odd_side(2, 1.0, Paint::Solid(BLUE));
     assert!(
         PartFrame::new(&part, "test.part").is_ok(),
@@ -461,18 +463,133 @@ fn a_round_corner_beside_three_sides_of_one_colour_draws_their_line(cx: &mut Tes
     let cx = frame_window(cx, move || {
         PartFrame::new(&part, "test.part").expect("maps")
     });
-    let borders: Vec<Hsla> = cx.update(|window, _| {
-        scene_quads(window)
-            .into_iter()
-            .filter(|q| q.border_widths.top.0 > 0.0)
-            .map(|q| q.border_color)
-            .collect()
+    let b = bounds(cx, "frame");
+    let (bottom, shown) = cx.update(|window, _| {
+        let quads = scene_quads(window);
+        let rows = |colour: Color| {
+            let of = quads
+                .iter()
+                .filter(|q| q.border_widths.top.0 > 0.0 && q.border_color == crate::hsla(colour))
+                .map(|q| q.bounds.intersect(&q.content_mask.bounds));
+            of.fold(None, |rows: Option<(f32, f32)>, q| {
+                let (top, bottom) = rows.unwrap_or((f32::INFINITY, 0.0));
+                Some((top.min(q.top().0), bottom.max(q.bottom().0)))
+            })
+        };
+        let scaled = b.scale(window.scale_factor());
+        (scaled.bottom().0, [rows(RED), rows(BLUE)])
     });
-    assert_eq!(
-        borders,
-        vec![crate::hsla(RED)],
-        "one line, the three sides'"
-    );
+    let line = cx.update(|window, _| {
+        super::super::frame::snapped_stroke(1.0, window.scale_factor()) * window.scale_factor()
+    });
+    let [Some((_, red)), Some(blue)] = shown else {
+        assert_eq!(shown, [Some((0.0, 0.0)); 2], "a line of each colour");
+        return;
+    };
+    assert_eq!(red, bottom - line, "the three sides' line ends above");
+    assert_eq!(blue, (bottom - line, bottom), "the bottom's, on its edge");
+}
+
+/// A part filled as `paint`, 8 round, its corners on `curve`.
+fn painted(paint: Paint, curve: native_theme::CornerCurve) -> PartStyle {
+    let mut part = filled(WHITE);
+    part.fill = paint;
+    part.corners = native_theme::Corners::uniform(8.0);
+    part.corners.curve = curve;
+    part.stated |= PartStated::CORNERS;
+    part
+}
+
+/// A fill in a gradient of two stops is one quad of gpui's own gradient
+/// (L31), and one of three stops two, each in its own rows. Without it the
+/// part is `Unmapped`.
+#[gpui::test]
+fn a_linear_gradient_is_painted_between_its_stops(cx: &mut TestAppContext) {
+    let gradient = |offsets: &[f32]| {
+        let stop = |&offset: &f32| native_theme::GradientStop {
+            offset,
+            color: if offset < 0.5 { RED } else { BLUE },
+        };
+        Paint::layers(vec![native_theme::PaintLayer::LinearGradient {
+            angle_deg: 180.0,
+            stops: offsets.iter().map(stop).collect::<Vec<_>>().into(),
+            blend: native_theme::BlendMode::Normal,
+        }])
+    };
+    for (offsets, count) in [(&[0.0, 1.0][..], 1), (&[0.0, 0.25, 1.0][..], 2)] {
+        let part = painted(gradient(offsets), native_theme::CornerCurve::Circular);
+        assert!(PartFrame::new(&part, "test.part").is_ok(), "{offsets:?}");
+        let mut app = cx.clone();
+        let cx = frame_window(&mut app, move || {
+            PartFrame::new(&part, "test.part").expect("maps")
+        });
+        let b = bounds(cx, "frame");
+        let rows: Vec<_> = cx.update(|window, _| {
+            let scaled = b.scale(window.scale_factor());
+            let mut rows: Vec<_> = scene_quads(window)
+                .iter()
+                .filter(|q| q.bounds == scaled && !q.background.is_transparent())
+                .filter(|q| q.background.as_solid().is_none())
+                .map(|q| q.bounds.intersect(&q.content_mask.bounds))
+                .map(|q| {
+                    (
+                        (q.top().0 - scaled.top().0),
+                        (q.bottom().0 - scaled.top().0),
+                    )
+                })
+                .collect();
+            rows.dedup();
+            rows
+        });
+        assert!(!rows.is_empty(), "{offsets:?}: a gradient is painted");
+        let height = rows.iter().map(|(_, bottom)| *bottom).fold(0.0, f32::max);
+        let upper = rows.iter().filter(|(top, _)| *top < height / 4.0).count();
+        let crosses = rows
+            .iter()
+            .any(|(top, bottom)| *top < height / 4.0 && *bottom > height / 4.0);
+        assert_eq!(crosses, count == 1, "{offsets:?}: {rows:?}");
+        assert!(upper > 0, "{offsets:?}: {rows:?}");
+    }
+}
+
+/// A continuous corner (L29) is drawn by a path, at the box's own place, as
+/// gpui's quad has circles alone; a circular one of the same radius is no
+/// path. Without it both are a quad.
+#[gpui::test]
+fn a_continuous_corner_is_a_path(cx: &mut TestAppContext) {
+    use native_theme::CornerCurve;
+    for (curve, path) in [
+        (CornerCurve::Circular, false),
+        (CornerCurve::Continuous, true),
+    ] {
+        let mut part = painted(Paint::Solid(BLUE), curve);
+        part.stroke = Stroke::uniform(1.0, RED);
+        part.stated |= PartStated::STROKE;
+        let mut app = cx.clone();
+        let cx = frame_window(&mut app, move || {
+            PartFrame::new(&part, "test.part").expect("maps")
+        });
+        let b = bounds(cx, "frame");
+        crate::widgets::frame::take_paths();
+        repaint(cx);
+        let paths = crate::widgets::frame::take_paths();
+        let scaled = cx.update(|window, _| b.scale(window.scale_factor()));
+        let fills = paths
+            .iter()
+            .filter(|(at, width, colour)| {
+                width.is_none() && *at == scaled && *colour == crate::hsla(BLUE)
+            })
+            .count();
+        let lines = paths
+            .iter()
+            .filter(|(_, width, colour)| width.is_some() && *colour == crate::hsla(RED))
+            .count();
+        assert_eq!(
+            (fills, lines),
+            if path { (1, 1) } else { (0, 0) },
+            "{curve:?}: {paths:?}"
+        );
+    }
 }
 
 /// Beside a round corner, sides that reduce to no one line stay
@@ -517,10 +634,9 @@ fn a_round_corner_beside_sides_of_no_one_line_is_unmapped() {
 }
 
 /// windows-11's button body, combo box and text field state a darker
-/// bottom side beside round corners; each maps, drawn with its other
-/// three sides' line, as 0.8.2 drew the button (`Stroke::prevailing`).
+/// bottom side beside round corners; each maps.
 #[test]
-fn windows_11s_rounded_fields_map_with_their_prevailing_line() {
+fn windows_11s_rounded_fields_map() {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let r = preset_resolved(Preset::Windows11, &ctx);
         for (home, part) in [
@@ -547,8 +663,8 @@ fn windows_11s_rounded_fields_map_with_their_prevailing_line() {
 /// L26: windows-11's button body, its line `Outside` its fill and
 /// translucent: the line lies inside the body's box and the fill ends at
 /// the line's inner edge, so the line shows nothing of it. The body states
-/// a darker bottom side beside round corners, drawn as its other three
-/// sides' line, `#0000000f` (`Stroke::prevailing`).
+/// a darker bottom side beside round corners, `#00000029` under its other
+/// three sides' `#0000000f`.
 #[gpui::test]
 fn a_translucent_line_round_the_fill_does_not_show_it(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
@@ -602,10 +718,21 @@ fn a_translucent_line_round_the_fill_does_not_show_it(cx: &mut TestAppContext) {
         (fills, lines)
     });
     assert_eq!(fills, 1, "the fill at the line's inner edge");
-    assert_eq!(
-        lines,
-        vec![(true, crate::hsla(color), width)],
-        "the line on the part's edge, over nothing of the fill"
+    let bottom = crate::stroke_sides(&part, "button.body")
+        .ok()
+        .flatten()
+        .and_then(|[_, _, bottom, _]| bottom)
+        .map(|(colour, _)| colour);
+    assert!(
+        lines.contains(&(true, crate::hsla(color), width))
+            && lines.iter().all(|(clear, line, own)| {
+                *clear && *own == width && (*line == crate::hsla(color) || Some(*line) == bottom)
+            }),
+        "the line on the part's edge, over nothing of the fill: {lines:?}"
+    );
+    assert!(
+        lines.iter().any(|(_, line, _)| Some(*line) == bottom),
+        "the darker bottom side: {lines:?}"
     );
 }
 

@@ -1454,11 +1454,13 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `widgets::PartFrame` draws a part's box itself: its line lies inside the box
   and its fill ends where the line's alignment says (under the whole line, at
   its centre line or at its inner edge), and a per-side stroke is a quad per
-  side, each in its own colour; beside a round corner it draws the
-  prevailing line (`Stroke::prevailing`) where the sides reduce to one, the
-  fourth side's colour not drawn (Windows' darker bottom edge on its round
-  buttons, combo boxes and text fields), and reports the part `Unmapped`
-  where they do not.
+  side, each in its own colour; beside a round corner, where all four sides
+  have one width and the left and the right, or the top and the bottom one,
+  share a colour, that colour is the corners' and a side of another
+  (Windows' darker bottom edge on its round buttons, combo boxes and text
+  fields) is drawn on its own edge, as high as the line. Of other sides it
+  draws the prevailing line there (`Stroke::prevailing`) where they reduce
+  to one, and reports the part `Unmapped` where they do not.
   Every other painter fills a part under the whole of its line: every widget
   gpui-component draws, and in `widgets` a selected tab that curves out at its
   feet (`tab.active_outward_corner_radius`) or whose line `PartFrame` cannot
@@ -1472,10 +1474,15 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   pixels, a slider's handle 37 on 96, a selected row 83 on 64, a pressed menu
   item 71 on 64, a text field 7 on 40, a panel on its window 9 on 40, on a
   contrasting ground 112 on 60 (design run 13, `kde-measure/fill-extent/`).
-  Continuous (squircle) corners render
-  circular, a pill as gpui-component's full radius; differing per-corner or
-  concentric radii are `Unmapped`. A layered fill is drawn in its fallback
-  solid colour, and an all-gradient one is `Unmapped`. A table's header
+  `widgets::PartFrame` draws continuous corners (macOS 26's and iOS's) as a
+  path of their own, the shadow round them cut by the circle of their
+  radius, and a linear gradient as gpui's between each two of its stops, one
+  of more than two only along a side; a focus ring, a view cut to its
+  frame's corners and every part gpui-component draws render them
+  circular. A pill is gpui-component's full radius; differing per-corner
+  radii outside `PartFrame`, and concentric ones, are `Unmapped`. Any other
+  layered fill is drawn in its fallback solid colour, and one of gradients
+  alone is `Unmapped`. A table's header
   (`list.header`) or its rest (`list.header_rest`) with a line along its top,
   left or right side is `Unmapped` for every table, `widgets::TableParts::new`
   failing: a bordered `TablePlace` rounds the header's top corners, which such
