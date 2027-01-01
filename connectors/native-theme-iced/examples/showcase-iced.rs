@@ -117,6 +117,8 @@ use std::time::{Duration, Instant};
 mod painted_image;
 #[path = "showcase-iced/submenu_arrow.rs"]
 mod submenu_arrow;
+#[path = "showcase-iced/under_dialog.rs"]
+mod under_dialog;
 
 /// The window `main` opens, and the viewport `every_tab_renders` lays out in:
 /// the shared crate's `WINDOW_SIZE_PX`, the maintainer's default for every
@@ -3615,10 +3617,9 @@ fn update_inner(state: &mut State, message: Message) {
             if state.overlay.is_none() {
                 state.overlay = Some(overlay);
                 state.palette_query.clear();
-                // The dialog roots the window in a stack, whose tag differs, so
-                // the diff replaces the old body's tree and its state (iced_core
-                // 0.14.0 `src/widget/tree.rs:63-67`): the Icon theme drop-down's
-                // open menu closes without `on_close`.
+                // The window closes its menus under the dialog
+                // ([`under_dialog`]), the Icon theme drop-down's among them,
+                // whose `on_close` comes a view later.
                 state.icon_theme_menu_open = false;
             }
         }
@@ -3879,20 +3880,22 @@ fn view(state: &State) -> Element<'_, Message> {
     let covered = state
         .aw_picker
         .map(|_| opaque(space().width(Fill).height(Fill)));
-    let window: Element<'_, Message> = stack![window].push(covered).into();
-    let page: Element<'_, Message> = match state.overlay {
-        // No backdrop: the model states none, so the window stays as it is
-        // under the dialog, and `opaque` keeps the pointer off it.
-        Some(overlay) => stack![
-            window,
-            opaque(native_theme_iced::widgets::dialog_middle(
-                state.shown(),
-                dialog(state, overlay)
-            ))
-        ]
-        .into(),
-        None => window,
-    };
+    // No backdrop: the model states none, so the window stays as it is under
+    // the dialog, and `opaque` keeps the pointer off it. The stack is there
+    // without a dialog too, so the window keeps its tree as one comes and
+    // goes ([`under_dialog`]).
+    let page: Element<'_, Message> = stack![under_dialog::under_dialog(
+        stack![window].push(covered),
+        state.overlay.is_some(),
+        state.active_tab as usize,
+    )]
+    .push(state.overlay.map(|overlay| {
+        opaque(native_theme_iced::widgets::dialog_middle(
+            state.shown(),
+            dialog(state, overlay),
+        ))
+    }))
+    .into();
     let page = match CLI_ARGS.get() {
         Some(cli) => held_page(
             page,
@@ -30382,9 +30385,8 @@ mod tests {
     /// The menu closes without `on_close` where the drop-down leaves the
     /// tree or its state is dropped, and the tip must not stay hidden after
     /// it: Ctrl+B (`ToggleSidePanel`) hides the side panel and the picker
-    /// with it; a dialog (`Open`) roots the window in a stack, whose tag
-    /// differs, so the diff replaces the old body's tree (iced_core 0.14.0
-    /// `src/widget/tree.rs:63-67`); and a new detection that fails where
+    /// with it; a dialog (`Open`) closes the window's menus
+    /// ([`under_dialog`]); and a new detection that fails where
     /// the last did not, or names a theme where it failed, gives the picker
     /// a tree of another shape. Each clears the state, and with the panel
     /// shown again the tip shows on the control. Under kde-breeze light.
@@ -53051,10 +53053,8 @@ mod tests {
     /// dialog does, so no key reaches a field hidden under it: the Basic
     /// page's focused field given the focus as `boot` gives it, then
     /// Preferences, About and the command palette opened in turn, each
-    /// leaves no widget outside the dialog focused. The dialog roots the
-    /// window in a stack, whose tag differs, so the diff replaces the
-    /// window's tree and the field's state with it (iced_core 0.14.0
-    /// `src/widget/tree.rs:63-67`); this holds the page to it.
+    /// leaves no widget outside the dialog focused, and closed gives the
+    /// field the focus back ([`under_dialog`]).
     #[test]
     fn a_dialog_takes_the_focus_from_the_window() {
         for overlay in [
@@ -53064,18 +53064,19 @@ mod tests {
         ] {
             let mut state = page_state("macos-tahoe", Tab::Basic);
             let mut renderer = headless();
-            let cache = {
+            let (cache, field) = {
                 let mut ui = operable(&state, Default::default(), &mut renderer);
                 run_task(
                     &mut ui,
                     &renderer,
                     iced::widget::operation::focus(FOCUSED_INPUT_ID),
                 );
+                let field = focus_count(&mut ui, &renderer, false).focused;
                 assert!(
-                    focus_count(&mut ui, &renderer, false).focused.is_some(),
+                    field.is_some(),
                     "{overlay:?}: the page's field took no focus"
                 );
-                ui.into_cache()
+                (ui.into_cache(), field)
             };
             let open = update(&mut state, Message::Open(overlay));
             let mut ui = operable(&state, cache, &mut renderer);
@@ -53084,6 +53085,216 @@ mod tests {
             assert_eq!(
                 all, inside,
                 "{overlay:?}: a widget outside the dialog is focused"
+            );
+            let cache = ui.into_cache();
+            let _ = update(&mut state, Message::CloseOverlay);
+            let mut ui = operable(&state, cache, &mut renderer);
+            assert_eq!(
+                focus_count(&mut ui, &renderer, false).focused,
+                field,
+                "{overlay:?}: closed, the field has no focus again"
+            );
+        }
+    }
+
+    /// A dialog leaves the page where it was scrolled: with the Basic page
+    /// scrolled down, each dialog opened and closed leaves every scroll area
+    /// of the window where it stood. A tree of another shape under the
+    /// dialog started each at its top again.
+    #[test]
+    fn a_dialog_keeps_the_pages_scroll() {
+        for overlay in [
+            Overlay::Preferences,
+            Overlay::About,
+            Overlay::CommandPalette,
+        ] {
+            let mut state = page_state("macos-tahoe", Tab::Basic);
+            let mut renderer = headless();
+            let cache = {
+                let mut ui = operable(&state, Default::default(), &mut renderer);
+                let _ = scrolled_to(&mut ui, &renderer, Some(60.0));
+                ui.into_cache()
+            };
+            let (before, cache) = {
+                let mut ui = operable(&state, cache, &mut renderer);
+                (scrolled_to(&mut ui, &renderer, None), ui.into_cache())
+            };
+            assert!(
+                before.iter().any(|&down| down > 0.0),
+                "nothing in the window scrolls: {before:?}"
+            );
+            let open = update(&mut state, Message::Open(overlay));
+            let cache = {
+                let mut ui = operable(&state, cache, &mut renderer);
+                run_task(&mut ui, &renderer, open);
+                let _ = drawn(&mut ui, &mut renderer, &state.current_theme);
+                ui.into_cache()
+            };
+            let _ = update(&mut state, Message::CloseOverlay);
+            let mut ui = operable(&state, cache, &mut renderer);
+            assert_eq!(
+                scrolled_to(&mut ui, &renderer, None),
+                before,
+                "{overlay:?}: the page moved"
+            );
+        }
+    }
+
+    /// How far down each scroll area of `ui` stands, each moved to `down`
+    /// where given, which the next interface shows.
+    fn scrolled_to(
+        ui: &mut UserInterface<'_, Message, iced::Theme, iced::Renderer>,
+        renderer: &iced::Renderer,
+        down: Option<f32>,
+    ) -> Vec<f32> {
+        use iced::advanced::widget::operation::{Operation, Scrollable, scrollable};
+        struct Scrolls {
+            down: Option<f32>,
+            seen: Vec<f32>,
+        }
+        impl Operation for Scrolls {
+            fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+                operate(self);
+            }
+
+            fn scrollable(
+                &mut self,
+                _id: Option<&iced::widget::Id>,
+                _bounds: Rectangle,
+                _content_bounds: Rectangle,
+                translation: iced::Vector,
+                state: &mut dyn Scrollable,
+            ) {
+                self.seen.push(translation.y);
+                if self.down.is_some() {
+                    state.scroll_to(scrollable::AbsoluteOffset {
+                        x: None,
+                        y: self.down,
+                    });
+                }
+            }
+        }
+        let mut scrolls = Scrolls {
+            down,
+            seen: Vec::new(),
+        };
+        ui.operate(renderer, &mut scrolls);
+        scrolls.seen
+    }
+
+    /// The window's open menus close as a dialog comes, and stay closed once
+    /// it is gone: the Theme menu of the window's bar, after which the
+    /// window draws as before it, and the Icon theme drop-down's list, which
+    /// says so, each opened by a press. Kept with the window's tree, each
+    /// would stand open again.
+    #[test]
+    fn a_dialog_closes_the_windows_menus() {
+        recording(|| {
+            let mut state = page_state("kde-breeze", Tab::Basic);
+            state.side_panel_visible = true;
+            let mut renderer = headless();
+            let rest = {
+                let mut ui = operable(&state, Default::default(), &mut renderer);
+                drawn(&mut ui, &mut renderer, &state.current_theme)
+            };
+            let list = "chrome.side_panel.settings.icon_theme";
+            for id in ["chrome.menu_bar.theme", list] {
+                let mut ui = operable(&state, Default::default(), &mut renderer);
+                let _ = drawn(&mut ui, &mut renderer, &state.current_theme);
+                let Some(at) = drawn_layout().get(id).map(Rectangle::center) else {
+                    panic!("{id} is not recorded");
+                };
+                let mut told = Vec::new();
+                for event in [
+                    mouse::Event::CursorMoved { position: at },
+                    mouse::Event::ButtonPressed(mouse::Button::Left),
+                    mouse::Event::ButtonReleased(mouse::Button::Left),
+                ] {
+                    let _ = ui.update(
+                        &[Event::Mouse(event)],
+                        mouse::Cursor::Available(at),
+                        &mut renderer,
+                        &mut iced::advanced::clipboard::Null,
+                        &mut told,
+                    );
+                }
+                let open = drawn(&mut ui, &mut renderer, &state.current_theme);
+                assert!(open != rest, "{id}: the press opened nothing");
+                assert_eq!(
+                    told.iter()
+                        .any(|message| matches!(message, Message::IconThemeMenuOpen(true))),
+                    id == list,
+                    "{id}: {told:?}"
+                );
+                let cache = ui.into_cache();
+                let _ = update(&mut state, Message::Open(Overlay::About));
+                let mut told = Vec::new();
+                let cache = {
+                    let mut ui = operable(&state, cache, &mut renderer);
+                    let frame = Event::Window(iced::window::Event::RedrawRequested(Instant::now()));
+                    let _ = ui.update(
+                        &[frame],
+                        mouse::Cursor::Unavailable,
+                        &mut renderer,
+                        &mut iced::advanced::clipboard::Null,
+                        &mut told,
+                    );
+                    ui.into_cache()
+                };
+                let _ = update(&mut state, Message::CloseOverlay);
+                if id == list {
+                    assert!(
+                        told.iter()
+                            .any(|message| matches!(message, Message::IconThemeMenuOpen(false))),
+                        "the drop-down's list did not close: {told:?}"
+                    );
+                } else {
+                    let mut ui = operable(&state, cache, &mut renderer);
+                    let after = drawn(&mut ui, &mut renderer, &state.current_theme);
+                    assert!(after == rest, "{id}: its menu is open again");
+                }
+            }
+        })
+    }
+
+    /// The focus a dialog took goes back to a control without an id by its
+    /// place on the page, and to none of another page: the window's first
+    /// control, by Tab, has it again after About; the Basic page's field
+    /// loses it for good where the palette shows another page.
+    #[test]
+    fn a_dialog_gives_the_focus_back_on_its_page_alone() {
+        for (close, back) in [
+            (Message::CloseOverlay, true),
+            (
+                Message::PaletteRun(Box::new(Message::TabSelected(Tab::Display))),
+                false,
+            ),
+        ] {
+            let mut state = page_state("macos-tahoe", Tab::Basic);
+            let mut renderer = headless();
+            let next = if back {
+                update(&mut state, Message::FocusNext)
+            } else {
+                iced::widget::operation::focus(FOCUSED_INPUT_ID)
+            };
+            let cache = {
+                let mut ui = operable(&state, Default::default(), &mut renderer);
+                run_task(&mut ui, &renderer, next);
+                let focused = focus_count(&mut ui, &renderer, false).focused;
+                assert!(focused.is_some(), "no control took the focus");
+                ui.into_cache()
+            };
+            let _ = update(&mut state, Message::Open(Overlay::About));
+            let cache = {
+                let mut ui = operable(&state, cache, &mut renderer);
+                let _ = drawn(&mut ui, &mut renderer, &state.current_theme);
+                ui.into_cache()
+            };
+            let _ = update(&mut state, close);
+            let mut ui = operable(&state, cache, &mut renderer);
+            assert_eq!(
+                focus_count(&mut ui, &renderer, false).focused.is_some(),
+                back
             );
         }
     }
