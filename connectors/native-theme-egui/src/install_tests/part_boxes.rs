@@ -150,6 +150,78 @@ fn a_button_and_a_field_alike_but_for_a_side_are_each_drawn_as_stated() -> TestR
     Ok(())
 }
 
+/// The text field with the focus is drawn with the focused field's box in an immediate viewport
+/// too, where the two states' frames differ in nothing but it, a gradient of one middle here:
+/// after such a viewport's pass egui's memory, asked before for the focus, is its parent's again,
+/// and the field got the resting box. Without the focus it keeps that one.
+#[test]
+fn an_immediate_viewports_focused_field_is_drawn_as_focused() -> TestResult {
+    let rule = |states: &str, end: &str| {
+        let stop = |at: f32, color: &str| format!("{{ offset = {at:.1}, color = \"{color}\" }}");
+        // flat at both ends, so that the corners inside the line are in `end` itself
+        let ends = [stop(0.0, end), stop(0.3, end)];
+        let back = [stop(0.7, end), stop(1.0, end)];
+        let stops = [ends.join(", "), stop(0.5, "#c0c0c0"), back.join(", ")].join(", ");
+        format!(
+            "[[widgets.input.rules]]\nstates = [{states}]\n\
+             field.corners = {{ radius = 6.0, curve = \"circular\" }}\n\
+             field.stroke = {{ width = 1.0, color = \"#808080\" }}\n\
+             field.fill = {{ kind = \"linear_gradient\", angle_deg = 180.0, stops = [{stops}] }}\n"
+        )
+    };
+    let rules = [rule("", "#00ff00"), rule("\"focused\"", "#ff00ff")].concat();
+    let theme = patched(Preset::KdeBreeze, &rules)?;
+    let r = theme.resolve(&native_theme::ThemeContext::light());
+    let painted = egui::Id::unique("the child's shapes");
+    egui::Context::set_immediate_viewport_renderer(move |ctx, viewport| {
+        let this = viewport.ids.this;
+        let mut input = egui::RawInput {
+            viewport_id: this,
+            focused: true,
+            ..Default::default()
+        };
+        input.viewports.insert(this, egui::ViewportInfo::default());
+        let mut show = viewport.viewport_ui_cb;
+        let out = pass(ctx, input, |ui| show(ui));
+        let shapes: Vec<Shape> = out.shapes.into_iter().map(|c| c.shape).collect();
+        ctx.data_mut(|d| d.insert_temp(painted, shapes));
+    });
+    for (focus, wanted) in [(false, (1, 0)), (true, (0, 1))] {
+        let ctx = egui::Context::default();
+        ctx.set_embed_viewports(false);
+        theme_atlas(&theme)?.install(&ctx);
+        ctx.set_theme(egui::Theme::Light);
+        let id = egui::Id::unique("the child's field");
+        let child = egui::ViewportId::from_hash_of("the child");
+        let (mut rect, mut text) = (Rect::NOTHING, String::from("Field"));
+        for _ in 0..4 {
+            let input = egui::RawInput {
+                focused: true,
+                ..Default::default()
+            };
+            let _ = pass(&ctx, input, |ui| {
+                let builder = egui::ViewportBuilder::default();
+                ui.ctx().show_viewport_immediate(child, builder, |ui, _| {
+                    if focus {
+                        ui.memory_mut(|m| m.request_focus(id));
+                    }
+                    ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                        let frame = crate::input_frame(ui, id, &r).expect("the field's frame");
+                        let field = egui::TextEdit::singleline(&mut text).id(id).frame(frame);
+                        rect = ui.add(field).rect;
+                    });
+                });
+            });
+        }
+        let shapes: Option<Vec<Shape>> = ctx.data(|d| d.get_temp(painted));
+        let shapes = shapes.ok_or("the child painted nothing")?;
+        let (rest, _) = count(&shapes, rect, green);
+        let (focused, _) = count(&shapes, rect, magenta);
+        assert_eq!((rest, focused), wanted, "with the focus: {focus}");
+    }
+    Ok(())
+}
+
 /// egui's own popups, a `Popup` in the style of the menu's cell and in the open list's, whose
 /// panel states a line on its lower side alone round corners of 6, are drawn with it, egui
 /// stroking no outline and the margin holding the line; a list that states no stroke takes the
