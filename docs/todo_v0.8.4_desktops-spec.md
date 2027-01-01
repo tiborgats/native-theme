@@ -315,11 +315,12 @@ with 12, 13 or 14 can be had (R17): they stay `[unknown]`, and the README says "
 - **Motion:** a sheet fades on 15 and scales from 0.84 on 26; both at once under reduced motion.
 
 **Accent and gradients** (M2). The relation between the accent AppKit reports and what it paints (macOS 35, 40; backlog 5821,
-5863) is fitted to the accents of run RM7: in light, and for the checked fills of 26, one mix towards white or black per
-painted part, two where it is a gradient. In dark no such mix fits (the switch of 15 misses by 22, the slider and the menu's
-highlight by 23): there each channel gets a linear relation of its own. The fit has to give every measured accent within 2 of 255; the fitting script is committed with its input.
-It counts only with all the accents of run RM7: two accents alone
-would satisfy any line. Where neither form does, or the run gives nothing, the measured pairs stay as a table and an accent of the user's own takes the reported colour. The
+5863) was fitted to eight accents of run RM7
+([fits-accents.md](todo_v0.8.3_correct-values-facts/fits-accents.md), with its script), within 2 of 255, each accent left out in turn
+included. macOS 26 and 27 follow mixes and lines, but for 26's highlighted menu row; the accented parts of 15 follow none, so they and
+that row are tables, gradient stops per accent. An accent no table holds takes the reported colour there. The focus ring in light
+is the line with graphite as its one exception, for which AppKit reports an opaque grey: without it the line gives every accent
+exactly and a left-out one within 1. The
 menu's highlight follows the accent too (E7). Under a palette, fields, buttons, pop-ups, the title bar, a list's header and its alternate rows take the
 palette's surfaces, a placeholder the palette's text at the preset's alpha, and text on an accent is white where that has a
 contrast of at least 3.0 (the ratio Windows' preset uses), else black (backlog 5821). The selection of text keeps its pale variant, computed from the accent by the same fit.

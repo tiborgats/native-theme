@@ -345,8 +345,8 @@ gradient the two end stops were fitted to the accent. The constants of each fit 
 - **The focus ring in light.** With graphite, no formula holds (82 and more): AppKit reports graphite's ring as an opaque
   #99999e. Without it, line s 1.062, o -26.5 at alpha 7f fits the seven others with 0 (left out 1). By the letter of
   specification §5 ("the fit has to give every measured accent within 2") this is a table and an accent of the user's own takes
-  the reported colour; the formula with graphite as its one exception would give such an accent a better ring. To be decided before M2
-  is built. The table:
+  the reported colour; the formula with graphite as its one exception would give such an accent a better ring. Decided 2027-01-01: the
+  formula, with graphite as its one exception. The table:
 
 | model | graphite | red | orange | yellow | green | blue | purple | pink |
 |---|---|---|---|---|---|---|---|---|
