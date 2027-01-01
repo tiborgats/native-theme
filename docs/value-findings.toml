@@ -40202,8 +40202,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "dialog.entrance"
-value = "fade"
-source = "measured/macos.md R5; measured/macos-rows.md MAC-28.1, 37.1"
+value = "scale_fade"
+source = "measured/macos-rows.md MAC-60.36: it grows on 15 as on 26"
 
 [[entry]]
 row = "macOS E49"
@@ -40211,8 +40211,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "dialog.entrance"
-value = "fade"
-source = "measured/macos.md R5; measured/macos-rows.md MAC-28.1, 37.1"
+value = "scale_fade"
+source = "measured/macos-rows.md MAC-60.36: it grows on 15 as on 26"
 
 [[entry]]
 row = "macOS E49"
@@ -44726,10 +44726,6 @@ row = "macOS E16"
 reason = "linger: EVENTS-1.3: the tip stands at least 1022 ms after the pointer has left; its end was not read on 26"
 
 [[not_taken]]
-row = "macOS E49"
-reason = "times: a Transition needs a curve and none is fitted: 15 fades in 150 to 200 ms and out 217 to 300; 26 rests after 184 to 216 ms, from 0.84"
-
-[[not_taken]]
 row = "macOS E34"
 reason = "calendar: the graphical picker is 139 x 148 (MAC-CTL-8.1); its cells were not read and the model has no whole size"
 
@@ -45525,8 +45521,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "dialog.entrance_scale"
-value = 0.84
-source = "fits.md T3; measured/macos-rows.md MAC-28.3"
+value = 0.9
+source = "measured/macos-rows.md MAC-60.36"
 
 [[entry]]
 row = "macOS E49"
@@ -45534,8 +45530,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "dialog.entrance_scale"
-value = 0.84
-source = "fits.md T3; measured/macos-rows.md MAC-28.3"
+value = 0.9
+source = "measured/macos-rows.md MAC-60.36"
 
 [[entry]]
 row = "macOS E14"
@@ -87387,3 +87383,1974 @@ scheme = "dark"
 at = "dialog.panel.padding.bottom"
 value = 24.0
 source = "U40; measured/windows-rows.md W-16, W-39: ContentDialogPadding's 24 stand below the content, over the line and the command area's own 24"
+
+# macOS: the fits of MAC-60.32 to MAC-60.50, and the scroll handle's distance from its view's edge in every preset
+# that has one. In each scheme's own context the scroll bars are the overlay ones.
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.list_exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.list_exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.list_exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.list_exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.list_exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.list_exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+context = { motion = "reduced" }
+at = "menu.exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32: Reduce Motion changes nothing"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+context = { motion = "reduced" }
+at = "menu.exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32: Reduce Motion changes nothing"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+context = { motion = "reduced" }
+at = "menu.exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32: Reduce Motion changes nothing"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+context = { motion = "reduced" }
+at = "menu.exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32: Reduce Motion changes nothing"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+context = { motion = "reduced" }
+at = "menu.exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32: Reduce Motion changes nothing"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+context = { motion = "reduced" }
+at = "menu.exit_transition"
+value = { duration_ms = 236, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.32: Reduce Motion changes nothing"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "popover.panel.transition"
+value = { duration_ms = 449, delay_ms = 0, timing = { spring = { mass = 1.0, stiffness = 385.5, damping = 31.42 } } }
+source = "measured/macos-rows.md MAC-60.35"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "popover.panel.transition"
+value = { duration_ms = 449, delay_ms = 0, timing = { spring = { mass = 1.0, stiffness = 385.5, damping = 31.42 } } }
+source = "measured/macos-rows.md MAC-60.35"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "popover.panel.transition"
+value = { duration_ms = 449, delay_ms = 0, timing = { spring = { mass = 1.0, stiffness = 385.5, damping = 31.42 } } }
+source = "measured/macos-rows.md MAC-60.35"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "popover.panel.transition"
+value = { duration_ms = 449, delay_ms = 0, timing = { spring = { mass = 1.0, stiffness = 385.5, damping = 31.42 } } }
+source = "measured/macos-rows.md MAC-60.35"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "popover.panel.transition"
+value = { duration_ms = 449, delay_ms = 0, timing = { spring = { mass = 1.0, stiffness = 385.5, damping = 31.42 } } }
+source = "measured/macos-rows.md MAC-60.35"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "popover.panel.transition"
+value = { duration_ms = 449, delay_ms = 0, timing = { spring = { mass = 1.0, stiffness = 385.5, damping = 31.42 } } }
+source = "measured/macos-rows.md MAC-60.35"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "popover.exit_transition"
+value = { duration_ms = 274, delay_ms = 0, timing = { spring = { mass = 1.0, stiffness = 322.3, damping = 30.52 } } }
+source = "measured/macos-rows.md MAC-60.35"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "popover.exit_transition"
+value = { duration_ms = 274, delay_ms = 0, timing = { spring = { mass = 1.0, stiffness = 322.3, damping = 30.52 } } }
+source = "measured/macos-rows.md MAC-60.35"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "popover.exit_transition"
+value = { duration_ms = 274, delay_ms = 0, timing = { spring = { mass = 1.0, stiffness = 322.3, damping = 30.52 } } }
+source = "measured/macos-rows.md MAC-60.35"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "popover.exit_transition"
+value = { duration_ms = 274, delay_ms = 0, timing = { spring = { mass = 1.0, stiffness = 322.3, damping = 30.52 } } }
+source = "measured/macos-rows.md MAC-60.35"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "popover.exit_transition"
+value = { duration_ms = 274, delay_ms = 0, timing = { spring = { mass = 1.0, stiffness = 322.3, damping = 30.52 } } }
+source = "measured/macos-rows.md MAC-60.35"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "popover.exit_transition"
+value = { duration_ms = 274, delay_ms = 0, timing = { spring = { mass = 1.0, stiffness = 322.3, damping = 30.52 } } }
+source = "measured/macos-rows.md MAC-60.35"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+context = { motion = "reduced" }
+at = "popover.panel.transition"
+value = { duration_ms = 250, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.34"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+context = { motion = "reduced" }
+at = "popover.panel.transition"
+value = { duration_ms = 250, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.34"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+context = { motion = "reduced" }
+at = "popover.panel.transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.34: there and gone at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+context = { motion = "reduced" }
+at = "popover.panel.transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.34: there and gone at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+context = { motion = "reduced" }
+at = "popover.panel.transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.34: there and gone at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+context = { motion = "reduced" }
+at = "popover.panel.transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.34: there and gone at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+context = { motion = "reduced" }
+at = "popover.exit_transition"
+value = { duration_ms = 250, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.34"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+context = { motion = "reduced" }
+at = "popover.exit_transition"
+value = { duration_ms = 250, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.34"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+context = { motion = "reduced" }
+at = "popover.exit_transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.34: there and gone at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+context = { motion = "reduced" }
+at = "popover.exit_transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.34: there and gone at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+context = { motion = "reduced" }
+at = "popover.exit_transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.34: there and gone at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+context = { motion = "reduced" }
+at = "popover.exit_transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.34: there and gone at once"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.entrance_scale"
+value = 0.9
+source = "measured/macos-rows.md MAC-60.36"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.entrance_scale"
+value = 0.9
+source = "measured/macos-rows.md MAC-60.36"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.entrance_distance"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.36: its middle stays where it is"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.entrance_distance"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.36: its middle stays where it is"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.entrance_distance"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.36: its middle stays where it is"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.entrance_distance"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.36: its middle stays where it is"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.entrance_distance"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.36: its middle stays where it is"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.entrance_distance"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.36: its middle stays where it is"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.entrance_transition"
+value = { duration_ms = 183, delay_ms = 0, timing = { cubic_bezier = [0.921, 0.711, 0.381, 1.513] } }
+source = "measured/macos-rows.md MAC-60.37"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.entrance_transition"
+value = { duration_ms = 183, delay_ms = 0, timing = { cubic_bezier = [0.921, 0.711, 0.381, 1.513] } }
+source = "measured/macos-rows.md MAC-60.37"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.entrance_transition"
+value = { duration_ms = 183, delay_ms = 0, timing = { cubic_bezier = [0.921, 0.711, 0.381, 1.513] } }
+source = "measured/macos-rows.md MAC-60.37"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.entrance_transition"
+value = { duration_ms = 183, delay_ms = 0, timing = { cubic_bezier = [0.921, 0.711, 0.381, 1.513] } }
+source = "measured/macos-rows.md MAC-60.37"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.entrance_transition"
+value = { duration_ms = 183, delay_ms = 0, timing = { cubic_bezier = [0.921, 0.711, 0.381, 1.513] } }
+source = "measured/macos-rows.md MAC-60.37"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.entrance_transition"
+value = { duration_ms = 183, delay_ms = 0, timing = { cubic_bezier = [0.921, 0.711, 0.381, 1.513] } }
+source = "measured/macos-rows.md MAC-60.37"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.exit_transition"
+value = { duration_ms = 260, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.38"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.exit_transition"
+value = { duration_ms = 260, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.38"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.exit_transition"
+value = { duration_ms = 260, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.38"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.exit_transition"
+value = { duration_ms = 260, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.38"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.exit_transition"
+value = { duration_ms = 260, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.38"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.exit_transition"
+value = { duration_ms = 260, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.38"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.entrance"
+value = "scale_fade"
+source = "measured/macos-rows.md MAC-60.36"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.entrance"
+value = "scale_fade"
+source = "measured/macos-rows.md MAC-60.36"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.entrance_scale"
+value = 0.9
+source = "measured/macos-rows.md MAC-60.36"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.entrance_scale"
+value = 0.9
+source = "measured/macos-rows.md MAC-60.36"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+context = { motion = "reduced" }
+at = "dialog.entrance"
+value = "none"
+source = "measured/macos-rows.md MAC-28.1, RUNA-2.3: in one frame"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+context = { motion = "reduced" }
+at = "dialog.entrance"
+value = "none"
+source = "measured/macos-rows.md MAC-28.1, RUNA-2.3: in one frame"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+context = { motion = "reduced" }
+at = "dialog.entrance"
+value = "none"
+source = "measured/macos-rows.md MAC-28.1, RUNA-2.3: in one frame"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+context = { motion = "reduced" }
+at = "dialog.entrance"
+value = "none"
+source = "measured/macos-rows.md MAC-28.1, RUNA-2.3: in one frame"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+context = { motion = "reduced" }
+at = "dialog.entrance"
+value = "none"
+source = "measured/macos-rows.md MAC-28.1, RUNA-2.3: in one frame"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+context = { motion = "reduced" }
+at = "dialog.entrance"
+value = "none"
+source = "measured/macos-rows.md MAC-28.1, RUNA-2.3: in one frame"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.thumb(NONE).transition"
+value = { duration_ms = 311, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.39"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.thumb(NONE).transition"
+value = { duration_ms = 311, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.39"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(NONE).transition"
+value = { duration_ms = 296, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.39"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(NONE).transition"
+value = { duration_ms = 296, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.39"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(CHECKED).transition"
+value = { duration_ms = 296, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.39"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(CHECKED).transition"
+value = { duration_ms = 296, delay_ms = 0, timing = "linear" }
+source = "measured/macos-rows.md MAC-60.39"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.thumb(NONE).transition"
+value = { duration_ms = 283, delay_ms = 0, timing = { spring = { mass = 1.0, stiffness = 194.96, damping = 20.11 } } }
+source = "measured/macos-rows.md MAC-60.40"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.thumb(NONE).transition"
+value = { duration_ms = 283, delay_ms = 0, timing = { spring = { mass = 1.0, stiffness = 194.96, damping = 20.11 } } }
+source = "measured/macos-rows.md MAC-60.40"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.thumb(NONE).transition"
+value = { duration_ms = 283, delay_ms = 0, timing = { spring = { mass = 1.0, stiffness = 194.96, damping = 20.11 } } }
+source = "measured/macos-rows.md MAC-60.40"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.thumb(NONE).transition"
+value = { duration_ms = 283, delay_ms = 0, timing = { spring = { mass = 1.0, stiffness = 194.96, damping = 20.11 } } }
+source = "measured/macos-rows.md MAC-60.40"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.track(NONE).transition"
+value = { duration_ms = 268, delay_ms = 0, timing = { cubic_bezier = [0.42, 0.0, 0.58, 1.0] } }
+source = "measured/macos-rows.md MAC-60.40: off"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.track(NONE).transition"
+value = { duration_ms = 268, delay_ms = 0, timing = { cubic_bezier = [0.42, 0.0, 0.58, 1.0] } }
+source = "measured/macos-rows.md MAC-60.40: off"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.track(CHECKED).transition"
+value = { duration_ms = 248, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.40: on"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.track(CHECKED).transition"
+value = { duration_ms = 248, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.40: on"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.track(NONE).transition"
+value = { duration_ms = 258, delay_ms = 0, timing = { cubic_bezier = [0.42, 0.0, 0.58, 1.0] } }
+source = "measured/macos-rows.md MAC-60.40: off"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.track(NONE).transition"
+value = { duration_ms = 258, delay_ms = 0, timing = { cubic_bezier = [0.42, 0.0, 0.58, 1.0] } }
+source = "measured/macos-rows.md MAC-60.40: off"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.track(CHECKED).transition"
+value = { duration_ms = 227, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.40: on"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.track(CHECKED).transition"
+value = { duration_ms = 227, delay_ms = 0, timing = { cubic_bezier = [0.25, 0.1, 0.25, 1.0] } }
+source = "measured/macos-rows.md MAC-60.40: on"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.track(PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.track(PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.track(PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.track(PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(CHECKED|PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(CHECKED|PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.track(CHECKED|PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.track(CHECKED|PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.track(CHECKED|PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.track(CHECKED|PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.40: macOS draws the press in one frame; `mac-fits/switch_read`: on 15 too"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "slider.thumb(NONE).shadows"
+value = [{ color = "#00000016", offset_x = 0.0, offset_y = 0.67, blur = 0.48, spread = 0.0, inset = false }, { color = "#0000003a", offset_x = 0.0, offset_y = 0.27, blur = 1.72, spread = 0.0, inset = false }]
+source = "measured/macos-rows.md MAC-60.43"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "slider.thumb(NONE).shadows"
+value = [{ color = "#0000001f", offset_x = 0.0, offset_y = 1.05, blur = 0.69, spread = 0.0, inset = false }, { color = "#000000ab", offset_x = 0.0, offset_y = 0.0, blur = 0.63, spread = 0.0, inset = false }]
+source = "measured/macos-rows.md MAC-60.43"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.thumb(NONE).shadows"
+value = [{ color = "#00000085", offset_x = 0.0, offset_y = 0.2, blur = 1.27, spread = 0.0, inset = false }]
+source = "measured/macos-rows.md MAC-60.44"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.thumb(NONE).shadows"
+value = "unstated"
+source = "measured/macos-rows.md MAC-60.44: no fit settled it"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "slider.thumb(NONE).shadows"
+value = [{ color = "#0000001a", offset_x = 0.0, offset_y = 1.0, blur = 4.0, spread = 0.0, inset = false }, { color = "#0000001a", offset_x = 0.0, offset_y = 3.0, blur = 24.0, spread = 0.0, inset = false }]
+source = "measured/macos-rows.md MAC-60.42"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "slider.thumb(NONE).shadows"
+value = [{ color = "#0000001a", offset_x = 0.0, offset_y = 1.0, blur = 4.0, spread = 0.0, inset = false }, { color = "#0000001a", offset_x = 0.0, offset_y = 3.0, blur = 24.0, spread = 0.0, inset = false }]
+source = "measured/macos-rows.md MAC-60.42"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "slider.thumb(NONE).shadows"
+value = [{ color = "#0000001a", offset_x = 0.0, offset_y = 1.0, blur = 4.0, spread = 0.0, inset = false }, { color = "#00000014", offset_x = 0.0, offset_y = 3.0, blur = 20.0, spread = 0.0, inset = false }]
+source = "measured/macos-rows.md MAC-60.42"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "slider.thumb(NONE).shadows"
+value = [{ color = "#0000001a", offset_x = 0.0, offset_y = 1.0, blur = 4.0, spread = 0.0, inset = false }, { color = "#0000001f", offset_x = 0.0, offset_y = 3.0, blur = 24.0, spread = 0.0, inset = false }]
+source = "measured/macos-rows.md MAC-60.42"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.thumb(NONE).shadows"
+value = [{ color = "#0000001a", offset_x = 0.0, offset_y = 1.0, blur = 4.0, spread = 0.0, inset = false }, { color = "#0000001a", offset_x = 0.0, offset_y = 3.0, blur = 24.0, spread = 0.0, inset = false }]
+source = "measured/macos-rows.md MAC-60.42"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.thumb(NONE).shadows"
+value = [{ color = "#0000001a", offset_x = 0.0, offset_y = 1.0, blur = 4.0, spread = 0.0, inset = false }, { color = "#0000001a", offset_x = 0.0, offset_y = 3.0, blur = 24.0, spread = 0.0, inset = false }]
+source = "measured/macos-rows.md MAC-60.42"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.thumb(NONE).shadows"
+value = [{ color = "#0000001a", offset_x = 0.0, offset_y = 1.0, blur = 4.0, spread = 0.0, inset = false }, { color = "#00000014", offset_x = 0.0, offset_y = 3.0, blur = 20.0, spread = 0.0, inset = false }]
+source = "measured/macos-rows.md MAC-60.42"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.thumb(NONE).shadows"
+value = [{ color = "#0000001a", offset_x = 0.0, offset_y = 1.0, blur = 4.0, spread = 0.0, inset = false }, { color = "#0000001f", offset_x = 0.0, offset_y = 3.0, blur = 24.0, spread = 0.0, inset = false }]
+source = "measured/macos-rows.md MAC-60.42"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.thumb(NONE).fill"
+value = "#00000080"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.45 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).fill"
+value = "#ffffff80"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.45 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#00000080"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.45 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#ffffff80"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.45 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#00000080"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.45 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#ffffff80"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.45 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.thumb(NONE).fill"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.46; MAC-34.5 without the groove under it (derived) (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.thumb(NONE).fill"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.46; MAC-34.5 without the groove under it (derived) (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).fill"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.46; MAC-34.5 without the groove under it (derived) (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).fill"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.46; MAC-34.5 without the groove under it (derived) (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.46; MAC-34.5 without the groove under it (derived) (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.46; MAC-34.5 without the groove under it (derived) (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.46; MAC-34.5 without the groove under it (derived) (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER).fill"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.46; MAC-34.5 without the groove under it (derived) (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.46; MAC-34.5 without the groove under it (derived) (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#0000007f"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.46; MAC-34.5 without the groove under it (derived) (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.46; MAC-34.5 without the groove under it (derived) (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.thumb(PRESSED).fill"
+value = "#ffffff8c"
+source = "measured/macos-rows.md MAC-CTL-10.1, MAC-60.46; MAC-34.5 without the groove under it (derived) (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.thumb(NONE).corners"
+value = "pill"
+source = "measured/macos-rows.md MAC-60.45, MAC-60.46"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).corners"
+value = "pill"
+source = "measured/macos-rows.md MAC-60.45, MAC-60.46"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.thumb(NONE).corners"
+value = "pill"
+source = "measured/macos-rows.md MAC-60.45, MAC-60.46"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).corners"
+value = "pill"
+source = "measured/macos-rows.md MAC-60.45, MAC-60.46"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.thumb(NONE).corners"
+value = "pill"
+source = "measured/macos-rows.md MAC-60.45, MAC-60.46"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).corners"
+value = "pill"
+source = "measured/macos-rows.md MAC-60.45, MAC-60.46"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.thumb(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-60.45, MAC-60.46: the line stands outside the knob, a layer of its shadows"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-60.45, MAC-60.46: the line stands outside the knob, a layer of its shadows"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.thumb(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-60.45, MAC-60.46: the line stands outside the knob, a layer of its shadows"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-60.45, MAC-60.46: the line stands outside the knob, a layer of its shadows"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.thumb(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-60.45, MAC-60.46: the line stands outside the knob, a layer of its shadows"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-60.45, MAC-60.46: the line stands outside the knob, a layer of its shadows"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.thumb(HOVER).shadows"
+value = [{ color = "#ffffff25", offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, inset = false }]
+source = "measured/macos-rows.md MAC-60.45 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER).shadows"
+value = [{ color = "#0000002e", offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, inset = false }]
+source = "measured/macos-rows.md MAC-60.45 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.thumb(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MAC-60.46"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MAC-60.46"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.thumb(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MAC-60.46"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).shadows"
+value = "none"
+source = "measured/macos-rows.md MAC-60.46"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.right"
+value = 2.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 7 to 13 of 16; macos.md 23 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.right"
+value = 2.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 7 to 13 of 16; macos.md 23 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.thumb(HOVER; orientation=Vertical).margin.right"
+value = 2.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 7 to 13 of 16; macos.md 23 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER; orientation=Vertical).margin.right"
+value = 2.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 7 to 13 of 16; macos.md 23 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.bottom"
+value = 2.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 7 to 13 of 16; macos.md 23 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.bottom"
+value = 2.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 7 to 13 of 16; macos.md 23 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.right"
+value = 3.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 8 to 13 of 17 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.right"
+value = 3.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 8 to 13 of 17 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.right"
+value = 3.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 8 to 13 of 17 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.right"
+value = 3.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 8 to 13 of 17 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.thumb(HOVER; orientation=Vertical).margin.right"
+value = 3.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 8 to 13 of 17 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER; orientation=Vertical).margin.right"
+value = 3.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 8 to 13 of 17 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.thumb(HOVER; orientation=Vertical).margin.right"
+value = 3.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 8 to 13 of 17 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER; orientation=Vertical).margin.right"
+value = 3.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 8 to 13 of 17 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.bottom"
+value = 3.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 8 to 13 of 17 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.bottom"
+value = 3.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 8 to 13 of 17 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.bottom"
+value = 3.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 8 to 13 of 17 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.bottom"
+value = 3.0
+source = "measured/macos-rows.md MAC-CTL-10.1: x 8 to 13 of 17 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.track(HOVER_WITHIN).fill"
+value = "#fafafabf"
+source = "measured/macos-rows.md MAC-60.47 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.track(HOVER_WITHIN).fill"
+value = "#c9c9c926"
+source = "measured/macos-rows.md MAC-60.47 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.track(HOVER_WITHIN).fill"
+value = "#0000000c"
+source = "measured/macos-rows.md MAC-60.47, mac-fits/scroller_fit (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.track(HOVER_WITHIN).fill"
+value = "#0000000c"
+source = "measured/macos-rows.md MAC-60.47, mac-fits/scroller_fit (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.track(HOVER_WITHIN).fill"
+value = "#ffffff0c"
+source = "measured/macos-rows.md MAC-60.47, mac-fits/scroller_fit (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.track(HOVER_WITHIN).fill"
+value = "#ffffff0c"
+source = "measured/macos-rows.md MAC-60.47, mac-fits/scroller_fit (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.track(HOVER; orientation=Vertical).stroke"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 1.0, paint = "#f3f3f3c0" }, bottom = { width = 0.0, paint = "none" }, left = { width = 1.0, paint = "#d9d9d9c7" }, align = "outside" }
+source = "measured/macos-rows.md MAC-60.47 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.track(HOVER; orientation=Vertical).stroke"
+value = { top = { width = 0.0, paint = "none" }, right = { width = 1.0, paint = "#c9c9c926" }, bottom = { width = 0.0, paint = "none" }, left = { width = 1.0, paint = "#e6e6e633" }, align = "outside" }
+source = "measured/macos-rows.md MAC-60.47 (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.track(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-CTL-10.1: no groove at rest (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.track(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-CTL-10.1: no groove at rest (overlay)"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.track(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-60.47"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.track(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-60.47"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.track(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-60.47"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.track(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-60.47"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "scrollbar.track(NONE).corners"
+value = "none"
+source = "measured/macos-rows.md TEXT-1.2, MAC-60.47: its columns run straight to its ends"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "scrollbar.track(NONE).corners"
+value = "none"
+source = "measured/macos-rows.md TEXT-1.2, MAC-60.47: its columns run straight to its ends"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.track(NONE).corners"
+value = "pill"
+source = "measured/macos-rows.md TEXT-1.2: rounded ends"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.track(NONE).corners"
+value = "pill"
+source = "measured/macos-rows.md TEXT-1.2: rounded ends"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.track(NONE).corners"
+value = "pill"
+source = "measured/macos-rows.md TEXT-1.2: rounded ends"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.track(NONE).corners"
+value = "pill"
+source = "measured/macos-rows.md TEXT-1.2: rounded ends"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "scrollbar.track_painted_width"
+value = 11.0
+source = "measured/macos-rows.md TEXT-1.2, MAC-60.47"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "scrollbar.track_painted_width"
+value = 11.0
+source = "measured/macos-rows.md TEXT-1.2, MAC-60.47"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "scrollbar.track_painted_width"
+value = 11.0
+source = "measured/macos-rows.md TEXT-1.2, MAC-60.47"
+
+[[entry]]
+row = "macOS 23"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "scrollbar.track_painted_width"
+value = 11.0
+source = "measured/macos-rows.md TEXT-1.2, MAC-60.47"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.button.corners"
+value = 5.8
+source = "measured/macos-rows.md MAC-60.49"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.button.corners"
+value = 5.8
+source = "measured/macos-rows.md MAC-60.49"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.tab(NONE).corners"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.48"
+
+[[entry]]
+row = "macOS 109"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.tab(NONE).corners"
+value = 4.0
+source = "measured/macos-rows.md MAC-60.48"
+
+[[entry]]
+row = "macOS 2"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "marks.arrow"
+value = { lines = [[[0.108, 0.301], [0.501, 0.699], [0.892, 0.301]]], round = true }
+source = "measured/macos-rows.md MAC-60.50, in the square its ink fills (computed)"
+
+[[entry]]
+row = "macOS 2"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "marks.arrow"
+value = { lines = [[[0.108, 0.301], [0.501, 0.699], [0.892, 0.301]]], round = true }
+source = "measured/macos-rows.md MAC-60.50, in the square its ink fills (computed)"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.edit_chevron(NONE).size"
+value = 7.17
+source = "measured/macos-rows.md MAC-60.50: the width of its ink (computed)"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.edit_chevron(NONE).size"
+value = 7.17
+source = "measured/macos-rows.md MAC-60.50: the width of its ink (computed)"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.edit_chevron(NONE).stroke_width"
+value = 1.55
+source = "measured/macos-rows.md MAC-60.50"
+
+[[entry]]
+row = "macOS 112"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.edit_chevron(NONE).stroke_width"
+value = 1.55
+source = "measured/macos-rows.md MAC-60.50"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.right"
+value = 4.0
+source = "measured/gnome-rows.md GN-84.19: 3 wide at x 213 of 220; gnome.md 2.19"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.right"
+value = 4.0
+source = "measured/gnome-rows.md GN-84.19: 3 wide at x 213 of 220; gnome.md 2.19"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Vertical).margin.right"
+value = 8.0
+source = "measured/gnome-rows.md GN-45; gnome.md 2.19"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Vertical).margin.right"
+value = 8.0
+source = "measured/gnome-rows.md GN-45; gnome.md 2.19"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.right"
+value = 3.0
+source = "measured/windows-rows.md W-55"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Vertical).margin.right"
+value = 3.0
+source = "measured/windows-rows.md W-55"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.bottom"
+value = 4.0
+source = "measured/gnome-rows.md GN-84.19: 3 wide at x 213 of 220; gnome.md 2.19"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.bottom"
+value = 4.0
+source = "measured/gnome-rows.md GN-84.19: 3 wide at x 213 of 220; gnome.md 2.19"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Horizontal).margin.bottom"
+value = 8.0
+source = "measured/gnome-rows.md GN-45; gnome.md 2.19"
+
+[[entry]]
+row = "GNOME 2.19"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER_WITHIN; orientation=Horizontal).margin.bottom"
+value = 8.0
+source = "measured/gnome-rows.md GN-45; gnome.md 2.19"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.bottom"
+value = 3.0
+source = "measured/windows-rows.md W-55"
+
+[[entry]]
+row = "Windows D15"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.bottom"
+value = 3.0
+source = "measured/windows-rows.md W-55"
+
+[[entry]]
+row = "Windows E29"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(NONE).corners"
+value = 6.0
+source = "ScrollBar_themeresources.xaml at microsoft-ui-xaml 2.7.2: ScrollBarCornerRadius 3 twice, by ScrollBarCornerRadiusDoubleValueConverter2x"
+
+[[entry]]
+row = "Windows E29"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(NONE).corners"
+value = 6.0
+source = "ScrollBar_themeresources.xaml at microsoft-ui-xaml 2.7.2: ScrollBarCornerRadius 3 twice, by ScrollBarCornerRadiusDoubleValueConverter2x"
