@@ -6965,6 +6965,24 @@ fn focused_is(cx: &mut VisualTestContext, handle: &gpui::FocusHandle) -> bool {
     cx.update(|window, cx| window.focused(cx).as_ref() == Some(handle))
 }
 
+/// Tab and Shift+Tab, alone and with the secondary modifier, bound to
+/// `action` where the focus is in `context`, as the keymap loads a key: it
+/// reads `secondary` for the host, which `KeyBinding::new` does not know.
+fn bind_tabs(cx: &mut gpui::App, action: &dyn gpui::Action, context: &str) {
+    let context = gpui::KeyBindingContextPredicate::parse(context)
+        .ok()
+        .map(Rc::new);
+    assert!(context.is_some(), "the context is read");
+    let keys = ["tab", "shift-tab", "secondary-tab", "secondary-shift-tab"];
+    let load = |keys| {
+        let (action, context) = (action.boxed_clone(), context.clone());
+        gpui::KeyBinding::load(keys, action, context, false, None, cx).ok()
+    };
+    let bindings: Vec<_> = keys.into_iter().filter_map(load).collect();
+    assert_eq!(bindings.len(), 4, "the keys are read");
+    cx.bind_keys(bindings);
+}
+
 /// The pointer moved onto the centre of `selector` and its left button
 /// pressed there.
 fn press(cx: &mut VisualTestContext, selector: &'static str) -> gpui::Point<Pixels> {
