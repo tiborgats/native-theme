@@ -17,20 +17,25 @@ const UP: &str = "native-step-up";
 const DOWN: &str = "native-step-down";
 const BOX: &str = "native-step-box";
 
-/// GN-39's button width, here at 2 from the field's edge and 20 high.
+/// The row's inset and a button's width, GN-39's, and height: here 2 from the
+/// field's edge and 20 high.
 const PLACE: [f32; 3] = [2.0, 33.0, 20.0];
 
 const FILL: Color = Color::rgb(1.0, 0.0, 1.0);
 const OFF: Color = Color::rgb(0.0, 1.0, 0.0);
 const LINE: Color = Color::rgb(0.0, 0.0, 1.0);
 
-/// adwaita with its step buttons in a row at `place`, `patch` over it.
-fn in_a_row(place: Option<[f32; 3]>, patch: ThemePatch) -> ResolvedTheme {
+/// adwaita with its step buttons in a row at [`PLACE`], `patch` over it.
+fn in_a_row(patch: ThemePatch) -> ResolvedTheme {
     let mut r = native_theme::Theme::preset(Preset::Adwaita)
         .with_patch(patch)
         .resolve(&ThemeContext::light());
-    r.input.step_buttons = Some(StepButtons::Row);
-    r.input.step_column = place;
+    let [inset, button_width, button_height] = PLACE;
+    r.input.step_buttons = Some(StepButtons::Row {
+        inset,
+        button_width,
+        button_height,
+    });
     r
 }
 
@@ -115,7 +120,7 @@ fn drawn_as<'a>(
 #[gpui::test]
 fn the_step_buttons_stand_beside_each_other(cx: &mut TestAppContext) {
     let [gap, width, height] = PLACE;
-    let r = in_a_row(Some(PLACE), ThemePatch::new());
+    let r = in_a_row(ThemePatch::new());
     for (rtl, spin) in [(false, true), (false, false), (true, true), (true, false)] {
         let direction = if rtl {
             LayoutDirection::Rtl
@@ -146,24 +151,9 @@ fn the_step_buttons_stand_beside_each_other(cx: &mut TestAppContext) {
                 cx.simulate_click(centre(button), Modifiers::default());
                 redraw(cx);
                 let value = cx.update(|_, cx| state.read(cx).value());
-                assert_eq!(value, now, "{case}");
+                assert_eq!(value, Some(now), "{case}");
             }
         }
-    }
-}
-
-/// Where the theme states no place each is as wide as component's button
-/// and as high as the field, at its end.
-#[gpui::test]
-fn a_row_without_a_stated_place_is_as_high_as_the_field(cx: &mut TestAppContext) {
-    let r = in_a_row(None, ThemePatch::new());
-    let (cx, _) = drawn(cx, &r, true);
-    let field = bounds(cx, FIELD);
-    let (up, down) = (bounds(cx, UP), bounds(cx, DOWN));
-    assert_eq!(up.right(), field.right());
-    assert_eq!(down.right(), up.left());
-    for button in [up, down] {
-        assert_eq!(button.size.height, field.size.height);
     }
 }
 
@@ -175,7 +165,7 @@ fn a_row_without_a_stated_place_is_as_high_as_the_field(cx: &mut TestAppContext)
 /// there.
 #[gpui::test]
 fn a_step_buttons_box_is_the_themes(cx: &mut TestAppContext) {
-    let r = in_a_row(Some(PLACE), boxed());
+    let r = in_a_row(boxed());
     let fade = r.input.step_button(WidgetState::DISABLED).opacity;
     assert_eq!(fade, 0.3, "precondition: GN-89.31");
     for (rtl, spin) in [(false, true), (false, false), (true, true)] {
@@ -237,7 +227,7 @@ fn a_disabled_fields_opacity_lies_over_its_step_boxes_own(base: &mut TestAppCont
                 .states(WidgetState::DISABLED)
                 .step_button(PartPatch::new().opacity(OWN)),
         );
-    let r = in_a_row(Some(PLACE), fading);
+    let r = in_a_row(fading);
     let field = r.input.disabled_opacity.expect("the field's opacity");
     assert!(field < 1.0, "precondition");
     // At 5 of 0 to 5 the increment is at its bound.
@@ -265,12 +255,12 @@ fn a_disabled_fields_opacity_lies_over_its_step_boxes_own(base: &mut TestAppCont
 /// where component's fills would be.
 #[gpui::test]
 fn a_box_that_cannot_be_drawn_is_named(cx: &mut TestAppContext) {
-    let good = in_a_row(Some(PLACE), boxed());
+    let good = in_a_row(boxed());
     assert_eq!(TextField::step_button_unmapped(&good), None);
     let round = boxed().input(
         InputRule::new().step_button(PartPatch::new().corners(native_theme::Corners::uniform(4.0))),
     );
-    let bad = in_a_row(Some(PLACE), round);
+    let bad = in_a_row(round);
     assert_eq!(
         TextField::step_button_unmapped(&bad).map(|unmapped| unmapped.home()),
         Some("input.step_button")
@@ -286,7 +276,7 @@ fn a_box_that_cannot_be_drawn_is_named(cx: &mut TestAppContext) {
 fn adwaita_alone_has_a_row_and_a_box(cx: &mut TestAppContext) {
     for &preset in Preset::ALL {
         let r = preset_resolved(preset, &ThemeContext::light());
-        let row = r.input.step_buttons == Some(StepButtons::Row);
+        let row = matches!(r.input.step_buttons, Some(StepButtons::Row { .. }));
         assert_eq!(row, preset == Preset::Adwaita, "{preset:?}");
         let (cx, _) = drawn(cx, &r, true);
         let (up, down) = (bounds(cx, UP), bounds(cx, DOWN));

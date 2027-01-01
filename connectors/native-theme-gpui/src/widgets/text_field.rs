@@ -16,7 +16,9 @@ use gpui_base::input::{DiagnosticColors, InputEditorStyle, TextDecoration};
 use gpui_base::{LayoutDirection, Placement, TimeFieldState, TimeSegment};
 use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use gpui_component::{ActiveTheme as _, Disableable as _, IconName, Sizable as _};
-use native_theme::{FocusIndicator, IconStated, IconStyle, PartStyle, ResolvedTheme, WidgetState};
+use native_theme::{
+    FocusIndicator, IconStated, IconStyle, PartStyle, ResolvedTheme, StepButtons, WidgetState,
+};
 
 use super::NumberFieldState;
 use super::dim::Dim;
@@ -66,7 +68,7 @@ use step_box::StepBox;
 ///   Where the theme states another width than gpui-base's 1 px
 ///   (`caret.width`), a fade (`caret.fade_ms`), unequal times
 ///   (`caret.blink_on_ms`, `caret.blink_off_ms`) or a blink that answers
-///   keys as GTK's do (`Unaffected`, `RestartsAtPress`), a caret of the
+///   keys as GTK's do (`Unaffected`, `RestartsAtKey`), a caret of the
 ///   field's own in gpui-base's place: as wide as stated, on whole device
 ///   pixels, shown and hidden for the stated times, fading at the end of
 ///   each, and shown for good `caret.blink_timeout_ms` after the last key,
@@ -76,7 +78,7 @@ use step_box::StepBox;
 ///   is `ShownAtPress`, at the focus alone, and a key shows the caret until
 ///   the blink's next turn; where it is `Unaffected`, an arrow key starts it
 ///   again, its next fade a whole cycle less one fade later, and every other
-///   key leaves it as it is, its end too; where it is `RestartsAtPress`,
+///   key leaves it as it is, its end too; where it is `RestartsAtKey`,
 ///   every key does what the arrow does. Under these two a press in the field
 ///   leaves the blink's phase and counts its time-out anew, and after the
 ///   blink's end a key or a press that moves the caret starts it again, in a
@@ -114,17 +116,17 @@ use step_box::StepBox;
 ///   `LayoutDirection::global`), the increment above, each lettered with
 ///   `marks.arrow` in `input.step_arrow`'s colour at its state (the field's
 ///   text colour where unstated), at `input.step_arrow`'s size and stroke;
-///   the column placed by `input.step_column` where stated. Without
+///   the column placed as `input.step_buttons`' `Column` states. Without
 ///   `marks.arrow` or `input.step_arrow`'s size or stroke, component's
 ///   chevrons at their own size, at most a step tall where the theme states
 ///   the step's height ([`TextField::step_arrow_unmapped`]). Where
-///   `input.step_buttons` is `Row` the two stand beside each other,
-///   touching, the decrement before the increment in the reading direction,
-///   lettered with a minus and a plus, icons and no marks. Under each
-///   glyph is `input.step_button`'s box, its fill and its line, where the
-///   theme states them ([`TextField::step_button_unmapped`]). The value takes `geometry::input`'s
-///   refinement, as a single-line field's caller hands it: `number` takes
-///   no `Input` to refine.
+///   `input.step_buttons` is `Row` the two stand beside each other, each as
+///   large as it states, touching, the decrement before the increment in the
+///   reading direction, lettered with a minus and a plus, icons and no marks.
+///   Under each glyph is `input.step_button`'s box, its fill and its line,
+///   where the theme states them ([`TextField::step_button_unmapped`]). The
+///   value takes `geometry::input`'s refinement, as a single-line field's
+///   caller hands it: `number` takes no `Input` to refine.
 /// * **Time:** gpui-base's `TimeField`, with `geometry::input`'s refinement
 ///   too, the part being edited filled and lettered as selected text.
 ///
@@ -185,7 +187,7 @@ pub(super) struct Beside {
     pub(super) focused: bool,
     /// Whether the list is open, while which neither of two rings is drawn.
     pub(super) open: bool,
-    /// The box behind the arrow, `combo_box.edit_arrow_area`.
+    /// The box behind the arrow, `combo_box.edit_arrow_button`.
     pub(super) area: Option<Spot>,
 }
 
@@ -905,7 +907,8 @@ struct Steps {
     hovered: Option<Hsla>,
     pressed: Option<Hsla>,
     bound: Option<Hsla>,
-    column: Option<[f32; 3]>,
+    /// Where the two stand, and their sizes.
+    buttons: Option<StepButtons>,
     /// The most component's chevron is drawn at where no mark is:
     /// [`chevron_side`].
     chevron: Option<f32>,
@@ -977,23 +980,25 @@ pub(super) fn bound_inks(r: &ResolvedTheme, state: WidgetState) -> [Option<Hsla>
 }
 
 /// The most component's chevron is drawn at in a step button under `r`:
-/// the step's height, so no chevron overflows its step; a step half
-/// `input.step_column`'s height where stated, else half the field's stated
-/// height inside its line. `None` where `r` states neither: no limit. Where
-/// the steps stand beside each other, the whole height, at most a step's
-/// width.
+/// the step's height, so no chevron overflows its step; a step half the
+/// column's height where `input.step_buttons` states one, else half the
+/// field's stated height inside its line. `None` where `r` states neither: no
+/// limit. Where the steps stand beside each other, a button's whole height,
+/// at most its width.
 fn chevron_side(r: &ResolvedTheme) -> Option<f32> {
-    let field = r.input.field(WidgetState::NONE);
-    let row = step_box::is_row(r);
-    match r.input.step_column {
-        Some([_, width, height]) if row => Some(height.min(width)),
-        Some([_, _, height]) => Some(height / 2.0),
-        None => field.min_size[1]
-            .zip(line_width(&field))
-            .map(|(height, line)| {
-                let inside = (height - line - line).max(0.0);
-                if row { inside } else { inside / 2.0 }
-            }),
+    match r.input.step_buttons {
+        Some(StepButtons::Row {
+            button_width,
+            button_height,
+            ..
+        }) => Some(button_height.min(button_width)),
+        Some(StepButtons::Column { height, .. }) => Some(height / 2.0),
+        _ => {
+            let field = r.input.field(WidgetState::NONE);
+            field.min_size[1]
+                .zip(line_width(&field))
+                .map(|(height, line)| (height - line - line).max(0.0) / 2.0)
+        }
     }
 }
 
@@ -1094,7 +1099,7 @@ impl Steps {
             hovered: colour(WidgetState::HOVER),
             pressed: colour(WidgetState::PRESSED),
             bound: colour(WidgetState::DISABLED),
-            column: r.input.step_column,
+            buttons: r.input.step_buttons,
             chevron: chevron_side(r),
             fades: Tint::of(r, state, arrow)
                 .filter(|_| marked && rest.stated.contains(IconStated::COLOR))
@@ -1118,16 +1123,18 @@ impl Steps {
         })
     }
 
-    /// The room the column takes from the value at the trailing end: its
-    /// width and its distance from the field's edge where stated, else a
-    /// button's `w_8`, component's `min_w_8`; a row's, [`step_box::room`].
+    /// The room the buttons take from the value at the trailing end: the
+    /// column's width, or both of a row's, and its distance from the field's
+    /// edge where stated, else a button's `w_8`, component's `min_w_8`.
     fn room(&self) -> gpui::Length {
-        if self.row {
-            return step_box::room(self.column);
-        }
-        match self.column {
-            Some([from_edge, width, _]) => px(from_edge + width).into(),
-            None => gpui::rems(2.).into(),
+        match self.buttons {
+            Some(StepButtons::Column { inset, width, .. }) => px(inset + width).into(),
+            Some(StepButtons::Row {
+                inset,
+                button_width,
+                ..
+            }) => px(inset + button_width + button_width).into(),
+            _ => gpui::rems(2.).into(),
         }
     }
 
@@ -1223,9 +1230,13 @@ impl Steps {
             .when(self.face.is_some(), |button| {
                 button.styles(|styles| styles.disabled(step_box::at_bound))
             })
-            .map(|button| match self.row {
-                true => step_box::beside(button, to, rtl, self.column),
-                false => self.above(button, to, rtl),
+            .map(|button| match self.buttons {
+                Some(StepButtons::Row {
+                    inset,
+                    button_width,
+                    button_height,
+                }) => step_box::beside(button, to, rtl, [inset, button_width, button_height]),
+                _ => self.above(button, to, rtl),
             })
             .children(
                 self.face
@@ -1241,16 +1252,20 @@ impl Steps {
             Placement::Top => button.absolute().bottom(relative(0.5)),
             _ => button.absolute().top(relative(0.5)),
         };
-        match self.column {
-            Some([from_edge, width, height]) => {
+        match self.buttons {
+            Some(StepButtons::Column {
+                inset,
+                width,
+                height,
+            }) => {
                 let button = button.w(px(width)).h(px(height / 2.0)).max_h(relative(0.5));
                 if rtl {
-                    button.left(px(from_edge))
+                    button.left(px(inset))
                 } else {
-                    button.right(px(from_edge))
+                    button.right(px(inset))
                 }
             }
-            None => {
+            _ => {
                 let button = match to {
                     Placement::Top => button.top_0(),
                     _ => button.bottom_0(),
