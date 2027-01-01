@@ -34,7 +34,9 @@ pub(super) fn take(
     texts: &[String],
 ) -> Keys {
     let mut keys = Keys::default();
+    let typed = id.with("typed");
     if !ui.is_enabled() || !ui.memory(|m| m.has_focus(id)) || popups::open_over(ui) {
+        ui.data_mut(|d| d.remove::<Typed>(typed));
         return keys;
     }
     let rows = Rows {
@@ -45,12 +47,11 @@ pub(super) fn take(
         dead: &|_| false,
     };
     let word = |row: usize| texts.get(row).cloned();
-    let typed = id.with("typed");
     let mut typing = ui.data(|d| d.get_temp::<Typed>(typed)).unwrap_or_default();
     let (mut at, mut moving, mut left) = (current, false, false);
     ui.input_mut(|i| {
-        let now = i.time;
         i.events.retain(|event| {
+            typing.hear(event);
             let did = match event {
                 _ if left => Did::Passes,
                 Event::Key {
@@ -68,7 +69,7 @@ pub(super) fn take(
                     _ => walk.key(*key, *modifiers, at, rows),
                 },
                 Event::Text(text) if walk.finds() => typing
-                    .find((text.as_str(), now), rows, word)
+                    .find(text, rows, word)
                     .map_or(Did::Passes, Did::Select),
                 _ => Did::Passes,
             };
@@ -105,6 +106,7 @@ pub(super) fn take(
     if moving && !left {
         ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
     }
+    typing.heard();
     ui.data_mut(|d| d.insert_temp(typed, typing));
     keys
 }

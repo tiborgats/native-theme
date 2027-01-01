@@ -596,8 +596,10 @@ egui_extras' own `TableBuilder::striped`.
   and the range where several may be selected, and a row shown in part is shown
   whole after the time the theme states (MAC-48.1). Not measured, and chosen here: both
   pass over a disabled row, stay at the ends, go to the first row from none and
-  leave the view by Tab (F2F-1.1 for AppKit's); letters more than 200 ms apart, the
-  one pause measured (F2I-3.3), begin anew. AppKit's chooses at the press, as macOS
+  leave the view by Tab (F2F-1.1 for AppKit's); a word typed ends at a letter no row
+  goes on with, which begins a new one, at any other key, at a press and as the focus
+  leaves the view, and by no time: only letters 200 ms apart were measured
+  (F2I-3.3). AppKit's chooses at the press, as macOS
   15 and 26 do; macOS 27 shows the row chosen after the click (MAC-57.22), which no
   field says yet. Every other key is egui's own. Columns are not selected under them.
 - A list and a table under WinUI's model (`list.interaction` `win_ui_list_view`,
@@ -610,7 +612,8 @@ egui_extras' own `TableBuilder::striped`.
   (`Selection::Rows`, WinUI's Extended): Shift the range from the anchor, the rest
   kept with Ctrl, and Ctrl+A every row or none; where one is selected at a time Shift
   changes nothing (E109). With no row selected Tab goes to the row that had the focus
-  last, else to the first (E107). Chosen here: a held Ctrl+Space turns the row over
+  last, else to the first (E107). The row that takes the focus is scrolled into view
+  (E35). Chosen here: a held Ctrl+Space turns the row over
   once. WinUI's Multiple is no mode of `Selection`.
 - While a menu or a list is open over them, a list, a table and a side bar under the
   models of GTK, AppKit and WinUI take no key (GN-27, GN-84.8).

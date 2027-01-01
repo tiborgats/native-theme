@@ -185,17 +185,42 @@ fn end_scrolls_an_app_kit_side_bar() -> TestResult {
     Ok(())
 }
 
-/// F2I-3.3: letters typed 200 ms apart show the first page beginning with them. Were each read
-/// alone, the o would find none and Network stay shown.
+/// The letters of a word show the first page beginning with them (F2I-3.3), however long after
+/// each other they come; one no page goes on with begins anew, and so does the first after a key
+/// the side bar does not use, and after the focus has left it. Were each read alone, the o would
+/// find none and Network stay shown; were the word not ended, the "a" would show Nearby.
 #[test]
 fn letters_show_the_page_they_begin() {
-    let window = Window::new(APP_KIT, 400.0);
-    window.focus();
-    for (text, time, want) in [("n", 10.0, 1), ("o", 10.2, 4), ("u", 12.0, 7)] {
+    let typed = |window: &Window, text: &str, time: f64| {
         let mut input = at(time);
         input.events.push(egui::Event::Text(text.to_owned()));
         window.pass(input);
+    };
+    let window = Window::new(APP_KIT, 400.0);
+    window.focus();
+    for (text, time, want) in [("n", 10.0, 1), ("o", 14.0, 4), ("u", 14.1, 7)] {
+        typed(&window, text, time);
         assert_eq!(window.page.get(), want, "{text} at {time}");
+    }
+    for by_key in [true, false] {
+        let window = Window::new(APP_KIT, 400.0);
+        window.focus();
+        typed(&window, "n", 10.0);
+        typed(&window, "e", 10.1);
+        assert_eq!(window.page.get(), 1);
+        if by_key {
+            window.key(egui::Key::F5, egui::Modifiers::NONE);
+        } else {
+            window.ctx.memory_mut(|m| {
+                if let Some(button) = window.button.get() {
+                    m.request_focus(button);
+                }
+            });
+            window.settle(idle());
+            window.focus();
+        }
+        typed(&window, "a", 10.2);
+        assert_eq!(window.page.get(), 1, "by a key: {by_key}");
     }
 }
 

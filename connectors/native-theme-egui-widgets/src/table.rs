@@ -1717,8 +1717,12 @@ fn show_themed<R>(
     let keyed_on = keyed && ctx.input(|i| key_went_down(i, kept.modifiers));
     let mut acts = Vec::new();
     let several = matches!(mode, Some(Selection::Rows | Selection::Columns));
+    let typed = keep.with("typed");
+    if walk.is_some() && !keyed {
+        walked::end_word(&ctx, typed);
+    }
     let (mut stepped, chosen, left) = if let Some(walk) = walk.filter(|_| keyed) {
-        let typed = (keep.with("typed"), given.words);
+        let typed = (typed, given.words);
         let held = (rows, disabled_rows.as_slice(), several);
         let keys = walked::take(ui, &mut cursor, walk, held, typed);
         if keys.shown.is_some() {
@@ -1817,6 +1821,11 @@ fn show_themed<R>(
     cursor.chosen = cursor.chosen.filter(|&(row, _)| Some(row) == row_now);
     cursor.follow =
         held.is_some() && row_now.is_some() && (cursor.follow || stepped || gained && by_key);
+    // WinUI's row that takes the focus is scrolled into view (windows.md E35), where KDE's view
+    // scrolls nothing as Tab enters it (K355)
+    if gained && walk == Some(Walk::WinUi) {
+        cursor.reveal = cursor.reveal.or(row_now);
+    }
     // a press on a row scrolls nothing; the double-click interval and 100 ms after it
     // (`timings.row_reveal_wait_ms()`, counted from the press, each press on a row starting it
     // anew: [`Rows::row`]; K503) the body scrolls to the item current then, as little as shows

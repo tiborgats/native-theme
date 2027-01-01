@@ -318,9 +318,9 @@ impl CheckRow<'_> {
 /// Down, Up, Home, End, PageDown and PageUp select the row they go to, with Ctrl they move the
 /// focus alone, Space selects the focused row, Left and Right do nothing, and the left button
 /// chooses at its release. Under `NsTableView` an `NSTableView`'s (F2I-3): Down and Up select,
-/// End shows the last row and leaves the selection, letters typed 200 ms apart or less select
-/// the first row beginning with them ([`List::row_text`]), and the left button chooses at its
-/// press (MAC-57.22). Under `WinUiListView` a WinUI `ListView`'s (E35 to E44): Down, Up, Home,
+/// End shows the last row and leaves the selection, letters select the first row beginning with
+/// the word typed ([`List::row_text`]), which another key, a press, the focus leaving the list
+/// or a letter no row goes on with ends, and the left button chooses at its press (MAC-57.22). Under `WinUiListView` a WinUI `ListView`'s (E35 to E44): Down, Up, Home,
 /// End, PageDown and PageUp select the row they go to, with Ctrl they move the focus alone, a
 /// page ending at the last or the first row wholly shown; Enter and Space select the focused
 /// row, Ctrl+Space and a Ctrl+click turn its selection over, told as [`ListOutput::clicked`] with

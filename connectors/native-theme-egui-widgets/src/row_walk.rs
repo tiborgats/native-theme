@@ -2,16 +2,14 @@
 //! (`list.interaction` and `sidebar.interaction`): one pure step a key, which the views carry out.
 //! Qt's model is the views' own.
 
-use native_theme_egui::egui::{self, Key};
+use native_theme_egui::egui::{self, Event, Key};
 #[cfg(feature = "tables")]
 use native_theme_egui::native_theme::ListInteraction;
 use native_theme_egui::native_theme::{ResolvedTheme, SidebarInteraction};
 
-mod list_view;
+use crate::keyboard;
 
-/// The seconds within which a letter joins the ones typed before it: letters 200 ms apart were
-/// one prefix (F2I-3.3). A longer pause was not measured, and begins anew here.
-const JOINED: f64 = 0.2;
+mod list_view;
 
 /// Whose keys a view has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -231,45 +229,80 @@ pub(crate) fn moves_focus(key: Key) -> bool {
     )
 }
 
-/// The letters typed in a view, one prefix while each comes soon after the one before.
+/// The letters typed in a view, one word until no row goes on with it, a key that types no letter
+/// or a press ends it. Letters 200 ms apart were one word (F2I-3.3); no time was measured to end
+/// one, and none does here.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Typed {
-    prefix: String,
-    last: f64,
+    word: String,
+    /// Whether a key went down whose letter has not come: egui tells the letter after its key.
+    key: bool,
 }
 
 impl Typed {
-    /// Adds `text` typed at the time `now` and answers the first enabled row of `rows` whose
-    /// `words` begin with what is typed, its case not counting; `None` for a white space, which
-    /// is no letter, and where no row begins so.
+    /// Takes note of `event`, each of a pass's in their order, before its letter is looked up
+    /// ([`Self::find`]).
+    pub(crate) fn hear(&mut self, event: &Event) {
+        match event {
+            Event::Key {
+                key, pressed: true, ..
+            } if !keyboard::is_modifier(*key) => {
+                if std::mem::replace(&mut self.key, true) {
+                    self.word.clear();
+                }
+            }
+            Event::Text(text) => {
+                self.key = false;
+                if text.trim().is_empty() {
+                    self.word.clear();
+                }
+            }
+            Event::PointerButton { pressed: true, .. } => self.word.clear(),
+            _ => {}
+        }
+    }
+
+    /// After a pass's events: a key whose letter has not come types none.
+    pub(crate) fn heard(&mut self) {
+        if std::mem::take(&mut self.key) {
+            self.word.clear();
+        }
+    }
+
+    /// The first enabled row of `rows` whose `words` begin with the word typed and `text`, their
+    /// case not counting, else with `text` alone, which begins the word anew; `None` for a white
+    /// space, which is no letter, and where no row begins so.
     pub(crate) fn find(
         &mut self,
-        (text, now): (&str, f64),
+        text: &str,
         rows: Rows<'_>,
         words: impl Fn(usize) -> Option<String>,
     ) -> Option<usize> {
         if text.trim().is_empty() {
             return None;
         }
-        // a pass's time is given in seconds: the pause in whole milliseconds
-        let pause = (1000.0 * (now - self.last)).round();
-        if pause > 1000.0 * JOINED {
-            self.prefix.clear();
+        let begins = |word: &str| {
+            (0..rows.count)
+                .filter(|row| !(rows.dead)(*row))
+                .find(|row| words(*row).is_some_and(|words| words.to_lowercase().starts_with(word)))
+        };
+        let text = text.to_lowercase();
+        let longer = format!("{}{text}", self.word);
+        for word in [longer, text] {
+            if let Some(row) = begins(&word) {
+                self.word = word;
+                return Some(row);
+            }
         }
-        self.last = now;
-        self.prefix.push_str(&text.to_lowercase());
-        (0..rows.count)
-            .filter(|row| !(rows.dead)(*row))
-            .find(|row| {
-                words(*row).is_some_and(|words| words.to_lowercase().starts_with(&self.prefix))
-            })
+        self.word.clear();
+        None
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{Did, Rows, Typed, Walk};
-    use native_theme_egui::egui::{Key, Modifiers};
+    use native_theme_egui::egui::{self, Event, Key, Modifiers};
 
     /// Ten rows, the third and the last disabled, four whole in view.
     fn rows() -> Rows<'static> {
@@ -345,10 +378,27 @@ mod tests {
         assert_eq!(none, Did::Nothing, "no rows");
     }
 
-    /// F2I-3.3: letters 200 ms apart are one prefix, whose first row is found; later ones begin
-    /// anew. Were each letter read alone, "ap" would find Pear.
+    /// The letters of a word find the first row that begins with them (F2I-3.3), a letter no row
+    /// goes on with the first that begins with it alone, and after a key that types none, one the
+    /// view does not use too, a space or a press the next letter begins anew; a modifier pressed
+    /// alone ends no word. Were each letter read alone, "ap" would find Pear; were the word never
+    /// ended, the last "p" of each row below would find Apricot.
     #[test]
-    fn letters_typed_soon_after_each_other_are_one_prefix() {
+    fn the_letters_of_a_word_find_its_row() {
+        let key = |key| Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        let text = |text: &str| Event::Text(text.to_owned());
+        let press = Event::PointerButton {
+            pos: egui::Pos2::ZERO,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        };
         let words = ["Banana", "Apple", "Apricot", "Pear"];
         let rows = Rows {
             count: words.len(),
@@ -358,16 +408,43 @@ mod tests {
             dead: &|_| false,
         };
         let word = |row: usize| words.get(row).map(|word| (*word).to_owned());
-        let mut typed = Typed::default();
-        for (text, now, want) in [
-            ("a", 10.0, Some(1)),
-            ("p", 10.2, Some(1)),
-            ("r", 10.4, Some(2)),
-            ("p", 12.0, Some(3)),
-            (" ", 12.1, None),
-            ("x", 14.0, None),
+        // each pass's events, and the row the last letter of it finds
+        for passes in [
+            vec![
+                (vec![key(Key::A), text("a")], Some(1)),
+                (vec![key(Key::ShiftLeft)], None),
+                (vec![key(Key::P), text("P")], Some(1)),
+                (vec![key(Key::R), text("r")], Some(2)),
+                (vec![key(Key::P), text("p")], Some(3)),
+                (vec![key(Key::X), text("x")], None),
+            ],
+            vec![
+                (vec![text("a")], Some(1)),
+                (vec![key(Key::F5)], None),
+                (vec![text("p")], Some(3)),
+            ],
+            vec![(
+                vec![text("a"), key(Key::ArrowDown), key(Key::P), text("p")],
+                Some(3),
+            )],
+            vec![(vec![text("a"), press, text("p")], Some(3))],
+            vec![(
+                vec![text("a"), key(Key::Space), text(" "), text("p")],
+                Some(3),
+            )],
         ] {
-            assert_eq!(typed.find((text, now), rows, word), want, "{text} at {now}");
+            let mut typed = Typed::default();
+            for (events, want) in passes {
+                let mut found = None;
+                for event in &events {
+                    typed.hear(event);
+                    if let Event::Text(text) = event {
+                        found = typed.find(text, rows, word);
+                    }
+                }
+                typed.heard();
+                assert_eq!(found, want, "{events:?}");
+            }
         }
     }
 }

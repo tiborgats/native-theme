@@ -125,7 +125,7 @@ pub(crate) fn is_function(key: Key) -> bool {
 }
 
 /// egui's keys of the modifiers, and the locks, which egui-winit sends as presses too.
-fn is_modifier(key: Key) -> bool {
+pub(crate) fn is_modifier(key: Key) -> bool {
     matches!(
         key,
         Key::ShiftLeft

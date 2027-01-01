@@ -180,6 +180,31 @@ fn tab_goes_to_the_selected_row() -> TestResult {
     Ok(())
 }
 
+/// E35: the row that takes the focus as Tab enters a list is scrolled into view, one the
+/// application selected far below the rows in view too. Were the focus alone kept for it, the
+/// list would stay at its start and the row not be laid.
+#[test]
+fn tab_scrolls_the_row_that_takes_the_focus_into_view() -> TestResult {
+    let high = 100.0;
+    let window = Window::new(WIN_UI, None, high);
+    let top = window.row(0)?.top();
+    assert!(window.row(9).is_err(), "the row 9 is out of view");
+    window.shown.set(Some(9));
+    if let Some(before) = window.before.get() {
+        window.ctx.memory_mut(|m| m.request_focus(before));
+    }
+    window.settle(idle());
+    assert!(window.row(9).is_err(), "selected, out of view");
+    window.settle(pressed(egui::Key::Tab));
+    let row = window.row(9)?;
+    assert!(
+        row.top() > top - 1.0 && row.bottom() < top + high + 1.0,
+        "{row:?} from {top}"
+    );
+    assert!(window.in_list(), "the row has the focus");
+    Ok(())
+}
+
 /// E107: with no row selected Shift+Tab goes to the first row, and later to the one that had the
 /// focus last, selecting none. Were none current, Down would select the row 0, and Enter none.
 #[test]

@@ -61,8 +61,9 @@ pub(super) fn take(
     let mut typing = ctx.data(|d| d.get_temp::<Typed>(typed)).unwrap_or_default();
     let (mut keys, mut moving) = (Keys::default(), false);
     // out of egui's input meanwhile: the application's `words` may ask its context
-    let (mut events, now) = ui.input_mut(|i| (std::mem::take(&mut i.events), i.time));
+    let mut events = ui.input_mut(|i| std::mem::take(&mut i.events));
     events.retain(|event| {
+        typing.hear(event);
         if keys.left.is_some() {
             return true;
         }
@@ -74,7 +75,7 @@ pub(super) fn take(
                 ..
             } => walk.key(*key, *modifiers, cursor.current.map(|(row, _)| row), view),
             Event::Text(text) if walk.finds() => words
-                .and_then(|words| typing.find((text.as_str(), now), view, |row| Some(words(row))))
+                .and_then(|words| typing.find(text, view, |row| Some(words(row))))
                 .map_or(Did::Passes, Did::Select),
             _ => Did::Passes,
         };
@@ -125,8 +126,14 @@ pub(super) fn take(
     if moving && keys.left.is_none() {
         ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
     }
+    typing.heard();
     ctx.data_mut(|d| d.insert_temp(typed, typing));
     keys
+}
+
+/// Ends the word kept under `typed` ([`take`]): the view has the keys no more.
+pub(super) fn end_word(ctx: &egui::Context, typed: Id) {
+    ctx.data_mut(|d| d.remove::<Typed>(typed));
 }
 
 impl Rows<'_> {

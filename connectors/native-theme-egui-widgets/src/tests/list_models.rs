@@ -220,8 +220,12 @@ fn end_scrolls_an_app_kit_list_and_leaves_its_selection() -> TestResult {
     Ok(())
 }
 
-/// F2I-3.3: letters 200 ms apart select the first row that begins with them, later ones begin
-/// anew; no row measured what GNOME's do. Were the letters not looked up, the row 4 would stay.
+/// The letters of a word select the first row that begins with them (F2I-3.3), however long after
+/// each other they come, and a letter no row goes on with begins anew; so does the first after a
+/// key the list does not use, after a press and after the focus has left the list. No row
+/// measured what GNOME's do. Were the letters not looked up, the row 4 would stay; were the word
+/// ended by the time, the "r" would leave the row 1, and were it not ended by the key, the press
+/// or the focus, the last "p" would find Apple again.
 #[test]
 fn letters_select_the_row_they_begin() -> TestResult {
     let window = Window::new(APP_KIT, Some(Selection::Row), 480.0);
@@ -229,11 +233,36 @@ fn letters_select_the_row_they_begin() -> TestResult {
     for (text, time, want) in [
         ("a", 10.0, 1),
         ("p", 10.2, 1),
-        ("r", 10.4, 2),
-        ("p", 12.0, 3),
+        ("r", 15.0, 2),
+        ("p", 15.1, 3),
     ] {
         window.typed(text, time);
         assert_eq!(window.selected(), [want], "{text} at {time}");
+    }
+    let ends: [(&str, &dyn Fn(&Window) -> TestResult); 3] = [
+        ("F5", &|window| {
+            window.settle(pressed(egui::Key::F5));
+            Ok(())
+        }),
+        ("a press", &|window| window.click(0, egui::Modifiers::NONE)),
+        ("the focus leaving", &|window| {
+            let before = window.before.get().ok_or("no button")?;
+            window.ctx.memory_mut(|m| m.request_focus(before));
+            window.settle(idle());
+            window.settle(pressed(egui::Key::Tab));
+            Ok(())
+        }),
+    ];
+    for (what, end) in ends {
+        let window = Window::new(APP_KIT, Some(Selection::Row), 480.0);
+        window.click(4, egui::Modifiers::NONE)?;
+        window.typed("a", 10.0);
+        window.typed("p", 10.1);
+        assert_eq!(window.selected(), [1], "{what}");
+        end(&window)?;
+        assert!(window.in_list(), "{what}");
+        window.typed("p", 10.2);
+        assert_eq!(window.selected(), [3], "{what}");
     }
     let window = Window::new(GTK, Some(Selection::Row), 480.0);
     window.click(4, egui::Modifiers::NONE)?;
