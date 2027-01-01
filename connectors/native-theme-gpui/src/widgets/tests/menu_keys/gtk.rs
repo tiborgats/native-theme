@@ -4,6 +4,7 @@
 
 use native_theme::MnemonicUnderline;
 
+use super::super::button::{key_down, key_up};
 use super::*;
 
 const QT: MenuInteraction = MenuInteraction::QMenu;
@@ -470,6 +471,36 @@ fn gnomes_title_has_the_focus_after_its_menu(base: &mut TestAppContext) {
     assert_eq!(ran.get(), 1);
     assert_eq!(open_in(cx, &bar), None);
     assert!(on_title(cx), "an item run");
+}
+
+/// GN-89.16, GN-89.24: the key that ran an item, still held, does nothing on
+/// GNOME's title, which has the focus then; let go and pressed again it opens
+/// the menu. Taken at its repeats, it would open the menu again and again;
+/// Down, which runs nothing, opens it at a repeat too.
+#[gpui::test]
+fn gnomes_held_key_opens_no_menu_again(base: &mut TestAppContext) {
+    for key in ["enter", "space"] {
+        let mut base = base.clone();
+        let (cx, bar, _, ran) = gnome_bar(&mut base);
+        cx.update(|window, cx| bar.update(cx, |bar, cx| bar.open(0, true, window, cx)));
+        redraw(cx);
+        key_down(cx, key, false);
+        assert_eq!(ran.get(), 1, "{key}: the press");
+        assert_eq!(open_in(cx, &bar), None, "{key}: the press");
+        for _ in 0..2 {
+            key_down(cx, key, true);
+            assert_eq!(open_in(cx, &bar), None, "{key}: held");
+        }
+        key_up(cx, key);
+        assert_eq!(open_in(cx, &bar), None, "{key}: let go");
+        assert_eq!(ran.get(), 1, "{key}: once");
+        key_down(cx, key, false);
+        assert_eq!(open_in(cx, &bar), Some((0, Some(0), false)), "{key}: again");
+        key_up(cx, key);
+        activate_key(cx, "escape");
+        key_down(cx, "down", true);
+        assert_eq!(open_in(cx, &bar), Some((0, Some(0), false)), "Down held");
+    }
 }
 
 /// GN-89.22: a press on GNOME's title opens its menu, which a second press

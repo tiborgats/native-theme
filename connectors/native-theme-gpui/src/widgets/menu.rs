@@ -4453,19 +4453,22 @@ impl MenuBar {
     /// the ends and turned right to left. Escape, which is not measured,
     /// hands the focus back where a menu took it from elsewhere. On GNOME's
     /// Up opens the menu too, Left and Right are not turned, and Escape does
-    /// nothing (gnome-rows.md GN-89.18, GN-89.23, GN-89.24). Whether the
-    /// title took the key.
+    /// nothing (gnome-rows.md GN-89.18, GN-89.23, GN-89.24); nor does Enter
+    /// or Space still held since it ran an item, whose title then has the
+    /// focus. Whether the title took the key.
     fn title_key(
         &mut self,
         lit: usize,
-        key: &str,
+        event: &KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let key = event.keystroke.key.as_str();
         let count = self.menus.len();
         let gtk = gtk(cx);
         let forward = (key == "right") != (LayoutDirection::global(cx).is_rtl() && !gtk);
         match key {
+            "enter" | "space" if gtk && event.is_held => {}
             "down" | "enter" | "space" => self.open(lit, true, window, cx),
             "up" if gtk => self.open(lit, true, window, cx),
             "escape" if gtk => {}
@@ -5060,7 +5063,7 @@ impl Render for MenuBar {
                     return;
                 };
                 if focuses {
-                    if this.title_key(lit, &key.key, window, cx) {
+                    if this.title_key(lit, event, window, cx) {
                         window.prevent_default();
                         cx.stop_propagation();
                     }
