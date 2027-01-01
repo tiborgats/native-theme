@@ -896,8 +896,8 @@ fn the_new_numbers_are_checked() -> TestResult {
     Ok(())
 }
 
-/// GNOME's and macOS's variant of each `interaction` enum of a list, a side bar, a menu, a combo
-/// box and a field, by its name in a theme file.
+/// GNOME's, macOS's and Windows' variant of each `interaction` enum of a list, a side bar, a menu,
+/// a combo box and a field, by its name in a theme file.
 #[test]
 fn a_platform_s_interaction_is_read_back() -> TestResult {
     use crate::patch::MenuPatch;
@@ -932,7 +932,21 @@ fn a_platform_s_interaction_is_read_back() -> TestResult {
             "ns_text_field",
         ],
     );
-    for (list, sidebar, menu, combo_box, input, names) in [gnome, macos] {
+    let windows = (
+        ListInteraction::WinUiListView,
+        SidebarInteraction::WinUiNavigationView,
+        MenuInteraction::WinUiMenuFlyout,
+        ComboBoxInteraction::WinUiComboBox,
+        InputInteraction::WinUiTextBox,
+        [
+            "win_ui_list_view",
+            "win_ui_navigation_view",
+            "win_ui_menu_flyout",
+            "win_ui_combo_box",
+            "win_ui_text_box",
+        ],
+    );
+    for (list, sidebar, menu, combo_box, input, names) in [gnome, macos, windows] {
         let patch = ThemePatch::new().widget_rules(
             WidgetPatchMap::new()
                 .list(ListPatch::new().interaction(list))
