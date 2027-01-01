@@ -254,9 +254,10 @@ fn a_gtk_field_reads_the_number_its_text_begins_with() -> TestResult {
 /// group separator or a blank ends the number, in a range of 0 to 10000 with no decimals and with
 /// two, which round the text alone. Were the value rounded too, "1.5" would be 2; were a point the
 /// application's separator alone, "1.5" would be 1 beside a comma; and were the group separator
-/// read over, "1,234" would be 1234.
+/// read over, "1,234" would be 1234. The text shown typed again counts as it stands: were it taken
+/// for no edit, 1.5 would stay beside the typed "2".
 #[test]
-fn a_gtk_field_reads_separators_as_gtk() {
+fn a_gtk_field_reads_separators_as_gtk() -> TestResult {
     let gtk = patched_theme(Preset::Adwaita, GTK);
     let (point, comma) = (('.', ','), (',', '.'));
     for (separators, typed, value, shown) in [
@@ -293,6 +294,14 @@ fn a_gtk_field_reads_separators_as_gtk() {
             assert!(shows, "{case}: the text");
             let end = Some(typed.chars().count()).filter(|_| typed == shown);
             assert_eq!(number.caret(), end.or(Some(0)), "{case}: the caret");
+            // the rounded text shown typed again is a number of its own
+            let typed = shown.replace(separators.0, ".").parse::<f64>()?;
+            crate::field::select_all(&number.ctx, number.id, shown);
+            number.pass(vec![Event::Text(shown.to_owned())]);
+            number.pass(vec![key(Key::Enter, Modifiers::NONE)]);
+            number.pass(Vec::new());
+            assert_eq!(number.value, typed, "{case}: {shown:?} typed again");
         }
     }
+    Ok(())
 }

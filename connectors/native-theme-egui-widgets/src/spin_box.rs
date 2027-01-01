@@ -635,6 +635,7 @@ impl SpinBox<'_> {
             }
         }
         let shown = self.shown();
+        let had = typed.is_some();
         let mut text = typed.unwrap_or_else(|| shown.clone());
 
         let column = Column::of(ui, r);
@@ -674,7 +675,9 @@ impl SpinBox<'_> {
         if response.changed() {
             self.judge(ui.ctx(), id, &mut text, (kept, edited));
         }
-        let mut typed = (text != shown).then_some(text);
+        // a value that is not rounded is another number than the text shown, which may be typed again
+        let again = self.steps.reads_when_done() && (had || response.changed());
+        let mut typed = (again || text != shown).then_some(text);
         let holds = focused && self.steps.arrow_keeps_focus();
         if asked.touched && (holds || self.steps.arrow_focuses()) {
             ui.memory_mut(|m| m.request_focus(id));
