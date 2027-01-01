@@ -139,9 +139,10 @@ user's accent laid in; macOS: both normal
 appearances; Windows: the active scheme under high contrast and, with the accent
 on title bars switched on, the title bar's in both schemes at normal contrast;
 portal: none); other contexts use the preset's colours. On other Linux desktops, `from_system()` returns `adwaita`
-with the detected scheme and motion preference and no live reading. When a desktop's reader feature
-is disabled, `from_system()` returns `Error::FeatureDisabled` — use
-`Theme::from_system_or_default()` to fall back cleanly to the platform's preset.
+with the detected scheme and motion preference and no live reading. When a platform's reader feature
+is disabled, `from_system()` returns `Error::FeatureDisabled` on KDE, macOS and Windows — use
+`Theme::from_system_or_default()` to fall back cleanly to the platform's preset — and on GNOME and
+Budgie `adwaita` as on those desktops, with a diagnostic that the desktop's settings are not read.
 
 Use `Theme::from_system_with_preset(preset)` to apply live OS readings over a
 different preset, and inspect `Theme::diagnostics()` for non-fatal fallbacks

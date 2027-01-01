@@ -108,18 +108,14 @@ const GSETTINGS_DEADLINE: std::time::Duration = crate::detect::SUBPROCESS_TIMEOU
 /// gsettings is unavailable, fails or outlives it, or `timeout` is zero.
 ///
 /// Single-quote wrapping (gsettings string output format) is stripped from
-/// the result.
+/// the result; an empty string, `''`, is a value ([`gnome_data`] says for
+/// which key).
 fn read_gsetting(schema: &str, key: &str, timeout: std::time::Duration) -> Option<String> {
     if timeout.is_zero() {
         return None;
     }
     let raw = crate::detect::gsettings_get(schema, key, timeout)?;
-    let trimmed = raw.trim_matches('\'').to_string();
-    if trimmed.is_empty() {
-        None
-    } else {
-        Some(trimmed)
-    }
+    Some(raw.trim_matches('\'').to_string())
 }
 
 /// Portal + gsettings data using primitive types only.
@@ -171,7 +167,8 @@ pub(crate) struct GnomePortalData {
     pub(crate) cursor_theme: Option<String>,
     /// `cursor-size` in logical pixels, above 0. None = not provided or 0.
     pub(crate) cursor_size: Option<u32>,
-    /// `button-layout`, the title bar's buttons (e.g. "appmenu:close").
+    /// `button-layout`, the title bar's buttons (e.g. "appmenu:close"; empty,
+    /// none). None = not provided.
     pub(crate) button_layout: Option<String>,
     /// `double-click` in milliseconds, above 0. None = not provided or 0.
     pub(crate) double_click: Option<u32>,
@@ -262,7 +259,10 @@ pub(crate) fn toolkit_scale_carries_text_scale(session_type: Option<&str>) -> bo
 /// The settings of a GNOME read: what the portal answered (`None` for a
 /// setting it did not give), the session type
 /// ([`crate::detect::session_type`]) and the gsettings values `gsetting`
-/// reads, one read per key, each parsed as the reader parses it.
+/// reads, one read per key, each parsed as the reader parses it. An empty
+/// string is no value but in `button-layout`, whose schema describes it as the
+/// names of the title bar's buttons on either side of a colon: an empty one
+/// names none.
 pub(crate) fn gnome_data(
     scheme: Option<ColorScheme>,
     accent: Option<Color>,
@@ -271,13 +271,22 @@ pub(crate) fn gnome_data(
     session_type: Option<String>,
     mut gsetting: impl FnMut(&str, &str) -> Option<String>,
 ) -> GnomePortalData {
+    let mut gsetting = |schema: &str, key: &str| {
+        gsetting(schema, key).filter(|value| !value.is_empty() || key == "button-layout")
+    };
+    let flag = |value: Option<String>| value.and_then(|s| s.parse::<bool>().ok());
+    // First of all: the reads share one deadline, and a slow bus that spends it costs the keys
+    // after it; whoever set high contrast may not be able to read the theme without it.
+    let gsettings_high_contrast = flag(gsetting(
+        "org.gnome.desktop.a11y.interface",
+        "high-contrast",
+    ));
     let portal_dark = scheme.map(|scheme| matches!(scheme, ColorScheme::PreferDark));
     let is_dark = crate::detect::color_scheme_is_dark(portal_dark, &mut gsetting).unwrap_or(false);
     let reduce_motion = crate::detect::gnome_reduce_motion(
         reduced_motion.map(portal_reduces_motion),
         &mut gsetting,
     );
-    let flag = |value: Option<String>| value.and_then(|s| s.parse::<bool>().ok());
     let within = |value: Option<String>, range: std::ops::RangeInclusive<u32>| {
         value
             .and_then(|s| s.parse::<u32>().ok())
@@ -336,10 +345,7 @@ pub(crate) fn gnome_data(
             gsetting("org.gnome.desktop.peripherals.mouse", "drag-threshold"),
             0..=2_147_483_647,
         ),
-        gsettings_high_contrast: flag(gsetting(
-            "org.gnome.desktop.a11y.interface",
-            "high-contrast",
-        )),
+        gsettings_high_contrast,
         show_status_shapes: flag(gsetting(
             "org.gnome.desktop.a11y.interface",
             "show-status-shapes",
@@ -758,6 +764,31 @@ mod tests {
             assert_eq!(keys.len(), reads, "a key read twice");
             assert_eq!(read.icon_theme.as_deref(), Some("Papirus"));
         }
+    }
+
+    /// An empty `button-layout` is one that names no button, where any other
+    /// empty string says nothing. Dropped like those, it gives the preset's
+    /// close button to a user who has none.
+    #[test]
+    fn an_empty_button_layout_is_a_value_and_no_other_empty_string_is() {
+        let read = data(None, Contrast::NoPreference, |_, _| Some(String::new()));
+        assert_eq!(read.button_layout.as_deref(), Some(""));
+        assert_eq!(read.font_name, None);
+        assert_eq!(read.icon_theme, None);
+        assert_eq!(read.cursor_theme, None);
+    }
+
+    /// The reads share one deadline: a bus so slow that the first key spends
+    /// it still gives high contrast. With that key read later the theme would
+    /// be the normal one.
+    #[test]
+    fn high_contrast_is_read_before_the_deadline_is_spent() {
+        let mut reads = 0_u32;
+        let read = data(None, Contrast::NoPreference, |_, key| {
+            reads += 1;
+            (reads == 1 && key == "high-contrast").then(|| "true".to_string())
+        });
+        assert!(effective_high_contrast(&read));
     }
 
     /// Reduced motion is the portal's, else gsettings' `enable-animations`

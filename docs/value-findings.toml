@@ -54965,6 +54965,66 @@ at = "slider.active_track(PRESSED).fill"
 value = "#4990e7"
 source = "the sheet's scale__hover and scale__pressed (measured): the accent under white 10 %, drawn #4a91e7"
 
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "list.sort_arrow(NONE).color"
+context = { contrast = "high" }
+value = "#00000649"
+source = "measured/gnome-rows.md GN-88.1: 36 % of the text"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "list.sort_arrow(NONE).color"
+context = { contrast = "high" }
+value = "#ffffff5c"
+source = "measured/gnome-rows.md GN-88.1: 36 % of the text"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "menu.submenu_arrow(NONE).color"
+context = { contrast = "high" }
+value = "#000006a3"
+source = "measured/gnome-rows.md GN-88.2: 80 % of the text"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "menu.submenu_arrow(NONE).color"
+context = { contrast = "high" }
+value = "#ffffffcc"
+source = "measured/gnome-rows.md GN-88.2: 80 % of the text"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "window.caption_button(Close).stroke.color"
+context = { contrast = "high" }
+value = "#00000666"
+source = "measured/gnome-rows.md GN-88.3: a 1 px line of the text at 50 %"
+
+[[entry]]
+row = "GNOME E29"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "window.caption_button(Close).stroke.color"
+context = { contrast = "high" }
+value = "#ffffff80"
+source = "measured/gnome-rows.md GN-88.3: a 1 px line of the text at 50 %"
+
 # 0.8.4, unit A1, part 3: GNOME's values of the fields the model lacked
 
 [[entry]]

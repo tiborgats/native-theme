@@ -84,7 +84,8 @@ impl ContrastValues {
     // off check hovered #0000067a / #ffffff99 and pressed the same as a fill, the grooves #0000063d
     // / #ffffff4d, hovered #00000652 / #ffffff66, the switch pressed 50 %, the handle 40, 60 and
     // 100 %, a column title 60 %, the slider's handle #00000659; GN-64 (measured): the window's and
-    // the dialog's outline #000000cc
+    // the dialog's outline #000000cc; GN-88.1, GN-88.2 (measured): the sort arrow 36 %, a submenu's
+    // arrow 80 %
     pub(super) const HIGH: Self = Self {
         border: BORDER_OPACITY_HIGH,
         control_line: Some(BORDER_OPACITY_HIGH),
@@ -151,17 +152,20 @@ impl SchemeColors {
             .map(|alpha| layer_of(self.window_foreground, alpha))
     }
 
-    /// `padding` of a part with a line inside its edge, less the line's
-    /// width, so that the part keeps its size.
+    /// `padding` of a part with a line inside its edge, each side less the
+    /// line's width, so that the part keeps its size. A side with no padding
+    /// has none to give and stays at 0: the two parts' ends are alike, so the
+    /// content stays in the middle, and the least height holds the size.
     pub(super) fn beside_control_line(&self, padding: Edges) -> Edges {
         if self.contrast.control_line.is_none() {
             return padding;
         }
+        let beside = |side: f32| (side - CONTROL_LINE_WIDTH).max(0.0);
         Edges::new(
-            padding.top - CONTROL_LINE_WIDTH,
-            padding.right - CONTROL_LINE_WIDTH,
-            padding.bottom - CONTROL_LINE_WIDTH,
-            padding.left - CONTROL_LINE_WIDTH,
+            beside(padding.top),
+            beside(padding.right),
+            beside(padding.bottom),
+            beside(padding.left),
         )
     }
 }
