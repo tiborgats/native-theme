@@ -6,7 +6,7 @@ use std::rc::Rc;
 use gpui::{
     Anchor, AnyElement, App, Bounds, Context, Element, ElementId, Focusable as _, GlobalElementId,
     Hsla, InspectorElementId, InteractiveElement as _, IntoElement, LayoutId, ParentElement as _,
-    PathBuilder, Pixels, Point, RenderOnce, Styled as _, Window, canvas, div, point,
+    PathBuilder, Pixels, Point, RenderOnce, SharedString, Styled as _, Window, canvas, div, point,
     prelude::FluentBuilder as _, px,
 };
 use gpui_base::{LayoutDirection, Placement, PopoverState, Positioner};
@@ -451,9 +451,12 @@ impl RenderOnce for Popover {
             anchor
         };
         let side = side(anchor);
-        // gpui-base's own state, under the name its popover keeps it by.
-        let state =
-            window.use_keyed_state(id.clone(), cx, |_, cx| PopoverState::new(default_open, cx));
+        // gpui-base's `PopoverState`, which a press and Escape close: the
+        // popover keeps it by this name, under its own type's name, which
+        // gpui gives a component while it is drawn.
+        let state = window.with_id(base_name(), |window| {
+            window.use_keyed_state(id.clone(), cx, |_, cx| PopoverState::new(default_open, cx))
+        });
         if let Some(open) = open {
             state.update(cx, |state, cx| state.sync_open(open, window, cx));
         }
@@ -495,11 +498,13 @@ impl RenderOnce for Popover {
                 (popover, None)
             }
             (Some(share), Some((bounds, _))) => {
-                let content =
-                    content.map(|content| state.update(cx, |state, cx| content(state, window, cx)));
-                // Named as gpui-base names an open one's (popover.rs,
-                // `Popover::render`), so that what its content keeps by name
-                // (how far it is scrolled) is found again.
+                // Built where gpui-base builds an open one's content, and laid
+                // below (`Hosted`) where it lays it.
+                let content = content.map(|content| {
+                    window.with_id(base_name(), |window| {
+                        state.update(cx, |state, cx| content(state, window, cx))
+                    })
+                });
                 let panel = div()
                     .id("content")
                     .w(bounds.size.width)
@@ -518,6 +523,40 @@ impl RenderOnce for Popover {
             leaving,
         }
     }
+}
+
+/// The name gpui-base's popover is drawn under, its type's.
+///
+/// What an element keeps by name is found again only under the same names
+/// above it, and both engines name a component by its type as it is laid out,
+/// placed and painted (`gpui::ViewElement`; on GPUI Fast its
+/// `fast/retained.rs`). Below the name of this crate's [`Popover`], an open
+/// one's content is built and laid like this, however it was opened, by its
+/// trigger, by `default_open` or by the application's `open`, each of which
+/// only sets the one state:
+///
+/// - `gpui_base::Popover`: its `render` keeps the `PopoverState` here, by
+///   the popover's id, and calls the content's closure here;
+/// - `gpui_base::Popup`: the trigger and the layer over the page;
+/// - the popover's id: the element round the two; the layer, which both
+///   engines place later, keeps the names it was met under, and neither it
+///   nor its `Positioner` adds one;
+/// - `"content"`: the box round the content.
+///
+/// A leaving one's goes the same way: [`Popover`]'s `render` reads the state
+/// and builds the content under the first, [`Hosted`] lays it under the
+/// first three, and its box has the fourth.
+fn base_name() -> ElementId {
+    ElementId::Name(SharedString::new_static(std::any::type_name::<
+        gpui_base::Popover,
+    >()))
+}
+
+/// The name its trigger and its layer are drawn under ([`base_name`]).
+fn base_popup_name() -> ElementId {
+    ElementId::Name(SharedString::new_static(std::any::type_name::<
+        gpui_base::Popup,
+    >()))
 }
 
 /// `share` of the popover's panel round `content`, as the theme's `look` has
@@ -585,11 +624,16 @@ impl Element for Hosted {
     ) {
         self.popover.prepaint(window, cx);
         if let Some(leaving) = &mut self.leaving {
-            // Inside the popover's name, as gpui-base's `Popup` lays an open
-            // one's content.
-            window.with_id(self.id.clone(), |window| {
-                let room = window.viewport_size().into();
-                leaving.prepaint_as_root(Point::default(), room, window, cx);
+            // Under the names gpui-base lays an open one's under
+            // (`base_name`).
+            let id = self.id.clone();
+            window.with_id(base_name(), |window| {
+                window.with_id(base_popup_name(), |window| {
+                    window.with_id(id, |window| {
+                        let room = window.viewport_size().into();
+                        leaving.prepaint_as_root(Point::default(), room, window, cx);
+                    });
+                });
             });
         }
     }

@@ -287,6 +287,86 @@ fn a_popover_the_application_closes_leaves_the_same_way(cx: &mut TestAppContext)
     assert!(!shown(cx, PANEL), "gone");
 }
 
+/// How a test's popover is opened, and then closed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum By {
+    /// A click on its trigger, and Escape.
+    Trigger,
+    /// `default_open`, and a press beside it.
+    Default,
+    /// The application's `open`, both ways.
+    Application,
+}
+
+/// Opened in each of the three ways, it fades out, counts as an open popup
+/// until it is closed and no longer, and what its content keeps by name is
+/// kept through both. Read under a name of the connector's own, gpui-base's
+/// state is a second one: opened by `default_open` that one never closes, so
+/// the panel would be gone without a fade and its popup counted for good; and
+/// a content built under another name would begin its state anew as it leaves.
+#[gpui::test]
+fn a_popover_keeps_one_state_however_it_is_opened(cx: &mut TestAppContext) {
+    for by in [By::Trigger, By::Default, By::Application] {
+        let mut app = cx.clone();
+        let open = Rc::new(Cell::new(by == By::Application));
+        let begun = Rc::new(Cell::new(0));
+        let (is_open, begins) = (open.clone(), begun.clone());
+        let cx = window_with_preset_resolved(
+            &mut app,
+            &fading(),
+            Box::new(move |_, _| {
+                let begins = begins.clone();
+                let popover = Popover::new("p")
+                    .trigger_with(|_, _, _| {
+                        div()
+                            .debug_selector(|| "trigger".into())
+                            .w(px(80.))
+                            .h(px(30.))
+                            .into_any_element()
+                    })
+                    .content(move |_, window, cx| {
+                        window.use_keyed_state("kept", cx, |_, _| begins.set(begins.get() + 1));
+                        div().w(px(160.)).h(px(60.))
+                    });
+                match by {
+                    By::Trigger => popover,
+                    By::Default => popover.default_open(true),
+                    By::Application => popover.open(is_open.get()),
+                }
+                .into_any_element()
+            }),
+        );
+        if by == By::Trigger {
+            let trigger = bounds(cx, "trigger").center();
+            click(cx, trigger);
+        }
+        settle(cx);
+        let counted = |cx: &mut VisualTestContext| {
+            cx.update(|_, cx| gpui_base::GlobalState::is_in_deferred_context(cx))
+        };
+        assert!(shown(cx, PANEL), "{by:?}: open");
+        assert!(counted(cx), "{by:?}: an open popup");
+        assert_eq!(begun.get(), 1, "{by:?}: one state while open");
+
+        match by {
+            By::Trigger => activate_key(cx, "escape"),
+            By::Default => click(cx, point(px(380.), px(380.))),
+            By::Application => {
+                open.set(false);
+                repaint(cx);
+            }
+        }
+        redraw(cx);
+        later(cx, 100);
+        assert!(shown(cx, PANEL), "{by:?}: on its way out");
+        assert!(!counted(cx), "{by:?}: no longer open");
+        assert_eq!(begun.get(), 1, "{by:?}: the same state as it leaves");
+        later(cx, 101);
+        later(cx, 1);
+        assert!(!shown(cx, PANEL), "{by:?}: gone");
+    }
+}
+
 /// Opened again half way out, it goes on from a half, neither from nothing
 /// nor whole, and ends whole. With a fade of its own for each opening it
 /// would start at nothing.
