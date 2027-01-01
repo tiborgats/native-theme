@@ -3,6 +3,7 @@
 //! colour; [`text_icon`], an icon in the text colour round it, and
 //! [`own_colors_icon`], one in its own.
 
+mod arrow_box;
 mod beside;
 mod even;
 mod spaced;
@@ -27,15 +28,17 @@ use native_theme::{
     ShadowLayer, StyleQuery, WidgetState,
 };
 
+use self::arrow_box::ArrowBox;
 use self::even::EvenBox;
 use super::mark::MarkPaint;
 use super::mnemonic::{Disabled, MnemonicLine, Spot, owner, publishes};
 use super::row::{Dim, part_opacity};
 use super::text_field::{state_mut, state_of};
 use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
-use crate::focus_ring::{Focus, RingLook, UnderlineLook, lines_stay, rings_stay, text_box};
+use crate::focus_ring::{Focus, RingLook, Stays, UnderlineLook, lines_stay, rings_stay, text_box};
 use crate::mapping::borders::{line_or_none, stroke_width};
 use crate::opacity::ink;
+use crate::paint::form::Form;
 use crate::paint::{Look, paint_part, shadows_of};
 use crate::toolkit::styles::{Line, painted};
 use crate::{LineAlign, Mapped, RingHomes, part_ring_look};
@@ -284,6 +287,9 @@ pub(crate) struct StateLook {
     /// How far inside the edge the body's line's centre lies, where the
     /// part states it (`PartStyle::stroke_inset`).
     pub(crate) inset: Option<f32>,
+    /// What the body's line and corners are where iced's border has no form
+    /// for them.
+    pub(crate) form: Form,
     /// The icon's paint: in the label's colour where the theme states none,
     /// at iced's own opacity where it states none.
     pub(crate) icon: MarkPaint,
@@ -298,9 +304,9 @@ pub(crate) struct ButtonLook {
     pub(crate) states: [[StateLook; 4]; 2],
     /// What dims a disabled button's icon.
     icon_dim: Dim,
-    /// The paint of a disabled expander header's arrow, where the theme
-    /// states a colour for it; else it is in the label's.
-    arrow_off: Option<MarkPaint>,
+    /// The paint of a disabled expander header's arrow, closed and open,
+    /// where the theme states a colour for it; else it is in the label's.
+    arrow_off: [Option<MarkPaint>; 2],
     /// The opacity a disabled button's body is drawn at, unchecked and
     /// checked: 1 where its style function dims it, which a toolbar's
     /// button's (`styles::toolbar_button_undimmed`) does not.
@@ -312,6 +318,12 @@ pub(crate) struct ButtonLook {
     pub(crate) rings: (Option<RingLook>, Option<RingLook>),
     /// Whether the button is a Tab stop and takes the focus at a press.
     pub(crate) takes_focus: bool,
+    /// What gives a toolbar's button the focus, where the theme states it
+    /// (`toolbar.button_focus`): it then is a Tab stop, which Space and
+    /// Enter press, under a theme that states no `button.interaction` too,
+    /// and under `Tab` a press leaves the focus where it is. `None` on every
+    /// other button.
+    tool_focus: Option<ButtonFocus>,
     /// Whether Space presses it as `QAbstractButton` does: held down from
     /// the key's press and clicked at its release; else it acts at the
     /// press, as KDE's expander header toggles (kde-more.md K928).
@@ -329,7 +341,8 @@ pub(crate) struct ButtonLook {
     /// the keys press the button, and a press of the pointer gives it the
     /// focus, as above (K177). Else it answers as iced's own `button`: the
     /// left button alone, no key, no focus at a press (an expander's
-    /// header toggling at a left press, which iced lacks).
+    /// header toggling at a left press, which iced lacks), but where
+    /// [`Self::tool_focus`] gives it the focus.
     pub(crate) qt: bool,
     /// Whether the theme states `button.interaction` `GtkButton`: Space and
     /// Return act at the key's press and a press of the pointer gives the
@@ -339,6 +352,11 @@ pub(crate) struct ButtonLook {
 }
 
 impl ButtonLook {
+    /// What its focus's indicators take of the clock: its rings', its line's.
+    fn stays(&self) -> [Stays; 2] {
+        [rings_stay(self.rings), lines_stay([self.underline; 2])]
+    }
+
     /// The look of a button that draws nothing beyond its style function
     /// and takes no focus.
     fn bare() -> Self {
@@ -347,16 +365,18 @@ impl ButtonLook {
             focus_line: None,
             align: LineAlign::Inside,
             inset: None,
+            form: Form::default(),
             icon: MarkPaint::default(),
         };
         Self {
             states: std::array::from_fn(|_| std::array::from_fn(|_| state.clone())),
             icon_dim: Dim::default(),
-            arrow_off: None,
+            arrow_off: [None; 2],
             body_dim: [1.0; 2],
             icon_size: None,
             rings: (None, None),
             takes_focus: false,
+            tool_focus: None,
             space_at_release: false,
             acts_at_press: false,
             underline: None,
@@ -560,8 +580,7 @@ pub(crate) fn margin_of(part: &PartStyle, homes: [&'static str; 4]) -> Mapped<Pa
 /// (`StyleQuery::asking`), the icon's colour and opacity where stated; the
 /// icon's size at rest where stated; the focus ring of the body at
 /// `FOCUSED` and at `FOCUS_VISIBLE` ([`part_ring_look`]); and whether it
-/// takes the focus, which a toolbar's button does not where
-/// `toolbar.button_focus` is `Some(ButtonFocus::Never)`.
+/// takes the focus, a toolbar's button as `toolbar.button_focus` states.
 ///
 /// # Errors
 ///
@@ -591,6 +610,16 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             focus_line,
             align: line_align_of(&body, homes.body)?,
             inset: crate::paint::stroke_inset_of(&body, homes.body)?,
+            form: match source {
+                _ if kind == ButtonKind::Link => Form::default(),
+                Source::Button(..) if flags.contains(WidgetState::DISABLED) => {
+                    let on = flags.difference(WidgetState::DISABLED);
+                    let rest = Form::of(&source.body(r, on, WidgetState::NONE));
+                    Form::of(&body).dimmed(&rest, r.button.disabled_opacity)
+                }
+                // A tool bar's is faded whole ([`ButtonLook::body_dim`]).
+                Source::Button(..) | Source::Toolbar => Form::of(&body),
+            },
             icon: MarkPaint::of(&source.icon(r, flags)),
         })
     };
@@ -623,10 +652,11 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             part_opacity(r, off, state, body, homes.body)
         }
     };
+    let tool_focus = (r.toolbar.button_focus).filter(|_| kind == ButtonKind::Toolbar);
     Ok(ButtonLook {
         states: [read(WidgetState::NONE)?, read(WidgetState::CHECKED)?],
         icon_dim: Dim::of_icon(r, off, |state| source.icon(r, state)),
-        arrow_off: None,
+        arrow_off: [None; 2],
         body_dim: [
             body_opacity(WidgetState::NONE)?,
             body_opacity(WidgetState::CHECKED)?,
@@ -636,8 +666,8 @@ pub(crate) fn button_look(r: &ResolvedTheme, kind: ButtonKind) -> Mapped<ButtonL
             ring(WidgetState::FOCUSED)?,
             ring(WidgetState::FOCUS_VISIBLE)?,
         ),
-        takes_focus: !(kind == ButtonKind::Toolbar
-            && r.toolbar.button_focus == Some(ButtonFocus::Never)),
+        takes_focus: tool_focus != Some(ButtonFocus::Never),
+        tool_focus,
         space_at_release: true,
         acts_at_press: false,
         underline: None,
@@ -700,7 +730,9 @@ impl Icon {
     /// disabled icon; where it states `IconRenderingMode::Lightened`, in the
     /// stated colour as it is, else in the label's lightened
     /// (`icons::lightened`), as KDE does for a hovered or pressed tool
-    /// button's icon. iced's `Svg::color` paints every visible pixel in it.
+    /// button's icon. iced's `Svg::color` paints every visible pixel in it
+    /// and keeps the pixel's own alpha, so the handle is one of an opaque
+    /// icon: one coloured in a translucent text would be faded twice.
     #[must_use]
     pub fn in_text_color(handle: svg::Handle) -> Self {
         Self {
@@ -902,8 +934,10 @@ where
 /// Where the theme states `button.interaction` `GtkButton`, Space acts as
 /// Enter does, at the key's press (gnome-rows.md GN-89.26); where it states
 /// none the button takes no focus and no key, as iced's. A button without a
-/// message is disabled: no Tab stop, no focus. A toolbar's button is no Tab
-/// stop where `toolbar.button_focus` is `Some(ButtonFocus::Never)`.
+/// message is disabled: no Tab stop, no focus. A toolbar's button takes the
+/// focus as `toolbar.button_focus` states it: not at all (`Never`), by the
+/// Tab key alone, a press leaving the focus where iced leaves it (`Tab`),
+/// or by both (`TabAndClick`).
 ///
 /// Its icon, before the label `button.icon_text_gap` from it, is drawn in
 /// the state's colour and opacity ([`Icon`]), as large as `button.icon`
@@ -951,6 +985,8 @@ pub struct Button<'a, Message, Renderer> {
     /// An expander header's arrow, and whether it stands after the title
     /// (the label); `None` on every other button.
     arrow: Option<(Element<'a, Message, Theme, Renderer>, bool)>,
+    /// The box round that arrow, where the theme states one.
+    arrow_box: Option<Box<ArrowBox>>,
     /// Whether the expander whose header this is stands open.
     expanded: bool,
     /// The letter its label marks ([`Self::mnemonic`]).
@@ -972,7 +1008,7 @@ pub struct Button<'a, Message, Renderer> {
     /// A tool button drawn as a push button while it shows its text alone
     /// (`toolbar.text_button_as_push_button`): its tool button's form,
     /// which an icon given it brings back ([`Self::icon`]).
-    tool: Option<Box<Form<'a>>>,
+    tool: Option<Box<KindForm<'a>>>,
 }
 
 impl<'a, Message, Renderer> Button<'a, Message, Renderer>
@@ -1027,7 +1063,7 @@ where
             && r.toolbar.text_button_as_push_button == Some(true);
         let drawn = if pushed { ButtonKind::Plain } else { kind };
         let tool = if pushed {
-            Some(Box::new(Form::of(r, kind, true)?))
+            Some(Box::new(KindForm::of(r, kind, true)?))
         } else {
             None
         };
@@ -1039,11 +1075,12 @@ where
             }
             _ => label,
         };
-        let mut form = Form::of(r, drawn, label.is_some())?;
+        let mut form = KindForm::of(r, drawn, label.is_some())?;
         if let Some(tool) = &tool {
             form.look.takes_focus = tool.look.takes_focus;
+            form.look.tool_focus = tool.look.tool_focus;
         }
-        let Form {
+        let KindForm {
             style,
             checked_style,
             look,
@@ -1069,6 +1106,7 @@ where
             min,
             gap: r.button.icon_text_gap,
             arrow: None,
+            arrow_box: None,
             expanded: false,
             rtl: r.context.direction == native_theme::Direction::Rtl,
             label_spaces,
@@ -1082,7 +1120,7 @@ where
 
 /// What a button of a kind is drawn by: its styles, its look, its padding,
 /// its margin, its least size and a tool button's room beside its label.
-struct Form<'a> {
+struct KindForm<'a> {
     style: StyleFn<'a>,
     checked_style: StyleFn<'a>,
     look: Box<ButtonLook>,
@@ -1092,7 +1130,7 @@ struct Form<'a> {
     label_spaces: Option<(f32, (bool, bool))>,
 }
 
-impl<'a> Form<'a> {
+impl<'a> KindForm<'a> {
     /// The form of a `kind` button of `r`, one that shows a label where
     /// `labelled`.
     fn of(r: &ResolvedTheme, kind: ButtonKind, labelled: bool) -> Mapped<Self> {
@@ -1225,6 +1263,7 @@ where
             min: [None, None],
             gap: 0.0,
             arrow: None,
+            arrow_box: None,
             expanded: false,
             rtl: false,
             label_spaces: None,
@@ -1251,11 +1290,14 @@ where
     /// `ExpanderWidget::header` focus; K201). Its padding is
     /// `expander.header(NONE)`'s stated sides, iced's button padding on the
     /// others; disabled until [`Self::on_press_maybe`] gives it a message.
+    /// Where the theme states `expander.arrow_button`'s size, `arrow` stands
+    /// in the middle of that box, drawn in the header's state, its margin
+    /// on the arrow's side in place of the padding there.
     ///
     /// # Errors
     ///
-    /// [`crate::Unmapped`] where the theme states the focus indicator in a
-    /// form iced cannot draw.
+    /// [`crate::Unmapped`] where the theme states the focus indicator or the
+    /// box round the arrow in a form iced cannot draw.
     pub fn expander_header(
         r: &ResolvedTheme,
         style: impl Fn(&Theme, Status) -> Style + Clone + 'a,
@@ -1271,7 +1313,7 @@ where
             .is_some_and(|(f, _)| f.kind == FocusKind::Underline);
         let (rings, underline) = if underlined {
             let underline = match crate::part_focus(r, &focused, homes) {
-                Some((f, homes)) => crate::mapping::underline_look(f, &homes)?,
+                Some((f, homes)) => crate::mapping::underline_look(r, f, &homes)?,
                 None => None,
             };
             ((None, None), underline)
@@ -1298,16 +1340,16 @@ where
         );
         button.enabled = None;
         let off = WidgetState::DISABLED;
-        let dim = Dim::of(
-            r,
-            off,
-            |state| r.expander.header_label(state),
-            |state| r.expander.arrow(state),
-        );
-        let arrow_off = MarkPaint::of(&r.expander.arrow(off));
-        button.look.arrow_off = arrow_off
-            .color
-            .map(|color| dim.icon(arrow_off, Some(color)));
+        button.look.arrow_off = [WidgetState::NONE, WidgetState::OPEN].map(|open| {
+            let dim = Dim::of(
+                r,
+                off,
+                |state| r.expander.header_label(state),
+                |state| r.expander.arrow(state | open),
+            );
+            let arrow = MarkPaint::of(&r.expander.arrow(off | open));
+            arrow.color.map(|color| dim.icon(arrow, Some(color)))
+        });
         button.look.rings = rings;
         button.look.underline = underline;
         button.look.takes_focus = true;
@@ -1319,12 +1361,14 @@ where
             arrow.into(),
             r.expander.arrow_side == Some(native_theme::ArrowSide::Trailing),
         ));
+        button.arrow_box = ArrowBox::of(r)?.map(Box::new);
         Ok(button)
     }
 
     /// Whether the expander whose header this is stands open, its box going
     /// on below the header; else it ends at the header's lower edge, which
-    /// clips the focus's underline. Closed where unset.
+    /// clips the focus's underline. Disabled, its arrow is
+    /// `expander.arrow(OPEN)`'s while it is open. Closed where unset.
     #[must_use]
     pub fn expanded(mut self, expanded: bool) -> Self {
         self.expanded = expanded;
@@ -1338,7 +1382,7 @@ where
     #[must_use]
     pub fn icon(mut self, icon: Icon) -> Self {
         if let Some(tool) = self.tool.take() {
-            let Form {
+            let KindForm {
                 style,
                 checked_style,
                 look,
@@ -1372,6 +1416,7 @@ where
     #[must_use]
     pub(super) fn tab_stop(mut self) -> Self {
         self.look.takes_focus = true;
+        self.look.tool_focus = None;
         self
     }
 
@@ -1477,6 +1522,9 @@ struct ButtonWidget<'a, Message, Renderer> {
     accepting: bool,
     /// An expander header's title: its index in the content's row.
     title: Option<usize>,
+    /// The box round an expander header's arrow, and the arrow's index in
+    /// the content's row.
+    arrow_box: Option<(Box<ArrowBox>, usize)>,
     /// Whether the expander whose header this is stands open.
     expanded: bool,
     /// The letter its label marks ([`Button::mnemonic`]).
@@ -1529,17 +1577,26 @@ fn body_look(
     let look = look.state(checked, status);
     let mut border = drawn.border;
     let mut align = look.map_or(LineAlign::Inside, |look| look.align);
-    if state.contains(WidgetState::FOCUS_VISIBLE)
-        && let Some((line, width)) = look.and_then(|look| look.focus_line)
-    {
+    let focus_line = (look.and_then(|look| look.focus_line))
+        .filter(|_| state.contains(WidgetState::FOCUS_VISIBLE));
+    if let Some((line, width)) = focus_line {
         border.color = line.over(painted(drawn.background));
         border.width = line.width(width);
         align = line.align;
     }
     let shadows = look.map_or_else(|| Arc::from([]), |look| Arc::clone(&look.shadows));
-    Look::of_style(drawn.background, border, shadows, align)
+    let fill = painted(drawn.background);
+    let body = Look::of_style(drawn.background, border, shadows, align)
         .with_inset(look.and_then(|look| look.inset))
-        .at_opacity(opacity)
+        .at_opacity(opacity);
+    let body = match look {
+        Some(look) => body.with_form(&look.form, fill),
+        None => body,
+    };
+    match focus_line {
+        Some((line, width)) => body.with_line_over_ramp(line, width),
+        None => body,
+    }
 }
 
 /// The status iced's button is drawn in for a body at `state`.
@@ -1579,10 +1636,12 @@ impl<Message, Renderer> ButtonWidget<'_, Message, Renderer> {
 
     /// Whether the button is a Tab stop and takes the focus: enabled, of a
     /// kind that does, and where the theme states `button.interaction`
-    /// `QAbstractButton` or `GtkButton`; iced 0.14's own `button` takes none
+    /// `QAbstractButton` or `GtkButton` or, for a toolbar's button,
+    /// `toolbar.button_focus`; iced 0.14's own `button` takes none
     /// (iced_widget 0.14.2 `src/button.rs`, `operate`, reports no focusable).
     fn focusable(&self) -> bool {
-        self.enabled && self.look.takes_focus && (self.look.qt || self.look.gtk)
+        let look = &self.look;
+        self.enabled && look.takes_focus && (look.qt || look.gtk || look.tool_focus.is_some())
     }
 
     fn status(&self, state: &State, bounds: Rectangle, cursor: mouse::Cursor) -> Status {
@@ -1659,9 +1718,23 @@ where
             bottom: padding.bottom + margin.bottom,
             left: padding.left + margin.left,
         };
-        layout::padded(limits, size.width, size.height, room, |limits| {
-            self.content.as_widget_mut().layout(child, renderer, limits)
-        })
+        // Given a least size, as a dialog's row gives its buttons, the
+        // content keeps its own and stands in the middle of it.
+        layout::positioned(
+            limits,
+            size.width,
+            size.height,
+            room,
+            |limits| (self.content.as_widget_mut()).layout(child, renderer, &limits.loose()),
+            |content, room| {
+                let own = content.size();
+                let middle = |room: f32, own: f32| ((room - own) / 2.0).max(0.0);
+                content.translate(Vector::new(
+                    middle(room.width, own.width),
+                    middle(room.height, own.height),
+                ))
+            },
+        )
     }
 
     fn operate(
@@ -1730,11 +1803,7 @@ where
         let before = match state_mut::<State>(tree) {
             Some(state) => {
                 let before = state.focus;
-                let stays = [
-                    rings_stay(self.look.rings),
-                    lines_stay([self.look.underline; 2]),
-                ];
-                state.focus.see(event, &stays, shell);
+                state.focus.see(event, &self.look.stays(), shell);
                 // Alt and the label's letter, as the window marked it:
                 // clicked, the focus kept, or focused on its turn (K616,
                 // K621).
@@ -1786,14 +1855,15 @@ where
             state.focus.unfocus();
         }
         // Where the theme states no `button.interaction`, iced's own
-        // `button`'s: the left button alone, no key, no focus at a press.
-        let qt = self.look.qt;
+        // `button`'s: the left button alone, no key, no focus at a press
+        // but where `toolbar.button_focus` gives a toolbar's button the
+        // focus, and with it the keys.
         if !shell.is_event_captured() {
             match event {
                 // KDE's expander header toggles at a press of any button
                 // (kde-more.md K928).
                 Event::Mouse(mouse::Event::ButtonPressed(_))
-                    if qt && self.look.acts_at_press && cursor.is_over(bounds) =>
+                    if self.look.qt && self.look.acts_at_press && cursor.is_over(bounds) =>
                 {
                     if let Some(message) = self.on_press.as_ref().filter(|_| self.enabled) {
                         shell.publish(message.clone());
@@ -1803,7 +1873,10 @@ where
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if cursor.is_over(bounds) {
-                        if focusable && !self.look.acts_at_press {
+                        if focusable
+                            && !self.look.acts_at_press
+                            && self.look.tool_focus != Some(ButtonFocus::Tab)
+                        {
                             state.focus.focus();
                         }
                         if let Some(message) = self.on_press.as_ref().filter(|_| self.enabled) {
@@ -1833,7 +1906,11 @@ where
                     key: keyboard::Key::Named(keyboard::key::Named::Space),
                     repeat,
                     ..
-                }) if qt && focusable && state.focus.field && self.look.space_at_release => {
+                }) if focusable
+                    && state.focus.field
+                    && self.look.space_at_release
+                    && !self.look.gtk =>
+                {
                     if !repeat && self.on_press.is_some() {
                         state.key_held = true;
                     }
@@ -1881,6 +1958,7 @@ where
             state.key_held = false;
         }
         let status = self.status(state, bounds, cursor);
+        state.focus.come_and_go(event, &self.look.stays(), shell);
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.status = Some(status);
             if std::mem::take(&mut state.clicked)
@@ -1955,6 +2033,11 @@ where
             over,
         });
         if let (Some(child), Some(content)) = (tree.children.first(), layout.children().next()) {
+            if let Some((around, at)) = &self.arrow_box
+                && let Some(arrow) = content.children().nth(*at)
+            {
+                around.paint(renderer, arrow.bounds(), self.flags(status, focus));
+            }
             let draw = |renderer: &mut Renderer| {
                 self.content.as_widget().draw(
                     child,
@@ -1976,7 +2059,9 @@ where
                     draw(renderer);
                 }
             };
-            let arrow = self.look.arrow_off.filter(|_| status == Status::Disabled);
+            let [closed, open] = self.look.arrow_off;
+            let arrow = if self.expanded { open } else { closed };
+            let arrow = arrow.filter(|_| status == Status::Disabled);
             super::mark::with_expander_arrow(arrow, || {
                 // A marked label's line is cut at the button's rect (K708).
                 if self.mnemonic.is_some() {
@@ -1996,7 +2081,7 @@ where
                 renderer.fill_quad(quad, background);
             }
         }
-        if let Some(line) = self.look.underline.filter(|line| focus.underlines(line))
+        if let Some(line) = focus.underlined([self.look.underline; 2])
             && let Some(title) = self
                 .title
                 .and_then(|i| layout.children().next()?.children().nth(i))
@@ -2078,7 +2163,11 @@ where
                 paint: Paint::Button(Rc::clone(&paint)),
             })
         });
-        let mut title = None;
+        let (mut title, mut arrow_at) = (None, None);
+        let padding = match &button.arrow_box {
+            Some(around) => around.padding(button.padding),
+            None => button.padding,
+        };
         let beside = button.qt && !button.rtl && button.arrow.is_none();
         let centres_label = button.label.is_some()
             && button.arrow.is_none()
@@ -2090,6 +2179,16 @@ where
             match (icon, button.label, button.arrow) {
                 (_, label, Some((arrow, trailing))) => {
                     let label = label.unwrap_or_else(|| iced_widget::Space::new().into());
+                    let arrow: Element<'a, Message, Theme, Renderer> = match &button.arrow_box {
+                        Some(around) => {
+                            let size = around.size();
+                            iced_widget::container(arrow)
+                                .center_x(Length::Fixed(size.width))
+                                .center_y(Length::Fixed(size.height))
+                                .into()
+                        }
+                        None => arrow,
+                    };
                     let row = iced_widget::Row::new()
                         .spacing(button.gap)
                         .align_y(iced_core::alignment::Vertical::Center)
@@ -2098,19 +2197,19 @@ where
                     let rest = || iced_widget::Space::new().width(Length::Fill);
                     let row = match (trailing, button.rtl) {
                         (true, false) => {
-                            title = Some(0);
+                            (title, arrow_at) = (Some(0), Some(2));
                             row.push(label).push(rest()).push(arrow)
                         }
                         (true, true) => {
-                            title = Some(2);
+                            (title, arrow_at) = (Some(2), Some(0));
                             row.push(arrow).push(rest()).push(label)
                         }
                         (false, false) => {
-                            title = Some(1);
+                            (title, arrow_at) = (Some(1), Some(0));
                             row.push(arrow).push(label)
                         }
                         (false, true) => {
-                            title = Some(1);
+                            (title, arrow_at) = (Some(1), Some(2));
                             row.push(rest()).push(label).push(arrow)
                         }
                     };
@@ -2144,6 +2243,7 @@ where
                 },
                 (None, None, None) => iced_widget::Space::new().into(),
             };
+        let arrow_box = button.arrow_box.zip(arrow_at);
         let enabled = button.enabled.unwrap_or(button.on_press.is_some());
         let style = if button.checked && button.kind.draws_checked() {
             button.checked_style
@@ -2151,20 +2251,21 @@ where
             button.style
         };
         Element::new(ButtonWidget {
-            content: floored(content, button.min, button.padding),
+            content: floored(content, button.min, padding),
             on_press: button.on_press,
             enabled,
             checked: button.checked,
             id: button.id,
             style,
             look: *button.look,
-            padding: button.padding,
+            padding,
             margin: button.margin,
             icon: paint,
             own_colors,
             accepts: button.kind == ButtonKind::Default,
             accepting: button.kind == ButtonKind::Default || button.accepting,
             title,
+            arrow_box,
             expanded: button.expanded,
             mnemonic: button.mnemonic,
             centres_label,
@@ -2172,5 +2273,7 @@ where
     }
 }
 
+#[cfg(test)]
+mod sides_tests;
 #[cfg(test)]
 mod tests;

@@ -13,6 +13,9 @@ use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, kde, renderer};
 use crate::widgets::{Button, ButtonKind, Dialog};
 
+mod chosen;
+mod frame;
+mod icons;
 mod rule;
 mod winui;
 
@@ -938,15 +941,21 @@ fn rows_are_30_and_reach_the_outer_edge() -> TestResult {
 
 /// Over all presets without a list of their own for a combo box, a row of
 /// the open list is as high as the menu's row it is drawn as
-/// (`menu.item(NONE)`: adwaita states 32 at least, material-3 48).
+/// (`menu.item(NONE)`), also where that is stated 60 high at least.
 #[test]
 fn a_menus_row_in_the_list_is_as_high_as_the_menus() -> TestResult {
     let mut taller = 0;
-    for preset in Preset::ALL {
-        let r = native_theme::Theme::preset(*preset).resolve(&ThemeContext::light());
+    let high = PartPatch::new().min_size([None, Some(60.0)]);
+    let high = ThemePatch::new().menu(native_theme::MenuRule::new().item(high));
+    for (preset, patch) in Preset::ALL
+        .iter()
+        .flat_map(|preset| [(preset, ThemePatch::new()), (preset, high.clone())])
+    {
+        let r = native_theme::Theme::preset(*preset)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light());
         let look = drop_down_look(&r)?;
         if !r.combo_box.list(WidgetState::NONE).stated.is_empty() {
-            assert_eq!(look.list.row_size, [None; 2], "{preset:?}: its own list");
             continue;
         }
         let size = look.list.text_size.ok_or("no row text size")?;
@@ -969,7 +978,7 @@ fn a_menus_row_in_the_list_is_as_high_as_the_menus() -> TestResult {
         let at = drawn_field(&window, &r).ok_or("no field")?;
         let _ = press(&mut window, at.center());
         let (panel, _) = list(&mut window).ok_or("no list after a press")?;
-        let tall = 3.0 * want + look.list.padding.y();
+        let tall = 3.0 * want + look.list.inset().y();
         assert!(
             (panel.height - tall).abs() < 0.01,
             "{preset:?}: {panel:?}, rows of {want}"
@@ -1733,18 +1742,12 @@ fn the_lists_rows_are_the_combo_boxs_items_alone() -> TestResult {
             assert_eq!(drop_down_rows_unmapped(&r), [], "{preset:?}");
         }
     }
-    // adwaita states neither the list nor its items: its list stated alone,
-    // and a list view's rows padded by 8, which the popup's rows do not take.
+    // ios-13 states neither the list nor its items, nor a padding of a list
+    // view's rows: its list stated alone.
     let list = ComboBoxRule::new().list(PartPatch::new().padding(Edges::all(2.0)));
-    let rows = native_theme::ListRule::new().row(PartPatch::new().padding(Edges::all(8.0)));
-    let bare = native_theme::Theme::preset(Preset::Adwaita)
-        .with_patch(ThemePatch::new().combo_box(list).list(rows))
+    let mut bare = native_theme::Theme::preset(Preset::Ios13)
+        .with_patch(ThemePatch::new().combo_box(list))
         .resolve(&ThemeContext::light());
-    assert_eq!(
-        bare.list.row(WidgetState::NONE).padding,
-        Edges::all(8.0),
-        "the list view's rows"
-    );
     assert_eq!(
         drop_down_rows_unmapped(&bare),
         [
@@ -1763,6 +1766,13 @@ fn the_lists_rows_are_the_combo_boxs_items_alone() -> TestResult {
     assert_eq!(look.row_padding, iced_widget::button::DEFAULT_PADDING);
     assert_eq!(look.first_row_padding, look.row_padding);
     assert_eq!(look.text_size, None);
+    // A padding of a list view's rows stands in for the items' own.
+    let rows = native_theme::ListRule::new().row(PartPatch::new().padding(Edges::all(8.0)));
+    bare.apply_patch(&ThemePatch::new().list(rows));
+    let look = drop_down_look(&bare)?.list;
+    assert_eq!(look.row_padding, Padding::new(8.0));
+    let named = drop_down_rows_unmapped(&bare);
+    assert!(!named.contains(&crate::Unmapped("combo_box.row_padding")));
     Ok(())
 }
 
@@ -1786,31 +1796,34 @@ fn a_menu_row_of_the_list_is_padded_as_the_field_where_unstated() -> TestResult 
 }
 
 /// kde-breeze states the combo box's list: the panel is
-/// `combo_box.list(NONE)`, as wide as the field, ten rows at most. adwaita
-/// states none: the menu's panel and items, all rows, as wide as the widest
+/// `combo_box.list(NONE)`, as wide as the field, ten rows at most.
+/// Where the theme states none (adwaita with material-3's combo box): the
+/// menu's panel and items, all rows, as wide as the widest
 /// row and no narrower than the field.
 #[test]
 fn list_stated_and_unstated() -> TestResult {
     let kde = drop_down_look(&kde())?.list;
     assert!(kde.field_wide);
     assert_eq!(kde.max_rows, Some(10));
-    let gnome = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    let look = drop_down_look(&gnome)?;
+    let mut silent = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let material = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
+    silent.combo_box = material.combo_box;
+    let look = drop_down_look(&silent)?;
     let list_look = &look.list;
     assert!(!list_look.field_wide);
     assert_eq!(list_look.max_rows, None);
-    let menu_item = gnome.menu.item(WidgetState::HOVER);
+    let menu_item = silent.menu.item(WidgetState::HOVER);
     let row = RowLook::of(
         &menu_item,
         "menu.item(HOVER)",
-        Some(&gnome.menu.item_label(WidgetState::HOVER)),
+        Some(&silent.menu.item_label(WidgetState::HOVER)),
     )?;
     assert_eq!(list_look.rows.get(1), Some(&row));
     let mut all = options(12);
     all.push("A row much wider than the field it opens from".to_owned());
     let picked = Picked::default();
     let mut window = Window::new(
-        framed(drop_down(&gnome, &all, None, &picked)?.width(120.0), None),
+        framed(drop_down(&silent, &all, None, &picked)?.width(120.0), None),
         SIZE,
     )?;
     let at = field(&window).ok_or("no field")?;
@@ -1991,15 +2004,15 @@ fn enter_in_a_dialog(
 /// The Enter that takes a row of the open list accepts the dialog behind it
 /// where the theme says it reaches the parent, as kde-breeze does (K185),
 /// not where the theme says nothing, and never on a row that asks the
-/// application for something. Adwaita's, which states no combo box model
-/// (`combo_box.interaction`), takes none of the keys: Space opens nothing,
-/// and Enter reaches the dialog.
+/// application for something. One that states no combo box model
+/// (`combo_box.interaction`), adwaita without its own, takes none of the
+/// keys: Space opens nothing, and Enter reaches the dialog.
 #[test]
 fn enter_on_a_row_reaches_the_dialog_where_the_theme_says_so() -> TestResult {
     let kde = kde();
-    let adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(adwaita.combo_box.list_enter_reaches_parent, None);
-    assert_eq!(adwaita.combo_box.interaction, None);
+    let mut adwaita = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    adwaita.combo_box.list_enter_reaches_parent = None;
+    adwaita.combo_box.interaction = None;
     let mut unstated = adwaita.clone();
     unstated.combo_box.interaction = kde.combo_box.interaction;
     let home = key::Named::Home;

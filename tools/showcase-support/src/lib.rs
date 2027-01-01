@@ -26,6 +26,7 @@
 //! - [`status`]: the status bar's items: the desktop, the labels of what a
 //!   toolkit draws a theme's font family in, the font and the accessibility
 //!   preferences;
+//! - [`title_bar`]: the title bar Windows draws, in the scheme shown;
 //! - [`patch`]: the patch that states a colour at a home, which the iced
 //!   showcase's route tests and the iced connector's colour-home walk share.
 
@@ -44,6 +45,7 @@ pub mod menu;
 pub mod patch;
 pub mod rows;
 pub mod status;
+pub mod title_bar;
 pub mod values;
 
 /// The showcase a call is for, where its name or its capture script goes

@@ -210,6 +210,25 @@ fn the_row_the_pointer_left_stays_current() -> TestResult {
     Ok(())
 }
 
+/// The row the pointer left stays current in a view made anew, and not where
+/// another row took its place: Return then runs nothing.
+#[test]
+fn a_row_in_the_place_of_the_left_one_is_not_current() -> TestResult {
+    for (last, ran) in [("Close", 1), ("Quit", 0)] {
+        let r = gtk();
+        let (mut window, [.., close]) = opened(&r, false)?;
+        go(&mut window, close);
+        go(&mut window, AWAY);
+        let mut anew = rows(&r);
+        let _ = anew.pop();
+        anew.push(Entry::new(&r, last).on_press_maybe(Some(())));
+        window.rebuild(context_element(&r, anew)?);
+        let _ = shot(&mut window, at(AWAY));
+        assert_eq!(key_at(&mut window, Named::Enter, AWAY), ran, "{last}");
+    }
+    Ok(())
+}
+
 /// GN-89.19: an open submenu stays with the pointer off the menus, where the
 /// theme states how soon one closes too, and closes that long after the
 /// pointer went to another row. KDE's closes off the menus as well.

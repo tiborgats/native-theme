@@ -91,6 +91,10 @@ mod shadow;
 #[cfg(feature = "spinner")]
 pub mod spinner;
 #[cfg(feature = "widgets")]
+mod switch_thumb;
+#[cfg(feature = "widgets")]
+mod switch_track;
+#[cfg(feature = "widgets")]
 mod tab_flares;
 #[cfg(feature = "widgets")]
 mod tab_indicator;
@@ -227,11 +231,17 @@ pub(crate) struct SwitchLook {
 pub(crate) struct SwitchSlide {
     /// The motion to a state, off or on: at rest, hovered and disabled.
     pub(crate) motions: [[Option<fade::Motion>; 2]; 3],
+    /// The track's own motions.
+    pub(crate) track: switch_track::TrackMotions,
     /// Right to left: off is the right end.
     pub(crate) rtl: bool,
+    /// The thumb's distance from the track's end it stands at
+    /// (`switch.thumb_inset`), [`switch_parts`]'s own where unstated.
+    pub(crate) inset: Option<f32>,
     /// `switch.slide_fill` `BreezeTrack`: while the thumb slides the track
     /// is filled as the unchecked one, the checked fill from its off end to
-    /// the thumb's far edge (K190); else it is the target state's at once.
+    /// the thumb's far edge (K190); else it goes to the target state's by
+    /// `track`.
     pub(crate) breeze_fill: bool,
     /// `button.interaction` `QAbstractButton`: a press gives the switch the
     /// focus, and Space and Select toggle it at the key's release (K177);
@@ -284,8 +294,8 @@ type SwitchStyle<'a> = Box<
     dyn Fn(&iced_core::Theme, iced_widget::toggler::Status) -> iced_widget::toggler::Style + 'a,
 >;
 
-/// The track's look a [`SwitchBox`] takes, off or on, while a key holds it
-/// pressed, or the pointer under `GtkButton`.
+/// The track's look a [`SwitchBox`] takes, off or on, while it is held
+/// pressed.
 #[cfg(feature = "widgets")]
 type PressedStyle<'a> = Box<dyn Fn(&iced_core::Theme, bool) -> iced_widget::toggler::Style + 'a>;
 
@@ -297,10 +307,12 @@ pub(crate) struct SwitchStyles<'a> {
     pub(crate) focused: SwitchStyle<'a>,
     /// Under the pointer, for a disabled one.
     pub(crate) pointed: SwitchStyle<'a>,
-    /// While a key holds it pressed.
+    /// While a key holds it pressed, the pointer away.
     pub(crate) pressed: PressedStyle<'a>,
-    /// While the pointer on it holds it pressed, under `GtkButton`.
-    pub(crate) clicked: PressedStyle<'a>,
+    /// While it is held pressed under the pointer.
+    pub(crate) pointer_pressed: PressedStyle<'a>,
+    /// The shadows round its thumb.
+    pub(crate) thumb: switch_thumb::ThumbShadows,
 }
 
 /// The switch [`switch_over()`] draws: one widget, as iced's `Toggler` is
@@ -331,12 +343,15 @@ struct SwitchState {
     focus: focus_ring::Focus,
     /// Space or Select went down while focused and is not yet released.
     key_held: bool,
-    /// The pointer's press on it under `GtkButton`, until its release.
+    /// A press that began on it is not yet released.
+    pointer_held: bool,
+    /// That press under `GtkButton`, whose release may change the switch.
     press: Option<SwitchPress>,
     /// With whether the pointer was on it, which a disabled one's status
     /// does not tell.
     last_status: Option<(iced_widget::toggler::Status, bool)>,
     thumb: Option<SwitchThumb>,
+    track: Option<switch_track::Track>,
 }
 
 /// A press of the pointer on a switch of GTK's.
@@ -437,6 +452,54 @@ impl<Message> SwitchBox<'_, Message> {
         thumb.position.is_running(now)
     }
 
+    /// What the track of a switch in `state` shows, the pointer `over` it or
+    /// not.
+    fn face(&self, state: Option<&SwitchState>, over: bool) -> (switch_track::Face, bool) {
+        use switch_track::Face;
+        let focused = state
+            .is_some_and(|state| state.focus.field && state.focus.window && state.focus.by_key);
+        let face = if self.on_toggle.is_none() {
+            if over {
+                Face::DisabledHovered
+            } else {
+                Face::Disabled
+            }
+        } else if over && state.is_some_and(|state| state.pointer_held || state.key_held) {
+            Face::PressedHovered
+        } else if state.is_some_and(|state| state.key_held) {
+            Face::Pressed
+        } else {
+            match (focused, over) {
+                (false, false) => Face::Rest,
+                (false, true) => Face::Hovered,
+                (true, false) => Face::Focused,
+                (true, true) => Face::FocusedHovered,
+            }
+        };
+        (face, self.is_toggled)
+    }
+
+    /// The look of a switch that shows `face`, off or on.
+    fn look(
+        &self,
+        theme: &iced_core::Theme,
+        (face, is_toggled): (switch_track::Face, bool),
+    ) -> iced_widget::toggler::Style {
+        use iced_widget::toggler::Status;
+        use switch_track::Face;
+        let styles = &self.styles;
+        match face {
+            Face::Rest => (styles.own)(theme, Status::Active { is_toggled }),
+            Face::Hovered => (styles.own)(theme, Status::Hovered { is_toggled }),
+            Face::Focused => (styles.focused)(theme, Status::Active { is_toggled }),
+            Face::FocusedHovered => (styles.focused)(theme, Status::Hovered { is_toggled }),
+            Face::Pressed => (styles.pressed)(theme, is_toggled),
+            Face::PressedHovered => (styles.pointer_pressed)(theme, is_toggled),
+            Face::Disabled => (styles.own)(theme, Status::Disabled { is_toggled }),
+            Face::DisabledHovered => (styles.pointed)(theme, Status::Disabled { is_toggled }),
+        }
+    }
+
     /// Where the thumb stands while it slides, as the last frame showed it;
     /// `None` at its end, and where the switch has been toggled since that
     /// frame, which shows the change at once until a frame takes it. A curve
@@ -459,8 +522,13 @@ impl<Message> SwitchBox<'_, Message> {
         use fade::Blend as _;
         let [off, on] = self.diameters;
         let rtl = self.slide.rtl;
-        let (track, from) = switch_parts(bounds, self.track_height, off, rtl);
-        let (_, to) = switch_parts(bounds, self.track_height, on, !rtl);
+        let (track, mut from) = switch_parts(bounds, self.track_height, off, rtl);
+        let (_, mut to) = switch_parts(bounds, self.track_height, on, !rtl);
+        if let Some(inset) = self.slide.inset {
+            let right = track.x + track.width - inset;
+            from.x = if rtl { right - off } else { track.x + inset };
+            to.x = if rtl { track.x + inset } else { right - on };
+        }
         let thumb = iced_core::Rectangle {
             x: from.x.blend(&to.x, position),
             y: from.y.blend(&to.y, position),
@@ -535,9 +603,11 @@ where
         iced_core::widget::tree::State::new(SwitchState {
             focus: focus_ring::Focus::default(),
             key_held: false,
+            pointer_held: false,
             press: None,
             last_status: None,
             thumb: None,
+            track: None,
         })
     }
 
@@ -597,7 +667,7 @@ where
             return;
         };
         let before = state.focus;
-        let held_before = (state.key_held, state.press.is_some());
+        let held_before = (state.key_held, state.pointer_held);
         state
             .focus
             .see(event, &[focus_ring::rings_stay(self.rings)], shell);
@@ -621,6 +691,15 @@ where
         }
         if self.on_toggle.is_none() {
             state.key_held = false;
+            state.pointer_held = false;
+        }
+        // Let go wherever the pointer is, whoever captured the release.
+        if matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
+        ) {
+            state.pointer_held = false;
         }
         if self.on_toggle.is_none() || !self.slide.gtk {
             state.press = None;
@@ -634,6 +713,7 @@ where
             match event {
                 // GTK's waits for the release, and takes no focus.
                 _ if pressed && self.slide.gtk && cursor.is_over(bounds) => {
+                    state.pointer_held = true;
                     state.press = cursor.position().map(|at| SwitchPress {
                         right: SwitchPress::on_right(bounds, at),
                         dragged: false,
@@ -666,6 +746,7 @@ where
                 // (`toggler.rs:333-343`), and gives it the focus where the
                 // theme states `button.interaction` `QAbstractButton`.
                 _ if pressed && cursor.is_over(bounds) => {
+                    state.pointer_held = true;
                     if self.slide.qt {
                         state.focus.focus();
                     }
@@ -715,14 +796,20 @@ where
         }
         let status = self.status(bounds, cursor);
         let shown = (status, cursor.is_over(bounds));
+        (state.focus).come_and_go(event, &[focus_ring::rings_stay(self.rings)], shell);
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.last_status = Some(shown);
-            if self.slide(state, status, *now) {
+            let face = self.face(Some(&*state), cursor.is_over(bounds));
+            let blends = state
+                .track
+                .get_or_insert_with(|| switch_track::Track::new(face, *now))
+                .go(face, &self.slide.track, *now);
+            if self.slide(state, status, *now) || blends {
                 shell.request_redraw();
             }
         } else if state.last_status.is_some_and(|last| last != shown)
             || state.focus != before
-            || (state.key_held, state.press.is_some()) != held_before
+            || (state.key_held, state.pointer_held) != held_before
         {
             shell.request_redraw();
         }
@@ -767,15 +854,6 @@ where
             Some(position) => self.parts(bounds, position),
             None => self.parts(bounds, self.end()),
         };
-        // Held by a key with the pointer away, or by the pointer on it.
-        let over = cursor.is_over(bounds);
-        let held = widgets::state_of::<SwitchState>(tree)
-            .filter(|_| self.on_toggle.is_some())
-            .and_then(|state| match (state.key_held, state.press) {
-                (true, _) if !over => Some(&self.styles.pressed),
-                (_, Some(_)) if over => Some(&self.styles.clicked),
-                _ => None,
-            });
         let style = if self.on_toggle.is_none() && cursor.is_over(bounds) {
             &self.styles.pointed
         } else if focus.is_some_and(|focus| focus.field && focus.window && focus.by_key) {
@@ -783,18 +861,18 @@ where
         } else {
             &self.styles.own
         };
-        let look = |is_toggled: bool| {
-            if let Some(held) = held {
-                return held(theme, is_toggled);
-            }
-            let status = match self.status(bounds, cursor) {
-                Status::Active { .. } => Status::Active { is_toggled },
-                Status::Hovered { .. } => Status::Hovered { is_toggled },
-                Status::Disabled { .. } => Status::Disabled { is_toggled },
-            };
-            style(theme, status)
-        };
-        let t = look(is_toggled);
+        let state = widgets::state_of::<SwitchState>(tree);
+        let shown = self.face(state, cursor.is_over(bounds));
+        let look = |is_toggled: bool| self.look(theme, (shown.0, is_toggled));
+        let mut t = look(is_toggled);
+        if let Some((fill, line, width)) = state
+            .and_then(|state| state.track.as_ref())
+            .and_then(|track| track.between(shown, |look| self.look(theme, look)))
+        {
+            t.background = fill.into();
+            t.background_border_color = line;
+            t.background_border_width = width;
+        }
         // The thumb takes the Active or the Disabled foreground, as iced's
         // toggler draws one thumb in every enabled status, and its line its
         // own status'.
@@ -847,20 +925,28 @@ where
         } else {
             fill(renderer, quad(track, line), t.background);
         }
-        fill(
+        let thumb_line = iced_core::Border {
+            color: t.foreground_border_color,
+            width: t.foreground_border_width,
+            radius: iced_core::border::Radius::new(thumb.width / 2.0),
+        };
+        if !self.styles.thumb.paint(
             renderer,
-            iced_core::renderer::Quad {
-                bounds: thumb,
-                border: iced_core::Border {
-                    color: t.foreground_border_color,
-                    width: t.foreground_border_width,
-                    radius: iced_core::border::Radius::new(thumb.width / 2.0),
+            thumb,
+            (thumb_style.foreground, thumb_line),
+            (is_toggled, self.on_toggle.is_some()),
+        ) {
+            fill(
+                renderer,
+                iced_core::renderer::Quad {
+                    bounds: thumb,
+                    border: thumb_line,
+                    shadow: iced_widget::container::Style::default().shadow,
+                    snap: iced_widget::container::Style::default().snap,
                 },
-                shadow: iced_widget::container::Style::default().shadow,
-                snap: iced_widget::container::Style::default().snap,
-            },
-            thumb_style.foreground,
-        );
+                thumb_style.foreground,
+            );
+        }
         let rounded = |ring: Option<focus_ring::RingLook>| {
             ring.map(|ring| focus_ring::RingLook {
                 radius: radius.top_left,

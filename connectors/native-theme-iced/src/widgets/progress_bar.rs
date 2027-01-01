@@ -19,6 +19,10 @@ use crate::fade::{Fade, Motion};
 use crate::paint::{Look, paint_part, rounded_or};
 use crate::{Mapped, Unmapped, padding_of, to_color};
 
+mod moving;
+
+use moving::Moving;
+
 /// The text Breeze measures the room of the value's text by
 /// (`progress_bar.label`): the box is as wide as the wider of the two.
 const WHOLE: &str = "100%";
@@ -31,8 +35,11 @@ pub(crate) struct ProgressBarLook {
     pub(crate) track: Look,
     /// The filled part of a known value.
     pub(crate) fill: Look,
-    /// The whole bar while the value is unknown.
+    /// The whole bar while the value is unknown, or the pieces that move in
+    /// it.
     pub(crate) busy: Look,
+    /// How the busy bar's fill moves, where the theme states it.
+    moving: Option<Moving>,
     /// The busy bar's stripes, where the theme states them in two colours.
     pub(crate) stripes: Option<Stripes>,
     /// The value's text, with no content.
@@ -53,6 +60,9 @@ pub(crate) struct ProgressBarLook {
     /// as the wider of it and "100%" on whole pixels, as high as "100%",
     /// the groove on a whole pixel in it (K237).
     qt_label: bool,
+    /// `progress_bar.label_layout` `GtkProgressBar`: the text above the
+    /// groove, which is as long as the bar.
+    label_above: bool,
     /// `progress_bar.short_fill` `BreezeCut` (K924): a filled part shorter
     /// than it is high is drawn that high long and cut at the value.
     short_cut: bool,
@@ -76,12 +86,11 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
     let [min_width, height] = track.min_size;
     let stated = |length: Option<f32>| length.filter(|length| length.is_finite());
     let groove = "progress_bar.track";
-    let own = iced_widget::progress_bar::primary(&Theme::Light).border;
-    let track_look = Look::of(
-        &rounded_or(track.clone(), own.radius.top_left),
-        groove,
-        None,
-    )?;
+    let radius = iced_widget::progress_bar::primary(&Theme::Light)
+        .border
+        .radius
+        .top_left;
+    let track_look = Look::of(&rounded_or(track.clone(), radius), groove, None)?;
     // The filled part is dimmed over the window, not over the groove it lies
     // on, which would show through it.
     let window = r.colors.window.background.map(to_color);
@@ -150,6 +159,7 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
         ),
         fill: filled(WidgetState::NONE)?,
         busy,
+        moving: Moving::of(r, state, radius)?,
         stripes,
         label: TextLine::new(r, &r.typography.over_body(Some(&label)), "").color_maybe(text),
         label_room: [bar.label_gap.or(r.layout.widget_gap), bar.label_end_inset]
@@ -162,6 +172,10 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
         qt_label: matches!(
             bar.label_layout,
             Some(native_theme::ProgressLabelLayout::QProgressBar)
+        ),
+        label_above: matches!(
+            bar.label_layout,
+            Some(native_theme::ProgressLabelLayout::GtkProgressBar)
         ),
         short_cut: matches!(
             bar.short_fill,
@@ -182,19 +196,26 @@ pub(crate) fn progress_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<Prog
 /// [`Self::label`] shows the value's text beside it.
 ///
 /// A bar whose value is unknown (`None`) is filled whole, in the look of
-/// `WidgetState::INDETERMINATE`; where the theme states
+/// `WidgetState::INDETERMINATE`. Where the theme states
+/// `progress_bar.busy_motion`, pieces of that look move in it, each as long
+/// and where `ProgressBarWidget::busy_spans` has it, from the side reading
+/// starts at, in the groove `progress_bar.track` states for `INDETERMINATE`;
+/// under `BusyMotion::Segments` the groove is drawn only where that has a
+/// fill. Without it, where the theme states
 /// `progress_bar.indeterminate_stripes`, as Breeze draws it (K56): bands of
 /// the stripes' width, in turn in that look and in the stripes' colour
 /// (their `disabled_color` in a disabled bar, where stated), moving one
 /// pair in `progress_bar.indeterminate_period_ms` in reading direction, or
 /// against it where the theme states `progress_bar.indeterminate_reversed`
 /// (kde-breeze's at a busy step duration whose move a frame is past half a
-/// pair: K532), a whole physical pixel at a time. They stand still where the period is
-/// unstated or 0, while the bar is out of view, and under reduced or no
-/// motion unless the theme states they move whatever the motion is
-/// (`progress_bar.indeterminate_ignores_motion`, kde-breeze's: K56, K110);
-/// where both colours are the same (Breeze's disabled bar, K223) the bar is
-/// that fill alone.
+/// pair: K532), a whole physical pixel at a time; where both colours are the
+/// same (Breeze's disabled bar, K223) the bar is that fill alone. Pieces and
+/// stripes stand still, the pieces as a bar filled whole, where the period
+/// is unstated or 0, where a piece's curve draws none
+/// ([`crate::widgets::transitions_unmapped`]), while the bar is out of view,
+/// and under reduced or no motion unless the theme states they move whatever
+/// the motion is (`progress_bar.indeterminate_ignores_motion`, kde-breeze's:
+/// K56, K110).
 ///
 /// ```rust,no_run
 /// use native_theme_iced::native_theme::ResolvedTheme;
@@ -257,7 +278,10 @@ impl ProgressBar {
     /// as the wider of the text and "100%", on whole pixels, the text
     /// centred in it, and an empty text keeps its room; else the box is the
     /// text's own. The bar is then as high as the text where
-    /// that is higher than the groove, which lies in the middle. A bar
+    /// that is higher than the groove, which lies in the middle. Where it
+    /// states `GtkProgressBar` the text stands above the groove instead,
+    /// from the side reading starts at, `progress_bar.label_gap` between the
+    /// two and the groove as long as the bar. A bar
     /// whose value is unknown shows none and keeps none. The text is lettered
     /// in `typography.body` where the theme states no letters for
     /// `progress_bar.label`; its font is the theme's with the `system-fonts`
@@ -347,8 +371,8 @@ struct State {
     /// A known value, on its way where the theme moves it, and the time of
     /// the last frame.
     known: Option<(Fade<f32>, Instant)>,
-    /// While moving stripes are shown: when they set off, and the time of
-    /// the last frame.
+    /// While a busy bar moves: when it set off, and the time of the last
+    /// frame.
     busy: Option<(Instant, Instant)>,
     /// The label's box's width at the last layout ([`ProgressBar::label_box`]).
     label_width: Option<f32>,
@@ -509,10 +533,31 @@ where
             let groove = layout::Node::new(size);
             return layout::Node::with_children(size, vec![groove]);
         };
+        let [gap, inset] = look.label_room;
+        if look.label_above {
+            let height = label_box.height + gap + look.height;
+            let size = limits.resolve(self.width, height, Size::new(0.0, height));
+            let text = Widget::<Message, Theme, Renderer>::layout(
+                &mut line,
+                tree,
+                renderer,
+                &layout::Limits::new(Size::ZERO, Size::new(size.width, label_box.height)),
+            );
+            let start = if look.rtl {
+                size.width - text.size().width
+            } else {
+                0.0
+            };
+            let groove = layout::Node::new(Size::new(size.width, look.height))
+                .move_to(Point::new(0.0, size.height - look.height));
+            return layout::Node::with_children(
+                size,
+                vec![groove, text.move_to(Point::new(start, 0.0))],
+            );
+        }
         let room = label_box.width;
         let height = look.height.max(label_box.height);
         let size = limits.resolve(self.width, height, Size::new(0.0, height));
-        let [gap, inset] = look.label_room;
         let width = (size.width - room - gap - inset).max(0.0);
         let text = Widget::<Message, Theme, Renderer>::layout(
             &mut line,
@@ -569,27 +614,36 @@ where
         let Event::Window(window::Event::RedrawRequested(now)) = event else {
             return;
         };
-        let moving = self
-            .look()
+        let look = self.look();
+        let stripes = look
             .stripes
             .as_ref()
             .and_then(|stripes| Some((stripes.width, stripes.period?)));
+        let moves = match &look.moving {
+            Some(moving) => moving.moves(),
+            None => stripes.is_some(),
+        };
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
         let Some(value) = self.value else {
             state.known = None;
-            let Some((width, period)) = moving else {
+            if !moves {
                 state.busy = None;
                 return;
-            };
+            }
             let (start, last) = state.busy.get_or_insert((*now, *now));
             *last = *now;
             let shown = layout
                 .children()
                 .next()
                 .is_some_and(|groove| groove.bounds().intersects(viewport));
-            if shown {
+            if !shown {
+                return;
+            }
+            if let Some(moving) = &look.moving {
+                moving.ask(shell, (now.saturating_duration_since(*start), *now));
+            } else if let Some((width, period)) = stripes {
                 let pair = pair_of(width, crate::scale::current());
                 let steps = steps_in(now.saturating_duration_since(*start), period, pair);
                 if let Some(next) = step_at(*start, steps, period, pair) {
@@ -646,7 +700,15 @@ where
                 );
             });
         }
-        paint_part(renderer, bounds, &look.track);
+        // The motion of the fill, where the value is unknown.
+        let moving = look.moving.as_ref().filter(|_| self.value.is_none());
+        let groove = match moving {
+            Some(moving) => moving.groove.as_ref(),
+            None => Some(&look.track),
+        };
+        if let Some(groove) = groove {
+            paint_part(renderer, bounds, groove);
+        }
         let [top, right, bottom, left] = look.padding;
         let room = Rectangle {
             x: bounds.x + left,
@@ -655,6 +717,15 @@ where
             height: bounds.height - top - bottom,
         };
         if !(room.width > 0.0 && room.height > 0.0) {
+            return;
+        }
+        if let Some(moving) = moving {
+            let elapsed = match state_of::<State>(tree).and_then(|state| state.busy) {
+                Some((start, now)) => now.saturating_duration_since(start),
+                None => Duration::ZERO,
+            };
+            let at = (elapsed, look.rtl);
+            moving.paint(renderer, room, &look.busy, at, viewport);
             return;
         }
         let Some(value) = self.value else {

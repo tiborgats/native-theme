@@ -260,7 +260,8 @@ fn a_line_stated_for_every_side_alike_is_drawn_on_the_contents_edge() -> TestRes
                     let (window, _) = three(&r, 0)?;
                     let (bar, rows) = nodes(&window);
                     let first = rows.first().ok_or("no row")?.bounds();
-                    let [top, right, _, left] = inset;
+                    // Off a line narrower than a pixel by a whole one.
+                    let [top, right, _, left] = crate::widgets::row::off_the_line(inset, drawn);
                     assert!(
                         (first.y - bar.y - top).abs() < 0.01
                             && (first.x - bar.x - left).abs() < 0.01
@@ -374,10 +375,7 @@ fn the_side_bars_frame_and_rows_are_rounded_as_stated() -> TestResult {
 #[test]
 fn the_side_bar_is_the_stated_width() -> TestResult {
     let mut r = kde();
-    assert_eq!(
-        r.sidebar.width,
-        Some(native_theme::SidebarWidth::Fixed(300.0))
-    );
+    assert_eq!(r.sidebar.width, Some(SidebarWidth::Fixed(300.0)));
     let (window, _) = three(&r, 0)?;
     assert_eq!(nodes(&window).0.width, 300.0);
     let (window, _) = bar_of(
@@ -397,6 +395,53 @@ fn the_side_bar_is_the_stated_width() -> TestResult {
         .fold(0.0, f32::max);
     assert!(bar.width < 300.0, "{}", bar.width);
     assert!(bar.width >= widest, "{} {widest}", bar.width);
+    Ok(())
+}
+
+/// GNOME's side bar is a quarter of the window, no less than 180 and no
+/// more than 280 wide (measured/gnome.md R10); macOS' 15 %, no less than
+/// 140. Under a [`crate::window_scale`] it is that part of the window,
+/// wherever it stands, else of its room; `width()` sets another. Without
+/// the reader the bar is its widest row's width in every case.
+#[test]
+fn the_side_bar_is_a_part_of_the_window_wide() -> TestResult {
+    let share = |of_window, least, greatest| native_theme::SidebarWidth::Fraction {
+        of_window,
+        least,
+        greatest,
+    };
+    let bar =
+        |r: &ResolvedTheme| SideBar::new(r, LABELS.map(|t| ListRow::new(label(t))), 0, |_| ());
+    let gnome = share(0.25, 180.0, Some(280.0));
+    let mac = share(0.15, 140.0, None);
+    for (stated, window, want) in [
+        (gnome, 600.0, 180.0),
+        (gnome, 1000.0, 250.0),
+        (gnome, 1280.0, 280.0),
+        (mac, 800.0, 140.0),
+        (mac, 2000.0, 300.0),
+    ] {
+        let mut r = kde();
+        r.sidebar.width = Some(stated);
+        let size = Size::new(window, 200.0);
+        // Beside 100 of other content the window's width still holds.
+        let row: El<'_> = iced_widget::row![
+            iced_widget::Space::new().width(100.0),
+            Element::from(bar(&r)?)
+        ]
+        .into();
+        let scaled = Window::new(crate::window_scale(Some(1.0), row), size)?;
+        let widths = |window: &Window<'_>| -> Vec<f32> {
+            (Layout::new(&window.node).children())
+                .map(|child| child.bounds().width)
+                .collect()
+        };
+        assert_eq!(widths(&scaled), vec![100.0, want], "{stated:?} {window}");
+        let bare = Window::new(bar(&r)?.into(), size)?;
+        assert_eq!(nodes(&bare).0.width, want, "{stated:?} {window}, its room");
+        let set = Window::new(bar(&r)?.width(200.0).into(), size)?;
+        assert_eq!(nodes(&set).0.width, 200.0, "width()");
+    }
     Ok(())
 }
 

@@ -21,6 +21,8 @@ use crate::widgets::window_scale;
 
 mod gtk;
 mod keys;
+mod row;
+mod step_button;
 mod winui;
 
 const ID: &str = "number";
@@ -1443,7 +1445,7 @@ fn the_arrows_fade_each_by_itself() -> TestResult {
             .children
             .first()
             .and_then(state_of::<State<P>>);
-        let arrows = StepArrows::of(&app.r);
+        let arrows = StepArrows::of(&app.r).ok()?;
         state.and_then(|state| {
             let shown = state.shown?.get(index).copied()?;
             arrows

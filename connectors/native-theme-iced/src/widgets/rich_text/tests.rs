@@ -240,8 +240,9 @@ fn the_documents_blocks_stand_the_themes_spacing_apart() -> TestResult {
             );
         }
     }
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert!(r.rich_text.block_spacing.is_none());
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.rich_text.block_spacing = None;
+    r.rich_text.layout = None;
     let own = Settings::with_text_size(14.0, Style::from(&Theme::Light));
     assert_eq!(RichText::new(&r, Plain)?.settings(own).spacing, own.spacing);
     Ok(())

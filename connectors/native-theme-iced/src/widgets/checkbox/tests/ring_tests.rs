@@ -11,6 +11,8 @@ use native_theme::{
 use super::*;
 use crate::widgets::text_field::tests::Swatch;
 
+mod turn;
+
 const RED: Color = Color::from_rgb(1.0, 0.0, 0.0);
 const GREEN: Color = Color::from_rgb(0.0, 1.0, 0.0);
 
@@ -34,7 +36,10 @@ fn ring(timeout_ms: Option<u32>) -> FocusIndicator {
 /// state `focus` while focused, and which takes the focus: the preset states
 /// no `button.interaction`.
 fn ringed(focus: Option<FocusIndicator>, direction: Direction) -> ResolvedTheme {
-    let part = PartPatch::new().focus(focus.map(Arc::new));
+    // Corners small enough that the ring has straight sides.
+    let part = PartPatch::new()
+        .focus(focus.map(Arc::new))
+        .corners(native_theme::Corners::uniform(4.0));
     let patch = ThemePatch::new()
         .checkbox(
             CheckboxRule::new()
@@ -259,6 +264,24 @@ fn a_container_may_state_no_ring() -> TestResult {
             Some(crate::Unmapped(home)),
             "{which:?}"
         );
+    }
+    Ok(())
+}
+
+/// A container stated to draw a line under its label, over an indicator that
+/// states no focus, draws the line alone: the theme's `focus_ring` does not
+/// go round the whole beside it.
+#[test]
+fn a_containers_line_has_no_ring_beside_it() -> TestResult {
+    let mut line = ring(None);
+    line.kind = FocusKind::Underline;
+    let r = ringed(Some(line), Direction::Ltr);
+    for which in [Control::Checkbox, Control::Radio] {
+        let look = toggle_look(&r, which)?;
+        let lines = look.container.underlines.iter();
+        assert!(lines.clone().all(Option::is_some), "{which:?}");
+        assert_eq!(look.container.rings, (None, None), "{which:?}");
+        assert_eq!(look.rings, (None, None), "{which:?}");
     }
     Ok(())
 }

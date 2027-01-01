@@ -203,7 +203,8 @@
       "antialiasing": null,
       "hinting": null,
       "subpixel_order": null,
-      "smoothing": null
+      "smoothing": null,
+      "coverage": "linear"
     },
     "composition_underline": {
       "kind": "underline",
@@ -399,7 +400,9 @@
     },
     "tiled": {
       "keeps_shadows": true,
-      "squares_every_corner": true
+      "squares_every_corner": true,
+      "line": null,
+      "line_inset": null
     },
     "fullscreen_title_bar": false,
     "tools_area_placement": "qt_main_window",
@@ -411,6 +414,7 @@
       "left": 0.0
     },
     "title_place": null,
+    "inactive_content_opacity": null,
     "frame": {
       "fill": "#31363b",
       "corners": 5.0,
@@ -3093,6 +3097,7 @@
     "idle_line_weight": 0.5,
     "track_painted_width": null,
     "interaction": "q_scroll_bar",
+    "reveal": null,
     "track": {
       "base": {
         "fill": "#00000000"
@@ -4106,6 +4111,9 @@
         }
       ]
     },
+    "check": {
+      "base": {}
+    },
     "submenu_arrow": {
       "base": {
         "size": 10.0,
@@ -4869,6 +4877,7 @@
     "header_min_section_size": 49.0,
     "interaction": "qt_item_view",
     "takes_focus_at_press": null,
+    "selects_at_press": null,
     "container": {
       "exclusive": [
         [
@@ -6024,6 +6033,7 @@
     "icon_text_gap": 7.0,
     "icon_room": 2.0,
     "interaction": "k_page_view",
+    "selects_at_press": null,
     "container": {
       "base": {
         "fill": "#232629",
@@ -6958,6 +6968,7 @@
     },
     "interaction": "q_combo_box",
     "chevron_shape": null,
+    "item_check_place": null,
     "field": {
       "exclusive": [
         [
@@ -7392,6 +7403,9 @@
           }
         }
       ]
+    },
+    "item_check": {
+      "base": {}
     },
     "selection_indicator": {
       "base": {}
@@ -8046,6 +8060,9 @@
     "title_close_gap": 4.0,
     "button_row_stacks": false,
     "button_row_shares": "equal_up_to_natural",
+    "button_row_most": null,
+    "button_stack_gap": null,
+    "text_align": null,
     "interaction": "kirigami_dialog",
     "panel": {
       "fill": "#232629",
@@ -8101,7 +8118,8 @@
     "icon": {
       "size": 64.0
     },
-    "button_row": {}
+    "button_row": {},
+    "button": {}
   },
   "tooltip": {
     "origin": "native",
@@ -8176,7 +8194,9 @@
     "disabled_color": "srgb(0.41568628, 0.41568628, 0.41568628, 0.5)",
     "diameter": 32.0,
     "min_diameter": 16.0,
+    "max_diameter": null,
     "stroke_width": 2.0,
+    "stroke_scales": null,
     "room": 36.0,
     "icon_sizes": [
       16.0,
@@ -8407,6 +8427,7 @@
     "icon_text_gap": 8.0,
     "fill_corners": 3.0,
     "icon_centred_up_to": 37.0,
+    "label_align": null,
     "container": {
       "base": {
         "corners": 5.0,
@@ -9179,7 +9200,14 @@
       }
     },
     "popup_date_actions": true,
-    "interaction": "k_date_picker"
+    "interaction": "k_date_picker",
+    "container": {},
+    "day": {
+      "base": {}
+    },
+    "day_label": {
+      "base": {}
+    }
   },
   "rich_text": {
     "origin": "native",

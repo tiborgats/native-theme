@@ -1648,8 +1648,23 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   (gpui_renderer_wgpu 0.3.0 and gpui-fast-wgpu 0.1.23 `cosmic_text_system.rs`,
   `rasterize_glyph`, `layout_line_no_separators`), and the subpixel order is the
   platform's, read from the output (gpui_platform_linux 0.3.0 `window.rs`):
-  the theme only switches LCD on or off. A theme that states no rendering,
-  as every bundled preset, leaves the application's mode.
+  the theme only switches LCD on or off. A theme that states neither
+  antialiasing nor a subpixel order leaves the application's mode. windows-11
+  states greyscale, as WinUI draws its text greyscale with ClearType on too:
+  gpui's text then has no LCD colours on Windows or elsewhere, and a mode the
+  application set itself is replaced while the theme is installed. How a
+  glyph's coverage becomes its alpha (`typography.rendering.coverage`) has no
+  public setting: gpui's wgpu renderer corrects it by a gamma and a contrast
+  only its environment variables change (`GPUI_FONTS_GAMMA`,
+  `GPUI_FONTS_GRAYSCALE_ENHANCED_CONTRAST`,
+  `GPUI_FONTS_SUBPIXEL_ENHANCED_CONTRAST`; gpui_renderer_wgpu 0.3.0
+  `wgpu_renderer.rs`), so there dark text is lighter than GNOME's and KDE's and
+  light text heavier, as both lay the coverage as it is. Unset, the variables
+  stand at a gamma of 1.8 and a greyscale contrast of 1, what windows-11
+  states for its greyscale text. On Windows gpui takes the gamma and the
+  contrasts of DirectWrite's own settings instead (gpui_platform_windows 0.3.0
+  `direct_write.rs`, `system_font_rendering_params`), whatever the theme
+  states.
 - **A text's width as Qt measures it:** where the theme states
   `typography.text_metrics` `QtFontMetrics` (kde-breeze), a
   `widgets::DropDown` sized to its rows measures each row and its placeholder as KDE's Qt does

@@ -302,7 +302,8 @@ pub(crate) struct ToggleLook {
     /// the control toggles at the pointer's release, Space and Select
     /// toggle it at the key's release and a press gives it the focus
     /// (K177); else it answers as iced's own `checkbox` and `radio`: at a
-    /// left press, no key, no focus at a press.
+    /// left press, no key, no focus at a press. Held, it is drawn pressed
+    /// either way.
     pub(crate) qt: bool,
     /// Whether it states `GtkButton`: as Qt's, but Space and Return toggle
     /// the control at the key's press, and do nothing on a chosen radio
@@ -396,9 +397,9 @@ pub(crate) struct ContainerLook {
     /// The ring round it at `FOCUSED` and at `FOCUS_VISIBLE`, where it
     /// states one.
     pub(crate) rings: (Option<RingLook>, Option<RingLook>),
-    /// Whether at `FOCUSED` and at `FOCUS_VISIBLE` it states a focus that
-    /// is no line, its ring or none: the theme's `focus_ring` does not go
-    /// round the whole control then.
+    /// Whether at `FOCUSED` and at `FOCUS_VISIBLE` it states a focus, a
+    /// line, a ring or none: the theme's `focus_ring` does not go round the
+    /// whole control then.
     rings_itself: [bool; 2],
     /// Its fades, where the theme states them.
     fades: Option<FlagRuns>,
@@ -454,7 +455,7 @@ impl ContainerLook {
             }
             match part.focus.as_deref() {
                 Some(line) if line.kind == FocusKind::Underline => {
-                    crate::mapping::underline_look(line, &homes).map(ContainerFocus::Line)
+                    crate::mapping::underline_look(r, line, &homes).map(ContainerFocus::Line)
                 }
                 _ => {
                     let radius = container_look(r, control, q)?.radius();
@@ -481,7 +482,7 @@ impl ContainerLook {
             min_size: Size::new(width, height),
             underlines: [pointer.line(), key.line()],
             rings: (pointer.ring(), key.ring()),
-            rings_itself: [pointer, key].map(|focus| matches!(focus, ContainerFocus::Ring(_))),
+            rings_itself: [pointer, key].map(|focus| !matches!(focus, ContainerFocus::Unstated)),
             fades: FlagRuns::of(
                 r,
                 rest.stated_fades(),
@@ -489,14 +490,6 @@ impl ContainerLook {
                 MIXED.union(PartStated::FOCUS),
             ),
         })
-    }
-
-    /// The line a container at `state` shows.
-    fn underline(&self, state: WidgetState) -> Option<UnderlineLook> {
-        let [pointer, key] = self.underlines;
-        let focus = Focus::of(state);
-        let line = if focus.by_key { key } else { pointer };
-        line.filter(|line| focus.underlines(line))
     }
 }
 
@@ -1337,6 +1330,8 @@ where
             rings_stay(self.look.container.rings),
             lines_stay(self.look.container.underlines),
         ];
+        // How the indicators come and go is taken in below, once this event
+        // has changed the focus.
         state.focus.see(event, &stays, shell);
         // Alt and the label's letter, as the window marked it: toggled,
         // checked or focused, the focus shown as a key's (K617, K618).
@@ -1413,16 +1408,28 @@ where
         // Where the theme states no `button.interaction`, iced's own
         // `checkbox`'s and `radio`'s: toggled at a left press, no key, no
         // focus at a press (iced_widget 0.14.2 `src/checkbox.rs`,
-        // `src/radio.rs`, `update`).
+        // `src/radio.rs`, `update`). The release then only ends the pressed
+        // look, whoever captured it.
         let (qt, gtk) = (self.look.qt, self.look.gtk);
+        if !(qt || gtk)
+            && matches!(
+                event,
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                    | Event::Touch(
+                        touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }
+                    )
+            )
+        {
+            state.pressed = false;
+        }
         if enabled && !shell.is_event_captured() {
             match event {
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                 | Event::Touch(touch::Event::FingerPressed { .. }) => {
                     if cursor.is_over(bounds) {
+                        state.pressed = true;
                         if qt || gtk {
                             state.focus.focus();
-                            state.pressed = true;
                         } else if let Some(message) = &self.message {
                             shell.publish(message.clone());
                         }
@@ -1496,6 +1503,7 @@ where
             state.key_held = false;
         }
         let pointer = self.pointer(state, bounds, cursor);
+        state.focus.come_and_go(event, &stays, shell);
         if let Event::Window(window::Event::RedrawRequested(now)) = event {
             state.pointer = Some(pointer);
             let shown = self.shown(state);
@@ -1580,9 +1588,7 @@ where
             };
             if let Some((line, weight)) =
                 faded_focus(container.fades.as_ref(), &state.container, shown, |state| {
-                    container
-                        .underline(state)
-                        .filter(|line| focus.shown_as(state).underlines(line))
+                    focus.shown_as(state).underlined(container.underlines)
                 })
                 && let Some(quad) = line.quad(text, clip, crate::scale::current())
             {

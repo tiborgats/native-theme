@@ -16,6 +16,8 @@ use crate::widgets::tool_bar;
 
 mod gtk;
 mod held;
+mod pressed_toggle;
+mod tool_focus;
 
 const SIZE: Size = Size::new(320.0, 120.0);
 const ID: &str = "button";
@@ -794,7 +796,7 @@ fn an_icon_only_tool_button_takes_the_stated_least_size() -> TestResult {
 
 /// A tool button takes the push button's padding and corners,
 /// `button.body(NONE)`'s, on each side `toolbar.button(NONE)` states none
-/// (windows-11, the macOS presets, material-3): material-3's 24 px icon in
+/// (material-3 among the presets): material-3's 24 px icon in
 /// 24 a side is 72 wide, and [`crate::styles::toolbar_button`] rounds it as
 /// the push button.
 #[test]
@@ -833,9 +835,7 @@ fn a_tool_button_without_a_padding_takes_the_push_buttons() -> TestResult {
             }
         }
     }
-    for preset in [Preset::Windows11, Preset::MacosTahoe, Preset::Material3] {
-        assert!(unstated.contains(&preset), "{preset:?} states a padding");
-    }
+    assert!(unstated.contains(&Preset::Material3), "{unstated:?}");
     let r = native_theme::Theme::preset(Preset::Material3).resolve(&ThemeContext::light());
     let handle = svg::Handle::from_memory(SQUARE.as_bytes());
     let tool: Ours = Button::icon_only(&r, ButtonKind::Toolbar, Icon::in_text_color(handle))?;
@@ -1778,6 +1778,53 @@ fn a_disabled_button_holds_no_focus() -> TestResult {
     let _ = window.redraw_at(Instant::now());
     let state = state_of::<State>(&window.tree).ok_or("no state")?;
     assert!(!state.focus.field);
+    Ok(())
+}
+
+/// A button disabled while it holds the focus loses it in the next frame,
+/// and its ring of 200 ms leaves from that frame on, each next one asked for.
+/// Taken in before the focus is dropped, the ring would be gone in that frame
+/// with no other asked for, and come back whole in a later one.
+#[test]
+fn a_ring_only_fades_on_a_button_that_is_disabled() -> TestResult {
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.button.interaction = Some(native_theme::ButtonInteraction::QAbstractButton);
+    r.focus_ring.transition = Some(native_theme::Transition {
+        duration_ms: 200,
+        delay_ms: 0,
+        timing: native_theme::Timing::Linear,
+    });
+    let rings = button_look(&r, ButtonKind::Plain)?.rings;
+    let whole = rings.1.ok_or("no ring")?.color.a;
+    let alpha = |window: &Window<'_>| {
+        let focus = state_of::<State>(&window.tree)?.focus;
+        Some(focus.shown(rings.0, rings.1)?.color.a)
+    };
+    let mut window = Window::new(framed(labelled(&r, ButtonKind::Plain, true)?), SIZE)?;
+    let _ = window.event(
+        key_press(key::Named::Tab, false),
+        mouse::Cursor::Unavailable,
+    );
+    window.focus(ID);
+    let start = Instant::now() + Duration::from_secs(1);
+    let _ = window.redraw_at(start);
+    assert_eq!(alpha(&window), Some(whole));
+
+    window.rebuild(framed(labelled(&r, ButtonKind::Plain, false)?));
+    for (ms, part) in [(1000, 1.0), (1100, 0.5)] {
+        let asked = window.redraw_at(start + Duration::from_millis(ms)).asked;
+        let got = alpha(&window).ok_or(format!("no ring at {ms}"))?;
+        assert!((got - whole * part).abs() < 1e-3, "{got} at {ms}");
+        assert_eq!(
+            asked,
+            iced_core::window::RedrawRequest::NextFrame,
+            "at {ms}"
+        );
+    }
+    for ms in [1200, 5000] {
+        let _ = window.redraw_at(start + Duration::from_millis(ms));
+        assert_eq!(alpha(&window), None, "at {ms}");
+    }
     Ok(())
 }
 

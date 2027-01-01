@@ -7,10 +7,10 @@ use iced_core::Background;
 use iced_core::Color as IcedColor;
 use native_theme::{
     ButtonRule, ButtonVariant, CheckboxRule, Color, ComboBoxRule, Corners, ExpanderRule,
-    GradientStop, InputRule, LinkRule, MaterialKind, MaterialSpec, MenuRule, Paint, PaintLayer,
-    PartPatch, PartStated, Preset, RadioRule, ResolvedTheme, ScrollbarRule, SegmentedControlRule,
-    ShadowLayer, SliderRule, StatusKind, Stroke, StrokeAlign, SwitchRule, TextPatch, TextStated,
-    Theme, ThemeContext, ThemePatch, ToolbarRule, WidgetState,
+    GradientStop, IconPatch, InputRule, LinkRule, MaterialKind, MaterialSpec, MenuRule, Paint,
+    PaintLayer, PartPatch, PartStated, Preset, RadioRule, ResolvedTheme, ScrollbarRule,
+    SegmentedControlRule, ShadowLayer, SliderRule, StatusKind, Stroke, StrokeAlign, SwitchRule,
+    TextPatch, TextStated, Theme, ThemeContext, ThemePatch, ToolbarRule, WidgetState,
 };
 
 use super::super::borders::{line, line_or_none};
@@ -417,13 +417,18 @@ fn a_disabled_toolbar_button_takes_the_disabled_stroke() -> TestResult {
 /// A disabled toolbar button, off or checked, the theme draws as the
 /// enabled one has its fill and its outline faded by
 /// `colors.disabled_opacity`; one with a disabled look of its own is drawn
-/// in it. Of the presets adwaita's checked one alone has a fill that is
-/// faded.
+/// in it. Every preset, and adwaita with one look for every state, whose
+/// fill is faded.
 #[test]
 fn a_disabled_toolbar_button_drawn_as_the_enabled_one_is_faded() -> TestResult {
     use iced_widget::button::Status;
+    let alike = ThemePatch::new().toolbar(ToolbarRule::new().button(every_state()));
+    let alike = Theme::preset(Preset::Adwaita)
+        .with_patch(alike)
+        .resolve(&ThemeContext::light());
     let mut faded = Vec::new();
-    for (preset, r) in every_preset() {
+    let themes = every_preset().into_iter();
+    for (preset, r) in themes.chain([(Preset::Adwaita, alike)]) {
         let theme = to_theme(&r)?;
         for (checked, on) in [(false, WidgetState::NONE), (true, WidgetState::CHECKED)] {
             let [enabled, off] = [on, on | WidgetState::DISABLED].map(|s| r.toolbar.button(s));
@@ -452,7 +457,9 @@ fn a_disabled_toolbar_button_drawn_as_the_enabled_one_is_faded() -> TestResult {
             }
         }
     }
-    assert_eq!(faded, [(Preset::Adwaita, true)]);
+    for checked in [false, true] {
+        assert!(faded.contains(&(Preset::Adwaita, checked)), "{faded:?}");
+    }
     Ok(())
 }
 
@@ -744,13 +751,15 @@ fn a_solid_over_a_material_is_drawn_in_the_topmost_opaque_layer() -> TestResult 
     Ok(())
 }
 
-/// Layers that are all gradients have no single colour: a style iced
-/// draws in one colour reports them `Unmapped` at their home (spec §10,
-/// rule 4), never iced's own fill in their place.
+/// Layers that are all gradients and no one linear gradient, here a radial
+/// one, have no single colour: a style iced draws in one colour reports them
+/// `Unmapped` at their home (spec §10, rule 4), never iced's own fill in
+/// their place.
 #[test]
 fn an_all_gradient_fill_is_unmapped() -> TestResult {
-    let gradient = Paint::layers(vec![PaintLayer::LinearGradient {
-        angle_deg: 90.0,
+    let gradient = Paint::layers(vec![PaintLayer::RadialGradient {
+        center: [0.5, 0.5],
+        radius: 0.5,
         stops: Arc::from(vec![
             GradientStop {
                 offset: 0.0,
@@ -796,6 +805,62 @@ fn an_all_gradient_fill_is_unmapped() -> TestResult {
         super::toolbar(&r).err(),
         Some(super::super::Unmapped("toolbar.bar(NONE).fill"))
     );
+    Ok(())
+}
+
+/// One linear gradient, macOS 15's blue default button's (fits-accents.md
+/// G1), reaches iced's own button, check box, radio button and toggler as
+/// iced's gradient at its angle and stops, and the flat fill of a state that
+/// states one stays flat. Without [`super::shown`] each had the gradient's
+/// middle colour.
+#[test]
+fn a_linear_gradient_reaches_iceds_own_widgets() -> TestResult {
+    use iced_widget::{button, checkbox, radio, toggler};
+    let (top, foot) = (
+        Color::from_srgb8(0x2c, 0x93, 0xff, 255),
+        Color::from_srgb8(0x00, 0x79, 0xff, 255),
+    );
+    let fill = PartPatch::new().fill(Paint::layers(vec![PaintLayer::LinearGradient {
+        angle_deg: 180.0,
+        stops: Arc::from(
+            [(0.0, top), (1.0, foot)].map(|(offset, color)| GradientStop { offset, color }),
+        ),
+        blend: Default::default(),
+    }]));
+    let on = WidgetState::CHECKED;
+    let patch = ThemePatch::new()
+        .button(
+            ButtonRule::new()
+                .states(WidgetState::DEFAULT)
+                .body(fill.clone()),
+        )
+        .checkbox(CheckboxRule::new().states(on).indicator(fill.clone()))
+        .radio(RadioRule::new().states(on).indicator(fill.clone()))
+        .switch(SwitchRule::new().states(on).track(fill));
+    let r = Theme::preset(Preset::Adwaita)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let theme = to_theme(&r)?;
+    let drawn = [
+        super::button_default(&r)?(&theme, button::Status::Active)
+            .background
+            .ok_or("no fill")?,
+        super::checkbox(&r)?(&theme, checkbox::Status::Active { is_checked: true }).background,
+        super::radio(&r)?(&theme, radio::Status::Active { is_selected: true }).background,
+        super::toggler(&r)?(&theme, toggler::Status::Active { is_toggled: true }).background,
+    ];
+    for background in drawn {
+        let Background::Gradient(iced_core::Gradient::Linear(linear)) = background else {
+            return Err(format!("{background:?} is no gradient").into());
+        };
+        assert!((linear.angle.0 - std::f32::consts::PI).abs() < 1e-6);
+        let stops: Vec<_> = (linear.stops.iter().flatten())
+            .map(|stop| (stop.offset, stop.color))
+            .collect();
+        assert_eq!(stops, [(0.0, to_color(top)), (1.0, to_color(foot))]);
+    }
+    let off = super::checkbox(&r)?(&theme, checkbox::Status::Active { is_checked: false });
+    assert!(matches!(off.background, Background::Color(_)));
     Ok(())
 }
 
@@ -938,11 +1003,11 @@ fn an_unstated_state_is_iceds_change_to_the_secondary_button() -> TestResult {
 }
 
 /// A hovered or pressed link whose theme states no fill and no label for
-/// the state takes, of iced's own text button, what iced changes for the
-/// status (iced_widget 0.14.2 `button::text`: the hovered label, and
-/// nothing pressed), and keeps its fill and label at rest for the rest.
+/// the state keeps its own at rest: iced's own text button (iced_widget
+/// 0.14.2 `button::text`) changes its label alone, to 80 % of the window's
+/// under the pointer, which the link does not take.
 #[test]
-fn an_unstated_state_is_iceds_change_to_the_text_button() -> TestResult {
+fn a_link_unstated_under_the_pointer_keeps_its_label() -> TestResult {
     use iced_widget::button::Status;
     let patch = ThemePatch::new().link(
         LinkRule::new()
@@ -958,12 +1023,37 @@ fn an_unstated_state_is_iceds_change_to_the_text_button() -> TestResult {
         assert_ne!(hovered.text_color, rest.text_color, "{preset:?}");
         assert_eq!(hovered.background, rest.background, "{preset:?}");
 
-        let style = link(&theme, Status::Hovered);
-        assert_eq!(style.background, fill, "{preset:?}");
-        assert_eq!(style.text_color, hovered.text_color, "{preset:?}");
-        let style = link(&theme, Status::Pressed);
-        assert_eq!(style.background, fill, "{preset:?}");
-        assert_eq!(style.text_color, to_color(LABEL), "{preset:?}");
+        for status in [Status::Hovered, Status::Pressed] {
+            let style = link(&theme, status);
+            assert_eq!(style.background, fill, "{preset:?} {status:?}");
+            assert_eq!(style.text_color, to_color(LABEL), "{preset:?} {status:?}");
+        }
+    }
+    Ok(())
+}
+
+/// A flat button whose theme states a label at rest alone keeps it under the
+/// pointer and pressed, where iced's own flat button dims its label to 80 %
+/// under the pointer; what the theme states for a state stands.
+#[test]
+fn a_flat_label_unstated_in_a_state_is_the_one_at_rest() -> TestResult {
+    use crate::toolkit::styles::flat_label;
+    use iced_widget::button::{Status, text};
+    let theme = iced_core::theme::Theme::Light;
+    let (rest, stated) = (to_color(LABEL), to_color(DISTINCT));
+    let own = |status| text(&theme, status).text_color;
+    assert_ne!(own(Status::Hovered), own(Status::Active));
+    for status in [Status::Active, Status::Hovered, Status::Pressed] {
+        let kept = flat_label(None, Some(rest), &theme, status);
+        assert_eq!(kept, rest, "{status:?}");
+        let kept = flat_label(None, None, &theme, status);
+        assert_eq!(kept, own(Status::Active), "{status:?}, none at rest");
+    }
+    let off = flat_label(None, Some(rest), &theme, Status::Disabled);
+    assert_eq!(off, own(Status::Disabled));
+    for status in [Status::Hovered, Status::Pressed, Status::Disabled] {
+        let drawn = flat_label(Some(stated), Some(rest), &theme, status);
+        assert_eq!(drawn, stated, "{status:?}");
     }
     Ok(())
 }
@@ -1178,16 +1268,19 @@ fn a_rule_for_disabled_and_checked_letters_the_disabled_checked_box() -> TestRes
 /// with no disabled mark stated, takes the disabled checked box's label
 /// (`checkbox.label(DISABLED|CHECKED)` where a rule for `DISABLED` states it
 /// by spec §2's two queries), as its label does, not the unchecked disabled
-/// box's `checkbox.label(DISABLED)`. On every preset that states no disabled
-/// mark, with the label first stated with no state, a disabled fill and a
-/// rule for `DISABLED|CHECKED` alone stating the label. The box is not faded
-/// here (no disabled opacity).
+/// box's `checkbox.label(DISABLED)`. On every preset, with the mark and the
+/// label first stated with no state, which leaves no state a mark of its
+/// own, a disabled fill and a rule for `DISABLED|CHECKED` alone stating the
+/// label. The box is not faded here (no disabled opacity).
 #[test]
 fn a_disabled_checked_marks_fallback_is_the_checked_disabled_label() -> TestResult {
     use iced_widget::checkbox::Status;
-    use native_theme::{IconStated, StyleQuery};
     let patch = ThemePatch::new()
-        .checkbox(CheckboxRule::new().label(TextPatch::new().color(LABEL)))
+        .checkbox(
+            CheckboxRule::new()
+                .checkmark(IconPatch::new().color(LABEL))
+                .label(TextPatch::new().color(LABEL)),
+        )
         .checkbox(
             CheckboxRule::new()
                 .states(WidgetState::DISABLED)
@@ -1198,28 +1291,13 @@ fn a_disabled_checked_marks_fallback_is_the_checked_disabled_label() -> TestResu
                 .states(WidgetState::DISABLED | WidgetState::CHECKED)
                 .label(TextPatch::new().color(DISTINCT)),
         );
-    let mut checked = 0usize;
     for (preset, mut r) in every_preset_with(&patch) {
-        let marked = [
-            r.checkbox.checkmark(WidgetState::DISABLED),
-            r.checkbox.checkmark(
-                StyleQuery::new(WidgetState::DISABLED | WidgetState::CHECKED)
-                    .asking(WidgetState::DISABLED),
-            ),
-        ]
-        .iter()
-        .any(|mark| mark.from_state.contains(IconStated::COLOR));
-        if marked {
-            continue;
-        }
-        checked += 1;
         r.checkbox.disabled_opacity = None;
         let theme = to_theme(&r)?;
         let style = super::checkbox(&r)?(&theme, Status::Disabled { is_checked: true });
         assert_eq!(style.icon_color, to_color(DISTINCT), "{preset:?}");
         assert_eq!(style.text_color, Some(to_color(DISTINCT)), "{preset:?}");
     }
-    assert!(checked > 0, "every preset states a disabled mark");
     Ok(())
 }
 
@@ -1299,10 +1377,11 @@ fn a_class_button_and_a_checked_toggle_with_no_disabled_opacity_halve_what_is_le
         r.button.disabled_opacity = None;
         let theme = to_theme(&r)?;
 
-        let role = &r.colors.error;
-        let style = super::button_danger(&r)?(&theme, Status::Disabled);
+        let own = iced_widget::button::success(&theme, Status::Active);
+        let text = super::super::status_text(&r, StatusKind::Success).unwrap_or(own.text_color);
+        let style = super::button_success(&r)?(&theme, Status::Disabled);
         let (fill, label, is_stated) =
-            disabled_without_opacity(&r, false, to_color(role.fill), to_color(role.foreground))?;
+            disabled_without_opacity(&r, false, to_color(r.colors.success.fill), text)?;
         assert_eq!(background_color(style.background), Some(fill), "{preset:?}");
         assert_eq!(style.text_color, label, "{preset:?}");
 
@@ -1928,8 +2007,9 @@ fn the_segmented_track_and_the_expander_frame_cast_their_first_outset_shadow() -
 
 /// A press the theme states no fill or stroke for is as `in_state` gives
 /// it, not the hovered look: the button's fill at rest (iced's secondary
-/// button does not change it pressed) and an expander header's, no fill for
-/// a segment, and the slider thumb's stroke at rest.
+/// button does not change it pressed) and an expander header's, and the
+/// slider thumb's stroke at rest. A held segment alone is hovered too
+/// ([`super::HELD`]), and keeps the hovered fill.
 #[test]
 fn an_unstated_press_is_not_the_hovered_look() -> TestResult {
     use iced_widget::button::Status;
@@ -1980,8 +2060,8 @@ fn an_unstated_press_is_not_the_hovered_look() -> TestResult {
             "{preset:?}"
         );
         assert_eq!(
-            segment(&theme, Status::Pressed).background,
-            None,
+            background_color(segment(&theme, Status::Pressed).background),
+            Some(to_color(LABEL)),
             "{preset:?}"
         );
         let header = super::expander(&r)?;
@@ -2151,6 +2231,98 @@ fn a_segmented_control_with_no_disabled_opacity_is_drawn_as_stated() -> TestResu
             } else {
                 assert_ne!(disabled.text_color, active.text_color, "{preset:?}");
             }
+        }
+    }
+    Ok(())
+}
+
+/// Under a disabled opacity of 0.5 a label the theme states for the disabled
+/// segmented control is drawn in exactly that colour, selected and not, and
+/// the track fades; one stated in the enabled one's colour fades with it.
+#[test]
+fn a_stated_disabled_segments_label_is_not_faded() -> TestResult {
+    use iced_widget::button::Status;
+    let rule = |states, color| {
+        SegmentedControlRule::new()
+            .states(states)
+            .label(TextPatch::new().color(color))
+    };
+    let position = crate::toolkit::styles::SegmentPosition::Only;
+    for off in [DISTINCT, LABEL] {
+        let patch = ThemePatch::new()
+            .segmented_control(SegmentedControlRule::new().track(every_state()))
+            .segmented_control(rule(WidgetState::NONE, LABEL))
+            .segmented_control(rule(WidgetState::DISABLED, off));
+        for (preset, mut r) in every_preset_with(&patch) {
+            r.segmented_control.disabled_opacity = Some(0.5);
+            let theme = to_theme(&r)?;
+            let enabled = super::segmented_control(&r, false)?(&theme);
+            let track = super::segmented_control(&r, true)?(&theme);
+            assert_ne!(track.background, enabled.background, "{preset:?}");
+            let segments = [false, true].map(|selected| {
+                super::segment(&r, selected, position)
+                    .map(|style| Some(style(&theme, Status::Disabled).text_color))
+            });
+            let [unselected, selected] = segments;
+            for label in [track.text_color, unselected?, selected?] {
+                assert_eq!(
+                    label == Some(to_color(off)),
+                    off == DISTINCT,
+                    "{preset:?}: {label:?}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Under a disabled opacity of 0.5 a check box and a switch draw a part the
+/// theme states in a colour of its own for the disabled control exactly so,
+/// and fade each other one, over the stated one where it lies on that.
+#[test]
+fn a_stated_disabled_part_of_a_check_box_or_switch_is_not_faded() -> TestResult {
+    use crate::toolkit::styles::{composite_over, faded_as_one};
+    use iced_widget::{checkbox, toggler};
+    let off = WidgetState::DISABLED;
+    let fill = |color| {
+        PartPatch::new()
+            .fill(Paint::Solid(color))
+            .stroke(Stroke::None)
+    };
+    let text = |color| TextPatch::new().color(color);
+    // Every state's look, then the disabled one's.
+    let patch = ThemePatch::new()
+        .checkbox(
+            CheckboxRule::new()
+                .indicator(every_state())
+                .label(text(LABEL)),
+        )
+        .checkbox(CheckboxRule::new().states(off).label(text(DISTINCT)))
+        .switch(SwitchRule::new().track(fill(LABEL)).thumb(fill(LABEL)))
+        .switch(SwitchRule::new().states(off).track(fill(DISTINCT)));
+    let stated = to_color(DISTINCT);
+    for (preset, mut r) in every_preset_with(&patch) {
+        r.checkbox.disabled_opacity = Some(0.5);
+        r.switch.disabled_opacity = Some(0.5);
+        let window = to_color(r.colors.window.background.ok_or("no window")?);
+        let theme = to_theme(&r)?;
+        for on in [false, true] {
+            let what = format!("{preset:?} {on}");
+            let status = checkbox::Status::Disabled { is_checked: on };
+            let style = super::checkbox(&r)?(&theme, status);
+            assert_eq!(style.text_color, Some(stated), "{what}");
+            let Background::Color(box_fill) = style.background else {
+                return Err("a gradient".into());
+            };
+            let faded = faded_as_one(window, window, stated, 0.5);
+            assert_eq!(box_fill, faded, "{what}: the box fades");
+
+            let status = toggler::Status::Disabled { is_toggled: on };
+            let style = super::toggler(&r)?(&theme, status);
+            assert_eq!(style.background, Background::Color(stated), "{what}");
+            let track = composite_over(stated, window);
+            let thumb = faded_as_one(track, track, to_color(LABEL), 0.5);
+            assert_eq!(style.foreground, Background::Color(thumb), "{what}");
         }
     }
     Ok(())
@@ -4379,8 +4551,8 @@ fn badge_style_for_every_kind() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no group box and no badge, as every preset but
-/// kde-breeze does, the frame is `iced_aw`'s own, and the badge of each kind
+/// Where the theme states no group box and no badge, as material-3 and
+/// ios-13, the frame is `iced_aw`'s own, and the badge of each kind
 /// `iced_aw`'s own of that kind in every status, under the pointer as at
 /// rest: no two kinds are alike.
 #[cfg(feature = "iced_aw")]
@@ -4389,8 +4561,9 @@ fn every_function_with_the_parts_unstated() -> TestResult {
     use iced_aw::widget::labeled_frame::Catalog as _;
     let mut unstated = 0;
     for (preset, r) in every_preset() {
-        if r.badge.container(StatusKind::Error).stated != PartStated::default() {
-            assert_eq!(preset, Preset::KdeBreeze);
+        let badge = r.badge.container(StatusKind::Error);
+        let group = r.group_box.container(WidgetState::NONE);
+        if [badge.stated, group.stated] != [PartStated::default(); 2] {
             continue;
         }
         unstated += 1;
@@ -4528,6 +4701,131 @@ fn date_picker_days_as_list_rows() -> TestResult {
     Ok(())
 }
 
+/// What `calendar.day` and `calendar.day_label` state is the picker's in
+/// place of the list's, and the list's stays where they are silent; what
+/// `iced_aw` has no field for is named, each home once, and a silent theme
+/// names none. Without the reader the days are the list's rows.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn a_calendars_own_days_are_drawn_or_named() -> TestResult {
+    use iced_aw::style::Status;
+    let silent = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let unmapped = |r: &ResolvedTheme| -> Vec<&'static str> {
+        (crate::widgets::calendar_days_unmapped(r).iter())
+            .map(crate::Unmapped::home)
+            .collect()
+    };
+    assert!(unmapped(&silent).is_empty());
+    let mut r = silent.clone();
+    r.apply_patch(&ThemePatch::from_toml(
+        "[[widgets.calendar.rules]]\n\
+         day.fill = \"#101010\"\nday_label.color = \"#202020\"\n\n\
+         [[widgets.calendar.rules]]\nstates = [\"selected\"]\n\
+         day.fill = \"#303030\"\nday_label.color = \"#404040\"\n\n\
+         [[widgets.calendar.rules]]\nstates = [\"hover\"]\n\
+         day.fill = \"#505050\"\n\n\
+         [[widgets.calendar.rules]]\nvariant = \"other_month\"\n\
+         day_label.color = \"#606060\"\n",
+    )?);
+    let grey = |v: u8| Some([v, v, v, 0xff]);
+    let theme = to_theme(&r)?;
+    let style = super::aw::date_picker(&r)?;
+    for (status, fill, number) in [
+        (Status::Active, 0x10, 0x20),
+        (Status::Selected, 0x30, 0x40),
+        (Status::Hovered, 0x50, 0x20),
+    ] {
+        let s = style(&theme, status);
+        let day = background_color(Some(s.day_background)).map(IcedColor::into_rgba8);
+        assert_eq!(day, grey(fill), "{status:?}");
+        assert_eq!(Some(s.text_color.into_rgba8()), grey(number), "{status:?}");
+        assert_eq!(Some(s.text_attenuated_color.into_rgba8()), grey(0x60));
+    }
+    assert!(unmapped(&r).is_empty());
+    let mut r = silent;
+    r.apply_patch(&ThemePatch::from_toml(
+        "[widgets.calendar]\ncontainer.fill = \"#ffffff\"\n\n\
+         [[widgets.calendar.rules]]\nday.min_size = [34.0, 34.0]\nday.corners = 17.0\n\n\
+         [[widgets.calendar.rules]]\nstates = [\"pressed\"]\n\
+         day.fill = \"#101010\"\nday_label.color = \"#202020\"\n\n\
+         [[widgets.calendar.rules]]\nstates = [\"disabled\"]\nvariant = \"today\"\n\
+         day.fill = \"#303030\"\n\n\
+         [[widgets.calendar.rules]]\nstates = [\"disabled\"]\n\
+         day_label.color = \"#404040\"\n\n\
+         [[widgets.calendar.rules]]\nvariant = \"today\"\n\
+         day_label.color = \"#ff0000\"\n",
+    )?);
+    assert_eq!(
+        unmapped(&r),
+        [
+            "calendar.container",
+            "calendar.day(NONE).min_size",
+            "calendar.day(NONE).corners",
+            "calendar.day(PRESSED).fill",
+            "calendar.day(DISABLED).fill",
+            "calendar.day_label(PRESSED).color",
+            "calendar.day_label(DISABLED).color",
+            "calendar.day(NONE; variant=Today)",
+            "calendar.day_label(NONE; variant=Today)",
+        ]
+    );
+    Ok(())
+}
+
+/// A chosen day a theme shows by a line of its own alone: `iced_aw` draws
+/// no day's line, so it keeps the list's fill, its number the day's own, and
+/// the list's where the day's is that fill's colour. A day with a fill of
+/// its own, at rest too, has that, and one with neither none. Without the
+/// code the chosen day is as transparent as the others.
+#[cfg(feature = "iced_aw")]
+#[test]
+fn a_chosen_day_of_a_line_alone_keeps_the_lists_fill() -> TestResult {
+    use iced_aw::style::Status;
+    use native_theme::{CalendarRule, ListRule};
+    let grey = |v: u8| Color::from_srgb8(v, v, v, 0xff);
+    let bytes = |v: u8| [v, v, v, 0xff];
+    let none = Paint::None;
+    for (rest, line, number, fill, label) in [
+        (none.clone(), true, 0x40, bytes(0x10), bytes(0x40)),
+        (none.clone(), true, 0x10, bytes(0x10), bytes(0x20)),
+        (
+            Paint::solid(grey(0x30)),
+            true,
+            0x40,
+            bytes(0x30),
+            bytes(0x40),
+        ),
+        (none, false, 0x40, [0; 4], bytes(0x40)),
+    ] {
+        let what = format!("{rest:?}, {line}, {number:x}");
+        let chosen = CalendarRule::new()
+            .states(WidgetState::SELECTED)
+            .day_label(TextPatch::new().color(grey(number)));
+        let chosen = if line {
+            chosen.day(PartPatch::new().stroke(Stroke::uniform(1.0, grey(0x50))))
+        } else {
+            chosen
+        };
+        let patch = ThemePatch::new()
+            .list(
+                ListRule::new()
+                    .states(WidgetState::SELECTED)
+                    .highlight(PartPatch::new().fill(Paint::solid(grey(0x10))))
+                    .item_label(TextPatch::new().color(grey(0x20))),
+            )
+            .calendar(CalendarRule::new().day(PartPatch::new().fill(rest)))
+            .calendar(chosen);
+        let r = Theme::preset(Preset::KdeBreeze)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light());
+        let s = super::aw::date_picker(&r)?(&to_theme(&r)?, Status::Selected);
+        let day = background_color(Some(s.day_background)).map(IcedColor::into_rgba8);
+        assert_eq!(day, Some(fill), "{what}");
+        assert_eq!(s.text_color.into_rgba8(), label, "{what}");
+    }
+    Ok(())
+}
+
 /// The colour picker's bars are `iced_aw`'s own, as no part of the model is
 /// theirs; its panel is the popover's.
 #[cfg(feature = "iced_aw")]
@@ -4568,6 +4866,7 @@ fn pickers_of_unstated_parts_are_iced_aw_s() -> TestResult {
     let none = super::aw::box_source(&native_theme::PartStyle::default(), [""; 4])?;
     let date = date_picker_from(&DatePickerSource {
         panel: none,
+        day: None,
         label: None,
         attenuated: None,
         selected: (None, None),
@@ -5105,7 +5404,9 @@ fn the_switch_draws_the_stated_outlines() -> TestResult {
 /// (spec §2, `from_state`;
 /// spec §10, rule 0): the model gives a role a fill and a label and no
 /// state of either, and the neutral button's hovered and pressed fill and
-/// label, which the patch states, are not theirs to borrow.
+/// label, which the patch states, are not theirs to borrow. A danger button
+/// whose theme states a destructive one is that one
+/// ([`a_stated_destructive_button_is_the_danger_button`]).
 #[test]
 fn a_class_button_takes_its_hovered_and_pressed_states_from_iced() -> TestResult {
     use iced_widget::button::{Status, Style};
@@ -5168,6 +5469,9 @@ fn a_class_button_takes_its_hovered_and_pressed_states_from_iced() -> TestResult
             ),
         ] {
             let (role, kind) = role;
+            if kind == StatusKind::Error && super::destructive_source(&r)?.is_some() {
+                continue;
+            }
             let own_rest = theirs(&theme, Status::Active);
             for status in [Status::Hovered, Status::Pressed] {
                 let (got, own) = (ours(&theme, status), theirs(&theme, status));
@@ -5200,9 +5504,69 @@ fn a_class_button_takes_its_hovered_and_pressed_states_from_iced() -> TestResult
     Ok(())
 }
 
+/// Under every preset that states a destructive button (adwaita's letters of
+/// #c30000 on 15 %, the macOS presets' red ones), the danger button is it at
+/// rest, under the pointer and pressed, its fill and its label, a fill it
+/// leaves unstated for a state iced's own change of the one at rest (macOS
+/// Tahoe's); under one that
+/// states none (kde-breeze) it is the error role's fill. Without the code
+/// every danger button is the role's, adwaita's solid #e01b24.
+#[test]
+fn a_stated_destructive_button_is_the_danger_button() -> TestResult {
+    use iced_widget::button::Status;
+    use native_theme::ButtonQuery;
+    for (preset, r) in every_preset() {
+        let theme = to_theme(&r)?;
+        let danger = super::button_danger(&r)?;
+        let stated = super::destructive_source(&r)?.is_some();
+        match preset {
+            Preset::Adwaita => assert!(stated),
+            Preset::KdeBreeze => assert!(!stated),
+            _ => {}
+        }
+        if !stated {
+            let drawn = background_color(danger(&theme, Status::Active).background);
+            assert_eq!(drawn, Some(to_color(r.colors.error.fill)), "{preset:?}");
+            continue;
+        }
+        for (status, state) in [
+            (Status::Active, WidgetState::NONE),
+            (Status::Hovered, WidgetState::HOVER),
+            (Status::Pressed, WidgetState::PRESSED),
+        ] {
+            let query = ButtonQuery::destructive().state(state);
+            let body = r.button.body(query);
+            let drawn = danger(&theme, status);
+            let expected = if status == Status::Hovered
+                && !body.from_state.contains(PartStated::FILL)
+            {
+                let palette = theme.palette();
+                let rest = fill(&r.button.body(ButtonQuery::destructive()), "fill")?;
+                iced_core::theme::palette::Danger::generate(rest, palette.background, palette.text)
+                    .strong
+                    .color
+            } else {
+                fill(&body, "fill")?
+            };
+            assert_eq!(
+                background_color(drawn.background),
+                Some(expected),
+                "{preset:?} {status:?}"
+            );
+            assert_eq!(
+                drawn.text_color,
+                text_color(&r.button.label(query), "label")?,
+                "{preset:?} {status:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Over all presets, light and dark, the letters of a danger, warning or
 /// success button in each state are told from its fill as well as at rest,
-/// or as well as the text iced's own palette pairs with that fill.
+/// or as well as the text iced's own palette pairs with that fill; a stated
+/// destructive button's colours are the theme's.
 #[test]
 fn a_status_buttons_letters_are_read_in_every_state() -> TestResult {
     use iced_widget::button::{Status, Style};
@@ -5229,7 +5593,9 @@ fn a_status_buttons_letters_are_read_in_every_state() -> TestResult {
                 ("success", StatusKind::Success, &success),
                 ("warning", StatusKind::Warning, &warning),
             ] {
-                if super::super::status_text(&r, kind).is_some() {
+                let destructive =
+                    kind == StatusKind::Error && super::destructive_source(&r)?.is_some();
+                if destructive || super::super::status_text(&r, kind).is_some() {
                     continue;
                 }
                 let rest = contrast(&ours(&theme, Status::Active)).ok_or("no fill")?;
@@ -5804,10 +6170,14 @@ fn a_kde_breeze_button_hovers_and_presses_in_the_selection_border() -> TestResul
 
 /// The expander states no disabled opacity of its own, so a disabled header
 /// fades by the theme's `colors.disabled_opacity`, which adwaita states
-/// below 1: its label and its outline's colour, each alpha multiplied.
+/// below 1: its label and the colour of an outline stated here, each alpha
+/// multiplied.
 #[test]
 fn a_disabled_expander_header_fades_by_the_defaults_opacity() -> TestResult {
-    let r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let outlined = PartPatch::new().stroke(Stroke::uniform(1.0, DISTINCT));
+    let r = Theme::preset(Preset::Adwaita)
+        .with_patch(ThemePatch::new().expander(ExpanderRule::new().container(outlined)))
+        .resolve(&ThemeContext::light());
     let opacity = r.colors.disabled_opacity;
     assert!(
         opacity < 1.0,
@@ -5842,18 +6212,16 @@ fn a_disabled_expander_header_fades_by_the_defaults_opacity() -> TestResult {
 /// An expander header draws no outline, whether the theme states the
 /// expander unframed (kde-breeze, `frame_enabled = false`: KCollapsibleGroupBox
 /// paints the arrow and the title and nothing else) or states nothing of
-/// its frame (macos-tahoe, whose facts give `frame_enabled` as "(none)"):
-/// an outline round the header alone is no platform's
-/// (`docs/platform-facts.md` §2.27), though each states a frame stroke.
+/// its frame: an outline round the header alone is no platform's
+/// (`docs/platform-facts.md` §2.27), though a frame stroke is stated.
 #[test]
 fn an_expander_header_draws_no_border_unframed_or_with_no_stated_frame() -> TestResult {
     use iced_widget::button::Status;
-    for (preset, frame) in [(Preset::KdeBreeze, Some(false)), (Preset::MacosTahoe, None)] {
-        let r = Theme::preset(preset).resolve(&ThemeContext::light());
-        assert_eq!(
-            r.expander.frame_enabled, frame,
-            "{preset:?} no longer states this frame, so this test proves nothing"
-        );
+    let preset = Preset::KdeBreeze;
+    for frame in [Some(false), None] {
+        let mut r = Theme::preset(preset).resolve(&ThemeContext::light());
+        assert_eq!(r.expander.frame_enabled, Some(false));
+        r.expander.frame_enabled = frame;
         assert!(
             matches!(
                 super::super::stroke_width_of(&r.expander.container(WidgetState::NONE)),
@@ -5872,7 +6240,7 @@ fn an_expander_header_draws_no_border_unframed_or_with_no_stated_frame() -> Test
             assert_eq!(
                 header(&theme, status).border.width,
                 0.0,
-                "{preset:?}: the header is outlined ({status:?})"
+                "frame {frame:?}: the header is outlined ({status:?})"
             );
         }
     }

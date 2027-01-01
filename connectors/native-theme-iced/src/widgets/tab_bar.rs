@@ -24,6 +24,7 @@ use super::button::Icon;
 use super::drop_down::bounding::{NaturalWidths, label_paragraph};
 use super::mark::MarkPaint;
 use super::mnemonic::{Spot, owner};
+use super::paint_margin::PaintMargin;
 use super::row::{Dim, line_opacity, part_opacity, pointed};
 use super::scroll::{asked, reaches_disabled};
 use super::text_field::{state_mut, state_of};
@@ -37,6 +38,9 @@ use crate::scale;
 use crate::tab_flares::FlareLook;
 use crate::tab_indicator::IndicatorLook;
 use crate::{Mapped, RingHomes, Unmapped, part_focus, part_ring_look, text_color_of};
+
+mod separators;
+use separators::Separators;
 
 /// The pointer's states a tab is asked in: at rest, hovered, pressed, which
 /// shows only while the pointer is over it.
@@ -107,6 +111,8 @@ fn index_of(selected: bool, pointer: usize, focus: usize) -> Option<usize> {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TabLook {
     pub(crate) look: Look,
+    /// How far its box is drawn from the sides of the tab's place.
+    margin: PaintMargin,
     pub(crate) label: Option<Color>,
     /// What dims a disabled bar's label.
     dim: Dim,
@@ -181,6 +187,8 @@ pub(crate) struct TabBarLook {
     pub(crate) min: [Option<f32>; 2],
     /// `tab.item_gap`: the space between neighbours.
     pub(crate) gap: f32,
+    /// `tab.separator`: the line between neighbours.
+    separators: Separators,
     /// The room the strip keeps at both ends for the selected tab's flares.
     pub(crate) room: f32,
     /// The selected tab's flares, where the theme states them.
@@ -376,6 +384,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
                 })?;
                 Ok(TabLook {
                     look: tab_of(flags, alone)?,
+                    margin: PaintMargin::of(&t.tab(shown(flags))),
                     label: text_color_of(&t.label(shown(flags))),
                     dim: dim.on(r, shown(flags), |state| {
                         [t.bar(state & WidgetState::DISABLED), t.tab(state)]
@@ -419,7 +428,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
     let focus = match part_focus(r, &focused, RingHomes::TAB).filter(|_| enabled) {
         None => TabFocus::None,
         Some((f, homes)) => match f.kind {
-            FocusKind::Underline => crate::mapping::underline_look(f, &homes)?
+            FocusKind::Underline => crate::mapping::underline_look(r, f, &homes)?
                 .map_or(TabFocus::None, TabFocus::Underline),
             FocusKind::Ring => {
                 let ring = |flags: WidgetState| -> Mapped<Option<RingLook>> {
@@ -522,6 +531,7 @@ pub(crate) fn tab_bar_look(r: &ResolvedTheme, enabled: bool) -> Mapped<TabBarLoo
         ),
         min: t.tab(WidgetState::NONE).min_size,
         gap: t.item_gap.unwrap_or_default(),
+        separators: Separators::of(r, always, behaves)?,
         room,
         flares,
         open: selected.line_width() > 0.0 && foot == 0.0,
@@ -879,8 +889,10 @@ where
     /// them (`tab.layout` `GtkNotebook`): `left`, an icon pointing left, on
     /// the button at the left end and `right` on the one at the right end,
     /// in both directions of reading, so that each points to its own end;
-    /// the chosen icon set's `IconRole::NavBack` and `IconRole::NavForward`,
-    /// as a page menu's caret is its `IconRole::NavDown`. Each is drawn
+    /// the chosen icon set's `IconRole::ChevronStart` and
+    /// `IconRole::ChevronEnd` (GTK's `pan-start-symbolic` and
+    /// `pan-end-symbolic`, GN-77), as a page menu's caret is its
+    /// `IconRole::NavDown`. Each is drawn
     /// `tab.scroll_arrow`'s size square where stated, else at its own size,
     /// in the arrow's paint for the button's state as a [`Icon`] on a
     /// [`super::Button`] is in the button's. A button whose icon is `None`,
@@ -1265,7 +1277,7 @@ impl<Message, Renderer> TabBar<'_, Message, Renderer> {
                 let Some(label) = tab.children().next().map(|label| label.bounds()) else {
                     return Vec::new();
                 };
-                let shown = |flags| focus.shown_as(flags).underlines(&line).then_some(line);
+                let shown = |flags| focus.shown_as(flags).underlined([Some(line); 2]);
                 faded_focus(runs, fades, flags, shown)
                     .and_then(|(line, weight)| {
                         line.quad(text_box(label), layout.bounds(), crate::scale::current())
@@ -1918,6 +1930,7 @@ where
                 shell.request_redraw_at(next);
             }
         }
+        (state.focus).come_and_go(event, &[self.look().focus.stays()], shell);
         let shown = Shown {
             hovered: hit,
             pressed: state.pressed,
@@ -1940,9 +1953,9 @@ where
         }
     }
 
-    /// The bar; the strip's tabs, the selected one last, each with its
-    /// label, the selected one's indicator and its flares, cut by the
-    /// strip's view; the trailing element; the focus on the selected tab.
+    /// The bar; the strip's tabs, the selected one last, over the separators,
+    /// each with its label, the selected one's indicator and its flares, cut
+    /// by the strip's view; the trailing element; the focus on the selected tab.
     fn draw(
         &self,
         tree: &Tree,
@@ -2013,13 +2026,14 @@ where
                         shared_sides(bounds, before, after)
                     }
                 };
+                let drawn = tab.margin.inside(bounds);
                 let layered = match (&look.fades, state.fades.get(i)) {
                     (Some(part), Some(fades)) => {
                         let flags = self.tab_state(state, i, hovered);
                         let faded = part.look(fades, flags, &tab.look);
-                        paint_part_layered(renderer, bounds, &faded, clip)
+                        paint_part_layered(renderer, drawn, &faded, clip)
                     }
-                    _ => paint_part_layered(renderer, bounds, &tab.look, clip),
+                    _ => paint_part_layered(renderer, drawn, &tab.look, clip),
                 };
                 let over = |renderer: &mut Renderer| {
                     if let (Some(label), Some(child), Some(placed), Some(content)) = (
@@ -2067,15 +2081,38 @@ where
                         && (under - look.inset.bottom).abs() < 0.01
                 })
                 .map(|under| under + self.page_line);
-            let strip = (look.flares.zip(selected))
-                .and_then(|(flares, tab)| Some((flares, flares.strip(tab)?)));
+            // The flares stand at the feet of the selected tab's box as it is
+            // drawn, inside its margin.
+            let flared = (look.flares.zip(selected))
+                .zip(self.tab_look(state, self.selected, hovered))
+                .map(|((flares, tab), look)| (flares, look.margin.inside(tab)));
+            let strip = flared.and_then(|(flares, tab)| Some((flares, flares.strip(tab)?)));
             // No layer where the open tab, drawn in the next one, is the only
             // one: an empty layer can take what is drawn under another clip
             // ([`Look::draws`]).
             let any = count > usize::from(foot.is_some()) || strip.is_some();
             let tabs_drawn = |renderer: &mut Renderer| {
-                for i in (0..count).filter(|i| *i != self.selected) {
-                    draw_tab(renderer, i, 0.0, clip);
+                // One that reaches over its neighbours after them.
+                let reaches = |i: &usize| {
+                    (self.tab_look(state, *i, hovered)).is_some_and(|tab| tab.margin.reaches_out())
+                };
+                let (over, under): (Vec<usize>, Vec<usize>) = (0..count)
+                    .filter(|i| *i != self.selected)
+                    .partition(reaches);
+                let mut layered = false;
+                for i in under.into_iter().chain(over) {
+                    layered |= draw_tab(renderer, i, 0.0, clip);
+                }
+                if !look.separators.are_none() {
+                    let between = |renderer: &mut Renderer| {
+                        let state = |i: usize| self.tab_state(state, i, hovered);
+                        look.separators.paint(renderer, &tabs, state, look.rtl);
+                    };
+                    if layered {
+                        renderer.with_layer(clip, between);
+                    } else {
+                        between(renderer);
+                    }
                 }
                 let layered = foot.is_none() && draw_tab(renderer, self.selected, 0.0, clip);
                 if let Some((flares, strip)) = strip {
@@ -2112,7 +2149,7 @@ where
                     draw_tab(renderer, self.selected, foot, clip);
                 });
             }
-            if let (Some(flares), Some(tab)) = (look.flares, selected) {
+            if let Some((flares, tab)) = flared {
                 for flare in flares.flares(tab) {
                     let Some(cut) = flare.square.intersection(&clip) else {
                         continue;

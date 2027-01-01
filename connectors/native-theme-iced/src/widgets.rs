@@ -31,6 +31,7 @@ mod drop_down;
 mod frames;
 mod gray;
 mod group_box;
+mod least;
 mod list;
 mod main_window;
 mod mark;
@@ -41,19 +42,26 @@ mod measured;
 pub mod menu;
 #[cfg(test)]
 mod merged_layers;
+mod message;
 #[cfg(test)]
 mod mirrored;
 mod mnemonic;
 mod number_field;
+mod paint_margin;
 mod pane_drag;
+mod pane_grab;
+mod pane_grip;
 mod popover;
 mod progress_bar;
 mod radio_group;
 #[cfg(feature = "markdown")]
 mod rich_text;
+#[cfg(test)]
+mod ring_timeout_tests;
 mod row;
 mod rows;
 mod scroll;
+mod search_match;
 mod segmented;
 mod selection;
 mod side_bar;
@@ -71,6 +79,7 @@ mod text_field;
 mod text_line;
 mod tooltip;
 mod typed;
+mod window_states;
 
 pub use crate::paint::part_box;
 pub use crate::scale::{
@@ -92,7 +101,7 @@ pub use button::{
 };
 pub(crate) use button::{is_gtk_key, states_gtk_buttons, states_qt_buttons};
 #[cfg(feature = "iced_aw")]
-pub use calendar::date_picker;
+pub use calendar::{calendar_days_unmapped, date_picker};
 pub use check_row::CheckRow;
 pub(crate) use checkbox::is_click_key;
 pub use checkbox::{Checkbox, Checked, Radio};
@@ -101,13 +110,18 @@ pub(crate) use checkbox::{Control, IndicatorFades, toggle_look};
 pub use combo_box::ComboBox;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use dialog::dialog_look;
-pub use dialog::{Dialog, DialogButton, dialog_button_icon};
+pub use dialog::{
+    Dialog, DialogButton, dialog_button_icon, dialog_button_theme, dialog_text_align,
+};
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use drop_down::drop_down_look;
+#[cfg(test)]
+pub(crate) use drop_down::tests::key_event;
 pub use drop_down::{DropDown, drop_down_rows_unmapped};
 #[cfg(feature = "iced_aw")]
 pub use frames::{labeled_frame, slide_bar};
 pub use group_box::{group_box, group_box_checkable, group_box_mnemonic};
+pub use least::box_at_least;
 pub use list::List;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use list::{list_look, row_states as list_row_states};
@@ -120,12 +134,15 @@ pub use mark::{Turn, expander_arrow, mark};
 pub use marked::mnemonic_line_unmapped;
 #[cfg(feature = "iced_aw")]
 pub use menu::menu_bar_title_unmapped;
+pub use message::message_label_align;
 pub use mnemonic::MnemonicLine;
 pub(crate) use mnemonic::{
     Dispatch, deferred, defers, dispatch, dispatched, dispatching, forwarding, lend,
 };
 pub use number_field::{FieldNumber, NumberField, NumberFieldFault};
-pub use popover::{Popover, popover};
+pub use pane_grab::pane_grid_leeway;
+pub use pane_grip::pane_grid_splits;
+pub use popover::{AnchoredPopover, Popover, popover};
 pub use progress_bar::ProgressBar;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use progress_bar::progress_bar_look;
@@ -136,6 +153,7 @@ pub use rows::ListRow;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use scroll::scroll_look;
 pub use scroll::{Scroll, ScrollArea, scroll};
+pub use search_match::match_highlighted;
 pub use segmented::Segmented;
 #[cfg(all(test, feature = "iced_aw"))]
 pub(crate) use segmented::{
@@ -169,6 +187,7 @@ pub(crate) use text_field::text_look;
 pub(crate) use text_field::{state_mut, state_of};
 pub use text_line::TextLine;
 pub use tooltip::Tooltip;
+pub use window_states::window_states_unmapped;
 
 /// The colour of a pane grid's lines at rest: `splitter.handle(NONE).fill`,
 /// none where the theme leaves it unstated.
@@ -227,7 +246,21 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    let grid: Element<'a, Message, Theme, Renderer> = grid.spacing(r.splitter.divider_width).into();
+    lines_between(r, grid, |grid| grid)
+}
+
+/// [`pane_grid_lines`] with what `wrap` puts round the grid itself, whose
+/// layout `wrap`'s widget is handed.
+fn lines_between<'a, Message, Renderer>(
+    r: &ResolvedTheme,
+    grid: PaneGrid<'a, Message, Theme, Renderer>,
+    wrap: impl FnOnce(Element<'a, Message, Theme, Renderer>) -> Element<'a, Message, Theme, Renderer>,
+) -> Mapped<Element<'a, Message, Theme, Renderer>>
+where
+    Message: 'a,
+    Renderer: iced_core::Renderer + 'a,
+{
+    let grid = wrap(grid.spacing(r.splitter.divider_width).into());
     let grid = match r.timings.drag_threshold_px {
         Some(threshold) => Element::new(pane_drag::DragAfter {
             content: grid,

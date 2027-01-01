@@ -7,7 +7,11 @@ use super::*;
 use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, assert_between, kde};
 
 mod gtk;
+mod pressed;
 mod ring_tests;
+mod switch_pressed;
+mod switch_track;
+mod thumb_inset;
 
 const SIZE: Size = Size::new(240.0, 60.0);
 const ID: &str = "check";
@@ -762,14 +766,21 @@ fn disabled_radio_draws_disabled_parts() -> TestResult {
 
 /// A disabled check box's mark and a disabled radio button's dot take the
 /// disabled label's colour where the theme states the indicator's disabled
-/// fill and neither of them disabled (macos-monterey dark), as 0.8.2's
-/// check box drew its mark; a disabled mark the theme states stands
-/// (macos-monterey light), and an enabled one is the theme's.
+/// fill and neither of them disabled (macos-monterey dark, its mark stated
+/// for every state alike), as 0.8.2's check box drew its mark; a disabled
+/// mark the theme states stands (macos-monterey light), and an enabled one
+/// is the theme's.
 #[test]
 fn an_unstated_disabled_mark_takes_the_labels_colour() -> TestResult {
     let monterey = native_theme::Theme::preset(Preset::MacosMonterey);
-    let [light, dark] =
-        [ThemeContext::light(), ThemeContext::dark()].map(|context| monterey.resolve(&context));
+    let white = native_theme::Color::rgb(1.0, 1.0, 1.0);
+    let mark = native_theme::IconPatch::new().color(white);
+    let dot = native_theme::PartPatch::new().fill(Paint::solid(white));
+    let alike = native_theme::ThemePatch::new()
+        .checkbox(native_theme::CheckboxRule::new().checkmark(mark))
+        .radio(native_theme::RadioRule::new().dot(dot));
+    let light = monterey.clone().resolve(&ThemeContext::light());
+    let dark = monterey.with_patch(alike).resolve(&ThemeContext::dark());
     let off = WidgetState::DISABLED | WidgetState::CHECKED;
     let stated = to_color(light.checkbox.checkmark(off).color);
     let label = text_color_of(&dark.checkbox.label(off)).ok_or("no disabled label")?;
@@ -1340,8 +1351,8 @@ fn the_labels_focus_line_is_clipped_to_the_control() -> TestResult {
         (Control::Radio, 1.0),
         (Control::Radio, 2.0),
     ] {
-        let color = ContainerLook::of(&r, which)?
-            .underline(WidgetState::FOCUSED)
+        let color = Focus::of(WidgetState::FOCUSED)
+            .underlined(ContainerLook::of(&r, which)?.underlines)
             .ok_or("no line")?
             .color;
         let want = [color.r, color.g, color.b].map(|c| (c * 255.0).round() as u8);
@@ -2225,13 +2236,7 @@ fn a_mixed_box_shows_a_mark_under_every_preset() -> TestResult {
                 let (Some(middle), Some(fill)) = (middle, fill) else {
                     return Err("outside the window".into());
                 };
-                // Where no `button.interaction` is stated a press toggles at
-                // once, the box never drawn pressed.
-                let pointer = match shown {
-                    Shown::Pressed if r.button.interaction.is_none() => WidgetState::HOVER,
-                    shown => shown.flags(),
-                };
-                let mark = r.checkbox.checkmark(state | pointer);
+                let mark = r.checkbox.checkmark(state | shown.flags());
                 let [red, green, blue] = fill;
                 let inked =
                     composite_over(to_color(mark.color), Color::from_rgb8(red, green, blue));

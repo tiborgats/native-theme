@@ -335,12 +335,17 @@ fn area_caret_shown(
 /// `text_area.caret_typing` `ShownAtPress` (kde-breeze, K807): a key's
 /// press 600 ms into the blink, in its hidden half, shows the caret, and
 /// the blink keeps its phase: shown at 700, hidden at 1050 (where a clock
-/// started again at the press would show it) and shown at 1550. Under no
-/// `caret_typing` the press's change starts the blink again: shown at
-/// 1050.
+/// started again at the press would show it) and shown at 1550. Under
+/// `Unaffected` (GN-34) the press shows nothing and the phase is kept:
+/// hidden at 700, shown at 1050, hidden at 1550. Under no `caret_typing`
+/// the press's change starts the blink again: shown at 1050.
 #[test]
 fn a_key_shows_the_areas_caret_and_its_blink_keeps_its_phase() -> TestResult {
-    for (typing, at_1050) in [(Some(CaretTyping::ShownAtPress), false), (None, true)] {
+    for (typing, at_700, at_1050, at_1550) in [
+        (Some(CaretTyping::ShownAtPress), true, false, Some(true)),
+        (Some(CaretTyping::Unaffected), false, true, Some(false)),
+        (None, true, true, None),
+    ] {
         let mut r = kde();
         r.text_area.caret_typing = typing;
         let content = Content::with_text("");
@@ -359,18 +364,82 @@ fn a_key_shows_the_areas_caret_and_its_blink_keeps_its_phase() -> TestResult {
         );
         let d = keyboard::Key::Character("d".into());
         let _ = window.event(key_event(d, Some("d"), false), mouse::Cursor::Unavailable);
-        assert!(
-            area_caret_shown(&mut window, &r, at(700))?,
-            "{typing:?}: at 700"
-        );
-        assert_eq!(
-            area_caret_shown(&mut window, &r, at(1050))?,
-            at_1050,
-            "{typing:?}: at 1050"
-        );
-        if typing.is_some() {
-            assert!(area_caret_shown(&mut window, &r, at(1550))?, "at 1550");
+        for (ms, want) in [(700, Some(at_700)), (1050, Some(at_1050)), (1550, at_1550)] {
+            if let Some(want) = want {
+                assert_eq!(
+                    area_caret_shown(&mut window, &r, at(ms))?,
+                    want,
+                    "{typing:?}: at {ms}"
+                );
+            }
         }
+    }
+    Ok(())
+}
+
+/// Under `text_area.caret_typing` `Unaffected` a key 600 ms into the blink,
+/// in its hidden half, changes nothing of it: hidden at 700, where a press
+/// that shows the caret or starts the blink again would show it; a press of
+/// the pointer leaves it too, and one after its end starts it again
+/// (GN-86.5).
+#[test]
+fn a_key_and_a_press_leave_the_areas_blink_alone_until_its_end() -> TestResult {
+    let mut r = kde();
+    r.text_area.caret_typing = Some(CaretTyping::Unaffected);
+    r.caret.blink_timeout_ms = Some(10_000);
+    let content = Content::with_text("");
+    let mut window = Window::new(area(&r, &content)?, SIZE)?;
+    window.focus(ID);
+    let start = Instant::now()
+        .checked_sub(Duration::from_millis(600))
+        .ok_or("no clock")?;
+    state_mut::<State>(&mut window.tree)
+        .ok_or("no state")?
+        .changed = start;
+    let d = keyboard::Key::Character("d".into());
+    let _ = window.event(key_event(d, Some("d"), false), mouse::Cursor::Unavailable);
+    let at = |ms| start + Duration::from_millis(ms);
+    assert!(!area_caret_shown(&mut window, &r, at(700))?, "at 700");
+    assert!(area_caret_shown(&mut window, &r, at(1100))?, "at 1100");
+
+    let over = window.node.bounds().center();
+    let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+    let _ = window.event(press.clone(), mouse::Cursor::Available(over));
+    let state = state_mut::<State>(&mut window.tree).ok_or("no state")?;
+    assert_eq!(state.changed, start, "a press leaves the phase");
+    let ended = Instant::now()
+        .checked_sub(Duration::from_millis(11_000))
+        .ok_or("no clock")?;
+    state.changed = ended;
+    state.typed.clear();
+    let _ = window.event(press, mouse::Cursor::Available(over));
+    let pressed = state_of::<State>(&window.tree).ok_or("no state")?.changed;
+    assert!(pressed > ended, "a press after the end starts it again");
+    Ok(())
+}
+
+/// Under `RestartsAtPress` (GN-86.7) a letter 600 ms into the area's blink
+/// starts it again and holds the caret shown a hidden part longer.
+#[test]
+fn a_letter_starts_gtks_text_views_blink_again() -> TestResult {
+    let mut r = kde();
+    r.text_area.caret_typing = Some(CaretTyping::RestartsAtPress);
+    let content = Content::with_text("");
+    let mut window = Window::new(area(&r, &content)?, SIZE)?;
+    window.focus(ID);
+    let start = Instant::now()
+        .checked_sub(Duration::from_millis(600))
+        .ok_or("no clock")?;
+    state_mut::<State>(&mut window.tree)
+        .ok_or("no state")?
+        .changed = start;
+    let d = keyboard::Key::Character("d".into());
+    let _ = window.event(key_event(d, Some("d"), false), mouse::Cursor::Unavailable);
+    let again = state_of::<State>(&window.tree).ok_or("no state")?.changed;
+    assert!(again > start);
+    for (ms, shown) in [(900, true), (1_050, false), (1_550, true)] {
+        let at = again + Duration::from_millis(ms);
+        assert_eq!(area_caret_shown(&mut window, &r, at)?, shown, "at {ms}");
     }
     Ok(())
 }

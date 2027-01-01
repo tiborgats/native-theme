@@ -22,10 +22,12 @@ pub(super) type Build<'a, Message, Renderer> = Rc<
 >;
 
 /// An open submenu as the context menu keeps it between events: the row it
-/// opened from, its rows' states and its scroll.
+/// opened from, where the pointer last was on that row, its rows' states
+/// and its scroll.
 #[derive(Debug)]
 pub(super) struct Branch {
     pub(super) row: usize,
+    pub(super) from: Option<Point>,
     pub(super) tree: Tree,
     pub(super) scroll: Rc<RefCell<Scroll>>,
 }

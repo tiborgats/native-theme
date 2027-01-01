@@ -15,9 +15,9 @@ use iced_core::{
 use iced_widget::Space;
 use native_theme::icons::IconSet;
 use native_theme::{
-    DialogButtonAlign, DialogButtonRole, DialogDefaultButton, DialogEntranceStyle,
-    DialogInteraction, Direction, Edges, OverlayDialogPlacement, ResolvedTheme, Stroke,
-    WidgetState,
+    DialogButtonAlign, DialogButtonRole, DialogButtonShares, DialogDefaultButton,
+    DialogInteraction, DialogTextAlign, Direction, Edges, OverlayDialogPlacement, PartStated,
+    PartStyle, ResolvedTheme, Stroke, WidgetState,
 };
 
 use super::appear::{Appear, Comings};
@@ -29,25 +29,33 @@ use super::text_field::state_of;
 use super::text_line::TextLine;
 use crate::mapping::{line_width, padding_inside};
 use crate::opacity::{ink, with_opacity};
+use crate::paint::pixels::{whole_box, whole_length};
 use crate::paint::{Look, paint_part};
 use crate::{Mapped, Unmapped, text_color_of, to_color};
 
 mod focus;
 mod footer;
 mod inside;
+mod own_button;
+mod stand;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use focus::meet_no_ends;
 use focus::{Covered, Ends, Held, Owed, Reopen};
-use footer::Footer;
+use footer::{Footer, Narrow, Rules};
 use inside::{Measured, Within};
+pub use own_button::dialog_button_theme;
+use stand::{Stand, Start};
 
 /// What a [`Dialog`] draws and how it lays out, read once from the theme.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct DialogLook {
     /// The panel, its text the body's colour.
     panel: Look,
+    /// The fill of the footer over the panel's, `dialog.button_row`, its
+    /// lower corners those of the panel's inside.
+    button_row: Option<Look>,
     /// What covers the window behind it (`colors.scrim`).
     scrim: Option<Color>,
     /// `dialog.area_line`: its width and colour.
@@ -60,14 +68,21 @@ pub(crate) struct DialogLook {
     margin: f32,
     /// Whether the panel is as wide as its parts need; else as it may be.
     from_content: bool,
-    button_gap: f32,
+    /// What the theme states of the buttons' row and of their column.
+    buttons: Rules,
+    /// How the application's own buttons share the footer's width, and how a
+    /// row of standard ones does.
+    narrow: [Narrow; 2],
+    /// Where the title stands along the dialog (`dialog.text_align`): the
+    /// leading edge where the theme states none.
+    text_align: Option<DialogTextAlign>,
     /// Where the buttons stand along the footer (`dialog.button_align`):
     /// the trailing end where the theme states none.
     button_align: Option<DialogButtonAlign>,
     rtl: bool,
     comings: Comings,
-    /// How far below its place the panel stands at no opacity.
-    rise: f32,
+    /// What the panel comes in from beside its opacity.
+    start: Option<Start>,
     /// Whether the theme states Kirigami's placement of a dialog in its
     /// window's overlay (`layout.overlay_dialog_placement`,
     /// `RoundedHalfUp`: kde-more.md K412, K269 (3)): the overlay the
@@ -176,12 +191,13 @@ struct Paddings {
     /// The panel's own with its line, and the line.
     panel: Padding,
     line: f32,
-    /// The header's and the footer's, where the theme states both: each
-    /// from the panel's outer edge, its line inside it, as Kirigami lays
-    /// them (kde-more.md K255: the close button's box 8 from the outer top
-    /// and right, the header 8 + 34 + 9 = 51 high; the footer 50 high, its
-    /// buttons' boxes 8 above the outer bottom and 8 in from the outer
-    /// right edge).
+    /// The header's and the footer's, where the theme states both, each
+    /// from the panel's outer edge. Where the theme counts them from there
+    /// (`dialog.header_footer_from_outer_edge`, Kirigami: kde-more.md K255:
+    /// the close button's box 8 from the outer top and right, the header
+    /// 8 + 34 + 9 = 51 high; the footer 50 high, its buttons' boxes 8 above
+    /// the outer bottom and 8 in from the outer right edge) as stated, else
+    /// with the panel's line on the sides that lie on it.
     ends: Option<(Padding, Padding)>,
     /// The room between two of the three where one padding goes round all:
     /// `layout.widget_gap`.
@@ -197,17 +213,23 @@ impl Paddings {
         let d = &r.dialog;
         let line = line_width(&d.panel);
         let rtl = r.context.direction == Direction::Rtl;
-        let inside = |own: &Edges| {
+        // The line counts at the sides and at the area's outer end.
+        let past = if d.header_footer_from_outer_edge == Some(true) {
+            0.0
+        } else {
+            line
+        };
+        let inside = |own: &Edges, above: f32, below: f32| {
             let (left, right) = if rtl {
                 (own.right, own.left)
             } else {
                 (own.left, own.right)
             };
             Padding {
-                top: own.top,
-                right,
-                bottom: own.bottom,
-                left,
+                top: own.top + above,
+                right: right + past,
+                bottom: own.bottom + below,
+                left: left + past,
             }
         };
         Self {
@@ -215,7 +237,7 @@ impl Paddings {
             line,
             ends: (d.header_padding.as_ref())
                 .zip(d.footer_padding.as_ref())
-                .map(|(header, footer)| (inside(header), inside(footer))),
+                .map(|(header, footer)| (inside(header, past, 0.0), inside(footer, 0.0, past))),
             gap: r.layout.widget_gap.unwrap_or_default(),
             title_close: d
                 .title_close_gap
@@ -258,12 +280,24 @@ impl Paddings {
     }
 }
 
+/// The box within a line `line` wide along the inside of `panel`'s edge, as
+/// the painter draws the two ([`whole_box`], [`whole_length`]).
+fn within_line(panel: Rectangle, line: f32) -> Rectangle {
+    let (panel, line) = (whole_box(panel), whole_length(line));
+    Rectangle {
+        x: panel.x + line,
+        y: panel.y + line,
+        width: panel.width - line - line,
+        height: panel.height - line - line,
+    }
+}
+
 /// The [`DialogLook`] of `r`.
 ///
 /// # Errors
 ///
-/// [`Unmapped`] where `dialog.panel` or `dialog.area_line` states a value
-/// the painter cannot draw, and under `dialog.interaction` `QDialog` where
+/// [`Unmapped`] where `dialog.panel`, `dialog.button_row` or
+/// `dialog.area_line` states a value the painter cannot draw, and under `dialog.interaction` `QDialog` where
 /// `window.tools_area` does ([`super::main_window::tools_line`]).
 pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
     let d = &r.dialog;
@@ -272,8 +306,23 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
         None | Some(Stroke::None) => None,
         Some(_) => return Err(Unmapped("dialog.area_line")),
     };
+    let panel = Look::of(&d.panel, "dialog.panel", Some(&d.body))?;
+    let button_row = if d.button_row.stated.contains(PartStated::FILL) {
+        // The curve is the panel's, the line and the shadows its own alone.
+        let mut row = PartStyle::default();
+        row.fill = d.button_row.fill.clone();
+        row.corners = d.panel.corners;
+        row.stated = PartStated::FILL | (d.panel.stated & PartStated::CORNERS);
+        let line = line_width(&d.panel);
+        let [_, _, right, left] = panel.radii().map(|radius| (radius - line).max(0.0));
+        let row = Look::of(&row, "dialog.button_row", None)?;
+        Some(row.with_radii([0.0, 0.0, right, left]))
+    } else {
+        None
+    };
     Ok(DialogLook {
-        panel: Look::of(&d.panel, "dialog.panel", Some(&d.body))?,
+        panel,
+        button_row,
         scrim: r.colors.scrim.map(to_color),
         area_line,
         paddings: Paddings::of(r),
@@ -281,14 +330,25 @@ pub(crate) fn dialog_look(r: &ResolvedTheme) -> Mapped<DialogLook> {
         max: d.panel.max_size,
         margin: d.window_margin.unwrap_or_default().max(0.0),
         from_content: d.width_from_content != Some(false),
-        button_gap: d.button_gap,
+        buttons: Rules {
+            gap: d.button_gap,
+            stack_gap: d.button_stack_gap.unwrap_or(d.button_gap),
+            most: d.button_row_most,
+        },
+        text_align: d.text_align,
+        narrow: match (d.button_row_stacks, d.button_row_shares) {
+            (stacks, Some(DialogButtonShares::Equal { least })) => {
+                let stacks = stacks == Some(true);
+                [Narrow::Equal { least, stacks }; 2]
+            }
+            (Some(true), _) => [Narrow::Stacked; 2],
+            (_, Some(DialogButtonShares::EqualUpToNatural)) => [Narrow::Rows, Narrow::Shares],
+            _ => [Narrow::Rows; 2],
+        },
         button_align: d.button_align,
         rtl: r.context.direction == Direction::Rtl,
         comings: Comings::dialog(r),
-        rise: match d.entrance {
-            Some(DialogEntranceStyle::FadeRise) => d.entrance_distance.unwrap_or_default(),
-            _ => 0.0,
-        },
+        start: Start::of(r)?,
         kirigami: matches!(
             r.layout.overlay_dialog_placement,
             Some(OverlayDialogPlacement::RoundedHalfUp)
@@ -310,6 +370,42 @@ pub(super) fn title_half_up(r: &ResolvedTheme) -> bool {
         r.dialog.title_placement,
         Some(native_theme::DialogTitlePlacement::RoundedHalfUp)
     )
+}
+
+/// Whether `align` centres the title, body text and icon of a dialog that
+/// has a body text, or the check box that keeps it from being shown again,
+/// where `has_body_text`.
+fn centres_text(align: Option<DialogTextAlign>, has_body_text: bool) -> bool {
+    match align {
+        Some(DialogTextAlign::Center) => true,
+        Some(DialogTextAlign::StartWithBody) => !has_body_text,
+        _ => false,
+    }
+}
+
+/// Where a dialog's body text and its icon stand along the dialog
+/// (`dialog.text_align`), for `text(..).align_x(..)` of a text as wide as
+/// its room and for a container's `align_x`: `None` where the theme states
+/// none. `has_body_text` says whether the dialog has a body text under its
+/// title, or the check box that keeps it from being shown again, as
+/// [`Dialog::body_text`]; an icon or another control does not count. The
+/// start is the right side under a right-to-left theme. A [`Dialog`] puts
+/// its title there itself; its content is the application's widget, whose
+/// lines iced lets nothing outside it place.
+#[must_use]
+pub fn dialog_text_align(
+    r: &ResolvedTheme,
+    has_body_text: bool,
+) -> Option<iced_core::alignment::Horizontal> {
+    use iced_core::alignment::Horizontal;
+    let align = r.dialog.text_align?;
+    Some(if centres_text(Some(align), has_body_text) {
+        Horizontal::Center
+    } else if r.context.direction == Direction::Rtl {
+        Horizontal::Right
+    } else {
+        Horizontal::Left
+    })
 }
 
 /// The icon of a dialog's accepting button (`accept`), or of the one that
@@ -338,7 +434,9 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 /// A dialog over `base`, the window it belongs to: the window dimmed by
 /// `colors.scrim`, over it `dialog.panel` in the middle with a title, the
 /// content, which scrolls where it has no room, and a row of buttons.
-/// The panel stands half the room it leaves in from each edge; where the
+/// The panel stands half the room it leaves in from each edge, where the
+/// theme states `dialog.placement` `Centered` and where it states no place,
+/// as iced has no dialog and so no place of its own; where the
 /// theme states Kirigami's placement (`layout.overlay_dialog_placement`,
 /// kde-breeze's) in whole pixels, the half rounded up, in the window's
 /// overlay as KDE holds it below scale 1, its fill on the device pixels Qt
@@ -356,7 +454,10 @@ pub fn dialog_button_icon(r: &ResolvedTheme, accept: bool) -> Mapped<Option<svg:
 ///
 /// Put it at the root of the view and keep it there: [`Self::open`] says
 /// whether the dialog is open, and a dialog the view no longer holds is gone
-/// at once. It comes in by the theme's entrance (`dialog.entrance`) and
+/// at once. It comes in by the theme's entrance (`dialog.entrance`; a
+/// `ScaleFade` grows from `dialog.entrance_scale` about the panel's middle,
+/// past its size where its curve passes its end, and only fades where the
+/// theme states no scale) and
 /// leaves by the same way back over `dialog.exit_transition`; while it
 /// leaves, keep its content in the view too.
 ///
@@ -436,13 +537,17 @@ pub struct Dialog<'a, Message, Renderer> {
     /// The base, the content, the title, the buttons and the close button,
     /// in the order Tab meets them; an empty widget where there is none.
     parts: [Element<'a, Message, Theme, Renderer>; 5],
-    /// The width the content takes where nothing bounds it.
-    natural: Rc<Cell<f32>>,
+    /// The size the content takes where nothing bounds it.
+    natural: Rc<Cell<Size>>,
     /// The title still without its text.
     heading: TextLine<'a>,
     /// The theme of the close button still to be made, where it states one.
     close: Option<Box<ResolvedTheme>>,
     has_title: bool,
+    /// Whether the content is, or has, a body text or the check box that
+    /// keeps the dialog from being shown again ([`Dialog::body_text`]);
+    /// `None` where the application has not said.
+    has_body_text: Option<bool>,
     has_close: bool,
     has_footer: bool,
     id: Option<widget::Id>,
@@ -471,10 +576,10 @@ where
         base: impl Into<Element<'a, Message, Theme, Renderer>>,
         content: impl Into<Element<'a, Message, Theme, Renderer>>,
     ) -> Mapped<Self> {
-        let natural = Rc::new(Cell::new(0.0));
+        let natural = Rc::new(Cell::new(Size::ZERO));
         let content = Element::new(Measured {
             content: content.into(),
-            width: Rc::clone(&natural),
+            size: Rc::clone(&natural),
         });
         let body = scroll(r, WidgetState::UNFOCUSED_VIEW, Scroll::Vertical, content)?;
         let close = if r.dialog.close_button == Some(true) {
@@ -500,6 +605,7 @@ where
                 .color_maybe(text_color_of(&r.dialog.title)),
             close,
             has_title: false,
+            has_body_text: None,
             has_close: false,
             has_footer: false,
             id: None,
@@ -509,12 +615,26 @@ where
     }
 
     /// The title, in `dialog.title` on one line, its end "…" where it is
-    /// wider than the panel.
+    /// wider than the panel: at the header's leading end, or in the middle
+    /// of the panel, clear of the close button, as `dialog.text_align`
+    /// states ([`Self::body_text`]).
     #[must_use]
     pub fn title(mut self, title: impl Into<String>) -> Self {
         let [_, _, slot, _, _] = &mut self.parts;
         *slot = Element::new(self.heading.with_content(title.into()));
         self.has_title = true;
+        self
+    }
+
+    /// Whether the content has a body text under the title, or the check box
+    /// that keeps the dialog from being shown again: where the theme states
+    /// `dialog.text_align` `StartWithBody` the title stands at the header's
+    /// leading end with one and in the middle without. An icon or another
+    /// control in the content is neither. Where the application does not
+    /// say, a content that takes no room has none, every other one has.
+    #[must_use]
+    pub fn body_text(mut self, has_body_text: bool) -> Self {
+        self.has_body_text = Some(has_body_text);
         self
     }
 
@@ -524,19 +644,41 @@ where
     /// where it names none: under a right-to-left theme the ends swap, the
     /// first button rightmost. Those that
     /// do not fit beside the others go to a further row, as far below as the
-    /// buttons are apart. A space that fills parts the buttons before it
-    /// from those after it and does not widen the panel.
-    /// [`crate::dialog_button_order`] says which of them is the first.
+    /// buttons are apart; where the theme states `dialog.button_row_stacks`
+    /// `true` they then stand in a column, each as wide as the row, in the
+    /// order given, `dialog.button_stack_gap` apart (`dialog.button_gap`
+    /// where it states none), and so do more buttons than
+    /// `dialog.button_row_most`. Where the theme states
+    /// `dialog.button_row_shares` `Equal` each is as wide as its share of
+    /// the row, one that needs more as wide as it needs, those after it
+    /// sharing the rest. A space that fills parts the buttons before it
+    /// from those after it and does not widen the panel; it has no share and
+    /// no place in a column. Any other widget that fills is a button.
+    /// [`crate::dialog_button_order`] says which of them is the first, and
+    /// [`dialog_button_theme`] is the theme to make them with.
     #[must_use]
-    pub fn footer<E>(mut self, buttons: impl IntoIterator<Item = E>) -> Self
+    pub fn footer<E>(self, buttons: impl IntoIterator<Item = E>) -> Self
     where
         E: Into<Element<'a, Message, Theme, Renderer>>,
     {
+        let [narrow, _] = self.look.narrow;
+        let buttons: Vec<Element<'a, Message, Theme, Renderer>> =
+            buttons.into_iter().map(Into::into).collect();
+        let column = (0..buttons.len()).collect();
+        self.footer_of(buttons, narrow, column)
+    }
+
+    /// [`Self::footer`], its buttons laid as `narrow` says, those of a
+    /// column in the order of `column`, indices into `buttons`.
+    fn footer_of(
+        mut self,
+        buttons: Vec<Element<'a, Message, Theme, Renderer>>,
+        narrow: Narrow,
+        column: Vec<usize>,
+    ) -> Self {
         let [_, _, _, slot, _] = &mut self.parts;
-        *slot = Element::new(Footer::new(
-            buttons.into_iter().map(Into::into),
-            self.look.button_gap,
-        ));
+        let footer = Footer::new(buttons.into_iter(), self.look.buttons, narrow, column);
+        *slot = Element::new(footer);
         self.has_footer = true;
         self
     }
@@ -560,10 +702,25 @@ where
     /// where the theme states `dialog.interaction` `QDialog`
     /// ([`Dialog`]).
     ///
+    /// Where the theme states `dialog.button_row_shares` `EqualUpToNatural`
+    /// (kde-breeze, kde-more.md K833, K1070) the buttons stay in one row at
+    /// every width: each is at most an equal share of it in whole pixels
+    /// wide, its label shortened with "…", what a narrower one leaves going
+    /// to no other, so that a long label is cut beside a short one at the
+    /// dialog's own width too. A row with an action of the application's own,
+    /// which never narrows, goes on in further rows as [`Self::footer`]'s.
+    ///
+    /// Where the buttons stand in a column ([`Self::footer`]) an accepting
+    /// one is uppermost, a rejecting one lowest and the others stand between
+    /// them in the application's order; Tab meets them from top to bottom.
+    /// What the theme states of `dialog.button` stands in the place of
+    /// `button.body`'s on each ([`dialog_button_theme`]).
+    ///
     /// # Errors
     ///
     /// [`Unmapped`] where the theme states the push button's or the
-    /// default button's style in a form iced cannot draw.
+    /// default button's style in a form iced cannot draw, and naming
+    /// `dialog.button` where what that states is what it cannot.
     pub fn buttons(
         self,
         r: &ResolvedTheme,
@@ -572,7 +729,18 @@ where
     ) -> Mapped<Self> {
         let (order, default) = role_row(r, buttons);
         let label_style = r.button.label(WidgetState::NONE);
+        let theme = dialog_button_theme(r);
+        // A look only the dialog's own button cannot be drawn in is its.
+        let of_dialog = |kind: ButtonKind, at: Unmapped| {
+            let elsewhere = Button::<Message, Renderer>::new(r, kind, Space::new());
+            if elsewhere.is_ok() {
+                Unmapped("dialog.button")
+            } else {
+                at
+            }
+        };
         let mut row = Vec::with_capacity(order.len());
+        let mut heights = Vec::with_capacity(order.len());
         for index in order {
             let Some(button) = buttons.get(index) else {
                 continue;
@@ -583,8 +751,15 @@ where
                 ButtonKind::Plain
             };
             let label = TextLine::new(r, &label_style, button.label.clone());
-            let mut made = (Button::new(r, kind, label)?.on_press_maybe(Some(on_press(index))))
+            let made = Button::new(&theme, kind, label).map_err(|at| of_dialog(kind, at))?;
+            let mut made = (made.on_press_maybe(Some(on_press(index))))
                 .accepting(button.role == DialogButtonRole::Accept);
+            let height = match button.role {
+                DialogButtonRole::Accept => 0,
+                DialogButtonRole::Reject => 2,
+                _ => 1,
+            };
+            heights.push((height, index));
             if let Some(icon) = &button.icon {
                 made = made.icon(icon.clone());
             }
@@ -593,7 +768,12 @@ where
             }
             row.push(Element::from(made));
         }
-        Ok(self.footer(row))
+        let [own, standard] = self.look.narrow;
+        let has_own = (buttons.iter()).any(|button| button.role == DialogButtonRole::Action);
+        let narrow = if has_own { own } else { standard };
+        let mut column: Vec<usize> = (0..row.len()).collect();
+        column.sort_by_key(|at| heights.get(*at).copied());
+        Ok(self.footer_of(row, narrow, column))
     }
 
     /// The message the close button beside the title sends, where the theme
@@ -746,39 +926,8 @@ fn split(tree: &mut Tree) -> Option<(&mut State, &mut Tree, &mut [Tree])> {
     Some((state.downcast_mut::<State>()?, base, panel))
 }
 
-/// `cursor` as what is drawn `shift` lower meets it.
-fn raised(cursor: mouse::Cursor, shift: f32) -> mouse::Cursor {
-    let up = |point: Point| Point::new(point.x, point.y - shift);
-    match cursor {
-        mouse::Cursor::Available(point) => mouse::Cursor::Available(up(point)),
-        mouse::Cursor::Levitating(point) => mouse::Cursor::Levitating(up(point)),
-        mouse::Cursor::Unavailable => mouse::Cursor::Unavailable,
-    }
-}
-
-/// `viewport` as what is drawn `shift` lower meets it.
-fn raised_view(viewport: &Rectangle, shift: f32) -> Rectangle {
-    Rectangle {
-        y: viewport.y - shift,
-        ..*viewport
-    }
-}
-
 /// The footer's place among the parts after the base.
 const FOOTER: usize = 2;
-
-/// Takes `operation` to each of `parts`.
-fn visit<Message, Renderer: iced_core::Renderer>(
-    parts: &mut [Element<'_, Message, Theme, Renderer>],
-    trees: &mut [Tree],
-    layout: Layout<'_>,
-    renderer: &Renderer,
-    operation: &mut dyn Operation,
-) {
-    for ((part, tree), layout) in parts.iter_mut().zip(trees).zip(layout.children()) {
-        crate::scale::operate_on(part.as_widget_mut(), tree, layout, renderer, operation);
-    }
-}
 
 /// Takes `operation` to each of a panel's `parts` in the order Tab meets
 /// them ([`DialogLook::tab_order`]), or to those of `order` alone.
@@ -880,9 +1029,9 @@ where
         state.appear.opacity(self.open, &self.look.comings)
     }
 
-    /// How far below its place the panel stands in this frame.
-    fn shift(&self, state: &State) -> f32 {
-        (1.0 - self.opacity(state)) * self.look.rise
+    /// How far the panel has come in this frame ([`Stand::of`]).
+    fn progress(&self, state: &State) -> f32 {
+        state.appear.progress(self.open, &self.look.comings)
     }
 
     /// The close button of a dialog that is there, made at its first layout
@@ -991,7 +1140,7 @@ where
                 most.height - head - foot - around.y(),
             );
             let body = body.as_widget_mut().layout(body_tree, renderer, &room);
-            let mut width = self.natural.get() + around.x();
+            let mut width = self.natural.get().width + around.x();
             // What the scroll bar takes beside the content.
             if let Some(view) = body.children().first() {
                 width += body.size().width - view.size().width;
@@ -1048,10 +1197,22 @@ where
         let beside_top = |part: f32, odd_above: bool| {
             above.top + title_down(head - above.y() - part, odd_above, half_up)
         };
-        let title_at = Point::new(
-            across(above, title.size().width, true),
-            beside_top(title.size().height, true),
-        );
+        let natural = self.natural.get();
+        let has_body_text =
+            (self.has_body_text).unwrap_or(natural.width > 0.0 && natural.height > 0.0);
+        let title_x = if centres_text(look.text_align, has_body_text) {
+            let wide = title.size().width;
+            let (before, after) = if look.rtl {
+                (above.left + beside, above.right)
+            } else {
+                (above.left, above.right + beside)
+            };
+            // Beside the close button where the middle would lie under it.
+            ((width - wide) / 2.0).min(width - after - wide).max(before)
+        } else {
+            across(above, title.size().width, true)
+        };
+        let title_at = Point::new(title_x, beside_top(title.size().height, true));
         let close_at = Point::new(
             across(above, close.size().width, false),
             beside_top(close.size().height, false),
@@ -1091,6 +1252,27 @@ where
         ))
     }
 
+    /// Draws the panel at `panel` and the footer's fill in it.
+    fn paint_panel(&self, renderer: &mut Renderer, panel: Layout<'_>) {
+        let bounds = panel.bounds();
+        paint_part(renderer, bounds, &self.look.panel);
+        let row = self.look.button_row.as_ref().filter(|_| self.has_footer);
+        if let (Some(row), Some(footer)) = (row, panel.children().nth(2)) {
+            let has_header = self.has_title || self.has_close;
+            let [_, _, below] = self.look.paddings.laid(has_header, true);
+            let within = within_line(bounds, self.look.paddings.line);
+            let top = footer.bounds().y - below.top;
+            let inside = Rectangle {
+                y: top,
+                height: within.y + within.height - top,
+                ..within
+            };
+            if inside.width > 0.0 && inside.height > 0.0 {
+                paint_part(renderer, inside, row);
+            }
+        }
+    }
+
     /// The lines under the header and above the footer of `panel` while its
     /// content scrolls.
     fn area_lines(&self, panel: Layout<'_>) -> Vec<(Rectangle, Color)> {
@@ -1105,13 +1287,13 @@ where
         }
         let has_header = self.has_title || self.has_close;
         let [_, around, below] = self.look.paddings.laid(has_header, self.has_footer);
-        let (bounds, body) = (panel.bounds(), body.bounds());
-        let edge = self.look.paddings.line;
+        let within = within_line(panel.bounds(), self.look.paddings.line);
+        let body = body.bounds();
         let line = |y: f32| Rectangle {
-            x: bounds.x + edge,
             y,
-            width: (bounds.width - edge - edge).max(0.0),
+            width: within.width.max(0.0),
             height: width,
+            ..within
         };
         let under = has_header.then(|| line(body.y - around.top - width));
         let over = (self.has_footer).then(|| line(footer.bounds().y - below.top));
@@ -1373,7 +1555,7 @@ where
                 | Event::Touch(touch::Event::FingerPressed { .. })
         );
         let is_taken = is_press && state.taken.take();
-        let shift = self.shift(state);
+        let progress = self.progress(state);
         let mut layouts = layout.children();
         let Some(at) = layouts.next() else {
             return;
@@ -1456,15 +1638,17 @@ where
             shell.capture_event();
             return;
         }
+        let stand = Stand::of(self.look.start, progress, panel.bounds());
         let cursor = if self.open {
-            raised(cursor, shift)
+            stand.cursor(cursor)
         } else {
             mouse::Cursor::Unavailable
         };
-        let view = raised_view(viewport, shift);
+        let view = stand.view(viewport);
+        let met = stand.event(event);
         for ((part, tree), layout) in parts.iter_mut().zip(&mut *trees).zip(panel.children()) {
             part.as_widget_mut().update(
-                tree, event, layout, cursor, renderer, clipboard, shell, &view,
+                tree, &met, layout, cursor, renderer, clipboard, shell, &view,
             );
         }
 
@@ -1573,14 +1757,14 @@ where
         let Some(clip) = covered.intersection(viewport) else {
             return;
         };
-        let shift = self.shift(state);
+        let bounds = panel.bounds();
+        let stand = Stand::of(self.look.start, self.progress(state), bounds);
         let cursor = if self.open {
-            raised(cursor, shift)
+            stand.cursor(cursor)
         } else {
             nowhere
         };
-        let view = raised_view(viewport, shift);
-        let bounds = panel.bounds();
+        let view = stand.view(viewport);
         with_opacity(self.opacity(state), || {
             renderer.with_layer(clip, |renderer| {
                 let fill = |renderer: &mut Renderer, bounds: Rectangle, color: Color| {
@@ -1593,15 +1777,15 @@ where
                 if let Some(scrim) = self.look.scrim {
                     fill(renderer, covered, scrim);
                 }
-                renderer.with_translation(Vector::new(0.0, shift), |renderer| {
+                stand.draw(renderer, |renderer| {
                     // Kirigami's panel, an item of Qt Quick's scene graph,
                     // where the theme states its placement (K412, K269 (3)).
                     if self.look.kirigami {
                         crate::scale::with_scene_graph(|| {
-                            paint_part(renderer, bounds, &self.look.panel);
+                            self.paint_panel(renderer, panel);
                         });
                     } else {
-                        paint_part(renderer, bounds, &self.look.panel);
+                        self.paint_panel(renderer, panel);
                     }
                     // A `QDialog`'s own paint: the line on its row 0, under
                     // its children (K950); on a rounded panel, between its
@@ -1655,8 +1839,8 @@ where
             let base = base.as_widget();
             return base.mouse_interaction(base_tree, at, cursor, viewport, renderer);
         };
-        let shift = self.shift(state);
-        let (cursor, view) = (raised(cursor, shift), raised_view(viewport, shift));
+        let stand = Stand::of(self.look.start, self.progress(state), panel.bounds());
+        let (cursor, view) = (stand.cursor(cursor), stand.view(viewport));
         (parts.iter().zip(trees).zip(panel.children()))
             .filter(|_| self.open)
             .map(|((part, tree), layout)| {
@@ -1675,7 +1859,7 @@ where
         translation: Vector,
     ) -> Option<overlay::Element<'b, Message, Theme, Renderer>> {
         let (state, base_tree, trees) = split(tree)?;
-        let shift = self.shift(state);
+        let progress = self.progress(state);
         let mut layouts = layout.children();
         let at = layouts.next()?;
         let [base, parts @ ..] = &mut self.parts;
@@ -1686,7 +1870,8 @@ where
         if !self.open {
             return None;
         }
-        let translation = Vector::new(translation.x, translation.y + shift);
+        let stand = Stand::of(self.look.start, progress, panel.bounds());
+        let translation = translation + stand.overlay_shift();
         let overlays: Vec<_> = (parts.iter_mut().zip(trees).zip(panel.children()))
             .filter_map(|((part, tree), layout)| {
                 part.as_widget_mut()

@@ -19,18 +19,20 @@ use iced_widget::text_editor::{self, Content, Position, Status, TextEditor};
 use iced_widget::text_input;
 use native_theme::{CaretDirectionMark, CaretTyping, InputInteraction, ResolvedTheme, WidgetState};
 
-use super::blink::Typed;
+use super::blink::{Typed, places_the_caret};
 use super::caret_flag::{
     LineFlag, WrapMove, caret_line, draw_flag, filled_bytes, first_highlighted, highlight_start,
     line_caret_flag, qt_wrap_press, visual_lines,
 };
 use super::text_field::keys::escape_goes_on;
 use super::text_field::{
-    FieldFades, TextLook, field_rings, field_state, field_status, state_mut, state_of, text_look,
+    BoxLine, FieldFades, TextLook, area_lines, field_rings, field_state, field_status, frame_look,
+    state_mut, state_of, text_look,
 };
 use crate::fade::Fades;
 use crate::focus_ring::{FocusRing, RingLook};
 use crate::opacity::ink;
+use crate::paint::paint_part;
 use crate::toolkit::styles::{InputSource, text_editor_from};
 use crate::{Mapped, RingHomes};
 
@@ -39,6 +41,9 @@ mod keys;
 /// iced's own text editor padding, 5 on every side (iced_widget 0.14.2
 /// `src/text_editor.rs`, `TextEditor::new`).
 const ICED_EDITOR_PADDING: f32 = 5.0;
+
+/// A style function of iced's text editor.
+type AreaStyle = Rc<dyn Fn(&Theme, Status) -> text_editor::Style>;
 
 /// A moment in iced's own blink at which it hides its caret: 750 ms after
 /// the clock's start, the middle of the hidden half of its 500 ms on, 500
@@ -51,7 +56,7 @@ const ICED_HIDDEN: Duration = Duration::from_millis(750);
 /// down to one, its width the nearest count of them, one at least (K804: 1
 /// device pixel at 1, 2 at 2). iced reports the caret at a fraction of a
 /// pixel, which would spread it over two columns.
-fn on_device_columns(stem: Rectangle) -> Rectangle {
+pub(super) fn on_device_columns(stem: Rectangle) -> Rectangle {
     let scale = crate::scale::current();
     Rectangle {
         x: (stem.x * scale).floor() / scale,
@@ -629,7 +634,10 @@ impl Operation for Focusing {
 /// and in over the last of the time it hides, where the theme states that
 /// and both times. Where the theme states `text_area.caret_typing`, typing holds
 /// the caret as it states (kde-breeze's `ShownAtPress`, K807: a key's
-/// press shows it, the blink keeping its phase). [`Self::read_only`] keeps
+/// press shows it, the blink keeping its phase; `RestartsAtPress`, GTK's
+/// text view, GN-86: every key starts the blink again, the next fade a whole
+/// cycle less one fade after it, a press of the pointer leaving the phase
+/// and putting the end off). [`Self::read_only`] keeps
 /// the text from every edit, its caret not drawn where the theme states
 /// `caret.shown_in_read_only` `false` (K803). Where the theme states
 /// `caret.direction_mark` `QtFlag` (kde-breeze, K808), the caret in a line
@@ -704,6 +712,8 @@ where
     editor: Option<TextEditor<'a, Paint, Message, Theme, Renderer>>,
     content: &'a Content<Renderer>,
     source: Rc<InputSource>,
+    /// [`crate::styles::text_editor`]'s, the frame's.
+    style: AreaStyle,
     look: TextLook,
     enabled: bool,
     /// Whether the editor's style is asked for the disabled look: `!enabled`,
@@ -715,6 +725,9 @@ where
     selection: Rc<Cell<Option<Color>>>,
     /// The line's fades.
     fades: FieldFades,
+    /// The area's frame, drawn under iced's editor, where iced's fill and
+    /// border cannot hold it ([`area_lines`]).
+    frame: Option<Box<[BoxLine; 5]>>,
     ring: Option<RingLook>,
     key_ring: Option<RingLook>,
     /// `text_area.caret_typing`; iced's own where `None`.
@@ -771,7 +784,8 @@ where
         let selection = Rc::new(Cell::new(None));
         let fades = FieldFades::text_area(r);
         let faded = fades.faded();
-        let style = text_editor_from(&source);
+        let style: AreaStyle = Rc::new(crate::styles::text_editor(r)?);
+        let frame_style = Rc::clone(&style);
         let shown_disabled = Rc::new(Cell::new(true));
         let disabled = Rc::clone(&shown_disabled);
         let fill = Rc::clone(&selection);
@@ -851,12 +865,14 @@ where
             editor: Some(editor),
             content,
             source,
+            style: frame_style,
             look,
             enabled: false,
             shown_disabled,
             padding: Padding::new(ICED_EDITOR_PADDING),
             selection,
             fades,
+            frame: area_lines(r)?.map(Box::new),
             ring,
             key_ring,
             typing: r.text_area.caret_typing,
@@ -1742,9 +1758,8 @@ where
             && was_focused
         {
             let now = Instant::now();
-            if state.typed.key(self.typing, key, now) {
-                state.changed = now;
-            }
+            let (blink, typed) = (self.look.blink, &mut state.typed);
+            state.changed = blink.key(state.changed, typed, self.typing, key, now);
             shell.request_redraw();
             matches!(key, keyboard::Event::KeyPressed { .. })
                 && !Typed::restarts_at_press(self.typing)
@@ -1898,7 +1913,19 @@ where
         let Some(state) = state_mut::<State>(tree) else {
             return;
         };
-        observe(state, focused, published && !typed);
+        // A press that places the caret, also at its own place, starts GTK's
+        // blink again only after its end (gnome-rows.md GN-86.5).
+        let clicked = Typed::keeps_at_a_click(self.typing)
+            && was_focused
+            && focused
+            && places_the_caret(event)
+            && cursor.is_over(layout.bounds());
+        observe(state, focused, published && !typed && !clicked);
+        if clicked {
+            let now = Instant::now();
+            state.changed = (self.look.blink).click(state.changed, &mut state.typed, true, now);
+            shell.request_redraw();
+        }
         state.moved |= wheeled || published || matches!(plan, EndPlan::Scroll(_) | EndPlan::At(..));
         if state.key() != state.laid {
             shell.invalidate_layout();
@@ -2047,14 +2074,21 @@ where
         let caret_color = self.look.caret.scale_alpha(opacity);
         self.selection
             .set((!state.window).then_some(self.look.unfocused_background));
-        self.fades.draw(
-            &state.fades,
-            state.shown.unwrap_or(WidgetState::DISABLED),
-            |x| {
-                let own = text_editor_from(&self.source)(theme, editor_status(x));
-                (own.background, own.border)
-            },
-        );
+        let at = state.shown.unwrap_or(WidgetState::DISABLED);
+        let own = |x| {
+            let own = (self.style)(theme, editor_status(x));
+            (own.background, own.border)
+        };
+        match &self.frame {
+            Some(lines) => {
+                let look = frame_look(&self.fades, lines, &state.fades, at, own);
+                crate::scale::with_widget(layout.bounds(), || {
+                    paint_part(renderer, layout.bounds(), &look);
+                });
+                self.fades.drawn_under();
+            }
+            None => self.fades.draw(&state.fades, at, own),
+        }
         Widget::draw(
             editor, child, renderer, theme, style, layout, cursor, viewport,
         );
@@ -2143,6 +2177,7 @@ fn observe(state: &mut State, focused: bool, changed: bool) {
     }
     if changed || focused != state.focused {
         state.changed = Instant::now();
+        state.typed.clear();
     }
     state.focused = focused;
 }

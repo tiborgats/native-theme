@@ -191,6 +191,21 @@ pub(crate) struct Written {
     whole: bool,
 }
 
+/// The style a check mark outside a check box is written in: `own`'s size
+/// and stroke width, each it leaves unstated `checkbox.checkmark(CHECKED)`'s.
+pub(crate) fn as_check_box(r: &ResolvedTheme, own: &IconStyle) -> IconStyle {
+    let mut style = r.checkbox.checkmark(WidgetState::CHECKED);
+    if own.stated.contains(IconStated::SIZE) {
+        style.size = own.size;
+        style.stated |= IconStated::SIZE;
+    }
+    if own.stated.contains(IconStated::STROKE_WIDTH) {
+        style.stroke_width = own.stroke_width;
+        style.stated |= IconStated::STROKE_WIDTH;
+    }
+    style
+}
+
 impl Written {
     /// `shape` at `style`'s size and stroke width, turned by `turn`;
     /// [`Unwritten`] where the style states no size, a line no stroke
@@ -497,6 +512,19 @@ impl MarkPaint {
                 return;
             }
         }
+        self.draw_svg_icon(renderer, icon, text, bounds, clip);
+    }
+
+    /// [`Self::draw_icon`] as an SVG at any scale, for a widget whose
+    /// renderer need not draw images.
+    pub(super) fn draw_svg_icon<Renderer: svg::Renderer>(
+        self,
+        renderer: &mut Renderer,
+        icon: &svg::Handle,
+        text: Option<Color>,
+        bounds: Rectangle,
+        clip: Rectangle,
+    ) {
         let Some(clip) = clip.intersection(&bounds) else {
             return;
         };
@@ -782,8 +810,10 @@ pub(crate) fn expander_turn(r: &ResolvedTheme, expanded: bool) -> Turn {
 }
 
 /// An expander's disclosure arrow, for the header a consumer draws in
-/// [`crate::styles::expander`]: `marks.arrow` in `expander.arrow`'s size,
-/// stroke and colour ([`mark`]), `expander.arrow(HOVER)` where `hovered`,
+/// [`crate::styles::expander`]: `expander.arrow_shape`, `marks.arrow` where
+/// the theme states none, in `expander.arrow`'s size, stroke and colour
+/// ([`mark`]), asked with `OPEN` where `expanded` and with `HOVER` where
+/// `hovered`,
 /// turned by `expander.arrow_side` ([`Turn`]: leading, right collapsed and
 /// down expanded; trailing, down collapsed and up expanded). Its colour,
 /// where the arrow states none, is the text colour handed down, inside the
@@ -793,7 +823,7 @@ pub(crate) fn expander_turn(r: &ResolvedTheme, expanded: bool) -> Turn {
 /// no opacity, in `colors.disabled_text`. In iced's own button, which tells
 /// it no status, a stated colour stays the one at rest.
 ///
-/// Where `marks.arrow` is unstated, or [`mark`] cannot draw it, the arrow
+/// Where both are unstated, or [`mark`] cannot draw the shape, the arrow
 /// is the renderer's own chevron for the turn (the icon font's
 /// `SCROLL_RIGHT_ICON`, `SCROLL_LEFT_ICON`, `SCROLL_DOWN_ICON`,
 /// `SCROLL_UP_ICON`), at the
@@ -824,14 +854,12 @@ pub fn expander_arrow<'a, Message, Renderer>(
 where
     Renderer: text::Renderer + svg::Renderer + 'a,
 {
-    let state = if hovered {
-        WidgetState::HOVER
-    } else {
-        WidgetState::NONE
-    };
+    let in_state = |is: bool, state| if is { state } else { WidgetState::NONE };
+    let state = in_state(expanded, WidgetState::OPEN) | in_state(hovered, WidgetState::HOVER);
     let style = r.expander.arrow(state);
     let turn = expander_turn(r, expanded);
-    if let Some(shape) = &r.marks.arrow
+    let shape = r.expander.arrow_shape.as_ref().or(r.marks.arrow.as_ref());
+    if let Some(shape) = shape
         && let Ok(mark) = Written::of(shape, &style, turn)
     {
         return Ok(Element::new(MarkLeaf {

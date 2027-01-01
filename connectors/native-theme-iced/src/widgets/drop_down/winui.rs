@@ -240,7 +240,7 @@ impl<'b, T, Message, Renderer> ListOverlay<'b, T, Message, Renderer>
 where
     T: Clone,
     Message: Clone + 'b,
-    Renderer: text::Renderer + 'b,
+    Renderer: text::Renderer + svg::Renderer + 'b,
 {
     /// What `event` does in the open list ([`act`]), a held key's repeats
     /// moving alone: whether it was the list's.

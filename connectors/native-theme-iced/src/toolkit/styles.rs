@@ -16,6 +16,8 @@ use iced_core::border::Radius;
 use iced_core::theme::Theme;
 use iced_core::{Background, Border, Color, Shadow};
 
+use crate::mapping::ramp::Ramp;
+
 // Every widget module of `iced_widget` shares its name with the helper
 // function that builds that widget, and these functions share it too, so each
 // one imports its own `Status` and `Style` locally rather than the module.
@@ -89,6 +91,21 @@ pub(crate) fn faded_as_one(ground: Color, under: Color, color: Color, opacity: f
     composite_over(faded(composite_over(color, under), opacity), ground)
 }
 
+/// `color` of a part of a disabled control, `rest` its colour enabled:
+/// [`faded_as_one`] over `ground` where the two are the same; another is the
+/// one the theme states for the disabled part, which no opacity dims. Where
+/// the theme states no opacity, `color` as given.
+fn dimmed_as_one(
+    (ground, under): (Color, Color),
+    (color, rest): (Color, Color),
+    opacity: Option<f32>,
+) -> Color {
+    match opacity {
+        Some(opacity) if color == rest => faded_as_one(ground, under, color, opacity),
+        _ => color,
+    }
+}
+
 /// A border as a disabled widget shows it: its colour [`faded`].
 fn faded_border(border: Border, opacity: f32) -> Border {
     Border {
@@ -106,9 +123,12 @@ pub(crate) fn faded_body(
     opacity: f32,
 ) -> iced_widget::button::Style {
     iced_widget::button::Style {
-        background: style
-            .background
-            .map(|fill| Background::Color(faded(painted(Some(fill)), opacity))),
+        background: style.background.map(|fill| match fill {
+            Background::Color(fill) => Background::Color(faded(fill, opacity)),
+            Background::Gradient(fill) => Ramp::of_iced(&fill)
+                .mapped(|color| faded(color, opacity))
+                .background(),
+        }),
         border: faded_border(style.border, opacity),
         ..style
     }
@@ -302,6 +322,27 @@ pub(crate) fn in_state<T: PartialEq>(stated: Option<T>, rest: T, iced: (T, T)) -
     }
 }
 
+/// The label of a flat button in `status`, a menu bar's title too: `stated`,
+/// what the theme states for the status's state; where it states nothing,
+/// under the pointer and pressed the label's own at rest (`rest`, iced's own
+/// flat button's where unstated too), and disabled what iced's own changes
+/// ([`in_state`]). Iced's `button::text` dims its label to 80 % under the
+/// pointer, which no theme says of the label it states.
+pub(crate) fn flat_label(
+    stated: Option<Color>,
+    rest: Option<Color>,
+    theme: &Theme,
+    status: iced_widget::button::Status,
+) -> Color {
+    use iced_widget::button::{Status, text};
+    let own = |status| text(theme, status).text_color;
+    let label = rest.unwrap_or(own(Status::Active));
+    match status {
+        Status::Disabled => in_state(stated, label, (own(Status::Active), own(status))),
+        Status::Active | Status::Hovered | Status::Pressed => stated.unwrap_or(label),
+    }
+}
+
 /// A pill's corners, half the shorter side, as iced rounds one: a radius
 /// larger than any side, which both renderers clamp to half the shorter
 /// side (iced_wgpu 0.14.0 `src/shader/quad/solid.wgsl`, `solid_vs_main`;
@@ -345,9 +386,10 @@ fn disabled_border(
 /// iced's own classes fade a
 /// disabled button, to [`ICED_DISABLED_BUTTON_ALPHA`]; the border is its
 /// stroke over the fill so painted, which iced's classes leave as it is
-/// (spec §10, rule 0).
+/// (spec §10, rule 0). `other_gradient` is whether the disabled fill is not
+/// the one at rest whatever their two colours are.
 fn disabled_button(
-    fill: Option<Color>,
+    (fill, other_gradient): (Option<Color>, bool),
     idle: Color,
     label: Option<Color>,
     idle_label: Color,
@@ -357,7 +399,7 @@ fn disabled_button(
 ) -> (Color, Color, Border) {
     match opacity {
         Some(opacity) => {
-            let own_fill = fill.is_some_and(|fill| fill != rest_fill);
+            let own_fill = fill.is_some_and(|fill| other_gradient || fill != rest_fill);
             let own_label = label.is_some_and(|label| label != rest_label);
             let fill = fill.unwrap_or(idle);
             let label = label.unwrap_or(idle_label);
@@ -410,12 +452,13 @@ impl Layer {
     }
 }
 
-/// The colour of a fill iced's own style paints: none where it paints a
-/// gradient or nothing, which no stroke is composited over.
+/// The colour of a fill a style paints, which a stroke is composited over: a
+/// gradient's halfway along, none where it paints nothing.
 pub(crate) fn painted(background: Option<Background>) -> Color {
     match background {
         Some(Background::Color(color)) => color,
-        Some(Background::Gradient(_)) | None => Color::TRANSPARENT,
+        Some(Background::Gradient(gradient)) => Ramp::of_iced(&gradient).middle(),
+        None => Color::TRANSPARENT,
     }
 }
 
@@ -519,6 +562,11 @@ pub(crate) struct ButtonSource {
     /// The fill of a disabled checked button where the theme states the
     /// disabled fill: its answer for `DISABLED | CHECKED`.
     pub checked_disabled_background: Option<Color>,
+    /// Whether the disabled fill is another than at rest by its gradient,
+    /// though the colours halfway along given for the two may be one; and
+    /// so of a checked button's.
+    pub other_disabled_gradient: bool,
+    pub other_checked_disabled_gradient: bool,
     pub checked_background: Option<Color>,
     pub label: Option<Color>,
     pub hover_label: Option<Color>,
@@ -663,7 +711,7 @@ pub(crate) fn button_from(
             // composited.
             Status::Disabled => {
                 let (fill, label, border) = disabled_button(
-                    source.disabled_background,
+                    (source.disabled_background, source.other_disabled_gradient),
                     idle,
                     source.disabled_label,
                     label,
@@ -750,7 +798,10 @@ pub(crate) fn button_toggle_from(
                 let opacity = (opacity, source.window_background);
                 match source.disabled_background {
                     Some(_) => disabled_button(
-                        source.checked_disabled_background,
+                        (
+                            source.checked_disabled_background,
+                            source.other_checked_disabled_gradient,
+                        ),
                         fill,
                         source.disabled_label,
                         rest_label,
@@ -758,7 +809,9 @@ pub(crate) fn button_toggle_from(
                         opacity,
                         rest,
                     ),
-                    None => disabled_button(None, fill, None, label, outline, opacity, rest),
+                    None => {
+                        disabled_button((None, false), fill, None, label, outline, opacity, rest)
+                    }
                 }
             }
         };
@@ -1079,7 +1132,7 @@ pub(crate) fn class_button(
                     None => (None, None, idle_label),
                 };
                 let (fill, label, border) = disabled_button(
-                    fill,
+                    (fill, source.other_disabled_gradient),
                     idle,
                     label,
                     idle_label,
@@ -1104,23 +1157,36 @@ pub(crate) fn class_button(
 pub(crate) fn button_primary_from(
     b: &ButtonSource,
 ) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
+    stated_class_button(&b.primary(), iced_widget::button::primary)
+}
+
+/// A stated destructive button, its colours and strokes in `b`'s own
+/// fields and its primary ones, in place of iced's `button::danger`.
+pub(crate) fn button_destructive_from(
+    b: &ButtonSource,
+) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
+    stated_class_button(b, iced_widget::button::danger)
+}
+
+/// [`class_button`] of `b`'s primary fill and label, in place of iced's own
+/// `replaced`, with the fills and labels the theme states for it hovered and
+/// pressed.
+fn stated_class_button(
+    b: &ButtonSource,
+    replaced: fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style,
+) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
     use iced_widget::button::{Status, Style};
 
-    let b = &b.primary();
-    let class = class_button(
-        b,
-        b.primary_background,
-        b.primary_label,
-        iced_widget::button::primary,
-    );
+    let class = class_button(b, b.primary_background, b.primary_label, replaced);
 
     // Hovered and pressed, the fill and label the theme states for the
-    // primary button in that state, painted as given; where it states no
+    // button in that state, painted as given; where it states no
     // fill, iced's own: iced_widget 0.14.2 `button.rs` `primary` paints
     // `palette.primary.strong` hovered and the base pressed, and iced_core
     // 0.14.0 `theme/palette.rs` `Primary::generate` derives them from the
     // fill at rest (`strong = deviate(base, 0.1)`), so they are generated
     // from the stated fill at rest; the class's own where none is stated.
+    // `danger` and `Danger::generate` do the same.
     let generated = b.primary_background.map(|fill| {
         let primary =
             iced_core::theme::palette::Primary::generate(fill, b.window_background, b.window_text);
@@ -1151,7 +1217,7 @@ pub(crate) fn button_primary_from(
         Style {
             background: Some(Background::Color(background)),
             text_color,
-            border: source.border_at(theme, status, background, iced_widget::button::primary),
+            border: source.border_at(theme, status, background, replaced),
             ..style
         }
     }
@@ -1205,8 +1271,9 @@ pub(crate) fn button_default_from(
 }
 
 /// What [`crate::styles::button_link`] reads. A hover or pressed fill
-/// or label `None` is iced's own text button's for the status (spec §2,
-/// `from_state`). The fill and the label at rest and the disabled label the
+/// `None` is iced's own text button's for the status (spec §2,
+/// `from_state`), a hover or pressed label `None` the one at rest
+/// ([`flat_label`]). The fill and the label at rest and the disabled label the
 /// theme leaves unstated are `None`, iced's own text button's (spec §10,
 /// rule 0).
 #[derive(Clone, Copy, Debug)]
@@ -1246,10 +1313,10 @@ pub(crate) fn button_link_from(
 
     move |theme, status| {
         let iced = iced_widget::button::text(theme, status);
-        // Each of the fill and the label the theme states nothing for in a
-        // hover or a press is as [`in_state`] gives it against iced's own
-        // text button, as is each at rest and the disabled label where the
-        // theme leaves it unstated.
+        // A fill the theme states nothing for in a hover or a press is as
+        // [`in_state`] gives it against iced's own text button, a label the
+        // one at rest ([`flat_label`]); each at rest and the disabled label
+        // are iced's own where the theme leaves them unstated.
         let rest = iced_widget::button::text(theme, Status::Active);
         let idle = source.background.map(Background::Color).or(rest.background);
         let label = source.label.unwrap_or(rest.text_color);
@@ -1262,7 +1329,7 @@ pub(crate) fn button_link_from(
         let own = |fill: Option<Background>, text: Option<Color>| {
             (
                 in_state(fill.map(Some), idle, (rest.background, iced.background)),
-                in_state(text, label, (rest.text_color, iced.text_color)),
+                flat_label(text, Some(label), theme, status),
             )
         };
         let (background, text_color) = match status {
@@ -1326,13 +1393,13 @@ impl InputColors {
         // Dimmed once: a disabled fill, stroke or value other than at rest
         // is drawn as stated.
         let dim = |color: Color, rest: Color| if color == rest { fade(color) } else { color };
+        let own_disabled =
+            (i.disabled_background).is_some_and(|fill| fill != idle || i.other_disabled_gradient);
         let disabled_line = border.with(i.disabled_border_color);
         let disabled_border = match opacity {
-            Some(opacity) => disabled_border(
-                (disabled_line, border),
-                (disabled, disabled != idle),
-                opacity,
-            ),
+            Some(opacity) => {
+                disabled_border((disabled_line, border), (disabled, own_disabled), opacity)
+            }
             None => disabled_line.over(disabled),
         };
 
@@ -1344,7 +1411,11 @@ impl InputColors {
             hover_line: i.hover_border_color,
             focus_line: i.focus_border_color,
             disabled: (
-                dim(disabled, idle),
+                if own_disabled {
+                    disabled
+                } else {
+                    fade(disabled)
+                },
                 disabled_border,
                 in_state(
                     i.disabled_text.map(|value| dim(value, text)),
@@ -1414,6 +1485,8 @@ pub(crate) struct InputSource {
     pub hover_background: Option<Color>,
     pub focus_background: Option<Color>,
     pub disabled_background: Option<Color>,
+    /// [`ButtonSource::other_disabled_gradient`], a field's.
+    pub other_disabled_gradient: bool,
     pub text: Option<Color>,
     pub disabled_text: Option<Color>,
     pub disabled_opacity: Option<f32>,
@@ -1652,11 +1725,6 @@ pub(crate) fn checkbox_from(
         };
         let own_style = iced_widget::checkbox::primary(theme, status);
         let mark = mark.unwrap_or(own_style.icon_color);
-        // A box the theme states no opacity for is drawn in the colours it
-        // states, not faded.
-        let fade = |under: Color, color: Color| {
-            opacity.map_or(color, |opacity| faded_as_one(ground, under, color, opacity))
-        };
         let (background, border_color, text_color, icon_color, width) = match status {
             Status::Active { is_checked } => {
                 let (fill, border, width) = fills.at(is_checked, false, border_width, || {
@@ -1693,7 +1761,9 @@ pub(crate) fn checkbox_from(
             // `background.strong` unchecked, `background.strong` for
             // `primary.base` checked). The box is then faded by
             // `checkbox.disabled_opacity` as one widget over the ground: the
-            // border and the mark on the fill.
+            // border and the mark on the fill; but a box, a mark and a label
+            // the theme states in another colour than the enabled one's are
+            // drawn as stated, and what lies on such a box is faded over it.
             Status::Disabled { is_checked } => {
                 let (stated_line, disabled, text) = if is_checked {
                     (
@@ -1707,11 +1777,14 @@ pub(crate) fn checkbox_from(
                 let (own_fill, own_rest, _) = own(Status::Active { is_checked });
                 let (_, own_disabled, _) = own(status);
                 let (at_rest, line) = fills.rest(is_checked, (own_fill, own_rest));
-                let (background, mark) = match disabled {
-                    Some(fill) => (fill, text.unwrap_or(own_style.icon_color)),
-                    None => (at_rest, mark),
+                let text = text.map(|off| (off, label.unwrap_or(off)));
+                // Each colour with the enabled one's: the mark that takes the
+                // disabled label's is stated where that is.
+                let (background, lettered) = match disabled {
+                    Some(fill) => (fill, text.unwrap_or((own_style.icon_color, mark))),
+                    None => (at_rest, (mark, mark)),
                 };
-                let mark = disabled_mark.filter(|_| is_checked).unwrap_or(mark);
+                let mark = (disabled_mark.filter(|_| is_checked)).map_or(lettered, |m| (m, mark));
                 let fill = composite_over(background, ground);
                 let rest = Outline {
                     line,
@@ -1719,12 +1792,19 @@ pub(crate) fn checkbox_from(
                     radius: own_rest.radius,
                 };
                 let border = rest.in_state(stated_line, background, (own_rest, own_disabled));
+                let own_box = background != at_rest
+                    || (stated_line.is_some() && border.color != rest.over(at_rest).color);
+                let on_box = if own_box { fill } else { ground };
+                let fade_box = |under: Color, color: Color| match opacity {
+                    Some(opacity) if !own_box => faded_as_one(ground, under, color, opacity),
+                    _ => color,
+                };
                 (
-                    fade(ground, background),
-                    fade(fill, border.color),
-                    text.map(|label| fade(ground, label))
+                    fade_box(ground, background),
+                    fade_box(fill, border.color),
+                    text.map(|text| dimmed_as_one((ground, ground), text, opacity))
                         .or(own_style.text_color),
-                    fade(fill, mark),
+                    dimmed_as_one((on_box, fill), mark, opacity),
                     border.width,
                 )
             }
@@ -1879,19 +1959,6 @@ pub(crate) fn toggler_from(
     let disabled_thumb = s.disabled_thumb_color;
     let disabled_unchecked_thumb = s.disabled_unchecked_thumb_color;
 
-    // A disabled switch is faded by `switch.disabled_opacity` as one widget
-    // over the ground: the thumb on its track (see `faded_as_one`). A switch
-    // the theme states no opacity for is drawn in the colours it states.
-    let fade = move |under: Color, color: Color| {
-        opacity.map_or(color, |opacity| faded_as_one(ground, under, color, opacity))
-    };
-    let disabled_as_one = move |track: Color, thumb: Color| {
-        (
-            fade(ground, track),
-            fade(composite_over(track, ground), thumb),
-        )
-    };
-
     // The outlines, where the theme states a colour and a width: the track's
     // per state over that state's fill, a disabled one faded as one with it
     // over the ground, and the thumb's over the thumb (docs/platform-facts.md
@@ -1904,13 +1971,25 @@ pub(crate) fn toggler_from(
         edge.map(|(width, line)| (line.width(width), line.drawn.then(|| line.over(fill))))
     };
     let (track_edges, thumb_edges) = (s.track_borders, s.thumb_borders);
-    let disabled_edge = move |edge: Option<(f32, Line)>, track: Color| {
-        over(edge, track).map(|(width, edge)| (width, edge.map(|e| fade(ground, e))))
-    };
-    let disabled_thumb_edge = move |edge: Option<(f32, Line)>, track: Color, thumb: Color| {
-        over(edge, thumb)
-            .map(|(width, edge)| (width, edge.map(|e| fade(composite_over(track, ground), e))))
-    };
+    // A disabled switch is faded by `switch.disabled_opacity` as one widget
+    // over the ground: the thumb on its track (see `faded_as_one`). A track
+    // or a thumb, its fill with its outline, which the theme states in
+    // another colour than the enabled one's is drawn as stated, and a switch
+    // the theme states no opacity for whole. A part on `under` is faded over
+    // `around`; with it, whether it is drawn as stated.
+    type Painted = (Color, Option<(f32, Line)>);
+    let disabled_part =
+        move |(around, under): (Color, Color), (fill, edge): Painted, rest: Painted| {
+            let ink = |edge: Option<(f32, Option<Color>)>| edge.and_then(|(_, color)| color);
+            let edge = over(edge, fill);
+            let stated = fill != rest.0 || ink(edge) != ink(over(rest.1, rest.0));
+            let fade = |color: Color| match opacity {
+                Some(opacity) if !stated => faded_as_one(around, under, color, opacity),
+                _ => color,
+            };
+            let edge = edge.map(|(width, color)| (width, color.map(fade)));
+            (fade(fill), edge, stated)
+        };
 
     let track_radius = s.track_radius.map(Radius::new);
     // Guarded so that a track with no height, or a thumb taller than its
@@ -1979,13 +2058,20 @@ pub(crate) fn toggler_from(
                     (disabled_unchecked, disabled_unchecked_thumb)
                 };
                 let (fill, thumb_fill) = (fill.unwrap_or(track), thumb_fill.unwrap_or(knob));
-                let (background, foreground) = disabled_as_one(fill, thumb_fill);
-                (
-                    background,
-                    foreground,
-                    disabled_edge(track_edge, fill),
-                    disabled_thumb_edge(thumb_edge, fill, thumb_fill),
-                )
+                let rest = Status::Active { is_toggled };
+                let (background, track_edge, track_stated) = disabled_part(
+                    (ground, ground),
+                    (fill, track_edge),
+                    (track, track_edges.at(rest)),
+                );
+                let under = composite_over(fill, ground);
+                let around = if track_stated { under } else { ground };
+                let (foreground, thumb_edge, _) = disabled_part(
+                    (around, under),
+                    (thumb_fill, thumb_edge),
+                    (knob, thumb_edges.at(rest)),
+                );
+                (background, foreground, track_edge, thumb_edge)
             }
         };
         let padding_ratio = if is_toggled {
@@ -2663,17 +2749,28 @@ pub(crate) struct SegmentedSource {
     /// leaves it unstated, iced's own segment's (spec §10, rule 0).
     pub active_background: Option<Color>,
     pub active_text_color: Option<Color>,
+    /// The selected segment's fill while held, under the pointer and pressed;
+    /// `None`, the one at rest.
+    pub active_pressed_background: Option<Color>,
+    /// The selected segment's label while held, where the theme states one
+    /// for `PRESSED`; `None`, the one at rest.
+    pub active_pressed_text_color: Option<Color>,
     /// An unselected segment's fill under the pointer, painted as given over
     /// the group; `None` where the theme states none, no fill then.
     pub hover_background: Option<Color>,
-    /// An unselected segment's fill while pressed, painted as given; `None`
-    /// where the theme states none, as [`in_state`] gives it then.
+    /// An unselected segment's fill while held, under the pointer and
+    /// pressed, painted as given; `None` where the theme states none for
+    /// either, as [`in_state`] gives it then.
     pub pressed_background: Option<Color>,
+    /// An unselected segment's label while held, where the theme states one
+    /// for `PRESSED`; `None`, the one at rest.
+    pub pressed_label: Option<Color>,
     /// The opacity a disabled control is faded by as one widget; `None`
     /// where the theme states none, its colours then drawn as stated.
     pub disabled_opacity: Option<f32>,
     /// The labels of a disabled control that opacity does not fade, an
-    /// unselected segment's and the selected one's; `None` where it does.
+    /// unselected segment's and the selected one's: each the theme states in
+    /// another colour than the enabled one's; `None` where it does.
     pub disabled_labels: [Option<Color>; 2],
     /// The control's shadow as iced draws one; `None`, iced's own, where
     /// the theme states none.
@@ -2739,7 +2836,7 @@ pub(crate) fn segmented_control_from(
 /// where the theme states no opacity, an opacity of 1, which leaves every
 /// colour as stated.
 #[derive(Clone, Copy)]
-struct SegmentedFade {
+pub(crate) struct SegmentedFade {
     /// The window under the control.
     ground: Color,
     /// The group fill over the window, what a segment lies on.
@@ -2749,7 +2846,7 @@ struct SegmentedFade {
 }
 
 impl SegmentedFade {
-    fn of(s: &SegmentedSource, disabled: bool) -> Self {
+    pub(crate) fn of(s: &SegmentedSource, disabled: bool) -> Self {
         let ground = s.window_background;
         Self {
             ground,
@@ -2770,13 +2867,13 @@ impl SegmentedFade {
 
     /// `color` laid on the window, faded with the control: the group fill and
     /// the outline.
-    fn over_ground(self, color: Color) -> Color {
+    pub(crate) fn over_ground(self, color: Color) -> Color {
         self.over(self.ground, color)
     }
 
     /// `color` laid on the group, faded with the control: a separator, a
     /// segment's fill, an unselected segment's label.
-    fn over_group(self, color: Color) -> Color {
+    pub(crate) fn over_group(self, color: Color) -> Color {
         self.over(self.group, color)
     }
 }
@@ -2807,15 +2904,22 @@ pub(crate) fn segment_from(
 
     // A fill or a label the theme leaves unstated is iced's own segment's,
     // `button::Style::default()`'s in every status (spec §10, rule 0).
-    let (idle, hovered, pressed, label) = if selected {
+    let (idle, hovered, pressed, label, pressed_label) = if selected {
         let fill = s.active_background;
-        (fill, fill, None, s.active_text_color)
+        (
+            fill,
+            fill,
+            s.active_pressed_background.map(Some),
+            s.active_text_color,
+            s.active_pressed_text_color,
+        )
     } else {
         (
             None,
             s.hover_background,
             s.pressed_background.map(Some),
             s.label,
+            s.pressed_label,
         )
     };
     let fade = SegmentedFade::of(s, true);
@@ -2872,14 +2976,15 @@ pub(crate) fn segment_from(
             Status::Hovered => (fill(hovered), label),
             // A pressed fill the theme states nothing for is as
             // [`in_state`] gives it against iced's own for a segment,
-            // `button::Style::default()` in every status: the fill at rest.
+            // `button::Style::default()` in every status: the fill at rest;
+            // so is a pressed label.
             Status::Pressed => (
                 in_state(
                     pressed.map(fill),
                     fill(idle),
                     (iced.background, iced.background),
                 ),
-                label,
+                pressed_label.or(label),
             ),
             Status::Disabled => (fill(disabled), disabled_label),
         };

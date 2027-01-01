@@ -15,6 +15,8 @@ use crate::widgets::text_field::tests::{
     El, Swatch, TestResult, Timed, Window, assert_between, kde,
 };
 
+mod margin;
+
 const SIZE: Size = Size::new(600.0, 120.0);
 const ID: &str = "tabs";
 const LABELS: [&str; 3] = ["First", "Second", "Third"];
@@ -53,13 +55,13 @@ fn bar_of(
     Ok((Window::new(framed(bar, None), SIZE)?, chosen))
 }
 
-/// Lucide's `IconRole::NavBack` and `IconRole::NavForward`, the chevrons
+/// Lucide's `IconRole::ChevronStart` and `IconRole::ChevronEnd`, the chevrons
 /// left and right, as the scroll buttons' arrows in the text colour.
 fn arrows() -> [Option<crate::widgets::Icon>; 2] {
     #[cfg(feature = "lucide-icons")]
     {
         use native_theme::icons::{IconRole, LucideLoader};
-        [IconRole::NavBack, IconRole::NavForward].map(|role| {
+        [IconRole::ChevronStart, IconRole::ChevronEnd].map(|role| {
             LucideLoader::new(role)
                 .load()
                 .and_then(|icon| crate::icons::to_svg_handle(&icon, None))
@@ -2846,7 +2848,7 @@ fn arrow_points_left(window: &Window<'_>, shot: &[u8], button: Rectangle) -> Res
 }
 
 /// The rulings of 2026-12-26, R-1: the scroll buttons' arrows are the icons
-/// the caller gives (the chosen set's `NavBack` and `NavForward`), not
+/// the caller gives (the chosen set's `ChevronStart` and `ChevronEnd`), not
 /// iced's glyphs; with none given, each button is its fill alone, no pixel
 /// of the arrow's square off the ground.
 #[test]

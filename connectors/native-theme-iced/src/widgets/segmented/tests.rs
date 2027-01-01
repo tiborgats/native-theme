@@ -12,6 +12,7 @@ use crate::widgets::drop_down::tests::{framed, key_event, near, send, send_told}
 use crate::widgets::text_field::tests::{El, TestResult, Window, kde};
 
 mod gtk;
+mod margin;
 
 const SIZE: Size = Size::new(400.0, 120.0);
 const ID: &str = "segments";
@@ -424,6 +425,267 @@ fn without_an_interaction_a_press_chooses_and_no_key_does() -> TestResult {
     Ok(())
 }
 
+/// What [`pressed_in_colors`] fills a segment in: pressed, pressed and
+/// selected, and selected.
+const PRESSED_FILLS: [native_theme::Color; 3] = [
+    native_theme::Color::new(1.0, 0.0, 0.0, 1.0),
+    native_theme::Color::new(0.0, 0.0, 1.0, 1.0),
+    native_theme::Color::new(0.0, 1.0, 0.0, 1.0),
+];
+
+/// Adwaita with no `button.interaction` stated, its segments filled in
+/// [`PRESSED_FILLS`].
+fn pressed_in_colors() -> ResolvedTheme {
+    use native_theme::{Paint, PartPatch, SegmentedControlRule, ThemePatch};
+    let [pressed, both, selected] = PRESSED_FILLS;
+    let rule = |states: WidgetState, color| {
+        SegmentedControlRule::new()
+            .states(states)
+            .segment(PartPatch::new().fill(Paint::Solid(color)))
+    };
+    let patch = ThemePatch::new()
+        .segmented_control(rule(WidgetState::PRESSED, pressed))
+        .segmented_control(rule(WidgetState::SELECTED, selected))
+        .segmented_control(rule(WidgetState::SELECTED | WidgetState::PRESSED, both));
+    let mut r = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    r.button.interaction = None;
+    r
+}
+
+/// Under a theme that states no `button.interaction` a segment held by the
+/// pointer is drawn as `segment(PRESSED)` states it, the selected one as
+/// `PRESSED` with `SELECTED`, until the release or while the pointer is
+/// off it; it is still chosen at the press. It was drawn hovered.
+#[test]
+fn without_an_interaction_a_held_segment_is_drawn_pressed() -> TestResult {
+    use native_theme::Color as Model;
+    let [pressed, both, selected] = PRESSED_FILLS;
+    let r = pressed_in_colors();
+    assert_eq!(r.button.interaction, None);
+    let (mut window, chosen) = window_of(&r, 0, true)?;
+    let boxes = segments(&window);
+    let (Some(first), Some(second)) = (boxes.first(), boxes.get(1)) else {
+        return Err("no segments".into());
+    };
+    let button = mouse::Button::Left;
+    let is = |window: &mut Window<'_>, segment: &Rectangle, cursor, color: Model| {
+        let shot = window.shot_under(1.0, cursor);
+        // Above the label.
+        let at = px(window, &shot, segment.center_x(), segment.y + 3.0);
+        near(at, to_color(color), 2.0)
+    };
+    for (i, segment, held) in [(1, second, pressed), (0, first, both)] {
+        let over = mouse::Cursor::Available(segment.center());
+        let down = Event::Mouse(mouse::Event::ButtonPressed(button));
+        assert_eq!(send_told(&mut window, down, over).1, 1, "{i}: the press");
+        assert!(is(&mut window, segment, over, held), "{i}: held");
+        let off = mouse::Cursor::Available(Point::new(1.0, 1.0));
+        assert!(!is(&mut window, segment, off, held), "{i}: held, off it");
+        let up = Event::Mouse(mouse::Event::ButtonReleased(button));
+        assert_eq!(send_told(&mut window, up, over).1, 0, "{i}: the release");
+        assert!(!is(&mut window, segment, over, held), "{i}: let go");
+    }
+    let away = mouse::Cursor::Unavailable;
+    assert!(is(&mut window, first, away, selected), "chosen, at rest");
+    assert_eq!(*chosen.borrow(), vec![1, 0]);
+    Ok(())
+}
+
+/// Presses the second segment of a control of [`pressed_in_colors`] below
+/// `above`, lets the button go with the pointer `outside` the control or over
+/// the segment, and asserts that the segment, hovered again, is not drawn
+/// pressed. Returns whether the release was captured.
+fn let_go(above: El<'static>, outside: bool) -> Result<bool, Box<dyn std::error::Error>> {
+    let r = pressed_in_colors();
+    assert_eq!(r.button.interaction, None);
+    let labels = LABELS.iter().map(|t| whole(t)).collect();
+    let control: El<'static> = Segmented::new(&r, labels, 0, |_| ())?.into();
+    let page: El<'static> = iced_widget::column![above, framed(control, None)].into();
+    let mut window = Window::new(page, SIZE)?;
+    let segment = (Layout::new(&window.node).children().nth(1))
+        .and_then(|framed| framed.children().next())
+        .and_then(|control| control.children().nth(1))
+        .map(|segment| segment.bounds())
+        .ok_or("no second segment")?;
+    let over = mouse::Cursor::Available(segment.center());
+    let [pressed, ..] = PRESSED_FILLS;
+    let is_pressed = |window: &mut Window<'_>| {
+        let shot = window.shot_under(1.0, over);
+        // Above the label.
+        let at = px(window, &shot, segment.center_x(), segment.y + 3.0);
+        near(at, to_color(pressed), 2.0)
+    };
+    let button = mouse::Button::Left;
+    let _ = window.event(Event::Mouse(mouse::Event::ButtonPressed(button)), over);
+    assert!(is_pressed(&mut window), "held");
+    let at = if outside {
+        mouse::Cursor::Available(Point::new(segment.center_x(), SIZE.height - 1.0))
+    } else {
+        over
+    };
+    let released = window.event(Event::Mouse(mouse::Event::ButtonReleased(button)), at);
+    assert!(!is_pressed(&mut window), "drawn pressed after its release");
+    Ok(released.captured)
+}
+
+/// A segment pressed is let go by a release outside the control too. Ended
+/// by a release over it alone, it was drawn pressed whenever the pointer
+/// came back.
+#[test]
+fn a_release_outside_the_control_lets_the_segment_go() -> TestResult {
+    let captured = let_go(iced_widget::space().into(), true)?;
+    assert!(!captured, "the release does nothing else");
+    Ok(())
+}
+
+/// A release another widget captures lets the segment go too, as the
+/// slider's drag ends at one. Read only where no widget had captured it, it
+/// left the segment drawn pressed.
+#[test]
+fn a_release_another_widget_captures_lets_the_segment_go() -> TestResult {
+    let above = El::new(crate::widgets::slider::tests::TakesReleases);
+    assert!(let_go(above, false)?, "the widget above takes the release");
+    Ok(())
+}
+
+/// Presses each segment of a control of `r` of two, the first chosen, on the
+/// window's own fill, its labels swatches of their colour, and asserts that,
+/// held, it is drawn in the fill and in the label `held` gives for its index:
+/// a label over its fill, a fill over the track.
+fn assert_held(
+    r: &ResolvedTheme,
+    at: &str,
+    held: impl Fn(usize) -> Option<(Option<Color>, Color)>,
+) -> TestResult {
+    use crate::widgets::drop_down::tests::over;
+    use crate::widgets::text_field::tests::Swatch;
+    let ground = (r.colors.window.background.map(to_color)).ok_or("no window")?;
+    let track = crate::fill_of(
+        &r.segmented_control.track(WidgetState::NONE),
+        "segmented_control.track(NONE).fill",
+    )?
+    .map_or(ground, |fill| over(ground, fill));
+    let labels: Vec<El<'static>> = vec![El::new(Swatch(10.0)), El::new(Swatch(10.0))];
+    let control: El<'static> = Segmented::new(r, labels, 0, |_| ())?.into();
+    let page = iced_widget::container(control)
+        .padding(20.0)
+        .style(move |_: &Theme| container::Style {
+            background: Some(ground.into()),
+            ..container::Style::default()
+        });
+    let mut window = Window::new(page.into(), SIZE)?;
+    for (i, segment) in segments(&window).into_iter().enumerate() {
+        let (fill, label) = held(i).ok_or("no label")?;
+        let fill = fill.map_or(track, |fill| over(track, fill));
+        let pointer = mouse::Cursor::Available(segment.center());
+        let down = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+        assert_eq!(send_told(&mut window, down, pointer).1, 1, "{at}, {i}");
+        let shot = window.shot_under(1.0, pointer);
+        let (x, y) = (segment.center_x(), segment.center_y());
+        let drawn = px(&window, &shot, x, segment.y + 3.0);
+        assert!(
+            near(drawn, fill, 2.0),
+            "{at}, {i}: {drawn:?}, not the fill {fill:?}"
+        );
+        let drawn = px(&window, &shot, x, y);
+        let label = over(fill, label);
+        assert!(
+            near(drawn, label, 2.0),
+            "{at}, {i}: {drawn:?}, not the label {label:?}"
+        );
+        let up = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+        let _ = send(&mut window, up, pointer);
+    }
+    Ok(())
+}
+
+/// A segment held by the pointer is lettered in the label its theme states
+/// for `PRESSED`, over the fill core resolves for `HOVER` with `PRESSED`:
+/// windows-11's muted foreground over its pressed subtle fill, and ios-13's
+/// pressed label, which its rules state alone, over the hovered fill; the
+/// selected one, whose label both state for `SELECTED`, in that. Without the
+/// pressed label a held segment kept its label at rest, and ios-13's lost the
+/// hovered fill at the press.
+#[test]
+fn a_held_segment_shows_its_pressed_label() -> TestResult {
+    use native_theme::Color as Model;
+    let (windows, ios) = (Preset::Windows11, Preset::Ios13);
+    let (light, dark) = (ThemeContext::light(), ThemeContext::dark());
+    for (preset, context, label, fill) in [
+        (windows, &light, "#0000009e", "#00000006"),
+        (windows, &dark, "#ffffffc5", "#ffffff0a"),
+        (ios, &light, "#2525284c", "#d1d1d6ff"),
+        (ios, &dark, "#dadade8b", "#3a3a3cff"),
+    ] {
+        let r = native_theme::Theme::preset(preset).resolve(context);
+        let at = format!("{preset:?} {:?}", context.scheme);
+        let sc = &r.segmented_control;
+        let of = |flags: WidgetState| {
+            let fill = crate::fill_of(&sc.segment(flags), "segmented_control.segment(..).fill")?;
+            Ok::<_, crate::Unmapped>((fill, text_color_of(&sc.label(flags))))
+        };
+        let (plain, chosen) = (of(HELD)?, of(WidgetState::SELECTED | HELD)?);
+        let [label, fill] = [Model::from_hex(label)?, Model::from_hex(fill)?].map(to_color);
+        assert_eq!(plain, (Some(fill), Some(label)), "{at}");
+        assert_ne!(plain.1, text_color_of(&sc.label(WidgetState::NONE)), "{at}");
+        assert_held(&r, &at, |i| {
+            let (fill, label) = if i == 0 { chosen } else { plain };
+            label.map(|label| (fill, label))
+        })?;
+    }
+    Ok(())
+}
+
+/// A theme that states a pressed label for the selected segment too has it
+/// held in that, and one that states neither a pressed fill nor a pressed
+/// label keeps, held, the hovered fill and the label at rest. Without the
+/// pressed labels every one was lettered as at rest.
+#[test]
+fn a_held_segment_is_lettered_as_its_rules_say() -> TestResult {
+    use native_theme::{
+        Color as Model, Paint, PartPatch, SegmentedControlRule, TextPatch, ThemePatch,
+    };
+    let [rest, hovered, chosen, pressed, both] = [
+        Model::new(0.0, 0.0, 0.0, 1.0),
+        Model::new(1.0, 1.0, 0.0, 1.0),
+        Model::new(0.0, 1.0, 1.0, 1.0),
+        Model::new(1.0, 0.0, 0.0, 1.0),
+        Model::new(0.0, 0.0, 1.0, 1.0),
+    ];
+    let rule = SegmentedControlRule::new;
+    let fill = |color| PartPatch::new().fill(Paint::Solid(color));
+    let label = |color| TextPatch::new().color(color);
+    // The first rules clear what adwaita states for a state.
+    let silent = ThemePatch::new()
+        .segmented_control(rule().segment(fill(rest)).label(label(rest)))
+        .segmented_control(rule().states(WidgetState::HOVER).segment(fill(hovered)))
+        .segmented_control(
+            (rule().states(WidgetState::SELECTED))
+                .segment(fill(chosen))
+                .label(label(rest)),
+        );
+    let stated = (silent.clone())
+        .segmented_control(rule().states(WidgetState::PRESSED).label(label(pressed)))
+        .segmented_control(
+            (rule().states(WidgetState::SELECTED | WidgetState::PRESSED)).label(label(both)),
+        );
+    let adwaita = native_theme::Theme::preset(Preset::Adwaita);
+    for (at, patch, labels) in [
+        ("silent", silent, [rest, rest]),
+        ("stated", stated, [both, pressed]),
+    ] {
+        let r = (adwaita.clone().with_patch(patch)).resolve(&ThemeContext::light());
+        let fills = [chosen, hovered];
+        assert_held(&r, at, |i| {
+            let (fill, label) = (fills.get(i)?, labels.get(i)?);
+            Some((Some(to_color(*fill)), to_color(*label)))
+        })?;
+    }
+    Ok(())
+}
+
 /// The release of Space.
 fn space_released() -> Event {
     Event::Keyboard(keyboard::Event::KeyReleased {
@@ -600,11 +862,11 @@ fn a_segments_fill_ends_at_its_lines_inner_edge() -> TestResult {
 }
 
 /// Without a gap the control is today's: the track's padding and line
-/// round the segments, the separators between them (adwaita).
+/// round the segments, the separators between them.
 #[test]
 fn without_a_gap_the_control_is_as_today() -> TestResult {
-    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    assert_eq!(r.segmented_control.segment_gap, None);
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.segmented_control.segment_gap = None;
     let look = segmented_look(&r)?;
     let (window, _) = window_of(&r, 0, true)?;
     let s = segments(&window);
@@ -626,6 +888,44 @@ fn without_a_gap_the_control_is_as_today() -> TestResult {
     Ok(())
 }
 
+/// A theme that states a gap and a track (GNOME's, Windows') has the
+/// segments the gap apart inside the track's padding, the track behind them,
+/// faded with them where disabled; kde-breeze's, which draws nothing, stays
+/// undrawn. Without it a stated gap lost the track.
+#[test]
+fn a_stated_gap_keeps_the_track() -> TestResult {
+    assert_eq!(
+        segmented_look(&kde())?.own.and_then(|own| own.track),
+        None,
+        "kde-breeze draws no track"
+    );
+    let mut r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.segmented_control.segment_gap = Some(3.0);
+    let look = segmented_look(&r)?;
+    let [track, off] = (look.own.as_ref())
+        .and_then(|own| own.track.clone())
+        .ok_or("no track")?;
+    assert!(track.draws());
+    let opacity = (r.segmented_control.disabled_opacity).ok_or("no opacity")?;
+    let window = crate::to_color(r.colors.window.background.ok_or("no window")?);
+    assert_eq!(off, track.clone().faded_over(window, opacity));
+    let (window, _) = window_of(&r, 0, true)?;
+    let s = segments(&window);
+    let control = Layout::new(&window.node)
+        .children()
+        .next()
+        .ok_or("no control")?
+        .bounds();
+    let (Some(first), Some(second)) = (s.first(), s.get(1)) else {
+        return Err("no segments".into());
+    };
+    let frame = look.track.frame;
+    assert!(frame.left > 0.0);
+    assert_eq!(first.x, control.x + frame.left);
+    assert_eq!(second.x, first.x + first.width + 3.0);
+    Ok(())
+}
+
 /// Today's separators at a scale below 1, where one is narrower than a
 /// pixel, are one physical pixel each in their whole colour, wherever the
 /// control lies, whichever segment is chosen, in both directions: no
@@ -638,10 +938,11 @@ fn a_separator_below_a_pixel_is_not_covered() -> TestResult {
         .segmented_control(SegmentedControlRule::new().separator(PartPatch::new().fill(red)));
     let scale = 0.8_f32;
     for direction in [Direction::Ltr, Direction::Rtl] {
-        let r = native_theme::Theme::preset(Preset::Adwaita)
+        let mut r = native_theme::Theme::preset(Preset::Adwaita)
             .with_patch(patch.clone())
             .resolve(&ThemeContext::light().with_direction(direction));
-        assert_eq!(r.segmented_control.separator_width, 1.0);
+        r.segmented_control.segment_gap = None;
+        r.segmented_control.separator_width = 1.0;
         for selected in 0..LABELS.len() {
             for step in 0..8_u8 {
                 let left = 20.0 + f32::from(step) / 4.0;
@@ -677,14 +978,115 @@ fn a_separator_below_a_pixel_is_not_covered() -> TestResult {
     Ok(())
 }
 
-/// Today's track draws its shadow with the spread of the theme's first
-/// outer layer of `segmented_control.track`, which iced's `Shadow` does
-/// not hold: under every preset, light and dark (none states a spread
-/// other than 0 today), and under adwaita given an inner layer and an
-/// outer one of spread 3, which it draws with 3; with no outer layer it
-/// draws no shadow.
+/// Today's track of `r`, enabled, as the control draws it.
+fn track_of(r: &ResolvedTheme) -> Mapped<Look> {
+    let track = r.segmented_control.track(WidgetState::NONE);
+    Ok(track_look(
+        &crate::styles::segmented_control(r, false)?(&iced_core::Theme::Light),
+        Parts::of(r)?.track_shadows(false),
+        &Form::of(&track),
+    ))
+}
+
+/// Today's track keeps the gradient the theme fills it with. It was painted
+/// in the colour halfway along.
 #[test]
-fn todays_track_keeps_its_shadows_spread() -> TestResult {
+fn todays_track_keeps_its_gradient() -> TestResult {
+    use iced_core::{Background, Color};
+    use native_theme::{PaintLayer, PartPatch, SegmentedControlRule, ThemePatch};
+    let stops = [(0.0, 0.2), (1.0, 0.8)].map(|(offset, grey)| native_theme::GradientStop {
+        offset,
+        color: native_theme::Color::new(grey, grey, grey, 1.0),
+    });
+    let down = native_theme::Paint::layers(vec![PaintLayer::LinearGradient {
+        angle_deg: 180.0,
+        stops: Arc::from(stops),
+        blend: Default::default(),
+    }]);
+    let track = PartPatch::new().fill(down);
+    let patch = ThemePatch::new().segmented_control(SegmentedControlRule::new().track(track));
+    let r = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let Some(Background::Gradient(iced_core::Gradient::Linear(drawn))) = track_of(&r)?.background()
+    else {
+        return Err("a track of one colour".into());
+    };
+    let drawn: Vec<Color> = (drawn.stops.iter().flatten()).map(|s| s.color).collect();
+    let want = [0.2, 0.8].map(|grey| Color::from_rgb(grey, grey, grey));
+    assert_eq!(drawn, want);
+    Ok(())
+}
+
+/// The bottom line of its own of today's track fades over the window with a
+/// disabled control, as its fill does. It was drawn at full strength where
+/// it is wider than the others, and in their colour where it is not.
+#[test]
+fn todays_disabled_track_fades_its_sides() -> TestResult {
+    use crate::toolkit::styles::faded_as_one;
+    use native_theme::{
+        Paint, PartPatch, SegmentedControlRule, StrokeAlign, StrokeSide, ThemePatch,
+    };
+    let blue = native_theme::Color::new(0.0, 0.0, 1.0, 1.0);
+    let side = |width, color| StrokeSide {
+        width,
+        paint: Paint::Solid(color),
+    };
+    let thin = side(1.0, native_theme::Color::new(0.0, 1.0, 0.0, 1.0));
+    for bottom in [2.0, 1.0] {
+        let stroke = Stroke::sides(
+            thin.clone(),
+            thin.clone(),
+            side(bottom, blue),
+            thin.clone(),
+            StrokeAlign::Inside,
+        );
+        let track = PartPatch::new()
+            .fill(Paint::Solid(native_theme::Color::WHITE))
+            .stroke(stroke);
+        let patch = ThemePatch::new().segmented_control(SegmentedControlRule::new().track(track));
+        let mut r = native_theme::Theme::preset(Preset::Adwaita)
+            .with_patch(patch)
+            .resolve(&ThemeContext::light());
+        r.segmented_control.disabled_opacity = Some(0.5);
+        let window = r
+            .colors
+            .window
+            .background
+            .map(to_color)
+            .ok_or("no window")?;
+        let faded = faded_as_one(window, window, to_color(blue), 0.5);
+        for (enabled, want) in [(true, to_color(blue)), (false, faded)] {
+            let labels = LABELS.iter().map(|t| whole(t)).collect();
+            let control = Segmented::new(&r, labels, 0, |_| {})?.enabled(enabled);
+            let placed = crate::widgets::window_scale(Some(1.0), framed(control, None));
+            let mut drawn = Window::new(placed, SIZE)?;
+            let bounds = (Layout::new(&drawn.node).children().next())
+                .map(|control| control.bounds())
+                .ok_or("no control")?;
+            let shot = drawn.shot(1.0);
+            let foot = px(
+                &drawn,
+                &shot,
+                bounds.center_x(),
+                bounds.y + bounds.height - 0.5,
+            );
+            assert!(
+                near(foot, want, 2.0),
+                "{bottom}, enabled {enabled}: {foot:?}, not {want:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Today's track draws every shadow layer of `segmented_control.track` as
+/// stated, of which iced's `Shadow` holds the first outer one without its
+/// spread: under every preset, light and dark, and under adwaita given an
+/// inner layer and an outer one of spread 3; with no layer it draws no
+/// shadow.
+#[test]
+fn todays_track_keeps_its_shadow_layers() -> TestResult {
     use native_theme::{PartPatch, SegmentedControlRule, ShadowLayer, ThemePatch};
     let layer = |inset| ShadowLayer {
         offset_x: 1.0,
@@ -709,20 +1111,11 @@ fn todays_track_keeps_its_shadows_spread() -> TestResult {
         }
     }
     for (name, r) in &themes {
-        let style = crate::styles::segmented_control(r, false)?(&iced_core::Theme::Light);
-        let spread = track_spread(r);
-        let drawn = track_look(&style, spread).shadows();
-        match (spread, style.shadow.color.a > 0.0) {
-            (Some(spread), true) => {
-                let got = drawn.first().map(|layer| layer.spread);
-                assert_eq!(got, Some(spread), "{name}");
-            }
-            _ => assert!(drawn.is_empty(), "{name}: {drawn:?}"),
-        }
+        let stated = r.segmented_control.track(WidgetState::NONE).shadows;
+        let stated = stated.unwrap_or_else(|| Arc::from([]));
+        assert_eq!(track_of(r)?.shadows(), stated, "{name}");
     }
-    let style = crate::styles::segmented_control(&patched, false)?(&iced_core::Theme::Light);
-    let drawn = track_look(&style, track_spread(&patched)).shadows();
-    assert_eq!(drawn.first().map(|layer| layer.spread), Some(3.0));
+    assert_eq!(*track_of(&patched)?.shadows(), [layer(true), layer(false)]);
     Ok(())
 }
 
@@ -743,7 +1136,7 @@ fn todays_tracks_fill_and_line_are_iceds_one_quad() -> TestResult {
             }
             seen += 1;
             let mut recorder = Recorder::default();
-            paint_part(&mut recorder, edge, &track_look(&style, track_spread(&r)));
+            paint_part(&mut recorder, edge, &track_of(&r)?);
             let one = (recorder.0.iter())
                 .filter(|(quad, fill)| {
                     quad.bounds == edge

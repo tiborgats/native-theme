@@ -38,8 +38,8 @@ use super::checkbox::{
     Control, IndicatorFades, ToggleLook, draw_indicator, fade_needs_window, toggle_look,
 };
 use super::drop_down::bounding::{advance, natural_width, whole_advance};
-use super::drop_down::in_panel_corners;
-use super::mark::{MarkPaint, Turn, Written};
+use super::drop_down::{in_panel_corners, menu_panel};
+use super::mark::{MarkPaint, Turn, Written, as_check_box};
 use super::marked::{Marks, Place, TextLook};
 #[cfg(test)]
 use super::marked::{certain_columns, draw_qt_line};
@@ -48,13 +48,16 @@ use super::mnemonic::mnemonic_key;
 use super::row::{Dim, menu_row_height, part_opacity, pointed};
 use super::scroll::reaches_disabled;
 use super::text_field::{state_mut, state_of};
+use crate::mapping::styles::shown::Shown;
 use crate::opacity::ink;
+use crate::paint::form::Form;
 use crate::paint::{Look, PenAt, paint_iced_shadow, paint_part, pen_drawn};
-use crate::toolkit::styles::{composite_over, in_state};
+use crate::toolkit::styles::{composite_over, flat_label, in_state, painted};
 use crate::{Mapped, padding_of, radius_of, state_fill_of, state_text_color_of, text_color_of};
 use branches::{Branch, Build, Since, Waited, branch_place};
 use press::Press;
 use scrolled::{Scroll, ScrolledRows, Scrollers};
+use toward::toward;
 
 mod branches;
 mod gtk;
@@ -62,6 +65,7 @@ mod keys;
 mod lit;
 mod press;
 mod scrolled;
+mod toward;
 mod winui;
 
 /// The padding `iced_aw` gives a menu's panel round its rows where the
@@ -308,8 +312,17 @@ pub(crate) struct MenuLook {
     check_column: Option<[f32; 2]>,
     label_inset: Option<f32>,
     arrow_column: Option<[f32; 2]>,
-    /// The check box's and the radio button's looks.
+    /// The check box's and the radio button's looks, the check mark
+    /// `menu.check_shape` where the theme states it.
     toggles: (ToggleLook, ToggleLook),
+    /// The mark that stands alone in a checked row (`menu.check_style`
+    /// `Mark`), at `menu.check`'s size and stroke width, the check box's
+    /// mark's where it states none.
+    check: Option<Written>,
+    /// Its paint by the row's state: `menu.check`'s colour, else the row's
+    /// text's; a stated one that is alike enabled and disabled at
+    /// `colors.disabled_opacity` in a disabled row.
+    checks: [MarkPaint; 4],
     /// The opaque colour under a disabled row's box, which is faded over it;
     /// `None` where the panel's fill is unstated or translucent.
     disabled_ground: Option<Color>,
@@ -331,6 +344,12 @@ pub(crate) struct MenuLook {
     /// How far inside the panel's edge its line's centre lies, where the
     /// theme states it (`PartStyle::stroke_inset`).
     panel_inset: Option<f32>,
+    /// What the panel's line and corners are where iced's border has no form
+    /// for them.
+    panel_form: Form,
+    /// The panel's fill where it is a gradient, which that style's source
+    /// holds the middle colour of.
+    panel_shown: Shown,
     /// What `iced_aw`'s style reads from the theme: a menu paints its
     /// panel's fill and line as that style gives them ([`paint_panel`]).
     source: crate::toolkit::styles::aw::MenuSource,
@@ -359,7 +378,8 @@ pub(crate) struct MenuLook {
     /// `iced_aw`'s take, its context menu closing at Escape.
     qt_keys: bool,
     /// `menu.interaction`, whose keys [`keys::act`] has where they are not
-    /// Qt's.
+    /// Qt's; under `GtkPopoverMenu` the menus stay while the pointer is off
+    /// them, until a press (GN-84.8).
     rule: Option<native_theme::MenuInteraction>,
     /// The rings of a row and of a bar's title that has the focus a key
     /// gave, under `WinUiMenuFlyout` ([`winui::rings`]), and the title's
@@ -445,10 +465,23 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
             .fill()
             .map_or(panel, |fill| composite_over(fill, panel))
     });
-    let toggles = (
+    let mut toggles = (
         toggle_look(r, Control::Checkbox)?,
         toggle_look(r, Control::Radio)?,
     );
+    if let (Some(shape), [check, _]) = (&m.check_shape, &mut toggles.0.marks) {
+        let style = r.checkbox.checkmark(WidgetState::CHECKED);
+        *check = Written::of(shape, &style, Turn::Down).ok();
+    }
+    let check = (m.check_shape.as_ref().or(r.marks.check.as_ref())).and_then(|shape| {
+        let style = as_check_box(r, &m.check(WidgetState::CHECKED));
+        Written::of(shape, &style, Turn::Down).ok()
+    });
+    let mut checks = STATES.map(|q| MarkPaint::of(&m.check(WidgetState::CHECKED | q)));
+    let [rest, _, _, off] = &mut checks;
+    if off.color.is_some() && off == rest {
+        *off = off.dimmed(Some(r.colors.disabled_opacity));
+    }
     if disabled_ground.is_none() {
         fade_needs_window(&toggles.0)?;
         fade_needs_window(&toggles.1)?;
@@ -566,7 +599,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         width_columns,
         icon_size: sized(icon.stated.contains(IconStated::SIZE), icon.size),
         icon_gap: m.icon_text_gap,
-        arrow: r.marks.arrow.as_ref().and_then(|shape| {
+        arrow: (m.submenu_arrow_shape.as_ref().or(r.marks.arrow.as_ref())).and_then(|shape| {
             let turn = if rtl { Turn::Left } else { Turn::Right };
             Written::of(shape, &arrow_style, turn).ok()
         }),
@@ -579,6 +612,8 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         label_inset: m.label_inset,
         arrow_column: m.arrow_column,
         toggles,
+        check,
+        checks,
         disabled_ground,
         inset: [side(left, p_left), side(right, p_right)],
         vertical: [side(top, p_top), side(bottom, p_bottom)],
@@ -589,6 +624,8 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
             &m.panel(WidgetState::NONE),
             "menu.panel(NONE).stroke_inset",
         )?,
+        panel_form: Form::of(&menu_panel(r)),
+        panel_shown: Shown::of(&m.panel(WidgetState::NONE)),
         source,
         submenu_offset: m.submenu_offset,
         rtl,
@@ -916,12 +953,13 @@ fn paint_panel<Renderer: iced_core::Renderer>(
         crate::toolkit::styles::aw::menu_from(&look.source)(theme, iced_aw::style::Status::Active);
     let shadows = (look.shadow.as_ref()).map_or_else(|| Arc::from([]), Look::shadows);
     let drawn = Look::of_style(
-        Some(style.menu_background),
+        Some(look.panel_shown.in_place_of(style.menu_background)),
         style.menu_border,
         shadows,
         crate::LineAlign::Inside,
     )
-    .with_inset(look.panel_inset);
+    .with_inset(look.panel_inset)
+    .with_form(&look.panel_form, painted(Some(style.menu_background)));
     let own = Some(style.menu_shadow).filter(|own| look.shadow.is_none() && own.color.a > 0.0);
     let reach = crate::paint::painted_bounds(window, &drawn);
     let reach = own.map_or(reach, |own| {
@@ -1022,13 +1060,10 @@ impl MenuLook {
 
     /// The side of a checkable row's mark (`check_style` `Mark`) or box.
     fn check_side(&self) -> f32 {
-        let (check, _) = &self.toggles;
-        match (
-            self.check_style,
-            check.marks.first().and_then(Option::as_ref),
-        ) {
+        let (boxes, _) = &self.toggles;
+        match (self.check_style, &self.check) {
             (Some(MenuCheckStyle::Mark), Some(mark)) => mark.size,
-            _ => check.size,
+            _ => boxes.size,
         }
     }
 
@@ -1517,11 +1552,12 @@ impl<Message> EntryWidget<Message> {
             if look.check_style == Some(MenuCheckStyle::Mark) {
                 let side = look.check_side();
                 if check.checked()
-                    && let Some(mark) = boxes.marks.first().and_then(Option::as_ref)
+                    && let Some(mark) = &look.check
                 {
                     let x = look.part_x(item, columns.indicator, side);
                     let at = Point::new(x + side / 2.0, centre);
-                    mark.draw(renderer, at, color, None, *viewport);
+                    let paint = look.checks.get(i).copied().unwrap_or_default();
+                    mark.draw(renderer, at, paint.over(color), paint.opacity, *viewport);
                 }
             } else {
                 let on = if check.checked() {
@@ -1802,6 +1838,11 @@ where
                     state.pressed = false;
                     if over && let Some(message) = on_press {
                         shell.publish(message.clone());
+                        // A finger's tap; a button's release that reaches
+                        // a recorded row is taken above.
+                        if let Some(spots) = &spots {
+                            spots.borrow_mut().acted = true;
+                        }
                     }
                     shell.capture_event();
                     shell.request_redraw();
@@ -2268,8 +2309,7 @@ pub fn menu_bar_title_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
 }
 
 /// Whether the theme states a look of its menu bar's titles in any state: a
-/// fill, a line, corners or a label colour. A padding is no look: adwaita
-/// states one alone.
+/// fill, a line, corners or a label colour. A padding is no look.
 fn states_titles(r: &ResolvedTheme) -> bool {
     let look = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
     [
@@ -2288,7 +2328,7 @@ fn states_titles(r: &ResolvedTheme) -> bool {
 
 /// The style of a menu bar's title `index`. Its look is one theme's word,
 /// taken as a whole: where the theme states a look of a title in any state
-/// ([`states_titles`]; kde-breeze), from the title's own parts alone: no
+/// ([`states_titles`]), from the title's own parts alone: no
 /// fill at rest, its label `menu_bar.item_label(NONE).color`; under the
 /// pointer `menu_bar.item(HOVER).fill`, lettered
 /// `menu_bar.item_label(HOVER).color`; while its menu is open (`open`) or
@@ -2298,13 +2338,13 @@ fn states_titles(r: &ResolvedTheme) -> bool {
 /// `menu_bar.item_label(DISABLED).color`, the title `open` names, there the
 /// one under the pointer, asked with `HOVER` too where the theme states
 /// `menu.interaction` ([`pointed`]); rounded by
-/// `menu_bar.item(NONE).corners`. Where it states none (adwaita,
-/// windows-11, the macOS presets, material-3, ios-13), as a menu's row, from
+/// `menu_bar.item(NONE).corners`. Where it states none, as a menu's row, from
 /// `menu.item` and `menu.item_label` in the same states, a disabled title
 /// alike under the pointer and away from it, rounded by
 /// `menu.item(NONE).corners`, else `menu.panel(NONE).corners`. A disabled
 /// title whose stated colour is the one at rest is lettered in it at
-/// `colors.disabled_opacity`. Each property
+/// `colors.disabled_opacity`. A label unstated under the pointer, open or
+/// pressed is the title's own at rest ([`flat_label`]). Each other property
 /// a status leaves unstated is iced's own flat button's (`button::text`).
 fn title_style(
     r: &ResolvedTheme,
@@ -2388,11 +2428,7 @@ fn title_style(
                 None,
                 (rest.background, own.background),
             ),
-            text_color: in_state(
-                text,
-                label.unwrap_or(rest.text_color),
-                (rest.text_color, own.text_color),
-            ),
+            text_color: flat_label(text, label, theme, shown),
             border: match corners {
                 Some(radius) => own.border.rounded(radius),
                 None => own.border,
@@ -3158,6 +3194,8 @@ fn last_title(titles: &[MnemonicItem], letter: char) -> Option<usize> {
 /// entries.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct KeyEntry {
+    /// The application's name for it ([`Entry::id`]).
+    id: Option<widget::Id>,
     enabled: bool,
     acts: bool,
     mark: Option<char>,
@@ -3170,6 +3208,12 @@ impl KeyEntry {
     fn item(&self) -> MnemonicItem {
         MnemonicItem::new(self.mark, self.enabled, !self.submenu.is_empty())
     }
+
+    /// Whether this is the entry `other` of another view: of its id, or
+    /// where neither has one, of its label.
+    fn is(&self, other: &Self) -> bool {
+        self.id == other.id && (self.id.is_some() || self.label == other.label)
+    }
 }
 
 /// What each entry of `entries` is to the keys.
@@ -3178,6 +3222,7 @@ fn key_entries<Message, Renderer>(entries: &[Entry<'_, Message, Renderer>]) -> V
         .iter()
         .map(|entry| match &entry.kind {
             Kind::Row(row) => KeyEntry {
+                id: entry.id.clone(),
                 enabled: row.on_press.is_some() || !row.submenu.is_empty(),
                 acts: row.on_press.is_some() && row.submenu.is_empty(),
                 mark: row.marks.as_ref().and_then(|marks| marks.key),
@@ -4543,11 +4588,12 @@ impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
     /// another row's submenu opens in its place, and that a release reaches
     /// the item under the pointer, the submenu closed by it. A press leaves
     /// it open. Where the theme states `menu.interaction` `QMenu`, so does
-    /// a release outside the menus, which reaches the bar alone, and a
+    /// a release outside the menus, which reaches the bar alone; under it
+    /// and under `GtkPopoverMenu` a
     /// pointer off the menus and the bar reaches none of them, so the menus
-    /// stay until a press closes them, as Qt's do; where it states
-    /// `WinUiMenuFlyout` or `GtkPopoverMenu` the menus stay too
-    /// (windows-rows.md W-76, gnome-rows.md GN-89.21); else
+    /// stay until a press closes them, as Qt's and GTK's do (gnome-rows.md
+    /// GN-89.21); where it states `WinUiMenuFlyout` the menus stay too
+    /// (windows-rows.md W-76); else
     /// they reach `iced_aw`, which closes the menus 50 pixels off. On a row
     /// the pointer only lights it is beside the rows ([`lit`]).
     fn handed(
@@ -5067,11 +5113,17 @@ where
 /// `timings.menu_hover_close_ms` after the pointer went elsewhere, unless it
 /// reached the submenu or came back to the row; where the theme states none
 /// it closes as soon as the pointer is on another row of the menu it opened
-/// from. Escape and the arrow away from it close the deepest submenu, the
-/// row it opened from then current. The keys of a context menu's submenus,
+/// from, unless it is on its way to the submenu: in the triangle between its
+/// last place on the submenu's row and the submenu's near side, as in
+/// `iced_aw`'s menus. Escape and the arrow away from it close the deepest
+/// submenu, the row it opened from then current. The keys of a context
+/// menu's submenus,
 /// and where one opens that has no room beside or below its row, were not
 /// measured on KDE: they are a bar's menu's (K576, K578, K642), and the
 /// submenu opens on the row's other side and is moved up into the window.
+/// Where a view puts another row in the place of the one a submenu opened
+/// from (one of another [`Entry::id`], or with none of another label), that
+/// submenu closes.
 ///
 /// Under `menu.interaction` `GtkPopoverMenu` its keys and presses are a
 /// [`bar`]'s menus' under it, but that Left and Right do nothing on a row
@@ -5493,6 +5545,9 @@ struct ContextWait {
     /// The depth of the menu whose open submenu the pointer left, and since
     /// when.
     left: Option<(usize, Since)>,
+    /// The entries the rows above are rows of, by which the next view's are
+    /// told from others that took their places ([`Self::keep`]).
+    keys: Option<Rc<[KeyEntry]>>,
     /// Under `WinUiMenuFlyout`, what the menu keeps of the focus
     /// [`Self::keyed`] holds.
     focused: winui::Focused,
@@ -5514,6 +5569,57 @@ impl ContextWait {
             press: self.press.clone(),
             seen: self.seen,
             ..Self::default()
+        }
+    }
+
+    /// Keeps of an open menu what is of rows that are `entries`' too, those
+    /// of the view it is shown by now: a submenu whose row another took the
+    /// place of closes, with those open from it; the keys' current row, and
+    /// the one the pointer left ([`Self::under`]), are then none, and the row
+    /// the pointer rested on waits anew.
+    fn keep(&mut self, entries: &[KeyEntry]) {
+        let Some(before) = self.keys.take() else {
+            return;
+        };
+        // The open menus whose row is the same, each now and before.
+        let mut menus = vec![(entries, &*before)];
+        for branch in &self.branches {
+            let submenu = menus.last().and_then(|(now, before)| {
+                let (now, before) = (now.get(branch.row)?, before.get(branch.row)?);
+                now.is(before)
+                    .then_some((now.submenu.as_slice(), before.submenu.as_slice()))
+            });
+            let Some(submenu) = submenu else {
+                break;
+            };
+            menus.push(submenu);
+        }
+        let same = |depth: usize, row: usize| {
+            menus.get(depth).is_some_and(|(now, before)| {
+                (now.get(row).zip(before.get(row))).is_some_and(|(now, before)| now.is(before))
+            })
+        };
+        if (self.resting).is_some_and(|((depth, row), _)| !same(depth, row)) {
+            self.resting = None;
+        }
+        let deepest = self.branches.len();
+        if let Some(Some(row)) = self.keyed
+            && !same(deepest, row)
+        {
+            self.keyed = Some(None);
+        }
+        // Of a submenu closed since, the row it opened from is asked alone.
+        let stays = |under: &Keyed| {
+            let rows = under.chain.iter().copied().chain(under.current);
+            (rows.enumerate().take(deepest.saturating_add(1))).all(|(depth, row)| same(depth, row))
+        };
+        if (self.under.as_ref()).is_some_and(|under| !stays(under)) {
+            self.under = None;
+        }
+        let open = menus.len().saturating_sub(1);
+        if open < deepest {
+            self.branches.truncate(open);
+            self.left = None;
         }
     }
 }
@@ -5746,6 +5852,7 @@ where
                 if let Ok(mut scroll) = self.scroll.try_borrow_mut() {
                     scroll.clone_from(&wait.scroll);
                 }
+                wait.keep(&self.keys);
                 // The submenus open, built anew where the view was: one
                 // whose row opens none now is closed, and those after it.
                 let mut chain = Vec::with_capacity(wait.branches.len());
@@ -5818,9 +5925,11 @@ struct ContextLed<'a, 'b, Message, Renderer> {
 impl<Message, Renderer> Drop for ContextLed<'_, '_, Message, Renderer> {
     fn drop(&mut self) {
         // A menu closed meanwhile keeps none.
-        if self.wait.open
-            && let Ok(scroll) = self.scroll.try_borrow()
-        {
+        if !self.wait.open {
+            return;
+        }
+        self.wait.keys = Some(Rc::clone(&self.keys));
+        if let Ok(scroll) = self.scroll.try_borrow() {
             self.wait.scroll.clone_from(&scroll);
         }
     }
@@ -5930,12 +6039,38 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
     /// The depth of the deepest open menu under `cursor`: as drawn, else,
     /// before a draw has recorded it, as laid out.
     fn pointed(&self, layout: Layout<'_>, cursor: mouse::Cursor) -> Option<usize> {
-        let laid: Vec<_> = (layout.children()).map(|menu| menu.bounds()).collect();
-        let record = self.spots.borrow();
-        (0..laid.len()).rev().find(|depth| {
-            let drawn = record.menus.get(*depth).copied().flatten();
-            (drawn.or_else(|| laid.get(*depth).copied())).is_some_and(|menu| cursor.is_over(menu))
-        })
+        (0..layout.children().count())
+            .rev()
+            .find(|depth| (self.menu_box(layout, *depth)).is_some_and(|menu| cursor.is_over(menu)))
+    }
+
+    /// The box of the open menu at `depth`: as drawn, else, before a draw
+    /// has recorded it, as laid out.
+    fn menu_box(&self, layout: Layout<'_>, depth: usize) -> Option<Rectangle> {
+        let drawn = self.spots.borrow().menus.get(depth).copied().flatten();
+        drawn.or_else(|| Some(layout.children().nth(depth)?.bounds()))
+    }
+
+    /// How many submenus stay open under the pointer at `point` in the menu
+    /// at `depth`, off the row one is open from, by `iced_aw`'s rule
+    /// ([`toward()`]): those down to the deepest the pointer is on its way to,
+    /// else those above that menu.
+    fn kept(&self, layout: Layout<'_>, depth: usize, point: Point) -> usize {
+        let on_its_way = |opener: usize| {
+            let branch = self.wait.branches.get(opener)?;
+            let from = match branch.from {
+                Some(from) => from,
+                None => self.row_box(layout, opener, branch.row)?.center(),
+            };
+            let menu = self.menu_box(layout, opener)?;
+            let submenu = self.menu_box(layout, opener.saturating_add(1))?;
+            let rightward = submenu.center_x() > menu.center_x();
+            Some(toward(from, submenu, rightward, point))
+        };
+        (depth..self.wait.branches.len())
+            .rev()
+            .find(|opener| on_its_way(*opener).unwrap_or_default())
+            .map_or(depth, |opener| opener.saturating_add(1))
     }
 
     /// The box of the row at `index` of the menu at `depth`, as laid out.
@@ -5992,6 +6127,7 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
         self.branches.push((index, built));
         self.wait.branches.push(Branch {
             row: index,
+            from: None,
             tree,
             scroll,
         });
@@ -6019,11 +6155,13 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
     /// or with no `delay`; the one it left closes after `close`, unless the
     /// pointer reached it or is back on its row, or another is about to open
     /// in its place, and with no `close` as soon as the pointer is on
-    /// another entry of the menu it opened from.
+    /// another entry of the menu it opened from and not on its way to it
+    /// ([`Self::kept`]), where no other opens but at a press.
     fn follow(
         &mut self,
         event: &Event,
         pointed: Option<usize>,
+        layout: Layout<'_>,
         cursor: mouse::Cursor,
         shell: &mut Shell<'_, Message>,
     ) {
@@ -6049,9 +6187,24 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
             Some(at) => shell.request_redraw_at(at),
             None => shell.request_redraw(),
         };
+        let on_opener =
+            spot.is_some_and(|spot| open_from(self.wait, spot.depth) == Some(spot.index));
+        if let (Some(depth), Some(point)) = (pointed, cursor.position()) {
+            if on_opener {
+                if let Some(branch) = self.wait.branches.get_mut(depth) {
+                    branch.from = Some(point);
+                }
+            } else if self.close.is_none() && !pressed {
+                let kept = self.kept(layout, depth, point);
+                if kept > depth {
+                    self.close_to(kept, shell);
+                    return;
+                }
+            }
+        }
         let lit_alone = lit::is_rule(&self.look, self.delay) && !pressed;
         let opens = (spot.filter(|_| !lit_alone))
-            .filter(|spot| spot.submenu && open_from(self.wait, spot.depth) != Some(spot.index))
+            .filter(|spot| spot.submenu && !on_opener)
             .map(|spot| (spot.depth, spot.index));
         if let Some(row) = opens {
             let mut since = match self.wait.resting {
@@ -6064,7 +6217,11 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
             };
             match waited {
                 Waited::Over => {
-                    self.open_branch(row, shell);
+                    if self.open_branch(row, shell)
+                        && let Some(branch) = self.wait.branches.last_mut()
+                    {
+                        branch.from = cursor.position();
+                    }
                     return;
                 }
                 Waited::Redraw(at) => {
@@ -6079,12 +6236,7 @@ impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Rendere
         let off = match pointed {
             _ if deepest == 0 => None,
             Some(depth) if depth >= deepest => None,
-            Some(depth) => {
-                let on_opener = spot.is_some_and(|spot| {
-                    spot.depth == depth && open_from(self.wait, depth) == Some(spot.index)
-                });
-                (!on_opener).then_some(depth)
-            }
+            Some(depth) => (!on_opener).then_some(depth),
             // Off the menu GTK's submenu stays (gnome-rows.md GN-89.19).
             None if gtk::is_rule(&self.look) => None,
             None => Some(
@@ -6628,6 +6780,9 @@ where
             self.keep_lit(cursor);
         }
         if self.key(event, layout, cursor, renderer, clipboard, shell) {
+            // The pointer, leading again, waits anew.
+            self.wait.resting = None;
+            self.wait.left = None;
             return;
         }
         // A press outside the menu closes it. Where the theme states KDE's
@@ -6665,7 +6820,7 @@ where
         // While the keys lead, the pointer at rest opens and closes nothing.
         if self.wait.keyed.is_none() || self.wait.focused.apart {
             let was: Vec<usize> = self.wait.branches.iter().map(|branch| branch.row).collect();
-            self.follow(event, pointed, cursor, shell);
+            self.follow(event, pointed, layout, cursor, shell);
             if winui {
                 self.refocus(&was);
             }
@@ -6776,7 +6931,8 @@ where
     ) -> mouse::Interaction {
         let handed = self.spots.borrow().back(cursor);
         let viewport = layout.bounds();
-        let branch = (self.pointed(layout, cursor))
+        let pointed = self.pointed(layout, cursor);
+        let branch = pointed
             .and_then(|depth| depth.checked_sub(1))
             .and_then(|depth| {
                 let (_, rows) = self.branches.get(depth)?;
@@ -6785,13 +6941,16 @@ where
                 let rows = rows.as_widget();
                 Some(rows.mouse_interaction(tree, menu, handed, &viewport, renderer))
             });
-        match branch {
-            // What lies under a submenu is not under the pointer there.
-            Some(interaction) => interaction.max(mouse::Interaction::Idle),
-            None => self
-                .inner
+        let interaction = branch.unwrap_or_else(|| {
+            self.inner
                 .as_overlay()
-                .mouse_interaction(layout, handed, renderer),
+                .mouse_interaction(layout, handed, renderer)
+        });
+        // What lies under an open menu is not under the pointer there.
+        if pointed.is_some() {
+            interaction.max(mouse::Interaction::Idle)
+        } else {
+            interaction
         }
     }
 

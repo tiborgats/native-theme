@@ -51,6 +51,7 @@
 
 #[cfg(feature = "widgets")]
 pub(crate) mod borders;
+pub(crate) mod ramp;
 #[cfg(feature = "widgets")]
 pub mod styles;
 
@@ -150,7 +151,9 @@ pub(crate) fn fill_color(part: &PartStyle) -> Option<IcedColor> {
     match &part.fill {
         Paint::None => Some(IcedColor::TRANSPARENT),
         Paint::Solid(c) => Some(to_color(*c)),
-        paint @ Paint::Complex(_) => paint.fallback_color().map(to_color),
+        paint @ Paint::Complex(_) => ramp::Ramp::of(paint)
+            .map(|ramp| ramp.middle())
+            .or_else(|| paint.fallback_color().map(to_color)),
     }
 }
 
@@ -158,13 +161,16 @@ pub(crate) fn fill_color(part: &PartStyle) -> Option<IcedColor> {
 /// stated: iced's own there (spec §10, rule 0). A fill stated as none is
 /// transparent, and a layered paint gives its fallback colour (spec §10,
 /// rule 2: each solid layer its colour, each material its fallback, the
-/// topmost opaque one).
+/// topmost opaque one). Layers that come to one linear gradient give the
+/// colour halfway along it: the crate's widgets and the styles the README
+/// names under *Limits* draw the gradient itself.
 ///
 /// # Errors
 ///
 /// [`Unmapped`] at `home` where the fill is stated as layers that are all
-/// gradients, which have no single colour for iced to paint (spec §10,
-/// rule 4), never iced's own in their place.
+/// gradients and come to no one linear gradient, which have no single
+/// colour for iced to paint (spec §10, rule 4), never iced's own in their
+/// place.
 pub fn fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<IcedColor>> {
     if part.stated.contains(PartStated::FILL) {
         fill(part, home).map(Some)
@@ -180,8 +186,7 @@ pub fn fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<IcedColor>
 ///
 /// # Errors
 ///
-/// [`Unmapped`] at `home` where the fill is stated as layers that are all
-/// gradients (spec §10, rule 4).
+/// As [`fill_of`].
 pub fn state_fill_of(part: &PartStyle, home: &'static str) -> Mapped<Option<IcedColor>> {
     if part.from_state.contains(PartStated::FILL) {
         fill(part, home).map(Some)
@@ -810,7 +815,9 @@ pub fn dialog_title_font_color(r: &ResolvedTheme) -> Mapped<IcedColor> {
 /// it sits beside.
 ///
 /// For the arrow a consumer draws in the header `styles::expander` styles:
-/// iced has no expander, so the arrow is the consumer's own drawing.
+/// iced has no expander, so the arrow is the consumer's own drawing. An open
+/// expander's is `expander.arrow(OPEN).color`, which
+/// `widgets::expander_arrow` draws.
 ///
 /// # Errors
 ///
@@ -1366,10 +1373,11 @@ fn switch_look_of(
 
 /// A switch at the platform's size: a track `switch.track(NONE).min_size`
 /// wide and tall, holding a thumb `switch.thumb(CHECKED).min_size[0]`
-/// across (`switch.thumb(NONE).min_size[0]` while not `is_toggled`), inset
-/// by half the difference of the two heights, at the right end while
-/// `is_toggled`; a thumb taller than the track overhangs it above and below
-/// and sits flush with its ends, and the switch is the thumb's height.
+/// across (`switch.thumb(NONE).min_size[0]` while not `is_toggled`), at the
+/// right end while `is_toggled`, `switch.thumb_inset` from the end, else half
+/// the difference of the two heights; a thumb taller than the track overhangs
+/// it above and below and, where no inset is stated, sits flush with its
+/// ends, and the switch is the thumb's height.
 /// `on_toggle` is the message a press sends; `None` is a disabled switch,
 /// faded over the window (`colors.window.background`).
 ///
@@ -1382,7 +1390,10 @@ fn switch_look_of(
 /// overhangs it, all of which is hovered and pressed; a press toggles it, as
 /// the toggler's does (`toggler.rs:333-343`). It is coloured by
 /// [`styles::toggler`] for its status: `Hovered` under the pointer,
-/// `Disabled` without `on_toggle`, `Active` otherwise. The thumb takes the
+/// `Disabled` without `on_toggle`, `Active` otherwise; held under the
+/// pointer, its track is drawn as `switch.track(PRESSED)` states it, or
+/// `PRESSED` with `CHECKED` while it is on, where the theme states that. The
+/// thumb takes the
 /// toggler's foreground for `Active` or `Disabled`, as the toggler's own
 /// thumb does in every state. The track takes its `border_radius`; the thumb
 /// is round, as gpui's and egui's switches draw it, where iced's toggler
@@ -1393,8 +1404,8 @@ fn switch_look_of(
 /// It takes the keyboard focus: `focus_next` and `focus_previous` reach it,
 /// a left press on it gives it the focus and a press elsewhere takes it
 /// away, Space and Select toggle it at the key's release while it holds the
-/// focus, its track drawn as `switch.track(PRESSED)` states it while the key
-/// holds it with the pointer away, Escape or the focus leaving letting it go
+/// focus, its track drawn pressed while the key holds it, without `HOVER`
+/// where the pointer is away, Escape or the focus leaving letting it go
 /// untoggled, Enter left to the dialog, and it draws the focus ring round the track
 /// (`switch.track`'s own where stated, else `focus_ring`), which shows for
 /// a focus that followed a click only where the ring is not keyboard-only.
@@ -1410,10 +1421,13 @@ fn switch_look_of(
 ///
 /// Toggled, its thumb slides to the other end as `switch.thumb`'s
 /// `transition` states, back from where it stands when toggled again on the
-/// way. While it slides the track holds the unchecked fill, over it the
+/// way. Where the theme states `switch.slide_fill` `BreezeTrack`, the track
+/// holds while it slides the unchecked fill, over it the
 /// checked one from the off end to the thumb's far edge, and the line of the
-/// state it goes to; nothing else fades. The change is at once where the
-/// transition is unstated, the thumb states its `fades` (its transition is
+/// state it goes to; elsewhere the track's fill and line go to their new look
+/// in every state by `switch.track`'s `transition`. Nothing else fades. A
+/// change is at once where its
+/// transition is unstated, the part states its `fades` (its transition is
 /// then not read) or the theme is resolved for less motion. From right to
 /// left off is the right end.
 ///
@@ -1459,8 +1473,9 @@ where
     Message: Clone + 'a,
     Renderer: iced_core::Renderer + 'a,
 {
+    let look = switch_look(r);
     Ok(crate::switch_from(
-        (switch_look(r), switch_slide(r)),
+        (look, switch_slide(r)),
         crate::SwitchStyles {
             own: Box::new(styles::toggler_over(r, backdrop)?),
             focused: Box::new(styles::toggler_with(
@@ -1469,8 +1484,17 @@ where
                 WidgetState::FOCUS_VISIBLE,
             )?),
             pointed: Box::new(styles::toggler_with(r, backdrop, WidgetState::HOVER)?),
-            pressed: Box::new(styles::toggler_pressed_over(r, backdrop, false)?),
-            clicked: Box::new(styles::toggler_pressed_over(r, backdrop, true)?),
+            pressed: Box::new(styles::toggler_pressed_over(
+                r,
+                backdrop,
+                WidgetState::FOCUS_VISIBLE,
+            )?),
+            pointer_pressed: Box::new(styles::toggler_pressed_over(
+                r,
+                backdrop,
+                WidgetState::HOVER,
+            )?),
+            thumb: crate::switch_thumb::ThumbShadows::of(r, look.thumb_diameter)?,
         },
         is_toggled,
         on_toggle,
@@ -1495,7 +1519,9 @@ pub(crate) fn switch_slide(r: &ResolvedTheme) -> crate::SwitchSlide {
             each(WidgetState::HOVER),
             each(WidgetState::DISABLED),
         ],
+        track: crate::switch_track::TrackMotions::of(r),
         rtl: r.context.direction == native_theme::Direction::Rtl,
+        inset: r.switch.thumb_inset,
         breeze_fill: matches!(
             r.switch.slide_fill,
             Some(native_theme::SlideFill::BreezeTrack)
@@ -1777,7 +1803,8 @@ where
 /// The flares [`tab_flares`] draws: the outward radius
 /// (`tab.active_outward_corner_radius`), the selected tab's fill and
 /// outline (`tab.tab(SELECTED)`); `None` where the theme states no positive,
-/// finite radius, whatever it states for the tab. Each part is asked with
+/// finite radius, whatever it states for the tab. An outline with no bottom
+/// side has no edge for the strip to cover. Each part is asked with
 /// `DISABLED` too where not `enabled`.
 #[cfg(feature = "widgets")]
 pub(crate) fn tab_flares_look(
@@ -1806,11 +1833,14 @@ pub(crate) fn tab_flares_look(
     };
     let tab = t.tab(state);
     let selected = fill(&tab, fill_home)?;
-    let (width, outline) = match &border_stroke(&tab.stroke) {
-        _ if !tab.stated.contains(PartStated::STROKE) => {
-            return Err(Unmapped(stroke_home));
+    if !tab.stated.contains(PartStated::STROKE) {
+        return Err(Unmapped(stroke_home));
+    }
+    let open_foot = open_at_the_foot(&tab.stroke);
+    let (width, outline) = match (open_foot, border_stroke(&tab.stroke)) {
+        (Some((width, color)), _) | (None, Stroke::Uniform { width, color, .. }) => {
+            (width, to_color(color))
         }
-        Stroke::Uniform { width, color, .. } => (*width, to_color(*color)),
         _ => (0.0, IcedColor::TRANSPARENT),
     };
     let bottom_line = tab_indicator_look(r, enabled)?
@@ -1820,8 +1850,24 @@ pub(crate) fn tab_flares_look(
         width,
         selected,
         outline,
-        bottom_line,
+        bottom_line || open_foot.is_some(),
     ))
+}
+
+/// The width and colour of the left and right sides of an outline with no
+/// bottom side, as windows-11 states its selected tab's: the two sides the
+/// flares continue. `None` for any other stroke.
+#[cfg(feature = "widgets")]
+fn open_at_the_foot(stroke: &Stroke) -> Option<(f32, native_theme::Color)> {
+    let Stroke::Complex(sides) = stroke else {
+        return None;
+    };
+    match &sides.left.paint {
+        Paint::Solid(color) if sides.left == sides.right && sides.bottom.width == 0.0 => {
+            Some((sides.left.width, *color))
+        }
+        _ => None,
+    }
 }
 
 /// `tabs`, a row of tabs, with the selected tab's outward bottom corners
@@ -1951,7 +1997,8 @@ pub(crate) fn ring_stroke(stroke: &Stroke, home: &'static str) -> Mapped<Option<
 /// stays without a key (`focus_ring.timeout_ms`), a second ring inside it (`focus_ring.inner_stroke`) and the corners of the
 /// line the offset places, between the two (`focus_ring.corners`, the
 /// field's grown by the offset where the theme states none; spec §2,
-/// `FocusIndicator`); `None` where the theme states no stroke. The ring is
+/// `FocusIndicator`), and how it comes and goes (`focus_ring.transition`, at
+/// once where unstated and under less motion); `None` where the theme states no stroke. The ring is
 /// painted over the field: one inset at the field's edge (offset minus its
 /// width, libadwaita's) is the band over the field's outermost width, which
 /// the field styles leave to it ([`styles::text_input`]).
@@ -1963,7 +2010,7 @@ pub(crate) fn ring_stroke(stroke: &Stroke, home: &'static str) -> Mapped<Option<
 /// corners are concentric (`borders::corner_radii`).
 #[cfg(feature = "widgets")]
 pub fn ring_look(r: &ResolvedTheme, radius: f32) -> Mapped<Option<RingLook>> {
-    indicator_look(&r.focus_ring, &RingHomes::GLOBAL, radius)
+    indicator_look(r, &r.focus_ring, &RingHomes::GLOBAL, radius)
 }
 
 /// The homes of a focus indicator's fields, which [`Unmapped`] names where
@@ -1982,6 +2029,9 @@ pub struct RingHomes {
     pub inner_stroke: &'static str,
     /// Its `corners`, concentric.
     pub corners: &'static str,
+    /// Its `transition`, whose curve draws none
+    /// ([`crate::widgets::transitions_unmapped`]).
+    pub transition: &'static str,
 }
 
 impl RingHomes {
@@ -1991,6 +2041,7 @@ impl RingHomes {
         stroke: "focus_ring.stroke",
         inner_stroke: "focus_ring.inner_stroke",
         corners: "focus_ring.corners",
+        transition: "focus_ring.transition",
     };
     /// The text field's own, `input.field`.
     pub const INPUT: Self = Self {
@@ -1998,6 +2049,7 @@ impl RingHomes {
         stroke: "input.field(FOCUSED).focus.stroke",
         inner_stroke: "input.field(FOCUSED).focus.inner_stroke",
         corners: "input.field(FOCUSED).focus.corners",
+        transition: "input.field(FOCUSED).focus.transition",
     };
     /// The multi-line field's own, `text_area.field`.
     pub const TEXT_AREA: Self = Self {
@@ -2005,6 +2057,7 @@ impl RingHomes {
         stroke: "text_area.field(FOCUSED).focus.stroke",
         inner_stroke: "text_area.field(FOCUSED).focus.inner_stroke",
         corners: "text_area.field(FOCUSED).focus.corners",
+        transition: "text_area.field(FOCUSED).focus.transition",
     };
     /// The push button's own, `button.body`.
     pub const BUTTON: Self = Self {
@@ -2012,6 +2065,7 @@ impl RingHomes {
         stroke: "button.body(FOCUSED).focus.stroke",
         inner_stroke: "button.body(FOCUSED).focus.inner_stroke",
         corners: "button.body(FOCUSED).focus.corners",
+        transition: "button.body(FOCUSED).focus.transition",
     };
     /// The toolbar button's own, `toolbar.button`.
     pub const TOOLBAR_BUTTON: Self = Self {
@@ -2019,6 +2073,7 @@ impl RingHomes {
         stroke: "toolbar.button(FOCUSED).focus.stroke",
         inner_stroke: "toolbar.button(FOCUSED).focus.inner_stroke",
         corners: "toolbar.button(FOCUSED).focus.corners",
+        transition: "toolbar.button(FOCUSED).focus.transition",
     };
     /// The slider handle's own, `slider.thumb`.
     pub const SLIDER_THUMB: Self = Self {
@@ -2026,6 +2081,7 @@ impl RingHomes {
         stroke: "slider.thumb(FOCUSED).focus.stroke",
         inner_stroke: "slider.thumb(FOCUSED).focus.inner_stroke",
         corners: "slider.thumb(FOCUSED).focus.corners",
+        transition: "slider.thumb(FOCUSED).focus.transition",
     };
     /// The check box's own, `checkbox.indicator`.
     pub const CHECKBOX: Self = Self {
@@ -2033,6 +2089,7 @@ impl RingHomes {
         stroke: "checkbox.indicator(FOCUSED).focus.stroke",
         inner_stroke: "checkbox.indicator(FOCUSED).focus.inner_stroke",
         corners: "checkbox.indicator(FOCUSED).focus.corners",
+        transition: "checkbox.indicator(FOCUSED).focus.transition",
     };
     /// The radio button's own, `radio.indicator`.
     pub const RADIO: Self = Self {
@@ -2040,6 +2097,7 @@ impl RingHomes {
         stroke: "radio.indicator(FOCUSED).focus.stroke",
         inner_stroke: "radio.indicator(FOCUSED).focus.inner_stroke",
         corners: "radio.indicator(FOCUSED).focus.corners",
+        transition: "radio.indicator(FOCUSED).focus.transition",
     };
     /// The whole check box's, its label's line or the ring round it:
     /// `checkbox.container`.
@@ -2048,6 +2106,7 @@ impl RingHomes {
         stroke: "checkbox.container(FOCUSED).focus.stroke",
         inner_stroke: "checkbox.container(FOCUSED).focus.inner_stroke",
         corners: "checkbox.container(FOCUSED).focus.corners",
+        transition: "checkbox.container(FOCUSED).focus.transition",
     };
     /// The whole radio button's, its label's line or the ring round it:
     /// `radio.container`.
@@ -2056,6 +2115,7 @@ impl RingHomes {
         stroke: "radio.container(FOCUSED).focus.stroke",
         inner_stroke: "radio.container(FOCUSED).focus.inner_stroke",
         corners: "radio.container(FOCUSED).focus.corners",
+        transition: "radio.container(FOCUSED).focus.transition",
     };
     /// The drop-down's own, `combo_box.field`.
     pub const COMBO_BOX: Self = Self {
@@ -2063,6 +2123,7 @@ impl RingHomes {
         stroke: "combo_box.field(FOCUSED).focus.stroke",
         inner_stroke: "combo_box.field(FOCUSED).focus.inner_stroke",
         corners: "combo_box.field(FOCUSED).focus.corners",
+        transition: "combo_box.field(FOCUSED).focus.transition",
     };
     /// The editable combo box's own, `combo_box.edit_focus`.
     pub const COMBO_EDIT: Self = Self {
@@ -2070,6 +2131,7 @@ impl RingHomes {
         stroke: "combo_box.edit_focus.stroke",
         inner_stroke: "combo_box.edit_focus.inner_stroke",
         corners: "combo_box.edit_focus.corners",
+        transition: "combo_box.edit_focus.transition",
     };
     /// A menu's row's own, `menu.item`.
     pub const MENU_ITEM: Self = Self {
@@ -2077,6 +2139,7 @@ impl RingHomes {
         stroke: "menu.item(FOCUSED).focus.stroke",
         inner_stroke: "menu.item(FOCUSED).focus.inner_stroke",
         corners: "menu.item(FOCUSED).focus.corners",
+        transition: "menu.item(FOCUSED).focus.transition",
     };
     /// A menu bar's title's own, `menu_bar.item`.
     pub const MENU_BAR_ITEM: Self = Self {
@@ -2084,6 +2147,7 @@ impl RingHomes {
         stroke: "menu_bar.item(FOCUSED).focus.stroke",
         inner_stroke: "menu_bar.item(FOCUSED).focus.inner_stroke",
         corners: "menu_bar.item(FOCUSED).focus.corners",
+        transition: "menu_bar.item(FOCUSED).focus.transition",
     };
     /// The switch's own, `switch.track`.
     pub const SWITCH: Self = Self {
@@ -2091,6 +2155,7 @@ impl RingHomes {
         stroke: "switch.track(FOCUSED).focus.stroke",
         inner_stroke: "switch.track(FOCUSED).focus.inner_stroke",
         corners: "switch.track(FOCUSED).focus.corners",
+        transition: "switch.track(FOCUSED).focus.transition",
     };
     /// The expander header's own, `expander.header`.
     pub const EXPANDER_HEADER: Self = Self {
@@ -2098,6 +2163,7 @@ impl RingHomes {
         stroke: "expander.header(FOCUSED).focus.stroke",
         inner_stroke: "expander.header(FOCUSED).focus.inner_stroke",
         corners: "expander.header(FOCUSED).focus.corners",
+        transition: "expander.header(FOCUSED).focus.transition",
     };
     /// The segmented control's segment's own, `segmented_control.segment`.
     pub const SEGMENT: Self = Self {
@@ -2105,6 +2171,7 @@ impl RingHomes {
         stroke: "segmented_control.segment(FOCUSED).focus.stroke",
         inner_stroke: "segmented_control.segment(FOCUSED).focus.inner_stroke",
         corners: "segmented_control.segment(FOCUSED).focus.corners",
+        transition: "segmented_control.segment(FOCUSED).focus.transition",
     };
     /// The tab's own, `tab.tab`.
     pub const TAB: Self = Self {
@@ -2112,6 +2179,7 @@ impl RingHomes {
         stroke: "tab.tab(FOCUSED).focus.stroke",
         inner_stroke: "tab.tab(FOCUSED).focus.inner_stroke",
         corners: "tab.tab(FOCUSED).focus.corners",
+        transition: "tab.tab(FOCUSED).focus.transition",
     };
     /// The side bar's own, `sidebar.container`.
     pub const SIDEBAR: Self = Self {
@@ -2119,6 +2187,7 @@ impl RingHomes {
         stroke: "sidebar.container(FOCUSED).focus.stroke",
         inner_stroke: "sidebar.container(FOCUSED).focus.inner_stroke",
         corners: "sidebar.container(FOCUSED).focus.corners",
+        transition: "sidebar.container(FOCUSED).focus.transition",
     };
     /// The list's and the table's own, `list.container`.
     pub const LIST: Self = Self {
@@ -2126,6 +2195,7 @@ impl RingHomes {
         stroke: "list.container(FOCUSED).focus.stroke",
         inner_stroke: "list.container(FOCUSED).focus.inner_stroke",
         corners: "list.container(FOCUSED).focus.corners",
+        transition: "list.container(FOCUSED).focus.transition",
     };
 }
 
@@ -2165,7 +2235,7 @@ pub fn part_ring_look(
     radius: f32,
 ) -> Mapped<Option<RingLook>> {
     match part_focus(r, part, homes) {
-        Some((f, homes)) => indicator_look(f, &homes, radius),
+        Some((f, homes)) => indicator_look(r, f, &homes, radius),
         None => Ok(None),
     }
 }
@@ -2187,7 +2257,7 @@ pub(crate) fn edit_focus_rings(
 ) -> Mapped<Option<(Option<RingLook>, Option<RingLook>)>> {
     match &r.combo_box.edit_focus {
         Some(f) => {
-            let look = indicator_look(f, &RingHomes::COMBO_EDIT, radius)?;
+            let look = indicator_look(r, f, &RingHomes::COMBO_EDIT, radius)?;
             Ok(Some((look, look)))
         }
         None => Ok(None),
@@ -2195,8 +2265,8 @@ pub(crate) fn edit_focus_rings(
 }
 
 /// The line of the indicator `f` of kind `Underline`, the homes of its
-/// fields `homes`: its stroke's colour and width, its offset, its trigger
-/// and its time without a key; `None` where its stroke draws no line or its width or offset is
+/// fields `homes`: its stroke's colour and width, its offset, its trigger,
+/// its time without a key and its transition; `None` where its stroke draws no line or its width or offset is
 /// not finite.
 ///
 /// # Errors
@@ -2205,6 +2275,7 @@ pub(crate) fn edit_focus_rings(
 /// stroke's where it is stated per side in gradients alone.
 #[cfg(feature = "widgets")]
 pub(crate) fn underline_look(
+    r: &ResolvedTheme,
     f: &native_theme::FocusIndicator,
     homes: &RingHomes,
 ) -> Mapped<Option<crate::focus_ring::UnderlineLook>> {
@@ -2221,12 +2292,14 @@ pub(crate) fn underline_look(
             offset: f.offset,
             keyboard_only: f.trigger == Some(FocusTrigger::KeyboardOnly),
             timeout_ms: f.timeout_ms,
+            motion: crate::fade::Motion::of(r, f.transition, homes.transition),
         }))
 }
 
 /// [`ring_look`] of the indicator `f`, the homes of its fields `homes`.
 #[cfg(feature = "widgets")]
 fn indicator_look(
+    r: &ResolvedTheme,
     f: &native_theme::FocusIndicator,
     homes: &RingHomes,
     radius: f32,
@@ -2256,6 +2329,7 @@ fn indicator_look(
     .map(|look| RingLook {
         offset_sides: f.offset_sides,
         timeout_ms: f.timeout_ms,
+        motion: crate::fade::Motion::of(r, f.transition, homes.transition),
         ..look.with(inner, corners)
     }))
 }
@@ -2353,8 +2427,9 @@ where
     crate::focus_ring::FocusRing::keyed(field.into(), look, key).into()
 }
 
-/// What [`spinner`] reads: its kind, diameter, room, stroke width, colour,
-/// period and fade (`spinner`), and the window's text colour
+/// What [`spinner`] reads: its kind, diameter, room, sizes, stroke width,
+/// colour, ring, arc, wheel, period, fade and whether it goes on under less
+/// motion (`spinner`), and the window's text colour
 /// (`colors.window.foreground`) for a freedesktop indicator's
 /// `currentColor`.
 #[cfg(feature = "spinner")]
@@ -2367,29 +2442,40 @@ pub(crate) fn spinner_look(r: &ResolvedTheme) -> Mapped<crate::spinner::Look> {
         None => Wanted::Indicator,
         Some(SpinnerKind::Icon) => Wanted::Icon,
         Some(SpinnerKind::Arc) => Wanted::Arc,
+        Some(SpinnerKind::Spokes) => {
+            Wanted::Spokes(crate::spinner::Wheel::of(s).ok_or(Unmapped("spinner.spokes"))?)
+        }
         Some(_) => return Err(Unmapped("spinner.kind")),
     };
-    // A turn is counted in whole milliseconds here, as an animated icon's.
-    let period_ms = match s.period_ms.map(|ms| ms.round() as u32) {
-        Some(ms) => Some(std::num::NonZeroU32::new(ms).ok_or(Unmapped("spinner.period_ms"))?),
+    let period = match s.period_ms {
+        Some(ms) => Some(
+            std::time::Duration::try_from_secs_f64(f64::from(ms) / 1000.0)
+                .ok()
+                .filter(|period| !period.is_zero())
+                .ok_or(Unmapped("spinner.period_ms"))?,
+        ),
         None => None,
     };
     Ok(crate::spinner::Look {
         wanted,
         diameter: s.diameter,
         room: s.room,
+        sizes: crate::spinner::Sizes::of(s),
         stroke_width: s.stroke_width,
         color: to_color(s.color),
         current_color: to_color(text),
-        period_ms,
+        arc: crate::spinner::ArcLook::of(s),
+        period,
         fade: crate::fade::Motion::of(r, s.fade, "spinner.fade"),
+        ignores_motion: s.ignores_motion == Some(true),
     })
 }
 
 /// The spinner of the theme's kind (`spinner.kind`) from `icon_set` (for
 /// `IconSet::Freedesktop` from `icon_theme`, the system's icon theme where
 /// `None`, never another theme's): the icon of the role
-/// `IconRole::StatusBusy`, turned; or an arc at the theme's stroke; where
+/// `IconRole::StatusBusy`, turned; or an arc at the theme's stroke; or the
+/// theme's wheel of spokes; where
 /// the theme states no kind, the set's animated indicator. A set with no
 /// such icon or indicator gets the arc. What turns, turns once per
 /// `spinner.period_ms` where the theme states it, else once a second or, an
@@ -2398,8 +2484,8 @@ pub(crate) fn spinner_look(r: &ResolvedTheme) -> Mapped<crate::spinner::Look> {
 /// # Errors
 ///
 /// [`Unmapped`] where the theme states no window text colour, a period of
-/// 0, a kind this crate does not know, or a fade whose curve cannot be
-/// drawn.
+/// 0, the kind `Spokes` without `spinner.spokes` or with a wheel that cannot
+/// be drawn, or a kind this crate does not know.
 #[cfg(feature = "spinner")]
 pub fn spinner(
     r: &ResolvedTheme,

@@ -49446,1421 +49446,6 @@ context = { window_active = false }
 row = "limits L194"
 reason = "the 1 px ring of a titled tool bar button of macos-monterey at rest, #0000000d in light and #ffffff0d in dark (measured/macos-rows.md MAC-17.2; #dfdfdf and #414141 over the bar): a button with an icon alone has none until the user asks for button shapes (MAC-54.2), and the model has one tool bar button for both, so the ring would be drawn round every icon"
 
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "button.body(DISABLED|CHECKED).fill"
-value = "#0075f5b3"
-source = "measured/macos-rows.md MAC-57.23: 0.04 of black or white into the accent, at alpha 0.70, within 1 of the #0075f5b3 / #0b80ffb4 read"
-
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "button.body(DISABLED|CHECKED).fill"
-value = "#0a7fffb3"
-source = "measured/macos-rows.md MAC-57.23: 0.04 of black or white into the accent, at alpha 0.70, within 1 of the #0075f5b3 / #0b80ffb4 read"
-
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "switch.track(DISABLED|CHECKED).fill"
-value = "#0074f2b4"
-source = "measured/macos-rows.md MAC-58.50, MAC-56.2; the accent mixed as fits-accents.md 2.2 fits it, within 1 of #0074f3b4 / #0b7dfbb5 (macos-run-e-accents.toml, macos-27.blue)"
-
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "switch.track(DISABLED|CHECKED).fill"
-value = "#0c7efbb5"
-source = "measured/macos-rows.md MAC-58.50, MAC-56.2; the accent mixed as fits-accents.md 2.2 fits it, within 1 of #0074f3b4 / #0b7dfbb5 (macos-run-e-accents.toml, macos-27.blue)"
-
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "checkbox.indicator(DISABLED|CHECKED).fill"
-value = "#00000013"
-source = "measured/macos-rows.md MAC-57.38, MAC-56.2: no accent"
-
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "checkbox.indicator(DISABLED|CHECKED).fill"
-value = "#ffffff13"
-source = "measured/macos-rows.md MAC-57.38, MAC-56.2: no accent"
-
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "radio.indicator(DISABLED|CHECKED).fill"
-value = "#00000013"
-source = "measured/macos-rows.md MAC-57.38, MAC-56.2: no accent"
-
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "radio.indicator(DISABLED|CHECKED).fill"
-value = "#ffffff13"
-source = "measured/macos-rows.md MAC-57.38, MAC-56.2: no accent"
-
-[[entry]]
-row = "macOS 18"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "checkbox.checkmark(DISABLED|CHECKED).color"
-value = "#00000042"
-source = "measured/macos-rows.md MAC-57.38: derived, over the fill it gives the #00000050 / #ffffff4d read"
-
-[[entry]]
-row = "macOS 18"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "checkbox.checkmark(DISABLED|CHECKED).color"
-value = "#ffffff3f"
-source = "measured/macos-rows.md MAC-57.38: derived, over the fill it gives the #00000050 / #ffffff4d read"
-
-[[entry]]
-row = "macOS 18"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "radio.dot(DISABLED|CHECKED).fill"
-value = "#00000042"
-source = "measured/macos-rows.md MAC-57.38: derived, over the fill it gives the #00000050 / #ffffff4d read"
-
-[[entry]]
-row = "macOS 18"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "radio.dot(DISABLED|CHECKED).fill"
-value = "#ffffff3f"
-source = "measured/macos-rows.md MAC-57.38: derived, over the fill it gives the #00000050 / #ffffff4d read"
-
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "toolbar.button(CHECKED|PRESSED).fill"
-value = "#0066eb"
-source = "measured/macos-rows.md MAC-57.20, MAC-56.2"
-
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "toolbar.button(CHECKED|PRESSED).fill"
-value = "#148eff"
-source = "measured/macos-rows.md MAC-57.20, MAC-56.2"
-
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "toolbar.button(CHECKED|HOVER).fill"
-value = "#0070f5"
-source = "measured/macos-rows.md MAC-57.20"
-
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "toolbar.button(CHECKED|HOVER).fill"
-value = "#148eff"
-source = "measured/macos-rows.md MAC-57.20"
-
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "menu.item(HOVER).fill"
-value = "#007aff"
-source = "measured/macos-rows.md MAC-58.16, MAC-56.2: the accent, opaque"
-
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "menu.item(HOVER).fill"
-value = "#007aff"
-source = "measured/macos-rows.md MAC-58.16, MAC-56.2: the accent, opaque"
-
-[[entry]]
-row = "macOS 10"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "slider.active_track(DISABLED).fill"
-value = "#00000027"
-source = "measured/macos-rows.md MAC-58.51: #d8d8d8 / #3c3c3c read over the window; not taken: #00000024 / #ffffff24 of the accent run (macos-run-e-accents.toml, macos-27.blue, slider_disabled_fill), which gives #dbdbdb / #3f3f3f there"
-
-[[entry]]
-row = "macOS 10"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "slider.active_track(DISABLED).fill"
-value = "#ffffff22"
-source = "measured/macos-rows.md MAC-58.51: #d8d8d8 / #3c3c3c read over the window; not taken: #00000024 / #ffffff24 of the accent run (macos-run-e-accents.toml, macos-27.blue, slider_disabled_fill), which gives #dbdbdb / #3f3f3f there"
-
-[[entry]]
-row = "macOS E5"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "input.field(NONE).fill"
-value = "#fffffff9"
-source = "measured/macos-rows.md MAC-58.42: Reduce Transparency on"
-
-[[entry]]
-row = "macOS E5"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "input.field(NONE).fill"
-value = "#171717f9"
-source = "measured/macos-rows.md MAC-58.42: Reduce Transparency on"
-
-[[entry]]
-row = "macOS E5"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "input.field(DISABLED).fill"
-value = "#fffffff9"
-source = "measured/macos-rows.md MAC-57.2: disabled as enabled; the fill MAC-58.42"
-
-[[entry]]
-row = "macOS E5"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "input.field(DISABLED).fill"
-value = "#171717f9"
-source = "measured/macos-rows.md MAC-57.2: disabled as enabled; the fill MAC-58.42"
-
-[[entry]]
-row = "macOS 105"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "input.field(NONE).stroke.color"
-value = "#00000014"
-source = "measured/macos-rows.md MAC-57.3; a field drawn offscreen shows #00000026 / #ffffff17 (MAC-58.43)"
-
-[[entry]]
-row = "macOS 105"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "input.field(NONE).stroke.color"
-value = "#ffffff0c"
-source = "measured/macos-rows.md MAC-57.3; a field drawn offscreen shows #00000026 / #ffffff17 (MAC-58.43)"
-
-[[entry]]
-row = "macOS 105"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "input.field(DISABLED).stroke.color"
-value = "#00000014"
-source = "measured/macos-rows.md MAC-57.3, MAC-57.2: disabled as enabled"
-
-[[entry]]
-row = "macOS 105"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "input.field(DISABLED).stroke.color"
-value = "#ffffff0c"
-source = "measured/macos-rows.md MAC-57.3, MAC-57.2: disabled as enabled"
-
-[[entry]]
-row = "macOS E34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "tag.container(NONE).fill"
-value = "#aad6ffe5"
-source = "measured/macos-rows.md MAC-57.4, on the default accent"
-
-[[entry]]
-row = "macOS E34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "tag.container(NONE).fill"
-value = "#0f3f65e4"
-source = "measured/macos-rows.md MAC-57.4, on the default accent"
-
-[[entry]]
-row = "backlog 1005"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "button.body(NONE; variant=Destructive).fill"
-value = "#ff383c40"
-source = "measured/macos-rows.md MAC-58.11: derived, over the panel it gives the #ffcdce and #fbc9ca read"
-
-[[entry]]
-row = "macOS 10"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "segmented_control.segment(PRESSED).fill"
-value = "#0000003a"
-source = "measured/macos-rows.md MAC-57.7"
-
-[[entry]]
-row = "macOS 10"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "segmented_control.segment(PRESSED).fill"
-value = "#ffffff3a"
-source = "measured/macos-rows.md MAC-57.7"
-
-[[entry]]
-row = "macOS E28"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "segmented_control.separator(NONE).fill"
-value = "#0000004a"
-source = "measured/macos-rows.md MAC-57.6"
-
-[[entry]]
-row = "macOS 95"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "segmented_control.separator(NONE).fill"
-value = "#ffffff4a"
-source = "measured/macos-rows.md MAC-57.6"
-
-[[entry]]
-row = "macOS 10"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "tab.tab(PRESSED).fill"
-value = "#0000001d"
-source = "measured/macos-rows.md MAC-57.10: the inside of the lens a held tab is"
-
-[[entry]]
-row = "macOS 10"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "tab.tab(PRESSED).fill"
-value = "#a4a4a41c"
-source = "measured/macos-rows.md MAC-57.10: the inside of the lens a held tab is"
-
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "tab.tab(SELECTED).fill"
-value = "#ededed90"
-source = "measured/macos-rows.md MAC-57.9: no accent"
-
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "tab.tab(SELECTED).fill"
-value = "#6c6c6c78"
-source = "measured/macos-rows.md MAC-57.9: no accent"
-
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "tab.label(SELECTED).color"
-value = "#000000d8"
-source = "measured/macos-rows.md MAC-57.9: labelColor, which over the body gives the #181818ec / #f3f3f3eb read within 2"
-
-[[entry]]
-row = "macOS 40"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "tab.label(SELECTED).color"
-value = "#ffffffd8"
-source = "measured/macos-rows.md MAC-57.9: labelColor, which over the body gives the #181818ec / #f3f3f3eb read within 2"
-
-[[entry]]
-row = "macOS 42"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "tab.tab(SELECTED).stroke.right.paint"
-value = "#00000057"
-source = "measured/macos-rows.md MAC-57.9"
-
-[[entry]]
-row = "macOS 42"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "tab.tab(SELECTED).stroke.right.paint"
-value = "#09090993"
-source = "measured/macos-rows.md MAC-57.9"
-
-[[entry]]
-row = "macOS 42"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "tab.tab(SELECTED).stroke.right.width"
-value = 1.0
-source = "measured/macos-rows.md MAC-57.9"
-
-[[entry]]
-row = "macOS 42"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "tab.tab(SELECTED).stroke.right.width"
-value = 1.0
-source = "measured/macos-rows.md MAC-57.9"
-
-[[entry]]
-row = "macOS 42"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "tab.tab(SELECTED).stroke.left.paint"
-value = "#00000057"
-source = "measured/macos-rows.md MAC-57.9"
-
-[[entry]]
-row = "macOS 42"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "tab.tab(SELECTED).stroke.left.paint"
-value = "#09090993"
-source = "measured/macos-rows.md MAC-57.9"
-
-[[entry]]
-row = "macOS 42"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "tab.tab(SELECTED).stroke.left.width"
-value = 1.0
-source = "measured/macos-rows.md MAC-57.9"
-
-[[entry]]
-row = "macOS 42"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "tab.tab(SELECTED).stroke.left.width"
-value = 1.0
-source = "measured/macos-rows.md MAC-57.9"
-
-[[entry]]
-row = "macOS 42"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "tab.tab(SELECTED).stroke.top.paint"
-value = "#00000000"
-source = "measured/macos-rows.md MAC-57.9: the line stands at the sides alone"
-
-[[entry]]
-row = "macOS 42"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "tab.tab(SELECTED).stroke.top.paint"
-value = "#00000000"
-source = "measured/macos-rows.md MAC-57.9: the line stands at the sides alone"
-
-[[entry]]
-row = "macOS 42"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "tab.tab(SELECTED).stroke.bottom.paint"
-value = "#00000000"
-source = "measured/macos-rows.md MAC-57.9: the line stands at the sides alone"
-
-[[entry]]
-row = "macOS 42"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "tab.tab(SELECTED).stroke.bottom.paint"
-value = "#00000000"
-source = "measured/macos-rows.md MAC-57.9: the line stands at the sides alone"
-
-[[entry]]
-row = "macOS 42"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "tab.tab(SELECTED).stroke.align"
-value = "outside"
-source = "measured/macos-rows.md MAC-57.9"
-
-[[entry]]
-row = "macOS 42"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "tab.tab(SELECTED).stroke.align"
-value = "outside"
-source = "measured/macos-rows.md MAC-57.9"
-
-[[entry]]
-row = "macOS 85"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "tab.tab(NONE).padding.left"
-value = 14.0
-source = "measured/macos-rows.md MAC-57.8: three tabs 172 wide, 160 on macOS 26"
-
-[[entry]]
-row = "macOS 85"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "tab.tab(NONE).padding.left"
-value = 14.0
-source = "measured/macos-rows.md MAC-57.8: three tabs 172 wide, 160 on macOS 26"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "list.highlight(PRESSED).fill"
-value = "#00000000"
-source = "measured/macos-rows.md MAC-57.22: as at rest"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "list.highlight(PRESSED).fill"
-value = "#00000000"
-source = "measured/macos-rows.md MAC-57.22: as at rest"
-
-[[entry]]
-row = "macOS 116"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "sidebar.item(PRESSED).fill"
-value = "#00000000"
-source = "measured/macos-rows.md MAC-57.22: as at rest"
-
-[[entry]]
-row = "macOS 116"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "sidebar.item(PRESSED).fill"
-value = "#00000000"
-source = "measured/macos-rows.md MAC-57.22: as at rest"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "list.selects_at_press"
-value = false
-source = "measured/macos-rows.md MAC-57.22: selected after the click"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "list.selects_at_press"
-value = false
-source = "measured/macos-rows.md MAC-57.22: selected after the click"
-
-[[entry]]
-row = "macOS 116"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "sidebar.selects_at_press"
-value = false
-source = "measured/macos-rows.md MAC-57.22: selected after the click"
-
-[[entry]]
-row = "macOS 116"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "sidebar.selects_at_press"
-value = false
-source = "measured/macos-rows.md MAC-57.22: selected after the click"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "toolbar.button(NONE).fill"
-value = "#f9f9f9"
-source = "measured/macos-rows.md MAC-57.17; the middle of the shaded body"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "toolbar.button(NONE).fill"
-value = "#404040"
-source = "measured/macos-rows.md MAC-57.17; the middle of the shaded body"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "toolbar.button(HOVER).fill"
-value = "#efefef"
-source = "measured/macos-rows.md MAC-57.18; the middle of the shaded body"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "toolbar.button(HOVER).fill"
-value = "#545454"
-source = "measured/macos-rows.md MAC-57.18; the middle of the shaded body"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "toolbar.button(PRESSED).fill"
-value = "#e5e5e5"
-source = "measured/macos-rows.md MAC-57.18; the middle of the shaded body"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "toolbar.button(PRESSED).fill"
-value = "#545454"
-source = "measured/macos-rows.md MAC-57.18; the middle of the shaded body"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "toolbar.button(NONE).stroke.top.paint"
-value = "#ededed"
-source = "measured/macos-rows.md MAC-57.17: the row outside the body, in dark none"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "toolbar.button(NONE).stroke.top.paint"
-value = "#00000000"
-source = "measured/macos-rows.md MAC-57.17: the row outside the body, in dark none"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "toolbar.button(NONE).stroke.right.paint"
-value = "#c1c1c1"
-source = "measured/macos-rows.md MAC-57.17: the row outside the body"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "toolbar.button(NONE).stroke.right.paint"
-value = "#0d0d0d"
-source = "measured/macos-rows.md MAC-57.17: the row outside the body"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "toolbar.button(NONE).stroke.bottom.paint"
-value = "#eaeaea"
-source = "measured/macos-rows.md MAC-57.17: the row outside the body, in dark none"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "toolbar.button(NONE).stroke.bottom.paint"
-value = "#00000000"
-source = "measured/macos-rows.md MAC-57.17: the row outside the body, in dark none"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "toolbar.button(NONE).stroke.left.paint"
-value = "#c1c1c1"
-source = "measured/macos-rows.md MAC-57.17: the row outside the body"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "toolbar.button(NONE).stroke.left.paint"
-value = "#0d0d0d"
-source = "measured/macos-rows.md MAC-57.17: the row outside the body"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "toolbar.button_label(NONE).color"
-value = "#000000"
-source = "measured/macos-rows.md MAC-57.19, MAC-58.35"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "toolbar.button_label(NONE).color"
-value = "#ffffff"
-source = "measured/macos-rows.md MAC-57.19, MAC-58.35"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "toolbar.button_label(PRESSED).color"
-value = "#000000"
-source = "measured/macos-rows.md MAC-57.19"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "toolbar.button_label(PRESSED).color"
-value = "#ffffff"
-source = "measured/macos-rows.md MAC-57.19"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "toolbar.button_label(DISABLED).color"
-value = "#aeaeae"
-source = "measured/macos-rows.md MAC-57.19"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "toolbar.button_label(DISABLED).color"
-value = "#747474"
-source = "measured/macos-rows.md MAC-57.19"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "toolbar.button_icon(NONE).color"
-value = "#000000"
-source = "measured/macos-rows.md MAC-57.19"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "toolbar.button_icon(NONE).color"
-value = "#ffffff"
-source = "measured/macos-rows.md MAC-57.19"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "toolbar.button_icon(HOVER).color"
-value = "#000000"
-source = "measured/macos-rows.md MAC-57.19"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "toolbar.button_icon(HOVER).color"
-value = "#ffffff"
-source = "measured/macos-rows.md MAC-57.19"
-
-[[entry]]
-row = "macOS E24"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "toolbar.button_icon(PRESSED).color"
-value = "#000000"
-source = "measured/macos-rows.md MAC-57.19"
-
-[[entry]]
-row = "macOS E24"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "toolbar.button_icon(PRESSED).color"
-value = "#ffffff"
-source = "measured/macos-rows.md MAC-57.19"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "toolbar.button_icon(DISABLED).color"
-value = "#adadad"
-source = "measured/macos-rows.md MAC-57.19"
-
-[[entry]]
-row = "macOS 34"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "toolbar.button_icon(DISABLED).color"
-value = "#747474"
-source = "measured/macos-rows.md MAC-57.19"
-
-[[entry]]
-row = "macOS E21"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "toolbar.item_gap"
-value = 8.0
-source = "measured/macos-rows.md MAC-57.16"
-
-[[entry]]
-row = "macOS E21"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "toolbar.item_gap"
-value = 8.0
-source = "measured/macos-rows.md MAC-57.16"
-
-[[entry]]
-row = "macOS E15"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "window.caption_button(Close).fill"
-value = "#fa7f78"
-source = "measured/macos-rows.md MAC-58.31, MAC-58.32: the middle of the shaded disc"
-
-[[entry]]
-row = "macOS E15"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "window.caption_button(Close).fill"
-value = "#f26056"
-source = "measured/macos-rows.md MAC-58.31, MAC-58.32: the middle of the shaded disc"
-
-[[entry]]
-row = "macOS E15"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "window.caption_button(Close).stroke.color"
-value = "#de4f48"
-source = "measured/macos-rows.md MAC-58.31, MAC-58.32: at its side"
-
-[[entry]]
-row = "macOS E15"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "window.caption_button(Close).stroke.color"
-value = "#ee544a"
-source = "measured/macos-rows.md MAC-58.31, MAC-58.32: at its side"
-
-[[entry]]
-row = "macOS E15"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "window.caption_button(Minimize).fill"
-value = "#feca3a"
-source = "measured/macos-rows.md MAC-58.31, MAC-58.32: the middle of the shaded disc"
-
-[[entry]]
-row = "macOS E15"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "window.caption_button(Minimize).fill"
-value = "#fdc101"
-source = "measured/macos-rows.md MAC-58.31, MAC-58.32: the middle of the shaded disc"
-
-[[entry]]
-row = "macOS E15"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "window.caption_button(Minimize).stroke.color"
-value = "#d08d06"
-source = "measured/macos-rows.md MAC-58.31, MAC-58.32: at its side"
-
-[[entry]]
-row = "macOS E15"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "window.caption_button(Minimize).stroke.color"
-value = "#f9b901"
-source = "measured/macos-rows.md MAC-58.31, MAC-58.32: at its side"
-
-[[entry]]
-row = "macOS E15"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "window.caption_button(Maximize).fill"
-value = "#86d960"
-source = "measured/macos-rows.md MAC-58.31, MAC-58.32: the middle of the shaded disc"
-
-[[entry]]
-row = "macOS E15"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "window.caption_button(Maximize).fill"
-value = "#39c101"
-source = "measured/macos-rows.md MAC-58.31, MAC-58.32: the middle of the shaded disc"
-
-[[entry]]
-row = "macOS E15"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "window.caption_button(Maximize).stroke.color"
-value = "#509f32"
-source = "measured/macos-rows.md MAC-58.31, MAC-58.32: at its side"
-
-[[entry]]
-row = "macOS E15"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "window.caption_button(Maximize).stroke.color"
-value = "#01b901"
-source = "measured/macos-rows.md MAC-58.31, MAC-58.32: at its side"
-
-[[entry]]
-row = "macOS E8"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "menu.panel(NONE).fill"
-value = "#fffffffa"
-source = "measured/macos-rows.md MAC-58.14: Reduce Transparency on"
-
-[[entry]]
-row = "macOS E8"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "menu.panel(NONE).fill"
-value = "#141414"
-source = "measured/macos-rows.md MAC-58.14: Reduce Transparency on"
-
-[[entry]]
-row = "macOS E8"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "menu.panel(NONE).stroke"
-value = "none"
-source = "measured/macos-rows.md MAC-59.4: Reduce Transparency on, as the fill is stated: #ffffff at the top and the bottom alone, 5 of 255 from the fill, taken as none"
-
-[[entry]]
-row = "macOS E8"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "menu.panel(NONE).stroke.top.paint"
-value = "#515151"
-source = "measured/macos-rows.md MAC-59.4, MAC-58.14: Reduce Transparency on, as the fill is stated"
-
-[[entry]]
-row = "macOS E8"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "menu.panel(NONE).stroke.bottom.paint"
-value = "#515151"
-source = "measured/macos-rows.md MAC-59.4, MAC-58.14: Reduce Transparency on, as the fill is stated"
-
-[[entry]]
-row = "macOS E8"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "menu.panel(NONE).stroke.right.paint"
-value = "#2b2b2b"
-source = "measured/macos-rows.md MAC-59.4, MAC-58.14: Reduce Transparency on, as the fill is stated"
-
-[[entry]]
-row = "macOS E8"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "menu.panel(NONE).stroke.left.paint"
-value = "#2b2b2b"
-source = "measured/macos-rows.md MAC-59.4, MAC-58.14: Reduce Transparency on, as the fill is stated"
-
-[[entry]]
-row = "macOS E9"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "dialog.panel.fill"
-value = "#fffffffa"
-source = "measured/macos-rows.md MAC-58.5: Reduce Transparency on"
-
-[[entry]]
-row = "macOS E9"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "dialog.panel.fill"
-value = "#141414"
-source = "measured/macos-rows.md MAC-58.5: Reduce Transparency on"
-
-[[entry]]
-row = "macOS E9"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "dialog.panel.stroke"
-value = "none"
-source = "measured/macos-rows.md MAC-59.4: Reduce Transparency on, as the fill is stated: #ffffff at the top and the bottom alone, 5 of 255 from the fill, taken as none"
-
-[[entry]]
-row = "macOS E9"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "dialog.panel.stroke.top.paint"
-value = "#515151"
-source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
-
-[[entry]]
-row = "macOS E9"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "dialog.panel.stroke.bottom.paint"
-value = "#515151"
-source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
-
-[[entry]]
-row = "macOS E9"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "dialog.panel.stroke.right.paint"
-value = "#2b2b2b"
-source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
-
-[[entry]]
-row = "macOS E9"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "dialog.panel.stroke.left.paint"
-value = "#2b2b2b"
-source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
-
-[[entry]]
-row = "macOS E9"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "popover.panel.fill"
-value = "#fffffffa"
-source = "measured/macos-rows.md MAC-58.5: Reduce Transparency on"
-
-[[entry]]
-row = "macOS E9"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "popover.panel.fill"
-value = "#141414"
-source = "measured/macos-rows.md MAC-58.5: Reduce Transparency on"
-
-[[entry]]
-row = "macOS E25"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "popover.panel.stroke"
-value = "none"
-source = "measured/macos-rows.md MAC-59.4: Reduce Transparency on, as the fill is stated: #ffffff at the top and the bottom alone, 5 of 255 from the fill, taken as none"
-
-[[entry]]
-row = "macOS E25"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "popover.panel.stroke.top.paint"
-value = "#4f4f4f"
-source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
-
-[[entry]]
-row = "macOS E25"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "popover.panel.stroke.bottom.paint"
-value = "#4f4f4f"
-source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
-
-[[entry]]
-row = "macOS E25"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "popover.panel.stroke.right.paint"
-value = "#2b2b2b"
-source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
-
-[[entry]]
-row = "macOS E25"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "popover.panel.stroke.left.paint"
-value = "#2b2b2b"
-source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
-
-[[entry]]
-row = "macOS E11"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "combo_box.list(NONE).fill"
-value = "#fffffffa"
-source = "measured/macos-rows.md MAC-58.14: Reduce Transparency on, the menu that opens"
-
-[[entry]]
-row = "macOS E11"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "combo_box.list(NONE).fill"
-value = "#141414"
-source = "measured/macos-rows.md MAC-58.14: Reduce Transparency on, the menu that opens"
-
-[[entry]]
-row = "macOS 50"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "window.frame(normal).stroke.color"
-value = "#353535"
-source = "measured/macos-rows.md MAC-58.29, MAC-59.3: Reduce Transparency on, as the fill is stated"
-
-[[entry]]
-row = "macOS 50"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "window.frame(normal).stroke"
-value = "none"
-source = "measured/macos-rows.md MAC-58.29, MAC-59.3: Reduce Transparency on, as the fill is stated"
-
-[[entry]]
-row = "macOS 47"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "tooltip.panel.corners"
-value = 5.0
-source = "measured/macos-rows.md MAC-58.40, MAC-56.6"
-
-[[entry]]
-row = "macOS 47"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "tooltip.panel.corners"
-value = 5.0
-source = "measured/macos-rows.md MAC-58.40: the light one's; in dark the fit, 6.75, is enlarged by the dark outline"
-
-[[entry]]
-row = "macOS 68"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "tooltip.panel.padding.top"
-value = 3.0
-source = "measured/macos-rows.md MAC-58.39, MAC-56.6"
-
-[[entry]]
-row = "macOS 68"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "tooltip.panel.padding.top"
-value = 3.0
-source = "measured/macos-rows.md MAC-58.39, MAC-56.6"
-
-[[entry]]
-row = "macOS 50"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "tooltip.panel.stroke.color"
-value = "#565656"
-source = "measured/macos-rows.md MAC-52.1: macos-tahoe's; macOS 27's dark tooltip was not read with Reduce Transparency on (MAC-58.58)"
-
-[[entry]]
-row = "macOS 81"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "menu.check_column[0]"
-value = 5.0
-source = "measured/macos-rows.md MAC-58.20: the ink 8 into the item's box; its square 3 before it, as on 26 (fits.md M12; the mark is unchanged, MAC-58.49)"
-
-[[entry]]
-row = "macOS 81"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "menu.check_column[0]"
-value = 5.0
-source = "measured/macos-rows.md MAC-58.20: the ink 8 into the item's box; its square 3 before it, as on 26 (fits.md M12; the mark is unchanged, MAC-58.49)"
-
-[[entry]]
-row = "macOS 81"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "menu.check_column[1]"
-value = 12.0
-source = "measured/macos-rows.md MAC-58.20"
-
-[[entry]]
-row = "macOS 81"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "menu.check_column[1]"
-value = 12.0
-source = "measured/macos-rows.md MAC-58.20"
-
-[[entry]]
-row = "macOS E18"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "list.header(NONE).stroke.bottom.width"
-value = 2.0
-source = "measured/macos-rows.md MAC-58.52"
-
-[[entry]]
-row = "macOS E18"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "list.header(NONE).stroke.bottom.width"
-value = 2.0
-source = "measured/macos-rows.md MAC-58.52"
-
-[[entry]]
-row = "macOS E18"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "list.header(NONE).stroke.bottom.paint"
-value = "#e5e5e5"
-source = "measured/macos-rows.md MAC-58.52: Reduce Transparency on; the second row is #e5e5e5 / #2e2e2e, and a line has one colour"
-
-[[entry]]
-row = "macOS E18"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "list.header(NONE).stroke.bottom.paint"
-value = "#383838"
-source = "measured/macos-rows.md MAC-58.52: Reduce Transparency on; the second row is #e5e5e5 / #2e2e2e, and a line has one colour"
-
-[[entry]]
-row = "macOS 50"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "window.frame(normal).shadows"
-value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000024", inset = false }, { offset_x = 0.0, offset_y = 7.0, blur = 15.5, spread = 0.0, color = "#00000037", inset = false }]
-source = "measured/macos-rows.md MAC-59.5, MAC-58.30: a window that is not key"
-context = { window_active = false }
-
-[[entry]]
-row = "macOS 50"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "window.frame(normal).shadows"
-value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#000000d4", inset = false }, { offset_x = 0.0, offset_y = 6.6, blur = 15.7, spread = 0.0, color = "#00000077", inset = false }]
-source = "measured/macos-rows.md MAC-59.5, MAC-58.30: a window that is not key"
-context = { window_active = false }
-
-[[entry]]
-row = "macOS 50"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "window.frame(normal).stroke.color"
-value = "#303030"
-source = "measured/macos-rows.md MAC-58.29, MAC-59.3: a window that is not key: Reduce Transparency on"
-context = { window_active = false }
-
-[[entry]]
-row = "macOS E15"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "window.caption_button(Close).fill"
-value = "#f3f4f5"
-source = "measured/macos-rows.md MAC-58.31, MAC-58.32: a window that is not key"
-context = { window_active = false }
-
-[[entry]]
-row = "macOS E15"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "window.caption_button(Close).fill"
-value = "#484848"
-source = "measured/macos-rows.md MAC-58.31, MAC-58.32: a window that is not key"
-context = { window_active = false }
-
-[[entry]]
-row = "macOS E15"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "window.caption_button(Close).stroke.color"
-value = "#c9c9cd"
-source = "measured/macos-rows.md MAC-58.31: a window that is not key"
-context = { window_active = false }
-
-[[entry]]
-row = "macOS E15"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "window.caption_button(Close).stroke"
-value = "none"
-source = "measured/macos-rows.md MAC-58.32: a window that is not key; its edge was read at its top and its bottom alone, not the same there"
-context = { window_active = false }
-
-[[entry]]
-row = "macOS E14"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "window.title(normal).color"
-value = "#a3a3a3"
-source = "measured/macos-rows.md F2W-3.4: macos-tahoe's; macOS 27's own was not read: MAC-58.38 compares the ink of titles alone"
-context = { window_active = false }
-
-[[entry]]
-row = "macOS E14"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "window.title(normal).color"
-value = "#808080"
-source = "measured/macos-rows.md F2W-3.4: macos-tahoe's; macOS 27's own was not read: MAC-58.38 compares the ink of titles alone"
-context = { window_active = false }
-
-[[not_taken]]
-row = "macOS 34"
-reason = "macos-golden-gate's toolbar button: the gradient of its body, its lit first and last rows (MAC-57.17, MAC-57.18) and the 4 more on each side of a title (MAC-57.16): one fill stands for the body, and no padding of the button is stated"
-
-[[not_taken]]
-row = "macOS E30"
-reason = "macos-golden-gate's segments are 3.3 to 3.5 wider each, mini and small 1.3 to 1.5 (MAC-58.46, MAC-57.5): the presets state no horizontal padding of a segment"
-
-[[not_taken]]
-row = "macOS 10"
-reason = "macos-golden-gate's held tab is a lens larger than the strip, and the selected tab loses its shape meanwhile (MAC-57.10); the faint shadow under the selected tab (MAC-57.9) was read at its strongest alone, not fitted"
-
-[[not_taken]]
-row = "macOS E15"
-reason = "the shading of macos-golden-gate's title bar buttons from top to bottom (MAC-58.31, MAC-58.32): the middle stands for it"
-
-[[not_taken]]
-row = "macOS E15"
-reason = "the line under macos-golden-gate's title bar, #e5e5e5 / #2e2e2e, in the first row below it (MAC-58.26, MAC-58.27): the presets state none, as the system chooses when it shows"
-
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 
 [[entry]]
@@ -61345,28 +59930,6 @@ value = "start_with_body"
 source = "F2D-3.3: 15 centred in every alert; 26 leading with an informative text, else centred"
 
 [[entry]]
-row = "macOS E13"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "dialog.text_align"
-value = "center"
-source = "measured/macos-rows.md MAC-58.8: the message alone and with a short informative text"
-
-[[entry]]
-row = "macOS E13"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "dialog.text_align"
-value = "center"
-source = "measured/macos-rows.md MAC-58.8: the message alone and with a short informative text"
-
-[[not_taken]]
-row = "macOS E13"
-reason = "27 leads with an informative text of twelve lines, with an accessory view and with the box that suppresses the alert (MAC-58.8); where a longer text changes over was not read, and the model has no such form: macos-golden-gate states the centre of the alerts with a short text"
-
-[[entry]]
 row = "macOS 90"
 release = "0.8.4"
 preset = "macos-monterey"
@@ -61927,6 +60490,1555 @@ reason = "partly: a chosen today, a marked day (an accent fill at 30 % in the da
 [[not_taken]]
 row = "GNOME E16"
 reason = "partly: a tiled window's line under high contrast was not read; window.tiled.line keeps its normal colour there"
+
+# 0.8.4: how a glyph's coverage becomes its alpha
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "typography.rendering.coverage"
+value = "linear"
+source = "measured/gnome-rows.md GN-90: the coverage is the alpha, in light and in dark"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "typography.rendering.coverage"
+value = "linear"
+source = "measured/gnome-rows.md GN-90: the coverage is the alpha, in light and in dark"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.rendering.antialiasing"
+value = "grayscale"
+source = "measured/windows-rows.md W-42: 19 740 grey pixels of text and no coloured one, with ClearType on (W-31: smoothing type 2)"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.rendering.antialiasing"
+value = "grayscale"
+source = "measured/windows-rows.md W-42: the dark picture's text agrees with the light one's at the greyscale contrast"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.rendering.coverage"
+value = { direct_write = { gamma_level = 1800, contrast_level = 100 } }
+source = "measured/windows.md O13; measured/windows-rows.md W-42: gamma 1.8, the greyscale enhanced contrast 1"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.rendering.coverage"
+value = { direct_write = { gamma_level = 1800, contrast_level = 100 } }
+source = "measured/windows.md O13; measured/windows-rows.md W-42: gamma 1.8, the greyscale enhanced contrast 1"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "light"
+at = "typography.rendering.coverage"
+value = "linear"
+source = "kde-more.md K1285, K1286: the coverage is the alpha, whatever the colours, in Qt Widgets and in Qt Quick's native rendering"
+
+[[entry]]
+row = "backlog 31"
+release = "0.8.4"
+preset = "kde-breeze"
+scheme = "dark"
+at = "typography.rendering.coverage"
+value = "linear"
+source = "kde-more.md K1285, K1286: the coverage is the alpha, whatever the colours, in Qt Widgets and in Qt Quick's native rendering"
+
+# 0.8.4: the line and the disabled shadow of GNOME's slider's handle
+
+[[entry]]
+row = "GNOME 3.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.thumb(NONE).stroke"
+value = "none"
+source = "gnome.md 3.9: the edge is a shadow; measured/gnome-rows.md GN-43 and the sheet's `scale__*` in light and dark: no border in any state"
+
+[[entry]]
+row = "GNOME 3.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.thumb(NONE).stroke"
+value = "none"
+source = "gnome.md 3.9: the edge is a shadow; measured/gnome-rows.md GN-43 and the sheet's `scale__*` in light and dark: no border in any state"
+
+[[entry]]
+row = "GNOME 3.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "light"
+at = "slider.thumb(DISABLED).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000061a", inset = false }]
+source = "platform-facts.md (§2.9); measured/gnome-rows.md GN-43 and the sheet's `scale__disabled` in light and dark: the edge alone"
+
+[[entry]]
+row = "GNOME 3.9"
+release = "0.8.4"
+preset = "adwaita"
+scheme = "dark"
+at = "slider.thumb(DISABLED).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000061a", inset = false }]
+source = "platform-facts.md (§2.9); measured/gnome-rows.md GN-43 and the sheet's `scale__disabled` in light and dark: the edge alone"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.body(DISABLED|CHECKED).fill"
+value = "#0075f5b3"
+source = "measured/macos-rows.md MAC-57.23: 0.04 of black or white into the accent, at alpha 0.70, within 1 of the #0075f5b3 / #0b80ffb4 read"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "button.body(DISABLED|CHECKED).fill"
+value = "#0a7fffb3"
+source = "measured/macos-rows.md MAC-57.23: 0.04 of black or white into the accent, at alpha 0.70, within 1 of the #0075f5b3 / #0b80ffb4 read"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.track(DISABLED|CHECKED).fill"
+value = "#0074f2b4"
+source = "measured/macos-rows.md MAC-58.50, MAC-56.2; the accent mixed as fits-accents.md 2.2 fits it, within 1 of #0074f3b4 / #0b7dfbb5 (macos-run-e-accents.toml, macos-27.blue)"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.track(DISABLED|CHECKED).fill"
+value = "#0c7efbb5"
+source = "measured/macos-rows.md MAC-58.50, MAC-56.2; the accent mixed as fits-accents.md 2.2 fits it, within 1 of #0074f3b4 / #0b7dfbb5 (macos-run-e-accents.toml, macos-27.blue)"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "checkbox.indicator(DISABLED|CHECKED).fill"
+value = "#00000013"
+source = "measured/macos-rows.md MAC-57.38, MAC-56.2: no accent"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "checkbox.indicator(DISABLED|CHECKED).fill"
+value = "#ffffff13"
+source = "measured/macos-rows.md MAC-57.38, MAC-56.2: no accent"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "radio.indicator(DISABLED|CHECKED).fill"
+value = "#00000013"
+source = "measured/macos-rows.md MAC-57.38, MAC-56.2: no accent"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "radio.indicator(DISABLED|CHECKED).fill"
+value = "#ffffff13"
+source = "measured/macos-rows.md MAC-57.38, MAC-56.2: no accent"
+
+[[entry]]
+row = "macOS 18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "checkbox.checkmark(DISABLED|CHECKED).color"
+value = "#00000042"
+source = "measured/macos-rows.md MAC-57.38: derived, over the fill it gives the #00000050 / #ffffff4d read"
+
+[[entry]]
+row = "macOS 18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "checkbox.checkmark(DISABLED|CHECKED).color"
+value = "#ffffff3f"
+source = "measured/macos-rows.md MAC-57.38: derived, over the fill it gives the #00000050 / #ffffff4d read"
+
+[[entry]]
+row = "macOS 18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "radio.dot(DISABLED|CHECKED).fill"
+value = "#00000042"
+source = "measured/macos-rows.md MAC-57.38: derived, over the fill it gives the #00000050 / #ffffff4d read"
+
+[[entry]]
+row = "macOS 18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "radio.dot(DISABLED|CHECKED).fill"
+value = "#ffffff3f"
+source = "measured/macos-rows.md MAC-57.38: derived, over the fill it gives the #00000050 / #ffffff4d read"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button(CHECKED|PRESSED).fill"
+value = "#0066eb"
+source = "measured/macos-rows.md MAC-57.20, MAC-56.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button(CHECKED|PRESSED).fill"
+value = "#148eff"
+source = "measured/macos-rows.md MAC-57.20, MAC-56.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button(CHECKED|HOVER).fill"
+value = "#0070f5"
+source = "measured/macos-rows.md MAC-57.20"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button(CHECKED|HOVER).fill"
+value = "#148eff"
+source = "measured/macos-rows.md MAC-57.20"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.item(HOVER).fill"
+value = "#007aff"
+source = "measured/macos-rows.md MAC-58.16, MAC-56.2: the accent, opaque"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.item(HOVER).fill"
+value = "#007aff"
+source = "measured/macos-rows.md MAC-58.16, MAC-56.2: the accent, opaque"
+
+[[entry]]
+row = "macOS 10"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "slider.active_track(DISABLED).fill"
+value = "#00000027"
+source = "measured/macos-rows.md MAC-58.51: #d8d8d8 / #3c3c3c read over the window; not taken: #00000024 / #ffffff24 of the accent run (macos-run-e-accents.toml, macos-27.blue, slider_disabled_fill), which gives #dbdbdb / #3f3f3f there"
+
+[[entry]]
+row = "macOS 10"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "slider.active_track(DISABLED).fill"
+value = "#ffffff22"
+source = "measured/macos-rows.md MAC-58.51: #d8d8d8 / #3c3c3c read over the window; not taken: #00000024 / #ffffff24 of the accent run (macos-run-e-accents.toml, macos-27.blue, slider_disabled_fill), which gives #dbdbdb / #3f3f3f there"
+
+[[entry]]
+row = "macOS E5"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "input.field(NONE).fill"
+value = "#fffffff9"
+source = "measured/macos-rows.md MAC-58.42: Reduce Transparency on"
+
+[[entry]]
+row = "macOS E5"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "input.field(NONE).fill"
+value = "#171717f9"
+source = "measured/macos-rows.md MAC-58.42: Reduce Transparency on"
+
+[[entry]]
+row = "macOS E5"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "input.field(DISABLED).fill"
+value = "#fffffff9"
+source = "measured/macos-rows.md MAC-57.2: disabled as enabled; the fill MAC-58.42"
+
+[[entry]]
+row = "macOS E5"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "input.field(DISABLED).fill"
+value = "#171717f9"
+source = "measured/macos-rows.md MAC-57.2: disabled as enabled; the fill MAC-58.42"
+
+[[entry]]
+row = "macOS 105"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "input.field(NONE).stroke.color"
+value = "#00000014"
+source = "measured/macos-rows.md MAC-57.3; a field drawn offscreen shows #00000026 / #ffffff17 (MAC-58.43)"
+
+[[entry]]
+row = "macOS 105"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "input.field(NONE).stroke.color"
+value = "#ffffff0c"
+source = "measured/macos-rows.md MAC-57.3; a field drawn offscreen shows #00000026 / #ffffff17 (MAC-58.43)"
+
+[[entry]]
+row = "macOS 105"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "input.field(DISABLED).stroke.color"
+value = "#00000014"
+source = "measured/macos-rows.md MAC-57.3, MAC-57.2: disabled as enabled"
+
+[[entry]]
+row = "macOS 105"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "input.field(DISABLED).stroke.color"
+value = "#ffffff0c"
+source = "measured/macos-rows.md MAC-57.3, MAC-57.2: disabled as enabled"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tag.container(NONE).fill"
+value = "#aad6ffe5"
+source = "measured/macos-rows.md MAC-57.4, on the default accent"
+
+[[entry]]
+row = "macOS E34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tag.container(NONE).fill"
+value = "#0f3f65e4"
+source = "measured/macos-rows.md MAC-57.4, on the default accent"
+
+[[entry]]
+row = "backlog 1005"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "button.body(NONE; variant=Destructive).fill"
+value = "#ff383c40"
+source = "measured/macos-rows.md MAC-58.11: derived, over the panel it gives the #ffcdce and #fbc9ca read"
+
+[[entry]]
+row = "macOS 10"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.segment(PRESSED).fill"
+value = "#0000003a"
+source = "measured/macos-rows.md MAC-57.7"
+
+[[entry]]
+row = "macOS 10"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.segment(PRESSED).fill"
+value = "#ffffff3a"
+source = "measured/macos-rows.md MAC-57.7"
+
+[[entry]]
+row = "macOS E28"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "segmented_control.separator(NONE).fill"
+value = "#0000004a"
+source = "measured/macos-rows.md MAC-57.6"
+
+[[entry]]
+row = "macOS 95"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "segmented_control.separator(NONE).fill"
+value = "#ffffff4a"
+source = "measured/macos-rows.md MAC-57.6"
+
+[[entry]]
+row = "macOS 10"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.tab(PRESSED).fill"
+value = "#0000001d"
+source = "measured/macos-rows.md MAC-57.10: the inside of the lens a held tab is"
+
+[[entry]]
+row = "macOS 10"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.tab(PRESSED).fill"
+value = "#a4a4a41c"
+source = "measured/macos-rows.md MAC-57.10: the inside of the lens a held tab is"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.tab(SELECTED).fill"
+value = "#ededed90"
+source = "measured/macos-rows.md MAC-57.9: no accent"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.tab(SELECTED).fill"
+value = "#6c6c6c78"
+source = "measured/macos-rows.md MAC-57.9: no accent"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.label(SELECTED).color"
+value = "#000000d8"
+source = "measured/macos-rows.md MAC-57.9: labelColor, which over the body gives the #181818ec / #f3f3f3eb read within 2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.label(SELECTED).color"
+value = "#ffffffd8"
+source = "measured/macos-rows.md MAC-57.9: labelColor, which over the body gives the #181818ec / #f3f3f3eb read within 2"
+
+[[entry]]
+row = "macOS 42"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.tab(SELECTED).stroke.right.paint"
+value = "#00000057"
+source = "measured/macos-rows.md MAC-57.9"
+
+[[entry]]
+row = "macOS 42"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.tab(SELECTED).stroke.right.paint"
+value = "#09090993"
+source = "measured/macos-rows.md MAC-57.9"
+
+[[entry]]
+row = "macOS 42"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.tab(SELECTED).stroke.right.width"
+value = 1.0
+source = "measured/macos-rows.md MAC-57.9"
+
+[[entry]]
+row = "macOS 42"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.tab(SELECTED).stroke.right.width"
+value = 1.0
+source = "measured/macos-rows.md MAC-57.9"
+
+[[entry]]
+row = "macOS 42"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.tab(SELECTED).stroke.left.paint"
+value = "#00000057"
+source = "measured/macos-rows.md MAC-57.9"
+
+[[entry]]
+row = "macOS 42"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.tab(SELECTED).stroke.left.paint"
+value = "#09090993"
+source = "measured/macos-rows.md MAC-57.9"
+
+[[entry]]
+row = "macOS 42"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.tab(SELECTED).stroke.left.width"
+value = 1.0
+source = "measured/macos-rows.md MAC-57.9"
+
+[[entry]]
+row = "macOS 42"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.tab(SELECTED).stroke.left.width"
+value = 1.0
+source = "measured/macos-rows.md MAC-57.9"
+
+[[entry]]
+row = "macOS 42"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.tab(SELECTED).stroke.top.paint"
+value = "#00000000"
+source = "measured/macos-rows.md MAC-57.9: the line stands at the sides alone"
+
+[[entry]]
+row = "macOS 42"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.tab(SELECTED).stroke.top.paint"
+value = "#00000000"
+source = "measured/macos-rows.md MAC-57.9: the line stands at the sides alone"
+
+[[entry]]
+row = "macOS 42"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.tab(SELECTED).stroke.bottom.paint"
+value = "#00000000"
+source = "measured/macos-rows.md MAC-57.9: the line stands at the sides alone"
+
+[[entry]]
+row = "macOS 42"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.tab(SELECTED).stroke.bottom.paint"
+value = "#00000000"
+source = "measured/macos-rows.md MAC-57.9: the line stands at the sides alone"
+
+[[entry]]
+row = "macOS 42"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.tab(SELECTED).stroke.align"
+value = "outside"
+source = "measured/macos-rows.md MAC-57.9"
+
+[[entry]]
+row = "macOS 42"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.tab(SELECTED).stroke.align"
+value = "outside"
+source = "measured/macos-rows.md MAC-57.9"
+
+[[entry]]
+row = "macOS 85"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tab.tab(NONE).padding.left"
+value = 14.0
+source = "measured/macos-rows.md MAC-57.8: three tabs 172 wide, 160 on macOS 26"
+
+[[entry]]
+row = "macOS 85"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tab.tab(NONE).padding.left"
+value = 14.0
+source = "measured/macos-rows.md MAC-57.8: three tabs 172 wide, 160 on macOS 26"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.highlight(PRESSED).fill"
+value = "#00000000"
+source = "measured/macos-rows.md MAC-57.22: as at rest"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.highlight(PRESSED).fill"
+value = "#00000000"
+source = "measured/macos-rows.md MAC-57.22: as at rest"
+
+[[entry]]
+row = "macOS 116"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.item(PRESSED).fill"
+value = "#00000000"
+source = "measured/macos-rows.md MAC-57.22: as at rest"
+
+[[entry]]
+row = "macOS 116"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.item(PRESSED).fill"
+value = "#00000000"
+source = "measured/macos-rows.md MAC-57.22: as at rest"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.selects_at_press"
+value = false
+source = "measured/macos-rows.md MAC-57.22: selected after the click"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.selects_at_press"
+value = false
+source = "measured/macos-rows.md MAC-57.22: selected after the click"
+
+[[entry]]
+row = "macOS 116"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "sidebar.selects_at_press"
+value = false
+source = "measured/macos-rows.md MAC-57.22: selected after the click"
+
+[[entry]]
+row = "macOS 116"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "sidebar.selects_at_press"
+value = false
+source = "measured/macos-rows.md MAC-57.22: selected after the click"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button(NONE).fill"
+value = "#f9f9f9"
+source = "measured/macos-rows.md MAC-57.17; the middle of the shaded body"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button(NONE).fill"
+value = "#404040"
+source = "measured/macos-rows.md MAC-57.17; the middle of the shaded body"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button(HOVER).fill"
+value = "#efefef"
+source = "measured/macos-rows.md MAC-57.18; the middle of the shaded body"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button(HOVER).fill"
+value = "#545454"
+source = "measured/macos-rows.md MAC-57.18; the middle of the shaded body"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button(PRESSED).fill"
+value = "#e5e5e5"
+source = "measured/macos-rows.md MAC-57.18; the middle of the shaded body"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button(PRESSED).fill"
+value = "#545454"
+source = "measured/macos-rows.md MAC-57.18; the middle of the shaded body"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button(NONE).stroke.top.paint"
+value = "#ededed"
+source = "measured/macos-rows.md MAC-57.17: the row outside the body, in dark none"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button(NONE).stroke.top.paint"
+value = "#00000000"
+source = "measured/macos-rows.md MAC-57.17: the row outside the body, in dark none"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button(NONE).stroke.right.paint"
+value = "#c1c1c1"
+source = "measured/macos-rows.md MAC-57.17: the row outside the body"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button(NONE).stroke.right.paint"
+value = "#0d0d0d"
+source = "measured/macos-rows.md MAC-57.17: the row outside the body"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button(NONE).stroke.bottom.paint"
+value = "#eaeaea"
+source = "measured/macos-rows.md MAC-57.17: the row outside the body, in dark none"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button(NONE).stroke.bottom.paint"
+value = "#00000000"
+source = "measured/macos-rows.md MAC-57.17: the row outside the body, in dark none"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button(NONE).stroke.left.paint"
+value = "#c1c1c1"
+source = "measured/macos-rows.md MAC-57.17: the row outside the body"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button(NONE).stroke.left.paint"
+value = "#0d0d0d"
+source = "measured/macos-rows.md MAC-57.17: the row outside the body"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button_label(NONE).color"
+value = "#000000"
+source = "measured/macos-rows.md MAC-57.19, MAC-58.35"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button_label(NONE).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-57.19, MAC-58.35"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button_label(PRESSED).color"
+value = "#000000"
+source = "measured/macos-rows.md MAC-57.19"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button_label(PRESSED).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-57.19"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button_label(DISABLED).color"
+value = "#aeaeae"
+source = "measured/macos-rows.md MAC-57.19"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button_label(DISABLED).color"
+value = "#747474"
+source = "measured/macos-rows.md MAC-57.19"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button_icon(NONE).color"
+value = "#000000"
+source = "measured/macos-rows.md MAC-57.19"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button_icon(NONE).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-57.19"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button_icon(HOVER).color"
+value = "#000000"
+source = "measured/macos-rows.md MAC-57.19"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button_icon(HOVER).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-57.19"
+
+[[entry]]
+row = "macOS E24"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button_icon(PRESSED).color"
+value = "#000000"
+source = "measured/macos-rows.md MAC-57.19"
+
+[[entry]]
+row = "macOS E24"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button_icon(PRESSED).color"
+value = "#ffffff"
+source = "measured/macos-rows.md MAC-57.19"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.button_icon(DISABLED).color"
+value = "#adadad"
+source = "measured/macos-rows.md MAC-57.19"
+
+[[entry]]
+row = "macOS 34"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.button_icon(DISABLED).color"
+value = "#747474"
+source = "measured/macos-rows.md MAC-57.19"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "toolbar.item_gap"
+value = 8.0
+source = "measured/macos-rows.md MAC-57.16"
+
+[[entry]]
+row = "macOS E21"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "toolbar.item_gap"
+value = 8.0
+source = "measured/macos-rows.md MAC-57.16"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "window.caption_button(Close).fill"
+value = "#fa7f78"
+source = "measured/macos-rows.md MAC-58.31, MAC-58.32: the middle of the shaded disc"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.caption_button(Close).fill"
+value = "#f26056"
+source = "measured/macos-rows.md MAC-58.31, MAC-58.32: the middle of the shaded disc"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "window.caption_button(Close).stroke.color"
+value = "#de4f48"
+source = "measured/macos-rows.md MAC-58.31, MAC-58.32: at its side"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.caption_button(Close).stroke.color"
+value = "#ee544a"
+source = "measured/macos-rows.md MAC-58.31, MAC-58.32: at its side"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "window.caption_button(Minimize).fill"
+value = "#feca3a"
+source = "measured/macos-rows.md MAC-58.31, MAC-58.32: the middle of the shaded disc"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.caption_button(Minimize).fill"
+value = "#fdc101"
+source = "measured/macos-rows.md MAC-58.31, MAC-58.32: the middle of the shaded disc"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "window.caption_button(Minimize).stroke.color"
+value = "#d08d06"
+source = "measured/macos-rows.md MAC-58.31, MAC-58.32: at its side"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.caption_button(Minimize).stroke.color"
+value = "#f9b901"
+source = "measured/macos-rows.md MAC-58.31, MAC-58.32: at its side"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "window.caption_button(Maximize).fill"
+value = "#86d960"
+source = "measured/macos-rows.md MAC-58.31, MAC-58.32: the middle of the shaded disc"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.caption_button(Maximize).fill"
+value = "#39c101"
+source = "measured/macos-rows.md MAC-58.31, MAC-58.32: the middle of the shaded disc"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "window.caption_button(Maximize).stroke.color"
+value = "#509f32"
+source = "measured/macos-rows.md MAC-58.31, MAC-58.32: at its side"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.caption_button(Maximize).stroke.color"
+value = "#01b901"
+source = "measured/macos-rows.md MAC-58.31, MAC-58.32: at its side"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.panel(NONE).fill"
+value = "#fffffffa"
+source = "measured/macos-rows.md MAC-58.14: Reduce Transparency on"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.panel(NONE).fill"
+value = "#141414"
+source = "measured/macos-rows.md MAC-58.14: Reduce Transparency on"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.panel(NONE).stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-59.4: Reduce Transparency on, as the fill is stated: #ffffff at the top and the bottom alone, 5 of 255 from the fill, taken as none"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.top.paint"
+value = "#515151"
+source = "measured/macos-rows.md MAC-59.4, MAC-58.14: Reduce Transparency on, as the fill is stated"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.bottom.paint"
+value = "#515151"
+source = "measured/macos-rows.md MAC-59.4, MAC-58.14: Reduce Transparency on, as the fill is stated"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.right.paint"
+value = "#2b2b2b"
+source = "measured/macos-rows.md MAC-59.4, MAC-58.14: Reduce Transparency on, as the fill is stated"
+
+[[entry]]
+row = "macOS E8"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.panel(NONE).stroke.left.paint"
+value = "#2b2b2b"
+source = "measured/macos-rows.md MAC-59.4, MAC-58.14: Reduce Transparency on, as the fill is stated"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.panel.fill"
+value = "#fffffffa"
+source = "measured/macos-rows.md MAC-58.5: Reduce Transparency on"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.panel.fill"
+value = "#141414"
+source = "measured/macos-rows.md MAC-58.5: Reduce Transparency on"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.panel.stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-59.4: Reduce Transparency on, as the fill is stated: #ffffff at the top and the bottom alone, 5 of 255 from the fill, taken as none"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.panel.stroke.top.paint"
+value = "#515151"
+source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.panel.stroke.bottom.paint"
+value = "#515151"
+source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.panel.stroke.right.paint"
+value = "#2b2b2b"
+source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.panel.stroke.left.paint"
+value = "#2b2b2b"
+source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "popover.panel.fill"
+value = "#fffffffa"
+source = "measured/macos-rows.md MAC-58.5: Reduce Transparency on"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "popover.panel.fill"
+value = "#141414"
+source = "measured/macos-rows.md MAC-58.5: Reduce Transparency on"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "popover.panel.stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-59.4: Reduce Transparency on, as the fill is stated: #ffffff at the top and the bottom alone, 5 of 255 from the fill, taken as none"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "popover.panel.stroke.top.paint"
+value = "#4f4f4f"
+source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "popover.panel.stroke.bottom.paint"
+value = "#4f4f4f"
+source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "popover.panel.stroke.right.paint"
+value = "#2b2b2b"
+source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "popover.panel.stroke.left.paint"
+value = "#2b2b2b"
+source = "measured/macos-rows.md MAC-59.4, MAC-58.5: Reduce Transparency on, as the fill is stated"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "combo_box.list(NONE).fill"
+value = "#fffffffa"
+source = "measured/macos-rows.md MAC-58.14: Reduce Transparency on, the menu that opens"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "combo_box.list(NONE).fill"
+value = "#141414"
+source = "measured/macos-rows.md MAC-58.14: Reduce Transparency on, the menu that opens"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.frame(normal).stroke.color"
+value = "#353535"
+source = "measured/macos-rows.md MAC-58.29, MAC-59.3: Reduce Transparency on, as the fill is stated"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "window.frame(normal).stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-58.29, MAC-59.3: Reduce Transparency on, as the fill is stated"
+
+[[entry]]
+row = "macOS 47"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tooltip.panel.corners"
+value = 5.0
+source = "measured/macos-rows.md MAC-58.40, MAC-56.6"
+
+[[entry]]
+row = "macOS 47"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tooltip.panel.corners"
+value = 5.0
+source = "measured/macos-rows.md MAC-58.40: the light one's; in dark the fit, 6.75, is enlarged by the dark outline"
+
+[[entry]]
+row = "macOS 68"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "tooltip.panel.padding.top"
+value = 3.0
+source = "measured/macos-rows.md MAC-58.39, MAC-56.6"
+
+[[entry]]
+row = "macOS 68"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tooltip.panel.padding.top"
+value = 3.0
+source = "measured/macos-rows.md MAC-58.39, MAC-56.6"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "tooltip.panel.stroke.color"
+value = "#565656"
+source = "measured/macos-rows.md MAC-52.1: macos-tahoe's; macOS 27's dark tooltip was not read with Reduce Transparency on (MAC-58.58)"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.check_column[0]"
+value = 5.0
+source = "measured/macos-rows.md MAC-58.20: the ink 8 into the item's box; its square 3 before it, as on 26 (fits.md M12; the mark is unchanged, MAC-58.49)"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.check_column[0]"
+value = 5.0
+source = "measured/macos-rows.md MAC-58.20: the ink 8 into the item's box; its square 3 before it, as on 26 (fits.md M12; the mark is unchanged, MAC-58.49)"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "menu.check_column[1]"
+value = 12.0
+source = "measured/macos-rows.md MAC-58.20"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "menu.check_column[1]"
+value = 12.0
+source = "measured/macos-rows.md MAC-58.20"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.header(NONE).stroke.bottom.width"
+value = 2.0
+source = "measured/macos-rows.md MAC-58.52"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.header(NONE).stroke.bottom.width"
+value = 2.0
+source = "measured/macos-rows.md MAC-58.52"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.header(NONE).stroke.bottom.paint"
+value = "#e5e5e5"
+source = "measured/macos-rows.md MAC-58.52: Reduce Transparency on; the second row is #e5e5e5 / #2e2e2e, and a line has one colour"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.header(NONE).stroke.bottom.paint"
+value = "#383838"
+source = "measured/macos-rows.md MAC-58.52: Reduce Transparency on; the second row is #e5e5e5 / #2e2e2e, and a line has one colour"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "window.frame(normal).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000024", inset = false }, { offset_x = 0.0, offset_y = 7.0, blur = 15.5, spread = 0.0, color = "#00000037", inset = false }]
+source = "measured/macos-rows.md MAC-59.5, MAC-58.30: a window that is not key"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.frame(normal).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#000000d4", inset = false }, { offset_x = 0.0, offset_y = 6.6, blur = 15.7, spread = 0.0, color = "#00000077", inset = false }]
+source = "measured/macos-rows.md MAC-59.5, MAC-58.30: a window that is not key"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.frame(normal).stroke.color"
+value = "#303030"
+source = "measured/macos-rows.md MAC-58.29, MAC-59.3: a window that is not key: Reduce Transparency on"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "window.caption_button(Close).fill"
+value = "#f3f4f5"
+source = "measured/macos-rows.md MAC-58.31, MAC-58.32: a window that is not key"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.caption_button(Close).fill"
+value = "#484848"
+source = "measured/macos-rows.md MAC-58.31, MAC-58.32: a window that is not key"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "window.caption_button(Close).stroke.color"
+value = "#c9c9cd"
+source = "measured/macos-rows.md MAC-58.31: a window that is not key"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.caption_button(Close).stroke"
+value = "none"
+source = "measured/macos-rows.md MAC-58.32: a window that is not key; its edge was read at its top and its bottom alone, not the same there"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "window.title(normal).color"
+value = "#a3a3a3"
+source = "measured/macos-rows.md F2W-3.4: macos-tahoe's; macOS 27's own was not read: MAC-58.38 compares the ink of titles alone"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS E14"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.title(normal).color"
+value = "#808080"
+source = "measured/macos-rows.md F2W-3.4: macos-tahoe's; macOS 27's own was not read: MAC-58.38 compares the ink of titles alone"
+context = { window_active = false }
+
+[[not_taken]]
+row = "macOS 34"
+reason = "macos-golden-gate's toolbar button: the gradient of its body, its lit first and last rows (MAC-57.17, MAC-57.18) and the 4 more on each side of a title (MAC-57.16): one fill stands for the body, and no padding of the button is stated"
+
+[[not_taken]]
+row = "macOS E30"
+reason = "macos-golden-gate's segments are 3.3 to 3.5 wider each, mini and small 1.3 to 1.5 (MAC-58.46, MAC-57.5): the presets state no horizontal padding of a segment"
+
+[[not_taken]]
+row = "macOS 10"
+reason = "macos-golden-gate's held tab is a lens larger than the strip, and the selected tab loses its shape meanwhile (MAC-57.10); the faint shadow under the selected tab (MAC-57.9) was read at its strongest alone, not fitted"
+
+[[not_taken]]
+row = "macOS E15"
+reason = "the shading of macos-golden-gate's title bar buttons from top to bottom (MAC-58.31, MAC-58.32): the middle stands for it"
+
+[[not_taken]]
+row = "macOS E15"
+reason = "the line under macos-golden-gate's title bar, #e5e5e5 / #2e2e2e, in the first row below it (MAC-58.26, MAC-58.27): the presets state none, as the system chooses when it shows"
+
+[[entry]]
+row = "macOS E13"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "dialog.text_align"
+value = "center"
+source = "measured/macos-rows.md MAC-58.8: the message alone and with a short informative text"
+
+[[entry]]
+row = "macOS E13"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "dialog.text_align"
+value = "center"
+source = "measured/macos-rows.md MAC-58.8: the message alone and with a short informative text"
+
+[[not_taken]]
+row = "macOS E13"
+reason = "27 leads with an informative text of twelve lines, with an accessory view and with the box that suppresses the alert (MAC-58.8); where a longer text changes over was not read, and the model has no such form: macos-golden-gate states the centre of the alerts with a short text"
 
 # 0.8.4, unit M3, the review of macOS 27: a list's pressed row
 

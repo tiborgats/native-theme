@@ -17,13 +17,14 @@ use iced_core::{
     Clipboard, Color, Element, Event, Length, Padding, Point, Rectangle, Shell, Size, Theme,
     Vector, image, keyboard, mouse, renderer, svg, text, touch, window,
 };
-use native_theme::{ResolvedTheme, WidgetState};
+use native_theme::{ResolvedTheme, SidebarWidth, WidgetState};
 
 use super::button::Icon;
 use super::drop_down::{Reveal, moved};
 use super::mark::MarkPaint;
 use super::row::{
-    Dim, Fitted, RowLook, at_a_frames_corner, inside, over_the_parts, paint_list_row, part_opacity,
+    Dim, Fitted, RowLook, at_a_frames_corner, inside, off_the_line, over_the_parts, paint_list_row,
+    part_opacity,
 };
 use super::scroll::{
     Scroll, ScrollLook, offset_of, operate_disabled, reaches_disabled, scroll_with, take_operated,
@@ -1420,7 +1421,8 @@ pub(crate) fn reveal_wait(r: &ResolvedTheme, waits: bool) -> Option<Duration> {
 /// ([`super::List::selection`]). Where not `enabled` it answers no press, no key and no turn of the wheel, nor do
 /// its rows' elements, and is no Tab stop; its looks are then a disabled
 /// view's. A row not enabled ([`ListRow::enabled`]) is drawn in `off`, a
-/// disabled view's look.
+/// disabled view's look. `share`, where given, is the width as a part of the
+/// window's ([`share_of_the_window`]), in place of `width`.
 pub(crate) struct RowsView<'a, Message, Renderer> {
     pub(crate) look: Arc<RowsLook>,
     pub(crate) off: Arc<RowsLook>,
@@ -1431,11 +1433,20 @@ pub(crate) struct RowsView<'a, Message, Renderer> {
     pub(crate) on_deselect: Option<Box<dyn Fn() -> Message + 'a>>,
     pub(crate) many: Option<Selection<'a, Message>>,
     pub(crate) width: Length,
+    pub(crate) share: Option<SidebarWidth>,
     pub(crate) height: Length,
     pub(crate) id: Option<widget::Id>,
     pub(crate) scroll: ScrollLook,
     pub(crate) unfocused: Option<ScrollLook>,
     pub(crate) enabled: bool,
+}
+
+/// The width `share` gives in the window: of the window's width as the
+/// innermost [`crate::window_scale`] states it, else of `room`, the width
+/// the view is laid in; the share's least width where neither is finite.
+fn share_of_the_window(share: SidebarWidth, room: f32) -> f32 {
+    let window = crate::scale::window_size().map_or(room, |window| window.width);
+    share.in_window(if window.is_finite() { window } else { 0.0 })
 }
 
 impl<'a, Message, Renderer> From<RowsView<'a, Message, Renderer>>
@@ -1455,6 +1466,7 @@ where
             on_deselect,
             many,
             width,
+            share,
             height,
             id,
             scroll,
@@ -1472,7 +1484,7 @@ where
         });
         let on_select: Rc<dyn Fn(usize) -> Message + 'a> = Rc::from(on_select);
         let on_deselect: Option<Rc<dyn Fn() -> Message + 'a>> = on_deselect.map(Rc::from);
-        let inner = if width == Length::Shrink {
+        let inner = if width == Length::Shrink && share.is_none() {
             Length::Shrink
         } else {
             Length::Fill
@@ -1526,6 +1538,7 @@ where
             on_deselect,
             many,
             width,
+            share,
             height,
             id,
             look,
@@ -1584,6 +1597,7 @@ struct Panel<'a, Message, Renderer> {
     on_deselect: Option<Rc<dyn Fn() -> Message + 'a>>,
     many: Option<Selection<'a, Message>>,
     width: Length,
+    share: Option<SidebarWidth>,
     height: Length,
     id: Option<widget::Id>,
     look: Arc<RowsLook>,
@@ -1966,10 +1980,15 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
-        let [top, right, bottom, left] = self.look.inset;
-        let limits = limits.width(self.width).height(self.height);
+        let lines = self.look.frame.rest().line_sides();
+        let [top, right, bottom, left] = off_the_line(self.look.inset, lines);
+        let width = match self.share {
+            Some(share) => Length::Fixed(share_of_the_window(share, limits.max().width)),
+            None => self.width,
+        };
+        let limits = limits.width(width).height(self.height);
         let Some(child) = tree.children.first_mut() else {
-            return layout::Node::new(limits.resolve(self.width, self.height, Size::ZERO));
+            return layout::Node::new(limits.resolve(width, self.height, Size::ZERO));
         };
         let area = self.area.as_widget_mut().layout(
             child,
@@ -1978,7 +1997,7 @@ where
         );
         let inner = area.size();
         let size = limits.resolve(
-            self.width,
+            width,
             self.height,
             Size::new(inner.width + left + right, inner.height + top + bottom),
         );
@@ -2492,6 +2511,7 @@ where
             shell.request_redraw();
         }
         state.over = over;
+        (state.focus).come_and_go(event, &[rings_stay(self.look.ring)], shell);
         let taken = !was_captured && shell.is_event_captured();
         if let Some(ending) = ends_a_wait(event, state.focus.field && state.focus.window, taken) {
             state.current.end_by(ending);
@@ -2600,9 +2620,10 @@ where
             frame(renderer);
         }
         if let (Some(child), Some(area)) = (tree.children.first(), layout.children().next()) {
+            let lines = look.frame.rest().line_sides();
             self.view
                 .frame
-                .set(inside(bounds, look.frame.rest().line_sides()));
+                .set(inside(bounds, off_the_line(lines, lines)));
             self.view
                 .scrolled
                 .set(offset_of(child).unwrap_or(Vector::ZERO));
@@ -3181,6 +3202,7 @@ where
             let color = paint.ink(style.text_color);
             let cornered = at_a_frames_corner(bounds, clip, frame, look.inner_radius);
             over_the_parts(renderer, cornered, clip, |renderer| {
+                paint.look.paint_bar(renderer, bounds, look.rtl);
                 let mut parts = node.children();
                 let label = parts.next();
                 if let Some(label) = label {

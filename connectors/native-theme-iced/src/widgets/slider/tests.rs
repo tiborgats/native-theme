@@ -5,7 +5,7 @@ use iced_core::keyboard::key;
 use iced_core::time::Instant;
 use iced_core::widget::operation::focusable;
 use native_theme::{
-    MotionPreference, PartPatch, Preset, SliderPatch, SliderRule, ThemeContext, ThemePatch,
+    MotionPreference, Paint, PartPatch, Preset, SliderPatch, SliderRule, ThemeContext, ThemePatch,
     WidgetPatchMap,
 };
 
@@ -1624,6 +1624,63 @@ fn a_mark_s_thickness_is_its_size_on_the_slider_s_axis() -> TestResult {
     for (axis, want) in [(Axis::Horizontal, 3.0), (Axis::Vertical, 2.0)] {
         assert_eq!(slider_look(&r, axis)?.tick_thickness, want, "{axis:?}");
     }
+    Ok(())
+}
+
+/// The theme's dot stands in the middle of the handle, in the handle's state
+/// and that state's size, the handle round it; a disabled one stated as at
+/// rest fades with the handle under it. Read at rest alone it would keep
+/// its size under the pointer.
+#[test]
+fn the_handles_dot_is_drawn_in_its_state() -> TestResult {
+    let dot = |size: f32| {
+        PartPatch::new()
+            .fill(Paint::solid(native_theme::Color::rgb(1.0, 0.0, 0.0)))
+            .min_size([Some(size); 2])
+    };
+    let patch = ThemePatch::new()
+        .slider(SliderRule::new().thumb_dot(dot(6.0)))
+        .slider(
+            SliderRule::new()
+                .states(WidgetState::HOVER)
+                .thumb_dot(dot(10.0)),
+        )
+        .widget_rules(WidgetPatchMap::new().slider(SliderPatch::new().disabled_opacity(0.5)));
+    let r = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let red = Color::from_rgb(1.0, 0.0, 0.0);
+    let window_colour = to_color(r.colors.window.background.ok_or("no window colour")?);
+    for (enabled, hovered, reach, colour) in [
+        (true, false, 3, red),
+        (true, true, 5, red),
+        (
+            false,
+            false,
+            3,
+            faded_as_one(window_colour, window_colour, red, 0.5),
+        ),
+    ] {
+        let seen = Rc::new(Cell::new(5.0));
+        let mut window = Window::new(framed(slider(&r, 5.0, &seen)?.enabled(enabled)), WIDE)?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let centre = b.center();
+        let cursor = if hovered {
+            mouse::Cursor::Available(centre)
+        } else {
+            mouse::Cursor::Unavailable
+        };
+        redraw(&mut window, cursor);
+        let shot = window.shot_under(1.0, cursor);
+        let (x, y) = (centre.x as u32, centre.y as u32);
+        let what = format!("enabled {enabled}, hovered {hovered}");
+        let inside = window.pixel(&shot, 1.0, x + reach - 2, y);
+        assert!(near(inside, colour, 2.0), "{what}: {inside:?}");
+        let outside = window.pixel(&shot, 1.0, x + reach + 1, y);
+        assert!(!near(outside, colour, 2.0), "{what}: {outside:?}");
+    }
+    let silent = slider_look(&kde(), Orientation::Horizontal)?;
+    assert!(silent.states.iter().flatten().all(|s| s.dot.is_none()));
     Ok(())
 }
 

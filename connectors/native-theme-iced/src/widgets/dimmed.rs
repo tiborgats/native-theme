@@ -30,7 +30,9 @@ type Make = for<'a> fn(&ResolvedTheme, bool, &'a Text) -> Mapped<El<'a>>;
 
 const INK: Rgb = [0x2e, 0x34, 0x36];
 const ACCENT: Rgb = [0x35, 0x84, 0xe4];
-const DANGER: Rgb = [0xe0, 0x1b, 0x24];
+/// The destructive button's letters, and they at 15 % on the window.
+const DANGER: Rgb = [0xc3, 0x00, 0x00];
+const DANGER_FILL: Rgb = [0xf2, 0xd5, 0xd5];
 const SUCCESS: Rgb = [0x2e, 0xc2, 0x7e];
 const WARNING: Rgb = [0xe5, 0xa5, 0x0a];
 const WHITE: Rgb = [0xff; 3];
@@ -45,6 +47,7 @@ const SIDE_BAR: Rgb = [0xeb, 0xeb, 0xed];
 /// disabled one is drawn.
 struct Part {
     name: &'static str,
+    /// As drawn, a translucent colour to a step a channel, as it is rounded.
     enabled: Rgb,
     /// The enabled colours of the parts it is faded over, the lowest first,
     /// each faded by itself; none where it is faded as one with what it lies
@@ -638,7 +641,9 @@ fn a_label_and_the_opaque_fill_under_it_are_dimmed_as_one() -> TestResult {
                     let selected = if chosen { WidgetState::SELECTED } else { none };
                     let state = always | selected;
                     let color = |state| crate::text_color_of(&label(&r, state));
-                    if !segment && color(always | off) != color(always) {
+                    // A label stated for the disabled view is not dimmed.
+                    let rest = if segment { state } else { always };
+                    if color(rest | off) != color(rest) {
                         continue;
                     }
                     let Some(ground) = ground_of(&r, parts, state, opacity, true)? else {
@@ -908,7 +913,10 @@ fn cases() -> Vec<(&'static str, Make, Vec<Part>)> {
         (
             "danger button",
             |r, on, _| labelled(r, on, ButtonKind::Danger),
-            vec![part("fill", DANGER), part("label", WHITE)],
+            vec![
+                part("fill", DANGER_FILL),
+                part("label", DANGER).over(&[DANGER_FILL]),
+            ],
         ),
         (
             "success button",
@@ -1341,7 +1349,16 @@ fn each_part_of_a_disabled_widget_is_dimmed_once() -> TestResult {
         }
         for part in &parts {
             let want = part.disabled(ground, dim);
-            let drawn = seen.remove(&part.enabled).unwrap_or_default();
+            let step = |color: &Rgb| {
+                (color.iter().zip(part.enabled))
+                    .map(|(drawn, stated)| drawn.abs_diff(stated))
+                    .max()
+            };
+            let enabled = (seen.iter())
+                .filter(|(color, _)| step(color) <= Some(1))
+                .max_by_key(|(color, off)| (step(color) == Some(0), off.values().sum::<usize>()))
+                .map_or(part.enabled, |(color, _)| *color);
+            let drawn = seen.remove(&enabled).unwrap_or_default();
             let all: usize = drawn.values().sum();
             let right: usize = (drawn.iter())
                 .filter_map(|(off, n)| want.iter().any(|want| near(*off, *want)).then_some(n))
@@ -1432,10 +1449,12 @@ fn a_disabled_widget_does_not_light_up_under_the_pointer() -> TestResult {
             ("light", ThemeContext::light()),
             ("dark", ThemeContext::dark()),
         ] {
-            let r = theme(preset, &ctx);
+            let mut r = theme(preset, &ctx);
             if r.list.interaction == Some(native_theme::ListInteraction::QtItemView) {
                 continue;
             }
+            // A busy bar moves by itself.
+            r.progress_bar.busy_motion = None;
             for (widget, make) in &cases {
                 let content = Text::with_text("Value");
                 let element = make(&r, false, &content).map_err(|e| format!("{e:?}"))?;
@@ -1650,6 +1669,42 @@ fn a_stated_disabled_colour_is_final_beside_a_stated_opacity() -> TestResult {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    Ok(())
+}
+
+/// Under a disabled opacity of 0.5 the label a theme states for the disabled
+/// segmented control is drawn exactly so, selected and not, whether its
+/// segments draw boxes of their own (kde-breeze) or not.
+#[test]
+fn a_stated_disabled_segments_label_is_drawn_as_stated() -> TestResult {
+    let rule = native_theme::SegmentedControlRule::new()
+        .states(WidgetState::DISABLED)
+        .label(
+            native_theme::TextPatch::new()
+                .color(native_theme::Color::from_srgb8(0xd4, 0x22, 0x35, 0xff)),
+        );
+    let patch = native_theme::ThemePatch::new().segmented_control(rule);
+    let mut own = Vec::new();
+    for preset in Preset::ALL {
+        let mut r = native_theme::Theme::preset(*preset)
+            .with_patch(patch.clone())
+            .resolve(&ThemeContext::light());
+        r.segmented_control.disabled_opacity = Some(0.5);
+        own.push(r.segmented_control.segment_gap.is_some());
+        for chosen in [0, 1] {
+            let segments = vec![swatch(), swatch()];
+            let control = Segmented::new(&r, segments, chosen, |_| ())?.enabled(false);
+            let (label, _) = label_on_its_fill(&r, control.into())?;
+            assert!(
+                near(label, RED.map(f32::from)),
+                "{preset:?}, {chosen} chosen: {label:?}"
+            );
+        }
+    }
+    assert!(
+        own.contains(&true) && own.contains(&false),
+        "one form alone"
+    );
     Ok(())
 }
 

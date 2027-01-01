@@ -10,9 +10,13 @@ use iced_core::{
     keyboard, mouse, overlay, renderer, touch,
 };
 use iced_widget::Renderer;
-use native_theme::{CalendarInteraction, Direction, ResolvedTheme};
+use native_theme::{
+    CalendarDay, CalendarInteraction, CalendarQuery, Direction, PartStated, PartStyle,
+    ResolvedTheme, TextStated, TextStyle, WidgetState,
+};
 
 use super::text_field::state_mut;
+use crate::Unmapped;
 
 /// `picker` laid by the direction of `r`: from right to left its calendar
 /// is its left-to-right self mirrored, every part at x' = W − x − w in the
@@ -52,6 +56,112 @@ where
         rtl: r.context.direction == Direction::Rtl,
         kde_keys: r.calendar.interaction == Some(CalendarInteraction::KDatePicker),
     })
+}
+
+/// The homes of what `r` states of a calendar's days and of its box on a
+/// page that [`date_picker`] does not draw, each once. `iced_aw` 0.14.1 lays
+/// its calendar itself (`src/widget/overlay/date_picker.rs`, `day_table`):
+/// it draws every day as a pill that fills its cell, in one fill for every
+/// day at rest, in its renderer's default font, tells no day as today, as
+/// pressed or as one that cannot be chosen, and shows the calendar over the
+/// window alone, never on a page. So these are not drawn:
+/// `calendar.container`; of `calendar.day` a size, a line and corners in any
+/// state, a fill of another month's days, and a fill of its own for a
+/// pressed and for a disabled day; of `calendar.day_label` a size and a
+/// weight, and a colour of its own for those two; and what today has unlike
+/// another day of the month. The fill and the colour of a day at rest,
+/// chosen and under the pointer are [`crate::styles::aw::date_picker`]'s.
+/// Empty where the theme states none of them.
+///
+/// Requires the `iced_aw` feature.
+#[must_use]
+pub fn calendar_days_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
+    const STATES: [WidgetState; 5] = [
+        WidgetState::NONE,
+        WidgetState::SELECTED,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::DISABLED,
+    ];
+    let c = &r.calendar;
+    let asked = |day: CalendarDay| {
+        STATES.map(|state| {
+            let query = CalendarQuery::from(day).state(state);
+            (c.day(query), c.day_label(query))
+        })
+    };
+    let (in_month, today) = (asked(CalendarDay::InMonth), asked(CalendarDay::Today));
+    let other = asked(CalendarDay::OtherMonth);
+    let days = || in_month.iter().chain(&today).chain(&other);
+    let boxes = |states: &dyn Fn(&PartStyle) -> bool| days().any(|(day, _)| states(day));
+    let numbers = |bit: TextStated| days().any(|(_, number)| number.stated.contains(bit));
+    let differs = |of: &dyn Fn(&(PartStyle, TextStyle), &(PartStyle, TextStyle)) -> bool| {
+        in_month.iter().zip(&today).any(|(day, own)| of(day, own))
+    };
+    // What a rule states for the state itself, on a day of any kind.
+    let own = |state: WidgetState, of: &dyn Fn(&(PartStyle, TextStyle)) -> bool| {
+        days()
+            .zip(STATES.iter().cycle())
+            .any(|(day, at)| *at == state && of(day))
+    };
+    let filled = |state| own(state, &|(day, _)| day.from_state.contains(PartStated::FILL));
+    let coloured = |state| {
+        own(state, &|(_, number)| {
+            number.from_state.contains(TextStated::COLOR)
+        })
+    };
+    let page = &c.container;
+    [
+        (
+            !page.stated.is_empty() || page.min_size != [None, None],
+            "calendar.container",
+        ),
+        (
+            boxes(&|day| day.min_size != [None, None]),
+            "calendar.day(NONE).min_size",
+        ),
+        (
+            boxes(&|day| day.stated.contains(PartStated::STROKE)),
+            "calendar.day(NONE).stroke",
+        ),
+        (
+            boxes(&|day| day.stated.contains(PartStated::CORNERS)),
+            "calendar.day(NONE).corners",
+        ),
+        (
+            (in_month.iter().zip(&other)).any(|((day, _), (own, _))| own.fill != day.fill),
+            "calendar.day(NONE; variant=OtherMonth).fill",
+        ),
+        (filled(WidgetState::PRESSED), "calendar.day(PRESSED).fill"),
+        (filled(WidgetState::DISABLED), "calendar.day(DISABLED).fill"),
+        (
+            coloured(WidgetState::PRESSED),
+            "calendar.day_label(PRESSED).color",
+        ),
+        (
+            coloured(WidgetState::DISABLED),
+            "calendar.day_label(DISABLED).color",
+        ),
+        (
+            differs(&|(day, _), (own, _)| own != day),
+            "calendar.day(NONE; variant=Today)",
+        ),
+        (
+            differs(&|(_, number), (_, own)| own != number),
+            "calendar.day_label(NONE; variant=Today)",
+        ),
+        (
+            numbers(TextStated::SIZE_PX),
+            "calendar.day_label(NONE).size_px",
+        ),
+        (
+            numbers(TextStated::WEIGHT),
+            "calendar.day_label(NONE).weight",
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(is_stated, home)| is_stated.then_some(Unmapped(home)))
+    .collect()
 }
 
 /// A date picker, its direction and its keys.

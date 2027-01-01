@@ -14,8 +14,8 @@ use native_theme::{
 
 use super::checkbox::Control;
 use super::table::table_query;
-use crate::Unmapped;
 use crate::fade::{Fade, Motion};
+use crate::{RingHomes, Unmapped};
 
 /// The motions a panel comes and goes by, at once where `None`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -123,7 +123,13 @@ struct Run {
 
 impl Run {
     fn opacity(&self) -> f32 {
-        self.fade.look(self.at).clamp(0.0, 1.0)
+        self.progress().clamp(0.0, 1.0)
+    }
+
+    /// The opacity as the curve has it, past its end where the curve passes
+    /// it.
+    fn progress(&self) -> f32 {
+        self.fade.look(self.at)
     }
 }
 
@@ -137,7 +143,7 @@ impl Appear {
             at: now,
         });
         if run.open != open {
-            run.fade = Fade::new(run.opacity(), now);
+            run.fade = Fade::new(run.progress(), now);
             run.open = open;
         }
         let end = if open { 1.0 } else { 0.0 };
@@ -170,8 +176,14 @@ impl Appear {
     /// The panel's opacity at the last frame; before the first frame after a
     /// change to a side that is reached at once, that side's.
     pub(crate) fn opacity(&self, open: bool, comings: &Comings) -> f32 {
+        self.progress(open, comings).clamp(0.0, 1.0)
+    }
+
+    /// How far the panel has come at the last frame, its opacity as the curve
+    /// of its motion has it: above 1 where a spring passes its end.
+    pub(crate) fn progress(&self, open: bool, comings: &Comings) -> f32 {
         match &self.0 {
-            Some(run) if run.open == open || comings.towards(open).is_some() => run.opacity(),
+            Some(run) if run.open == open || comings.towards(open).is_some() => run.progress(),
             None if comings.towards(open).is_some() => 0.0,
             _ if open => 1.0,
             _ => 0.0,
@@ -230,7 +242,7 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 /// connector animates nothing, so that is no gap), and the list
 /// of a part drawn by its `transition` alone, which draws none of it: the
 /// popover's, the tooltip's and the drop-down list's panel, a switch's
-/// thumb, a progress bar's fill. Every part and icon the widgets draw
+/// track and thumb, a progress bar's fill. Every part and icon the widgets draw
 /// without motion mixes nothing, so where `r` was resolved for
 /// `MotionPreference::Full` any fade of it that names a property is named:
 /// a combo box's field, rows and arrow, a menu's panel, items, separators
@@ -288,6 +300,18 @@ fn read_motions(r: &ResolvedTheme) {
     let _ = super::text_field::FieldFades::text_area(r);
     let _ = super::steps::step_arrow_fades(r);
     let _ = crate::mapping::switch_slide(r);
+    let _ = crate::mapping::switch_rings(r);
+    let _ = crate::ring_look(r, 0.0);
+    let _ = crate::mapping::edit_focus_rings(r, 0.0);
+    for (field, homes) in [
+        (r.input.field(WidgetState::FOCUS_VISIBLE), RingHomes::INPUT),
+        (
+            r.text_area.field(WidgetState::FOCUS_VISIBLE),
+            RingHomes::TEXT_AREA,
+        ),
+    ] {
+        let _ = crate::part_ring_look(r, &field, homes, 0.0);
+    }
     let _ = Motion::of(r, r.spinner.fade, "spinner.fade");
     let _ = Comings::popover(r);
     let _ = Comings::tooltip(r);
@@ -298,6 +322,10 @@ fn read_motions(r: &ResolvedTheme) {
         .collect();
     for (homes, part) in STILL_PARTS {
         crate::fade::drawn_at_once(r, |state| part(r, state), &states, homes);
+    }
+    if r.switch.slide_fill.is_some() {
+        let track = |state| r.switch.track(state);
+        crate::fade::drawn_at_once(r, track, &states, crate::switch_track::HOMES);
     }
     let dot = |state: WidgetState| r.radio.dot(state);
     let grows = matches!(r.radio.dot_reveal, Some(DotReveal::BreezeGrow));
@@ -421,6 +449,13 @@ const POINTERS: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, Widge
 /// ([`MESSAGE_KINDS`]) and the parts only `iced_aw`'s widgets draw, read
 /// beside them.
 const STILL_PARTS: [((&str, &str), Part); 45] = [
+    (
+        (
+            "input.step_button(NONE).transition",
+            "input.step_button(NONE).fades",
+        ),
+        |r, s| r.input.step_button(s),
+    ),
     (
         (
             "card.container(NONE).transition",
@@ -656,10 +691,6 @@ const STILL_PARTS: [((&str, &str), Part); 45] = [
             "splitter.handle(NONE).fades",
         ),
         |r, s| r.splitter.handle(s),
-    ),
-    (
-        ("switch.track(NONE).transition", "switch.track(NONE).fades"),
-        |r, s| r.switch.track(s),
     ),
     (
         ("tab.bar(NONE).transition", "tab.bar(NONE).fades"),

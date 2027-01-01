@@ -1,5 +1,5 @@
 //! What a dialog puts round its content: [`Measured`], which tells the
-//! width the content would take, and [`Within`], which tells a press on an
+//! size the content would take, and [`Within`], which tells a press on an
 //! open list from one on the dialog.
 
 use std::cell::Cell;
@@ -12,12 +12,12 @@ use iced_core::{
     overlay, renderer, touch, window,
 };
 
-/// Its content, which it lays out once more for the width it takes where
+/// Its content, which it lays out once more for the size it takes where
 /// nothing bounds it and it fills nothing: iced's `Scrollable` hands its
 /// content the whole width.
 pub(super) struct Measured<'a, Message, Renderer> {
     pub(super) content: Element<'a, Message, Theme, Renderer>,
-    pub(super) width: Rc<Cell<f32>>,
+    pub(super) size: Rc<Cell<Size>>,
 }
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Measured<'_, Message, Renderer>
@@ -57,8 +57,8 @@ where
         let natural =
             layout::Limits::with_compression(Size::ZERO, Size::INFINITE, Size::new(true, true));
         let content = self.content.as_widget_mut();
-        let width = content.layout(tree, renderer, &natural).size().width;
-        self.width.set(width);
+        self.size
+            .set(content.layout(tree, renderer, &natural).size());
         content.layout(tree, renderer, limits)
     }
 

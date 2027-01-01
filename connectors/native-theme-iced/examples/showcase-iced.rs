@@ -81,6 +81,8 @@ use native_theme::icons::{
     LucideLoader, MaterialLoader, SegoeFluentLoader, SfSymbolsLoader, TransformAnimation,
     default_icon_choice, list_freedesktop_themes, load_icon_indicator,
 };
+#[cfg(feature = "watch")]
+use native_theme::watch::UnwatchedSettings;
 use native_theme::{
     ButtonQuery, Contrast, Direction, IconStated, MotionPreference, Orientation, Palette,
     PartStated, PartStyle, Preset, Scheme, StatusKind, Stroke, StrokeAlign, StyleQuery, TextStated,
@@ -105,7 +107,8 @@ use native_theme_showcase_support::status;
 use native_theme_showcase_support::status::DrawnFamily as FontDrawing;
 use native_theme_showcase_support::values::{StatedFont, Styled, ruled_style};
 use native_theme_showcase_support::{
-    CAPTURE_WAIT, DIALOG_PADDING_PX, INFO_SETTLE, Kind, WINDOW_SIZE_PX, capture, dump, rows, values,
+    CAPTURE_WAIT, DIALOG_PADDING_PX, INFO_SETTLE, Kind, WINDOW_SIZE_PX, capture, dump, rows,
+    title_bar, values,
 };
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -117,6 +120,8 @@ use std::time::{Duration, Instant};
 mod letters;
 #[path = "showcase-iced/painted_image.rs"]
 mod painted_image;
+#[path = "showcase-iced/stated_rows.rs"]
+mod stated_rows;
 #[path = "showcase-iced/submenu_arrow.rs"]
 mod submenu_arrow;
 #[path = "showcase-iced/under_dialog.rs"]
@@ -126,6 +131,12 @@ mod under_dialog;
 /// the shared crate's `WINDOW_SIZE_PX`, the maintainer's default for every
 /// showcase, in iced's logical pixels.
 const WINDOW_SIZE: (f32, f32) = (WINDOW_SIZE_PX.0 as f32, WINDOW_SIZE_PX.1 as f32);
+
+/// Whether the window's title bar is given the theme's scheme and an
+/// activation of the window reads the settings no event reports: both are
+/// Windows' alone, and elsewhere an activation tells the window's focus and
+/// nothing more. A self-test takes Windows' path on every host.
+const ON_WINDOWS: bool = cfg!(any(target_os = "windows", test));
 
 /// Tags a widget so the self-tests can find it, and does nothing otherwise.
 ///
@@ -1935,10 +1946,11 @@ impl Indicator {
     }
 }
 
-/// `r` stating none of the spinner's `kind`, `room`, `period_ms` and `fade`,
-/// so that the spinner built of it is the icon set's own indicator at its own
-/// pace, no larger than it is drawn.
+/// `r` stating none of the spinner's `kind`, `room`, `period_ms`, `fade` and
+/// `ignores_motion`, so that the spinner built of it is the icon set's own
+/// indicator at its own pace, no larger than it is drawn.
 fn indicator_alone(r: &mut native_theme::ResolvedTheme) {
+    r.spinner.ignores_motion = None;
     r.spinner.kind = None;
     r.spinner.room = None;
     r.spinner.period_ms = None;
@@ -2105,6 +2117,8 @@ struct State {
     /// Whether the Display page's dialog of four roles is open
     /// ([`role_dialog`]).
     role_dialog: bool,
+    /// Whether the Display page's popover is open ([`popover_on_open`]).
+    popover: bool,
     /// The command palette's query.
     palette_query: String,
     /// The chrome's icons, of the chosen icon theme.
@@ -2182,6 +2196,11 @@ struct State {
     /// The Selection page's combo box's rows and text ([`ComboRows`]).
     combo_rows: ComboRows<String>,
     combo_selected: Option<String>,
+    /// The row of the Selection page's drop-down with icons
+    /// ([`ACTION_ROWS`]).
+    action_selected: &'static str,
+    /// What is typed into the Selection page's search field.
+    match_query: String,
 
     // Range tab
     slider_value: f32,
@@ -2304,6 +2323,16 @@ struct State {
     /// (`native_theme_iced::theme_changes`), in every colour mode.
     #[cfg(feature = "watch")]
     watch_os_theme: bool,
+    /// The settings no event of the OS reports, as they were before the OS
+    /// theme was last read: where the OS theme is watched, each activation
+    /// of the window compares them ([`State::on_unwatched_settings`]).
+    /// `None` where none were read.
+    #[cfg(feature = "watch")]
+    unwatched: Option<UnwatchedSettings>,
+    /// The reading of those settings the last activation started; dropped,
+    /// it ends.
+    #[cfg(feature = "watch")]
+    unwatched_read: Option<iced::task::Handle>,
 }
 
 #[cfg(test)]
@@ -2366,6 +2395,20 @@ impl State {
     fn first(
         read_system: fn() -> native_theme::Result<native_theme::Theme>,
     ) -> (Box<Self>, Preset, Option<String>) {
+        // Watch the OS theme for runtime dark/light toggle detection, in an
+        // interactive run only ([`CliArgs::follows_os`]): a capture and a
+        // layout dump show the theme the run started with, and under
+        // `--screenshot` the watcher's background thread cleanup races with
+        // the Cocoa runtime on macOS CI, causing SIGTRAP on exit.
+        // Not under `cargo test` either: a file watch on the desktop's own
+        // configuration is host I/O, and nothing the self-tests assert
+        // depends on it.
+        #[cfg(feature = "watch")]
+        let watch_os_theme = !cfg!(test) && CLI_ARGS.get().is_none_or(CliArgs::follows_os);
+        // Read before the theme, so that a change that comes between the two
+        // reads shows at the next activation and is not lost.
+        #[cfg(feature = "watch")]
+        let unwatched = (ON_WINDOWS && watch_os_theme).then(UnwatchedSettings::read);
         let color_mode = AppColorMode::System;
         let (start_preset, os_accessibility, initial_error, fallback_choice, system) =
             match read_system() {
@@ -2455,17 +2498,6 @@ impl State {
             1
         };
 
-        // Watch the OS theme for runtime dark/light toggle detection, in an
-        // interactive run only ([`CliArgs::follows_os`]): a capture and a
-        // layout dump show the theme the run started with, and under
-        // `--screenshot` the watcher's background thread cleanup races with
-        // the Cocoa runtime on macOS CI, causing SIGTRAP on exit.
-        // Not under `cargo test` either: a file watch on the desktop's own
-        // configuration is host I/O, and nothing the self-tests assert
-        // depends on it.
-        #[cfg(feature = "watch")]
-        let watch_os_theme = !cfg!(test) && CLI_ARGS.get().is_none_or(CliArgs::follows_os);
-
         let start_choice = fallback_choice
             .unwrap_or_else(|| ThemeChoice::OsTheme(rows::default_label(&system_preset)));
         let (r, set, scale) = (&start_next.resolved, init_icon_set, 1.0);
@@ -2518,6 +2550,7 @@ impl State {
             label_widths: LabelWidths::default(),
             overlay: None,
             role_dialog: false,
+            popover: false,
             palette_query: String::new(),
             chrome_icons,
             basic_radio: 0,
@@ -2557,6 +2590,8 @@ impl State {
             colour_custom: None,
             combo_rows: ComboRows::new(languages),
             combo_selected: None,
+            action_selected: "Paste",
+            match_query: String::new(),
             slider_value: 65.0,
             slider_step: 25.0,
             vslider_value: 50.0,
@@ -2611,6 +2646,10 @@ impl State {
             detect_icon_theme: native_theme::detect::system_icon_theme,
             #[cfg(feature = "watch")]
             watch_os_theme,
+            #[cfg(feature = "watch")]
+            unwatched,
+            #[cfg(feature = "watch")]
+            unwatched_read: None,
         });
         (state, start_preset, initial_error)
     }
@@ -2862,6 +2901,33 @@ impl State {
                 self.error_message = Some(error);
             }
         }
+    }
+
+    /// Where `now`, the settings no event reports as just read, differ from
+    /// the last ones read, the OS theme changed, and is read again as after
+    /// an event of the watcher's.
+    #[cfg(feature = "watch")]
+    fn on_unwatched_settings(&mut self, now: UnwatchedSettings) {
+        if self.unwatched.as_ref() != Some(&now) {
+            self.unwatched = Some(now);
+            self.reload_system_theme();
+        }
+    }
+
+    /// Gives the title bar Windows draws the scheme of the theme shown
+    /// (`title_bar::show_scheme`), on the event loop's thread, where iced
+    /// lends the window.
+    fn show_title_bar(&self) -> iced::Task<Message> {
+        let scheme = if self.is_dark {
+            Scheme::Dark
+        } else {
+            Scheme::Light
+        };
+        iced::window::latest()
+            .and_then(move |id| {
+                iced::window::run(id, move |window| title_bar::show_scheme(window, scheme))
+            })
+            .discard()
     }
 
     /// Take the kept read of the desktop's settings ([`State::system`])
@@ -3221,6 +3287,8 @@ enum Message {
     RoleDialogPressed(usize),
     /// That dialog closes, by its close button or Escape.
     CloseRoleDialog,
+    /// The Display page's popover opens or closes ([`popover_on_open`]).
+    ShowPopover(bool),
     /// Tab: the keyboard focus to the next focusable widget, iced's own
     /// operation.
     FocusNext,
@@ -3252,6 +3320,12 @@ enum Message {
     WindowRescaled(f32),
     /// The window gained (`true`) or lost (`false`) the focus.
     WindowFocusChanged(bool),
+    /// The system changed between light and dark.
+    SystemSchemeChanged,
+    /// The settings no event of the OS reports, read at an activation of
+    /// the window.
+    #[cfg(feature = "watch")]
+    UnwatchedSettingsRead(UnwatchedSettings),
 
     // Basic tab
     /// A click on a checkbox held in the one state it shows: nothing changes.
@@ -3326,6 +3400,8 @@ enum Message {
     CustomColourChosen(Color),
     ComboBoxSelected(String),
     ComboBoxInput(String),
+    ActionSelected(&'static str),
+    MatchTyped(String),
 
     // Range tab
     SliderChanged(f32),
@@ -3430,7 +3506,29 @@ fn physical_content(size: iced::Size, scale: f32) -> capture::Content {
 }
 
 fn update(state: &mut State, message: Message) -> iced::Task<Message> {
-    update_at(state, message, Instant::now())
+    let (was_dark, asked) = (state.is_dark, gives_title_bar(&message));
+    let task = update_at(state, message, Instant::now());
+    if ON_WINDOWS && (asked || state.is_dark != was_dark) {
+        iced::Task::batch([task, state.show_title_bar()])
+    } else {
+        task
+    }
+}
+
+/// Whether `message` comes of an event at which the title bar Windows draws
+/// may have got the system's scheme, and is given the theme's again
+/// ([`State::show_title_bar`]): an activation of the window, a change of the
+/// system's scheme, and the theme watcher's event. winit 0.30.13 gives the
+/// window the system's scheme on each of Windows' setting messages (`try_theme`
+/// with no preferred theme), and iced 0.14 gives it the theme's only when
+/// the window opens and when the theme's mode changes.
+fn gives_title_bar(message: &Message) -> bool {
+    matches!(
+        message,
+        Message::WindowFocusChanged(true)
+            | Message::SystemSchemeChanged
+            | Message::ReloadSystemTheme
+    )
 }
 
 /// Tab's move of the keyboard focus (`forward`) or Shift+Tab's, through
@@ -3570,6 +3668,21 @@ fn update_at(state: &mut State, message: Message, now: Instant) -> iced::Task<Me
             return iced::widget::operation::focus(COLOUR_COMBO_ID);
         }
         Message::Copy(contents) => return iced::clipboard::write(contents),
+        // Read on the executor's threads, so that a slow read does not hold
+        // the window.
+        #[cfg(feature = "watch")]
+        Message::WindowFocusChanged(true) if ON_WINDOWS && state.watch_os_theme => {
+            update_inner(state, message);
+            let (read, handle) = iced::Task::perform(
+                async { UnwatchedSettings::read() },
+                Message::UnwatchedSettingsRead,
+            )
+            .abortable();
+            // In the place of an earlier read still under way, which would
+            // else come after this one with older settings.
+            state.unwatched_read = Some(handle.abort_on_drop());
+            return read;
+        }
         Message::WindowScaleChanged(id) => {
             return iced::window::scale_factor(id).map(Message::WindowRescaled);
         }
@@ -3630,6 +3743,7 @@ fn update_inner(state: &mut State, message: Message) {
                 // ([`under_dialog`]), the Icon theme drop-down's among them,
                 // whose `on_close` comes a view later.
                 state.icon_theme_menu_open = false;
+                state.popover = false;
             }
         }
         Message::CloseOverlay => state.overlay = None,
@@ -3647,6 +3761,7 @@ fn update_inner(state: &mut State, message: Message) {
             }
         }
         Message::CloseRoleDialog => state.role_dialog = false,
+        Message::ShowPopover(open) => state.popover = open,
         Message::InspectorTabSelected(tab) => state.inspector_tab = tab,
         Message::SplitterPressed => state.splitter_dragging = true,
         Message::SplitterDragged(at) => {
@@ -3673,6 +3788,10 @@ fn update_inner(state: &mut State, message: Message) {
             }
         }
         Message::WindowFocusChanged(active) => state.window_active = active,
+        // The title bar's alone ([`gives_title_bar`]).
+        Message::SystemSchemeChanged => {}
+        #[cfg(feature = "watch")]
+        Message::UnwatchedSettingsRead(now) => state.on_unwatched_settings(now),
         Message::PaletteQueryChanged(query) => state.palette_query = query,
         Message::TextScaleSelected(scale) => {
             state.set_preference(|set| set.text_scaling_factor = Some(scale.0));
@@ -3762,6 +3881,8 @@ fn update_inner(state: &mut State, message: Message) {
             state.combo_rows.take();
         }
         Message::ComboBoxInput(typed) => state.combo_rows.type_text(typed),
+        Message::ActionSelected(row) => state.action_selected = row,
+        Message::MatchTyped(typed) => state.match_query = typed,
         Message::SliderChanged(v) => state.slider_value = v,
         Message::StepSliderChanged(v) => state.slider_step = v,
         Message::VSliderChanged(v) => state.vslider_value = v,
@@ -5534,7 +5655,7 @@ struct ChromeIcons {
     folders: [Option<IconData>; 3],
     /// `IconRole::NavDown`: the page tabs' menu.
     caret: Option<IconData>,
-    /// `IconRole::NavBack` and `NavForward`: the arrows of GTK's notebook's
+    /// `IconRole::ChevronStart` and `ChevronEnd`: the arrows of GTK's notebook's
     /// scroll buttons, the one pointing left and the one pointing right
     /// (`widgets::TabBar::scroll_arrows`), at `tab.scroll_arrow(NONE).size`
     /// where stated.
@@ -5553,7 +5674,8 @@ struct ChromeIcons {
 /// it is unstated, each in the colour its loader gives it. An SF Symbol and a
 /// Segoe Fluent glyph are loaded opaque, as their place gives them their
 /// colour ([`recoloured_icon`]), and a translucent one here would fade them
-/// twice.
+/// twice; so is Save, the disabled one, where it is drawn in the disabled
+/// colour the theme states ([`disabled_tool_tint`]).
 fn load_chrome_icons(
     choice: &IconSetChoice,
     r: &native_theme::ResolvedTheme,
@@ -5571,10 +5693,10 @@ fn load_chrome_icons(
         .foreground
         .map(|c| native_theme::Color::new(c.r, c.g, c.b, c.a));
     let opaque = fg.map(|c| native_theme::Color { a: 1.0, ..c });
-    let freedesktop = |loader: FreedesktopLoader<'_>, size: Option<u32>| {
+    let freedesktop = |loader: FreedesktopLoader<'_>, size: Option<u32>, colour| {
         let loader = loader
             .scheme_colors(IconColors::from_theme(r))
-            .color_opt(fg);
+            .color_opt(colour);
         let loader = match size {
             Some(size) => loader.size(size),
             None => loader,
@@ -5591,11 +5713,21 @@ fn load_chrome_icons(
     let named = |size, lucide: &str, material: &str, desktop: &'static [&'static str]| match set {
         IconSet::Lucide => LucideLoader::new(lucide).load(),
         IconSet::Material => MaterialLoader::new(material).load(),
-        IconSet::Freedesktop => freedesktop(FreedesktopLoader::any(desktop), size),
+        IconSet::Freedesktop => freedesktop(FreedesktopLoader::any(desktop), size, fg),
         _ => None,
     };
+    let save_colour = match disabled_tool_tint(r) {
+        Some(_) => opaque,
+        None => fg,
+    };
     let by_role = |role: IconRole, size| match set {
-        IconSet::Freedesktop => freedesktop(FreedesktopLoader::new(role), size),
+        IconSet::Freedesktop => {
+            let colour = match role {
+                IconRole::ActionSave => save_colour,
+                _ => fg,
+            };
+            freedesktop(FreedesktopLoader::new(role), size, colour)
+        }
         IconSet::Material => MaterialLoader::new(role).load(),
         IconSet::Lucide => LucideLoader::new(role).load(),
         IconSet::SfSymbols => load_sf_symbol(role, size, opaque),
@@ -5621,7 +5753,7 @@ fn load_chrome_icons(
         folders: [sizes.small, sizes.toolbar, sizes.large]
             .map(|size| by_role(IconRole::FolderOpen, looked_up_at(size, scale))),
         caret: by_role(IconRole::NavDown, small),
-        arrows: [IconRole::NavBack, IconRole::NavForward].map(|role| {
+        arrows: SCROLL_ARROWS.map(|role| {
             let arrow = r.tab.scroll_arrow(WidgetState::NONE);
             let size = arrow
                 .stated
@@ -5874,6 +6006,24 @@ fn in_state<T: PartialEq>(stated: Option<T>, rest: T, iced: (T, T)) -> T {
     }
 }
 
+/// The label of a flat button in `status`, as the connector's own
+/// (`styles::button_flat`): `stated`, what the theme states for the
+/// status's state; where it states nothing, the label at rest (`rest`), and
+/// disabled what iced's own changes ([`in_state`]), `iced` its label at rest
+/// and in the status. Iced's own flat button dims its label under the
+/// pointer, which no theme says of the label it states.
+fn flat_label(
+    status: button::Status,
+    stated: Option<Color>,
+    rest: Color,
+    iced: (Color, Color),
+) -> Color {
+    match status {
+        button::Status::Disabled => in_state(stated, rest, iced),
+        _ => stated.unwrap_or(rest),
+    }
+}
+
 /// The padding of a flat button: the sides
 /// `button.body(NONE;variant=Flat).padding` states ([`flat`]), iced's own
 /// button padding, `button::DEFAULT_PADDING`, on a side it leaves unstated.
@@ -6037,7 +6187,8 @@ fn menu_item_radius(m: &native_theme::MenuWidget) -> Option<f32> {
 /// pressed state asked alone (spec §2, `from_state`: a query of `HOVER` and
 /// `PRESSED` would take a `HOVER` rule's values as the pressed row's);
 /// `menu.item_label(DISABLED).color` disabled; rounded by
-/// [`menu_item_radius`]. Each property a status leaves
+/// [`menu_item_radius`]. A label unstated under the pointer or pressed is
+/// the one at rest ([`flat_label`]), each other property a status leaves
 /// unstated is iced's own flat button's, `button::text` ([`in_state`]). iced
 /// draws a button's border on its bounds, over the padding (iced_widget
 /// 0.14.2 `src/button.rs:379-385`), so the outline moves nothing; and it
@@ -6081,7 +6232,8 @@ fn menu_row(
                 None,
                 (rest.background, own.background),
             ),
-            text_color: in_state(
+            text_color: flat_label(
+                status,
                 text,
                 label.unwrap_or(rest.text_color),
                 (rest.text_color, own.text_color),
@@ -6119,7 +6271,9 @@ fn titles_stated(r: &native_theme::ResolvedTheme) -> bool {
 /// `HOVER`'s fill and label colour; while its menu is `open` or the title is
 /// pressed in `OPEN`'s, else `HOVER`'s; disabled in `DISABLED`'s label
 /// colour; rounded by the item's corners at rest, a row's by
-/// [`menu_item_radius`], with no outline. Each property a status leaves
+/// [`menu_item_radius`], with no outline. A label unstated under the
+/// pointer, open or pressed is the title's own at rest ([`flat_label`]),
+/// each other property a status leaves
 /// unstated is iced's own flat button's, `button::text` ([`in_state`]). The
 /// open title is the bar's current item, drawn so whether or not the
 /// pointer is on it, as a desktop menu bar marks the item whose menu is
@@ -6174,7 +6328,8 @@ fn menu_title(
                 None,
                 (rest.background, own.background),
             ),
-            text_color: in_state(
+            text_color: flat_label(
+                shown,
                 text,
                 label.unwrap_or(rest.text_color),
                 (rest.text_color, own.text_color),
@@ -6469,8 +6624,10 @@ fn list_lit(
 /// paints a border in place of the fill under it ([`part_border`]);
 /// `list.item_label(DISABLED).color` disabled. Each state is asked with
 /// `UNFOCUSED_VIEW` too while the window is not active, `window_active`
-/// false ([`view_focus`]). Each property a status leaves unstated is iced's
-/// own flat button's, `button::text` ([`in_state`]). Square.
+/// false ([`view_focus`]). A label unstated under the pointer or pressed is
+/// the one at rest ([`flat_label`]), each other property a status leaves
+/// unstated is iced's own flat button's, `button::text` ([`in_state`]).
+/// Square.
 fn list_row(
     r: &native_theme::ResolvedTheme,
     window_active: bool,
@@ -6495,7 +6652,8 @@ fn list_row(
                 None,
                 (rest.background, own.background),
             ),
-            text_color: in_state(
+            text_color: flat_label(
+                status,
                 text,
                 label.unwrap_or(rest.text_color),
                 (rest.text_color, own.text_color),
@@ -7765,22 +7923,31 @@ fn side_panel(state: &State) -> Element<'_, Message> {
     .into()
 }
 
+/// The roles of the scroll buttons' arrows, the one pointing left and the one
+/// pointing right: GTK's `pan-start-symbolic` and `pan-end-symbolic` (GN-77).
+const SCROLL_ARROWS: [IconRole; 2] = [IconRole::ChevronStart, IconRole::ChevronEnd];
+
 /// The arrows of a tab bar's notebook scroll buttons
-/// (`widgets::TabBar::scroll_arrows`): the chosen icon set's `NavBack`,
-/// pointing left, and `NavForward`, pointing right, as the page menu's caret
-/// is its `NavDown` ([`page_menu`]), an OS theme's in their own colours, a
+/// (`widgets::TabBar::scroll_arrows`): the chosen icon set's `ChevronStart`,
+/// pointing left, and `ChevronEnd`, pointing right ([`SCROLL_ARROWS`]), as
+/// the page menu's caret is its `NavDown` ([`page_menu`]), an OS theme's in their own colours, a
 /// bundled set's in the arrow's paint. `None` for one the set lacks or that
 /// is an image: that button draws no arrow.
 fn scroll_arrows(state: &State) -> [Option<native_theme_iced::widgets::Icon>; 2] {
-    use native_theme_iced::widgets::Icon;
     let system = state.chrome_icons.system;
-    state.chrome_icons.arrows.each_ref().map(|icon| {
-        let handle = native_theme_iced::icons::to_svg_handle(icon.as_ref()?, None)?;
-        Some(if system {
-            Icon::in_own_colors(handle)
-        } else {
-            Icon::in_text_color(handle)
-        })
+    (state.chrome_icons.arrows.each_ref()).map(|icon| widget_icon(icon.as_ref()?, system))
+}
+
+/// `icon` for one of the connector's widgets: an OS theme's (`system`) in
+/// its own colours, a bundled set's in the widget's paint; `None` for an
+/// image.
+fn widget_icon(icon: &IconData, system: bool) -> Option<native_theme_iced::widgets::Icon> {
+    use native_theme_iced::widgets::Icon;
+    let handle = native_theme_iced::icons::to_svg_handle(icon, None)?;
+    Some(if system {
+        Icon::in_own_colors(handle)
+    } else {
+        Icon::in_text_color(handle)
     })
 }
 
@@ -10677,9 +10844,9 @@ fn push_on_flat_route(flat: &str) -> String {
 /// `styles::button_flat` draws of its flat variant's ([`ghost_home`]), `selected` or not,
 /// where its label shows or, `icon`, the set's icon in its place, which
 /// [`icon_colour`] colours as it loads, an OS icon theme's (`os_icon`)
-/// keeping its own. A home the theme leaves unstated is iced's own flat
-/// button's, `button::text`, which has no fill, dims its label under the
-/// pointer and keeps it pressed ([`in_state`]). A selected button is drawn
+/// keeping its own. A fill the theme leaves unstated is iced's own flat
+/// button's, `button::text`, which has none, and a label unstated under the
+/// pointer or pressed is the one at rest. A selected button is drawn
 /// checked in every status (spec §10, rule 0a): its stated checked fill and
 /// label, the label at rest on a stated checked fill, else the connector's
 /// primary button's fill and label in the same status; under the pointer and
@@ -10793,8 +10960,9 @@ fn ghost_route(
                  button.label(CHECKED;variant=Flat).color is unstated"
             }
             (false, false) => {
-                "styles::button_flat: the label's text_color at rest, and pressed where \
-                 button.label(PRESSED;variant=Flat).color is unstated, button.label(NONE;variant=Flat).color"
+                "styles::button_flat: the label's text_color at rest, and under the pointer and \
+                 pressed where the state's button.label(..;variant=Flat).color is unstated, \
+                 button.label(NONE;variant=Flat).color"
             }
         },
         "button.body(HOVER).fill" => match (selected, hover) {
@@ -10837,8 +11005,8 @@ fn ghost_route(
             (false, true) if os_icon => OS_ICON_COLOURS,
             (false, true) => ICON_FOR_LABEL,
             (false, false) if !hover_label => {
-                "not drawn: button.label(HOVER;variant=Flat).color is unstated, so the Hovered \
-                 label is iced's own flat button's (button::text)"
+                "not drawn: button.label(HOVER;variant=Flat).color is unstated, so \
+                 styles::button_flat keeps the label at rest under the pointer"
             }
             (false, false) => {
                 "styles::button_flat: the Hovered text_color, button.label(HOVER;variant=Flat).color"
@@ -10884,8 +11052,7 @@ fn ghost_route(
             }
             _ if !pressed_label => {
                 "not drawn: button.label(PRESSED;variant=Flat).color is unstated, so \
-                 styles::button_flat keeps the label at rest pressed, as iced's own flat button \
-                 (button::text) does"
+                 styles::button_flat keeps the label at rest pressed"
             }
             (false, true) => ICON_FOR_LABEL,
             (false, false) => {
@@ -10986,9 +11153,9 @@ fn ghost_route(
 fn copy_route(r: &native_theme::ResolvedTheme, home: &str) -> String {
     let sidebar =
         native_theme_iced::text_color_of(&r.sidebar.item_label(WidgetState::NONE)).is_some();
-    let pressed_label =
-        native_theme_iced::state_text_color_of(&r.button.label(flat(WidgetState::PRESSED)))
-            .is_some();
+    let state_labels = [WidgetState::HOVER, WidgetState::PRESSED].map(|state| {
+        native_theme_iced::state_text_color_of(&r.button.label(flat(state))).is_some()
+    });
     match home {
         "sidebar.item_label(NONE).color" if sidebar => {
             "copy_button: the label at rest, sidebar.item_label(NONE).color".to_owned()
@@ -10996,14 +11163,14 @@ fn copy_route(r: &native_theme::ResolvedTheme, home: &str) -> String {
         "sidebar.item_label(NONE).color" => "not drawn: sidebar.item_label(NONE).color is \
                                              unstated, so the label at rest is styles::button_flat's"
             .to_owned(),
-        "button.label(NONE).color" if sidebar && pressed_label => {
+        "button.label(NONE).color" if sidebar && state_labels == [true; 2] => {
             "not drawn: copy_button letters the label at rest in \
-             sidebar.item_label(NONE).color, and styles::button_flat pressed in \
-             button.label(PRESSED;variant=Flat).color"
+             sidebar.item_label(NONE).color, and styles::button_flat under the pointer and \
+             pressed in button.label(..;variant=Flat).color of HOVER and PRESSED"
                 .to_owned()
         }
-        "button.label(NONE).color" if sidebar => "styles::button_flat: the label's text_color pressed, \
-             where button.label(PRESSED;variant=Flat).color is unstated, \
+        "button.label(NONE).color" if sidebar => "styles::button_flat: the label's text_color under \
+             the pointer and pressed, where the state's button.label(..;variant=Flat).color is unstated, \
              button.label(NONE;variant=Flat).color; at rest copy_button letters it in \
              sidebar.item_label(NONE).color"
             .to_owned(),
@@ -11873,7 +12040,7 @@ fn list_layout_route(shown: Shown<'_>, id: &str, home: &str, table: bool) -> Opt
 
 /// Why the greatest width of a scroll bar's part moves nothing.
 const BAR_OF_ONE_WIDTH: &str =
-    "not drawn: widgets::scroll draws a bar at one width, its parts' min_size[0]";
+    "not drawn: widgets::scroll draws a bar as wide as its parts' min_size[0]";
 
 /// The route of `home`, the width of the Basic list's scroll bar's `what`,
 /// stated or not.
@@ -11894,6 +12061,7 @@ fn list_bar_width_route(stated: bool, what: &str, home: &str) -> String {
 /// `None` for a home it does not read.
 fn list_bar_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String> {
     let s = &r.scrollbar;
+    let hides = s.reveal.is_some() && r.timings.scrollbar_auto_hide_ms.is_some();
     let vertical = |flags: WidgetState| StyleQuery::new(flags).orientation(Orientation::Vertical);
     let width =
         |part: &PartStyle, what: &str| list_bar_width_route(part.min_size[0].is_some(), what, home);
@@ -11927,6 +12095,33 @@ fn list_bar_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<String>
         "layout.corner_radius" => {
             "not drawn: widgets::scroll rounds the handle by scrollbar.thumb's own corners, \
              iced's own scroller's where unstated"
+                .to_owned()
+        }
+        "scrollbar.reveal" | "timings.scrollbar_auto_hide_ms" if !s.overlay_mode => {
+            format!(
+                "not drawn: {home} is of a bar over the rows; scrollbar.overlay_mode is not set"
+            )
+        }
+        "scrollbar.reveal" | "timings.scrollbar_auto_hide_ms" if !hides => {
+            "not drawn: scrollbar.reveal or timings.scrollbar_auto_hide_ms is unstated, so the \
+             bar shows while the pointer is over the list"
+                .to_owned()
+        }
+        "scrollbar.reveal" => {
+            "widgets::scroll: what shows the bar, the rows moving and, for ScrollOrBar, the \
+             pointer on the bar's strip, for ScrollOrPointer, the pointer moving over the list, \
+             scrollbar.reveal"
+                .to_owned()
+        }
+        "timings.scrollbar_auto_hide_ms" => {
+            "widgets::scroll: how long the bar stays after the last of them, \
+             timings.scrollbar_auto_hide_ms"
+                .to_owned()
+        }
+        "scrollbar.overlay_mode" if s.overlay_mode && hides => {
+            "widgets::scroll: the bar over the rows, drawn for a while after what \
+             scrollbar.reveal names and while the pointer is on it or holds its handle, \
+             scrollbar.overlay_mode being set"
                 .to_owned()
         }
         "scrollbar.overlay_mode" if s.overlay_mode => {
@@ -12052,6 +12247,13 @@ fn tab_layout_route(r: &native_theme::ResolvedTheme, home: &str) -> Option<Strin
             "not drawn: tab.item_gap is unstated; widgets::TabBar lays the tabs with no gap"
         }
         "tab.item_gap" => "widgets::TabBar: the gap between neighbouring tabs, tab.item_gap",
+        "tab.tab(NONE).margin.top"
+        | "tab.tab(NONE).margin.right"
+        | "tab.tab(NONE).margin.bottom"
+        | "tab.tab(NONE).margin.left" => {
+            "widgets::TabBar: how far inside its place each tab's box is drawn, over its \
+             neighbours where below zero, the side of tab.tab(NONE).margin; no side takes room"
+        }
         "tab.active_outward_corner_radius" if flare_room(r) == 0.0 => NO_TAB_FLARES,
         "tab.active_outward_corner_radius" => {
             "widgets::TabBar: the open tab's flares, and the room for them at both ends of the \
@@ -13108,6 +13310,18 @@ fn drop_down_route(home: &str) -> Option<String> {
             "drop_down_width: DropDown::width, the page's own width, at least \
              combo_box.field(NONE).min_size[0] where stated"
         }
+        "combo_box.list(NONE).max_size[1]" => {
+            "widgets::DropDown: the open list no higher than combo_box.list(NONE).max_size[1] \
+             where stated, its rows scrolling"
+        }
+        "combo_box.item_check_place" => {
+            "widgets::DropDown: where the chosen row's marks.check stands, \
+             combo_box.item_check_place; no mark where unstated"
+        }
+        "combo_box.item_check(SELECTED).size" | "combo_box.item_check(SELECTED).color" => {
+            "widgets::DropDown: the chosen row's mark, combo_box.item_check(SELECTED), where \
+             combo_box.item_check_place is stated"
+        }
         _ => setting_route(home)?,
     };
     Some(route.to_owned())
@@ -13363,7 +13577,20 @@ fn spinner_route(state: &State, home: &str) -> Option<String> {
         "spinner.fade" => {
             "native_theme_iced::spinner: its opacity as it starts and stops (Spinner::running)"
         }
-        "spinner.min_diameter" => "not reachable: the spinner is drawn at spinner.diameter",
+        "spinner.min_diameter" => {
+            "not drawn: the page draws the spinner at spinner.diameter, in no place of its own \
+             (Spinner::in_place)"
+        }
+        "spinner.max_diameter" => {
+            "not drawn: the page draws the spinner at spinner.diameter; a place given by \
+             Spinner::in_place is filled up to spinner.max_diameter"
+        }
+        "spinner.stroke_scales" => {
+            "not drawn: the page draws the spinner at spinner.diameter; in a place given by \
+             Spinner::in_place the arc's stroke grows with it where Some(true) \
+             (SpinnerWidget::stroke_at), and it fills the place where \
+             spinner.max_diameter is unstated"
+        }
         "spinner.stroke_width" if basic_busy_icon(state) => {
             "not drawn: the icon set's busy icon is drawn (spinner.kind), not the arc"
         }
@@ -13440,6 +13667,14 @@ fn segmented_route(home: &str) -> Option<String> {
         "segmented_control.segment_gap" => {
             "widgets::Segmented: the space between neighbours, -1 a shared line; where \
              unstated, the track, its padding and the separators"
+        }
+        "segmented_control.segment(NONE).margin.top"
+        | "segmented_control.segment(NONE).margin.right"
+        | "segmented_control.segment(NONE).margin.bottom"
+        | "segmented_control.segment(NONE).margin.left" => {
+            "widgets::Segmented: how far inside its place each segment's box is drawn, over its \
+             neighbours where below zero, the side of segmented_control.segment(NONE).margin; \
+             no side takes room"
         }
         "segmented_control.segment_at_least_square" => {
             "widgets::Segmented: each segment at least as wide as high where Some(true)"
@@ -14128,7 +14363,8 @@ fn iced_route(state: &State, element: &ShowcaseElement, home: &str) -> String {
 /// `input.step_column`, up over down, as wide as their arrow. It is
 /// `marks.arrow` where `r` states it, at `input.step_arrow(NONE)`'s size and
 /// line, `combo_box.chevron(NONE)`'s where unstated, and the renderer's
-/// chevron otherwise.
+/// chevron otherwise. Where `input.step_buttons` is `Row` they stand beside
+/// each other, a minus and a plus on them.
 fn number_steps_line(r: &native_theme::ResolvedTheme) -> String {
     let own = r.input.step_arrow(WidgetState::NONE);
     let chevron = r.combo_box.chevron(WidgetState::NONE);
@@ -14137,6 +14373,19 @@ fn number_steps_line(r: &native_theme::ResolvedTheme) -> String {
     } else {
         "the field's text colour"
     };
+    if r.input.step_buttons == Some(native_theme::StepButtons::Row) {
+        let home = if own.stated.contains(IconStated::SIZE) {
+            "input.step_arrow(NONE)"
+        } else {
+            "input.text(NONE)"
+        };
+        return format!(
+            "step buttons: widgets::NumberField's places, beside each other \
+             (input.step_buttons), each as high as the field, as wide as its sign's size, \
+             beside the field's trailing padding; a minus and a plus at {home}'s size, in \
+             {colour}"
+        );
+    }
     let (arrow, home) = if own.stated.contains(IconStated::SIZE) {
         (own, "input.step_arrow(NONE)")
     } else {
@@ -14876,6 +15125,8 @@ enum UnlistedKey {
     PickList,
     ColourComboBox,
     ComboBox,
+    IconDropDown,
+    MatchedText,
     Slider,
     SteppedSlider,
     VerticalSlider,
@@ -14938,6 +15189,8 @@ fn unlisted_info(state: &State, key: UnlistedKey) -> String {
         UnlistedKey::PickList => pick_list_info(state),
         UnlistedKey::ColourComboBox => colour_combo_box_info(state),
         UnlistedKey::ComboBox => combo_box_info(state),
+        UnlistedKey::IconDropDown => icon_drop_down_info(state),
+        UnlistedKey::MatchedText => matched_text_info(state),
         UnlistedKey::Slider => slider_info(state),
         UnlistedKey::SteppedSlider => stepped_slider_info(state),
         UnlistedKey::VerticalSlider => vertical_slider_info(state),
@@ -18787,6 +19040,14 @@ fn disabled_buttons_info(state: &State) -> String {
         next.button
             .body(ButtonQuery::primary().state(WidgetState::DISABLED)),
     );
+    // The push button's where the theme states no destructive one.
+    let destructive = (
+        "button.body(NONE; variant=Destructive)",
+        next.button.body(ButtonQuery::destructive()),
+        "button.body(DISABLED; variant=Destructive)",
+        next.button
+            .body(ButtonQuery::destructive().state(WidgetState::DISABLED)),
+    );
     let classes: [(&str, ButtonStyle, _, [&'static str; 3]); 3] = [
         (
             "styles::button_primary",
@@ -18803,7 +19064,7 @@ fn disabled_buttons_info(state: &State) -> String {
         (
             "styles::button_danger",
             boxed(native_theme_iced::styles::button_danger(next)),
-            &plain,
+            &destructive,
             ["danger bg", "danger text", "danger border"],
         ),
     ];
@@ -20163,6 +20424,151 @@ fn colour_combo_box_info(state: &State) -> String {
     )
 }
 
+/// The rows of the Selection page's drop-down with icons, the showcase's
+/// own: actions whose icons the tool bar's buttons load.
+const ACTION_ROWS: [&str; 4] = ["Copy", "Paste", "Delete", "Edit"];
+
+/// The icon of `row`, one of [`ACTION_ROWS`], in the chosen icon set; `None`
+/// where the set lacks it or gives an image.
+fn action_icon(icons: &ChromeIcons, row: &str) -> Option<native_theme_iced::widgets::Icon> {
+    let icon = match row {
+        "Copy" => &icons.copy,
+        "Paste" => &icons.paste,
+        "Delete" => &icons.delete,
+        "Edit" => &icons.edit,
+        _ => return None,
+    };
+    widget_icon(icon.as_ref()?, icons.system)
+}
+
+/// The Widget Info of the Selection page's drop-down with icons.
+fn icon_drop_down_info(state: &State) -> String {
+    let next = state.shown();
+    let none = WidgetState::NONE;
+    let c = &next.combo_box;
+    let field = c.field(none);
+    let own = c.item_icon(none);
+    let list = next.list.item_icon(none);
+    let states = |icon: &native_theme::IconStyle, bit| icon.stated.contains(bit);
+    let colours: Vec<Paint> = [
+        toggle_paint(
+            "field",
+            "DropDown",
+            "field",
+            "combo_box.field(NONE).fill",
+            drawn_fill(&field),
+        ),
+        Some(toggle_edge(
+            "field line",
+            "DropDown",
+            "field",
+            "combo_box.field(NONE).stroke",
+            &field,
+            &stroke_zero(&field, "combo_box.field(NONE)"),
+        )),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    let size = if states(&own, IconStated::SIZE) {
+        format!("{}, combo_box.item_icon(NONE).size", px_text(own.size))
+    } else if let Some(size) = next.list.icon_size {
+        format!("{}, list.icon_size", px_text(size))
+    } else if states(&list, IconStated::SIZE) {
+        format!("{}, list.item_icon(NONE).size", px_text(list.size))
+    } else {
+        "the svg's own: combo_box.item_icon(NONE).size and list.icon_size unstated".to_owned()
+    };
+    let gap = match (c.item_icon_text_gap, next.list.icon_text_gap) {
+        (Some(gap), _) => format!("{}, combo_box.item_icon_text_gap", px_text(gap)),
+        (None, Some(gap)) => format!("{}, list.icon_text_gap", px_text(gap)),
+        (None, None) => {
+            "none: combo_box.item_icon_text_gap and list.icon_text_gap unstated".to_owned()
+        }
+    };
+    let room = match c.item_icon_room {
+        Some(room) => format!(
+            "as high as the larger of the icon and the text's line, {} \
+             (combo_box.item_icon_room) and the row's padding",
+            px_text(room)
+        ),
+        None => "as high as the larger of the icon and the text's line, and the row's padding: \
+                 combo_box.item_icon_room unstated"
+            .to_owned(),
+    };
+    let paint = if state.chrome_icons.system {
+        "the OS icon theme's own colours"
+    } else if states(&own, IconStated::COLOR) {
+        "combo_box.item_icon(state).color"
+    } else if states(&list, IconStated::COLOR) {
+        "list.item_icon(state).color"
+    } else {
+        "the row's text colour: combo_box.item_icon(NONE).color and \
+         list.item_icon(NONE).color unstated"
+    };
+    widget_tooltip(
+        "Drop-down with icons (DropDown::row_icon)",
+        &colours,
+        &[
+            ("icon size", size.as_str()),
+            ("icon to text", gap.as_str()),
+            ("row with an icon", room.as_str()),
+            ("list height", stated_rows::list_height(next).as_str()),
+            ("chosen row's mark", stated_rows::chosen_mark(next).as_str()),
+            ("icon paint", paint),
+            ("field", "the chosen row's text alone, with no icon"),
+        ],
+        &[(
+            "an icon that is an image",
+            "not shown: widgets::Icon takes an svg, and SF Symbols and Segoe Fluent are \
+             given as pixels",
+        )],
+    )
+}
+
+/// The rows the Selection page's search finds, the showcase's own.
+const MATCH_ROWS: [&str; 5] = ["Adwaita", "Breeze", "Breeze Dark", "Papirus", "Yaru"];
+
+/// The Widget Info of the Selection page's search.
+fn matched_text_info(state: &State) -> String {
+    let next = state.shown();
+    let fill = next.colors.find_highlight.map(iced_colour);
+    let colours: Vec<Paint> = fill
+        .map(|fill| {
+            Paint::leaf(
+                "match fill",
+                "crate::widgets::match_highlighted (match), colors.find_highlight",
+                fill,
+            )
+        })
+        .into_iter()
+        .collect();
+    let text = themed_font_row("typography.body", &next.typography.body);
+    let unmarked = (
+        "match fill",
+        "none stated: the theme states no colors.find_highlight, so a match is not marked",
+    );
+    let rows = (
+        "search",
+        "the application's: the showcase keeps the rows that hold what is typed (combo_rows), \
+         and match_highlighted marks it in each, in either case",
+    );
+    let lines = if fill.is_some() {
+        vec![rows]
+    } else {
+        vec![unmarked, rows]
+    };
+    widget_tooltip(
+        "Search matches (match_highlighted)",
+        &colours,
+        &[
+            ("text", text.as_str()),
+            ("letters", "in the text's own colour"),
+        ],
+        &lines,
+    )
+}
+
 /// Why a menu's frame is 0 wide where it is ([`stroke_zero`]): its border
 /// is `menu.panel(NONE)`'s stroke where that states one, else
 /// `popover.panel`'s, as `native_theme_iced::styles::menu` and
@@ -20420,6 +20826,8 @@ fn combo_box_info(state: &State) -> String {
             ("text", text.as_str()),
             ("arrow column", column.as_str()),
             ("list rows", rows.as_str()),
+            ("list height", stated_rows::list_height(next).as_str()),
+            ("chosen row's mark", stated_rows::chosen_mark(next).as_str()),
             ("keys", combo_box_keys(next)),
         ],
         &[(
@@ -20795,6 +21203,63 @@ fn view_selection(state: &State) -> Element<'_, Message> {
         .into(),
     );
 
+    let actions: Element<'_, Message> = match native_theme_iced::widgets::DropDown::new(
+        next,
+        &ACTION_ROWS,
+        Some(&state.action_selected),
+        Message::ActionSelected,
+    ) {
+        Ok(ours) => ours
+            .row_icon(|row| action_icon(&state.chrome_icons, row))
+            .themed_font(&combo_label, |ours, font| ours.font(font))
+            .into(),
+        Err(unmapped) => text(format!("The drop-down is not drawn: {unmapped}"))
+            .body(next)
+            .into(),
+    };
+    let action_list = hoverable(
+        UnlistedKey::IconDropDown,
+        column![
+            title("Drop-down with icons"),
+            actions,
+            caption(format!("Selected: {}", state.action_selected)),
+        ]
+        .spacing(gap.widget)
+        .into(),
+    );
+
+    // The rows that hold what is typed, each match in them marked.
+    let body = &typography.body;
+    let found = combo_rows(&MATCH_ROWS, &state.match_query)
+        .into_iter()
+        .map(|row| {
+            let marked: text::Rich<'_, std::convert::Infallible, Message> =
+                native_theme_iced::widgets::match_highlighted(next, row, &state.match_query);
+            marked
+                .size(body.size_px)
+                .line_height(iced::Pixels(line_box(typography, body)))
+                .themed_font(body, |marked, font| marked.font(font))
+                .into()
+        });
+    let search = hoverable(
+        UnlistedKey::MatchedText,
+        column![
+            title("Search matches: type to see the match"),
+            themed_text_field(
+                next,
+                "Search the icon themes…",
+                &state.match_query,
+                Some(Message::MatchTyped),
+                None,
+                false,
+                Length::Fixed(250.0),
+            ),
+            iced::widget::Column::with_children(found),
+        ]
+        .spacing(gap.widget)
+        .into(),
+    );
+
     // The rules between the groups `separator.thickness` thick, in
     // `native_theme_iced::styles::rule`'s colour.
     let thickness = next.separator.thickness;
@@ -20813,7 +21278,11 @@ fn view_selection(state: &State) -> Element<'_, Message> {
                 divider(),
                 colour_combo,
                 divider(),
-                combos
+                combos,
+                divider(),
+                action_list,
+                divider(),
+                search
             ]
             .spacing(gap.section)
             .width(Fill),
@@ -21784,14 +22253,17 @@ fn status_classes_info(state: &State) -> String {
     widget_tooltip(
         "Status Classes",
         &colours,
-        &[(
-            "geometry",
-            "a status box in the theme's corners and line, a status's \
-             message.container of its kind's, iced's own class's (no line, \
-             corners of 2) where unstated, the accent's and the secondary \
-             role's iced's own (styles::container_status); a box, a bar and a \
-             button in their class's own",
-        )],
+        &[
+            (
+                "geometry",
+                "a status box in the theme's corners and line, a status's \
+                 message.container of its kind's, iced's own class's (no line, \
+                 corners of 2) where unstated, the accent's and the secondary \
+                 role's iced's own (styles::container_status); a box, a bar and a \
+                 button in their class's own",
+            ),
+            ("message text", stated_rows::message_text(next).as_str()),
+        ],
         &[(
             "text on a status",
             "colors.<status>.foreground where the theme states it \
@@ -21912,14 +22384,19 @@ fn role_dialog<'a>(state: &'a State, window: Element<'a, Message>) -> Element<'a
         })
         .collect();
     let body = || {
-        tagged(
-            "overlays-role-dialog-content",
-            text(
-                "A row of four roles, in the theme's order of roles, or as given where it states \
-                 none.",
-            )
-            .body(r),
+        let line = text(
+            "A row of four roles, in the theme's order of roles, or as given where it states \
+             none.",
         )
+        .body(r);
+        // The body stands where `dialog.text_align` puts it: in the middle
+        // of the dialog only as wide as its room.
+        let line = match native_theme_iced::widgets::dialog_text_align(r, true) {
+            Some(align @ iced::alignment::Horizontal::Center) => line.width(Fill).align_x(align),
+            Some(align) => line.align_x(align),
+            None => line,
+        };
+        tagged("overlays-role-dialog-content", line)
     };
     let made = |base: Element<'a, Message>| {
         Dialog::new(r, base, body())
@@ -22009,6 +22486,33 @@ fn margin_where_unstated(r: &native_theme::ResolvedTheme, part: &PartStyle) -> P
     }
 }
 
+/// The Popover box's "Open" and the popover it opens on the installed theme:
+/// the connector's `widgets::AnchoredPopover`, under its button, or above it
+/// where the window has no room there, with the theme's arrow where
+/// `popover.arrow` states its size. A second press on the button, a press
+/// elsewhere and Escape close it. Where the connector draws no popover for
+/// the theme, a text naming why.
+fn popover_on_open(state: &State) -> Element<'static, Message> {
+    use native_theme_iced::widgets::{AnchoredPopover, ButtonKind};
+    let next = state.shown();
+    let open = themed_button(
+        next,
+        ButtonKind::Plain,
+        false,
+        || TextLine::new(next, &next.button.label(WidgetState::NONE), "Open").into(),
+        Some(Message::ShowPopover(!state.popover)),
+    );
+    let content = container(text("A press elsewhere closes it.").body(next))
+        .padding(margin_where_unstated(next, &next.popover.panel));
+    match AnchoredPopover::new(next, open, content, tooltip::Position::Bottom) {
+        Ok(popover) => popover
+            .open(state.popover)
+            .on_dismiss(Message::ShowPopover(false))
+            .into(),
+        Err(unmapped) => text(format!("Popover: {unmapped}")).body(next).into(),
+    }
+}
+
 /// The Display page's boxes on the installed 0.8.0 theme: a popover, a
 /// status bar, a tool bar, a card with the theme's close button in its
 /// head (`native_theme_iced::widgets::close_button`) and a dialog panel,
@@ -22046,6 +22550,11 @@ fn boxes(state: &State) -> Element<'_, Message> {
             );
             let open = tagged("overlays-role-dialog-trigger", open);
             row![text(name).body(next), open]
+                .spacing(gap.widget)
+                .align_y(iced::Center)
+                .into()
+        } else if name == "Popover" {
+            row![text(name).body(next), popover_on_open(state)]
                 .spacing(gap.widget)
                 .align_y(iced::Center)
                 .into()
@@ -22135,6 +22644,13 @@ fn boxes_info(state: &State) -> String {
                  where the set has no close icon",
             ),
             (
+                "popover",
+                "crate::widgets::AnchoredPopover — the Popover box's Open: popover.panel's \
+                 box under its button, on another side where the window has no room there, \
+                 with popover.arrow at the button's middle where the theme states its least \
+                 size; in by popover.panel's transition, out by popover.exit_transition",
+            ),
+            (
                 "dialog buttons",
                 "crate::widgets::Dialog::buttons — the Dialog box's Open: Help, OK, \
                  Apply and Cancel by their roles, in dialog.button_places' order (the \
@@ -22143,6 +22659,9 @@ fn boxes_info(state: &State) -> String {
                  button as dialog.default_button states it (kde-breeze's none, K377), \
                  OK where it states none",
             ),
+            ("dialog row", stated_rows::dialog_row(next).as_str()),
+            ("dialog text", stated_rows::dialog_text(next).as_str()),
+            ("window", stated_rows::window_states(next).as_str()),
         ],
         &[],
     )
@@ -23111,7 +23630,10 @@ fn view_layout<'a>(state: &'a State) -> Element<'a, Message> {
         .spacing(split_width)
         .on_click(Message::PaneClicked)
         .on_drag(Message::PaneDragged)
-        .on_resize(split_width, Message::PaneResized)
+        .on_resize(
+            native_theme_iced::widgets::pane_grid_leeway(next).unwrap_or(split_width),
+            Message::PaneResized,
+        )
         .themed_style(
             native_theme_iced::styles::pane_grid(next),
             |panes, style| panes.style(style),
@@ -24893,6 +25415,7 @@ fn aw_date_picker_info(state: &State) -> String {
                 "has a date of its own: the picker keeps what it was moved to until OK \
                  hands it to the page",
             ),
+            ("days", stated_rows::calendar_days(next).as_str()),
             ("text size", "typography.body.size, DatePicker::font_size"),
             (
                 "right to left",
@@ -24917,7 +25440,7 @@ fn aw_date_picker_info(state: &State) -> String {
             (
                 "holidays, today, the cells",
                 "no colour for a Sunday or for today, and iced_aw lays the cells itself, \
-                 each filled as a pill (calendar.* has no receiver)",
+                 each filled as a pill",
             ),
             (
                 "OK and Cancel",
@@ -25187,7 +25710,8 @@ fn aw_menu_info(state: &State) -> String {
                  the pointer and menu.item_label(PRESSED).color on \
                  menu.item(PRESSED).fill pressed, outlined by the state's \
                  stroke where a rule states it; menu.item_label(DISABLED).color \
-                 disabled; iced's own flat button's where a state is unstated; \
+                 disabled; the label at rest where HOVER or PRESSED is unstated, \
+                 iced's own flat button's where DISABLED is; \
                  a title menu_title, menu_bar.item(HOVER).fill under the \
                  pointer and while iced_aw marks its menu open, lettered \
                  menu_bar.item_label(HOVER).color, with no outline, \
@@ -25197,12 +25721,14 @@ fn aw_menu_info(state: &State) -> String {
                  menu.item_label(HOVER).color and \
                  menu.item_label(DISABLED).color",
             ),
+            ("checked row's mark", stated_rows::menu_mark(next).as_str()),
             (
                 "submenu arrow",
                 "the showcase's own at the end of a row that opens a menu, as iced_aw \
-                 draws none: marks.arrow in menu.submenu_arrow(NONE)'s size, stroke and \
+                 draws none: menu.submenu_arrow_shape, marks.arrow where unstated, in \
+                 menu.submenu_arrow(NONE)'s size, stroke and \
                  colour, in every state of the row, whose button tells it none; iced's \
-                 own chevron where either is unstated; in the middle of \
+                 own chevron where no shape or no size is stated; in the middle of \
                  menu.arrow_column where stated, else before the item padding",
             ),
             (
@@ -25460,7 +25986,7 @@ fn side_bar_info(state: &State) -> String {
         Some(native_theme::SidebarWidth::Fixed(width)) => {
             format!("{}, sidebar.width", px_text(width))
         }
-        Some(_) => "the widest row's: sidebar.width a part of the window's, not drawn".to_owned(),
+        Some(_) => "a part of the window's width, sidebar.width".to_owned(),
         None => "the widest row's: sidebar.width unstated".to_owned(),
     };
     let gap = match s.item_gap {
@@ -28190,9 +28716,13 @@ fn subscription(state: &State) -> Subscription<Message> {
     // Animation tick: the Icons page's animated icons, and the Basic page's
     // spinner, which animates with the time since `animation_start`.
     let icons_animate = state.active_tab == Tab::Icons && state.indicator.is_some();
+    // Under reduced motion it goes on only where the theme states so.
+    let goes_on = state.active_tab == Tab::Basic
+        && (state.basic_spinner.as_ref())
+            .is_some_and(|spinner| spinner.is_moving(state.motion_reduced()));
     // A hover waiting out INFO_SETTLE is promoted on the next tick: the
     // animation's where it runs, else one of the same period.
-    if (icons_animate || state.active_tab == Tab::Basic) && !state.motion_reduced() {
+    if goes_on || (icons_animate || state.active_tab == Tab::Basic) && !state.motion_reduced() {
         subs.push(iced::time::every(TICK).map(|_| Message::AnimationTick));
     } else if state.pending.is_some() {
         subs.push(iced::time::every(TICK).map(|_| Message::InfoSettleTick));
@@ -28209,6 +28739,11 @@ fn subscription(state: &State) -> Subscription<Message> {
     subs.push(native_theme_iced::window_scale_changes().map(Message::WindowScaleChanged));
     // The window's focus, which decides a selected row's pair.
     subs.push(iced::window::events().filter_map(window_message));
+    // The system's change between light and dark, with which Windows' title
+    // bar takes its scheme ([`gives_title_bar`]).
+    if ON_WINDOWS {
+        subs.push(iced::system::theme_changes().map(system_scheme_changed));
+    }
 
     // The OS theme's changes, in every colour mode, as the gpui showcase
     // follows them: under a picked Light or Dark the OS still owns the
@@ -28236,6 +28771,11 @@ fn subscription(state: &State) -> Subscription<Message> {
     }
 
     Subscription::batch(subs)
+}
+
+/// The message a change of the system's scheme sends.
+fn system_scheme_changed(_: iced::theme::Mode) -> Message {
+    Message::SystemSchemeChanged
 }
 
 /// The message a window's event sends: its focus, which decides the state
@@ -29514,8 +30054,10 @@ mod tests {
     /// one's #fcfcfc, 98 of the red), not in the tool bar's
     /// disabled text, which that part's colour is;
     /// under macos-tahoe, which states a colour and no greys, both halves are
-    /// drawn in it ([`disabled_tool_tint`]). The icon theme is a fixture, so
-    /// on every host.
+    /// drawn in it ([`disabled_tool_tint`]); under adwaita, whose text and
+    /// disabled colour are translucent, a symbolic one too, its alpha laid
+    /// once: loaded in the text's own alpha it would be paler. The icon theme
+    /// is a fixture, so on every host.
     #[cfg(target_os = "linux")]
     #[test]
     fn an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_grey() -> std::io::Result<()>
@@ -29523,6 +30065,7 @@ mod tests {
         const NAME: &str =
             "tests::an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_grey";
         const STYLED: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><style id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Text" fill="currentColor" d="M3 3h8v16H3z"/><path fill="#d42235" d="M11 3h8v16h-8z"/></svg>"##;
+        const SYMBOLIC: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><path fill="#2e3436" d="M3 3h16v16H3z"/></svg>"##;
         if native_theme_test_fixtures::in_child() {
             for (preset, mode, set, greys) in [
                 ("kde-breeze", AppColorMode::Light, "styled", Some([37, 98])),
@@ -29533,6 +30076,7 @@ mod tests {
                     Some([252, 98]),
                 ),
                 ("macos-tahoe", AppColorMode::Light, "styled", None),
+                ("adwaita", AppColorMode::Light, "symbolic", None),
             ] {
                 let what = format!("{preset} {mode:?}");
                 let mut state = State::default();
@@ -29598,6 +30142,11 @@ mod tests {
                     icons,
                     "styled-dark",
                     &[("document-save", &STYLED.replace("#232629", "#fcfcfc"))],
+                )?;
+                native_theme_test_fixtures::write_scalable_theme(
+                    icons,
+                    "symbolic",
+                    &[("document-save-symbolic", SYMBOLIC)],
                 )
             },
         )
@@ -30943,8 +31492,9 @@ mod tests {
         fn hinted() -> native_theme::Result<native_theme::Theme> {
             let hinting = Some(native_theme::FontHinting::Full);
             let mut system = native_theme::SystemOverrides::default();
-            system.text_rendering =
-                Some(native_theme::TextRendering::new(None, hinting, None, None));
+            system.text_rendering = Some(native_theme::TextRendering::new(
+                None, hinting, None, None, None,
+            ));
             os_read_of(Preset::KdeBreeze, |_| {}).map(|read| read.with_system_overrides(system))
         }
         let mut state = started_with_os("the_theme_is_resolved_for_the_windows_scale", hinted);
@@ -31245,6 +31795,158 @@ mod tests {
             state.accessibility.text_scaling_factor, 2.0,
             "System draws the new read's preferences"
         );
+    }
+
+    /// The title bar Windows draws takes the scheme of the theme shown, not
+    /// the system's, when that scheme changes, at each activation of the
+    /// window, when the system's scheme changes and at the theme watcher's
+    /// event (backlog 4946): the OS is light here and the theme a fixed dark
+    /// one. Without the calls winit's own, in the system's scheme, is the
+    /// last. What a call shows is a run on Windows to show.
+    #[test]
+    fn a_dark_themes_title_bar_stays_dark_under_a_light_system() {
+        let mut state = started_with_os(
+            "a_dark_themes_title_bar_stays_dark_under_a_light_system",
+            || os_read_with(|ctx| ctx.scheme = Scheme::Light),
+        );
+        // The calls of `title_bar::show_scheme`, and the last one's scheme.
+        let (dark, light) = ((1, Some(Scheme::Dark)), (1, Some(Scheme::Light)));
+        let _ = title_bar::take_asked();
+        for (message, asked) in [
+            (Message::ColorModeSelected(AppColorMode::Dark), dark),
+            (Message::WindowFocusChanged(true), dark),
+            (Message::WindowFocusChanged(false), (0, None)),
+            (Message::SystemSchemeChanged, dark),
+            (Message::ReloadSystemTheme, dark),
+            (Message::ColorModeSelected(AppColorMode::Light), light),
+        ] {
+            let event = format!("{message:?}");
+            let _ = messages_of(update(&mut state, message));
+            assert_eq!(title_bar::take_asked(), asked, "{event}");
+        }
+    }
+
+    /// The messages `task` sends, its window actions run as iced's runtime
+    /// runs them, on a window of no platform; no other action is run.
+    fn messages_of(task: iced::Task<Message>) -> Vec<Message> {
+        use iced::window::raw_window_handle::{
+            DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
+        };
+        use iced_test::futures::futures::{StreamExt, executor::block_on};
+        use iced_test::runtime::{Action, window::Action as WindowAction};
+        struct NoPlatform;
+        impl HasWindowHandle for NoPlatform {
+            fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+                Err(HandleError::NotSupported)
+            }
+        }
+        impl HasDisplayHandle for NoPlatform {
+            fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
+                Err(HandleError::NotSupported)
+            }
+        }
+        let mut messages = Vec::new();
+        let Some(mut stream) = iced_test::runtime::task::into_stream(task) else {
+            return messages;
+        };
+        while let Some(action) = block_on(stream.next()) {
+            match action {
+                Action::Output(message) => messages.push(message),
+                Action::Window(WindowAction::GetLatest(channel)) => {
+                    let _ = channel.send(Some(iced::window::Id::unique()));
+                }
+                Action::Window(WindowAction::Run(_, run)) => run(&NoPlatform),
+                _ => {}
+            }
+        }
+        messages
+    }
+
+    /// The showcase hears of the system's change between light and dark,
+    /// with which winit gives the title bar the system's scheme: its
+    /// subscription holds iced's own, under the identity iced tells
+    /// subscriptions apart by. Without it only the next activation would
+    /// give the title bar the theme's scheme again.
+    #[test]
+    fn the_systems_change_of_scheme_is_subscribed_to() {
+        use iced::advanced::subscription::{Hasher, into_recipes};
+        use std::hash::Hasher as _;
+        let identities = |subscription: Subscription<Message>| -> Vec<u64> {
+            into_recipes(subscription)
+                .iter()
+                .map(|recipe| {
+                    let mut hasher = Hasher::default();
+                    recipe.hash(&mut hasher);
+                    hasher.finish()
+                })
+                .collect()
+        };
+        let own = identities(iced::system::theme_changes().map(system_scheme_changed));
+        assert_eq!(own.len(), 1, "iced's subscription is one");
+        let showcase = identities(subscription(&State::default()));
+        assert!(
+            own.iter().all(|identity| showcase.contains(identity)),
+            "the showcase does not subscribe to the system's scheme"
+        );
+    }
+
+    /// An activation of the window reads the settings no event reports, and
+    /// the OS theme with them only where they differ from the last ones read
+    /// ([`State::on_unwatched_settings`]). `None`, no reading yet, stands for
+    /// other settings, as every reading differs from it: on a platform whose
+    /// events report everything two readings are always equal. Without the
+    /// comparison each activation would read the theme, without the task none
+    /// would; a run that does not watch the OS theme, a capture, sends none.
+    #[cfg(feature = "watch")]
+    #[test]
+    fn an_activation_reads_the_os_theme_where_an_unreported_setting_changed() {
+        let reads = || OS_READS.with(std::cell::Cell::get);
+        OS_READS.with(|reads| reads.set(0));
+        let mut state = started_with_os(
+            "an_activation_reads_the_os_theme_where_an_unreported_setting_changed",
+            counted_read,
+        );
+        assert_eq!(reads(), 1, "startup");
+        let mut units = |watched| {
+            state.watch_os_theme = watched;
+            update(&mut state, Message::WindowFocusChanged(true)).units()
+        };
+        assert_eq!(
+            units(true),
+            units(false) + 1,
+            "an activation sends no reading of the settings"
+        );
+
+        let now = UnwatchedSettings::read();
+        state.unwatched = None;
+        let _ = update(&mut state, Message::UnwatchedSettingsRead(now.clone()));
+        assert_eq!(reads(), 2, "changed settings");
+        assert_eq!(state.unwatched, Some(now.clone()));
+        let _ = update(&mut state, Message::UnwatchedSettingsRead(now));
+        assert_eq!(reads(), 2, "unchanged settings");
+    }
+
+    /// An activation's reading of the settings no event reports ends one
+    /// still under way: that one could else come after the newer one and be
+    /// kept as the last, and a later activation would miss the change back
+    /// to it.
+    #[cfg(feature = "watch")]
+    #[test]
+    fn a_newer_reading_ends_an_older_one() {
+        let mut state = State {
+            watch_os_theme: true,
+            ..State::default()
+        };
+        let older = update(&mut state, Message::WindowFocusChanged(true));
+        let newer = update(&mut state, Message::WindowFocusChanged(true));
+        let sent = |task| {
+            messages_of(task)
+                .iter()
+                .filter(|message| matches!(message, Message::UnwatchedSettingsRead(_)))
+                .count()
+        };
+        assert_eq!(sent(older), 0, "the older reading");
+        assert_eq!(sent(newer), 1, "the newer reading");
     }
 
     /// The iced theme's `is_dark` (which the window's title bar follows) is
@@ -43787,6 +44489,14 @@ mod tests {
                 !stated,
                 "{preset}: {lines:?}"
             );
+            // Stated beside each other, the line says so.
+            let mut r = state.shown().clone();
+            r.input.step_buttons = Some(native_theme::StepButtons::Row);
+            let line = number_steps_line(&r);
+            assert!(
+                line.contains("beside each other") && !line.contains("one over the other"),
+                "{preset}: {line}"
+            );
         }
     }
 
@@ -44078,6 +44788,31 @@ mod tests {
             let _ = update(&mut state, Message::RoleDialogPressed(index));
             assert_eq!(!state.role_dialog, closes, "button {index}");
         }
+        Ok(())
+    }
+
+    /// The Display page's popover is there while it is open and not while it
+    /// is closed, clear of its button's text; a dialog that opens closes it.
+    #[test]
+    fn the_popover_opens_clear_of_its_button() -> Result<(), String> {
+        let mut state = page_state("kde-breeze", Tab::Display);
+        let found = |state: &State, label: &str| {
+            let mut ui = interface(state);
+            (texts(&mut ui).into_iter())
+                .find(|(content, _)| content == label)
+                .map(|(_, bounds)| bounds)
+        };
+        let said = "A press elsewhere closes it.";
+        assert_eq!(found(&state, said), None);
+        let _ = update(&mut state, Message::ShowPopover(true));
+        let popover = found(&state, said).ok_or("no popover")?;
+        let button = found(&state, "Open").ok_or("no button")?;
+        assert!(!popover.intersects(&button), "{popover:?} over {button:?}");
+        let _ = update(&mut state, Message::ShowPopover(false));
+        assert_eq!(found(&state, said), None);
+        let _ = update(&mut state, Message::ShowPopover(true));
+        let _ = update(&mut state, Message::Open(Overlay::CommandPalette));
+        assert_eq!(found(&state, said), None);
         Ok(())
     }
 
@@ -45018,6 +45753,23 @@ mod tests {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right)),
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Right)),
         ]);
+    }
+
+    /// A notebook's scroll buttons show the chevrons GTK's do,
+    /// `pan-start-symbolic` and `pan-end-symbolic` (GN-77), and no arrow of
+    /// the navigation, `go-previous` and `go-next`, as they did before.
+    #[test]
+    fn a_notebooks_scroll_arrows_are_the_chevrons_to_its_ends() {
+        use native_theme::icons::icon_name;
+        let names = |set| SCROLL_ARROWS.map(|role| icon_name(role, set));
+        assert_eq!(
+            names(IconSet::Freedesktop),
+            [Some("pan-start-symbolic"), Some("pan-end-symbolic")]
+        );
+        assert_eq!(
+            names(IconSet::Lucide),
+            [Some("chevron-left"), Some("chevron-right")]
+        );
     }
 
     /// The Extra page's Recent row ends in the arrow of the submenu it opens,
@@ -48568,7 +49320,7 @@ mod tests {
     /// title's: under kde-breeze light with it patched to #2468ac, in
     /// #2468ac, open or not; with that label's colour alone left unstated,
     /// in iced's own flat button's disabled colour, a menu row's not standing
-    /// in, as the theme states a title's look; under adwaita light, which
+    /// in, as the theme states a title's look; under macos-tahoe light, which
     /// states none, in a menu row's disabled label, patched to #f0a014.
     #[test]
     fn a_disabled_menu_title_is_lettered_as_a_titles() -> Result<(), String> {
@@ -48596,12 +49348,12 @@ mod tests {
         let unread = native_theme::Theme::preset(Preset::KdeBreeze)
             .with_system_overrides(system)
             .resolve(&native_theme::ThemeContext::light());
-        let adwaita = loaded("adwaita", false);
-        let theme = &adwaita.current_theme;
+        let macos = loaded("macos-tahoe", false);
+        let theme = &macos.current_theme;
         let own = color_to_hex(button::text(theme, disabled).text_color);
         for (what, shown, want) in [
             ("kde-breeze, its Header set unread", &unread, own.as_str()),
-            ("adwaita", adwaita.shown(), "#f0a014"),
+            ("macos-tahoe", macos.shown(), "#f0a014"),
         ] {
             let r = with_home(shown, "menu.item_label(DISABLED).color", "#f0a014")
                 .ok_or("no patch reaches menu.item_label(DISABLED)")?;
@@ -53123,6 +53875,44 @@ mod tests {
             );
             cache = ui.into_cache();
         }
+    }
+
+    /// The Selection page shows `widgets::match_highlighted`: what is typed
+    /// into its search is marked in the rows that hold it, in
+    /// `colors.find_highlight`, which no pixel of the page has before.
+    #[test]
+    fn the_search_marks_its_matches() {
+        let mut state = page_state("kde-breeze", Tab::Selection);
+        let fill = state.shown().colors.find_highlight.map(iced_colour);
+        let Some([r, g, b, _]) = fill.map(Color::into_rgba8) else {
+            panic!("kde-breeze states no colors.find_highlight");
+        };
+        let marked = |state: &State| {
+            let (image, _, _) = frame_of(state, view(state), Size::new(WINDOW_SIZE.0, 2000.0));
+            (image.pixels())
+                .filter(|pixel| pixel.0.starts_with(&[r, g, b]))
+                .count()
+        };
+        assert_eq!(marked(&state), 0, "nothing typed");
+        let _ = update(&mut state, Message::MatchTyped("BREE".to_owned()));
+        assert!(marked(&state) > 0, "two rows hold it");
+        let _ = update(&mut state, Message::MatchTyped("no row".to_owned()));
+        assert_eq!(marked(&state), 0, "no row holds it");
+    }
+
+    /// Each row of the Selection page's drop-down with icons has one of a
+    /// bundled set, and a row chosen reaches the state.
+    #[test]
+    fn the_drop_down_s_rows_have_icons() {
+        let mut state = page_state("kde-breeze", Tab::Selection);
+        let r = state.shown().clone();
+        let icons = load_chrome_icons(&IconSetChoice::Material, &r, IconSet::Material, 1.0);
+        for row in ACTION_ROWS {
+            assert!(action_icon(&icons, row).is_some(), "{row}");
+            let _ = update(&mut state, Message::ActionSelected(row));
+            assert_eq!(state.action_selected, row);
+        }
+        assert!(action_icon(&icons, "Cut").is_none());
     }
 
     /// The "Custom…" colour row opens a picker and leaves the row chosen

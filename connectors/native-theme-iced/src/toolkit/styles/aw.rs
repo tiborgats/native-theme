@@ -525,6 +525,8 @@ pub(crate) fn labeled_frame_from(
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct DatePickerSource {
     pub panel: BoxSource,
+    /// The fill of a day at rest, where the theme states one.
+    pub day: Option<Color>,
     pub label: Option<Color>,
     pub attenuated: Option<Color>,
     pub selected: (Option<Color>, Option<Color>),
@@ -550,9 +552,10 @@ pub(crate) fn date_picker_from(
         ));
         // The panel shows under a day at rest: `iced_aw` fills each day over
         // it (src/widget/overlay/date_picker.rs, fn day_table).
-        let day = match d.panel.background {
-            Some(_) => Background::Color(Color::TRANSPARENT),
-            None => rest.day_background,
+        let day = match (d.day, d.panel.background) {
+            (Some(fill), _) => Background::Color(fill),
+            (None, Some(_)) => Background::Color(Color::TRANSPARENT),
+            (None, None) => rest.day_background,
         };
         let label = d.label.unwrap_or(rest.text_color);
         let (day_background, text_color) = match status {

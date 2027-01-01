@@ -80,16 +80,19 @@ fn side_bar_items(r: &ResolvedTheme) -> Mapped<Vec<Look>> {
 /// menu's panel's for a drop-down's rows, whose list has them too; else none.
 #[test]
 fn unstated_corners_are_the_styles_own() -> text_field::tests::TestResult {
-    let table: [(&str, Read, [f32; 6]); 10] = [
+    // Under material-3 and ios-13, the last of `PRESETS`, which state none
+    // of them.
+    const SILENT: usize = PRESETS.len() - 2;
+    let table: [(&str, Read, [f32; 2]); 10] = [
         (
             "slider, groove",
             |r| slider_parts(r, |parts| parts.track.clone()),
-            [2.0; 6],
+            [2.0; 2],
         ),
         (
             "slider, filled part",
             |r| slider_parts(r, |parts| parts.active_track.clone()),
-            [2.0; 6],
+            [2.0; 2],
         ),
         (
             "progress bar, groove",
@@ -99,7 +102,7 @@ fn unstated_corners_are_the_styles_own() -> text_field::tests::TestResult {
                     .map(|enabled| Ok(progress_bar::progress_bar_look(r, enabled)?.track))
                     .collect()
             },
-            [9.0, 5.0, 6.0, 1.5, 0.0, 10.0],
+            [0.0, 10.0],
         ),
         (
             "progress bar, filled part, busy too",
@@ -108,7 +111,7 @@ fn unstated_corners_are_the_styles_own() -> text_field::tests::TestResult {
                 let (on, off) = (on?, off?);
                 Ok(vec![on.fill, on.busy, off.fill, off.busy])
             },
-            [9.0, 5.0, 6.0, 1.5, 0.0, 10.0],
+            [0.0, 10.0],
         ),
         (
             "scroll bar, groove and handle",
@@ -116,18 +119,18 @@ fn unstated_corners_are_the_styles_own() -> text_field::tests::TestResult {
                 let mut looks = Vec::new();
                 for view in [WidgetState::NONE, scroll::DISABLED_VIEW] {
                     for bar in *scroll::scroll_look(r, view)?.bars {
-                        looks.push(bar.track);
+                        looks.extend(bar.tracks);
                         looks.extend(bar.thumbs);
                     }
                 }
                 Ok(looks)
             },
-            [2.0; 6],
+            [2.0; 2],
         ),
         (
             "drop-down, list",
             |r| Ok(vec![drop_down::drop_down_look(r)?.list.panel]),
-            [0.0, 0.0, 0.0, 0.0, 4.0, 0.0],
+            [4.0, 0.0],
         ),
         (
             "drop-down, row",
@@ -135,27 +138,27 @@ fn unstated_corners_are_the_styles_own() -> text_field::tests::TestResult {
                 let rows = drop_down::drop_down_look(r)?.list.rows;
                 Ok((rows.iter().map(|row| row.highlight().clone())).collect())
             },
-            [0.0, 0.0, 0.0, 0.0, 4.0, 0.0],
+            [4.0, 0.0],
         ),
         (
             "tab bar, unselected tab",
             |r| Ok([tabs(r, false, false)?, tabs(r, true, false)?].concat()),
-            [0.0; 6],
+            [0.0; 2],
         ),
-        ("side bar, item", side_bar_items, [0.0; 6]),
+        ("side bar, item", side_bar_items, [0.0; 2]),
         (
             "side bar, panel",
             |r| {
                 let look = side_bar::side_bar_look(r, true)?;
                 Ok(vec![look.view.frame.rest().clone()])
             },
-            [0.0; 6],
+            [0.0; 2],
         ),
     ];
     let mut wrong = Vec::new();
     for (name, read, radii) in table {
         wrong.extend(faults((name, read), |column, look| {
-            let want = radii.get(column).copied()?;
+            let want = radii.get(column.checked_sub(SILENT)?).copied()?;
             (look.radii() != [want; 4]).then(|| format!("{:?}, not {want}", look.radii()))
         })?);
     }

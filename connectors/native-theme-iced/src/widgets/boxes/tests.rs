@@ -226,12 +226,10 @@ fn close_button_is_a_flat_button_with_the_close_icon() -> TestResult {
             (Some(_), Some(ours)) => {
                 bundled += usize::from(is_bundled);
                 let size = ButtonKind::Flat.icon_size(&r);
-                let named = |name| crate::icons::named_icon_to_svg_handle(&r, name, size);
+                let named = |name| crate::icons::named_icon_to_tint(&r, name, size);
                 let handle = named("window-close-symbolic")
                     .filter(|_| named("window-close").is_some())
-                    .or_else(|| {
-                        crate::icons::role_icon_to_svg_handle(&r, IconRole::WindowClose, size)
-                    })
+                    .or_else(|| crate::icons::role_icon_to_tint(&r, IconRole::WindowClose, size))
                     .ok_or_else(|| format!("{preset:?}: the named close icon does not load"))?;
                 let want: El<'_> =
                     Button::icon_only(&r, ButtonKind::Flat, Icon::in_text_color(handle))?
@@ -260,6 +258,36 @@ fn close_button_is_a_flat_button_with_the_close_icon() -> TestResult {
     assert!(
         bundled > 0,
         "no preset of a bundled set states a close icon"
+    );
+    Ok(())
+}
+
+/// Under adwaita, whose text is translucent, the close button's icon is the
+/// text's alpha once: drawn as one loaded in no colour. Loaded in the text's
+/// colour, its alpha with it, and tinted in the text again, it would be paler.
+#[test]
+fn the_close_icon_takes_a_translucent_texts_alpha_once() -> TestResult {
+    let mut r = Model::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    r.icons.set = native_theme::icons::IconSet::Material;
+    let text = r.colors.window.foreground.ok_or("no text colour")?;
+    assert!(text.a < 1.0, "an opaque text shows nothing");
+    let plain = crate::icons::custom_icon_to_svg_handle(
+        &IconRole::WindowClose,
+        r.icons.set,
+        None,
+        None,
+        None,
+    )
+    .ok_or("Material has no close icon")?;
+    let want: El<'_> = Button::icon_only(&r, ButtonKind::Flat, Icon::in_text_color(plain))?
+        .on_press_maybe(Some(()))
+        .into();
+    let ours: El<'_> = close_button(&r, ())?.ok_or("no close button")?;
+    let room = Size::new(100.0, 100.0);
+    let (mut ours, mut want) = (Window::new(ours, room)?, Window::new(want, room)?);
+    assert!(
+        shot(&mut ours) == shot(&mut want),
+        "the alpha is laid twice"
     );
     Ok(())
 }

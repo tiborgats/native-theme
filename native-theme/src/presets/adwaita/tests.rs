@@ -282,7 +282,10 @@ fn under_high_contrast_the_default_border_is_the_text_at_half() {
             .preserve_palette_in_high_contrast(true)
             .resolve(&ctx.clone().with_contrast(Contrast::High));
         assert_eq!(laid.colors.window.border, Some(p.border));
-        assert_eq!(laid.separator.color, line);
+        // a line with no palette slot of its own is the palette's text at the same half
+        let half = Color::from_srgb8(0x20, 0x18, 0x10, 0x80);
+        assert_eq!(half.with_alpha(1.0), p.foreground);
+        assert_eq!(laid.separator.color, half);
         assert_eq!(
             laid.menu.separator(WidgetState::NONE).fill,
             Paint::Solid(p.border)

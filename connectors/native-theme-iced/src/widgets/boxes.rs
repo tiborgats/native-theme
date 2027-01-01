@@ -310,10 +310,11 @@ where
     Renderer: svg::Renderer + image::Renderer<Handle = image::Handle> + 'a,
 {
     let size = crate::icons::on_display(r, kind.icon_size(r))?;
-    let named = |name| crate::icons::named_icon_to_svg_handle(r, name, size);
-    let (handle, over) = match (named("window-close-symbolic"), named("window-close")) {
+    let at_rest = crate::icons::named_icon_to_tint(r, "window-close-symbolic", size);
+    let over = crate::icons::named_icon_to_svg_handle(r, "window-close", size);
+    let (handle, over) = match (at_rest, over) {
         (Some(at_rest), Some(over)) => (at_rest, Some(Icon::in_own_colors(over))),
-        _ => match crate::icons::role_icon_to_svg_handle(r, IconRole::WindowClose, size) {
+        _ => match crate::icons::role_icon_to_tint(r, IconRole::WindowClose, size) {
             Some(handle) => (handle, None),
             None => return Ok(None),
         },

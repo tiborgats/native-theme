@@ -20,30 +20,41 @@ use native_theme::{
     TextStated, TextStyle, WidgetState,
 };
 
+use self::chosen::CheckLook;
+use self::icons::{IconLook, RowIcons};
 use super::appear::{Appear, Comings, overlay_index};
 use super::baseline::{Baseline, line_top};
+use super::button::Icon;
 use super::mark::{MarkPaint, Turn, Written};
-use super::row::{Label, RowLook, menu_row_height, paint_row};
+use super::paint_margin::PaintMargin;
+use super::row::{Label, RowLook, inside, menu_row_height, off_the_line, paint_row};
 use super::scroll::{Scroll, ScrollLook, scroll_look, scroll_with};
 use super::text_field::{field_rings, state_mut, state_of};
 use crate::fade::FlagRuns;
 use crate::focus_ring::{Focus, RingLook, rings_stay};
-use crate::mapping::{padding_inside, padding_with};
+use crate::mapping::{padded_as, padding_inside, padding_with_sides};
 use crate::opacity::{ink, with_opacity};
+use crate::paint::bar::Bar;
 use crate::paint::{Look, paint_part, rounded_or};
 use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::{Mapped, RingHomes, text_color_of, to_color};
 
-use edit::Edit;
-use rule::{Act, Open, Rule};
-use winui::OnClosed;
-
+mod area;
 pub(crate) mod bounding;
+mod chosen;
 pub(crate) mod edit;
+mod icons;
+#[cfg(test)]
+mod panel_tests;
 pub(crate) mod rule;
 #[cfg(test)]
 pub(crate) mod tests;
 pub(crate) mod winui;
+
+use area::ArrowArea;
+use edit::Edit;
+use rule::{Act, Open, Rule};
+use winui::OnClosed;
 
 /// What the field draws in one state.
 #[derive(Clone, Debug, PartialEq)]
@@ -59,6 +70,8 @@ pub(crate) struct FieldLook {
     pub(crate) placeholder: Option<Color>,
     /// `combo_box.chevron(q)`'s colour and opacity, where stated.
     pub(crate) arrow: MarkPaint,
+    /// `combo_box.arrow_area(q)`, the box behind the arrow, where stated.
+    area: Option<ArrowArea>,
 }
 
 impl FieldLook {
@@ -89,6 +102,8 @@ impl FieldLook {
             } else {
                 self.arrow
             },
+            area: (self.area.clone())
+                .map(|area| area.dimmed(rest.area.as_ref(), backdrop, opacity)),
         }
     }
 }
@@ -108,7 +123,8 @@ const FOCUS: [WidgetState; 3] = [
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ListLook {
     /// The panel: `combo_box.list(NONE)` where the theme states it, else
-    /// the menu's panel, its line the popover's where the menu states none.
+    /// the menu's panel, its line, its corners and its shadows each the
+    /// popover's where the menu states none.
     pub(crate) panel: Look,
     /// The room between the panel's outer edge and its rows: the list's
     /// padding plus its line ([`padding_inside`]), the line's width on a
@@ -117,13 +133,16 @@ pub(crate) struct ListLook {
     /// A row at rest, the current one, and the current one pressed, with
     /// their text's colour.
     pub(crate) rows: [RowLook; 3],
+    /// The bar at the start of the chosen row, `combo_box.selection_indicator`
+    /// with `SELECTED`, in the states of `rows`.
+    bars: [Option<Bar>; 3],
     /// The room between a row's outer edge and its text.
     pub(crate) row_padding: Padding,
     /// The first row's: `combo_box.first_row_padding` where stated, else
     /// [`Self::row_padding`] (K982).
     pub(crate) first_row_padding: Padding,
-    /// The height and the least height `menu.item(NONE)` states, where the
-    /// rows are the menu's; none in a list of its own.
+    /// The height and the least height of a row: its item's at rest, with the
+    /// margin above and below it.
     pub(crate) row_size: [Option<f32>; 2],
     /// The theme's text scale, above which a stated height grows.
     pub(crate) text_scale: f32,
@@ -142,8 +161,15 @@ pub(crate) struct ListLook {
     /// less the side margins (a negative one widens it), below the field
     /// by the top margin, or above it by the bottom one.
     pub(crate) room: [f32; 4],
+    /// A row's leading icon: `combo_box.item_icon`, its gap and room.
+    icons: IconLook,
+    /// The chosen row's mark, where the theme states its place.
+    check: Option<CheckLook>,
     /// `combo_box.max_rows`, where stated and above 0.
     pub(crate) max_rows: Option<u32>,
+    /// `combo_box.list(NONE).max_size`'s height, where stated: the most the
+    /// list is high, its padding in it.
+    max_height: Option<f32>,
     /// The radius of the panel's inside.
     pub(crate) inner_radius: f32,
     /// The width of the panel's line.
@@ -175,8 +201,11 @@ pub(crate) struct DropDownLook {
     pub(crate) padding: Padding,
     /// The room round the drawn field inside the widget's box: a
     /// drop-down's [`field_margin`], as Breeze draws a plain `QComboBox`'s
-    /// frame 1 inside its widget (kde-more.md K250, K254); none in an
-    /// editable combo box, whose frame is its whole widget (K254).
+    /// frame 1 inside its widget (kde-more.md K250, K254). An editable combo
+    /// box's frame is its whole widget (K254): there it is the same where
+    /// its list stands round the widget as a plain box's does
+    /// (`combo_box.edit_list_as_plain`, K909) and only its list goes by it,
+    /// else none.
     pub(crate) margin: Padding,
     /// `combo_box.field(NONE).min_size`.
     pub(crate) min: [Option<f32>; 2],
@@ -195,7 +224,8 @@ pub(crate) struct DropDownLook {
     /// where stated, which the label's room then ends before the column.
     pub(crate) arrow_inset: Option<(f32, Option<f32>)>,
     /// `marks.arrow` written at `combo_box.chevron(NONE)`'s size and
-    /// stroke, pointing down; `None` where either is unstated or cannot be
+    /// stroke, pointing down, a drop-down's own shape
+    /// (`combo_box.chevron_shape`) where stated; `None` where either is unstated or cannot be
     /// written.
     pub(crate) arrow: Option<Written>,
     /// `combo_box.chevron(NONE).size`, where stated: the glyph's size where
@@ -227,6 +257,9 @@ pub(crate) struct DropDownLook {
     pub(crate) edit_arrow: [MarkPaint; 3],
     /// That arrow's fades, where the theme states them.
     pub(crate) edit_fades: Option<FlagRuns<IconStated>>,
+    /// The box behind the editable box's arrow, in the states of
+    /// `edit_arrow`.
+    pub(crate) edit_area: [Option<ArrowArea>; 3],
     /// A colour's box in the field and in a row (`combo_box.swatch`) and
     /// the rows of a colour combo box's list, where the theme states it.
     pub(crate) swatch: Option<SwatchLook>,
@@ -314,11 +347,14 @@ impl SwatchLook {
 }
 
 /// What a colour combo box's options show: each one's colour, as a box, and
-/// whether its text stands over the box. Empty for another combo box.
+/// whether its text stands over the box. Empty for another combo box, whose
+/// rows may have icons.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Swatches<'b> {
     pub(crate) colours: &'b [Option<Color>],
     pub(crate) texted: &'b [bool],
+    /// The icons before the texts.
+    icons: RowIcons<'b>,
 }
 
 impl Swatches<'_> {
@@ -418,7 +454,7 @@ fn room_after_text(look: &DropDownLook) -> Mapped<()> {
 
 /// The field drawn in a widget's box `bounds`, `margin` inside it; none
 /// wide or high where the margins leave no room.
-fn field_in(bounds: Rectangle, margin: Padding) -> Rectangle {
+pub(crate) fn field_in(bounds: Rectangle, margin: Padding) -> Rectangle {
     let field = bounds.shrink(margin);
     Rectangle {
         width: field.width.max(0.0),
@@ -469,6 +505,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
             placeholder: text_color_of(&c.placeholder(off))
                 .or_else(|| text_color_of(&r.input.placeholder(off))),
             arrow: MarkPaint::of(&c.chevron(flags)),
+            area: ArrowArea::of(&c.arrow_area(flags))?,
         })
     };
     let [no_focus, focused, by_key] = FOCUS;
@@ -499,7 +536,14 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         .filter(|opacity| opacity.is_finite() && *opacity < 1.0)
         .map(|opacity| (opacity, r.colors.window.background.map(to_color)));
     let edit = |flags: WidgetState| MarkPaint::of(&c.edit_chevron(flags));
+    let edit_area = |flags: WidgetState| ArrowArea::of(&c.arrow_area(flags));
+    let edit_rest = edit_area(WidgetState::NONE)?;
+    let edit_off = edit_area(WidgetState::DISABLED)?.map(|area| match fade {
+        Some((opacity, Some(window))) => area.dimmed(edit_rest.as_ref(), window, opacity),
+        _ => area,
+    });
     Ok(DropDownLook {
+        edit_area: [edit_rest, edit_area(WidgetState::HOVER)?, edit_off],
         swatch: SwatchLook::of(r)?,
         enter_passes: c.list_enter_reaches_parent == Some(true),
         qt_keys: matches!(
@@ -579,8 +623,10 @@ const ROW: [WidgetState; 3] = [
 /// pressed row's highlight where `combo_box.item(HOVER)` or
 /// `(HOVER|PRESSED)` states neither a fill nor a line, which is then not
 /// drawn; the rows' text size (`combo_box.item_label(NONE).size_px`), then
-/// the renderer's own; and `combo_box.row_padding`, then iced's
-/// `button::DEFAULT_PADDING`. Empty where `r` states no `combo_box.list`,
+/// the renderer's own; and `combo_box.row_padding` where neither
+/// `combo_box.item(NONE)` nor `list.row(NONE)` states a side's padding
+/// either, then iced's `button::DEFAULT_PADDING` there. Empty where `r`
+/// states no `combo_box.list`,
 /// whose rows are the menu's, and under every preset.
 ///
 /// Requires the `widgets` feature (on by default).
@@ -609,7 +655,7 @@ pub fn drop_down_rows_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
             .intersects(PartStated::FILL | PartStated::STROKE)
     });
     let size = text_size(&c.item_label(rest)).is_none();
-    let padding = c.row_padding.is_none();
+    let padding = c.row_padding.is_none() && crate::padding_of(&padded_item(r)).contains(&None);
     labels
         .chain(rows)
         .map(|(_, home)| home)
@@ -617,6 +663,15 @@ pub fn drop_down_rows_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
         .chain(padding.then_some("combo_box.row_padding"))
         .map(crate::Unmapped)
         .collect()
+}
+
+/// `combo_box.item(NONE)`, a side of its padding it leaves unstated
+/// `list.row(NONE)`'s.
+fn padded_item(r: &ResolvedTheme) -> PartStyle {
+    padded_as(
+        r.combo_box.item(WidgetState::NONE),
+        &r.list.row(WidgetState::NONE),
+    )
 }
 
 /// The homes of a row's look by [`ROW`]'s index where the theme states
@@ -644,38 +699,51 @@ pub(super) fn in_panel_corners(m: &MenuWidget, item: PartStyle) -> PartStyle {
     }
 }
 
+/// `menu.panel(NONE)`, its line, its corners and its shadows each
+/// `popover.panel`'s where the menu states none.
+pub(super) fn menu_panel(r: &ResolvedTheme) -> PartStyle {
+    let mut panel = r.menu.panel(WidgetState::NONE);
+    let popover = &r.popover.panel;
+    let taken = popover.stated.difference(panel.stated)
+        & (PartStated::STROKE | PartStated::CORNERS | PartStated::SHADOWS);
+    if taken.contains(PartStated::STROKE) {
+        panel.stroke = popover.stroke.clone();
+    }
+    if taken.contains(PartStated::CORNERS) {
+        panel.corners = popover.corners;
+    }
+    if taken.contains(PartStated::SHADOWS) {
+        panel.shadows = popover.shadows.clone();
+    }
+    panel.stated |= taken;
+    panel
+}
+
 /// The open list of `r`. Where the theme states `combo_box.list(NONE)`:
 /// that panel, as wide as the field; rows `combo_box.item(q)` alone, their
 /// text `combo_box.item_label(q)` alone, as the popup's rows are no list
 /// view's (K132, K862): a text colour they leave unstated the colour iced
 /// hands the list, a highlight they leave unstated not drawn, each named by
 /// [`drop_down_rows_unmapped`]; its margin its room round the field
-/// ([`ListLook::room`]); the row padding `combo_box.row_padding`, else
-/// iced's `button::DEFAULT_PADDING`, also named. Where it does not:
-/// `menu.panel(NONE)`, its line `popover.panel`'s where the menu states
-/// none, as wide as its widest row; rows `menu.item(q)`
-/// ([`in_panel_corners`]), their text
-/// `menu.item_label(q)`, their height `menu.item(NONE)`'s
-/// ([`menu_row_height`]), their padding `menu.item(NONE)`'s, on each side it
-/// does not state the field's ([`DropDownLook::padding`]), which iced's
-/// `PickList` hands its menu. The first row's padding
+/// ([`ListLook::room`]); the row padding `combo_box.row_padding`, else the
+/// margin and the padding of `combo_box.item(NONE)`, a side's padding that
+/// leaves unstated `list.row(NONE)`'s, else iced's `button::DEFAULT_PADDING`,
+/// also named. Where it does not:
+/// [`menu_panel`], as wide as its widest row; rows `menu.item(q)`, in
+/// the corners of `menu.panel` alone where they state none
+/// ([`in_panel_corners`]), kept inside the list's, their text
+/// `menu.item_label(q)`, their padding `menu.item(NONE)`'s inside its
+/// margin, on each side it does not state the field's
+/// ([`DropDownLook::padding`]), which iced's `PickList` hands its menu. In
+/// both a row's box is as high as its item at rest states
+/// ([`menu_row_height`]). The first row's padding
 /// `combo_box.first_row_padding` where stated (K982), else the rows'.
 fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
     let c = &r.combo_box;
     let list = c.list(WidgetState::NONE);
     let stated = !list.stated.is_empty();
-    let panel = if stated {
-        list
-    } else {
-        let mut panel = r.menu.panel(WidgetState::NONE);
-        let popover = &r.popover.panel;
-        if !panel.stated.contains(PartStated::STROKE) && popover.stated.contains(PartStated::STROKE)
-        {
-            panel.stroke = popover.stroke.clone();
-            panel.stated |= PartStated::STROKE;
-        }
-        panel
-    };
+    let [_, max_height] = list.max_size;
+    let panel = if stated { list } else { menu_panel(r) };
     let home = if stated {
         "combo_box.list(NONE)"
     } else {
@@ -707,27 +775,32 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
     };
     let [rest, current, pressed] = ROW;
     let [rest_home, current_home, pressed_home] = if stated { ROW_HOMES } else { MENU_ROW_HOMES };
-    let iced_row = iced_widget::button::DEFAULT_PADDING;
-    let row_padding = match c.row_padding {
-        Some(edges) => padding_of(edges),
-        None if stated => iced_row,
-        None => {
-            let field = padding_inside(&c.field(WidgetState::NONE), iced_row);
-            padding_with(&r.menu.item(WidgetState::NONE), 0.0, field)
-        }
+    let bar = |flags: WidgetState| {
+        Bar::of(
+            &c.selection_indicator(WidgetState::SELECTED | flags),
+            "combo_box.selection_indicator(..)",
+        )
     };
+    let iced_row = iced_widget::button::DEFAULT_PADDING;
+    let (item, unstated) = if stated {
+        (padded_item(r), iced_row)
+    } else {
+        let field = padding_inside(&c.field(WidgetState::NONE), iced_row);
+        (r.menu.item(WidgetState::NONE), field)
+    };
+    let margin = PaintMargin::of(&item).sides();
+    let row_padding = c
+        .row_padding
+        .map_or_else(|| padding_with_sides(&item, margin, unstated), padding_of);
     let first_row_padding = c.first_row_padding.map_or(row_padding, padding_of);
     let label = if stated {
         c.item_label(WidgetState::NONE)
     } else {
         r.menu.item_label(WidgetState::NONE)
     };
-    let row_size = if stated {
-        [None; 2]
-    } else {
-        let item = r.menu.item(WidgetState::NONE);
-        [item.max_size[1], item.min_size[1]].map(|h| h.filter(|h| h.is_finite()))
-    };
+    let [above, _, below, _] = margin;
+    let row_size = [item.max_size[1], item.min_size[1]]
+        .map(|h| h.filter(|h| h.is_finite()).map(|h| h + above + below));
     Ok(ListLook {
         padding: padding_inside(&panel, Padding::new(line)),
         inner_radius: (look.radius() - line).max(0.0),
@@ -737,6 +810,7 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
             row(current, current_home)?,
             row(pressed, pressed_home)?,
         ],
+        bars: [bar(rest)?, bar(current)?, bar(pressed)?],
         row_padding,
         first_row_padding,
         row_size,
@@ -746,13 +820,33 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
         baseline: Baseline::of(r, &label),
         field_wide: stated,
         room,
+        icons: IconLook::of(r),
+        check: CheckLook::of(r)?,
         max_rows: c.max_rows.filter(|rows| *rows > 0),
+        max_height: max_height.filter(|height| height.is_finite() && *height >= 0.0),
         line,
         scroll: scroll_look(r, WidgetState::NONE)?,
         comings: Comings::list(r),
         rtl: r.context.direction == Direction::Rtl,
         popup_placement: r.layout.popup_placement,
     })
+}
+
+impl ListLook {
+    /// How far the rows stand in from the panel laid out now:
+    /// [`Self::padding`], off a line narrower than a pixel
+    /// ([`off_the_line`]).
+    pub(crate) fn inset(&self) -> Padding {
+        let pad = self.padding;
+        let sides = [pad.top, pad.right, pad.bottom, pad.left];
+        let [top, right, bottom, left] = off_the_line(sides, [self.line; 4]);
+        Padding {
+            top,
+            right,
+            bottom,
+            left,
+        }
+    }
 }
 
 impl DropDownLook {
@@ -887,37 +981,70 @@ impl DropDownLook {
 
     /// [`Self::row_height`] of a row padded by `pad`.
     fn padded_height(&self, size: f32, pad: &Padding) -> f32 {
-        let content = self.row_line(size) + pad.top + pad.bottom;
+        self.height_of(self.row_line(size), pad)
+    }
+
+    /// The height of a row whose content, `content` high, lies inside `pad`.
+    fn height_of(&self, content: f32, pad: &Padding) -> f32 {
+        let content = content + pad.top + pad.bottom;
         menu_row_height(self.list.row_size, content, self.list.text_scale)
     }
 
-    /// The heights of the list's rows of text `size` large: the first
-    /// [`ListLook::first_row_padding`] round its line box, every other
-    /// [`Self::row_height`].
-    fn row_heights(&self, size: f32) -> RowHeights {
-        RowHeights {
-            first: self.padded_height(size, &self.list.first_row_padding),
-            row: self.row_height(size),
+    /// The heights of the list's `count` rows of text `size` large: the
+    /// first [`ListLook::first_row_padding`] round its line box, every other
+    /// [`Self::row_height`], a row with one of `icons` as high as its icon
+    /// makes it.
+    fn row_heights(&self, size: f32, icons: RowIcons<'_>, count: usize) -> RowHeights {
+        let (first, row) = (
+            self.padded_height(size, &self.list.first_row_padding),
+            self.row_height(size),
+        );
+        let mut tops = Vec::new();
+        if icons.any() {
+            let mut top = 0.0;
+            tops.push(top);
+            for index in 0..count {
+                let pad = row_text_padding(&self.list, None, index);
+                top += match icons.of(index) {
+                    Some((_, icon)) => {
+                        let content = self.list.icons.content(icon, self.row_line(size));
+                        self.height_of(content, &pad)
+                    }
+                    None => self.padded_height(size, &pad),
+                };
+                tops.push(top);
+            }
         }
+        RowHeights { first, row, tops }
     }
 }
 
 /// The heights of an open list's rows: the first `first` high, every other
-/// `row`.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// `row`; or, where rows have icons, each from its top to the next.
+#[derive(Clone, Debug, PartialEq)]
 struct RowHeights {
     first: f32,
     row: f32,
+    /// Each row's top below the first row's and the last one's foot, where
+    /// a row has an icon; else empty.
+    tops: Vec<f32>,
 }
 
 impl RowHeights {
     /// Rows all `row` high.
     fn even(row: f32) -> Self {
-        Self { first: row, row }
+        Self {
+            first: row,
+            row,
+            tops: Vec::new(),
+        }
     }
 
     /// Row `index`'s top below the first row's.
-    fn top(self, index: usize) -> f32 {
+    fn top(&self, index: usize) -> f32 {
+        if let Some(top) = self.tops.get(index) {
+            return *top;
+        }
         match index {
             0 => 0.0,
             _ => self.first + self.row * index.saturating_sub(1) as f32,
@@ -925,7 +1052,12 @@ impl RowHeights {
     }
 
     /// Row `index`'s height.
-    fn height(self, index: usize) -> f32 {
+    fn height(&self, index: usize) -> f32 {
+        if let (Some(top), Some(foot)) =
+            (self.tops.get(index), self.tops.get(index.saturating_add(1)))
+        {
+            return foot - top;
+        }
         match index {
             0 => self.first,
             _ => self.row,
@@ -934,9 +1066,13 @@ impl RowHeights {
 
     /// The row of `count` that the point `y` below the first row's top lies
     /// in.
-    fn at(self, y: f32, count: usize) -> Option<usize> {
+    fn at(&self, y: f32, count: usize) -> Option<usize> {
         if y < 0.0 || self.first <= 0.0 || self.row <= 0.0 {
             return None;
+        }
+        if !self.tops.is_empty() {
+            let index = (self.tops.partition_point(|top| *top <= y)).checked_sub(1)?;
+            return (index < count).then_some(index);
         }
         let index = if y < self.first {
             0
@@ -1027,6 +1163,8 @@ pub(crate) struct ListState<P: text::Paragraph> {
     /// The widest row's text, measured when the list opens and when its
     /// texts change.
     widest: f32,
+    /// Each row's text's width, measured with [`Self::widest`].
+    widths: Vec<f32>,
     /// The texts [`Self::widest`] was measured over.
     measured: Vec<String>,
     /// The current row: the chosen one when the list opens, then the row
@@ -1079,6 +1217,7 @@ impl<P: text::Paragraph> ListState<P> {
             tree: Tree::empty(),
             labels: Vec::new(),
             widest: 0.0,
+            widths: Vec::new(),
             measured: Vec::new(),
             current: Cell::new(None),
             marked: Cell::new(None),
@@ -1143,10 +1282,11 @@ impl<P: text::Paragraph> ListState<P> {
         if self.measured.as_slice() == texts {
             return;
         }
-        self.widest = texts
+        self.widths = texts
             .iter()
             .map(|content| P::with_text(line_text(content, size, line, font)).min_width())
-            .fold(0.0, f32::max);
+            .collect();
+        self.widest = self.widths.iter().copied().fold(0.0, f32::max);
         self.measured = texts.to_vec();
     }
 
@@ -1200,6 +1340,9 @@ impl<P: text::Paragraph> ListState<P> {
 struct Rows<'b, Renderer: text::Renderer> {
     labels: &'b mut Vec<Label<Renderer::Paragraph>>,
     texts: &'b [String],
+    /// The row whose choice the field shows; under GTK's rule the one the
+    /// keys marked ([`Open::marked`]).
+    selected: Option<usize>,
     /// What the rows of a colour combo box show.
     swatches: Swatches<'b>,
     /// A colour combo box's rows, where the theme states them.
@@ -1233,11 +1376,25 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
         self.heights.at(point.y - bounds.y, self.texts.len())
     }
 
-    /// [`row_text_padding`] of row `index`, its line in the middle of a row
-    /// of the height the menu states.
-    fn centred(&self, index: usize) -> Padding {
+    /// The chosen row's mark, which a colour combo box's own rows have none
+    /// of.
+    fn check(&self) -> Option<&CheckLook> {
+        (self.look.check.as_ref()).filter(|_| self.colour_rows.is_none())
+    }
+
+    /// [`row_text_padding`] of row `index` with the room the mark takes.
+    fn padding(&self, index: usize) -> Padding {
         let pad = row_text_padding(self.look, self.colour_rows, index);
-        if self.look.row_size == [None; 2] {
+        self.check().map_or(pad, |check| {
+            check.beside(pad, self.selected == Some(index), self.look.rtl)
+        })
+    }
+
+    /// [`Self::padding`] of row `index`, its line in the middle of a row of
+    /// the height the menu states or its icon makes.
+    fn centred(&self, index: usize) -> Padding {
+        let pad = self.padding(index);
+        if self.look.row_size == [None; 2] && self.swatches.icons.of(index).is_none() {
             return pad;
         }
         let spare = self.heights.height(index) - self.line - pad.top - pad.bottom;
@@ -1250,17 +1407,11 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
 
     /// The look of row `index`, the pointer over it or not.
     fn look(&self, index: usize, under: bool) -> Option<&RowLook> {
-        let current = if self.lights_pointed {
-            under
-        } else {
-            self.current.get() == Some(index)
-        };
-        let lit = !self.lights_pointed && self.lit.is_some_and(|lit| lit.get() == Some(index));
-        let under = under || lit;
         let pressed = self.pressed.get() == Some(index);
         match self.colour_rows {
             Some(colours) => {
-                let pointer = match (under, pressed) {
+                let current = self.is_current(index, under);
+                let pointer = match (under || self.is_lit(index), pressed) {
                     (false, _) => 0,
                     (true, false) => 1,
                     (true, true) => 2,
@@ -1270,12 +1421,47 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
                     .get(usize::from(current))
                     .and_then(|row| row.get(pointer))
             }
-            None => self.look.rows.get(match (current || lit, pressed) {
-                (false, _) => 0,
-                (true, false) => 1,
-                (true, true) => 2,
-            }),
+            None => self.look.rows.get(self.row_state(index, under)),
         }
+    }
+
+    /// Whether row `index`, the pointer `under` it or not, is drawn as the
+    /// one the keys are on.
+    fn is_current(&self, index: usize, under: bool) -> bool {
+        if self.lights_pointed {
+            under
+        } else {
+            self.current.get() == Some(index)
+        }
+    }
+
+    /// Whether the pointer lights row `index` beside the one the keys are
+    /// on.
+    fn is_lit(&self, index: usize) -> bool {
+        !self.lights_pointed && self.lit.is_some_and(|lit| lit.get() == Some(index))
+    }
+
+    /// The index in [`ROW`] of the state row `index` is in, the pointer
+    /// `under` it or not.
+    fn row_state(&self, index: usize, under: bool) -> usize {
+        let lit = self.is_current(index, under) || self.is_lit(index);
+        let pressed = self.pressed.get() == Some(index);
+        match (lit, pressed) {
+            (false, _) => 0,
+            (true, false) => 1,
+            (true, true) => 2,
+        }
+    }
+
+    /// The bar at the start of row `index` in the state at [`ROW`]'s index
+    /// `at`, where it is the chosen one and the theme states one.
+    fn bar(&self, index: usize, at: usize) -> Option<&Bar> {
+        let chosen = self.selected == Some(index);
+        self.look
+            .bars
+            .get(at)
+            .filter(|_| chosen)?
+            .as_ref()
     }
 }
 
@@ -1295,7 +1481,7 @@ fn row_text_padding(look: &ListLook, colour_rows: Option<&SwatchLook>, index: us
 
 impl<Message, Renderer> Widget<Message, Theme, Renderer> for Rows<'_, Renderer>
 where
-    Renderer: text::Renderer,
+    Renderer: text::Renderer + svg::Renderer,
 {
     fn size(&self) -> Size<Length> {
         Size::new(Length::Fill, Length::Shrink)
@@ -1310,9 +1496,14 @@ where
         let height = self.heights.top(self.texts.len());
         let size = limits.resolve(Length::Fill, Length::Shrink, Size::new(0.0, height));
         self.labels.resize_with(self.texts.len(), Label::default);
-        for (index, (label, content)) in self.labels.iter_mut().zip(self.texts).enumerate() {
-            let pad = row_text_padding(self.look, self.colour_rows, index);
-            let room = (size.width - pad.left - pad.right).max(0.0);
+        let pads: Vec<Padding> = (0..self.texts.len()).map(|i| self.padding(i)).collect();
+        let rows = self.labels.iter_mut().zip(self.texts).zip(pads);
+        for (index, ((label, content), pad)) in rows.enumerate() {
+            let mut room = size.width - pad.left - pad.right;
+            if let Some((_, icon)) = self.swatches.icons.of(index) {
+                room -= self.look.icons.advance(icon);
+            }
+            let room = room.max(0.0);
             let _ = label.update(line_text(content, self.size, self.line, self.font), room);
         }
         layout::Node::new(size)
@@ -1427,6 +1618,7 @@ where
             let Some(look) = self.look(index, under == Some(index)) else {
                 continue;
             };
+            let state = self.row_state(index, under == Some(index));
             paint_row(
                 renderer,
                 row,
@@ -1448,15 +1640,43 @@ where
                 };
                 fill_swatch(renderer, row, inset, radius, colour);
             }
+            // Over a colour's box too, which fills most of its row.
+            if let Some(bar) = self.bar(index, state) {
+                bar.paint(renderer, bar.beside(look.highlight_box(row), self.look.rtl));
+            }
+            if let Some(check) = self.check()
+                && self.selected == Some(index)
+            {
+                let content = row_text_padding(self.look, None, index);
+                let [rest, _, _] = &self.look.rows;
+                let boxes = (row, rest.highlight_box(row));
+                let rtl = self.look.rtl;
+                check.draw(renderer, boxes, content, (state, color), rtl, *viewport);
+            }
             if !self.swatches.is_texted(index) {
                 continue;
             }
-            let room = Rectangle {
+            let mut room = Rectangle {
                 x: row.x + pad.left,
                 y: row.y,
                 width: (row.width - pad.left - pad.right).max(0.0),
                 height: row.height,
             };
+            if let Some((icon, size)) = self.swatches.icons.of(index) {
+                let edges = self.padding(index);
+                self.look.icons.paint(state).draw_svg_icon(
+                    renderer,
+                    &icon.handle,
+                    (!icon.own_colors).then_some(color),
+                    icons::place(row, edges, size, self.look.rtl),
+                    *viewport,
+                );
+                let taken = self.look.icons.advance(size).min(room.width);
+                if !self.look.rtl {
+                    room.x += taken;
+                }
+                room.width -= taken;
+            }
             if let Some(clip) = room.intersection(viewport) {
                 renderer.fill_paragraph(
                     label.paragraph(),
@@ -1654,25 +1874,24 @@ impl<'b, T, Message, Renderer> ListOverlay<'b, T, Message, Renderer>
 where
     T: Clone,
     Message: Clone + 'b,
-    Renderer: text::Renderer + 'b,
+    Renderer: text::Renderer + svg::Renderer + 'b,
 {
     /// The list of `state` under `field` (in the window), its rows `texts`
     /// of `options`, the one at `selected` the box's chosen (a row with a
-    /// colour of `swatches` shown as its box),
-    /// the theme's colour combo box's rows where one has a colour,
-    /// `on_select` of the one taken, `on_close` sent as it closes, drawn in
-    /// `look` with text `size` large in `font`, the Enter on a row `asks`
-    /// marks kept. Texts that changed while the list is open are measured
-    /// again and the current row kept among them.
+    /// colour of `swatches` shown as its box), the theme's colour combo
+    /// box's rows where one has a colour, `on_select` of the one taken,
+    /// `on_close` sent as it closes, drawn in `look` with text `size` large
+    /// in `font`, the Enter on a row `asks` marks kept. Texts that changed
+    /// while the list is open are measured again and the current row kept
+    /// among them.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         state: &'b mut ListState<Renderer::Paragraph>,
         look: &'b DropDownLook,
         field: Rectangle,
-        options: &'b [T],
+        (options, selected): (&'b [T], &'b mut Option<usize>),
         texts: &'b [String],
-        selected: &'b mut Option<usize>,
-        swatches: Swatches<'b>,
+        mut swatches: Swatches<'b>,
         on_select: &'b dyn Fn(T) -> Message,
         on_close: Option<&'b Message>,
         size: f32,
@@ -1690,6 +1909,7 @@ where
             tree,
             labels,
             widest,
+            widths,
             current,
             marked,
             marked_from: _,
@@ -1712,19 +1932,43 @@ where
         let lit: &'b Cell<Option<usize>> = lit;
         let frame: &'b Cell<Rectangle> = frame;
         let scrolled: &'b Cell<Vector> = scrolled;
+        if swatches.any() {
+            swatches.icons = RowIcons::default();
+        }
         let colour_rows = look.swatch.as_ref().filter(|_| swatches.any());
         let (heights, max_rows) = match colour_rows {
             Some(SwatchLook { swatch, .. }) => (
                 RowHeights::even(look.row_line(size) + 2.0 * swatch.row_inset),
                 Some(swatch.max_rows).filter(|rows| *rows > 0),
             ),
-            None => (look.row_heights(size), look.list.max_rows),
+            None => (
+                look.row_heights(size, swatches.icons, texts.len()),
+                look.list.max_rows,
+            ),
+        };
+        let widest = widths
+            .iter()
+            .enumerate()
+            .filter_map(|(index, width)| {
+                let (_, icon) = swatches.icons.of(index)?;
+                Some(width + look.list.icons.advance(icon))
+            })
+            .fold(*widest, f32::max);
+        let text_padding = text_padding(&look.list, colour_rows);
+        let text_padding = match &look.list.check {
+            Some(check) if colour_rows.is_none() => check.beside(text_padding, true, look.rtl),
+            _ => text_padding,
         };
         let rule = look.rule_of(keys);
         let rows = Rows {
             lights_pointed: rule.is_some_and(Rule::lights_the_pointers_row_alone),
             labels,
             texts,
+            // GTK's list shows the mark the keys move (GN-86.2).
+            selected: match rule {
+                Some(Rule::Gtk) => marked.get(),
+                _ => *selected,
+            },
             swatches,
             colour_rows,
             pointed,
@@ -1735,7 +1979,7 @@ where
             frame,
             scrolled,
             look: &look.list,
-            heights,
+            heights: heights.clone(),
             line: look.row_line(size),
             size,
             font,
@@ -1776,8 +2020,8 @@ where
             edit: None,
             heights,
             max_rows,
-            text_padding: text_padding(&look.list, colour_rows),
-            widest: *widest,
+            text_padding,
+            widest,
             keys,
             enter_passes: look.enter_passes,
             qt_keys: look.qt_keys,
@@ -2019,11 +2263,11 @@ impl<'b, T, Message, Renderer> overlay::Overlay<Message, Theme, Renderer>
 where
     T: Clone,
     Message: Clone + 'b,
-    Renderer: text::Renderer + 'b,
+    Renderer: text::Renderer + svg::Renderer + 'b,
 {
     fn layout(&mut self, renderer: &Renderer, bounds: Size) -> layout::Node {
         self.window.set(bounds);
-        let pad = self.look.padding;
+        let pad = self.look.inset();
         let row_pad = self.text_padding;
         let [top, right, bottom, left] = self.look.room;
         let room = Rectangle {
@@ -2042,6 +2286,7 @@ where
             None => self.texts.len(),
         };
         let height = self.heights.top(rows) + pad.top + pad.bottom;
+        let height = self.look.max_height.map_or(height, |most| height.min(most));
         // A popup is a window of its own, what is in it laid in its size.
         let panel = crate::scale::on_window(
             place(room, Size::new(width, height), bounds),
@@ -2062,13 +2307,8 @@ where
             vec![area.move_to(Point::new(pad.left, pad.top))],
         )
         .move_to(panel.position());
-        let line = self.look.line;
-        self.frame.set(Rectangle {
-            x: panel.x + line,
-            y: panel.y + line,
-            width: (panel.width - 2.0 * line).max(0.0),
-            height: (panel.height - 2.0 * line).max(0.0),
-        });
+        let lines = [self.look.line; 4];
+        self.frame.set(inside(panel, off_the_line(lines, lines)));
         if *self.reveal {
             *self.reveal = false;
             self.reveal(Layout::new(&node), renderer);
@@ -2401,6 +2641,10 @@ where
     texted: Vec<bool>,
     /// Whether each option asks the application for something.
     asking: Vec<bool>,
+    /// Each option's icon in the open list, and its size there, known once
+    /// laid out.
+    icons: Vec<Option<Icon>>,
+    icon_sizes: Vec<Size>,
     /// The colour the field shows while no option is selected.
     color: Option<Color>,
     look: Box<DropDownLook>,
@@ -2433,6 +2677,11 @@ where
     ) -> Mapped<Self> {
         let mut look = Box::new(drop_down_look(r)?);
         look.margin = field_margin(r)?;
+        // Its arrow alone: an editable combo box's is the theme's.
+        if let Some(shape) = &r.combo_box.chevron_shape {
+            let chevron = r.combo_box.chevron(WidgetState::NONE);
+            look.arrow = Written::of(shape, &chevron, Turn::Down).ok();
+        }
         if look.fade.is_some_and(|(_, window)| window.is_none()) {
             return Err(crate::Unmapped("colors.window.background"));
         }
@@ -2454,6 +2703,8 @@ where
             swatches: Vec::new(),
             texted: Vec::new(),
             asking: Vec::new(),
+            icons: Vec::new(),
+            icon_sizes: Vec::new(),
             color: None,
             look,
         })
@@ -2502,6 +2753,21 @@ where
     #[must_use]
     pub fn asks(mut self, asks: impl Fn(&T) -> bool) -> Self {
         self.asking = self.options.iter().map(asks).collect();
+        self
+    }
+
+    /// The icon before an option's text in the open list, where `icon` gives
+    /// one: `combo_box.item_icon` at the row's state, for what that leaves
+    /// unstated `list.item_icon` and `list.icon_size` (else the svg's own
+    /// size), one of a single colour that neither colours in the row's text
+    /// colour; `combo_box.item_icon_text_gap` from the text, else
+    /// `list.icon_text_gap`; its row as high as the larger of the icon and
+    /// the text's line and `combo_box.item_icon_room`, in the row's padding
+    /// (kde-more.md K993, K1282). The field shows the chosen option's text
+    /// alone. A colour combo box ([`Self::swatches`]) shows no icons.
+    #[must_use]
+    pub fn row_icon(mut self, icon: impl Fn(&T) -> Option<Icon>) -> Self {
+        self.icons = self.options.iter().map(icon).collect();
         self
     }
 
@@ -2683,6 +2949,16 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
+        self.icon_sizes = (self.icons.iter())
+            .map(|icon| match icon {
+                Some(icon) => {
+                    let own = renderer.measure_svg(&icon.handle);
+                    let own = Size::new(own.width as f32, own.height as f32);
+                    self.look.list.icons.size(own)
+                }
+                None => Size::ZERO,
+            })
+            .collect();
         let size = self.size(renderer);
         let line = self.look.line_box(size);
         let font = self.font_of(renderer);
@@ -2962,6 +3238,7 @@ where
             self.pointer(state, over),
             state.focus_index(),
         );
+        (state.focus).come_and_go(event, &[rings_stay(self.look.rings)], shell);
         if let Event::Window(window::Event::RedrawRequested(_)) = event {
             state.drawn = Some(drawn);
         } else if state.drawn.is_some_and(|last| last != drawn) {
@@ -3052,6 +3329,10 @@ where
             Some(color) => ink(color),
             None => style.text_color,
         };
+        let column = match &look.area {
+            Some(area) => area.paint(renderer, column),
+            None => column,
+        };
         draw_arrow(renderer, &self.look, column, look.arrow, label, size);
         let focus = Focus {
             field: state.focus.field && self.enabled,
@@ -3104,12 +3385,15 @@ where
             &mut state.list,
             &self.look,
             moved(field_in(layout.bounds(), self.look.margin), translation),
-            self.options,
+            (self.options, &mut self.selected),
             &self.texts,
-            &mut self.selected,
             Swatches {
                 colours: &self.swatches,
                 texted: &self.texted,
+                icons: RowIcons {
+                    icons: &self.icons,
+                    sizes: &self.icon_sizes,
+                },
             },
             &*self.on_select,
             self.on_close.as_ref(),

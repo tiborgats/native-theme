@@ -4,7 +4,7 @@
 //! hands over as pixels, is painted before it becomes a handle.
 
 use iced::Color;
-use native_theme::IconData;
+use native_theme::icons::IconData;
 
 /// `icon` with every pixel in `color`, each at its own coverage times
 /// `color`'s alpha; `None` for an icon that is no image.
