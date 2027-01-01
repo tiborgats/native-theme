@@ -1035,13 +1035,14 @@ impl Steps {
         }
     }
 
-    /// The buttons' boxes `r` states for a field at `state`.
+    /// The buttons' boxes `r` states for a field at `state`, a disabled
+    /// field's opacity over their own fade, as over the arrows'.
     fn boxed(r: &ResolvedTheme, state: WidgetState) -> Option<StepBox> {
         let off = state.contains(WidgetState::DISABLED);
         StepBox::of(r, state, |at| {
             let dim = Kind::Line.dim(r);
             let dim = if off {
-                Kind::Line.on_field(dim, r, at)
+                Kind::Line.on_field(dim, r, at).over_fades()
             } else {
                 dim
             };
