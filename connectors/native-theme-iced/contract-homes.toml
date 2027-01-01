@@ -2776,6 +2776,31 @@ moves = [
   { row = "crate::widgets::DropDown (field, open, pressed, focused by key)" },
 ]
 
+[homes."combo_box.edit_arrow_button(HOVER).fill"]
+moves = [
+  { row = "crate::widgets::ComboBox (arrow's own part)" },
+]
+
+[homes."combo_box.edit_arrow_button(OPEN).fill"]
+moves = [
+  { row = "crate::widgets::ComboBox (arrow's own part)" },
+]
+
+[homes."combo_box.edit_arrow_button(PRESSED).fill"]
+moves = [
+  { row = "crate::widgets::ComboBox (arrow's own part)" },
+]
+
+[homes."combo_box.edit_arrow_button(PRESSED|FOCUSED).fill"]
+moves = [
+  { row = "crate::widgets::ComboBox (arrow's own part)" },
+]
+
+[homes."combo_box.edit_arrow_focus.stroke.color"]
+moves = [
+  { row = "crate::widgets::ComboBox (arrow's ring)", except = ["kde-breeze/light", "kde-breeze/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+]
+
 [homes."combo_box.edit_chevron(DISABLED).color"]
 moves = [
   { row = "crate::widgets::ComboBox (arrow)" },
@@ -2791,15 +2816,9 @@ moves = [
   { row = "crate::widgets::ComboBox (arrow)" },
 ]
 
-[homes."combo_box.edit_chevron(PRESSED|FOCUS_VISIBLE).color"]
-named = "UNREAD_HOMES"
-entry = "combo_box.edit_chevron(PRESSED|FOCUS_VISIBLE).*"
-kind = "not read"
-why = "`widgets::ComboBox` draws its arrow at rest, with the pointer on its column and disabled (src/widgets/combo_box.rs, `arrow_state`)"
-
 [homes."combo_box.edit_focus.stroke.color"]
 moves = [
-  { row = "crate::widgets::ComboBox (ring)", except = ["adwaita/light", "adwaita/dark", "macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
+  { row = "crate::widgets::ComboBox (ring)", except = ["macos-monterey/light", "macos-monterey/dark", "macos-tahoe/light", "macos-tahoe/dark", "macos-golden-gate/light", "macos-golden-gate/dark", "windows-11/light", "windows-11/dark", "material-3/light", "material-3/dark", "ios-13/light", "ios-13/dark"] },
 ]
 
 [homes."combo_box.field(DISABLED).fill"]
@@ -9505,6 +9524,12 @@ homes = ["checkbox.container(NONE).focus.stroke.color"]
 
 [rows."crate::widgets::ComboBox (arrow's box)"]
 homes = ["combo_box.arrow_button(NONE).fill"]
+
+[rows."crate::widgets::ComboBox (arrow's own part)"]
+homes = ["combo_box.edit_arrow_button(HOVER).fill", "combo_box.edit_arrow_button(OPEN).fill", "combo_box.edit_arrow_button(PRESSED).fill", "combo_box.edit_arrow_button(PRESSED|FOCUSED).fill"]
+
+[rows."crate::widgets::ComboBox (arrow's ring)"]
+homes = ["combo_box.edit_arrow_focus.stroke.color"]
 
 [rows."crate::widgets::ComboBox (arrow)"]
 homes = ["combo_box.edit_chevron(DISABLED).color", "combo_box.edit_chevron(HOVER).color", "combo_box.edit_chevron(NONE).color"]

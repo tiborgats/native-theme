@@ -82,13 +82,15 @@ fn a_margin_is_the_one_at_the_areas_edge() -> TestResult {
 }
 
 /// A press 1 from the area's edge, beside the handle as it is drawn, holds
-/// it where it is, and a move then drags it: 40 of its 160 of travel, 200 of
-/// the 800 to scroll; of 142 under adwaita, whose groove ends 9 inside the
-/// bar (gnome-rows.md GN-92.30), 225. Without the code the press moves the
-/// handle's middle there.
+/// it where it is, and a move then drags it: 40 of its 142 of travel, 225 of
+/// the 800 to scroll, under adwaita, whose groove ends 9 inside the bar
+/// (gnome-rows.md GN-92.30) and whose handle is 40 long; of 140.8, 227, under
+/// windows-11, whose handle, a fifth of its run, keeps an arrow's 12 clear
+/// of either end (windows-rows.md W-133). Without the code the press moves
+/// the handle's middle there.
 #[test]
 fn a_press_at_the_very_edge_holds_a_floating_handle() -> TestResult {
-    for (preset, want) in [(Preset::Adwaita, 225.0), (Preset::Windows11, 200.0)] {
+    for (preset, want) in [(Preset::Adwaita, 225.0), (Preset::Windows11, 227.0)] {
         let mut r = native_theme::Theme::preset(preset).resolve(&ThemeContext::light());
         assert!(r.scrollbar.overlay_mode, "{preset:?}");
         r.scrollbar.reveal = None;

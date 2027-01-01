@@ -743,14 +743,20 @@ fn a_press_after_a_key_rings_adwaitas_arrow() -> TestResult {
 /// adwaita fills the arrow's part under the pointer, more where it is
 /// pressed, and as pressed while the list is open, wherever the pointer is
 /// (GN-92.28). Were the part not asked with `OPEN`, the open list's arrow
-/// would be as at rest.
+/// would be as at rest. Over the theme's window, as the dark one's fills,
+/// translucent whites, would not be seen over the white of a shot.
 #[test]
 fn adwaita_fills_the_arrows_part() -> TestResult {
     for context in [ThemeContext::light(), ThemeContext::dark()] {
         let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&context);
         let all = names();
         let ours = combo_box(&r, &all, "", &Picked::default(), &Picked::default())?;
-        let mut window = Window::new(framed(ours, None), SIZE)?;
+        let ground = (r.colors.window.background.map(crate::to_color)).ok_or("no window")?;
+        // As `framed` has it.
+        let on_window = iced_widget::container(ours)
+            .padding(20.0)
+            .style(move |_| iced_widget::container::background(ground));
+        let mut window = Window::new(on_window.into(), SIZE)?;
         let at = field(&window).ok_or("no field")?;
         let on_arrow = arrow(&window, &r)?;
         let fill = |window: &mut Window<'_>, position: Point| {
