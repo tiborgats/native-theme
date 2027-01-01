@@ -110,9 +110,9 @@ scheme last so both schemes are cached for `Theme::change`):
 
 ```rust,no_run
 use gpui_kit::{App, AppContext as _, WindowOptions};
-use native_theme_gpui::apply;
 use native_theme_gpui::icons::{ThemeIcons, WidgetIcons};
 use native_theme_gpui::native_theme::{Scheme, Theme};
+use native_theme_gpui::{apply, display_backend};
 # use gpui_kit::{Context, IntoElement, Render, Window, div};
 # struct MyView;
 # impl Render for MyView {
@@ -123,7 +123,8 @@ use native_theme_gpui::native_theme::{Scheme, Theme};
 
 fn install(icons: &WidgetIcons, cx: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let theme = Theme::from_system_or_default();
-    let os = theme.context().clone();
+    let mut os = theme.context().clone();
+    os.display_backend = display_backend(cx);
     let light = theme.resolve(&os.clone().with_scheme(Scheme::Light));
     let dark = theme.resolve(&os.clone().with_scheme(Scheme::Dark));
     let (other, shown) = if os.scheme == Scheme::Dark {
@@ -192,11 +193,12 @@ and `gpui_component::…`.
 ### Bundled preset (light + dark)
 
 ```rust,no_run
-use native_theme_gpui::apply;
 use native_theme_gpui::native_theme::{Preset, Scheme, Theme};
+use native_theme_gpui::{apply, display_backend};
 
 # fn f(cx: &mut gpui_kit::App) -> Result<(), Box<dyn std::error::Error>> {
-let os = Theme::from_system_or_default().context().clone();
+let mut os = Theme::from_system_or_default().context().clone();
+os.display_backend = display_backend(cx);
 let theme = Theme::preset(Preset::Adwaita);
 apply(&theme.resolve(&os.clone().with_scheme(Scheme::Light)), cx)?;
 apply(&theme.resolve(&os.with_scheme(Scheme::Dark)), cx)?;
@@ -675,6 +677,11 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   Text", DirectWrite's name of the text design, for "Segoe UI Variable"; and
   with feature `system-fonts` the family the platform substitutes for one the
   system lacks. Name a family to GPUI yourself through it.
+- **X11 or Wayland:** `display_backend(cx)` names what GPUI draws its windows
+  through on Linux, for the context's `display_backend`, as the quick start
+  sets it. GNOME gives a program on X11, Xwayland in a Wayland session too, a
+  font size that holds its text scale already; told the backend, the theme
+  does not apply that scale twice. `None` headless and on the other systems.
 - **Display scale:** `Theme::from_system()` cannot know the window's scale,
   so an application that builds its context sets it from the window it
   draws in, `ctx.with_display_scale(window.scale_factor())`, and resolves
@@ -741,7 +748,7 @@ native-theme-gpui = { version = "0.8", features = ["native", "watch"] }
 ```rust,no_run
 use native_theme_gpui::native_theme::Theme;
 use native_theme_gpui::native_theme::watch::ThemeSubscription;
-use native_theme_gpui::{apply, on_theme_change};
+use native_theme_gpui::{apply, display_backend, on_theme_change};
 
 struct MyView {
     _theme_watcher: Option<ThemeSubscription>, // stops watching when dropped
@@ -750,7 +757,9 @@ struct MyView {
 # fn f(window: &mut gpui_kit::Window, cx: &mut gpui_kit::Context<MyView>) {
 let _theme_watcher = on_theme_change(window, cx, |_event, _window, cx| {
     if let Ok(theme) = Theme::from_system() {
-        let _ = apply(&theme.resolve_current(), cx);
+        let mut os = theme.context().clone();
+        os.display_backend = display_backend(cx);
+        let _ = apply(&theme.resolve(&os), cx);
     }
 })
 .ok();

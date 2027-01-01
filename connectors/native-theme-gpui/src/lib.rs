@@ -25,11 +25,12 @@
 //! switch between the two native palettes:
 //!
 //! ```rust,no_run
-//! use native_theme_gpui::apply;
 //! use native_theme_gpui::native_theme::{Preset, Scheme, Theme};
+//! use native_theme_gpui::{apply, display_backend};
 //!
 //! # fn f(cx: &mut gpui_kit::App) -> Result<(), Box<dyn std::error::Error>> {
-//! let os = Theme::from_system_or_default().context().clone();
+//! let mut os = Theme::from_system_or_default().context().clone();
+//! os.display_backend = display_backend(cx);
 //! let theme = Theme::preset(Preset::Adwaita);
 //! apply(&theme.resolve(&os.clone().with_scheme(Scheme::Light)), cx)?;
 //! apply(&theme.resolve(&os.with_scheme(Scheme::Dark)), cx)?; // dark is now current; both are stored
@@ -60,6 +61,7 @@ pub(crate) mod colors;
 mod compat;
 pub(crate) mod config;
 pub(crate) mod derive;
+mod display_backend;
 // The freedesktop icon-theme fixture the tests run in a child process.
 #[cfg(all(test, target_os = "linux", feature = "system-icons"))]
 use native_theme_test_fixtures as icon_fixture;
@@ -73,6 +75,7 @@ mod watch;
 #[cfg(feature = "widgets")]
 pub mod widgets;
 
+pub use display_backend::display_backend;
 pub use mapping::*;
 #[cfg(feature = "watch")]
 pub use watch::on_theme_change;
@@ -93,7 +96,7 @@ pub use native_theme::icons::{
 };
 #[cfg(feature = "watch")]
 pub use native_theme::watch::{ThemeChangeEvent, ThemeSubscription};
-pub use native_theme::{Color, Error, Result};
+pub use native_theme::{Color, DisplayBackend, Error, Result};
 
 #[cfg(target_os = "linux")]
 pub use native_theme::detect::LinuxDesktop;

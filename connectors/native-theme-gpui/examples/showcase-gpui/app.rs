@@ -2670,7 +2670,8 @@ impl Showcase {
         // the desktop's own theme is.
         let os = self.os_preferences();
         let prefs = Self::install_preferences(cx, os);
-        let ctx = self.context(&prefs, window);
+        let mut ctx = self.context(&prefs, window);
+        ctx.display_backend = native_theme_gpui::display_backend(cx);
         let mut inactive_ctx = ctx.clone();
         inactive_ctx.window_active = false;
         let inactive = theme.resolve(&inactive_ctx);
