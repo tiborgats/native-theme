@@ -36,7 +36,7 @@ mod ring_box_tests;
 mod timeout;
 mod turn;
 
-pub(crate) use timeout::{Stays, lines_stay, rings_stay};
+pub(crate) use timeout::{LastKey, Stays, lines_stay, rings_stay};
 
 /// The focus ring a focused field is drawn with, as the theme states it:
 /// what [`crate::focus_ring_with`] draws, read from the 0.8.0 model's

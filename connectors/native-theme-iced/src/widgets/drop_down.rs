@@ -31,7 +31,7 @@ use super::row::{Label, RowLook, inside, menu_row_height, off_the_line, paint_ro
 use super::scroll::{Scroll, ScrollLook, scroll_look, scroll_with};
 use super::text_field::{field_rings, state_mut, state_of};
 use crate::fade::FlagRuns;
-use crate::focus_ring::{Focus, RingLook, rings_stay};
+use crate::focus_ring::{Focus, LastKey, RingLook, rings_stay};
 use crate::mapping::{padded_as, padding_inside, padding_with_sides};
 use crate::opacity::{ink, with_opacity};
 use crate::paint::bar::Bar;
@@ -261,10 +261,11 @@ pub(crate) struct DropDownLook {
     /// `edit_arrow`.
     pub(crate) edit_area: [Option<ArrowArea>; 3],
     /// The box of its own the editable box's arrow has in place of that
-    /// where the theme states one (`combo_box.edit_arrow_area`): the field
-    /// without the focus and with it, each at rest, with the pointer on the
-    /// arrow and pressed there.
-    pub(crate) edit_end: [[Option<EndArea>; 3]; 2],
+    /// where the theme states one (`combo_box.edit_arrow_area`): the list
+    /// closed and open, in each the field without the focus and with it, and
+    /// in each of these at rest, with the pointer on the arrow and pressed
+    /// there.
+    pub(crate) edit_end: [[[Option<EndArea>; 3]; 2]; 2],
     /// That box of a disabled combo box.
     pub(crate) edit_end_off: Option<EndArea>,
     /// Whether the editable box's arrow is a part of its own, with a focus
@@ -554,13 +555,17 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         Some((opacity, Some(window))) => area.dimmed(edit_rest.as_ref(), window, opacity),
         _ => area,
     });
-    let edit_end = |focus: WidgetState| -> Mapped<[Option<EndArea>; 3]> {
-        let end = |flags: WidgetState| EndArea::of(&c.edit_arrow_area(focus | flags));
+    let edit_end = |part: WidgetState| -> Mapped<[Option<EndArea>; 3]> {
+        let end = |flags: WidgetState| EndArea::of(&c.edit_arrow_area(part | flags));
         Ok([end(rest)?, end(hover)?, end(hover | pressed)?])
     };
+    let open = WidgetState::OPEN;
     Ok(DropDownLook {
         edit_area: [edit_rest, edit_area(WidgetState::HOVER)?, edit_off],
-        edit_end: [edit_end(no_focus)?, edit_end(focused)?],
+        edit_end: [
+            [edit_end(no_focus)?, edit_end(focused)?],
+            [edit_end(open | no_focus)?, edit_end(open | focused)?],
+        ],
         edit_end_off: EndArea::of(&c.edit_arrow_area(WidgetState::DISABLED))?,
         edit_apart: c.edit_arrow_focus.is_some(),
         swatch: SwatchLook::of(r)?,
@@ -1225,6 +1230,9 @@ pub(crate) struct ListState<P: text::Paragraph> {
     /// Whether the open list took a row since its owner last looked
     /// ([`ListOverlay::take`]).
     pub(crate) taken: bool,
+    /// The last key's press, the keys and presses only the open list hears
+    /// among them.
+    pub(crate) last_key: LastKey,
     /// Whether the Escape that closed WinUI's list is still held
     /// ([`Self::keeps_escape`]).
     escaping: bool,
@@ -1260,6 +1268,7 @@ impl<P: text::Paragraph> ListState<P> {
             pressed: Cell::new(None),
             chosen: Cell::new(None),
             taken: false,
+            last_key: LastKey::default(),
             escaping: false,
             reveal: false,
             frame: Cell::new(Rectangle::default()),
@@ -1866,6 +1875,7 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     word: &'b mut winui::Word,
     chosen: &'b Cell<Option<usize>>,
     taken: &'b mut bool,
+    last_key: &'b mut LastKey,
     /// [`ListState::escaping`].
     escaping: &'b mut bool,
     frame: &'b Cell<Rectangle>,
@@ -1957,6 +1967,7 @@ where
             pressed,
             chosen,
             taken,
+            last_key,
             escaping,
             reveal,
             frame,
@@ -2049,6 +2060,7 @@ where
             word,
             chosen,
             taken,
+            last_key,
             escaping,
             frame,
             scrolled,
@@ -2428,6 +2440,7 @@ where
         if !*self.open {
             return;
         }
+        self.last_key.hear(event);
         let bounds = layout.bounds();
         let keyed = match self.rule {
             Some(Rule::Win) => self.key_by_winui(event, layout, renderer, shell),
@@ -2514,14 +2527,17 @@ where
             return;
         }
         // A press beside the list of GTK's editable box shuts it and reaches
-        // nothing else (GN-92.24); another button's is not measured.
-        let used_up = self.rule == Some(Rule::Gtk)
-            && self.keys == ListKeys::Arrows
-            && matches!(
+        // nothing else (GN-92.24); another button's, which is not measured,
+        // shuts it and goes on.
+        let used_up = if self.rule == Some(Rule::Gtk) && self.keys == ListKeys::Arrows {
+            matches!(
                 event,
                 Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
                     | Event::Touch(touch::Event::FingerPressed { .. })
-            );
+            )
+        } else {
+            cursor.is_over(self.field)
+        };
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. })
@@ -2533,7 +2549,7 @@ where
             {
                 self.close(shell);
                 // A press on the field closes the list and opens nothing.
-                if used_up || cursor.is_over(self.field) {
+                if used_up {
                     shell.capture_event();
                 }
             }

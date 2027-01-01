@@ -60,8 +60,9 @@ mod tests;
 /// and that ring goes round it alone while it has the focus, the other round
 /// the rest while the text has it, and there is none while the list is open.
 /// Behind the arrow stands `combo_box.edit_arrow_area` where the theme states
-/// it (windows-11, under the pointer and pressed, windows-rows.md W-129),
-/// else `combo_box.arrow_area`.
+/// it (windows-11, under the pointer and pressed, windows-rows.md W-129;
+/// adwaita, these and while the list is open, GN-92.28), its look of each
+/// state at once, else `combo_box.arrow_area`.
 ///
 /// It shows the rows the application passes and filters nothing: an
 /// application that filters passes the rows that match the text
@@ -98,18 +99,25 @@ mod tests;
 /// by `on_select`, of the option taken. With the pointer over the closed
 /// box that has the focus the wheel chooses another option. Under
 /// `GtkDropDown`, whose editable box is the older `GtkComboBox` (GN-92.22 to
-/// GN-92.29), the press on the column takes the focus from the field to the
-/// arrow and the release there opens the list, its first row the current one
+/// GN-92.35), the press on the column takes the focus from the field to the
+/// arrow, with its ring where a key was pressed last before it, and the
+/// release there opens the list, its first row the current one
 /// and alone marked, whatever is chosen, from which Up, Down and the pointer
-/// go on and which Enter takes, a press on a row at once. As the list
-/// closes, by a row taken, Escape or a press anywhere beside it, which
-/// reaches nothing else, the field has the focus, all of its text selected.
-/// The arrow is the focus's next stop after the field: there Space, Enter
-/// and Alt+Down open the list, in the field Alt+Down alone, and in both Up
-/// and Down take the option before and after without opening it. What Up does
-/// on the first option and Down on the last, and either with a text that is
-/// no option, was not measured: nothing here, but that Down then takes the
-/// first.
+/// go on and which Enter takes, a press on a row at once; let go beside the
+/// arrow the press opens and takes nothing. As the list
+/// closes, by a row taken, Escape or a press anywhere beside it, the field
+/// has the focus, all of its text selected. That press reaches nothing else
+/// where it is the left button's or a finger's; another button's goes on,
+/// which was not measured. The arrow is the focus's next stop after the
+/// field: there Space, Enter and Alt+Down open the list, in the field
+/// Alt+Down alone, where Space is typed and Enter passes on to the window.
+/// In both Up and Down take the option before and after without opening it,
+/// none at the ends, Page Up and Page Down the first and the last, and on
+/// the arrow Home and End do too, which in the field move the caret; the
+/// caret is then at the start, and the focus stays. A typed text is no
+/// option, where it is one's own text or none at all neither: Down then takes
+/// the first and Up the last. One the application sets is the option whose
+/// text it is.
 /// Where it states none the list shows as
 /// iced's own `ComboBox`'s: while the field holds the focus and it has
 /// options, through a press on the field or the column and the window's
@@ -278,21 +286,22 @@ where
         }
         field = field.padding(self.padding);
         let enabled = self.on_input.is_some();
+        let typed = Rc::new(RefCell::new(None));
         let mut edited = None;
         match self.on_input {
-            Some(on_input) if self.look.rule == Some(Rule::Win) => {
+            Some(on_input) if matches!(self.look.rule, Some(Rule::Win | Rule::Gtk)) => {
                 let on_input: Rc<dyn Fn(String) -> Message + 'a> = Rc::from(on_input);
-                let typed = Rc::new(RefCell::new(None));
                 let (inner, text) = (Rc::clone(&on_input), Rc::clone(&typed));
                 field = field.on_input(move |now| {
                     *text.borrow_mut() = Some(now.clone());
                     inner(now)
                 });
-                edited = Some(Edited {
-                    on_input,
-                    typed,
-                    value: self.value,
-                });
+                if self.look.rule == Some(Rule::Win) {
+                    edited = Some(Edited {
+                        on_input,
+                        value: self.value,
+                    });
+                }
             }
             Some(on_input) => field = field.on_input(on_input),
             None => {}
@@ -310,6 +319,7 @@ where
             selected: self.selected,
             on_select: self.on_select,
             enabled,
+            typed,
             edited,
             font: self.font,
             look: self.look,
@@ -374,10 +384,18 @@ impl PartRings {
 /// The text of a box whose keys write it: under WinUI's rule.
 struct Edited<'a, Message> {
     on_input: Rc<dyn Fn(String) -> Message + 'a>,
-    /// The text the field last told a change to.
-    typed: Rc<RefCell<Option<String>>>,
     /// The application's text; the field may show another ([`Draft`]).
     value: String,
+}
+
+/// A text typed in the box under GTK's rule, which is no option's, one's own
+/// text neither, until an option is taken or the application sets another
+/// (gnome-rows.md GN-92.32).
+struct TypedText {
+    text: String,
+    /// The application's text as it was typed, until the application has the
+    /// typed one.
+    over: Option<String>,
 }
 
 /// A [`ComboBox`] with its settings in its field.
@@ -391,6 +409,9 @@ where
     selected: Option<usize>,
     on_select: Box<dyn Fn(T) -> Message + 'a>,
     enabled: bool,
+    /// The text the field last told a change to, under WinUI's rule and
+    /// GTK's.
+    typed: Rc<RefCell<Option<String>>>,
     edited: Option<Edited<'a, Message>>,
     font: Option<Renderer::Font>,
     look: Box<DropDownLook>,
@@ -402,6 +423,8 @@ struct State<P: text::Paragraph> {
     list: ListState<P>,
     /// The field's text under WinUI's rule.
     draft: Draft,
+    /// The text typed last under GTK's rule, while it is the box's.
+    typed: Option<TypedText>,
     /// Whether the left button went down on the arrow's column, where its
     /// release opens the list.
     pressed: bool,
@@ -637,10 +660,10 @@ where
     /// What `event` does to the closed box under GTK's rule with the focus in
     /// its text or on its arrow (GN-92.26): Alt+Down opens the list, and
     /// Space and Enter from the arrow, Down and Up take the option after and
-    /// before, the caret then at the start and the focus where it was.
-    /// Whether the key is used up. At either end, and with a text that is no
-    /// option, Down takes the next one there is, the first, and Up none: not
-    /// measured.
+    /// before, none at the ends, or with none chosen the first and the last
+    /// (GN-92.32), Page Up and Page Down the first and the last, as Home and
+    /// End on the arrow (GN-92.31), the caret then at the start and the focus
+    /// where it was. Whether the key is used up.
     fn gtk_key(
         &mut self,
         tree: &mut Tree,
@@ -674,7 +697,8 @@ where
         let opens = match named {
             Named::ArrowDown if *modifiers == keyboard::Modifiers::ALT => true,
             Named::Space | Named::Enter if plain && on_arrow => true,
-            Named::ArrowDown | Named::ArrowUp if plain => false,
+            Named::ArrowDown | Named::ArrowUp | Named::PageUp | Named::PageDown if plain => false,
+            Named::Home | Named::End if plain && on_arrow => false,
             _ => return false,
         };
         shell.capture_event();
@@ -690,15 +714,19 @@ where
             }
             return true;
         }
+        let last = self.options.len().checked_sub(1);
         let row = match (named, self.selected) {
-            (Named::ArrowDown, None) => Some(0),
             (Named::ArrowDown, Some(row)) => row.checked_add(1),
-            (_, row) => row.and_then(|row| row.checked_sub(1)),
+            (Named::ArrowUp, Some(row)) => row.checked_sub(1),
+            (Named::ArrowUp | Named::PageDown | Named::End, _) => last,
+            _ => Some(0),
         };
-        if let Some(row) = row
+        if row != self.selected
+            && let Some(row) = row
             && let Some(option) = self.options.get(row)
         {
             self.selected = Some(row);
+            state.typed = None;
             shell.publish((self.on_select)(option.clone()));
             if let Some(input) = input_in::<Renderer::Paragraph>(tree) {
                 input.move_cursor_to_front();
@@ -816,6 +844,7 @@ where
         tree::State::new(State::<Renderer::Paragraph> {
             list: ListState::new(),
             draft: Draft::default(),
+            typed: None,
             pressed: false,
             beside: Beside::default(),
             on_column: false,
@@ -854,6 +883,19 @@ where
             }
             if self.field.value().to_string() != state.draft.text() {
                 self.field.set_value(state.draft.text());
+            }
+        }
+        if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree)
+            && let Some(typed) = &mut state.typed
+        {
+            let value = self.field.value().to_string();
+            if self.look.rule != Some(Rule::Gtk) || state.list.taken {
+                state.typed = None;
+            } else if typed.text == value {
+                typed.over = None;
+                self.selected = None;
+            } else if typed.over.as_ref() != Some(&value) {
+                state.typed = None;
             }
         }
         let Some(child) = tree.children.first_mut() else {
@@ -907,6 +949,11 @@ where
         let on_column = self.enabled && cursor.is_over(column);
         let rule = self.look.rule;
         let at_release = rule.is_some_and(Rule::opens_at_release);
+        let mut key_before = None;
+        if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
+            key_before = state.list.last_key.pressed();
+            state.list.last_key.hear(event);
+        }
         self.settle(tree, Some(&mut *shell));
         self.run_rings(tree, event, shell);
         if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
@@ -953,6 +1000,12 @@ where
             if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) {
                 if rule == Some(Rule::Gtk) {
                     state.beside = Beside::Arrow;
+                    // Its ring shows where a key was pressed last before the
+                    // press (GN-92.28).
+                    if let Some(pressed) = key_before.filter(|_| self.parts.is_some()) {
+                        let [_, arrow] = &mut state.rings;
+                        arrow.focus_after_key(pressed);
+                    }
                 }
                 // Qt's column closes an open list; iced's field keeps it.
                 if at_release {
@@ -1037,8 +1090,10 @@ where
         );
         let published = !inner.is_empty();
         shell.merge(inner, |message| message);
-        let text = (self.edited.as_ref()).and_then(|edited| edited.typed.borrow_mut().take());
-        let completed = (text.as_deref()).and_then(|text| self.completed(child, event, text));
+        let text = self.typed.borrow_mut().take();
+        let completed = (text.as_deref())
+            .filter(|_| self.edited.is_some())
+            .and_then(|text| self.completed(child, event, text));
         if let Some(Completed { from, to, .. }) = completed
             && let Some(input) = input_in::<Renderer::Paragraph>(tree)
         {
@@ -1049,6 +1104,13 @@ where
             return;
         };
         if let Some(text) = text {
+            if rule == Some(Rule::Gtk) {
+                self.selected = None;
+                state.typed = Some(TypedText {
+                    text: text.clone(),
+                    over: Some(self.field.value().to_string()),
+                });
+            }
             let row = completed.map(|completed| completed.row);
             if let Some(mut edit) = self.edit(&mut state.draft) {
                 edit.type_in(text, row);
@@ -1147,6 +1209,9 @@ where
         // gives the focus up (iced_widget 0.14.2 `src/combo_box.rs`,
         // `overlay`).
         let taken = std::mem::take(&mut state.list.taken);
+        if taken {
+            state.typed = None;
+        }
         let mut unfocus = false;
         let follows = self.look.edit_follows_the_focus();
         if follows && self.enabled {
@@ -1241,7 +1306,8 @@ where
         let arrow = self.look.edit_column_in(bounds, size);
         let in_text = field_focused::<Renderer::Paragraph>(tree);
         let end = if self.enabled {
-            let [away, focused] = &self.look.edit_end;
+            let [closed, open] = &self.look.edit_end;
+            let [away, focused] = if state.list.open { open } else { closed };
             let [rest, hover, pressed] = if in_text { focused } else { away };
             match (state.on_column, state.pressed) {
                 (false, _) => rest,
@@ -1328,6 +1394,9 @@ where
         let focused = field_focused::<Renderer::Paragraph>(tree);
         let state = state_mut::<State<Renderer::Paragraph>>(tree)?;
         let taken = std::mem::take(&mut state.list.taken);
+        if taken {
+            state.typed = None;
+        }
         if follows
             && focused
             && taken

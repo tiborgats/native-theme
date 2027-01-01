@@ -10,7 +10,8 @@ use crate::widgets::drop_down::tests::held_key;
 /// Focused, its text Charlie, AppKit's box stays closed until Down opens
 /// it; Alt+Down, F4 and typing do not (F2I-5.2), and no key chooses while
 /// it is closed. GTK's opens by Alt+Down alone, and Down and Up take the
-/// option after and before (GN-92.26). Where no interaction is
+/// option after and before (GN-92.26), Page Down and Page Up the last and
+/// the first (GN-92.31). Where no interaction is
 /// stated the list shows with the focus, as iced's own; without the rules
 /// these two would too.
 #[test]
@@ -43,6 +44,8 @@ fn closed_keys_open_or_type_by_platform() -> TestResult {
             let chooses: &[&str] = match name {
                 "Down" if gtk => &["Delta"],
                 "Up" if gtk => &["Bravo"],
+                "Page Down" if gtk => &["Echo"],
+                "Page Up" if gtk => &["Alpha"],
                 _ => &[],
             };
             assert_eq!(is_open(&window), opens, "{what}: open");
@@ -204,9 +207,19 @@ fn gtk_box<'a>(
     all: &'a [String],
     picked: &Picked,
 ) -> Result<(ResolvedTheme, Window<'a>), Box<dyn std::error::Error>> {
+    gtk_box_of(all, "Charlie", &Picked::default(), picked)
+}
+
+/// [`gtk_box`], its text `text`, each text typed kept in `typed`.
+fn gtk_box_of<'a>(
+    all: &'a [String],
+    text: &str,
+    typed: &Picked,
+    picked: &Picked,
+) -> Result<(ResolvedTheme, Window<'a>), Box<dyn std::error::Error>> {
     let mut r = kde();
     r.combo_box.interaction = Some(ComboBoxInteraction::GtkDropDown);
-    let ours = combo_box(&r, all, "Charlie", &Picked::default(), picked)?;
+    let ours = combo_box(&r, all, text, typed, picked)?;
     let mut window = Window::new(framed(ours, None), SIZE)?;
     window.focus(ID);
     window.operate(&mut widget::operation::text_input::move_cursor_to::<()>(
@@ -288,6 +301,238 @@ fn gtks_arrow_has_keys_of_its_own() -> TestResult {
             let caret = if name == "F4" { 2 } else { 0 };
             let at = Some((caret, caret));
             assert_eq!(selection(&window, "Charlie"), at, "{what}: the caret");
+        }
+    }
+    Ok(())
+}
+
+/// The Tab from GTK's field to its arrow.
+fn to_arrow(window: &mut Window<'_>) {
+    window.operate_chained(widget::operation::focusable::focus_next::<()>());
+}
+
+/// Down on GTK's last option and Up on its first choose nothing and go
+/// nowhere else; Page Up and Page Down take the first and the last, from the
+/// field and the arrow, Home and End on the arrow alone, moving the field's
+/// caret; the focus stays and the list stays shut (GN-92.31). Without the
+/// rule Page Up, Page Down, Home and End would choose nothing.
+#[test]
+fn gtks_keys_at_the_ends_of_its_list() -> TestResult {
+    let all = names();
+    let cases: [(&str, Named, &[&str], &[&str], usize); 6] = [
+        ("Echo", Named::ArrowDown, &[], &[], 2),
+        ("Alpha", Named::ArrowUp, &[], &[], 2),
+        ("Charlie", Named::PageUp, &["Alpha"], &["Alpha"], 0),
+        ("Charlie", Named::PageDown, &["Echo"], &["Echo"], 0),
+        ("Charlie", Named::Home, &[], &["Alpha"], 0),
+        ("Charlie", Named::End, &[], &["Echo"], 7),
+    ];
+    for on_arrow in [false, true] {
+        for (text, key, in_field, there, caret) in cases {
+            let what = format!("{key:?} at {text}, on the arrow {on_arrow}");
+            let picked = Picked::default();
+            let (_, mut window) = gtk_box_of(&all, text, &Picked::default(), &picked)?;
+            if on_arrow {
+                to_arrow(&mut window);
+                assert_eq!(beside(&window), Some(Beside::Arrow), "{what}: the Tab");
+            }
+            assert!(named(&mut window, key), "{what}: used up");
+            let want = if on_arrow { there } else { in_field };
+            assert_eq!(*picked.borrow(), want, "{what}: chose");
+            assert!(!is_open(&window), "{what}: shut");
+            let stays = if on_arrow {
+                Beside::Arrow
+            } else {
+                Beside::Nowhere
+            };
+            assert_eq!(beside(&window), Some(stays), "{what}: the focus");
+            assert!(window.holds_focus(), "{what}: the focus");
+            let caret = if want.is_empty() { caret } else { 0 };
+            assert_eq!(selection(&window, text), Some((caret, caret)), "{what}");
+        }
+    }
+    Ok(())
+}
+
+/// A text typed in GTK's box is no option's, where it is Delta's own text
+/// neither, nor is an emptied one: Down takes the first option and Up the
+/// last, from the field and the arrow (GN-92.32). Delta set by the
+/// application, or taken from the list over the typed one, is the option,
+/// whose next is Echo, and so is Charlie where the application keeps it from
+/// a letter. Were a typed Delta looked up, Down would take Echo.
+#[test]
+fn a_text_typed_in_gtks_field_is_no_option() -> TestResult {
+    let all = names();
+    for on_arrow in [false, true] {
+        for emptied in [false, true] {
+            for (key, want) in [(Named::ArrowDown, "Alpha"), (Named::ArrowUp, "Echo")] {
+                let what = format!("{key:?}, emptied {emptied}, on the arrow {on_arrow}");
+                let (typed, picked) = (Picked::default(), Picked::default());
+                let before = if emptied { "D" } else { "Delt" };
+                let (r, mut window) = gtk_box_of(&all, before, &typed, &picked)?;
+                window.operate(
+                    &mut widget::operation::text_input::move_cursor_to_end::<()>(widget::Id::new(
+                        ID,
+                    )),
+                );
+                let now = if emptied {
+                    let _ = named(&mut window, Named::Backspace);
+                    ""
+                } else {
+                    let _ = letter(&mut window, "a");
+                    "Delta"
+                };
+                assert_eq!(*typed.borrow(), [now], "{what}: typed");
+                window.rebuild(framed(combo_box(&r, &all, now, &typed, &picked)?, None));
+                if on_arrow {
+                    to_arrow(&mut window);
+                }
+                assert!(named(&mut window, key), "{what}");
+                assert_eq!(*picked.borrow(), [want], "{what}");
+            }
+        }
+    }
+    for how in ["set", "taken", "kept"] {
+        let (typed, picked) = (Picked::default(), Picked::default());
+        let before = if how == "kept" { "Charlie" } else { "Delt" };
+        let (r, mut window) = gtk_box_of(&all, before, &typed, &picked)?;
+        window.operate(
+            &mut widget::operation::text_input::move_cursor_to_end::<()>(widget::Id::new(ID)),
+        );
+        let (now, want) = match how {
+            "kept" => ("Charlie", "Delta"),
+            _ => ("Delta", "Echo"),
+        };
+        if how != "set" {
+            let _ = letter(&mut window, "a");
+            assert_eq!(typed.borrow().len(), 1, "{how}");
+        }
+        window.rebuild(framed(combo_box(&r, &all, now, &typed, &picked)?, None));
+        if how == "taken" {
+            to_arrow(&mut window);
+            for key in [Named::Space, Named::End, Named::ArrowUp, Named::Enter] {
+                assert!(named(&mut window, key), "{how}: {key:?}");
+            }
+            assert_eq!(*picked.borrow(), ["Delta"]);
+            window.rebuild(framed(combo_box(&r, &all, now, &typed, &picked)?, None));
+            let _ = window.redraw_at(Instant::now());
+            picked.borrow_mut().clear();
+        }
+        assert!(named(&mut window, Named::ArrowDown), "{how}");
+        assert_eq!(*picked.borrow(), [want], "{how}");
+    }
+    Ok(())
+}
+
+/// Enter as the keypad gives it where `keypad`.
+fn enter(keypad: bool) -> Event {
+    let mut event = key_event(keyboard::Key::Named(Named::Enter), None, false);
+    if let Event::Keyboard(keyboard::Event::KeyPressed { location, .. }) = &mut event
+        && keypad
+    {
+        *location = keyboard::Location::Numpad;
+    }
+    event
+}
+
+/// In GTK's field Space is typed at the caret and Enter, the keypad's too,
+/// passes on and changes nothing; none opens the list. On the arrow the
+/// keypad's Enter opens it (GN-92.33). Were the arrow's keys the field's too,
+/// the list would open.
+#[test]
+fn space_and_enter_in_gtks_field_open_nothing() -> TestResult {
+    let all = names();
+    let (typed, picked) = (Picked::default(), Picked::default());
+    let (_, mut window) = gtk_box_of(&all, "Charlie", &typed, &picked)?;
+    for keypad in [false, true] {
+        assert!(!send(
+            &mut window,
+            enter(keypad),
+            mouse::Cursor::Unavailable
+        ));
+        assert!(!is_open(&window), "the keypad's {keypad}");
+        assert!(typed.borrow().is_empty() && picked.borrow().is_empty());
+        assert_eq!(window.focused(), Some(widget::Id::new(ID)));
+        assert_eq!(selection(&window, "Charlie"), Some((2, 2)));
+    }
+    let space = k185_keys().into_iter().find(|(name, _)| *name == "Space");
+    let (_, space) = space.ok_or("no Space")?;
+    let _ = send(&mut window, space, mouse::Cursor::Unavailable);
+    assert_eq!(*typed.borrow(), ["Ch arlie"]);
+    assert!(!is_open(&window));
+
+    let (_, mut window) = gtk_box(&all, &picked)?;
+    to_arrow(&mut window);
+    assert!(send(&mut window, enter(true), mouse::Cursor::Unavailable));
+    assert!(is_open(&window), "the keypad's Enter on the arrow");
+    Ok(())
+}
+
+/// GTK's arrow pressed and drawn to where a row would stand opens nothing
+/// while it is held and nothing at the release there, takes nothing and keeps
+/// the focus; drawn back onto the arrow it opens the list at the release
+/// (GN-92.34).
+#[test]
+fn a_press_drawn_from_gtks_arrow_opens_back_on_it_alone() -> TestResult {
+    let all = names();
+    for back in [false, true] {
+        let picked = Picked::default();
+        let (r, mut window) = gtk_box(&all, &picked)?;
+        let at = field(&window).ok_or("no field")?;
+        let on = arrow(&window, &r)?;
+        let row = Point::new(on.x, at.y + at.height + 3.5 * at.height);
+        let down = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+        let up = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+        assert!(send(&mut window, down, mouse::Cursor::Available(on)));
+        let mut last = on;
+        for position in [row, on].into_iter().take(1 + usize::from(back)) {
+            let moved = Event::Mouse(mouse::Event::CursorMoved { position });
+            let _ = send(&mut window, moved, mouse::Cursor::Available(position));
+            assert!(!is_open(&window), "held, back {back}");
+            last = position;
+        }
+        let _ = send(&mut window, up, mouse::Cursor::Available(last));
+        assert_eq!(is_open(&window), back);
+        assert!(picked.borrow().is_empty(), "back {back}");
+        let holds = if back { Beside::List } else { Beside::Arrow };
+        assert_eq!(beside(&window), Some(holds), "back {back}");
+    }
+    Ok(())
+}
+
+/// Beside GTK's open list a finger's press closes it and is used up, as the
+/// left button's is, and the right button's closes it and goes on, over the
+/// box itself too; the field has the focus either way.
+#[test]
+fn another_buttons_press_beside_gtks_open_list_goes_on() -> TestResult {
+    let all = names();
+    for place in ["the window", "the text", "the arrow"] {
+        for finger in [false, true] {
+            let what = format!("{place}, a finger {finger}");
+            let picked = Picked::default();
+            let (r, mut window) = gtk_box(&all, &picked)?;
+            let (at, arrow) = (field(&window).ok_or("no field")?, arrow(&window, &r)?);
+            let _ = press(&mut window, arrow);
+            assert!(is_open(&window), "{what}: open");
+            let position = match place {
+                "the window" => Point::new(390.0, 5.0),
+                "the text" => Point::new(at.x + 20.0, at.center_y()),
+                _ => arrow,
+            };
+            let event = if finger {
+                Event::Touch(touch::Event::FingerPressed {
+                    id: touch::Finger(0),
+                    position,
+                })
+            } else {
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Right))
+            };
+            let used_up = send(&mut window, event, mouse::Cursor::Available(position));
+            assert_eq!(used_up, finger, "{what}: used up");
+            let _ = window.redraw_at(Instant::now());
+            assert!(!is_open(&window), "{what}: closed");
+            assert!(picked.borrow().is_empty(), "{what}");
+            assert_eq!(window.focused(), Some(widget::Id::new(ID)), "{what}");
         }
     }
     Ok(())
@@ -435,6 +680,105 @@ fn adwaita_rings_the_part_with_the_focus() -> TestResult {
     let _ = send(&mut window, down, mouse::Cursor::Available(position));
     assert_eq!(beside(&window), Some(Beside::Arrow));
     assert_eq!(changed(&rest, &shot(&mut window)), None, "by the pointer");
+    Ok(())
+}
+
+/// adwaita's arrow pressed has its ring where a key was pressed last before
+/// the press, the pointer moved between or not, until its 3 s from that key
+/// are over; none where another button was pressed since, in the window or
+/// beside the open list, which alone hears that press (GN-92.28). Were the
+/// press itself taken for the last input there would be no ring at all.
+#[test]
+fn a_press_after_a_key_rings_adwaitas_arrow() -> TestResult {
+    let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let all = names();
+    let made = || combo_box(&r, &all, "", &Picked::default(), &Picked::default());
+    let rest = shot(&mut Window::new(framed(made()?, None), SIZE)?);
+    let beside_it = mouse::Cursor::Available(Point::new(390.0, 5.0));
+    let pressed = |button| Event::Mouse(mouse::Event::ButtonPressed(button));
+    for between in ["nothing", "the right button", "the list's press"] {
+        let mut window = Window::new(framed(made()?, None), SIZE)?;
+        let at = field(&window).ok_or("no field")?;
+        let position = arrow(&window, &r)?;
+        let on = mouse::Cursor::Available(position);
+        let _ = named(&mut window, Named::Tab);
+        match between {
+            "the right button" => {
+                let _ = send(&mut window, pressed(mouse::Button::Right), beside_it);
+            }
+            "the list's press" => {
+                to_arrow(&mut window);
+                to_arrow(&mut window);
+                assert!(named(&mut window, Named::Space), "{between}");
+                assert!(is_open(&window), "{between}");
+                assert!(send(&mut window, pressed(mouse::Button::Left), beside_it));
+                let _ = window.redraw_at(Instant::now());
+            }
+            _ => {}
+        }
+        let moved = Event::Mouse(mouse::Event::CursorMoved { position });
+        let _ = send(&mut window, moved, on);
+        assert!(send(&mut window, pressed(mouse::Button::Left), on));
+        assert_eq!(beside(&window), Some(Beside::Arrow), "{between}");
+        let ring = Rectangle {
+            x: at.x + at.width - 36.0,
+            width: 36.0,
+            ..at
+        };
+        let want = (between == "nothing").then_some(ring);
+        assert_eq!(changed(&rest, &shot(&mut window)), want, "{between}");
+        for seconds in [4, 6] {
+            let _ = window.redraw_at(Instant::now() + Duration::from_secs(seconds));
+        }
+        let later = drawn(&mut window, mouse::Cursor::Unavailable);
+        assert_eq!(changed(&rest, &later), None, "{between}: later");
+    }
+    Ok(())
+}
+
+/// adwaita fills the arrow's part under the pointer, more where it is
+/// pressed, and as pressed while the list is open, wherever the pointer is
+/// (GN-92.28). Were the part not asked with `OPEN`, the open list's arrow
+/// would be as at rest.
+#[test]
+fn adwaita_fills_the_arrows_part() -> TestResult {
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&context);
+        let all = names();
+        let ours = combo_box(&r, &all, "", &Picked::default(), &Picked::default())?;
+        let mut window = Window::new(framed(ours, None), SIZE)?;
+        let at = field(&window).ok_or("no field")?;
+        let on_arrow = arrow(&window, &r)?;
+        let fill = |window: &mut Window<'_>, position: Point| {
+            let cursor = mouse::Cursor::Available(position);
+            let moved = Event::Mouse(mouse::Event::CursorMoved { position });
+            let _ = send(window, moved, cursor);
+            let now = Instant::now();
+            for at in [now, now + Duration::from_secs(1)] {
+                let _ = window.frame(at, cursor);
+            }
+            // Without the list, whose shadow may reach the box.
+            let shot = window.shot_under(1.0, cursor);
+            px(
+                &shot,
+                (at.x + at.width - 30.0).floor(),
+                at.center_y().floor(),
+            )
+        };
+        let away = Point::new(390.0, 5.0);
+        let rest = fill(&mut window, away);
+        let hovered = fill(&mut window, on_arrow);
+        let on = mouse::Cursor::Available(on_arrow);
+        let down = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+        let up = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+        assert!(send(&mut window, down, on));
+        let pressed = fill(&mut window, on_arrow);
+        assert!(send(&mut window, up, on));
+        assert!(is_open(&window));
+        assert!(rest != hovered && hovered != pressed && rest != pressed);
+        assert_eq!(fill(&mut window, on_arrow), pressed, "open, on it");
+        assert_eq!(fill(&mut window, away), pressed, "open, off it");
+    }
     Ok(())
 }
 

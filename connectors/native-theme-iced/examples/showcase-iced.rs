@@ -20321,8 +20321,9 @@ fn combo_box_keys(r: &native_theme::ResolvedTheme) -> &'static str {
         }
         Some(Keys::GtkDropDown) => {
             "GtkComboBox's with an entry: the arrow takes the focus at its press and opens the \
-             list at its release, on the first row; open, the arrows, Home, End and the page keys \
-             move the row, Enter chooses it, Escape closes; as it closes the text is selected"
+             list at its release, on the first row; closed, Alt+Down opens, Up, Down, Page Up and \
+             Page Down choose; open, the arrows, Home, End and the page keys move the row, Enter \
+             chooses it, Escape closes; as it closes the text is selected"
         }
         Some(Keys::WinUiComboBox) => {
             "WinUI's editable ComboBox's: what is typed is completed; closed, Down, Up, F4 and \
