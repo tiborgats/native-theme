@@ -844,6 +844,34 @@ fn the_opening_key_goes_to_an_open_folders_first_child(base: &mut TestAppContext
     }
 }
 
+/// K256 in a `Tree`, both directions: Control changes nothing of Left and
+/// Right: they go to the folder, close it, open it and go to its first
+/// child, each row reached selected alone. Without the code they would do
+/// nothing, gpui-base binding the keys alone.
+#[gpui::test]
+fn control_changes_nothing_of_a_trees_left_and_right(base: &mut TestAppContext) {
+    for (direction, [open, close]) in [
+        (gpui_base::LayoutDirection::Ltr, ["ctrl-right", "ctrl-left"]),
+        (gpui_base::LayoutDirection::Rtl, ["ctrl-left", "ctrl-right"]),
+    ] {
+        let mut app = base.clone();
+        app.update(|cx| direction.set_global(cx));
+        let (cx, state, selection) = tree_window(&mut app);
+        click_entry(cx, 2, Modifiers::none());
+        for (stroke, id, count) in [
+            (close, "a", 6),
+            (close, "a", 3),
+            (open, "a", 6),
+            (open, "a1", 6),
+        ] {
+            press(cx, stroke);
+            assert_eq!(tree_ids(cx, &selection), [id], "{stroke}");
+            assert_eq!(entries(cx, &state), count, "{stroke}");
+        }
+        assert_eq!(tree_current(cx, &selection), Some(1), "{open}");
+    }
+}
+
 /// The tree's current row.
 fn tree_current(cx: &mut VisualTestContext, selection: &Entity<TreeSelection>) -> Option<usize> {
     redraw(cx);

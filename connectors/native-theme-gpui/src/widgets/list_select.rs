@@ -10,10 +10,11 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable as _, InteractiveElement as _,
-    IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseUpEvent, ParentElement as _,
-    Pixels, Point, RenderOnce, ScrollStrategy, SharedString, StatefulInteractiveElement as _,
-    Styled as _, WeakEntity, Window, canvas, div, prelude::FluentBuilder as _, px,
+    Action, AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable as _,
+    InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, MouseUpEvent,
+    ParentElement as _, Pixels, Point, RenderOnce, ScrollStrategy, SharedString,
+    StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, canvas, div,
+    prelude::FluentBuilder as _, px,
 };
 use gpui_base::actions::{SelectLeft, SelectRight};
 use gpui_base::{LayoutDirection, ScrollbarHandle};
@@ -1284,7 +1285,8 @@ fn change_tree<T>(
 /// Enter, Left and Right open, close and leave (gpui-base's, kept, the row
 /// Left or Right goes to chosen as by a plain key), and the one of Left and
 /// Right that opens a folder goes from an open one to its first child
-/// (kde-more.md K256; to a disabled one not measured: nowhere). Up, Down,
+/// (kde-more.md K256; to a disabled one not measured: nowhere), each with
+/// Control as without it (K256). Up, Down,
 /// Home, End, Page Up and Page Down, Space, Ctrl+A and the presses as a
 /// [`SelectingList`]'s; a plain click on a folder still opens or closes it,
 /// as gpui-base's tree does (KDE's not measured), one with Shift or Control
@@ -1411,6 +1413,23 @@ fn tree_all(
     change_tree(&selection, &tree, cx, |rows, disabled, _| {
         rows.all(disabled.len(), &off(disabled))
     })
+}
+
+/// The action of Left or of Right where `event` is that key with Control,
+/// which changes nothing in a tree: the current row and the selection move
+/// as without it (kde-more.md K256, which names no selection mode of its
+/// tree). `None` for another key, and with Alt or Shift.
+fn tree_side(event: &KeyDownEvent, cx: &App) -> Option<Box<dyn Action>> {
+    let stroke = &event.keystroke;
+    let m = stroke.modifiers;
+    if m.alt || m.shift || !m.secondary(cx) {
+        return None;
+    }
+    match stroke.key.as_str() {
+        "left" => Some(Box::new(SelectLeft)),
+        "right" => Some(Box::new(SelectRight)),
+        _ => None,
+    }
 }
 
 /// The key that opens a folder, pressed on an open one: its first child is
@@ -1566,6 +1585,11 @@ impl RenderOnce for SelectingTree {
             })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
                 let focused = focus.is_focused(window);
+                if let Some(action) = tree_side(event, cx).filter(|_| focused) {
+                    window.dispatch_action(action, cx);
+                    cx.stop_propagation();
+                    return;
+                }
                 let taken = match row_stroke(event, focused, false, window, cx) {
                     Some(RowStroke::Key(key, shift)) => {
                         tree_key(&typed_selection, &typed_tree, key, shift, cx);
