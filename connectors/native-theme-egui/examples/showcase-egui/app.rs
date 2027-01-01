@@ -172,6 +172,11 @@ impl Settings {
     }
 }
 
+/// Whether the window's title bar is given the theme's scheme and an activation of the window
+/// reads the settings no event reports: both are Windows' alone, and elsewhere an activation does
+/// nothing. A self-test takes Windows' path on every host.
+const ON_WINDOWS: bool = cfg!(any(target_os = "windows", test));
+
 /// What decides that the title bar Windows draws is given the scheme shown once more
 /// ([`App::show_title_bar`]): a change of any of these.
 #[derive(Clone, Copy, PartialEq)]
@@ -835,7 +840,7 @@ impl App {
         // Read before the theme, so that a change that comes between the two reads shows at the
         // next activation and is not lost.
         #[cfg(feature = "watch")]
-        let unwatched = follows_os.then(UnwatchedSettings::read);
+        let unwatched = (ON_WINDOWS && follows_os).then(UnwatchedSettings::read);
         let system = read_system();
         // Where the choice does not build, the platform's preset in its place, which the Theme
         // row then shows: a fallback is never labelled the desktop's own theme.
@@ -1616,10 +1621,11 @@ impl eframe::App for App {
         }
         // For a hidden window eframe calls this without a pass, and the input is then still the
         // last pass's (`Context::run_logic`): an activation counts once, by its pass's time.
-        let activation = ctx.input(|i| {
+        let seen = |i: &egui::InputState| {
             let activated = i.events.contains(&egui::Event::WindowFocused(true));
             activated.then_some(i.time)
-        });
+        };
+        let activation = ON_WINDOWS.then(|| ctx.input(seen)).flatten();
         let activated = activation.is_some() && activation != self.activation;
         if activated {
             self.activation = activation;
@@ -1651,7 +1657,9 @@ impl eframe::App for App {
             self.icons_chosen(&before);
             self.last_scheme = Some(scheme);
         }
-        self.show_title_bar(ctx, frame, activated);
+        if ON_WINDOWS {
+            self.show_title_bar(ctx, frame, activated);
+        }
         let now = ctx.input(|i| i.time);
         let due = self.screenshot.as_mut().is_some_and(|shot| {
             let started = *shot.started.get_or_insert(now);
