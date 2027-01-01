@@ -2474,8 +2474,8 @@ fn claim_literals<'a>(call: ClaimCall, args: &[&'a str]) -> Option<ClaimArgs<'a>
 ///
 /// - `opaque(` (info/icons.rs): a recoloured icon's colour is the
 ///   foreground the icons were recoloured with when their set was loaded
-///   (`Showcase::icon_cache_fg`), with the alpha dropped as the SVG drops
-///   it; that copy is passed in, not read off the theme where it is used.
+///   (`Showcase::icon_cache_fg`), with the alpha dropped as the connector
+///   drops it; that copy is passed in, not read off the theme where it is used.
 /// - `.input_background(`: upstream's `Theme::input_background()`, which
 ///   paints input in dark mode and background in light (theme/mod.rs:514-519);
 ///   the one claim built with it (info/buttons.rs, `disabled_fill`) is the

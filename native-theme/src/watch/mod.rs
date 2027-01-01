@@ -483,8 +483,10 @@ impl Debounce {
 /// The watcher observes what the platform's reader reads: on KDE `kdeglobals`
 /// and `kdedefaults/kdeglobals` in the config directory; on GNOME and Budgie
 /// the portal's `SettingChanged` for the `org.freedesktop.appearance` settings
-/// and the `org.gnome.desktop.interface`, `org.gnome.desktop.wm.preferences`
-/// and `org.gnome.desktop.a11y.interface` keys the reader reads; on macOS
+/// and the `org.gnome.desktop.interface`, `org.gnome.desktop.wm.preferences`,
+/// `org.gnome.desktop.a11y.interface` and
+/// `org.gnome.desktop.peripherals.mouse` keys the reader reads (the last
+/// where the portal sends them); on macOS
 /// the appearance, system-colour, scroller-style and accessibility-display
 /// notifications; on Windows `UISettings::ColorValuesChanged`, by which a
 /// change of high contrast arrives too, `TextScaleFactorChanged`,
@@ -786,8 +788,48 @@ mod tests {
         ),
         (
             "gnome",
-            "org.gnome.desktop.wm.preferences titlebar-font",
-            "org.gnome.desktop.wm.preferences titlebar-font",
+            "org.gnome.desktop.interface accent-color",
+            "org.gnome.desktop.interface accent-color",
+        ),
+        (
+            "gnome",
+            "org.gnome.desktop.interface font-rendering",
+            "org.gnome.desktop.interface font-rendering",
+        ),
+        (
+            "gnome",
+            "org.gnome.desktop.interface font-hinting",
+            "org.gnome.desktop.interface font-hinting",
+        ),
+        (
+            "gnome",
+            "org.gnome.desktop.interface cursor-theme",
+            "org.gnome.desktop.interface cursor-theme",
+        ),
+        (
+            "gnome",
+            "org.gnome.desktop.interface cursor-size",
+            "org.gnome.desktop.interface cursor-size",
+        ),
+        (
+            "gnome",
+            "org.gnome.desktop.wm.preferences button-layout",
+            "org.gnome.desktop.wm.preferences button-layout",
+        ),
+        (
+            "gnome",
+            "org.gnome.desktop.peripherals.mouse double-click",
+            "org.gnome.desktop.peripherals.mouse double-click",
+        ),
+        (
+            "gnome",
+            "org.gnome.desktop.peripherals.mouse drag-threshold",
+            "org.gnome.desktop.peripherals.mouse drag-threshold",
+        ),
+        (
+            "gnome",
+            "org.gnome.desktop.a11y.interface show-status-shapes",
+            "org.gnome.desktop.a11y.interface show-status-shapes",
         ),
         (
             "gnome",
@@ -939,7 +981,8 @@ mod tests {
             None,
             |schema, key| {
                 read.push(format!("{schema} {key}"));
-                None
+                // what makes it read `font-hinting` too
+                (key == "font-rendering").then(|| "manual".to_owned())
             },
         );
         assert!(!read.is_empty());

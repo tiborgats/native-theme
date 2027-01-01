@@ -381,8 +381,10 @@ impl Theme {
     ///
     /// Uses the platform reader for the running environment: KDE Plasma
     /// (`kde`), GNOME and Budgie (`portal`), macOS (`macos`), or Windows
-    /// (`windows`). On other Linux desktops, returns the `adwaita` preset with
-    /// the detected light/dark scheme and reduced-motion preference.
+    /// (`windows`). On other Linux desktops, and on GNOME and Budgie without
+    /// the `portal` feature, which [`diagnostics`](Self::diagnostics) then
+    /// reports, returns the `adwaita` preset with the detected light/dark
+    /// scheme and reduced-motion preference.
     ///
     /// The returned theme carries the OS's [`ThemeContext`] (readable via
     /// [`context`](Self::context)), the live [`SystemOverrides`] (readable via
@@ -392,7 +394,8 @@ impl Theme {
     /// # Errors
     ///
     /// Returns [`Error::FeatureDisabled`] when the platform's reader feature
-    /// is disabled, [`Error::PlatformUnsupported`] on operating systems
+    /// is disabled (on GNOME and Budgie the preset instead, as above),
+    /// [`Error::PlatformUnsupported`] on operating systems
     /// without a reader, or [`Error::ReaderFailed`] when the reader fails.
     pub fn from_system() -> Result<Self, Error> {
         Self::from_read(Self::read_system_cached(Preset::detect()), None)
@@ -563,8 +566,9 @@ impl Theme {
     }
 
     /// The GNOME reader's snapshot (`reader::portal::read`): on Linux with
-    /// the `portal` feature; `FeatureDisabled` on Linux without it,
-    /// `PlatformUnsupported` elsewhere.
+    /// the `portal` feature; on Linux without it the `adwaita` preset in the
+    /// context read without a reader ([`readerless_context`]), with a
+    /// diagnostic that says so; `PlatformUnsupported` elsewhere.
     fn read_gnome() -> Result<SystemSnapshot, Error> {
         #[cfg(all(target_os = "linux", feature = "portal"))]
         {
@@ -572,10 +576,20 @@ impl Theme {
         }
         #[cfg(all(target_os = "linux", not(feature = "portal")))]
         {
-            Err(Error::FeatureDisabled {
-                feature: "portal",
-                needed_for: "reading the GNOME desktop's settings",
-            })
+            let overrides = SystemOverrides {
+                diagnostics: vec![DiagnosticEntry::new(
+                    "portal",
+                    "the `portal` feature is disabled: GNOME's settings are not read, and the \
+                     theme is the adwaita preset's own"
+                        .to_owned(),
+                )],
+                ..SystemOverrides::default()
+            };
+            Ok(SystemSnapshot::new(
+                Preset::Adwaita,
+                readerless_context(),
+                overrides,
+            ))
         }
         #[cfg(not(target_os = "linux"))]
         {
@@ -1533,21 +1547,23 @@ mod tests {
         }
     }
 
-    /// On Linux without the `portal` feature, the GNOME desktop's reader is a disabled feature.
+    /// On Linux without the `portal` feature, GNOME gives the `adwaita` preset with one diagnostic,
+    /// which is the theme's: an error, as in 0.8.0 to 0.8.3, would leave the application without
+    /// a theme, and the preset without the diagnostic would hide that no setting was read.
     #[cfg(all(target_os = "linux", not(feature = "portal")))]
     #[test]
-    fn gnome_without_its_feature_is_a_disabled_feature() {
-        let read = Theme::read_gnome();
-        assert!(
-            matches!(
-                read,
-                Err(Error::FeatureDisabled {
-                    feature: "portal",
-                    ..
-                })
-            ),
-            "{read:?}"
+    fn gnome_without_its_feature_is_the_preset_with_a_diagnostic()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let theme = Theme::from_read(Theme::read_gnome().map(SystemRead::from), None)?;
+        assert_eq!(theme.preset_id(), Preset::Adwaita);
+        let sources: Vec<&str> = theme.diagnostics().iter().map(|d| d.source).collect();
+        assert_eq!(sources, ["portal"]);
+        let ctx = theme.context().clone();
+        assert_eq!(
+            theme.resolve(&ctx),
+            Theme::preset(Preset::Adwaita).resolve(&ctx)
         );
+        Ok(())
     }
 
     /// On Linux the reader is 0.7.2's for the desktop: the GNOME reader, which reads the portal,
@@ -1636,7 +1652,7 @@ mod tests {
                 "{desktop:?}"
             );
         }
-        // Without the `portal` feature the GNOME reader's own error stands on GNOME and Budgie.
+        // Without the `portal` feature the preset with the diagnostic stands on GNOME and Budgie.
         #[cfg(not(feature = "portal"))]
         {
             let read = Theme::read_linux_desktop(
@@ -1648,16 +1664,9 @@ mod tests {
                 Theme::read_kde,
                 ThemeContext::light,
             );
-            assert!(
-                matches!(
-                    read,
-                    Err(Error::FeatureDisabled {
-                        feature: "portal",
-                        ..
-                    })
-                ),
-                "{read:?}"
-            );
+            let theme = Theme::from_read(read, None)?;
+            assert_eq!(theme.preset_id(), Preset::Adwaita);
+            assert_eq!(theme.diagnostics().len(), 1);
         }
         Ok(())
     }
@@ -1954,8 +1963,16 @@ mod tests {
         }
         let theme = Theme::from_system_or_default();
         assert_eq!(theme.preset_id(), Preset::detect());
-        assert!(theme.system_overrides().is_none());
-        assert!(theme.diagnostics().is_empty());
+        // on GNOME and Budgie the preset comes with the diagnostic of the disabled `portal` feature
+        #[cfg(target_os = "linux")]
+        let reported = matches!(
+            crate::detect::system().refined_linux_desktop().desktop,
+            crate::detect::LinuxDesktop::Gnome | crate::detect::LinuxDesktop::Budgie
+        );
+        #[cfg(not(target_os = "linux"))]
+        let reported = false;
+        assert_eq!(theme.system_overrides().is_some(), reported);
+        assert_eq!(theme.diagnostics().len(), usize::from(reported));
         assert_eq!(theme.resolve_current().context, *theme.context());
     }
 
@@ -2656,9 +2673,9 @@ mod tests {
 
     /// The row reveal wait is KDE's measured rule (K503), stated wherever the double-click
     /// interval and the extra are: of the bundled presets only kde-breeze states both, 400 ms
-    /// (K83) and 100 ms, and so the wait, 500 ms; windows-11 and the macOS presets state the
-    /// interval alone, 500 ms (windows.md W-31, macos.md E16). Another preset does not take the
-    /// interval a reader's overrides carry, so KDE's rule reaches no other platform's theme.
+    /// (K83) and 100 ms, and so the wait, 500 ms; adwaita, windows-11 and the macOS presets state
+    /// the interval alone, 400 ms (gnome.md E25) or the reader's, and 500 ms (windows.md W-31,
+    /// macos.md E16), so KDE's rule reaches no other platform's theme.
     #[test]
     fn only_kde_breeze_states_the_row_reveal_wait() -> Result<(), Box<dyn std::error::Error>> {
         for preset in Preset::ALL {
@@ -2668,6 +2685,7 @@ mod tests {
                     (t.timings.double_click_ms, t.timings.row_reveal_wait_ms()),
                     match preset {
                         Preset::KdeBreeze => (Some(400), Some(500)),
+                        Preset::Adwaita => (Some(400), None),
                         // windows.md W-70; no wait (E42)
                         Preset::Windows11 => (Some(500), None),
                         Preset::MacosMonterey | Preset::MacosTahoe => (Some(500), None),
@@ -2686,7 +2704,7 @@ mod tests {
             Theme::from_read(Ok(SystemRead::from(snapshot)), None)?.resolve(&ThemeContext::light());
         assert_eq!(
             (t.timings.double_click_ms, t.timings.row_reveal_wait_ms()),
-            (None, None)
+            (Some(250), None)
         );
         Ok(())
     }

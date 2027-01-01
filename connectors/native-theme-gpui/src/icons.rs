@@ -767,9 +767,9 @@ const SVG_RASTERIZE_SIZE: u32 = 48;
 ///   black fills/strokes, or injects a fill attribute). Best for bundled icon
 ///   sets (Material, Lucide). Pass `None`
 ///   for system/OS icons to preserve their native palette.
-///   RGBA icons are passed through unchanged regardless of this parameter --
-///   the color's alpha channel is discarded during SVG colorization because
-///   SVG fill/stroke attributes only accept opaque hex (`#rrggbb`).
+///   The color's alpha is not used: an SVG is colorized with the opaque color,
+///   though [`colorize_monochrome_svg`] itself would keep the alpha.
+///   RGBA icons are passed through unchanged regardless of this parameter.
 /// - `size`: Rasterize size in pixels for SVG icons. `None` defaults to 48px
 ///   (2x HiDPI at 24px logical), clamped to `1..=`
 ///   [`MAX_ICON_SIZE`](native_theme::icons::MAX_ICON_SIZE) (512) by
