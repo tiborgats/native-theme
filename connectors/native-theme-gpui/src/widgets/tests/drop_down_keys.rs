@@ -251,7 +251,7 @@ fn gnomes_searched_list_begins_in_its_field(cx: &mut TestAppContext) {
         settle(cx);
     };
     under_pointer(cx, "native-drop-row-0-5");
-    cx.simulate_input("mo");
+    cx.simulate_input("mok");
     settle(cx);
     assert!(!lit(cx, "native-drop-row-0-0"), "the focus is in the field");
     press(cx, "enter");
