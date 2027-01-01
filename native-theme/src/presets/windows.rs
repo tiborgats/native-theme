@@ -233,17 +233,19 @@ use crate::geometry::{
 };
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
-    ArrowSide, DialogButtonOrder, DialogButtonShares, DialogPlacement, DialogTextAlign, LabelSide,
-    LayoutMetrics, MenuCheckStyle, TitleAlign,
+    ArrowSide, DialogAreaLinePlacement, DialogButtonOrder, DialogButtonShares, DialogPlacement,
+    DialogTextAlign, LabelSide, LayoutMetrics, MenuCheckStyle, TitleAlign,
 };
 use crate::marks::{MarkShape, Marks};
-use crate::motion::{CaretShape, CaretSpec, DragRule, MotionTokens, Timing, Transition, UiTimings};
+use crate::motion::{
+    CaretShape, CaretSpec, DragRule, MotionTokens, Timing, TooltipReshowFrom, Transition, UiTimings,
+};
 use crate::paint::Paint;
 use crate::palette::Palette;
 use crate::platform::winui_text_scale::winui_font_px;
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
-    Motion, motion, motion_tokens, physical_edges, rest_color_rules, transition,
+    Motion, from_the_edge, motion, motion_tokens, physical_edges, rest_color_rules, transition,
 };
 use crate::query::{
     ButtonVariant, CalendarDay, Contrast, Direction, GroupPosition, MotionPreference, Orientation,
@@ -1544,6 +1546,14 @@ const SCROLLBAR_THUMB_WIDTH: f32 = 6.0;
 const SCROLLBAR_INDICATOR_WIDTH: f32 = 2.0;
 // the thumb's corners (windows.md E29)
 const SCROLLBAR_CORNER_RADIUS: f32 = 3.0;
+// `scrollbar.track.corners`: ScrollBarCornerRadius 3 twice, by
+// ScrollBarCornerRadiusDoubleValueConverter2x on HorizontalTrackRect and VerticalTrackRect
+// (ScrollBar_themeresources.xaml at microsoft-ui-xaml 2.7.2), 6: the ends of the groove of 12 are
+// round
+const SCROLLBAR_GROOVE_CORNER_RADIUS: f32 = 6.0;
+// `scrollbar.thumb.margin`: 3 from the groove's outer edge, the indicator and the thumb (measured,
+// windows-rows.md W-55)
+const SCROLLBAR_THUMB_MARGIN: f32 = 3.0;
 // `scrollbar.overlay_mode`: AutoHideScrollBars, on by default: the bars lie over the content and
 // hide (windows.md D16; measured/windows.md A8)
 const SCROLLBAR_OVERLAY: bool = true;
@@ -2304,6 +2314,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_hide_ms: None,
             tooltip_hide_per_char: None,
             tooltip_reshow_ms: Some(TOOLTIP_RESHOW_MS),
+            // `s_lastToolTipOpenedTime`, set as a tooltip closes (windows.md W-17)
+            tooltip_reshow_from: Some(TooltipReshowFrom::Closed),
             tooltip_reshow_delay_ms: system
                 .and_then(|s| s.tooltip_reshow_delay_ms)
                 .or(Some(TOOLTIP_RESHOW_DELAY_MS)),
@@ -2389,6 +2401,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .and_then(|s| s.overlay_scrollbars)
                 .unwrap_or(SCROLLBAR_OVERLAY),
             motion,
+            direction,
         ),
         list: list(c, &hc, &colors, &typography, &layout, direction),
         tab: tab(c, &hc, &colors, &typography, units, direction),
@@ -4737,12 +4750,14 @@ fn scrollbar(
     min_thumb_length: f32,
     overlay: bool,
     motion: Motion,
+    direction: Direction,
 ) -> ScrollbarWidget {
     let along = |change: Transition| PartProp::Transition(Some(transition(change, motion)));
     let pointer = || RuleSelector::on(WidgetState::HOVER_WITHIN).except(WidgetState::DISABLED);
     let track = across(
         RuleBuilder::new(PartStyle::default()).base([
             fill(SUBTLE_FILL_TRANSPARENT),
+            corners(SCROLLBAR_GROOVE_CORNER_RADIUS),
             PartProp::Stroke(Stroke::None),
             along(SCROLLBAR_GROOVE_LEAVES),
         ]),
@@ -4767,6 +4782,12 @@ fn scrollbar(
             along(SCROLLBAR_NARROWS),
         ]),
         SCROLLBAR_INDICATOR_WIDTH,
+    );
+    let thumb = from_the_edge(
+        thumb,
+        RuleSelector::on(WidgetState::NONE),
+        SCROLLBAR_THUMB_MARGIN,
+        direction,
     );
     let thumb = across_in(thumb, WidgetState::HOVER_WITHIN, SCROLLBAR_THUMB_WIDTH)
         .rule(pointer(), [along(SCROLLBAR_WIDENS)])
@@ -6601,7 +6622,8 @@ fn dialog(
         stroke(popup_border_width(hc, layout), c.surface_stroke),
         // `dialog.border.corner_radius`: platform-facts.md (§2.22, §2.1.6)
         corners(layout.corner_radius_lg),
-        // The title's padding holds the room above the content.
+        // The title's padding holds the room above the content; below it ContentDialogPadding's 24
+        // stand over the line (windows-rows.md W-16, W-39).
         PartProp::Padding(Edges::new(
             0.0,
             DIALOG_PADDING,
@@ -6641,6 +6663,10 @@ fn dialog(
         DIALOG_AREA_LINE_WIDTH,
         hc.window_text.unwrap_or(c.window_border),
     ));
+    // `dialog.area_line_placement`: windows-rows.md W-16, W-39 (measured in a dialog that does not
+    // scroll): the line is the bottom edge of the content's area (`ContentDialogSeparatorThickness`
+    // 0,0,0,1, ContentDialog_themeresources.xaml at microsoft-ui-xaml 2.7.2), so it stands always
+    dialog.area_line_placement = Some(DialogAreaLinePlacement::FooterAlways);
     // ContentDialog's CommandSpace in ContentDialogBackground, the window's background
     // (ContentDialog_themeresources.xaml at microsoft-ui-xaml 2.7.2; windows.md X2).
     dialog.button_row.apply(&fill(

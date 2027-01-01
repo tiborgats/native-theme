@@ -13,6 +13,14 @@ use crate::style::{PartStyle, TextStyle};
 pub struct PopoverWidget {
     /// Native or synthesized.
     pub origin: WidgetOrigin,
+    /// The size the popover, its arrow with it, grows from as it opens, as a
+    /// part of its full size, 0 or more, while its opacity goes from 0 to 1;
+    /// 1 where it keeps its size. The arrow's tip stays where it is. The size
+    /// runs along the panel's [`transition`](PartStyle::transition), past 1
+    /// where that does, and back to the same size along
+    /// [`exit_transition`](Self::exit_transition). `None` where no source
+    /// states it (the popover keeps its size).
+    pub entrance_scale: Option<f32>,
     /// How the panel vanishes: its opacity from 1 to 0 over this transition;
     /// `None` where no source states it (it is gone at once).
     pub exit_transition: Option<Transition>,
@@ -34,6 +42,7 @@ impl PopoverWidget {
     ) -> Self {
         Self {
             origin,
+            entrance_scale: None,
             exit_transition: None,
             panel,
             arrow,

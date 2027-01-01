@@ -243,8 +243,8 @@ use crate::geometry::{
 };
 use crate::icons::{IconSizes, IconThemeSpec, gray, lightened};
 use crate::layout::{
-    ArrowSide, ContextMenuDismissal, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTextAlign,
+    ArrowSide, ContextMenuDismissal, DialogAreaLinePlacement, DialogButtonAlign, DialogButtonOrder,
+    DialogButtonRole, DialogButtonShares, DialogDefaultButton, DialogPlacement, DialogTextAlign,
     DialogTitlePlacement, HeaderLinePlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
     OverlayDialogPlacement, PopupPlacement, RasterRule, TabIndicatorSide, TitleAlign,
     WholePixelCentring,
@@ -252,7 +252,7 @@ use crate::layout::{
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
     CaretDirectionMark, CaretShape, CaretSpec, DialogEntranceStyle, DragRule, MotionTokens, Timing,
-    TooltipCharTime, Transition, UiTimings,
+    TooltipCharTime, TooltipReshowFrom, Transition, UiTimings,
 };
 use crate::paint::Paint;
 use crate::palette::Palette;
@@ -4917,12 +4917,13 @@ const DIALOG_DEFAULT_BUTTON: DialogDefaultButton = DialogDefaultButton::None;
 // units into place (Dialog.qml:303, :306-311)
 const DIALOG_ENTRANCE: DialogEntranceStyle = DialogEntranceStyle::FadeRise;
 
-/// A dialog content's padding on every side, the header's and the footer's
-/// being their own (S §2.6).
+/// A dialog content's padding, the header's and the footer's being their own
+/// (S §2.6): none below it, where the buttons are.
 // `dialog.panel` padding: kde-more.md K136: the content of a text dialog (`PromptDialog`) 8 beside
-// the 1 px line (Dialog.qml `padding`, PromptDialog.qml at kirigami v6.33.0);
+// the 1 px line, 0 below where there are buttons (Dialog.qml `padding`, PromptDialog.qml at
+// kirigami v6.33.0);
 // `docs/archive/todo_v0.8.3_kde-spec.md` §3.1 takes the dialog from Kirigami, not U78's Qt Widgets 10
-const DIALOG_PADDING: f32 = 8.0;
+const DIALOG_PADDING: Edges = Edges::new(8.0, 8.0, 0.0, 8.0);
 
 /// A dialog header's padding: `largeSpacing` 8, and one row more below for
 /// its line.
@@ -8012,6 +8013,8 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             tooltip_hide_ms: Some(TOOLTIP_HIDE_MS),
             tooltip_hide_per_char: Some(TOOLTIP_HIDE_PER_CHAR),
             tooltip_reshow_ms: Some(TOOLTIP_RESHOW_MS),
+            // kde-more.md K98, K931 (measured)
+            tooltip_reshow_from: Some(TooltipReshowFrom::Shown),
             tooltip_reshow_delay_ms: Some(TOOLTIP_RESHOW_DELAY_MS),
             tooltip_linger_ms: Some(TOOLTIP_LINGER_MS),
             double_click_ms: system
@@ -8062,9 +8065,11 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         ),
         // 0.7.2's `defaults.focus_ring_*`: a ring.
         focus_ring: FocusIndicator {
-            // `focus_ring.transition`: kde-more.md K51: the 2 px frame comes and goes at once
-            // (breezestyle.cpp `drawFocusFrame` at breeze v6.8.4 uses no animation engine)
+            // `focus_ring.transition`, `focus_ring.exit_transition`: kde-more.md K51: the 2 px frame
+            // comes and goes at once (breezestyle.cpp `drawFocusFrame` at breeze v6.8.4 uses no
+            // animation engine)
             transition: Some(transition(NO_TRANSITION, motion.motion)),
+            exit_transition: Some(transition(NO_TRANSITION, motion.motion)),
             ..FocusIndicator::new(
                 FocusKind::Ring,
                 Stroke::uniform(FOCUS_RING_WIDTH, colors.focus_ring),
@@ -14604,6 +14609,9 @@ fn popover(
     // `popover.exit_transition`: kde-more.md K60: the popover's `exit`, opacity 1 to 0 in 200 ms,
     // ease-in-out quad, the same both ways (Popup.qml at qqc2-desktop-style v6.33.0)
     popover.exit_transition = Some(transition(KIRIGAMI_TRANSITION, motion.motion));
+    // `popover.entrance_scale`: kde-more.md K60: its opacity alone changes, both ways, so its size
+    // stays 1
+    popover.entrance_scale = Some(1.0);
     popover
 }
 
@@ -14842,7 +14850,7 @@ fn dialog(
         .chain([
             quick_line(DIALOG_BORDER_WIDTH, c.card_border),
             PartProp::Corners(Corners::uniform(DIALOG_CORNER_RADIUS)),
-            PartProp::Padding(Edges::all(DIALOG_PADDING)),
+            PartProp::Padding(DIALOG_PADDING),
             shadows(&DIALOG_SHADOW),
         ])
     {
@@ -14895,6 +14903,8 @@ fn dialog(
     // with its close button, the button 8 below the outer top and 8 in from the outer right edge)
     dialog.header_footer_from_outer_edge = Some(true);
     dialog.area_line = Some(Stroke::uniform(DIALOG_AREA_LINE_WIDTH, c.popover_border));
+    // kde-more.md K136: both, the header's and the footer's, while the content scrolls
+    dialog.area_line_placement = Some(DialogAreaLinePlacement::HeaderAndFooter);
     // kde-more.md K136: a flat tool button, `window-close-symbolic`, at the title's right, shown
     // by default (DialogHeaderTopContent.qml at kirigami v6.33.0)
     dialog.close_button = Some(true);
