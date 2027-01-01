@@ -674,6 +674,11 @@ fn text_being_composed_is_plain() {
 #[test]
 fn the_widgets_answer_as_gtk_s() {
     let theme = light();
+    assert_eq!(
+        theme.button.interaction,
+        Some(ButtonInteraction::GtkButton),
+        "GN-89.25, GN-89.26"
+    );
     assert_eq!(theme.list.interaction, Some(ListInteraction::GtkListBox));
     assert_eq!(
         theme.sidebar.interaction,
