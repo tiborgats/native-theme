@@ -25,7 +25,7 @@ on:
         required: false
         default: ""
       passes:
-        description: "The probe job's passes, comma-separated without spaces (probe, button, symbols, sdk-headers, button-focus, focus-transition, button-contrast, button-accent, button-not-key, button-inactive, button-key-not-main, button-main-not-key, button-inactive-contrast, probe-rt-off, probe-contrast, probe-tinting-off, probe-rt-tinting-off, probe-accent, probe-contrast-accent, button-focus-accent, reads, reads-accent, reads-rtl, events, motion, motion-reduce-motion-off, colors, colors-highlight-red, probe-not-key, app-bundle, controls, controls-accent, menus, dialogs, text, focus-rings, window, interaction, menus-contrast, dialogs-contrast, text-contrast, controls-contrast, menus-reduce-motion-off, dialogs-reduce-motion-off, menus-rt-on, dialogs-rt-on, window-rt-on, window-desktop2, accents, settings, events-rt-on, window-contrast, remaining, show-borders); empty runs every pass, each pass of each image a job of its own. The image's settings and wallpaper are recorded always"
+        description: "The probe job's passes, comma-separated without spaces (probe, button, symbols, sdk-headers, button-focus, focus-transition, button-contrast, button-accent, button-not-key, button-inactive, button-key-not-main, button-main-not-key, button-inactive-contrast, probe-rt-off, probe-contrast, probe-tinting-off, probe-rt-tinting-off, probe-accent, probe-contrast-accent, button-focus-accent, reads, reads-accent, reads-rtl, events, motion, motion-reduce-motion-off, colors, colors-highlight-red, probe-not-key, app-bundle, controls, controls-accent, menus, dialogs, text, focus-rings, window, interaction, menus-contrast, dialogs-contrast, text-contrast, controls-contrast, menus-reduce-motion-off, dialogs-reduce-motion-off, menus-rt-on, dialogs-rt-on, window-rt-on, window-desktop2, accents, settings, events-rt-on, window-contrast, remaining, show-borders, keys); empty runs every pass, each pass of each image a job of its own. The image's settings and wallpaper are recorded always"
         required: false
         default: ""
       images:
@@ -91,7 +91,7 @@ jobs:
                    "controls-contrast", "menus-reduce-motion-off", "dialogs-reduce-motion-off",
                    "menus-rt-on", "dialogs-rt-on", "window-rt-on", "window-desktop2",
                    "accents", "settings", "events-rt-on", "window-contrast", "remaining",
-                   "show-borders"]
+                   "show-borders", "keys"]
           asked = [p for p in os.environ["PASSES"].split(",") if p] or every
           unknown = [p for p in asked if p not in every]
           if unknown:
@@ -1168,11 +1168,15 @@ jobs:
       # its own, given 1800 s and a second try (the first's output is kept as
       # <case>-attempt-1/), and none stops the next; after 5 hours the rest is
       # left out, and the step ends after 5 and a half, so that the job's own
-      # 6 cost no artifact. `remaining` ends with the probe's unit tests. settings.txt records
+      # 6 cost no artifact. `remaining` and `keys` end with the probe's unit tests. settings.txt records
       # every write, read-back, press and exit status, and the step's result
       # says at its end whether any failed.
-      - name: Run the remaining cases, or the controls under Show borders (macOS)
-        if: runner.os == 'macOS' && (matrix.pass == 'remaining' || matrix.pass == 'show-borders')
+      # `keys` runs the cases of the keys and presses of AppKit's own list,
+      # tree, source list, menu and pop-up button into keys/ltr/<case>/, and
+      # the menu's once more right to left into keys/rtl/ (by the process's
+      # own arguments, as the reads-rtl pass; no setting is changed for it).
+      - name: Run the remaining cases, the keys cases, or the controls under Show borders (macOS)
+        if: runner.os == 'macOS' && (matrix.pass == 'remaining' || matrix.pass == 'show-borders' || matrix.pass == 'keys')
         continue-on-error: true
         timeout-minutes: 330
         run: |
@@ -1219,6 +1223,7 @@ jobs:
           # say, or the case is a failure.
           want_contrast=false
           want_transparency=false
+          extra=""
           run_case() {
             out="$root/$1/$2"
             case "$2" in
@@ -1230,7 +1235,7 @@ jobs:
               left=$((18000 - SECONDS))
               if [ $left -lt 60 ]; then fail "$1/$2: left out: the step's 5 hours are used"; return; fi
               mkdir -p "$out"
-              limited $((left < 1800 ? left : 1800)) "$probe" --out "$out" $flags > "$out/probe.txt" 2>&1
+              limited $((left < 1800 ? left : 1800)) "$probe" --out "$out" $flags $extra > "$out/probe.txt" 2>&1
               status=$?
               say "$1/$2: attempt $attempt: exit $status, $(tail -n 1 "$out/probe.txt" | cut -c1-300)"
               if [ $status -eq 0 ]; then break; fi
@@ -1262,6 +1267,14 @@ jobs:
               *) say "$1 is not restored: the image's is $image" ;;
             esac
           }
+          # unit_tests: the probe's own, those of the cases' own helpers among
+          # them, which build for macOS alone.
+          unit_tests() {
+            cargo test -p native-theme-os-probe --release > "$root/cargo-test.txt" 2>&1
+            status=$?
+            say "cargo test: exit $status, $(grep '^test result' "$root/cargo-test.txt" | tr '\n' ' ')"
+            if [ $status -ne 0 ]; then fail "the probe's unit tests failed"; fi
+          }
           {
             sw_vers
             for service in kTCCServiceAccessibility kTCCServicePostEvent; do
@@ -1282,12 +1295,13 @@ jobs:
               want_transparency=true
               for case in tooltip destructive; do run_case rt-on "$case"; done
             fi
-            # The probe's unit tests, those of the cases' own helpers among
-            # them, which build for macOS alone.
-            cargo test -p native-theme-os-probe --release > "$root/cargo-test.txt" 2>&1
-            status=$?
-            say "cargo test: exit $status, $(grep '^test result' "$root/cargo-test.txt" | tr '\n' ' ')"
-            if [ $status -ne 0 ]; then fail "the probe's unit tests failed"; fi
+            unit_tests
+          elif [ "$pass" = keys ]; then
+            for case in keys-list keys-tree keys-source-list keys-menu keys-popup; do run_case ltr "$case"; done
+            extra="-AppleLanguages (he) -AppleTextDirection YES -NSForceRightToLeftWritingDirection YES"
+            say "rtl: the probe's arguments: $extra"
+            run_case rtl keys-menu
+            unit_tests
           else
             # set-switch.applescript <id> <0, 1 or nothing>: the front
             # window's elements, a line each (log writes to standard error, so
