@@ -11,20 +11,26 @@ use native_theme_egui::{padding_of, register_popup, stroke_color_over, stroke_wi
 use crate::marks::{self, Arrow};
 use crate::parts::Parts;
 use crate::{
-    button, fade, keys, layers, look as pass, motion, part_boxes, reads, scope, small_parts, text,
+    button, fade, keys, layers, look as pass, motion, part_boxes, popups, reads, scope,
+    small_parts, text,
 };
 
 mod bars;
 mod check;
 mod color;
 mod edit;
+mod gtk;
 mod icon;
 mod items;
 mod list_place;
+mod pop_up;
+mod win_ui;
 
 pub use color::{color_row, color_text_row};
 pub use edit::Edited;
 pub use items::Item;
+
+use pop_up::PopUp;
 
 /// The states egui draws the drop-down's button in its active entry in (`Response::widget_state`).
 const ACTIVE: WidgetState = WidgetState::PRESSED
@@ -70,6 +76,17 @@ const ACTIVE: WidgetState = WidgetState::PRESSED
 /// [`ComboBox::show_editable`]. Where the theme states that, the open list has one current row
 /// the pointer and the keys share (K132), and Space, Alt+Down and F4 open the focused, closed
 /// drop-down (K185); where it states none, the keys and the rows' highlight are egui's.
+///
+/// Under `NsPopUpButton` the press opens the list, and of the closed drop-down's keys Down, with
+/// Option too, and Space do (MENUS-5.1, F2I-5.1); the list has one current row too. Under
+/// `GtkDropDown` Space and Enter open the closed one and Up and Down move the focus, as egui's do
+/// (GN-86.1). Under `WinUiComboBox` Enter, Space, F4, Alt+Down and Alt+Up open it (windows.md
+/// E56), and the last three close the open list, as Tab does, which goes on (E103).
+///
+/// Under these three the open list has the keyboard alone: a key its model does not read does
+/// nothing, only Ctrl or Cmd with a letter goes on to the application, and Escape closes the list
+/// and nothing round it (GN-86.4). The rows [`ComboBox::show_ui`] does not know are the
+/// application's: there the arrows, Enter and Space are egui's.
 ///
 /// `.enabled(false)` (or a disabled calling `Ui`) enters the role's `Disabled`
 /// scope and fades the control by `combo_box.disabled_opacity`.
@@ -200,7 +217,13 @@ impl ComboBox {
         ui: &mut egui::Ui,
         contents: impl FnOnce(&mut egui::Ui) -> R,
     ) -> egui::InnerResponse<Option<R>> {
-        self.drop_down(ui, |_, _| None, contents)
+        let keys = |ui: &egui::Ui, id: egui::Id| {
+            if PopUp::in_ctx(ui.ctx()) == Some(PopUp::WinUi) {
+                win_ui::closes(ui.ctx(), id);
+            }
+            None
+        };
+        self.drop_down(ui, keys, contents)
     }
 
     /// [`Self::show_ui`], an enabled drop-down of an atlas reading its `keys` first: they are
@@ -208,7 +231,7 @@ impl ComboBox {
     fn drop_down<R>(
         self,
         ui: &mut egui::Ui,
-        keys: impl FnOnce(&egui::Context, egui::Id) -> Option<Shown>,
+        keys: impl FnOnce(&egui::Ui, egui::Id) -> Option<Shown>,
         contents: impl FnOnce(&mut egui::Ui) -> R,
     ) -> egui::InnerResponse<Option<R>> {
         let ComboBox {
@@ -293,7 +316,7 @@ impl ComboBox {
                 // of one of its own (`IdSalt::new`, `egui-0.38.0/src/id_salt.rs`), which
                 // `show_ui_dyn` makes persistent (`egui-0.38.0/src/containers/combo_box.rs:262`).
                 let button_id = ui.make_persistent_id(egui::IdSalt::new(id_salt));
-                let keyed = ui.is_enabled().then(|| keys(ui.ctx(), button_id));
+                let keyed = ui.is_enabled().then(|| keys(ui, button_id));
                 let shown = keyed.flatten().unwrap_or(Shown {
                     text: selected_text,
                     color: selected_color,
@@ -550,11 +573,28 @@ impl ComboBox {
                 if closed_focus && items::opening(&ctx) {
                     egui::Popup::open_id(&ctx, popup_id(button_id));
                 }
+                let model = resolved.and_then(PopUp::of);
+                if let Some(model) = model.filter(|_| ui.is_enabled()) {
+                    let popup = popup_id(button_id);
+                    let held = ctx.memory(|m| m.has_focus(button_id));
+                    if held && !open {
+                        model.keep_focus(&ctx, button_id);
+                    }
+                    let focused = held && !popups::open_over(ui);
+                    if !open && focused && model.opens(&ctx) {
+                        egui::Popup::open_id(&ctx, popup);
+                    }
+                    model.press(&ctx, popup, ctx.read_response(button_id).as_ref());
+                }
                 let on_a_row = open && items::row_has_focus(&ctx, popup_id(button_id));
                 let list_room = list_place::Room::of(resolved);
                 let mut list_bars = None;
+                let knows = !rows.is_empty();
                 let contents = |ui: &mut egui::Ui| {
                     register_popup(ui, Role::ComboBoxList);
+                    if let Some(model) = model {
+                        model.own_keyboard(ui, button_id, knows);
+                    }
                     list_bars = Some(bars::ListBars::begin(ui));
                     let width = ui.ctx().read_response(button_id).map(|b| b.rect.width());
                     let Some(list) = qt_sized else {
@@ -690,6 +730,9 @@ impl ComboBox {
                     let asked = color::asked(&ctx, popup_id(button_id));
                     if on_a_row && !asked && items::enter_passes(&ctx) {
                         keys::let_enter_pass(&ctx);
+                    }
+                    if let Some(model) = model.filter(|_| open) {
+                        model.closed(&ctx, button_id);
                     }
                     // a list opened again starts at the chosen row ([`row`])
                     ui.ctx()
@@ -972,7 +1015,7 @@ fn bare_row<'a>(
             plain_mark(ui, &response, is_current, label);
             return whole(reveal(response));
         };
-        let qt = q_combo_box(r);
+        let qt = lights_one_row(r);
         let state = if !qt {
             pass::pass_state(ui, id)
         } else if !ui.is_enabled() {
@@ -1151,10 +1194,10 @@ fn chosen_label(ui: &egui::Ui, r: &NtResolvedTheme, chosen: bool) -> Option<fade
 /// Whether the row `id`, the next of the open list `ui` is in, is the list's current one, the
 /// chosen one (`selected`) until the pointer or a key has moved it; and whether it is to be
 /// scrolled into view now. Asked once for each row, in their order. Where the installed theme
-/// states no `QComboBox` ([`q_combo_box`]) the list has no current row of its own: the chosen
-/// one is it, scrolled to only as the list opens ([`opens_at`]).
+/// states neither `QComboBox` nor `NsPopUpButton` ([`lights_one_row`]) the list has no current
+/// row of its own: the chosen one is it, scrolled to only as the list opens ([`opens_at`]).
 fn current_row(ui: &egui::Ui, id: egui::Id, selected: bool) -> (bool, bool) {
-    if !q_combo_box_in(ui.ctx()) {
+    if !lights_one_row_in(ui.ctx()) {
         return (selected, opens_at(ui, selected));
     }
     let key = current_key(ui.layer_id().id);
@@ -1217,14 +1260,22 @@ fn current_row(ui: &egui::Ui, id: egui::Id, selected: bool) -> (bool, bool) {
 /// Whether `r` runs the drop-down as a `QComboBox` (`combo_box.interaction` `QComboBox`): the
 /// keys of the closed and of the open drop-down, plain and editable, the focus kept on it while
 /// its list is open, and the list's one current row, the pointer's and the keys' (K185, K132).
-/// Where it is `None` its keys, its focus and its rows' highlight are egui's `ComboBox`'s.
+/// Where it is `None` its keys, its focus and its rows' highlight are egui's `ComboBox`'s; the
+/// other models are [`PopUp`]'s.
 fn q_combo_box(r: &NtResolvedTheme) -> bool {
     r.combo_box.interaction == Some(ComboBoxInteraction::QComboBox)
 }
 
-/// [`q_combo_box`] of the theme installed in `ctx`; `false` without an atlas.
-fn q_combo_box_in(ctx: &egui::Context) -> bool {
-    ThemeAtlas::from_ctx(ctx).is_some_and(|atlas| atlas.resolved(ctx).is_some_and(q_combo_box))
+/// Whether the open list has one current row, the pointer's and the keys': `QComboBox`'s (K132),
+/// and `NsPopUpButton`'s, the chosen row as the list opens (MENUS-5.1), the keys a menu's
+/// (F2I-11).
+fn lights_one_row(r: &NtResolvedTheme) -> bool {
+    q_combo_box(r) || PopUp::of(r) == Some(PopUp::AppKit)
+}
+
+/// [`lights_one_row`] of the theme installed in `ctx`; `false` without an atlas.
+fn lights_one_row_in(ctx: &egui::Context) -> bool {
+    ThemeAtlas::from_ctx(ctx).is_some_and(|atlas| atlas.resolved(ctx).is_some_and(lights_one_row))
 }
 
 /// Whether the theme states the drop-down's list or its row (`combo_box.list(NONE)`,

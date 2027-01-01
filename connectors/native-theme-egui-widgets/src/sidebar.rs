@@ -15,7 +15,10 @@ use native_theme_egui::{
 
 use crate::highlight::Highlight;
 use crate::indicator::item_focus_shapes;
+use crate::row_walk::Walk;
 use crate::{fade, reads, scope, small_parts, text, views};
+
+mod walked;
 
 /// Every state a side bar's item is asked for ([`row_state`]), for [`noted`]: at rest, under the
 /// pointer, pressed or both; selected or not, in a side bar with the focus or without it, the
@@ -135,7 +138,7 @@ pub struct SidebarResponse {
     /// it; with no current item, `(width / 2, (height − 1) / 2)` of the side bar's view, rounded
     /// down; none at Shift+F10. An application opens its menu there
     /// ([`ContextMenu::by_key`](crate::menu::ContextMenu::by_key)). Where the theme states
-    /// `sidebar.interaction`; `None` in every other pass.
+    /// `sidebar.interaction` `KPageView`; `None` in every other pass.
     pub menu_key: Option<egui::Pos2>,
     /// The whole side bar, which holds the keyboard focus.
     pub response: egui::Response,
@@ -197,6 +200,20 @@ pub struct SidebarResponse {
 ///   the three buttons, told at the second click's release
 ///   ([`SidebarResponse::double_clicked`]); nothing is deselected, no press starts a wait, and
 ///   no item is kept current from pass to pass: the current item is the selected one.
+/// - *GTK's and AppKit's* (`sidebar.interaction` `GtkListBox`, an `AdwSidebar`'s keys, GN-83.19;
+///   `NsOutlineView`, F2I-3) are two more, no preset stating them yet. Under both the side bar
+///   is one Tab stop and the left button alone chooses, which gives the focus: GTK's at its
+///   release (GN-29), an item shown in part then shown whole at once (GN-83.22); AppKit's at
+///   its press (MAC-57.22), such an item shown whole after the theme's
+///   time (MAC-48.1). GTK's: Up, Down, Home, End and the page keys select the item they go to,
+///   Ctrl moves the focus alone, Enter, Return and Ctrl+Space select the item with the focus,
+///   Space does nothing. AppKit's: Up and Down select, End shows the last item and leaves the
+///   selection, typed letters select the first item that begins with them. Not measured: a move
+///   past an end, which stays here. The rest of this list is KDE's model.
+/// - *WinUI's* (`sidebar.interaction` `WinUiNavigationView`, windows.md E45 to E49) too is one Tab
+///   stop: Up, Down, Home and End move the focus alone and stay at the ends, Enter and Space
+///   answer the item with the focus as chosen, not again while held, and the left button at its
+///   release, which gives the focus.
 /// - *Keys:* the side bar is one Tab stop. Up, Down, Home and End move from the current item and
 ///   answer the item they reach as chosen; Space chooses the current item where it is not shown
 ///   selected and changes nothing where it is; Enter and Return answer the current item as
@@ -313,14 +330,25 @@ impl<'a> Sidebar<'a> {
             lay(ui)
         };
         let (shown, mut wait, qt, _) = scrolled.inner;
-        if qt {
+        if qt || wait.end.is_some() {
             let pixel = 1.0 / ui.ctx().pixels_per_point();
             wait.scrolled(scrolled.state.clamped_offset(), pixel);
+        }
+        if qt {
             // a press on the view's bar gives the side bar the focus, as on KDE (K212)
             native_theme_egui::scroll_bar_focuses_view(ui, scrolled.id, shown.response.id);
         }
         ui.data_mut(|d| d.insert_temp(id.with("wait"), wait));
         shown
+    }
+
+    /// The items' texts, in their order.
+    fn texts(&self) -> Vec<String> {
+        let items = self.entries.iter().filter_map(|entry| match entry {
+            Entry::Item(item) => Some(item.text.clone()),
+            Entry::Section(_) => None,
+        });
+        items.collect()
     }
 
     /// The rows, laid in the view's `Ui`, `id` the side bar's: its answer, its wait as this pass
@@ -329,8 +357,10 @@ impl<'a> Sidebar<'a> {
     fn rows(self, ui: &mut egui::Ui, id: egui::Id) -> (SidebarResponse, Wait, bool, f32) {
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let r = atlas.as_ref().and_then(|a| a.resolved(ui.ctx()));
-        // KDE's page list's model where the theme states it ([`page_view`]); else press-only
+        // KDE's page list's model where the theme states it ([`page_view`]), or GTK's, AppKit's
+        // or WinUI's ([`Walk`]); else press-only
         let qt = r.is_some_and(page_view);
+        let model = r.and_then(Walk::of_sidebar);
         let selected: Vec<bool> = self
             .entries
             .iter()
@@ -346,9 +376,23 @@ impl<'a> Sidebar<'a> {
         let kept = ui
             .data(|d| d.get_temp::<Option<usize>>(current_id))
             .flatten()
-            .filter(|_| qt);
+            .filter(|_| qt || model.is_some());
         let chosen = selected.iter().position(|s| *s);
-        let current = chosen.or(kept).filter(|&at| at < selected.len());
+        let kept = if model == Some(Walk::WinUiPane) && chosen.is_none() {
+            walked::entered(ui, id, kept, selected.len())
+        } else {
+            kept
+        };
+        // under GTK's model Ctrl moves the focus off the selected item (GN-83.19), under WinUI's
+        // every key that moves (E45), and it stays there while the side bar has it
+        let apart =
+            matches!(model, Some(Walk::Gtk | Walk::WinUiPane)) && ui.memory(|m| m.has_focus(id));
+        let current = if apart {
+            kept.or(chosen)
+        } else {
+            chosen.or(kept)
+        };
+        let current = current.filter(|&at| at < selected.len());
         // the selected item the user deselected (Ctrl+Space, a Ctrl+click on it), kept current
         // and drawn unselected while the application's page stays, until the next key or press
         // chooses, or the application chooses another item (kde-more.md K278)
@@ -367,7 +411,7 @@ impl<'a> Sidebar<'a> {
         let wait_id = id.with("wait");
         let mut wait: Wait = ui.data(|d| d.get_temp(wait_id)).unwrap_or_default();
         let timings = r.map(|r| r.timings).unwrap_or_default();
-        let reveal = views::reveal_wait(&timings).filter(|_| qt);
+        let reveal = views::reveal_wait(&timings).filter(|_| qt || model == Some(Walk::AppKit));
         let now = ui.input(|i| i.time);
         // Tab, the focus leaving the side bar, ends none (K779); a lone Shift does
         let keyed = ui.memory(|m| m.has_focus(id))
@@ -392,7 +436,14 @@ impl<'a> Sidebar<'a> {
         } else {
             Keys::default()
         };
-        let mut moved = keys.chosen;
+        let walks = model.map_or_else(walked::Keys::default, |walk| {
+            let texts = self.texts();
+            walked::take(ui, id, walk, (current, page), &texts)
+        });
+        let current = walks.current.or(current);
+        let mut moved = keys
+            .chosen
+            .or(walks.chosen.filter(|&at| Some(at) != chosen));
         // shown selected: the application's selected item, unless the user deselected it
         let shown_selected = current.is_some() && current == chosen && deselected.is_none();
         if keys.ctrl_space && moved.is_none() {
@@ -424,15 +475,16 @@ impl<'a> Sidebar<'a> {
         // after the key (kde-more.md K569)
         let frame = ui.ctx().cumulative_frame_nr();
         let keyed_id = id.with("keyed");
-        if let Some(item) = moved {
+        let reached = moved.or(walks.shown);
+        if let Some(item) = reached {
             ui.data_mut(|d| d.insert_temp(keyed_id, (item, frame)));
         }
         let shown = Shown {
-            item: moved.or(current.filter(|_| waited)),
-            by_key: moved.is_some(),
+            item: reached.or(current.filter(|_| waited)),
+            by_key: reached.is_some(),
             asked: ui
                 .data(|d| d.get_temp::<(usize, u64)>(keyed_id))
-                .filter(|&(_, at)| at == frame && moved.is_none())
+                .filter(|&(_, at)| at == frame && reached.is_none())
                 .map(|(item, _)| item),
         };
         let lengths = r.filter(|r| drawn(r)).map(Lengths::of);
@@ -462,6 +514,10 @@ impl<'a> Sidebar<'a> {
             wait.after(ui, &laid, &timings, reveal);
         } else {
             wait.doubled = laid.doubled;
+            if let Some(walk) = model {
+                let chosen = walked::chosen(walk, &laid);
+                walked::start(ui, &mut wait, walk, (chosen, reveal));
+            }
         }
         // a press of any button on an item chooses it and takes the focus at once, as KDE's page
         // list changes its page at the press, the release adding nothing (K466, K467); egui
@@ -493,12 +549,17 @@ impl<'a> Sidebar<'a> {
         // a double click's second press of any button chooses nothing, as KDE's view tells no
         // press at a right or a middle double-click press either (K552); under egui's own model
         // every left press chooses
-        let pressed = if qt {
-            laid.pressed.filter(|_| wait.doubled.is_none())
-        } else {
-            laid.primary
+        let pressed = match model {
+            _ if qt => laid.pressed.filter(|_| wait.doubled.is_none()),
+            Some(walk) => walked::chosen(walk, &laid),
+            None => laid.primary,
         };
         let pressed = pressed.or(laid.accessed);
+        // under GTK's and AppKit's models the press that chooses gives the focus, which egui
+        // takes from the side bar at the click's end
+        if model.is_some() && (pressed.is_some() || held && laid.released.is_some()) {
+            response.request_focus();
+        }
         // a Ctrl+press on the selected current item changes nothing, and its release on the
         // same item deselects it, the page kept, as a view that selects one item does (K447;
         // K554); a double click's second press and its release
@@ -531,7 +592,7 @@ impl<'a> Sidebar<'a> {
         ui.data_mut(|d| d.insert_temp(deselected_id, deselected));
         let current = pressed.or(moved).or(current);
         ui.data_mut(|d| d.insert_temp(current_id, current));
-        if qt && response.has_focus() {
+        if (qt || model.is_some()) && response.has_focus() {
             let arrows = egui::EventFilter {
                 vertical_arrows: true,
                 ..Default::default()
@@ -728,6 +789,8 @@ struct Laid {
     pressed: Option<usize>,
     /// The item a press of the left button went down on in this pass.
     primary: Option<usize>,
+    /// The item a click of the left button ended on in this pass.
+    clicked: Option<usize>,
     /// The item egui tells a double click of in this pass (`Response::double_clicked_by`), and
     /// its button: the side bar's double click where the theme states no Qt model.
     doubled: Option<(usize, egui::PointerButton)>,
@@ -796,6 +859,9 @@ impl Laid {
         }
         if response.clicked() && !response.clicked_by(egui::PointerButton::Primary) {
             self.accessed = Some(index);
+        }
+        if response.clicked_by(egui::PointerButton::Primary) {
+            self.clicked = Some(index);
         }
         let (view, spacing, animation) = within;
         let rect = response.rect;

@@ -4,7 +4,9 @@
 
 use egui::text::{CCursor, CCursorRange};
 
-use super::{bare_context, key_event, pass, preset_atlas};
+use native_theme::{Preset, Theme};
+
+use super::{bare_context, key_event, pass, patched, preset_atlas, theme_atlas};
 use crate::{NativeThemeUiExt, Role, RoleVariant};
 
 type Res<T> = Result<T, Box<dyn std::error::Error>>;
@@ -55,13 +57,13 @@ struct Seen {
 /// characters 2 to 7 selected, the cursor at 7, or with the cursor at 3 alone; then what it is
 /// after each of two passes that press Escape and a pass at rest.
 fn escaped(kind: Kind, selected: bool) -> Res<Vec<Seen>> {
-    escaped_under(native_theme::Preset::KdeBreeze, kind, selected)
+    escaped_under(&Theme::preset(Preset::KdeBreeze), kind, selected)
 }
 
-/// [`escaped`] under `preset`'s atlas.
-fn escaped_under(preset: native_theme::Preset, kind: Kind, selected: bool) -> Res<Vec<Seen>> {
+/// [`escaped`] under `theme`'s atlas.
+fn escaped_under(theme: &Theme, kind: Kind, selected: bool) -> Res<Vec<Seen>> {
     let ctx = bare_context();
-    preset_atlas(preset)?.install(&ctx);
+    theme_atlas(theme)?.install(&ctx);
     let id = egui::Id::unique("field");
     let mut text = kind.text();
     let mut focused = false;
@@ -228,20 +230,84 @@ fn escape_leaves_a_focused_field_as_it_is() -> Res<()> {
     Ok(())
 }
 
-/// N5 (`input.interaction`): ios-13 states none, so its field is egui's at Escape: the first
-/// press lets the focus go, where kde-breeze's (`QLineEdit`) keeps it.
+/// N5 (`input.interaction`): a theme that states none has egui's field at Escape: the first press
+/// lets the focus go, where kde-breeze's (`QLineEdit`), GTK's (GN-23) and AppKit's (F2I-1.7)
+/// keep it. WinUI's text box has no rule read (E67): egui's.
 #[test]
 fn escape_is_eguis_where_the_theme_states_no_line_edit() -> Res<()> {
-    let ios = native_theme::Theme::preset(native_theme::Preset::Ios13)
-        .resolve(&native_theme::ThemeContext::light());
-    assert_eq!(ios.input.interaction, None, "ios-13 states none");
-    for kind in [Kind::Single, Kind::Multi] {
-        let seen = escaped_under(native_theme::Preset::Ios13, kind, true)?;
-        let focus: Vec<bool> = seen.iter().map(|seen| seen.focused).collect();
-        assert_eq!(focus, [false, false, false], "{kind:?}: ios-13");
-        let seen = escaped_under(native_theme::Preset::KdeBreeze, kind, true)?;
-        let focus: Vec<bool> = seen.iter().map(|seen| seen.focused).collect();
-        assert_eq!(focus, [true, true, true], "{kind:?}: kde-breeze");
+    let silent = Theme::preset(Preset::Ios13);
+    let resolved = silent.resolve(&native_theme::ThemeContext::light());
+    assert_eq!(resolved.input.interaction, None, "ios-13 states none");
+    let stated = |name: &str| {
+        patched(
+            Preset::Ios13,
+            &format!("[widgets.input]\ninteraction = \"{name}\"\n"),
+        )
+    };
+    let themes = [
+        ("none", silent, false),
+        ("q_line_edit", Theme::preset(Preset::KdeBreeze), true),
+        ("gtk_entry", stated("gtk_entry")?, true),
+        ("ns_text_field", stated("ns_text_field")?, true),
+        ("win_ui_text_box", stated("win_ui_text_box")?, false),
+    ];
+    for (name, theme, keeps) in &themes {
+        for kind in [Kind::Single, Kind::Multi] {
+            let seen = escaped_under(theme, kind, true)?;
+            let focus: Vec<bool> = seen.iter().map(|seen| seen.focused).collect();
+            assert_eq!(focus, [*keeps; 3], "{kind:?}: {name}");
+        }
+    }
+    Ok(())
+}
+
+/// Home and End leave the caret of AppKit's field where it is (F2I-1.1), and with Shift extend
+/// the selection to either end (F2I-1.3); under a theme that states none they move it, as egui's.
+#[test]
+fn home_and_end_leave_the_caret_by_the_model() -> Res<()> {
+    let app_kit = patched(
+        Preset::Ios13,
+        "[widgets.input]\ninteraction = \"ns_text_field\"\n",
+    )?;
+    let (none, shift) = (egui::Modifiers::NONE, egui::Modifiers::SHIFT);
+    // the caret's other end and the caret, from 4
+    let cases = [
+        (egui::Key::Home, none, (4, 4), (0, 0)),
+        (egui::Key::End, none, (4, 4), (11, 11)),
+        (egui::Key::Home, shift, (4, 0), (4, 0)),
+        (egui::Key::End, shift, (4, 11), (4, 11)),
+    ];
+    for (theme, stated) in [(&app_kit, true), (&Theme::preset(Preset::Ios13), false)] {
+        let ctx = bare_context();
+        theme_atlas(theme)?.install(&ctx);
+        let id = egui::Id::unique("field");
+        let mut text = SINGLE.to_owned();
+        let mut show = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let _ = pass(&ctx, input, |ui| {
+                ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                    ui.add(egui::TextEdit::singleline(&mut text).id(id))
+                });
+            });
+        };
+        show(Vec::new());
+        ctx.memory_mut(|m| m.request_focus(id));
+        show(Vec::new());
+        for (key, modifiers, appkit, egui) in cases {
+            let mut state = egui::TextEdit::load_state(&ctx, id).ok_or("no state")?;
+            let caret = CCursorRange::one(CCursor::new(4));
+            state.cursor.set_char_range(Some(caret));
+            state.store(&ctx, id);
+            show(vec![key_event(key, modifiers)]);
+            let ends = egui::TextEdit::load_state(&ctx, id)
+                .and_then(|state| state.cursor.char_range())
+                .map(|range| (range.secondary.index.0, range.primary.index.0));
+            let want = if stated { appkit } else { egui };
+            assert_eq!(ends, Some(want), "{key:?} with {modifiers:?}, {stated}");
+        }
     }
     Ok(())
 }
@@ -252,7 +318,7 @@ fn escape_is_eguis_where_the_theme_states_no_line_edit() -> Res<()> {
 /// keeps it.
 #[test]
 fn a_text_area_keeps_the_focus_by_its_own_datum() -> Res<()> {
-    use native_theme::{Preset, Theme, ThemeContext};
+    use native_theme::ThemeContext;
     let contexts = [
         ThemeContext::light(),
         ThemeContext::light().with_window_active(false),

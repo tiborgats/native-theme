@@ -1,0 +1,159 @@
+//! What has the focus back as a window's menu closes, under the models of GTK, AppKit and WinUI
+//! ([`super::Model`]): what had it as the menu opened (GN-27, windows.md E126), however the menu
+//! closes, by a row the pointer or a key runs, a press outside or Escape. In one place, the end of
+//! the pass ([`end`]), as egui takes the focus at a click and at Escape, and with the row that
+//! held it, in different passes.
+
+use native_theme_egui::egui::{self, Id};
+
+use super::{Drawn, OpenMenus};
+use crate::popups;
+
+/// What had the focus of a window before its menu.
+#[derive(Clone, Copy, Debug, Default)]
+struct Behind {
+    /// What had it while no popup was open, and before the press that may open one: at its click
+    /// egui takes the focus from it, before the menu shows.
+    last: Option<Id>,
+    menu: Option<Open>,
+}
+
+/// The menu of a window that shows, or has just closed.
+#[derive(Clone, Copy, Debug)]
+struct Open {
+    menu: Id,
+    /// What gets the focus back.
+    before: Option<Id>,
+    /// Whether egui's memory holds the menu open, and not the application.
+    held: bool,
+}
+
+impl Behind {
+    fn key(ctx: &egui::Context) -> Id {
+        Id::unique((
+            "native_theme_egui_widgets::menu::focus behind",
+            ctx.viewport_id(),
+        ))
+    }
+
+    fn of(ctx: &egui::Context) -> Self {
+        let key = Self::key(ctx);
+        ctx.data(|d| d.get_temp::<Self>(key)).unwrap_or_default()
+    }
+
+    fn keep(self, ctx: &egui::Context) {
+        let key = Self::key(ctx);
+        ctx.data_mut(|d| {
+            d.insert_temp(key, self);
+        });
+    }
+}
+
+/// Has the focus of the window of `ctx` followed from the next pass on, for the menu that may
+/// open in it.
+pub(in crate::menu) fn watch(ctx: &egui::Context) {
+    let _ = ctx.plugin_or_default::<OpenMenus>();
+}
+
+/// At the start of a pass: what has the focus while no popup is open. Not while a button is down
+/// or in the pass it is released in, but in the one it is pressed in, whose widgets are still to
+/// take the focus away.
+pub(super) fn begin(ctx: &egui::Context) {
+    let mut behind = Behind::of(ctx);
+    if behind.menu.is_some() || popups::any_open(ctx) {
+        return;
+    }
+    let before_a_click = ctx.input(|i| {
+        let pointer = &i.pointer;
+        pointer.any_pressed() || !(pointer.any_down() || pointer.any_released())
+    });
+    if before_a_click {
+        behind.last = ctx.memory(|m| m.focused());
+        behind.keep(ctx);
+    }
+}
+
+/// Says that `menu`, no submenu, shows in this pass, and as it opens keeps what gets the focus
+/// back: the widget that has it, a row of a menu and a title of a bar apart; else the one that had
+/// it before the press that opened the menu, or the menu this one opens in place of; else what
+/// `from` gives, which opened the menu.
+pub(in crate::menu) fn shows(
+    ctx: &egui::Context,
+    menu: Id,
+    from: impl FnOnce(&egui::Context) -> Option<Id>,
+) {
+    let mut behind = Behind::of(ctx);
+    if behind.menu.is_some_and(|open| open.menu == menu) {
+        return;
+    }
+    let drawn = Drawn::of(ctx);
+    let own = |id: &Id| drawn.row(*id).is_none() && !drawn.title(*id);
+    let focused = ctx.memory(|m| m.focused());
+    let before = focused
+        .filter(own)
+        .or(behind.last.filter(own))
+        .or_else(|| from(ctx))
+        .or(behind.last);
+    behind.menu = Some(Open {
+        menu,
+        before,
+        held: egui::Popup::is_id_open(ctx, menu),
+    });
+    behind.keep(ctx);
+}
+
+/// The focus goes from title to title with the keys (WinUI's, windows.md E116): the next menu of
+/// the bar gives it back to its own title.
+pub(super) fn to_titles(ctx: &egui::Context) {
+    let mut behind = Behind::of(ctx);
+    behind.last = None;
+    behind.keep(ctx);
+}
+
+/// The button `menu` is the popup of (`egui::Popup::default_response_id` of its response), as this
+/// pass or the one before laid it.
+pub(super) fn opener(ctx: &egui::Context, menu: Id) -> Option<Id> {
+    ctx.viewport(|viewport| {
+        [&viewport.this_pass, &viewport.prev_pass]
+            .into_iter()
+            .flat_map(|pass| pass.widgets.layers())
+            .flat_map(|(_, widgets)| widgets)
+            .find(|widget| {
+                widget.enabled && widget.sense.senses_click() && widget.id.with("popup") == menu
+            })
+            .map(|widget| widget.id)
+    })
+}
+
+/// At the end of a pass: gives the focus back where the window's menu has closed and the focus is
+/// on nothing or on a row of it, and not on a widget a row or a press gave it; once no button is
+/// down or released, at whose click egui takes it again.
+pub(super) fn end(ctx: &egui::Context) {
+    let mut behind = Behind::of(ctx);
+    let Some(open) = behind.menu else {
+        return;
+    };
+    let drawn = Drawn::of(ctx);
+    let shows = || {
+        drawn.pass == ctx.cumulative_pass_nr() && drawn.rows.iter().any(|row| row.menu == open.menu)
+    };
+    if popups::any_open(ctx) || !open.held && shows() {
+        return;
+    }
+    let (down, released) = ctx.input(|i| (i.pointer.any_down(), i.pointer.any_released()));
+    if down || released {
+        if !down {
+            ctx.request_repaint();
+        }
+        return;
+    }
+    behind.menu = None;
+    behind.keep(ctx);
+    let focused = ctx.memory(|m| m.focused());
+    if let Some(before) = open.before
+        && focused.is_none_or(|id| drawn.row(id).is_some())
+    {
+        ctx.memory_mut(|m| m.request_focus(before));
+        ctx.request_repaint();
+    }
+}

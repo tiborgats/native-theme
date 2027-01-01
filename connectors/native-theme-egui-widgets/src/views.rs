@@ -344,3 +344,25 @@ pub(crate) fn qt_centre(rect: egui::Rect, origin: egui::Pos2) -> egui::Pos2 {
 pub(crate) fn menu_key_taken(ctx: &egui::Context) -> bool {
     ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Menu))
 }
+
+/// Whether a key asks for a context menu as Windows has it, Shift+F10 at its press and the Menu
+/// key at its release (windows.md E44), taken from egui's input so that nothing else reads it.
+#[cfg(feature = "tables")]
+pub(crate) fn menu_keys_taken(ctx: &egui::Context) -> bool {
+    ctx.input_mut(|i| {
+        let before = i.events.len();
+        i.events.retain(|event| {
+            let released = matches!(
+                event,
+                egui::Event::Key {
+                    key: egui::Key::Menu,
+                    pressed: false,
+                    ..
+                }
+            );
+            !released
+        });
+        let released = i.events.len() < before;
+        i.consume_key(egui::Modifiers::SHIFT, egui::Key::F10) || released
+    })
+}

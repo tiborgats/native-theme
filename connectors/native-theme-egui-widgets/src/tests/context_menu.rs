@@ -449,6 +449,33 @@ fn a_press_outside_a_context_menu_is_used_up_where_the_theme_says_so() -> TestRe
     Ok(())
 }
 
+/// The same press under a silent theme patched to state `layout.context_menu_dismissal`, as GTK's
+/// (GN-84.8) and AppKit's (F2I-7.1) menus are left: used up, by the field alone; unpatched, the
+/// press clicks the button.
+#[test]
+fn a_press_outside_a_context_menu_is_used_up_by_the_field_alone() {
+    let theme = patched_theme(
+        Preset::Ios13,
+        "[layout]\ncontext_menu_dismissal = \"outside_press_consumed\"\n",
+    );
+    for (stated, clicked) in [(true, 0), (false, 1)] {
+        let mut scene = Scene::new(
+            Preset::Ios13,
+            Direction::Ltr,
+            (1.0, egui::pos2(100.0, 80.0)),
+        );
+        if stated {
+            atlas_of(&theme, |ctx| ctx).install(&scene.ctx);
+            scene.frame(Vec::new());
+        }
+        scene.click(egui::pos2(200.0, 100.0), egui::PointerButton::Secondary);
+        assert!(scene.menu.is_some(), "stated {stated}: the menu opened");
+        scene.click(egui::pos2(50.0, 32.0), egui::PointerButton::Primary);
+        assert!(scene.menu.is_none(), "stated {stated}: the press closed it");
+        assert_eq!(scene.clicks, clicked, "stated {stated}: the button");
+    }
+}
+
 /// K705, K706 with a second window whose pass runs before each of the menu's window: the press
 /// outside the menu on the push button is used up and closes the menu in its own window, the
 /// one the press came in, under kde-breeze.

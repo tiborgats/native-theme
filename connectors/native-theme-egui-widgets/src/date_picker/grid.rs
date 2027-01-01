@@ -1077,36 +1077,37 @@ fn keys(ui: &egui::Ui, id: egui::Id, month: &Month<'_>) -> Option<Act> {
     }
     let mut at = month.shown;
     let mut act = None;
-    ui.input_mut(|i| {
-        i.events.retain(|event| {
-            let egui::Event::Key {
-                key, pressed: true, ..
-            } = event
-            else {
-                return true;
-            };
-            // K925 read every key here with any modifier as without, the arrows' too
-            let to = match key {
-                egui::Key::ArrowUp => days_on(at, WEEK.saturating_neg()),
-                egui::Key::ArrowDown => days_on(at, WEEK),
-                egui::Key::ArrowLeft | egui::Key::Minus => days_on(at, -1),
-                egui::Key::ArrowRight | egui::Key::Plus => days_on(at, 1),
-                egui::Key::N => month.today,
-                egui::Key::Enter => {
-                    if (month.choosable)(at) {
-                        act = Some(Act::Accept(at));
-                    }
-                    return false;
+    // out of egui's input meanwhile: the application's `choosable` may ask its context
+    let mut events = ui.input_mut(|i| std::mem::take(&mut i.events));
+    events.retain(|event| {
+        let egui::Event::Key {
+            key, pressed: true, ..
+        } = event
+        else {
+            return true;
+        };
+        // K925 read every key here with any modifier as without, the arrows' too
+        let to = match key {
+            egui::Key::ArrowUp => days_on(at, WEEK.saturating_neg()),
+            egui::Key::ArrowDown => days_on(at, WEEK),
+            egui::Key::ArrowLeft | egui::Key::Minus => days_on(at, -1),
+            egui::Key::ArrowRight | egui::Key::Plus => days_on(at, 1),
+            egui::Key::N => month.today,
+            egui::Key::Enter => {
+                if (month.choosable)(at) {
+                    act = Some(Act::Accept(at));
                 }
-                _ => return true,
-            };
-            if let Some(to) = to {
-                at = to;
-                act = Some(Act::Move(at));
+                return false;
             }
-            false
-        });
+            _ => return true,
+        };
+        if let Some(to) = to {
+            at = to;
+            act = Some(Act::Move(at));
+        }
+        false
     });
+    ui.input_mut(|i| i.events = events);
     act
 }
 

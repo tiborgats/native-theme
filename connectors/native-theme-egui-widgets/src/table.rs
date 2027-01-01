@@ -12,6 +12,7 @@ pub use egui_extras;
 mod column;
 mod resize;
 mod select;
+mod walked;
 
 pub use column::Column;
 pub use select::Selection;
@@ -36,7 +37,8 @@ use native_theme_egui::{
 use crate::indicator::{
     Outline, clip_box, inset, item_focus_shapes, line_inset, under_line, under_side_line,
 };
-use crate::{fade, layers, marks, motion, reads, scope, small_parts, text, views};
+use crate::row_walk::Walk;
+use crate::{fade, layers, marks, motion, popups, reads, scope, small_parts, text, views};
 
 /// A column's sort, which a sorted title shows ([`Look::title`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,6 +83,7 @@ pub struct Table<'a> {
     select: Option<Vec<usize>>,
     list: bool,
     disabled: Option<Vec<usize>>,
+    words: Option<Box<dyn Fn(usize) -> String + 'a>>,
 }
 
 impl<'a> Table<'a> {
@@ -118,7 +121,17 @@ impl<'a> Table<'a> {
             select: None,
             list: false,
             disabled: None,
+            words: None,
         }
+    }
+
+    /// The text of each row by its number, which typed letters go to the first row beginning
+    /// with, asked only as a letter is typed while the table has the focus under a model whose
+    /// letters do that (`list.interaction` `NsTableView`, F2I-3.3); without it letters do
+    /// nothing.
+    pub fn row_text(mut self, text: impl Fn(usize) -> String + 'a) -> Self {
+        self.words = Some(Box::new(text));
+        self
     }
 
     /// The table keeps its selection itself, of rows or columns, one or several, or selects
@@ -218,7 +231,17 @@ impl<'a> Table<'a> {
     /// line is selected at a time is
     /// left to the application. Ctrl+A is the key in A's place on a Latin key map as egui reads
     /// it (`Key::A`); on a key map of another script, not measured (K1271), egui's own
-    /// reading of the key stands. Without the theme's item view the application's `selected`
+    /// reading of the key stands.
+    ///
+    /// Under `list.interaction` `GtkListBox`, `NsTableView` and `WinUiListView` a table of rows
+    /// keeps them too: a key that selects selects its row alone; the left button, at the release
+    /// under GTK's (GN-29) and WinUI's (E40) and at the press under AppKit's (MAC-57.22), the
+    /// same, and where several may be selected with Command the row turned over and with Shift
+    /// the range (F2I-3.4; on GNOME not measured). Under WinUI's Ctrl with a click or Space turns
+    /// the row over, where one row is selected too, and where several may be, Shift with a click
+    /// or a key that moves selects the range from the anchor, the rest kept only with Ctrl held,
+    /// and Ctrl+A every row, or none where every one is selected (E38, E40, E43). Columns are
+    /// left to the application there. Without a stated model the application's `selected`
     /// stands, as without it.
     pub fn selection(mut self, selection: Selection) -> Self {
         self.selection = Some(selection);
@@ -438,6 +461,7 @@ impl<'a> Table<'a> {
             select,
             list,
             disabled,
+            words,
         } = self;
         let given = Given {
             striped,
@@ -451,6 +475,7 @@ impl<'a> Table<'a> {
             selection,
             list,
             fade: fade::outer_fade(ui),
+            words: words.as_deref(),
         };
         let atlas =
             ThemeAtlas::from_ctx(ui.ctx()).filter(|atlas| atlas.resolved(ui.ctx()).is_some());
@@ -504,7 +529,7 @@ pub(crate) use resize::carried;
 
 /// What the application gave a [`Table`] that its builder takes, and where it stands.
 #[derive(Clone, Copy)]
-struct Given {
+struct Given<'a> {
     striped: Option<bool>,
     resizable: Option<bool>,
     vscroll: Option<bool>,
@@ -523,9 +548,11 @@ struct Given {
     list: bool,
     /// The fade the disabled `Ui` the table is in gave its painter ([`fade::outer_fade`]).
     fade: Option<(f32, f32)>,
+    /// [`Table::row_text`].
+    words: Option<walked::Words<'a>>,
 }
 
-impl Given {
+impl Given<'_> {
     /// egui_extras' builder in `ui` with what was given, its cells laid by `cells` where given.
     fn builder(self, ui: &mut egui::Ui, cells: Option<egui::Layout>) -> TableBuilder<'_> {
         let mut builder = TableBuilder::new(ui);
@@ -879,6 +906,8 @@ struct Cursor {
     columns: usize,
     /// How many rows the body's view holds whole, its height over a row's, floored.
     page: usize,
+    /// The first and the last row the body's view showed whole.
+    whole: Option<(usize, usize)>,
     /// The parent of the body's cells, egui's `WidgetRect::parent_id`.
     body: Option<egui::Id>,
     /// The parent of the header's cells, as the body's: that of a title ([`Look::title`]).
@@ -1500,7 +1529,7 @@ fn show_themed<R>(
     ui: &mut egui::Ui,
     atlas: &ThemeAtlas,
     (id, keep, (changes, select, given_disabled)): Keyed<'_>,
-    (focused, given, backdrop): (Option<bool>, Given, egui::Color32),
+    (focused, given, backdrop): (Option<bool>, Given<'_>, egui::Color32),
     add: impl FnOnce(TableBuilder<'_>, &Look) -> R,
 ) -> R {
     let striped = given.striped;
@@ -1524,8 +1553,11 @@ fn show_themed<R>(
         let look = Look::egui(ui, striped);
         return add(given.builder(ui, None), &look);
     };
-    // Qt's model of the view where the theme states it ([`qt_item_view`]); else press-only
+    // Qt's model of the view where the theme states it ([`qt_item_view`]), or GTK's, AppKit's or
+    // WinUI's ([`Walk`]); else press-only
     let qt = qt_item_view(r);
+    let walk = Walk::of_list(r);
+    let takes_focus = r.list.takes_focus_at_press;
     // a disabled view takes the pointer's look under Qt's model alone, as its rows ([`Rows::lay`])
     if (qt || ui.is_enabled()) && before.is_some_and(|rect| ui.rect_contains_pointer(rect)) {
         state = state.union(WidgetState::HOVER);
@@ -1533,7 +1565,7 @@ fn show_themed<R>(
     // a click gives a press-only view no focus, so its rows stand in a focused view's look while
     // no widget of the active window holds egui's
     let rows_focused = focused
-        || !qt
+        || (!qt && walk.is_none() || takes_focus == Some(false))
             && own_focus
             && ui.input(|i| i.focused)
             && ui.memory(egui::Memory::focused).is_none();
@@ -1543,7 +1575,7 @@ fn show_themed<R>(
     let cursor_id = keep.with("cursor");
     let kept = ctx
         .data(|d| d.get_temp::<Cursor>(cursor_id))
-        .filter(|_| qt)
+        .filter(|_| qt || walk.is_some())
         .unwrap_or_default();
     let mut cursor = kept;
     // a pass the table was not shown in may have held the release a press on a row waited for
@@ -1569,8 +1601,11 @@ fn show_themed<R>(
     let mut disabled_rows = ctx
         .data(|d| d.get_temp::<Vec<usize>>(disabled_id))
         .unwrap_or_default();
-    // the selection the table keeps ([`Table::selection`]), under Qt's model alone
-    let mode = given.selection.filter(|_| qt);
+    // the selection the table keeps ([`Table::selection`]), under a stated model; columns under
+    // Qt's alone
+    let mode = given
+        .selection
+        .filter(|mode| qt || walk.is_some() && !mode.columns());
     let picked_id = keep.with("selection");
     let mut picked = ctx
         .data(|d| d.get_temp::<select::Kept>(picked_id))
@@ -1585,7 +1620,8 @@ fn show_themed<R>(
         &mut disabled_rows,
         (changes, above, given_disabled),
         given.row_count,
-    );
+    )
+    .filter(|_| walk.is_none());
     if mode.is_some_and(Selection::rows) {
         for change in changes {
             picked.moved(|row| change.moved(row));
@@ -1616,18 +1652,52 @@ fn show_themed<R>(
         let enabled = |line: &usize| mode.columns() || !disabled_rows.contains(line);
         picked = select::Kept::of(mode, lines.iter().copied().filter(enabled));
     }
+    // under the models of GTK, AppKit and WinUI the keys start from the row shown selected where
+    // none is current, and under AppKit's, whose focus has no row of its own, wherever the
+    // application selected one while the view had no focus; under WinUI's Tab into the list goes
+    // to the selected row (E41)
+    let shown_id = keep.with("shown");
+    let shown_before = ctx
+        .data(|d| d.get_temp::<Option<usize>>(shown_id))
+        .flatten()
+        .filter(|_| walk.is_some() && mode.is_none() && !replaced)
+        .and_then(|row| {
+            let mut changes = changes.iter();
+            changes.try_fold(row, |row, change| change.moved(row))
+        })
+        .filter(|row| *row < rows);
+    let shown_first = shown_before.or(picked.set.first().copied());
+    let unheld = held.is_none()
+        && match walk {
+            Some(Walk::AppKit) => shown_before.is_some(),
+            Some(Walk::WinUi) => shown_first.is_some(),
+            _ => false,
+        };
+    if walk.is_some() && (cursor.current.is_none() || unheld) {
+        let row = shown_first;
+        cursor.current = row.map(|row| (row, 0));
+    }
     let stop = id.with("view");
     let parent =
         |held: egui::Id| ctx.viewport(|v| v.prev_pass.widgets.get(held).map(|w| w.parent_id));
     // the view's own stop or a cell of its body, where one holds egui's focus
     let holder = held
         .filter(|&held| held == stop || kept.body.is_some_and(|body| parent(held) == Some(body)))
-        .filter(|_| qt);
-    let keyed = ui.is_enabled() && holder.is_some();
+        .filter(|_| qt || walk.is_some());
+    if walk == Some(Walk::WinUi) && holder.is_some() && cursor.current.is_none() {
+        // with no row selected Tab and Shift+Tab go to the row that had the focus last, which
+        // stays current, where none had it to the first enabled one (E107)
+        let first = (0..rows).find(|row| !disabled_rows.contains(row));
+        cursor.current = first.map(|row| (row, 0));
+    }
+    // an open menu over the view has the keys there (GN-27, GN-84.8), under Qt's model the focus
+    // as well
+    let behind = walk.is_some() && popups::open_over(ui);
+    let keyed = ui.is_enabled() && holder.is_some() && !behind;
     // Escape leaves the view the focus, the current item and the selection, as KDE's view in a
     // window (K381), where egui would take the focus away (`Focus::begin_pass`); the key is not
     // consumed, so in a dialog it reaches the dialog, which closes, as KDE's (K445)
-    if let Some(holder) = holder.filter(|_| keyed) {
+    if let Some(holder) = holder.filter(|_| keyed && qt) {
         let escape = egui::EventFilter {
             escape: true,
             ..Default::default()
@@ -1655,7 +1725,20 @@ fn show_themed<R>(
     let keyed_on = keyed && ctx.input(|i| key_went_down(i, kept.modifiers));
     let mut acts = Vec::new();
     let several = matches!(mode, Some(Selection::Rows | Selection::Columns));
-    let (mut stepped, chosen, left) = if keyed {
+    let typed = keep.with("typed");
+    if walk.is_some() && !keyed {
+        walked::end_word(&ctx, typed);
+    }
+    let (mut stepped, chosen, left) = if let Some(walk) = walk.filter(|_| keyed) {
+        let typed = (typed, given.words);
+        let held = (rows, disabled_rows.as_slice(), several);
+        let keys = walked::take(ui, &mut cursor, walk, held, typed);
+        if keys.shown.is_some() {
+            cursor.reveal = keys.shown;
+        }
+        acts.extend(keys.acts);
+        (keys.stepped, keys.chosen, keys.left)
+    } else if keyed {
         let acts = (mode.is_some().then_some(&mut acts), several);
         take_keys(
             ui,
@@ -1712,8 +1795,8 @@ fn show_themed<R>(
     // row that is not disabled current, its first cell, unselected (kde-more.md K271 (1), K275
     // (2): KDE's list; KDE's table makes none current where its first row is disabled, a defect
     // not copied); a press on a row chooses it, one elsewhere leaves none
-    let gained = qt && focused && !kept.focused && !kept.pressed;
-    if gained && cursor.current.is_none() {
+    let gained = focused && !kept.focused && !kept.pressed;
+    if qt && gained && cursor.current.is_none() {
         let first = (0..rows).find(|row| !disabled_rows.contains(row));
         cursor.current = first.map(|row| (row, 0));
     }
@@ -1746,6 +1829,11 @@ fn show_themed<R>(
     cursor.chosen = cursor.chosen.filter(|&(row, _)| Some(row) == row_now);
     cursor.follow =
         held.is_some() && row_now.is_some() && (cursor.follow || stepped || gained && by_key);
+    // WinUI's row that takes the focus is scrolled into view (windows.md E35), where KDE's view
+    // scrolls nothing as Tab enters it (K355)
+    if gained && walk == Some(Walk::WinUi) {
+        cursor.reveal = cursor.reveal.or(row_now);
+    }
     // a press on a row scrolls nothing; the double-click interval and 100 ms after it
     // (`timings.row_reveal_wait_ms()`, counted from the press, each press on a row starting it
     // anew: [`Rows::row`]; K503) the body scrolls to the item current then, as little as shows
@@ -1788,7 +1876,8 @@ fn show_themed<R>(
     // it ([`Cursor::beyond`])
     let again = kept
         .beyond
-        .filter(|_| reveal.is_none() && !replaced && !gone && cursor.current.is_some());
+        .filter(|_| reveal.is_none() && !replaced && !gone)
+        .filter(|_| cursor.current.is_some() || walk.is_some());
     // ringed while the view holds the focus in an active window, with `FOCUS_VISIBLE` where a
     // key gave it
     let ring = (focused && ui.is_enabled() && ctx.input(|i| i.focused)).then_some(by_key);
@@ -2073,7 +2162,11 @@ fn show_themed<R>(
             }),
             double_clicked: Cell::new(None),
             qt,
-            reveal_wait: views::reveal_wait(&r.timings).filter(|_| qt),
+            walk,
+            takes_focus,
+            shown_row: Cell::new(None),
+            reveal_wait: views::reveal_wait(&r.timings)
+                .filter(|_| qt || walk == Some(Walk::AppKit)),
             body_top: Cell::new(None),
             ring,
             row_pressed: Cell::new(false),
@@ -2370,6 +2463,11 @@ fn show_themed<R>(
             disabled_rows
         };
         let laid_rows = look.laid_rows.take();
+        if walk.is_some() {
+            let unlaid = shown_before.filter(|row| !laid_rows.iter().any(|(laid, _)| laid == row));
+            let shown = look.shown_row.get().or(unlaid);
+            ctx.data_mut(|d| d.insert_temp(shown_id, shown));
+        }
         dead.retain(|row| {
             row_count.is_none_or(|count| row < &count)
                 && !laid_rows.iter().any(|(laid, _)| laid == row)
@@ -2541,13 +2639,18 @@ fn show_themed<R>(
         if let Some(senses) = rows_click {
             ctx.data_mut(|d| d.insert_temp(rows_click_id, senses));
         }
-        if own_focus && qt {
+        if own_focus && !qt && takes_focus == Some(false) {
+            let pressed = look.by_press.get().is_some();
+            walked::spare_focus(&ctx, keep.with("spared"), pressed);
+        }
+        if own_focus && (qt || walk.is_some()) {
             let top = egui::Rect::from_x_y_ranges(table.x_range(), table.top()..=table.top());
             // rows that sense the hover alone leave every press to egui, as an enabled row's,
             // so a press on a disabled row, the header, the scroll bar or the room under the
             // rows gives the view no focus either (not measured); as the rows the table laid
-            // last sense, in a pass that lays none too, a click where it has laid none yet
-            let pressed = pressed && rows_click.or(rows_click_before) != Some(false);
+            // last sense, in a pass that lays none too, a click where it has laid none yet;
+            // under Qt's model alone, the others not measured
+            let pressed = qt && pressed && rows_click.or(rows_click_before) != Some(false);
             focus_view(ui, id, held, look.header.get().unwrap_or(top), pressed);
         }
         (
@@ -3646,8 +3749,15 @@ pub struct Look {
     /// Whether the view runs Qt's model of its current item, keys and presses
     /// ([`qt_item_view`]); else a press chooses, with egui's own focus and double click.
     qt: bool,
+    /// GTK's, AppKit's or WinUI's model of them, where the theme states it.
+    walk: Option<Walk>,
+    /// Whether a press on a row gives the view the focus (`list.takes_focus_at_press`).
+    takes_focus: Option<bool>,
+    /// The first row the application showed selected of those this pass laid.
+    shown_row: Cell<Option<usize>>,
     /// How long the wait a press on a row starts lasts, in seconds ([`Cursor::wait`],
-    /// [`views::reveal_wait`]); none where the theme states no interval, or no Qt model.
+    /// [`views::reveal_wait`]); none where the theme states no interval, or neither Qt's model
+    /// nor AppKit's.
     reveal_wait: Option<f64>,
     /// How far the body's rows begin below the table's room this pass ([`Cursor::scrolled`]).
     body_top: Cell<Option<f32>>,
@@ -3683,8 +3793,8 @@ pub struct Look {
     /// The edge of the view egui_extras scrolls a row to this pass, where the table takes back
     /// the spacing egui keeps there ([`Reveal::Beyond`]).
     reveal_edge: Cell<Option<egui::Align>>,
-    /// What the table selects where it keeps its selection ([`Table::selection`]) under Qt's
-    /// model, and that selection as this pass leaves it.
+    /// What the table selects where it keeps its selection ([`Table::selection`]) under a
+    /// stated model, and that selection as this pass leaves it.
     mode: Option<Selection>,
     picked: RefCell<select::Kept>,
     /// The rows the keys pass over, disabled as earlier passes laid them, and how many rows the
@@ -3878,6 +3988,22 @@ impl Look {
         *picked = kept;
     }
 
+    /// Whether a key of this pass asks the focused view for its context menu, as the model has it,
+    /// taken from egui's input; not one of an open menu over the view.
+    fn menu_asked(&self, ctx: &egui::Context) -> bool {
+        if self.qt {
+            views::menu_key_taken(ctx)
+        } else {
+            self.walk == Some(Walk::WinUi) && !popups::any_open(ctx) && views::menu_keys_taken(ctx)
+        }
+    }
+
+    /// Whether `held` at a click turns the row's selection over under [`Walk`]'s models: Ctrl
+    /// under WinUI's (E40), Command.
+    fn adds(&self, held: egui::Modifiers) -> bool {
+        held.command || self.walk == Some(Walk::WinUi) && held.ctrl
+    }
+
     ///A cell's index in the application's order from its place, from the left, among a row's
     /// `count` cells.
     fn column_of(&self, place: usize, count: usize) -> usize {
@@ -3977,6 +4103,9 @@ impl Look {
             current_dead: Cell::new(false),
             double_clicked: Cell::new(None),
             qt: false,
+            walk: None,
+            takes_focus: None,
+            shown_row: Cell::new(None),
             reveal_wait: None,
             body_top: Cell::new(None),
             by_removal: None,
@@ -4215,20 +4344,22 @@ impl Look {
     /// closed (`egui::Popup::is_any_open`: one open in the next pass, none open later) the first
     /// row that is not disabled is current, its first cell, nothing selected, as KDE's view after
     /// its menu (K1220). Shift+F10 asks for none (K1185, K1221). Where the theme states
-    /// `list.interaction` `QtItemView`; `None` in every other pass, where the current row is a
+    /// `list.interaction` `QtItemView`, or `WinUiListView`: there Shift+F10 asks at its press and
+    /// the Menu key at its release, at the focused row (E44; its cell's centre, the place not
+    /// read), and neither with no current item. `None` in every other pass, where the current row is a
     /// disabled one (not measured, probe Q72 read none: egui's own, which asks for no menu by
     /// the key), where no row laid places the current item's column, where the current row is
     /// not laid and the rows laid differ in height (`TableBody::heterogeneous_rows`: no pitch
     /// places it), and without an atlas.
     #[must_use]
     pub fn menu_key_point(&self) -> Option<egui::Pos2> {
+        let current = self.cursor.get().current;
         if self.menu_key.get().is_none()
-            && self.qt
             && self.focused
             && !self.current_dead.get()
             && !self.dead_current
+            && (self.qt || current.is_some())
         {
-            let current = self.cursor.get().current;
             let point = match current {
                 Some((row, _)) => self
                     .menu_anchor
@@ -4243,7 +4374,7 @@ impl Look {
                     .map(|view| views::menu_key_point(view, None, view.min)),
             };
             if let Some(point) = point
-                && views::menu_key_taken(self.measure.ctx())
+                && self.menu_asked(self.measure.ctx())
             {
                 self.menu_key.set(Some(point));
                 if current.is_none() {
@@ -5896,6 +6027,8 @@ impl Rows<'_> {
         let laid = laid_cells(ctx, layer, before, response.id).unwrap_or(response.rect);
         if selected {
             self.look.selected.set(true);
+            let first = self.look.shown_row.get().unwrap_or(index);
+            self.look.shown_row.set(Some(first));
         }
         speak_row(&response, selected, disabled);
         if self.look.themed.as_ref().and_then(Themed::theme).is_none() {
@@ -5924,10 +6057,13 @@ impl Rows<'_> {
                     .into_iter()
                     .find(|&button| i.pointer.button_pressed(button))
             });
-            if let Some(button) = button.filter(|_| held || tapped) {
-                self.look
-                    .by_press
-                    .set(Some((index, button, button == Primary)));
+            let button = button.filter(|_| held || tapped);
+            if let Some(button) = button {
+                let chose = button == Primary && !self.look.walk.is_some_and(Walk::at_release);
+                self.look.by_press.set(Some((index, button, chose)));
+            }
+            if !disabled {
+                self.walked_press(index, &response, button);
             }
             OnRow {
                 held,
@@ -6325,7 +6461,9 @@ impl Rows<'_> {
         // the current item of a focused view in an active window, its cell ringed by
         // `list.item_focus` asked with the highlight's flags and `FOCUSED`, and `FOCUS_VISIBLE`
         // where a key gave the focus (kde-more.md K267); with `DISABLED` on a disabled row, never
-        // drawn selected (K275 (1), (5))
+        // drawn selected (K275 (1), (5)); under [`Walk`]'s models the whole row, which is
+        // the item there
+        let current = current.map(|cell| if self.look.walk.is_some() { laid } else { cell });
         let current = current.zip(self.look.ring).map(|(cell, by_key)| {
             let mut flags = WidgetState::FOCUSED;
             if by_key {
@@ -6378,11 +6516,15 @@ impl Rows<'_> {
     /// Whether `response`'s click this pass was made with Ctrl held, which the application turns
     /// the row's selection over by: a key's choice as the key was pressed, which a body that lays
     /// the rows in view alone reports in a later pass, where it lays the row; a press's as the
-    /// pass holds it (`Modifiers::ctrl`). Where the theme states no Qt item view
-    /// (`list.interaction`), `false`: egui's own widgets turn nothing over at Ctrl.
+    /// pass holds it (`Modifiers::ctrl`; WinUI's too, E40), under AppKit's model with Command,
+    /// which adds the row (F2I-3.4; `Modifiers::command`). Where the theme states none of these
+    /// models (`list.interaction`), `false`: egui's own widgets turn nothing over at Ctrl.
     pub fn clicked_with_ctrl(&self, response: &egui::Response) -> bool {
-        self.key_click(response)
-            .unwrap_or_else(|| self.look.qt && response.ctx.input(|i| i.modifiers.ctrl))
+        self.key_click(response).unwrap_or_else(|| {
+            let held = response.ctx.input(|i| i.modifiers);
+            let walked = self.look.walk.is_some_and(|walk| walk != Walk::Gtk);
+            self.look.qt && held.ctrl || walked && self.look.adds(held)
+        })
     }
 
     /// Whether `response`'s click this pass is a key's choice ([`Rows::row`]), not a press: an
@@ -6685,6 +6827,12 @@ impl Rows<'_> {
         // shows across (kde-more.md K274 (1)): a table wider than its view pages as one that
         // fits it
         let view = self.painter.clip_rect();
+        let rounding = egui::emath::GUI_ROUNDING;
+        if laid.top() > view.top() - rounding && laid.bottom() < view.bottom() + rounding {
+            cursor.whole = Some(cursor.whole.map_or((index, index), |(first, last)| {
+                (first.min(index), last.max(index))
+            }));
+        }
         if laid.height() > 0.0 {
             let fits = ((view.height() + egui::emath::GUI_ROUNDING) / laid.height()).floor();
             cursor.page = cursor.page.max(fits as usize);
@@ -6777,7 +6925,7 @@ impl Rows<'_> {
             self.look.current_cell.set(Some(cell));
             // the Menu key on the focused view: its context menu event at the current item's
             // centre, `QRect::center` (K1185, K1218)
-            if self.look.qt && self.look.focused && views::menu_key_taken(ctx) {
+            if self.look.focused && self.look.menu_asked(ctx) {
                 self.look
                     .menu_key
                     .set(Some(views::qt_centre(rect, view.min)));

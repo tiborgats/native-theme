@@ -79,17 +79,22 @@ mod line_gap;
 mod list_bars;
 mod list_check;
 #[cfg(feature = "tables")]
+mod list_models;
+#[cfg(feature = "tables")]
 mod list_view;
 mod marks;
 mod menu;
 mod menu_bar_disabled;
+mod menu_focus;
 mod menu_keys;
 mod menu_place;
 mod menu_scroll;
 mod menu_shapes;
 mod menu_width;
+mod mnemonic_delay;
 mod mnemonics;
 mod motion;
+mod number_keys;
 mod part_boxes;
 mod pens;
 mod pixels;
@@ -100,6 +105,7 @@ mod right_to_left;
 mod rows;
 mod segments;
 mod sidebar;
+mod sidebar_models;
 mod slider_qt;
 mod small_parts;
 mod spin_box;
@@ -3155,7 +3161,8 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 }
 
 /// The literals T6 allows only as the value of one named constant, each with its file, in that
-/// order: the advances of an "x" an empty drop-down takes (`combo_box::EMPTY_TEXT`), the
+/// order: the advances of an "x" an empty drop-down takes (`combo_box::EMPTY_TEXT`), the pause
+/// that ends a word typed on WinUI's drop-down (`combo_box::win_ui::WORD_MS`), the
 /// calendar's twelve months and seven days (`date_picker`), Qt's
 /// mitre limit (`marks::MITRE_LIMIT`), egui's separator room
 /// (`menu::EGUI_SEPARATOR_SPACING`), the 1/1024 px grid (`indicator::GRID`), how near two places
@@ -3165,17 +3172,18 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
 /// Qt's documented page step of a slider (`slider::QT_PAGE_STEP`) and its rail's repeat interval
 /// (`slider::QT_RAIL_REPEAT_INTERVAL`), a menu scroller's step interval
-/// (`menu::scroll::STEP_EVERY`, kde-more.md K1005), the spin box's ten steps
-/// (`spin_box::PAGE`), the reach from zero from which it reads group
-/// separators (`spin_box::numbers::GROUPED_FROM`), the milliseconds in a second
-/// (`spinner::MS_PER_SECOND`), the hundredths a selected row's edge share is
+/// (`menu::scroll::STEP_EVERY`, kde-more.md K1005), the spin box's large step
+/// (`spin_box::LARGE`), its ten steps and how GTK's held ones grow (`spin_box::steps`), the reach
+/// from zero from which it reads group separators (`spin_box::numbers::GROUPED_FROM`), the
+/// milliseconds in a second (`spinner::MS_PER_SECOND`), the hundredths a selected row's edge share is
 /// matched to (`table::HUNDREDTHS`), the pieces a table's body row lays in shapes of their own
 /// (`table::ROW_PIECES`) and the bar's place among them (`table::BAR`), egui_extras' allowance for a column narrower than its cells used
 /// (`table::resize::MAX_SHRINKAGE_PER_FRAME`), the grid a button's and its icon's widths are put on
 /// (`text::ICON_GRID`), the steps Qt rounds a font's pixel size to (`text::PIXEL_SIZE_STEPS`, K251),
 /// the units of a pixel Qt's advances are in (`text::UNITS_PER_PIXEL`).
-const NAMED_LITERALS: [(&str, &str, &str); 29] = [
+const NAMED_LITERALS: [(&str, &str, &str); 35] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
+    ("combo_box/win_ui.rs", "WORD_MS: f64", "1000.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
     ("date_picker/grid.rs", "COLUMNS: usize", "7"),
     ("indicator.rs", "GRID: f32", "1024.0"),
@@ -3192,8 +3200,13 @@ const NAMED_LITERALS: [(&str, &str, &str); 29] = [
     ("slider.rs", "QT_RAIL_REPEAT_INTERVAL: f64", "0.05"),
     ("small_parts.rs", "SIDES: usize", "4"),
     ("small_parts.rs", "SIZES: usize", "2"),
-    ("spin_box.rs", "PAGE: f64", "10.0"),
+    ("spin_box.rs", "LARGE: f64", "10.0"),
     ("spin_box/numbers.rs", "GROUPED_FROM: f64", "1000.0"),
+    ("spin_box/steps.rs", "LARGEST: f64", "10.0"),
+    ("spin_box/steps.rs", "ONES_OF_A_KEY: u32", "6"),
+    ("spin_box/steps.rs", "PAGE: f64", "10.0"),
+    ("spin_box/steps.rs", "SECOND: f64", "2.0"),
+    ("spin_box/steps.rs", "TIMES_EACH: u32", "6"),
     ("spinner.rs", "MS_PER_SECOND: f64", "1000.0"),
     ("table.rs", "BAR: usize", "2"),
     ("table.rs", "HUNDREDTHS: f64", "100.0"),

@@ -9,6 +9,8 @@ use native_theme_egui::egui::Key;
 
 use crate::menu::{self, BarTitle, Item, SubMenu};
 
+mod models;
+
 /// Three menus in a bar, drawn pass by pass: "File" with a plain row, a submenu of two and a
 /// plain row after a separator; "Edit" of a disabled row and two plain ones; "View" of one.
 struct Bar {

@@ -928,8 +928,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   states none, and egui's own strokes stand there.
 - **Qt's fields and views where the theme states them:** a focused text field
   in `Role::Input` keeps the focus at Escape only where the theme states
-  `input.interaction` `q_line_edit` (kde-breeze; K264, K270); elsewhere egui's
-  field lets it go. The third pass a frame a view's key takes (K569) is asked
+  `input.interaction` `q_line_edit` (kde-breeze; K264, K270), `gtk_entry` (GN-23)
+  or `ns_text_field` (F2I-1.7), and Home and End leave its caret only under
+  `ns_text_field` (F2I-1.1); elsewhere egui's field lets the focus go. The third pass a frame a view's key takes (K569) is asked
   only by an atlas whose theme states `list.interaction` `qt_item_view`
   (kde-breeze); under any other egui's own two stay.
 - **Shared `Style` slots:** egui shares `visuals.extreme_bg_color` (scrollbar

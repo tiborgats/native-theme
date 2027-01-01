@@ -22,6 +22,36 @@ pub(crate) fn any_open(ctx: &egui::Context) -> bool {
     egui::Popup::is_any_open(ctx) || with(ctx, |open, _| !open.is_empty())
 }
 
+/// Whether a popup is open over what stands in `ui`, which then lies in none itself: this pass's
+/// keys are the popup's.
+pub(crate) fn open_over(ui: &egui::Ui) -> bool {
+    let popup = [Some(egui::UiKind::Popup), Some(egui::UiKind::Menu)];
+    any_open(ui.ctx()) && !ui.stack().iter().any(|stack| popup.contains(&stack.kind()))
+}
+
+/// Opens the popup `popup` of the button egui laid as `last` in the pass the left button goes
+/// down on it, and keeps it open at that button's release, a click, at which egui turns it over;
+/// asked before the button is laid. Where a press closed it the click opens nothing.
+pub(crate) fn open_at_press(ctx: &egui::Context, popup: egui::Id, last: &egui::Response) {
+    let key = popup.with("native_theme_egui_widgets::popups::opened at a press");
+    let open = egui::Popup::is_id_open(ctx, popup);
+    let clicked = last.clicked_by(egui::PointerButton::Primary);
+    let (pressed, released) =
+        ctx.input(|i| (i.pointer.primary_pressed(), i.pointer.any_released()));
+    if !open && pressed && !clicked && last.is_pointer_button_down_on() {
+        egui::Popup::open_id(ctx, popup);
+        ctx.data_mut(|d| d.insert_temp(key, true));
+    } else if released {
+        let by_press = ctx.data_mut(|d| d.remove_temp::<bool>(key)).is_some();
+        if by_press && open && clicked {
+            // egui turns the popup over at the click: shut here, it opens again
+            egui::Popup::close_id(ctx, popup);
+            // and a button drawn by whether it is open is drawn shut in this pass
+            ctx.request_discard("a popup kept open at the release of its press");
+        }
+    }
+}
+
 /// The popup `id` is `open` after this pass, or closed in it.
 #[cfg(feature = "datepicker")]
 pub(crate) fn set(ctx: &egui::Context, id: egui::Id, is_open: bool) {
