@@ -251,7 +251,7 @@ impl<S: TableSource> TableMirror<S> {
         match name {
             "a" if control => {
                 if m.shift {
-                    Self::set_selection(table, ItemSelection::clear, cx);
+                    Self::set_selection(table, ItemSelection::emptied, cx);
                 } else {
                     Self::select_all(table, cx);
                 }

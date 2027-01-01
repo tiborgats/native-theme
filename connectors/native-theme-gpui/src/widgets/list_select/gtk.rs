@@ -192,7 +192,7 @@ pub(super) fn list_typed<D: ListSelection>(
         Stroke::All => list.update(cx, |list, cx| list_all(list, Toolkit::Gtk, window, cx)),
         Stroke::Clear => {
             list.update(cx, |list, cx| {
-                change_list(list, window, cx, |rows, _, _| rows.selection.clear());
+                change_list(list, window, cx, |rows, _, _| rows.selection.emptied());
             });
             true
         }
@@ -255,7 +255,7 @@ pub(super) fn tree_typed(
             let (Some(selection), Some(tree)) = (selection.upgrade(), tree.upgrade()) else {
                 return false;
             };
-            change_tree(&selection, &tree, cx, |rows, _, _| rows.selection.clear());
+            change_tree(&selection, &tree, cx, |rows, _, _| rows.selection.emptied());
             true
         }
         Stroke::Tab { back } => {

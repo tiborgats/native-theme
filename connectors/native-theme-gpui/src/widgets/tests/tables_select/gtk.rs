@@ -204,6 +204,7 @@ const ONE_KEYS: &[Case] = &[
     ("secondary-down shift-space", 3, &[3], "GN-89.4"),
     ("secondary-down secondary-shift-space", 3, &[3], "GN-89.4"),
     ("shift-space", 2, &[2], "GN-89.4: never undone"),
+    ("secondary-shift-a", 2, &[2], "GN-89.6: nothing changes"),
     ("tab", 3, &[2], "GN-89.7"),
 ];
 

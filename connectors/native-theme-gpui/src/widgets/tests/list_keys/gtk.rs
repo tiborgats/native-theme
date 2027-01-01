@@ -551,6 +551,7 @@ fn gnomes_trees_rows(base: &mut TestAppContext) {
         ("secondary-down secondary-shift-space", 1, 1),
         ("shift-space", 0, 0),
         ("space", 0, 0),
+        ("secondary-shift-a", 0, 0),
         ("tab", 1, 0),
     ] {
         let mut base = base.clone();

@@ -409,6 +409,15 @@ impl ItemSelection {
         }
     }
 
+    /// Control with Shift and A in GNOME's view: nothing selected any more,
+    /// but under [`SelectionMode::Single`], where it changes nothing
+    /// (gnome-rows.md GN-89.6).
+    pub(super) fn emptied(&mut self) {
+        if self.mode != SelectionMode::Single {
+            self.clear();
+        }
+    }
+
     /// The current item moved to `at` under WinUI 3's mode Multiple, by
     /// whatever key: the anchor goes with it (windows.md E117).
     pub(super) fn anchored(&mut self, at: (usize, usize)) {
