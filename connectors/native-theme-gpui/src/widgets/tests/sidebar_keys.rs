@@ -145,6 +145,15 @@ const KEYS: &[Case] = &[
     (WINUI, 11, "down enter", 11, 1, "E45: no wrap"),
     (WINUI, 2, "pagedown enter", 2, 1, "E47"),
     (WINUI, 2, "b enter", 2, 1, "E47"),
+    (
+        WINUI,
+        2,
+        "down secondary-space",
+        2,
+        0,
+        "not GNOME's Ctrl+Space",
+    ),
+    (APPKIT, 2, "secondary-space", 2, 0, "not GNOME's Ctrl+Space"),
 ];
 
 #[gpui::test]

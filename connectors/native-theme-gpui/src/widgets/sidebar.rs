@@ -1079,7 +1079,9 @@ fn walked_by(
             chooses: false,
         },
         // GNOME's item is never turned back: what Ctrl+Space does on the
-        // chosen one is not measured (gnome-rows.md GN-89.13).
+        // chosen one is not measured (gnome-rows.md GN-89.13). WinUI 3's
+        // navigation view has no such key.
+        RowAsk::TurnOver if toolkit != Toolkit::Gtk => return None,
         RowAsk::Select | RowAsk::TurnOver => Walked {
             target: current,
             moves: true,
