@@ -218,12 +218,36 @@ pub(crate) struct BarLook {
     fades: Option<FadedPart>,
     /// The groove's thickness across the bar.
     pub(crate) groove: f32,
+    /// The thickness the groove's fill and line are painted in, in the
+    /// middle of it, where the theme states a narrower one
+    /// (`scrollbar.track_painted_width`).
+    pub(crate) painted: Option<f32>,
     /// The handle's thickness across the bar.
     pub(crate) thumb: f32,
     /// How far the groove's line reaches into it at each end across the
     /// bar: left and right of a vertical bar, top and bottom of a
-    /// horizontal one.
+    /// horizontal one. None where the groove is painted narrower than it is:
+    /// the handle keeps its place in the groove's own width.
     pub(crate) inside: [f32; 2],
+}
+
+impl BarLook {
+    /// Where the groove at `groove` of a bar, `vertical` or not, is painted.
+    fn strip(&self, groove: Rectangle, vertical: bool) -> Rectangle {
+        match self.painted {
+            None => groove,
+            Some(width) if vertical => Rectangle {
+                x: groove.x + (groove.width - width) / 2.0,
+                width,
+                ..groove
+            },
+            Some(height) => Rectangle {
+                y: groove.y + (groove.height - height) / 2.0,
+                height,
+                ..groove
+            },
+        }
+    }
 }
 
 /// What a [`ScrollArea`] draws and how it lays out, read once from the
@@ -415,7 +439,9 @@ fn scroll_look_with(
         let track_at = |state| s.track(along(state));
         let track_dim = part_opacity(r, always, WidgetState::NONE, track_at, track_home)?;
         let track_look = rail_look(track.clone(), track_radius, track_home)?.at_opacity(track_dim);
-        let inside = if track_look.draws_line() {
+        let thick = across(track.min_size).unwrap_or(ICED_SCROLLBAR_WIDTH);
+        let painted = (s.track_painted_width).filter(|width| *width >= 0.0 && *width < thick);
+        let inside = if track_look.draws_line() && painted.is_none() {
             line_inside(&track, vertical)
         } else {
             [0.0; 2]
@@ -440,7 +466,8 @@ fn scroll_look_with(
                 thumb(POINTER[3], held)?,
             ],
             fades,
-            groove: across(track.min_size).unwrap_or(ICED_SCROLLBAR_WIDTH),
+            groove: thick,
+            painted,
             thumb: across(s.thumb(q(view)).min_size).unwrap_or(ICED_SCROLLER_WIDTH),
             inside,
         })
@@ -1451,7 +1478,8 @@ where
                 // The scroll bar is a widget of its own, which KDE clips
                 // its painting to.
                 crate::scale::with_widget(bar.groove, || {
-                    part(renderer, bar.groove, &bar_look.track);
+                    let strip = bar_look.strip(bar.groove, bar.vertical);
+                    part(renderer, strip, &bar_look.track);
                     let (Some(thumb), Some(shown)) = (
                         look.thumb(bar_look, at, fades),
                         bar.groove.intersection(&view),
@@ -1471,7 +1499,10 @@ where
                     });
                 });
             }
-            if let (Some(corner), Some(fill)) = (bars.corner, v_look.track.fill()) {
+            // Two grooves painted narrower than they are end before the
+            // corner between them, and leave it empty.
+            let corner = bars.corner.filter(|_| v_look.painted.is_none());
+            if let (Some(corner), Some(fill)) = (corner, v_look.track.fill()) {
                 let (frame, radius) = self
                     .framed
                     .as_ref()
