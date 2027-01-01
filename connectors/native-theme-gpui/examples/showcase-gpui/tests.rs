@@ -38077,11 +38077,18 @@ fn no_page_spaces_by_a_bare_rem_multiple() {
     const BARE: [&str; 10] = [
         "gap_x_", "gap_y_", "gap_", "px_", "py_", "pt_", "pr_", "pb_", "pl_", "p_",
     ];
-    const INSIDE_A_SAMPLE: [(&str, &[&str], &str); 1] = [(
-        "component_toolbar",
-        &[".gap_1()"],
-        "a ToolbarGroup's gap where toolbar.item_gap is unstated: upstream's own, the gap_1 a Small Toolbar spaces its items by (gpui-component 0.9.1 toolbar.rs:254), which a group, spacing nothing itself (gpui-base 0.9.1 toolbar.rs:266-277), takes from the caller; the sample shows upstream's Toolbar, so it keeps upstream's value and names no constant",
-    )];
+    const INSIDE_A_SAMPLE: [(&str, &[&str], &str); 2] = [
+        (
+            "component_toolbar",
+            &[".gap_1()"],
+            "a ToolbarGroup's gap where toolbar.item_gap is unstated: upstream's own, the gap_1 a Small Toolbar spaces its items by (gpui-component 0.9.1 toolbar.rs:254), which a group, spacing nothing itself (gpui-base 0.9.1 toolbar.rs:266-277), takes from the caller; the sample shows upstream's Toolbar, so it keeps upstream's value and names no constant",
+        ),
+        (
+            "tree_row",
+            &[".gap_x_1()"],
+            "a Tree row's icon's gap where list.icon_text_gap is unstated: upstream's own, the gap_x_1 a ListItem lays between its own parts (gpui-component/list/list_item.rs, ListItem::render), which the row's info names",
+        ),
+    ];
     let sources = showcase_sources();
     let read: Vec<_> = sources
         .iter()

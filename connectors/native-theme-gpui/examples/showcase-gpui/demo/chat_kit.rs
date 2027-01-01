@@ -4,7 +4,7 @@
 
 use std::rc::Rc;
 
-use gpui::{App, Div, Entity, SharedString, Stateful, Window, div, prelude::*};
+use gpui::{App, Div, Entity, Rems, SharedString, Stateful, Window, div, prelude::*, rems};
 use gpui_component::{
     ActiveTheme, IconName,
     attachment::{AttachmentActions, AttachmentGroup, AttachmentStatus},
@@ -40,6 +40,13 @@ const MESSAGES: [&str; 2] = [
 /// What the grouped bubbles read, and the reactions to the last.
 const BUBBLES: [&str; 2] = ["The tests pass.", "Shall I merge it?"];
 const REACTIONS: [&str; 2] = ["+1", "Yes"];
+
+/// The room [`bubble_group`] keeps below its last bubble, as far as
+/// upstream's reactions stand out of it (bubble.rs, `RenderOnce for
+/// BubbleReactions`), and the space between two reactions, the showcase's
+/// own.
+const REACTIONS_ROOM: Rems = rems(1.25);
+const REACTIONS_GAP: Rems = rems(0.25);
 
 /// The files of [`attachment_group`], as `(card, button, file, size, icon)`,
 /// the first two their ids.
@@ -136,7 +143,7 @@ pub(crate) fn message_group(ui: &Entity<InfoRegistry>, cx: &App) -> Stateful<Div
 pub(crate) fn bubble_group(ui: &Entity<InfoRegistry>, cx: &App) -> Stateful<Div> {
     let last = BUBBLES.len().saturating_sub(1);
     BubbleGroup::new()
-        .pb_5()
+        .pb(REACTIONS_ROOM)
         .children(BUBBLES.into_iter().enumerate().map(|(ix, text)| {
             Bubble::new()
                 .alignment(MessageAlignment::Start)
@@ -150,7 +157,7 @@ pub(crate) fn bubble_group(ui: &Entity<InfoRegistry>, cx: &App) -> Stateful<Div>
                             .child(
                                 div()
                                     .flex()
-                                    .gap_1()
+                                    .gap(REACTIONS_GAP)
                                     .debug_selector(|| BUBBLE_REACTIONS.into())
                                     .children(REACTIONS),
                             ),
