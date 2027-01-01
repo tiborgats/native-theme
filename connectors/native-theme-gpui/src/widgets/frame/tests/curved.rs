@@ -330,10 +330,14 @@ fn drawn(part: PartStyle, width: f32, height: f32, scale: f32) -> Vec<Vec<f64>> 
 
 /// A pill with continuous corners is drawn: macOS 26's large push button,
 /// 80 by 28 with a radius of 14, a round button of 18 and a segment of 80 by
-/// 24. Its fill covers each pixel as the curve does, within two steps of 255,
-/// and its line of 1 has the ink of the ring between the part's edge and the
-/// box 1 in, within a hundredth. With the curve run on past the middle of the
-/// side a connector's outline met itself there and lost the fill.
+/// 24. Its fill has the ink of the curve's own area, within a hundredth, each
+/// pixel within a quarter of what the curve covers: gpui estimates a path's
+/// share of a pixel from the rays through its centre (`shaders.wgsl`,
+/// `fs_path_tile`), which computed for these three is up to 31 steps of 255
+/// off in one pixel and 0.3 % in all. Its line of 1 has the ink of the ring
+/// between the part's edge and the box 1 in, within a hundredth. With the
+/// curve run on past the middle of the side a connector's outline met itself
+/// there and lost the fill.
 #[test]
 fn a_pill_with_continuous_corners_is_drawn() {
     if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
@@ -359,12 +363,17 @@ fn a_pill_with_continuous_corners_is_drawn() {
             };
             let fill = drawn(rounded(part_of(Some(black), None)), width, height, scale);
             let want = own.cover(columns, rows);
+            let ink = |cells: &[Vec<f64>]| cells.iter().flatten().sum::<f64>();
             let off = worst(&fill, &want);
-            assert!(off <= 2.0 * BOUND, "{what}: the fill is {off} steps off");
+            assert!(off <= 255.0 / 4.0, "{what}: the fill is {off} steps off");
+            let (filled, whole) = (ink(&fill), ink(&want));
+            assert!(
+                (filled / whole - 1.0).abs() < 0.01,
+                "{what}: the fill has {filled} of {whole} pixels' ink"
+            );
 
             let line = rounded(part_of(None, Some((1.0, black, StrokeAlign::Inside))));
             let line = drawn(line, width, height, scale);
-            let ink = |cells: &[Vec<f64>]| cells.iter().flatten().sum::<f64>();
             let ring = ink(&want) - ink(&own.grown(-s, 0.0).cover(columns, rows));
             let inked = ink(&line);
             assert!(
