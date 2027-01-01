@@ -25,7 +25,7 @@ on:
         required: false
         default: ""
       passes:
-        description: "The probe job's passes, comma-separated without spaces (probe, button, symbols, sdk-headers, button-focus, focus-transition, button-contrast, button-accent, button-not-key, button-inactive, button-key-not-main, button-main-not-key, button-inactive-contrast, probe-rt-off, probe-contrast, probe-tinting-off, probe-rt-tinting-off, probe-accent, probe-contrast-accent, button-focus-accent, reads, reads-accent, reads-rtl, events, motion, motion-reduce-motion-off, colors, colors-highlight-red, probe-not-key, app-bundle, controls, controls-accent, menus, dialogs, text, focus-rings, window, interaction, menus-contrast, dialogs-contrast, text-contrast, controls-contrast, menus-reduce-motion-off, dialogs-reduce-motion-off, menus-rt-on, dialogs-rt-on, window-rt-on, window-desktop2, accents, settings, events-rt-on, window-contrast, remaining, show-borders, keys); empty runs every pass, each pass of each image a job of its own. The image's settings and wallpaper are recorded always"
+        description: "The probe job's passes, comma-separated without spaces (probe, button, symbols, sdk-headers, button-focus, focus-transition, button-contrast, button-accent, button-not-key, button-inactive, button-key-not-main, button-main-not-key, button-inactive-contrast, probe-rt-off, probe-contrast, probe-tinting-off, probe-rt-tinting-off, probe-accent, probe-contrast-accent, button-focus-accent, reads, reads-accent, reads-rtl, events, motion, motion-reduce-motion-off, colors, colors-highlight-red, probe-not-key, app-bundle, controls, controls-accent, menus, dialogs, text, focus-rings, window, interaction, menus-contrast, dialogs-contrast, text-contrast, controls-contrast, menus-reduce-motion-off, dialogs-reduce-motion-off, menus-rt-on, dialogs-rt-on, window-rt-on, window-desktop2, accents, settings, events-rt-on, window-contrast, remaining, show-borders, keys, contrast-rt-on, motion-more); empty runs every pass, each pass of each image a job of its own. The image's settings and wallpaper are recorded always"
         required: false
         default: ""
       images:
@@ -91,7 +91,7 @@ jobs:
                    "controls-contrast", "menus-reduce-motion-off", "dialogs-reduce-motion-off",
                    "menus-rt-on", "dialogs-rt-on", "window-rt-on", "window-desktop2",
                    "accents", "settings", "events-rt-on", "window-contrast", "remaining",
-                   "show-borders", "keys"]
+                   "show-borders", "keys", "contrast-rt-on", "motion-more"]
           asked = [p for p in os.environ["PASSES"].split(",") if p] or every
           unknown = [p for p in asked if p not in every]
           if unknown:
@@ -163,6 +163,7 @@ jobs:
           for setting in "com.apple.universalaccess reduceTransparency" \
                          "com.apple.universalaccess increaseContrast" \
                          "com.apple.universalaccess reduceMotion" \
+                         "com.apple.universalaccess showToolbarButtonShapes" \
                          "-g AppleReduceDesktopTinting" \
                          "-g AppleAccentColor" \
                          "-g AppleKeyboardUIMode" \
@@ -1176,8 +1177,26 @@ jobs:
       # keys/ltr/<case>/, and the menu's once more right to left into keys/rtl/
       # (by the process's own arguments, as the reads-rtl pass; no setting is
       # changed for it); each must read the layout direction its folder names.
+      # `contrast-rt-on` runs, with Increase Contrast and Reduce Transparency
+      # written off, plain/ (menus drawn at two scales, the focus ring after a
+      # click, the specimens) and whether the process reads
+      # `showToolbarButtonShapes` of com.apple.universalaccess, as a command
+      # and as an app bundle (Full Disk Access is the command's alone):
+      # shapes-image/ with the image's value, shapes-on/ with it written on,
+      # the specimens too; contrast/ (Increase Contrast on: the disabled
+      # controls); both/ (Reduce Transparency on as well: the specimens, the
+      # disabled controls, the destructive button, the tool tip, the dialogs,
+      # menus, window and controls passes); and with Reduce Transparency on
+      # alone accent_<value>/<1 or 2>/, a menu's highlighted row under each
+      # accent of its own AppleAccentColor but blue's.
+      # `motion-more` runs the motion cases into motion-more/recorded/<case>/
+      # and the times cases into motion-more/timed/<case>/, Reduce Motion and
+      # Reduce Transparency written off; its recordings are cut as the motion
+      # pass's are.
       - name: Run the remaining cases, the keys cases, or the controls under Show borders (macOS)
-        if: runner.os == 'macOS' && (matrix.pass == 'remaining' || matrix.pass == 'show-borders' || matrix.pass == 'keys')
+        if: >-
+          runner.os == 'macOS' && (matrix.pass == 'remaining' || matrix.pass == 'show-borders' || matrix.pass == 'keys'
+          || matrix.pass == 'contrast-rt-on' || matrix.pass == 'motion-more')
         continue-on-error: true
         timeout-minutes: 330
         run: |
@@ -1217,8 +1236,8 @@ jobs:
             done
             if ps -axo comm= | grep -qE "$pattern"; then fail "an application process is still running: $(ps -axo comm= | grep -E "$pattern" | tr '\n' ';')"; fi
           }
-          # run_case <state> <case>: the case (or the pass specimens, dialogs
-          # or menus) into <root>/<state>/<case>/, a second time where the
+          # run_case <state> <case>: the case (or the pass specimens,
+          # controls, dialogs, menus or window) into <root>/<state>/<case>/, a second time where the
           # first fails; the probe's process must read Increase Contrast and
           # Reduce Transparency as `want_contrast` and `want_transparency`
           # say, or the case is a failure; a keys case also the layout
@@ -1229,8 +1248,8 @@ jobs:
           run_case() {
             out="$root/$1/$2"
             case "$2" in
-              specimens) flags="--button-pass --specimens" ;;
-              dialogs|menus) flags="--$2" ;;
+              specimens|controls) flags="--button-pass --$2" ;;
+              dialogs|menus|window) flags="--$2" ;;
               *) flags="--button-pass --remaining $2" ;;
             esac
             for attempt in 1 2; do
@@ -1311,6 +1330,76 @@ jobs:
             extra="-AppleLanguages (he) -AppleTextDirection YES -NSForceRightToLeftWritingDirection YES"
             say "rtl: the probe's arguments: $extra"
             run_case rtl keys-menu
+            unit_tests
+          elif [ "$pass" = motion-more ]; then
+            if write_bool reduceMotion false 0; then
+              for case in motion-fields motion-lists motion-slider motion-scrollers motion-tooltip motion-caption; do run_case recorded "$case"; done
+              for case in times-tooltip times-reveal; do run_case timed "$case"; done
+            fi
+            restore reduceMotion
+            unit_tests
+          elif [ "$pass" = contrast-rt-on ]; then
+            # bundle_case <state> <case>: the case by the probe in an app
+            # bundle that Launch Services starts, into <root>/<state>/<case>-bundle/.
+            app="$RUNNER_TEMP/NativeThemeOsProbeShapes.app"
+            mkdir -p "$app/Contents/MacOS"
+            cp "$probe" "$app/Contents/MacOS/native-theme-os-probe"
+            say "copy the probe into a bundle: exit $?"
+            printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
+              '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
+              '<plist version="1.0"><dict>' \
+              '<key>CFBundleExecutable</key><string>native-theme-os-probe</string>' \
+              '<key>CFBundleIdentifier</key><string>org.native-theme.os-probe-shapes</string>' \
+              '<key>CFBundleName</key><string>NativeThemeOsProbeShapes</string>' \
+              '<key>CFBundlePackageType</key><string>APPL</string>' \
+              '</dict></plist>' > "$app/Contents/Info.plist"
+            codesign --force --sign - "$app"
+            say "codesign: exit $?"
+            bundle_case() {
+              out="$PWD/$root/$1/$2-bundle"
+              mkdir -p "$out"
+              limited 300 open -W -n --stdout "$out/stdout.txt" --stderr "$out/stderr.txt" "$app" \
+                --args --out "$out" --button-pass --remaining "$2"
+              say "$1/$2-bundle: open -W -n: exit $?"
+              if [ ! -f "$out/probe.toml" ]; then fail "$1/$2-bundle: no probe.toml"; fi
+            }
+            write_bool increaseContrast false 0
+            for case in menu-scales click-focus specimens; do run_case plain "$case"; done
+            run_case shapes-image toolbar-shapes
+            bundle_case shapes-image toolbar-shapes
+            if write_bool showToolbarButtonShapes true 1; then
+              run_case shapes-on toolbar-shapes
+              bundle_case shapes-on toolbar-shapes
+              run_case shapes-on specimens
+            fi
+            restore showToolbarButtonShapes
+            if write_bool increaseContrast true 1; then
+              want_contrast=true
+              run_case contrast disabled
+              if write_bool reduceTransparency true 1; then
+                want_transparency=true
+                for case in specimens disabled destructive tooltip dialogs menus window controls; do run_case both "$case"; done
+              fi
+            fi
+            if write_bool increaseContrast false 0 && write_bool reduceTransparency true 1; then
+              want_contrast=false
+              want_transparency=true
+              image_accent="$(cat "$RUNNER_TEMP/universalaccess/AppleAccentColor" 2>/dev/null || echo 'not recorded')"
+              for value in -1 0 1 2 3 5 6; do
+                defaults write -g AppleAccentColor -int "$value"
+                say "write AppleAccentColor $value: exit $?"
+                back="$(defaults read -g AppleAccentColor 2>&1)"
+                if [ "$back" != "$value" ]; then fail "AppleAccentColor reads back '$back', not '$value'"; continue; fi
+                for round in 1 2; do run_case "accent_$value/$round" menu-row; done
+              done
+              case "$image_accent" in
+                -[0-9]*|[0-9]*) defaults write -g AppleAccentColor -int "$image_accent" ;;
+                absent) defaults delete -g AppleAccentColor ;;
+                *) say "AppleAccentColor is not restored: the image's is $image_accent"; false ;;
+              esac
+              say "restore AppleAccentColor to the image's ($image_accent): exit $?, read back: $(defaults read -g AppleAccentColor 2>&1)"
+            fi
+            restore increaseContrast
             unit_tests
           else
             # set-switch.applescript <id> <0, 1 or nothing>: the front
@@ -1473,14 +1562,17 @@ jobs:
       - name: Cut the motion and events recordings into frames (macOS)
         if: >-
           always() && runner.os == 'macOS' && (matrix.pass == 'motion' || matrix.pass == 'motion-reduce-motion-off'
-          || matrix.pass == 'events' || startsWith(matrix.pass, 'dialogs'))
+          || matrix.pass == 'events' || matrix.pass == 'motion-more' || startsWith(matrix.pass, 'dialogs'))
         continue-on-error: true
         run: |
           set +e
           case "${{ matrix.pass }}" in
             dialogs*) out="os-probe-out/${{ matrix.pass }}" ;;
+            motion-more) out="os-probe-out/motion-more/recorded" ;;
             *) out="os-probe-out/button-pass-${{ matrix.pass }}" ;;
           esac
+          movs="$out/*/*.mov"
+          if [ "${{ matrix.pass }}" = motion-more ]; then movs="$out/*/*/*.mov"; fi
           log="$out/ffmpeg.txt"
           {
             if ! command -v ffmpeg >/dev/null; then
@@ -1488,7 +1580,7 @@ jobs:
               echo "brew install ffmpeg: exit $?"
             fi
             ffmpeg -hide_banner -version | head -n 1
-            for mov in "$out"/*/*.mov; do
+            for mov in $movs; do
               stem="${mov%.mov}"
               if [ ! -f "$stem.crop" ]; then echo "$mov: no $stem.crop"; continue; fi
               mkdir -p "$stem-frames"
