@@ -53,6 +53,7 @@ mod part_frame;
 mod progress;
 mod radio_ring;
 mod ring_corners;
+mod ring_timeout;
 mod root_text;
 mod rounding;
 mod scroll_bars;

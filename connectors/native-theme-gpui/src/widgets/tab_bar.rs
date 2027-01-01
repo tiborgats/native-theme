@@ -2164,7 +2164,8 @@ impl RenderOnce for TabBar {
                                             &super::ring_band(inner_radii, width, color),
                                         )
                                     });
-                            tab.children(outer).children(inner)
+                            let bands = outer.into_iter().chain(inner);
+                            tab.children(super::ring_stay::staying(ring.stay, bands))
                         },
                     )
                     // Right to left, the last tab, the leftmost, takes the free

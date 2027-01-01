@@ -370,6 +370,9 @@ struct FocusRing {
     /// bottom right, bottom left; `None` where the theme states none, and the
     /// element's grown by the offset are drawn.
     corners: Option<[f32; 4]>,
+    /// How long it stays after the last key press, `focus_ring.timeout_ms`, as
+    /// [`ThemeSource::ring`] reads it; `None` where it stays.
+    stay: Option<ring_stay::Stay>,
 }
 
 impl FocusRing {
@@ -427,6 +430,7 @@ impl FocusRing {
             sides,
             inner,
             corners,
+            stay: None,
         }))
     }
 
@@ -454,8 +458,7 @@ impl FocusRing {
             .corners
             .unwrap_or_else(|| radii.map(|r| r + self.offset))
             .map(|r| r.max(0.0));
-        // How far out from the element's edge the ring's inner edge lies,
-        // on the sides where it lies the least far.
+        // The least the ring's inner edge lies out from the element's edge.
         let least = self.offset.min(self.sides);
         let reach = match self.inner {
             Some((_, width)) => least - width,
@@ -474,19 +477,16 @@ impl FocusRing {
             style.border_color = Some(gpui::transparent_black());
             element = element.child(band(edges, [0.0; 2], None, &own));
         }
-        let mut look = ring_band(base.map(|r| r + self.width), self.width, self.color);
+        let look = ring_band(base.map(|r| r + self.width), self.width, self.color);
         let out = [self.offset, self.sides];
-        element = element.child(band(
-            edges,
-            out.map(|out| out + self.width),
-            Some(FOCUS_RING_SELECTOR),
-            &look,
-        ));
-        if let Some((color, width)) = self.inner {
-            look = ring_band(base, width, color);
-            element = element.child(band(edges, out, Some(FOCUS_RING_INNER_SELECTOR), &look));
-        }
-        element
+        let grown = out.map(|out| out + self.width);
+        let ring = band(edges, grown, Some(FOCUS_RING_SELECTOR), &look);
+        let inner = self.inner.map(|(color, width)| {
+            let look = ring_band(base, width, color);
+            band(edges, out, Some(FOCUS_RING_INNER_SELECTOR), &look)
+        });
+        let bands = [Some(ring), inner].into_iter().flatten();
+        element.children(ring_stay::staying(self.stay, bands))
     }
 }
 
@@ -1253,7 +1253,9 @@ impl<'a> ThemeSource<'a> {
     /// `FOCUSED` for another ([`FocusRing::indicator`]), the part's own
     /// fields' homes `homes`. `None` where the theme states none the control
     /// can draw, or one shown for keyboard focus only and the focus followed
-    /// no key (0.8.0 spec §2, `FocusIndicator`'s trigger contract). Where a ring's
+    /// no key (0.8.0 spec §2, `FocusIndicator`'s trigger contract). One whose
+    /// `timeout_ms` is stated goes that long after the last key press
+    /// ([`ring_stay::Stay`]). Where a ring's
     /// trigger is unstated, the toolkit's default trigger is `own`, the one
     /// gpui-component's own control rings by ([`OwnTrigger`]).
     fn ring(
@@ -1266,7 +1268,10 @@ impl<'a> ThemeSource<'a> {
         let Self::Next(r) = self;
         let part = part(r, focus_state(by_key));
         let (f, homes) = part_focus(r, &part, homes)?;
-        let ring = FocusRing::indicator(f, &homes).ok().flatten()?;
+        let ring = FocusRing {
+            stay: ring_stay::Stay::of(f, by_key),
+            ..FocusRing::indicator(f, &homes).ok().flatten()?
+        };
         let keyboard_only = match f.trigger {
             Some(trigger) => trigger == FocusTrigger::KeyboardOnly,
             None => own == OwnTrigger::KeyboardOnly,
@@ -1757,5 +1762,8 @@ mod caption_bar;
 pub use caption_bar::{CaptionLabels, TitleBar, caption_unmapped};
 
 into_element!(TitleBar);
+
+// How long a focus ring stays after a key press (`FocusIndicator::timeout_ms`).
+mod ring_stay;
 
 pub use mnemonic::mnemonic_line_unmapped;
