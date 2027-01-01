@@ -1519,6 +1519,56 @@ fn a_check_boxs_split_label_is_clipped_to_its_rect(base: &mut TestAppContext) {
     }
 }
 
+/// K615, K628, K638: a tab's label drawn in pieces is centred on the width
+/// drawn: under a text system that kerns `AV` by 3 px, which widens `A&V`
+/// by as much while its line shows, the line under the `V` lies half of it
+/// left of where it lies without the kern, and ends where the `V` does.
+/// Kept at its start, as a check box's, it would not move, and would be cut
+/// 3 px short. Skipped as [`the_mnemonic_line_shows_while_alt_is_held`] is.
+#[cfg(all(
+    feature = "system-fonts",
+    any(target_os = "linux", target_os = "freebsd")
+))]
+#[gpui::test]
+fn a_tabs_split_label_is_centred_on_the_width_drawn(base: &mut TestAppContext) {
+    use crate::widgets::bounding::tests::noto_sans;
+    if let Err(reason) = noto_sans() {
+        println!("Noto Sans figures skipped: {reason}");
+        return;
+    }
+    const KERN: f32 = 3.0;
+    let tab: fn() -> AnyElement = || {
+        TabBar::new("tabs")
+            .mnemonics()
+            .child(Tab::new("A&V").debug_selector(|| "av".into()))
+            .child(Tab::new("&Beta"))
+            .selected_index(1)
+            .into_any_element()
+    };
+    let column = |rows: &[Band], what: &str| -> [f32; 2] {
+        match rows {
+            [([l, _, r, _], _)] => [*l, *r],
+            _ => panic!("{what}: the line is not one quad: {rows:?}"),
+        }
+    };
+    for scale in [1.0_f32, 2.0] {
+        let names = ("av-label", "av");
+        let (plain, _, [_, tab0]) = control_line(base, scale, 0.0, names, tab);
+        let (kerned, _, [_, tab1]) = control_line(base, scale, KERN, names, tab);
+        assert_eq!(tab0, tab1, "{scale}: the tab is as wide, at its least");
+        let [plain_l, plain_r] = column(&plain, &format!("{scale}: plain"));
+        let [l, r] = column(&kerned, &format!("{scale}: kerned"));
+        for (edge, moved) in [("left", plain_l - l), ("right", plain_r - r)] {
+            // From the whole part of the pen: 1 or 2 logical pixels.
+            let moved = moved / scale;
+            assert!(
+                (moved - KERN / 2.0).abs() <= 0.5,
+                "{scale}: the line's {edge} moved {moved} left"
+            );
+        }
+    }
+}
+
 gpui::actions!(native_mnemonic_test, [Shortcut]);
 
 /// K696 (probe Q28, core's ed7e26705; the review of gpui round 24, S3): a

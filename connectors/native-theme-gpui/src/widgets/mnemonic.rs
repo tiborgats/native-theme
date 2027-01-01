@@ -242,9 +242,26 @@ pub(super) enum LabelOwner {
     /// it is drawn wider than laid out its glyphs and line are clipped to
     /// its start plus its laid-out width rounded up (K670, K709).
     CheckBox,
-    /// A tab, whose split label keeps its start and whose line is cut as a
-    /// check box's: not measured (limits.md).
+    /// A tab, whose label is centred on the width drawn: `&Tabs`, whose mark
+    /// kerns, moves 1 px left as its line shows (K615, K628). Nothing of it
+    /// is cut: whether Qt cuts one reaching past the tab's own room for it,
+    /// by half of what the split adds, was not measured.
     Tab,
+}
+
+impl LabelOwner {
+    /// Whether the label is centred in its control, and so on the width
+    /// drawn while it is split.
+    #[cfg(all(
+        feature = "system-fonts",
+        any(target_os = "linux", target_os = "freebsd")
+    ))]
+    fn centres(&self) -> bool {
+        match self {
+            Self::PushButton(_) | Self::Tab => true,
+            Self::CheckBox => false,
+        }
+    }
 }
 
 /// A control's label `text`, the element that lays the shown text of
@@ -550,10 +567,11 @@ impl Underlined {
     /// its pieces (`fonts::qt_mnemonic_pieces`) shaped apart in the text's
     /// style, laid one after another from where the unsplit text starts,
     /// the unsplit text's laid-out width unchanged (K638); a menu bar's
-    /// title and a push button's label, which Qt centres in its rect,
-    /// centred on the width drawn, so moved left by half what the split adds
-    /// (K638, K707: `fonts::qt_centred_pen_x`'s halving toward zero at 1/64
-    /// px draws the same pixels as the half not cut, its doc says), a label
+    /// title, a push button's label and a tab's, which Qt centres in their
+    /// rects, centred on the width drawn, so moved left by half what the
+    /// split adds (K615, K638, K707: `fonts::qt_centred_pen_x`'s halving
+    /// toward zero at 1/64 px draws the same pixels as the half not cut, its
+    /// doc says), a label
     /// laid from its start keeping it (K638, K709). `None` where the label
     /// is one piece, and where
     /// gpui does not lay its glyphs from left to right in the text's order:
@@ -596,7 +614,7 @@ impl Underlined {
         let unsplit = f32::from(laid.width);
         let drawn: f32 = shaped.iter().map(|piece| f32::from(piece.width())).sum();
         let centred = matches!(self.host, MnemonicLineHost::MenuBarTitle)
-            || matches!(self.owner, Some(LabelOwner::PushButton(_)));
+            || self.owner.as_ref().is_some_and(LabelOwner::centres);
         let start = if centred {
             left - (drawn - unsplit) / 2.0
         } else {
@@ -636,7 +654,8 @@ impl Underlined {
     /// `QtMnemonicLine::cut_to_label`, K670), a title's from its left edge,
     /// an entry's or a control's to its left edge plus its width rounded up
     /// to a whole pixel, and not cut where no rule says whether it kerns (a
-    /// label drawn whole); a push button's, kerning or not, at its rect less
+    /// label drawn whole) nor in a tab ([`LabelOwner::Tab`]); a push
+    /// button's, kerning or not, at its rect less
     /// 2 logical pixels on each side (`QtMnemonicLine::cut_to_push_button`,
     /// K708), the rect the button's prepaint recorded before this paint;
     /// antialiased row by row by its cover, or solid on its rows and columns.
@@ -713,7 +732,7 @@ impl Underlined {
                 let [l, r] = [rect.left(), rect.right()].map(|v| f32::from(v) * scale);
                 line.cut_to_push_button(l, r, scale)
             })
-        } else if !kerns {
+        } else if !kerns || matches!(self.owner, Some(LabelOwner::Tab)) {
             Some(line)
         } else if line.antialiased {
             line.cut_to_label(left * scale, f32::INFINITY)
