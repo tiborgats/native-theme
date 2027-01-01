@@ -682,10 +682,12 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   With feature `system-fonts`, `apply` makes the weight 700 and those the
   theme's typography states from the file of the interface's family, once
   each, and hands them to GPUI (`TextSystem::add_fonts`), where that family
-  has no bold face of its own. gpui-component's medium text (500) is then drawn in
-  the regular face, as before, and its semibold (600) in the bold one. The
-  outlines carry no hints, the kerning is the default weight's, and italic
-  text and other families are drawn as GPUI draws them. A letter the family
+  has no bold face of its own. gpui-component's medium text (500) is then drawn
+  in the regular face, as before, and its semibold (600) in the bold one. The
+  outlines carry no hints; the kerning, the glyphs a font puts in the place of
+  others by weight (`GSUB`'s feature variations) and its metrics that change
+  by weight (`MVAR`) stay the default weight's; italic text and other families
+  are drawn as GPUI draws them. A letter the family
   lacks (Arabic or Chinese in Adwaita Sans) is looked for in the text's own
   weight, as GPUI does beside every bold face: a family that has no face of
   that weight is passed over for another that has the letter, and a fallback
@@ -733,12 +735,14 @@ For theme data (accent, palette, `ThemePatch`), layer it on `Theme` before
 resolving so it survives mode switches and reaches all builders:
 
 ```rust,no_run
-use native_theme_gpui::apply;
 use native_theme_gpui::native_theme::{Color, Theme};
+use native_theme_gpui::{apply, display_backend};
 
 # fn f(cx: &mut gpui_kit::App) -> Result<(), Box<dyn std::error::Error>> {
 let theme = Theme::from_system()?.with_accent(Color::from_hex("#ff6600")?);
-apply(&theme.resolve_current(), cx)?;
+let mut os = theme.context().clone();
+os.display_backend = display_backend(cx);
+apply(&theme.resolve(&os), cx)?;
 # Ok(())
 # }
 ```
