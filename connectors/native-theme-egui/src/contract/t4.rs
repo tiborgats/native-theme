@@ -442,10 +442,16 @@ fn note_set(notes: &[Note]) -> BTreeSet<String> {
 /// does, in either scheme: `ValueSanitised` and `ValueSaturated` only — the two kinds a hostile
 /// value causes —, at the home, for a row the build reads (one with sinks that is not
 /// `unmappable`): a text size that is not a positive normal `f32` sanitised (§8.5), a length an
-/// `i8` margin takes saturated (§6.17).
+/// `i8` margin takes saturated (§6.17). And what it takes away: the preset's own `Unmapped` of a
+/// line whose sides `case` holds alike ([`sides_met`]).
 fn predicted(m: &Manifest, own: &[Combination; 2], case: &[Combination; 2]) -> Prediction {
     let mut out = Prediction::default();
     for (home, row) in &m.rows {
+        if sides_met(home, own, case) {
+            let path: &'static str = home.clone().leak();
+            out.replaced
+                .insert(format!("{:?}", Note::Unmapped { path }));
+        }
         if row.verdict == Verdict::Unmappable || row.sinks.is_empty() {
             continue;
         }
@@ -492,6 +498,18 @@ fn predicted(m: &Manifest, own: &[Combination; 2], case: &[Combination; 2]) -> P
         }
     }
     out
+}
+
+/// Whether `home` is the width of a line whose sides differ in `own`, in either scheme, and in
+/// `case` in neither: four sides of width 0 are one line of width 0, whatever their paints
+/// (`Stroke::prevailing`), which one `egui::Stroke` holds.
+fn sides_met(home: &str, own: &[Combination; 2], case: &[Combination; 2]) -> bool {
+    let differ = |c: &Combination| {
+        super::part_of(c, home).ok().flatten().is_some_and(|part| {
+            matches!(part.stroke.prevailing(), native_theme::Stroke::Complex(_))
+        })
+    };
+    home.ends_with(".stroke.width") && own.iter().any(differ) && !case.iter().any(differ)
 }
 
 /// Whether `home` is a side of a drop-down row's padding, `padding` in `c`, which the open list
