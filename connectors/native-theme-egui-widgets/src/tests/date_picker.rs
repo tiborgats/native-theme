@@ -12,6 +12,8 @@ use crate::date_picker::{
 };
 use crate::reads;
 
+mod actions;
+
 /// A week's days, the calendar's columns.
 const COLUMNS: f32 = 7.0;
 

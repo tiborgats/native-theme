@@ -1,0 +1,108 @@
+//! The rows of dates under the calendar, `calendar.popup_date_actions` (kde-more.md K859, K978),
+//! and the panel both stand in, `calendar.popup`.
+
+use super::*;
+
+/// The names of the rows and the date each chooses, 2026-12-15 being today.
+const ROWS: [(&str, Date); 9] = [
+    ("Next Year", date(2027, 12, 15)),
+    ("Next Month", date(2027, 1, 15)),
+    ("Next Week", date(2026, 12, 22)),
+    ("Tomorrow", date(2026, 12, 16)),
+    ("Today", TODAY),
+    ("Yesterday", date(2026, 12, 14)),
+    ("Last Week", date(2026, 12, 8)),
+    ("Last Month", date(2026, 11, 15)),
+    ("Last Year", date(2025, 12, 15)),
+];
+
+/// Without them the popup would end under the field and the weeks. K859: a separator 5 high and
+/// rows 29 high, one under the other, as wide as the calendar.
+#[test]
+fn the_rows_of_dates_stand_under_the_calendar() -> TestResult {
+    let picker = Picker::open(&breeze(), egui::Theme::Light, date(2021, 1, 6));
+    let under = picker.named("Date")?;
+    let rows = ROWS
+        .iter()
+        .map(|(name, _)| picker.named(name))
+        .collect::<Result<Vec<_>, _>>()?;
+    assert!(rows[0].top() > under.bottom());
+    for pair in rows.windows(2) {
+        assert!((pair[1].top() - pair[0].bottom()).abs() < 0.05, "{rows:?}");
+    }
+    let (day, _) = picker.day(date(2021, 1, 6))?;
+    for row in &rows {
+        assert!((row.height() - 29.0).abs() < 0.05, "{row:?}");
+        assert!(row.width() >= COLUMNS * day.width() - 0.05, "{row:?}");
+    }
+    Ok(())
+}
+
+/// A date counted from the day shown would be one of 2021.
+#[test]
+fn a_row_chooses_its_date_from_today_and_closes_the_calendar() -> TestResult {
+    for (name, want) in ROWS {
+        let mut picker = Picker::open(&breeze(), egui::Theme::Light, date(2021, 1, 6));
+        picker.click_named(name)?;
+        assert_eq!((picker.date, picker.changed), (want, true), "{name}");
+        assert!(!picker.is_open(), "{name}");
+    }
+    Ok(())
+}
+
+/// K978: disabled, or drawn and doing nothing, it would still have its name.
+#[test]
+fn a_date_that_cannot_be_chosen_has_no_row() -> TestResult {
+    let only: Change = |picker| picker.choosable(|day| day.year() == 2026);
+    let picker = Picker::of(installed_still(&breeze()), TODAY, only);
+    for (name, day) in ROWS {
+        assert_eq!(picker.named(name).is_ok(), day.year() == 2026, "{name}");
+    }
+    assert!(picker.is_open());
+    Ok(())
+}
+
+/// Drawn by default the rows would stand under a theme that states none.
+#[test]
+fn a_theme_without_the_rows_has_the_calendar_alone() {
+    let without = "[widgets.calendar]\npopup_date_actions = false\n";
+    for theme in [
+        NtTheme::preset(Preset::Adwaita),
+        patched_theme(Preset::KdeBreeze, without),
+    ] {
+        let picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+        assert!(picker.is_open());
+        assert!(ROWS.iter().all(|(name, _)| picker.named(name).is_err()));
+    }
+}
+
+/// The largest rectangle of `fill` round the calendar's day of today.
+fn panel(picker: &Picker, fill: egui::Color32) -> Result<egui::Rect, String> {
+    let (cell, _) = picker.day(TODAY)?;
+    rects(&picker.out)
+        .into_iter()
+        .filter(|shape| shape.fill == fill && shape.rect.contains_rect(cell))
+        .map(|shape| shape.rect)
+        .max_by(|a, b| a.area().total_cmp(&b.area()))
+        .ok_or_else(|| format!("no panel of {fill:?}"))
+}
+
+/// Without its reader the panel would keep the menu's fill and its room of 3 at the side.
+#[test]
+fn the_calendars_panel_is_its_own_where_stated() -> TestResult {
+    let fill = egui::Color32::from_rgb(0x10, 0x20, 0x30);
+    let stated = |sides: f32| -> Result<f32, String> {
+        let theme = patched_theme(
+            Preset::KdeBreeze,
+            &format!(
+                "[widgets.calendar]\npopup = {{ fill = \"#102030\", padding = {{ top = 3.0, \
+                 right = {sides:?}, bottom = 3.0, left = {sides:?} }} }}\n"
+            ),
+        );
+        let picker = Picker::open(&theme, egui::Theme::Light, TODAY);
+        Ok(picker.day(date(2026, 12, 14))?.0.left() - panel(&picker, fill)?.left())
+    };
+    let (narrow, wide) = (stated(3.0)?, stated(13.0)?);
+    assert!((wide - narrow - 10.0).abs() < 0.05, "{narrow} {wide}");
+    Ok(())
+}

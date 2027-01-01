@@ -19,7 +19,9 @@ use crate::button::{Button, ButtonKind, in_icon_square};
 use crate::combo_box::ComboBox;
 use crate::{dialog, field, menu, popups, scope, text};
 
+mod actions;
 mod grid;
+mod panel;
 mod year_box;
 
 use grid::{Act, COLUMNS, Letters, Look, Month, WEEK, days_on, in_year, months_on};
@@ -54,6 +56,9 @@ pub struct Labels {
     pub today: String,
     pub date: String,
     pub week: String,
+    /// The rows of dates under the calendar (`calendar.popup_date_actions`), top to bottom: the
+    /// next year, month and week, tomorrow, today, yesterday, the last week, month and year.
+    pub date_actions: [String; actions::ROWS],
 }
 
 impl Default for Labels {
@@ -68,6 +73,18 @@ impl Default for Labels {
             today: "Select the current day".into(),
             date: "Date".into(),
             week: "Select a week".into(),
+            date_actions: [
+                "Next Year",
+                "Next Month",
+                "Next Week",
+                "Tomorrow",
+                "Today",
+                "Yesterday",
+                "Last Week",
+                "Last Month",
+                "Last Year",
+            ]
+            .map(String::from),
         }
     }
 }
@@ -83,8 +100,9 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 /// `calendar`, `list`, `link` and the widgets of this crate, as KDE's `KDatePicker` lays it:
 ///
 /// - *The popup* is a menu's (`Role::Menu`): its panel, a side it leaves without a padding, as
-///   its rows pad themselves, at egui's own menu margin, and its way in and out. Above the days
-///   stand the buttons a year and a month back, the month and the year in `calendar.title`, and
+///   its rows pad themselves, at egui's own menu margin, and its way in and out; where
+///   `calendar.popup` states its fill, line, corners or padding otherwise, as it does.
+///   Above the days stand the buttons a year and a month back, the month and the year in `calendar.title`, and
 ///   the buttons a month and a year on, their icons by name (`arrow-left` and the like, at
 ///   `icons.sizes.small`, a stand-alone tool button's); an icon set without those names leaves
 ///   egui_extras' own `<<<`, `<<`, `>>` and `>>>` on them. The month opens a menu of the
@@ -105,7 +123,10 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 ///   `calendar.refused_day_hover_fill`, its text as it would be; where the theme states no such
 ///   fill it has none, and the text of another month's day.
 /// - *Under the days* a button to today (`go-jump-today`, where the icon set has it), a field
-///   that takes a typed date, and the year's weeks.
+///   that takes a typed date, and the year's weeks. Where the theme states
+///   `calendar.popup_date_actions` true, a menu's separator and rows of dates stand below
+///   ([`Labels::date_actions`]), each counted from today, one that cannot be chosen left out
+///   (kde-more.md K859, K978).
 /// - *Between the controls*, and between them and the days, `layout.widget_gap`, egui's own item
 ///   spacing where the theme states none; under `calendar.table_placement` they adjoin.
 /// - *Keys* with the focus in the days, where the theme states `calendar.interaction`
@@ -120,7 +141,8 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 ///   closes the calendar.
 ///
 /// The calendar moves about on a day of its own: the date changes at a click on a day, at Enter
-/// in the days or at Enter after a typed date that reads, and the calendar closes; the response
+/// in the days, at a row of dates or at Enter after a typed date that reads, and the calendar
+/// closes; the response
 /// is then `changed()`. A second press on a button that opened something closes it.
 ///
 /// The locale is the application's: [`Self::first_weekday`], [`Self::free_days`], the names and
@@ -440,7 +462,8 @@ impl DatePickerButton<'_> {
         let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ctx));
         let today = self.today.or_else(today);
         let calendar = id.with("calendar");
-        let mut popup = padded(ui, r, menu_popup(ui, opener, calendar))
+        let mut popup = menu_popup(ui, opener, calendar)
+            .frame(panel::of(menu_frame(ui, r), r))
             .kind(egui::PopupKind::Popup)
             .open(true)
             .close_behavior(egui::PopupCloseBehavior::IgnoreClicks);
@@ -459,13 +482,16 @@ impl DatePickerButton<'_> {
                 look: Look::of(ui, atlas.as_ref(), r, &mut Vec::new()),
                 today,
             };
+            let mut show = |ui: &mut egui::Ui| {
+                let gaps = ui.spacing().item_spacing;
+                let taken = parts.show(ui, shown, fresh, state);
+                taken.or(actions::show(ui, r, self, today, gaps))
+            };
             if sized {
-                let frame = panel_frame(ui.style(), r);
-                crate::combo_box::qt_sized_frame(ui, r, frame, |ui| {
-                    parts.show(ui, shown, fresh, state)
-                })
+                let frame = panel::of(panel_frame(ui.style(), r), r);
+                crate::combo_box::qt_sized_frame(ui, r, frame, show)
             } else {
-                parts.show(ui, shown, fresh, state)
+                show(ui)
             }
         });
         let inner = inner?;
@@ -554,13 +580,13 @@ fn panel_frame(style: &egui::Style, r: Option<&ResolvedTheme>) -> egui::Frame {
     frame
 }
 
-/// `popup`, a [`menu_popup`] that is no menu, in its [`panel_frame`].
-fn padded<'a>(ui: &egui::Ui, r: Option<&ResolvedTheme>, popup: egui::Popup<'a>) -> egui::Popup<'a> {
+/// The [`panel_frame`] of a [`menu_popup`] that is no menu, opened from `ui`.
+fn menu_frame(ui: &egui::Ui, r: Option<&ResolvedTheme>) -> egui::Frame {
     let mut style = (**ui.style()).clone();
     if let Some(menu) = role_modifier(ui, Role::Menu, RoleVariant::Normal) {
         menu.apply(&mut style);
     }
-    popup.frame(panel_frame(&style, r))
+    panel_frame(&style, r)
 }
 
 /// `response` named `name`, which a tooltip shows.
@@ -905,7 +931,7 @@ impl Parts<'_, '_> {
                 .gap(0.0)
         } else {
             let r = self.themed.map(|(_, r)| r);
-            padded(ui, r, menu_popup(ui, &button, popup))
+            menu_popup(ui, &button, popup).frame(menu_frame(ui, r))
         };
         panel
             .kind(egui::PopupKind::Popup)
@@ -1057,5 +1083,6 @@ pub(crate) fn weeks_of(date: Date) -> Vec<Date> {
 /// [`Note::Unmapped`] at its home.
 pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
     grid::noted(r, unmapped);
+    panel::noted(r, unmapped);
     year_box::noted(r, unmapped);
 }
