@@ -279,8 +279,7 @@ pub(crate) struct ToggleLook {
     pub(crate) marks: [Option<Written>; 2],
     /// `checkbox.check_reveal` `DrawnAlong`: a check box's mark is drawn
     /// along its lines while the check changes, the partial mark only at
-    /// the end (K178); else either mark shows whole, at the change's share
-    /// of its opacity.
+    /// the end (K178); else either mark is whole at once.
     pub(crate) drawn_along: bool,
     /// The focus ring at `FOCUSED` and at `FOCUS_VISIBLE`.
     pub(crate) rings: (Option<RingLook>, Option<RingLook>),
@@ -1672,8 +1671,8 @@ where
 /// along its lines ([`Written::drawn_along`]) at `c` of its opacity
 /// (iced's own glyph, whole, at `c` of its colour's alpha) and towards
 /// partially checked there is no mark yet (K178); where it states none,
-/// either mark is drawn whole at `c` of its opacity; towards off there is
-/// none; where the theme states `radio.dot_reveal` `BreezeGrow` the dot is
+/// either mark is whole at once (gnome-rows.md GN-92.9); towards off there
+/// is none; where the theme states `radio.dot_reveal` `BreezeGrow` the dot is
 /// `c` of its size at opacity `c` both ways (K179), else whole towards
 /// checked and gone towards off.
 pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
@@ -1705,20 +1704,12 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
     match (control, check) {
         (Control::Checkbox, 1) => {
             let color = look.mark.over(text_color);
-            match (toggle.marks.first().and_then(Option::as_ref), changing) {
+            let coming = changing.filter(|_| toggle.drawn_along);
+            match (toggle.marks.first().and_then(Option::as_ref), coming) {
                 (Some(mark), Some(c)) => {
                     let opacity = Some(look.mark.opacity.map_or(c, |own| own * c));
-                    if toggle.drawn_along {
-                        mark.drawn_along(c).draw(
-                            renderer,
-                            bounds.center(),
-                            color,
-                            opacity,
-                            *viewport,
-                        );
-                    } else {
-                        mark.draw(renderer, bounds.center(), color, opacity, *viewport);
-                    }
+                    mark.drawn_along(c)
+                        .draw(renderer, bounds.center(), color, opacity, *viewport);
                 }
                 (Some(mark), None) => {
                     mark.draw(
@@ -1734,16 +1725,18 @@ pub(crate) fn draw_indicator<Renderer: text::Renderer + svg::Renderer>(
             }
         }
         (Control::Checkbox, 2) => {
-            let opacity = match changing {
-                None => Some(look.mark.opacity),
-                Some(_) if toggle.drawn_along => None,
-                Some(c) => Some(Some(look.mark.opacity.map_or(c, |own| own * c))),
-            };
-            if let Some(opacity) = opacity
-                && let Some(mark) = toggle.marks.get(1).and_then(Option::as_ref)
+            let is_coming = changing.is_some() && toggle.drawn_along;
+            if let Some(mark) = toggle.marks.get(1).and_then(Option::as_ref)
+                && !is_coming
             {
                 let color = look.mark.over(text_color);
-                mark.draw(renderer, bounds.center(), color, opacity, *viewport);
+                mark.draw(
+                    renderer,
+                    bounds.center(),
+                    color,
+                    look.mark.opacity,
+                    *viewport,
+                );
             }
         }
         (Control::Radio, _) => {
