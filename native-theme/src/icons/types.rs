@@ -945,8 +945,8 @@ fn material_name(role: IconRole) -> Option<&'static str> {
         // Window Controls
         IconRole::WindowClose => "close",
         IconRole::WindowMinimize => "minimize",
-        IconRole::WindowMaximize => "open_in_full",
-        IconRole::WindowRestore => "close_fullscreen",
+        IconRole::WindowMaximize => "crop_square",
+        IconRole::WindowRestore => "filter_none",
 
         // Common Actions
         IconRole::ActionSave => "save",
@@ -1086,6 +1086,21 @@ mod tests {
         assert_eq!(
             icon_name(IconRole::ActionCopy, IconSet::Lucide),
             Some("copy")
+        );
+    }
+
+    /// Material draws the two buttons as Lucide does (backlog 5295), with its
+    /// own glyphs of one outline and of two; `open_in_full` and
+    /// `close_fullscreen` are the arrows of a full screen.
+    #[test]
+    fn material_draws_a_square_and_two_squares_for_the_window_buttons() {
+        assert_eq!(
+            icon_name(IconRole::WindowMaximize, IconSet::Material),
+            Some("crop_square")
+        );
+        assert_eq!(
+            icon_name(IconRole::WindowRestore, IconSet::Material),
+            Some("filter_none")
         );
     }
 

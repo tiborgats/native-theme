@@ -413,7 +413,6 @@ pub fn lucide_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
 /// - Dash, Minus -> "remove"
 /// - File, FileText -> "description"
 /// - Folder, FolderClosed -> "folder"
-/// - Maximize, WindowMaximize -> "open_in_full"
 /// - Minimize, WindowMinimize -> "minimize"
 /// - PanelRight, PanelRightClose -> "right_panel_close"
 /// - Redo, Redo2 -> "redo"
@@ -527,9 +526,9 @@ pub fn material_name_for_gpui_icon(icon: IconName) -> Option<&'static str> {
         IconName::Undo2 => "undo",
         IconName::User => "person",
         IconName::WindowClose => "close",
-        IconName::WindowMaximize => "open_in_full",
+        IconName::WindowMaximize => "crop_square",
         IconName::WindowMinimize => "minimize",
-        IconName::WindowRestore => "close_fullscreen",
+        IconName::WindowRestore => "filter_none",
         IconName::WholeWord => "match_word",
         // An `IconName` newer than this table (upstream adds icons in patch
         // releases) draws nothing from this set rather than another set's
@@ -2180,6 +2179,33 @@ mod tests {
         assert_eq!(
             freedesktop_name_candidates(IconName::WholeWord),
             &["format-text-underline"]
+        );
+    }
+
+    /// The window's maximize and restore glyphs are the core's for the two
+    /// roles in both bundled sets, not the arrows of a full screen
+    /// (`Maximize`, a panel's zoom, keeps those).
+    #[test]
+    fn the_window_glyphs_are_the_roles() {
+        use native_theme::icons::icon_name as role_name;
+        for (icon, role) in [
+            (IconName::WindowMaximize, IconRole::WindowMaximize),
+            (IconName::WindowRestore, IconRole::WindowRestore),
+        ] {
+            assert_eq!(
+                material_name_for_gpui_icon(icon.clone()),
+                role_name(role, IconSet::Material),
+                "{role:?}"
+            );
+            assert_eq!(
+                lucide_name_for_gpui_icon(icon),
+                role_name(role, IconSet::Lucide),
+                "{role:?}"
+            );
+        }
+        assert_eq!(
+            material_name_for_gpui_icon(IconName::Maximize),
+            Some("open_in_full")
         );
     }
 
