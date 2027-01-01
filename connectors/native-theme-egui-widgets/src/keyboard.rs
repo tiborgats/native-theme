@@ -7,7 +7,7 @@
 //! input, so the keys are taken out of it before the pass, and kept for the popup
 //! ([`dropped`]), which reads a letter of them, or an arrow while the focus is on what opened it.
 //! Past a `QMenu` goes none at all: the keys its own rows read are in the input only while their
-//! code runs ([`given`]).
+//! code runs ([`given`]), and the release of a key it took is taken too.
 
 use std::collections::HashMap;
 
@@ -40,6 +40,8 @@ struct Given {
     keys: &'static [Key],
     /// The presses of them that are out of the input.
     events: Vec<Event>,
+    /// The menus.
+    layers: Vec<LayerId>,
 }
 
 /// Where the focus was as the pass ended.
@@ -62,8 +64,9 @@ struct View {
     dropped: Vec<(usize, Event)>,
     /// `None` where the pass's keys are no `QMenu`'s.
     given: Option<Given>,
-    /// The keys held since a press that was taken out, which are not among egui's.
-    down: Vec<Key>,
+    /// The keys held since a press that was taken out, which are not among egui's, each with whether
+    /// a `QMenu` took it, which takes its release too.
+    down: Vec<(Key, bool)>,
     /// The key that is still held after it closed a popup of the widget ([`use_up`]).
     held: Option<(Id, Key)>,
 }
@@ -92,7 +95,7 @@ impl egui::Plugin for Keyboard {
             view.held = None;
         }
         if let Some(given) = &view.given {
-            move_by(ctx, &given.events);
+            move_by(ctx, given);
         }
     }
 
@@ -112,13 +115,18 @@ impl egui::Plugin for Keyboard {
         let focused = ctx
             .memory(|m| m.focused())
             .and_then(|id| ctx.read_response(id));
+        // a submenu of a field alone lays no row, which would tell its layer
+        let inside = |r: &egui::Response| {
+            if owner.all {
+                menu::in_chain(ctx, r.layer_id, &owner.layers)
+            } else {
+                owner.layers.contains(&r.layer_id) || popups::inside(ctx, r.id)
+            }
+        };
         owner.focus = match focused {
             Some(r) if Some(r.id) == owner.holder && owner.typed_in => Focus::Holder,
             Some(r) if Some(r.id) == owner.holder => Focus::Row,
-            // a submenu of a field alone lays no row, which would tell its layer
-            Some(r) if !owner.layers.contains(&r.layer_id) && !popups::inside(ctx, r.id) => {
-                Focus::Behind
-            }
+            Some(r) if !inside(&r) => Focus::Behind,
             Some(r) if r.sense.senses_drag() => Focus::Field,
             Some(_) => Focus::Row,
             None => Focus::Behind,
@@ -136,8 +144,9 @@ impl egui::Plugin for Keyboard {
             view.down.clear();
         }
         // egui marks a repeat after this, from the presses it is given alone
-        let mut held = ctx.input_for(input.viewport_id, |i| i.keys_down.clone());
-        held.extend(&view.down);
+        let mut eguis = ctx.input_for(input.viewport_id, |i| i.keys_down.clone());
+        let mut held = eguis.clone();
+        held.extend(view.down.iter().map(|(key, _)| *key));
         for event in &mut input.events {
             let Event::Key {
                 key,
@@ -152,7 +161,6 @@ impl egui::Plugin for Keyboard {
                 *repeat = !held.insert(*key);
             } else {
                 held.remove(key);
-                view.down.retain(|down| down != key);
             }
         }
         if let Some((_, used_up)) = view.held {
@@ -165,39 +173,53 @@ impl egui::Plugin for Keyboard {
                 _ => true,
             });
         }
-        let Some(owner) = view.owner.take() else {
-            return;
+        // a field in the popup has every key
+        let owner = (view.owner.take()).filter(|owner| owner.focus != Focus::Field);
+        let keys: &'static [Key] = match &owner {
+            None => &[],
+            Some(owner) if owner.focus == Focus::Behind && !owner.all => &[Key::Escape],
+            Some(owner) => owner.keys,
         };
-        let keys = match owner.focus {
-            Focus::Field => return,
-            Focus::Row | Focus::Holder => owner.keys,
-            Focus::Behind if owner.all => owner.keys,
-            Focus::Behind => &[Key::Escape],
-        };
-        let typed_in = owner.focus == Focus::Holder;
+        let all = owner.as_ref().is_some_and(|owner| owner.all);
+        let typed_in = (owner.as_ref()).is_some_and(|owner| owner.focus == Focus::Holder);
         let mut given = Vec::new();
         for event in std::mem::take(&mut input.events) {
-            let rows = owner.all && is_read(&event, keys);
-            let goes = !rows && goes_on(&event, keys) && !(owner.all && is_an_applications(&event));
-            if goes || typed_in && is_a_fields(&event) {
+            let rows = all && is_read(&event, keys);
+            let goes = !rows && goes_on(&event, keys) && !(all && is_an_applications(&event));
+            let goes = owner.is_none() || goes || typed_in && is_a_fields(&event);
+            if let Event::Key { key, pressed, .. } = &event {
+                let at = view.down.iter().position(|(down, _)| down == key);
+                let taken = at.map(|at| view.down.swap_remove(at));
+                if !*pressed {
+                    if taken.is_some_and(|(_, by_menu)| by_menu) {
+                        continue;
+                    }
+                    eguis.remove(key);
+                } else if goes {
+                    if taken.is_some() {
+                        // a key still held from a press egui has not seen: it marks the repeat itself
+                        ctx.input_mut_for(input.viewport_id, |i| i.keys_down.insert(*key));
+                    }
+                    eguis.insert(*key);
+                } else if !eguis.contains(key) {
+                    view.down.push(taken.unwrap_or((*key, all)));
+                }
+            }
+            if goes {
                 input.events.push(event);
-                continue;
-            }
-            if let Event::Key { key, .. } = &event
-                && !view.down.contains(key)
-            {
-                view.down.push(*key);
-            }
-            if rows {
+            } else if rows {
                 given.push(event);
             } else {
                 view.dropped.push((input.events.len(), event));
             }
         }
-        view.given = owner.all.then_some(Given {
-            keys,
-            events: given,
-        });
+        if let Some(owner) = owner.filter(|owner| owner.all) {
+            view.given = Some(Given {
+                keys,
+                events: given,
+                layers: owner.layers,
+            });
+        }
     }
 }
 
@@ -205,8 +227,8 @@ impl egui::Plugin for Keyboard {
 /// (`Focus::begin_pass`): an arrow moves it, and Escape takes it away, but not from the widget
 /// behind the menu, which gets no key (kde-more.md K1300). And Return clicks the focused widget of a
 /// menu that is no row of this crate's, whose code the keys are given to ([`given`]).
-fn move_by(ctx: &egui::Context, given: &[Event]) {
-    for event in given {
+fn move_by(ctx: &egui::Context, given: &Given) {
+    for event in &given.events {
         let Event::Key { key, .. } = event else {
             continue;
         };
@@ -223,7 +245,10 @@ fn move_by(ctx: &egui::Context, given: &[Event]) {
                     if !menu::is_view(ctx, id) {
                         ctx.memory_mut(|m| m.surrender_focus(id));
                     }
-                } else if popups::inside(ctx, id) && !menu::is_row(ctx, id) {
+                } else if !menu::is_row(ctx, id)
+                    && popups::layer_of(ctx, id)
+                        .is_some_and(|layer| menu::in_chain(ctx, layer, &given.layers))
+                {
                     ctx.input_mut(|i| i.events.push(click_on(id)));
                 }
                 continue;
@@ -232,7 +257,7 @@ fn move_by(ctx: &egui::Context, given: &[Event]) {
         };
         ctx.memory_mut(|m| m.move_focus(to));
     }
-    if !given.is_empty() {
+    if !given.events.is_empty() {
         // as egui asks for one after a pass with a key in its input
         ctx.request_repaint();
     }

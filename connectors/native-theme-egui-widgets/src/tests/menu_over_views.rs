@@ -49,6 +49,8 @@ struct Window {
     /// The menu's rows in the last pass.
     menu: RefCell<Vec<(&'static str, egui::Response)>>,
     ran: RefCell<Vec<&'static str>>,
+    /// The presses the application found in its passes' input.
+    heard: RefCell<Vec<Key>>,
 }
 
 impl Window {
@@ -65,6 +67,7 @@ impl Window {
             beside: RefCell::default(),
             menu: RefCell::default(),
             ran: RefCell::default(),
+            heard: RefCell::default(),
         };
         window.settle(vec![]);
         window
@@ -145,6 +148,15 @@ impl Window {
         let _ = pass(&self.ctx, input, |ui| {
             self.rows.borrow_mut().clear();
             self.menu.borrow_mut().clear();
+            ui.input(|i| {
+                let keys = i.events.iter().filter_map(|event| match event {
+                    Event::Key {
+                        key, pressed: true, ..
+                    } => Some(*key),
+                    _ => None,
+                });
+                self.heard.borrow_mut().extend(keys);
+            });
             ui.set_max_width(200.0);
             let mut beside = if self.barred.get() {
                 self.bar(ui)
@@ -436,6 +448,44 @@ fn left_and_right_leave_a_bars_menu_of_buttons() -> TestResult {
             assert_eq!(shown("New"), files, "{case}: File's menu");
             assert_eq!(window.selected(), [1], "{case}");
         }
+    }
+    Ok(())
+}
+
+/// K1300: no pass between two menus of a bar lets a key through, egui's own buttons in them: Ctrl+S in
+/// each of the passes after Left and Right is not heard by the application. Without it the pass that
+/// measures the next menu, whose buttons cannot be chosen in it yet, left the keyboard to no menu.
+#[test]
+fn no_key_passes_between_two_menus_of_a_bar() -> TestResult {
+    for side in [Key::ArrowRight, Key::ArrowLeft] {
+        let window = Window::new(Preset::KdeBreeze, View::Table);
+        let never = egui::SurrenderFocusOn::Never;
+        (window.ctx).options_mut(|o| o.input_options.surrender_focus_on = never);
+        window.barred.set(true);
+        window.buttons.set(true);
+        window.settle(vec![]);
+        window.click(1)?;
+        let file = window.title.get().center();
+        for down in [true, false] {
+            window.settle(pointer(file, down).events);
+        }
+        window.key(Key::ArrowDown);
+        assert_eq!(window.on(), Some("New"), "{side:?}");
+        window.heard.take();
+        let press = |key, modifiers| Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        window.step(vec![press(side, Modifiers::NONE)]);
+        for _ in 0..4 {
+            window.step(vec![press(Key::S, Modifiers::CTRL)]);
+        }
+        assert_eq!(window.on(), Some("Handbook"), "{side:?}");
+        let heard = window.heard.borrow().clone();
+        assert!(heard.is_empty(), "{side:?}: {heard:?}");
     }
     Ok(())
 }

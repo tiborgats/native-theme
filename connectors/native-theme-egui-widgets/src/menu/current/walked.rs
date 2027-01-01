@@ -130,7 +130,7 @@ pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model, now: u64) {
         let _ = take_repeats(ctx);
     }
     if model == Model::WinUi && submenu && deepest && pressed(ui, Key::Escape) {
-        super::close_submenu(ui, &drawn, menu, now);
+        super::close_submenu(ui, menu);
         return;
     }
     let rows: Vec<Row> = drawn

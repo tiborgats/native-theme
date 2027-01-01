@@ -802,9 +802,12 @@ egui_extras' own `TableBuilder::striped`.
   the widget behind it, a text field too, gets a key, the arrows, Return and Escape
   included (K1300), nor what an input method types. The widget has the focus again once
   the menu is closed; egui draws a text field without its caret and its selection while
-  a row has it. A widget of the application's own in such a menu is clicked by Return,
-  and only one that takes a drag, a field or a slider, reads the other keys. A menu the
-  application holds open itself (`egui::Popup::open_bool`) keeps egui's keys.
+  a row has it, and the field's `Response::lost_focus` is true at the first key that
+  reaches a row: an edit ended there ends with the menu still open, and `SpinBox` takes
+  or drops what is typed as at any other loss of the focus. A widget of the
+  application's own in such a menu is clicked by Return, and only one that takes a
+  drag, a field or a slider, reads the other keys. A menu the application holds open
+  itself (`egui::Popup::open_bool`) keeps egui's keys.
 - Under `q_menu` a menu of egui's own buttons (`egui::Popup::menu`,
   `Response::context_menu`) over a focused table, list or side bar has a `QMenu`'s
   arrows, Home, End, page keys, Return and Escape, in a `menu::BarTitle` Left and Right

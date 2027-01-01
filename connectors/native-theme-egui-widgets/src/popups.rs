@@ -36,13 +36,19 @@ pub(crate) fn inside(ctx: &egui::Context, id: egui::Id) -> bool {
     })
 }
 
-/// Whether the widget `id` lies in none, laid by this pass or the one before.
-pub(crate) fn outside(ctx: &egui::Context, id: egui::Id) -> bool {
-    let laid = ctx.viewport(|viewport| {
-        let passes = [&viewport.this_pass, &viewport.prev_pass];
-        passes.iter().any(|pass| pass.widgets.get(id).is_some())
-    });
-    laid && !inside(ctx, id)
+/// The layer the widget `id` lies in, as this pass or the one before laid it: in a popup, the
+/// popup's, whose id is that one's.
+pub(crate) fn layer_of(ctx: &egui::Context, id: egui::Id) -> Option<egui::LayerId> {
+    ctx.viewport(|viewport| {
+        let mut passes = [&viewport.this_pass, &viewport.prev_pass].into_iter();
+        passes.find_map(|pass| pass.widgets.get(id).map(|widget| widget.layer_id))
+    })
+}
+
+/// Whether the popup `id` is one [`any_open`] counts, and not one the application holds open.
+pub(crate) fn is_held(ctx: &egui::Context, id: egui::Id) -> bool {
+    egui::Popup::is_id_open(ctx, id)
+        || with(ctx, |open, _| open.iter().any(|(popup, _)| *popup == id))
 }
 
 /// Where the pass is kept that last showed the popup `id` as no menu ([`no_menu`]).

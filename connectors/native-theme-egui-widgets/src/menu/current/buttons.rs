@@ -27,8 +27,8 @@ enum Pass {
 struct Menu {
     /// Its popup's id.
     id: Id,
-    /// For a submenu the menu it opened from and its button there.
-    opener: Option<(Id, Id)>,
+    /// Whether it opened from a button of another menu.
+    submenu: bool,
     /// Its buttons that can be chosen, in their order.
     buttons: Vec<Id>,
     /// The active one: the one with the focus, else the one under the pointer (K1058).
@@ -71,15 +71,10 @@ impl Menu {
             .iter()
             .position(|button| *button == focused)
             .or_else(|| buttons.iter().position(under_pointer));
-        let opener = menus.iter().find_map(|(menu, buttons)| {
-            let mut buttons = buttons.iter();
-            let button = buttons.find(|button| EguiSubMenu::id_from_widget_id(**button) == id)?;
-            Some((*menu, *button))
-        });
         let in_a_bar = held.is_some_and(|held| Drawn::of(ctx).in_a_bar(held));
         Some(Self {
             id,
-            opener,
+            submenu: super::submenu_opener(ctx, id).is_some(),
             buttons,
             active,
             from_view: focused == view,
@@ -103,7 +98,7 @@ impl Menu {
             Key::ArrowRight if self.active.is_some() => FocusDirection::Right,
             // from a button of the menu itself egui gives the focus to what the menu opened from, and
             // a `QMenu` no bar has does nothing (K576)
-            Key::ArrowLeft if !self.from_view && self.opener.is_some() => FocusDirection::Left,
+            Key::ArrowLeft if !self.from_view && self.submenu => FocusDirection::Left,
             _ => FocusDirection::None,
         };
         if way != FocusDirection::None {
@@ -120,20 +115,11 @@ impl Menu {
         }
     }
 
-    /// Closes it at `escape`, a press of Escape: a submenu alone, the button it opened from taking the
-    /// focus (K578), but where the pointer lies on that button, at which egui would open it again,
+    /// Closes it at `escape`, a press of Escape: a submenu alone ([`super::close_alone`]), any other
     /// with the menus it is opened from, as egui does. A menu the application itself holds open closes
     /// by egui's own reading of the key alone.
     fn close(&self, ctx: &egui::Context, escape: Event) {
-        let at = ctx.input(|i| i.pointer.hover_pos());
-        let pointed = |button: Id| {
-            let laid = ctx.read_response(button);
-            laid.zip(at)
-                .is_some_and(|(laid, at)| laid.rect.contains(at))
-        };
-        if let Some((menu, button)) = self.opener.filter(|(_, button)| !pointed(*button)) {
-            MenuState::from_id(ctx, menu, |state| state.open_item = None);
-            ctx.memory_mut(|m| m.request_focus(button));
+        if super::close_alone(ctx, self.id) {
             return;
         }
         if let Some(button) = self.lit() {
@@ -242,15 +228,19 @@ pub(super) fn keys(ctx: &egui::Context) {
 
 /// At the end of a pass: the open menu has the keyboard of the next one, and neither the view nor the
 /// application gets a key (K1300). The first button of a menu a key opened from another title of its
-/// bar takes the focus (K171, K575).
+/// bar takes the focus (K171, K575); until it is laid to be chosen the menu has the keyboard already,
+/// while the focus is on neither the view nor a button.
 pub(super) fn own_keyboard(ctx: &egui::Context) {
     let key = Opened::key(ctx);
     let waited = ctx.data(|d| d.get_temp::<Opened>(key));
-    if let Some(opened) = waited.filter(|_| of_buttons(ctx).is_some()) {
-        let first = laid(ctx, Pass::This).and_then(|menus| {
-            let (_, buttons) = menus.iter().find(|(id, _)| *id == opened.menu())?;
-            buttons.first().copied()
-        });
+    if let Some(opened) = waited.filter(|_| of_buttons(ctx).is_some())
+        && let Some(menus) = laid(ctx, Pass::This)
+    {
+        let layer = LayerId::new(Order::Foreground, opened.menu());
+        keyboard::own_all(ctx, layer, BAR_KEYS);
+        let mut menus = menus.iter();
+        let menu = menus.find(|(id, _)| *id == opened.menu());
+        let first = menu.and_then(|(_, buttons)| buttons.first().copied());
         if let Some(first) = first.filter(|_| super::first(ctx, opened.menu())) {
             ctx.memory_mut(|m| m.request_focus(first));
             ctx.request_repaint();

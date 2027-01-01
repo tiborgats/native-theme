@@ -37,7 +37,7 @@ mod scroll;
 mod title_place;
 
 use current::Bar;
-pub(crate) use current::{is_row, is_view, kept_focus, view_behind};
+pub(crate) use current::{in_chain, is_row, is_view, kept_focus, view_behind};
 pub use mnemonic::{AltShortcut, ShortcutPress, alt_shortcut_press, alt_shortcuts};
 use mnemonic::{Keep, Marked};
 pub use scroll::scrolled;
