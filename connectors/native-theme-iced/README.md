@@ -243,8 +243,10 @@ let controls: Column<'_, Message> = column![
   track is taller. A press toggles
   it. Held, by the pointer or by a key, its track and its thumb are drawn as
   `switch.track(PRESSED)` and `switch.thumb(PRESSED)` state them, or
-  `PRESSED` with `CHECKED` while it is on, a thumb the theme states no
-  pressed fill for in its fill at rest; the shadows `switch.thumb` states
+  `PRESSED` with `CHECKED` while it is on. The thumb is filled as
+  `switch.thumb` states it for every state that holds, `HOVER` under the
+  pointer too, and as at rest where it states none for them, never as iced's
+  own hovered one; the shadows `switch.thumb` states
   in a state lie under the thumb in it, a disabled one's as at rest fading
   with the switch. Where the theme states `button.interaction` `QAbstractButton`
   (kde-breeze, K177) it takes the keyboard focus by Tab and by a press,
@@ -262,8 +264,9 @@ let controls: Column<'_, Message> = column![
   passes it; where the theme states `switch.slide_fill`
   `BreezeTrack` (K190) the checked fill reaches the thumb's far edge over
   the unchecked one, else the track goes to its new fill, a gradient too,
-  and line by `switch.track`'s transition in the state it goes to, at once
-  where it states none or one of 0 ms, as macOS' for a press, and
+  and line by `switch.track`'s transition in the state it goes to, and
+  the thumb's fill by `switch.thumb`'s, at once
+  where it states none or one of 0 ms, as macOS' track for a press, and
   nothing else fades. From right to left off is the right end.
 - `widgets::Checkbox` (`Checked`) / `widgets::Radio` — a check box (off, on
   and mixed) and a radio button whose box or circle, mark or dot and label
