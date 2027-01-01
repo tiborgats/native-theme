@@ -315,23 +315,26 @@ fn macos_knobs_cast_their_stated_shadows() -> TestResult {
                 let what = format!("{preset:?}, switch {is_switch}, {state:?}");
                 let stated = part.shadows.as_deref().is_some_and(|l| !l.is_empty());
                 assert_eq!(stated, enabled && (switches || !is_switch), "{what}");
-                let (out, _) = scene.at(1000.0 * f64::from(n), events);
+                let (out, response) = scene.at(1000.0 * f64::from(n), events);
                 let knob = circles(&out).last().copied().ok_or("no knob")?;
                 let size = egui::Vec2::splat(2.0 * knob.radius);
                 let knob = egui::Rect::from_center_size(knob.center, size);
-                // a track filled with a gradient is a mesh too, its middle beside the knob's
-                let cast = flat(&out.shapes)
+                let track = Parts::of(&response).and_then(|parts| parts.get("track"));
+                // a track filled with a gradient is a mesh too
+                let track = track.ok_or("no track")?.expand(1.0);
+                let meshes: Vec<egui::Rect> = flat(&out.shapes)
                     .into_iter()
-                    .filter(|shape| match shape {
-                        egui::Shape::Mesh(mesh) => {
-                            let bounds = mesh.calc_bounds();
-                            let beside = bounds.center().x - knob.center().x;
-                            bounds.contains_rect(knob) && beside.abs() <= 1.0
-                        }
-                        _ => false,
+                    .filter_map(|shape| match shape {
+                        egui::Shape::Mesh(mesh) => Some(mesh.calc_bounds()),
+                        _ => None,
                     })
+                    .collect();
+                let cast = meshes
+                    .iter()
+                    .filter(|bounds| bounds.contains_rect(knob) && !track.contains_rect(**bounds))
                     .count();
-                assert_eq!(cast, usize::from(stated), "{what}");
+                let found = format!("{what}: {meshes:?} round {knob:?}");
+                assert_eq!(cast, usize::from(stated), "{found}");
             }
         }
     }

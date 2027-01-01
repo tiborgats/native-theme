@@ -40,8 +40,8 @@ use crate::{keys, layers, motion, reads, scope, text};
 ///   qqc2-desktop-style's handle does (`docs/platform-facts.md` §2.21). While off it is
 ///   `switch.thumb(NONE)`'s width across in its fill where the theme states them, else the
 ///   checked thumb's (Material's 16 in `outline`, against 24 in `on-primary`). It moves, and
-///   grows or shrinks, over `switch.thumb`'s `transition` at the switch's new state, past its
-///   end where the curve overshoots, at once where none is stated or under reduced motion. The
+///   grows or shrinks, over `switch.thumb`'s `transition` at the switch's new state, a pressed
+///   one's as were it not pressed, past its end where the curve overshoots, at once where none is stated or under reduced motion. The
 ///   whole track goes from the fill and line it shows to the new state's over the `transition`
 ///   `switch.track` states there, wherever the thumb is, at once where that is none or 0 ms (a
 ///   press on macOS). Where `switch.slide_fill` states `BreezeTrack` the track is, while the thumb
@@ -717,13 +717,13 @@ fn switch_ui(
         _ => lines,
     };
     let part = resolved.map(|r| r.switch.thumb(state));
-    let slide = resolved
-        .zip(part.as_ref())
-        .and_then(|(r, part)| {
-            let rest = r.switch.thumb(WidgetState::NONE);
-            Motion::of(r, motion::way(&rest, part), "").ok()
-        })
-        .flatten();
+    // the thumb's way is no press's: a theme may state that a held thumb takes its colour at once,
+    // and one pressed while it slides goes on (macOS, MAC-60.54)
+    let slide = resolved.and_then(|r| {
+        let goes = r.switch.thumb(state.difference(WidgetState::PRESSED));
+        let rest = r.switch.thumb(WidgetState::NONE);
+        Motion::of(r, motion::way(&rest, &goes), "").ok().flatten()
+    });
     let target = if checked { 1.0 } else { 0.0 };
     // a curve that overshoots takes the thumb past its end, as large as it is there
     let position = fade(ui.ctx(), prepared.response.id, target, slide);

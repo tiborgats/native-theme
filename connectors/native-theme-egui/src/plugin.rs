@@ -143,6 +143,9 @@ pub(crate) struct ScopeLook {
     rings: PartRings,
     /// Whether [`PartRings::whole`] waits for the control's box ([`holds_others`]).
     holds_others: bool,
+    /// Of an editable combo box's scope the rings round what is no text field in it, its arrow,
+    /// where the theme states them ([`ring_as_editable_combo_box`]).
+    arrow: Option<PartRings>,
     indicator: Option<(Indicator, f32)>,
     /// The caret of a text field in it ([`crate::caret::end_pass`]).
     cursor: egui::style::TextCursorStyle,
@@ -168,6 +171,7 @@ impl ScopeLook {
                 .then_some(base.visuals.widgets.active.corner_radius),
             rings,
             holds_others: holds_others(role),
+            arrow: None,
             indicator: indicator.map(|kind| (kind, style.spacing.icon_width)),
             cursor: style.visuals.text_cursor,
         }
@@ -188,6 +192,7 @@ impl ScopeLook {
             slider: None,
             rings: PartRings::default(),
             holds_others: false,
+            arrow: None,
             indicator: None,
             cursor: style.visuals.text_cursor,
         }
@@ -622,7 +627,11 @@ pub fn register_focus_container(ctx: &Context, id: Id, rect: Rect, shown: Rect) 
 /// indicator the installed theme states for an editable combo box (`combo_box.edit_focus`,
 /// kde-more.md K948), else with the plain combo box's part's (`combo_box.field`'s focus), as
 /// the model's `ComboBoxWidget::edit_focus` says, in place of the ring of the role whose scope
-/// `ui` is; the ring keeps `ui`'s style's corner radius. Call it on the `Ui` of the field's
+/// `ui` is; the ring keeps `ui`'s style's corner radius. What is focused in `ui` and is no text
+/// field, which keeps an `egui::text_edit::TextEditState`, is its arrow, ringed with
+/// `combo_box.edit_arrow_focus` where the theme states it (gnome-rows.md GN-92.28), else as the
+/// field; the parts the two rings go round are named with [`register_focus_shape`]. Call it on
+/// the `Ui` of the field's
 /// scope ([`NativeThemeUiExt::native_scope`](crate::NativeThemeUiExt::native_scope)), whose
 /// record it replaces for the whole `Ui`, as
 /// [`NativeThemeUiExt::native_set_style`](crate::NativeThemeUiExt::native_set_style) does. With
@@ -632,12 +641,13 @@ pub fn ring_as_editable_combo_box(ui: &egui::Ui) {
         return;
     };
     let styles = atlas.styles(ui.ctx());
-    let look = ScopeLook::of(
+    let mut look = ScopeLook::of(
         crate::Role::Input,
         ui.style(),
         &styles.base,
         styles.edit_rings,
     );
+    look.arrow = styles.edit_arrow_rings;
     record_scope(ui.ctx(), ui.unique_id(), look, true);
 }
 
@@ -974,6 +984,16 @@ pub(crate) struct FocusOrigin {
     /// The time of the last key press since that widget has the focus, the one that brought it
     /// counted; `None` where it has had none ([`FocusOrigin::last_key`]).
     key_at: Option<f64>,
+    /// The time of its last key press, whatever had the focus.
+    any_key_at: Option<f64>,
+    /// Its last press, a key's or the pointer's, was a key's: a pointer move after it, which
+    /// clears `key_last`, leaves it.
+    pressed_key_last: bool,
+    /// Whether `pressed_key_last` held before the pointer's press of this pass.
+    key_before_press: bool,
+    /// The widget that asked in this pass to be focused as before its press
+    /// ([`focus_as_before_press`]).
+    as_before_press: Option<egui::Id>,
 }
 
 impl FocusOrigin {
@@ -993,6 +1013,8 @@ impl FocusOrigin {
         self.key_before = self.key_now;
         self.key_now = false;
         self.pointer_now = false;
+        self.key_before_press = false;
+        self.as_before_press = None;
         for event in events {
             match event {
                 egui::Event::Key {
@@ -1001,6 +1023,7 @@ impl FocusOrigin {
                     if !is_modifier(*key) {
                         self.key_last = true;
                         self.key_now = true;
+                        self.pressed_key_last = true;
                     }
                 }
                 egui::Event::PointerButton { pressed: true, .. }
@@ -1008,6 +1031,9 @@ impl FocusOrigin {
                     phase: egui::TouchPhase::Start,
                     ..
                 } => {
+                    // a finger's press comes as a touch and as a button's
+                    self.key_before_press |= self.pressed_key_last;
+                    self.pressed_key_last = false;
                     self.key_last = false;
                     self.pointer_now = true;
                 }
@@ -1032,7 +1058,8 @@ impl FocusOrigin {
     /// `src/memory/mod.rs:572-574`, `:635-640`, `:665-671`). Returns whether the stored
     /// widget's focus followed a key. A key pressed during a drag, or a key and a click in one
     /// pass or in two passes in a row, can be counted the wrong way; no mechanism change is
-    /// made for these.
+    /// made for these. A widget that asked for it ([`focus_as_before_press`]) has the focus by
+    /// the key pressed last, where that came before the pass's press with no other press between.
     fn settle(&mut self, focused: Option<egui::Id>) -> bool {
         if focused != self.focused {
             self.focused = focused;
@@ -1040,6 +1067,10 @@ impl FocusOrigin {
             if !self.by_key {
                 self.key_at = None;
             }
+        }
+        let asked = self.as_before_press.take();
+        if self.key_before_press && asked.is_some() && asked == focused {
+            (self.by_key, self.key_at) = (true, self.any_key_at);
         }
         self.by_key
     }
@@ -1051,6 +1082,7 @@ impl FocusOrigin {
     fn last_key(&mut self, now: f64) -> Option<f64> {
         if self.key_now {
             self.key_at = Some(now);
+            self.any_key_at = Some(now);
         }
         self.key_at
     }
@@ -1124,6 +1156,22 @@ pub fn focus_item_moved(ctx: &Context, id: Id, by_key: bool) {
     ctx.with_plugin(|plugin: &mut NativeThemePlugin| {
         if let Some(origin) = plugin.focus_origin.get_mut(&viewport) {
             origin.item_moved(id, by_key);
+        }
+    });
+}
+
+/// Let widget `id`, which takes the focus at a pointer's press of **this pass**, have it as by a
+/// key where a key was the last thing pressed before, whatever the pointer moved between: its
+/// focus ring then shows where the theme rings a keyboard's focus alone, as GTK's `focus-visible`
+/// has it (gnome-rows.md GN-92.28), and its time runs from that key (`FocusIndicator::timeout_ms`).
+/// Without it a press gives the focus by no key. Call it with the widget's own request
+/// (`Response::request_focus`), from widget code, never from inside a plugin's hook; without the
+/// install plugin it does nothing.
+pub fn focus_as_before_press(ctx: &Context, id: Id) {
+    let viewport = ctx.viewport_id();
+    let _ = ctx.with_plugin(|plugin: &mut NativeThemePlugin| {
+        if let Some(origin) = plugin.focus_origin.get_mut(&viewport) {
+            origin.as_before_press = Some(id);
         }
     });
 }
@@ -1571,7 +1619,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         };
         self.filled.insert(input.viewport_id, filled);
         // before the focus origin reads the presses: one a context menu uses up is none
-        crate::popups::context::take_outside_press(ctx, input);
+        let used_up = crate::popups::context::take_outside_press(ctx, input);
         let keyboard_only = atlas
             .as_ref()
             .and_then(|atlas| atlas.resolved_for(ctx.theme()))
@@ -1580,6 +1628,8 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             });
         let origin = self.focus_origin.entry(input.viewport_id).or_default();
         origin.resets_on_activation = keyboard_only;
+        // but it is the last press before the next one
+        origin.pressed_key_last &= !used_up;
         origin.read(&input.events);
         let max_texture_side = input
             .max_texture_side
@@ -2134,7 +2184,10 @@ fn focus_rings(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) -> Vec<rings:
                 .scheme(theme)
                 .part_rings(crate::Role::Button, crate::RoleVariant::Normal)
         },
-        |look| look.rings,
+        |look| {
+            let no_field = || egui::text_edit::TextEditState::load(ctx, id).is_none();
+            look.arrow.filter(|_| no_field()).unwrap_or(look.rings)
+        },
     );
     let styles = atlas.scheme(theme);
     let field = styles.part_rings(crate::Role::Input, crate::RoleVariant::Normal);
@@ -2703,6 +2756,36 @@ mod tests {
         assert_eq!(pass(&[], "field", 5.0), None, "a click alone");
         assert_eq!(pass(&[key(egui::Key::A)], "field", 6.0), Some(6.0));
         assert_eq!(pass(&[], "field", 7.0), Some(6.0), "typed after it");
+    }
+
+    /// A widget focused as before its press has the focus by the key pressed last, its time
+    /// running from it, though the pointer moved between; one that did not ask, or after another
+    /// press of the pointer, by none (GN-92.28).
+    #[test]
+    fn focus_origin_as_before_the_press() {
+        for (asks, other_press, by_key) in [
+            (true, false, Some(1.0)),
+            (false, false, None),
+            (true, true, None),
+        ] {
+            let mut origin = FocusOrigin::default();
+            origin.read(&[key(egui::Key::Tab)]);
+            assert!(origin.settle(widget("field")));
+            assert_eq!(origin.last_key(1.0), Some(1.0));
+            if other_press {
+                origin.read(&[button(true), button(false)]);
+                let _ = origin.settle(widget("field"));
+            }
+            origin.read(&[moved()]);
+            let _ = origin.settle(widget("field"));
+            origin.read(&[moved(), button(true)]);
+            origin.as_before_press = widget("arrow").filter(|_| asks);
+            let case = format!("asks {asks}, another press {other_press}");
+            assert_eq!(origin.settle(widget("arrow")), by_key.is_some(), "{case}");
+            assert_eq!(origin.last_key(2.0), by_key, "{case}");
+            origin.read(&[]);
+            assert_eq!(origin.settle(widget("arrow")), by_key.is_some(), "{case}");
+        }
     }
 
     /// Decision 4: a modifier key pressed alone is no key, Caps Lock and Num Lock included.

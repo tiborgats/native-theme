@@ -513,6 +513,46 @@ fn the_checked_fill_follows_the_thumb() -> TestResult {
     Ok(())
 }
 
+/// A press while the thumb slides leaves it on its way, and so does one held as the switch turns
+/// on: macOS states 0 ms for a held thumb's colour (MAC-60.54), which is not its way. Without the
+/// code the press puts the thumb at its end.
+#[test]
+fn a_press_leaves_a_sliding_thumb_on_its_way() -> TestResult {
+    let theme = NtTheme::preset(Preset::MacosTahoe);
+    let held = light(&theme).switch.thumb(S::PRESSED).transition;
+    assert_eq!(held.map(|held| held.duration_ms), Some(0), "the premise");
+    let places = |pressed_at: Option<f64>| -> Result<Vec<f32>, &'static str> {
+        let on = std::cell::Cell::new(false);
+        let mut scene = Scene::new(&theme, |ui: &mut egui::Ui| {
+            let mut shown = on.get();
+            ui.add(Switch::new(&mut shown))
+        });
+        let centre = scene.centre();
+        let mut places = Vec::new();
+        for ms in [-50.0, 0.0, 50.0, 100.0, 150.0, 200.0, 250.0, 300.0, 400.0] {
+            on.set(ms >= 0.0);
+            let events = match pressed_at {
+                Some(at) if at == ms => [enter(centre), press(centre, true)].concat(),
+                _ => vec![],
+            };
+            let (out, response) = scene.at(ms, events);
+            let held = pressed_at.is_some_and(|at| at <= ms);
+            assert_eq!(response.is_pointer_button_down_on(), held, "{ms}");
+            places.push(circles(&out).last().ok_or("no thumb")?.center.x);
+        }
+        Ok(places)
+    };
+    let free = places(None)?;
+    assert!(
+        free[1] < free[2] && free[2] < free[3] && free[3] < free[8],
+        "{free:?}"
+    );
+    for at in [-50.0, 50.0, 100.0] {
+        assert_eq!(places(Some(at))?, free, "pressed at {at}");
+    }
+    Ok(())
+}
+
 /// From right to left the switch is mirrored: the thumb at rest, on its way and at its end, and
 /// the checked fill, which reaches from the right.
 #[test]

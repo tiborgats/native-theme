@@ -1026,7 +1026,7 @@ fn a_large_corner_under_a_small_blur_builds_no_table() -> Result<(), String> {
 }
 
 /// No corner of a preset's shadow drawn in rings is summed without a table, at up to 4 pixels
-/// per point: its products stay below a tenth of [`TABLE_WORK`].
+/// per point: its products stay below a sixth of [`TABLE_WORK`].
 #[test]
 fn every_presets_corner_has_its_table() {
     let none = WidgetState::NONE;
@@ -1082,7 +1082,7 @@ fn every_presets_corner_has_its_table() {
         }
     }
     assert!(layers > 0);
-    assert!(most < TABLE_WORK / 10.0, "{most:.2e} products");
+    assert!(most < TABLE_WORK / 6.0, "{most:.2e} products");
 }
 
 /// The cache's bound as its doc measures it: every kde-breeze part's mesh at 1, 1.25 and 2

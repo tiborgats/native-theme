@@ -241,6 +241,13 @@ pub(super) fn run_of(r: &ResolvedTheme, horizontal: bool) -> (f32, f32) {
     (groove.0 + run.0, 200.0 - groove.1 - run.1)
 }
 
+/// How far from the view's edge a press is on the handle: egui senses a bar beside the content in
+/// the handle's strip alone, which the middle of kde-breeze's groove of 21 lies in, and one over
+/// the content in all of it.
+pub(super) fn on_handle(r: &ResolvedTheme) -> f32 {
+    if r.scrollbar.overlay_mode { 2.0 } else { 10.5 }
+}
+
 /// The groove and the handle of the one bar of `shapes`, along it: from and to, both from the start
 /// of the view.
 pub(super) fn along(shapes: &[egui::epaint::ClippedShape], horizontal: bool) -> [(f32, f32); 2] {
@@ -261,7 +268,8 @@ pub(super) fn along(shapes: &[egui::epaint::ClippedShape], horizontal: bool) -> 
             (whole.top() - VIEW.top(), whole.bottom() - VIEW.top())
         })
     };
-    let bar = shapes.windows(2).find_map(|pair| {
+    // the last pair: the content's own rectangle stands before a groove of several shapes
+    let bar = shapes.windows(2).rev().find_map(|pair| {
         let is_handle = matches!(pair[1].shape, Shape::Vec(_));
         let bar = [ends(&pair[0].shape)?, ends(&pair[1].shape)?];
         is_handle.then_some(bar)
@@ -306,9 +314,9 @@ fn a_groove_ends_at_its_stated_margins_and_the_handle_runs_within_it() {
             assert!(near(handle.1, first + long - own.1), "{at}: {handle:?}");
 
             let on = if horizontal {
-                pos2(VIEW.left() + last - 1.0, VIEW.bottom() - 2.0)
+                pos2(VIEW.left() + last - 1.0, VIEW.bottom() - on_handle(&r))
             } else {
-                pos2(VIEW.right() - 2.0, VIEW.top() + last - 1.0)
+                pos2(VIEW.right() - on_handle(&r), VIEW.top() + last - 1.0)
             };
             view.pass(2000.0, to(on));
             view.pass(2010.0, button(on, true));
@@ -355,18 +363,16 @@ fn a_handle_has_its_stated_layers_round_it() {
                 view.pass(start + 100.0 * f64::from(n), to(pos));
             }
             let shapes = view.pass(start + 1000.0, vec![]);
-            let handle = shapes.windows(2).find_map(|pair| {
-                let over = matches!(pair[0].shape, Shape::Rect(_));
-                match &pair[1].shape {
-                    Shape::Vec(handle) if over => Some(handle.clone()),
-                    _ => None,
-                }
+            // a groove beside the content is a `Vec` too, before the handle
+            let handle = shapes.iter().rev().find_map(|drawn| match &drawn.shape {
+                Shape::Vec(handle) => Some(handle.clone()),
+                _ => None,
             });
             let handle = handle.expect("a handle");
             let meshes = handle
                 .iter()
                 .filter(|shape| matches!(shape, Shape::Mesh(_)));
-            assert_eq!(meshes.count(), usize::from(stated), "{at}: drawn");
+            assert_eq!(meshes.count(), usize::from(stated), "{at}: {handle:?}");
             let Some(Shape::Mesh(mesh)) = handle.first() else {
                 continue;
             };

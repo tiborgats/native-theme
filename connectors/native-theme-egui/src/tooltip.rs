@@ -90,18 +90,31 @@ fn describe(response: &egui::Response, text: &str) {
 ///   `Closed` the window counts from the moment the last one closed and cannot run out while one
 ///   stands; egui's may then end before the wait does, and is not what ends it.
 /// - *It stays* `timings.tooltip_hide_ms` (K82), then closes until the pointer has left the
-///   widget; a click or the wheel closes it at once. When the pointer leaves the widget it stays
-///   `timings.tooltip_linger_ms` (K98) longer, until the next widget's tooltip is due, which
-///   then opens in the pass after.
-/// - *Where `tooltip.dismissal` is `QToolTip`* (kde-breeze; K98, K930, K931), a change of focus
-///   closes it at once too; the window no longer being the active one closes it at once and
-///   ends a wait, and in a window that is the active one again the pointer's first movement
-///   starts the next wait; a key, a modifier alone too, ends a wait until the pointer moves, and
-///   leaves an open one (K1284, K930); a click, a key, the wheel or a change of focus ends the
-///   time the next one comes sooner in. With no dismissal stated, none of these: egui's own
-///   hides a tooltip after a click or a scroll alone.
+///   widget. When the pointer leaves the widget it stays `timings.tooltip_linger_ms` (K98)
+///   longer, until the next widget's tooltip is due, which then opens in the pass after.
+/// - *With no `tooltip.dismissal` stated* a click or the wheel closes it at once, as they hide
+///   egui's own, until the pointer has left the widget. The time the next one comes sooner in
+///   runs on.
+/// - *Where it is `QToolTip`* (kde-breeze; K98, K930, K931), a change of focus closes it at once
+///   too; the window no longer being the active one closes it at once and ends a wait, and in a
+///   window that is the active one again the pointer's first movement starts the next wait; a
+///   key, a modifier alone too, ends a wait until the pointer moves, and leaves an open one
+///   (K1284, K930); a click, a key, the wheel or a change of focus ends the time the next one
+///   comes sooner in.
+/// - *Where it is `GtkTooltip`* (adwaita; gnome-rows.md GN-92.19 to GN-92.21), a click, a key, a
+///   modifier alone too, and the wheel close it, and the pointer's next movement on the widget
+///   starts its wait anew; the window no longer being the active one closes nothing.
+/// - *Where it is `WinUiToolTip`* (windows-11; windows-rows.md W-125, W-126), the primary
+///   button's press on a widget that senses it, Ctrl alone at its release, the widget's losing
+///   the focus or its window's being left with it, and the widget's moving, as a scroll moves it,
+///   close it until the pointer has left the widget; no other key does, nor the wheel where
+///   nothing scrolls. Closed otherwise than by Ctrl or by time, a tooltip of the widget's
+///   container follows from the pointer's next movement on.
 /// - *Of nested widgets* with tooltips the innermost under the pointer has its own, and its
 ///   container's does not stand in for it once its time is over.
+///
+/// After a click egui shows none before the pointer has moved a tenth of a second or more later
+/// (`Tooltip::should_show_tooltip`), whatever the theme states.
 ///
 /// A time the theme leaves unstated is egui's own: its delay and grace, no closing by time and
 /// none after the pointer has left. Without an atlas it is egui's `Tooltip::for_enabled`.
@@ -145,10 +158,8 @@ struct Times {
     linger: Option<f64>,
     /// `tooltip_hide_per_char`: milliseconds a character, and the characters that add none.
     per_char: Option<(u32, u32)>,
-    /// Whether `tooltip.dismissal` states `QToolTip`'s (K98, K930, K931, K1284): the window going
-    /// inactive and a change of the focus close it, a key ends a wait, and a key, a click, the
-    /// wheel or a change of the focus end the time the next one comes sooner in.
-    qt_dismissal: bool,
+    /// `tooltip.dismissal`: what closes it beside the pointer's leaving.
+    dismissal: Option<TooltipDismissal>,
 }
 
 impl Times {
@@ -173,7 +184,7 @@ fn timings(ctx: &egui::Context) -> Option<Times> {
     let r = atlas.resolved(ctx)?;
     let t = &r.timings;
     Some(Times {
-        qt_dismissal: r.tooltip.dismissal == Some(TooltipDismissal::QToolTip),
+        dismissal: r.tooltip.dismissal,
         show: t.tooltip_show_ms.map(seconds),
         reshow: t.tooltip_reshow_ms.map(seconds),
         from_closing: t.tooltip_reshow_from == Some(TooltipReshowFrom::Closed),
@@ -182,6 +193,26 @@ fn timings(ctx: &egui::Context) -> Option<Times> {
         linger: t.tooltip_linger_ms.map(seconds),
         per_char: t.tooltip_hide_per_char.map(|c| (c.ms, c.after_chars)),
     })
+}
+
+/// A widget in [`Shown::hidden`].
+#[derive(Clone, Copy, Debug)]
+struct Hidden {
+    id: egui::Id,
+    /// The last pass it asked in.
+    asked_in: u64,
+    /// When `WinUiToolTip` forgot it, as a press, its moving or its losing the focus makes it:
+    /// from the pointer's next movement on the widget round it has its own (windows-rows.md
+    /// W-126).
+    forgotten_at: Option<f64>,
+}
+
+impl Hidden {
+    /// Whether the widget round it may have its tooltip, the pointer's last movement at
+    /// `moved_at`.
+    fn passes(&self, moved_at: f64) -> bool {
+        self.forgotten_at.is_some_and(|at| moved_at > at)
+    }
 }
 
 /// The tooltips of a context: the one open, and what the next one waits for.
@@ -208,8 +239,10 @@ struct Shown {
     last_shown_at: Option<f64>,
     /// When the pointer left the widget whose tooltip lingers.
     left_at: Option<f64>,
-    /// The focused widget when it opened.
+    /// The focused widget when it opened; under `WinUiToolTip` in the last pass it was open in.
     focus: Option<egui::Id>,
+    /// Where its widget stood when it opened.
+    place: egui::Pos2,
     /// How long it stays.
     stays: Option<f64>,
     /// A widget whose tooltip is due while this one lingers.
@@ -218,12 +251,19 @@ struct Shown {
     /// calls, which egui would refuse for the pass after one that showed another tooltip in its
     /// layer (`Tooltip::should_show_tooltip`).
     handover: Option<egui::Id>,
-    /// A widget whose tooltip closed while the pointer was on it, by time, a click, the wheel or
-    /// the focus: not again until the pointer leaves it; and the last pass it asked in.
-    hidden: Option<(egui::Id, u64)>,
+    /// The widgets whose tooltips closed while the pointer was on them, by time, a click, the
+    /// wheel or the focus: not again until the pointer leaves them. One alone but under
+    /// `WinUiToolTip`, where a container's may follow its widget's.
+    hidden: Vec<Hidden>,
+    /// Under `WinUiToolTip` the widgets the pointer is on, each with the time it came on it and
+    /// the last pass it asked in.
+    under: Vec<(egui::Id, f64, u64)>,
     /// The window was not the active one, and the pointer has not moved in it since it is again,
-    /// or a key came since the pointer moved: no tooltip comes before it moves.
+    /// or a key came since the pointer moved, under `GtkTooltip` a click or the wheel too: no
+    /// tooltip comes before it moves.
     asleep: bool,
+    /// What `WinUiToolTip` asks of Ctrl.
+    ctrl: Ctrl,
     /// The pointer was not in the window in the last pass.
     away: bool,
     /// The last pass the pointer came into the window in, which is a movement too, though egui's
@@ -241,6 +281,35 @@ impl Shown {
             self.last_shown_at = Some(at);
         }
     }
+
+    /// The tooltip of the widget `id` does not come again until the pointer has left it. The
+    /// widgets forgotten in the last pass or this one stay hidden beside it, the others do not.
+    fn hide(&mut self, id: egui::Id, pass: u64, forgotten_at: Option<f64>) {
+        self.hidden.retain(|h| {
+            h.id != id && h.forgotten_at.is_some() && h.asked_in.saturating_add(1) >= pass
+        });
+        self.hidden.push(Hidden {
+            id,
+            asked_in: pass,
+            forgotten_at,
+        });
+    }
+
+    /// Since when the pointer, which is there now, is on the widget `id`, asked in every `pass`.
+    fn came_on(&mut self, id: egui::Id, pass: u64, now: f64) -> f64 {
+        self.under
+            .retain(|(_, _, asked_in)| asked_in.saturating_add(1) >= pass);
+        match self.under.iter_mut().find(|(on, _, _)| *on == id) {
+            Some((_, since, asked_in)) => {
+                *asked_in = pass;
+                *since
+            }
+            None => {
+                self.under.push((id, now, pass));
+                now
+            }
+        }
+    }
 }
 
 /// Where [`Shown`] is kept, for each window its own: each has its passes and its focus.
@@ -256,20 +325,19 @@ fn reached(elapsed: f64, wait: f64) -> bool {
     micros(elapsed) >= micros(wait)
 }
 
-/// A key of this pass.
+/// An event of this pass.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Typed {
+enum Came {
     /// The pointer moved after it.
     BeforeAMove,
     /// The pointer has not moved since.
     AtRest,
 }
 
-/// Whether a key came in this pass, in which the pointer `moved` or not: a modifier alone too,
-/// one egui has no `Key` for, which gives its text alone, and one that was consumed, which
-/// `RawInput::events` holds still.
-fn typed(ctx: &egui::Context, moved: bool) -> Option<Typed> {
-    let is_key = |e: &egui::Event| match e {
+/// Whether `event` is a key's press: a modifier alone too, one egui has no `Key` for, which gives
+/// its text alone, and one that was consumed, which `RawInput::events` holds still.
+fn is_key(event: &egui::Event) -> bool {
+    match event {
         egui::Event::Key { pressed, .. } => *pressed,
         egui::Event::ModifiersChanged(held) => held.any(),
         // egui-winit sends these in place of their shortcuts' keys
@@ -279,30 +347,85 @@ fn typed(ctx: &egui::Context, moved: bool) -> Option<Typed> {
         | egui::Event::PasteImage(_)
         | egui::Event::Text(_) => true,
         _ => false,
-    };
+    }
+}
+
+/// Whether an event `is` names came in this pass, in which the pointer `moved` or not: the last
+/// of them.
+fn came(ctx: &egui::Context, moved: bool, is: impl Fn(&egui::Event) -> bool) -> Option<Came> {
     ctx.input(|i| {
         let events = &i.raw.events;
-        let key = events.iter().rposition(is_key)?;
+        let last = events.iter().rposition(is)?;
         let last_move = events
             .iter()
             .rposition(|e| matches!(e, egui::Event::PointerMoved(_)));
-        Some(if moved && last_move > Some(key) {
-            Typed::BeforeAMove
+        Some(if moved && last_move > Some(last) {
+            Came::BeforeAMove
         } else {
-            Typed::AtRest
+            Came::AtRest
         })
     })
 }
 
-/// Whether egui shows the tooltip of `response` once its grace time cannot run out
-/// (`egui-0.38.1/src/containers/tooltip.rs`, `Tooltip::should_show_tooltip`): each of its refusals
-/// but the wait for the first tooltip. egui reads the time from the context's style alone, which
-/// holds a wider one for the question and is then the same again.
+/// Whether Ctrl is held alone, from pass to pass.
+#[derive(Clone, Copy, Debug, Default)]
+struct Ctrl {
+    /// The pass the events were last read in.
+    pass: u64,
+    /// The modifiers held after them.
+    held: egui::Modifiers,
+    /// Ctrl is held, and nothing else was before it or came since.
+    alone: bool,
+    /// It was let go so in that pass.
+    released: bool,
+}
+
+impl Ctrl {
+    /// Whether Ctrl, held alone, was let go in `pass`, whose events are read once.
+    fn released_alone(&mut self, ctx: &egui::Context, pass: u64) -> bool {
+        if self.pass == pass {
+            return self.released;
+        }
+        self.pass = pass;
+        self.released = false;
+        ctx.input(|i| {
+            for event in &i.raw.events {
+                match event {
+                    egui::Event::ModifiersChanged(held) => {
+                        let others = held.alt || held.shift || held.mac_cmd;
+                        if held.ctrl && !others {
+                            self.alone |= !self.held.any();
+                        } else {
+                            self.released |= self.alone && !others;
+                            self.alone = false;
+                        }
+                        self.held = *held;
+                    }
+                    egui::Event::Key {
+                        key: egui::Key::ControlLeft | egui::Key::ControlRight,
+                        ..
+                    } => {}
+                    egui::Event::WindowFocused(false) => self.alone = false,
+                    event if is_key(event) => self.alone = false,
+                    _ => {}
+                }
+            }
+        });
+        self.released
+    }
+}
+
+/// Whether egui shows the tooltip of `response` once its grace time cannot run out and no scroll
+/// holds it back (`egui-0.38.1/src/containers/tooltip.rs`, `Tooltip::should_show_tooltip`): each
+/// of its refusals but the wait for the first tooltip and the one for a whole delay after the last
+/// step of the wheel. egui reads both times from the context's style alone, which holds others for
+/// the question and is then the same again.
 fn shown_within_grace(response: &egui::Response) -> bool {
     let ctx = &response.ctx;
     let own = ctx.global_style();
     let mut asking = egui::Style::clone(&own);
     asking.interaction.tooltip_grace_time = f32::INFINITY;
+    asking.interaction.tooltip_delay = 0.0;
     ctx.set_global_style(asking);
     let shown = egui::Tooltip::should_show_tooltip(response, true);
     ctx.set_global_style(own);
@@ -328,22 +451,23 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
     };
     let id = response.id;
     let any = |is: fn(&egui::Event) -> bool| ctx.input(|i| i.events.iter().any(is));
-    let (now, away, delta, since_egui, pressed, focused) = ctx.input(|i| {
+    let (now, away, delta, since_egui, pressed, primary, focused) = ctx.input(|i| {
         (
             i.time,
             i.pointer.latest_pos().is_none(),
             i.pointer.delta(),
             f64::from(i.pointer.time_since_last_movement()),
             i.pointer.any_pressed(),
+            i.pointer.primary_pressed(),
             i.focused,
         )
     });
-    // the window going inactive and the focus are `QToolTip`'s alone; a click and the wheel hide
-    // egui's own tooltip too (`Tooltip::should_show_tooltip`)
-    let qt = times.qt_dismissal;
-    let left_window = qt && (!focused || any(|e| matches!(e, egui::Event::WindowFocused(false))));
-    let interrupted =
-        pressed || left_window || any(|e| matches!(e, egui::Event::MouseWheel { .. }));
+    let qt = times.dismissal == Some(TooltipDismissal::QToolTip);
+    let gtk = times.dismissal == Some(TooltipDismissal::GtkTooltip);
+    let win_ui = times.dismissal == Some(TooltipDismissal::WinUiToolTip);
+    let goes_inactive = any(|e| matches!(e, egui::Event::WindowFocused(false)));
+    let left_window = qt && (!focused || goes_inactive);
+    let wheel = any(|e| matches!(e, egui::Event::MouseWheel { .. }));
     let focus = ctx.memory(|m| m.focused());
     let refocused = |s: &Shown| qt && focus != s.focus;
     let hovered = response.enabled() && response.hovered();
@@ -357,11 +481,56 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
     }
     s.away = away;
     let moved = delta != egui::Vec2::ZERO || s.came_in == Some(pass);
-    let typed = typed(ctx, moved);
-    if s.hidden.is_some_and(|(hidden, _)| hidden == id) {
-        s.hidden = inside.then_some((id, pass));
+    let typed = came(ctx, moved, is_key);
+    // what ends a wait until the pointer moves
+    let stirred = match times.dismissal {
+        Some(TooltipDismissal::QToolTip) => typed,
+        Some(TooltipDismissal::GtkTooltip) => came(ctx, moved, |e| {
+            is_key(e)
+                || matches!(
+                    e,
+                    egui::Event::PointerButton { pressed: true, .. }
+                        | egui::Event::MouseWheel { .. }
+                )
+        }),
+        _ => None,
+    };
+    s.hidden.retain(|h| h.id != id || inside);
+    for own in s.hidden.iter_mut().filter(|h| h.id == id) {
+        own.asked_in = pass;
     }
-    if left_window || (qt && typed == Some(Typed::AtRest)) {
+    // what makes `WinUiToolTip` forget the widget in this pass
+    let mut forgotten_at = None;
+    // what closes the tooltip at once, or keeps it from opening in this pass; a click and the
+    // wheel hide egui's own too (`Tooltip::should_show_tooltip`)
+    let interrupted = if gtk {
+        pressed || wheel || typed.is_some()
+    } else if win_ui {
+        let ctrl = s.ctrl.released_alone(ctx, pass);
+        let taken = primary && inside && response.sense.interactive();
+        // a press on a widget in another one, which may have asked before it, is that one's alone
+        let just = |h: &Hidden| h.asked_in == pass && h.forgotten_at == Some(now);
+        if taken && hovered && s.hidden.iter().all(|h| h.id != id) {
+            s.hidden.retain(|h| !just(h));
+        }
+        if taken && (hovered || !s.hidden.iter().any(just)) {
+            s.hide(id, pass, Some(now));
+        }
+        let open = s.widget == Some(id);
+        let held = open && s.focus == Some(id);
+        let by = response.rect.min - s.place;
+        if open {
+            s.focus = focus;
+        }
+        let forgets = taken
+            || (held && (goes_inactive || focus != Some(id)))
+            || (open && (by.x.abs() > 0.5 || by.y.abs() > 0.5));
+        forgotten_at = forgets.then_some(now);
+        forgets || (open && ctrl)
+    } else {
+        pressed || wheel || left_window
+    };
+    if left_window || stirred == Some(Came::AtRest) {
         s.asleep = true;
     } else if moved {
         s.asleep = false;
@@ -393,15 +562,20 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
     let close = |s: &mut Shown, hide: bool| {
         s.close(times, now);
         if hide {
-            s.hidden = Some((id, pass));
+            s.hide(id, pass, forgotten_at);
         }
     };
     let open = if s.widget == Some(id) {
         let open_for = now - s.shown_at;
         if interrupted || refocused(&s) {
-            close(&mut s, inside);
+            close(&mut s, inside && !gtk);
             false
-        } else if hovered || (inside && shown_by_egui && s.asking.is_none()) {
+        } else if hovered
+            || (inside
+                && s.asking.is_none()
+                // the wheel closes none of WinUI's, and egui's own for its whole delay
+                && (shown_by_egui || (win_ui && shown_within_grace(response))))
+        {
             s.left_at = None;
             s.asking = None;
             match s.stays {
@@ -445,10 +619,16 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
         // while another lingers egui shows no second tooltip in its layer, and in the pass after
         // it closed: the pointer on this widget is what makes it due then
         // the pointer rests on this one, or on a widget in it, which asks before it, whose
-        // tooltip's time is over: none stands in for that
-        let closed = s
-            .hidden
-            .is_some_and(|(hidden, asked_in)| hidden == id || (!hovered && asked_in == pass));
+        // tooltip's time is over: none stands in for that, unless that widget is forgotten
+        let in_it = |h: &Hidden| !hovered && h.asked_in == pass;
+        let closed = (s.hidden.iter()).any(|h| h.id == id || (in_it(h) && !h.passes(moved_at)));
+        let stands_in = win_ui && inside && !closed && s.hidden.iter().any(in_it);
+        let on = hovered || stands_in;
+        let came_on = if win_ui && on {
+            s.came_on(id, pass, now)
+        } else {
+            moved_at
+        };
         // which wait it is stands from the pointer's last movement on, as the wait does
         let soon = times
             .reshow
@@ -457,21 +637,32 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
                 (times.from_closing && other) || !reached(moved_at - at, window)
             });
         // from the closing on egui's grace time runs beside the window, and egui refuses a
-        // tooltip whose wait ends after it: that refusal is not taken, its others are
-        let sooner = soon
-            && times.from_closing
-            && hovered
+        // tooltip whose wait ends after it, and any for its whole delay after a step of the
+        // wheel, which WinUI's waits through (windows-rows.md W-125): those refusals are not
+        // taken, its others are
+        let sooner = (soon || win_ui)
+            && on
             && !interrupted
             && !shown_by_egui
             && shown_within_grace(response);
         let due = !closed
             && !s.asleep
             && (shown_by_egui || handed || sooner || (other && hovered && !interrupted));
-        let after = if soon { times.reshow_delay } else { times.show };
+        // a widget the wheel brings under a pointer at rest waits from its last step, under
+        // `WinUiToolTip` from its coming there
+        let (after, rested) = if win_ui {
+            let after = if soon { times.reshow_delay } else { times.show };
+            (after, still.min(now - came_on))
+        } else if soon {
+            let since_wheel = ctx.input(|i| f64::from(i.time_since_last_scroll()));
+            (times.reshow_delay, still.min(since_wheel))
+        } else {
+            (times.show, still)
+        };
         let ready = match after {
-            Some(after) if !reached(still, after) => {
+            Some(after) if !reached(rested, after) => {
                 if due {
-                    wait(after - still);
+                    wait(after - rested);
                 }
                 false
             }
@@ -491,11 +682,18 @@ fn open(response: &egui::Response, times: Option<Times>, longer: Option<f64>) ->
                 last_shown_at: Some(now),
                 left_at: None,
                 focus,
+                place: response.rect.min,
                 stays: stays(times.hide, longer),
                 asking: None,
                 handover: None,
-                hidden: None,
+                // a forgotten widget in this one stays so
+                hidden: {
+                    s.hidden.retain(|h| h.forgotten_at.is_some());
+                    s.hidden
+                },
+                under: s.under,
                 asleep: s.asleep,
+                ctrl: s.ctrl,
                 away: s.away,
                 came_in: s.came_in,
             };

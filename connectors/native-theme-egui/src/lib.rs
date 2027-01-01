@@ -131,8 +131,8 @@ pub use fades::{Blend, FlagFades, Motion, fade, fade_from};
 pub use mapping::*;
 pub use part_box::{Pixels, part_box, shadow_corners, states_more};
 pub use plugin::{
-    focus_by_key, focus_in_time, focus_item_moved, register_focus_container, register_focus_item,
-    register_focus_shape, ring_as_editable_combo_box,
+    focus_as_before_press, focus_by_key, focus_in_time, focus_item_moved, register_focus_container,
+    register_focus_item, register_focus_shape, ring_as_editable_combo_box,
 };
 pub use popups::{
     consume_outside_press, context_menu_place, context_menu_place_by_key, dialog_scale,

@@ -1,6 +1,6 @@
 //! Where a handle runs between the ends of its view, and that egui takes it there.
 
-use super::across::{along, ends_of, patched, run_of};
+use super::across::{along, ends_of, on_handle, patched, run_of};
 use super::*;
 
 /// A groove 3 and 5 inside the ends of an upright bar, 7 and 11 inside those of a flat one.
@@ -62,12 +62,12 @@ fn frame(
     }
 }
 
-/// The point of a bar 2 from the view's edge and `along` from its start.
-fn on(horizontal: bool, along: f32) -> Pos2 {
+/// The point of a bar `from_edge` from the view's edge and `along` from its start.
+fn on((horizontal, from_edge): (bool, f32), along: f32) -> Pos2 {
     if horizontal {
-        pos2(VIEW.left() + along, VIEW.bottom() - 2.0)
+        pos2(VIEW.left() + along, VIEW.bottom() - from_edge)
     } else {
-        pos2(VIEW.right() - 2.0, VIEW.top() + along)
+        pos2(VIEW.right() - from_edge, VIEW.top() + along)
     }
 }
 
@@ -99,6 +99,7 @@ fn a_press_on_a_handles_ends_takes_it_where_it_is() {
                 let run = end - start;
                 let long = (run * 200.0 / length).max(r.scrollbar.min_thumb_length);
                 let way = length - 200.0;
+                let bar = (horizontal, on_handle(&r));
                 for (at_the_end, point) in [
                     (false, start + 0.5),
                     (false, start + long - 0.5),
@@ -118,15 +119,15 @@ fn a_press_on_a_handles_ends_takes_it_where_it_is() {
                         }
                     };
                     for n in 0..10 {
-                        pass(100.0 * f64::from(n), to(on(horizontal, 100.0)));
+                        pass(100.0 * f64::from(n), to(on(bar, 100.0)));
                     }
-                    let last = on(horizontal, end - 1.0);
+                    let last = on(bar, end - 1.0);
                     if at_the_end {
                         pass(1000.0, to(last));
                         pass(1010.0, button(last, true));
                         pass(1020.0, button(last, false));
                     }
-                    let taken = on(horizontal, point);
+                    let taken = on(bar, point);
                     for n in 0..10 {
                         pass(1100.0 + 100.0 * f64::from(n), to(taken));
                     }
@@ -144,7 +145,7 @@ fn a_press_on_a_handles_ends_takes_it_where_it_is() {
                     let moved = gone(&held) - stood;
                     assert!(moved.abs() < 0.01 * way, "{what}: {moved} at the press");
                     let by = if at_the_end { -20.0 } else { 20.0 };
-                    pass(2320.0, to(on(horizontal, point + by)));
+                    pass(2320.0, to(on(bar, point + by)));
                     let dragged = pass(2330.0, vec![]);
                     let moved = gone(&dragged) - stood;
                     let want = by * way / (run - long);
@@ -255,7 +256,7 @@ fn the_grooves_own_room_takes_the_press() {
         };
         // 3 of margin and 12 of room above, 10 and 5 below
         for (at, start) in [(8.0, 0.0), (190.0, 2000.0)] {
-            let at = on(false, at);
+            let at = on((false, 2.0), at);
             for n in 0..10 {
                 pass(start + 100.0 * f64::from(n), to(at));
             }
@@ -312,7 +313,7 @@ fn a_handle_with_no_way_to_go_leaves_the_offset() {
             for n in 0..40 {
                 pass(40.0 + 16.0 * f64::from(n), vec![]);
             }
-            let on_it = pos2(rect.right() - 2.0, rect.center().y);
+            let on_it = pos2(rect.right() - on_handle(&r), rect.center().y);
             for n in 0..10 {
                 pass(1000.0 + 100.0 * f64::from(n), to(on_it));
             }

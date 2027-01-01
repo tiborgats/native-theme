@@ -253,6 +253,28 @@ pub(crate) fn arrow_area(
     place.is_positive().then_some(place)
 }
 
+/// The place of the box `combo_box.edit_arrow_area` states behind the arrow of an editable
+/// drop-down in its whole `frame`: `part`'s margins from the frame's edges, its stated width at
+/// the trailing edge, the left one from right to left (`rtl`), and its stated height in the middle
+/// of what the margins leave, else all of that. `None` where it states no width.
+pub(crate) fn end_area(part: &PartStyle, frame: egui::Rect, rtl: bool) -> Option<egui::Rect> {
+    let [width, height] = size(part);
+    let width = width?;
+    let [top, right, bottom, left] = margin(part).map(Option::unwrap_or_default);
+    let x = if rtl {
+        frame.left() + left
+    } else {
+        frame.right() - right - width
+    };
+    let room = egui::Rangef::new(frame.top() + top, frame.bottom() - bottom);
+    let high = height.unwrap_or(room.span());
+    let place = egui::Rect::from_min_size(
+        egui::pos2(x, room.center() - 0.5 * high),
+        egui::vec2(width, high),
+    );
+    place.is_positive().then_some(place)
+}
+
 /// Whether `part`'s fill is a linear gradient.
 fn graded(part: &PartStyle) -> bool {
     let mut filled = PartStyle::default();

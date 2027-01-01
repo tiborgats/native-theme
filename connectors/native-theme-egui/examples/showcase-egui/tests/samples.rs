@@ -181,12 +181,12 @@ fn a_long_widget_info_title_ends_before_copy() -> Result<(), String> {
 
 /// The Overlays page's `on_native_hover_text` sample shows its tooltip: the pointer resting on
 /// the button paints the text within three seconds, under a theme that states its tooltip's
-/// times and dismissal (kde-breeze), one that states the time alone (windows-11), and one that
-/// states none (ios-13).
+/// times and dismissal (kde-breeze, windows-11), one that states the time alone (macos-tahoe), and
+/// one that states none (ios-13).
 #[test]
 fn the_native_hover_text_sample_shows_its_tooltip() {
     const TEXT: &str = "on_native_hover_text: the tooltip surface";
-    for preset in ["kde-breeze", "windows-11", "ios-13"] {
+    for preset in ["kde-breeze", "windows-11", "macos-tahoe", "ios-13"] {
         let mut harness = whole_page(Page::Overlays, preset);
         assert!(words_painted(&harness, TEXT).is_none(), "{preset}: at rest");
         let pos = centre_of(&harness, "native tooltip owner");

@@ -661,19 +661,19 @@ fn a_move_after_the_key_in_one_pass_starts_the_wait() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no `tooltip.dismissal` (adwaita) a key has no effect on a waiting
+/// Where the theme states no `tooltip.dismissal` (macos-tahoe) a key has no effect on a waiting
 /// tooltip: it comes at its time.
 #[test]
 fn under_none_a_key_leaves_a_waiting_tooltip() -> TestResult {
     let ctx = egui::Context::default();
-    crate::install_tests::preset_atlas(Preset::Adwaita)?.install(&ctx);
+    crate::install_tests::preset_atlas(Preset::MacosTahoe)?.install(&ctx);
     ctx.set_theme(egui::Theme::Light);
-    let r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let r = NtTheme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
     assert_eq!(r.tooltip.dismissal, None);
     let show = f64::from(
         r.timings
             .tooltip_show_ms
-            .ok_or("adwaita states no show time")?,
+            .ok_or("macos-tahoe states no show time")?,
     ) / 1000.0;
     let w = pass(&ctx, 0.0, None, false, None);
     let _ = pass(&ctx, 0.0, Some(w.a.center()), false, None);
@@ -683,19 +683,337 @@ fn under_none_a_key_leaves_a_waiting_tooltip() -> TestResult {
     Ok(())
 }
 
+/// A step of the wheel by `y` points.
+fn wheel(y: f32) -> egui::Event {
+    egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, y),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+/// A click of `button` at `pos`.
+fn click(pos: egui::Pos2, button: egui::PointerButton) -> Vec<egui::Event> {
+    [true, false]
+        .map(|pressed| egui::Event::PointerButton {
+            pos,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        })
+        .to_vec()
+}
+
+/// A context whose theme states `rule`, or no `tooltip.dismissal`, and GNOME's times: a tooltip
+/// after 700 ms, the next one after 61 within 500 ms of the last one's closing, each gone with
+/// the pointer.
+fn ruled(rule: Option<&str>) -> Result<egui::Context, Box<dyn std::error::Error>> {
+    let stated = rule.map_or(String::new(), |rule| {
+        format!("[widgets.tooltip]\ndismissal = \"{rule}\"\n")
+    });
+    let patch = native_theme::ThemePatch::from_toml(&stated)?;
+    let theme = NtTheme::preset(Preset::Material3)
+        .with_patch(patch)
+        .with_transform(|r| {
+            r.timings.tooltip_show_ms = Some(700);
+            r.timings.tooltip_reshow_ms = Some(500);
+            r.timings.tooltip_reshow_delay_ms = Some(61);
+            r.timings.tooltip_linger_ms = Some(0);
+            r.timings.tooltip_reshow_from = Some(TooltipReshowFrom::Closed);
+        });
+    let ctx = egui::Context::default();
+    crate::install_tests::theme_atlas(&theme)?.install(&ctx);
+    ctx.set_theme(egui::Theme::Light);
+    Ok(ctx)
+}
+
+/// The first widget's tooltip open under `rule`, and a second later `events`, which are given the
+/// widget's centre: the context, the events' pass and its time.
+fn open_then(
+    rule: Option<&str>,
+    events: impl Fn(egui::Pos2) -> Vec<egui::Event>,
+) -> Result<(egui::Context, Widgets, f64), Box<dyn std::error::Error>> {
+    let ctx = ruled(rule)?;
+    let at = first_shown(&ctx, |w| w.a.center(), 0, (0.0, 2.0), None).ok_or("never shown")? + 1.0;
+    let w = pass(&ctx, at - 0.01, None, false, None);
+    assert!(w.shown[0], "the premise");
+    let (w, _) = run(&ctx, at, events(w.a.center()), None, true);
+    Ok((ctx, w, at))
+}
+
+/// Events at a place, and what they are.
+type Act = (&'static str, fn(egui::Pos2) -> Vec<egui::Event>);
+
+const PRIMARY: Act = ("a click", |at| click(at, egui::PointerButton::Primary));
+const SECONDARY: Act = ("a right click", |at| {
+    click(at, egui::PointerButton::Secondary)
+});
+const WHEEL: Act = ("the wheel", |_| vec![wheel(-10.0)]);
+const LETTER: Act = ("a letter", |_| vec![key(egui::Key::A)]);
+const SHIFT: Act = ("Shift alone", |_| {
+    vec![egui::Event::ModifiersChanged(egui::Modifiers::SHIFT)]
+});
+const LEFT: Act = ("the window left", |_| {
+    vec![egui::Event::WindowFocused(false)]
+});
+
+/// Under `GtkTooltip` a click of either button, a key and the wheel close the tooltip; at rest it
+/// stays away, and a movement on the same widget brings it back, after the short delay within
+/// 500 ms of the closing and the whole one later (GN-92.19, GN-92.20). The window's loss of the
+/// focus closes nothing (GN-92.21).
+#[test]
+fn gtk_s_tooltip_comes_back_at_the_next_movement() -> TestResult {
+    for (what, events) in [PRIMARY, SECONDARY, WHEEL, LETTER, SHIFT] {
+        for (later, delay) in [(0.2, 0.061), (0.8, 0.7)] {
+            let (ctx, w, at) = open_then(Some("gtk_tooltip"), events)?;
+            assert!(!w.shown[0], "{what}: closed");
+            let moved = at + later;
+            // no pass in the last 0.1 s before the move, which egui's velocity counts
+            let rest = (at, moved - 0.11);
+            assert_eq!(shows_at(&ctx, 0, rest), None, "{what}: back at rest");
+            let to = w.a.center() + egui::vec2(3.0, 0.0);
+            let _ = pass(&ctx, moved, Some(to), false, None);
+            let back = shows_at(&ctx, 0, (moved, moved + 2.0)).ok_or(what)?;
+            assert!(
+                (back - moved - delay).abs() <= 0.0025,
+                "{what}: back after {}, not {delay}",
+                back - moved
+            );
+        }
+    }
+    let (ctx, w, at) = open_then(Some("gtk_tooltip"), LEFT.1)?;
+    assert!(w.shown[0], "the window left");
+    assert!(pass(&ctx, at + 1.0, None, false, None).shown[0]);
+    Ok(())
+}
+
+/// What closes a tooltip leaves the time of the short delay running but under `QToolTip`: the next
+/// widget's comes after 61 ms, and the wheel does not hold it back (GN-92.19, W-126). Held by
+/// egui for a whole delay after the wheel, it came 700 ms after that.
+#[test]
+fn the_next_tooltip_comes_soon_after_what_closed_the_last() -> TestResult {
+    for (rule, acts, delay) in [
+        (None, vec![PRIMARY, WHEEL], 0.061),
+        (
+            Some("gtk_tooltip"),
+            vec![PRIMARY, SECONDARY, WHEEL, LETTER, SHIFT, LEFT],
+            0.061,
+        ),
+        (Some("win_ui_tool_tip"), vec![PRIMARY, WHEEL], 0.061),
+        (Some("q_tool_tip"), vec![PRIMARY, WHEEL], 0.7),
+    ] {
+        for (what, events) in acts {
+            let (ctx, w, at) = open_then(rule, events)?;
+            let moved = at + 0.2;
+            let _ = pass(&ctx, moved, Some(w.b.center()), false, None);
+            let second = shows_at(&ctx, 1, (moved, moved + 2.0)).ok_or(what)?;
+            assert!(
+                (second - moved - delay).abs() <= 0.0025,
+                "{rule:?}, {what}: the second after {}, not {delay}",
+                second - moved
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Under `WinUiToolTip` the primary button's press and Ctrl alone, at its release, close the
+/// tooltip until the pointer has left its widget; the other button, the wheel where nothing
+/// scrolls, another key, Ctrl with one and the window's loss of the focus leave it (W-125, W-126).
+#[test]
+fn winui_s_tooltip_goes_with_a_press_and_ctrl() -> TestResult {
+    const CTRL: egui::Event = egui::Event::ModifiersChanged(egui::Modifiers::CTRL);
+    const FREE: egui::Event = egui::Event::ModifiersChanged(egui::Modifiers::NONE);
+    let rule = Some("win_ui_tool_tip");
+    let closing: [Act; 2] = [
+        PRIMARY,
+        ("Ctrl alone", |_| {
+            vec![key(egui::Key::ControlLeft), CTRL, FREE]
+        }),
+    ];
+    for (what, events) in closing {
+        let (ctx, w, at) = open_then(rule, events)?;
+        assert!(!w.shown[0], "{what}: closed");
+        let moved = at + 0.2;
+        let to = w.a.center() + egui::vec2(3.0, 0.0);
+        let _ = pass(&ctx, moved, Some(to), false, None);
+        let left = moved + 1.5;
+        assert_eq!(shows_at(&ctx, 0, (moved, left)), None, "{what}: on it");
+        let _ = pass(&ctx, left, Some(egui::pos2(700.0, 500.0)), false, None);
+        let _ = pass(&ctx, left + 0.1, None, false, None);
+        let again = first_shown(&ctx, |w| w.a.center(), 0, (left + 1.0, left + 3.0), None);
+        assert!(again.is_some(), "{what}: come back");
+    }
+    let leaving: [Act; 8] = [
+        SECONDARY,
+        WHEEL,
+        LETTER,
+        SHIFT,
+        LEFT,
+        ("Ctrl held", |_| vec![CTRL]),
+        ("Ctrl+C", |_| vec![CTRL, egui::Event::Copy, FREE]),
+        ("Ctrl after Shift", |_| {
+            let both = egui::Modifiers::CTRL | egui::Modifiers::SHIFT;
+            vec![
+                egui::Event::ModifiersChanged(egui::Modifiers::SHIFT),
+                egui::Event::ModifiersChanged(both),
+                CTRL,
+                FREE,
+            ]
+        }),
+    ];
+    for (what, events) in leaving {
+        let (ctx, w, at) = open_then(rule, events)?;
+        assert!(w.shown[0], "{what}: open");
+        assert!(
+            pass(&ctx, at + 0.1, None, false, None).shown[0],
+            "{what}: still open"
+        );
+    }
+    // pressed in one pass, let go in another
+    let (ctx, _, at) = open_then(rule, |_| vec![CTRL])?;
+    let (w, _) = run(&ctx, at + 0.1, vec![FREE], None, true);
+    assert!(!w.shown[0], "let go later");
+    Ok(())
+}
+
+/// Under `WinUiToolTip` the tooltip goes as its widget loses the focus, to another widget or with
+/// the window, and stays as the widget gains it (W-125).
+#[test]
+fn winui_s_tooltip_goes_with_its_widget_s_focus() -> TestResult {
+    for (what, event) in [
+        ("Tab", key(egui::Key::Tab)),
+        ("the window left", egui::Event::WindowFocused(false)),
+    ] {
+        let (ctx, w, at) = open_then(Some("win_ui_tool_tip"), |_| vec![key(egui::Key::Tab)])?;
+        assert!(w.shown[0], "{what}: as it gains the focus");
+        assert!(pass(&ctx, at + 0.1, None, false, None).shown[0], "{what}");
+        let focused = ctx.memory(|m| m.focused());
+        assert!(focused.is_some() && focused == w.a_id, "the first's focus");
+        let _ = run(&ctx, at + 0.2, vec![event], None, true);
+        assert!(
+            !pass(&ctx, at + 0.21, None, false, None).shown[0],
+            "{what}: closed"
+        );
+    }
+    Ok(())
+}
+
+/// Under `WinUiToolTip` the wheel closes the tooltip where it scrolls its widget, though the
+/// pointer is on it still (W-125).
+#[test]
+fn winui_s_tooltip_goes_as_its_widget_moves() -> TestResult {
+    let ctx = ruled(Some("win_ui_tool_tip"))?;
+    let pass = |time: f64, events: Vec<egui::Event>| {
+        let mut got = (false, egui::Rect::NOTHING);
+        scene(&ctx, (time, true), events, |ui| {
+            egui::ScrollArea::vertical()
+                .max_height(60.0)
+                .show(ui, |ui| {
+                    let button = ui.add_sized(egui::vec2(200.0, 50.0), egui::Button::new("A"));
+                    got.1 = button.rect;
+                    got.0 = native_tooltip(&button).show(|ui| ui.label("tip")).is_some();
+                    ui.add_space(400.0);
+                });
+        });
+        got
+    };
+    let (_, rect) = pass(0.0, vec![]);
+    let on = rect.center();
+    let _ = pass(0.1, vec![egui::Event::PointerMoved(on)]);
+    let _ = pass(0.9, vec![]);
+    assert!(pass(1.0, vec![]).0, "the premise");
+    let _ = pass(1.1, vec![wheel(-10.0)]);
+    let mut last = (true, rect);
+    for ms in (20..1000).step_by(20) {
+        last = pass(1.1 + f64::from(ms) / 1000.0, vec![]);
+    }
+    assert!(last.1.contains(on) && last.1.min != rect.min, "{last:?}");
+    assert!(!last.0, "closed");
+    Ok(())
+}
+
+/// Under `WinUiToolTip` (W-126) the row round a pressed button gets its own tooltip from the
+/// pointer's next movement on the button, and the button's does not come back; at rest, and after
+/// Ctrl alone, neither comes. Without the button's entry kept beside the row's in
+/// `Shown::hidden` the button's comes back; without `Hidden::passes` the row's never comes.
+#[test]
+fn winui_s_row_takes_over_from_its_pressed_button() -> TestResult {
+    for pressed in [true, false] {
+        let ctx = ruled(Some("win_ui_tool_tip"))?;
+        let pass = |time: f64, events: Vec<egui::Event>| {
+            let mut got = ([false; 2], egui::Pos2::ZERO);
+            scene(&ctx, (time, true), events, |ui| {
+                let tip =
+                    |r: &egui::Response| native_tooltip(r).show(|ui| ui.label("tip")).is_some();
+                let row = egui::UiBuilder::new().sense(egui::Sense::click());
+                let row = ui.scope_builder(row, |ui| {
+                    let button = ui.button("A button");
+                    got.1 = button.rect.center();
+                    got.0[0] = tip(&button);
+                });
+                got.0[1] = tip(&row.response);
+            });
+            got
+        };
+        let any = |from: f64, to: f64| {
+            let mut seen = [false; 2];
+            let mut time = from;
+            while time < to {
+                time += 0.01;
+                let (shown, _) = pass(time, vec![]);
+                seen = [seen[0] || shown[0], seen[1] || shown[1]];
+            }
+            seen
+        };
+        let (_, on) = pass(0.0, vec![]);
+        let _ = pass(0.1, vec![egui::Event::PointerMoved(on)]);
+        assert_eq!(any(0.1, 1.5), [true, false], "the premise");
+        let events = if pressed {
+            click(on, egui::PointerButton::Primary)
+        } else {
+            [egui::Modifiers::CTRL, egui::Modifiers::NONE]
+                .map(egui::Event::ModifiersChanged)
+                .to_vec()
+        };
+        let _ = pass(1.6, events);
+        assert_eq!(any(1.6, 4.0), [false; 2], "pressed {pressed}: at rest");
+        let by = on + egui::vec2(3.0, 0.0);
+        let _ = pass(4.1, vec![egui::Event::PointerMoved(by)]);
+        let seen = any(4.1, 6.0);
+        assert_eq!(seen, [false, pressed], "pressed {pressed}: moved");
+    }
+    Ok(())
+}
+
+/// Under `WinUiToolTip` the wheel puts off no first tooltip still to come where it scrolls
+/// nothing (W-125): egui's own refuses one for its whole delay after a step.
+#[test]
+fn winui_s_waiting_tooltip_takes_no_notice_of_the_wheel() -> TestResult {
+    let ctx = ruled(Some("win_ui_tool_tip"))?;
+    let w = pass(&ctx, 0.0, None, false, None);
+    let _ = pass(&ctx, 0.1, Some(w.a.center()), false, None);
+    let _ = run(&ctx, 0.6, vec![wheel(-10.0)], None, true);
+    assert!(
+        !pass(&ctx, 0.79, None, false, None).shown[0],
+        "700 ms from the move"
+    );
+    let mut shown = false;
+    for ms in (800..900).step_by(10) {
+        shown |= pass(&ctx, f64::from(ms) / 1000.0, None, false, None).shown[0];
+    }
+    assert!(shown, "not 700 ms from the wheel");
+    Ok(())
+}
+
 /// The wheel and a change of focus close an open tooltip at once (K98).
 #[test]
 fn the_wheel_and_a_focus_change_close_the_tooltip() -> TestResult {
     let (_, r) = kde()?;
     let show = s(r.timings.tooltip_show_ms);
-    let wheel = egui::Event::MouseWheel {
-        unit: egui::MouseWheelUnit::Point,
-        delta: egui::vec2(0.0, -10.0),
-        phase: egui::TouchPhase::Move,
-        source: egui::MouseWheelSource::Unknown,
-        modifiers: egui::Modifiers::NONE,
-    };
-    for (case, event) in [("wheel", wheel), ("focus", key(egui::Key::Tab))] {
+    for (case, event) in [("wheel", wheel(-10.0)), ("focus", key(egui::Key::Tab))] {
         let (ctx, _) = kde()?;
         let first =
             first_shown(&ctx, |w| w.a.center(), 0, (0.0, 2.0 * show), None).ok_or("never shown")?;
@@ -720,25 +1038,25 @@ fn the_wheel_and_a_focus_change_close_the_tooltip() -> TestResult {
     Ok(())
 }
 
-/// Where the theme states no `tooltip.dismissal` (adwaita, which states `tooltip_show_ms`) a
+/// Where the theme states no `tooltip.dismissal` (macos-tahoe, which states `tooltip_show_ms`) a
 /// change of the focus does not close the tooltip: egui's own hides it after a click or a scroll
 /// alone (`Tooltip::should_show_tooltip`), and the wheel closes it still.
 #[test]
 fn under_none_a_focus_change_keeps_the_tooltip() -> TestResult {
-    let adwaita = || -> Result<egui::Context, Box<dyn std::error::Error>> {
+    let macos = || -> Result<egui::Context, Box<dyn std::error::Error>> {
         let ctx = egui::Context::default();
-        crate::install_tests::preset_atlas(Preset::Adwaita)?.install(&ctx);
+        crate::install_tests::preset_atlas(Preset::MacosTahoe)?.install(&ctx);
         ctx.set_theme(egui::Theme::Light);
         Ok(ctx)
     };
-    let r = NtTheme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
+    let r = NtTheme::preset(Preset::MacosTahoe).resolve(&ThemeContext::light());
     assert_eq!(r.tooltip.dismissal, None);
     let show = f64::from(
         r.timings
             .tooltip_show_ms
-            .ok_or("adwaita states no show time")?,
+            .ok_or("macos-tahoe states no show time")?,
     ) / 1000.0;
-    let ctx = adwaita()?;
+    let ctx = macos()?;
     let first =
         first_shown(&ctx, |w| w.a.center(), 0, (0.0, 2.0 * show), None).ok_or("never shown")?;
     assert!(pass(&ctx, first + 0.01, None, false, None).shown[0]);

@@ -110,7 +110,7 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
             transitions: homes!(
                 "switch.thumb",
                 "",
-                [HOVER, PRESSED, FOCUSED, FOCUS_VISIBLE, CHECKED, DISABLED]
+                [HOVER, FOCUSED, FOCUS_VISIBLE, CHECKED, DISABLED]
             ),
             fades: "switch.thumb(NONE).fades",
             drawn: PartStated::default(),

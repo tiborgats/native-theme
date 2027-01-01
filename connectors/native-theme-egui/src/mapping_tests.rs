@@ -213,10 +213,10 @@ fn every_home_has_exactly_one_row_and_every_row_is_well_formed()
         652,
         "the homes the rows held when they were re-keyed"
     );
-    assert_eq!(MODEL_ONLY.len(), 579, "the homes of the 0.8.0 model alone");
+    assert_eq!(MODEL_ONLY.len(), 580, "the homes of the 0.8.0 model alone");
     assert_eq!(
         homes.len(),
-        1231,
+        1232,
         "HOMES and MODEL_ONLY name each home once"
     );
 
@@ -539,7 +539,7 @@ fn verdict_totals_match_the_specification() {
         [29, 3, 55, 21],
         [8, 76, 53, 95],
         [15, 150, 46, 94],
-        [3, 87, 63, 80],
+        [3, 87, 63, 81],
         [5, 39, 54, 68],
         [0, 98, 39, 50],
     ];
@@ -553,7 +553,7 @@ fn verdict_totals_match_the_specification() {
     }
     assert!(!counts.contains_key(&None), "a home outside the six groups");
     assert_eq!(tags.get("source-side gap").copied(), None);
-    assert_eq!(tags.get("widgets-crate").copied(), Some(301));
+    assert_eq!(tags.get("widgets-crate").copied(), Some(302));
     assert_eq!(tags.get("egui-limited").copied(), Some(105));
     assert_eq!(
         tags.get("source-void").copied(),
@@ -2181,6 +2181,8 @@ const MODEL_ONLY: &[&str] = &[
     // the marks a menu draws in shapes of its own
     "menu.check_shape",
     "menu.submenu_arrow_shape",
+    // the box behind an editable drop-down's arrow
+    "combo_box.edit_arrow_area(NONE).fill",
     // a drop-down's list's room round its field
     "combo_box.edit_list_as_plain",
     "combo_box.list(NONE).margin.bottom",

@@ -6401,14 +6401,70 @@ fn an_editable_combo_box_s_field_takes_the_edit_focus_ring()
             "editable {editable}: the edit_focus ring"
         );
     }
-    let atlas = preset_atlas(Preset::Adwaita)?;
+    let atlas = preset_atlas(Preset::Windows11)?;
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let scheme = atlas.scheme(theme);
         assert_eq!(
             scheme.edit_rings,
             scheme.part_rings(Role::ComboBox, RoleVariant::Normal),
-            "{theme:?}: adwaita states no combo_box.edit_focus"
+            "{theme:?}: windows-11 states no combo_box.edit_focus"
         );
+    }
+    Ok(())
+}
+
+/// GN-92.28: under adwaita what is focused in an editable combo box's scope and is no text field,
+/// its arrow, has `combo_box.edit_arrow_focus`'s ring after a key alone, round the shape
+/// registered for it, and the field `combo_box.edit_focus`'s; kde-breeze states none for the
+/// arrow.
+#[test]
+fn an_editable_combo_box_s_arrow_takes_the_edit_arrow_focus_ring()
+-> Result<(), Box<dyn std::error::Error>> {
+    use crate::plugin::PartRing;
+    let kde = preset_atlas(Preset::KdeBreeze)?;
+    assert_eq!(kde.scheme(egui::Theme::Light).edit_arrow_rings, None);
+    let (ctx, atlas, probe) = ring_harness(Preset::Adwaita)?;
+    let own = atlas.scheme(ctx.theme()).edit_arrow_rings;
+    let Some(PartRing::Own(Some(own))) = own.map(|rings| rings.keyboard) else {
+        return Err("adwaita's edit_arrow_focus gives no ring".into());
+    };
+    assert!(own.keyboard_only, "GN-92.28: after a key alone");
+    for by_key in [true, false] {
+        let mut part = egui::Rect::NOTHING;
+        let mut text = String::from("text");
+        let mut show = |ui: &mut egui::Ui| {
+            in_window(ui, |ui| {
+                ui.native_scope(Role::Input, RoleVariant::Normal, |ui| {
+                    crate::ring_as_editable_combo_box(ui);
+                    let field = ui.text_edit_singleline(&mut text);
+                    part = field.rect.with_min_x(field.rect.right() - 36.0);
+                    let id = field.id.with("arrow");
+                    let arrow = ui.interact(part, id, egui::Sense::click());
+                    let square = egui::CornerRadius::ZERO;
+                    crate::register_focus_shape(ui.ctx(), id, part, square);
+                    arrow
+                })
+                .inner
+            })
+        };
+        let first = pass_ui(&ctx, egui::RawInput::default(), &mut show);
+        watch(&probe, &[first.layer_id]);
+        let input = if by_key {
+            tab_press()
+        } else {
+            primary(first.rect.center(), true)
+        };
+        let _ = pass_ui(&ctx, input, &mut show);
+        ctx.memory_mut(|m| m.request_focus(first.id));
+        let _ = pass_ui(&ctx, egui::RawInput::default(), &mut show);
+        let rings = rings_on(&seen(&probe), first.layer_id, own.stroke);
+        let round: Vec<egui::Rect> = rings.iter().map(|ring| ring.rect).collect();
+        let stated = if by_key {
+            vec![part.expand(own.offset)]
+        } else {
+            vec![]
+        };
+        assert_eq!(round, stated, "by a key: {by_key}");
     }
     Ok(())
 }

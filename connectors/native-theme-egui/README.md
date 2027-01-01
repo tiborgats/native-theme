@@ -320,10 +320,18 @@ reaches is then shown a frame later where the passes run out.
   `tooltip_reshow_ms` of the last one's showing, or of its closing where
   `tooltip_reshow_from` is `closed`, after its short delay, closing after `tooltip_hide_ms`,
   lingering `tooltip_linger_ms` after the pointer leaves, and closing at once
-  on a click or the wheel; where `tooltip.dismissal` is `q_tool_tip`
-  (kde-breeze, K98) at a change of focus or of the active window too.
-  A key, Shift alone too, then cancels a tooltip that still waits, until the
-  pointer moves (K1284), and leaves an open one.
+  as `tooltip.dismissal` says: `q_tool_tip` (kde-breeze, K98) on a click, the
+  wheel, and a change of focus or of the active window, where a key, Shift
+  alone too, cancels a tooltip that still waits, until the pointer moves
+  (K1284), and leaves an open one; `gtk_tooltip` (adwaita, GN-92.19 to
+  GN-92.21) on a click, a key or the wheel, the pointer's next movement on the
+  widget starting its wait anew; `win_ui_tool_tip` (windows-11, W-125, W-126)
+  on the primary button's press, Ctrl alone at its release, the widget's
+  losing the focus and its moving, until the pointer has left it, the tooltip
+  of its container coming at the pointer's next movement but after Ctrl (a
+  container is a `Ui`'s response: egui knows no other); stated none,
+  on a click or the wheel. After a click egui itself shows no tooltip before
+  the pointer has moved a tenth of a second or more later.
   `response.on_native_hover_text(text)`
   (`NativeThemeResponseExt`) shows a label in it, kept longer for a long text
   by `tooltip_hide_per_char`. A time the theme leaves unstated is egui's own.
@@ -1194,7 +1202,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   has the focus, however the focus came, and is back at the next one; after a
   click with no key since, it stays. A
   focus line (`FocusKind::Underline`) goes and comes back by the same rule; a
-  widget of your own asks `focus_in_time` for it. Where a ring states a
+  widget of your own asks `focus_in_time` for it. A press gives a focus that
+  follows no key; a widget of your own that is ringed after a press too, where
+  a key was pressed last before it, as the arrow of GTK's editable combo box,
+  calls `focus_as_before_press` with its `request_focus`. Where a ring states a
   `transition`, its opacity comes along it, and where it states an
   `exit_transition`, it goes along that one, the ring of the widget the focus
   leaves as the next one's comes; with none, or one of 0 ms (macOS's going), it
@@ -1242,7 +1253,9 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   box's field, a text field in a `Role::Input` scope, takes
   `combo_box.edit_focus` where the theme states it, else `combo_box.field`'s
   ring, once its scope's `Ui` is passed to `ring_as_editable_combo_box`, as
-  `native-theme-egui-widgets`' editable `ComboBox` does (K948). A field whose
+  `native-theme-egui-widgets`' editable `ComboBox` does (K948); its arrow there,
+  whatever is no text field, takes `combo_box.edit_arrow_focus` where the theme
+  states it (GN-92.28). A field whose
   frame `text_area_frame` gave takes `text_area.field`'s ring, the global one
   where that states none.
 - **The caret's blink:** egui paints the caret or leaves it out, for ever. Where

@@ -1007,6 +1007,9 @@ fn bare_row<'a>(
         // The id egui's `Button::atom_ui` gives the row: the scope's next.
         let id = ui.next_auto_id();
         let (is_current, shown) = current_row(ui, id, selected);
+        // the list of GTK's editable drop-down has one current row too, the one with the focus
+        let lit = gtk::lit(ui, id);
+        let is_current = lit.unwrap_or(is_current);
         let reveal = |response: egui::Response| {
             if shown {
                 response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
@@ -1027,7 +1030,7 @@ fn bare_row<'a>(
             plain_mark(ui, &response, is_current, label);
             return whole(reveal(response));
         };
-        let qt = lights_one_row(r);
+        let qt = lights_one_row(r) || lit.is_some();
         let state = if !qt {
             // the chosen row has a look of its own beside the pointer's, where the theme states it
             let chosen = if selected {

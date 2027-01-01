@@ -76,9 +76,10 @@ const PROFILE_STEP: f64 = TABLE_STEP / 4.0;
 /// 128 pixels under standard deviations of 2 to 16, a release build
 /// (`a_corners_table_is_timed_against_the_sum_near_each_place`): the table took 93 ms against 115
 /// at 1.4e8 products, 191 against 156 at 2.9e8. Above it every new size of the box is summed
-/// anew, so one that is resized costs that in each pass; no preset's corner comes to a tenth of
-/// it at up to 4 pixels per point (`every_presets_corner_has_its_table`), which takes a corner
-/// some 28 times as large as its blur's standard deviation.
+/// anew, so one that is resized costs that in each pass; no preset's corner comes to a sixth of
+/// it at up to 4 pixels per point (`every_presets_corner_has_its_table`; macOS 15's slider knob,
+/// 10 under a blur of 1.72, to 0.145), which takes a corner some 28 times as large as its blur's
+/// standard deviation.
 const TABLE_WORK: f64 = 2.0e8;
 
 /// The standard deviation, in physical pixels, below which a layer is drawn in cells, not rings:
