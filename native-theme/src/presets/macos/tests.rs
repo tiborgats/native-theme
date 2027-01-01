@@ -74,10 +74,103 @@ fn the_constant_colours_are_their_8_bit_channels() {
         MONTEREY_DARK.switch_thumb.to_srgb8(),
         [0xff, 0xff, 0xff, 0xbf]
     );
-    assert_eq!(
-        TAHOE_DARK.slider_disabled_fill.to_srgb8(),
-        [0xff, 0xff, 0xff, 0x1f]
-    );
+    assert_eq!(TAHOE_DARK.slider_track.to_srgb8(), [0xff, 0xff, 0xff, 0x19]);
+}
+
+/// What lies on a translucent track is stated as its own layer: with the
+/// track's under it, it gives the colour read, which held both (macos.md 95,
+/// 107, 108; macos-rows.md MAC-50.4, MAC-51.2, MAC-57.6, MAC-57.7, MAC-58.51;
+/// platform-facts.md §2.9). Stated as read, each would hold the track twice:
+/// the selected segment of macOS 15 in dark was #777777, not #707070, on the
+/// window's #323232.
+#[test]
+fn a_part_on_a_translucent_track_gives_what_was_read_of_the_two() {
+    for (preset, scheme, selected, pressed, separator, slider) in [
+        (
+            Preset::MacosMonterey,
+            Scheme::Light,
+            Some((0xffff_ffff, 0xf0f0_f0ff)),
+            0xf0f0_f0ff,
+            0x0000_0026,
+            0x0000_0007,
+        ),
+        (
+            Preset::MacosMonterey,
+            Scheme::Dark,
+            Some((0xe3e3_e35a, 0xfdfd_fd65)),
+            0xffff_ff64,
+            0x3636_3634,
+            0xffff_ff0d,
+        ),
+        (
+            Preset::MacosTahoe,
+            Scheme::Light,
+            None,
+            0x0000_003f,
+            0x0000_002a,
+            0x0000_0020,
+        ),
+        (
+            Preset::MacosTahoe,
+            Scheme::Dark,
+            None,
+            0xffff_ff3f,
+            0xffff_ff2a,
+            0xffff_ff1f,
+        ),
+        (
+            Preset::MacosGoldenGate,
+            Scheme::Light,
+            None,
+            0x0000_003a,
+            0x0000_004a,
+            0x0000_0027,
+        ),
+        (
+            Preset::MacosGoldenGate,
+            Scheme::Dark,
+            None,
+            0xffff_ff3a,
+            0xffff_ff4a,
+            0xffff_ff22,
+        ),
+    ] {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let (held, off) = (WidgetState::PRESSED, WidgetState::DISABLED);
+        let control = &theme.segmented_control;
+        let track = control.track(WidgetState::NONE).fill;
+        let segment = |state| control.segment(state).fill;
+        let mut layers = vec![
+            ("pressed", &track, segment(held), pressed),
+            (
+                "separator",
+                &track,
+                control.separator(WidgetState::NONE).fill,
+                separator,
+            ),
+        ];
+        if let Some((rest, selected_held)) = selected {
+            let on = WidgetState::SELECTED;
+            layers.push(("selected", &track, segment(on), rest));
+            layers.push(("selected, held", &track, segment(on | held), selected_held));
+        }
+        let groove = theme.slider.track(off).fill;
+        layers.push((
+            "slider",
+            &groove,
+            theme.slider.active_track(off).fill,
+            slider,
+        ));
+        for (name, under, layer, want) in layers {
+            let both = solid(&layer)
+                .zip(solid(under))
+                .map(|(layer, under)| layer.composite_over(under));
+            assert!(
+                within(both, want, 1),
+                "{preset:?} {scheme:?} {name}: {both:?}"
+            );
+        }
+    }
 }
 
 /// The destructive button is lettered in its red until it is disabled, on
@@ -123,6 +216,15 @@ fn a_destructive_button_is_lettered_in_its_red_until_disabled() {
         let disabled = WidgetState::DISABLED;
         assert_eq!(red(disabled).label.color, plain(disabled).label.color);
         assert_eq!(red(disabled).body.fill, plain(disabled).body.fill);
+        // Switched on, it is the plain toggle (macos-rows.md MAC-50.9): its red would stand on the
+        // accent's fill, and its tint in the fill's place.
+        let on = WidgetState::CHECKED;
+        for state in [on, on | WidgetState::HOVER, on | WidgetState::PRESSED] {
+            let (red, plain) = (red(state), plain(state));
+            let at = format!("{preset:?} {scheme:?} {state:?}");
+            assert_eq!(red.label.color, plain.label.color, "{at}");
+            assert_eq!(red.body.fill, plain.body.fill, "{at}");
+        }
     }
 }
 
@@ -217,8 +319,9 @@ fn the_text_field_s_line_halves_when_disabled() {
 }
 
 /// The segmented control's line and separators as read in each scheme
-/// (macos.md 95, 107, 108): unstated in dark, the line would be the
-/// separator colour's and the segments would run into each other.
+/// (macos.md 95, 107, 108), the separators with the track under them: unstated
+/// in dark, the line would be the separator colour's and the segments would
+/// run into each other.
 #[test]
 fn the_segmented_control_has_its_line_and_separators_in_both_schemes() {
     for (preset, scheme, line, separator) in [
@@ -248,7 +351,10 @@ fn the_segmented_control_has_its_line_and_separators_in_both_schemes() {
         let track = control.track(WidgetState::NONE);
         assert_eq!(PartProp::Stroke(track.stroke), line, "{preset:?}");
         let between = control.separator(WidgetState::NONE);
-        assert_eq!(solid(&between.fill), Some(srgb8(separator)), "{preset:?}");
+        let read = solid(&between.fill)
+            .zip(solid(&track.fill))
+            .map(|(line, track)| line.composite_over(track));
+        assert!(within(read, separator, 1), "{preset:?} {read:?}");
     }
 }
 
@@ -3659,17 +3765,25 @@ fn the_eight_accents_have_their_own_flat_colours() {
             }
             let want = (filled[column] << 8) | if graphite { graphite_filled } else { 0xff };
             let slider = |state| theme.slider.active_track(state).fill;
-            for paint in [
-                slider(WidgetState::NONE),
-                slider(WidgetState::PRESSED),
-                theme.progress_bar.fill(WidgetState::NONE).fill,
+            // Graphite's white in dark was read with the groove under it.
+            let on = |layer: &Paint, under: &Paint| {
+                solid(layer)
+                    .zip(solid(under))
+                    .map(|(layer, under)| layer.composite_over(under))
+            };
+            let none = WidgetState::NONE;
+            let (groove, bar) = (theme.slider.track(none), theme.progress_bar.track(none));
+            for got in [
+                on(&slider(none), &groove.fill),
+                on(&slider(WidgetState::PRESSED), &groove.fill),
+                on(&theme.progress_bar.fill(none).fill, &bar.fill),
             ] {
-                let got = solid(&paint);
                 assert!(within(got, want, 1), "{scheme:?} {accent:06x}: {got:?}");
             }
             if graphite && dark {
-                let square = solid(&theme.combo_box.arrow_area(WidgetState::NONE).fill);
-                assert!(within(square, 0xffff_ffa0, 0), "{square:?}");
+                let field = theme.combo_box.field(none);
+                let square = on(&theme.combo_box.arrow_area(none).fill, &field.fill);
+                assert!(within(square, 0xffff_ffa0, 1), "{square:?}");
             }
         }
     }

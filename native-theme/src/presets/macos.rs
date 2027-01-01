@@ -959,8 +959,8 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     slider_thumb_pressed: Some(srgb8(0xf0f0_f0ff)),
     // `slider.disabled_fill_color`: platform-facts.md (§2.9): no value fill when disabled, the bar
     // black at alpha 7/255 on both sides of the knob (measured, os-probe run 40348854007,
-    // renders/aqua/slider-regular-disabled@2x.png); over background_color #e6e6e6
-    slider_disabled_fill: srgb8(0x0000_0007),
+    // renders/aqua/slider-regular-disabled@2x.png), the groove's own
+    slider_disabled_fill: layer_above(srgb8(0x0000_0007), srgb8(0x0000_0007)),
     // `slider.disabled_track_color`: platform-facts.md (§2.9): black at alpha 7/255 (measured, the
     // same render); over background_color #e6e6e6
     slider_disabled_track: Some(srgb8(0x0000_0007)),
@@ -1158,8 +1158,9 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `segmented_control.track`: black at alpha 13/255 in a line at 24/255 (measured, macos.md 107)
     segmented_track: srgb8(0x0000_000d),
     segmented_rim: Some(FieldEdge::all(srgb8(0x0000_0018))),
-    // `segmented_control.separator.fill`: black at alpha 38/255 (measured, macos.md 95, E28)
-    segment_separator: srgb8(0x0000_0026),
+    // `segmented_control.separator.fill`: black at alpha 38/255 with the track's 13/255 under it
+    // (measured, macos.md 95, 107, E28)
+    segment_separator: layer_above(srgb8(0x0000_0026), srgb8(0x0000_000d)),
     // `toolbar.button_icon(PRESSED).color`: #3c3c3c (measured, macos.md 34, E24)
     toolbar_icon_pressed: Some(srgb8(0x3c3c_3cff)),
     // `dialog.panel.fill`, `popover.panel.fill`: #eaeaea and #f6f6f6, Reduce Transparency on
@@ -1430,8 +1431,8 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `slider.disabled_fill_color`: soft_option interactive state colors (platform-facts.md
     // section 2.9 macOS) platform-facts.md (§2.9): no value fill when disabled, the bar white at
     // alpha 13/255 on both sides of the knob (measured, os-probe run 40348854007,
-    // renders/darkAqua/slider-regular-disabled@2x.png); over background_color #3c3c3c
-    slider_disabled_fill: srgb8(0xffff_ff0d),
+    // renders/darkAqua/slider-regular-disabled@2x.png), the groove's own
+    slider_disabled_fill: layer_above(srgb8(0xffff_ff0d), srgb8(0xffff_ff0d)),
     // `slider.disabled_track_color`: platform-facts.md (§2.9): white at alpha 13/255 (measured, the
     // same render); over background_color #3c3c3c
     slider_disabled_track: Some(srgb8(0xffff_ff0d)),
@@ -1500,17 +1501,20 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // measured/macos-rows.md MAC-CTL-3.1)
     combo_disabled: srgb8(0xffff_ff20),
     // `segmented_control.segment(SELECTED).fill`, `(SELECTED|PRESSED)`: a translucent white,
-    // #e3e3e35a, pressed #fdfdfd65, under every accent (measured, MAC-50.4; fits-accents.md, 2.3);
-    // over the window's #323232 it gives #707070, where os-probe run 40320895749 read #666666 on
-    // macOS 14
-    segmented_active: Some((srgb8(0xe3e3_e35a), srgb8(0xfdfd_fd65))),
+    // #e3e3e35a, pressed #fdfdfd65, with the track's #ffffff0d under it, under every accent
+    // (measured, MAC-50.4; fits-accents.md, 2.3; macos.md 107); over the window's #323232 the two
+    // give #707070, where os-probe run 40320895749 read #666666 on macOS 14
+    segmented_active: Some((
+        layer_above(srgb8(0xe3e3_e35a), srgb8(0xffff_ff0d)),
+        layer_above(srgb8(0xfdfd_fd65), srgb8(0xffff_ff0d)),
+    )),
     // `segmented_control.active_text_color`: platform-facts.md (§2.25): labelColor (probe); a key
     // window's selected label measures within one level of it over the segment on macOS 14 and 15
     // (os-probe run 40320895749, os-probe-macos-14/renders/key_window/darkAqua.png)
     segmented_active_foreground: Some(srgb8(0xffff_ffd8)),
     // `segmented_control.segment(PRESSED).fill`: an unselected segment pressed, white at alpha
-    // 100/255 (measured, os-probe run 45198750893, macOS 15, `*.pressed.segment` `fill`)
-    segment_pressed: srgb8(0xffff_ff64),
+    // 100/255 with the track's 13/255 under it (measured, measured/macos-rows.md MAC-51.2)
+    segment_pressed: layer_above(srgb8(0xffff_ff64), srgb8(0xffff_ff0d)),
     // `expander.arrow.color`: a DisclosureGroup's chevron, #ffffff, pressed alike (measured,
     // macos.md 15, 17)
     expander_arrow: srgb8(0xffff_ffff),
@@ -1636,10 +1640,11 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
         side: srgb8(0xe6e6_e61e),
         bottom: srgb8(0xffff_ff42),
     }),
-    // `segmented_control.separator.fill`: #36363634, the line between two segments neither of which
-    // is selected; the one beside the selected segment is #5a5a5a22 (measured, the same run,
-    // `darkAqua.normal.segment` `edge_right`, `edge_left`; measured/macos-rows.md MAC-51.2)
-    segment_separator: srgb8(0x3636_3634),
+    // `segmented_control.separator.fill`: #36363634 with the track's #ffffff0d under it, the line
+    // between two segments neither of which is selected; the one beside the selected segment is
+    // #5a5a5a22 (measured, the same run, `darkAqua.normal.segment` `edge_right`, `edge_left`;
+    // measured/macos-rows.md MAC-51.2)
+    segment_separator: layer_above(srgb8(0x3636_3634), srgb8(0xffff_ff0d)),
     // `toolbar.button_icon(PRESSED).color`: #e5e5e5 (measured, macos.md 34, E24)
     toolbar_icon_pressed: Some(srgb8(0xe5e5_e5ff)),
     // `dialog.panel.fill`, `popover.panel.fill`: #2c2c2c and #373737, Reduce Transparency on
@@ -1909,9 +1914,9 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     slider_thumb_pressed: None,
     // `slider.disabled_fill_color`: platform-facts.md (§2.9): no accent when disabled, the bar left
     // of the knob a grey darker than the track: #dfdfdf over the window's #ffffff in a key window
-    // (os-probe run 40348854007, os-probe-macos-26/probe.toml), black at alpha 32/255; over
-    // background_color #dfdfdf
-    slider_disabled_fill: srgb8(0x0000_0020),
+    // (os-probe run 40348854007, os-probe-macos-26/probe.toml), black at alpha 32/255 with the
+    // groove's 25/255 under it
+    slider_disabled_fill: layer_above(srgb8(0x0000_0020), srgb8(0x0000_0019)),
     slider_disabled_track: None,
     slider_disabled_thumb: None,
     // `spinner.fill_color`: platform-facts.md (§2.23): black fins at a graded alpha, the leading
@@ -1978,8 +1983,9 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     segmented_active: None,
     segmented_active_foreground: None,
     // `segmented_control.segment(PRESSED).fill`: an unselected segment pressed, black at alpha
-    // 63/255 (measured, os-probe run 45198750893, macOS 26, `*.pressed.segment` `fill`)
-    segment_pressed: srgb8(0x0000_003f),
+    // 63/255 with the track's 19/255 under it (measured, os-probe run 45198750893, macOS 26,
+    // `*.pressed.segment` `fill`)
+    segment_pressed: layer_above(srgb8(0x0000_003f), srgb8(0x0000_0013)),
     // `expander.arrow.color`: a DisclosureGroup's chevron, #bfbfbf over #ffffff, black at alpha
     // 64/255 (measured, macos.md 16)
     expander_arrow: srgb8(0x0000_0040),
@@ -2090,8 +2096,9 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `segmented_control.track.fill`: black at alpha 19/255, no line (measured, macos.md 108)
     segmented_track: srgb8(0x0000_0013),
     segmented_rim: None,
-    // `segmented_control.separator.fill`: black at alpha 42/255 (measured, macos.md 95, E28)
-    segment_separator: srgb8(0x0000_002a),
+    // `segmented_control.separator.fill`: black at alpha 42/255 with the track's 19/255 under it
+    // (measured, macos.md 95, 108, E28)
+    segment_separator: layer_above(srgb8(0x0000_002a), srgb8(0x0000_0013)),
     // `toolbar.button_icon(PRESSED).color`: not read on macOS 26
     toolbar_icon_pressed: None,
     // `dialog.panel.fill`, `popover.panel.fill`: #f2f2f2 both, Reduce Transparency on (measured,
@@ -2349,9 +2356,9 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     slider_thumb_pressed: None,
     // `slider.disabled_fill_color`: platform-facts.md (§2.9): no accent when disabled, the bar left
     // of the knob a grey lighter than the track: #393939 over the window's #1e1e1e in a key window
-    // (os-probe run 40348854007, os-probe-macos-26/probe.toml), white at alpha 31/255; over
-    // background_color #393939
-    slider_disabled_fill: srgb8(0xffff_ff1f),
+    // (os-probe run 40348854007, os-probe-macos-26/probe.toml), white at alpha 31/255 with the
+    // groove's 25/255 under it
+    slider_disabled_fill: layer_above(srgb8(0xffff_ff1f), srgb8(0xffff_ff19)),
     slider_disabled_track: None,
     slider_disabled_thumb: None,
     // `spinner.fill_color`: platform-facts.md (§2.23): white fins at a graded alpha, the leading
@@ -2421,8 +2428,9 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     segmented_active: None,
     segmented_active_foreground: None,
     // `segmented_control.segment(PRESSED).fill`: an unselected segment pressed, white at alpha
-    // 63/255 (measured, os-probe run 45198750893, macOS 26, `*.pressed.segment` `fill`)
-    segment_pressed: srgb8(0xffff_ff3f),
+    // 63/255 with the track's 19/255 under it (measured, os-probe run 45198750893, macOS 26,
+    // `*.pressed.segment` `fill`)
+    segment_pressed: layer_above(srgb8(0xffff_ff3f), srgb8(0xffff_ff13)),
     // `expander.arrow.color`: a DisclosureGroup's chevron, #ffffff, pressed alike (measured,
     // macos.md 16, 17)
     expander_arrow: srgb8(0xffff_ffff),
@@ -2534,9 +2542,10 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `segmented_control.track.fill`: white at alpha 19/255, no line (measured, macos.md 108)
     segmented_track: srgb8(0xffff_ff13),
     segmented_rim: None,
-    // `segmented_control.separator.fill`: white at alpha 42/255 (measured, macos.md 95, os-probe run
-    // 45198750893, macOS 26, `darkAqua.normal.segment` `edge_right`)
-    segment_separator: srgb8(0xffff_ff2a),
+    // `segmented_control.separator.fill`: white at alpha 42/255 with the track's 19/255 under it
+    // (measured, macos.md 95, 108, os-probe run 45198750893, macOS 26, `darkAqua.normal.segment`
+    // `edge_right`)
+    segment_separator: layer_above(srgb8(0xffff_ff2a), srgb8(0xffff_ff13)),
     // `toolbar.button_icon(PRESSED).color`: not read on macOS 26
     toolbar_icon_pressed: None,
     // `dialog.panel.fill`, `popover.panel.fill`: #141414 both, Reduce Transparency on (measured,
@@ -2589,7 +2598,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
 };
 
 /// `macos-golden-gate`'s light scheme: `macos-tahoe`'s but for what macOS 27
-/// was read to draw otherwise (measured/macos-rows.md, MAC-56 to MAC-59).
+/// was read to draw otherwise (measured/macos-rows.md, MAC-56.1 to MAC-59.5).
 /// What was not read on macOS 27 keeps `macos-tahoe`'s value.
 const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     // `checkbox.indicator(DISABLED|CHECKED).fill`, `radio.indicator(DISABLED|CHECKED).fill`:
@@ -2610,13 +2619,14 @@ const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
     // panel gives the #ffcdce and the #fbc9ca read (derived, measured/macos-rows.md MAC-58.11)
     button_destructive: Some(srgb8(0xff38_3c40)),
     // `slider.active_track(DISABLED).fill`: #d8d8d8 over the window's #ffffff, black at alpha 39/255
-    // (measured, measured/macos-rows.md MAC-58.51)
-    slider_disabled_fill: srgb8(0x0000_0027),
-    // `segmented_control.segment(PRESSED).fill`: #0000003a (measured, measured/macos-rows.md
-    // MAC-57.7)
-    segment_pressed: srgb8(0x0000_003a),
-    // `segmented_control.separator.fill`: #0000004a (measured, measured/macos-rows.md MAC-57.6)
-    segment_separator: srgb8(0x0000_004a),
+    // (measured, measured/macos-rows.md MAC-58.51) with the groove's 25/255 under it
+    slider_disabled_fill: layer_above(srgb8(0x0000_0027), srgb8(0x0000_0019)),
+    // `segmented_control.segment(PRESSED).fill`: #0000003a with the track's #00000013 under it
+    // (measured, measured/macos-rows.md MAC-57.7, macos.md 108)
+    segment_pressed: layer_above(srgb8(0x0000_003a), srgb8(0x0000_0013)),
+    // `segmented_control.separator.fill`: #0000004a with the track's #00000013 under it (measured,
+    // measured/macos-rows.md MAC-57.6)
+    segment_separator: layer_above(srgb8(0x0000_004a), srgb8(0x0000_0013)),
     // `tab.tab(PRESSED).fill`: #0000001d, the inside of the lens a held tab is, which is larger
     // than the tab (measured, measured/macos-rows.md MAC-57.10)
     tab_pressed: srgb8(0x0000_001d),
@@ -2709,13 +2719,14 @@ const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
     // measured/macos-rows.md MAC-57.3); a field drawn offscreen shows #ffffff17 (MAC-58.43)
     input_edge: FieldEdge::all(srgb8(0xffff_ff0c)),
     // `slider.active_track(DISABLED).fill`: #3c3c3c over the window's #1e1e1e, white at alpha 34/255
-    // (measured, measured/macos-rows.md MAC-58.51)
-    slider_disabled_fill: srgb8(0xffff_ff22),
-    // `segmented_control.segment(PRESSED).fill`: #ffffff3a (measured, measured/macos-rows.md
-    // MAC-57.7)
-    segment_pressed: srgb8(0xffff_ff3a),
-    // `segmented_control.separator.fill`: #ffffff4a (measured, measured/macos-rows.md MAC-57.6)
-    segment_separator: srgb8(0xffff_ff4a),
+    // (measured, measured/macos-rows.md MAC-58.51) with the groove's 25/255 under it
+    slider_disabled_fill: layer_above(srgb8(0xffff_ff22), srgb8(0xffff_ff19)),
+    // `segmented_control.segment(PRESSED).fill`: #ffffff3a with the track's #ffffff13 under it
+    // (measured, measured/macos-rows.md MAC-57.7, macos.md 108)
+    segment_pressed: layer_above(srgb8(0xffff_ff3a), srgb8(0xffff_ff13)),
+    // `segmented_control.separator.fill`: #ffffff4a with the track's #ffffff13 under it (measured,
+    // measured/macos-rows.md MAC-57.6)
+    segment_separator: layer_above(srgb8(0xffff_ff4a), srgb8(0xffff_ff13)),
     // `tab.tab(PRESSED).fill`: #a4a4a41c, the inside of the lens a held tab is, which is larger
     // than the tab (measured, measured/macos-rows.md MAC-57.10)
     tab_pressed: srgb8(0xa4a4_a41c),
@@ -3979,7 +3990,7 @@ const TAHOE: Generation = Generation {
 };
 
 /// `macos-golden-gate`'s constants: `macos-tahoe`'s but for what macOS 27 was
-/// read to draw otherwise (measured/macos-rows.md, MAC-56 to MAC-59).
+/// read to draw otherwise (measured/macos-rows.md, MAC-56.1 to MAC-59.5).
 const GOLDEN_GATE: Generation = Generation {
     preset: Preset::MacosGoldenGate,
     light: GOLDEN_GATE_LIGHT,
@@ -3996,18 +4007,18 @@ const GOLDEN_GATE: Generation = Generation {
     // `tooltip.panel.corners`: 5, read in light (measured, measured/macos-rows.md MAC-58.40;
     // MAC-56.6 with Reduce Transparency on)
     tooltip_corner_radius: 5.0,
-    // `tooltip.panel.padding`, above and below the text: one more on each side than macOS 26's
-    // (measured, measured/macos-rows.md MAC-58.39, MAC-56.6)
+    // `tooltip.panel.padding`, above and below the text: 3, one more on each side than macOS 26's
+    // 2 (measured, measured/macos-rows.md MAC-58.39, MAC-56.6, EVENTS-2.2)
     tooltip_padding_vertical: 3.0,
     // `menu.check_column`: the mark's ink 13 from the panel's edge, so 8 inside the item's box,
     // and every label 12 further in (measured, measured/macos-rows.md MAC-58.20); the mark is
-    // macOS 26's (MAC-58.49), so its square begins 3 before the ink
+    // macOS 26's (MAC-58.49), so its square begins 3 before the ink, at 5
     menu_check_column: [5.0, 12.0],
     // `dialog.text_align`: centred with the message alone and with a short informative text
     // (measured, measured/macos-rows.md MAC-58.8); it leads with a long one, which has no form
     dialog_text_align: DialogTextAlign::Center,
-    // `tab.tab.padding`, left and right: three tabs 172 wide, macOS 26's 160 (measured,
-    // measured/macos-rows.md MAC-57.8)
+    // `tab.tab.padding`, left and right: 14, as three tabs are 172 wide where macOS 26's, each
+    // padded 12, are 160 (measured, measured/macos-rows.md MAC-57.8)
     tab_padding_horizontal: 14.0,
     tab_selected_on_accent: false,
     // `toolbar.item_gap`: 8 (measured, measured/macos-rows.md MAC-57.16)
@@ -4212,6 +4223,32 @@ const fn srgb8(rgba: u32) -> Color {
         g as f32 / SCALE,
         b as f32 / SCALE,
         a as f32 / SCALE,
+    )
+}
+
+/// The layer that, laid over `ground`, gives `both` ([`Color::composite_over`]
+/// turned round): what a part is filled with where the two were read as one,
+/// as the probe reads a translucent part together with the groove under it.
+/// Transparent where the ground alone is what was read.
+const fn layer_above(both: Color, ground: Color) -> Color {
+    const fn channel(both: f32, under: f32, alpha: f32) -> f32 {
+        ((both - under) / alpha).clamp(0.0, 1.0)
+    }
+    let shown = 1.0 - ground.a;
+    let alpha = if shown > 0.0 {
+        1.0 - (1.0 - both.a) / shown
+    } else {
+        0.0
+    };
+    if alpha <= 0.0 {
+        return Color::new(0.0, 0.0, 0.0, 0.0);
+    }
+    let under = ground.a * (1.0 - alpha);
+    Color::new(
+        channel(both.r * both.a, ground.r * under, alpha),
+        channel(both.g * both.a, ground.g * under, alpha),
+        channel(both.b * both.a, ground.b * under, alpha),
+        alpha,
     )
 }
 
@@ -5226,6 +5263,8 @@ fn button(
     let primary = |state: WidgetState| variant(ButtonVariant::Primary, state);
     // Hovered, the two as at rest, as every push button is (below), stated after the rule at rest
     // (spec §2, `from_state`); pressed, a destructive button was not read on the alert's tint.
+    // Switched on, it is every button's that is: the red on the accent's fill is no look of AppKit's
+    // (macos-rows.md MAC-50.9).
     let primary_at_rest = || {
         [
             primary(WidgetState::NONE),
@@ -5234,10 +5273,11 @@ fn button(
     };
     let destructive_at_rest = || {
         [
-            variant(ButtonVariant::Destructive, WidgetState::NONE),
+            variant(ButtonVariant::Destructive, WidgetState::NONE).except(WidgetState::CHECKED),
             variant(ButtonVariant::Destructive, WidgetState::HOVER)
                 .except(WidgetState::DISABLED)
-                .except(WidgetState::PRESSED),
+                .except(WidgetState::PRESSED)
+                .except(WidgetState::CHECKED),
         ]
     };
     let flat = |state: WidgetState| variant(ButtonVariant::Flat, state);
