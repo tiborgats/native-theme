@@ -1825,7 +1825,13 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
             focus,
             ..
         } = state;
-        led.follow(rule, current, (self.chosen(), self.rows()), focus, event);
+        let rows = self.rows();
+        let chosen = match &self.many {
+            Some(many) => many.first(rows),
+            None => self.selected,
+        };
+        let rows = (self.chosen(), chosen, rows);
+        led.follow(rule, current, rows, focus, event);
     }
 
     /// Takes `event`, a key's, in a view under `rule` that holds the focus,

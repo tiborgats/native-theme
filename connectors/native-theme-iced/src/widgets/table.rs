@@ -2187,7 +2187,15 @@ impl<Message, Renderer> Panel<'_, Message, Renderer> {
             ..
         } = state;
         match self.rule() {
-            Some(rule) => led.follow(rule, current, (self.chosen(), self.rows()), focus, event),
+            Some(rule) => {
+                let rows = self.rows();
+                let chosen = match &self.mode {
+                    Mode::Rows(selection) => selection.first(rows),
+                    Mode::One | Mode::Columns(..) | Mode::Nothing => self.chosen(),
+                };
+                let rows = (self.chosen(), chosen, rows);
+                led.follow(rule, current, rows, focus, event);
+            }
             None => current.follow(self.chosen(), self.rows(), focus, event),
         }
     }

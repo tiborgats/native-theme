@@ -293,13 +293,14 @@ impl Led {
 
     /// Takes in an event's outcome as [`Current::follow`] does. A removed
     /// current row chooses none in its place, which no source reads. While
-    /// the focus is away WinUI's chosen row is current again, so that Tab
-    /// comes back to it (E41, E49).
+    /// the focus is away the row of `chosen` that can be current, WinUI's
+    /// one chosen row or the first of several, is so again, and Tab comes
+    /// back to it (E41, E49).
     pub(crate) fn follow(
         &mut self,
         rule: Rule,
         current: &mut Current,
-        (selected, rows): (Option<usize>, RowSet<'_>),
+        (selected, chosen, rows): (Option<usize>, Option<usize>, RowSet<'_>),
         focus: &Focus,
         event: (bool, bool),
     ) {
@@ -315,8 +316,7 @@ impl Led {
         let _ = current.take_chosen();
         if !focus.field {
             self.typed.clear();
-            let chosen = selected.filter(|row| rows.enabled(*row));
-            match (rule, chosen) {
+            match (rule, chosen.filter(|row| rows.enabled(*row))) {
                 (Rule::WinList | Rule::WinSideBar, Some(row)) => current.set(row),
                 // The row the focus left is not remembered (E108), where a
                 // list's is (E107).

@@ -11,7 +11,7 @@ use std::rc::Rc;
 
 use iced_core::{Event, keyboard, mouse};
 
-use super::rows::is_disabled;
+use super::rows::{RowSet, is_disabled};
 
 /// The items the application holds selected, rows or columns, and the
 /// message that hands it the items selected after a press or a key, in
@@ -47,6 +47,11 @@ impl<'a, Message> Selection<'a, Message> {
     /// held.
     pub(crate) fn changed(&self, items: &BTreeSet<usize>) -> Option<Message> {
         (*items != self.items).then(|| (self.on_change)(items.iter().copied().collect()))
+    }
+
+    /// The first row selected of `rows`, none of them disabled.
+    pub(crate) fn first(&self, rows: RowSet<'_>) -> Option<usize> {
+        (self.items.iter().copied()).find(|row| rows.enabled(*row))
     }
 }
 

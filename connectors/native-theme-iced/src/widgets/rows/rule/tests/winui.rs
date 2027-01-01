@@ -247,6 +247,41 @@ fn the_focus_comes_back_to_the_chosen_row() -> TestResult {
     Ok(())
 }
 
+/// E41: of several rows selected, 1 and 3, the focus comes back to the
+/// first, after Ctrl and Down moved it on and it left the view; with none
+/// selected to the row it left (E107). Did the view follow its one chosen
+/// row alone, it would come back to row 5 in both. GTK's stays where it was.
+#[test]
+fn the_focus_comes_back_to_the_first_selected_row() -> TestResult {
+    let none = mouse::Cursor::Unavailable;
+    for (view, selected, back) in [
+        (WIN_LIST, vec![1, 3], 1),
+        (WIN_LIST, vec![], 5),
+        (GTK_LIST, vec![1, 3], 5),
+    ] {
+        let what = format!("{view:?}, {selected:?}");
+        let r = view.theme();
+        let names = NAMES.map(|name| ListRow::new(iced_widget::text(name)));
+        let list: El<'static> = List::new(&r, names, None, |_| ())?
+            .height(Length::Fill)
+            .id(widget::Id::new(ID))
+            .selection(selected, |_| ())
+            .into();
+        let mut window = Window::new(list, SIZE)?;
+        let (_, rows) = boxes(&window).ok_or("no rows")?;
+        let _ = press_at(&mut window, rows[3].center(), LEFT);
+        let _ = release_at(&mut window, rows[3].center(), LEFT);
+        for _ in 0..2 {
+            let _ = send_told(&mut window, key(Named::ArrowDown, Modifiers::CTRL), none);
+        }
+        assert_eq!(current(&window), Some(5), "{what}");
+        window.focus("elsewhere");
+        window.focus(ID);
+        assert_eq!(current(&window), Some(back), "{what}");
+    }
+    Ok(())
+}
+
 /// E107, E108: with no row chosen and the first and the last disabled, Tab
 /// enters a list and a navigation view at the first row that can have the
 /// focus; Shift+Tab enters the list there too and the navigation view at the
