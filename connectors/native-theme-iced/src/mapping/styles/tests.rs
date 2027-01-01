@@ -3615,6 +3615,42 @@ fn an_expander_header_is_filled_in_every_status() -> TestResult {
     Ok(())
 }
 
+/// An expander header under the pointer and pressed is lettered in
+/// `expander.header_label`'s colour for the state, as iOS states a touched
+/// header's. Without the code both keep the label at rest.
+#[test]
+fn an_expander_header_is_lettered_as_its_state() -> TestResult {
+    use iced_widget::button::Status;
+    const HELD: Color = Color::new(0.8, 0.9, 0.7, 1.0);
+    let lettered = |rule: ExpanderRule, color| rule.header_label(TextPatch::new().color(color));
+    let patch = ThemePatch::new()
+        .expander(lettered(ExpanderRule::new(), LABEL))
+        .expander(lettered(
+            ExpanderRule::new().states(WidgetState::HOVER),
+            DISTINCT,
+        ))
+        .expander(lettered(
+            ExpanderRule::new().states(WidgetState::PRESSED),
+            HELD,
+        ));
+    for (preset, r) in every_preset_with(&patch) {
+        let theme = to_theme(&r)?;
+        let style = super::expander(&r)?;
+        for (status, color) in [
+            (Status::Active, LABEL),
+            (Status::Hovered, DISTINCT),
+            (Status::Pressed, HELD),
+        ] {
+            assert_eq!(
+                style(&theme, status).text_color,
+                to_color(color),
+                "{preset:?} {status:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// The rail of iced's own slider is rounded as the theme states its track,
 /// else half-round at the track's thickness, as iced's own 4 thick is.
 #[test]

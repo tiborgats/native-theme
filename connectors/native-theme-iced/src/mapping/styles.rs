@@ -693,10 +693,10 @@ pub fn button_toggle(
 /// `toolbar.button(PRESSED)`'s where a rule states it, else iced's own
 /// (spec §10, rule 0), never the push button's. The labels are
 /// `toolbar.button_label(<state>)`'s: at rest where stated, else iced's
-/// own; another state's where a rule states it, a disabled checked one's
-/// that of `(DISABLED | CHECKED)` where a rule states one for `DISABLED`,
-/// else as iced's own class
-/// derives it from the label at rest, never the push button's. The outline
+/// own; another state's where a rule states it, a disabled checked one's that
+/// of `(DISABLED | CHECKED)` where a rule states one for `DISABLED`, else as
+/// iced's own class derives it from the label at rest, never the push
+/// button's. The outline
 /// is the toolbar button's own (spec §5, the toolbar's `button` part):
 /// `toolbar.button(NONE)`'s stroke, iced's own neutral class's where
 /// unstated (spec §10, rule 0), and a state's stroke a rule states drawn at
@@ -2881,6 +2881,8 @@ fn expander_source(r: &ResolvedTheme) -> Mapped<ExpanderSource> {
         )?
         .map(Layer::as_given),
         label: text_color_of(&label(WidgetState::NONE)),
+        hover_label: text_color_of(&label(WidgetState::HOVER)),
+        pressed_label: text_color_of(&label(WidgetState::PRESSED)),
         disabled_label,
         disabled_opacity: r.colors.disabled_opacity,
         border: part_outline!(frame, "expander.container(NONE)")?,
@@ -2906,9 +2908,10 @@ fn expander_source(r: &ResolvedTheme) -> Mapped<ExpanderSource> {
 /// The header's fill is `expander.header(NONE)`'s, none where the theme
 /// states none; a hovered, pressed or disabled header's the one the theme
 /// states for the state, else the one at rest, which `colors.disabled_opacity`
-/// dims on a disabled header. A disabled header's label is `expander.header_label(DISABLED)`'s; where that is the one at
-/// rest it is dimmed by `colors.disabled_opacity`, and where the theme dims
-/// by no opacity it is `colors.disabled_text`.
+/// dims on a disabled header. Its label is `expander.header_label`'s for the
+/// state; where a disabled header's is the one at rest it is dimmed by
+/// `colors.disabled_opacity`, and where the theme dims by no opacity it is
+/// `colors.disabled_text`.
 ///
 /// # Errors
 ///

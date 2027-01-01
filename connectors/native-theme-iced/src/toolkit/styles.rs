@@ -3076,6 +3076,10 @@ pub(crate) struct ExpanderSource {
     /// The header's label: `None` where the theme leaves it unstated, iced's
     /// own header's (spec §10, rule 0).
     pub label: Option<Color>,
+    /// Its label under the pointer and while pressed: the theme's answer for
+    /// the state, the one at rest where no rule states another.
+    pub hover_label: Option<Color>,
+    pub pressed_label: Option<Color>,
     /// A disabled header's label: the theme's for it, else the one at rest
     /// told from it ([`Faint`]); `None` as `label` is.
     pub disabled_label: Option<Color>,
@@ -3108,6 +3112,7 @@ pub(crate) fn expander_from(
     ]
     .map(|fill| fill.map(Background::Color));
     let (label, disabled_label) = (x.label, x.disabled_label);
+    let (hover_label, pressed_label) = (x.hover_label, x.pressed_label);
     let opacity = x.disabled_opacity;
     // Dimmed once: a disabled fill other than at rest is drawn as stated.
     let disabled = x
@@ -3131,8 +3136,9 @@ pub(crate) fn expander_from(
         let iced = Style::default();
         // A label the theme leaves unstated is iced's own header's,
         // `button::Style::default()`'s in every status (spec §10, rule 0).
-        let disabled_label = disabled_label.unwrap_or(iced.text_color);
-        let label = label.unwrap_or(iced.text_color);
+        let [label, hover_label, pressed_label, disabled_label] =
+            [label, hover_label, pressed_label, disabled_label]
+                .map(|label| label.unwrap_or(iced.text_color));
         // A hovered or pressed fill the theme states nothing for is as
         // [`in_state`] gives it against iced's own for the header,
         // `button::Style::default()` in every status: the one at rest.
@@ -3141,8 +3147,8 @@ pub(crate) fn expander_from(
         };
         let (background, text_color, border) = match status {
             Status::Active => (rest, label, border),
-            Status::Hovered => (own(hovered), label, border),
-            Status::Pressed => (own(pressed), label, border),
+            Status::Hovered => (own(hovered), hover_label, border),
+            Status::Pressed => (own(pressed), pressed_label, border),
             Status::Disabled => (disabled, disabled_label, faded_border(border, opacity)),
         };
         Style {
