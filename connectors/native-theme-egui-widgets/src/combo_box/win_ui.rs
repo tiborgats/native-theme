@@ -292,8 +292,8 @@ pub(super) fn forget(ctx: &egui::Context, popup: Id) {
 /// and Escape closes and brings back the row chosen as the list opened, where there was one and it
 /// is still among the rows (E105); held on it does nothing more (E120). Ctrl with Enter or Space on
 /// the chosen row takes the choice away and leaves the list open, and on another one takes it and
-/// closes (E59); where the drop-down has no number for no row (`clears` false), it does nothing on
-/// the chosen one. Any other key does nothing.
+/// closes (E59), not one still held since it opened the list; where the drop-down has no number for
+/// no row (`clears` false), it does nothing on the chosen one. Any other key does nothing.
 pub(super) fn open(
     ctx: &egui::Context,
     (id, popup): (Id, Id),
@@ -327,7 +327,7 @@ pub(super) fn open(
         match key {
             Key::Space if word.is_open(now) => {}
             Key::Enter | Key::Space if only_ctrl(held) && list.at == row => {
-                if clears {
+                if clears && !repeat {
                     row = None;
                 }
             }

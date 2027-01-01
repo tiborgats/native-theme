@@ -40,6 +40,8 @@ struct View {
     owner: Option<Owner>,
     /// The events taken out of the pass's input, each with how many left in it came before.
     dropped: Vec<(usize, Event)>,
+    /// The keys held since a press that was taken out, which are not among egui's.
+    down: Vec<Key>,
     /// The key that is still held after it closed a popup of the widget ([`use_up`]).
     held: Option<(Id, Key)>,
 }
@@ -93,13 +95,34 @@ impl egui::Plugin for Keyboard {
         };
     }
 
-    fn input_hook(&mut self, _: &egui::Context, input: &mut egui::RawInput) {
+    fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
         let Some(view) = self.views.get_mut(&input.viewport_id) else {
             return;
         };
         view.dropped.clear();
         if !input.focused {
             view.held = None;
+            view.down.clear();
+        }
+        // egui marks a repeat after this, from the presses it is given alone
+        let mut held = ctx.input_for(input.viewport_id, |i| i.keys_down.clone());
+        held.extend(&view.down);
+        for event in &mut input.events {
+            let Event::Key {
+                key,
+                pressed,
+                repeat,
+                ..
+            } = event
+            else {
+                continue;
+            };
+            if *pressed {
+                *repeat = !held.insert(*key);
+            } else {
+                held.remove(key);
+                view.down.retain(|down| down != key);
+            }
         }
         if let Some((_, used_up)) = view.held {
             let mut held = true;
@@ -124,6 +147,11 @@ impl egui::Plugin for Keyboard {
             if goes_on(&event, keys) || typed_in && is_a_fields(&event) {
                 input.events.push(event);
             } else {
+                if let Event::Key { key, .. } = &event
+                    && !view.down.contains(key)
+                {
+                    view.down.push(*key);
+                }
                 view.dropped.push((input.events.len(), event));
             }
         }

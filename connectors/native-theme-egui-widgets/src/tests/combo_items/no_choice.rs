@@ -57,6 +57,23 @@ fn ctrl_enter_takes_win_uis_choice_away() {
     }
 }
 
+/// Ctrl+Enter held on after it opened WinUI's list takes no choice away; released and pressed
+/// again it does. Were its repeats read, or not told from a press, the first would.
+#[test]
+fn a_held_ctrl_enter_takes_no_choice_away() {
+    let mut list = optional(WIN_UI, Some(1));
+    for _ in 0..5 {
+        list.press_with(Key::Enter, Modifiers::CTRL);
+        assert_eq!((list.choice, list.is_open()), (Some(Some(1)), true));
+    }
+    let _ = list.release(Key::Enter);
+    list.press_with(Key::Enter, Modifiers::CTRL);
+    assert_eq!((list.choice, list.is_open()), (Some(None), true));
+    // held on, it chooses nothing either
+    list.press_with(Key::Enter, Modifiers::CTRL);
+    assert_eq!((list.choice, list.is_open()), (Some(None), true));
+}
+
 /// Escape in WinUI's open list leaves the row a letter chose where none was chosen as it opened,
 /// and where that one is no longer among the rows (E105). Were the choice taken away there, each
 /// would end with none.
