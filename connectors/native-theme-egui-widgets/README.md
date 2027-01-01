@@ -686,9 +686,10 @@ egui_extras' own `TableBuilder::striped`.
 - However such a menu closes, by a row, a press outside or Escape, the focus goes
   back to the widget that had it before the click or the key that opened it, and
   where none had it, to the title or the button that opened it, but for AppKit's,
-  which takes no focus. A widget the row or the press gave the focus to keeps it. In
+  which takes no focus; what a context menu is of does not get it. A widget the row or the press gave the focus to keeps it. In
   a window without a `menu::BarTitle` or a `menu::ContextMenu` the first menu a click
-  opens finds the focus taken by egui already, and gives it to its button.
+  opens finds the focus taken by egui already, and gives it to its button, or to what
+  egui's own `Response::context_menu` is of, which has the same popup id.
 - An open menu under these three has the keyboard alone (GN-27, GN-84.8): a key
   its model does not read does nothing, and only Ctrl or Cmd with a letter goes on
   to the application; a text field in the menu has every key. A text field behind the
