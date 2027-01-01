@@ -26080,6 +26080,13 @@ fn aw_tab_bar_info(state: &State) -> String {
                  (aw_tab_padding); iced_aw's own 5 on a side it leaves unstated \
                  (widget/tab_bar.rs:41)",
             ),
+            (
+                "selected line",
+                "where the theme states them, tab.indicator(SELECTED) and a \
+                 tab.tab(SELECTED).stroke on some of the tab's sides alone, which \
+                 iced_aw's one border cannot draw: native_theme_iced::tab_selected_line \
+                 draws both over each bar",
+            ),
             ("outward corners", outward.as_str()),
         ],
         &[(
@@ -27075,7 +27082,8 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     let tab_label = next.tab.label(WidgetState::NONE);
     let tab_font = measured_font(&tab_label);
     // Built where it is drawn, and again where the connector cannot map the
-    // open tab's flares, as `native_theme_iced::tab_flares` takes the bar.
+    // open tab's line or its flares, as `native_theme_iced::tab_flares` takes
+    // the bar.
     let build_tab_bar = || {
         let tab_bar = TabBar::new(Message::AwTabBarSelected)
             .push(0usize, TabLabel::Text(AW_TAB_BAR_LABELS[0].to_string()))
@@ -27163,10 +27171,14 @@ fn view_extra<'a>(state: &'a State) -> Element<'a, Message> {
     let room = flare_room(next);
     let flared =
         |bar: Element<'a, Message>| container(bar).padding(Padding::ZERO.left(room).right(room));
-    let tab_bar = native_theme_iced::tab_flares(next, build_tab_bar(), &[state.aw_tab_bar_active])
-        .unwrap_or_else(|_| build_tab_bar());
-    let tabs = native_theme_iced::tab_flares(next, build_tabs(), &[0, state.aw_tabs_active])
-        .unwrap_or_else(|_| build_tabs());
+    // The open tab's line under its flares.
+    let marked = |bar: Element<'a, Message>, open: &[usize]| {
+        native_theme_iced::tab_selected_line(next, bar, open)
+            .and_then(|bar| native_theme_iced::tab_flares(next, bar, open))
+    };
+    let tab_bar =
+        marked(build_tab_bar(), &[state.aw_tab_bar_active]).unwrap_or_else(|_| build_tab_bar());
+    let tabs = marked(build_tabs(), &[0, state.aw_tabs_active]).unwrap_or_else(|_| build_tabs());
     let tab_demo = hoverable(
         UnlistedKey::AwTabBar,
         column![

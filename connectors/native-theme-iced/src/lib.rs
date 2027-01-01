@@ -19,7 +19,7 @@
 //! Beside them, widget-metric helpers (`button_padding`, `border_corner_radius`,
 //! [`font_size`], …) read the sizing iced takes per widget rather than through
 //! its theme, and widgets of the crate draw what iced draws otherwise or not at
-//! all (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`,
+//! all (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`, `tab_selected_line`,
 //! `Spinner`).
 //!
 //! A value the theme may leave unstated, or state in a form iced cannot take,
@@ -1104,10 +1104,11 @@ where
         .into()
 }
 
-/// [`tab_flares()`] of the flares `look` draws, none where `None`.
+/// `tabs` with what `look` draws over the selected tab ([`tab_flares()`],
+/// [`tab_selected_line()`]), nothing where `None`.
 #[cfg(feature = "widgets")]
-pub(crate) fn tab_flares_with<'a, Message, Renderer>(
-    look: Option<tab_flares::FlareLook>,
+pub(crate) fn tabs_under<'a, Message, Renderer>(
+    look: Option<tab_flares::OverTab>,
     tabs: impl Into<iced_core::Element<'a, Message, iced_core::Theme, Renderer>>,
     selected: &[usize],
 ) -> iced_core::Element<'a, Message, iced_core::Theme, Renderer>

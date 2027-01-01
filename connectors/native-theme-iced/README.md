@@ -21,7 +21,7 @@ palette.
    `styles::*` supplies exact per-widget colours/borders/radii, metric helpers
    (`button_padding`, `font_size`, `control_line_height`, …) supply sizing, and
    helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`,
-   `tab_flares`, `Spinner`) cover details iced cannot express in `Style`.
+   `tab_flares`, `tab_selected_line`, `Spinner`) cover details iced cannot express in `Style`.
 
 A value the theme may leave unstated, or state in a form iced cannot draw
 (a fill of two gradients or a radial one, concentric corners),
@@ -788,6 +788,10 @@ let controls: Column<'_, Message> = column![
   goes).
 - `tab_indicator` / `tab_indicator_line` & `tab_flares` — draws active tab
   indicators and WinUI 3 outward folder-tab bottom corners.
+- `tab_selected_line` — the selected tab's line over an `iced_aw` `TabBar` or
+  `Tabs` in `styles::aw::tab_bar`, whose one border has no place for it: the
+  indicator (adwaita, kde-breeze, material-3) and an outline on some of the
+  tab's sides alone (kde-breeze, windows-11).
 - `widgets::TabBar` — a tab bar drawn as `tab.*` states it: the bar's fill,
   each tab in its state (the selected one under the pointer as the theme's
   rules give it), the selected tab's top corners, the indicator line of
@@ -2020,7 +2024,7 @@ leaking each distinct family once and reusing it.
 
 | Feature | Default | Enables |
 |---|---|---|
-| `widgets` | yes | `styles`, padding/size helpers, the `widgets` module and helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`, `pick_list_handle`); implies `svg-rasterize`, which draws an icon in its own colours and turns it to its grey or lightens it |
+| `widgets` | yes | `styles`, padding/size helpers, the `widgets` module and helper widgets (`switch`, `radio`, `focus_ring`, `tab_indicator`, `tab_flares`, `tab_selected_line`, `pick_list_handle`); implies `svg-rasterize`, which draws an icon in its own colours and turns it to its grey or lightens it |
 | `spinner` | yes | `Spinner` widget (implies `widgets`) |
 | `iced_aw` | no | `styles::aw` for `iced_aw` widgets (implies `widgets`) |
 | `markdown` | yes | `widgets::RichText`, iced's Markdown in the theme's `rich_text` (implies `widgets` and `system-fonts`; `iced_widget/markdown`) |

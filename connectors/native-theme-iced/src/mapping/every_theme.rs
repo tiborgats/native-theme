@@ -142,6 +142,11 @@ fn widget_failures(r: &ResolvedTheme, check: &mut impl FnMut(&str, Result<(), cr
     );
     let tabs: El<'_> = iced_widget::Space::new().into();
     check("tab_flares", crate::tab_flares(r, tabs, &[0]).map(drop));
+    let tabs: El<'_> = iced_widget::Space::new().into();
+    check(
+        "tab_selected_line",
+        crate::tab_selected_line(r, tabs, &[0]).map(drop),
+    );
     check("ring_look", crate::ring_look(r, 4.0).map(drop));
     for (part, homes) in [
         (r.input.field(WidgetState::FOCUSED), crate::RingHomes::INPUT),

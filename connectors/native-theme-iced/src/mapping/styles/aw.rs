@@ -274,7 +274,10 @@ pub(crate) fn menu_source(r: &ResolvedTheme) -> Mapped<MenuSource> {
 /// that label's top corners, the bottom ones square (spec §5, `tab.border`:
 /// the selected tab's stroke and corners). `iced_aw` draws one border all
 /// round, so a stroke on three sides (kde-breeze's, open to the page) is
-/// drawn as none, which [`crate::widgets::TabBar`] draws. That is the platforms' own
+/// drawn as none, and has no place for a tab's indicator (adwaita's line
+/// along the selected tab's foot, by which alone that theme marks it): wrap
+/// the bar, or the `Tabs`, in [`crate::tab_selected_line()`], which draws both
+/// over the selected tab. An outline so placed is the platforms' own
 /// (`docs/platform-facts.md` §2.11): Breeze strokes the selected tab only,
 /// rounding its top corners, and draws an unselected one with no pen; WinUI's
 /// selected tab has a top-only radius and an unselected one a transparent
