@@ -4498,13 +4498,18 @@ fn increase_contrast_mixes_the_accent_by_its_own_weights() {
         let filled = solid(&theme.slider.active_track(WidgetState::NONE).fill);
         assert!(within(filled, slider, 1), "{at}: {filled:?}");
         let off = on | WidgetState::DISABLED;
-        for fill in [
-            theme.button.body(ButtonQuery::new(off)).fill,
-            theme.switch.track(off).fill,
-        ] {
-            let got = solid(&fill);
-            assert!(within(got, disabled, 1), "{at}: {got:?}");
-        }
+        let got = solid(&theme.button.body(ButtonQuery::new(off)).fill);
+        assert!(within(got, disabled, 1), "{at}: {got:?}");
+        // The switch as it was read, over the window (MAC-58.50). With the button's mix macOS 27's
+        // would be #416acd in light.
+        let (window, switch) = match (preset, scheme) {
+            (Preset::MacosTahoe, Scheme::Light) => (0xffffff, 0x849e_deff),
+            (Preset::MacosTahoe, _) => (0x1b1b1b, 0x284d_77ff),
+            (_, Scheme::Light) => (0xffffff, 0x4169_cbff),
+            _ => (0x1b1b1b, 0x2e69_aaff),
+        };
+        let got = solid(&theme.switch.track(off).fill).map(|fill| fill.composite_over(hex(window)));
+        assert!(within(got, switch, 1), "{at}: {got:?}");
     }
 }
 
