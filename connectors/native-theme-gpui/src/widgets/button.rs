@@ -11,9 +11,9 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ClickEvent, ElementId, FocusHandle, Hsla, InteractiveElement as _,
-    IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton, ParentElement, Pixels, Rems, RenderOnce,
-    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window, accesskit, div,
-    prelude::FluentBuilder as _, px, rems,
+    IntoElement, KeyDownEvent, KeyUpEvent, KeyboardButton, KeyboardClickEvent, ParentElement,
+    Pixels, Rems, RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement,
+    Styled, Window, accesskit, div, prelude::FluentBuilder as _, px, rems,
 };
 use gpui_component::{Disableable as _, IconName, Selectable as _, Sizable as _, StyledExt as _};
 use native_theme::fonts::{MnemonicControl, MnemonicControlKind, MnemonicEffect};
@@ -25,6 +25,7 @@ use native_theme::{
 
 use super::dim::Dim;
 use super::frame::Fading;
+use super::interaction::Toolkit;
 use super::own_icon::OwnIcon;
 use super::{
     FrameParts, LabelFont, OwnTrigger, Part, PartBounds, PartFrame, RingHomes, ThemeSource,
@@ -739,7 +740,9 @@ type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// gpui-base's headless `Button`: a click, Enter and Space press it, and a
 /// disabled or loading one is inert. While Space is held it is drawn
 /// pressed and it acts at the release; Escape while held lifts it without
-/// acting, as does the focus leaving (`QAbstractButton`). A toggled button is drawn in the
+/// acting, as does the focus leaving (`QAbstractButton`); where the theme
+/// states `button.interaction` `GtkButton`, Enter and Space act at their
+/// press instead (gnome-rows.md GN-89.26). A toggled button is drawn in the
 /// CHECKED state and still answers the pointer, hovered and pressed over its
 /// checked look, and tells a screen reader its toggled state. A toolbar's
 /// button reads `toolbar.button*`, one showing its label alone keeping
@@ -1272,7 +1275,7 @@ impl Button {
             count => count,
         };
         let inert = self.disabled || self.loading;
-        let qt = qbutton(cx);
+        let (qt, gtk) = (qbutton(cx), gtk_button(cx));
         // Down while its menu is open (K1080).
         let held = !inert && (open || focused && held_now);
         let home = if toolbar {
@@ -1614,6 +1617,13 @@ impl Button {
         };
         let height_stated = rest.min_size[1].is_some() || top.is_some() || bottom.is_some();
         let opacity = (loading && !disabled).then_some(LOADING_OPACITY);
+        // What Enter and Space do at their press under GNOME's rules.
+        let at_key: Option<ClickHandler> = match menu {
+            _ if !gtk || inert => None,
+            Some(menu) => Some(Rc::new(menu.clicked((!no_focus).then(|| focus.clone())))),
+            None => on_click.clone(),
+        };
+        let clicked_at = rect.clone();
         Ok(base
             .group(GROUP)
             .items_stretch()
@@ -1680,7 +1690,14 @@ impl Button {
                 menu.pressed(base, focus.clone())
                     .on_click(menu.clicked(focus))
             })
-            .when(!inert, |base| base.key_context(keys::button(qt)))
+            .when(!inert, |base| base.key_context(keys::button(qt || gtk)))
+            .when_some(at_key, |base, click| {
+                acts_at_press(base, &focus, move |button, window, cx| {
+                    let bounds = clicked_at.get().unwrap_or_default();
+                    let event = ClickEvent::Keyboard(KeyboardClickEvent { button, bounds });
+                    click(&event, window, cx);
+                })
+            })
             .when(!inert && menu.is_none() && qt, |base| {
                 space_held(base, &hold, &focus)
             })
@@ -1707,7 +1724,7 @@ impl Button {
                 move || format!("{id}")
             })
             // Before the frame, whose label and icon read it as they are laid.
-            .when(written.is_some() || places.is_some(), |base| {
+            .when(written.is_some() || places.is_some() || gtk, |base| {
                 base.child(
                     gpui::canvas(move |bounds, _, _| rect.set(Some(bounds)), |_, (), _, _| {})
                         .absolute()
@@ -1734,18 +1751,55 @@ pub(super) struct SpaceHold {
     armed: bool,
 }
 
-/// Whether the installed theme states `button.interaction` (kde-breeze's
+/// Whether the installed theme states Qt's buttons (`button.interaction`
 /// `QAbstractButton`, kde-more.md K177, K166, K234): a button-like control
 /// held down by Space and acting at its release ([`SpaceHold`]), a check
 /// box, a radio, a switch and a segment leaving Enter to the dialog
 /// (`super::checkbox::space_only`), and a push button or a link pressed by
-/// Enter in a dialog. Where it does not, gpui's own: the click at the
+/// Enter in a dialog. Where it states GNOME's, [`gtk_button`]; where it
+/// states none, gpui's own: the click at the
 /// release of Enter or Space with no pressed look from a key (gpui 0.3.0
 /// `elements/div.rs`), gpui-base's `Checkbox`, `Radio`, `Switch` and
 /// `Toggle` acting on both keys, and a dialog's Enter its focused control's.
 pub(super) fn qbutton(cx: &App) -> bool {
-    ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
-        r.button.interaction == Some(native_theme::ButtonInteraction::QAbstractButton)
+    Toolkit::installed(cx, Toolkit::button) == Some(Toolkit::Qt)
+}
+
+/// Whether the installed theme states GNOME's buttons (`button.interaction`
+/// `GtkButton`): Enter and Space act at their press ([`acts_at_press`]), and
+/// a press of the pointer gives a check box and a radio the focus too, a
+/// switch none (gnome-rows.md GN-89.25, GN-89.26).
+pub(super) fn gtk_button(cx: &App) -> bool {
+    Toolkit::installed(cx, Toolkit::button) == Some(Toolkit::Gtk)
+}
+
+/// `row`, a control whose click gpui fires at the release of Enter or Space,
+/// acting at the key's press in its place, as GTK's do (gnome-rows.md
+/// GN-89.26): the press is used up before gpui hears it, so that its release
+/// clicks nothing, and a repeat of the held key acts no more. Only while
+/// `focus`, the control's own handle, has the focus: a key on a control
+/// inside it is that control's.
+pub(super) fn acts_at_press<E: gpui::InteractiveElement>(
+    row: E,
+    focus: &FocusHandle,
+    act: impl Fn(KeyboardButton, &mut Window, &mut App) + 'static,
+) -> E {
+    let own = focus.clone();
+    row.capture_key_down(move |event: &KeyDownEvent, window, cx| {
+        let stroke = &event.keystroke;
+        let button = match stroke.key.as_str() {
+            "enter" => KeyboardButton::Enter,
+            "space" => KeyboardButton::Space,
+            _ => return,
+        };
+        if stroke.modifiers.modified() || !own.is_focused(window) {
+            return;
+        }
+        window.prevent_default();
+        cx.stop_propagation();
+        if !event.is_held {
+            act(button, window, cx);
+        }
     })
 }
 

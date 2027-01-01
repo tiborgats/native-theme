@@ -2,8 +2,8 @@
 //! rules ([`super::super::interaction::Toolkit`]), never another's.
 
 use native_theme::{
-    ComboBoxInteraction, InputInteraction, ListInteraction, ListQuery, MenuInteraction,
-    ResolvedTheme, SidebarInteraction,
+    ButtonInteraction, ComboBoxInteraction, InputInteraction, ListInteraction, ListQuery,
+    MenuInteraction, ResolvedTheme, SidebarInteraction,
 };
 
 use super::super::interaction::Toolkit;
@@ -24,6 +24,10 @@ fn edited(edit: impl FnOnce(&mut ResolvedTheme)) -> ResolvedTheme {
 fn a_controls_rules_are_its_stated_toolkits() {
     use Toolkit::{AppKit, Gtk, Qt};
     let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let button = |v| Toolkit::button(&edited(|r| r.button.interaction = v));
+    assert_eq!(Toolkit::button(&r), Some(Qt));
+    assert_eq!(button(Some(ButtonInteraction::GtkButton)), Some(Gtk));
+    assert_eq!(button(None), None);
     let list = |v| Toolkit::list(&edited(|r| r.list.interaction = v));
     assert_eq!(Toolkit::list(&r), Some(Qt));
     assert_eq!(list(Some(ListInteraction::GtkListBox)), Some(Gtk));

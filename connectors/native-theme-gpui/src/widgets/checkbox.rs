@@ -601,6 +601,18 @@ impl Parts {
         super::mnemonic::offer(id, control, Some(focus), act, window, cx);
     }
 
+    /// What a key does to the control, a radio button where `round`: it asks
+    /// for the value a click would, a chosen radio button for none.
+    fn by_key(&self, round: bool) -> impl Fn(&mut Window, &mut App) + 'static + use<> {
+        let next = self.indeterminate || !self.checked;
+        let change = self.on_change.clone().filter(|_| !round || next);
+        move |window, cx| {
+            if let Some(change) = &change {
+                change(&next, window, cx);
+            }
+        }
+    }
+
     /// The control drawn from the theme: the look `of` gives, faded as one
     /// over the backdrop the caller gave or the window's,
     /// `colors.window.background` ([`CheckboxLook::faded_over`]); its
@@ -734,7 +746,22 @@ impl Parts {
             .map(|at| beyond_text(at, self.outside.clone(), rtl));
         let (style, id) = (std::mem::take(&mut self.style), self.id.clone());
         let [top, right, bottom, left] = around.padding.map(px);
-        Ok(space_pressed(id, base(self, &focus_handle), window, cx)
+        // GNOME's takes the focus at a press (gnome-rows.md GN-89.25).
+        let gtk = !disabled && super::button::gtk_button(cx);
+        let taken = gtk.then(|| focus_handle.clone());
+        let by_key = self.by_key(round);
+        let row = space_pressed(id, base(self, &focus_handle), window, cx);
+        let row = if gtk {
+            super::keys::claim(cx);
+            super::button::acts_at_press(
+                row.key_context(super::keys::LINK),
+                &focus_handle,
+                move |_, window, cx| by_key(window, cx),
+            )
+        } else {
+            row
+        };
+        Ok(row
             .debug_selector(|| "native-checkbox-row".into())
             .group(HOVER_GROUP)
             .map(|row| gpui_base::LogicalStyledExt::flex_row_dir(row, cx))
@@ -744,7 +771,12 @@ impl Parts {
             // (checkbox.rs:343), or as the theme rounds the container.
             .rounded(px(f32::from(cx.theme().radius) / 2.))
             .when_some(corners, super::frame::rounded)
-            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                if let Some(focus) = &taken {
+                    focus.focus(window, cx);
+                }
+                window.prevent_default();
+            })
             .opacity(look.opacity)
             .relative()
             .pt(top)
@@ -1961,10 +1993,13 @@ fn indicator_and_label(
 /// A checkbox whose indicator, mark, label and states are `CheckboxWidget`'s,
 /// where gpui-component's are its own ([`CheckboxLook`]), on gpui-base's headless
 /// `Checkbox`: a click and Space, on its release, toggle it, Enter goes on
-/// to the dialog where the theme states `button.interaction` (`space_only`)
+/// to the dialog where the theme states `button.interaction`
+/// `QAbstractButton` (`space_only`)
 /// and toggles it elsewhere, as gpui-base's does, a pointer press does
 /// not move focus, a disabled one is inert, and it reports itself as a
-/// checkbox with its toggled state.
+/// checkbox with its toggled state. Where the theme states `GtkButton`,
+/// Space and Enter toggle it at their press, and a press gives it the focus
+/// (gnome-rows.md GN-89.25, GN-89.26).
 ///
 /// Enabled, its box is a [`PartFrame`] of `checkbox.indicator`, hovered and
 /// pressed with the pointer on the box or its label, as Qt's click

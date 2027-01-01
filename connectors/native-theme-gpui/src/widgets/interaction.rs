@@ -3,8 +3,8 @@
 
 use gpui::App;
 use native_theme::{
-    ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, ResolvedTheme,
-    SidebarInteraction,
+    ButtonInteraction, ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction,
+    ResolvedTheme, SidebarInteraction,
 };
 
 use super::ThemeSource;
@@ -31,6 +31,16 @@ impl Toolkit {
         of: impl FnOnce(&ResolvedTheme) -> Option<Self>,
     ) -> Option<Self> {
         ThemeSource::of(cx).and_then(|ThemeSource::Next(r)| of(r))
+    }
+
+    /// A button's and what answers as one: a check box, a radio, a switch, a
+    /// segment (`button.interaction`).
+    pub(super) fn button(r: &ResolvedTheme) -> Option<Self> {
+        match r.button.interaction? {
+            ButtonInteraction::QAbstractButton => Some(Self::Qt),
+            ButtonInteraction::GtkButton => Some(Self::Gtk),
+            _ => None,
+        }
     }
 
     /// A list's, a tree's and a table's (`list.interaction`).

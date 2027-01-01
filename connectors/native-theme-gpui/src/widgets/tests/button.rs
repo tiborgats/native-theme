@@ -1694,16 +1694,15 @@ fn space_holds_the_button_down_and_acts_at_the_release(cx: &mut TestAppContext) 
 }
 
 /// The gpui audit, row 2: Space's hold is kde-breeze's alone
-/// (`button.interaction`, K177, K166). Under adwaita, which leaves it
-/// unstated, a button held by Space keeps its focused body, as gpui draws
+/// (`button.interaction`, K177, K166). Under adwaita without it, a button
+/// held by Space keeps its focused body, as gpui draws
 /// no press from a key, and gpui's keyboard click acts at the release.
 #[gpui::test]
-fn under_adwaita_space_held_draws_no_press(cx: &mut TestAppContext) {
+fn without_interaction_space_held_draws_no_press(cx: &mut TestAppContext) {
     use std::sync::atomic::{AtomicUsize, Ordering};
     static CLICKS: AtomicUsize = AtomicUsize::new(0);
     CLICKS.store(0, Ordering::SeqCst);
     let r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
-    assert!(r.button.interaction.is_none(), "precondition");
     let at = |s: WidgetState| r.button.body(ButtonQuery::default().state(s));
     let shown = at(WidgetState::FOCUS_VISIBLE);
     let pressed = at(WidgetState::FOCUS_VISIBLE | WidgetState::PRESSED);
@@ -1720,7 +1719,7 @@ fn under_adwaita_space_held_draws_no_press(cx: &mut TestAppContext) {
     let cx = one_button(
         cx,
         Preset::Adwaita,
-        |_| {},
+        |r| r.button.interaction = None,
         || {
             Button::new("b").label("B").on_click(|_, _, _| {
                 CLICKS.fetch_add(1, Ordering::SeqCst);

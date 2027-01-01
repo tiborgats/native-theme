@@ -67,10 +67,11 @@ pub(super) const MENU_BAR: &str = "NativeMenuBar";
 /// A sidebar, whose items are one place for the focus.
 pub(super) const SIDEBAR: &str = "NativeSidebar";
 /// A push button, which Enter presses in a dialog too where the theme
-/// states `button.interaction` (`qt`, kde-more.md K234); elsewhere as a
+/// states `button.interaction` (`stated`, kde-more.md K234, gnome-rows.md
+/// GN-89.26); elsewhere as a
 /// gpui-component button (gpui-component `dialog/mod.rs`, `CONTENT_CONTEXT`).
-pub(super) fn button(qt: bool) -> &'static str {
-    if qt {
+pub(super) fn button(stated: bool) -> &'static str {
+    if stated {
         "NativePresses NativeButton"
     } else {
         "NativeButton"

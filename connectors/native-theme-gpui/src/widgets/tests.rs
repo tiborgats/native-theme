@@ -33,6 +33,7 @@ mod drop_down;
 mod expander;
 mod fades;
 mod fill_ends;
+mod gnome_buttons;
 #[cfg(all(target_os = "linux", feature = "system-icons", feature = "gpui-fast"))]
 mod icon_on_fill;
 mod input_token;

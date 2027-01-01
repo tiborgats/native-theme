@@ -93,7 +93,9 @@ type OnChange = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// acts on the platform's press keys (Space and Select; gpui names no
 /// Select), and Enter and Return go on to the dialog
 /// (`super::checkbox::space_only`), where the theme states
-/// `button.interaction`; elsewhere gpui-base's `Toggle` acts on Enter and
+/// `button.interaction` `QAbstractButton`; where it states `GtkButton` both
+/// choose at the key's press and do nothing on the chosen segment
+/// (gnome-rows.md GN-89.26); elsewhere gpui-base's `Toggle` acts on Enter and
 /// Space by gpui's click at the key's release and draws no press from a
 /// key. The arrow keys are
 /// not taken. A
@@ -310,6 +312,10 @@ impl RenderOnce for SegmentedControl {
         // kirigami-addons' segments, QQC2 `AbstractButton`s, are (all-lanes
         // items 1 and 8), where the theme states `button.interaction`.
         let qt = super::button::qbutton(cx);
+        let gtk = super::button::gtk_button(cx);
+        if gtk {
+            super::keys::claim(cx);
+        }
         let holds: Vec<_> = handles
             .iter()
             .zip(&states)
@@ -537,6 +543,22 @@ impl RenderOnce for SegmentedControl {
                     super::button::space_held_row(toggle, hold, &handle)
                 }
                 _ => toggle,
+            };
+            // GNOME's keys act at their press, on the chosen one nothing
+            // (gnome-rows.md GN-89.26).
+            let by_key = on_change.clone().filter(|_| ix != self.selected);
+            let toggle = if gtk && !disabled {
+                super::button::acts_at_press(
+                    toggle.key_context(super::keys::LINK),
+                    &handle,
+                    move |_, window, cx| {
+                        if let Some(on_change) = &by_key {
+                            on_change(&ix, window, cx);
+                        }
+                    },
+                )
+            } else {
+                toggle
             }
             .track_focus(&handle)
             .map(|toggle| match isize::try_from(ix) {

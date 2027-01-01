@@ -2139,7 +2139,7 @@ fn the_dialog_leaves_backwards_and_keeps_the_window_until_gone(cx: &mut TestAppC
 
 /// The gpui audit, rows 3 to 6: the dialog's Qt rules are kde-breeze's
 /// alone (`dialog.interaction` `QDialog`, `button.interaction`; K234, K585,
-/// K189). Under adwaita, which states neither, gpui-component's: the focus
+/// K189). Under adwaita without either, gpui-component's: the focus
 /// starts on the first Tab stop, a push button of the body too; Enter on a
 /// focused button of the dialog's is the dialog's `Confirm` and accepts it;
 /// Control with Enter in a text field accepts nothing; a press outside
@@ -2149,9 +2149,9 @@ fn under_adwaita_the_dialog_is_gpui_components(cx: &mut TestAppContext) {
     use crate::widgets::TextField;
     use gpui_component::input::{Input, InputState};
 
-    let r = adwaita();
-    assert!(r.dialog.interaction.is_none(), "precondition");
-    assert!(r.button.interaction.is_none(), "precondition");
+    let mut r = adwaita();
+    r.dialog.interaction = None;
+    r.button.interaction = None;
     let (mut cx, page) = themed(cx, &r);
     let cx = &mut cx;
     open(cx, |dialog| {

@@ -19,6 +19,7 @@ use native_theme::{
 
 use super::dim::Dim;
 use super::frame::under_pointer;
+use super::interaction::Toolkit;
 use super::{FrameParts, Mark, Part, PartBounds, PartFrame, ThemeSource, part_bounds};
 use crate::Mapped;
 
@@ -199,9 +200,9 @@ fn header_parts(r: &native_theme::ResolvedTheme, state: WidgetState) -> FramePar
 /// Whether a disabled expander's title row answers the pointer
 /// ([`under_pointer`]): `expander` has no `interaction` of its own, and the
 /// row is pressed as a button is, so where the theme states
-/// `button.interaction` (kde-breeze).
+/// `button.interaction` `QAbstractButton` (kde-breeze).
 fn disabled_answers(r: &native_theme::ResolvedTheme) -> bool {
-    r.button.interaction.is_some()
+    Toolkit::button(r) == Some(Toolkit::Qt)
 }
 
 /// `value`, read at the theme's `home`: the expander draws upstream's own
@@ -334,8 +335,8 @@ impl Expander {
 
     /// Whether the whole expander is disabled: its frame, title rows,
     /// titles and arrows are asked `DISABLED`, the row under the pointer
-    /// `HOVER` too where the theme states `button.interaction` (kde-breeze;
-    /// the expander has none of its own), each dimmed by
+    /// `HOVER` too where `button.interaction` is `QAbstractButton`
+    /// (kde-breeze; the expander has none of its own), each dimmed by
     /// `colors.disabled_opacity` where the theme states it no disabled look
     /// of its own, and no row opens, closes or takes the focus. What its
     /// items hold is the caller's to disable.
