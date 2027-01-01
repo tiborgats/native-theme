@@ -946,12 +946,11 @@ where
             width: t.foreground_border_width,
             radius: iced_core::border::Radius::new(thumb.width / 2.0),
         };
-        if !self.styles.thumb.paint(
-            renderer,
-            thumb,
-            (thumb_style.foreground, thumb_line),
-            (is_toggled, self.on_toggle.is_some()),
-        ) {
+        if !self
+            .styles
+            .thumb
+            .paint(renderer, thumb, (thumb_style.foreground, thumb_line), shown)
+        {
             fill(
                 renderer,
                 iced_core::renderer::Quad {

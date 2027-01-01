@@ -202,6 +202,73 @@ fn each_state_draws_the_parts_fills_vertical() -> TestResult {
     each_state_draws_the_parts_fills(Orientation::Vertical)
 }
 
+/// On macOS the handle has its shadow in every enabled state, held too, and
+/// none while the slider is disabled. Without the state asked the shadow
+/// would stay under a disabled handle.
+#[test]
+fn the_handle_has_the_shadow_of_its_state() -> TestResult {
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
+        for context in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = native_theme::Theme::preset(preset).resolve(&context);
+            for orientation in [Orientation::Horizontal, Orientation::Vertical] {
+                let look = slider_look(&r, orientation)?;
+                for parts in look.states.iter().flatten() {
+                    assert!(parts.thumb.draws_shadow(), "{preset:?}");
+                }
+                assert!(!look.disabled.thumb.draws_shadow(), "{preset:?}");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The handle's shadow is drawn under it over the groove: one of no blur and
+/// 4 more than the handle, 18 across (kde-breeze's), is a ring round it at
+/// rest and under the pointer, and a disabled slider whose theme states
+/// none has none. Without the code that paints it the pixel is the
+/// groove's.
+#[test]
+fn the_handles_shadow_lies_round_it() -> TestResult {
+    let ring = native_theme::ShadowLayer {
+        offset_x: 0.0,
+        offset_y: 0.0,
+        blur: 0.0,
+        spread: 4.0,
+        color: native_theme::Color::new(1.0, 0.0, 0.0, 1.0),
+        inset: false,
+    };
+    let thumb = |layers| SliderRule::new().thumb(PartPatch::new().shadows(layers));
+    let patch = ThemePatch::new()
+        .slider(thumb(Some([ring].into())))
+        .slider(thumb(None).states(WidgetState::DISABLED));
+    let r = native_theme::Theme::preset(Preset::KdeBreeze)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    for (enabled, pointer) in [(true, false), (true, true), (false, false)] {
+        let seen = Rc::new(Cell::new(5.0));
+        let mut window = Window::new(framed(slider(&r, 5.0, &seen)?.enabled(enabled)), WIDE)?;
+        let b = bounds(&window).ok_or("no slider")?;
+        let centre = Point::new(b.x + 110.0, b.center_y());
+        let cursor = if pointer {
+            mouse::Cursor::Available(centre)
+        } else {
+            mouse::Cursor::Unavailable
+        };
+        redraw(&mut window, cursor);
+        let shot = window.shot(1.0);
+        // 11 to 12 from the centre, on the groove's row.
+        let beside = window.pixel(&shot, 1.0, centre.x as u32 - 12, centre.y as u32);
+        let red = Color::from_rgb(1.0, 0.0, 0.0);
+        let what = format!("enabled {enabled}, pointer {pointer}: {beside:?}");
+        assert_eq!(near(beside, red, 2.0), enabled, "{what}");
+    }
+    Ok(())
+}
+
 /// The handle's outline is the part's stroke for its state: hovered only
 /// while the pointer is over the handle, not over the groove beside it
 /// (Breeze's `handleActive`); a disabled slider takes the disabled one.

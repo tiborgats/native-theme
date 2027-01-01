@@ -30,7 +30,18 @@ pub(crate) enum Face {
 }
 
 impl Face {
-    fn state(self) -> WidgetState {
+    pub(crate) const ALL: [Self; 8] = [
+        Self::Rest,
+        Self::Hovered,
+        Self::Focused,
+        Self::FocusedHovered,
+        Self::Pressed,
+        Self::PressedHovered,
+        Self::Disabled,
+        Self::DisabledHovered,
+    ];
+
+    pub(crate) fn state(self) -> WidgetState {
         match self {
             Self::Rest => WidgetState::NONE,
             Self::Hovered => WidgetState::HOVER,

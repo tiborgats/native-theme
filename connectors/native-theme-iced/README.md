@@ -243,7 +243,9 @@ let controls: Column<'_, Message> = column![
   track is taller. A press toggles
   it. Held, by the pointer or by a key, its track and its thumb are drawn as
   `switch.track(PRESSED)` and `switch.thumb(PRESSED)` state them, or
-  `PRESSED` with `CHECKED` while it is on. Where the theme states `button.interaction` `QAbstractButton`
+  `PRESSED` with `CHECKED` while it is on; the shadows `switch.thumb` states
+  in a state lie under the thumb in it, a disabled one's as at rest fading
+  with the switch. Where the theme states `button.interaction` `QAbstractButton`
   (kde-breeze, K177) it takes the keyboard focus by Tab and by a press,
   Space and Select toggling it once per key press, at the key's release, as
   Qt's buttons, Escape or the focus leaving
@@ -1428,8 +1430,9 @@ let controls: Column<'_, Message> = column![
   its width where `scrollbar.track_painted_width` is narrower, the handle and
   the pointer keeping the whole), the handle at least
   `scrollbar.min_thumb_length` long in `scrollbar.thumb`'s state off the bar,
-  on the groove, on the handle and held, each in iced's own corners and the
-  handle in iced's own colour where the theme states none, the groove and the
+  on the groove, on the handle and held, its shadows round it in the states
+  that state them (macOS 15's line of one pixel), each in iced's own corners
+  and the handle in iced's own colour where the theme states none, the groove and the
   handle as wide as the theme states them in each of these states (a bar
   that widens under the pointer grows from the area's edge, by the part's
   `transition`, and moves no content), the handle as far from the area's edge
