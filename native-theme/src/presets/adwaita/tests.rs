@@ -1469,7 +1469,22 @@ fn a_palette_states_its_roles() {
         ] {
             assert_eq!(status.fill, fill, "{scheme:?}");
             assert_eq!(status.foreground, p.text_on(fill, foreground), "{scheme:?}");
+            assert_eq!(
+                status.standalone,
+                Some(standalone(fill, scheme)),
+                "{scheme:?}"
+            );
             assert_eq!(status.origin, RoleOrigin::Custom, "{scheme:?}");
+        }
+        assert_eq!(colors.view.foreground_muted, Some(p.foreground_muted));
+        // A disabled icon keeps its text's colour and fades by its opacity.
+        for icon in [
+            theme
+                .button
+                .icon(ButtonQuery::flat().state(WidgetState::DISABLED)),
+            theme.toolbar.button_icon(WidgetState::DISABLED),
+        ] {
+            assert_eq!(icon.color, p.foreground, "{scheme:?}");
         }
         assert!(!theme.states(RequiredValue::ShadowColor), "{scheme:?}");
         assert_eq!(theme.name.as_ref(), "distinct");
