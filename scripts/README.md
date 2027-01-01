@@ -268,9 +268,11 @@ gh run rerun <run id> --failed
 Provenance stamp for the visual assets. `write` records the workspace
 version, the commit, and a SHA-256 over the git object ids of every path
 that feeds the showcases (crate manifests and sources, presets, icon
-bundles, the egui connector's `mapping.toml`, the egui widgets crate,
-the showcases' shared crate `tools/showcase-support`, `Cargo.lock`, the
-capture scripts, the screenshots workflow) into
+bundles, the egui connector's `mapping.toml`, the iced connector's
+`contract-homes.toml`, the egui widgets crate, the showcases' shared crate
+`tools/showcase-support` and the element list it embeds,
+`docs/showcase-elements.toml`, `Cargo.lock`, the capture scripts, the
+screenshots workflow) into
 `docs/assets/PROVENANCE.toml`; `write DIR` also records, as `macos_version`
 and `windows_version`, every distinct OS version in DIR's sidecars
 (`<toolkit>-macos.txt`, `<toolkit>-windows.txt`: `sw_vers -productVersion`
@@ -280,7 +282,9 @@ non-zero with a message when the stamp is missing or the sources differ;
 `scripts/check_release.sh` and the crates.io workflow's release gate call it, so a
 release whose assets were captured from other sources is refused. Docs-only
 changes do not alter the hash. `verify-clean` fails when a stamped path has
-uncommitted changes; `hash` prints the current value.
+uncommitted changes; `hash` prints the current value, `paths` the stamped
+paths. The self-test of `update_compatibility.sh` fails where a file that a
+showcase is built from is among that script's sources and not among these.
 
 ```sh
 ./scripts/update_provenance.sh check

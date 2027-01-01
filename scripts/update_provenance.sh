@@ -16,12 +16,17 @@
 #   update_provenance.sh verify-clean  exit 1 if a stamped path has uncommitted
 #                                changes (captures must run on HEAD's sources)
 #   update_provenance.sh hash          print the sources hash of HEAD
+#   update_provenance.sh paths         print the stamped paths, one a line
 #
 # The hash covers the git object ids of every path that feeds the showcases:
 # crate manifests and sources, presets, icon bundles, the egui connector's
-# mapping.toml, the showcases' shared crate (tools/showcase-support), the
-# lockfile, the capture scripts and the screenshots workflow. `git rev-parse HEAD:<path>` yields a tree or blob id, so `check`
-# works on a depth-1 checkout.
+# mapping.toml and the iced connector's contract-homes.toml, the showcases'
+# shared crate (tools/showcase-support) and the element list it embeds
+# (docs/showcase-elements.toml), the lockfile, the capture scripts and the
+# screenshots workflow. `git rev-parse HEAD:<path>` yields a tree or blob id, so
+# `check` works on a depth-1 checkout. update_compatibility.sh's self-test fails
+# where its own list names a file that a showcase is built from and this one
+# leaves out.
 #
 # The stamp also records the OS versions of the CI runners that captured the
 # macOS and Windows screenshots (`macos_version`, `windows_version`), each
@@ -51,6 +56,7 @@ SOURCE_PATHS=(
     connectors/native-theme-iced/Cargo.toml
     connectors/native-theme-iced/src
     connectors/native-theme-iced/examples
+    connectors/native-theme-iced/contract-homes.toml
     connectors/native-theme-egui/Cargo.toml
     connectors/native-theme-egui/src
     connectors/native-theme-egui/examples
@@ -59,6 +65,7 @@ SOURCE_PATHS=(
     connectors/native-theme-egui-widgets/src
     tools/showcase-support/Cargo.toml
     tools/showcase-support/src
+    docs/showcase-elements.toml
     scripts/generate_screenshots_iced.sh
     scripts/generate_screenshots_gpui.sh
     scripts/generate_screenshots_egui.sh
@@ -185,8 +192,9 @@ case "${1:-}" in
     check)        cmd_check ;;
     verify-clean) cmd_verify_clean ;;
     hash)         sources_hash HEAD ;;
+    paths)        printf '%s\n' "${SOURCE_PATHS[@]}" ;;
     *)
-        echo "usage: $0 {write [DIR]|check|verify-clean|hash}" >&2
+        echo "usage: $0 {write [DIR]|check|verify-clean|hash|paths}" >&2
         exit 2
         ;;
 esac

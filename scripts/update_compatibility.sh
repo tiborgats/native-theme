@@ -472,11 +472,24 @@ for file in sorted(found - apart):
 EOF
 }
 
+# The files of the three connectors' sources that the stamped paths of
+# update_provenance.sh, given one a line in $1, leave out, one a line. Left out
+# on purpose: the crates' tests and tools/test-fixtures, of which no screenshot
+# is taken.
+unstamped() {
+    local stamped=() paths=() p
+    while read -r p; do stamped+=("$p"); done <<<"$1"
+    while read -r p; do paths+=("$p"); done < <(for p in "${CONNECTORS[@]}"; do source_paths "$p"; done)
+    LC_ALL=C comm -23 <(git -C "$ROOT" ls-files -- "${paths[@]}" | LC_ALL=C sort) \
+        <(git -C "$ROOT" ls-files -- "${stamped[@]}" | LC_ALL=C sort) \
+        | grep -vE '^(native-theme|connectors/[^/]+)/tests/|^tools/test-fixtures/' || true
+}
+
 # This script in a synthetic repository of the three connectors, with a cargo
 # that only records its calls: which connectors a run verifies, what it leaves
 # after a pass and after a failure.
 self_test() {
-    local self work repo calls failures=0 connector p c out
+    local self work repo calls failures=0 connector p c out stamped
     self="$ROOT/scripts/update_compatibility.sh"
     work=$(mktemp -d)
     # shellcheck disable=SC2064  # the path is fixed when the trap is set
@@ -592,6 +605,11 @@ EOF
     for connector in "${CONNECTORS[@]}"; do
         expect "files $connector compiles in and the hash leaves out" "$(unlisted "$ROOT" "$connector")" ""
     done
+    stamped=$(bash "$ROOT/scripts/update_provenance.sh" paths)
+    expect "the showcases' files the screenshots' stamp leaves out" "$(unstamped "$stamped")" ""
+    expect "the screenshots' stamp without the files the showcases embed" \
+        "$(unstamped "$(grep -v '\(homes\|elements\|mapping\)\.toml$' <<<"$stamped")" | paste -sd' ' -)" \
+        "connectors/native-theme-egui/mapping.toml connectors/native-theme-iced/contract-homes.toml docs/showcase-elements.toml"
     cat >"$repo/connectors/native-theme-iced/examples/a.rs" <<'EOF'
 const A: &str = include_str!("../contract-homes.toml");
 const B: &[u8] = include_bytes!(
