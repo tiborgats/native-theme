@@ -25,6 +25,7 @@ use super::dim::Dim;
 use super::frame::{
     Fading, FramePointer, Group, Within, device_scale, pixel_share, thin_pen, under_pointer,
 };
+use super::interaction::Toolkit;
 use super::table::{Layered, paint_over};
 use super::{
     FrameLook, FrameParts, Mark, PartFrame, ThemeSource, colour_at, item_icon_opacity, item_opacity,
@@ -475,7 +476,7 @@ impl TableLook {
             WidgetState::NONE
         };
         let dim = Dim::of(r);
-        let answers = l.interaction.is_some();
+        let answers = Toolkit::list(r) == Some(Toolkit::Qt);
         let hovered = |state| under_pointer(state, answers);
         // As the view's own ground shows over the window's, which component's
         // opaque one covers.

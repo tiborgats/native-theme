@@ -40,6 +40,7 @@ use native_theme::{
 use super::button::bands_inside;
 use super::dim::Dim;
 use super::frame::{Fade, Motion, or_rounded, padding_inside};
+use super::interaction::Toolkit;
 use super::mnemonic::{mnemonic_key, mnemonic_keys_on};
 use super::popup::QtPlaced;
 use super::{
@@ -576,17 +577,13 @@ fn placed_as_kdes(cx: &App) -> bool {
         == Some(PopupPlacement::GlobalRounded)
 }
 
-/// Whether the theme states `menu.interaction` (kde-breeze's `QMenu`): the
-/// menu's and the bar's keys, and a button's menu opening at Space's press
-/// and Enter's release. Where it does not, a menu answers no key of KDE's,
-/// Escape closing it as gpui-component's `PopupMenu` ([`Menu::kit_escape`]),
-/// and a button's menu opens at the left press, as gpui-base's `Popover`
-/// opens one, and at Enter and Space by gpui's keyboard click.
+/// Whether the theme states Qt's menus (`menu.interaction` `QMenu`): the
+/// bar's keys, and a button's menu opening at Space's press and Enter's
+/// release. Where it does not, a button's menu opens at the left press, as
+/// gpui-base's `Popover` opens one, and at Enter and Space by gpui's keyboard
+/// click.
 fn qmenu(cx: &App) -> bool {
-    ThemeSource::of(cx)
-        .and_then(|t| t.look(|r| Ok(r.menu.interaction)))
-        .flatten()
-        .is_some()
+    Toolkit::installed(cx, Toolkit::menu) == Some(Toolkit::Qt)
 }
 
 /// Whether the theme has a press outside an open context menu close it and
@@ -939,9 +936,9 @@ pub struct MenuLook {
     /// where it is unstated or its curve is one nothing can draw.
     exit: Option<Motion>,
     native: bool,
-    /// Whether the theme states `menu.interaction` (kde-breeze's `QMenu`),
-    /// whose keys the menu then takes.
-    qmenu: bool,
+    /// Whose menu's keys and pointer the menu then takes
+    /// (`menu.interaction`).
+    toolkit: Option<Toolkit>,
     /// The scrollers of a menu that does not fit, under `QMenu`.
     scrollers: Option<scrollers::ScrollersLook>,
 }
@@ -1162,7 +1159,7 @@ impl MenuLook {
                 .map(|ms| Duration::from_millis(u64::from(ms))),
             exit: Motion::drawn(m.exit_transition),
             native: m.is_native(),
-            qmenu: m.interaction.is_some(),
+            toolkit: Toolkit::menu(r),
             rows,
         })
     }
@@ -2639,7 +2636,7 @@ impl Render for Menu {
             super::mnemonic::offer_menu(cx.weak_entity(), cx);
         }
         let skin = Skin::of(cx);
-        let qmenu = skin.look().is_some_and(|look| look.qmenu);
+        let qmenu = skin.look().and_then(|look| look.toolkit) == Some(Toolkit::Qt);
         // The panel's padding from its line's inner edge (K88: Breeze's
         // items 3 inside the 1 px line); the frame paints the line without
         // taking room in the layout.
@@ -4046,8 +4043,8 @@ impl MenuBar {
             })
         };
         // A disabled menu row does not answer the pointer, a disabled title
-        // of the bar's own look only where the theme states how menus behave.
-        let hovered = if disabled && (as_row || r.menu.interaction.is_none()) {
+        // of the bar's own look only where the theme states Qt's menus.
+        let hovered = if disabled && (as_row || Toolkit::menu(r) != Some(Toolkit::Qt)) {
             state
         } else {
             hovered
@@ -4334,7 +4331,7 @@ impl Render for MenuBar {
         let [pad_top, pad_right, pad_bottom, pad_left] = room;
         // The bar's focus, in an element of no size that a press cannot
         // reach.
-        let qmenu = theme.as_ref().is_some_and(|r| r.menu.interaction.is_some());
+        let qmenu = theme.as_ref().and_then(Toolkit::menu) == Some(Toolkit::Qt);
         let own_focus = div()
             .absolute()
             .track_focus(&self.focus)

@@ -36,6 +36,7 @@ mod fill_ends;
 #[cfg(all(target_os = "linux", feature = "system-icons", feature = "gpui-fast"))]
 mod icon_on_fill;
 mod input_token;
+mod interaction;
 mod item_rows;
 mod keys;
 mod line_height;

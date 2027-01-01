@@ -21,6 +21,7 @@ use native_theme::{IconStated, IconStyle, PartStyle, ResolvedTheme, WidgetState}
 use super::NumberFieldState;
 use super::dim::Dim;
 use super::frame::{Fading, Tint};
+use super::interaction::Toolkit;
 use super::text_row::{Laid, TextRow, on_row};
 use super::{
     FocusRing, FrameParts, Mark, MenuBuilder, OwnTrigger, PartFrame, RingHomes, ThemeSource,
@@ -586,12 +587,12 @@ impl Kind {
     }
 
     /// The frame's looks at `state` and the fades between them; a disabled
-    /// field's stays at rest but where the theme states how fields behave
-    /// (`input.interaction`), as gpui-component's `Input` has no hovered
-    /// look.
+    /// field's stays at rest but where the theme states Qt's line edit
+    /// (`input.interaction` `QLineEdit`), as gpui-component's `Input` has no
+    /// hovered look.
     fn looks(self, r: &ResolvedTheme, state: WidgetState) -> (FrameParts, Option<Fading>) {
         let part = |s| self.drawn(r, s);
-        if state.contains(WidgetState::DISABLED) && r.input.interaction.is_none() {
+        if state.contains(WidgetState::DISABLED) && Toolkit::input(r) != Some(Toolkit::Qt) {
             return (FrameParts::inert(state, false, part), None);
         }
         (

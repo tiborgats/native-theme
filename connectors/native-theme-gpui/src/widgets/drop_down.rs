@@ -31,6 +31,7 @@ use native_theme::{
 
 use super::dim::Dim;
 use super::frame::{Fade, FramePointer, Motion, Tint, pointer_area, under_pointer};
+use super::interaction::Toolkit;
 use super::popup::{Inert, QtPlaced};
 use super::{
     FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame, RingHomes,
@@ -122,7 +123,7 @@ impl DropDownLook {
         let on = |s| on_field(r, s, dim);
         let label_at = |s| crate::text_color_of(&on(s).text(s, |s| r.combo_box.label(s)));
         let label = label_at(state).ok_or(Unmapped("combo_box.label"))?;
-        let pointed = under_pointer(state, r.combo_box.interaction.is_some());
+        let pointed = under_pointer(state, Toolkit::combo_box(r) == Some(Toolkit::Qt));
         let hover_label = label_at(pointed).unwrap_or(label);
         let chevron = r.combo_box.chevron(state);
         let (chevron_colour, hover_chevron) = chevron_colours(r, state, dim);
@@ -210,13 +211,13 @@ fn item_stated(r: &ResolvedTheme) -> bool {
     .any(|s| !r.combo_box.item(s).stated.is_empty())
 }
 
-/// Whether the installed theme states `combo_box.interaction` (kde-breeze's
+/// Whether the installed theme states Qt's combo box (`combo_box.interaction`
 /// `QComboBox`, K185, K132): its keys closed and open, and the open list's
 /// one current row. Where it does not, a press opens and chooses, gpui's
 /// click on Enter and Space opens, and the open list's keys are
 /// gpui-component's `List`'s.
 fn qcombo(cx: &App) -> bool {
-    ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| r.combo_box.interaction.is_some())
+    Toolkit::installed(cx, Toolkit::combo_box) == Some(Toolkit::Qt)
 }
 
 /// The swatch a list of `colours` is drawn from, where `r` states one.
@@ -1158,7 +1159,7 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
         let colours = self.swatch;
         let follows = enabled
             && ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
-                r.combo_box.interaction.is_some() || swatch_of(r, colours).is_some()
+                Toolkit::combo_box(r) == Some(Toolkit::Qt) || swatch_of(r, colours).is_some()
             });
         let hover = follows.then(|| {
             Rc::new(cx.listener(move |list, _: &MouseMoveEvent, window, cx| {
@@ -1303,7 +1304,7 @@ impl DropRow {
             (false, true) => WidgetState::SELECTED,
             (false, false) => WidgetState::NONE,
         };
-        let answers = r.list.interaction.is_some();
+        let answers = Toolkit::list(r) == Some(Toolkit::Qt);
         let part = |s: WidgetState| r.list.highlight(ListQuery::new(s));
         let highlight = if self.disabled {
             FrameParts::inert(state, answers, part)
@@ -1441,7 +1442,7 @@ impl DropRow {
         let colour = crate::text_color_of(&text);
         // The check mark is lettered as the row's text and dims with it.
         let opacity = item_opacity(r, state, |s| row_text(r, s, self.swatch).0);
-        let check = (self.multiple || r.combo_box.interaction.is_none()).then(|| {
+        let check = (self.multiple || Toolkit::combo_box(r) != Some(Toolkit::Qt)).then(|| {
             at_opacity(div(), opacity)
                 .flex_none()
                 .child(check_mark(Some(r), self.checked))
@@ -2942,7 +2943,7 @@ fn themed(
     // while the field and its ring answer the focus they show: where the
     // theme states `QComboBox` (`combo_box.interaction`); elsewhere the arrow
     // answers the focus the field shows.
-    if let Some(by_key) = seen.filter(|_| r.combo_box.interaction.is_some()) {
+    if let Some(by_key) = seen.filter(|_| Toolkit::combo_box(r) == Some(Toolkit::Qt)) {
         (look.chevron, look.hover_chevron) =
             chevron_colours(r, at | super::focus_state(by_key), dim);
     }
@@ -3232,7 +3233,7 @@ fn panel<D: SearchableListDelegate>(
             .debug_selector(|| "native-drop-down-vanishing".into())
             .child(Inert(surface))
     } else {
-        let qcombo = theme.is_some_and(|r| r.combo_box.interaction.is_some());
+        let qcombo = theme.and_then(Toolkit::combo_box) == Some(Toolkit::Qt);
         if qcombo {
             answering(popup, state).child(surface)
         } else {

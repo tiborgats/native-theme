@@ -23,6 +23,7 @@ use super::frame::{
     FramePointer, or_filled, or_rounded, padding_inside, pointer_area, under_pointer,
 };
 use super::inert::keep_focus_out;
+use super::interaction::Toolkit;
 use super::list_row::margin_of;
 use super::{
     A11yDisabled, BUTTON_ICON_SIZE, ButtonIcon, FrameParts, LabelFont, OwnTrigger, PartFrame,
@@ -610,7 +611,7 @@ impl Look {
                 .contains(IconStated::SIZE)
                 .then(|| super::length(icon.size))
                 .flatten(),
-            page_view: s.interaction.is_some(),
+            page_view: Toolkit::sidebar(r) == Some(Toolkit::Qt),
         })
     }
 }
@@ -654,7 +655,7 @@ impl ItemLook {
         // Where the theme states no corners, gpui-component's item's
         // (`sidebar/menu.rs`, `rounded(cx.theme().radius)`).
         let item = |at| or_rounded(s.item(at), r.layout.corner_radius);
-        let answers = s.interaction.is_some();
+        let answers = Toolkit::sidebar(r) == Some(Toolkit::Qt);
         let parts = if state.contains(WidgetState::DISABLED) {
             FrameParts::inert(state, answers, |at| Dim::of(r).part(at, item))
         } else {

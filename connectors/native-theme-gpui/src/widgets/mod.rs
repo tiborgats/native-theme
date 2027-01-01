@@ -1512,6 +1512,8 @@ into_element!(CodeEditor);
 
 // The keys of the controls above, kept from what lies round them.
 mod keys;
+// Whose widget each control answers as.
+mod interaction;
 
 // The parts of a page that tell or sort (G17).
 mod badge;
