@@ -2738,18 +2738,15 @@ fn roles(
     // A colour the palette states stands over the high-contrast one.
     let system = |color: Option<Color>| color.filter(|_| palette.is_none());
     // Under high contrast each status is the highlight with the highlight's text on it, the pair of
-    // the InfoBar's icon (windows-rows.md W-108).
+    // the InfoBar's icon (windows-rows.md W-108). On a palette's colour the crate chooses the text
+    // ([`Palette::text_on`]).
     let status = |fill| StatusColors {
         fill,
-        foreground: system(hc.highlight_text).unwrap_or(c.status_foreground),
+        foreground: palette.map_or(hc.highlight_text.unwrap_or(c.status_foreground), |p| {
+            p.text_on(fill, c.status_foreground)
+        }),
         standalone: None,
         origin,
-    };
-    // An explicit accent is the informational fill ([`lay_explicit_accent_over`]).
-    let info_origin = if explicit_accent {
-        RoleOrigin::Custom
-    } else {
-        origin
     };
     let unstated = SurfaceColors::default();
     let text = system(hc.window_text).unwrap_or(c.window_foreground);
@@ -2830,12 +2827,15 @@ fn roles(
         error: status(c.error),
         warning: status(c.warning),
         success: status(c.success),
-        info: StatusColors {
-            foreground: system(hc.highlight_text)
-                .filter(|_| !explicit_accent)
-                .unwrap_or(c.status_foreground),
-            origin: info_origin,
-            ..status(c.info)
+        // An explicit accent is the informational fill ([`lay_explicit_accent_over`]).
+        info: if explicit_accent {
+            StatusColors {
+                foreground: c.status_foreground,
+                origin: RoleOrigin::Custom,
+                ..status(c.info)
+            }
+        } else {
+            status(c.info)
         },
     }
 }

@@ -3201,7 +3201,11 @@ fn a_palette_states_its_roles() {
             (colors.info, p.info),
         ] {
             assert_eq!(status.fill, fill, "{scheme:?}");
-            assert_eq!(status.foreground, c.status_foreground, "{scheme:?}");
+            assert_eq!(
+                status.foreground,
+                p.text_on(fill, c.status_foreground),
+                "{scheme:?}"
+            );
             assert_eq!(status.origin, RoleOrigin::Custom, "{scheme:?}");
         }
         assert_eq!(colors.focus_ring, c.focus_ring);

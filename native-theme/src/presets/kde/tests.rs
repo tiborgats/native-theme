@@ -6786,13 +6786,35 @@ fn a_palette_states_its_roles_and_their_widgets() {
     assert_eq!(colors.focus_ring, focus_ring_of(p.selection_bg));
     assert_eq!(colors.link, p.link);
     assert_eq!(colors.caret, p.caret);
-    for (status, fill) in [
-        (colors.error, p.error),
-        (colors.warning, p.warning),
-        (colors.success, p.success),
-        (colors.info, p.info),
+    for (kind, status, fill, text) in [
+        (
+            StatusKind::Error,
+            colors.error,
+            p.error,
+            RequiredValue::DEFAULT_ERROR_FOREGROUND,
+        ),
+        (
+            StatusKind::Warning,
+            colors.warning,
+            p.warning,
+            RequiredValue::DEFAULT_WARNING_FOREGROUND,
+        ),
+        (
+            StatusKind::Success,
+            colors.success,
+            p.success,
+            RequiredValue::DEFAULT_SUCCESS_FOREGROUND,
+        ),
+        (
+            StatusKind::Information,
+            colors.info,
+            p.info,
+            RequiredValue::DEFAULT_INFORMATION_FOREGROUND,
+        ),
     ] {
         assert_eq!(status.fill, fill);
+        assert_eq!(status.foreground, p.text_on(fill, text), "{kind:?}");
+        assert!(!theme.states(RequiredValue::StatusForeground(kind)));
         assert_eq!(status.origin, RoleOrigin::Custom);
     }
     let text = |style: TextStyle| style.color;

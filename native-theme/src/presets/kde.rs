@@ -8267,10 +8267,11 @@ fn roles(
     // itself on the window and the view (InlineMessage.qml at kirigami v6.33.0; breezebutton.cpp
     // `foregroundColor` at breeze v6.8.4).
     // `foreground`: kde-more.md K121: NO SOURCE, KDE writes no text on a solid status colour, so the
-    // crate's default, left unstated by `resolve` (S §2.1).
+    // crate's default, left unstated by `resolve` (S §2.1); on a palette's colour it is the crate's
+    // choice too ([`Palette::text_on`]).
     let status = |fill, foreground| StatusColors {
         fill,
-        foreground,
+        foreground: palette.map_or(foreground, |p| p.text_on(fill, foreground)),
         standalone: Some(fill),
         origin,
     };

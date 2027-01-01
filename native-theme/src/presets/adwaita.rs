@@ -61,8 +61,9 @@
 //! of its own), and the unfocused and the text selection, which the preset
 //! takes from the selection, follow them, as the disabled text follows the
 //! window text. A status colour keeps the preset's text where that is
-//! readable on the palette's fill, else it is black or white
-//! ([`status_text`]). Every other colour keeps the preset's value: the
+//! readable on the palette's fill, else it takes the palette's window
+//! background, its foreground, white or black, the first that is
+//! ([`Palette::text_on`]). Every other colour keeps the preset's value: the
 //! tooltip's outline, the switch's thumb and the slider's handle, the lines
 //! and shadows round windows and panels. An explicit accent is libadwaita's accent as the system's accent
 //! is ([`lay_accent_over`]), the later statement of layer 3: it replaces the
@@ -184,7 +185,7 @@ use crate::motion::{
     UiTimings,
 };
 use crate::paint::Paint;
-use crate::palette::{MIN_TEXT_CONTRAST, Palette};
+use crate::palette::Palette;
 use crate::platform::adw_standalone::adw_standalone;
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
@@ -2434,27 +2435,13 @@ fn lay_text_layers_over(c: &mut SchemeColors) {
     c.segment_selected_foreground = text;
 }
 
-/// The preset's text `own` on a palette's `fill`, which lies over `ground`:
-/// itself where its contrast there is at least [`MIN_TEXT_CONTRAST`], else
-/// black or white, whichever is stronger.
-fn status_text(own: Color, fill: Color, ground: Color) -> Color {
-    let fill = fill.composite_over(ground);
-    if own.composite_over(fill).contrast_ratio(fill) >= MIN_TEXT_CONTRAST {
-        own
-    } else if Color::BLACK.contrast_ratio(fill) > Color::WHITE.contrast_ratio(fill) {
-        Color::BLACK
-    } else {
-        Color::WHITE
-    }
-}
-
 /// Lays the palette `p` over the scheme's colours `c` for `scheme`: each
 /// slot whose libadwaita colour has its name replaces that colour, the
 /// layers of the text are derived again from the palette's
 /// ([`lay_text_layers_over`]) where no slot states them, the accent is laid
 /// as the system's is ([`lay_accent_over`]), so the focus ring is derived
 /// again from it, and each status keeps its text where that is readable on
-/// its fill ([`status_text`]), as the module documentation lists; the
+/// its fill ([`Palette::text_on`]), as the module documentation lists; the
 /// slots that state only their roles are read by [`roles`].
 fn lay_palette_over(c: &mut SchemeColors, p: &Palette, scheme: Scheme) {
     c.window_background = p.window_bg;
@@ -2478,9 +2465,9 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, scheme: Scheme) {
     c.error_standalone = standalone(p.error, scheme);
     c.warning = p.warning;
     c.success = p.success;
-    c.error_foreground = status_text(c.error_foreground, p.error, p.window_bg);
-    c.warning_foreground = status_text(c.warning_foreground, p.warning, p.window_bg);
-    c.success_foreground = status_text(c.success_foreground, p.success, p.window_bg);
+    c.error_foreground = p.text_on(p.error, c.error_foreground);
+    c.warning_foreground = p.text_on(p.warning, c.warning_foreground);
+    c.success_foreground = p.text_on(p.success, c.success_foreground);
     lay_accent_over(c, p.accent, scheme);
     lay_link_over(c, p.link);
 }
@@ -2886,10 +2873,7 @@ fn roles(
         success: status(c.success, c.success_foreground),
         info: accent_slots.map_or_else(
             || status(c.accent, c.accent_foreground),
-            |p| {
-                let text = status_text(c.accent_foreground, p.info, p.window_bg);
-                status(p.info, text)
-            },
+            |p| status(p.info, p.text_on(p.info, c.accent_foreground)),
         ),
     }
 }

@@ -4491,10 +4491,11 @@ fn roles(c: &SchemeColors, g: &Generation, palette: Option<&Palette>) -> ColorRo
     } else {
         RoleOrigin::SystemColor
     };
-    // The text on a status fill is the crate's default, unstated ([`resolve`]).
+    // The text on a status fill is the crate's default, unstated ([`resolve`]); on a palette's
+    // colour it is the crate's choice too ([`Palette::text_on`]).
     let status = |fill, foreground| StatusColors {
         fill,
-        foreground,
+        foreground: palette.map_or(foreground, |p| p.text_on(fill, foreground)),
         standalone: None,
         origin,
     };

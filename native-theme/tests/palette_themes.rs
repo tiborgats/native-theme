@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use native_theme::{Palette, Preset, Scheme, Theme, ThemeContext};
+use native_theme::{Color, Palette, Preset, ResolvedTheme, Scheme, Theme, ThemeContext};
 
 /// A test's result.
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -46,4 +46,75 @@ fn each_palette_over_each_preset() -> TestResult {
         }
     }
     Ok(())
+}
+
+/// The fill and the text of each status role.
+fn statuses(theme: &ResolvedTheme) -> [(&'static str, Color, Color); 4] {
+    let colors = &theme.colors;
+    [
+        ("error", colors.error.fill, colors.error.foreground),
+        ("warning", colors.warning.fill, colors.warning.foreground),
+        ("success", colors.success.fill, colors.success.foreground),
+        ("info", colors.info.fill, colors.info.foreground),
+    ]
+}
+
+/// No palette has a text for its status colours. The crate's choice on them
+/// has the contrast WCAG 2.2 asks of a text of normal size (SC 1.4.3, 4.5),
+/// and is the preset's own text where that has it. Kept always, white would
+/// stand on Catppuccin Frappé's teal at 1.92. (Material's own text is its
+/// scheme of the palette's accent, so it is not compared.)
+#[test]
+fn a_status_text_is_readable_on_every_palette_s_colour() -> TestResult {
+    for name in Palette::BUNDLED_NAMES {
+        let palette = Palette::from_name(name).ok_or("a bundled name without a palette")?;
+        let ctx = ThemeContext::default().with_scheme(palette.scheme);
+        for preset in Preset::ALL {
+            let plain = Theme::preset(*preset).resolve(&ctx);
+            let theme = Theme::preset(*preset)
+                .with_palette(palette.clone())
+                .resolve(&ctx);
+            for ((role, fill, text), (_, _, own)) in
+                statuses(&theme).into_iter().zip(statuses(&plain))
+            {
+                let over = format!("{}+{name} {role}", preset.as_str());
+                let fill = fill.composite_over(palette.window_bg);
+                let contrast = |text: Color| text.composite_over(fill).contrast_ratio(fill);
+                let ratio = contrast(text);
+                assert!(ratio >= 4.5, "{over}: {ratio}");
+                if *preset != Preset::Material3 && contrast(own) >= 4.5 {
+                    assert_eq!(text, own, "{over}");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Without a palette each preset's status text is its own: libadwaita's, the
+/// crate's default where KDE and macOS state none, and WinUI's.
+#[test]
+fn without_a_palette_the_status_texts_are_the_preset_s() {
+    let white = [0xff, 0xff, 0xff, 0xff];
+    let black_80 = [0, 0, 0, 0xcc];
+    let black_e4 = [0, 0, 0, 0xe4];
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        for preset in [
+            Preset::Adwaita,
+            Preset::KdeBreeze,
+            Preset::MacosMonterey,
+            Preset::MacosTahoe,
+            Preset::MacosGoldenGate,
+            Preset::Windows11,
+        ] {
+            let want = match (preset, ctx.scheme) {
+                (Preset::Windows11, Scheme::Light) => [white; 4],
+                (Preset::Windows11, Scheme::Dark) => [black_e4; 4],
+                _ => [white, black_80, white, white],
+            };
+            let theme = Theme::preset(preset).resolve(&ctx);
+            let got = statuses(&theme).map(|(_, _, text)| text.to_srgb8());
+            assert_eq!(got, want, "{preset:?} {:?}", ctx.scheme);
+        }
+    }
 }

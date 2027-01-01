@@ -2626,7 +2626,7 @@ fn a_palette_states_its_roles() {
             ),
         ] {
             assert_eq!(status.fill, fill, "{preset:?} {scheme:?}");
-            assert_eq!(status.foreground, foreground);
+            assert_eq!(status.foreground, p.text_on(fill, foreground));
             assert!(!theme.states(RequiredValue::StatusForeground(kind)));
             assert_eq!(status.origin, RoleOrigin::Custom);
         }

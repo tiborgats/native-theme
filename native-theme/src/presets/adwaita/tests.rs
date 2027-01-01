@@ -1453,7 +1453,7 @@ fn a_palette_states_its_roles() {
             (colors.info, p.info, c.accent_foreground),
         ] {
             assert_eq!(status.fill, fill, "{scheme:?}");
-            assert_eq!(status.foreground, foreground, "{scheme:?}");
+            assert_eq!(status.foreground, p.text_on(fill, foreground), "{scheme:?}");
             assert_eq!(status.origin, RoleOrigin::Custom, "{scheme:?}");
         }
         assert!(!theme.states(RequiredValue::ShadowColor), "{scheme:?}");
