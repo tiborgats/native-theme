@@ -350,11 +350,11 @@ fn a_mixed_box_the_theme_is_silent_on_is_the_checked_one() -> TestResult {
     Ok(())
 }
 
-/// Corners of 4.5 are drawn so in a theme that states no motion of its check box too.
+/// Corners of 4.5 are drawn so in a theme that states no motion of its check box too (material-3).
 #[test]
 fn a_fractional_corner_needs_no_motion() {
     let patch = "[[widgets.checkbox.rules]]\nstates = []\nindicator.corners = { radius = 4.5 }\n";
-    let theme = patched_theme(Preset::Windows11, patch);
+    let theme = patched_theme(Preset::Material3, patch);
     let r = light(&theme);
     let rest = r.checkbox.indicator(S::NONE);
     let stated = (r.checkbox.checked_fill_alpha, r.checkbox.hover_line_over);
@@ -372,7 +372,8 @@ fn a_fractional_corner_needs_no_motion() {
 /// A check box whose line the theme lays on an inset off half its width is drawn by the crate,
 /// on the path at that inset, not by egui inside by its stroke kind (K215, probe FP); on half
 /// the width egui's own box stands (limits, 2026-12-23: a check box's frame where nothing is
-/// stated).
+/// stated). Under material-3, which states no motion of its box: one that does (windows-11, every
+/// state at once, windows.md E132) is the crate's whatever the inset.
 #[test]
 fn a_check_box_line_on_a_stated_inset_is_the_crate_s() {
     for (inset, own) in [(1.5, true), (1.0, false)] {
@@ -381,7 +382,7 @@ fn a_check_box_line_on_a_stated_inset_is_the_crate_s() {
              indicator.stroke = {{ width = 2.0, color = \"#00ff00\", align = \"inside\" }}\n\
              indicator.stroke_inset = {inset}\n"
         );
-        let theme = patched_theme(Preset::Windows11, &patch);
+        let theme = patched_theme(Preset::Material3, &patch);
         let r = light(&theme);
         let rest = r.checkbox.indicator(S::NONE);
         let stated = (r.checkbox.checked_fill_alpha, r.checkbox.hover_line_over);
