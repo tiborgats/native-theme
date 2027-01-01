@@ -390,6 +390,8 @@ fn icon_at(r: &ResolvedTheme, query: ButtonQuery, kind: Kind) -> native_theme::I
 struct Kind {
     /// The toolbar's, `toolbar.*`, not `button.*`.
     toolbar: bool,
+    /// One of a dialog's button row, `dialog.button` over `button.body`.
+    dialog: bool,
     /// gpui-component's colours, of a variant the theme has no rule for.
     kit: Option<Kit>,
 }
@@ -398,7 +400,11 @@ impl Kind {
     /// Of a button of `variant` under `r`, a toolbar's where `toolbar`.
     fn of(r: &ResolvedTheme, variant: ButtonVariant, toolbar: bool) -> Self {
         let kit = if toolbar { None } else { Kit::of(r, variant) };
-        Self { toolbar, kit }
+        Self {
+            toolbar,
+            dialog: false,
+            kit,
+        }
     }
 }
 
@@ -411,8 +417,14 @@ impl Kind {
 /// (gpui-component 1.1.0 `button/button.rs`, `RenderOnce for Button`); one
 /// of a variant the theme has no rule for is in gpui-component's colours; a
 /// primary one and a toolbar's answer the pointer as gpui-component's where
-/// no rule does ([`pointed_fill`]).
-fn body_at(r: &ResolvedTheme, query: ButtonQuery, Kind { toolbar, kit }: Kind) -> PartStyle {
+/// no rule does ([`pointed_fill`]). What `dialog.button` states replaces all
+/// of it on a button of a dialog's row, in every state.
+fn body_at(r: &ResolvedTheme, query: ButtonQuery, kind: Kind) -> PartStyle {
+    let Kind {
+        toolbar,
+        dialog,
+        kit,
+    } = kind;
     let mut part = stated_body_at(r, query, toolbar);
     if let Some(kit) = kit {
         kit.body(r, query, &mut part);
@@ -439,6 +451,9 @@ fn body_at(r: &ResolvedTheme, query: ButtonQuery, Kind { toolbar, kit }: Kind) -
         part.fill = fill;
         part.stated |= PartStated::FILL;
         part.from_state |= PartStated::FILL;
+    }
+    if dialog && !toolbar {
+        part = super::laid_over::part(part, &r.dialog.button);
     }
     part
 }
@@ -692,7 +707,12 @@ pub(super) fn icon_button_height(
     icon: f32,
 ) -> Option<f32> {
     let query = ButtonQuery::default();
-    let rest = body_at(r, query, Kind { toolbar, kit: None });
+    let plain = Kind {
+        toolbar,
+        dialog: false,
+        kit: None,
+    };
+    let rest = body_at(r, query, plain);
     let [margin_top, _, margin_bottom, _] = match (toolbar, bare) {
         (true, false) => crate::mapping::margin_of(&rest, TOOL_MARGIN_HOMES).ok()?,
         (true, true) => [0.0; 4],
@@ -787,6 +807,7 @@ pub struct Button {
     takes_focus: bool,
     bare: bool,
     narrows: bool,
+    dialog: bool,
     square: Option<Pixels>,
     menu: Option<super::menu::Build>,
     /// Whether it reads its label with mnemonics ([`Button::mnemonics`]).
@@ -825,6 +846,7 @@ impl Button {
             takes_focus: false,
             bare: false,
             narrows: false,
+            dialog: false,
             square: None,
             menu: None,
             mnemonics: false,
@@ -847,6 +869,13 @@ impl Button {
     /// (kde-more.md K1070, no least width then).
     pub(super) fn narrows(mut self, narrows: bool) -> Self {
         self.narrows = narrows;
+        self
+    }
+
+    /// One of a dialog's button row: what `dialog.button` states is its
+    /// body's in every state, in place of `button.body`'s.
+    pub(super) fn in_dialog(mut self) -> Self {
+        self.dialog = true;
         self
     }
 
@@ -1251,7 +1280,10 @@ impl Button {
         } else {
             RingHomes::BUTTON
         };
-        let kind = Kind::of(r, self.variant, toolbar);
+        let kind = Kind {
+            dialog: self.dialog,
+            ..Kind::of(r, self.variant, toolbar)
+        };
         let resting = self.query(WidgetState::NONE);
         let shown = seen.map_or(WidgetState::NONE, |by_key| {
             super::shown_focus(
@@ -1562,7 +1594,7 @@ impl Button {
         // line or a flat look never changes the box (the 0.8.3 spec, S §2,
         // "Sizes and states"; K180).
         let bands = bands_inside(
-            &body_at(r, ButtonQuery::default(), Kind { toolbar, kit: None }),
+            &body_at(r, ButtonQuery::default(), Kind { kit: None, ..kind }),
             if toolbar {
                 "toolbar.button"
             } else {

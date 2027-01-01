@@ -1783,4 +1783,7 @@ pub(crate) use ring_stay::hear_presses;
 // The caret a text field draws where gpui-base's cannot be the theme's.
 mod caret;
 
+// A part's style over another's (`dialog.button`, `calendar.day`, a row's mark).
+mod laid_over;
+
 pub use mnemonic::mnemonic_line_unmapped;

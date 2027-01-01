@@ -12,6 +12,7 @@ use native_theme::{ResolvedTheme, StatusKind};
 use super::*;
 
 mod rows;
+mod shares;
 
 /// The page under the overlays: a focusable square that counts its clicks,
 /// in a container that takes the focus from the application alone.
