@@ -80,6 +80,7 @@ mod menu_bar_disabled;
 mod menu_keys;
 mod menu_scroll;
 mod menu_width;
+mod mnemonic_delay;
 mod mnemonics;
 mod motion;
 mod pens;

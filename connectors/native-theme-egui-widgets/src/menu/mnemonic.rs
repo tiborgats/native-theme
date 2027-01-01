@@ -19,6 +19,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use native_theme_egui::ThemeAtlas;
 use native_theme_egui::egui::layers::ShapeIdx;
@@ -487,10 +488,44 @@ pub(super) fn keys(r: &ResolvedTheme) -> bool {
 }
 
 /// Whether the mnemonic's line shows in `ui` under the theme `r`: by its mode and Alt held
-/// (`fonts::mnemonic_line_shown`; K593: on the titles and an open menu's entries alike).
+/// (`fonts::mnemonic_line_shown`; K593: on the titles and an open menu's entries alike), for
+/// `typography.mnemonic_delay_ms` where the theme states it (GN-84.14), a pass asked for at the
+/// end of that time.
 pub(crate) fn line_shown(ui: &egui::Ui, r: &ResolvedTheme) -> bool {
+    let mode = r.typography.mnemonic_underline;
     let alt = ui.input(|i| i.modifiers.alt);
-    fonts::mnemonic_line_shown(r.typography.mnemonic_underline, alt)
+    let waits = r.typography.mnemonic_delay_ms.filter(|_| {
+        alt && fonts::mnemonic_line_shown(mode, true) && !fonts::mnemonic_line_shown(mode, false)
+    });
+    let Some(ms) = waits else {
+        return fonts::mnemonic_line_shown(mode, alt);
+    };
+    let now = ui.input(|i| i.time);
+    let since = alt_since(ui.ctx()).unwrap_or(now);
+    let due = since + Duration::from_millis(u64::from(ms)).as_secs_f64();
+    if now < due {
+        ui.ctx().request_repaint_after_secs((due - now) as f32);
+    }
+    now >= due
+}
+
+/// When the Alt held in this pass went down in the window of `ctx`, as its passes saw it; `None`
+/// where it is up. Kept from pass to pass, and begun by [`MnemonicKeys`] as the pass begins, so
+/// that a label first laid while Alt is held waits for no time of its own.
+fn alt_since(ctx: &egui::Context) -> Option<f64> {
+    let key = Id::unique((
+        "native_theme_egui_widgets::menu::mnemonic::alt_since",
+        ctx.viewport_id(),
+    ));
+    let (alt, now) = ctx.input(|i| (i.modifiers.alt, i.time));
+    ctx.data_mut(|d| {
+        if alt {
+            Some(*d.get_temp_mut_or_insert_with(key, || now))
+        } else {
+            d.remove::<f64>(key);
+            None
+        }
+    })
 }
 
 /// An item of a menu or a title of a bar, as the keys see it: its id (a row's, a title's menu's),
@@ -1012,6 +1047,11 @@ pub(crate) struct MnemonicKeys {
 impl egui::Plugin for MnemonicKeys {
     fn debug_name(&self) -> &'static str {
         "native-theme-egui-widgets::mnemonics"
+    }
+
+    /// Keeps since when Alt is held ([`line_shown`]), in a pass that lays no label too.
+    fn on_begin_pass(&mut self, ui: &mut egui::Ui) {
+        let _ = alt_since(ui.ctx());
     }
 
     fn on_end_pass(&mut self, ui: &mut egui::Ui) {

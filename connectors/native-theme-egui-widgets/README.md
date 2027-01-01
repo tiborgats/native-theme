@@ -638,7 +638,10 @@ egui_extras' own `TableBuilder::striped`.
   menu triggers, steps through or opens a submenu as `QMenuBar` and `QMenu` do (core's
   `native_theme::fonts` rules, K580, K590 to K646); the marked character is
   underlined as Breeze's Qt draws it while the mode shows the line, the label
-  then shaped in pieces split at its mark (K637, K639). Where the theme
+  then shaped in pieces split at its mark (K637, K639), from
+  `typography.mnemonic_delay_ms` after Alt goes down where the theme states it
+  (the keys do not wait); under the mode `off` no label has a line or a key.
+  Where the theme
   states `typography.mnemonic_line` `qt_band` (kde-breeze), the line's band is
   core's `fonts::qt_mnemonic_line` for the label's face and size (K667 to
   K673), antialiased under a title and solid under an entry; Qt's baseline
