@@ -129,6 +129,19 @@ impl EndButton {
         }))
     }
 
+    /// This box, a disabled combo box's, faded as [`ArrowButton::dimmed`]
+    /// says where it is drawn as the enabled one's `rest`.
+    pub(super) fn dimmed(self, rest: Option<&Self>, backdrop: Color, opacity: f32) -> Self {
+        if rest == Some(&self) {
+            Self {
+                look: self.look.faded_in_group(backdrop, opacity),
+                ..self
+            }
+        } else {
+            self
+        }
+    }
+
     /// Where it stands in the whole `field`, `column` its arrow's: its width
     /// from the trailing edge, the left one from right to left (`rtl`), the
     /// column's where it states none, and its height in the middle of what

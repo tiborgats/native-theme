@@ -685,7 +685,14 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
     });
     let open = WidgetState::OPEN;
     let edit_end = |part: WidgetState| {
-        EditStates::of(|flags| EndButton::of(&c.edit_arrow_button(part | flags)))
+        let end = |flags| EndButton::of(&c.edit_arrow_button(part | flags));
+        EditStates::of(|flags| match (end(flags)?, fade) {
+            (Some(off), Some((opacity, Some(window)))) if flags == WidgetState::DISABLED => {
+                let rest = end(WidgetState::NONE)?;
+                Ok(Some(off.dimmed(rest.as_ref(), window, opacity)))
+            }
+            (button, _) => Ok(button),
+        })
     };
     let edit_states = FOCUS.into_iter().flat_map(|focus| {
         [rest, hover, hover | pressed]

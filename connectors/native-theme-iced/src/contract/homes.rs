@@ -1207,6 +1207,10 @@ impl Reading {
                 }
             }
         }
+        x.accessor(
+            "crate::widgets::Button (Toolbar, with a text, line)",
+            crate::widgets::tool_button_titled_lines(r),
+        );
         // What the segmented control draws on its own where the theme
         // states a gap: each segment's part and label colour, by position
         // and state; its rings, by position; and the lines between the

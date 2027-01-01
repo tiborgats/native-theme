@@ -105,7 +105,9 @@ pub use button::{
     tool_button_padding,
 };
 #[cfg(all(test, feature = "iced_aw"))]
-pub(crate) use button::{button_look, header_look as expander_header_look};
+pub(crate) use button::{
+    button_look, header_look as expander_header_look, titled_lines as tool_button_titled_lines,
+};
 #[cfg(feature = "iced_aw")]
 pub use calendar::{calendar_days_unmapped, date_picker};
 pub use check_row::CheckRow;

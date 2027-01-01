@@ -587,7 +587,7 @@ where
     /// Where the field's line lies at each state iced paints it at, and
     /// its centre's inset where the part states it, and its form.
     aligns: Box<[BoxLine; 5]>,
-    look: TextLook,
+    look: Box<TextLook>,
     /// Where the text and the placeholder stand, where the theme says.
     place: Option<FieldText>,
     ring: Option<RingLook>,
@@ -666,7 +666,7 @@ where
             on_submit: None,
             style,
             fades,
-            look: text_look(r)?,
+            look: Box::new(text_look(r)?),
             place: FieldText::of(r),
             ring,
             key_ring,

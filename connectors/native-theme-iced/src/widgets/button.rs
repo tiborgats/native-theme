@@ -703,6 +703,26 @@ pub(crate) fn header_look(
     ))
 }
 
+/// The line round a tool button of `r` that shows a text
+/// ([`titled::lined`]), for the contract's walk: unchecked and checked, at
+/// rest, hovered, pressed and disabled.
+///
+/// # Errors
+///
+/// As [`Button::new`].
+#[cfg(all(test, feature = "iced_aw"))]
+pub(crate) fn titled_lines(r: &ResolvedTheme) -> Mapped<impl std::fmt::Debug> {
+    let form = KindForm::of(r, ButtonKind::Toolbar, true)?;
+    let statuses = [
+        Status::Active,
+        Status::Hovered,
+        Status::Pressed,
+        Status::Disabled,
+    ];
+    Ok([form.style, form.checked_style]
+        .map(|style| statuses.map(|status| style(&Theme::Light, status).border)))
+}
+
 /// The [`ButtonLook`] of a `kind` button of `r`: in each status, unchecked
 /// and checked (`CHECKED` added for every kind), the body's shadows (a
 /// link's none), the body's stroke for `FOCUS_VISIBLE` where a rule states it for `FOCUSED`
