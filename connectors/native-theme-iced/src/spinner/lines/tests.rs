@@ -131,6 +131,21 @@ fn a_still_arc_stands_at_its_longest_unless_it_ignores_motion() -> TestResult {
     Ok(())
 }
 
+/// An arc with a rest and no time to shrink in is at its least length again
+/// in the moment it has grown: the still one stands just before, half the
+/// ring long. At that moment itself it would be the dot of its rest.
+#[test]
+fn a_still_arc_that_rests_at_once_stands_at_its_longest() -> TestResult {
+    let motion = ArcMotion::new(0.0, 180.0, 1000, 0, 500, ArcTurns::Middle);
+    let r = stated(growing(ArcTurns::Middle).arc_motion(motion));
+    let still = frame(&r, 0, true)?;
+    for degrees in [45.0, 90.0, 135.0] {
+        assert_px(&still, (degrees, MIDDLE), RED, "held still");
+    }
+    assert_px(&still, (270.0, MIDDLE), GREEN, "the ring beside it");
+    Ok(())
+}
+
 /// A wheel of four spokes 9 long and 6 wide: the first at the top, the next
 /// ones counter-clockwise, each at its own opacity of the spinner's colour,
 /// its ends round inside its length; turned clockwise once a period, still

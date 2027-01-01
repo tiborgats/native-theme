@@ -88,8 +88,7 @@ impl Focus {
         shell: &mut Shell<'_, Message>,
     ) {
         let of = |by_key: bool| {
-            (stays.iter())
-                .filter_map(move |[pointer, key]| if by_key { *key } else { *pointer })
+            (stays.iter()).filter_map(move |[pointer, key]| if by_key { *key } else { *pointer })
         };
         if of(false).chain(of(true)).all(|stay| stay.motion.is_none()) {
             self.turn = None;
@@ -128,9 +127,8 @@ impl Focus {
                 pointer.filter(|own| !own.keyboard_only())
             }
         };
-        let shown = of(self.by_key).filter(|own| {
-            self.field && self.window && !self.quiet.gone(own.timeout_ms())
-        });
+        let shown = of(self.by_key)
+            .filter(|own| self.field && self.window && !self.quiet.gone(own.timeout_ms()));
         let running = self
             .turn
             .and_then(|turn| turn.crossing.running(turn.now).map(|at| (turn, at)));

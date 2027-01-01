@@ -58,8 +58,11 @@ impl ArcLook {
     ) -> Sweep {
         let ends = self.grows.as_ref().and_then(|spinner| {
             let grown = spinner.arc_motion.as_ref()?.grow_ms;
-            let at = elapsed.unwrap_or(Duration::from_millis(u64::from(grown)));
-            spinner.arc_ends(at)
+            // An arc that does not shrink is at its least length again in
+            // the moment it has grown, so the still one stands just before.
+            let longest =
+                Duration::from_millis(u64::from(grown)).saturating_sub(Duration::from_nanos(1));
+            spinner.arc_ends(elapsed.unwrap_or(longest))
         });
         let (start, length) = match ends {
             Some([trailing, leading]) => (
