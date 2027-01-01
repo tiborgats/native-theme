@@ -4390,9 +4390,10 @@ impl Look {
     /// contents: the title's section is its size hint and the inner width that less the cell
     /// margins, at least 0: 12 plus the label's width in that face, Qt's
     /// `QFontMetrics::size(0, text).width()` of its widest line, logical
-    /// (`native_theme_egui::fonts::natural_width` at scale 1, where the theme states
-    /// `typography.text_metrics` `QtFontMetrics` and the rule reaches the face; egui's own width
-    /// rounded up else), plus 14 while the header shows the sort indicator
+    /// (`native_theme_egui::fonts::natural_width` at scale 1, a line with Hebrew letters by the
+    /// advances of its glyphs, each letter's in the face that draws it, kde-more.md K1280, where
+    /// the theme states `typography.text_metrics` `QtFontMetrics` and the rule reaches the face;
+    /// egui's own width rounded up else), plus 14 while the header shows the sort indicator
     /// ([`Table::sort_indicator`], or a title of the table sorted, `sorted` here or another in
     /// the last pass), as `AliasedClipped` states them (kde-more.md K1117). A column sized to its
     /// contents is never narrower than `list.header_min_section_size` with the cell margins
@@ -4457,6 +4458,8 @@ impl Look {
     /// chevron, as large as the title's text, in its colour, `layout.widget_gap` from it): up for
     /// an ascending sort, down where `list.ascending_arrow_up` is `Some(false)`, the descending
     /// one the other way. The cell takes the room its content and padding need.
+    /// The response is clicked by a pointer on the title itself, not by one beside it, which egui
+    /// gives to the nearest widget within its `interact_radius`.
     /// Reported to AccessKit as a column header with its sort.
     pub fn title(
         &self,
@@ -4484,7 +4487,7 @@ impl Look {
         let width = self.title_room(text, sorted, fitted);
         let mut outer = egui::Rect::NOTHING;
         let mut margin = egui::Margin::ZERO;
-        let (_, response) = row.col(|ui| {
+        let (_, mut response) = row.col(|ui| {
             let widgets = &mut ui.visuals_mut().widgets;
             (widgets.hovered.fg_stroke, widgets.active.fg_stroke) = caller;
             #[cfg(test)]
@@ -4562,6 +4565,14 @@ impl Look {
             self.paint_title(r, themed, (&response, outer), (column, first), text, sorted);
         }
         speak_title(&response, text, sorted);
+        // a click is the title's where it is on the title itself, not within egui's
+        // `interact_radius` of it, as its look and the press that chooses a column; `Flags` and
+        // `Response::flags` are `#[doc(hidden)]` in egui (`egui-0.38.0/src/response.rs`), which
+        // has no documented way to take a click back
+        let (ctx, layer) = (&response.ctx, response.layer_id);
+        if !ctx.rect_contains_pointer(layer, outer) {
+            response.flags.remove(Flags::CLICKED);
+        }
         response
     }
 

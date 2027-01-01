@@ -76,8 +76,9 @@ fn arrow_icon(arrow: Arrow, size: f32) -> impl Fn(&mut egui::Ui, f32, &egui::Res
 ///
 /// * **Header:** spans the available `Ui` width, padded by `expander.header(NONE)`'s
 ///   padding (the scope's `button_padding` on a side left unstated), filled with
-///   the scope's state fill. At a text scale of 1 or less it is the scope's
-///   stated header height exactly, its title one line, cut short with an
+///   `expander.header`'s fill, at rest too where the theme states one. At a text
+///   scale of 1 or less it is the scope's stated header height exactly, its
+///   title one line, cut short with an
 ///   ellipsis and shown whole on hover; above 1 the title wraps, and the header
 ///   is the tallest of the stated height, the title's line box
 ///   (`expander.header_label(NONE)`'s line height, else its size times
@@ -175,12 +176,17 @@ impl Look {
 }
 
 /// The fills the expander reads of the theme `r` that egui cannot paint, read as unstated
-/// ([`reads::fill`]): its frame's at rest, and its frame's and its header's where a rule states
-/// them for `DISABLED`.
+/// ([`reads::fill`]): its frame's and its header's at rest, and both where a rule states them
+/// for `DISABLED`; the header's hovered and pressed ones are the connector's to note.
 pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) {
     let e = &r.expander;
-    let rest = e.container(WidgetState::NONE);
-    let _ = reads::fill(&rest, "expander.container(NONE).fill", unmapped);
+    let rest = WidgetState::NONE;
+    let _ = reads::fill(
+        &e.container(rest),
+        "expander.container(NONE).fill",
+        unmapped,
+    );
+    let _ = reads::fill(&e.header(rest), "expander.header(NONE).fill", unmapped);
     for (part, home) in [
         (
             e.container(WidgetState::DISABLED),
@@ -342,11 +348,13 @@ impl Expander {
         };
         if !layout.lays_out() {
             return scope::open_in_line(ui, Role::Expander, enabled, |ui| {
+                lay_fills(ui, model);
                 lay_disabled(ui, model);
                 own(ui, self, Within::Scope(Some(model)), layout.line, add_body)
             });
         }
         scope::open_in_line(ui, Role::Expander, enabled, |ui| {
+            lay_fills(ui, model);
             lay_disabled(ui, model);
             let look = Look::of(model, view_state(ui));
             // the header over the body in a vertical child, also in a row, as egui lays its own
@@ -646,18 +654,41 @@ fn view_state(ui: &egui::Ui) -> WidgetState {
     }
 }
 
-/// In a disabled expander's scope `ui`, its header's fill where a rule states it for `DISABLED`,
-/// and its title's colour there, or the theme's disabled text where nothing dims it
-/// (`native_theme_egui::disabled_label`): the role has no disabled cell of its own.
+/// In the expander's scope `ui`, its header's fill: the role's cell holds the hovered and the
+/// pressed one where a rule states them, and none at rest. Where the theme fills the resting
+/// header (WinUI's card), that fill, and the pointer's states' as the part answers them; in a
+/// disabled one `expander.header(DISABLED)`'s.
+fn lay_fills(ui: &mut egui::Ui, r: &NtResolvedTheme) {
+    let fill = |state| {
+        reads::fill_of(&r.expander.header(state), "expander.header.fill")
+            .ok()
+            .flatten()
+    };
+    let (enabled, rest) = (ui.is_enabled(), fill(WidgetState::NONE));
+    let w = &mut ui.visuals_mut().widgets;
+    let set = |entry: &mut egui::style::WidgetVisuals, fill: Option<egui::Color32>| {
+        if let Some(fill) = fill {
+            (entry.bg_fill, entry.weak_bg_fill) = (fill, fill);
+        }
+    };
+    if !enabled {
+        let off = fill(WidgetState::DISABLED);
+        set(&mut w.inactive, off);
+        set(&mut w.noninteractive, off);
+    } else if rest.is_some() {
+        set(&mut w.inactive, rest);
+        set(&mut w.hovered, fill(WidgetState::HOVER));
+        set(&mut w.active, fill(WidgetState::PRESSED));
+    }
+}
+
+/// In a disabled expander's scope `ui`, its title's colour there, or the theme's disabled text
+/// where nothing dims it (`native_theme_egui::disabled_label`): the role has no disabled cell of
+/// its own.
 fn lay_disabled(ui: &mut egui::Ui, r: &NtResolvedTheme) {
     if ui.is_enabled() {
         return;
     }
-    let part = r.expander.header(WidgetState::DISABLED);
-    let fill = reads::fill_of(&part, "expander.header(DISABLED).fill")
-        .ok()
-        .flatten()
-        .filter(|_| part.from_state.contains(PartStated::FILL));
     let (alpha, ground) = (ui.visuals().disabled_alpha(), ui.stack().bg_color());
     let off = WidgetState::DISABLED;
     let label = |q: StyleQuery| r.expander.header_label(q);
@@ -666,9 +697,6 @@ fn lay_disabled(ui: &mut egui::Ui, r: &NtResolvedTheme) {
         .or_else(|| text_color_of(&disabled_label(r, off, alpha, ground, header, label)));
     let w = &mut ui.visuals_mut().widgets;
     for entry in [&mut w.inactive, &mut w.noninteractive] {
-        if let Some(fill) = fill {
-            (entry.bg_fill, entry.weak_bg_fill) = (fill, fill);
-        }
         if let Some(text) = text {
             entry.fg_stroke.color = text;
         }

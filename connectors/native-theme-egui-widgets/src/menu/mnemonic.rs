@@ -1,8 +1,9 @@
 //! Labels written with Qt's `&` marks, which [`Item::mnemonic`], [`SubMenu::mnemonic`] and
 //! [`BarTitle::mnemonic`] opt in to (the mnemonics ruling, slice 1), and the labelled controls
-//! [`Button::mnemonic`], [`CheckBox::mnemonic`] and [`RadioButton::mnemonic`] (slice 2): the text
-//! they show, the line under the characters they mark, and the keys that reach them, by core's
-//! shared rules (`native_theme::fonts`, kde-more.md K171, K580, K588 to K646, K707 to K709).
+//! [`Button::mnemonic`], [`CheckBox::mnemonic`], [`RadioButton::mnemonic`] and
+//! [`group_box_mnemonic`] (slice 2): the text they show, the line under the characters they mark,
+//! and the keys that reach them, by core's shared rules (`native_theme::fonts`, kde-more.md K171,
+//! K580, K588 to K646, K707 to K709).
 //! One answer a pass for the whole window ([`window_key`]): its controls, its bar's titles and
 //! the shortcuts handed in, as core's `fonts::mnemonic_in_window` takes them, worked out before
 //! the pass by a plugin ([`MnemonicKeys`]) that takes the key it answers from the input, so no
@@ -14,6 +15,7 @@
 //! [`Button::mnemonic`]: crate::button::Button::mnemonic
 //! [`CheckBox::mnemonic`]: crate::check_box::CheckBox::mnemonic
 //! [`RadioButton::mnemonic`]: crate::radio_button::RadioButton::mnemonic
+//! [`group_box_mnemonic`]: crate::group_box::group_box_mnemonic
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -58,7 +60,7 @@ impl Marked {
     }
 
     /// The text it shows: its marks stripped (`fonts::qt_strip_mnemonics`).
-    pub(super) fn shown(&self) -> String {
+    pub(crate) fn shown(&self) -> String {
         fonts::qt_strip_mnemonics(self.0.text()).into_owned()
     }
 
@@ -272,8 +274,15 @@ impl Marked {
         let (Some(row), Some(section)) = (galley.rows.first(), galley.job.sections.first()) else {
             return;
         };
+        // a label cut with an ellipsis draws the characters before it alone
+        let drawn_chars = row.row.glyphs.len().saturating_sub(1);
+        let mut marks = fonts::qt_mnemonic_underlines(self.0.text());
+        marks.retain(|range| {
+            let before = shown.get(..range.start).map(|s| s.chars().count());
+            !galley.elided || before.is_some_and(|before| before < drawn_chars)
+        });
         if r.typography.mnemonic_line != Some(MnemonicLinePlacement::QtBand) {
-            Self::own_underline(ui, (pos, colour), row, &shown, self.0.text());
+            Self::own_underline(ui, (pos, colour), row, &shown, marks);
             return;
         }
         let (lead, font) = (section.leading_space, &section.format.font_id);
@@ -318,7 +327,7 @@ impl Marked {
             return;
         };
         let baseline = pos.y + row.pos.y + ascent;
-        for range in fonts::qt_mnemonic_underlines(self.0.text()) {
+        for range in marks {
             let (Some(from), Some(count)) = (
                 shown.get(..range.start).map(|s| s.chars().count()),
                 shown.get(range.clone()).map(|s| s.chars().count()),
@@ -388,24 +397,24 @@ impl Marked {
         }
     }
 
-    /// egui's own underline under each character `text` marks, the galley's `row` painted at
-    /// `pos` in `colour`, `shown` its text without the marks: as epaint's `add_row_hline` lays
-    /// an underlined section's (`epaint::text::text_layout`), a line of one point from the first
-    /// marked glyph's place to the last one's advance, at the first one's face's bottom, its
-    /// centre on a device pixel's, the galley moved to whole device pixels as the tessellator
-    /// moves it.
+    /// egui's own underline under each of the characters `marks` of `shown`, the label's text
+    /// without its marks, the galley's `row` painted at `pos` in `colour`: as epaint's
+    /// `add_row_hline` lays an underlined section's (`epaint::text::text_layout`), a line of one
+    /// point from the first marked glyph's place to the last one's advance, at the first one's
+    /// face's bottom, its centre on a device pixel's, the galley moved to whole device pixels as
+    /// the tessellator moves it.
     fn own_underline(
         ui: &egui::Ui,
         (pos, colour): (egui::Pos2, egui::Color32),
         row: &egui::epaint::text::PlacedRow,
         shown: &str,
-        text: &str,
+        marks: Vec<std::ops::Range<usize>>,
     ) {
         let ppp = ui.ctx().pixels_per_point();
         let whole = |v: f32| (v * ppp).round() / ppp;
         let corner = egui::vec2(whole(pos.x), whole(pos.y));
         let stroke = egui::Stroke::new(1.0, colour);
-        for range in fonts::qt_mnemonic_underlines(text) {
+        for range in marks {
             let (Some(from), Some(count)) = (
                 shown.get(..range.start).map(|s| s.chars().count()),
                 shown.get(range.clone()).map(|s| s.chars().count()),

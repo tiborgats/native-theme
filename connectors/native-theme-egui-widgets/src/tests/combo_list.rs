@@ -868,18 +868,18 @@ fn below_one_a_lists_size_is_qts_rounding_of_what_it_asks() -> TestResult {
     let mut cut = [0_u32; 2];
     for scale in [0.5_f32, 0.6, 0.7, 0.75, 1.0] {
         for width in [99.0_f32, 150.0, 151.0] {
-            let mut row = None;
+            let mut height = None;
             for n in [2_usize, 3, 40] {
                 for editable in [false, true] {
                     let (out, [field, area], rows, margin) =
                         qt_list(&theme, scale, (width, n), editable);
                     let field = field.ok_or("no drop-down")?;
                     let area = area.ok_or("the list is not open")?;
-                    if let (Some(first), Some(last)) = (rows.first(), rows.last()) {
-                        row = Some((last.bottom() - first.top()) / rows.len() as f32);
+                    // the first row is higher than the others (K982)
+                    if let (Some(first), Some(last)) = (rows.first(), rows.get(n.min(max) - 1)) {
+                        height = Some(last.bottom() - first.top());
                     }
-                    let row = row.ok_or("the plain list's rows were not drawn")?;
-                    let shown = n.min(max) as f32 * row;
+                    let shown = height.ok_or("the plain list's rows were not drawn")?;
                     let asked = egui::vec2(field.width(), margin.y + shown);
                     let want = if scale < 1.0 {
                         let device = |v| PopupPlacement::GlobalRounded.device_size(scale, v);

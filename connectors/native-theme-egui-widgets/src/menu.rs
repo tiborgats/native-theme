@@ -18,10 +18,10 @@ use native_theme_egui::egui::containers::menu::{
 use native_theme_egui::native_theme::fonts::MnemonicLineHost;
 use native_theme_egui::native_theme::{
     Direction, IconStated, IconStyle, MarkShape, MenuCheckStyle, MenuInteraction, PartStated,
-    PartStyle, ResolvedTheme, TextStated, WholePixelCentring, WidgetState,
+    PartStyle, ResolvedTheme, StyleQuery, TextStated, WholePixelCentring, WidgetState,
 };
 use native_theme_egui::{
-    Note, Role, RoleVariant, ThemeAtlas, padding_of, register_popup, role_modifier,
+    Note, Role, RoleVariant, ThemeAtlas, disabled_label, padding_of, register_popup, role_modifier,
     stroke_color_over,
 };
 
@@ -127,6 +127,10 @@ impl<'a> Row<'a> {
 ///   every other item keeps its room, `menu.icon(q)`'s size where the theme states it, so the
 ///   labels start in one column; the menu keeps in its data that it has one, as it does for a
 ///   checkable item.
+/// - *Width:* where the theme states `menu.width_columns`, the menu's by its rule: the widest
+///   item, its label measured as Qt lays it, with the rooms of the menu's icons and indicators,
+///   and the widest shortcut of any item (kde-more.md K897 to K903); egui's otherwise, the widest
+///   row, as where a label or a shortcut cannot be measured or a row's contents are wider.
 /// - *A checkable item* ([`Item::checked`], [`Item::chosen`]): with `menu.check_style`
 ///   `Indicator` (or unstated) the whole box of `checkbox.indicator` with `marks.check`, or the
 ///   circle of `radio.indicator` and its `radio.dot`, asked with the item's own `HOVER`,
@@ -615,8 +619,8 @@ fn q_menu_in(ctx: &egui::Context) -> bool {
 /// pass's response) and lays the open look into the scope's `inactive`, `hovered` and `active`
 /// entries: each value the theme states for `OPEN`, the scope's `widgets.open` where it states
 /// none. In a disabled bar the title is asked with `DISABLED`, `HOVER` too under the pointer where
-/// the theme states `menu.interaction` `QMenu`. With no atlas installed it is egui's own
-/// `MenuButton`.
+/// the theme states `menu.interaction` `QMenu`, its label in `colors.disabled_text` where the
+/// theme states no disabled look of it. With no atlas installed it is egui's own `MenuButton`.
 ///
 /// Right on a plain row of its menu, or of a submenu in it, opens the menu of the title at its
 /// right, Left on a row of the menu itself the one at its left, round the bar's ends, with the
@@ -866,7 +870,9 @@ impl<'a> BarTitle<'a> {
 
 /// Lays the look of a title of a menu bar, `last` its response of the pass before, into the
 /// scope of `ui`: the open look where `open`, the disabled one in a disabled bar, `HOVER` too
-/// under the pointer where the menus are Qt's ([`q_menu`]); and the state it asked the theme for.
+/// under the pointer where the menus are Qt's ([`q_menu`]), its label in the theme's disabled text
+/// where neither a colour nor an opacity of its own dims it (`native_theme_egui::disabled_label`);
+/// and the state it asked the theme for.
 fn title_look(
     ui: &mut egui::Ui,
     r: &ResolvedTheme,
@@ -885,7 +891,14 @@ fn title_look(
     }
     if !state.is_empty() {
         let part = r.menu_bar.item(state);
-        let label = reads::text_color_of(&r.menu_bar.item_label(state));
+        let label = if state.contains(WidgetState::DISABLED) {
+            let (alpha, ground) = (ui.visuals().disabled_alpha(), ui.stack().bg_color());
+            let item = |q: StyleQuery| r.menu_bar.item(q);
+            disabled_label(r, state, alpha, ground, item, |q| r.menu_bar.item_label(q))
+        } else {
+            r.menu_bar.item_label(state)
+        };
+        let label = reads::text_color_of(&label);
         let w = &mut ui.visuals_mut().widgets;
         let mut entry = if open { w.open } else { w.inactive };
         lay(&mut entry, &part, label);
@@ -1394,6 +1407,124 @@ fn menu_has(ui: &egui::Ui, kind: &'static str, this: bool) -> bool {
     })
 }
 
+/// The widest item of a menu, without what the whole menu adds to it, and its widest shortcut.
+#[derive(Clone, Copy, Debug, Default)]
+struct Widest {
+    item: f32,
+    shortcut: f32,
+}
+
+impl Widest {
+    fn with(self, other: Self) -> Self {
+        Self {
+            item: self.item.max(other.item),
+            shortcut: self.shortcut.max(other.shortcut),
+        }
+    }
+}
+
+/// The [`Widest`] of a menu in the pass before `pass`, none where it was not drawn in it, and in
+/// `pass` so far.
+#[derive(Clone, Copy, Debug, Default)]
+struct Widths {
+    pass: u64,
+    this: Widest,
+    last: Widest,
+}
+
+/// The width of a row where the theme states its menu's.
+#[derive(Clone, Copy, Debug)]
+struct Ruled {
+    /// The least width of the row: its menu's inside the panel, by what its rows so far take.
+    width: f32,
+    /// The least room between its label and its shortcut, none where it has none.
+    between: f32,
+}
+
+impl Ruled {
+    /// The row of the menu of `ui` of a `label` and a `shortcut` in `font`, by
+    /// `menu.width_columns`' rule (kde-more.md K897 to K903, K938): the widest item, each
+    /// `menu.label_inset`, its label's natural width ([`text::QtWidth::Natural`]) and, where it
+    /// has a shortcut, `menu.shortcut_gap` and its trailing padding, else
+    /// `menu.trailing_padding_without_shortcuts`; the room of `icons` and of `checks` where the
+    /// menu has one; and the widest shortcut's whole-pixel advance. What the rows after this one
+    /// add is its menu's last pass's; the last row of a menu's first pass, its sizing one, knows
+    /// every row. `None`, the row egui's own width, where the theme states no such rule or a part
+    /// of it, or the label or the shortcut cannot be measured.
+    fn of(
+        ui: &egui::Ui,
+        r: &ResolvedTheme,
+        font: &egui::FontId,
+        (label, shortcut): (&str, Option<&str>),
+        (icons, checks): (bool, bool),
+    ) -> Option<Self> {
+        let menu = &r.menu;
+        let [icon_room, check_room] = menu.width_columns?;
+        let inset = menu.label_inset.and_then(scope::length)?;
+        let [_, right, _, left] = padding_of(&menu.item(NONE));
+        let words = text::as_qt_label(label);
+        let words = text::qt_width(ui.ctx(), font, &words, text::QtWidth::Natural)?;
+        let (gap, end, key) = match shortcut {
+            Some(shortcut) => {
+                let trailing = if r.context.direction == Direction::Rtl {
+                    left
+                } else {
+                    right
+                };
+                (
+                    menu.shortcut_gap.and_then(scope::length)?,
+                    trailing.and_then(scope::length)?,
+                    text::whole_advance(ui.ctx(), font, shortcut)?,
+                )
+            }
+            None => (
+                0.0,
+                menu.trailing_padding_without_shortcuts
+                    .and_then(scope::length)?,
+                0.0,
+            ),
+        };
+        let root = find_menu_root(ui)
+            .unique_id
+            .with("native_theme_egui_widgets::menu::widest");
+        let pass = ui.ctx().cumulative_pass_nr();
+        let own = Widest {
+            item: inset + words + gap + end,
+            shortcut: key,
+        };
+        let widest = ui.data_mut(|d| {
+            let mut widths: Widths = d.get_temp(root).unwrap_or_default();
+            if widths.pass != pass {
+                let drawn = widths.pass.checked_add(1) == Some(pass);
+                widths = Widths {
+                    pass,
+                    this: Widest::default(),
+                    last: if drawn {
+                        widths.this
+                    } else {
+                        Widest::default()
+                    },
+                };
+            }
+            widths.this = widths.this.with(own);
+            d.insert_temp(root, widths);
+            widths.this.with(widths.last)
+        });
+        let mut width = widest.item + widest.shortcut;
+        if icons {
+            width += scope::length(icon_room)?;
+        }
+        if checks {
+            width += scope::length(check_room)?;
+        }
+        Some(Self {
+            width,
+            // egui lays a shortcut in whole pixels, up to one wider than its rounded advance
+            between: (gap - 1.0).max(0.0),
+        })
+    }
+}
+
 /// A check box in the square `rect` as a checkable item's is painted, `checkbox.indicator` in
 /// the state `q` with `CHECKED` where `on`, its mark the theme's: a checkable list row's box
 /// ([`crate::list::CheckRow`]).
@@ -1632,11 +1763,15 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
         }
     }
     // a menu none of whose items has a shortcut ends its items in
-    // `menu.trailing_padding_without_shortcuts` (K873), a submenu's arrow standing in it; the
-    // item's trailing padding where unstated
+    // `menu.trailing_padding_without_shortcuts` (K873), a submenu's arrow standing in it, and by
+    // the rule of `menu.width_columns` so does an item without one beside another's shortcut
+    // (K897, K899); the item's trailing padding where unstated
     if let Some(room) = menu
         .trailing_padding_without_shortcuts
-        .filter(|_| !menu_has_shortcut(ui, shortcut.is_some()))
+        .filter(|_| {
+            !menu_has_shortcut(ui, shortcut.is_some())
+                || (menu.width_columns.is_some() && shortcut.is_none())
+        })
         .and_then(scope::length)
     {
         if rtl {
@@ -1740,9 +1875,20 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
             None
         }
     };
+    // the menu's width where the theme states it (`menu.width_columns`): the room before the
+    // shortcut is then stated too, in place of the gaps egui lays round what grows, and a
+    // submenu's arrow in its column adds none (K900)
+    let words = contents.text().map(|t| t.to_string()).unwrap_or_default();
+    let ruled = Ruled::of(ui, r, &font, (&words, shortcut.as_deref()), (icons, checks));
     let trailing = shortcut.is_some() || arrow;
     if trailing {
-        contents.push_right(egui::Atom::grow());
+        let mut room = egui::Atom::grow();
+        if let Some(ruled) = ruled {
+            let gap = menu.icon_text_gap;
+            let gaps = if shortcut.is_some() { gap + gap } else { gap };
+            room.size = Some(egui::vec2(ruled.between - gaps, 0.0));
+        }
+        contents.push_right(room);
     }
     if let Some(shortcut) = shortcut {
         let text = egui::RichText::new(shortcut);
@@ -1804,6 +1950,10 @@ fn draw(ui: &mut egui::Ui, row: Row<'_>, arrow: bool, open: bool) -> egui::Respo
                 .fallback_text_color(text_color)
                 .gap(menu.icon_text_gap)
                 .min_size(egui::vec2(0.0, height));
+            let contents = match ruled {
+                Some(ruled) => contents.min_size(egui::vec2(ruled.width, height)),
+                None => contents,
+            };
             let words = menu.item_label(q);
             // where the theme states `menu.label_centring` `OddPixelBelow`, the line's top on a
             // whole point, a half the lower one (K181's `centerRect`), in the room the item as

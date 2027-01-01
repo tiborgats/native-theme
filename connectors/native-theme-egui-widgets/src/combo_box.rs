@@ -417,7 +417,7 @@ impl ComboBox {
                     Some(swatch) if colors => {
                         rows_height(swatch.max_rows, color::row_height(ui, list, &swatch))
                     }
-                    _ => shown_height(ui, list, atlas.resolved(ui.ctx())?.combo_box.max_rows?),
+                    _ => shown_height(ui, list, atlas.resolved(ui.ctx())?),
                 });
                 let cap = height.unwrap_or(ui.spacing().combo_height);
                 if qt_sized.is_some() {
@@ -763,10 +763,16 @@ fn mirror(ui: &egui::Ui, first: egui::layers::ShapeIdx, field: egui::Rect) {
 /// `list.item_icon`'s opacity in the row's state (the greys of a disabled row's picture are the
 /// caller's to give, `native_theme::icons::gray_icon`), where stated, egui's own
 /// otherwise. The image takes the list's `list.item_icon`, as the model has no icon field of the
-/// drop-down's own: a disabled row of KDE's item views draws Qt's disabled icon (kde-more.md
-/// K304, measured in a list and a table, not in a drop-down's list), which is what
+/// drop-down's own: a disabled row of KDE's drop-down list draws Qt's disabled icon, as a
+/// disabled row of its lists and tables does (kde-more.md K1282, K304), which is what
 /// `list.item_icon(DISABLED)` states (K224). The rows of one list are the rows
-/// added to one popup; [`ComboBox`] starts a list opened again at the chosen row.
+/// added to one popup; [`ComboBox`] starts a list opened again at the chosen row. The first of
+/// them takes `combo_box.first_row_padding` above and below where the theme states it, the room
+/// it has more than the others below its content (kde-more.md K982: KDE's first row is 31 high,
+/// every other one 30).
+///
+/// Under every theme the chosen row is scrolled into view as the list opens, and not again while
+/// it is open.
 ///
 /// Without an atlas, or where the theme states neither, it is
 /// `egui::Button::selectable(selected, atoms)`, `Ui::selectable_label`'s button.
@@ -787,6 +793,21 @@ fn list_row<'a>(
     selected: bool,
     atoms: impl egui::IntoAtoms<'a>,
 ) -> egui::Response {
+    laid_row(ui, keyed, selected, atoms).0
+}
+
+/// [`list_row`] and the part of its rectangle every row of the list has, its content in the
+/// middle of it: the whole row but the first one's room of its own ([`FirstRow`]).
+fn laid_row<'a>(
+    ui: &mut egui::Ui,
+    keyed: bool,
+    selected: bool,
+    atoms: impl egui::IntoAtoms<'a>,
+) -> (egui::Response, egui::Rect) {
+    let whole = |response: egui::Response| {
+        let rect = response.rect;
+        (response, rect)
+    };
     let atlas = ThemeAtlas::from_ctx(ui.ctx());
     let themed = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
     let r = themed.filter(|r| one_current_row(r));
@@ -797,8 +818,14 @@ fn list_row<'a>(
             let label = chosen_label(ui, r, selected);
             fade::lift(ui.painter(), first, (ui.opacity(), before), label, &[]);
         }
-        return response;
+        if themed.is_some() && opens_at(ui, selected) {
+            response.scroll_to_me_animation(None, egui::style::ScrollAnimation::none());
+        }
+        return whole(response);
     }
+    let own_room = r
+        .filter(|_| is_first_row(ui))
+        .and_then(|r| FirstRow::of(r, ui.spacing().button_padding.y));
     let rtl = r.is_some_and(|r| r.context.direction == Direction::Rtl);
     let mut scope = egui::UiBuilder::new();
     if rtl && ui.layout().is_vertical() {
@@ -823,7 +850,7 @@ fn list_row<'a>(
                 let label = chosen_label(ui, r, is_current);
                 fade::lift(ui.painter(), first, (ui.opacity(), before), label, &[]);
             }
-            return reveal(response);
+            return whole(reveal(response));
         };
         let qt = q_combo_box(r);
         let state = if !qt {
@@ -879,9 +906,103 @@ fn list_row<'a>(
             let opacity = (ui.opacity(), before);
             fade::lift(ui.painter(), first, opacity, label, &tints);
         }
-        reveal(response)
+        match own_room {
+            Some(room) => {
+                let shared = response.rect.translate(egui::vec2(0.0, room.down));
+                (reveal(room.grow(ui, first, response)), shared)
+            }
+            None => whole(reveal(response)),
+        }
     })
     .inner
+}
+
+/// Whether the next row of the open list `ui` is in is its first of this pass. Asked once for
+/// each row, in their order.
+fn is_first_row(ui: &egui::Ui) -> bool {
+    let key = ui
+        .layer_id()
+        .id
+        .with("native_theme_egui_widgets::combo_box::first_row");
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.ctx().data_mut(|d| {
+        let last = d.get_temp::<u64>(key);
+        d.insert_temp(key, pass);
+        last != Some(pass)
+    })
+}
+
+/// Whether the next row of the open list `ui` is in, `selected` whether it is the chosen one, is
+/// to be scrolled into view as the list opens: the chosen row in the first pass that draws the
+/// list, not one that only measures it, after a pass that did not. In no later pass: the user
+/// scrolls the list then. Asked once for each row.
+fn opens_at(ui: &egui::Ui, selected: bool) -> bool {
+    /// The last pass a list was laid in, and the one that first drew it since it opened.
+    #[derive(Clone, Copy, Default)]
+    struct Opening {
+        pass: u64,
+        drawn: Option<u64>,
+    }
+    let key = ui
+        .layer_id()
+        .id
+        .with("native_theme_egui_widgets::combo_box::opening");
+    let pass = ui.ctx().cumulative_pass_nr();
+    let sizing = ui.is_sizing_pass();
+    ui.ctx().data_mut(|d| {
+        let opening = d.get_temp_mut_or_default::<Opening>(key);
+        if opening.pass.saturating_add(1) < pass {
+            opening.drawn = None;
+        }
+        opening.pass = pass;
+        if !sizing && opening.drawn.is_none() {
+            opening.drawn = Some(pass);
+        }
+        selected && opening.drawn == Some(pass)
+    })
+}
+
+/// What the first row of an open list has beyond the others, which egui lays with its one
+/// padding above and below: `combo_box.first_row_padding`'s top and bottom (kde-more.md K982).
+#[derive(Clone, Copy, Debug)]
+struct FirstRow {
+    /// How much lower its content lies below its top than in another row.
+    down: f32,
+    /// How much higher it is than another row of the same content.
+    more: f32,
+}
+
+impl FirstRow {
+    /// The first row's room where the theme states the list and a padding of its first row that is
+    /// together more than `padding`, the other rows', above and below.
+    fn of(r: &NtResolvedTheme, padding: f32) -> Option<Self> {
+        let own = r
+            .combo_box
+            .first_row_padding
+            .filter(|_| one_current_row(r))?;
+        let (top, bottom) = (scope::length(own.top)?, scope::length(own.bottom)?);
+        let (down, more) = (top - padding, top + bottom - padding - padding);
+        (more > 0.0).then_some(Self { down, more })
+    }
+
+    /// The row `response`, drawn as every other in the shapes of `ui`'s layer from `first` on,
+    /// made higher by `more`, its box with it, and its content moved.
+    fn grow(
+        self,
+        ui: &mut egui::Ui,
+        first: egui::layers::ShapeIdx,
+        response: egui::Response,
+    ) -> egui::Response {
+        text::each_shape(ui, first, |shape| match shape {
+            egui::Shape::Noop => {}
+            egui::Shape::Rect(frame) if frame.brush.is_none() => frame.rect.max.y += self.more,
+            shape => shape.translate(egui::vec2(0.0, self.down)),
+        });
+        let mut rect = response.rect;
+        rect.max.y += self.more;
+        let _ = ui.advance_cursor_after_rect(rect);
+        ui.interact(rect, response.id, response.sense)
+    }
 }
 
 /// The label of a row `egui::Button::selectable` paints in a disabled `ui`, where it is `chosen`
@@ -898,10 +1019,10 @@ fn chosen_label(ui: &egui::Ui, r: &NtResolvedTheme, chosen: bool) -> Option<fade
 /// chosen one (`selected`) until the pointer or a key has moved it; and whether it is to be
 /// scrolled into view now. Asked once for each row, in their order. Where the installed theme
 /// states no `QComboBox` ([`q_combo_box`]) the list has no current row of its own: the chosen
-/// one is it, never scrolled to.
+/// one is it, scrolled to only as the list opens ([`opens_at`]).
 fn current_row(ui: &egui::Ui, id: egui::Id, selected: bool) -> (bool, bool) {
     if !q_combo_box_in(ui.ctx()) {
-        return (selected, false);
+        return (selected, opens_at(ui, selected));
     }
     let key = current_key(ui.layer_id().id);
     let pass = ui.ctx().cumulative_pass_nr();
@@ -1118,11 +1239,16 @@ impl EndRoom {
 /// above and below, at least `interact_size.y`. The drop-down's cell writes `combo_height` from
 /// the row before that rounding, which it cannot know; the `Area` of the list keeps the height
 /// of its first pass (`egui-0.38.0/src/containers/area.rs`, `Prepared::content_ui`), so the
-/// rows are counted here, at the pass's pixel density. `None` where it is not finite.
-fn shown_height(ui: &egui::Ui, list: &egui::Style, max_rows: u32) -> Option<f32> {
+/// rows are counted here, at the pass's pixel density, the first with its own room
+/// ([`FirstRow`]). `None` where the theme states no `max_rows` or it is not finite.
+fn shown_height(ui: &egui::Ui, list: &egui::Style, r: &NtResolvedTheme) -> Option<f32> {
     let padding = list.spacing.button_padding.y;
     let row = (padding + line(ui, list) + padding).max(list.spacing.interact_size.y);
-    rows_height(max_rows, row)
+    let rows = rows_height(r.combo_box.max_rows?, row)?;
+    Some(match FirstRow::of(r, padding) {
+        Some(room) => rows + room.more,
+        None => rows,
+    })
 }
 
 /// The size, on each axis, of a popup asked `asked` logical pixels where the theme states

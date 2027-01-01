@@ -169,9 +169,8 @@ impl ComboBox {
                 style
             });
             let height = r
-                .and_then(|r| r.combo_box.max_rows)
                 .zip(list_style.as_ref())
-                .and_then(|(rows, style)| shown_height(ui, style, rows))
+                .and_then(|(r, style)| shown_height(ui, style, r))
                 .unwrap_or(ui.spacing().combo_height);
             // below scale 1 the list is laid at Qt's size (K410), the field's width asked
             let inside = list_style.as_ref().and_then(|style| {

@@ -23,6 +23,8 @@ struct Bar {
     words: RefCell<String>,
     /// Whether the bar ends in "Help", a menu of one disabled row.
     help: bool,
+    /// Whether the bar is left out of a pass.
+    hidden: Cell<bool>,
 }
 
 const FIELD: &str = "field";
@@ -42,6 +44,7 @@ impl Bar {
             ran: RefCell::default(),
             words: RefCell::default(),
             help,
+            hidden: Cell::new(false),
         };
         let _ = bar.step(vec![]);
         bar
@@ -66,6 +69,9 @@ impl Bar {
         };
         self.rows.borrow_mut().clear();
         pass(&self.ctx, input, |ui| {
+            if self.hidden.get() {
+                return;
+            }
             let _ = egui::MenuBar::new().ui(ui, |ui| {
                 let (file, _) = BarTitle::new("File").show(ui, |ui| {
                     self.row(ui, "Open", true);
@@ -239,6 +245,38 @@ fn right_and_left_go_from_menu_to_menu() -> TestResult {
         );
     }
     Ok(())
+}
+
+/// A menu a key opened whose bar is gone before it shows gives its first row no focus when a
+/// click opens it again a few passes later: the key's wish ends with the menu. Kept for a count of
+/// passes, it put "Open" in focus under the click.
+#[test]
+fn a_keys_wish_for_the_first_row_ends_with_its_menu() {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+        let bar = Bar::new(&q_menu(preset));
+        let title = bar.titles.borrow()[0].rect.center();
+        bar.open(1);
+        assert_eq!(bar.shown(), EDIT, "{preset:?}");
+        let _ = bar.step(pressed(Key::ArrowLeft).events);
+        assert!(!bar.shown().contains(&"Open"), "{preset:?}: not drawn yet");
+        bar.hidden.set(true);
+        let _ = bar.step(vec![]);
+        let _ = bar.step(vec![]);
+        bar.hidden.set(false);
+        let _ = bar.step(vec![egui::Event::PointerMoved(title)]);
+        for pressed in [true, false] {
+            let _ = bar.step(vec![egui::Event::PointerButton {
+                pos: title,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+        }
+        let _ = bar.step(vec![]);
+        let out = bar.step(vec![]);
+        let none: Vec<&str> = Vec::new();
+        assert_eq!((bar.shown(), bar.lit(&out)), (FILE.to_vec(), none));
+    }
 }
 
 /// A menu has one highlighted row, the pointer's or the keys', whichever moved last; where the
