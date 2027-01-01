@@ -70,6 +70,7 @@ mod splitter;
 mod status;
 mod tab_corners;
 mod tab_drag;
+mod tab_flares;
 mod tab_indicator;
 mod tab_keys;
 mod tab_line;

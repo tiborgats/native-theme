@@ -1000,7 +1000,8 @@ type TabReorder = Rc<dyn Fn(usize, usize, &mut Window, &mut App)>;
 /// bottom edge. The flares are painted after every tab, over a hovered
 /// neighbour too, and inside the row's clip, so a tab scrolled away takes
 /// its flares with it; the row keeps that radius free at both ends, so the
-/// end tabs' flares show. Nothing else marks it: gpui-component's own
+/// end tabs' flares show, and beside a selected tab scrolled just into view.
+/// Nothing else marks it: gpui-component's own
 /// variants add a primary underline or a frame in `border`
 /// (tab/tab.rs, `TabVariant`), whatever the platform draws. Every tab is at
 /// least `tab.tab(NONE).min_size`'s width by its height, its label the stated padding
@@ -2605,6 +2606,9 @@ impl RenderOnce for TabBar {
                 line
             }
         });
+        let clearing = outward
+            .filter(|_| !self.wrap && !disabled && paged.is_none() && dragged.is_none())
+            .map(|room| flare::clearing(scroll.clone(), selected, room));
         let width_check = width_probe(current, scroll.clone(), selected, total, self.wrap);
         if let Some((_, picture)) = picture {
             moving.update(cx, |moving, _| {
@@ -2648,6 +2652,7 @@ impl RenderOnce for TabBar {
                     .map(|suffix| div().flex_none().self_center().child(suffix)),
             )
             .children(overflow_probe)
+            .children(clearing)
             .child(width_check)
             .children(follow)
             .into_any_element()
@@ -2672,6 +2677,9 @@ pub(super) mod line;
 
 // A movable bar's drag (`TabBar::on_reorder`).
 mod drag;
+
+// The room beside a revealed tab that curves out.
+mod flare;
 
 // The page under the bar and its keys.
 mod page;
