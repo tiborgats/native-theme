@@ -9,8 +9,9 @@
 //! settings ([`ResolveInputs::system`]) are laid over the constants where
 //! given, and what 0.7.2's portal reader derives from them the builder
 //! derives (spec §8, "The GNOME part"): from the accent, the accent's fill,
-//! the selection, the tab's indicator, the info status and the focus ring
-//! (libadwaita's standalone colour, through the `adw_standalone` kernel);
+//! the tint of selected rows and of selected text, the tab's indicator, the
+//! info status, and, through libadwaita's standalone colour (the
+//! `adw_standalone` kernel), the focus ring and the links;
 //! from the UI font, the body and the type scale libadwaita sizes as a share
 //! of it; the monospace and the title bar fonts, the overlay scroll bars, the
 //! icon theme and the caret's blink as given.
@@ -49,8 +50,8 @@
 //! (§7): `foreground_muted`, `border` (the default
 //! border, and so every outline drawn in it, the menu's separator and the
 //! side bar's edge),
-//! `divider`, `accent_fg`, `selection_bg`, `selection_fg`, `link` (a hovered
-//! link too), `caret` and `info`; the
+//! `divider`, `accent_fg`, `selection_bg`, `selection_fg`, `link` (from which
+//! a hovered and a visited link are derived), `caret` and `info`; the
 //! selection's slots stand over the accent the preset would take them from
 //! (spec §6: a derivation never replaces a colour a palette states in a slot
 //! of its own), and the unfocused and the text selection, which the preset
@@ -61,8 +62,8 @@
 //! the unchecked box's and the separator's line, the tooltip's outline, the
 //! switch's and the slider's colours, the status colours' text. An explicit accent is libadwaita's accent as the system's accent
 //! is ([`lay_accent_over`]), the later statement of layer 3: it replaces the
-//! palette's `accent`, `selection_bg`, `info`, and with the accent its text
-//! (`accent_fg`, `selection_fg`), which are then the preset's.
+//! palette's `accent`, `selection_bg`, `link`, `info`, and with the accent its
+//! text (`accent_fg`, `selection_fg`), which are then the preset's.
 //!
 //! Defined by the preset (spec §1, "Axis values without data"): the variants
 //! `ButtonVariant::Primary` (0.7.2's `primary_*` fields),
@@ -2555,11 +2556,16 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .unwrap_or(SCROLLBAR_OVERLAY),
             motion,
         ),
-        list: list(c, &colors, &typography),
+        list: list(
+            c,
+            &colors,
+            &typography,
+            inputs.palette.is_none() || inputs.accent.is_some(),
+        ),
         tab: tab(c, &colors, &typography, ctx.contrast),
         menu: menu(c, &colors, &typography, &layout, ctx.direction),
         menu_bar: menu_bar(c, &colors, &typography),
-        sidebar: sidebar(c, &colors, &typography, ctx.direction, ctx.text_scale),
+        sidebar: sidebar(c, &typography, ctx.direction, ctx.text_scale),
         toolbar: toolbar(c, &colors, &typography, motion),
         status_bar: status_bar(&colors, &typography, ctx.direction),
         tooltip: tooltip(c, &colors, &typography, &layout),
@@ -3590,7 +3596,9 @@ fn radio(
 /// in the default border colour (0.7.2: `list.grid_color` is
 /// `defaults.border.color` where unstated), not shown as made (GN-49). 0.7.2 states no row height
 /// ("sizes to content") and no header separator.
-fn list(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> ListWidget {
+/// Where the selection is the accent's tint (`tinted`, no palette's own
+/// colour), a selected row's grows stronger hovered and pressed.
+fn list(c: &SchemeColors, roles: &ColorRoles, typography: &Typography, tinted: bool) -> ListWidget {
     let container = RuleBuilder::new(PartStyle::default())
         // `list.border`: gnome.md 1.24: `border-color` alone, no width, style, radius or shadow
         // (_lists.scss:5-38 at libadwaita 1.10.0)
@@ -3640,6 +3648,22 @@ fn list(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> ListWi
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
             [fill(roles.selection.background)],
+        )
+        // Selected and hovered or pressed: gnome.md 3.7; a palette's selection, which its slot
+        // states whole, keeps its colour.
+        .rules(
+            tinted.then(|| {
+                RuleSelector::on(WidgetState::SELECTED | WidgetState::HOVER)
+                    .except(WidgetState::DISABLED)
+            }),
+            [fill(translucent(c.accent, SELECTION_HOVER_ALPHA))],
+        )
+        .rules(
+            tinted.then(|| {
+                RuleSelector::on(WidgetState::SELECTED | WidgetState::PRESSED)
+                    .except(WidgetState::DISABLED)
+            }),
+            [fill(translucent(c.accent, SELECTION_PRESSED_ALPHA))],
         )
         .build();
     // `list.hover_text_color`: gnome.md 1.1: a row's :hover sets no text colour (_lists.scss:75-78
@@ -4184,9 +4208,9 @@ fn input(
 }
 
 /// The link: a transparent background, at rest and under the pointer; the
-/// link colour (0.7.2: `link.font.color` and `visited_text_color` are
-/// `defaults.link_color` where unstated), hovered its own, pressed as at
-/// rest, disabled the window's text, faint; underlined.
+/// link colour (0.7.2: `link.font.color` is `defaults.link_color` where
+/// unstated), visited and hovered its own, pressed as at rest, disabled the
+/// window's text, faint; underlined.
 fn link(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> LinkWidget {
     let container = RuleBuilder::new(PartStyle::default())
         .base([fill(LINK_BACKGROUND)])
@@ -4207,6 +4231,12 @@ fn link(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> LinkWi
             color: None,
             thickness: None,
         })])
+        // `link.visited_text_color`: gnome.md 3.18; hovered and pressed a visited link's colour is
+        // in no source, and takes the unvisited one's, as kde-breeze's does
+        .rule(
+            RuleSelector::on(WidgetState::VISITED),
+            [TextProp::Color(c.link_visited)],
+        )
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [TextProp::Color(c.link_hover)],
@@ -4937,15 +4967,12 @@ fn status_bar(
 }
 
 /// The sidebar: its own background, a line at its edge to the content alone,
-/// padded; round items of a least height, a little apart, an item's hover
-/// fill and the selection's fill (0.7.2:
-/// `sidebar.selection_background` and `selection_text_color` are the
-/// selection's where unstated); the window's text, the selection's on a
-/// selected item, a section's heading in it bold; a quarter of its window
-/// wide within two bounds that grow with the text.
+/// padded; round items of a least height, a little apart, an item's hovered,
+/// pressed and selected fills layers of the window's text, which its label
+/// keeps in every state, a section's heading in it bold; a quarter of its
+/// window wide within two bounds that grow with the text.
 fn sidebar(
     c: &SchemeColors,
-    roles: &ColorRoles,
     typography: &Typography,
     direction: Direction,
     text_scale: f32,
@@ -4967,6 +4994,7 @@ fn sidebar(
             direction,
         ))])
         .build();
+    let layer = |alpha: f32| fill(layer_of(c.window_foreground, alpha));
     // Pressed: `.navigation-sidebar row.activatable:active`, $active_color of the sidebar's text
     // (_sidebars.scss:126-129 at libadwaita 1.10.0).
     let item = RuleBuilder::new(PartStyle::default())
@@ -4986,24 +5014,33 @@ fn sidebar(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [fill(c.active_layer)],
         )
+        // Selected: gnome.md 3.6 (_sidebars.scss:134-147, :189-193 at libadwaita 1.10.0); gnome-rows.md
+        // GN-50 (measured): a layer of the text, never the accent, stronger hovered and pressed.
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
-            [fill(roles.selection.background)],
+            [layer(TOOLBAR_BUTTON_CHECKED_ALPHA)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED | WidgetState::HOVER)
+                .except(WidgetState::DISABLED),
+            [layer(FLAT_CHECKED_HOVER_ALPHA)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED | WidgetState::PRESSED)
+                .except(WidgetState::DISABLED),
+            [layer(FLAT_CHECKED_PRESSED_ALPHA)],
         )
         .build();
-    // Hovered and pressed, the label as at rest: the row's :hover and :active set only
-    // background-color (_sidebars.scss:126-132).
+    // Hovered, pressed and selected, the label as at rest: the row's rules set only
+    // background-color (_sidebars.scss:126-147).
     let item_label = RuleBuilder::new(label(&typography.body, Some(c.window_foreground)))
         .rules(
             [
                 RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
                 RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::SELECTED),
             ],
             [TextProp::Color(c.window_foreground)],
-        )
-        .rule(
-            RuleSelector::on(WidgetState::SELECTED),
-            [TextProp::Color(roles.selection.foreground)],
         )
         .build();
     // `sidebar.item_icon`, `sidebar.section_header`: gnome.md E20; gnome-rows.md GN-50 (measured):
@@ -5750,6 +5787,8 @@ fn marks() -> Marks {
     }
 }
 
+#[cfg(test)]
+mod accent_tests;
 #[cfg(test)]
 mod size_tests;
 #[cfg(all(test, feature = "serde"))]

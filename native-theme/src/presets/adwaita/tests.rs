@@ -978,18 +978,20 @@ fn a_hovered_or_pressed_checked_control_lays_libadwaita_s_layer_over_the_accent(
     }
 }
 
-/// The list's row, the sidebar's item and the segment keep their selected look under the
-/// pointer; a tab, which has no selected fill, takes the hover fill there (GN-46,
+/// The list's row and the sidebar's item answer the pointer while selected with a look of their
+/// own (`accent_tests.rs`), not the unselected one's, the segment keeps its selected look; a tab,
+/// which has no selected fill, takes the hover fill there (GN-46,
 /// `the_notebook_s_bar_is_laid_as_gtk_s_notebook`).
 #[test]
 fn a_selected_item_wins_over_the_pointer() {
     for theme in both_schemes() {
         let selected = WidgetState::SELECTED;
         let hovered = selected | WidgetState::HOVER;
-        let row = |state| theme.list.highlight(ListQuery::new(state));
+        let row = |state| theme.list.highlight(ListQuery::new(state)).fill;
         assert_ne!(row(WidgetState::HOVER), row(selected));
-        assert_eq!(row(hovered), row(selected));
-        assert_eq!(theme.sidebar.item(hovered), theme.sidebar.item(selected));
+        assert_ne!(row(hovered), row(WidgetState::HOVER));
+        let item = |state| theme.sidebar.item(state).fill;
+        assert_ne!(item(hovered), item(WidgetState::HOVER));
         assert_eq!(
             theme.tab.tab(hovered).fill,
             theme.tab.tab(WidgetState::HOVER).fill
@@ -1524,7 +1526,7 @@ fn hex(rgb: u32) -> Color {
 }
 
 /// A palette for `scheme` whose every slot has a colour of its own.
-fn distinct_palette(scheme: Scheme) -> Palette {
+pub(super) fn distinct_palette(scheme: Scheme) -> Palette {
     Palette {
         name: Arc::from("distinct"),
         scheme,
@@ -1567,7 +1569,7 @@ fn ring_of(accent: Color, scheme: Scheme) -> Color {
 }
 
 /// The colour of a solid paint.
-fn solid(paint: &Paint) -> Option<Color> {
+pub(super) fn solid(paint: &Paint) -> Option<Color> {
     match paint {
         Paint::Solid(color) => Some(*color),
         _ => None,
@@ -1808,9 +1810,9 @@ fn a_palette_recolours_the_widgets_of_its_colours() {
 }
 
 /// An explicit accent is libadwaita's accent as the system's is: the
-/// accent's fill, the selection, the info status and the tab's indicator,
-/// and the focus ring its standalone colour through `adw_standalone`; it
-/// stands over the system's accent.
+/// accent's fill, the selection's tint, the info status and the tab's
+/// indicator, and the focus ring its standalone colour through
+/// `adw_standalone`; it stands over the system's accent.
 #[test]
 fn an_explicit_accent_is_libadwaita_s_accent() {
     for (scheme, ring) in [
@@ -1822,7 +1824,10 @@ fn an_explicit_accent_is_libadwaita_s_accent() {
             .with_accent(PURPLE)
             .resolve(&ctx);
         assert_eq!(explicit.colors.accent.fill, PURPLE);
-        assert_eq!(explicit.colors.selection.background, PURPLE);
+        assert_eq!(
+            explicit.colors.selection.background,
+            translucent(PURPLE, SELECTION_ALPHA)
+        );
         assert_eq!(explicit.colors.info.fill, PURPLE);
         assert_eq!(explicit.colors.focus_ring, ring);
         assert_eq!(
@@ -1846,8 +1851,8 @@ fn an_explicit_accent_is_libadwaita_s_accent() {
 }
 
 /// An explicit accent over a palette replaces the palette's accent, its
-/// selection and its info colour, and with the accent its text, which are
-/// then the preset's; every other slot of the palette stands.
+/// selection, its link and its info colour, and with the accent its text,
+/// which are then the preset's; every other slot of the palette stands.
 #[test]
 fn an_explicit_accent_replaces_the_palette_s_accent_slots() {
     for scheme in [Scheme::Light, Scheme::Dark] {
@@ -1864,20 +1869,16 @@ fn an_explicit_accent_replaces_the_palette_s_accent_slots() {
         let colors = &theme.colors;
         assert_eq!(colors.accent.fill, PURPLE);
         assert_eq!(colors.accent.foreground, c.accent_foreground);
+        let row = translucent(PURPLE, SELECTION_ALPHA);
         assert_eq!(
             colors.selection,
-            SelectionColors::new(
-                PURPLE,
-                c.accent_foreground,
-                Some(PURPLE),
-                Some(c.accent_foreground)
-            )
+            SelectionColors::new(row, p.foreground, Some(row), Some(p.foreground))
         );
         assert_eq!(colors.info.fill, PURPLE);
         assert_eq!(colors.focus_ring, ring_of(PURPLE, scheme));
         assert_eq!(colors.window, palette_only.colors.window);
         assert_eq!(colors.card, palette_only.colors.card);
-        assert_eq!(colors.link, p.link);
+        assert_eq!(colors.link, standalone(PURPLE, scheme));
         assert_eq!(colors.caret, p.caret);
         assert_eq!(colors.error, palette_only.colors.error);
         assert_eq!(colors.info.origin, RoleOrigin::Custom);
