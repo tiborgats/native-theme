@@ -8,7 +8,7 @@
 
 ## Checklist
 
-- [ ] `./scripts/check_release.sh` passes on the branch's last commit (the canonical gate, CONTRIBUTING.md)
+- [ ] CI is green on the branch's last commit and `./scripts/check_release.sh --beside-ci` passes on it (the canonical gate, CONTRIBUTING.md)
 - [ ] `cargo fmt --all --check` passes
 - [ ] `cargo clippy -p <crate> --all-targets` passes
 - [ ] Tests pass (`cargo test -p <crate>`)
