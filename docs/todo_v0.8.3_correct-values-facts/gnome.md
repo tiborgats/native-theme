@@ -315,7 +315,7 @@ What the same measurements correct in the rows above stands in [measured/gnome.m
 | E32 | `rich_text` | unstated | no lists, no quotes, block spacing 0; `<tt>` draws fontconfig's monospace, not Adwaita Mono | GN-62, GN-83.16 (backlog 5481) | UNSTATED | G2 |
 | E33 | `tab.scroll_arrow` icon | unstated | `pan-start-symbolic` / `pan-end-symbolic` | GN-77 (open entry, no unit) | UNSTATED | G2 |
 | E34 | `layout.context_menu_dismissal`, `popup_placement`, `raster_rule`, `overlay_dialog_placement`; `motion_tokens.theme_change` | unstated | measured in those rows; the change of scheme is instant. `popup_placement`, `raster_rule` and `overlay_dialog_placement` are not taken: at most one device pixel | GN-84.8, GN-70, GN-14, GN-84.10 | UNSTATED | G2, K6 |
-| E35 | `interaction` of menu, drop-down, list, side bar; the splitter's grab area | unstated | measured in those rows; the grab area is 7 / 13 px | GN-27, GN-28, GN-29, GN-83.6, GN-83.19, GN-83.23 | UNSTATED | G2, K8 |
+| E35 | `interaction` of menu, drop-down, list, side bar; the splitter's grab area | unstated | measured in those rows; the grab area is 7 / 13 px | GN-27, GN-28, GN-29, GN-83.6, GN-83.19, GN-83.23, GN-89 | UNSTATED | G2, K8 |
 | E36 | spinner arc width at other sizes (1.34) | the 16 px width at every size in gpui | an eighth of the diameter: 2, 4, 8 at 16, 32, 64 | GN-57 | WRONG | G2, K2 |
 | E37 | table cell padding (2.18) | the list's 2 | 8 above and below, rows 34 | GN-49 | WRONG | G2 |
 | E38 | overlay scroll bar at rest (2.20) | 8 wide | handle 3 wide at rest, 8 under the pointer; bar 11 and 24 | GN-26, GN-84.19 | WRONG | G2 |
