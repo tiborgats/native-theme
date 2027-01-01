@@ -1035,7 +1035,7 @@ impl FrameLook {
         now: Instant,
         shell: &mut Shell<'_, Message>,
     ) {
-        if way.frame(self.moves.as_ref(), frame_state(focused, over), now) {
+        if way.frame(self.moves.as_ref(), view_frame_state(focused, over), now) {
             shell.request_redraw();
         }
     }
@@ -1051,7 +1051,7 @@ impl FrameLook {
                 .unwrap_or_else(|| self.rest())
                 .clone()
         };
-        let state = frame_state(focused, over);
+        let state = view_frame_state(focused, over);
         way.look(self.moves.as_ref(), state, &look)
             .unwrap_or_else(|| look(state))
     }
@@ -1059,7 +1059,7 @@ impl FrameLook {
 
 /// The state of [`FRAME`] of a view with the focus or not, the pointer over
 /// it or not.
-fn frame_state(focused: bool, over: bool) -> WidgetState {
+fn view_frame_state(focused: bool, over: bool) -> WidgetState {
     let [rest, hovered, held, both] = FRAME;
     match (focused, over) {
         (false, false) => rest,
