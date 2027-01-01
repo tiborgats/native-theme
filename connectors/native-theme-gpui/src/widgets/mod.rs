@@ -1808,6 +1808,10 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
             "combo_box.list_exit_unroll.transition",
             unrolls(&r.combo_box.list_exit_unroll),
         ),
+        (
+            "checkbox.check_reveal_transition",
+            r.checkbox.check_reveal_transition,
+        ),
         ("popover.panel.transition", r.popover.panel.transition),
         ("popover.exit_transition", r.popover.exit_transition),
         ("calendar.popup.transition", r.calendar.popup.transition),

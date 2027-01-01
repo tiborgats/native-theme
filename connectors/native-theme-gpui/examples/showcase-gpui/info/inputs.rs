@@ -1407,8 +1407,21 @@ fn drawn_checkbox(
         (None, false) => info.not_themeable("check mark", super::own_icons("Check, the mark gpui-component's own checkbox draws (checkbox.rs, checkbox_check_icon), which widgets::Checkbox draws where the theme states no checkbox.checkmark(NONE).stroke_width, filling the box inside its stroke")),
         (None, true) => info.not_themeable("mixed mark", super::own_icons("Minus, the dash gpui-component's own checkbox draws in the mixed state (checkbox.rs, checkbox_check_icon), which widgets::Checkbox draws through the application's icon resolver where the theme states no checkbox.checkmark(NONE).stroke_width, filling the box inside its stroke, in the mixed look's mark colour")),
     };
+    let comes = match (r.checkbox.check_reveal, r.checkbox.check_reveal_transition) {
+        (Some(_), Some(t)) => format!(
+            "drawn along its line over checkbox.check_reveal_transition, {}ms, whole in opacity from the first frame, and gone with the box's fill",
+            t.duration_ms
+        ),
+        (Some(_), None) => "drawn along its line and faded in over checkbox.indicator's transition (checkbox.check_reveal), gone at once".to_string(),
+        (None, _) => "whole at once where checkbox.indicator states a transition, else on gpui-component's spring: the theme states no checkbox.check_reveal".to_string(),
+    };
     let info = if mixed {
-        info.config("mixed look", "checkbox.indicator(INDETERMINATE)'s fill and stroke and checkbox.checkmark(INDETERMINATE).color, each read as the checked box reads its own (DISABLED and HOVER with it), where a rule states it for INDETERMINATE; else the checked state's, as gpui-component draws a mixed box as a checked one (gpui-component/checkbox.rs:370-374), with the dash in place of the check (native-theme-gpui/widgets/checkbox.rs, CheckboxLook::mixed)")
+        info
+    } else {
+        info.config("check mark comes", comes)
+    };
+    let info = if mixed {
+        info.config("mixed look","checkbox.indicator(INDETERMINATE)'s fill and stroke and checkbox.checkmark(INDETERMINATE).color, each read as the checked box reads its own (DISABLED and HOVER with it), where a rule states it for INDETERMINATE; else the checked state's, as gpui-component draws a mixed box as a checked one (gpui-component/checkbox.rs:370-374), with the dash in place of the check (native-theme-gpui/widgets/checkbox.rs, CheckboxLook::mixed)")
     } else {
         info
     };

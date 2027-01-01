@@ -1097,6 +1097,60 @@ fn a_dot_that_takes_no_time_is_whole_at_once(cx: &mut TestAppContext) {
     }
 }
 
+/// windows.md E146: under a `checkbox.check_reveal_transition` of 200 ms the
+/// mark is a quarter drawn 50 ms after the click, at its full strength, and
+/// unchecked it is whole and fades with the box's fill, half gone at half its
+/// 100 ms; the box's line changes with the fill. Without the reader the mark
+/// is half drawn at half its strength.
+#[cfg(feature = "gpui-fast")]
+#[gpui::test]
+fn a_mark_is_drawn_in_its_own_time(cx: &mut TestAppContext) {
+    let mut r = breeze();
+    r.checkbox.check_reveal_transition = Some(native_theme::Transition {
+        duration_ms: 200,
+        delay_ms: 0,
+        timing: native_theme::Timing::Linear,
+    });
+    let on = Rc::new(Cell::new(false));
+    let shown = on.clone();
+    let boxed = window_with_preset_resolved(
+        cx,
+        &r,
+        Box::new(move |_, _| checkbox(shown.get(), shown.clone())),
+    );
+    let at = centre(bounds(boxed, "native-checkbox-indicator"));
+    boxed.simulate_click(at, Modifiers::default());
+    assert!(on.get(), "the click checks it");
+    redraw(boxed);
+    after(boxed, 50);
+    let colour = crate::hsla(r.checkbox.checkmark(WidgetState::CHECKED).color);
+    let origin = bounds(boxed, "native-checkbox-indicator").origin;
+    let (x0, y0) = (f32::from(origin.x), f32::from(origin.y));
+    let line = [[4.0, 8.0], [7.0, 11.0], [12.5, 5.5]].map(|[x, y]| [x0 + x, y0 + y]);
+    let quarter = crate::widgets::mark::lines_drawn(vec![line.to_vec()], 0.25);
+    let scale = boxed.update(|window, _| window.scale_factor());
+    let drawn = |cx: &mut VisualTestContext, points: &[[f32; 2]], colour: Hsla, what: &str| {
+        let want = stroked_box(points, 2.0).map(|v| v * scale);
+        let got = paths_near(cx, colour, 0.01);
+        assert_eq!(got.len(), 1, "{what}: {got:?}");
+        for (g, w) in got[0].iter().zip(want) {
+            assert!((g - w).abs() < 0.05, "{what}: {got:?} against {want:?}");
+        }
+    };
+    drawn(boxed, &quarter[0], colour, "a quarter, at full strength");
+    after(boxed, 1000);
+    drawn(boxed, &line, colour, "whole");
+
+    boxed.simulate_click(at, Modifiers::default());
+    assert!(!on.get(), "the next click unchecks it");
+    redraw(boxed);
+    after(boxed, 50);
+    drawn(boxed, &line, colour.opacity(0.5), "half gone, whole still");
+    after(boxed, 1000);
+    let hue = Hsla { a: 0.5, ..colour };
+    assert!(paths_near(boxed, hue, 0.5).is_empty(), "gone");
+}
+
 /// K52, K53, K54: 50 ms after a click, half of the check mark's line is
 /// drawn, at half its strength, as Breeze fades the mark in while drawing
 /// it (measured 2026-12-15, `kde-measure/keys-and-marks`; GPUI Fast, which

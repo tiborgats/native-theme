@@ -1383,6 +1383,11 @@ struct Drawn {
     /// (adwaita, gnome-rows.md GN-92.9); `None` for a radio and where the
     /// transition is unstated, and gpui-component's opacity spring stays.
     mark_motion: Option<Option<Motion>>,
+    /// Whether the mark comes in a time of its own
+    /// (`checkbox.check_reveal_transition`, WinUI's): whole in opacity from
+    /// its first frame, a partly checked one's at once, and gone with the
+    /// box's fill.
+    mark_apart: bool,
     /// How a radio's dot grows and shrinks, where the theme states
     /// `radio.dot_reveal` `BreezeGrow` (K53, K179): over `radio.dot`'s
     /// `transition` at the state it goes to; whole and gone at once where
@@ -1472,16 +1477,23 @@ impl Drawn {
             .flatten();
         let mark = theme_mark(r, round, mixed, at | on_state, look);
         let reveals = r.checkbox.check_reveal.is_some();
-        let mark_motion = indicator(at | on_state)
-            .transition
-            .filter(|_| !round)
-            .map(|stated| {
-                if on && reveals {
-                    Motion::of(Some(stated)).flatten()
-                } else {
-                    None
-                }
-            });
+        let apart = r
+            .checkbox
+            .check_reveal_transition
+            .filter(|_| reveals && !round);
+        let mark_motion = match apart {
+            Some(stated) => Some(Motion::drawn(Some(stated)).filter(|_| on && !mixed)),
+            None => indicator(at | on_state)
+                .transition
+                .filter(|_| !round)
+                .map(|stated| {
+                    if on && reveals {
+                        Motion::of(Some(stated)).flatten()
+                    } else {
+                        None
+                    }
+                }),
+        };
         let dot_state = if parts.checked {
             at | WidgetState::CHECKED
         } else {
@@ -1504,11 +1516,11 @@ impl Drawn {
         let passes = Passes::of(r, round, at | state | pressed);
         // Breeze's box keeps its unchecked line while the check comes or
         // goes, where the theme states the check's reveal (a check box's)
-        // or the dot's (a radio's, K179).
+        // by the box's own fade or the dot's (a radio's, K179).
         let breeze_line = if round {
             grows
         } else {
-            r.checkbox.check_reveal.is_some()
+            reveals && apart.is_none()
         };
         let off = (!parts.disabled && passes.is_none() && breeze_line)
             .then(|| {
@@ -1523,6 +1535,7 @@ impl Drawn {
             still,
             mark,
             mark_motion,
+            mark_apart: apart.is_some(),
             dot_motion,
             check_motion,
             off,
@@ -1937,12 +1950,22 @@ fn indicator_and_label(
     let motion = if on { checking } else { unchecking };
     let (now, running) = crossed((id.clone(), "check-line"), on, motion, window, cx);
     let changing = running.then_some(now);
-    // The state it changes to or from, kept for a box no longer on.
-    let turned = window.use_keyed_state((id.clone(), "turned"), cx, |_, _| drawn.on_state);
+    // The state it changes to or from, and whether its mark is the mixed one,
+    // kept for a box no longer on.
+    let state = (drawn.on_state, parts.indeterminate);
+    let turned = window.use_keyed_state((id.clone(), "turned"), cx, |_, _| state);
     if on {
-        turned.update(cx, |turned, _| *turned = drawn.on_state);
+        turned.update(cx, |turned, _| *turned = state);
     }
-    let flag = *turned.read(cx);
+    let (flag, was_mixed) = *turned.read(cx);
+    // A mark with a time of its own is whole in opacity from its first frame
+    // and goes with the box's fill, a partly checked one's at once.
+    let (opacity, share) = match (drawn.mark_apart, on) {
+        (false, _) => (opacity, share),
+        (true, true) => (1.0, share),
+        (true, false) if was_mixed => (0.0, 1.0),
+        (true, false) => (now.clamp(0.0, 1.0), 1.0),
+    };
     let observer = parts.observer.as_ref();
     // An indeterminate checkbox's mark is gpui-component's dash in place of
     // its check (gpui-component 0.10.0 checkbox.rs:368-371).
