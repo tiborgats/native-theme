@@ -8,9 +8,16 @@ use crate::window::WindowState;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-/// Both presets, each in both schemes.
+/// The three presets, oldest first.
+const PRESETS: [Preset; 3] = [
+    Preset::MacosMonterey,
+    Preset::MacosTahoe,
+    Preset::MacosGoldenGate,
+];
+
+/// Every preset, each in both schemes.
 fn every_theme() -> Vec<(Preset, ResolvedTheme)> {
-    [Preset::MacosMonterey, Preset::MacosTahoe]
+    PRESETS
         .into_iter()
         .flat_map(|preset| {
             [ThemeContext::light(), ThemeContext::dark()]
@@ -46,7 +53,7 @@ fn the_status_bar_states_no_line() {
 #[test]
 fn the_presets_define_the_normal_contrast_alone() {
     assert_eq!(CONTRAST_LEVELS, &[Contrast::Normal]);
-    for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+    for preset in PRESETS {
         let ctx = ThemeContext::light().with_contrast(Contrast::High);
         let high = Theme::preset(preset).resolve(&ctx);
         assert_eq!(high.context.contrast, Contrast::Normal, "{preset:?}");
@@ -70,8 +77,9 @@ fn the_constant_colours_are_their_8_bit_channels() {
 }
 
 /// The destructive button is lettered in its red until it is disabled, on
-/// `macos-tahoe` on its tint; where no fill of its own is stated, it has the
-/// push button's (macos-rows.md MAC-27.1).
+/// `macos-tahoe` and `macos-golden-gate` on its tint; where no fill of its
+/// own is stated, it has the push button's (macos-rows.md MAC-27.1,
+/// MAC-58.11).
 #[test]
 fn a_destructive_button_is_lettered_in_its_red_until_disabled() {
     for (preset, scheme, red_label, tint) in [
@@ -79,6 +87,13 @@ fn a_destructive_button_is_lettered_in_its_red_until_disabled() {
         (Preset::MacosMonterey, Scheme::Dark, 0xf01e14, 0xffff_ff3f),
         (Preset::MacosTahoe, Scheme::Light, 0xff383c, 0xf5c3_c4ff),
         (Preset::MacosTahoe, Scheme::Dark, 0xf01e14, 0x4f20_20ff),
+        (
+            Preset::MacosGoldenGate,
+            Scheme::Light,
+            0xff383c,
+            0xff38_3c40,
+        ),
+        (Preset::MacosGoldenGate, Scheme::Dark, 0xf01e14, 0x4f20_20ff),
     ] {
         let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
         let plain = |state| theme.button.parts(ButtonQuery::new(state));
@@ -108,7 +123,7 @@ fn a_destructive_button_is_lettered_in_its_red_until_disabled() {
 }
 
 /// The token's fill, measured on the default accent, is stated on it alone
-/// (macos-rows.md MAC-CTL-6.1); it has no line on either.
+/// (macos-rows.md MAC-CTL-6.1, MAC-57.4); it has no line on any.
 #[test]
 fn the_token_s_tint_is_the_default_accent_s_alone() {
     for (preset, scheme, fill) in [
@@ -116,6 +131,8 @@ fn the_token_s_tint_is_the_default_accent_s_alone() {
         (Preset::MacosMonterey, Scheme::Dark, 0x2491_ff56),
         (Preset::MacosTahoe, Scheme::Light, 0xb2db_ffff),
         (Preset::MacosTahoe, Scheme::Dark, 0x133e_60ff),
+        (Preset::MacosGoldenGate, Scheme::Light, 0xaad6_ffe5),
+        (Preset::MacosGoldenGate, Scheme::Dark, 0x0f3f_65e4),
     ] {
         let ctx = ThemeContext::default().with_scheme(scheme);
         let token = |theme: &ResolvedTheme| theme.tag.container(WidgetState::NONE);
@@ -138,7 +155,7 @@ fn the_token_s_tint_is_the_default_accent_s_alone() {
 }
 
 /// The text field's line at rest and disabled, side by side as read
-/// (macos.md 103 to 105; macos-rows.md MAC-CTL-4.1, 4.3): without the
+/// (macos.md 103 to 105; macos-rows.md MAC-CTL-4.1, 4.3, MAC-57.3): without the
 /// disabled rule a disabled field keeps the rest line, twice as strong.
 #[test]
 fn the_text_field_s_line_halves_when_disabled() {
@@ -167,12 +184,24 @@ fn the_text_field_s_line_halves_when_disabled() {
             [0xffff_ff0b; 3],
             [0xffff_ff0b; 3],
         ),
+        (
+            Preset::MacosGoldenGate,
+            Scheme::Light,
+            [0x0000_0014; 3],
+            [0x0000_0014; 3],
+        ),
+        (
+            Preset::MacosGoldenGate,
+            Scheme::Dark,
+            [0xffff_ff0c; 3],
+            [0xffff_ff0c; 3],
+        ),
     ] {
         let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
-        let align = if preset == Preset::MacosTahoe {
-            StrokeAlign::Outside
-        } else {
+        let align = if preset == Preset::MacosMonterey {
             StrokeAlign::Inside
+        } else {
+            StrokeAlign::Outside
         };
         for (state, colors) in [(WidgetState::NONE, rest), (WidgetState::DISABLED, disabled)] {
             let [top, side, bottom] = colors.map(srgb8);
@@ -203,6 +232,8 @@ fn the_segmented_control_has_its_line_and_separators_in_both_schemes() {
         ),
         (Preset::MacosTahoe, Scheme::Light, None, 0x0000_002a),
         (Preset::MacosTahoe, Scheme::Dark, None, 0xffff_ff2a),
+        (Preset::MacosGoldenGate, Scheme::Light, None, 0x0000_004a),
+        (Preset::MacosGoldenGate, Scheme::Dark, None, 0xffff_ff4a),
     ] {
         let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
         let control = &theme.segmented_control;
@@ -232,7 +263,7 @@ fn the_pop_up_button_casts_the_push_button_s_shadow() {
 
 /// The tooltip is opaque as every other panel is (macos-rows.md MAC-52.1),
 /// and as wide as the text at which it wraps, 247, with the padding beside it
-/// (MAC-42.1), which `macos-tahoe` does not state.
+/// (MAC-42.1), which `macos-monterey` alone states.
 #[test]
 fn the_tooltip_is_opaque_and_its_text_wraps_at_its_width() {
     for (preset, scheme) in every_scheme() {
@@ -244,10 +275,10 @@ fn the_tooltip_is_opaque_and_its_text_wraps_at_its_width() {
             0x383838
         });
         assert_eq!(solid(&panel.fill), Some(fill), "{preset:?} {scheme:?}");
-        let width = if preset == Preset::MacosTahoe {
-            247.0
-        } else {
+        let width = if preset == Preset::MacosMonterey {
             255.0
+        } else {
+            247.0
         };
         assert_eq!(panel.max_size, [Some(width), None], "{preset:?}");
     }
@@ -279,11 +310,11 @@ fn no_text_takes_its_ink_for_its_colour() {
 /// MAC-RDS-1.1, 1.2, 1.6).
 #[test]
 fn the_control_sizes_state_their_heights() {
-    for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+    for preset in PRESETS {
         let theme = Theme::preset(preset).resolve(&ThemeContext::light());
         let (button, input) = match preset {
-            Preset::MacosTahoe => ([16.0, 20.0, 24.0, 28.0], [19.0, 22.0, 24.0, 24.0]),
-            _ => ([13.0, 16.0, 20.0, 28.0], [15.0, 19.0, 21.0, 21.0]),
+            Preset::MacosMonterey => ([13.0, 16.0, 20.0, 28.0], [15.0, 19.0, 21.0, 21.0]),
+            _ => ([16.0, 20.0, 24.0, 28.0], [19.0, 22.0, 24.0, 24.0]),
         };
         let sizes = [
             ControlSize::Mini,
@@ -303,8 +334,8 @@ fn the_control_sizes_state_their_heights() {
         }
         // macos-rows.md MAC-CTL-5.1.
         let (height, corners) = match preset {
-            Preset::MacosTahoe => (24.0, Corners::pill()),
-            _ => (22.0, Corners::uniform(5.0)),
+            Preset::MacosMonterey => (22.0, Corners::uniform(5.0)),
+            _ => (24.0, Corners::pill()),
         };
         let search = theme
             .input
@@ -423,11 +454,7 @@ fn a_primary_button_keeps_the_accent_s_paint_until_disabled() {
 /// its preset states of it at rest is not stated for the press.
 #[test]
 fn the_accented_buttons_looks_are_stated_for_their_states() {
-    for preset in [
-        Preset::MacosMonterey,
-        Preset::MacosTahoe,
-        Preset::MacosGoldenGate,
-    ] {
+    for preset in PRESETS {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let theme = Theme::preset(preset).resolve(&ctx);
             let parts = |query: ButtonQuery, state| theme.button.parts(query.state(state));
@@ -467,11 +494,7 @@ fn the_accented_buttons_looks_are_stated_for_their_states() {
 /// is the off one's.
 #[test]
 fn the_on_thumb_s_size_is_stated_in_every_control_size() {
-    for preset in [
-        Preset::MacosMonterey,
-        Preset::MacosTahoe,
-        Preset::MacosGoldenGate,
-    ] {
+    for preset in PRESETS {
         let theme = Theme::preset(preset).resolve(&ThemeContext::light());
         for size in [
             ControlSize::Mini,
@@ -498,11 +521,7 @@ fn the_on_thumb_s_size_is_stated_in_every_control_size() {
 /// window icon: nothing is stated of one.
 #[test]
 fn no_window_icon_is_stated() {
-    for preset in [
-        Preset::MacosMonterey,
-        Preset::MacosTahoe,
-        Preset::MacosGoldenGate,
-    ] {
+    for preset in PRESETS {
         for active in [true, false] {
             let ctx = ThemeContext::light().with_window_active(active);
             let window = Theme::preset(preset).resolve(&ctx).window;
@@ -650,12 +669,14 @@ fn the_one_pixel_line_is_the_controls_alone() {
 /// In dark the window and the tooltip have a light line just inside their
 /// edge, the window's lighter at the top and weaker in a window that is not
 /// key (macos-rows.md MAC-58.29, MAC-59, MAC-52.1); in light none shows. macOS 26's
-/// menu, popover and alert have one in both schemes (MAC-58.5, MAC-58.14); up
-/// to macOS 15 no row gives the dark ones, nor the menu's in light: there it
-/// is not stated. Before, every theme claimed there was none.
+/// menu, popover and alert have one in both schemes (MAC-58.5, MAC-58.14),
+/// macOS 27's in dark alone, lighter at the top and the bottom (MAC-59.4),
+/// where the window's is even; up to macOS 15 no row gives the dark ones, nor
+/// the menu's in light: there it is not stated. Before, every theme claimed
+/// there was none.
 #[test]
 fn the_dark_panels_have_a_light_line_inside_their_edge() {
-    let rim = |[top, side]: [u32; 2]| {
+    let rim = |[top, side, bottom]: [u32; 3]| {
         let line = |color| StrokeSide {
             width: 1.0,
             paint: Paint::Solid(hex(color)),
@@ -663,11 +684,12 @@ fn the_dark_panels_have_a_light_line_inside_their_edge() {
         Stroke::sides(
             line(top),
             line(side),
-            line(side),
+            line(bottom),
             line(side),
             StrokeAlign::Inside,
         )
     };
+    let even = |line: u32| Stroke::uniform(1.0, hex(line));
     for (preset, scheme) in every_scheme() {
         let ctx = ThemeContext::default().with_scheme(scheme);
         let [active, inactive] = [true, false].map(|active| {
@@ -676,8 +698,17 @@ fn the_dark_panels_have_a_light_line_inside_their_edge() {
         });
         let want = match (preset, scheme) {
             (_, Scheme::Light) => [Stroke::None, Stroke::None],
-            (Preset::MacosTahoe, _) => [[0x5d5d5d, 0x4b4b4b], [0x595959, 0x474747]].map(rim),
-            _ => [[0x636363, 0x535353], [0x525252, 0x4f4f4f]].map(rim),
+            (Preset::MacosGoldenGate, _) => [0x353535, 0x303030].map(even),
+            (Preset::MacosTahoe, _) => [
+                [0x5d5d5d, 0x4b4b4b, 0x4b4b4b],
+                [0x595959, 0x474747, 0x474747],
+            ]
+            .map(rim),
+            _ => [
+                [0x636363, 0x535353, 0x535353],
+                [0x525252, 0x4f4f4f, 0x4f4f4f],
+            ]
+            .map(rim),
         };
         for (theme, want) in [&active, &inactive].into_iter().zip(want) {
             let frame = theme.window.frame(WindowState::default());
@@ -694,9 +725,15 @@ fn the_dark_panels_have_a_light_line_inside_their_edge() {
         );
         // The menu's, the popover's and the alert's; `None` where it is not stated.
         let want = match (preset, scheme) {
-            (Preset::MacosTahoe, Scheme::Light) => [0xfcfcfc; 3].map(Some),
-            (Preset::MacosTahoe, Scheme::Dark) => [0x545454, 0x545454, 0x555555].map(Some),
-            _ => [None; 3],
+            (Preset::MacosTahoe, Scheme::Light) => [0xfcfcfc; 3].map(even).map(Some),
+            (Preset::MacosTahoe, Scheme::Dark) => {
+                [0x545454, 0x545454, 0x555555].map(even).map(Some)
+            }
+            (Preset::MacosGoldenGate, Scheme::Light) => [(); 3].map(|()| Some(Stroke::None)),
+            (Preset::MacosGoldenGate, Scheme::Dark) => [0x515151, 0x4f4f4f, 0x515151]
+                .map(|end| rim([end, 0x2b2b2b, end]))
+                .map(Some),
+            _ => [None, None, None],
         };
         let panels = [
             active.menu.panel(WidgetState::NONE),
@@ -705,13 +742,13 @@ fn the_dark_panels_have_a_light_line_inside_their_edge() {
         ];
         let absent = preset == Preset::MacosMonterey && scheme == Scheme::Light;
         for (part, (panel, want)) in panels.iter().zip(want).enumerate() {
-            let line = want.map_or(Stroke::None, |line| Stroke::uniform(1.0, hex(line)));
-            assert_eq!(panel.stroke, line, "{preset:?} {scheme:?}, part {part}");
             assert_eq!(
                 panel.stated.contains(PartStated::STROKE),
                 want.is_some() || (absent && part > 0),
                 "{preset:?} {scheme:?}, part {part}"
             );
+            let line = want.unwrap_or(Stroke::None);
+            assert_eq!(panel.stroke, line, "{preset:?} {scheme:?}, part {part}");
         }
     }
 }
@@ -730,7 +767,7 @@ fn layers(style: &PartStyle) -> Vec<[f32; 4]> {
 #[test]
 fn every_panel_casts_its_fitted_shadow() {
     use Scheme::{Dark, Light};
-    let (monterey, tahoe) = (Preset::MacosMonterey, Preset::MacosTahoe);
+    let [monterey, tahoe, golden_gate] = PRESETS;
     for (preset, scheme, lines, alphas) in [
         (
             monterey,
@@ -756,6 +793,18 @@ fn every_panel_casts_its_fitted_shadow() {
             [0.93, 0.83, 0.83, 0.85, 0.45],
             [0.7, 0.45, 0.31, 0.3, 0.25],
         ),
+        (
+            golden_gate,
+            Light,
+            [0.15, 0.14, 0.14, 0.27, 0.18],
+            [0.4, 0.214, 0.25, 0.25, 0.2],
+        ),
+        (
+            golden_gate,
+            Dark,
+            [0.93, 0.83, 0.83, 0.85, 0.45],
+            [0.7, 0.465, 0.31, 0.3, 0.25],
+        ),
     ] {
         let ctx = ThemeContext::default().with_scheme(scheme);
         let theme = Theme::preset(preset).resolve(&ctx);
@@ -768,9 +817,15 @@ fn every_panel_casts_its_fitted_shadow() {
             theme.popover.panel.clone(),
             theme.tooltip.panel.clone(),
         ];
+        // macOS 27's in a window that is not key: MAC-59.5.
+        let away_falls = match (preset == golden_gate, scheme) {
+            (false, _) => [24.0, 8.0],
+            (true, Light) => [15.5, 7.0],
+            (true, Dark) => [15.7, 6.6],
+        };
         let falls = [
             [40.0, 18.0],
-            [24.0, 8.0],
+            away_falls,
             [16.0, 4.0],
             [16.0, 4.0],
             [8.0, 2.0],
@@ -1034,7 +1089,7 @@ fn a_pressed_scroll_handle_wins_over_the_pointer() {
 /// The toolbar button (os-probe run 45634379188, the toolbar states sheet):
 /// its measured corners; at rest the measured fill where the scheme states
 /// one, else no fill stated; checked, as an on toggle, no outline and the
-/// measured fills and labels, on `macos-tahoe` the accent at rest; checked,
+/// measured fills and labels, from macOS 26 on the accent at rest; checked,
 /// hovered and pressed, the pressed look; disabled, the rest fill or none
 /// and the measured label, checked or not; the icon's measured colours at
 /// rest and hovered, and checked in each state and disabled over every
@@ -1049,8 +1104,8 @@ fn the_toolbar_button_takes_its_measured_states() -> TestResult {
         let c = constants(preset, scheme);
         let t = &theme.toolbar;
         let corners = match preset {
-            Preset::MacosTahoe => Corners::pill(),
-            _ => Corners::uniform(5.0),
+            Preset::MacosMonterey => Corners::uniform(5.0),
+            _ => Corners::pill(),
         };
         for state in [WidgetState::NONE, WidgetState::HOVER, checked] {
             assert_eq!(t.button(state).corners, corners, "{preset:?} {scheme:?}");
@@ -1065,14 +1120,16 @@ fn the_toolbar_button_takes_its_measured_states() -> TestResult {
             "{preset:?} {scheme:?}"
         );
         // On the accent, hovered as fitted to the default one and pressed the accent less 25 a
-        // channel in light, plus 35 in dark (MAC-50.3).
+        // channel in light, plus 35 in dark (MAC-50.3), on macOS 27 less 20 and plus 20
+        // (MAC-57.20).
         let (fill, hover, pressed) = c
             .toolbar_checked_off_accent
             .or_else(|| {
-                let pressed = hex(if scheme == Scheme::Light {
-                    0x0061e6
-                } else {
-                    0x239dff
+                let pressed = hex(match (preset, scheme) {
+                    (Preset::MacosGoldenGate, Scheme::Light) => 0x0066eb,
+                    (Preset::MacosGoldenGate, Scheme::Dark) => 0x148eff,
+                    (_, Scheme::Light) => 0x0061e6,
+                    (_, Scheme::Dark) => 0x239dff,
                 });
                 c.toolbar_checked_hover
                     .map(|hover| (c.accent, hover, pressed))
@@ -1128,14 +1185,14 @@ fn the_toolbar_button_takes_its_measured_states() -> TestResult {
             [icon, icon_hover],
             "{preset:?} {scheme:?}"
         );
-        // Read on macOS 15 alone (macos.md E24).
-        let measured = (preset == Preset::MacosMonterey).then(|| {
-            hex(if scheme == Scheme::Light {
-                0x3c3c3c
-            } else {
-                0xe5e5e5
-            })
-        });
+        // Read on macOS 15 and 27 (macos.md E24, MAC-57.19).
+        let measured = match (preset, scheme) {
+            (Preset::MacosMonterey, Scheme::Light) => Some(hex(0x3c3c3c)),
+            (Preset::MacosMonterey, Scheme::Dark) => Some(hex(0xe5e5e5)),
+            (Preset::MacosGoldenGate, Scheme::Light) => Some(hex(0x000000)),
+            (Preset::MacosGoldenGate, Scheme::Dark) => Some(hex(0xffffff)),
+            _ => None,
+        };
         let pressed = t.button_icon(WidgetState::PRESSED);
         assert_eq!(
             pressed
@@ -1452,10 +1509,9 @@ fn an_inactive_window_has_its_preset_s_inactive_title_bar() {
             title_bar(Preset::MacosMonterey, false),
             title_bar(Preset::MacosMonterey, true)
         );
-        assert_eq!(
-            title_bar(Preset::MacosTahoe, false),
-            title_bar(Preset::MacosTahoe, true)
-        );
+        for preset in [Preset::MacosTahoe, Preset::MacosGoldenGate] {
+            assert_eq!(title_bar(preset, false), title_bar(preset, true));
+        }
     }
 }
 
@@ -1463,7 +1519,7 @@ fn an_inactive_window_has_its_preset_s_inactive_title_bar() {
 /// their size, each in its colour in the key window and all in one in
 /// another, the zoomed window's button the zoom button's; the title is
 /// dimmed there, unless a palette states the text (macos.md E15; the colours
-/// macos-rows.md F2W-2.3, 2.4).
+/// macos-rows.md F2W-2.3, 2.4, MAC-58.31, MAC-58.32).
 #[test]
 fn the_title_bar_holds_its_buttons_and_its_title() {
     const KINDS: [CaptionButtonKind; 3] = [
@@ -1479,28 +1535,42 @@ fn the_title_bar_holds_its_buttons_and_its_title() {
             Scheme::Light,
             [12.0, 8.0],
             [0xff5f57, 0xfebc2e, 0x28c840, 0xcacaca],
-            Some([0xdf3d35, 0xdf9b0b, 0x06a61d, 0xa6a6a6]),
+            [0xdf3d35, 0xdf9b0b, 0x06a61d, 0xa6a6a6].map(Some),
         ),
         (
             Preset::MacosMonterey,
             Scheme::Dark,
             [12.0, 8.0],
             [0xff5f57, 0xfebc2e, 0x28c840, 0x484848],
-            None,
+            [None; 4],
         ),
         (
             Preset::MacosTahoe,
             Scheme::Light,
             [14.0, 9.0],
             [0xff5c5f, 0xfac800, 0x34c759, 0xdcdcdc],
-            Some([0xff3337, 0xf8ba00, 0x01b930, 0xd3d3d3]),
+            [0xff3337, 0xf8ba00, 0x01b930, 0xd3d3d3].map(Some),
         ),
         (
             Preset::MacosTahoe,
             Scheme::Dark,
             [14.0, 9.0],
             [0xff5c5f, 0xfac800, 0x34c759, 0x3e3e3e],
-            Some([0xec2124, 0xe6a800, 0x00a61d, 0x474747]),
+            [0xec2124, 0xe6a800, 0x00a61d, 0x474747].map(Some),
+        ),
+        (
+            Preset::MacosGoldenGate,
+            Scheme::Light,
+            [14.0, 9.0],
+            [0xfa7f78, 0xfeca3a, 0x86d960, 0xf3f4f5],
+            [0xde4f48, 0xd08d06, 0x509f32, 0xc9c9cd].map(Some),
+        ),
+        (
+            Preset::MacosGoldenGate,
+            Scheme::Dark,
+            [14.0, 9.0],
+            [0xf26056, 0xfdc101, 0x39c101, 0x484848],
+            [Some(0xee544a), Some(0xf9b901), Some(0x01b901), None],
         ),
     ] {
         for active in [true, false] {
@@ -1523,7 +1593,7 @@ fn the_title_bar_holds_its_buttons_and_its_title() {
                 let at = if active { at } else { 3 };
                 assert_eq!(
                     (solid(&style.fill), stroke_color(&style.stroke)),
-                    (Some(hex(fills[at])), edges.map(|edges| hex(edges[at]))),
+                    (Some(hex(fills[at])), edges[at].map(hex)),
                     "{preset:?} {scheme:?} {kind:?} active {active}"
                 );
             }
@@ -1593,7 +1663,7 @@ fn the_system_s_title_colour_gives_way_to_a_palette() {
 /// the margin of its buttons likewise; it changes nothing else.
 #[test]
 fn right_to_left_mirrors_the_pop_up_button_s_and_the_title_bar_s_sides_alone() {
-    for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+    for preset in PRESETS {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
             let theme = Theme::preset(preset);
             let ltr = theme.resolve(&ctx);
@@ -1642,7 +1712,7 @@ const TEXT_SCALE_TWO: f32 = 2.0;
 /// unscaled size, and the layout, the icons and a widget's body do not change.
 #[test]
 fn at_text_scale_2_every_font_size_is_doubled() -> TestResult {
-    for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+    for preset in PRESETS {
         for scheme in [Scheme::Light, Scheme::Dark] {
             let ctx = ThemeContext::default().with_scheme(scheme);
             let base = Theme::preset(preset).resolve(&ctx);
@@ -1694,13 +1764,13 @@ fn at_text_scale_2_every_font_size_is_doubled() -> TestResult {
 /// presets state no motion token.
 #[test]
 fn the_dialog_enters_as_its_generation_s_and_at_once_under_less_motion() {
-    for preset in [Preset::MacosMonterey, Preset::MacosTahoe] {
+    for preset in PRESETS {
         let resolve = |motion: MotionPreference| {
             Theme::preset(preset).resolve(&ThemeContext::light().with_motion(motion))
         };
         let full = match preset {
-            Preset::MacosTahoe => DialogEntranceStyle::ScaleFade,
-            _ => DialogEntranceStyle::Fade,
+            Preset::MacosMonterey => DialogEntranceStyle::Fade,
+            _ => DialogEntranceStyle::ScaleFade,
         };
         for (motion, entrance) in [
             (MotionPreference::Full, full),
@@ -1716,7 +1786,7 @@ fn the_dialog_enters_as_its_generation_s_and_at_once_under_less_motion() {
             assert_eq!(theme.motion_tokens, MotionTokens::default());
         }
         let grows_from = resolve(MotionPreference::Full).dialog.entrance_scale;
-        let measured = (preset == Preset::MacosTahoe).then_some(0.84);
+        let measured = (preset != Preset::MacosMonterey).then_some(0.84);
         assert_eq!(grows_from, measured, "{preset:?}");
     }
 }
@@ -1746,7 +1816,7 @@ fn the_spinner_is_a_wheel_of_spokes_that_turns_under_reduced_motion() {
 fn the_busy_bar_moves_as_its_generation_s() {
     for (preset, theme) in every_theme() {
         let motion = theme.progress_bar.busy_motion;
-        if preset == Preset::MacosTahoe {
+        if preset != Preset::MacosMonterey {
             assert_eq!(motion, Some(BusyMotion::GrowShrink));
         } else {
             let slides = matches!(motion, Some(BusyMotion::Slide { length }) if length < 0.5);
@@ -1781,6 +1851,15 @@ fn the_check_box_and_its_mark_follow_the_control_size() {
             [1.55, 1.85, 2.0, 2.25],
             [4.0, 5.0, 5.0, 5.0],
         ),
+        // macOS 26's, which the boxes read on macOS 27 are (macos-rows.md, "What stayed the same
+        // (MAC-57)").
+        (
+            Preset::MacosGoldenGate,
+            [12.0, 14.0, 16.0, 18.0],
+            [3.5, 4.5, 5.5, 6.5],
+            [1.55, 1.85, 2.0, 2.25],
+            [4.0, 5.0, 5.0, 5.0],
+        ),
     ] {
         let theme = Theme::preset(preset).resolve(&ThemeContext::light());
         for (i, size) in sizes.into_iter().enumerate() {
@@ -1804,7 +1883,7 @@ fn the_check_box_and_its_mark_follow_the_control_size() {
 #[test]
 fn the_marks_are_the_fitted_ones() {
     for (preset, theme) in every_theme() {
-        let tahoe = preset == Preset::MacosTahoe;
+        let tahoe = preset != Preset::MacosMonterey;
         let line = |points: [[f32; 2]; 3]| MarkShape::Lines {
             lines: Arc::from([Arc::from(points)]),
             round: true,
@@ -1834,7 +1913,7 @@ fn the_pop_up_button_s_chevron_lies_on_the_accent_square_up_to_macos_15() {
     for (preset, scheme) in every_scheme() {
         let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
         let combo = &theme.combo_box;
-        let tahoe = preset == Preset::MacosTahoe;
+        let tahoe = preset != Preset::MacosMonterey;
         let lines = match &combo.chevron_shape {
             Some(MarkShape::Lines { lines, round }) => Some((lines.len(), *round)),
             _ => None,
@@ -1943,10 +2022,10 @@ fn the_controls_answer_as_app_kit_s() {
         assert_eq!(theme.toolbar.button_focus, Some(ButtonFocus::Never));
         let underline = theme.typography.mnemonic_underline;
         assert_eq!(underline, Some(MnemonicUnderline::Off), "{preset:?}");
-        let place = if preset == Preset::MacosTahoe {
-            TitleAlign::Start
-        } else {
+        let place = if preset == Preset::MacosMonterey {
             TitleAlign::Center
+        } else {
+            TitleAlign::Start
         };
         assert_eq!(theme.window.title_place, Some(place), "{preset:?}");
         let width = theme.sidebar.width;
@@ -1970,18 +2049,21 @@ fn hex(rgb: u32) -> Color {
 const RED: u32 = 0xe0383e;
 
 /// Every preset with each of its schemes.
-fn every_scheme() -> [(Preset, Scheme); 4] {
+fn every_scheme() -> [(Preset, Scheme); 6] {
     [
         (Preset::MacosMonterey, Scheme::Light),
         (Preset::MacosMonterey, Scheme::Dark),
         (Preset::MacosTahoe, Scheme::Light),
         (Preset::MacosTahoe, Scheme::Dark),
+        (Preset::MacosGoldenGate, Scheme::Light),
+        (Preset::MacosGoldenGate, Scheme::Dark),
     ]
 }
 
 /// The constants of `preset`'s generation.
 fn generation(preset: Preset) -> Generation {
     match preset {
+        Preset::MacosGoldenGate => GOLDEN_GATE,
         Preset::MacosTahoe => TAHOE,
         _ => MONTEREY,
     }
@@ -2463,7 +2545,7 @@ fn a_palette_s_surfaces_are_the_controls() {
         let combo = |state| theme.combo_box.field(state).fill;
         let input = |state| theme.input.field(state).fill;
         // The preset's shares from the fill to the text over its window: 15 of 216 levels and
-        // 0.1783 on macOS 15, 0.1105 on macOS 26; the rows' 0.0478 in light, 0.0556 in dark.
+        // 0.1783 on macOS 15, 0.1105 from macOS 26 on; the rows' 0.0478 in light, 0.0556 in dark.
         let pressed_fill = match (preset, scheme) {
             (Preset::MacosMonterey, Scheme::Light) => 0xdae1_d9ff,
             (Preset::MacosMonterey, Scheme::Dark) => 0xc4c9_c1ff,
@@ -2519,7 +2601,7 @@ fn a_palette_s_surfaces_are_the_controls() {
         };
         let input_alpha = match (preset, scheme) {
             (Preset::MacosMonterey, Scheme::Dark) => 6.0 / 13.0,
-            (Preset::MacosTahoe, Scheme::Dark) => 1.0,
+            (Preset::MacosTahoe, Scheme::Dark) | (Preset::MacosGoldenGate, _) => 1.0,
             _ => 128.0 / 255.0,
         };
         for (name, got, surface, alpha) in [
@@ -2540,10 +2622,10 @@ fn a_palette_s_surfaces_are_the_controls() {
             theme.button.label(query).color
         };
         let (placeholder, flat_alpha) = match (preset, scheme) {
-            (Preset::MacosTahoe, Scheme::Light) => (0x7f, 0x80),
-            (_, Scheme::Light) => (0x3f, 0x80),
-            (Preset::MacosTahoe, Scheme::Dark) => (0x8c, 0x8c),
-            (_, Scheme::Dark) => (0x3f, 0x8c),
+            (Preset::MacosMonterey, Scheme::Light) => (0x3f, 0x80),
+            (_, Scheme::Light) => (0x7f, 0x80),
+            (Preset::MacosMonterey, Scheme::Dark) => (0x3f, 0x8c),
+            (_, Scheme::Dark) => (0x8c, 0x8c),
         };
         for (name, got, alpha) in [
             (
@@ -2741,6 +2823,7 @@ fn a_palette_s_border_is_the_panels_line_inside_their_edge() {
         let drawn = match (preset, scheme) {
             (Preset::MacosMonterey, Scheme::Light) => [false; 5],
             (Preset::MacosMonterey, Scheme::Dark) => [true, true, false, false, false],
+            (Preset::MacosGoldenGate, Scheme::Light) => [false; 5],
             (_, Scheme::Light) => [false, false, true, true, true],
             (_, Scheme::Dark) => [true; 5],
         };
@@ -3456,7 +3539,12 @@ fn the_eight_accents_have_their_own_flat_colours() {
         for (column, accent) in system_accents(scheme).into_iter().enumerate() {
             let theme = Theme::preset(preset).with_accent(hex(accent)).resolve(&ctx);
             let graphite = column == 0;
-            let want = (menu[column] << 8) | if graphite { graphite_menu } else { 0xbf };
+            let want = if preset == Preset::MacosGoldenGate {
+                // The reported accent, opaque (MAC-56.2).
+                (accent << 8) | 0xff
+            } else {
+                (menu[column] << 8) | if graphite { graphite_menu } else { 0xbf }
+            };
             let row = solid(&theme.menu.item(WidgetState::HOVER).fill);
             assert!(
                 within(row, want, 0),
@@ -3588,7 +3676,7 @@ fn monterey_s_toggle_is_drawn_on() {
 
 /// An accent of the application's own is no accent of a table: `macos-monterey`
 /// paints it flat, at half its alpha on a disabled switch, and the menu's
-/// highlighted row in both presets is it, whole (spec §5, "Accent and
+/// highlighted row in every preset is it, whole (spec §5, "Accent and
 /// gradients"); a tint of the nearest accent would be a colour nobody chose.
 #[test]
 fn an_accent_no_table_holds_is_painted_flat() {
@@ -3618,12 +3706,14 @@ fn an_accent_no_table_holds_is_painted_flat() {
 
 /// The highlighted row of a menu is not the selection's fill: it is the
 /// accent's own shade, translucent over the menu's material up to macOS 26
-/// (MAC-50.3, `menu_row_highlighted`).
+/// (MAC-50.3, `menu_row_highlighted`), and on macOS 27 the accent itself
+/// (MAC-56.2).
 #[test]
 fn the_highlighted_menu_item_has_its_own_fill() {
     for (preset, scheme) in every_scheme() {
         let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
         let want = match (preset, scheme) {
+            (Preset::MacosGoldenGate, _) => 0x007a_ffff,
             (_, Scheme::Light) => 0x0b82_ffbf,
             (Preset::MacosTahoe, _) => 0x1769_e6bf,
             _ => 0x177b_e4bf,
@@ -3803,8 +3893,8 @@ fn the_fills_measured_on_the_default_accent_drop_under_another() {
 
 /// The selected tab: on macos-tahoe its fill measured on the default accent
 /// stands under that accent and drops to the accent's fill under another,
-/// given explicitly or by a palette; on macos-monterey, off the accent, the
-/// measured fill and label stand under every accent.
+/// given explicitly or by a palette; on macos-monterey and macos-golden-gate,
+/// off the accent, the measured fill and label stand under every accent.
 #[test]
 fn the_selected_tab_s_fill_follows_the_accent_where_it_is_drawn_on_it() {
     let selected = WidgetState::SELECTED;
@@ -3957,7 +4047,7 @@ fn the_fills_measured_on_the_default_accent_drop_under_a_system_accent() {
 }
 
 /// The single-line text field states its own focus ring, 4 px wide from
-/// 2 px (monterey) or 1 px (tahoe) inside its frame, shown on any focus (the
+/// 2 px (monterey) or 1 px (the others) inside its frame, shown on any focus (the
 /// mouse-down brings it; os-probe run 45231684209, `*.pressed.text_field`);
 /// the text area keeps the global ring, which states none.
 #[test]
@@ -4059,7 +4149,9 @@ fn an_unfocused_views_selected_row_is_unemphasized() {
 /// material's Reduce Transparency rendering, as the sidebar's own fill, not
 /// the reading over the material on the black desktop (os-probe run
 /// 45231684209, Reduce Transparency on, `*.pressed.source_list_row` `fill`):
-/// #0064e1 / #0059d1 on macOS 15, #0076fb / #1c96ff on macOS 26.
+/// #0064e1 / #0059d1 on macOS 15, #0076fb / #1c96ff on macOS 26, the first
+/// four of the themes; macOS 27's is drawn as at rest
+/// ([`golden_gate_s_held_row_is_as_at_rest`]).
 #[test]
 fn a_pressed_sidebar_row_is_read_over_the_reduce_transparency_rendering() {
     for ((preset, scheme), rgb) in every_scheme()
@@ -4072,5 +4164,513 @@ fn a_pressed_sidebar_row_is_read_over_the_reduce_transparency_rendering() {
             Some(hex(rgb)),
             "{preset:?} {scheme:?}"
         );
+    }
+}
+
+/// On macOS 27 nothing of a list's or a sidebar's row changes while it is
+/// held down; it is selected after the click (MAC-57.22). Up to macOS 26 the
+/// mouse-down selects it, which the presets say by stating nothing.
+#[test]
+fn golden_gate_s_held_row_is_as_at_rest() {
+    let (none, pressed) = (WidgetState::NONE, WidgetState::PRESSED);
+    for (preset, theme) in every_theme() {
+        let golden_gate = preset == Preset::MacosGoldenGate;
+        let want = golden_gate.then_some(false);
+        assert_eq!(theme.list.selects_at_press, want, "{preset:?}");
+        assert_eq!(theme.sidebar.selects_at_press, want, "{preset:?}");
+        if !golden_gate {
+            continue;
+        }
+        let scheme = theme.context.scheme;
+        let held = [
+            theme.list.highlight(ListQuery::new(pressed)),
+            theme.sidebar.item(pressed),
+        ];
+        for part in held {
+            assert_eq!(solid(&part.fill), Some(Color::TRANSPARENT), "{scheme:?}");
+            assert!(part.from_state.contains(PartStated::FILL), "{scheme:?}");
+        }
+        let labels = |state| {
+            [
+                theme.list.item_label(ListQuery::new(state)).color,
+                theme.sidebar.item_label(state).color,
+            ]
+        };
+        assert_eq!(labels(pressed), labels(none), "{scheme:?}");
+        // A selected row that is held keeps the selection.
+        let selected = pressed | WidgetState::SELECTED;
+        let selection = Some(theme.colors.selection.background);
+        let row = theme.list.highlight(ListQuery::new(selected));
+        assert_eq!(solid(&row.fill), selection, "{scheme:?}");
+        let item = theme.sidebar.item(selected);
+        assert_eq!(solid(&item.fill), selection, "{scheme:?}");
+    }
+}
+
+/// The selected tab of macOS 27 is a raised neutral shape with a line outside
+/// its two sides, its label as the other tabs', under every accent, and a
+/// palette's border colours the line where it shows (MAC-57.9); macOS 15 and
+/// 26 draw none.
+#[test]
+fn golden_gate_s_selected_tab_is_neutral_with_a_line_at_its_sides() {
+    let selected = WidgetState::SELECTED;
+    for (preset, scheme) in every_scheme() {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let theme = || Theme::preset(preset);
+        let plain = theme().resolve(&ctx);
+        if preset != Preset::MacosGoldenGate {
+            assert_eq!(plain.tab.tab(selected).stroke, Stroke::None, "{preset:?}");
+            continue;
+        }
+        let sides = |side: Color| {
+            let line = |color| StrokeSide {
+                width: 1.0,
+                paint: Paint::Solid(color),
+            };
+            let clear = || line(srgb8(0x0000_0000));
+            Stroke::sides(
+                clear(),
+                line(side),
+                clear(),
+                line(side),
+                StrokeAlign::Outside,
+            )
+        };
+        let (body, side, label) = match scheme {
+            Scheme::Light => (0xeded_ed90, 0x0000_0057, 0x1818_18ec),
+            Scheme::Dark => (0x6c6c_6c78, 0x0909_0993, 0xf3f3_f3eb),
+        };
+        let red = theme().with_accent(hex(RED)).resolve(&ctx);
+        for theme in [&plain, &red] {
+            let tab = theme.tab.tab(selected);
+            let fill = solid(&tab.fill);
+            assert!(within(fill, body, 0), "{scheme:?} {fill:?}");
+            assert_eq!(tab.stroke, sides(srgb8(side)), "{scheme:?}");
+            assert_eq!(theme.tab.tab(WidgetState::NONE).stroke, Stroke::None);
+            let text = theme.tab.label(selected).color;
+            let drawn = fill.map(|fill| text.composite_over(fill));
+            assert!(within(drawn, label, 2), "{scheme:?} {drawn:?}");
+        }
+        let p = distinct_palette(scheme);
+        let under = theme().with_palette(p.clone()).resolve(&ctx);
+        assert_eq!(under.tab.tab(selected).stroke, sides(p.border));
+    }
+}
+
+/// The toolbar button of macOS 27 has a line outside it, in dark at its sides
+/// alone, off the accent, and a palette's border colours it where it shows
+/// (MAC-57.17); macOS 15 and 26 draw none.
+#[test]
+fn golden_gate_s_toolbar_button_has_a_line() {
+    for (preset, scheme) in every_scheme() {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let edge = |theme: &ResolvedTheme, state: WidgetState| theme.toolbar.button(state).stroke;
+        let plain = Theme::preset(preset).resolve(&ctx);
+        if preset != Preset::MacosGoldenGate {
+            assert_eq!(edge(&plain, WidgetState::NONE), Stroke::None, "{preset:?}");
+            continue;
+        }
+        let sides = |[top, side, bottom]: [Color; 3]| {
+            let line = |color| StrokeSide {
+                width: 1.0,
+                paint: Paint::Solid(color),
+            };
+            Stroke::sides(
+                line(top),
+                line(side),
+                line(bottom),
+                line(side),
+                StrokeAlign::Outside,
+            )
+        };
+        let p = distinct_palette(scheme);
+        let clear = srgb8(0x0000_0000);
+        let (want, recoloured) = match scheme {
+            Scheme::Light => (
+                sides([0xededed, 0xc1c1c1, 0xeaeaea].map(hex)),
+                Stroke::uniform_aligned(1.0, p.border, StrokeAlign::Outside),
+            ),
+            Scheme::Dark => (
+                sides([clear, hex(0x0d0d0d), clear]),
+                sides([clear, p.border, clear]),
+            ),
+        };
+        let under = Theme::preset(preset).with_palette(p.clone()).resolve(&ctx);
+        for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
+            assert_eq!(edge(&plain, state), want, "{scheme:?} {state:?}");
+            assert_eq!(edge(&under, state), recoloured, "{scheme:?} {state:?}");
+        }
+        assert_eq!(edge(&plain, WidgetState::CHECKED), Stroke::None);
+    }
+}
+
+/// The fills macOS 27 was read to draw otherwise than macOS 26 (macos-rows.md,
+/// MAC-57 and MAC-58), as they are written there.
+#[test]
+fn golden_gate_s_fills_are_the_ones_read() {
+    let (none, hover) = (WidgetState::NONE, WidgetState::HOVER);
+    let (pressed, disabled) = (WidgetState::PRESSED, WidgetState::DISABLED);
+    for (column, scheme) in [Scheme::Light, Scheme::Dark].into_iter().enumerate() {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let theme = Theme::preset(Preset::MacosGoldenGate).resolve(&ctx);
+        let bar = &theme.toolbar;
+        for (row, got, want) in [
+            (
+                "MAC-58.42, text field",
+                solid(&theme.input.field(none).fill),
+                [0xffff_fff9, 0x1717_17f9],
+            ),
+            (
+                "MAC-57.2, text field disabled",
+                solid(&theme.input.field(disabled).fill),
+                [0xffff_fff9, 0x1717_17f9],
+            ),
+            (
+                "MAC-58.51, slider disabled",
+                solid(&theme.slider.active_track(disabled).fill),
+                [0x0000_0027, 0xffff_ff22],
+            ),
+            (
+                "MAC-57.7, segment held",
+                solid(&theme.segmented_control.segment(pressed).fill),
+                [0x0000_003a, 0xffff_ff3a],
+            ),
+            (
+                "MAC-57.10, tab held",
+                solid(&theme.tab.tab(pressed).fill),
+                [0x0000_001d, 0xa4a4_a41c],
+            ),
+            (
+                "MAC-57.17, toolbar button",
+                solid(&bar.button(none).fill),
+                [0xf9f9_f9ff, 0x4040_40ff],
+            ),
+            (
+                "MAC-57.18, toolbar button hovered",
+                solid(&bar.button(hover).fill),
+                [0xefef_efff, 0x5454_54ff],
+            ),
+            (
+                "MAC-57.18, toolbar button held",
+                solid(&bar.button(pressed).fill),
+                [0xe5e5_e5ff, 0x5454_54ff],
+            ),
+            (
+                "MAC-57.19, toolbar label",
+                Some(bar.button_label(none).color),
+                [0x0000_00ff, 0xffff_ffff],
+            ),
+            (
+                "MAC-57.19, toolbar label disabled",
+                Some(bar.button_label(disabled).color),
+                [0xaeae_aeff, 0x7474_74ff],
+            ),
+            (
+                "MAC-57.19, toolbar icon",
+                Some(bar.button_icon(none).color),
+                [0x0000_00ff, 0xffff_ffff],
+            ),
+            (
+                "MAC-57.19, toolbar icon disabled",
+                Some(bar.button_icon(disabled).color),
+                [0xadad_adff, 0x7474_74ff],
+            ),
+            (
+                "MAC-57.20, toolbar button switched on, hovered",
+                solid(&bar.button(WidgetState::CHECKED | hover).fill),
+                [0x0070_f5ff, 0x148e_ffff],
+            ),
+            (
+                "MAC-58.14, menu",
+                solid(&theme.menu.panel(none).fill),
+                [0xffff_fffa, 0x1414_14ff],
+            ),
+            (
+                "MAC-58.5, alert",
+                solid(&theme.dialog.panel.fill),
+                [0xffff_fffa, 0x1414_14ff],
+            ),
+            (
+                "MAC-58.5, popover",
+                solid(&theme.popover.panel.fill),
+                [0xffff_fffa, 0x1414_14ff],
+            ),
+        ] {
+            let want = want[column];
+            assert!(within(got, want, 0), "{scheme:?} {row}: {got:?}");
+        }
+    }
+}
+
+/// The sizes macOS 27 was read to have otherwise than macOS 26.
+#[test]
+fn golden_gate_s_sizes_are_the_ones_read() {
+    for (preset, theme) in every_theme() {
+        if preset != Preset::MacosGoldenGate {
+            continue;
+        }
+        // MAC-58.40, MAC-58.39.
+        let tip = &theme.tooltip.panel;
+        assert_eq!(tip.corners, Corners::uniform(5.0));
+        assert_eq!((tip.padding.top, tip.padding.bottom), (3.0, 3.0));
+        // MAC-58.20, MAC-57.16, MAC-57.8.
+        assert_eq!(theme.menu.check_column, Some([8.0, 12.0]));
+        assert_eq!(theme.toolbar.item_gap, Some(8.0));
+        let tab = theme.tab.tab(WidgetState::NONE).padding;
+        assert_eq!((tab.left, tab.right), (14.0, 14.0));
+        // MAC-58.52.
+        let line = match theme.context.scheme {
+            Scheme::Dark => 0x383838,
+            _ => 0xe5e5e5,
+        };
+        let header = theme.list.header(ListQuery::new(WidgetState::NONE));
+        assert_eq!(
+            header.stroke,
+            Stroke::sides(
+                StrokeSide::default(),
+                StrokeSide::default(),
+                StrokeSide {
+                    width: 2.0,
+                    paint: Paint::Solid(hex(line)),
+                },
+                StrokeSide::default(),
+                StrokeAlign::Inside,
+            )
+        );
+    }
+}
+
+/// Under each accent of System Settings `macos-golden-gate` paints what
+/// macOS 27 does, to 2 of 255 in a channel (macos-run-e-accents.toml,
+/// `macos-27`, `column`, its middle; MAC-56.2): the default button pressed,
+/// the check box on, at rest and pressed, the switch on, at rest, pressed and
+/// disabled, and the toolbar button switched on, pressed. The default button,
+/// the filled progress bar and the toolbar button switched on are the accent
+/// itself, and the disabled check box and circle hold none.
+#[test]
+fn the_eight_accents_paint_what_macos_27_does() {
+    // One row per part, one column per accent.
+    let light: [[u32; 8]; 7] = [
+        [
+            0x8989_89ff,
+            0xca32_38ff,
+            0xdf75_18ff,
+            0xe6b3_22ff,
+            0x58a8_3fff,
+            0x006e_e6ff,
+            0x8637_87ff,
+            0xdf47_8eff,
+        ],
+        [
+            0x9494_94ff,
+            0xda37_3dff,
+            0xf17f_1aff,
+            0xf9c2_25ff,
+            0x60b5_44ff,
+            0x0077_f9ff,
+            0x913c_92ff,
+            0xf14d_9aff,
+        ],
+        [
+            0x8585_85ff,
+            0xc532_37ff,
+            0xd973_17ff,
+            0xe1af_21ff,
+            0x57a3_3dff,
+            0x006b_e1ff,
+            0x8336_84ff,
+            0xd945_8bff,
+        ],
+        [
+            0x9393_93ff,
+            0xd837_3dff,
+            0xef7e_1aff,
+            0xf7c0_25ff,
+            0x5fb4_43ff,
+            0x0076_f7ff,
+            0x903c_91ff,
+            0xef4c_99ff,
+        ],
+        [
+            0x8484_84ff,
+            0xc332_37ff,
+            0xd772_17ff,
+            0xdfad_21ff,
+            0x56a2_3dff,
+            0x006a_dfff,
+            0x8236_83ff,
+            0xd744_8aff,
+        ],
+        [
+            0x9090_90b3,
+            0xd336_3ab4,
+            0xeb7d_19b4,
+            0xf2bc_25b4,
+            0x5daf_42b5,
+            0x0074_f3b4,
+            0x8d3a_8eb4,
+            0xeb4b_96b4,
+        ],
+        [
+            0x8484_84ff,
+            0xcc24_2aff,
+            0xe36e_07ff,
+            0xebb3_12ff,
+            0x4ea6_32ff,
+            0x0066_ebff,
+            0x8129_82ff,
+            0xe33b_8aff,
+        ],
+    ];
+    let dark: [[u32; 8]; 7] = [
+        [
+            0x9797_97ff,
+            0xff63_67ff,
+            0xf88e_31ff,
+            0xffcc_19ff,
+            0x71c1_58ff,
+            0x1987_ffff,
+            0xae61_b0ff,
+            0xf860_a7ff,
+        ],
+        [
+            0x8f8f_8fff,
+            0xff56_5bff,
+            0xf785_20ff,
+            0xffc7_06ff,
+            0x66bc_4aff,
+            0x067d_ffff,
+            0xa754_a9ff,
+            0xf753_a0ff,
+        ],
+        [
+            0x9a9a_9aff,
+            0xff67_6bff,
+            0xf891_36ff,
+            0xffcc_1eff,
+            0x75c3_5cff,
+            0x1e8a_ffff,
+            0xb065_b1ff,
+            0xf864_a9ff,
+        ],
+        [
+            0x8d8d_8dff,
+            0xfc55_5aff,
+            0xf483_20ff,
+            0xfcc5_06ff,
+            0x65ba_49ff,
+            0x067c_fcff,
+            0xa553_a7ff,
+            0xf452_9eff,
+        ],
+        [
+            0x9898_98ff,
+            0xfc66_6aff,
+            0xf58f_35ff,
+            0xfcca_1eff,
+            0x74c1_5bff,
+            0x1e88_fcff,
+            0xae64_afff,
+            0xf563_a7ff,
+        ],
+        [
+            0x8e8e_8eb5,
+            0xfb58_5cb5,
+            0xf385_25b4,
+            0xfbc4_0bb5,
+            0x67b9_4cb5,
+            0x0b7d_fbb5,
+            0xa756_a8b5,
+            0xf256_9fb5,
+        ],
+        [
+            0xa0a0_a0ff,
+            0xff66_6bff,
+            0xff96_2fff,
+            0xffda_14ff,
+            0x76ce_5aff,
+            0x148e_ffff,
+            0xb964_bbff,
+            0xff63_b2ff,
+        ],
+    ];
+    let (checked, pressed) = (WidgetState::CHECKED, WidgetState::PRESSED);
+    let disabled = WidgetState::DISABLED;
+    for (scheme, readings, off) in [
+        (Scheme::Light, light, 0x0000_0013),
+        (Scheme::Dark, dark, 0xffff_ff13),
+    ] {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        for (column, accent) in system_accents(scheme).into_iter().enumerate() {
+            let theme = Theme::preset(Preset::MacosGoldenGate)
+                .with_accent(hex(accent))
+                .resolve(&ctx);
+            let button = |state| theme.button.body(ButtonQuery::primary().state(state)).fill;
+            let check = |state: WidgetState| theme.checkbox.indicator(state).fill;
+            let track = |state: WidgetState| theme.switch.track(state).fill;
+            let on = |state: WidgetState| theme.toolbar.button(checked | state).fill;
+            let drawn = [
+                button(pressed),
+                check(checked),
+                check(checked | pressed),
+                track(checked),
+                track(checked | pressed),
+                track(checked | disabled),
+                on(pressed),
+            ];
+            for (part, (got, row)) in drawn.iter().zip(&readings).enumerate() {
+                let want = row[column];
+                assert!(
+                    within(solid(got), want, 2),
+                    "{scheme:?} {accent:06x}, row {part}: {got:?} against {want:08x}"
+                );
+            }
+            for whole in [
+                button(WidgetState::NONE),
+                theme.progress_bar.fill(WidgetState::NONE).fill,
+                on(WidgetState::NONE),
+            ] {
+                assert_eq!(solid(&whole), Some(hex(accent)), "{scheme:?}");
+            }
+            for unaccented in [
+                check(checked | disabled),
+                theme.radio.indicator(checked | disabled).fill,
+            ] {
+                let got = solid(&unaccented);
+                assert!(within(got, off, 0), "{scheme:?} {accent:06x}: {got:?}");
+            }
+        }
+    }
+}
+
+/// Disabled on macOS 27: a button that is switched on holds the accent at
+/// alpha 0xb3 (MAC-57.23), and the mark of a check box and of a circle, over
+/// its fill, is the one read (MAC-57.38).
+#[test]
+fn golden_gate_s_disabled_controls_are_the_ones_read() {
+    let off = WidgetState::CHECKED | WidgetState::DISABLED;
+    for (scheme, toggle, mark) in [
+        (Scheme::Light, 0x0075_f5b3, 0x0000_0050),
+        (Scheme::Dark, 0x0b80_ffb4, 0xffff_ff4d),
+    ] {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let theme = Theme::preset(Preset::MacosGoldenGate).resolve(&ctx);
+        let got = solid(&theme.button.body(ButtonQuery::new(off)).fill);
+        assert!(within(got, toggle, 1), "{scheme:?} {got:?}");
+        for (fill, over) in [
+            (
+                theme.checkbox.indicator(off).fill,
+                Some(theme.checkbox.checkmark(off).color),
+            ),
+            (
+                theme.radio.indicator(off).fill,
+                solid(&theme.radio.dot(off).fill),
+            ),
+        ] {
+            let drawn = solid(&fill)
+                .zip(over)
+                .map(|(fill, over)| over.composite_over(fill));
+            assert!(within(drawn, mark, 1), "{scheme:?} {drawn:?}");
+        }
     }
 }
