@@ -93,11 +93,13 @@ pub enum SidebarInteraction {
     ///   the item does nothing.
     /// * **Tab** (E49): the menu is one stop and the footer another; Tab
     ///   into a group goes to its selected item, Tab from any item leaves
-    ///   the group.
+    ///   the group. Where the group has no selected one (E108), Tab goes to
+    ///   its first item that can take the focus and Shift+Tab to its last,
+    ///   inside an open parent the last child shown; the item that had the
+    ///   focus before is not remembered, and nothing is selected by it.
     ///
-    /// Not read: a disabled item, Ctrl or Shift with these keys, the right
-    /// and the middle button, an item shown in part, the item Tab goes to
-    /// where the group has no selected one.
+    /// Not read: a disabled item, Ctrl or Shift with these keys but Tab, the
+    /// right and the middle button, an item shown in part.
     WinUiNavigationView,
 }
 
