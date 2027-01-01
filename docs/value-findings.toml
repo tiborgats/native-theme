@@ -78745,3 +78745,111 @@ at = "input.field(DISABLED).stroke.left.paint"
 context = { contrast = "increased" }
 value = "#ffffff5d"
 source = "measured/macos-rows.md MAC-60.27: Increase Contrast on"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "typography.display.centre_baseline"
+value = 9.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "typography.display.centre_baseline"
+value = 9.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "typography.display.centre_baseline"
+value = 9.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "typography.display.centre_baseline"
+value = 9.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "typography.display.centre_baseline"
+value = 9.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "typography.display.centre_baseline"
+value = 9.0
+source = "measured/macos-rows.md MAC-60.6: the baseline less half the line"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "typography.display.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "typography.display.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "typography.display.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "typography.display.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "typography.display.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"
+
+[[entry]]
+row = "macOS 53"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "typography.display.line_gap"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.6: a second line stands one line height below the first"

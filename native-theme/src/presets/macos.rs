@@ -4185,13 +4185,15 @@ const LARGE_TITLE_LINE_PT: f32 = 32.0;
 /// The lines AppKit sets its UI font and its monospaced font in, each as the
 /// font's size, the baseline below the line's top and the line's height;
 /// several lines follow with nothing between them (measured,
-/// measured/macos-rows.md MAC-60.6). A line of 26 was read 31 and 32 high, so
-/// it is not among them.
-const FONT_LINES: [(f32, f32, f32); 4] = [
+/// measured/macos-rows.md MAC-60.6). The line of 26 is 32, as far as the next
+/// line lies below it in the layout manager and in a text field alike; only a
+/// field of one line is 31 high.
+const FONT_LINES: [(f32, f32, f32); 5] = [
     (10.0, 10.0, 13.0),
     (11.0, 11.0, 14.0),
     (13.0, 13.0, 16.0),
     (22.0, 21.0, 26.0),
+    (26.0, 25.0, 32.0),
 ];
 
 /// How the family names AppKit reports for its own fonts begin:

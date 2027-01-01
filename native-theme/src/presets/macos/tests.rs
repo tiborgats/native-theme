@@ -5720,6 +5720,7 @@ fn every_text_stands_on_app_kit_s_baseline() {
             ("headline", entry(&text.headline), 5.0),
             ("caption", entry(&text.caption), 3.5),
             ("title1", entry(&text.title1), 8.0),
+            ("display", entry(&text.display), 9.0),
             ("button", theme.button.label(ButtonQuery::new(none)), 5.0),
             ("row", theme.list.item_label(list), 5.0),
             ("header", theme.list.header_label(list), 4.0),
@@ -5740,8 +5741,6 @@ fn every_text_stands_on_app_kit_s_baseline() {
             assert_eq!(style.centre_baseline, Some(baseline), "{preset:?} {name}");
             assert_eq!(style.line_gap, Some(0.0), "{preset:?} {name}");
         }
-        // The large title's line was read 31 and 32 high.
-        assert_eq!(entry(&text.display).centre_baseline, None, "{preset:?}");
     }
 }
 
