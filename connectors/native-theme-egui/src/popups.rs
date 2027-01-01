@@ -1,6 +1,7 @@
 //! The fades of a whole layer, made at the end of the pass on the shapes it painted (the 0.8.3
 //! spec's E16): a menu, a tooltip, a popover and a drop-down's list appear over their part's
-//! `transition` and vanish over their `exit_transition`, and a layer is drawn at an opacity and
+//! `transition` and vanish over their `exit_transition`, a menu and a drop-down's list unroll from
+//! the edge they opened at where the theme says so, and a layer is drawn at an opacity and
 //! a distance a caller gives ([`draw_layer_at`]).
 //!
 //! egui fades an `Area` in over `Style::animation_time` (`egui-0.38.0/src/containers/area.rs`,
@@ -10,9 +11,9 @@ use std::sync::Arc;
 
 use egui::emath::TSTransform;
 use egui::epaint::ClippedShape;
-use egui::layers::ShapeIdx;
-use egui::{Color32, Context, LayerId, Order, Pos2, Shape, UiKind, Vec2};
-use native_theme::{DialogEntranceStyle, ResolvedTheme, Transition, WidgetState};
+use egui::layers::{PaintList, ShapeIdx};
+use egui::{Color32, Context, LayerId, Order, Pos2, Rect, Shape, UiKind, Vec2};
+use native_theme::{DialogEntranceStyle, PanelUnroll, ResolvedTheme, Transition, WidgetState};
 
 use crate::convert::clamp_length;
 use crate::fades::{Motion, ms_between};
@@ -130,14 +131,37 @@ pub fn register_popup(ui: &egui::Ui, role: Role) {
     if !matches!(role, Role::Menu | Role::Popover | Role::ComboBoxList) {
         return;
     }
-    let area = ui.stack().iter().find(|stack| stack.is_area_ui());
-    if !area.is_some_and(|area| matches!(area.kind(), Some(UiKind::Menu | UiKind::Popup))) {
+    if !in_popup(ui) {
         return;
     }
     let layer = ui.layer_id();
     crate::plugin::with_entry(ui.ctx(), |entry| {
         if !entry.popups.iter().any(|(recorded, _)| *recorded == layer) {
             entry.popups.push((layer, role));
+        }
+    });
+}
+
+/// Whether the area `ui` is drawn in is a popup's or a menu's.
+fn in_popup(ui: &egui::Ui) -> bool {
+    let area = ui.stack().iter().find(|stack| stack.is_area_ui());
+    area.is_some_and(|area| matches!(area.kind(), Some(UiKind::Menu | UiKind::Popup)))
+}
+
+/// Record, for this pass, that a click of the primary button ran an item of the menu, or of the
+/// drop-down's list, `ui` is drawn in: where the theme states `timings.menu_linger_ms` the
+/// install plugin, once the popup has closed, draws it as it was for that long after the click
+/// before it vanishes ([`register_popup`]), a picture that takes no input. A submenu, and a popup
+/// that closes otherwise, goes without the wait. Call it in the pass of the click; nothing is
+/// recorded outside a popup.
+pub fn linger_popup(ui: &egui::Ui) {
+    if !in_popup(ui) {
+        return;
+    }
+    let layer = ui.layer_id();
+    crate::plugin::with_entry(ui.ctx(), |entry| {
+        if !entry.ran.contains(&layer) {
+            entry.ran.push(layer);
         }
     });
 }
@@ -344,6 +368,53 @@ impl Popup {
         }
     }
 
+    /// How a popup unrolls as it opens, a `submenu` by its own where the theme states one, and
+    /// rolls up as it closes, each with the homes of its part cut off and of its transition.
+    fn unrolls(
+        self,
+        r: &ResolvedTheme,
+        submenu: bool,
+    ) -> [(Option<PanelUnroll>, [&'static str; 2]); 2] {
+        const NONE: (Option<PanelUnroll>, [&str; 2]) = (None, [""; 2]);
+        let menu = &r.menu;
+        match self {
+            Self::Role(Role::Menu) if submenu && menu.submenu_unroll.is_some() => [
+                (
+                    menu.submenu_unroll,
+                    [
+                        "menu.submenu_unroll.hidden",
+                        "menu.submenu_unroll.transition",
+                    ],
+                ),
+                NONE,
+            ],
+            Self::Role(Role::Menu) => [
+                (
+                    menu.unroll,
+                    ["menu.unroll.hidden", "menu.unroll.transition"],
+                ),
+                NONE,
+            ],
+            Self::Role(Role::ComboBoxList) => [
+                (
+                    r.combo_box.list_unroll,
+                    [
+                        "combo_box.list_unroll.hidden",
+                        "combo_box.list_unroll.transition",
+                    ],
+                ),
+                (
+                    r.combo_box.list_exit_unroll,
+                    [
+                        "combo_box.list_exit_unroll.hidden",
+                        "combo_box.list_exit_unroll.transition",
+                    ],
+                ),
+            ],
+            _ => [NONE; 2],
+        }
+    }
+
     /// How it appears and how it vanishes; `None` at once, or, appearing, as egui does it.
     fn motions(self, r: &ResolvedTheme) -> [Option<Motion>; 2] {
         self.transitions(r)
@@ -351,8 +422,98 @@ impl Popup {
     }
 }
 
+/// How a panel is cut as it unrolls or rolls up: the part of its height cut off at the far end,
+/// whether the panel moves with the cut, and the cut's way.
+#[derive(Clone, Copy, Debug)]
+struct Unroll {
+    hidden: f32,
+    moves: bool,
+    motion: Motion,
+}
+
+impl Unroll {
+    /// The one `stated` at its homes ([`Popup::unrolls`]); `None` where none is, where it takes no
+    /// time, or where egui can draw none of it ([`note_transitions`]).
+    fn of(
+        r: &ResolvedTheme,
+        (stated, [_, home]): (Option<PanelUnroll>, [&'static str; 2]),
+    ) -> Option<Self> {
+        let stated = stated.filter(|stated| stated.hidden.is_finite())?;
+        let motion = Motion::of(r, Some(stated.transition), home)
+            .ok()
+            .flatten()?;
+        Some(Self {
+            hidden: stated.hidden.clamp(0.0, 1.0),
+            moves: stated.content_moves,
+            motion,
+        })
+    }
+}
+
+/// A panel with a part of its height cut off.
+#[derive(Clone, Copy, Debug)]
+struct Cut {
+    /// The whole panel, in points in its layer.
+    panel: Rect,
+    /// Whether it opened upwards, at its bottom edge.
+    upwards: bool,
+    /// Whether the panel moves with the cut, out of the edge it opened at, and not the cut alone.
+    moves: bool,
+    /// The part of its height that is cut off.
+    part: f32,
+}
+
+impl Cut {
+    /// The panel of `layer`, an area's, whole: it opened at the edge the area's pivot is on, as
+    /// `egui::Popup` lays one (`egui-0.38.1/src/containers/popup.rs`, `Popup::show`).
+    fn none_of(ctx: &Context, layer: LayerId) -> Option<Self> {
+        let area = egui::AreaState::load(ctx, layer.id)?;
+        Some(Self {
+            panel: area.rect(),
+            upwards: area.pivot.y() == egui::Align::Max,
+            moves: false,
+            part: 0.0,
+        })
+    }
+
+    /// Cuts the shapes of `list` from `from` on.
+    fn apply(self, list: &mut PaintList, from: ShapeIdx) {
+        let by = self.part * self.panel.height();
+        if by <= 0.0 {
+            return;
+        }
+        let end = list.next_idx();
+        if self.moves {
+            let offset = Vec2::new(0.0, if self.upwards { by } else { -by });
+            let moved = TSTransform::from_translation(offset);
+            list.transform_after_rounding_range(from, end, moved);
+        }
+        let mut seen = Rect::EVERYTHING;
+        match (self.upwards, self.moves) {
+            (false, true) => seen.min.y = self.panel.min.y,
+            (false, false) => seen.max.y = self.panel.max.y - by,
+            (true, true) => seen.max.y = self.panel.max.y,
+            (true, false) => seen.min.y = self.panel.min.y + by,
+        }
+        for at in from.0..end.0 {
+            list.mutate_shape(ShapeIdx(at), |shape| {
+                shape.clip_rect = shape.clip_rect.intersect(seen);
+            });
+        }
+    }
+}
+
+/// Whether the menu `layer` is a submenu: the one open from another of the `menus` shown.
+fn is_submenu(ctx: &Context, layer: LayerId, menus: &[LayerId]) -> bool {
+    menus.iter().filter(|menu| **menu != layer).any(|menu| {
+        egui::containers::menu::MenuState::from_id(ctx, menu.id, |state| state.open_item)
+            == Some(layer.id)
+    })
+}
+
 /// A [`Note::Unmapped`] in `notes` at each popup's transition in `r` whose timing draws no
-/// curve, at the dialog's entrance and its fade ([`enter`]) where theirs does not, and at the
+/// curve, at the way it unrolls or rolls up likewise, a [`Note::ValueSanitised`] where the part cut
+/// off is not finite, and a [`Note::Unmapped`] at the dialog's entrance and its fade ([`enter`]) where theirs does not, and at the
 /// size a popover grows from where it is none ([`popover_scale`]).
 pub(crate) fn note_transitions(r: &ResolvedTheme, notes: &mut Vec<Note>) {
     for popup in [
@@ -363,6 +524,18 @@ pub(crate) fn note_transitions(r: &ResolvedTheme, notes: &mut Vec<Note>) {
     ] {
         for (transition, home) in popup.transitions(r) {
             if Motion::of(r, transition, home).is_err() {
+                push_note(notes, Note::unmapped(home));
+            }
+        }
+        let unrolls = [false, true].map(|submenu| popup.unrolls(r, submenu));
+        for (stated, [hidden, home]) in unrolls.into_iter().flatten() {
+            let Some(stated) = stated else {
+                continue;
+            };
+            if !stated.hidden.is_finite() {
+                push_note(notes, Note::ValueSanitised { path: hidden });
+            }
+            if Motion::of(r, Some(stated.transition), home).is_err() {
                 push_note(notes, Note::unmapped(home));
             }
         }
@@ -390,10 +563,42 @@ struct Picture {
     layer: LayerId,
     popup: Popup,
     shapes: Vec<ClippedShape>,
-    /// How it vanishes.
-    exit: Motion,
+    /// Until when it stays once it has closed, a click having run one of its items.
+    stays: Option<f64>,
+    /// How its opacity vanishes; `None`: it keeps it.
+    exit: Option<Motion>,
+    /// How it was cut, on its way from there where it rolls up.
+    cut: Option<Cut>,
+    /// How it rolls up.
+    rolls: Option<Unroll>,
     /// How it was painted, where it goes back into its arrow's tip.
     growth: Option<Growth>,
+}
+
+impl Picture {
+    /// How far its opacity has vanished `ms` after it closed.
+    fn gone(&self, ms: f64) -> f32 {
+        self.exit.map(|exit| exit.gone(ms)).unwrap_or_default()
+    }
+
+    /// Whether nothing of it is left to draw `ms` after it closed.
+    fn is_over(&self, ms: f64) -> bool {
+        let over = |motion: Option<Motion>| motion.is_none_or(|motion| motion.is_over(ms));
+        over(self.exit) && over(self.rolls.map(|rolls| rolls.motion))
+    }
+
+    /// How it is cut `ms` after it closed.
+    fn cut_at(&self, ms: f64) -> Option<Cut> {
+        let cut = self.cut?;
+        Some(match self.rolls {
+            Some(rolls) => Cut {
+                moves: rolls.moves,
+                part: cut.part + (rolls.hidden - cut.part) * rolls.motion.gone(ms),
+                ..cut
+            },
+            None => cut,
+        })
+    }
 }
 
 /// One viewport's popups between passes.
@@ -401,7 +606,7 @@ struct Picture {
 pub(crate) struct Popups {
     /// Those the last pass showed.
     shown: Vec<Picture>,
-    /// Those that have closed, and when.
+    /// Those that have closed, and when they began to vanish, or are to.
     leaving: Vec<(Picture, f64)>,
     /// What they were painted with.
     ground: Option<Ground>,
@@ -452,7 +657,7 @@ impl Popups {
         }
         self.leaving.iter().find_map(|(picture, since)| {
             let growth = of(picture).filter(|growth| growth.tip == tip)?;
-            Some(growth.leaving(picture.exit.gone(ms_between(*since, now))))
+            Some(growth.leaving(picture.gone(ms_between(*since, now))))
         })
     }
 
@@ -461,7 +666,11 @@ impl Popups {
     /// does not vanish over theirs, as a picture of what they last painted, which takes no
     /// input; and `looks` are drawn ([`draw_layer_at`]). A popover whose arrow's tip is among
     /// `tips` ([`grow_popup_from`]) grows out of it and goes back into it on the way. The next
-    /// frame is asked for while one of them changes.
+    /// frame is asked for while one of them changes. A menu and a drop-down's list unroll beside
+    /// that as they appear, and the list rolls up as it vanishes (`PanelUnroll`): their shapes are
+    /// cut, and the pointer finds their widgets at their places at rest from the first frame on. A
+    /// menu and a list in which a click `ran` an item ([`linger_popup`]) begin to vanish
+    /// `timings.menu_linger_ms` after the click, a submenu without the wait.
     ///
     /// A popup open again is drawn afresh, its picture dropped, a popover on its way back into its
     /// arrow's tip from the size and the opacity it has there; and a tooltip that closes while
@@ -472,7 +681,7 @@ impl Popups {
         &mut self,
         ctx: &Context,
         recorded: Vec<(LayerId, Role)>,
-        tips: &[(LayerId, Pos2)],
+        (tips, ran): (&[(LayerId, Pos2)], &[LayerId]),
         looks: Vec<LayerLook>,
     ) {
         for look in looks {
@@ -504,6 +713,11 @@ impl Popups {
             let tooltip = |layer: &LayerId| layer.order == Order::Tooltip;
             layers.into_iter().filter(tooltip).collect()
         });
+        let menus: Vec<LayerId> = recorded
+            .iter()
+            .filter(|(_, role)| *role == Role::Menu)
+            .map(|(layer, _)| *layer)
+            .collect();
         let open = recorded
             .into_iter()
             .map(|(layer, role)| (layer, Popup::Role(role)))
@@ -553,8 +767,35 @@ impl Popups {
                     }
                 }
             }
+            let submenu = popup == Popup::Role(Role::Menu) && is_submenu(ctx, layer, &menus);
+            let [unrolls, rolls] = popup
+                .unrolls(r, submenu)
+                .map(|stated| Unroll::of(r, stated));
+            let mut cut = None;
+            if (unrolls.is_some() || rolls.is_some())
+                && let Some(whole) = Cut::none_of(ctx, layer)
+            {
+                cut = Some(whole);
+                if let Some((unrolls, age)) = unrolls.zip(age_of(ctx, layer, now)) {
+                    if entrance.is_none() {
+                        unfade(ctx, layer, age);
+                    }
+                    if let Some(gone) = gone_by(ctx, unrolls.motion, age) {
+                        cut = Some(Cut {
+                            moves: unrolls.moves,
+                            part: unrolls.hidden * (1.0 - gone),
+                            ..whole
+                        });
+                    }
+                }
+            }
             self.leaving.retain(|(picture, _)| picture.layer != layer);
-            if let Some(exit) = exit {
+            let stays = r
+                .timings
+                .menu_linger_ms
+                .filter(|_| !submenu && ran.contains(&layer))
+                .map(|ms| now + f64::from(ms) / 1e3);
+            if exit.is_some() || rolls.is_some() || stays.is_some() {
                 let shapes = ctx.graphics(|g| {
                     g.get(layer)
                         .map(|list| list.all_entries().cloned().collect())
@@ -564,27 +805,43 @@ impl Popups {
                     layer,
                     popup,
                     shapes,
+                    stays,
                     exit,
+                    cut,
+                    rolls,
                     growth,
+                });
+            }
+            // the picture is of the whole panel, cut anew in each pass
+            if let Some(cut) = cut {
+                ctx.graphics_mut(|graphics| {
+                    if let Some(list) = graphics.get_mut(layer) {
+                        cut.apply(list, ShapeIdx(0));
+                    }
                 });
             }
         }
         let is_shown = |picture: &Picture| shown.iter().any(|now| now.layer == picture.layer);
         let closed = std::mem::take(&mut self.shown);
-        self.leaving.extend(
-            closed
-                .into_iter()
-                .filter(|picture| !is_shown(picture))
-                .map(|picture| (picture, now)),
-        );
+        self.leaving
+            .extend(
+                closed
+                    .into_iter()
+                    .filter(|picture| !is_shown(picture))
+                    .map(|picture| {
+                        let since = picture.stays.map_or(now, |until| until.max(now));
+                        (picture, since)
+                    }),
+            );
         if shown.iter().any(|picture| picture.popup == Popup::Tooltip) {
             self.leaving
                 .retain(|(picture, _)| picture.popup != Popup::Tooltip);
         }
         self.leaving
-            .retain(|(picture, since)| !picture.exit.is_over(ms_between(*since, now)));
+            .retain(|(picture, since)| *since > now || !picture.is_over(ms_between(*since, now)));
         for (picture, since) in &self.leaving {
-            let gone = picture.exit.gone(ms_between(*since, now));
+            let left = ms_between(*since, now);
+            let gone = picture.gone(left);
             let opacity = (1.0 - gone).clamp(0.0, 1.0);
             let size = picture.growth.and_then(|mut growth| {
                 let to = growth.leaving(gone).size;
@@ -602,8 +859,15 @@ impl Popups {
                 if let Some(size) = size {
                     list.transform_after_rounding_range(from, list.next_idx(), size);
                 }
+                if let Some(cut) = picture.cut_at(left) {
+                    cut.apply(list, from);
+                }
             });
-            ctx.request_repaint();
+            if *since > now {
+                ctx.request_repaint_after_secs((*since - now) as f32);
+            } else {
+                ctx.request_repaint();
+            }
         }
         self.shown = shown;
     }
@@ -693,12 +957,7 @@ fn appear(
     age: f64,
 ) -> (Option<f32>, f32) {
     let gone = gone_by(ctx, entrance, age);
-    let animation_time = f64::from(Arc::clone(&ctx.global_style()).animation_time) * 1000.0;
-    let egui_s = if animation_time > 0.0 {
-        egui::emath::easing::quadratic_out((age / animation_time).min(1.0) as f32)
-    } else {
-        1.0
-    };
+    let egui_s = eguis_fade(ctx, age);
     let wanted = match (gone.map(|gone| gone.clamp(0.0, 1.0)), turned) {
         (Some(gone), Some(from)) => from + (1.0 - from) * gone,
         (Some(gone), None) => gone.min(egui_s),
@@ -711,6 +970,25 @@ fn appear(
     }
     dim_layer(ctx, layer, ShapeIdx(0), wanted / egui_s);
     (gone, wanted)
+}
+
+/// The opacity egui's own fade gives an area that appeared `age` milliseconds ago.
+fn eguis_fade(ctx: &Context, age: f64) -> f32 {
+    let animation_time = f64::from(Arc::clone(&ctx.global_style()).animation_time) * 1000.0;
+    if animation_time > 0.0 {
+        egui::emath::easing::quadratic_out((age / animation_time).min(1.0) as f32)
+    } else {
+        1.0
+    }
+}
+
+/// `layer`, an area's that appeared `age` milliseconds ago, at its whole opacity in egui's own
+/// fade too: a panel that unrolls and fades in by no transition comes by its cut alone.
+fn unfade(ctx: &Context, layer: LayerId, age: f64) {
+    let egui_s = eguis_fade(ctx, age);
+    if egui_s > 0.0 && egui_s < 1.0 {
+        dim_layer(ctx, layer, ShapeIdx(0), 1.0 / egui_s);
+    }
 }
 
 #[cfg(test)]

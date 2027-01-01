@@ -12,6 +12,8 @@ use crate::switch::Switch;
 use native_theme_egui::native_theme::WidgetState as S;
 
 mod gtk;
+mod passed_by;
+mod win_ui;
 
 /// The `button.interaction` that states Qt's button keys (K177), which kde-breeze states.
 const QT_KEYS: &str = "[widgets.button]\ninteraction = \"q_abstract_button\"\n";

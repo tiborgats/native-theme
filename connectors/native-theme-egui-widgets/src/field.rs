@@ -3,14 +3,14 @@
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, InputInteraction, RasterRule, ResolvedTheme, WidgetState,
+    Corners, Direction, InputInteraction, PartStyle, RasterRule, ResolvedTheme, WidgetState,
 };
 use native_theme_egui::{
-    Role, ThemeAtlas, edge_strokes_of, input_frame, paint_edges, stroke_width_of,
+    PixelGrid, Role, ThemeAtlas, edge_strokes_of, input_frame, paint_edges, stroke_width_of,
 };
 
 use crate::text::{self, each_shape, next_shape};
-use crate::{fade, reads, scope, spin_box};
+use crate::{fade, part_boxes, reads, scope, spin_box};
 
 /// The field `id` in `Role::Input`'s scope, in `input.field`'s frame.
 #[derive(Clone, Copy, Debug)]
@@ -27,6 +27,9 @@ pub(crate) struct Field {
     /// Its least height with the frame where it is not the text field's
     /// (`input.field(NONE).min_size[1]`): an editable combo box's `combo_box.edit_height`.
     pub(crate) least: Option<f32>,
+    /// The corners of its box and of its focus ring where they are not `input.field`'s: an
+    /// editable combo box's, `combo_box.edit_field`'s or `combo_box.field`'s.
+    pub(crate) corners: Option<Corners>,
     /// Escape passes on and leaves the focus in the field, where egui lets go of it
     /// ([`keeps_escape`]).
     pub(crate) escape: bool,
@@ -74,6 +77,20 @@ impl Field {
         let caller = fade::Caller::of(ui);
         scope::open(ui, Role::Input, self.enabled, |ui| {
             let bare = self.bare;
+            let cornered = reads::with_corners(PartStyle::default(), self.corners);
+            let radii = reads::corner_radii(&cornered);
+            if let Some(radii) = radii {
+                let w = &mut ui.visuals_mut().widgets;
+                for look in [
+                    &mut w.noninteractive,
+                    &mut w.inactive,
+                    &mut w.hovered,
+                    &mut w.active,
+                    &mut w.open,
+                ] {
+                    look.corner_radius = radii;
+                }
+            }
             let own = r
                 .filter(|_| bare.is_none())
                 .and_then(|r| input_frame(ui, self.id, r).ok());
@@ -170,7 +187,7 @@ impl Field {
                 lower(ui, first, down);
             }
             if let Some(r) = r.filter(|_| own.is_some()) {
-                edges(ui, &response, r);
+                edges(ui, &response, r, self.corners.filter(|_| radii.is_some()));
             }
             over(ui, &response, words);
             if let Some(own) = dimmed {
@@ -193,6 +210,7 @@ impl Field {
                     own.map(|own| own.map(fade::own)),
                 );
             }
+            curved(ui, first, &cornered);
             (response, fits)
         })
     }
@@ -338,6 +356,7 @@ pub(crate) fn single_line(
         trailing: 0.0,
         bare: None,
         least: None,
+        corners: None,
         escape: false,
     };
     field.show(ui, text, &[], |_, _, _| {})
@@ -363,9 +382,32 @@ fn stock_frame(ui: &egui::Ui, id: egui::Id) -> egui::Frame {
         .stroke(line)
 }
 
+/// Draws the frame of a field, the first rectangle egui painted in `ui`'s layer since `first` was
+/// the next shape, on the continuous curve where `cornered` states it of its corners.
+fn curved(ui: &egui::Ui, first: egui::layers::ShapeIdx, cornered: &PartStyle) {
+    if !native_theme_egui::needs_part_box(cornered) {
+        return;
+    }
+    let on = PixelGrid::of(ui.ctx());
+    let mut found = false;
+    each_shape(ui, first, |shape| {
+        if found {
+            return;
+        }
+        let egui::Shape::Rect(frame) = &*shape else {
+            return;
+        };
+        found = true;
+        if let Some(own) = part_boxes::shape(frame, cornered, on, 1.0) {
+            *shape = own;
+        }
+    });
+}
+
 /// The lines of a field lined on some sides only, in the state `field` is in: in every state
-/// where its resting lines are such, else in the focused one where that one's are.
-fn edges(ui: &egui::Ui, field: &egui::Response, r: &ResolvedTheme) {
+/// where its resting lines are such, else in the focused one where that one's are; within
+/// `corners` where given, else the theme's own.
+fn edges(ui: &egui::Ui, field: &egui::Response, r: &ResolvedTheme, corners: Option<Corners>) {
     let by_side = |state: WidgetState| {
         let part = r.input.field(state);
         stroke_width_of(&part).is_none() && edge_strokes_of(&part).iter().any(Option::is_some)
@@ -383,7 +425,8 @@ fn edges(ui: &egui::Ui, field: &egui::Response, r: &ResolvedTheme) {
     } else {
         WidgetState::NONE
     };
-    paint_edges(ui.painter(), field.rect, &r.input.field(state));
+    let part = reads::with_corners(r.input.field(state), corners);
+    paint_edges(ui.painter(), field.rect, &part);
 }
 
 /// Whether a field of one line keeps the focus at Escape under `r`, the key passed on: where it

@@ -57,6 +57,7 @@ mod disabled_widgets;
 mod drawn;
 mod drawn_box;
 mod edges;
+mod expander_content;
 mod expander_fill;
 #[cfg(feature = "tables")]
 mod faded_labels;
@@ -76,6 +77,7 @@ mod keys;
 mod layers;
 mod line_field;
 mod line_gap;
+mod linger;
 mod list_bars;
 mod list_check;
 #[cfg(feature = "tables")]
@@ -111,11 +113,14 @@ mod rows;
 mod segments;
 mod sidebar;
 mod sidebar_models;
+mod slider_gtk;
+mod slider_models;
 mod slider_qt;
 mod small_parts;
 mod spin_box;
 mod spinner;
 mod spinner_lines;
+mod switch_marks;
 mod switch_track;
 mod tab_rows;
 #[cfg(feature = "tables")]
@@ -126,7 +131,9 @@ mod text_rows;
 mod ticks;
 #[cfg(feature = "tables")]
 mod title_click;
+mod tool_circle;
 mod tool_focus;
+mod tool_line;
 mod whole_ring;
 
 // ---- harness ----------------------------------------------------------------------------------
@@ -3375,8 +3382,8 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// order: the advances of an "x" an empty drop-down takes (`combo_box::EMPTY_TEXT`), the pause
 /// that ends a word typed on WinUI's drop-down (`combo_box::win_ui::WORD_MS`), the
 /// calendar's twelve months and seven days (`date_picker`) and its nine rows of dates
-/// (`date_picker::actions::ROWS`, kde-more.md K859), the part of its view a page key scrolls
-/// GTK's menu by (`menu::scroll::PAGE`, gnome-rows.md GN-89.15), Qt's
+/// (`date_picker::actions::ROWS`, kde-more.md K859), the buttons of a column from which its Cancel
+/// has a space of its own (`dialog::shares::CANCEL_GAP_FROM`), Qt's
 /// mitre limit (`marks::MITRE_LIMIT`), egui's separator room
 /// (`menu::EGUI_SEPARATOR_SPACING`), the 1/1024 px grid (`indicator::GRID`), how near two places
 /// and two widths are one (`part_boxes::PLACE`, `part_boxes::SAME_WIDTH`), how many sides a box
@@ -3384,8 +3391,9 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// egui's least width of a progress bar
 /// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
 /// Qt's documented page step of a slider (`slider::QT_PAGE_STEP`) and its rail's repeat interval
-/// (`slider::QT_RAIL_REPEAT_INTERVAL`), a menu scroller's step interval
-/// (`menu::scroll::STEP_EVERY`, kde-more.md K1005), the spin box's large step
+/// (`slider::QT_RAIL_REPEAT_INTERVAL`), the share of its range a key moves AppKit's slider by
+/// (`slider::APP_KIT_KEY_SHARE`), GTK's page step (`slider::GTK_PAGE`) and the time between the
+/// pages of a held press (`slider::gtk::PAGE_INTERVAL`), the spin box's large step
 /// (`spin_box::LARGE`), its ten steps and how GTK's held ones grow (`spin_box::steps`), the reach
 /// from zero from which it reads group separators (`spin_box::numbers::GROUPED_FROM`), the
 /// milliseconds in a second (`spinner::MS_PER_SECOND`), the hundredths a selected row's edge share is
@@ -3394,25 +3402,27 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// (`table::resize::MAX_SHRINKAGE_PER_FRAME`), the grid a button's and its icon's widths are put on
 /// (`text::ICON_GRID`), the steps Qt rounds a font's pixel size to (`text::PIXEL_SIZE_STEPS`, K251),
 /// the units of a pixel Qt's advances are in (`text::UNITS_PER_PIXEL`).
-const NAMED_LITERALS: [(&str, &str, &str); 37] = [
+const NAMED_LITERALS: [(&str, &str, &str); 39] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("combo_box/win_ui.rs", "WORD_MS: f64", "1000.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
     ("date_picker/actions.rs", "ROWS: usize", "9"),
     ("date_picker/grid.rs", "COLUMNS: usize", "7"),
+    ("dialog/shares.rs", "CANCEL_GAP_FROM: usize", "3"),
     ("indicator.rs", "GRID: f32", "1024.0"),
     ("line_field.rs", "HELD_PASSES: u64", "2"),
     ("links.rs", "BACK_PASSES: u64", "2"),
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
-    ("menu/scroll.rs", "PAGE: f32", "0.9"),
-    ("menu/scroll.rs", "STEP_EVERY: f64", "0.050"),
     ("part_boxes.rs", "PLACE: f32", "0.1"),
     ("part_boxes.rs", "SAME_WIDTH: f32", "0.001"),
     ("progress_bar.rs", "EGUI_PROGRESS_BAR_FLOOR: f32", "96.0"),
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
+    ("slider.rs", "APP_KIT_KEY_SHARE: f64", "0.05"),
+    ("slider.rs", "GTK_PAGE: f64", "10.0"),
     ("slider.rs", "QT_PAGE_STEP: f64", "10.0"),
     ("slider.rs", "QT_RAIL_REPEAT_INTERVAL: f64", "0.05"),
+    ("slider/gtk.rs", "PAGE_INTERVAL: f64", "0.25"),
     ("small_parts.rs", "SIDES: usize", "4"),
     ("small_parts.rs", "SIZES: usize", "2"),
     ("spin_box.rs", "LARGE: f64", "10.0"),

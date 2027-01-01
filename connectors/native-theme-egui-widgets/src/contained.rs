@@ -59,14 +59,14 @@ impl Room {
     }
 
     /// `atoms`, the label, after an indicator `side` wide and high, laid out as `style` lays them
-    /// in this room and added to `ui`: as high as a label of one line by its stated line. The
-    /// indicator is the caller's to paint.
+    /// in this room and added to `ui` with `sense`: as high as a label of one line by its stated
+    /// line. The indicator is the caller's to paint.
     pub(crate) fn add(
         self,
         ui: &mut egui::Ui,
         mut atoms: egui::Atoms<'_>,
         side: f32,
-        mut style: egui::widget_style::AtomLayoutStyle,
+        (mut style, sense): (egui::widget_style::AtomLayoutStyle, egui::Sense),
     ) -> egui::Response {
         let Self {
             mut margin,
@@ -113,7 +113,7 @@ impl Room {
         inner.top = inner.top.saturating_add(margin.top);
         inner.bottom = inner.bottom.saturating_add(margin.bottom);
         style.min_size = least;
-        let layout = egui::WidgetAtom::new(atoms).sense(egui::Sense::click());
+        let layout = egui::WidgetAtom::new(atoms).sense(sense);
         style.apply(layout).show(ui).response
     }
 }

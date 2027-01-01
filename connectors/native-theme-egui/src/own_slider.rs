@@ -19,7 +19,7 @@ use native_theme::{
     CornerCurve, Orientation, PartStated, PartStyle, ResolvedTheme, StyleQuery, WidgetState as S,
 };
 
-use crate::shadow::shadow_round;
+use crate::shadow::{inside_line, shadow_round};
 use crate::{edge_cover, fill_of, stroke_color_of, stroke_color_over, stroke_width_of};
 
 /// How far two lengths egui computed apart may lie and still be one, in points.
@@ -454,8 +454,9 @@ impl Paint<'_> {
             _ => return,
         };
         let seen = (edge_cover(fill, line.width, line, ppp), clip);
-        let round = |inset| shadow_round(ctx, place, seen, (layers, inset), shown);
-        let (under, over) = (round(false), round(true));
+        let inside = inside_line(place.0, place.1, part);
+        let under = shadow_round(ctx, place, seen, (layers, false), shown);
+        let over = shadow_round(ctx, inside, seen, (layers, true), shown);
         if under.is_none() && over.is_none() {
             return;
         }

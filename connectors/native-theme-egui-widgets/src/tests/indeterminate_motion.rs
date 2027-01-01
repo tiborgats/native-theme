@@ -224,6 +224,81 @@ fn the_fill_stands_still_as_the_stripes_do() -> TestResult {
     Ok(())
 }
 
+/// A bar with square ends whose fill is 6 wide at least.
+const DOT: &str = "[[widgets.progress_bar.rules]]\nstates = []\nfill.min_size = [6.0, 8.0]\n\
+    fill.corners = 0.0\ntrack.corners = 0.0\n";
+
+/// Where the theme states a rest at each end (`progress_bar.indeterminate_rest_ms`) the fill lies
+/// there as a dot of its least width (MAC-49.1), mirrored from right to left, grows out of it and
+/// goes on; a theme whose rests leave no time for the way is noted. Without the code there is no
+/// fill in the rest.
+#[test]
+fn a_busy_bars_fill_rests_at_each_end_as_a_dot() -> TestResult {
+    let dot = 6.0 / WIDTH;
+    let rest = |motion: &str, ms: u32| {
+        let motion = format!("{motion}indeterminate_rest_ms = {ms}\n{COLOURS}{DOT}");
+        theme(&motion)
+    };
+    for (motion, time, [from, to]) in [
+        (GROW, 4.0 * 1.9 + 0.1, [0.0, dot]),
+        (GROW, 4.5 * 1.9 + 0.1, [1.0 - dot, 1.0]),
+        // half way, all of it: 200 and 375 of the 750 between two rests
+        (GROW, 4.0 * 1.9 + 0.575, [0.0, 1.0]),
+        (SLIDE, 4.0 * 3.1 + 0.1, [0.0, dot]),
+        (SLIDE, 4.5 * 3.1 + 0.1, [1.0 - dot, 1.0]),
+    ] {
+        let theme = rest(motion, 200);
+        for (direction, stated) in [
+            (Direction::Ltr, [from, to]),
+            (Direction::Rtl, [1.0 - to, 1.0 - from]),
+        ] {
+            let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+            let (drawn, _) = pieces(&ctx, time, RED)?;
+            assert!(
+                alike(&drawn, &[stated]),
+                "{motion} {time} {direction:?}: {drawn:?}, not {stated:?}"
+            );
+        }
+    }
+    let mut notes = Vec::new();
+    crate::progress_bar::noted(&light(&rest(GROW, 950)), &mut notes);
+    let home = Note::unmapped("progress_bar.indeterminate_motion");
+    assert_eq!(notes, vec![home]);
+    Ok(())
+}
+
+/// A bar at the value 0 shows its fill's least width at its start, as one at a value shorter than
+/// that; above it the value's own length. Without the code there is none at 0.
+#[test]
+fn a_fill_is_no_shorter_than_its_least_width() -> TestResult {
+    let theme = theme(&format!("{COLOURS}{DOT}"));
+    for (direction, value, [from, to]) in [
+        (Direction::Ltr, 0.0, [0.0, 6.0]),
+        (Direction::Ltr, 0.01, [0.0, 6.0]),
+        (Direction::Ltr, 0.5, [0.0, 100.0]),
+        (Direction::Rtl, 0.0, [194.0, 200.0]),
+    ] {
+        let ctx = installed_atlas(&atlas_of(&theme, |c| c.with_direction(direction)));
+        let add = |ui: &mut egui::Ui| ui.add(ProgressBar::new(value).desired_width(WIDTH));
+        let _ = response(&ctx, at(1.0), add);
+        let (out, bar) = response(&ctx, at(2.0), add);
+        let red: Vec<_> = (rects(&out).into_iter())
+            .filter(|shape| shape.fill == RED)
+            .collect();
+        let [fill] = &red[..] else {
+            return Err(format!("{direction:?} {value}: {red:?}").into());
+        };
+        for (edge, stated) in [(fill.rect.left(), from), (fill.rect.right(), to)] {
+            let edge = edge - bar.rect.left();
+            assert!(
+                (edge - stated).abs() <= 1.0,
+                "{direction:?} {value}: {edge}, not {stated}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// A motion with no period is noted at its home, and the bar drawn is the one of a theme that
 /// states none; a motion that can be drawn is not noted. Without the code nothing says so.
 #[test]

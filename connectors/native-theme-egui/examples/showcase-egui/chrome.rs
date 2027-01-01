@@ -1,18 +1,21 @@
 //! The chrome: menu bar, toolbar, status bar, side panel, page tabs, overlays (spec §10.4).
 
 use egui::IntoAtoms as _;
-use native_theme::icons::IconSet;
+use native_theme::icons::{IconProvider, IconSet, message_symbol_name};
 use native_theme::icons::{IconRole, IconSetChoice};
-use native_theme::{IconStated, PartStated, StatusKind, TitleAlign, WidgetState};
+use native_theme::{
+    IconRenderingMode, IconStated, IconStyle, PartStated, StatusKind, TitleAlign, WidgetState,
+};
 use native_theme_egui::convert::{to_corner_radius, to_margin};
-use native_theme_egui::{NativeThemeUiExt as _, PanelSide, Role, RoleVariant, Surface};
+use native_theme_egui::icons::{IconKey, custom_icon_to_image};
+use native_theme_egui::{NativeThemeUiExt as _, PanelSide, Role, RoleVariant, Surface, to_color32};
 use native_theme_egui_widgets::button::{Button as ThemedButton, ButtonKind, in_tool_margin};
 use native_theme_egui_widgets::combo_box::{self, ComboBox};
 use native_theme_egui_widgets::dialog::Dialog;
 use native_theme_egui_widgets::line_field::LineField;
 use native_theme_egui_widgets::menu;
 use native_theme_egui_widgets::switch::Switch;
-use native_theme_showcase_support::{cli, rows, status};
+use native_theme_showcase_support::{TOOLBAR_GAP, TOOLBAR_PADDING, cli, rows, status};
 
 use crate::{
     LEFT_PANEL_WIDTH,
@@ -160,17 +163,6 @@ const NO_MINIMUM: f32 = 0.0;
 #[cfg(not(all(target_os = "macos", not(test))))]
 pub(crate) const MENU_BAR_PADDING: f32 = 8.0;
 
-/// The toolbar's padding on a side the theme leaves unstated twice over, neither
-/// `toolbar.bar(NONE).padding` nor `layout.container_margin` stating it (unstated-sizes spec §3.1):
-/// the gpui showcase's `TOOLBAR_PADDING` (`showcase-gpui/demo.rs`), the showcases' own choice,
-/// which the toolbar's Widget Info names.
-pub(crate) const TOOLBAR_PADDING: f32 = 8.0;
-
-/// The gap between the toolbar's items where the theme leaves it unstated twice over, neither
-/// `toolbar.item_gap` nor `layout.widget_gap` stating it: the gpui showcase's `TOOLBAR_GAP`
-/// (`showcase-gpui/demo.rs`), the showcases' own choice, which the toolbar's Widget Info names.
-pub(crate) const TOOLBAR_GAP: f32 = 4.0;
-
 /// The gap between the theme settings' rows, and between each row's label and its control,
 /// where `layout.widget_gap` is unstated (unstated-sizes spec §3.1): the gpui showcase's
 /// `THEME_SETTINGS_GAP` (`showcase-gpui/demo.rs`), the showcases' own choice, which the settings'
@@ -313,7 +305,7 @@ pub(crate) fn chrome_bar(app: &mut App, ui: &mut egui::Ui) {
             ),
             None => format!(
                 "not stated by the theme on {sides}, nor layout.container_margin: \
-                 TOOLBAR_PADDING, {TOOLBAR_PADDING}px, the gpui showcase's own constant \
+                 TOOLBAR_PADDING, {TOOLBAR_PADDING}px, the showcase's own constant \
                  (unstated-sizes spec §3.1)"
             ),
         };
@@ -326,7 +318,7 @@ pub(crate) fn chrome_bar(app: &mut App, ui: &mut egui::Ui) {
             "the gap between items",
             &format!(
                 "not stated by the theme (toolbar.item_gap, layout.widget_gap): TOOLBAR_GAP, \
-                 {TOOLBAR_GAP}px, the gpui showcase's own constant"
+                 {TOOLBAR_GAP}px, the showcase's own constant"
             ),
         );
     }
@@ -2121,9 +2113,45 @@ pub(crate) fn central_panel(
 struct MessageLook {
     frame: egui::Frame,
     label: Option<egui::Color32>,
-    icon: Option<f32>,
+    icon: Option<Picture>,
+    /// What lies on the icon.
+    symbol: Option<Picture>,
     gap: Option<f32>,
     align: Option<TitleAlign>,
+}
+
+/// A picture of a message: its size, and its colour where the theme draws it in one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Picture {
+    pub(crate) size: f32,
+    pub(crate) colour: Option<egui::Color32>,
+}
+
+impl Picture {
+    /// `None` where `icon` states no size.
+    pub(crate) fn of(icon: &IconStyle) -> Option<Self> {
+        let in_one = icon.stated.contains(IconStated::COLOR)
+            && icon.stated.contains(IconStated::RENDERING_MODE)
+            && icon.rendering_mode == IconRenderingMode::Monochrome;
+        icon.stated.contains(IconStated::SIZE).then(|| Self {
+            size: icon.size,
+            colour: in_one.then(|| to_color32(icon.color)),
+        })
+    }
+}
+
+/// The picture a platform lays on a message's icon (`native_theme::icons::message_symbol_name`).
+#[derive(Clone, Copy, Debug)]
+struct Symbol(StatusKind);
+
+impl IconProvider for Symbol {
+    fn icon_name(&self, set: IconSet) -> Option<&str> {
+        message_symbol_name(self.0, set)
+    }
+
+    fn icon_svg(&self, _set: IconSet) -> Option<std::borrow::Cow<'static, [u8]>> {
+        None
+    }
 }
 
 impl MessageLook {
@@ -2149,11 +2177,11 @@ impl MessageLook {
                 frame = frame.corner_radius(to_corner_radius(frame.corner_radius, radius));
             }
             let margin = to_margin(frame.inner_margin, padding_of(box_));
-            let icon = &parts.icon;
             Some(Self {
                 frame: frame.inner_margin(margin),
                 label: text_color_of(&parts.label),
-                icon: icon.stated.contains(IconStated::SIZE).then_some(icon.size),
+                icon: Picture::of(&parts.icon),
+                symbol: Picture::of(&parts.symbol),
                 gap: r.message.icon_text_gap,
                 align: r.message.label_align,
             })
@@ -2165,7 +2193,8 @@ impl MessageLook {
 /// `text` across the content in the theme's `message` of `kind`: the icon of
 /// `IconRole::for_message(kind)` from the chosen icon theme first, where it has one and the theme
 /// states its size, in its own shape in the middle of that size's square, so the text starts
-/// where it does beside a square icon. Its frame, its icon and its text are recorded as `frame`,
+/// where it does beside a square icon, in the theme's colour where it draws the icon in one, and
+/// on it the theme's `message.symbol` where the icon set has that picture. Its frame, its icon and its text are recorded as `frame`,
 /// `image` and `words`.
 fn message(
     app: &mut App,
@@ -2182,15 +2211,34 @@ fn message(
                 let gap = ui.spacing().item_spacing.x;
                 ui.spacing_mut().item_spacing.x = look.gap.unwrap_or(gap);
                 let role = IconRole::for_message(kind);
-                let icon = look.icon.and_then(|size| {
-                    demo::role_image(ui, role, set, icon_theme.as_deref(), size)
-                        .map(|icon| (icon, size))
+                let theme = icon_theme.as_deref();
+                let icon = look.icon.and_then(|Picture { size, colour }| {
+                    let icon = match colour {
+                        Some(colour) => demo::role_image_in(ui, (role, set), theme, size, colour),
+                        None => demo::role_image(ui, role, set, theme, size),
+                    };
+                    icon.map(|icon| (icon, size))
+                });
+                // what lies on the icon, in its own size and colour, where the set has one
+                let symbol = look.symbol.and_then(|Picture { size, colour }| {
+                    let colour = colour.unwrap_or_else(|| ui.visuals().text_color());
+                    let [r, g, b, alpha] = colour.to_srgba_unmultiplied();
+                    let key = IconKey::name(message_symbol_name(kind, set)?, set)
+                        .size(size)
+                        .tint(egui::Color32::from_rgb(r, g, b));
+                    let symbol = custom_icon_to_image(ui.ctx(), &Symbol(kind), &key)?;
+                    Some((symbol.tint(egui::Color32::from_white_alpha(alpha)), size))
                 });
                 if let Some((icon, size)) = icon {
                     // in its own shape in the middle of its square (`Ui::add_sized` centres it),
                     // which egui's `Image` alone does not keep for an icon that is no square
                     demo::contained(reg, ui, image, |ui, _| {
-                        ui.add_sized(egui::Vec2::splat(size), icon)
+                        let shown = ui.add_sized(egui::Vec2::splat(size), icon);
+                        if let Some((symbol, size)) = symbol {
+                            let (middle, size) = (shown.rect.center(), egui::Vec2::splat(size));
+                            symbol.paint_at(ui, egui::Rect::from_center_size(middle, size));
+                        }
+                        shown
                     });
                 }
                 let text = egui::RichText::new(text);
@@ -2235,7 +2283,8 @@ fn message(
         "message",
         "read by the showcase with the connector's public readers, as neither egui nor this \
          crate's companion draws one: message.container's fill, line, corners and padding of the \
-         message's status kind, message.label's colour, message.icon's size, \
+         message's status kind, message.label's colour, message.icon's size and, where the theme \
+         draws it in one, its colour, message.symbol's on it where the icon set has one, \
          message.icon_text_gap and message.label_align",
     );
 }

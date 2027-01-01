@@ -91,7 +91,12 @@ pub(crate) fn noted(r: &ResolvedTheme, unmapped: &mut Vec<Note>) {
             r.dialog.entrance_fade_transition,
             "dialog.entrance_fade_transition",
         ),
+        (r.dialog.scrim_transition, "dialog.scrim_transition"),
         (r.dialog.exit_transition, "dialog.exit_transition"),
+        (
+            r.checkbox.check_reveal_transition,
+            crate::check_box::CHECK_REVEAL,
+        ),
         (r.spinner.fade, "spinner.fade"),
     ] {
         if Motion::of(r, transition, home).is_err() {

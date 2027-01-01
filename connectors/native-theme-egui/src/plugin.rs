@@ -36,10 +36,12 @@ pub(crate) struct FocusRingSource {
     pub corners_path: &'static str,
     /// The corners of the whole control and their home, where the ring is stated on the part
     /// that holds it (`checkbox.container`, `radio.container`, `slider.container`,
-    /// `list.container`, `sidebar.container`).
+    /// `switch.container`, `list.container`, `sidebar.container`).
     pub around: Option<(RingCorners, &'static str)>,
     /// How long the ring stays after the last key press, where the theme states it.
     pub timeout_ms: Option<u32>,
+    /// How far outside their place its outer and its inner edge begin, where the theme states it.
+    pub travel: Option<([f32; 2], &'static str)>,
     /// How it comes, as [`Motion::of`] reads the transition.
     pub motion: Mapped<Option<Motion>>,
     /// And how it goes.
@@ -256,6 +258,14 @@ pub(crate) fn build_focus_ring_from(
             None
         }
     });
+    // edges that come from nowhere finite stand in their place, reported
+    let travel = src.travel.and_then(|(travel, path)| {
+        let finite = travel.iter().all(|by| by.is_finite());
+        if !finite {
+            push_note(notes, Note::ValueSanitised { path });
+        }
+        finite.then_some(travel.map(clamp_length))
+    });
     Some(FocusRing {
         stroke: egui::Stroke::new(width, to_color32(color)),
         offset,
@@ -265,6 +275,7 @@ pub(crate) fn build_focus_ring_from(
         corners,
         around,
         timeout: src.timeout_ms.map(|ms| f64::from(ms) / 1000.0),
+        travel: travel.unwrap_or_default(),
         motion,
         exit,
     })
@@ -310,6 +321,8 @@ pub(crate) struct FocusEntry {
     containers: Vec<(Id, Rect, Rect)>,
     /// The popups' layers, each with its role ([`crate::register_popup`]).
     pub(crate) popups: Vec<(egui::LayerId, crate::Role)>,
+    /// The popups' layers in which a click ran an item ([`crate::linger_popup`]).
+    pub(crate) ran: Vec<egui::LayerId>,
     /// The popovers' layers, each with its arrow's tip ([`crate::grow_popup_from`]).
     pub(crate) tips: Vec<(egui::LayerId, egui::Pos2)>,
     /// The layers drawn at an opacity and an offset ([`crate::draw_layer_at`]).
@@ -337,6 +350,7 @@ impl FocusEntry {
             self.items.clear();
             self.containers.clear();
             self.popups.clear();
+            self.ran.clear();
             self.tips.clear();
             self.looks.clear();
             self.entering.clear();
@@ -611,7 +625,7 @@ pub fn register_focus_item(
 
 /// Tell the install plugin that widget `id` is, for **this pass**, a part of the control whose
 /// box is `rect`: a handle of its slider, a cell of its table. The ring the theme states on the
-/// part that holds that whole control (`slider.container`, `list.container`,
+/// part that holds that whole control (`slider.container`, `switch.container`, `list.container`,
 /// `sidebar.container`) goes round `rect`, beside the ring of the widget's own part and also
 /// where [`register_focus_shape`] gave it none, and may be painted past `shown`, where the control
 /// is shown, as an item's is past its view ([`register_focus_item`]). In a list's or a side bar's scope, which holds widgets of
@@ -1059,7 +1073,8 @@ impl FocusOrigin {
     /// widget's focus followed a key. A key pressed during a drag, or a key and a click in one
     /// pass or in two passes in a row, can be counted the wrong way; no mechanism change is
     /// made for these. A widget that asked for it ([`focus_as_before_press`]) has the focus by
-    /// the key pressed last, where that came before the pass's press with no other press between.
+    /// the key pressed last, where that came before the pass's press with no other press between;
+    /// else by none, though it had it by a key before.
     fn settle(&mut self, focused: Option<egui::Id>) -> bool {
         if focused != self.focused {
             self.focused = focused;
@@ -1069,8 +1084,9 @@ impl FocusOrigin {
             }
         }
         let asked = self.as_before_press.take();
-        if self.key_before_press && asked.is_some() && asked == focused {
-            (self.by_key, self.key_at) = (true, self.any_key_at);
+        if asked.is_some() && asked == focused {
+            self.by_key = self.key_before_press;
+            self.key_at = self.any_key_at.filter(|_| self.key_before_press);
         }
         self.by_key
     }
@@ -1164,6 +1180,8 @@ pub fn focus_item_moved(ctx: &Context, id: Id, by_key: bool) {
 /// key where a key was the last thing pressed before, whatever the pointer moved between: its
 /// focus ring then shows where the theme rings a keyboard's focus alone, as GTK's `focus-visible`
 /// has it (gnome-rows.md GN-92.28), and its time runs from that key (`FocusIndicator::timeout_ms`).
+/// A press after another press, no key between them, ends the ring of a widget that had it already
+/// (GN-93.3).
 /// Without it a press gives the focus by no key. Call it with the widget's own request
 /// (`Response::request_focus`), from widget code, never from inside a plugin's hook; without the
 /// install plugin it does nothing.
@@ -1964,13 +1982,14 @@ impl egui::plugin::Plugin for NativeThemePlugin {
             self.carets.insert(ctx.viewport_id());
         }
         let (pass_nr, key) = (ctx.cumulative_pass_nr(), focus_key(ctx));
-        let (recorded, tips, looks, entering, placing) = ctx.data_mut(|data| {
+        let (recorded, ran, tips, looks, entering, placing) = ctx.data_mut(|data| {
             let Some(mut entry) = data.remove_temp::<FocusEntry>(key) else {
                 return Default::default();
             };
             entry.begin(pass_nr);
             let lists = (
                 std::mem::take(&mut entry.popups),
+                std::mem::take(&mut entry.ran),
                 std::mem::take(&mut entry.tips),
                 std::mem::take(&mut entry.looks),
                 std::mem::take(&mut entry.entering),
@@ -1981,7 +2000,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         });
         crate::popups::enter(ctx, entering);
         let popups = self.popups.entry(ctx.viewport_id()).or_default();
-        popups.end_pass(ctx, recorded, &tips, looks);
+        popups.end_pass(ctx, recorded, (&tips, &ran), looks);
         let leaving = popups.leaving();
         let placement = ThemeAtlas::from_ctx(ctx)
             .and_then(|atlas| atlas.resolved(ctx).and_then(|r| r.layout.popup_placement));
@@ -2280,6 +2299,7 @@ fn focus_rings(ui: &egui::Ui, by_key: bool, last_key: Option<f64>) -> Vec<rings:
             } else {
                 item.map(|(_, _, _, shown)| *shown)
             },
+            travel: ring.travel,
             motion: ring.motion,
             exit: ring.exit,
         });
@@ -2785,6 +2805,13 @@ mod tests {
             assert_eq!(origin.last_key(2.0), by_key, "{case}");
             origin.read(&[]);
             assert_eq!(origin.settle(widget("arrow")), by_key.is_some(), "{case}");
+            // pressed once more, the last input before it a press (GN-93.3)
+            origin.read(&[button(false)]);
+            let _ = origin.settle(widget("arrow"));
+            origin.read(&[button(true)]);
+            origin.as_before_press = widget("arrow");
+            assert!(!origin.settle(widget("arrow")), "{case}, pressed again");
+            assert_eq!(origin.last_key(3.0), None, "{case}, pressed again");
         }
     }
 

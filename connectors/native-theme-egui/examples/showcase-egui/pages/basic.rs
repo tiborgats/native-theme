@@ -161,16 +161,18 @@ fn segmented_in_last_column(columns: usize) -> bool {
 }
 
 /// What the page's column rule ([`column_count`]) reads of the installed 0.8.0 theme, each
-/// length egui's own where the theme states none (0.8.0 spec §10, rule 0): the space egui itself
-/// puts at that place, and so too without an installed 0.8.0 theme.
+/// length egui's own where the theme states none (0.8.0 spec §10, rule 0), but for the gap between
+/// the columns: the space egui itself puts at that place, and so too without an installed 0.8.0
+/// theme.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ColumnRule {
     /// `layout.window_margin`, the content panel's inner margin on each side; where unstated,
     /// egui's own `Frame::central_panel` margin, which the panel then keeps (egui-0.37.0
     /// `src/containers/frame.rs:191-193`, `inner_margin(8)`, the same on every side).
     pub(crate) margin: f32,
-    /// `layout.section_gap`, between the columns; where unstated, the gap egui lays columns
-    /// out apart, `item_spacing.x` (egui-0.37.0 `src/ui.rs:2665`, `Ui::columns`).
+    /// The section gap between the columns ([`demo::section_gap`]: `layout.section_gap`, else the
+    /// three showcases' own); without a theme, the gap egui lays columns out apart,
+    /// `item_spacing.x` (egui-0.37.0 `src/ui.rs:2665`, `Ui::columns`).
     pub(crate) gap: f32,
     /// `layout.widget_gap`, the gap between neighbouring widgets of a row; where unstated,
     /// egui's own `item_spacing.x`, which the connector then leaves (egui-0.37.0
@@ -212,7 +214,7 @@ impl ColumnRule {
         let bar = r.and_then(written_bar);
         Self {
             margin: metric(|l| l.window_margin, panel.leftf()),
-            gap: metric(|l| l.section_gap, rows.x),
+            gap: r.map_or(rows.x, demo::section_gap),
             widget_gap: metric(|l| l.widget_gap, rows.x),
             overlay: bar.map_or(scroll.floating, |(overlay, _)| overlay),
             groove: bar.map_or(scroll.bar_width, |(_, groove)| groove),
@@ -319,10 +321,9 @@ fn group(
 }
 
 /// Columns of equal width, as many as [`column_count`] counts from the content panel's width,
-/// `layout.section_gap` apart, the gap the count takes, and where the theme states none egui's
-/// own gap between columns, `item_spacing.x` (`ColumnRule::gap`); each a stack of groups
-/// top-aligned, `layout.section_gap` apart and, where unstated, egui's own gap between the
-/// widgets of a top-down `Ui`, `item_spacing.y` (egui-0.37.0 `src/layout.rs:759`,
+/// a section gap apart ([`demo::section_gap`]), the gap the count takes (`ColumnRule::gap`); each a
+/// stack of groups top-aligned, the same gap apart and, without a theme, egui's own gap between
+/// the widgets of a top-down `Ui`, `item_spacing.y` (egui-0.37.0 `src/layout.rs:759`,
 /// `Layout::advance_after_rects`), each group in a top-down `Ui` of its own with its rows the
 /// connector's `item_spacing` apart (`layout.widget_gap`, else egui's own): each column is laid
 /// out in a `Ui` of its own at its place, so a group wider than its column shows as the
@@ -336,7 +337,7 @@ pub(crate) fn show(
 ) {
     let rule = ColumnRule::of(atlas.shown(ui.ctx()), ui.style());
     let gap = rule.gap;
-    let below = demo::metric(ui, |l| l.section_gap).unwrap_or(ui.spacing().item_spacing.y);
+    let below = demo::value(ui, demo::section_gap).unwrap_or(ui.spacing().item_spacing.y);
     let origin = ui.cursor().min;
     let count = column_count(&rule, state.content_width, state.segmented_width);
     let columns = count as f32;
@@ -857,25 +858,6 @@ fn radios(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
     }
 }
 
-/// What a switch drawn under the 0.8.0 theme `r` notes under *Not themeable*: the state glyphs
-/// `switch.show_state_glyphs` asks for, which the companion crate's switch does not draw
-/// (`Switch::glyphs_unmapped`).
-pub(crate) fn note_switch(reg: &mut Registry, r: Option<&ResolvedTheme>) {
-    if let Some(native_theme_egui::Note::Unmapped { path: home, .. }) =
-        r.and_then(Switch::glyphs_unmapped)
-    {
-        reg.note_last(
-            "state glyphs",
-            &format!(
-                "not mapped: the theme states {home} true, the track's on and off glyphs, \
-                 which the switch does not draw: the model states no glyph, nor its size, colour \
-                 or place on the track, and egui's own Checkbox draws none \
-                 (native-theme-egui-widgets, switch::Switch::glyphs_unmapped)"
-            ),
-        );
-    }
-}
-
 /// The Switches group: the companion crate's switch (docs/archive/todo_egui-widgets-spec.md §4.1),
 /// `switch.*`'s track and thumb, which no egui widget draws, the label beside it on
 /// `switch.label_side`'s side; `.enabled(false)` is the platform's disabled switch. Each is held
@@ -916,7 +898,6 @@ fn switches(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
                 ui.add(switch)
             }
         });
-        note_switch(reg, theme);
         reg.tag(id, &r);
         let names = [("track", "track"), ("thumb", "thumb"), ("label", "label")];
         place_parts(reg, ui, id, &r, &names);

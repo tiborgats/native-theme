@@ -7,7 +7,7 @@ use native_theme_egui::native_theme::{
     Direction, IconStated, MarkReveal, MarkShape, ResolvedTheme, WidgetState,
 };
 use native_theme_egui::{
-    Role, ThemeAtlas, mixed_checkbox_state, needs_part_box, stroke_color_over,
+    Motion, Role, ThemeAtlas, mixed_checkbox_state, needs_part_box, stroke_color_over,
 };
 
 use crate::contained::{self, Room};
@@ -16,6 +16,9 @@ use crate::indicator::{self, Indicator, Outline};
 use crate::menu::mnemonic::{self, Keep, Marked};
 use crate::parts::Parts;
 use crate::{fade, focus_line, keys, layers, look, marks, reads, scope, text};
+
+/// The home of the time a check mark is drawn along in.
+pub(crate) const CHECK_REVEAL: &str = "checkbox.check_reveal_transition";
 
 /// A check box: egui's own in the `Role::Checkbox` scope, its mark the theme's.
 ///
@@ -39,7 +42,9 @@ use crate::{fade, focus_line, keys, layers, look, marks, reads, scope, text};
 /// too and the box painted here, in the passes [`FlagFades::indicator_passes`] gives: the mark is
 /// drawn along and fades in as the box is checked, the half-checked squares standing at the
 /// change's end, where the theme states `checkbox.check_reveal` `DrawnAlong`, and is whole at
-/// once elsewhere; an unchecked box has no mark while its fill leaves.
+/// once elsewhere; an unchecked box has no mark while its fill leaves. Where the theme states
+/// `checkbox.check_reveal_transition` beside that, the mark is drawn along by it, at its whole
+/// opacity, whichever way the box changes, and the half-checked mark is there at once.
 ///
 /// Where `checkbox.container` states a padding or a least size, the box and the label stand in
 /// it, as high as the label's stated line and the padding at least, the box a whole number of
@@ -203,6 +208,15 @@ impl egui::Widget for CheckBox<'_> {
                     if toggled || effect == Some(MnemonicEffect::Focus) {
                         ui.memory_mut(|m| m.request_focus(id));
                     }
+                    // the keypad's signs, on one of two states alone
+                    let signed = if ui.is_enabled() && !indeterminate {
+                        keys::sign(ui.ctx(), id, r).filter(|on| on != &*checked)
+                    } else {
+                        None
+                    };
+                    if let Some(on) = signed {
+                        *checked = on;
+                    }
                     let last = ui.ctx().read_response(id);
                     let mut held = WidgetState::PRESSED;
                     if indeterminate {
@@ -232,7 +246,7 @@ impl egui::Widget for CheckBox<'_> {
                         *checked = !*checked;
                         ui.ctx().request_repaint();
                     }
-                    if toggled || let_go {
+                    if toggled || let_go || signed.is_some() {
                         response.mark_changed();
                     }
                     if let Some(marked) = &marked {
@@ -410,12 +424,15 @@ fn add_box(
     } else if mark.is_some() {
         indicator::hide_mark(ui, label);
     }
+    let past = keys::passed_by(painted.r);
     let response = text::settled(ui, Some(&words), |ui| {
         let Some(room) = room else {
-            return ui.add(egui::Checkbox::new(&mut *checked, atoms).indeterminate(indeterminate));
+            return keys::passing_by(ui, past, id, |ui| {
+                ui.add(egui::Checkbox::new(&mut *checked, atoms).indeterminate(indeterminate))
+            });
         };
         let name = atoms.text().map(String::from).unwrap_or_default();
-        let layout = style.atom_layout.clone();
+        let layout = (style.atom_layout.clone(), keys::sense(past));
         let mut response = room.add(ui, atoms, style.checkbox_size, layout);
         if response.clicked() {
             *checked = !*checked;
@@ -504,6 +521,21 @@ fn add_box(
         on_its_way =
             (drawn.check).filter(|_| checkbox.check_reveal == Some(MarkReveal::DrawnAlong));
     }
+    // by its own transition the mark is drawn along at its whole opacity, beside the box's fade
+    let own_way = checkbox
+        .check_reveal_transition
+        .filter(|_| checkbox.check_reveal == Some(MarkReveal::DrawnAlong))
+        .map(|transition| {
+            let way = Motion::of(painted.r, Some(transition), CHECK_REVEAL)
+                .ok()
+                .flatten()
+                .filter(|_| *checked && !indeterminate);
+            let end = if shown { 1.0 } else { 0.0 };
+            native_theme_egui::fade(ui.ctx(), id.with("native_theme_check_mark"), end, way)
+        });
+    if own_way.is_some() {
+        on_its_way = None;
+    }
     let mut pen = style.check_stroke;
     if let Some(c) = on_its_way {
         pen.color = pen.color.gamma_multiply(c);
@@ -517,9 +549,12 @@ fn add_box(
         // along by `c` pens of its length as it fades in, so the pen of 2 draws it whole by
         // half-way (kde-more.md K178: at 67 ms the whole mark at 0.50, at 50 ms 0.30 up to x 8);
         // one of boxes stands at the end only (K178)
-        let mark = match on_its_way {
-            None => Some(mark.clone()),
-            Some(c) => marks::along(mark, (c * pen.width).min(1.0)),
+        let mark = match (on_its_way, own_way) {
+            (Some(c), _) => marks::along(mark, (c * pen.width).min(1.0)),
+            (None, Some(way)) if way < 1.0 => {
+                marks::along(mark, way.max(0.0)).or_else(|| Some(mark.clone()))
+            }
+            (None, _) => Some(mark.clone()),
         };
         if let Some(shape) = mark.and_then(|m| marks::shape(ui.ctx(), square, &m, 0.0, pen)) {
             ui.painter().add(shape);

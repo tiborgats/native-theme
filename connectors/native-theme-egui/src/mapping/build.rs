@@ -2948,6 +2948,7 @@ pub(crate) fn sources(
 ) -> Mapped<Box<Sources>> {
     note_inner_layers(r, notes);
     crate::popups::note_transitions(r, notes);
+    crate::scroll::note_transitions(r, notes);
     note_field_fades(r, notes);
     note_unread_hinting(r, notes);
     note_unread_titles(r, notes);
@@ -2982,6 +2983,7 @@ pub(crate) struct RingHomes {
     inner_stroke: &'static str,
     inner_width: &'static str,
     corners: &'static str,
+    travel: &'static str,
     transition: &'static str,
     exit_transition: &'static str,
 }
@@ -2997,6 +2999,7 @@ macro_rules! ring_homes {
             inner_stroke: concat!($p, $at, ".inner_stroke"),
             inner_width: concat!($p, $at, ".inner_stroke.width"),
             corners: concat!($p, $at, ".corners"),
+            travel: concat!($p, $at, ".travel"),
             transition: concat!($p, $at, ".transition"),
             exit_transition: concat!($p, $at, ".exit_transition"),
         }
@@ -3065,8 +3068,8 @@ fn focus_part(
 
 /// The part that holds a whole control, asked at `state`, with the homes of its focus's fields and
 /// of its corners at `FOCUSED` and at `FOCUS_VISIBLE`, where it states a focus: a check box's or a
-/// radio button's indicator and its label, a slider's rail and its handles, a list's rows, a side
-/// bar's items. `None` where it states nothing of one, and for any other role. Its ring
+/// radio button's indicator and its label, a slider's rail and its handles, a switch's track and
+/// its label, a list's rows, a side bar's items. `None` where it states nothing of one, and for any other role. Its ring
 /// (`FocusKind::Ring`) goes round the whole control.
 fn focus_container(
     r: &ResolvedTheme,
@@ -3096,6 +3099,14 @@ fn focus_container(
             [
                 "slider.container(FOCUSED).corners",
                 "slider.container(FOCUS_VISIBLE).corners",
+            ],
+        ),
+        crate::Role::Switch => (
+            r.switch.container(state),
+            part_ring_homes!("switch.container"),
+            [
+                "switch.container(FOCUSED).corners",
+                "switch.container(FOCUS_VISIBLE).corners",
             ],
         ),
         crate::Role::List => (
@@ -3297,7 +3308,7 @@ fn edit_ring_source(
 /// states them its offset at the sides (`offset_sides`), the second ring inside it
 /// (`inner_stroke`), the corners of the line the offset places (`corners`), its time after
 /// the last key press (`timeout_ms`) and the ways it comes and goes (`transition`,
-/// `exit_transition`). The plugin strokes the ring outward from the widget's edge grown by the
+/// `exit_transition`, `travel`). The plugin strokes the ring outward from the widget's edge grown by the
 /// offset and the second ring inward from it (0.8.0 spec §2, `FocusIndicator`); a continuous curve
 /// is drawn as the circular corner of its radius (0.8.0 spec §10, rule 2).
 ///
@@ -3350,6 +3361,9 @@ fn indicator_source(
         corners_path: homes.corners,
         around: None,
         timeout_ms: ring.timeout_ms,
+        travel: ring
+            .travel
+            .map(|travel| ([travel.outer, travel.inner], homes.travel)),
         motion: crate::Motion::of(r, ring.transition, homes.transition),
         exit: crate::Motion::of(r, ring.exit_transition, homes.exit_transition),
     })

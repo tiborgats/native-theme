@@ -21,8 +21,8 @@ use native_theme_egui::native_theme::{
     PartStyle, ResolvedTheme, StyleQuery, TextStated, WholePixelCentring, WidgetState,
 };
 use native_theme_egui::{
-    Note, Role, RoleVariant, ThemeAtlas, disabled_label, padding_of, register_popup, role_modifier,
-    stroke_color_over,
+    Note, Role, RoleVariant, ThemeAtlas, disabled_label, linger_popup, padding_of, register_popup,
+    role_modifier, stroke_color_over,
 };
 
 use crate::button::in_icon_square;
@@ -264,6 +264,9 @@ impl Item<'_> {
         let by_key = response.clicked() && !response.clicked_by(egui::PointerButton::Primary);
         if by_key && (q_menu_in(ui.ctx()) || current::Model::in_ctx(ui.ctx()).is_some()) {
             ui.close();
+        }
+        if response.clicked_by(egui::PointerButton::Primary) {
+            linger_popup(ui);
         }
         if response.has_focus() {
             current::use_rows_keys(ui.ctx());

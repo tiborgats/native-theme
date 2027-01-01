@@ -345,6 +345,10 @@ reaches is then shown a frame later where the passes run out.
   `popover.entrance_scale`: give its role by `register_popup` or its style, and
   call `grow_popup_from(ctx, layer, tip)` each pass after you drew it, as
   `popover::show` of `native-theme-egui-widgets` does.
+  A menu and a drop-down's list unroll from the edge they opened at where the
+  theme states `menu.unroll`, `menu.submenu_unroll` or `combo_box.list_unroll`
+  (Windows), and the list rolls up by `combo_box.list_exit_unroll`: their shapes
+  are cut, a press finds their rows at rest from the first frame on.
 - **Tooltips** — `native_tooltip(&response)` is egui's `Tooltip` in the
   theme's `Surface::Tooltip` frame and `Role::Tooltip` style, shown and hidden
   at the theme's `timings.tooltip_*` times: the next tooltip within
@@ -378,7 +382,8 @@ reaches is then shown a frame later where the passes run out.
   them with the public readers: a part's `fill_of`, `stroke_color_of`,
   `stroke_width_of`, `radius_of` and `padding_of`, a text style's
   `text_color_of`. The showcase's error banner is such a `message`, its icon
-  the role `IconRole::for_message` gives its status kind.
+  the role `IconRole::for_message` gives its status kind, and on it the picture
+  `icons::message_symbol_name` names where the icon set has one.
 - **`Mapped<T>` & `Note`** — a value the theme may leave unstated, or state in
   a form egui cannot take, is returned as `Mapped<T>`: `Ok(value)`, or
   `Err(Unmapped)` naming its theme path (`Unmapped::home`). Unstated
@@ -448,8 +453,11 @@ point outside macOS 15's and adwaita's.
 A bar laid over the content (`scrollbar.overlay_mode`) is hidden until the view
 scrolls, or also until the pointer moves in it, as `scrollbar.reveal` says, and
 hides `timings.scrollbar_auto_hide_ms` after the last such event, but not under
-the pointer; where the theme does not state both, egui shows it while the
-pointer is over the view. Hidden, it still takes a press, as egui's does. Bar
+the pointer; it comes by `scrollbar.reveal_transition` and goes by
+`scrollbar.hide_transition`, at once where the theme states none or the user
+asked for less motion; it goes as stated under `MotionPreference::Reduced` too
+where the theme still states a time then, as Windows' does. Where the theme does not state both the event and the
+time, egui shows it while the pointer is over the view. Hidden, it still takes a press, as egui's does. Bar
 and handle are as wide as the theme states at rest and under the pointer
 (adwaita's 11 with a handle of 3, and 24 with one of 8). They widen over the
 handle's transition, or egui's own time where the theme states none. The groove has its state's fill, adwaita's
@@ -1235,7 +1243,8 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `radio.container` is no ring: the `Expander`, `CheckBox` and `RadioButton` of
   `native-theme-egui-widgets` draw it, egui's own `CollapsingHeader`,
   `Checkbox` and `RadioButton` do not. A `FocusKind::Ring` stated on
-  `checkbox.container`, `radio.container` or `slider.container` goes round the
+  `checkbox.container`, `radio.container`, `slider.container` or
+  `switch.container` goes round the
   whole widget, its label included, beside the ring the indicator or the handle
   states; where it states no corners of its own, the container's grow by the
   offset. A container that states no focus, a line or a fill, beside an indicator
@@ -1256,7 +1265,8 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   `transition`, its opacity comes along it, and where it states an
   `exit_transition`, it goes along that one, the ring of the widget the focus
   leaves as the next one's comes; with none, or one of 0 ms (macOS's going), it
-  is there or gone at once. A ring whose widget is no longer drawn is gone at
+  is there or gone at once. Where it states a `travel`, its two edges come from
+  that far outside their place, and go back there, by the same share. A ring whose widget is no longer drawn is gone at
   once, as every ring is under reduced motion. The parts:
 
   | Role | Part |

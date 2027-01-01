@@ -109,7 +109,8 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 ///   egui_extras' own `<<<`, `<<`, `>>` and `>>>` on them. The month opens a menu of the
 ///   months, the year a field in a menu's panel, or, where the theme states
 ///   `calendar.year_bevel`, the bare text in a box of that bevel, `calendar.year_popup`'s fill, corners and padding, `calendar.year_field_chars` wide.
-/// - *The days:* the free days' names in `calendar.holiday`, as the Sundays of the month; the
+/// - *The days:* the weekdays' names in `calendar.weekday_label`, what it does not state the
+///   day's own text's; the free days' names in `calendar.holiday`, as the Sundays of the month; the
 ///   chosen day and the one under the pointer on `list.highlight`,
 ///   `calendar.highlight_margin` inside its cell, its size the cell's less the margins made whole,
 ///   a half up; today in the visited link's colour; a
@@ -122,7 +123,9 @@ type Parse<'a> = Box<dyn Fn(&str) -> Option<Date> + 'a>;
 ///   draws under a table's header. One that cannot be chosen
 ///   ([`Self::choosable`]) lies on `calendar.refused_day_fill`, under the pointer on
 ///   `calendar.refused_day_hover_fill`, its text as it would be; where the theme states no such
-///   fill it has none, and the text of another month's day.
+///   fill it has none, and the text of another month's day. Over its box and its number goes
+///   `calendar.refused_day_strike`'s line, where the theme states one, on today and in a disabled
+///   calendar in the colour `calendar.day_label` states for the day's state.
 /// - *Under the days* a button to today (`go-jump-today`, where the icon set has it), a field
 ///   that takes a typed date, and the year's weeks. Where the theme states
 ///   `calendar.popup_date_actions` true, a menu's separator and rows of dates stand below
@@ -743,7 +746,7 @@ impl Parts<'_, '_> {
         } else {
             title.plain(text)
         };
-        let button = Button::new(text).kind(ButtonKind::Tool);
+        let button = Button::new(text).kind(ButtonKind::Tool).unlined();
         named(ui.add(button), name)
     }
 
@@ -817,6 +820,7 @@ impl Parts<'_, '_> {
         let padding = scope::open(ui, Role::Toolbar, true, |ui| ui.spacing().button_padding.x);
         let button = Button::new(title.rich(name))
             .kind(ButtonKind::Tool)
+            .unlined()
             .min_size(egui::vec2(padding + widest + padding, 0.0));
         let button = text::settled(ui, title.style.as_ref(), |ui| ui.add(button));
         button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), name));
@@ -907,6 +911,7 @@ impl Parts<'_, '_> {
         let year = date.year().to_string();
         let button = Button::new(title.rich(year.as_str()))
             .kind(ButtonKind::Tool)
+            .unlined()
             .selected(state.year.is_some());
         let button = text::settled(ui, title.style.as_ref(), |ui| ui.add(button))
             .on_native_hover_text(&self.picker.labels.year);

@@ -139,6 +139,7 @@ impl egui::Widget for LineField<'_> {
             trailing: 0.0,
             bare: None,
             least: None,
+            corners: None,
             escape: field::keeps_escape(r),
         };
         let (response, _) = field.show_hinted(ui, self.text, &[], self.hint, |_, _, _| {});

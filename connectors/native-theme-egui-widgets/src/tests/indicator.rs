@@ -12,7 +12,7 @@ use super::*;
 use crate::check_box::CheckBox;
 use crate::indicator::Outline;
 use native_theme_egui::Blend as _;
-use native_theme_egui::native_theme::{PartStyle, WidgetState as S};
+use native_theme_egui::native_theme::{PartStyle, Timing, Transition, WidgetState as S};
 
 /// An indicator as its passes drew it: the last fill that shows but the mark's or the dot's, the
 /// first line that shows, and how far it reaches across its line.
@@ -596,6 +596,44 @@ fn checking_draws_the_mark_along_and_fades_it_in() {
     assert!((reach[3] - reach[4]).abs() < 0.01, "{reach:?}");
     let end = shot(&mut scene, &r, 110.0, vec![]);
     assert_eq!((end.fill(), end.line()), (fill(&on), line(&on)));
+}
+
+/// Where the theme states a time of the mark's own it is drawn along in that, at its whole
+/// opacity, and goes on once the box's fill has come; the half-checked mark is there at once.
+/// Without the code it is whole half-way through the box's fade, and faint till its end.
+#[test]
+fn the_mark_is_drawn_along_in_its_own_time() {
+    let theme = NtTheme::preset(Preset::KdeBreeze).with_transform(|r| {
+        r.checkbox.check_reveal_transition = Some(Transition {
+            duration_ms: 400,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        });
+    });
+    let r = light(&theme);
+    let shown = Cell::new(Check::Off);
+    let mut scene = Scene::new(&theme, check_box(&shown));
+    let _ = shot(&mut scene, &r, 0.0, vec![]);
+    shown.set(Check::On);
+    let _ = shot(&mut scene, &r, 10.0, vec![]);
+    let reach: Vec<f32> = [110.0, 210.0, 310.0, 410.0]
+        .into_iter()
+        .map(|ms| {
+            let drawn = shot(&mut scene, &r, ms, vec![]);
+            assert_eq!(drawn.fill(), fill(&r.checkbox.indicator(S::CHECKED)));
+            let (right, alpha) = drawn.mark().expect("the mark on its way");
+            assert_eq!(alpha, 255, "{ms}");
+            right
+        })
+        .collect();
+    assert!(reach.windows(2).all(|two| two[0] < two[1]), "{reach:?}");
+
+    shown.set(Check::Off);
+    let _ = shot(&mut scene, &r, 1000.0, vec![]);
+    let _ = shot(&mut scene, &r, 2000.0, vec![]);
+    shown.set(Check::Mixed);
+    let mixed = shot(&mut scene, &r, 2010.0, vec![]);
+    assert_eq!(squares(&mixed.shapes, mixed.place), 3, "at once");
 }
 
 /// The drawing along is the theme's `checkbox.check_reveal`, not its mark's and fade's shape:

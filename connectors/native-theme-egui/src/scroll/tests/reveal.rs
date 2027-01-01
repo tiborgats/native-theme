@@ -28,7 +28,12 @@ fn shows(view: &mut View, ms: f64, events: Vec<Event>) -> (bool, bool) {
     for before in [300.0, 200.0, 100.0] {
         view.pass(ms - before, vec![]);
     }
-    let shapes = view.pass(ms, vec![]);
+    let (handle, track) = alphas(&view.pass(ms, vec![]));
+    (handle > 0, track > 0)
+}
+
+/// The alphas the vertical bar's handle and its groove are drawn at in `shapes`.
+fn alphas(shapes: &[egui::epaint::ClippedShape]) -> (u8, u8) {
     shapes
         .windows(2)
         .find_map(|pair| match (&pair[0].shape, &pair[1].shape) {
@@ -38,11 +43,91 @@ fn shows(view: &mut View, ms: f64, events: Vec<Event>) -> (bool, bool) {
                     Some(Shape::Path(path)) => path_box(path).fill.a(),
                     _ => return None,
                 };
-                Some((alpha > 0, track.fill.a() > 0))
+                Some((alpha, track.fill.a()))
             }
             _ => None,
         })
         .expect("a bar over the content")
+}
+
+/// The bar goes by `scrollbar.hide_transition`, 400 ms here, half of it there half way, and a
+/// move while it goes turns it round from there by `scrollbar.reveal_transition`, 200 ms: half way
+/// back three quarters of it. A theme that states neither has it whole and then gone at once.
+/// Without the code it takes egui's own time in every case.
+#[test]
+fn the_bar_comes_and_goes_as_the_theme_says() {
+    let way = |home: &str, ms: u32| {
+        format!("{home} = {{ duration_ms = {ms}, delay_ms = 0, timing = \"linear\" }}\n")
+    };
+    let moving = way("hide_transition", 400) + &way("reveal_transition", 200);
+    for (ways, half, back) in [(moving.as_str(), 0.5, 0.75), ("", 0.0, 1.0)] {
+        let mut view = overlaid(&format!("reveal = \"scroll_or_pointer\"\n{ways}"));
+        for ms in [0.0, 500.0] {
+            view.pass(ms, vec![]);
+        }
+        view.pass(1000.0, to(VIEW.center()));
+        for ms in [1500.0, 2000.0, 2500.0] {
+            view.pass(ms, vec![]);
+        }
+        let whole = f32::from(alphas(&view.pass(2900.0, vec![])).0);
+        assert!(whole > 0.0, "{ways}");
+        // 2000 ms after the move it sets off
+        view.pass(3000.0, vec![]);
+        let share = |shapes: &[egui::epaint::ClippedShape]| f32::from(alphas(shapes).0) / whole;
+        let going = share(&view.pass(3200.0, vec![]));
+        assert!((going - half).abs() < 0.03, "{ways}: {going}, not {half}");
+        view.pass(3200.0, to(VIEW.center() + vec2(5.0, 5.0)));
+        let coming = share(&view.pass(3300.0, vec![]));
+        assert!((coming - back).abs() < 0.03, "{ways}: {coming}, not {back}");
+        let there = share(&view.pass(3400.0, vec![]));
+        assert!((there - 1.0).abs() < 0.03, "{ways}: {there}");
+    }
+}
+
+/// For a user who asked for less motion a bar that hides goes as the theme still states it then, as
+/// Windows' does with its animations off (W-99), half of it there half way; where the application
+/// asked for no motion it is gone at once. Were it gone at once for both, half way nothing of it
+/// would be left.
+#[test]
+fn a_bar_goes_slowly_under_less_motion_where_the_theme_says_so() {
+    for (motion, half) in [
+        (MotionPreference::Full, 0.5),
+        (MotionPreference::Reduced, 0.5),
+        (MotionPreference::None, 0.0),
+    ] {
+        let mut r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+        r.context.motion = motion;
+        r.scrollbar.hide_transition = Some(native_theme::Transition {
+            duration_ms: 400,
+            delay_ms: 0,
+            timing: native_theme::Timing::Linear,
+        });
+        let way = super::super::reveal::goes(&r).unwrap();
+        let left = way.map_or(0.0, |way| 1.0 - way.gone(200.0));
+        assert!((left - half).abs() < 1e-6, "{motion:?}: {left}");
+    }
+}
+
+/// A way no curve can be drawn of is noted at its home; the bar is then there and gone at once.
+#[test]
+fn a_bars_way_without_a_curve_is_noted() {
+    let bent = native_theme::Timing::CubicBezier(2.0, 0.0, 0.5, 1.0);
+    let way = native_theme::Transition {
+        duration_ms: 400,
+        delay_ms: 0,
+        timing: bent,
+    };
+    let mut r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let notes = |r: &ResolvedTheme| {
+        let mut notes = Vec::new();
+        crate::scroll::note_transitions(r, &mut notes);
+        notes
+    };
+    assert_eq!(notes(&r), vec![]);
+    r.scrollbar.reveal_transition = Some(way);
+    r.scrollbar.hide_transition = Some(way);
+    let homes = ["scrollbar.reveal_transition", "scrollbar.hide_transition"];
+    assert_eq!(notes(&r), homes.map(crate::Note::unmapped).to_vec());
 }
 
 fn notch() -> Vec<Event> {

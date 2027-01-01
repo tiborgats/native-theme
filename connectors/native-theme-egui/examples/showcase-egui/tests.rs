@@ -32,7 +32,7 @@ fn on_big_stack(body: fn() -> Result<(), String>) -> Result<(), String> {
     }
 }
 use native_theme::icons::{IconSetChoice, default_icon_choice};
-use native_theme_showcase_support::{Kind, capture};
+use native_theme_showcase_support::{Kind, TOOLBAR_GAP, TOOLBAR_PADDING, capture, section_gap};
 
 use crate::{
     CliArgs,
@@ -6426,7 +6426,7 @@ fn every_record_notes(harness: &Harness<'_, App>, id: &str, parts: &[&str]) -> b
 #[test]
 fn the_chrome_bars_take_the_gpui_showcases_padding_where_the_theme_states_none()
 -> Result<(), String> {
-    use crate::chrome::{MENU_BAR_PADDING, TOOLBAR_PADDING};
+    use crate::chrome::MENU_BAR_PADDING;
     use native_theme::WidgetState;
     use native_theme_egui::padding_of;
     let harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-tahoe");
@@ -6569,7 +6569,6 @@ fn an_unstated_toolbar_padding_lies_inside_the_bars_sided_lines() -> Result<(), 
 
 /// [`an_unstated_toolbar_padding_lies_inside_the_bars_sided_lines`]'s body.
 fn unstated_toolbar_padding_inside_lines() -> Result<(), String> {
-    use crate::chrome::TOOLBAR_PADDING;
     use native_theme::{
         Color, Corners, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
         ToolbarPatch, ToolbarRule, WidgetPatchMap,
@@ -6639,7 +6638,7 @@ fn install_tahoe_without_widget_gap(harness: &mut Harness<'static, App>) -> Resu
 #[test]
 fn without_a_widget_gap_the_settings_and_the_toolbar_take_the_gpui_showcases_gaps()
 -> Result<(), String> {
-    use crate::chrome::{THEME_SETTINGS_GAP, TOOLBAR_GAP};
+    use crate::chrome::THEME_SETTINGS_GAP;
     let mut harness = open(
         egui::Theme::Light,
         cli(&[("--theme", TEST_PRESET), ("--tab", "basic")]),
@@ -15225,47 +15224,51 @@ fn groups_and_columns_are_a_section_gap_apart() -> Result<(), String> {
     Ok(())
 }
 
-/// 0.8.0 spec §10 rule 0 (M9-105 had none): under macos-tahoe's 0.8.0 theme, which states no
-/// `layout.section_gap`, the Basic page puts egui's own gaps where the theme states none, as
-/// `column_count` counts: adjacent columns' `Ui`s the page style's `item_spacing.x` apart, egui's
-/// gap between columns (egui-0.37.0 `src/ui.rs:2665`), and in each column the second group's
-/// heading `item_spacing.y` below the first group's bottom, egui's gap between the widgets of a
-/// top-down `Ui` (`src/layout.rs:759`), and at its own `Ui`'s top.
+/// Under macos-tahoe's theme, which states no `layout.section_gap`, the Basic page's columns and
+/// groups are the three showcases' own gap apart, one line of the body's text
+/// (`native_theme_showcase_support::section_gap`), as `column_count` counts: adjacent columns'
+/// `Ui`s, and in each column the second group's heading below the first group's bottom, at its own
+/// `Ui`'s top; a heading's Widget Info says so. Without the code the gaps are egui's item spacing,
+/// another number than the other two showcases'.
 #[test]
-fn the_basic_columns_and_groups_are_egui_s_own_gap_apart_where_the_theme_states_none() {
+fn the_basic_columns_and_groups_are_a_line_apart_where_the_theme_states_no_gap() {
     let harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-tahoe");
     let state = harness.state();
-    assert_eq!(
-        state
-            .atlas
-            .resolved(egui::Theme::Light)
-            .map(|r| r.layout.section_gap),
-        Some(None),
-        "macos-tahoe states no layout.section_gap"
+    let Some(r) = state.atlas.resolved(egui::Theme::Light) else {
+        panic!("no theme installed");
+    };
+    assert_eq!(r.layout.section_gap, None, "macos-tahoe states a gap");
+    let body = &r.typography.body;
+    assert!(
+        body.stated.contains(native_theme::TextStated::LINE_HEIGHT),
+        "macos-tahoe states no body line"
     );
-    let own = harness
-        .ctx
-        .style_of(egui::Theme::Light)
-        .spacing
-        .item_spacing;
+    let own = section_gap(None, body.line_height);
+    assert_eq!(crate::demo::section_gap(r), own);
     assert_eq!(
         column_rule(&harness, egui::Theme::Light).gap,
-        own.x,
-        "the rule counts egui's own gap between columns"
+        own,
+        "the rule counts the showcases' own gap between columns"
     );
+    let noted = (state.registry.records().iter())
+        .filter(|record| record.info.kind == "heading")
+        .all(|record| {
+            (record.info.not_themeable.iter())
+                .any(|(_, note)| note.contains("layout.section_gap") && note.contains("own"))
+        });
+    assert!(noted, "a heading whose Widget Info names no gap");
     let places = state.registry.places();
     let columns: Vec<egui::Rect> = (1..)
         .map_while(|n| places.get(&format!("basic.column_{n}")).copied())
         .collect();
     assert!(columns.len() >= 3, "the columns: {columns:?}");
     // Each column's edges are on whole pixels, each rounded on its own (exceptions 548): two
-    // columns `own.x` apart are that within a pixel.
+    // columns `own` apart are that within a pixel.
     for pair in columns.windows(2) {
         let gap = pair[1].left() - pair[0].right();
         assert!(
-            (gap - own.x).abs() <= 1.0,
-            "two adjacent columns are {gap} apart, not {}: {columns:?}",
-            own.x
+            (gap - own).abs() <= 1.0,
+            "two adjacent columns are {gap} apart, not {own}: {columns:?}"
         );
     }
     let records = state.registry.records();
@@ -15296,11 +15299,10 @@ fn the_basic_columns_and_groups_are_egui_s_own_gap_apart_where_the_theme_states_
             panic!("column {n}: the second group has no heading");
         };
         assert!(
-            (heading - first.bottom() - own.y).abs() < 0.5 && (heading - second.top()).abs() < 0.5,
+            (heading - first.bottom() - own).abs() < 0.5 && (heading - second.top()).abs() < 0.5,
             "column {n}: the second group's heading starts {} below the first group's bottom, \
-             not {}, {} below its own Ui's top",
+             not {own}, {} below its own Ui's top",
             heading - first.bottom(),
-            own.y,
             heading - second.top()
         );
     }
@@ -16593,9 +16595,10 @@ fn basic_page_makes_room_for_both_flares() -> Result<(), String> {
 /// 0.8.0 spec §10 rule 0, per length: the Basic page's column rule takes a layout length the theme
 /// leaves unstated as the space egui itself puts at that place, never 0 — the page margin as
 /// egui's own central panel margin (egui-0.37.0 `src/containers/frame.rs:191-193`,
-/// `inner_margin(8)`), the gap between columns and between a row's widgets as the page style's
-/// `item_spacing.x` (`Ui::columns`, `src/ui.rs:2665`) — under kde-breeze's 0.8.0 theme with its
-/// window margin, section gap and widget gap unstated, and without a 0.8.0 theme; a stated length
+/// `inner_margin(8)`), the gap between a row's widgets, and without a theme between columns, as the
+/// page style's `item_spacing.x` (`Ui::columns`, `src/ui.rs:2665`) — under kde-breeze's 0.8.0
+/// theme with its window margin, section gap and widget gap unstated, and without a 0.8.0 theme; the
+/// theme's unstated section gap is the three showcases' own, a line of its body; a stated length
 /// is the theme's. The page style's item spacing is set apart from egui's default, so the rule is
 /// seen to read it.
 #[test]
@@ -16609,10 +16612,15 @@ fn the_column_rule_takes_an_unstated_layout_length_as_egui_s_own() -> Result<(),
     unstated.layout.window_margin = None;
     unstated.layout.section_gap = None;
     unstated.layout.widget_gap = None;
-    for (what, r) in [("unstated", Some(&unstated)), ("no 0.8.0 theme", None)] {
+    let line = crate::demo::section_gap(&unstated);
+    assert!(line > 5.0, "a line of the body's text is {line}");
+    for (what, r, gap) in [
+        ("unstated", Some(&unstated), line),
+        ("no 0.8.0 theme", None, 5.0),
+    ] {
         let rule = ColumnRule::of(r, &own);
         assert_eq!(rule.margin, 8.0, "{what}: egui's own central panel margin");
-        assert_eq!(rule.gap, 5.0, "{what}: egui's own gap between columns");
+        assert_eq!(rule.gap, gap, "{what}: the gap between columns");
         assert_eq!(
             rule.widget_gap, 5.0,
             "{what}: egui's own gap between a row's widgets"

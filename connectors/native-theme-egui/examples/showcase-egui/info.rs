@@ -2891,7 +2891,8 @@ pub(crate) fn copy_padding(own: egui::Vec2, r: Option<&ResolvedTheme>) -> [f32; 
 /// then each row `layout.widget_gap` below the one before — a colour's swatch, a square one line
 /// tall, `layout.widget_gap` before the text `<leaf> <value>`, and under the text the muted line
 /// of how egui applies it — and, `layout.section_gap` below, "Not themeable" and its lines. A
-/// gap the theme leaves unstated is none. Copy is a flat button, padded by
+/// section gap the theme leaves unstated is the showcase's own ([`crate::demo::section_gap`]), a
+/// widget gap none. Copy is a flat button, padded by
 /// `button.body(NONE).padding` ([`copy_padding`]) and rounded by its corners, unframed at rest, and under the
 /// pointer and while pressed or focused filled, outlined and lettered as
 /// `button.body(HOVER|PRESSED; variant=Flat)` and its label state, the outline focused
@@ -2925,7 +2926,7 @@ pub(crate) fn widget_tab(
         Some(Ok(view)) => view,
     };
     let widget_gap = r.and_then(|r| r.layout.widget_gap).unwrap_or_default();
-    let section_gap = r.and_then(|r| r.layout.section_gap).unwrap_or_default();
+    let section_gap = r.map(crate::demo::section_gap).unwrap_or_default();
 
     // The title row: the title and Copy, centred on each other.
     let title = text.galley(ui, &view.title, &text.semibold, text.colour);

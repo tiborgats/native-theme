@@ -7,6 +7,9 @@ use native_theme::{ResolvedTheme, ScrollbarReveal, WidgetState};
 
 use super::Bar;
 use super::along::PLACE;
+use crate::fades::{Motion, fade};
+use crate::style::push_note;
+use crate::{Mapped, Note};
 
 /// What a bar's last pass left.
 #[derive(Clone, Copy, Debug)]
@@ -30,7 +33,9 @@ struct Seen {
 /// [`ScrollbarReveal::ScrollOrPointer`], at a move of the pointer in the view, under
 /// [`ScrollbarReveal::ScrollOrBar`] at one on the bar itself, each of which starts the wait
 /// again; under every one a bar that is shown stays while the pointer is on it (gnome-rows.md
-/// GN-84.19) or holds it. It comes and goes over the style's `animation_time`.
+/// GN-84.19) or holds it. It comes by `scrollbar.reveal_transition` and goes by `hide_transition`,
+/// back from where it stands at an event while it goes; at once where the theme states none
+/// ([`ways`]).
 pub(super) fn share(
     ui: &Ui,
     r: &ResolvedTheme,
@@ -82,5 +87,31 @@ pub(super) fn share(
     if let Some(left) = left {
         ctx.request_repaint_after_secs(left as f32);
     }
-    Some(ctx.animate_bool_with_time(key.with("share"), shown, ui.style().animation_time))
+    let [comes, goes] = ways(r);
+    let (whole, way) = if shown { (1.0, comes) } else { (0.0, goes) };
+    let motion = way.ok().flatten();
+    Some(fade(ctx, key.with("share"), whole, motion).clamp(0.0, 1.0))
+}
+
+/// How the theme has a bar that hides come, and go.
+fn ways(r: &ResolvedTheme) -> [Mapped<Option<Motion>>; 2] {
+    let transition = r.scrollbar.reveal_transition;
+    let comes = Motion::of(r, transition, "scrollbar.reveal_transition");
+    [comes, goes(r)]
+}
+
+/// How it goes: for a user who asked for less motion too, where the theme still states it then
+/// (windows-rows.md W-99).
+pub(super) fn goes(r: &ResolvedTheme) -> Mapped<Option<Motion>> {
+    let transition = r.scrollbar.hide_transition;
+    Motion::but_under_none(r, transition, "scrollbar.hide_transition")
+}
+
+/// A [`Note::Unmapped`] in `notes` at each of [`ways`] whose timing draws no curve.
+pub(crate) fn note_transitions(r: &ResolvedTheme, notes: &mut Vec<Note>) {
+    for way in ways(r) {
+        if let Err(unmapped) = way {
+            push_note(notes, Note::unmapped(unmapped.home()));
+        }
+    }
 }

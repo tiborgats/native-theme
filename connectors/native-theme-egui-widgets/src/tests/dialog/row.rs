@@ -150,6 +150,29 @@ fn more_buttons_than_stated_stand_in_a_column() -> TestResult {
     Ok(())
 }
 
+/// In a column of three buttons, 6 apart, the rejecting one stands 16 below the one before it; in
+/// one of two it does not. Without its reader every space is 6.
+#[test]
+fn a_columns_cancel_has_a_space_of_its_own() -> TestResult {
+    let patch = "[widgets.dialog]\nbutton_row_max = 1\nbutton_stack_gap = 6.0\n\
+        button_stack_cancel_gap = 16.0\n";
+    let act = (DialogButtonRole::Action, "Act");
+    let body = egui::vec2(500.0, 40.0);
+    let (_, three) = row(patch, body, &[OK, act, CANCEL])?;
+    let [ok, other, cancel] = three[..] else {
+        return Err("three buttons".into());
+    };
+    assert!((other.top() - ok.bottom() - 6.0).abs() < 0.6, "{three:?}");
+    let before = cancel.top() - other.bottom();
+    assert!((before - 16.0).abs() < 0.6, "{three:?}");
+    let (_, two) = row(patch, body, &[OK, CANCEL])?;
+    let [ok, cancel] = two[..] else {
+        return Err("two buttons".into());
+    };
+    assert!((cancel.top() - ok.bottom() - 6.0).abs() < 0.6, "{two:?}");
+    Ok(())
+}
+
 /// A column the row's width makes has `button_stack_gap` too, `button_gap` where unstated: two
 /// labels of more than half the window each.
 #[test]

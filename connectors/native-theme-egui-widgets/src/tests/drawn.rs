@@ -223,25 +223,14 @@ fn a_stretching_switch_gap_puts_the_label_and_the_track_at_the_ends() -> TestRes
     Ok(())
 }
 
-/// `switch.show_state_glyphs` stated `true` is reported at its home and draws nothing: no
-/// bundled preset states it, and the model states no glyph to draw.
+/// `switch.show_state_glyphs` stated `true` under a theme that states neither mark, as
+/// kde-breeze, draws nothing and is no note: there is no mark to draw.
 #[test]
-fn a_switch_stating_state_glyphs_reports_them_unmapped() -> TestResult {
-    assert_eq!(
-        Switch::glyphs_unmapped(&patched(Preset::KdeBreeze, "")?),
-        None
-    );
+fn a_switch_with_no_marks_stated_draws_none() -> TestResult {
     let patch = "[widgets.switch]\nshow_state_glyphs = true\n";
     assert_eq!(
-        Switch::glyphs_unmapped(&patched(Preset::KdeBreeze, patch)?),
-        Some(native_theme_egui::Note::unmapped(
-            "switch.show_state_glyphs"
-        ))
-    );
-    let off = "[widgets.switch]\nshow_state_glyphs = false\n";
-    assert_eq!(
-        Switch::glyphs_unmapped(&patched(Preset::KdeBreeze, off)?),
-        None
+        crate::fills_unmapped(&patched(Preset::KdeBreeze, patch)?),
+        crate::fills_unmapped(&patched(Preset::KdeBreeze, "")?)
     );
     let (_, stock) = drawn_switch(&patched_installed(Preset::KdeBreeze, "")?);
     let (_, glyphs) = drawn_switch(&patched_installed(Preset::KdeBreeze, patch)?);

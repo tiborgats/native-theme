@@ -9,10 +9,6 @@ use native_theme_egui::{ThemeAtlas, fill_of};
 
 use crate::{keyboard, marks, reads, scope};
 
-/// How often the pointer resting on a scroller scrolls the rows a step: about every 50 ms
-/// (kde-more.md K1005, read under load), in seconds.
-const STEP_EVERY: f64 = 0.050;
-
 /// How far short of an edge a row's edge still counts as at it: egui's layout grid, which rows'
 /// places are on (`emath::GUI_ROUNDING`).
 const EDGE: f32 = egui::emath::GUI_ROUNDING;
@@ -20,11 +16,6 @@ const EDGE: f32 = egui::emath::GUI_ROUNDING;
 /// How much less than the window's height a menu cut to it is: one point (kde-more.md K1005:
 /// 599 high on a 600 high screen at 1, 299 on 300 at 2).
 const SHORT_OF_SCREEN: f32 = 1.0;
-
-/// The part of its view a page key scrolls GTK's menu by. Worked out from GN-89.15, where Page
-/// Down scrolls a menu of 60 items by 715 and its end is at 1138: the items 32 high and the
-/// panel's padding of 6 above and below (GN-47) make 1932, so 794 shows, of which 715 is 0.9.
-const PAGE: f32 = 0.9;
 
 /// The tag of the `Ui` the rows of a scrolled menu are laid in, valued with the id its kept
 /// state and its rows' record are under: a row finds it in its `UiStack` ([`record`]).
@@ -47,6 +38,9 @@ struct Look {
     pen: Option<f32>,
     /// The arrow's colour, where `menu.scroller_arrow` states it.
     colour: Option<egui::Color32>,
+    /// How often the pointer resting on a scroller scrolls the rows a step
+    /// (`menu.scroll_step_ms`), in seconds; `None`, never.
+    step_every: Option<f64>,
 }
 
 impl Look {
@@ -83,6 +77,9 @@ impl Look {
                 .flatten()
                 .and_then(scope::length),
             colour: reads::icon(&arrow),
+            step_every: (r.menu.scroll_step_ms)
+                .filter(|ms| *ms > 0)
+                .map(|ms| std::time::Duration::from_millis(u64::from(ms)).as_secs_f64()),
         })
     }
 
@@ -189,8 +186,8 @@ fn key_of(ui: &egui::Ui) -> Option<egui::Id> {
 }
 
 /// Scrolls GTK's menu whose row lies in `ui` by the keys among `keys`, where it is longer than its
-/// window: End to its end and Home to its start, Page Down and Page Up by [`PAGE`] of what shows.
-/// The current row stays (GN-89.15).
+/// window: End to its end and Home to its start, Page Down and Page Up by `menu.page_scroll` of
+/// what shows, where the theme states it. The current row stays (GN-89.15).
 ///
 /// The rows are laid there by the next pass ([`Asked`]): egui's area lays its rows before it takes
 /// up what `Ui::scroll_with_delta` asked for, a pass late, and asks for no pass that would show it.
@@ -204,15 +201,19 @@ pub(super) fn by_keys(ui: &egui::Ui, keys: &[egui::Event]) {
     else {
         return;
     };
+    let page = ThemeAtlas::from_ctx(ui.ctx())
+        .and_then(|atlas| atlas.resolved(ui.ctx())?.menu.page_scroll)
+        .and_then(scope::length)
+        .map(|part| part * view);
     let to = [
-        (egui::Key::Home, 0.0),
-        (egui::Key::End, natural),
-        (egui::Key::PageUp, kept - PAGE * view),
-        (egui::Key::PageDown, kept + PAGE * view),
+        (egui::Key::Home, Some(0.0)),
+        (egui::Key::End, Some(natural)),
+        (egui::Key::PageUp, page.map(|page| kept - page)),
+        (egui::Key::PageDown, page.map(|page| kept + page)),
     ]
     .into_iter()
     .find(|(key, _)| keyboard::presses(keys, *key));
-    if let Some((_, to)) = to {
+    if let Some((_, Some(to))) = to {
         let to = to.clamp(0.0, (natural - view).max(0.0));
         ui.data_mut(|d| d.insert_temp(key, Asked(to)));
         ui.request_repaint();
@@ -245,7 +246,7 @@ pub(super) fn record(ui: &egui::Ui, id: egui::Id, rect: egui::Rect, enabled: boo
 /// in it. A step brings the next hidden row's edge to the scroller's height from the menu's
 /// outer edge, the panel's margin not counted (K1005: a row then ends 10 above the menu's
 /// bottom edge), the first step only as far as that line; the pointer resting on a scroller
-/// scrolls a step every 50 ms, and a wheel notch a step (a wheel that turns by points, a
+/// scrolls a step every `menu.scroll_step_ms` (none where the theme states none), and a wheel notch a step (a wheel that turns by points, a
 /// touchpad's, scrolls by its points, not measured); a press on a scroller goes to no row. A
 /// key that moves the highlight to a row past the view (Down, Up, Home, End) scrolls it to
 /// that line (K1092); Page Down makes the row under the bottom scroller's first pixel row the
@@ -515,8 +516,8 @@ fn wheel(ui: &egui::Ui, kept: &mut Kept, reach: Reach, (view, end): (f32, f32)) 
     }
 }
 
-/// The pointer resting on a scroller shown at the last pass: a step every [`STEP_EVERY`] from
-/// when it came there, and a pass asked for at the next.
+/// The pointer resting on a scroller shown at the last pass: a step every [`Look::step_every`]
+/// from when it came there, and a pass asked for at the next.
 fn hover(ui: &egui::Ui, kept: &mut Kept, look: &Look, reach: Reach, (view, end): (f32, f32)) {
     let on = kept.view.and_then(|rect| {
         let at = ui
@@ -530,7 +531,7 @@ fn hover(ui: &egui::Ui, kept: &mut Kept, look: &Look, reach: Reach, (view, end):
             None
         }
     });
-    let Some(down) = on else {
+    let Some((down, every)) = on.zip(look.step_every) else {
         kept.hover = None;
         return;
     };
@@ -539,7 +540,7 @@ fn hover(ui: &egui::Ui, kept: &mut Kept, look: &Look, reach: Reach, (view, end):
         Some((was, since, done)) if was == down => (since, done),
         _ => (now, 0),
     };
-    let due = ((now - since) / STEP_EVERY).floor();
+    let due = ((now - since) / every).floor();
     while f64::from(done) < due {
         if !step_kept(kept, reach, (view, end), down) {
             break;
@@ -547,7 +548,7 @@ fn hover(ui: &egui::Ui, kept: &mut Kept, look: &Look, reach: Reach, (view, end):
         done = done.saturating_add(1);
     }
     kept.hover = Some((down, since, done));
-    let next = since + f64::from(done.saturating_add(1)) * STEP_EVERY;
+    let next = since + f64::from(done.saturating_add(1)) * every;
     ui.ctx()
         .request_repaint_after(std::time::Duration::from_secs_f64((next - now).max(0.0)));
 }

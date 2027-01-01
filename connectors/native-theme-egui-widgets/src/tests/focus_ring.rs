@@ -368,7 +368,11 @@ fn a_slider_s_knob_is_ringed() -> TestResult {
 /// the whole slider.
 #[test]
 fn a_slider_without_a_knobs_ring_is_ringed_whole() -> TestResult {
-    let theme = Preset::ALL.iter().map(|&preset| NtTheme::preset(preset));
+    // Tab reaches the slider, on macOS as with its full keyboard access
+    let tabbed = |&preset: &Preset| {
+        NtTheme::preset(preset).with_transform(|r| r.button.takes_tab = Some(true))
+    };
+    let theme = Preset::ALL.iter().map(tabbed);
     let theme = theme
         .filter(|theme| {
             let slider = light(theme).slider;

@@ -3,15 +3,20 @@
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui::{self, AtomExt as _, accesskit};
 use native_theme_egui::native_theme::{
-    Direction, LabelSide, PartStyle, ResolvedTheme as NtResolvedTheme, SlideFill, StyleQuery,
-    TextStated, WidgetState,
+    ButtonInteraction, Direction, LabelSide, PartStyle, ResolvedTheme as NtResolvedTheme,
+    SlideFill, StyleQuery, TextStated, WidgetState,
 };
-use native_theme_egui::{Motion, Note, Role, ThemeAtlas, fade, focus_by_key, register_focus_shape};
+use native_theme_egui::{
+    Motion, Note, Role, ThemeAtlas, fade, focus_by_key, register_focus_container,
+    register_focus_shape,
+};
 
 use crate::fade::OwnParts;
 use crate::indicator::{Outline, under_line};
 use crate::parts::Parts;
 use crate::{keys, layers, motion, reads, scope, text};
+
+mod marks;
 
 /// A two-state switch: `switch`'s track and thumb, the label after it, or before it where the
 /// theme states `switch.label_side` `Leading`.
@@ -23,7 +28,8 @@ use crate::{keys, layers, motion, reads, scope, text};
 /// shows the track colours as a button's fill and no thumb.
 ///
 /// Built as egui's own `Checkbox` is (`egui-0.37.0/src/widgets/checkbox.rs`, `Checkbox::ui`):
-/// a `WidgetAtom` of the track and the label, sensing `Sense::click()`; a click flips the value
+/// a `WidgetAtom` of the track and the label, sensing `Sense::click()`, but for a theme Tab goes
+/// past the switch under (`button.takes_tab` `false`); a click flips the value
 /// and marks the response changed.
 ///
 /// * The track is `switch.track(NONE)`'s minimum size, rounded by its corners (a pill: half
@@ -70,9 +76,16 @@ use crate::{keys, layers, motion, reads, scope, text};
 ///   enabled one, is drawn in it as stated. Under `ui.add_enabled(false, ..)` it is faded as one by the
 ///   calling `Ui`'s `disabled_alpha`, the fade egui gave the painter taken back.
 ///
-/// The focus ring surrounds the track (`register_focus_shape`). AccessKit sees a
-/// `Role::Switch`, toggled as the value is. The on and off glyphs `switch.show_state_glyphs`
-/// asks for are not drawn ([`Switch::glyphs_unmapped`]).
+/// * Where the theme states `switch.show_state_glyphs` `true`, the track shows `switch.on_mark`
+///   and `switch.off_mark` at the switch's state, under the thumb, each in its `min_size`, fill,
+///   stroke and corners, centred across the track and as far from an end of it as the side of its
+///   `margin` above zero states (`left` from the track's leading end, `right` from its trailing
+///   one, mirrored with the track). They stay at their places while the thumb slides, and a mark
+///   with neither a fill nor a stroke for the state is not shown.
+///
+/// The focus ring surrounds the track (`register_focus_shape`), or, where `switch.container`
+/// states a focus, the box of the track, the gap and the label (`register_focus_container`).
+/// AccessKit sees a `Role::Switch`, toggled as the value is.
 ///
 /// With no atlas installed, a switch size that is not finite, or a theme that states no
 /// track size, checked thumb size, track or checked thumb fill (or one egui cannot paint), or
@@ -118,18 +131,6 @@ impl<'a> Switch<'a> {
     pub fn backdrop(mut self, backdrop: egui::Color32) -> Self {
         self.backdrop = Some(backdrop);
         self
-    }
-
-    /// Where the theme `r` states that the track shows on and off glyphs
-    /// (`switch.show_state_glyphs`, spec §5), a [`Note::Unmapped`] at that home,
-    /// `"switch.show_state_glyphs"`, which the switch does not draw (spec §10, rule 4): the
-    /// model states no glyph, nor its size, colour or place on the track, and egui's own
-    /// `Checkbox` draws none. `None` where the theme states none or states that the track
-    /// shows none.
-    #[must_use]
-    pub fn glyphs_unmapped(r: &NtResolvedTheme) -> Option<Note> {
-        (r.switch.show_state_glyphs == Some(true))
-            .then(|| Note::unmapped("switch.show_state_glyphs"))
     }
 }
 
@@ -348,8 +349,10 @@ impl Look {
     }
 
     /// [`Self::of`], with a [`Note::Unmapped`] in `unmapped` at each fill's home the
-    /// theme states as layers that are all gradients, read as unstated ([`reads::fill`]).
+    /// theme states as layers that are all gradients, read as unstated ([`reads::fill`]), its
+    /// marks' too.
     pub(crate) fn noted(r: &NtResolvedTheme, unmapped: &mut Vec<Note>) -> Option<Self> {
+        marks::noted(r, unmapped);
         let sw = &r.switch;
         let track = |s: WidgetState| sw.track(s);
         let thumb = |s: WidgetState| sw.thumb(s);
@@ -642,15 +645,20 @@ fn switch_ui(
     }
 
     let id = ui.next_auto_id();
+    let sense = keys::sense(resolved.is_some_and(keys::passed_by));
     let (mut prepared, press) = keys::add(ui, id, keys::Enter::Passes, |ui, press| {
         let prepared = egui::WidgetAtom::new(atoms)
             .gap(if stretched { 0.0 } else { gap })
-            .sense(egui::Sense::click())
+            .sense(sense)
             .min_size(min_size)
             .allocate(ui);
         (prepared, press)
     });
     if let Some(r) = resolved {
+        // a press gives GTK's switch no focus (GN-89.25)
+        if r.button.interaction == Some(ButtonInteraction::WinUiButton) {
+            keys::focus_at_press(&prepared.response, r);
+        }
         let _ = keys::click_let_go(&mut prepared.response, r, true);
     }
     if prepared.response.clicked() {
@@ -678,7 +686,10 @@ fn switch_ui(
         });
 
     let hovered = enabled && prepared.response.hovered();
-    let pressed = enabled && (prepared.response.is_pointer_button_down_on() || press.held);
+    // Space draws WinUI's switch not pressed (windows.md E144)
+    let held = press.held
+        && resolved.is_none_or(|r| r.button.interaction != Some(ButtonInteraction::WinUiButton));
+    let pressed = enabled && (prepared.response.is_pointer_button_down_on() || held);
     let focused = enabled && prepared.response.has_focus();
     let by_key = focused && focus_by_key(ui.ctx(), prepared.response.id);
     let lines = match (enabled, hovered, by_key) {
@@ -911,6 +922,12 @@ fn switch_ui(
     };
     let body = resolved.map(|r| r.switch.track(state)).unwrap_or_default();
     Outline::Box(track, radius).paint_part(painter, &body, fill, edge, (track_end, None));
+    let marks = resolved.map_or_else(Vec::new, |r| marks::of(r, state, track, rtl));
+    for mark in &marks {
+        mark.paint(painter, |own, colour| {
+            faded(on_track, on_ground, own, colour)
+        });
+    }
     let stroke = thumb_edge.unwrap_or(egui::Stroke::NONE);
     // the thumb's own layers in the switch's state (the 0.8.3 spec, E10): the outer ones under
     // it, the inner ones over it, nothing lying over a thumb; faded as the thumb is
@@ -940,6 +957,10 @@ fn switch_ui(
         "thumb",
         egui::Rect::from_center_size(centre, egui::Vec2::splat(diameter)),
     );
+    for mark in &marks {
+        parts.push(mark.name, mark.rect);
+    }
+    let mut whole = track;
     if let Some(size) = label_size {
         // Against the stretching gap's atom where it lies between them, else the gap from the
         // track.
@@ -949,8 +970,10 @@ fn switch_ui(
             (None, true) => crate::parts::text_before(atom_rect, gap, size),
             (None, false) => crate::parts::text_after(atom_rect, gap, size),
         };
+        whole = whole.union(label);
         parts.push("label", label.translate(egui::vec2(0.0, down)));
     }
+    register_focus_container(ui.ctx(), laid.response.id, whole, ui.clip_rect());
     parts.store(ui.ctx(), laid.response.id);
     laid.response
 }

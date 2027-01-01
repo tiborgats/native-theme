@@ -2044,6 +2044,7 @@ fn show_themed<R>(
         // states one (`Look::title`), so no pixel takes both: egui_extras draws the header's in
         // its cells from this colour, the gap's width kept; `body` gives the rows theirs back
         let column = table.column_stroke;
+        let gridded = !column.is_empty() || !table.row_stroke.is_empty();
         let lined = title_line(r).is_some()
             && reads::fill_of(
                 &r.list.header_separator(query(WidgetState::NONE, false)),
@@ -2226,6 +2227,7 @@ fn show_themed<R>(
             },
             stripe: own.table_stripe_fill(),
             striped: striped.unwrap_or(own.table_striped()),
+            gridded,
             focused,
             rows_focused,
             selected_before,
@@ -2714,6 +2716,13 @@ fn show_themed<R>(
             across.intersection(ui.clip_rect().x_range())
         });
         look.finish_titles(ui.min_rect(), columns);
+        if let Some(header) = look.header.get() {
+            let table = ui.min_rect();
+            let left = header.left().max(look.inside.left()).min(table.left());
+            let right =
+                (header.right() - look.sticks_out.get()).max(table.right() - look.bar.get());
+            header_layers(ui, r, header.with_min_x(left).with_max_x(right), inner);
+        }
         // the rows' fills, now that the table's own rectangle is known: with
         // `TableBuilder::edge_margin` off the edge cells' margins stick out of it
         look.finish_rows(r, ui.min_rect(), view);
@@ -3300,6 +3309,32 @@ fn header_rest(ui: &egui::Ui, r: &ResolvedTheme, header: egui::Rect, bar: f32, r
     }
 }
 
+/// `list.header`'s inner layers over the whole row of the titles `header`, its rest included, in
+/// the table's scope `ui`, the line under it within its box: a second row above that line where the
+/// theme draws it so (macos-rows.md MAC-57.31, MAC-58.52). Its corners above are the table's
+/// `radius`.
+fn header_layers(ui: &egui::Ui, r: &ResolvedTheme, header: egui::Rect, radius: f32) {
+    if !header.is_finite() {
+        return;
+    }
+    let state = if ui.is_enabled() {
+        WidgetState::NONE
+    } else {
+        WidgetState::DISABLED
+    };
+    let part = r.list.header(query(state, false));
+    let own = ui.visuals().table;
+    let round = to_corner_radius(egui::CornerRadius::ZERO, radius);
+    let corners = egui::CornerRadius {
+        sw: 0,
+        se: 0,
+        ..round
+    };
+    let header = header.with_max_y(header.bottom() + own.header_stroke.width);
+    let drawn = layers::Drawn::filled(header, corners, own.header_fill);
+    layers::paint_inner(ui, &part, drawn);
+}
+
 /// [`header_rest`] across `rest` beside `header`, with `corners`, and the line of the title at
 /// `edge` beside it, inside the rest.
 fn rest_of_header(
@@ -3802,6 +3837,8 @@ pub struct Look {
     own_fills: (egui::Color32, egui::Color32),
     stripe: egui::Color32,
     striped: bool,
+    /// Whether lines are drawn between the columns or the rows.
+    gridded: bool,
     focused: bool,
     /// Whether the rows are drawn as a focused view's, else `UNFOCUSED_VIEW` ([`Table::focused`]).
     rows_focused: bool,
@@ -4253,6 +4290,7 @@ impl Look {
             own_fills: (v.table_hovered_row_fill(), v.table_selected_row_fill()),
             stripe: v.table_stripe_fill(),
             striped: striped.unwrap_or(v.table_striped()),
+            gridded: !v.table.column_stroke.is_empty() || !v.table.row_stroke.is_empty(),
             focused: true,
             rows_focused: true,
             selected_before: false,
@@ -5720,7 +5758,7 @@ impl Look {
             lit.1 = Some(egui::Rect::from_x_y_ranges(across, held.y_range()));
         }
         // the bar at a selected row's start, over its highlight and at its edges
-        let at = inset(rect, &r.list.highlight(row.query));
+        let at = inset(rect, &self.highlight(r, row.query));
         let of = (row.query.state, r.context.direction == Direction::Rtl);
         let bar = small_parts::bar(unfaded, at, of, |state| {
             let mut query = row.query;
@@ -5766,7 +5804,7 @@ impl Look {
         if !row.selected || r.list.selected_edge_fills.is_none() {
             return None;
         }
-        let highlight = r.list.highlight(row.query);
+        let highlight = self.highlight(r, row.query);
         let plain = reads::fill_of(&highlight, "list.highlight(SELECTED).fill")
             .ok()
             .flatten()
@@ -5797,6 +5835,24 @@ impl Look {
         Some((held, shapes))
     }
 
+    /// `list.highlight` asked with `q`; without its margin and its corners, so the row's whole box
+    /// with square ones, in a view that shows alternate rows or grid lines where the theme states
+    /// `list.striped_highlight_fills_row` (MAC-60.58).
+    fn highlight(&self, r: &ResolvedTheme, q: ListQuery) -> PartStyle {
+        let mut part = r.list.highlight(q);
+        let ruled = self.striped || self.gridded;
+        if ruled && r.list.striped_highlight_fills_row == Some(true) {
+            let box_ = PartStated::CORNERS
+                | PartStated::MARGIN_TOP
+                | PartStated::MARGIN_RIGHT
+                | PartStated::MARGIN_BOTTOM
+                | PartStated::MARGIN_LEFT;
+            part.stated = part.stated.difference(box_);
+            part.corners = PartStyle::default().corners;
+        }
+        part
+    }
+
     /// `list.highlight`'s fill and line asked with `q` in `rect` with its margin and corners,
     /// where it states no fill `own`, and where they are cut ([`clip_box`]).
     fn highlight_shapes(
@@ -5807,7 +5863,7 @@ impl Look {
         own: Option<egui::Color32>,
     ) -> Piece {
         let square = egui::CornerRadius::ZERO;
-        let highlight = r.list.highlight(q);
+        let highlight = self.highlight(r, q);
         let fill = reads::fill_of(&highlight, "list.highlight(HOVER).fill")
             .ok()
             .flatten()

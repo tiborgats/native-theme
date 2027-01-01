@@ -17,10 +17,11 @@ pub(crate) use native_theme_egui::{
 };
 
 use native_theme_egui::Note;
-use native_theme_egui::egui::{Color32, Image};
+use native_theme_egui::convert::u8_from_f32_saturating;
+use native_theme_egui::egui::{self, Color32, Image};
 use native_theme_egui::native_theme::icons::{gray, lightened};
 use native_theme_egui::native_theme::{
-    ButtonInteraction, Color, CornerRadius, IconRenderingMode, IconStated, IconStyle,
+    ButtonInteraction, Color, CornerRadius, Corners, IconRenderingMode, IconStated, IconStyle,
     ListInteraction, PartStated, PartStyle, ResolvedTheme, TextStated, TextStyle,
 };
 
@@ -125,6 +126,34 @@ pub(crate) fn radius(part: &PartStyle, width: Option<f32>, height: Option<f32>) 
         }
         _ => radius_of(part),
     }
+}
+
+/// `part`'s corners, each its own, where stated so or as one radius; `None` where they are not
+/// stated or concentric.
+pub(crate) fn corner_radii(part: &PartStyle) -> Option<egui::CornerRadius> {
+    match part.corners.radius {
+        CornerRadius::PerCorner {
+            top_left,
+            top_right,
+            bottom_right,
+            bottom_left,
+        } if part.stated.contains(PartStated::CORNERS) => Some(egui::CornerRadius {
+            nw: u8_from_f32_saturating(top_left),
+            ne: u8_from_f32_saturating(top_right),
+            sw: u8_from_f32_saturating(bottom_left),
+            se: u8_from_f32_saturating(bottom_right),
+        }),
+        _ => radius_of(part).map(|r| egui::CornerRadius::same(u8_from_f32_saturating(r))),
+    }
+}
+
+/// `part` with `corners` in place of its own, where given.
+pub(crate) fn with_corners(mut part: PartStyle, corners: Option<Corners>) -> PartStyle {
+    if let Some(corners) = corners {
+        part.corners = corners;
+        part.stated |= PartStated::CORNERS;
+    }
+    part
 }
 
 /// An icon's colour, where stated: its grey where the theme states

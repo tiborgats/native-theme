@@ -156,6 +156,42 @@ fn the_dialog_fades_in_by_its_own_transition() -> TestResult {
     Ok(())
 }
 
+/// The scrim comes by `dialog.scrim_transition`, half its alpha half way, whole after it, beside
+/// the panel's own fade, and goes with the panel. Without the code it has the panel's opacity.
+#[test]
+fn the_scrim_comes_by_its_own_transition() -> TestResult {
+    let linear = |duration_ms| Transition {
+        duration_ms,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
+    let theme = grows(Some(0.8)).with_transform(move |r| {
+        r.dialog.entrance_transition = Some(linear(100));
+        r.dialog.scrim_transition = Some(linear(400));
+    });
+    let whole = light(&theme).colors.scrim.ok_or("no scrim stated")?;
+    let whole = f32::from(crate::reads::to_color32(whole).a());
+    let stage = Stage::of(&theme);
+    let _ = stage.pass(0.0, vec![]);
+    let near = |shown: &Frame, part: f32| -> Result<(), String> {
+        let (scrim, _) = shown.scrim().ok_or("no scrim")?;
+        let off = (f32::from(scrim.a()) - whole * part).abs();
+        (off <= 1.0)
+            .then_some(())
+            .ok_or_else(|| format!("{scrim:?}, {part} of {whole}"))
+    };
+    let half = stage.pass(200.0, vec![]);
+    near(&half, 0.5)?;
+    check(&half, 1.0, 1.0)?;
+    near(&stage.pass(400.0, vec![]), 1.0)?;
+    stage.open.set(false);
+    let _ = stage.pass(500.0, vec![]);
+    let leaving = stage.pass(550.0, vec![]);
+    near(&leaving, 0.5)?;
+    check(&leaving, 0.9, 0.5)?;
+    Ok(())
+}
+
 /// A fade of its own of which no curve can be drawn is noted at its home. Without the note nothing
 /// says why the dialog is opaque at once.
 #[test]

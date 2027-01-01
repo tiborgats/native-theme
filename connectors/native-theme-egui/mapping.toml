@@ -276,6 +276,11 @@ verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: how long and by what curve the ring goes, from the opacity it has (FocusIndicator::exit_transition); a part's own ring by the one it states; unstated or 0 ms: gone in the frame it is no longer shown in"
 tested_by = "T14(b)"
 
+["focus_ring.travel"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how far outside their place the ring's two edges begin as it comes, and where they go as it goes (FocusIndicator::travel), each by the share the ring's opacity has; a part's own ring by the one it states; unstated: the edges stand"
+tested_by = "T14(b)"
+
 ["focus_ring.trigger"]
 leaf    = "defaults.focus_ring_keyboard_only"
 verdict   = "derived"
@@ -440,6 +445,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2 has no submenu delay; how lon
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: menu::SubMenu (the 0.8.3 spec's E3); egui closes a submenu as soon as the pointer is on another row and does not move towards it"
 
+["timings.menu_linger_ms"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.4 model alone: how long a menu, and the list of a drop-down that is no text field, stays after a click ran one of its items, a submenu excepted; its last picture, which takes no input"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: menu::Item and combo_box::row tell the plugin of the click (linger_popup); egui's popup is gone in the pass it is not shown"
+
 ["timings.tooltip_hide_ms"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [tooltip] has no hide time; how long a tooltip stays"
@@ -474,6 +485,18 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [menu] has no way out; how long and by what curve a menu vanishes, its last picture fading"
 sub_tag  = "egui-limited"
 upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's popup is gone in the pass it is not shown"
+
+["menu.unroll"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: how a menu's panel unrolls from the edge it opened at: the part of its height cut off, whether the panel moves, how long and by what curve"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin cuts the shapes of the popup's layer at the end of the pass, and register_popup for a popup of the application's own; egui's Area shows a popup whole from its first frame"
+
+["menu.submenu_unroll"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the same of a submenu's panel; unstated: as menu.unroll"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin cuts the shapes of the popup's layer at the end of the pass, and register_popup for a popup of the application's own; egui's Area shows a popup whole from its first frame"
 
 ["popover.arrow.fill"]
 verdict  = "unmappable"
@@ -541,6 +564,12 @@ note     = "a home of the 0.8.0 model alone: new in 0.8.4, the box behind an edi
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: combo_box::ComboBox::show_editable; egui has no editable drop-down"
 
+["combo_box.edit_field(NONE).corners"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: new in 0.8.4, the corners of an editable drop-down's box, its focus rings and the box behind its arrow (MAC-RDS-2.6, fits.md C8); unstated, combo_box.field's"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: combo_box::ComboBox::show_editable; egui has no editable drop-down"
+
 ["combo_box.edit_list_as_plain"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no open list; whether an editable drop-down's list stands round the field a plain one would have in its place (kde-more.md K981), else round its own"
@@ -558,6 +587,18 @@ verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [combo_box] has no way out; how long and by what curve a drop-down's list vanishes, its last picture fading"
 sub_tag  = "egui-limited"
 upstream = "native-theme-egui: the plugin's popup fades, and register_popup for a popup of the application's own (the 0.8.3 spec's E16); egui's popup is gone in the pass it is not shown"
+
+["combo_box.list_unroll"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: how a drop-down's list unrolls from the edge it opened at"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin cuts the shapes of the popup's layer at the end of the pass, and register_popup for a popup of the application's own; egui's Area shows a popup whole from its first frame"
+
+["combo_box.list_exit_unroll"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: how a drop-down's list rolls up as it closes, its last picture cut ever more"
+sub_tag  = "egui-limited"
+upstream = "native-theme-egui: the plugin cuts the shapes of the popup's layer at the end of the pass, and register_popup for a popup of the application's own; egui's Area shows a popup whole from its first frame"
 
 ["combo_box.list_enter_reaches_parent"]
 verdict  = "unmappable"
@@ -911,6 +952,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no line betwee
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog; egui's Modal has one area"
 
+["dialog.area_line_shade"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.4 model alone: 0.7.2's [dialog] has no line between its areas; how far above the footer's line its colour runs out into nothing (gnome-rows.md GN-92.11), drawn whenever that line is"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog; egui's Modal has one area"
+
 ["dialog.body.color"]
 leaf   = "dialog.body_font.color"
 verdict = "scoped"
@@ -1044,6 +1091,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no shares; Equ
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
 
+["dialog.button_stack_cancel_gap"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.4 model alone: 0.7.2's [dialog] has no column of buttons; the space before the rejecting one in a column of three or more, dialog.button_stack_gap where unstated"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/shares); egui's Modal has no button row"
+
 ["dialog.button_stack_gap"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no column of buttons; the space between two of it, dialog.button_gap where unstated"
@@ -1083,7 +1136,7 @@ upstream = "native-theme-egui-widgets: dialog::Dialog, and for a Window NativeTh
 
 ["dialog.entrance_fade_transition"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no time of its entrance; how long and by what curve a dialog's opacity, its scrim's with it, comes in beside its growth or its rise; unstated, along dialog.entrance_transition, held at 1"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no time of its entrance; how long and by what curve a dialog's opacity, and its scrim's where dialog.scrim_transition is unstated, comes in beside its growth or its rise; unstated, along dialog.entrance_transition, held at 1"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog, and for a Window NativeThemeUiExt::native_entrance; egui's Area fades in over animation_time"
 
@@ -1199,9 +1252,15 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no place; cent
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: dialog::Dialog, centred over its window; egui's Modal has no other place"
 
+["dialog.scrim_transition"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.4 model alone: 0.7.2's [dialog] has no time of its scrim; how long and by what curve it comes, from nothing to whole; unstated, with the panel's opacity; it goes with the panel"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: dialog::Dialog, by egui's Modal::backdrop_color; egui's Modal dims at once"
+
 ["dialog.text_align"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] states no place of its texts; where the title, the icon and the body stand across it; StartWithBody centres a title alone, egui telling no text from another widget, so whatever the body holds counts as one"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] states no place of its texts; where the title, the icon and the body stand across it; StartWithBody centres a title alone, egui telling no text from another widget, so whatever the body holds counts as one; StartWithContent reads what the body painted: anything but texts and pictures is a control, and the lines are those of every text in it"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Dialog (Areas::text); egui's Modal lays what it is given from the left"
 
@@ -1343,9 +1402,15 @@ upstream = "native-theme-egui-widgets: group_box::group_box (the 0.8.3 spec's E2
 
 ["group_box.title_padding"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: 0.7.2 has no group box; its title's distances from the line's inner edge, and the contents' from it"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no group box; its title's distances from the line's inner edge, and the contents' from it; of a title above the frame, from the frame's side and down to the frame"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: group_box::group_box (the 0.8.3 spec's E22); egui's Ui::group has no title"
+
+["group_box.title_placement"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no group box; whether its title stands inside the frame or on top of it (MAC-CTL-13.1); unstated, inside"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: group_box::group_box; egui's Ui::group has no title"
 
 ["menu.icon(NONE).size"]
 leaf    = "menu.icon_size"
@@ -5544,6 +5609,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2's [list] says nothing of wher
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: table::Table lays them across the view where it is Some(false); egui_extras ends them at the last column, its own where unstated"
 
+["list.striped_highlight_fills_row"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2's [list] says nothing of it; whether the highlight is the row's whole box with square corners in a list or a table that shows alternate rows or grid lines (MAC-60.58); unstated, as in any other"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: table::Table and list::List (Look::highlight); egui_extras fills a selected row whole in every table"
+
 ["list.header_separator(NONE).min_size[0]"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2 had no width of the line between two column titles (core round 62, kde-more.md K818: 1 logical px); never the line under the header, which is list.header(NONE)'s bottom stroke (kde.md B22)"
@@ -6084,6 +6155,12 @@ note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the time one
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: ProgressBar::busy (the 0.8.3 spec's E21); egui's busy animation has its own clock (time.cos())"
 
+["progress_bar.indeterminate_rest_ms"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; how long the busy bar's fill rests at each end of a slide or of growing and shrinking, a dot of progress_bar.fill's least width (MAC-49.1); unstated, no rest"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: ProgressBar::busy (progress_bar/moving); egui's busy bar has no fill that moves"
+
 ["progress_bar.indeterminate_stripes.color"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2 has no busy bar; the busy bar's second bands (K56: the accent mixed 70 % towards the window)"
@@ -6371,6 +6448,16 @@ sinks   = [
 ["scrollbar.reveal"]
 verdict   = "derived"
 note      = "a home of the 0.8.0 model alone: 0.7.2's [scrollbar] has no such rule; what shows a bar laid over the content, a scroll, and a move of the pointer in the view or on the bar's strip, hidden again timings.scrollbar_auto_hide_ms after the last, but not under the pointer, drawn by `native_scroll` and `ScrollBars`; unstated, or with no such time, egui's own, shown while the pointer is over the view"
+tested_by = "T18(i)"
+
+["scrollbar.reveal_transition"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how a bar that hides comes, its opacity from nothing to the whole, back from where it stands at an event while it goes, drawn by `native_scroll` and `ScrollBars`; unstated, or under less motion than full, at once; one no curve can be drawn of is noted"
+tested_by = "T18(i)"
+
+["scrollbar.hide_transition"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how a bar that hides goes, `timings.scrollbar_auto_hide_ms` after the last event that shows it, as scrollbar.reveal_transition has it come, but as stated under MotionPreference::Reduced too, where windows-11 goes on stating it (windows-rows.md W-99)"
 tested_by = "T18(i)"
 
 ["scrollbar.track_painted_width"]
@@ -8277,6 +8364,12 @@ note     = "a home of the 0.8.0 model alone: the width of a tool button that sho
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool): an image alone in the middle of that width, no padding beside it counted; for an application's own egui button the width it gives button::in_tool_margin; egui's Button is its content and padding"
 
+["toolbar.text_button_stroke"]
+verdict  = "unmappable"
+note     = "a home of the 0.8.0 model alone: the line of a tool button that shows a text, in each state toolbar.button states none for (measured/macos-rows.md MAC-54.2)"
+sub_tag  = "widgets-crate"
+upstream = "native-theme-egui-widgets: button::Button (ButtonKind::Tool): the line at rest and disabled too, the button as large as without it; a scope does not know what its buttons show, so an application's own egui button in Role::Toolbar has toolbar.button's line alone"
+
 ["toolbar.button_focus"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [toolbar] has no Tab order of its buttons; what gives a tool button the keyboard focus, nothing, the Tab key, or Tab and a press"
@@ -8351,6 +8444,7 @@ homes     = [
   "slider.container(*).focus",
   "tab.tab(NONE).focus",
   "switch.track(*).focus",
+  "switch.container(*).focus",
   "combo_box.field(*).focus",
   "segmented_control.segment(*).focus",
   "expander.header(*).focus",
@@ -8483,6 +8577,7 @@ homes     = [
   "dialog.title.centre_baseline",
   "input.text(*).centre_baseline",
   "calendar.title.centre_baseline",
+  "calendar.weekday_label.centre_baseline",
   "typography.body.centre_baseline",
 ]
 verdict   = "unmappable"
@@ -8506,6 +8601,7 @@ homes     = [
   "menu_bar.item_label(*).line_gap",
   "dialog.title.line_gap",
   "calendar.title.line_gap",
+  "calendar.weekday_label.line_gap",
   "typography.body.line_gap",
 ]
 verdict   = "unmappable"
@@ -8533,6 +8629,7 @@ homes     = [
   "group_box.title(*).line_height",
   "progress_bar.label(*).line_height",
   "calendar.title.line_height",
+  "calendar.weekday_label.line_height",
 ]
 verdict   = "unmappable"
 sub_tag   = "widgets-crate"
@@ -8601,6 +8698,7 @@ homes     = [
   "calendar.day(*).*",
   "calendar.day_label(*).*",
   "calendar.title.*",
+  "calendar.weekday_label.*",
   "calendar.highlight_margin.*",
   "calendar.year_bevel.*",
   "calendar.popup.corners",
@@ -8615,6 +8713,7 @@ homes     = [
   "calendar.popup_date_actions",
   "calendar.refused_day_fill",
   "calendar.refused_day_hover_fill",
+  "calendar.refused_day_strike",
   "calendar.table_placement",
   "calendar.year_field_chars",
 ]
@@ -8661,6 +8760,12 @@ sub_tag   = "egui-limited"
 upstream  = "native-theme-egui: mapping::expander_icon, which reads whose buttons the platform's are, and native-theme-egui-widgets' keys::Enter and RadioGroup; egui's Button answers by its one rule"
 
 [[groups]]
+homes     = ["button.takes_tab"]
+verdict   = "unmappable"
+sub_tag   = "widgets-crate"
+upstream  = "native-theme-egui-widgets: keys::passed_by: the sense of Button, Switch, SegmentedControl, Expander, Slider and RangeSlider, and keys::passing_by round egui's Checkbox, RadioButton and ComboBox, whose sense egui sets; egui's own widgets added by the application take the Tab"
+
+[[groups]]
 homes     = [
   "toolbar.button(*).*",
   "toolbar.button_label(*).*",
@@ -8690,6 +8795,7 @@ homes     = [
   "checkbox.checkmark(*).*",
   "checkbox.container(*).*",
   "checkbox.check_reveal",
+  "checkbox.check_reveal_transition",
   "checkbox.checked_fill_alpha",
   "checkbox.hover_line_over",
 ]
@@ -8719,11 +8825,13 @@ homes     = [
   "switch.label_gap_stretches",
   "switch.label_side",
   "switch.show_state_glyphs",
+  "switch.on_mark(*).*",
+  "switch.off_mark(*).*",
   "switch.thumb_inset",
 ]
 verdict   = "unmappable"
 sub_tag   = "widgets-crate"
-upstream  = "native-theme-egui-widgets: Switch: its track, its thumb and its label in each state; egui has no switch"
+upstream  = "native-theme-egui-widgets: Switch: its track, its thumb, its label and its two marks in each state; egui has no switch"
 
 [[groups]]
 homes     = [
@@ -8971,6 +9079,8 @@ homes     = [
   "menu.separator(*).fill",
   "menu.scroller(*).*",
   "menu.scroller_arrow(*).*",
+  "menu.scroll_step_ms",
+  "menu.page_scroll",
   "menu.interaction",
 ]
 verdict   = "unmappable"
@@ -9046,10 +9156,11 @@ homes     = [
   "expander.header_label(*).color",
   "expander.arrow(*).*",
   "expander.arrow_button(*).*",
+  "expander.content(*).*",
 ]
 verdict   = "unmappable"
 sub_tag   = "widgets-crate"
-upstream  = "native-theme-egui-widgets: Expander: its header's fill, its label and its arrow in each state, and the box behind the arrow; egui's CollapsingHeader draws the scope's entries"
+upstream  = "native-theme-egui-widgets: Expander: its header's fill, its label and its arrow in each state, the box behind the arrow, and the open content's fill and padding; egui's CollapsingHeader draws the scope's entries"
 
 [[groups]]
 homes     = [

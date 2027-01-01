@@ -90,6 +90,9 @@ const ACTIVE: WidgetState = WidgetState::PRESSED
 /// and nothing round it (GN-86.4). The rows [`ComboBox::show_ui`] does not know are the
 /// application's: there the arrows, Enter and Space are egui's.
 ///
+/// Where the theme states `button.takes_tab` `false` Tab goes past a drop-down that is no text
+/// field, and its closed list leaves it no focus.
+///
 /// `.enabled(false)` (or a disabled calling `Ui`) enters the role's `Disabled`
 /// scope and fades the control by `combo_box.disabled_opacity`.
 ///
@@ -645,17 +648,20 @@ impl ComboBox {
                 // Enter passes on from the closed drop-down alone: an open list's rows, and a field
                 // in it, take it (K185: Enter chooses the highlighted row and closes)
                 let words = resolved.map(|r| r.combo_box.label(state));
+                let past = resolved.is_some_and(keys::passed_by);
                 let moved = list_place::Moved::begin(ui, list_room, popup_id(button_id), button_id);
                 let (out, down) = text::settled_round(
                     ui,
                     words.as_ref(),
                     |own| own,
                     |ui| {
-                        if closed_focus {
-                            keys::passing_enter(&ctx, || combo.show_ui(ui, contents))
-                        } else {
-                            combo.show_ui(ui, contents)
-                        }
+                        keys::passing_by(ui, past, button_id, |ui| {
+                            if closed_focus {
+                                keys::passing_enter(&ctx, || combo.show_ui(ui, contents))
+                            } else {
+                                combo.show_ui(ui, contents)
+                            }
+                        })
                     },
                 );
                 let button = out.response.rect;
@@ -747,6 +753,10 @@ impl ComboBox {
                     }
                     if let Some(model) = model.filter(|_| open) {
                         model.closed(&ctx, button_id);
+                        // the focus it held for its list, which Tab gives it not
+                        if past {
+                            ctx.memory_mut(|m| m.surrender_focus(button_id));
+                        }
                     }
                     // a list opened again starts at the chosen row ([`row`])
                     ui.ctx()
@@ -905,7 +915,11 @@ pub fn row<'a>(
     selected: bool,
     atoms: impl egui::IntoAtoms<'a>,
 ) -> egui::Response {
-    list_row(ui, false, selected, atoms)
+    let response = list_row(ui, false, selected, atoms);
+    if response.clicked_by(egui::PointerButton::Primary) {
+        native_theme_egui::linger_popup(ui);
+    }
+    response
 }
 
 /// [`row`], which keeps a current row too where the theme states none but the list's keys move

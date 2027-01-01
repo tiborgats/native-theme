@@ -1,6 +1,7 @@
 //! A day of the grid where the theme states its own box and number, `calendar.day` and
 //! `calendar.day_label`: what they do not state is the list's highlight and label, as the grid
-//! draws a day without them.
+//! draws a day without them; the weekdays' names over them (`calendar.weekday_label`), and the
+//! line over a day that cannot be chosen (`calendar.refused_day_strike`).
 
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
@@ -9,6 +10,7 @@ use native_theme_egui::native_theme::{
 };
 use native_theme_egui::{
     Note, ThemeAtlas, disabled_label, edge_strokes_of, padding_of, paint_edges, stroke_width_of,
+    to_color32,
 };
 
 use super::grid::Letters;
@@ -95,7 +97,11 @@ impl Days {
     /// The letters of `day`, `own` with what `calendar.day_label` states in place of it; `None`
     /// where it states none but a colour ([`Day::color`]).
     pub(super) fn letters(&self, ui: &egui::Ui, day: &Day, own: &Letters) -> Option<Letters> {
-        let label = &day.label;
+        self.over(ui, &day.label, own)
+    }
+
+    /// `own` with what `label` states in place of it; `None` where that is none but a colour.
+    fn over(&self, ui: &egui::Ui, label: &TextStyle, own: &Letters) -> Option<Letters> {
         let has = |bit| label.stated.contains(bit);
         if label.stated.difference(TextStated::COLOR).is_empty() {
             return None;
@@ -118,6 +124,64 @@ impl Days {
         }
         style.stated |= label.stated;
         Some(Letters::of(ui, Some(&self.atlas), Some(&style), own.color))
+    }
+
+    /// The letters of the weekdays' names, `own` a day's without its own text: what
+    /// `calendar.weekday_label` states over what `calendar.day_label` does.
+    pub(super) fn names(&self, ui: &egui::Ui, own: Letters) -> Letters {
+        let day = self.at(CalendarDay::InMonth, WidgetState::NONE).label;
+        [&day, &self.calendar.weekday_label]
+            .into_iter()
+            .fold(own, |own, label| {
+                let color = reads::text_color_of(label).unwrap_or(own.color);
+                let mut over = self.over(ui, label, &own).unwrap_or(own);
+                over.color = color;
+                over
+            })
+    }
+
+    /// The colour of the line over the day `which` in `state` that cannot be chosen, where it is
+    /// the number's: on today and in a disabled calendar the one `calendar.day_label` states for
+    /// the state (windows.md E147), dimmed as the number is where the day is `off`; `None` on any
+    /// other day, and where the theme states none.
+    pub(super) fn strike_color(
+        &self,
+        ui: &egui::Ui,
+        (which, state): (CalendarDay, WidgetState),
+        off: bool,
+    ) -> Option<egui::Color32> {
+        if which != CalendarDay::Today && ui.is_enabled() {
+            None
+        } else if off {
+            self.off_color(ui, which)
+        } else {
+            self.at(which, state).color()
+        }
+    }
+
+    /// `calendar.refused_day_strike` over a day whose box is `rect`, its number `font` large, in
+    /// `color` or, without one, its own; nothing where the theme states none or a length egui
+    /// cannot draw.
+    pub(super) fn strike(
+        &self,
+        ui: &egui::Ui,
+        rect: egui::Rect,
+        font: f32,
+        color: Option<egui::Color32>,
+    ) {
+        let Some(strike) = self.calendar.refused_day_strike else {
+            return;
+        };
+        let (Some(width), Some(_)) = (scope::length(strike.width), scope::length(strike.side_em))
+        else {
+            return;
+        };
+        let ends = strike
+            .line(rect.size().into(), font)
+            .map(|end| rect.min + egui::Vec2::from(end));
+        let color = color.unwrap_or_else(|| to_color32(strike.color));
+        ui.painter()
+            .line_segment(ends, egui::Stroke::new(width, color));
     }
 }
 

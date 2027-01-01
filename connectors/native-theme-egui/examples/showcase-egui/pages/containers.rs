@@ -25,7 +25,7 @@ const SCROLL_ROWS: usize = 100;
 const GROUP_BOX_NOTE: (&str, &str) = (
     "the title",
     "drawn by native_theme_egui_widgets::group_box in group_box.title, where \
-     group_box.title_align and group_box.title_padding put it; a theme that states nothing of a \
+     group_box.title_align, group_box.title_padding and group_box.title_placement put it; a theme that states nothing of a \
      group box shows Ui::group with the title as a label of its own",
 );
 
@@ -141,7 +141,7 @@ pub(crate) fn show(
     // (Adwaita's), and egui wraps no frame in a row.
     let shown = group_box(ui, Some("Group box"), |ui| {
         demo::base(reg, ui, "group box label", |ui| {
-            ui.label("native-theme-egui-widgets' group_box, its title inside")
+            ui.label("native-theme-egui-widgets' group_box with its title")
         });
     });
     let seams = vec![demo::Seam::Surface(Surface::GroupBox)];

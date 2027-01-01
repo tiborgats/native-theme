@@ -84,6 +84,11 @@ fn plain(slider: Slider<'_>) -> Slider<'_> {
     slider
 }
 
+/// `preset` with no `slider.interaction` of its own.
+fn unruled(preset: Preset) -> NtTheme {
+    NtTheme::preset(preset).with_transform(|r| r.slider.interaction = None)
+}
+
 /// K918: with the focus, Right and Up one single step up, Left and Down one down, Page Up and
 /// Page Down one page step, Home the least value and End the greatest; Qt's documented steps,
 /// 1 and 10, where the application sets none, else its own; from right to left Left raises
@@ -224,11 +229,16 @@ fn under_qslider_a_wheel_off_the_slider_scrolls_again() {
 
 /// The notch that moves the slider scrolls nothing under it: egui spreads a notch's scroll over
 /// the passes after its event (`egui/src/input_state/wheel_state.rs`), and an enclosing
-/// `ScrollArea` stays where it was in each of them; under none (adwaita) the area scrolls.
+/// `ScrollArea` stays where it was in each of them; under none (adwaita without its own) the area
+/// scrolls.
 #[test]
 fn under_qslider_the_wheel_scrolls_no_area_around_the_slider() {
     for (preset, moved) in [(Preset::KdeBreeze, false), (Preset::Adwaita, true)] {
-        let ctx = installed(&NtTheme::preset(preset));
+        let ctx = installed(&if moved {
+            unruled(preset)
+        } else {
+            NtTheme::preset(preset)
+        });
         let mut value = 50.0;
         let mut frame = |events: Vec<egui::Event>, time: f64| {
             let input = egui::RawInput {
@@ -536,12 +546,12 @@ fn under_qslider_the_knob_s_corner_takes_the_knob() {
     );
 }
 
-/// Under no `slider.interaction` (adwaita) the slider is egui's own: Page Up, Home and the wheel
-/// move nothing, an arrow one point along the rail.
+/// Under no `slider.interaction` (adwaita without its own) the slider is egui's own: Page Up, Home
+/// and the wheel move nothing, an arrow one point along the rail.
 #[test]
 fn under_none_the_slider_keeps_egui_s_own_steps() {
     use egui::Key;
-    let ctx = installed(&NtTheme::preset(Preset::Adwaita));
+    let ctx = installed(&unruled(Preset::Adwaita));
     let mut rig = Rig::new(ctx, plain).focused();
     assert_eq!(rig.key(Key::PageUp), 50.0);
     assert_eq!(rig.key(Key::Home), 50.0);
