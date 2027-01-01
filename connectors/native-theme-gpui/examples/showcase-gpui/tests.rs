@@ -7451,11 +7451,13 @@ fn framed_band_inside(framed: &native_theme::PartStyle) -> [Option<f32>; 4] {
 }
 
 /// Let every transition a theme-drawn control started run to its end, and
-/// draw the frame after: a `widgets::Button` passes to a new state's, or a
+/// draw the frame after, which a transition asks for and GPUI Fast draws
+/// nothing of anew unasked: a `widgets::Button` passes to a new state's, or a
 /// new theme's, colours over the part's transition.
 fn pass_transitions(cx: &mut VisualTestContext) {
     cx.executor()
         .advance_clock(std::time::Duration::from_millis(2000));
+    cx.update(|window, cx| window.simulate_next_frame(cx));
     cx.run_until_parked();
     draw(cx);
 }
