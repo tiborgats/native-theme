@@ -162,12 +162,12 @@ impl Rows<'_> {
     /// no Qt model, `pressed` the button that went down on it in this pass. Where the theme
     /// states `list.takes_focus_at_press` true, the press gives the view the focus, and its
     /// click, at which egui takes it from another cell of the row. Under [`Walk`]'s models the
-    /// left button makes the row current and chooses it, at the release but under AppKit's
-    /// ([`Walk::at_release`]), and gives the view the focus there where the theme states nothing
-    /// of it; a row shown in part is then shown whole, at once under GTK's (GN-83.22) and WinUI's
-    /// (E42), after the theme's wait under AppKit's (MAC-48.1). Under WinUI's the right button's
-    /// release makes the row current and gives it the focus too, and chooses nothing (E40). Under
-    /// GTK's the left button alone gives the focus, in a `GtkListView` at its press, which makes
+    /// left button makes the row current and chooses it, at the release but under AppKit's, or as
+    /// the theme states it ([`row_walk::at_release`]), and gives the view the focus there where
+    /// the theme states nothing of it; a row shown in part is then shown whole, at once under
+    /// GTK's (GN-83.22) and WinUI's (E42), after the theme's wait under AppKit's (MAC-48.1).
+    /// Under WinUI's the right button's release makes the row current and gives it the focus too,
+    /// and chooses nothing (E40). Under GTK's the left button alone gives the focus, in a `GtkListView` at its press, which makes
     /// the row current, in a `GtkListBox` at its release, which activates the row too (GN-89.8,
     /// GN-89.9).
     pub(super) fn walked_press(
@@ -179,10 +179,10 @@ impl Rows<'_> {
         let look = self.look;
         let ctx = self.painter.ctx();
         let clicked = response.clicked_by(PointerButton::Primary);
-        let chose = match look.walk {
-            Some(walk) if walk.at_release() => clicked,
-            Some(_) => pressed == Some(PointerButton::Primary),
-            None => false,
+        let chose = if look.at_release {
+            clicked
+        } else {
+            look.walk.is_some() && pressed == Some(PointerButton::Primary)
         };
         let right = look.walk == Some(Walk::WinUi) && response.secondary_clicked();
         let view = look.walk == Some(Walk::GtkView) && pressed == Some(PointerButton::Primary);
@@ -206,12 +206,12 @@ impl Rows<'_> {
             cursor.follow = false;
             look.cursor.set(cursor);
         }
+        if chose && look.at_release {
+            look.by_release.set(Some(index));
+        }
         let Some(walk) = look.walk.filter(|_| chose || right) else {
             return;
         };
-        if chose && walk.at_release() {
-            look.by_release.set(Some(index));
-        }
         if chose && walk == Walk::Gtk {
             look.activated.set(Some(index));
         }

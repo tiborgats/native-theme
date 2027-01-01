@@ -161,12 +161,6 @@ impl Walk {
         self == Self::AppKit
     }
 
-    /// Whether the left button chooses at its release (GN-29; E40, E48) and not at its press, as
-    /// AppKit's on macOS 15 and 26 (MAC-57.22).
-    pub(crate) fn at_release(self) -> bool {
-        self != Self::AppKit
-    }
-
     /// Whether the model is one of GTK's, whose secondary and middle buttons select nothing and
     /// move no focus (GN-89.9, GN-89.14).
     pub(crate) fn gtk(self) -> bool {
@@ -226,6 +220,17 @@ impl Rows<'_> {
             Some((first, _)) => first.saturating_sub(page).min(at.saturating_sub(1)),
             None => at.saturating_sub(page),
         }
+    }
+}
+
+/// Whether the left button chooses at its release and not at its press: as the theme states it of
+/// the list or the side bar (`selects_at_press`, `stated`; macOS 27's `false`, MAC-57.22), else as
+/// the model `walk` does it, at the release under GTK's (GN-29) and WinUI's (E40, E48), at the
+/// press under AppKit's and in a view of no model. Qt's is the views' own.
+pub(crate) fn at_release(stated: Option<bool>, walk: Option<Walk>) -> bool {
+    match stated {
+        Some(at_press) => !at_press,
+        None => walk.is_some_and(|walk| walk != Walk::AppKit),
     }
 }
 

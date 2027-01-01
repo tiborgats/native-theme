@@ -124,10 +124,10 @@ pub(super) fn take(
     keys
 }
 
-/// The item the left button chose in this pass, at its release or at its press
-/// ([`Walk::at_release`]).
-pub(super) fn chosen(walk: Walk, laid: &Laid) -> Option<usize> {
-    if walk.at_release() {
+/// The item the left button chose in this pass, at its release or at its press, as
+/// `sidebar.selects_at_press` (`stated`) or the model `walk` has it ([`row_walk::at_release`]).
+pub(super) fn chosen(stated: Option<bool>, walk: Option<Walk>, laid: &Laid) -> Option<usize> {
+    if row_walk::at_release(stated, walk) {
         laid.clicked
     } else {
         laid.primary

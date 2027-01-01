@@ -215,7 +215,9 @@ pub struct SidebarResponse {
 ///   is one Tab stop and the left button alone chooses, which gives the focus: GTK's at its
 ///   release (GN-29), an item shown in part then shown whole at once (GN-83.22); AppKit's at
 ///   its press (MAC-57.22), such an item shown whole after the theme's
-///   time (MAC-48.1). GTK's: Up, Down, Home, End and the page keys select the item they go to,
+///   time (MAC-48.1). Under every model but KDE's `sidebar.selects_at_press` says so before the
+///   model does: `false` (macOS 27, MAC-57.22) draws the held item as at rest and chooses it at
+///   the release over it. GTK's: Up, Down, Home, End and the page keys select the item they go to,
 ///   Ctrl moves the focus alone, and past an end Down, Up and the page keys give the focus to the
 ///   control after the side bar or before it and leave the selection; Enter, Return, Space and
 ///   Ctrl+Space select the item with the focus and activate it, as a click does
@@ -370,6 +372,7 @@ impl<'a> Sidebar<'a> {
         // or WinUI's ([`Walk`]); else press-only
         let qt = r.is_some_and(page_view);
         let model = r.and_then(Walk::of_sidebar);
+        let at_press = r.and_then(|r| r.sidebar.selects_at_press);
         let selected: Vec<bool> = self
             .entries
             .iter()
@@ -526,7 +529,7 @@ impl<'a> Sidebar<'a> {
         } else {
             wait.doubled = laid.doubled;
             if let Some(walk) = model {
-                let chosen = walked::chosen(walk, &laid);
+                let chosen = walked::chosen(at_press, model, &laid);
                 walked::start(ui, &mut wait, walk, (chosen, reveal));
             }
         }
@@ -574,11 +577,11 @@ impl<'a> Sidebar<'a> {
         // an assistive technology's click, with no press behind it, chooses as a press does
         // a double click's second press of any button chooses nothing, as KDE's view tells no
         // press at a right or a middle double-click press either (K552); under egui's own model
-        // every left press chooses
-        let pressed = match model {
-            _ if qt => laid.pressed.filter(|_| wait.doubled.is_none()),
-            Some(walk) => walked::chosen(walk, &laid),
-            None => laid.primary,
+        // every left press chooses, or its release where the theme says so
+        let pressed = if qt {
+            laid.pressed.filter(|_| wait.doubled.is_none())
+        } else {
+            walked::chosen(at_press, model, &laid)
         };
         let pressed = pressed.or(laid.accessed);
         // under GTK's and AppKit's models the press that chooses gives the focus, which egui
@@ -662,6 +665,7 @@ impl<'a> Sidebar<'a> {
         let view = View {
             focused,
             by_key: focused && focus_by_key(ui.ctx(), id),
+            held_at_rest: !page_view(r) && r.sidebar.selects_at_press == Some(false),
         };
         let spacing = ui.spacing().item_spacing.y;
         let gap = metrics.gap;
@@ -1155,6 +1159,8 @@ impl Lengths {
 struct View {
     focused: bool,
     by_key: bool,
+    /// Whether a held row is drawn as at rest (`sidebar.selects_at_press` `false`).
+    held_at_rest: bool,
 }
 
 /// What every row of a side bar is laid by: the resting item's.
@@ -1438,12 +1444,16 @@ impl Metrics {
 }
 
 /// The state the row `id` is drawn in, `selected` or not, in the side bar's `view`: `HOVER` under
-/// the pointer and `PRESSED` while a pointer button is down on it, as its previous response says;
+/// the pointer and `PRESSED` while a pointer button is down on it, as its previous response says,
+/// but where the theme chooses at the release alone ([`View::held_at_rest`]);
 /// `SELECTED`, with `FOCUS_VISIBLE` where a key focused the side bar; `UNFOCUSED_VIEW` while the
 /// side bar or its window lacks the focus. In a disabled `Ui` `DISABLED`, and `SELECTED` with it.
 fn row_state(ui: &egui::Ui, id: egui::Id, selected: bool, view: View) -> WidgetState {
     // a row takes no focus: the side bar does
     let mut q = crate::look::pass_state(ui, id);
+    if view.held_at_rest {
+        q = q.difference(WidgetState::PRESSED);
+    }
     if selected {
         q = q.union(WidgetState::SELECTED);
     }

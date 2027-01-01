@@ -67,7 +67,12 @@ impl Window {
     }
 
     fn pass(&self, input: egui::RawInput) {
-        let _ = pass(&self.ctx, input, |ui| {
+        let _ = self.drawn(input);
+    }
+
+    /// What a pass with `input` draws.
+    fn drawn(&self, input: egui::RawInput) -> egui::FullOutput {
+        pass(&self.ctx, input, |ui| {
             ui.set_max_width(200.0);
             if self.led.get() {
                 self.before.set(Some(ui.button("Before").id));
@@ -95,7 +100,7 @@ impl Window {
                 .collect();
             self.bar.set(Some(shown.response.id));
             self.button.set(Some(ui.button("After").id));
-        });
+        })
     }
 
     /// A pass with `input`, then three idle ones.
@@ -368,6 +373,68 @@ fn a_press_chooses_when_its_model_does() -> TestResult {
             window.settle(input);
         }
         assert_eq!(window.page.get(), 1, "{model}: the right button");
+    }
+    Ok(())
+}
+
+/// `sidebar.selects_at_press` beats the model's own moment both ways (MAC-57.22): `true` shows the
+/// page at the press under GTK's model, `false` at the release under AppKit's and where no model
+/// is stated, the page shown before kept while the button is held and where it is let go on
+/// another item; macOS 27 states it and macOS 26 does not. Were the field not read, each model
+/// would show it at its own moment.
+#[test]
+fn the_theme_states_when_a_press_chooses() -> TestResult {
+    let patched = |model: &str, at_press: bool| {
+        let model = if model.is_empty() {
+            "[widgets.sidebar]\n"
+        } else {
+            model
+        };
+        let patch = format!("{model}selects_at_press = {at_press}\n");
+        patched_theme(Preset::Ios13, &patch)
+    };
+    for (what, theme, at_press) in [
+        ("GTK's, true", patched(GTK, true), true),
+        ("GTK's, false", patched(GTK, false), false),
+        ("AppKit's, true", patched(APP_KIT, true), true),
+        ("AppKit's, false", patched(APP_KIT, false), false),
+        ("none, false", patched("", false), false),
+        ("macOS 26", NtTheme::preset(Preset::MacosTahoe), true),
+        ("macOS 27", NtTheme::preset(Preset::MacosGoldenGate), false),
+    ] {
+        let window = Window::of(&theme, 400.0);
+        let (at, other) = (window.row(1)?.center(), window.row(5)?.center());
+        window.settle(pointer(at, true));
+        let held = if at_press { 1 } else { 3 };
+        assert_eq!(window.page.get(), held, "{what}: the press");
+        window.settle(pointer(at, false));
+        assert_eq!(window.page.get(), 1, "{what}: the release");
+        window.settle(pointer(other, true));
+        window.settle(pointer(at, false));
+        let left = if at_press { 5 } else { 1 };
+        assert_eq!(window.page.get(), left, "{what}: let go elsewhere");
+    }
+    Ok(())
+}
+
+/// A held item is drawn as at rest where the theme states `selects_at_press` `false`, whatever it
+/// states for a pressed one. Were the field not read, the held item would be red.
+#[test]
+fn a_held_item_is_drawn_as_at_rest_where_the_release_chooses() -> TestResult {
+    for at_press in [true, false] {
+        let patch = format!(
+            "{APP_KIT}selects_at_press = {at_press}\n\
+             [[widgets.sidebar.rules]]\nstates = [\"pressed\"]\nitem.fill = \"#ff0000\"\n"
+        );
+        let window = Window::of(&patched_theme(Preset::KdeBreeze, &patch), 400.0);
+        let at = window.row(5)?.center();
+        window.settle(pointer(at, true));
+        let drawn: Vec<egui::Color32> = rects(&window.drawn(idle()))
+            .into_iter()
+            .map(|rect| rect.fill)
+            .collect();
+        let red = egui::Color32::from_rgb(255, 0, 0);
+        assert_eq!(drawn.contains(&red), at_press, "{at_press}: {drawn:?}");
     }
     Ok(())
 }

@@ -339,6 +339,9 @@ impl CheckRow<'_> {
 /// the keys not measured are egui's own, and none reaches the list while a menu is open over it. Whether a
 /// press on a row gives the list the focus is `list.takes_focus_at_press`'s under every model but
 /// Qt's; where the theme states nothing of it, it does under these three and not under egui's own.
+/// Whether the left button chooses at its press or its release is `list.selects_at_press`'s
+/// before the model's: `false` (macOS 27, MAC-57.22) draws the held row as at rest and chooses it
+/// at the release over it.
 ///
 /// With no atlas installed, egui_extras' own table of one column in the calling `Ui`. With the
 /// feature `tables`.

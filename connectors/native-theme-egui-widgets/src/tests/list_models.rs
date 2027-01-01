@@ -50,8 +50,12 @@ impl Window {
         } else {
             Preset::Ios13
         };
+        Self::of(&patched_theme(preset, patch), mode, high)
+    }
+
+    fn of(theme: &NtTheme, mode: Option<Selection>, high: f32) -> Self {
         let window = Self {
-            ctx: installed_still(&patched_theme(preset, patch)),
+            ctx: installed_still(theme),
             mode,
             shown: Cell::new(None),
             high,
@@ -340,6 +344,54 @@ fn a_press_chooses_when_its_model_does() -> TestResult {
         window.click(2, egui::Modifiers::NONE)?;
         window.click(5, held)?;
         assert_eq!(window.selected(), want, "{held:?}");
+    }
+    Ok(())
+}
+
+/// `list.selects_at_press` beats the model's own moment both ways (MAC-57.22): `true` selects at
+/// the press under GTK's model and WinUI's, `false` at the release under AppKit's, the focus
+/// still coming at the press where the theme says so, the row selected before kept while the
+/// button is held and where it is let go on another row; macOS 27 states it and macOS 26 does
+/// not. Were the field not read, each model would select at its own moment.
+#[test]
+fn the_theme_states_when_a_press_selects() -> TestResult {
+    let stated = |model: &str, at_press: bool| format!("{model}selects_at_press = {at_press}\n");
+    let win_ui = "[widgets.list]\ninteraction = \"win_ui_list_view\"\n";
+    let taken = format!("{APP_KIT}takes_focus_at_press = true\n");
+    let of = |theme: &NtTheme| Window::of(theme, Some(Selection::Row), 480.0);
+    let patched = |patch: &str| of(&patched_theme(Preset::Adwaita, patch));
+    for (what, window, at_press) in [
+        ("GTK's, at the press", patched(&stated(GTK, true)), true),
+        ("GTK's, at the release", patched(&stated(GTK, false)), false),
+        ("WinUI's", patched(&stated(win_ui, true)), true),
+        ("AppKit's, true", patched(&stated(&taken, true)), true),
+        ("AppKit's, false", patched(&stated(&taken, false)), false),
+        ("macOS 26", of(&NtTheme::preset(Preset::MacosTahoe)), true),
+        (
+            "macOS 27",
+            of(&NtTheme::preset(Preset::MacosGoldenGate)),
+            false,
+        ),
+    ] {
+        window.click(2, egui::Modifiers::NONE)?;
+        assert_eq!(window.selected(), [2], "{what}: a click");
+        let (at, other) = (window.row(4)?.center(), window.row(6)?.center());
+        if let Some(before) = window.before.get() {
+            window.ctx.memory_mut(|m| m.request_focus(before));
+        }
+        window.settle(idle());
+        window.settle(pointer(at, true));
+        let held = if at_press { 4 } else { 2 };
+        assert_eq!(window.selected(), [held], "{what}: the press");
+        if what.starts_with("AppKit's") || what.starts_with("macOS") {
+            assert!(window.in_list(), "{what}: the focus at the press");
+        }
+        window.settle(pointer(at, false));
+        assert_eq!(window.selected(), [4], "{what}: the release");
+        window.settle(pointer(other, true));
+        window.settle(pointer(at, false));
+        let left = if at_press { 6 } else { 4 };
+        assert_eq!(window.selected(), [left], "{what}: let go elsewhere");
     }
     Ok(())
 }

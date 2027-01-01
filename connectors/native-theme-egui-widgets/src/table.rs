@@ -37,7 +37,7 @@ use native_theme_egui::{
 use crate::indicator::{
     Outline, clip_box, inset, item_focus_shapes, line_inset, under_line, under_side_line,
 };
-use crate::row_walk::Walk;
+use crate::row_walk::{Walk, at_release};
 use crate::{fade, layers, marks, motion, popups, reads, scope, text, views};
 
 /// A column's sort, which a sorted title shows ([`Look::title`]).
@@ -246,8 +246,10 @@ impl<'a> Table<'a> {
     /// the row over, where one row is selected too, and where several may be, Shift with a click
     /// or a key that moves selects the range from the anchor, the rest kept only with Ctrl held,
     /// and Ctrl+A every row, or none where every one is selected (E38, E40, E43). Columns are
-    /// left to the application there. Without a stated model the application's `selected`
-    /// stands, as without it.
+    /// left to the application there. Under the three a theme that states `list.selects_at_press`
+    /// has the left button select at its press or at its release as it says, whatever the model's
+    /// own moment, and `false` draws the held row as at rest (macOS 27, MAC-57.22). Without a
+    /// stated model the application's `selected` stands, as without it.
     pub fn selection(mut self, selection: Selection) -> Self {
         self.selection = Some(selection);
         self
@@ -2186,6 +2188,8 @@ fn show_themed<R>(
             qt,
             walk,
             takes_focus,
+            at_release: !qt && at_release(r.list.selects_at_press, walk),
+            held_at_rest: !qt && r.list.selects_at_press == Some(false),
             shown_row: Cell::new(None),
             reveal_wait: views::reveal_wait(&r.timings)
                 .filter(|_| qt || walk == Some(Walk::AppKit)),
@@ -3771,6 +3775,11 @@ pub struct Look {
     walk: Option<Walk>,
     /// Whether a press on a row gives the view the focus (`list.takes_focus_at_press`).
     takes_focus: Option<bool>,
+    /// Whether the left button chooses at its release where the view runs no Qt model
+    /// ([`at_release`]), and whether a held row is drawn as at rest, as a theme that states
+    /// `list.selects_at_press` `false` has it.
+    at_release: bool,
+    held_at_rest: bool,
     /// The first row the application showed selected of those this pass laid.
     shown_row: Cell<Option<usize>>,
     /// How long the wait a press on a row starts lasts, in seconds ([`Cursor::wait`],
@@ -4125,6 +4134,8 @@ impl Look {
             qt: false,
             walk: None,
             takes_focus: None,
+            at_release: false,
+            held_at_rest: false,
             shown_row: Cell::new(None),
             reveal_wait: None,
             body_top: Cell::new(None),
@@ -4434,7 +4445,9 @@ impl Look {
     /// key's click ([`Rows::clicked_by_key`]) and an assistive technology's (an AccessKit
     /// `Click`, which egui reports as a click by no button) still choose. All that where the theme
     /// states `list.interaction` `QtItemView`; where it states none, the row a left press went
-    /// down on, whatever its selection and the press before. Of several presses in one pass
+    /// down on, whatever its selection and the press before, but none where it states
+    /// `list.selects_at_press` `false`, nor under a model that chooses at the release
+    /// ([`Look::chosen_by_release`]). Of several presses in one pass
     /// (a slow frame), the last; where the pass holds [`Look::chosen_by_release`] too, the
     /// release came before this press. `None` in every other pass, on a disabled row and
     /// without an atlas.
@@ -4476,8 +4489,9 @@ impl Look {
     /// and [`Look::chosen_by_press`] both, the release came first. The pressed row is drawn
     /// pressed at its new place where rows were inserted or reordered during the hold, and a
     /// release over it there chooses it, its row's response reporting the click (not
-    /// measured). `None` in every other pass, where the theme states no `list.interaction` and
-    /// without an atlas.
+    /// measured). Where the theme runs no Qt view, the row a left click ended on, under a model
+    /// that chooses at the release or `list.selects_at_press` `false`. `None` in every other pass
+    /// and without an atlas.
     #[must_use]
     pub fn chosen_by_release(&self) -> Option<usize> {
         self.by_release.get()
@@ -6072,7 +6086,7 @@ impl Rows<'_> {
             });
             let button = button.filter(|_| held || tapped);
             if let Some(button) = button {
-                let chose = button == Primary && !self.look.walk.is_some_and(Walk::at_release);
+                let chose = button == Primary && !self.look.at_release;
                 self.look.by_press.set(Some((index, button, chose)));
             }
             if !disabled {
@@ -6284,7 +6298,7 @@ impl Rows<'_> {
         if hovered {
             state = state.union(WidgetState::HOVER);
         }
-        if held {
+        if held && !self.look.held_at_rest {
             state = state.union(WidgetState::PRESSED);
             #[cfg(test)]
             self.look.drawn_pressed.borrow_mut().push(index);
