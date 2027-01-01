@@ -11,8 +11,10 @@ use iced_widget::pane_grid::{Axis, Node, Pane, Split, State};
 use native_theme::{PartStated, ResolvedTheme, WidgetState};
 
 use super::text_field::{state_mut, state_of};
+use crate::fade::{PartFades, PartMoves, ShownPart};
 use crate::paint::bar::Bar;
-use crate::{Mapped, Unmapped};
+use crate::paint::{Look, paint_part};
+use crate::{Mapped, Unmapped, fill_of};
 
 /// [`super::pane_grid_lines`] with the splitter's mark in the middle of
 /// each split of `state`, the state `grid` was made of: `splitter.grip`'s
@@ -23,6 +25,13 @@ use crate::{Mapped, Unmapped};
 /// `on_resize` took, `None` for a grid without one, whose marks and lines
 /// are drawn at `DISABLED`. A theme that states no fill for the mark draws none, and a
 /// maximized pane shows none.
+///
+/// The mark and the line between the panes go from one state's look to the
+/// next's each by the fades its part states, else by its transition. On its
+/// way the line is drawn over iced's own, which is in
+/// `splitter.handle(HOVER).fill` at once where the grid takes
+/// [`crate::styles::pane_grid`]; one of which the theme leaves a state's fill
+/// unstated changes at once.
 ///
 /// iced's `PaneGrid` has no place for a mark on a split and keeps its state
 /// to itself, which is why both are asked for again.
@@ -42,14 +51,17 @@ where
     Message: 'a,
     Renderer: iced_core::Renderer + 'a,
 {
-    let [rest, hover, pressed] = match leeway {
-        Some(_) => [
-            WidgetState::NONE,
-            WidgetState::HOVER,
-            WidgetState::HOVER | WidgetState::PRESSED,
-        ],
-        None => [WidgetState::DISABLED; 3],
+    let (states, motions) = match leeway {
+        Some(_) => (STATES, Motions::of(r)),
+        None => {
+            let none = Motions {
+                line: None,
+                mark: None,
+            };
+            ([WidgetState::DISABLED; 3], none)
+        }
     };
+    let [rest, hover, pressed] = states;
     let looks = [grip(r, rest)?, grip(r, hover)?, grip(r, pressed)?];
     let node = match state.maximized() {
         Some(_) => None,
@@ -63,6 +75,7 @@ where
             panes,
             leeway,
             looks,
+            motions,
         })
     })
 }
@@ -77,6 +90,57 @@ pub(crate) fn grip(r: &ResolvedTheme, state: WidgetState) -> Mapped<Option<Bar>>
     Bar::of(&part, "splitter.grip(..)")
 }
 
+/// A split's states in a grid that is resized: at rest, under the pointer and
+/// dragged.
+const STATES: [WidgetState; 3] = [
+    WidgetState::NONE,
+    WidgetState::HOVER,
+    WidgetState::HOVER.union(WidgetState::PRESSED),
+];
+
+/// The index in [`STATES`] of a split's `state`.
+fn place(state: WidgetState) -> Option<usize> {
+    STATES.iter().position(|one| *one == state)
+}
+
+/// How a split's line and its mark go from one state's look to the next's.
+struct Motions {
+    /// The line's, and its look in each of [`STATES`]; `None` at once.
+    line: Option<(PartMoves, [Look; 3])>,
+    mark: Option<PartMoves>,
+}
+
+impl Motions {
+    /// Those of `r`: of the line only where the theme states its fill in each
+    /// state, as iced's own colour stands in for one it leaves unstated.
+    fn of(r: &ResolvedTheme) -> Self {
+        let homes = (
+            "splitter.handle(NONE).transition",
+            "splitter.handle(NONE).fades",
+        );
+        let line = PartMoves::of(r, homes, STATES, |state| r.splitter.handle(state));
+        let line = line.and_then(|moves| {
+            let fill = |state| fill_of(&r.splitter.handle(state), "splitter.handle(..).fill");
+            let [rest, hover, pressed] = STATES.map(|state| fill(state).ok().flatten());
+            let looks = [rest?, hover?, pressed?].map(|color| super::lines_look(Some(color)));
+            Some((moves, looks))
+        });
+        let homes = (
+            "splitter.grip(NONE).transition",
+            "splitter.grip(NONE).fades",
+        );
+        Self {
+            line,
+            mark: PartMoves::of(r, homes, STATES, |state| r.splitter.grip(state)),
+        }
+    }
+}
+
+/// Reads the motion of the splits of `r`, for [`super::transitions_unmapped`].
+pub(super) fn read_motions(r: &ResolvedTheme) {
+    let _ = Motions::of(r);
+}
+
 /// A pane grid with a mark on each of its splits.
 struct Gripped<'a, Message, Renderer> {
     grid: Element<'a, Message, Theme, Renderer>,
@@ -85,8 +149,10 @@ struct Gripped<'a, Message, Renderer> {
     /// The panes in the order the grid lays them out.
     panes: Vec<Pane>,
     leeway: Option<f32>,
-    /// The mark at rest, under the pointer and dragged.
+    /// The mark in each of [`STATES`].
     looks: [Option<Bar>; 3],
+    /// None in a grid that is not resized.
+    motions: Motions,
 }
 
 /// A split and the gap it leaves between its panes.
@@ -106,6 +172,20 @@ struct Hold {
     held: Option<Split>,
     /// What the last frame showed.
     drawn: Option<Taken>,
+    /// The ways of the lines and of the marks, by the splits' places in `of`.
+    lines: PartFades,
+    marks: PartFades,
+    of: Vec<Split>,
+}
+
+/// The state of `split` where `taken` is the one under the pointer.
+fn state_in(taken: Taken, split: Split) -> WidgetState {
+    let [rest, hover, pressed] = STATES;
+    match taken {
+        Some((at, true)) if at == split => pressed,
+        Some((at, false)) if at == split => hover,
+        _ => rest,
+    }
 }
 
 /// The box of `node`'s panes, each of which lies where `panes` says, its
@@ -186,6 +266,41 @@ impl<Message, Renderer: iced_core::Renderer> Gripped<'_, Message, Renderer> {
             let _ = region(node, &panes, &mut lines);
         }
         lines
+    }
+
+    /// What the split at `line`, the one at `index`, draws where `taken` is
+    /// the split under the pointer: its line while that is on its way, and
+    /// its mark.
+    fn parts(
+        &self,
+        hold: Option<&Hold>,
+        (index, line): (usize, &Line),
+        taken: Taken,
+    ) -> (Option<Look>, Option<Bar>) {
+        let state = state_in(taken, line.split);
+        let way = self.motions.line.as_ref().and_then(|(moves, looks)| {
+            let [rest, ..] = looks;
+            let look = |state| place(state).and_then(|at| looks.get(at)).unwrap_or(rest);
+            (hold?.lines).look(index, Some(moves), state, |state| look(state).clone())
+        });
+        let mark = |state| place(state).and_then(|at| self.looks.get(at)?.as_ref());
+        let own = mark(state);
+        let Some(shape) = own.or_else(|| self.looks.iter().flatten().next()) else {
+            return (way, None);
+        };
+        let moved = hold.and_then(|hold| {
+            (hold.marks).look(index, self.motions.mark.as_ref(), state, |state| {
+                mark(state).map_or_else(
+                    || shape.look().clone().cleared(),
+                    |mark| mark.look().clone(),
+                )
+            })
+        });
+        let mark = match moved {
+            Some(look) => Some(shape.in_look(look)),
+            None => own.cloned(),
+        };
+        (way, mark)
     }
 
     /// The split held, else the one under the pointer.
@@ -287,33 +402,33 @@ where
                 .as_widget()
                 .draw(child, renderer, theme, style, layout, cursor, viewport);
         }
-        if self.looks.iter().all(Option::is_none) {
+        if self.looks.iter().all(Option::is_none) && self.motions.line.is_none() {
             return;
         }
         let lines = self.lines(layout);
         let taken = self.taken(tree, &lines, layout, cursor, viewport, renderer);
-        let [rest, hover, pressed] = &self.looks;
-        let marks: Vec<(&Bar, Rectangle)> = lines
-            .iter()
-            .filter_map(|line| {
-                let look = match taken {
-                    Some((split, true)) if split == line.split => pressed,
-                    Some((split, false)) if split == line.split => hover,
-                    _ => rest,
-                };
-                let look = look.as_ref()?;
-                let bounds = match line.axis {
-                    Axis::Vertical => look.centred(line.gap),
-                    Axis::Horizontal => look.centred_turned(line.gap),
-                }?;
-                Some((look, bounds))
-            })
-            .collect();
+        let hold = state_of::<Hold>(tree);
+        let (mut ways, mut marks) = (Vec::new(), Vec::new());
+        for (index, line) in lines.iter().enumerate() {
+            let (way, mark) = self.parts(hold, (index, line), taken);
+            ways.extend(way.map(|look| (look, line.gap)));
+            let Some(mark) = mark else {
+                continue;
+            };
+            let bounds = match line.axis {
+                Axis::Vertical => mark.centred(line.gap),
+                Axis::Horizontal => mark.centred_turned(line.gap),
+            };
+            marks.extend(bounds.map(|bounds| (mark, bounds)));
+        }
         // Over what the panes show, which iced draws above a layer's quads.
-        if !marks.is_empty()
+        if !(ways.is_empty() && marks.is_empty())
             && let Some(clip) = layout.bounds().intersection(viewport)
         {
             renderer.with_layer(clip, |renderer| {
+                for (look, bounds) in ways {
+                    paint_part(renderer, bounds, &look);
+                }
                 for (look, bounds) in marks {
                     look.paint(renderer, Some(bounds));
                 }
@@ -356,8 +471,31 @@ where
         }
         let taken = self.taken(tree, &lines, layout, cursor, viewport, renderer);
         if let Some(hold) = state_mut::<Hold>(tree) {
-            if let Event::Window(window::Event::RedrawRequested(_)) = event {
+            if let Event::Window(window::Event::RedrawRequested(now)) = event {
                 hold.drawn = Some(taken);
+                if !lines
+                    .iter()
+                    .map(|line| line.split)
+                    .eq(hold.of.iter().copied())
+                {
+                    hold.of = lines.iter().map(|line| line.split).collect();
+                    hold.lines.clear();
+                    hold.marks.clear();
+                }
+                let shown = |moves| {
+                    (lines.iter().enumerate()).map(move |(index, line)| ShownPart {
+                        index,
+                        state: state_in(taken, line.split),
+                        moves,
+                    })
+                };
+                let rest = WidgetState::NONE;
+                let line = self.motions.line.as_ref().map(|(moves, _)| moves);
+                let line_runs = hold.lines.frame(rest, shown(line), *now);
+                let mark = self.motions.mark.as_ref();
+                if hold.marks.frame(rest, shown(mark), *now) || line_runs {
+                    shell.request_redraw();
+                }
             } else if hold.drawn.is_some_and(|last| last != taken) {
                 shell.request_redraw();
             }

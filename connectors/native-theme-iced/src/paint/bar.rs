@@ -44,6 +44,19 @@ impl Bar {
         }))
     }
 
+    /// What it is painted in.
+    pub(crate) fn look(&self) -> &Look {
+        &self.look
+    }
+
+    /// This bar painted in `look`.
+    pub(crate) fn in_look(&self, look: Look) -> Self {
+        Self {
+            look,
+            ..self.clone()
+        }
+    }
+
     /// This bar drawn at `opacity` ([`Look::at_opacity`]).
     pub(crate) fn at_opacity(self, opacity: f32) -> Self {
         Self {

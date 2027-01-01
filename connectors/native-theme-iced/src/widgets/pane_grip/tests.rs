@@ -127,6 +127,47 @@ fn a_grid_without_a_split_to_take_has_no_live_mark() -> TestResult {
     Ok(())
 }
 
+/// The line between two panes, and the mark on it, each go from white to the
+/// red of a split under the pointer by their transitions, 100 ms, and the
+/// grid asks for frames only until they are there. At once, each is red at
+/// the first frame.
+#[test]
+fn a_line_and_its_mark_go_along_their_transitions() -> TestResult {
+    use crate::widgets::text_field::tests::{Timed, assert_between, reddened};
+    use native_theme::Preset;
+
+    let hover = WidgetState::HOVER;
+    let line = reddened(Preset::KdeBreeze, hover, |patch, states, part| {
+        patch.splitter(SplitterRule::new().states(states).handle(part))
+    });
+    let mark = reddened(Preset::KdeBreeze, hover, |patch, states, part| {
+        let part = (part.min_size([Some(6.0), Some(20.0)])).corners(Corners::uniform(0.0));
+        patch.splitter(SplitterRule::new().states(states).grip(part))
+    });
+    let state = panes()?;
+    let [away, over] = [
+        mouse::Cursor::Unavailable,
+        mouse::Cursor::Available(Point::new(200.0, 20.0)),
+    ];
+    for (mut r, [x, y], what) in [(line, [200, 20], "the line"), (mark, SIDE, "the mark")] {
+        r.splitter.divider_width = 4.0;
+        let grid = grid(&state, Some(LEEWAY)).style(crate::styles::pane_grid(&r)?);
+        let mut timed = Timed::new(pane_grid_splits(&r, &state, Some(LEEWAY), grid)?, SIZE)?;
+        for (ms, cursor, share, runs) in [
+            (0, away, 0.0, false),
+            (1000, over, 0.0, true),
+            (1050, over, 0.5, true),
+            (1200, over, 1.0, false),
+        ] {
+            let frame = timed.at(ms, cursor);
+            let what = format!("{what}, {ms}");
+            assert_between(frame.px((x, y)), [255; 3], RED, share, &what);
+            assert_eq!(frame.redraw, runs, "{what}");
+        }
+    }
+    Ok(())
+}
+
 /// A theme that states no mark draws the lines alone, as
 /// [`crate::widgets::pane_grid_lines`]; a mark without a size is told.
 #[test]

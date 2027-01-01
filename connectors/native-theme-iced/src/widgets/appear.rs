@@ -281,8 +281,7 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 /// `MotionPreference::Full` any fade of it that names a property is named:
 /// a drop-down's arrow and the box behind it, a menu's panel, items, separators
 /// and icons, a menu bar's bar and items, a segmented control's track, an
-/// expander's frame and arrow, a radio button's dot, a splitter's
-/// handle, a
+/// expander's frame and arrow, a radio button's dot, a
 /// slider's and a scroll bar's groove, a tool bar, a status bar, a
 /// dialog's panel, a link's box, the window's frame, with the `iced_aw`
 /// feature the date picker's panel and a badge, and every other part a
@@ -332,6 +331,7 @@ fn read_motions(r: &ResolvedTheme) {
     }
     let _ = super::drop_down::drop_down_look(r);
     let _ = super::segmented::segmented_look(r);
+    super::pane_grip::read_motions(r);
     let _ = super::text_field::FieldFades::input(r);
     let _ = super::text_field::FieldFades::text_area(r);
     let _ = super::steps::step_arrow_fades(r);
@@ -486,7 +486,7 @@ const POINTERS: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, Widge
 /// a radio button's dot ([`RADIO_DOT`]), a message's box
 /// ([`MESSAGE_KINDS`]) and the parts only `iced_aw`'s widgets draw, read
 /// beside them.
-const STILL_PARTS: [((&str, &str), Part); 32] = [
+const STILL_PARTS: [((&str, &str), Part); 31] = [
     (
         (
             "card.container(NONE).transition",
@@ -651,13 +651,6 @@ const STILL_PARTS: [((&str, &str), Part); 32] = [
     (
         ("slider.tick(NONE).transition", "slider.tick(NONE).fades"),
         |r, s| r.slider.tick(s),
-    ),
-    (
-        (
-            "splitter.handle(NONE).transition",
-            "splitter.handle(NONE).fades",
-        ),
-        |r, s| r.splitter.handle(s),
     ),
     (
         ("tab.bar(NONE).transition", "tab.bar(NONE).fades"),
@@ -1097,11 +1090,12 @@ mod tests {
     /// its fill: a segment of a segmented control, a drop-down's field and
     /// its rows, a list's, a table's and a side bar's rows, a number field's
     /// step buttons, an expander's header, a tab bar's indicator and scroll
-    /// buttons. Without the code each is named.
+    /// buttons, a splitter's line. Without the code each is named.
     #[test]
     fn a_part_that_moves_names_neither() {
         use native_theme::{
-            ExpanderRule, InputRule, ListRule, SegmentedControlRule, SidebarRule, TabRule,
+            ExpanderRule, InputRule, ListRule, SegmentedControlRule, SidebarRule, SplitterRule,
+            TabRule,
         };
         let moving = |p: &dyn Fn() -> PartPatch| {
             let rows = ListRule::new().row(p()).highlight(p()).item_focus(p());
@@ -1113,6 +1107,7 @@ mod tests {
                     .input(InputRule::new().step_button(p()))
                     .expander(ExpanderRule::new().header(p()).arrow_button(p()))
                     .tab(TabRule::new().indicator(p()).scroll_button(p()))
+                    .splitter(SplitterRule::new().handle(p()).grip(p()))
                     .sidebar(SidebarRule::new().item(p()).item_focus(p())),
             )
         };
