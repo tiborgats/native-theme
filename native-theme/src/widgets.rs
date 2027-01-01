@@ -1836,7 +1836,10 @@ pub enum TooltipDismissal {
     /// * **The window losing the focus** closes it where its control has the
     ///   keyboard focus, as the focus leaves that too, and not elsewhere.
     /// * **The same control** has no tooltip after such a closing before the
-    ///   pointer has left it and come back.
+    ///   pointer has left it and come back. Where it lies in a container with
+    ///   a tooltip of its own, the pointer's next move starts the wait for
+    ///   the container's, after every such closing but Ctrl's: until the
+    ///   pointer leaves the control, neither comes after Ctrl.
     /// * **The time in which the next tooltip comes sooner**
     ///   ([`UiTimings::tooltip_reshow_ms`](crate::UiTimings::tooltip_reshow_ms))
     ///   counts from the closing, whatever closed it: a press, a key or a
