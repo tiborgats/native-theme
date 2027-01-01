@@ -306,6 +306,45 @@ fn a_disabled_checked_toolbar_button_takes_the_disabled_checked_fill() -> TestRe
     Ok(())
 }
 
+/// A disabled toolbar button is lettered in the theme's answer for the state
+/// it is in: `toolbar.button_label(DISABLED)`'s off, `(DISABLED |
+/// CHECKED)`'s checked, as windows-11 and adwaita state them apart. Without
+/// the code both are `(DISABLED)`'s.
+#[test]
+fn a_disabled_checked_toolbar_button_takes_the_disabled_checked_label() -> TestResult {
+    use iced_widget::button::Status;
+    let patch = ThemePatch::new()
+        .toolbar(
+            ToolbarRule::new()
+                .states(WidgetState::DISABLED)
+                .button_label(TextPatch::new().color(DISTINCT)),
+        )
+        .toolbar(
+            ToolbarRule::new()
+                .states(WidgetState::DISABLED | WidgetState::CHECKED)
+                .button_label(TextPatch::new().color(LABEL)),
+        );
+    for (preset, r) in every_preset_with(&patch) {
+        let theme = to_theme(&r)?;
+        for (checked, label) in [(false, DISTINCT), (true, LABEL)] {
+            assert_eq!(
+                super::toolbar_button(&r, checked)?(&theme, Status::Disabled).text_color,
+                to_color(label),
+                "{preset:?} checked {checked}"
+            );
+        }
+    }
+    for (preset, r) in every_preset() {
+        let theme = to_theme(&r)?;
+        let [off, on] = [false, true].map(|checked| {
+            super::toolbar_button(&r, checked).map(|s| s(&theme, Status::Disabled).text_color)
+        });
+        let apart = matches!(preset, Preset::Adwaita | Preset::Windows11);
+        assert_eq!(off? != on?, apart, "{preset:?}");
+    }
+    Ok(())
+}
+
 /// A disabled checked toolbar button is outlined in the theme's answer for
 /// `DISABLED | CHECKED`, at its width, where the theme states the stroke for
 /// `CHECKED` or for `DISABLED` by the spec's two queries (spec §2,

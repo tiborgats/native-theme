@@ -903,6 +903,9 @@ pub(crate) struct ToolbarLabels {
     pub pressed: Option<Color>,
     pub checked: Option<Color>,
     pub disabled: Option<Color>,
+    /// A disabled checked button's, `toolbar.button_label(DISABLED |
+    /// CHECKED)`'s, where a rule for `DISABLED` states one.
+    pub checked_disabled: Option<Color>,
 }
 
 /// [`crate::styles::toolbar_button`] of what it reads.
@@ -1034,7 +1037,7 @@ pub(crate) fn toolbar_button_from(
             ),
             (true, Status::Disabled) => (
                 checked_disabled,
-                disabled_label,
+                l.checked_disabled.unwrap_or(disabled_label),
                 checked_disabled_stroke.map(|s| s.line),
                 checked_disabled_stroke.map(|s| s.width),
             ),

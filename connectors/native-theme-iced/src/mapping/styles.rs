@@ -507,10 +507,11 @@ fn checked_states<V: Default>(
 
 /// [`ToolbarButtonSource`] of the 0.8.0 model: a checked button's fill and
 /// label under the pointer and pressed as [`checked_states`] reads them,
-/// and a disabled one's fill the theme's answer for the state it is in,
-/// `DISABLED | CHECKED` where checked.
+/// and a disabled one's fill and label the theme's answers for the state it
+/// is in, `DISABLED | CHECKED` where checked.
 fn toolbar_button_source(r: &ResolvedTheme) -> Mapped<ToolbarButtonSource> {
     let t = &r.toolbar;
+    let both = WidgetState::DISABLED | WidgetState::CHECKED;
     let hover = t.button(WidgetState::HOVER);
     let checked = t.button(WidgetState::CHECKED);
     let checked_background = state_fill_of(&checked, "toolbar.button(CHECKED).fill")?;
@@ -526,7 +527,7 @@ fn toolbar_button_source(r: &ResolvedTheme) -> Mapped<ToolbarButtonSource> {
             "toolbar.button(DISABLED).fill",
         )?,
         checked_disabled_background: fill_of(
-            &t.button(WidgetState::DISABLED | WidgetState::CHECKED),
+            &t.button(both),
             "toolbar.button(DISABLED|CHECKED).fill",
         )?,
         hover_background: state_layer(&hover, "toolbar.button(HOVER).fill")?,
@@ -573,6 +574,16 @@ fn toolbar_button_source(r: &ResolvedTheme) -> Mapped<ToolbarButtonSource> {
                 &t.button_label(WidgetState::DISABLED),
                 "toolbar.button_label(DISABLED).color",
             )?,
+            checked_disabled: t
+                .button_label(WidgetState::DISABLED)
+                .from_state
+                .union(
+                    t.button_label(asking(both, WidgetState::DISABLED))
+                        .from_state,
+                )
+                .contains(TextStated::COLOR)
+                .then(|| text_color_of(&t.button_label(both)))
+                .flatten(),
         },
     })
 }
@@ -682,7 +693,9 @@ pub fn button_toggle(
 /// `toolbar.button(PRESSED)`'s where a rule states it, else iced's own
 /// (spec §10, rule 0), never the push button's. The labels are
 /// `toolbar.button_label(<state>)`'s: at rest where stated, else iced's
-/// own; another state's where a rule states it, else as iced's own class
+/// own; another state's where a rule states it, a disabled checked one's
+/// that of `(DISABLED | CHECKED)` where a rule states one for `DISABLED`,
+/// else as iced's own class
 /// derives it from the label at rest, never the push button's. The outline
 /// is the toolbar button's own (spec §5, the toolbar's `button` part):
 /// `toolbar.button(NONE)`'s stroke, iced's own neutral class's where
