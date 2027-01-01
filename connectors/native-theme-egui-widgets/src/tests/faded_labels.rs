@@ -490,7 +490,8 @@ fn a_drop_down_fades_with_an_opaque_field() -> TestResult {
 }
 
 /// The colours of the marks drawn: a path's, and where there is none a mesh's. A path wider than a
-/// mark is a box on the continuous curve or a header's ground (macos-golden-gate).
+/// mark is a box on the continuous curve or a header's ground, a mesh so the line along a header's
+/// edge (macos-golden-gate).
 fn marks(out: &egui::FullOutput) -> Vec<Color> {
     const WIDEST: f32 = 30.0;
     let shapes = flat(&out.shapes);
@@ -503,6 +504,7 @@ fn marks(out: &egui::FullOutput) -> Vec<Color> {
         _ => None,
     };
     let mesh = |s: &egui::Shape| match s {
+        egui::Shape::Mesh(m) if m.calc_bounds().width() > WIDEST => None,
         egui::Shape::Mesh(m) => m.vertices.iter().map(|v| v.color).max_by_key(Color::a),
         _ => None,
     };

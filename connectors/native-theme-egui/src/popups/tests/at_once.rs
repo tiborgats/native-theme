@@ -52,6 +52,36 @@ fn a_popup_with_no_time_is_whole_in_its_first_frame() -> TestResult {
     Ok(())
 }
 
+/// A transition shorter than egui's own fade, here 50 ms of its 100, brings a popup in by its own
+/// curve, above egui's, and the popup is whole once it is over. Were egui's fade a bound, each
+/// reading would be lower: 0.47, 0.72 and 0.89.
+#[test]
+fn a_transition_shorter_than_eguis_fade_is_its_own() -> TestResult {
+    let short = Transition {
+        duration_ms: 50,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    };
+    let panel = || PartPatch::new().transition(Some(short));
+    let patch = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().popover(PopoverPatch::new().panel(panel())))
+        .menu(MenuRule::new().panel(panel()))
+        .combo_box(ComboBoxRule::new().list(panel()));
+    let theme = Theme::preset(Preset::KdeBreeze).with_patch(patch);
+    for role in ROLES {
+        for ms in [22.0_f32, 42.0, 62.0] {
+            let ctx = installed(&theme)?;
+            let want = ((ms + STEP_MS as f32 / 2.0) / 50.0).min(1.0);
+            let got = seen(&ctx, role, f64::from(ms));
+            assert!(
+                (got - want).abs() < 0.02,
+                "{role:?} at {ms} ms: {got}, not {want}"
+            );
+        }
+    }
+    Ok(())
+}
+
 /// A popup of whose coming the theme says nothing comes as egui's do: macOS' menus and lists, which
 /// do not take its popovers' spring, and windows-11's popovers. Were an unstated transition read as
 /// none, each would be whole at once.

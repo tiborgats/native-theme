@@ -2108,6 +2108,14 @@ fn on_place(drawn: egui::Rect, place: egui::Rect) -> bool {
     drawn.min.distance(place.min) < 1e-4 && drawn.max.distance(place.max) < 1e-4
 }
 
+/// Whether the frame `drawn` lies on `place`, or on that in whole device pixels, as the connector
+/// lays one on the continuous curve (`native_theme_egui::part_box`).
+fn framed_at(harness: &Harness<'_, App>, drawn: egui::Rect, place: egui::Rect) -> bool {
+    let ppp = harness.ctx.pixels_per_point();
+    let whole = egui::emath::GuiRounding::round_to_pixels(place, ppp);
+    near_rect(drawn, place) || near_rect(drawn, whole)
+}
+
 /// The Basic page's primary button is outlined at rest in the pen the theme states for the
 /// primary variant, `button.body(NONE; variant=Primary).stroke`, not in the push button's, and
 /// its Widget Info routes that home to the call that draws it.
@@ -23108,31 +23116,34 @@ fn a_toolbar_button_at_rest_is_the_stated_capsule() -> Result<(), String> {
         let Some(place) = harness.state().registry.places().get(id).copied() else {
             return false;
         };
-        harness
-            .output()
-            .shapes
-            .iter()
-            .any(|clipped| match &clipped.shape {
-                egui::Shape::Rect(r) => {
-                    let egui::CornerRadius { nw, ne, sw, se } = r.corner_radius;
-                    r.fill == egui::Color32::WHITE
-                        && [nw, ne, sw, se]
-                            .iter()
-                            .all(|corner| 2.0 * f32::from(*corner) >= r.rect.height())
-                        && place.contains_rect(r.rect)
-                }
-                // one that is not square, on the continuous curve, far in from the box's corners
-                egui::Shape::Path(path) => {
-                    let drawn = path_outline(path);
-                    let corner = drawn.left_top();
-                    path.fill == egui::Color32::WHITE
-                        && place.expand(1e-3).contains_rect(drawn)
-                        && near(drawn.height(), place.height())
-                        && (path.points.iter())
-                            .all(|at| at.distance(corner) > 0.15 * drawn.height())
-                }
-                _ => false,
+        flat_shapes(harness).iter().any(|shape| match shape {
+            egui::Shape::Rect(r) => {
+                let egui::CornerRadius { nw, ne, sw, se } = r.corner_radius;
+                r.fill == egui::Color32::WHITE
+                    && [nw, ne, sw, se]
+                        .iter()
+                        .all(|corner| 2.0 * f32::from(*corner) >= r.rect.height())
+                    && place.contains_rect(r.rect)
+            }
+            // one that is not square, on the continuous curve, far in from the box's corners
+            egui::Shape::Path(path) => {
+                let drawn = path_outline(path);
+                let corner = drawn.left_top();
+                path.fill == egui::Color32::WHITE
+                    && framed_at(harness, drawn, place)
+                    && (path.points.iter()).all(|at| at.distance(corner) > 0.15 * drawn.height())
+            }
+            _ => false,
+        })
+    };
+    let near = |harness: &Harness<'_, App>, id: &str| -> Vec<_> {
+        let place = harness.state().registry.places().get(id).copied();
+        flat_shapes(harness)
+            .into_iter()
+            .filter(|s| {
+                place.is_some_and(|p| p.expand(2.0).contains_rect(s.visual_bounding_rect()))
             })
+            .collect()
     };
     let ids = ["basic.icons.copy", "chrome.toolbar.command_palette"];
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "macos-tahoe");
@@ -23142,7 +23153,8 @@ fn a_toolbar_button_at_rest_is_the_stated_capsule() -> Result<(), String> {
     for id in ids {
         assert!(
             capsule(&harness, id),
-            "macos-tahoe light: {id} at rest is not the white capsule"
+            "macos-tahoe light: {id} at rest is not the white capsule, but {:?}",
+            near(&harness, id)
         );
         assert!(
             every_record_notes(&harness, id, &[crate::demo::TOOL_REST_NOTE.0]),
@@ -24244,11 +24256,17 @@ fn the_basic_icon_buttons_are_the_toolbars_gap_apart_and_outlined_on_hover() -> 
         let frame = shapes
             .iter()
             .filter_map(|clipped| as_rect_shape(&clipped.shape))
-            .find_map(|(s, _)| near_rect(s.rect, copy).then_some(s.stroke))
+            .find_map(|(s, _)| framed_at(&harness, s.rect, copy).then_some(s.stroke))
             // macos-golden-gate's sides differ in their colour, not their width
             .or_else(|| sided_at(&harness, copy).map(|(_, [top, ..])| top))
             .ok_or_else(|| {
-                format!("{preset}: Copy's frame is not painted on its place {copy:?}")
+                let near: Vec<_> = flat_shapes(&harness)
+                    .iter()
+                    .filter_map(as_rect_shape)
+                    .filter(|(s, _)| copy.expand(8.0).contains_rect(s.rect))
+                    .map(|(s, _)| (s.rect, s.fill))
+                    .collect();
+                format!("{preset}: Copy's frame is not painted on its place {copy:?}, but {near:?}")
             })?;
         let frame = stated_width(frame, &toolbar, harness.ctx.pixels_per_point());
         let (label, text_height) = shapes
@@ -24328,7 +24346,7 @@ fn the_basic_tool_buttons_are_one_size() -> Result<(), String> {
             .shapes
             .iter()
             .filter_map(|clipped| as_rect_shape(&clipped.shape))
-            .find_map(|(s, _)| near_rect(s.rect, rect).then_some(s.stroke))
+            .find_map(|(s, _)| framed_at(harness, s.rect, rect).then_some(s.stroke))
             // windows-11's checked sides differ in their colour, not their width
             .or_else(|| sided_at(harness, rect).map(|(_, [top, ..])| top))
     };

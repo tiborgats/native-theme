@@ -1034,8 +1034,7 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   presets' menus, drop-down lists and tooltips, windows-11's popovers and
   tooltips and every popup of ios-13 and material-3 fade in as egui fades every
   `Area`, over `Style::animation_time`; no source states how the platform's
-  appear. Nor does a stated transition that is shorter than that fade, one of
-  0 ms excepted, bring a popup in faster than it.
+  appear.
 - **Qt's pixels where the theme states them:** a stroke thinner than a device
   pixel is laid as Qt's thin pen, a tab's focus line and a current tab below
   scale 1 as Breeze's Qt lays them, only where the theme states

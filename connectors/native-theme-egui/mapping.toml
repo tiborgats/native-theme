@@ -8735,6 +8735,12 @@ sub_tag   = "egui-limited"
 upstream  = "egui: a calendar; native-theme-egui-widgets' DatePicker lays its days on its popup, whose frame is calendar.popup, and which comes and goes as a menu does (menu.panel's transition)"
 
 [[groups]]
+homes     = ["tree.*"]
+verdict   = "unmappable"
+sub_tag   = "egui-limited"
+upstream  = "egui: a tree; neither egui, egui_extras nor native-theme-egui-widgets has one, so nothing draws its levels, its arrow, its lines or how its rows come and go; an application that lays its own reads them from the resolved theme"
+
+[[groups]]
 homes     = ["*.max_size[*]"]
 verdict   = "unmappable"
 sub_tag   = "egui-limited"

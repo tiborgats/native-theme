@@ -586,6 +586,9 @@ egui_extras' own `TableBuilder::striped`.
 
 ## Limits
 
+- **No tree:** neither this crate nor egui has a tree view, so `theme.tree`, the
+  look of one's levels, arrows and lines, is drawn by none; an application that
+  lays its own reads it from the resolved theme.
 - Existing calls to built-in `egui` widgets are unchanged; opt in per call site
   with `ui.add(..)`.
 - Qt's pixel rules apply only where the theme states them: the sharp corner of

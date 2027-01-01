@@ -962,12 +962,12 @@ fn gone_by(ctx: &Context, motion: Motion, age: f64) -> Option<f32> {
 }
 
 /// `layer`, an area's that appeared `age` milliseconds ago ([`age_of`]), at the opacity
-/// `entrance` gives it where that is below egui's own, which its shapes already have: egui's
-/// `Area` fades it in by `quadratic_out` over `Style::animation_time`
-/// (`egui-0.38.0/src/containers/area.rs`, `Prepared::content_ui`). One that was `turned` round at
-/// an opacity on its way out goes on from there, also where that is above egui's, its shapes'
-/// colours raised again, in the steps of their 8 bits. How far `entrance` has gone, as
-/// [`gone_by`] says, and the opacity it is drawn at.
+/// `entrance` gives it, whole once it is over, in place of egui's own, which its shapes already
+/// have: egui's `Area` fades it in by `quadratic_out` over `Style::animation_time`
+/// (`egui-0.38.0/src/containers/area.rs`, `Prepared::content_ui`). Above that one its shapes'
+/// colours are raised again, in the steps of their 8 bits. One that was `turned` round at an
+/// opacity on its way out goes on from there. How far `entrance` has gone, as [`gone_by`] says,
+/// and the opacity it is drawn at.
 fn appear(
     ctx: &Context,
     layer: LayerId,
@@ -978,10 +978,9 @@ fn appear(
     let egui_s = eguis_fade(ctx, age);
     let wanted = match (gone.map(|gone| gone.clamp(0.0, 1.0)), turned) {
         (Some(gone), Some(from)) => from + (1.0 - from) * gone,
-        (Some(gone), None) => gone.min(egui_s),
+        (Some(gone), None) => gone,
         // arrived
-        (None, Some(_)) => 1.0,
-        (None, None) => egui_s,
+        (None, _) => 1.0,
     };
     if egui_s <= 0.0 || wanted == egui_s {
         return (gone, egui_s);
