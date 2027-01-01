@@ -148,7 +148,8 @@ fn meshed(
     rows: (i32, i32),
 ) -> Vec<Vec<f64>> {
     let all = Bounds::new(point(px(-1e4), px(-1e4)), size(px(2e4), px(2e4)));
-    let (patches, [ox, oy]) = outer_mesh(part, layers, None, scale, all).expect("a mesh");
+    let (patches, [ox, oy]) =
+        outer_mesh(part, &outer_layers(layers, scale), None, scale, all).expect("a mesh");
     let mut out: HashMap<(i32, i32), f32> = HashMap::new();
     for patch in patches {
         for y in patch.y0..patch.y1 {
@@ -256,7 +257,7 @@ fn a_curve_and_a_circle_have_a_mesh_each() {
     let part = placed(140.0, 77.0, 17.0);
     let made = |part| {
         let all = Bounds::new(point(px(-1e4), px(-1e4)), size(px(2e4), px(2e4)));
-        outer_mesh(part, &layers, None, 1.0, all).ok()
+        outer_mesh(part, &outer_layers(&layers, 1.0), None, 1.0, all).ok()
     };
     let before = mesh::built();
     let curved = made(part);

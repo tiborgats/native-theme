@@ -11,6 +11,7 @@
 //! draws the outer shadows as CSS Backgrounds and Borders Level 3 §6.1
 //! draws a box shadow, as a mesh of quads outside the part.
 
+mod cast;
 mod curve;
 mod fades;
 mod gradient;
@@ -35,6 +36,8 @@ use native_theme::{
     StrokeAlign, WidgetState,
 };
 
+#[cfg(test)]
+pub(crate) use cast::take_casts;
 pub(crate) use fades::{Clocks, Crossing, Fading, Group, MIXED, Runs, Tint};
 use gradient::{Gradient, fill_layers};
 pub(crate) use gradient::{LayerFade, has_gradients, painted_fill, painted_state_fill};
@@ -421,11 +424,9 @@ impl PartFrame {
     }
 
     /// Fades in by the part's `transition` when it is first drawn: a panel.
-    /// The shadow fades with the panel. The theme's, cut out under the box,
-    /// never shows through it; one a widget here casts where the theme states
-    /// none lies under the whole box and fades by the cube of the share as
-    /// well, as gpui-component's (`popover.rs`), and so is faint until the
-    /// panel covers it.
+    /// The shadow fades with the panel and never shows through it; one a
+    /// widget here casts where the theme states none fades by the cube of the
+    /// share as well, as gpui-component's (`popover.rs`).
     #[must_use]
     pub fn appearing(mut self, id: impl Into<ElementId>) -> Self {
         self.appear = Some(id.into());
@@ -441,8 +442,8 @@ impl PartFrame {
         self
     }
 
-    /// Casts `shadows`, gpui's own under the whole box, where `part`, the
-    /// frame's, leaves its shadow unstated; a stated one, none too, stands.
+    /// Casts `shadows` where `part`, the frame's, leaves its shadow unstated
+    /// ([`Look::cast`]); a stated one, none too, stands.
     #[must_use]
     pub(super) fn casting(mut self, part: &PartStyle, shadows: Vec<BoxShadow>) -> Self {
         if !part.stated.contains(PartStated::SHADOWS) {
@@ -1048,7 +1049,7 @@ impl Element for PartFrame {
             look.sides = line.sides;
             look.align = line.align;
         }
-        let looks = match &self.passes {
+        let mut looks = match &self.passes {
             Some(passes) => {
                 let pointer = self.pointer(picked, window);
                 let clocks = colours.0.as_ref().map(|(_, clocks)| clocks);
@@ -1072,11 +1073,13 @@ impl Element for PartFrame {
             };
             *slot.borrow_mut() = over.map(|look| (bounds, *ground, look, laid.shown));
         }
+        for look in &mut looks {
+            look.qt_corners = qt_corners;
+        }
         if let Some(look) = looks.first().filter(|_| !self.cast.is_empty()) {
             look.cast(&self.cast, bounds, laid.shown, window);
         }
         for mut look in looks {
-            look.qt_corners = qt_corners;
             if let Some(top) = &top {
                 top.shape(&mut look);
             }
@@ -1301,37 +1304,6 @@ impl Look {
     fn ring(&self) -> Option<Ring> {
         let round = self.radii.iter().any(|radius| *radius > 0.0);
         Ring::of(&self.sides).filter(|ring| round || ring.of_one_colour())
-    }
-
-    /// Paints [`PartFrame::casting`]'s `shadows` of the look on `bounds`,
-    /// faded as [`Look::paint`] fades it, and by the cube of `shown` too.
-    fn cast(
-        &self,
-        shadows: &[BoxShadow],
-        bounds: Bounds<Pixels>,
-        shown: Option<f32>,
-        window: &mut Window,
-    ) {
-        let fade = match shown {
-            Some(shown) => (self.opacity * shown * shown.powi(3)).clamp(0.0, 1.0),
-            None => self.opacity,
-        };
-        let faded: Vec<_> = shadows
-            .iter()
-            .map(|layer| BoxShadow {
-                color: layer.color.opacity(fade),
-                ..layer.clone()
-            })
-            .collect();
-        let [top_left, top_right, bottom_right, bottom_left] = self.radii.map(px);
-        let corners = Corners {
-            top_left,
-            top_right,
-            bottom_right,
-            bottom_left,
-        };
-        let corners = corners.clamp_radii_for_quad_size(bounds.size);
-        window.paint_drop_shadows(bounds, corners, &faded);
     }
 
     /// Paints the look on the part's edge `bounds`, faded by its opacity
@@ -2776,7 +2748,21 @@ pub(crate) fn paint_outer_shadows(
     home: &'static str,
     window: &mut Window,
 ) {
-    if layers.iter().all(|layer| layer.inset) {
+    let layers = outer_layers(layers, window.scale_factor());
+    paint_mesh(part, &layers, under, fade, home, window);
+}
+
+/// [`paint_outer_shadows`] of `layers` in the window's device pixels, the
+/// back one first.
+fn paint_mesh(
+    part: RoundBox,
+    layers: &[MeshLayer],
+    under: Option<f32>,
+    fade: f32,
+    home: &'static str,
+    window: &mut Window,
+) {
+    if layers.is_empty() {
         return;
     }
     if let Some(end) = mesh::frame_watch(window.window_handle().window_id().as_u64()) {
@@ -2807,13 +2793,13 @@ pub(crate) fn paint_outer_shadows(
     }
 }
 
-/// The mesh [`paint_outer_shadows`] paints at `scale`, and the whole device
+/// The mesh [`paint_mesh`] paints at `scale`, and the whole device
 /// pixels it is moved by: it is built for the part's place within a device
 /// pixel, so a part moved by whole pixels finds it in the cache. Only the
 /// pixels within `mask` (logical) are computed.
 fn outer_mesh(
     part: RoundBox,
-    layers: &[ShadowLayer],
+    layers: &[MeshLayer],
     under: Option<f32>,
     scale: f32,
     mask: Bounds<Pixels>,
@@ -2830,10 +2816,9 @@ fn outer_mesh(
         f64::from(f32::from(mask.right())) * s - ox,
         f64::from(f32::from(mask.bottom())) * s - oy,
     ];
-    let outer = outer_layers(layers, scale);
     let under = under.map(|alpha| f64::from(alpha.clamp(0.0, 1.0)));
     Ok((
-        mesh::mesh(&part.device(scale, origin), &outer, under, clip)?,
+        mesh::mesh(&part.device(scale, origin), layers, under, clip)?,
         origin,
     ))
 }
