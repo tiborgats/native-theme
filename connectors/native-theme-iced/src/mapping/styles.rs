@@ -2941,13 +2941,14 @@ pub fn toolbar_rule(
 }
 
 /// The platform's own split lines, for `pane_grid(..).style(..)`: the
-/// splitter's handle under the pointer and its divider width.
+/// splitter's handle under the pointer, `splitter.handle(HOVER).fill`, and
+/// dragged, `splitter.handle(HOVER|PRESSED).fill`, and its divider width.
 ///
 /// Replaces `iced_widget::pane_grid::default` (`pane_grid.rs:1319`), the class
 /// a `PaneGrid` gets with no `.style(..)`, which draws a hovered split in the
 /// palette's primary and a picked one in its strong primary, both 2 px wide.
-/// A picked split -- one being dragged -- is the same line as a hovered one:
-/// the dragged line is the one under the pointer, so it keeps its hover. iced
+/// A picked split is one being dragged, the line under the pointer, so where
+/// the theme states nothing for the press it keeps its hover. iced
 /// draws a split only while it is hovered or picked (`pane_grid.rs:949-956`),
 /// never at rest, so a divider's colour at rest has no receiver.
 /// `hovered_region`, the highlight under a pane dragged over another, comes
@@ -2958,14 +2959,19 @@ pub fn toolbar_rule(
 ///
 /// # Errors
 ///
-/// [`super::Unmapped`] where the theme states the hovered handle's fill in
-/// a form iced cannot paint (a layered fill with no fallback colour).
+/// [`super::Unmapped`] where the theme states the hovered or the dragged
+/// handle's fill in a form iced cannot paint (a layered fill with no fallback
+/// colour).
 pub fn pane_grid(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme) -> iced_widget::pane_grid::Style + Clone + use<>> {
     let s = &r.splitter;
-    let color = fill_of(&s.handle(WidgetState::HOVER), "splitter.handle(HOVER).fill")?;
-    Ok(old::pane_grid_from(color, s.divider_width))
+    let hovered = fill_of(&s.handle(WidgetState::HOVER), "splitter.handle(HOVER).fill")?;
+    let picked = fill_of(
+        &s.handle(WidgetState::HOVER | WidgetState::PRESSED),
+        "splitter.handle(HOVER|PRESSED).fill",
+    )?;
+    Ok(old::pane_grid_from(hovered, picked, s.divider_width))
 }
 
 /// A pane's own fill, for `pane_grid::Content::style(..)`: the window's

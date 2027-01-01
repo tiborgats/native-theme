@@ -4337,16 +4337,49 @@ fn a_pane_grid_keeps_iceds_own_per_property() -> TestResult {
             "{preset:?}"
         );
 
-        let s = pane_grid_from(None, width)(&theme);
+        let s = pane_grid_from(None, None, width)(&theme);
         assert_eq!(s.hovered_split.color, own.hovered_split.color, "{preset:?}");
         assert_eq!(s.picked_split.color, own.picked_split.color, "{preset:?}");
         assert_eq!(s.hovered_split.width, width, "{preset:?}");
         assert_eq!(s.picked_split.width, width, "{preset:?}");
         assert_eq!(s.hovered_region, own.hovered_region, "{preset:?}");
 
-        let s = pane_grid_from(Some(to_color(DISTINCT)), width)(&theme);
+        let s = pane_grid_from(None, Some(to_color(DISTINCT)), width)(&theme);
         assert_eq!(s.picked_split.color, to_color(DISTINCT), "{preset:?}");
+        assert_eq!(s.hovered_split.color, own.hovered_split.color, "{preset:?}");
         assert_eq!(s.hovered_split.width, width, "{preset:?}");
+    }
+    Ok(())
+}
+
+/// A dragged split is filled as the handle pressed under the pointer:
+/// material-3 and windows-11 state another fill for it than for the pointer
+/// alone, which a split drawn hovered would show; ios-13 states none, so its
+/// hover stays.
+#[test]
+fn a_dragged_split_is_the_pressed_handle() -> TestResult {
+    for (preset, differs) in [
+        (Preset::Material3, true),
+        (Preset::Windows11, true),
+        (Preset::Ios13, false),
+    ] {
+        for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+            let r = Theme::preset(preset).resolve(&ctx);
+            let grid = super::pane_grid(&r)?(&to_theme(&r)?);
+            let handle = |state| super::super::fill_of(&r.splitter.handle(state), "handle");
+            let pressed = handle(WidgetState::HOVER | WidgetState::PRESSED)?;
+            assert_eq!(Some(grid.picked_split.color), pressed, "{preset:?}");
+            assert_eq!(
+                Some(grid.hovered_split.color),
+                handle(WidgetState::HOVER)?,
+                "{preset:?}"
+            );
+            assert_eq!(
+                grid.picked_split.color != grid.hovered_split.color,
+                differs,
+                "{preset:?}"
+            );
+        }
     }
     Ok(())
 }

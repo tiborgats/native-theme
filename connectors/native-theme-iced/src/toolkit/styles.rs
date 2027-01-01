@@ -2648,25 +2648,27 @@ pub(crate) fn rule_from(
     }
 }
 
-/// [`crate::styles::pane_grid`] of the split's colour and width; a colour `None` where the
-/// theme leaves it unstated, iced's own hovered and picked split's then
+/// [`crate::styles::pane_grid`] of the split's colour `hovered` and `picked`
+/// (dragged) and its width; a colour `None` where the
+/// theme leaves it unstated, iced's own hovered or picked split's then
 /// (spec §10, rule 0).
 pub(crate) fn pane_grid_from(
-    color: Option<Color>,
+    hovered: Option<Color>,
+    picked: Option<Color>,
     width: f32,
 ) -> impl Fn(&Theme) -> iced_widget::pane_grid::Style + Clone + use<> {
     use iced_widget::pane_grid::{Line, Style};
 
     move |theme| {
         let iced = iced_widget::pane_grid::default(theme);
-        let split = |own: Line| Line {
+        let split = |color: Option<Color>, own: Line| Line {
             color: color.unwrap_or(own.color),
             width,
         };
         Style {
             hovered_region: iced.hovered_region,
-            picked_split: split(iced.picked_split),
-            hovered_split: split(iced.hovered_split),
+            picked_split: split(picked, iced.picked_split),
+            hovered_split: split(hovered, iced.hovered_split),
         }
     }
 }
