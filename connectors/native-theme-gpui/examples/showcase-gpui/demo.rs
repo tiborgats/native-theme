@@ -12719,7 +12719,10 @@ fn sample_menu(menu: PopupMenu) -> PopupMenu {
 }
 
 /// A Button of the variant `overlay` asks for, refined by `geometry::button`,
-/// reading `label`; a click runs `on_click`, which opens `overlay`.
+/// reading `label`; a click runs `on_click`, which opens `overlay`. The
+/// AlertDialog's is the connector's destructive button, whose fill and label
+/// the theme states: a Danger Button is filled with `ThemeColor`'s one
+/// `button_danger`.
 pub(crate) fn overlay_button(
     ui: &Entity<InfoRegistry>,
     cx: &App,
@@ -12728,6 +12731,23 @@ pub(crate) fn overlay_button(
     overlay: Overlay,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
+    #[cfg(feature = "widgets")]
+    if let (Some(r), Overlay::AlertDialog) = (resolved(cx), overlay) {
+        let variant = native_theme::ButtonVariant::Destructive;
+        let drawn_as = info::buttons::NativeButton {
+            query: native_theme::ButtonQuery::from(variant),
+            toolbar: false,
+            icon: false,
+            loading: false,
+        };
+        let button = widgets::Button::new(id)
+            .label(label)
+            .variant(variant)
+            .on_click(on_click);
+        return theme_drawn_button(ui, r, id, button, drawn_as, |info| {
+            info.instance("opens", info::overlays::ALERT_TRIGGER_OPENS)
+        });
+    }
     let mut button_info = info::overlays::trigger(cx.theme(), overlay, button_theme(cx));
     let kind = overlay.button_kind();
     let button = native_info(

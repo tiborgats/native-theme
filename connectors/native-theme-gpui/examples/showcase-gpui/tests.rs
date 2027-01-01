@@ -75,6 +75,7 @@ use native_theme::icons::IconSetChoice;
 mod scene_read;
 
 mod icon_alpha;
+mod kit_colours;
 
 #[cfg(feature = "gpui-fast")]
 use scene_read::{PaintedGlyphs, scene_glyphs, scene_paths, scene_shadows};

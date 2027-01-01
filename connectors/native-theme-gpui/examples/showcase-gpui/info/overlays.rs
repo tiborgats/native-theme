@@ -54,9 +54,7 @@ pub fn trigger(t: &Theme, overlay: Overlay, native: Option<&NtTheme>) -> WidgetI
             Overlay::Dialog => {
                 "the Dialog, through WindowExt::open_dialog (window_ext.rs, WindowExt::open_dialog), which reports itself once open"
             }
-            Overlay::AlertDialog => {
-                "the AlertDialog, through WindowExt::open_alert_dialog (window_ext.rs, WindowExt::open_alert_dialog), which reports itself once open; the heading above names the last answer"
-            }
+            Overlay::AlertDialog => ALERT_TRIGGER_OPENS,
             Overlay::Sheet(SheetSide::Right) => {
                 "a Sheet at the window's right edge, through WindowExt::open_sheet (window_ext.rs, WindowExt::open_sheet), which reports itself once open"
             }
@@ -66,6 +64,10 @@ pub fn trigger(t: &Theme, overlay: Overlay, native: Option<&NtTheme>) -> WidgetI
         },
     )
 }
+
+/// What the page's Discard changes… Button opens, the theme-drawn one's and
+/// gpui-component's.
+pub const ALERT_TRIGGER_OPENS: &str = "the AlertDialog, through WindowExt::open_alert_dialog (window_ext.rs, WindowExt::open_alert_dialog), which reports itself once open; the heading above names the last answer";
 
 /// A Dialog's corners: `radius_lg` from upstream, which `geometry::dialog`
 /// replaces where `styled`.
