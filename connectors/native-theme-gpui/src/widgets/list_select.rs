@@ -16,9 +16,10 @@ use gpui::{
     Styled as _, WeakEntity, Window, canvas, div, prelude::FluentBuilder as _, px,
 };
 use gpui_base::{LayoutDirection, ScrollbarHandle};
+use gpui_component::input::{AnyInputState, InputState};
 use gpui_component::list::{ListDelegate, ListItem, ListState};
 use gpui_component::tree::{Tree, TreeEntry, TreeState};
-use gpui_component::{IndexPath, Selectable};
+use gpui_component::{IndexPath, Selectable, WindowExt as _};
 use native_theme::ListInteraction;
 
 use super::{
@@ -41,9 +42,14 @@ pub enum RowKeyAct {
 /// kde-more.md K1172, K1173, K1258 to K1279, probes Q63, Q77 and Q78, a
 /// `QListWidget` and a `QTreeWidget` beside the table, scale 1): the current
 /// row as [`CurrentItem`] keeps it, the selection, its anchor and the rows
-/// kept beside a Shift range as [`ItemSelection`] keeps them, all by item,
-/// so rows inserted, removed, reordered or, in a tree, shown and hidden move
-/// them with their items.
+/// kept beside a Shift range as [`ItemSelection`] keeps them, by the rows'
+/// indexes. They move with their items where the application tells it how
+/// the rows changed ([`RowSelection::inserted`], [`RowSelection::removed`],
+/// [`RowSelection::reordered`]) and, in a [`SelectingTree`], where entries
+/// show and hide. Rows replaced under the same count it cannot see: the
+/// application tells it ([`RowSelection::replaced`]). A [`SelectingList`]
+/// does so itself where its query's text changed since it was last drawn or
+/// its count of rows did, untold.
 ///
 /// Its view tells it the keys ([`RowSelection::key`], Ctrl+A
 /// [`RowSelection::all`]), the presses ([`RowSelection::pressed`],
@@ -65,6 +71,13 @@ pub struct RowSelection {
     /// The last press in the view, on the row that took it, by which the
     /// next one makes a double click or not ([`RowSelection::press_on`]).
     press: Option<PressSeen>,
+    /// How many rows a List held when it was last drawn, as the rows
+    /// inserted and removed since leave it ([`list_drawn`]).
+    count: Option<usize>,
+    /// A searchable List's query field, once it was seen with the focus
+    /// ([`query_field`]), and its text when the List was last drawn.
+    field: Option<WeakEntity<InputState>>,
+    query: Option<SharedString>,
 }
 
 impl Default for RowSelection {
@@ -86,6 +99,9 @@ impl RowSelection {
             own: None,
             first: None,
             press: None,
+            count: None,
+            field: None,
+            query: None,
         }
     }
 
@@ -290,6 +306,7 @@ impl RowSelection {
     /// `count` rows were inserted at `row`: the current row and the
     /// selection move down with their items.
     pub fn inserted(&mut self, row: usize, count: usize) {
+        self.count = self.count.map(|rows| rows.saturating_add(count));
         self.current.inserted(row, count);
         self.selection.inserted(row, count);
     }
@@ -312,6 +329,7 @@ impl RowSelection {
         rows: usize,
         disabled: &dyn Fn(usize) -> bool,
     ) -> Option<usize> {
+        self.count = self.count.map(|_| rows);
         let act = self.current.removed_skipping(row, count, rows, disabled);
         self.selection.removed(row, count);
         let CurrentAct::Select(next, _) = act else {
@@ -346,8 +364,27 @@ impl RowSelection {
     /// is made current until a key or the focus coming back (kde-more.md
     /// K273 (5)).
     pub fn replaced(&mut self) {
+        self.count = None;
         self.current.replaced();
         self.selection.replaced();
+    }
+
+    /// Whether the text of the List's query, whose field is `field` where it
+    /// was found with the focus ([`query_field`]), changed since the List
+    /// was last drawn, as the List compares it, trimmed; the text then is
+    /// the one the next is compared with. A field seen for the first time
+    /// changed nothing.
+    fn searched(&mut self, field: Option<WeakEntity<InputState>>, cx: &App) -> bool {
+        if field.is_some() && field != self.field {
+            self.field = field;
+            self.query = None;
+        }
+        let Some(field) = self.field.as_ref().and_then(|field| field.upgrade()) else {
+            return false;
+        };
+        let text = SharedString::from(field.read(cx).value().trim().to_string());
+        let before = self.query.replace(text.clone());
+        before.is_some_and(|before| before != text)
     }
 
     /// The rows moved as `moved` maps them, by item: the current row and
@@ -662,31 +699,70 @@ fn follow_current<D: ListSelection>(
     }
 }
 
+/// The field of the query of a searchable List whose `Focusable` handle is
+/// `focus`, while it has the focus: the List does not tell it, the window's
+/// `Root` does (`WindowExt::focused_input`, which panics without one).
+/// `None` for another List, without the focus and in a window without a
+/// `Root`.
+fn query_field(
+    focus: &FocusHandle,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<WeakEntity<InputState>> {
+    window.root::<gpui_base::Root>().flatten()?;
+    match window.focused_input(cx)? {
+        AnyInputState::Input(field) if field.focus_handle(cx) == *focus => Some(field.downgrade()),
+        _ => None,
+    }
+}
+
 /// `list` about to be drawn, `focused` whether it has the focus in the
-/// active window: a row the List selected since without its
-/// [`RowSelection`], by the application (`ListState::set_selected_index`),
-/// is chosen there ([`RowSelection::chosen`]); with the focus and no current
-/// row the first enabled one is current ([`RowSelection::seen`]).
+/// active window, `field` its query's field where it was found
+/// ([`query_field`]). Where the query's text changed since the List was last
+/// drawn, or its count of rows did without its [`RowSelection`] being told,
+/// the rows are others: none is current nor selected
+/// ([`RowSelection::replaced`]), and in a List whose query is known the
+/// first enabled one is chosen ([`RowSelection::chosen`]), as the List's own
+/// search selects it. A row the List selected since without its
+/// [`RowSelection`], by the application (`ListState::set_selected_index`) or
+/// by a search, is chosen there; with the focus and no current row the first
+/// enabled one is current ([`RowSelection::seen`]).
 fn list_drawn<D: ListSelection>(
     list: &mut ListState<D>,
     focused: bool,
+    field: Option<WeakEntity<InputState>>,
     window: &mut Window,
     cx: &mut Context<ListState<D>>,
 ) {
     let disabled = list_disabled(list, cx);
+    let count = disabled.len();
     let own = list
         .selected_index()
         .filter(|ix| ix.section == 0)
         .map(|ix| ix.row);
-    let moved = own != list.delegate().row_selection().own;
-    if let Some(row) = own.filter(|&row| moved && row < disabled.len()) {
+    let rows = list.delegate_mut().row_selection_mut();
+    let searched = rows.searched(field, cx);
+    let changed = searched || rows.count.is_some_and(|before| before != count);
+    let first = if changed && rows.query.is_some() {
+        disabled.iter().position(|disabled| !disabled)
+    } else {
+        None
+    };
+    let moved = own != rows.own;
+    let chosen = first.or(own.filter(|&row| moved && row < count));
+    if changed || chosen.is_some() {
         change_list(list, window, cx, |rows, disabled, _| {
-            rows.chosen(row, &off(disabled));
+            if changed {
+                rows.replaced();
+            }
+            if let Some(row) = chosen {
+                rows.chosen(row, &off(disabled));
+            }
         });
     }
-    list.delegate_mut()
-        .row_selection_mut()
-        .seen(focused, disabled.len(), &off(&disabled));
+    let rows = list.delegate_mut().row_selection_mut();
+    rows.count = Some(count);
+    rows.seen(focused, count, &off(&disabled));
     follow_current(list, window, cx);
 }
 
@@ -979,7 +1055,10 @@ impl<D: ListSelection> RenderOnce for SelectingList<D> {
         let focus = state.read(cx).focus_handle(cx);
         let focused = window.is_window_active()
             && (focus.contains_focused(window, cx) || list_has_focus(&focus, window, cx));
-        state.update(cx, |list, cx| list_drawn(list, focused, window, cx));
+        let field = query_field(&focus, window, cx);
+        state.update(cx, |list, cx| {
+            list_drawn(list, focused, field, window, cx);
+        });
         let (typed, pressed) = (state.downgrade(), state.downgrade());
         div()
             .key_context(super::keys::ITEM_ROWS)

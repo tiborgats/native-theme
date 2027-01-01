@@ -29,11 +29,12 @@ const ROW_NAMES: [&str; ROWS] = [
     "select-row-11",
 ];
 
-/// A list of [`ROWS`] rows, `disabled` disabled, telling each change of the
+/// A list of `count` rows, `disabled` disabled, telling each change of the
 /// selection in `told`, each Menu key in `menus` and how often a row was
 /// confirmed.
 struct Rows {
     rows: RowSelection,
+    count: usize,
     disabled: Option<usize>,
     told: Rc<RefCell<Vec<Vec<usize>>>>,
     menus: Vec<KeyMenu>,
@@ -44,7 +45,7 @@ impl ListDelegate for Rows {
     type Item = SelectRow;
 
     fn items_count(&self, _: usize, _: &App) -> usize {
-        ROWS
+        self.count
     }
 
     fn render_item(
@@ -128,7 +129,26 @@ fn rows_window(
     rows_window_with(cx, disabled, false)
 }
 
-/// [`rows_window`], the List with its query field where `searchable`.
+/// A window under kde-breeze light drawing `build` inside gpui-component's
+/// `Root`, which tells the focused text field.
+fn rooted(cx: &mut TestAppContext, build: Build) -> &mut VisualTestContext {
+    let r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let applied = cx.update(|cx| {
+        gpui_component::init(cx);
+        crate::apply(&r, cx)
+    });
+    assert_eq!(applied, Ok(()), "the theme maps");
+    let handle = cx.add_window(|window, cx| {
+        let view = cx.new(|_| Harness { build });
+        gpui_component::Root::new(view, window, cx)
+    });
+    let cx = VisualTestContext::from_window(handle.into(), cx).into_mut();
+    redraw(cx);
+    cx
+}
+
+/// [`rows_window`], the List with its query field, in a window with a
+/// `Root`, where `searchable`.
 fn rows_window_with(
     cx: &mut TestAppContext,
     disabled: Option<usize>,
@@ -141,30 +161,32 @@ fn rows_window_with(
     let held: Rc<RefCell<Option<RowsState>>> = Rc::default();
     let told: Rc<RefCell<Vec<Vec<usize>>>> = Rc::default();
     let (kept, heard) = (held.clone(), told.clone());
-    let cx = window_with(
-        cx,
-        Some((Preset::KdeBreeze, ThemeContext::light())),
-        Box::new(move |window, cx| {
-            let heard = heard.clone();
-            let state = window.use_keyed_state("select-rows", cx, |window, cx| {
-                let rows = Rows {
-                    rows: RowSelection::new(SelectionMode::Extended),
-                    disabled,
-                    told: heard,
-                    menus: Vec::new(),
-                    confirmed: 0,
-                };
-                ListState::new(rows, window, cx).searchable(searchable)
-            });
-            *kept.borrow_mut() = Some(state.clone());
-            div()
-                .debug_selector(|| VIEW.into())
-                .w(px(300.))
-                .h(px(200.))
-                .child(SelectingList::new(&state, List::new(&state)))
-                .into_any_element()
-        }),
-    );
+    let build: Build = Box::new(move |window, cx| {
+        let heard = heard.clone();
+        let state = window.use_keyed_state("select-rows", cx, |window, cx| {
+            let rows = Rows {
+                rows: RowSelection::new(SelectionMode::Extended),
+                count: ROWS,
+                disabled,
+                told: heard,
+                menus: Vec::new(),
+                confirmed: 0,
+            };
+            ListState::new(rows, window, cx).searchable(searchable)
+        });
+        *kept.borrow_mut() = Some(state.clone());
+        div()
+            .debug_selector(|| VIEW.into())
+            .w(px(300.))
+            .h(px(200.))
+            .child(SelectingList::new(&state, List::new(&state)))
+            .into_any_element()
+    });
+    let cx = if searchable {
+        rooted(cx, build)
+    } else {
+        window_with(cx, Some((Preset::KdeBreeze, ThemeContext::light())), build)
+    };
     let state = held.borrow().clone().expect("the list was drawn");
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
@@ -418,6 +440,71 @@ fn a_searchable_lists_rows_take_the_keys_after_a_press(base: &mut TestAppContext
     );
     press(cx, "shift-down");
     assert_eq!(selected(cx, &state), [3, 4], "Shift+Down");
+}
+
+/// A search puts other items under the rows: the selection starts over at
+/// its first row. Without it the query typed with row 0 current, the row the
+/// List's own search selects, would leave rows 3 and 5 selected, and under
+/// `MultiSelection`, where no move changes the selection, every search would
+/// leave them.
+#[gpui::test]
+fn a_search_starts_the_selection_over(base: &mut TestAppContext) {
+    let (cx, state, _) = rows_window_with(base, None, true);
+    let pick = |cx: &mut VisualTestContext| {
+        click_row(cx, 3, Modifiers::none());
+        click_row(cx, 4, Modifiers::control());
+        click_row(cx, 0, Modifiers::control());
+    };
+    pick(cx);
+    assert_eq!(selected(cx, &state), [0, 3, 4]);
+    press(cx, "x");
+    redraw(cx);
+    assert_eq!(selected(cx, &state), [0], "the search's first row alone");
+    assert_eq!(current(cx, &state), Some(0));
+
+    cx.update(|_, cx| {
+        state.update(cx, |list, cx| {
+            *list.delegate_mut().row_selection_mut() = RowSelection::new(SelectionMode::Multi);
+            cx.notify();
+        });
+    });
+    redraw(cx);
+    redraw(cx);
+    pick(cx);
+    assert_eq!(selected(cx, &state), [0, 3, 4], "MultiSelection");
+    press(cx, "y");
+    redraw(cx);
+    assert!(selected(cx, &state).is_empty(), "MultiSelection's search");
+    assert_eq!(current(cx, &state), Some(0));
+}
+
+/// A List whose count of rows changed without its [`RowSelection`] being told
+/// holds other rows: nothing is current nor selected; told, the rows move
+/// with their items. Without it row 4 would stay selected, another item.
+#[gpui::test]
+fn rows_changed_untold_start_the_selection_over(base: &mut TestAppContext) {
+    let (cx, state, _) = rows_window(base, None);
+    click_row(cx, 2, Modifiers::none());
+    click_row(cx, 4, Modifiers::control());
+    let change = |cx: &mut VisualTestContext, count: usize, told: bool| {
+        cx.update(|_, cx| {
+            state.update(cx, |list, cx| {
+                let rows = list.delegate_mut();
+                rows.count = count;
+                if told {
+                    rows.rows.removed(0, 1, count, &|_| false);
+                }
+                cx.notify();
+            });
+        });
+        redraw(cx);
+    };
+    change(cx, ROWS - 1, true);
+    assert_eq!(selected(cx, &state), [1, 3], "told");
+    assert_eq!(current(cx, &state), Some(3), "told");
+    change(cx, ROWS - 2, false);
+    assert!(selected(cx, &state).is_empty(), "untold");
+    assert_eq!(current(cx, &state), None, "untold");
 }
 
 /// A row the application selects through the List itself
