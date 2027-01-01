@@ -900,69 +900,69 @@ verdict   = "derived"
 tested_by = "T18(c)"
 probe     = 700
 
-["dialog.button(NONE).fill"]
+["dialog.button.fill"]
 verdict  = "unmappable"
 note     = "a home of the 0.8.0 model alone: 0.7.2's [dialog] has no button of its own; what it states stands in place of button.body's for the buttons of a dialog's row, in every state"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
 
-["dialog.button(NONE).corners"]
+["dialog.button.corners"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, its corners"
+note     = "a home of the 0.8.0 model alone: as dialog.button.fill, its corners"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
 
-["dialog.button(NONE).min_size[0]"]
+["dialog.button.min_size[0]"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, its least width"
+note     = "a home of the 0.8.0 model alone: as dialog.button.fill, its least width"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
 
-["dialog.button(NONE).min_size[1]"]
+["dialog.button.min_size[1]"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, its least height"
+note     = "a home of the 0.8.0 model alone: as dialog.button.fill, its least height"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
 
-["dialog.button(NONE).padding.bottom"]
+["dialog.button.padding.bottom"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, the room under its label; the top one holds on both sides, egui having one pair"
+note     = "a home of the 0.8.0 model alone: as dialog.button.fill, the room under its label; the top one holds on both sides, egui having one pair"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
 
-["dialog.button(NONE).padding.left"]
+["dialog.button.padding.left"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, the room before its label, on both sides, egui having one pair"
+note     = "a home of the 0.8.0 model alone: as dialog.button.fill, the room before its label, on both sides, egui having one pair"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
 
-["dialog.button(NONE).padding.right"]
+["dialog.button.padding.right"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, the room after its label; the left one holds on both sides, egui having one pair"
+note     = "a home of the 0.8.0 model alone: as dialog.button.fill, the room after its label; the left one holds on both sides, egui having one pair"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
 
-["dialog.button(NONE).padding.top"]
+["dialog.button.padding.top"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, the room over its label, on both sides, egui having one pair"
+note     = "a home of the 0.8.0 model alone: as dialog.button.fill, the room over its label, on both sides, egui having one pair"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
 
-["dialog.button(NONE).shadows"]
+["dialog.button.shadows"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, its shadows"
+note     = "a home of the 0.8.0 model alone: as dialog.button.fill, its shadows"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
 
-["dialog.button(NONE).stroke.color"]
+["dialog.button.stroke.color"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, its line's colour"
+note     = "a home of the 0.8.0 model alone: as dialog.button.fill, its line's colour"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
 
-["dialog.button(NONE).stroke.width"]
+["dialog.button.stroke.width"]
 verdict  = "unmappable"
-note     = "a home of the 0.8.0 model alone: as dialog.button(NONE).fill, its line's width"
+note     = "a home of the 0.8.0 model alone: as dialog.button.fill, its line's width"
 sub_tag  = "widgets-crate"
 upstream = "native-theme-egui-widgets: Dialog lays the buttons of its row (dialog/row_button); egui's Modal has no button row"
 
