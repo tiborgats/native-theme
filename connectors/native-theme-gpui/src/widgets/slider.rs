@@ -50,7 +50,7 @@ pub struct SliderLook {
     pub track_height: Pixels,
     /// `slider.thumb(NONE).min_size[0]`.
     pub thumb: Pixels,
-    /// The widget's height: the larger of the thumb and the rail.
+    /// The larger of the thumb and the rail; the widget may be thicker ([`Slider`]).
     pub height: Pixels,
     /// The rail: `slider.track(NONE).fill`, or `(DISABLED)`'s disabled; of a
     /// fill with linear gradients what lies under them, transparent for
@@ -383,8 +383,8 @@ struct SliderReads {
 /// (Windows' accent dot).
 ///
 /// Its length is the caller's (`Styled`): a horizontal slider's width, a
-/// vertical one's height, gpui-component's 120 px where not given. Without a
-/// native theme it renders gpui-component's `Slider`.
+/// vertical one's height, gpui-component's 120 px where not given; across, `slider.container`'s
+/// `min_size` is its least. Without a native theme it renders gpui-component's `Slider`.
 pub struct Slider {
     state: Entity<SliderState>,
     axis: Axis,
@@ -1111,6 +1111,14 @@ impl RenderOnce for Slider {
                 (room, room)
             }
         };
+        // The thumb stays in the middle of the least thickness, which the
+        // marks lie within as far as they fit.
+        let spare = ThemeSource::of(cx)
+            .and_then(|ThemeSource::Next(r)| least_across(r, at, vertical))
+            .map_or(px(0.), |least| {
+                px((least.as_f32() - look.height.as_f32()) / 2.)
+            });
+        let (before, after) = (before.max(spare), after.max(spare));
         // gpui-base's slider's id (slider.rs:794), under which gpui-kit's
         // test API finds gpui-component's slider, so one query finds either.
         let id = ElementId::from(("slider", entity_id));
@@ -1353,6 +1361,20 @@ impl RenderOnce for Slider {
             })
             .into_any_element()
     }
+}
+
+/// `slider.container`'s `min_size` across a slider `vertical` or not, laid
+/// out as `at` says: the least thickness of the whole control, its thumb and
+/// rail in the middle (Windows' 32 round its 22 px thumb, windows.md W-10);
+/// `None` where the theme states none, or no finite length.
+fn least_across(
+    r: &native_theme::ResolvedTheme,
+    at: native_theme::StyleQuery,
+    vertical: bool,
+) -> Option<Pixels> {
+    let [width, height] = r.slider.container(at).min_size;
+    let least = if vertical { width } else { height };
+    least.and_then(super::length)
 }
 
 /// What fades the disabled slider `s` as a whole: `slider.disabled_opacity`
