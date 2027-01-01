@@ -21,6 +21,7 @@ mod own_widgets;
 mod search_match;
 mod side_panel;
 mod splitter;
+mod splitter_grip;
 mod tabs;
 mod text;
 mod window_title;

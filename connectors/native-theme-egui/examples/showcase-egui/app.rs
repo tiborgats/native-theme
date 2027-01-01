@@ -1565,7 +1565,7 @@ impl eframe::App for App {
         self.registry.place(ui, "chrome.window", ui.max_rect());
         chrome::chrome_bar(self, ui);
         chrome::status_bar(self, ui);
-        chrome::side_panel(self, ui);
+        let side_panel = chrome::side_panel(self, ui);
         ui.reset_style();
         chrome::central_panel(self, ui, |app, ui, margin| {
             if pages::has_fixed(app) {
@@ -1588,6 +1588,9 @@ impl eframe::App for App {
                 app.page_scrolls = _page.content_size.y > _page.inner_rect.height();
             }
         });
+        if let Some(panel) = &side_panel {
+            chrome::splitter_grip(ui, panel);
+        }
         chrome::command_palette(self, ui);
         chrome::preferences(self, ui);
         chrome::about(self, ui);

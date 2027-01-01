@@ -1258,8 +1258,8 @@ pub(crate) fn environment(app: &App, ctx: &egui::Context) -> Vec<String> {
 /// showcase's panel, where the panel frame would keep egui's own (8 across, 2 down), and its
 /// content adds none. The settings' rows, and each label and its control, are
 /// `layout.widget_gap` apart (the panel's `item_spacing`), or [`THEME_SETTINGS_GAP`] where the
-/// theme states none.
-pub(crate) fn side_panel(app: &mut App, ui: &mut egui::Ui) {
+/// theme states none. The panel as shown, for the splitter's mark ([`splitter_grip`]).
+pub(crate) fn side_panel(app: &mut App, ui: &mut egui::Ui) -> Option<egui::Response> {
     let padding = demo::value(ui, |r| {
         native_theme_egui::padding_of(&r.sidebar.container(WidgetState::NONE))
     })
@@ -1385,7 +1385,7 @@ pub(crate) fn side_panel(app: &mut App, ui: &mut egui::Ui) {
             }
         });
     app.side_panel_visible = visible;
-    if let Some(out) = out {
+    if let Some(out) = &out {
         seams.record(&mut app.registry, &out.response, "Side panel");
         app.registry.name("chrome.side_panel", &out.response);
         let opened = match stated_width {
@@ -1435,6 +1435,13 @@ pub(crate) fn side_panel(app: &mut App, ui: &mut egui::Ui) {
             egui::Rect::from_x_y_ranges(edge - splitter..=edge, rect.y_range()),
         );
     }
+    out.map(|out| out.response)
+}
+
+/// The mark in the middle of the splitter's line (`splitter.grip`), over the side panel `panel`
+/// and the central panel, which it may reach into: after both.
+pub(crate) fn splitter_grip(ui: &egui::Ui, panel: &egui::Response) {
+    native_theme_egui::splitter_grip(ui, (panel, PanelSide::Left), "side-panel");
 }
 
 /// The line a `Separator` paints across its response: `width` tall, centred in the room the

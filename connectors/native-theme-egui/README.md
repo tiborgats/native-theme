@@ -906,6 +906,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
   groove beside it, so a press there moves nothing; it still lights the handle
   and counts as a press on the bar. A theme whose wheel stays in a view at its
   end is reported as a `Note::Unmapped`.
+- **The mark on a splitter's line:** egui's panel paints its line alone, so
+  `splitter.grip` is drawn by a call of its own, `splitter_grip`, after the
+  panel and what lies beside it are shown. It follows the pointer at once,
+  where egui's line fades to its colour under the pointer.
 - **The strip a panel's edge is dragged in:** egui centres it on the panel's
   outer edge and draws the divider just inside that edge, so the strip of
   `splitter.grab_width` lies half the divider's width off the divider's middle
