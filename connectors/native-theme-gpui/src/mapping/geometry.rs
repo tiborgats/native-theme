@@ -1057,8 +1057,8 @@ pub struct GroupBoxStyles {
 }
 
 /// A `Tag` that tells a status of `kind`: `badge.container`'s stated fill,
-/// line, corners, shadows and padding sides of the kind, and `badge.label`'s
-/// font, line and colour, as [`widgets::Badge`](crate::widgets::Badge) draws
+/// line, corners, shadows, padding sides, least size and most height of the
+/// kind, and `badge.label`'s font, line and colour, as [`widgets::Badge`](crate::widgets::Badge) draws
 /// one; empty where the theme leaves the badge unstated.
 pub fn status_tag(r: &ResolvedTheme, kind: StatusKind) -> Mapped<StyleRefinement> {
     builders::status_tag(r, kind)

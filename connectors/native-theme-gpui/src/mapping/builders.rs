@@ -1459,12 +1459,16 @@ pub(crate) fn status_tag(
     kind: native_theme::StatusKind,
 ) -> Mapped<StyleRefinement> {
     let container = r.badge.container(kind);
-    let style = boxed(
+    let mut style = boxed(
         geometry::padding(StyleRefinement::default(), padding_of(&container)),
         &container,
         "badge.container.fill",
         "badge.container.stroke.color",
     )?;
+    let [least_width, least_height] = container.min_size.map(|side| side.map(|v| px(v).into()));
+    style.min_size.width = least_width;
+    style.min_size.height = least_height;
+    style.max_size.height = container.max_size[1].map(|most| px(most).into());
     let label = r.badge.label(kind);
     if label.stated.is_empty() {
         return Ok(style);
