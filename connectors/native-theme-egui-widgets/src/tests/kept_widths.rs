@@ -11,7 +11,7 @@ use crate::text::{QtWidth, kept_widths, qt_width};
 
 /// A pass of `ctx` at `time` that asks for the natural width of one label in `font`: the width,
 /// and what is kept after it ([`kept_widths`]).
-fn measured(ctx: &egui::Context, font: &egui::FontId, time: f64) -> (Option<f32>, [usize; 2]) {
+fn measured(ctx: &egui::Context, font: &egui::FontId, time: f64) -> (Option<f32>, (usize, usize)) {
     let mut width = None;
     let _ = pass(ctx, at(time), |ui| {
         width = qt_width(ui.ctx(), font, "Modified date", QtWidth::Natural);
@@ -59,11 +59,11 @@ fn a_width_in_a_family_an_atlas_named_is_kept() -> TestResult {
     let ctx = installed_atlas(&atlas);
     let (first, kept) = measured(&ctx, &font, 1.0);
     assert!(first.is_some(), "not measured");
-    assert_eq!(kept, [1, 0], "the first pass");
+    assert_eq!(kept, (1, 0), "the first pass");
     for time in [1.1, 1.2] {
         let (again, kept) = measured(&ctx, &font, time);
         assert_eq!(again, first, "at {time}");
-        assert_eq!(kept, [1, 0], "measured again at {time}");
+        assert_eq!(kept, (1, 0), "measured again at {time}");
     }
     Ok(())
 }
@@ -90,11 +90,11 @@ fn a_width_follows_every_face_of_its_family() -> TestResult {
     let _ = pass(&ctx, at(0.5), |_| {});
     let (first, kept) = measured(&ctx, &font, 1.0);
     assert!(first.is_some(), "not measured");
-    assert_eq!(kept, [1, 0], "the first pass");
-    assert_eq!(measured(&ctx, &font, 1.1).1, [1, 0], "kept");
+    assert_eq!(kept, (1, 0), "the first pass");
+    assert_eq!(measured(&ctx, &font, 1.1).1, (1, 0), "kept");
     ctx.set_fonts(with_second("Ubuntu-Light")?);
     let _ = pass(&ctx, at(1.2), |_| {});
     let (_, kept) = measured(&ctx, &font, 1.3);
-    assert_eq!(kept, [1, 1], "the width of the old second face kept");
+    assert_eq!(kept, (1, 1), "the width of the old second face kept");
     Ok(())
 }

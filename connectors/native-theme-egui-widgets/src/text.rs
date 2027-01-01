@@ -238,10 +238,10 @@ fn measured_id() -> egui::Id {
 /// How many widths `ctx` keeps of the pass [`qt_width`] was last called in, and how many of the
 /// pass before it that nothing has asked for again.
 #[cfg(test)]
-pub(crate) fn kept_widths(ctx: &egui::Context) -> [usize; 2] {
+pub(crate) fn kept_widths(ctx: &egui::Context) -> (usize, usize) {
     ctx.data_mut(|d| {
         let measured = d.get_temp_mut_or_default::<Measured>(measured_id());
-        [measured.now.len(), measured.last.len()]
+        (measured.now.len(), measured.last.len())
     })
 }
 
