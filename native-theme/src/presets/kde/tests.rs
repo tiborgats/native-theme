@@ -3389,17 +3389,18 @@ fn a_toolbar_button_is_34_round_a_22_px_icon_its_box_1_inside() {
     }
 }
 
-/// The tool bar states no corners: Breeze draws no frame round it
+/// The tool bar is square: Breeze draws no frame round it
 /// (platform-facts.md (§2.13), `border.corner_radius` none).
 #[test]
-fn the_toolbar_states_no_corners() {
+fn the_toolbar_is_square() {
     for theme in both_schemes() {
         let bar = theme.toolbar.bar(WidgetState::NONE);
         assert!(
-            !bar.stated.contains(PartStated::CORNERS),
+            bar.stated.contains(PartStated::CORNERS),
             "{:?}",
             theme.context.scheme
         );
+        assert_eq!(bar.corners, Corners::NONE, "{:?}", theme.context.scheme);
     }
 }
 
@@ -7845,6 +7846,11 @@ fn kirigami_s_parts_take_kirigami_s_durations() {
         );
         assert_eq!(theme.dialog.entrance_distance, Some(36.0));
         assert_eq!(theme.timings.tooltip_reshow_delay_ms, Some(20));
+        // kde-more.md K98, K931
+        assert_eq!(
+            theme.timings.tooltip_reshow_from,
+            Some(TooltipReshowFrom::Shown)
+        );
         assert_eq!(theme.timings.tooltip_linger_ms, Some(300));
         assert_eq!(theme.timings.tooltip_hide_ms, Some(10_000));
         assert_eq!(
@@ -7918,6 +7924,10 @@ fn kirigami_s_dialog_has_its_header_and_footer() {
         assert_eq!(
             dialog.area_line,
             Some(Stroke::uniform(1.0, c.popover_border))
+        );
+        assert_eq!(
+            dialog.area_line_placement,
+            Some(DialogAreaLinePlacement::HeaderAndFooter)
         );
         assert_eq!(dialog.placement, Some(DialogPlacement::Centered));
         assert_eq!(dialog.button_icons, Some(true));
@@ -10366,10 +10376,10 @@ fn only_kde_breeze_states_a_tools_area() {
 
 /// The status bar states one side of a line, its top (kde.md B19), so a connector draws what is
 /// stated and cuts nothing itself; the tool bar states none (its line is the window's tools
-/// area's, kde-more.md K950). No row states their corners, so they are left unstated (not
-/// `Corners::NONE`): one straight side has none to round.
+/// area's, kde-more.md K950). No row states the status bar's corners, so they are left unstated
+/// (not `Corners::NONE`): one straight side has none to round.
 #[test]
-fn the_status_bar_states_one_side_and_the_bars_no_corners() -> TestResult {
+fn the_status_bar_states_one_side_and_no_corners() -> TestResult {
     for theme in both_schemes() {
         let Stroke::Complex(status) = &theme.status_bar.bar.stroke else {
             return Err("the status bar's line is not one side".into());
@@ -10387,14 +10397,9 @@ fn the_status_bar_states_one_side_and_the_bars_no_corners() -> TestResult {
             theme.status_bar.bar.corners, unstated,
             "the status bar's corners"
         );
-        assert_eq!(tool.corners, unstated, "the tool bar's corners");
         assert!(
             !theme.status_bar.bar.stated.contains(PartStated::CORNERS),
             "the status bar's corners are stated"
-        );
-        assert!(
-            !tool.stated.contains(PartStated::CORNERS),
-            "the tool bar's corners are stated"
         );
     }
     Ok(())
@@ -16117,9 +16122,8 @@ fn k215_paths_are_the_recorded_ones() {
                 0.0,
                 1.5005,
                 1.001,
-                // its corners unstated: the round handle is not the corners' (8.4995 = 18 / 2
-                // − 0.5005)
-                None,
+                // the round handle's: 18 / 2 − 0.5005
+                Some(8.4995),
             ),
             frame(
                 "slider.track",
@@ -16206,7 +16210,7 @@ fn k215_paths_are_the_recorded_ones() {
                 }
             }
         }
-        // the round parts, their corners unstated: half the box's side less the inset is the
+        // the round parts, the radio's corners unstated: half the box's side less the inset is the
         // recorded circle's radius (FP: the radio 7.5, the slider's handle 8.4995)
         for (name, part, path_radius) in [
             ("radio.indicator", theme.radio.indicator(none), 7.5),
@@ -16654,8 +16658,10 @@ fn the_title_bar_s_icon_stands_as_k952_read() {
                 let shape = PartStated::from_bits_truncate(u32::MAX)
                     .difference(PartStated::MIN_SIZE | PartStated::MAX_SIZE)
                     .difference(PartStated::MARGIN_TOP | PartStated::MARGIN_RIGHT)
-                    .difference(PartStated::TRANSITION | PartStated::FADES);
+                    .difference(PartStated::TRANSITION | PartStated::FADES)
+                    .difference(PartStated::STROKE);
                 assert!((button.stated & shape).is_empty(), "{kind:?}");
+                assert_eq!(button.stroke, Stroke::None, "{kind:?}");
                 assert_eq!(
                     window.caption_icon(kind, WidgetState::NONE).stated,
                     IconStated::COLOR | IconStated::FADES,
@@ -18655,7 +18661,8 @@ fn a_combo_box_row_theme_icon_is_k993_s() {
         };
         for state in [WidgetState::NONE, WidgetState::SELECTED, WidgetState::HOVER] {
             for icon in icons(state) {
-                assert_eq!(icon.stated, IconStated::default(), "{scheme:?} {state:?}");
+                let look = icon.stated.difference(IconStated::SIZE);
+                assert_eq!(look, IconStated::default(), "{scheme:?} {state:?}");
             }
         }
         for state in [

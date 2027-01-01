@@ -682,6 +682,29 @@ pub enum DialogTextAlign {
     StartWithBody,
 }
 
+/// Which lines a dialog's
+/// [`area_line`](crate::DialogWidget::area_line) stands for, and when they
+/// are drawn ([`DialogWidget::area_line_placement`](crate::DialogWidget::area_line_placement)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(rename_all = "snake_case")
+)]
+pub enum DialogAreaLinePlacement {
+    /// One under the header and one above the footer, both while the content
+    /// scrolls, wherever it is scrolled to. Kirigami's `Dialog` (kde-more.md
+    /// K136).
+    HeaderAndFooter,
+    /// One above the footer alone, and only while more of the content lies
+    /// below the edge: none where it is scrolled to its end or fits, and
+    /// none under the header. libadwaita's `AdwAlertDialog` (gnome-rows.md
+    /// GN-92.11, measured at the top, in the middle and at the end: it comes
+    /// and goes in one frame).
+    FooterOverMore,
+}
+
 /// Where a dialog is placed on the screen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
