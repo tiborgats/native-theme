@@ -5181,6 +5181,10 @@ impl Menu {
     }
 }
 
+// A menu's rows in a popup that is no menu.
+mod laid_rows;
+pub(super) use laid_rows::{LaidRow, laid_rows};
+
 // The scrollers of a menu that does not fit, under `menu.interaction`
 // `QMenu`.
 pub(super) mod scrollers;

@@ -42,6 +42,8 @@ use super::{
 };
 use crate::{Mapped, Unmapped};
 
+mod actions;
+
 /// gpui-component's `gap_3` between the parts of its date picker's popup
 /// (`time/date_picker.rs`, `DatePicker`).
 const KIT_GAP: gpui::Rems = gpui::rems(0.75);
@@ -413,8 +415,8 @@ pub struct DateLocale {
 type Parse = dyn Fn(&str) -> Option<Date>;
 
 /// What a screen reader calls the controls of a [`DateField`]'s calendar
-/// that show no text of their own. English by default; an application gives
-/// its own language's:
+/// that show no text of their own, and the texts of the rows of dates below
+/// it. English by default; an application gives its own language's:
 ///
 /// ```
 /// use native_theme_gpui::widgets::{DateLocale, DateWords};
@@ -441,6 +443,11 @@ pub struct DateWords {
     pub today: SharedString,
     /// The list of the year's weeks.
     pub week: SharedString,
+    /// The rows of dates, where the theme states them
+    /// (`calendar.popup_date_actions`), top to bottom: next year, next month,
+    /// next week, tomorrow, today, yesterday, last week, last month and last
+    /// year.
+    pub date_actions: [SharedString; 9],
 }
 
 impl Default for DateWords {
@@ -453,6 +460,18 @@ impl Default for DateWords {
             year: "Year".into(),
             today: "Today".into(),
             week: "Week".into(),
+            date_actions: [
+                "Next Year",
+                "Next Month",
+                "Next Week",
+                "Tomorrow",
+                "Today",
+                "Yesterday",
+                "Last Week",
+                "Last Month",
+                "Last Year",
+            ]
+            .map(SharedString::new_static),
         }
     }
 }
@@ -768,7 +787,7 @@ impl DateFieldState {
     }
 
     /// The day it is by `today`, in a test.
-    #[cfg(all(test, feature = "gpui-fast"))]
+    #[cfg(test)]
     pub(super) fn set_today(&mut self, today: fn() -> Date) {
         self.today = today;
     }
@@ -1832,6 +1851,7 @@ fn calendar(
     let navigation = navigation(state, field, &look, window, cx).into_any_element();
     let grid = grid(state, &look, panel, window, cx).into_any_element();
     let bottom = bottom(state, look.gap, window, cx).into_any_element();
+    let dates = actions::rows(state, field, window, cx);
     let inside = state.read(cx).inside.clone();
     div()
         .flex()
@@ -1839,6 +1859,7 @@ fn calendar(
         .child(navigation)
         .child(grid)
         .child(bottom)
+        .children(dates)
         .focus_trap("calendar", &inside)
 }
 

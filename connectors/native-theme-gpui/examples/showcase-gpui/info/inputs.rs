@@ -3709,6 +3709,11 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
             (Some(_), Some(chars)) => format!("calendar.year_popup's box, its padding from the box's edge, calendar.year_bevel's raised frame in its outermost pixels, the entry alone in typography.body and colors.view.foreground, calendar.year_field_chars, {} advances of an x, wide; its top as far below the year button's top as the month's button is high (native-theme-gpui/widgets/date_field.rs, YearBox)", px_text(chars)),
             (Some(_), None) => "calendar.year_popup's box with calendar.year_bevel's raised frame, the entry as wide as the month's button less the box's padding: calendar.year_field_chars is not stated (native-theme-gpui/widgets/date_field.rs, YearBox)".to_owned(),
             (None, _) => "the theme's own field in menu.panel's frame under the year's button: calendar.year_bevel is not stated (native-theme-gpui/widgets/date_field.rs, navigation)".to_owned(),
+        })
+        .config("rows of dates", match r.calendar.popup_date_actions {
+            Some(true) => "calendar.popup_date_actions: a menu's separator and rows below the calendar, next year to last year counted from today, without the dates that may not be chosen (native-theme-gpui/widgets/date_field/actions.rs, rows; native-theme-gpui/widgets/menu/laid_rows.rs, laid_rows)",
+            Some(false) => "none: calendar.popup_date_actions is false",
+            None => "none: calendar.popup_date_actions is not stated",
         });
     if r.calendar.holiday.is_some() {
         info
