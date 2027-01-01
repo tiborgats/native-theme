@@ -27,7 +27,7 @@
 <title>preset</title>
 <path fill="#eff6ff" stroke="#2563eb" stroke-width="1.6" d="M234.37,-120.84C234.37,-120.84 49.57,-120.84 49.57,-120.84 43.57,-120.84 37.57,-114.84 37.57,-108.84 37.57,-108.84 37.57,-94 37.57,-94 37.57,-88 43.57,-82 49.57,-82 49.57,-82 234.37,-82 234.37,-82 240.37,-82 246.37,-88 246.37,-94 246.37,-94 246.37,-108.84 246.37,-108.84 246.37,-114.84 240.37,-120.84 234.37,-120.84"/>
 <text xml:space="preserve" text-anchor="start" x="108.22" y="-101.57" font-family="monospace" font-weight="bold" font-size="13.00" fill="#1e3a8a">1. Preset</text>
-<text xml:space="preserve" text-anchor="start" x="77.09" y="-91.42" font-family="sans-serif" font-size="10.00" fill="#475569">7 compiled platform presets</text>
+<text xml:space="preserve" text-anchor="start" x="77.09" y="-91.42" font-family="sans-serif" font-size="10.00" fill="#475569">8 compiled platform presets</text>
 </g>
 <!-- os -->
 <g id="node2" class="node">

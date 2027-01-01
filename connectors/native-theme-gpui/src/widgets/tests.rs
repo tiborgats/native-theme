@@ -44,6 +44,7 @@ mod gradients;
 mod icon_alpha;
 #[cfg(all(target_os = "linux", feature = "system-icons", feature = "gpui-fast"))]
 mod icon_on_fill;
+mod inactive_bar;
 mod input_token;
 mod interaction;
 mod item_rows;
@@ -59,9 +60,12 @@ mod mask_pixels;
 mod menu;
 mod menu_keys;
 mod menu_layers;
+#[cfg(feature = "gpui-fast")]
+mod message_place;
 mod mnemonic_line;
 mod mnemonics;
 mod number_field;
+mod off_place;
 mod overlay;
 mod pagination;
 mod painted_groove;
@@ -87,6 +91,7 @@ mod scroll_bar_width;
 mod scroll_bars;
 #[cfg(feature = "gpui-fast")]
 mod scroll_layers;
+mod scroll_reveal;
 mod second_homes;
 mod segmented;
 mod sidebar_keys;
@@ -1807,14 +1812,19 @@ fn selected_tab_carries_the_stated_indicator(
 /// `tab.active_outward_corner_radius` set on it to `radius` and `edit`
 /// applied: the preset states 4 (G3 T15), and the tests set the radius on
 /// the resolved theme, whose fields are public, to try it unstated and at
-/// other values too.
+/// other values too. Its selected tab is drawn on its place, whatever margin
+/// the preset states (`off_place` tries one).
 fn windows_11(
     radius: Option<f32>,
     edit: impl FnOnce(&mut native_theme::ResolvedTheme),
 ) -> native_theme::ResolvedTheme {
-    use native_theme::{Preset, ThemeContext};
+    use native_theme::{Edges, PartPatch, Preset, TabRule, ThemeContext, ThemePatch};
     let mut r = preset_resolved(Preset::Windows11, &ThemeContext::light());
     r.tab.active_outward_corner_radius = radius;
+    let in_place = PartPatch::new().margin(Edges::ZERO);
+    r.apply_patch(
+        &ThemePatch::new().tab(TabRule::new().states(WidgetState::SELECTED).tab(in_place)),
+    );
     edit(&mut r);
     r
 }

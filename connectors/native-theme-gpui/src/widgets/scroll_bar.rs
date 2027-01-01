@@ -14,10 +14,10 @@ use std::time::{Duration, Instant};
 use gpui::{
     AnyElement, App, AvailableSpace, Axis, Bounds, CursorStyle, DispatchPhase, Element, ElementId,
     Fill, FocusHandle, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
-    InteractiveElement as _, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement as _, Pixels, Point, Position, RenderOnce, ScrollEvent,
-    ScrollHandle, Size, StatefulInteractiveElement as _, Style, StyleRefinement, Styled, Window,
-    div, point, px, relative, size,
+    InteractiveElement as _, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseExitEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement as _, Pixels, Point, Position, RenderOnce,
+    ScrollEvent, ScrollHandle, Size, StatefulInteractiveElement as _, Style, StyleRefinement,
+    Styled, Window, div, point, px, relative, size,
 };
 use gpui_base::{
     LayoutDirection, ScrollBounce, Scrollbar as BaseScrollbar, ScrollbarAxis, ScrollbarHandle,
@@ -32,6 +32,9 @@ use crate::toolkit::base_layer::{UPSTREAM_THUMB_WIDTH, UPSTREAM_TRACK_WIDTH};
 use crate::{Mapped, fill_of};
 
 mod across;
+mod reveal;
+use reveal::{Place, Reveal, Watched};
+
 mod edge_fade;
 use across::{Glide, Width};
 
@@ -89,7 +92,12 @@ const CORNER: &str = "native-scroll-bar-corner";
 /// button alone. The wheel over the bar
 /// scrolls its content. The bar shows as its [`ScrollbarMode`] says,
 /// gpui-base's theme's where the caller gives none, and fades in and out
-/// over gpui-base's scroll bar motion.
+/// over gpui-base's scroll bar motion. Where the caller gives none and the
+/// theme states `scrollbar.reveal`, a scroll shows a bar that hides, and so does
+/// the pointer as it moves over the bar's own strip (`ScrollOrBar`) or
+/// anywhere in the view (`ScrollOrPointer`); each starts the wait again after
+/// which it hides, `timings.scrollbar_auto_hide_ms`, and a bar held or under
+/// the pointer stays; once its wait is over, it hides as the pointer leaves it.
 ///
 /// It lies over its handle's viewport, at its right edge (the left right
 /// to left) or its bottom, or fills the box its parent lays out for it
@@ -227,6 +235,9 @@ impl RenderOnce for ScrollBar {
         let qt = ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
             r.scrollbar.interaction == Some(native_theme::ScrollbarInteraction::QScrollBar)
         });
+        let reveal = ThemeSource::of(cx)
+            .and_then(|ThemeSource::Next(r)| Reveal::of(r))
+            .filter(|_| self.mode.is_none());
         let bar = Bar {
             id: self.id,
             handle: self.handle,
@@ -238,6 +249,7 @@ impl RenderOnce for ScrollBar {
             from_layout: self.from_layout,
             end: self.end,
             qt,
+            reveal,
         };
         let drawn = ThemeSource::of(cx).and_then(|t| t.look(|r| bar.drawn(r)));
         match drawn {
@@ -397,6 +409,8 @@ struct Bar {
     end: Pixels,
     /// Whether the theme states `scrollbar.interaction` `QScrollBar`.
     qt: bool,
+    /// What shows it, where the theme states that and the caller no mode.
+    reveal: Option<Reveal>,
 }
 
 /// What a bar keeps from one frame to the next.
@@ -411,14 +425,24 @@ struct Memory {
     grab: Option<Pixels>,
     /// How far the content was scrolled when the bar was last drawn.
     last: Option<Pixels>,
-    /// When the content last scrolled.
-    scrolled_at: Option<Instant>,
+    /// When the content last scrolled, or the pointer last moved where the
+    /// theme says it shows the bar.
+    revealed_at: Option<Instant>,
     /// Whether the bar shows, and its fade.
     shown: Shown,
     /// A redraw is asked for when the bar is to hide.
     timer: bool,
     /// The track's width and the handle's.
     across: [Glide; 2],
+}
+
+impl Memory {
+    /// Whether the bar at `now` waits to hide, `idle` after what last showed
+    /// it.
+    fn waits(&self, now: Instant, idle: Duration) -> bool {
+        self.revealed_at
+            .is_some_and(|at| now.saturating_duration_since(at) < idle)
+    }
 }
 
 /// Whether a bar shows, and its fade in or out from `from`, begun `at`.
@@ -467,6 +491,8 @@ impl Shown {
 /// A bar laid out for one frame.
 pub struct Laid {
     hitbox: Hitbox,
+    /// Where the pointer shows the bar, where the theme states it does.
+    watched: Option<Watched>,
     memory: Rc<Cell<Memory>>,
     visible: bool,
     track: Option<AnyElement>,
@@ -690,7 +716,7 @@ impl Element for Bar {
         let now = Instant::now();
         let scrolled = px(-f32::from(at(handle.offset(), axis)));
         if bar.last.is_some_and(|last| last != scrolled) {
-            bar.scrolled_at = Some(now);
+            bar.revealed_at = Some(now);
         }
         bar.last = Some(scrolled);
 
@@ -702,16 +728,21 @@ impl Element for Bar {
         } else {
             (motion.enter(), motion.exit())
         };
-        let recent = bar
-            .scrolled_at
-            .is_some_and(|at| now.saturating_duration_since(at) < motion.idle());
+        let reveal = self.reveal.filter(|reveal| reveal.mode == mode);
+        let idle = reveal
+            .and_then(|reveal| reveal.wait)
+            .unwrap_or(motion.idle());
+        let recent = bar.waits(now, idle);
         let held = bar.grab.is_some();
         let (showing, _) = bar.shown.opacity(now, enter, exit);
-        let visible = match mode {
-            ScrollbarMode::Always => true,
-            ScrollbarMode::Hover => held || recent || bar.on_bar,
-            ScrollbarMode::Scrolling => held || recent || (bar.on_bar && showing > 0.),
+        let hover = match reveal {
+            Some(reveal) => reveal.place != Place::None,
+            None => mode == ScrollbarMode::Hover,
         };
+        let visible = mode == ScrollbarMode::Always
+            || held
+            || recent
+            || (bar.on_bar && (hover || showing > 0.));
         bar.shown = bar.shown.set(visible, now, enter, exit);
         let (opacity, fading) = bar.shown.opacity(now, enter, exit);
         if fading {
@@ -745,12 +776,10 @@ impl Element for Bar {
             && !held
             && !bar.timer
             && mode != ScrollbarMode::Always
-            && let Some(at) = bar.scrolled_at
+            && let Some(at) = bar.revealed_at
         {
             bar.timer = true;
-            let wait = motion
-                .idle()
-                .saturating_sub(now.saturating_duration_since(at));
+            let wait = idle.saturating_sub(now.saturating_duration_since(at));
             let view = window.current_view();
             let memory = memory.clone();
             window
@@ -830,9 +859,19 @@ impl Element for Bar {
         } else {
             (None, None)
         };
+        let view = reveal
+            .filter(|reveal| reveal.place == Place::View)
+            .map(|_| window.insert_hitbox(handle.viewport_bounds(), HitboxBehavior::Normal));
         let hitbox = window.insert_hitbox(region, HitboxBehavior::Normal);
+        let watched = reveal
+            .filter(|reveal| reveal.place != Place::None)
+            .map(|_| Watched {
+                place: view.unwrap_or_else(|| hitbox.clone()),
+                idle,
+            });
         Some(Laid {
             hitbox,
+            watched,
             memory,
             visible: opacity > 0.,
             track,
@@ -910,6 +949,7 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
         let hitbox = laid.hitbox.clone();
         let memory = laid.memory.clone();
         let handle = bar.handle.clone();
+        let watched = laid.watched.clone();
         window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
             if phase != DispatchPhase::Capture {
                 return;
@@ -918,6 +958,9 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
             let on_bar = hitbox.is_hovered(window);
             let on_thumb = on_bar && thumb_bounds.contains(&event.position);
             let mut changed = on_bar != m.on_bar || on_thumb != m.on_thumb;
+            if let Some(watched) = &watched {
+                changed |= watched.moved(&mut m, window);
+            }
             m.on_bar = on_bar;
             m.on_thumb = on_thumb;
             if let Some(grab) = m.grab.filter(|_| event.dragging()) {
@@ -935,6 +978,18 @@ fn listen(bar: &Bar, laid: &Laid, window: &mut Window) {
             if changed {
                 cx.notify(view);
             }
+        });
+        // No move tells that the pointer went from the bar out of the
+        // window. A held handle stays held.
+        let memory = laid.memory.clone();
+        window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
+            let mut m = memory.get();
+            if phase != DispatchPhase::Capture || !(m.on_bar || m.on_thumb) {
+                return;
+            }
+            (m.on_bar, m.on_thumb) = (false, false);
+            memory.set(m);
+            cx.notify(view);
         });
     }
     if laid.visible && !bar.disabled {

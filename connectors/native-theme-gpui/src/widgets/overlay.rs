@@ -5,6 +5,7 @@
 //! body and buttons where there is none.
 
 mod button_row;
+mod button_shares;
 pub(super) mod centred;
 mod sheet;
 mod toast;
@@ -28,11 +29,13 @@ use gpui_component::{ActiveTheme as _, TITLE_BAR_HEIGHT, WindowExt as _, window_
 use native_theme::icons::IconRole;
 use native_theme::{
     ButtonQuery, ButtonVariant, DialogButtonAlign, DialogButtonOrder, DialogButtonRole,
-    DialogDefaultButton, DialogEntranceStyle, DialogPlacement, DialogTitlePlacement, DialogWidget,
-    OverlayDialogPlacement, PartStated, PartStyle, ResolvedTheme,
+    DialogDefaultButton, DialogEntranceStyle, DialogPlacement, DialogTextAlign,
+    DialogTitlePlacement, DialogWidget, OverlayDialogPlacement, PartStated, PartStyle,
+    ResolvedTheme,
 };
 
 use button_row::Narrow;
+use button_shares::Stand;
 use centred::{Centred, Centring};
 
 use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside, icon_button_height, roomless};
@@ -171,8 +174,8 @@ impl RoleRow {
     }
 }
 
-/// What [`open_dialog`]'s closure is given and returns: a title, a body
-/// (its children), an accepting and a rejecting button.
+/// What [`open_dialog`]'s closure is given and returns: a title, a body (its
+/// text and its children), an accepting and a rejecting button.
 ///
 /// The theme draws it from `dialog.*` and `colors.scrim`, its buttons' row
 /// on `dialog.button_row`'s fill where that is stated, at the panel's foot.
@@ -204,6 +207,7 @@ impl RoleRow {
 #[derive(Default)]
 pub struct Dialog {
     title: Option<SharedString>,
+    text: Option<AnyElement>,
     body: Vec<AnyElement>,
     accept: Option<DialogButton>,
     reject: Option<DialogButton>,
@@ -212,6 +216,7 @@ pub struct Dialog {
     close_label: Option<SharedString>,
     width: Option<Pixels>,
     fixed: bool,
+    as_text: bool,
 }
 
 impl Dialog {
@@ -219,6 +224,17 @@ impl Dialog {
     #[must_use]
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = Some(title.into());
+        self
+    }
+
+    /// The text its body begins with, its children under it: a string, or
+    /// an element that shows one, an icon beside it. It stands where the
+    /// theme places the title and the text (`dialog.text_align`), each of
+    /// its lines in the middle where they stand there, so it holds no
+    /// control; the children stand at the leading edge.
+    #[must_use]
+    pub fn text(mut self, text: impl IntoElement) -> Self {
+        self.text = Some(text.into_any_element());
         self
     }
 
@@ -289,6 +305,17 @@ impl Dialog {
         self
     }
 
+    /// Whether a child counts as its body's text, as the check box that keeps
+    /// the dialog from being shown again does: the title then stands at the
+    /// leading edge under `dialog.text_align` `StartWithBody`, as over a
+    /// [`text`](Self::text). None does unless told here: a child does not
+    /// say what it is.
+    #[must_use]
+    pub fn body_text(mut self, counts: bool) -> Self {
+        self.as_text = counts;
+        self
+    }
+
     /// The same dialog as gpui-component's `dialog`, where ours cannot be
     /// drawn.
     fn upstream(self, dialog: UpstreamDialog) -> UpstreamDialog {
@@ -351,6 +378,7 @@ impl Dialog {
             .when_some(self.on_close, |dialog, f| {
                 dialog.on_close(move |_, window, cx| f(window, cx))
             })
+            .children(self.text)
             .children(self.body)
             .when_some(footer, |dialog, footer| dialog.footer(footer))
     }
@@ -393,6 +421,13 @@ pub struct DialogLook {
     /// those of a row with an action of the application's own do.
     narrow: Narrow,
     narrow_with_action: Narrow,
+    /// `dialog.button_row_most`: more buttons stand in a column.
+    most: Option<u32>,
+    /// `dialog.button_stack_gap`, `dialog.button_gap` where unstated.
+    stack_gap: f32,
+    /// `dialog.text_align`; `None` for the leading edge, as
+    /// gpui-component's.
+    text_align: Option<DialogTextAlign>,
     /// `dialog.title_close_gap`, the room between the title's end and the
     /// close button's box; `None` for no more than the two boxes', as gpui
     /// lays them.
@@ -525,6 +560,7 @@ impl DialogLook {
     pub fn of(r: &ResolvedTheme) -> Mapped<Self> {
         let d = &r.dialog;
         PartFrame::new(&d.panel, "dialog.panel")?;
+        PartFrame::new(&d.button, "dialog.button")?;
         let (padding, bands) = panel_sides(&d.panel, "dialog.panel.padding")?;
         let rows = match (d.header_padding, d.footer_padding) {
             (Some(header), Some(footer)) => {
@@ -581,6 +617,20 @@ impl DialogLook {
             button_gap: length(d.button_gap, "dialog.button_gap")?,
             narrow: Narrow::of(d, false),
             narrow_with_action: Narrow::of(d, true),
+            most: d.button_row_most,
+            stack_gap: length(
+                d.button_stack_gap.unwrap_or(d.button_gap),
+                "dialog.button_stack_gap",
+            )?,
+            text_align: match d.text_align {
+                Some(
+                    DialogTextAlign::Start
+                    | DialogTextAlign::Center
+                    | DialogTextAlign::StartWithBody,
+                )
+                | None => d.text_align,
+                Some(_) => return Err(Unmapped("dialog.text_align")),
+            },
             title_close_gap: d
                 .title_close_gap
                 .map(|gap| length(gap, "dialog.title_close_gap"))
@@ -1824,6 +1874,7 @@ impl Panel<'_> {
         let look = self.look;
         let Dialog {
             title,
+            text,
             body,
             accept,
             reject,
@@ -1831,10 +1882,17 @@ impl Panel<'_> {
             close_label,
             width,
             fixed,
+            as_text,
             on_close: _,
         } = self.dialog;
         let closes = look.close_button && !fixed;
         let titled = title.is_some();
+        // Whether the title and the text stand in the middle.
+        let middled = match look.text_align {
+            Some(DialogTextAlign::Center) => true,
+            Some(DialogTextAlign::StartWithBody) => text.is_none() && !as_text,
+            _ => false,
+        };
         let header = titled || closes;
         let footer = accept.is_some() || reject.is_some() || !roles.is_empty();
         let [first, middle, last] = look.paddings(header, footer);
@@ -1908,20 +1966,29 @@ impl Panel<'_> {
                 .when_some(look.title_colour, |text, colour| text.text_color(colour))
                 .min_w_0()
                 .truncate()
+                .when(middled, |text| text.text_center())
                 .children(
                     title.map(|title| super::paragraph::paragraph(title, look.title.line_gap)),
                 );
             // The title's own column, the row's height, as wide as the
-            // room beside the close button.
+            // room beside the close button, or as the title where it stands
+            // in the middle: between two ends of one width, the one with the
+            // close button never narrower than that.
             let column = Style {
                 display: Display::Flex,
                 flex_direction: FlexDirection::Column,
                 align_items: Some(AlignItems::Stretch),
                 align_self: Some(AlignItems::Stretch),
-                flex_grow: 1.0,
+                flex_grow: if middled { 0.0 } else { 1.0 },
                 flex_shrink: 1.0,
                 min_size: gpui::size(px(0.0).into(), Length::Auto),
                 ..Style::default()
+            };
+            let close = if middled {
+                let end = div().flex_1().flex_row_dir(cx).justify_flex_end();
+                Some(end.children(close))
+            } else {
+                close
             };
             padded(div(), first)
                 .relative()
@@ -1933,9 +2000,20 @@ impl Panel<'_> {
                     look.title_close_gap.filter(|_| titled && closes),
                     |row, gap| row.gap(px(gap)),
                 )
+                .when(middled, |row| row.child(div().flex_1()))
                 .child(Centred::new(title, column, false, true).by(title_centring))
                 .children(close)
                 .children(line("native-dialog-header-line").map(|line| line.bottom_0()))
+        });
+        // The text alone stands in the middle: gpui hands its alignment down,
+        // to a control's label too.
+        let text = text.map(|text| {
+            div()
+                .debug_selector(|| "native-dialog-text".into())
+                .when(middled, |place| {
+                    place.flex().flex_col().items_center().text_center()
+                })
+                .child(div().max_w_full().child(text))
         });
         let content = look
             .body
@@ -1961,7 +2039,7 @@ impl Panel<'_> {
                 scroll_area(
                     "native-dialog-body",
                     self.body,
-                    padded(div(), middle).children(body),
+                    padded(div(), middle).children(text).children(body),
                 )
                 .on_panel(crate::fill_color(&look.panel))
                 .min_h_0(),
@@ -1970,12 +2048,33 @@ impl Panel<'_> {
             let acts = roles
                 .iter()
                 .any(|(role, _)| *role == DialogButtonRole::Action);
-            let narrow = if acts {
+            // The row's buttons by their numbers in the application's order.
+            let placed: Vec<(usize, DialogButtonRole)> = match &self.row {
+                Some((row, _)) => {
+                    let of = |&at: &usize| Some((at, roles.get(at)?.0));
+                    row.order.iter().filter_map(of).collect()
+                }
+                None => {
+                    let [accepting, rejecting] = PAIR;
+                    let accepting = accept.as_ref().map(|_| (0, accepting));
+                    let rejecting = reject.as_ref().map(|_| (1, rejecting));
+                    let (one, other) = if look.accept_first {
+                        (accepting, rejecting)
+                    } else {
+                        (rejecting, accepting)
+                    };
+                    one.into_iter().chain(other).collect()
+                }
+            };
+            let most = look.most.and_then(|most| usize::try_from(most).ok());
+            let narrow = if most.is_some_and(|most| placed.len() > most) {
+                Narrow::Even(Stand::Column)
+            } else if acts {
                 look.narrow_with_action
             } else {
                 look.narrow
             };
-            let shares = narrow == Narrow::Shares;
+            let shares = matches!(narrow, Narrow::Shares | Narrow::Even(_));
             let (buttons, align) = match self.row {
                 Some((row, acts)) => {
                     let accepts = |at: &usize| {
@@ -2039,7 +2138,10 @@ impl Panel<'_> {
                     (one.into_iter().chain(other).collect::<Vec<_>>(), None)
                 }
             };
-            let gap = px(look.button_gap);
+            let gaps = [look.button_gap, look.stack_gap].map(px);
+            let column = button_row::column(&placed);
+            let stands = (narrow, align);
+            let row = button_row::laid(&self.key, buttons, stands, gaps, column, window, cx);
             padded(div(), last)
                 .debug_selector(|| "native-dialog-footer".into())
                 .key_context(FOOTER)
@@ -2050,14 +2152,7 @@ impl Panel<'_> {
                 .flex()
                 .flex_row_dir(cx)
                 .children(look.button_row.as_ref().map(Ground::over))
-                .child(button_row::laid(
-                    &self.key,
-                    buttons,
-                    (narrow, align),
-                    gap,
-                    window,
-                    cx,
-                ))
+                .child(row)
                 .children(line("native-dialog-footer-line").map(|line| line.top_0()))
         });
 
@@ -2099,7 +2194,8 @@ impl Panel<'_> {
 
 /// One of a dialog's buttons: whether it is the one the focus comes back to
 /// ([`keys::ACCEPT`]), whether it is drawn as the default one, and whether it
-/// may be narrower than it is in itself ([`Narrow::Shares`]).
+/// may be narrower than it is in itself ([`Narrow::Shares`],
+/// [`Narrow::Even`]). Its body has what `dialog.button` states.
 fn row_button(
     id: impl Into<gpui::ElementId>,
     button: DialogButton,
@@ -2126,6 +2222,7 @@ fn row_button(
                 .label(button.label)
                 .default_button(default)
                 .narrows(narrows)
+                .in_dialog()
                 .when_some(icon, |b, icon| b.icon(icon))
                 .on_click(move |_, window, cx| act(window, cx)),
         )

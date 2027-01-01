@@ -211,7 +211,8 @@ fn the_preset_is_the_running_generation() {
         (OsVersion::new(15, 7, 9), Preset::MacosMonterey),
         (OsVersion::new(16, 0, 0), Preset::MacosMonterey),
         (OsVersion::new(26, 6, 2), Preset::MacosTahoe),
-        (OsVersion::new(27, 0, 1), Preset::MacosTahoe),
+        (OsVersion::new(27, 0, 1), Preset::MacosGoldenGate),
+        (OsVersion::new(28, 0, 0), Preset::MacosGoldenGate),
     ] {
         let snapshot = snapshot_from_settings(&MacosSettings { version, ..read() });
         assert_eq!(snapshot.preset, preset, "{version:?}");
@@ -234,14 +235,18 @@ fn a_version_outside_its_generation_is_diagnosed() {
             .collect::<Vec<_>>()
     };
     assert_eq!(
-        diagnosed(OsVersion::new(27, 0, 1)),
-        ["27.0.1 (macos-tahoe, preset older than the OS)"]
+        diagnosed(OsVersion::new(28, 0, 1)),
+        ["28.0.1 (macos-golden-gate, preset older than the OS)"]
     );
     assert_eq!(
         diagnosed(OsVersion::new(11, 7, 10)),
         ["11.7.10 (macos-monterey, preset newer than the OS)"]
     );
-    for verified in [OsVersion::new(26, 6, 2), OsVersion::new(15, 7, 9)] {
+    for verified in [
+        OsVersion::new(27, 0, 1),
+        OsVersion::new(26, 6, 2),
+        OsVersion::new(15, 7, 9),
+    ] {
         assert!(diagnosed(verified).is_empty(), "{verified:?}");
     }
 }

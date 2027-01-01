@@ -275,6 +275,7 @@ fn framed(info: WidgetInfo, home: &str) -> WidgetInfo {
     info.config("drawn by", "native_theme_gpui::widgets::TextField, a layer round gpui-component's field: the field is drawn without its own fill, line or focus line (bordered(false), focus_bordered(false)), and the layer's frame and ring go round it (native-theme-gpui/widgets/text_field.rs)")
         .config("frame", format!("{home} at rest, focused or disabled, each with its hovered and pressed look, as the theme states it: fill, line and shadows (native-theme-gpui/widgets/frame.rs, PartFrame::answering)"))
         .config("letters", "the editor's style set once more after the field's render: the placeholder in the part's placeholder colour, the caret in colors.caret, a misspelled word's wave in colors.spelling_error where stated; the selected text one decoration over the selection in colors.text_selection.foreground (native-theme-gpui/widgets/text_field.rs, Letters)")
+        .config("caret and keys", "what a key and a press do to the caret's blink, as input.caret_typing and text_area.caret_typing state it; under Unaffected and RestartsAtPress, and where caret.width, caret.fade_ms or two unequal blink times are stated, the field draws the caret in gpui-base's place (native-theme-gpui/widgets/caret.rs, Clock)")
 }
 
 /// What a field takes of the installed 0.8.0 theme, for its info.
@@ -2870,10 +2871,9 @@ fn drop_down_field(info: WidgetInfo, r: &NtTheme) -> WidgetInfo {
 #[cfg(feature = "widgets")]
 pub fn drop_down(r: &NtTheme) -> native_theme_gpui::Mapped<WidgetInfo> {
     let (info, home) = drop_down_closed(r)?;
-    let info = info.config("open list", format!("{home}, touching the field and as wide as it less the part's side margins, its rows from combo_box.item where stated with combo_box.row_padding, at most combo_box.max_rows of them, the pointer moving the current row, an icon before a row's text where the application gives one (DropDown::row_icon), none here; gpui-component's List inside it, its own search field where searchable (native-theme-gpui/widgets/drop_down.rs, panel)"));
-    // The rows are drawn from `combo_box.item` where the theme states
-    // anything on it in a row's states, else as a list's rows
-    // (native-theme-gpui/widgets/drop_down.rs, DropRow).
+    // The rows are drawn from `combo_box.item`, and counted, where the theme
+    // states anything on it in a row's states, else as a list's rows
+    // (native-theme-gpui/widgets/drop_down.rs, DropRow, panel).
     let own_rows = [
         WidgetState::NONE,
         WidgetState::HOVER,
@@ -2882,6 +2882,30 @@ pub fn drop_down(r: &NtTheme) -> native_theme_gpui::Mapped<WidgetInfo> {
     ]
     .into_iter()
     .any(|s| !r.combo_box.item(s).stated.is_empty());
+    let most_rows = r.combo_box.max_rows.filter(|_| own_rows);
+    let at_most = match most_rows {
+        Some(rows) => format!("at most {rows} of them (combo_box.max_rows)"),
+        None => "as many of them as its height holds".to_string(),
+    };
+    let info = info.config("open list", format!("{home}, touching the field and as wide as it less the part's side margins, its rows from combo_box.item where stated with combo_box.row_padding, {at_most}, the pointer moving the current row, an icon before a row's text where the application gives one (DropDown::row_icon), none here; gpui-component's List inside it, its own search field where searchable (native-theme-gpui/widgets/drop_down.rs, panel)"));
+    let info = info
+        .config("open list's height", match r.combo_box.list(WidgetState::NONE).max_size[1] {
+            Some(most) => format!(
+                "at most combo_box.list(NONE).max_size[1], {}px, its padding included{}",
+                px_text(most),
+                if most_rows.is_some() {
+                    ", and never more than the rows combo_box.max_rows names"
+                } else {
+                    ""
+                }
+            ),
+            None => "by its rows: the theme states no combo_box.list(NONE).max_size[1]".to_string(),
+        })
+        .config("chosen row's mark", match r.combo_box.item_check_place {
+            Some(native_theme::RowCheckPlace::Leading { inset, room }) => format!("marks.check at combo_box.item_check, its square {}px inside the item's box, in a room of {}px before every row's text: combo_box.item_check_place", px_text(inset), px_text(room)),
+            Some(_) => "marks.check at combo_box.item_check, its square ending at the row's trailing padding: combo_box.item_check_place".to_string(),
+            None => "none: the theme states no combo_box.item_check_place, and only a list of several chosen values marks its rows".to_string(),
+        });
     Ok(if own_rows {
         let info = info.colors(stated_claim(
             "current row",
@@ -2927,7 +2951,7 @@ fn drop_down_closed(r: &NtTheme) -> native_theme_gpui::Mapped<(WidgetInfo, &'sta
             Some(ComboBoxInteraction::QComboBox) => "QComboBox's: closed, Up, Down, Page Up, Page Down, Home, End and a letter choose without opening, Space, Alt+Down and F4 open, Enter is the parent's; open, Up, Down, Home and End move the current row, Enter chooses, Escape closes (native-theme-gpui/widgets/drop_down.rs, DropDownState::key)",
             Some(ComboBoxInteraction::GtkDropDown) => "GtkDropDown's: closed, Space and Enter open, Up and Down move the focus to the next control; open, the first row is the current one, the moving keys and Space put the check mark on a row, Tab goes through the rows alone, Enter chooses the marked row or the one the pointer was on last, Escape closes (gnome-rows.md GN-28, GN-86.1 to GN-86.4; native-theme-gpui/widgets/drop_down.rs, DropDown)",
             Some(ComboBoxInteraction::NsPopUpButton) => "NSPopUpButton's: closed, Space, Down and Alt+Down open and a letter does nothing; open, Down stops at the last row, a letter goes to the first row that begins with it, Escape closes (macos-rows.md F2I-5.1, F2I-11.1, F2I-11.2; native-theme-gpui/widgets/drop_down.rs, DropDown)",
-            Some(ComboBoxInteraction::WinUiComboBox) => "ComboBox's: closed, Up, Down, Home, End, letters and the wheel with the focus choose without opening, Space, Enter, F4, Alt+Up and Alt+Down open; open, the moving keys move, Enter and Space choose, letters choose at once, F4, Alt+Up, Alt+Down and Tab close and choose nothing, Control with Enter or Space on the chosen row clears the choice and closes nothing, Escape brings the old choice back (windows.md E56, E57, E59 to E61, E103, E105, E124;native-theme-gpui/widgets/drop_down.rs, DropDown)",
+            Some(ComboBoxInteraction::WinUiComboBox) => "ComboBox's: closed, Up, Down, Home, End, letters and the wheel with the focus choose without opening, Space, Enter, F4, Alt+Up and Alt+Down open; open, the moving keys move, Enter and Space choose, letters choose at once, F4, Alt+Up, Alt+Down and Tab close and choose nothing, Control with Enter or Space on the chosen row clears the choice and closes nothing, Escape brings the old choice back (windows.md E56, E57, E59 to E61, E103, E105, E124; native-theme-gpui/widgets/drop_down.rs, DropDown)",
             _ => "the theme states no combo_box.interaction: closed, Space and Enter open; open, the keys are gpui-component's List's (native-theme-gpui/widgets/drop_down.rs, DropDown)",
         });
     let info = if home == "combo_box.list" {
@@ -3043,7 +3067,7 @@ pub fn editable_select(native: Option<&NtTheme>) -> WidgetInfo {
         .config("keys", match native.and_then(|r| r.combo_box.interaction) {
             Some(ComboBoxInteraction::QComboBox) => "the editor's own, and QComboBox's while closed: Up and Down choose the next row, Alt+Down and F4 open the list (native-theme-gpui/widgets/drop_down.rs, DropDownState::edit_key)",
             Some(ComboBoxInteraction::NsPopUpButton) => "the editor's own, and NSComboBox's while closed: Down opens the list, and Alt+Down does not (macos-rows.md F2I-5.2; native-theme-gpui/widgets/drop_down.rs, EditableDropDown)",
-            Some(ComboBoxInteraction::WinUiComboBox) => "the editor's own, the typed text completed by the first row that begins with it, and ComboBox's: Up, Down, Alt+Up, Alt+Down and F4 open the list, the moving keys write their row, Enter, Tab and F4 take the text, Escape brings the old one back; the wheel with the focus chooses without opening (windows.md E58, E104, E106, E122, E123;native-theme-gpui/widgets/drop_down.rs, EditableDropDown)",
+            Some(ComboBoxInteraction::WinUiComboBox) => "the editor's own, the typed text, not a pasted or an undone one, completed by the first row that begins with it, and ComboBox's: Up, Down, Alt+Up, Alt+Down and F4 open the list, the moving keys write their row, Enter, Tab and F4 take the text, Escape brings the old one back; the wheel with the focus chooses without opening (windows.md E58, E104, E106, E122, E123; native-theme-gpui/widgets/drop_down.rs, EditableDropDown)",
             _ => "the editor's own; the arrow opens the list (native-theme-gpui/widgets/drop_down.rs, EditableDropDown)",
         })
         .instance("rows", "the Inputs page's searchable rows; choosing one sets the text");
@@ -3627,14 +3651,46 @@ pub fn date_picker(t: &Theme) -> WidgetInfo {
 }
 
 /// A `Calendar`.
-pub fn calendar(t: &Theme) -> WidgetInfo {
-    WidgetInfo::new("Calendar")
-        .color(claim(
+/// `container` is the installed theme's `calendar.container`, which the
+/// sample is refined by where it states anything.
+pub fn calendar(t: &Theme, container: Option<&PartStyle>) -> WidgetInfo {
+    let states = |bit| container.filter(|part| part.stated.contains(bit));
+    let info = WidgetInfo::new("Calendar");
+    let info = match states(PartStated::STROKE) {
+        Some(part) => info.colors(edge_claim(
+            "border",
+            "calendar.container.stroke.color",
+            stroke_color_of(part),
+            stroke_width_of(part),
+            "showcase",
+        )),
+        None => info.color(claim(
             "border",
             "border",
             t.border,
             "gpui-component/time/calendar.rs:205",
-        ))
+        )),
+    };
+    let info = match states(PartStated::FILL) {
+        Some(part) => info.colors(stated_claim(
+            "fill",
+            "calendar.container.fill",
+            fill_of(part, "calendar.container.fill"),
+            "showcase",
+        )),
+        None => info.not_themeable("fill", "none: a Calendar sets an edge, a radius and a padding but no background, so the window shows through, where calendar.container states no fill (time/calendar.rs, Calendar)"),
+    };
+    let info = match states(PartStated::CORNERS).and_then(radius_of) {
+        Some(radius) => info.config(
+            "border-radius",
+            format!("calendar.container.corners: {radius}px"),
+        ),
+        None => info.config(
+            "border-radius",
+            format!("radius_lg: {}px", t.radius_lg.as_f32()),
+        ),
+    };
+    info
         .color(claim(
             "selected day",
             "primary",
@@ -3653,8 +3709,6 @@ pub fn calendar(t: &Theme) -> WidgetInfo {
             t.foreground,
             "gpui-component/time/calendar.rs:190",
         ))
-        .config("border-radius", format!("radius_lg: {}px", t.radius_lg.as_f32()))
-        .not_themeable("fill", "none: a Calendar sets an edge, a radius and a padding but no background, so the window shows through (time/calendar.rs, Calendar)")
         .not_themeable("month navigation", "ChevronLeft and ChevronRight built inline with no setter (time/calendar.rs, Calendar)")
         .instance("month and year", "the month before the year, or the year first in gpui-component's Japanese, Korean and Chinese locales: it takes the order from its own locale, and the application sets the locale, not the order (gpui-component/time/calendar.rs, year_first)")
         .not_themeable("own icons", super::own_icons("ChevronLeft and ChevronRight on its month buttons (time/calendar.rs, Calendar)"))
@@ -3710,26 +3764,31 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
     } else {
         info.config("weekday names, other months, today", "gpui-component's calendar's: the names in its muted colour with no ground and no line, the days with no ground, the other months' days muted, today on its accent; calendar.table_placement does not state KDE's date table, whose roles alone the theme gives for these (native-theme-gpui/widgets/date_field.rs, CalendarLook::of, CalendarLook::upstream)")
     };
+    let info = own_days(info, r, kdate);
+    let (none, selected) = (WidgetState::NONE, WidgetState::SELECTED);
+    let list = |state| text_color_of(&r.list.item_label(state));
+    let own = |state| text_color_of(&r.calendar.day_label(state));
+    let (day_home, day) = match own(none) {
+        Some(own) => ("calendar.day_label(NONE).color", Some(own)),
+        None => ("list.item_label(NONE).color", list(none)),
+    };
+    let (chosen_home, chosen) = match own(selected) {
+        Some(own) => ("calendar.day_label(SELECTED).color", Some(own)),
+        None => ("list.item_label(SELECTED).color", list(selected)),
+    };
+    let chosen_box = r.calendar.day(selected);
+    let (box_home, chosen_box) = if chosen_box.stated.contains(PartStated::FILL) {
+        ("calendar.day(SELECTED).fill", chosen_box)
+    } else {
+        ("list.highlight(SELECTED).fill", r.list.highlight(selected))
+    };
     let info = info
-        .colors(stated_claim(
-            "day",
-            "list.item_label(NONE).color",
-            text_color_of(&r.list.item_label(WidgetState::NONE)),
-            "showcase",
-        ))
-        .colors(stated_claim(
-            "chosen day",
-            "list.item_label(SELECTED).color",
-            text_color_of(&r.list.item_label(WidgetState::SELECTED)),
-            "showcase",
-        ))
+        .colors(stated_claim("day", day_home, day, "showcase"))
+        .colors(stated_claim("chosen day", chosen_home, chosen, "showcase"))
         .colors(stated_claim(
             "chosen day's highlight",
-            "list.highlight(SELECTED).fill",
-            fill_of(
-                &r.list.highlight(WidgetState::SELECTED),
-                "list.highlight(SELECTED).fill",
-            ),
+            box_home,
+            fill_of(&chosen_box, box_home),
             "showcase",
         ))
         .colors(stated_claim(
@@ -3778,6 +3837,56 @@ pub fn date_field(t: &Theme, native: Option<&NtTheme>) -> WidgetInfo {
             "lettered as the other days: the theme states no calendar.holiday",
         )
     }
+}
+
+/// `info` with what `r` states of today and of another month's day, over the
+/// list's highlight and text and gpui-component's today: each day's box, and
+/// its number's colour but in KDE's date table (`kdate`), which states
+/// theirs; and the line that tells where the days' own looks come from.
+#[cfg(feature = "widgets")]
+fn own_days(info: WidgetInfo, r: &NtTheme, kdate: bool) -> WidgetInfo {
+    use native_theme::CalendarDay::{InMonth, OtherMonth, Today};
+    let fill = |day, home| fill_of(&r.calendar.day(day), home);
+    let ink = |day| text_color_of(&r.calendar.day_label(day)).filter(|_| !kdate);
+    let info = info
+        .colors(stated_claim(
+            "day's box",
+            "calendar.day(InMonth).fill",
+            fill(InMonth, "calendar.day(InMonth).fill"),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "today's box",
+            "calendar.day(Today).fill",
+            fill(Today, "calendar.day(Today).fill"),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "today's number",
+            "calendar.day_label(Today).color",
+            ink(Today),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "another month's box",
+            "calendar.day(OtherMonth).fill",
+            fill(OtherMonth, "calendar.day(OtherMonth).fill"),
+            "showcase",
+        ))
+        .colors(stated_claim(
+            "another month's number",
+            "calendar.day_label(OtherMonth).color",
+            ink(OtherMonth),
+            "showcase",
+        ));
+    let box_size = r.calendar.day(InMonth).min_size;
+    info.config("days' own look", match box_size {
+        [None, None] => "calendar.day and calendar.day_label where they state one, over list.highlight and list.item_label; they state no size, so the box is the cell less the highlight's inset (native-theme-gpui/widgets/date_field/day_look.rs, DayLook)".to_owned(),
+        size => {
+            let [width, height] = size.map(|side| side.map_or_else(|| "the cell's".to_owned(), |v| format!("{}px", px_text(v))));
+            format!("calendar.day and calendar.day_label where they state one, over list.highlight and list.item_label; the box is at least calendar.day(NONE).min_size, {width} by {height}, and holds the number, centred in a cell that is no smaller (native-theme-gpui/widgets/date_field/day_look.rs, DayLook)")
+        }
+    })
 }
 
 /// The time field `widgets::TextField::time` draws under `r`:

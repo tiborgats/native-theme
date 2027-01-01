@@ -202,15 +202,24 @@ pub enum InputInteraction {
     /// GTK 4's `GtkEntry` and its `GtkSpinButton`, as libadwaita 1.10 runs
     /// them (gnome-rows.md):
     ///
-    /// * **The spin button's keys** (GN-23, GN-83.21): Up and Down one step,
-    ///   Page Up and Page Down ten; with Ctrl or Shift they change nothing,
-    ///   nor do Home and End. Escape keeps the focus in the text.
+    /// * **The spin button's keys** (GN-23, GN-83.21, GN-89.28): Up and Down
+    ///   one step, Page Up and Page Down ten; Ctrl+Page Up and Ctrl+Page Down
+    ///   go to the range's largest and smallest value, and with any other
+    ///   modifier the four step nothing, nor do Home and End. Escape keeps the
+    ///   focus in the text.
+    /// * **After a step** (GN-89.27), by a key or a button, nothing is
+    ///   selected and the caret stands before the number.
+    /// * **Typed text** (GN-89.29) is read at Return, as the focus leaves and
+    ///   at a step, which steps from it; a text that is no number gives way to
+    ///   the value before. Tab into the field selects all, a click nothing.
     /// * **Its wheel** (GN-83.21): one step a notch
     ///   ([`InputWidget::wheel_steps`]), with Ctrl or Shift held too.
-    /// * **A press on a step button** (GN-23) steps once at the press and
-    ///   gives the text the focus; a held one goes on after
+    /// * **A press on a step button** (GN-23, GN-89.28) steps once at the
+    ///   press and gives the text the focus; a held one goes on after
     ///   [`UiTimings::spin_repeat_delay_ms`](crate::UiTimings::spin_repeat_delay_ms),
-    ///   its steps growing with the time it is held.
+    ///   its steps growing with the time it is held. The middle button steps
+    ///   ten at the press, the secondary goes to the range's end at the
+    ///   release.
     /// * **A read-only entry** with the focus shows its caret (GN-34).
     ///
     /// Not measured: Escape in an entry, a text view's keys.

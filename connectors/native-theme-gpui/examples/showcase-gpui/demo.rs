@@ -7977,7 +7977,16 @@ pub(crate) fn calendar(
     id: &'static str,
     state: &Entity<CalendarState>,
 ) -> Stateful<Div> {
-    Calendar::new(state).info(ui, id, info::inputs::calendar(cx.theme()))
+    let container = resolved(cx).map(|r| &r.calendar.container);
+    let mut calendar_info = info::inputs::calendar(cx.theme(), container);
+    native_info(
+        Calendar::new(state),
+        cx,
+        native_theme_gpui::geometry::calendar,
+        "calendar",
+        &mut calendar_info,
+    )
+    .info(ui, id, calendar_info)
 }
 
 // ---------------------------------------------------------------------------
@@ -13400,7 +13409,7 @@ pub(crate) fn confirm_dialog(
             widgets::DialogButton::new("OK"),
             widgets::DialogButton::new("Cancel"),
         )
-        .child(
+        .text(
             with_gap(
                 h_flex(),
                 metric(cx, native_theme_gpui::geometry::widget_gap),
@@ -13460,7 +13469,7 @@ pub(crate) fn role_dialog(
                 widgets::DialogButton::new("Cancel").icon("dialog-cancel"),
             ),
         ])
-        .child(
+        .text(
             div()
                 .child("Help and Apply keep the dialog open.")
                 .info(ui, OVERLAYS_ROLE_DIALOG_CONTENT, body_info)
