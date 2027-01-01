@@ -72152,168 +72152,6 @@ row = "macOS 110"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "sidebar.container(NONE).padding.top"
-value = 10.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "sidebar.container(NONE).padding.top"
-value = 10.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "light"
-at = "sidebar.container(NONE).padding.top"
-value = 10.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "dark"
-at = "sidebar.container(NONE).padding.top"
-value = 10.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "sidebar.container(NONE).padding.top"
-value = 10.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "sidebar.container(NONE).padding.top"
-value = 10.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "light"
-at = "sidebar.container(NONE).padding.right"
-value = 0.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "sidebar.container(NONE).padding.right"
-value = 0.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "light"
-at = "sidebar.container(NONE).padding.right"
-value = 0.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "dark"
-at = "sidebar.container(NONE).padding.right"
-value = 0.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "sidebar.container(NONE).padding.right"
-value = 0.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "sidebar.container(NONE).padding.right"
-value = 0.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "light"
-at = "sidebar.container(NONE).padding.left"
-value = 0.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "sidebar.container(NONE).padding.left"
-value = 0.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "light"
-at = "sidebar.container(NONE).padding.left"
-value = 0.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "dark"
-at = "sidebar.container(NONE).padding.left"
-value = 0.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "light"
-at = "sidebar.container(NONE).padding.left"
-value = 0.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-golden-gate"
-scheme = "dark"
-at = "sidebar.container(NONE).padding.left"
-value = 0.0
-source = "measured/macos-rows.md MAC-60.14"
-
-[[entry]]
-row = "macOS 110"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "light"
 at = "list.container(NONE).shadows"
 value = "none"
 source = "measured/macos-rows.md MAC-60.14"
@@ -78303,3 +78141,57 @@ at = "window.title_bar(normal).stroke.bottom.paint"
 context = { contrast = "increased" }
 value = "#afafaf"
 source = "measured/macos-rows.md MAC-57.31, MAC-58.54"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "list.container(NONE; variant=Table).padding.top"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.14: a header stands at the top of the scroll view, and 5 lie below it"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "list.container(NONE; variant=Table).padding.top"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.14: a header stands at the top of the scroll view, and 5 lie below it"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "list.container(NONE; variant=Table).padding.top"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.14: a header stands at the top of the scroll view, and 5 lie below it"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "list.container(NONE; variant=Table).padding.top"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.14: a header stands at the top of the scroll view, and 5 lie below it"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "list.container(NONE; variant=Table).padding.top"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.14: a header stands at the top of the scroll view, and 5 lie below it"
+
+[[entry]]
+row = "macOS 110"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.container(NONE; variant=Table).padding.top"
+value = 0.0
+source = "measured/macos-rows.md MAC-60.14: a header stands at the top of the scroll view, and 5 lie below it"

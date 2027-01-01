@@ -888,6 +888,12 @@ reason = "a box is no control: nothing of it takes the focus"
 
 [[reason]]
 presets = ["macos-*"]
+properties = ["sidebar.container.padding"]
+row = "measured/macos-rows.md MAC-60.14"
+reason = "only a source list was read, whose first row lies 10 below its top: the room of a side bar that holds something else is not its"
+
+[[reason]]
+presets = ["macos-*"]
 properties = ["{list,sidebar}.item_focus"]
 row = "measured/macos-rows.md MAC-30.3, F2F-4.1"
 reason = "no frame is drawn round the current row: the selection's colour shows the focus"
@@ -1175,7 +1181,7 @@ properties = [
   "list.{icon_size,icon_text_gap,item_icon}",
   "sidebar.{icon_text_gap,item_icon,section_header}",
   "list.header.padding",
-  "{list,sidebar}.container.padding.bottom",
+  "list.container.padding.bottom",
   "slider.tick.margin",
 ]
 question = "the room and the image of the part. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"

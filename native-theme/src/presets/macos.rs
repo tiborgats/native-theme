@@ -87,7 +87,8 @@
 //! `ButtonVariant::Flat` (AppKit's borderless button, `bordered` NO),
 //! `InputVariant::Search`, the title bar's buttons
 //! ([`CaptionButtonKind`]), a list's
-//! alternate rows (`ListKind::alternate`), the two orientations of the
+//! alternate rows (`ListKind::alternate`) and a table's room above its
+//! header (`ListVariant::Table`), the two orientations of the
 //! scroll bar and of the slider's groove and ticks, the control sizes of the
 //! push button and the text field, and the contrast
 //! levels `Normal` and `Increased`; a query for anything else returns the part's base
@@ -254,8 +255,8 @@ use crate::presets::helpers::{
     rest_color_rules,
 };
 use crate::query::{
-    ButtonVariant, Contrast, ControlSize, Direction, InputVariant, MotionPreference, Orientation,
-    Scheme, ThemeContext, WidgetState,
+    ButtonVariant, Contrast, ControlSize, Direction, InputVariant, ListVariant, MotionPreference,
+    Orientation, Scheme, ThemeContext, WidgetState,
 };
 use crate::reader::{OsColors, OsFont, SystemOverrides};
 use crate::required::{RequiredValue, Unstated};
@@ -5925,17 +5926,6 @@ fn check_row() -> RuleBuilder<PartStyle, PartProp> {
     ])
 }
 
-/// The room a list and a source list leave round their rows: 10 above the
-/// first, none at the sides; what is left below the last was not read
-/// (measured, measured/macos-rows.md MAC-60.14, whose table with a header
-/// leaves 5, for which the part has no variant).
-fn list_room() -> PartProp {
-    PartProp::PaddingSides(
-        Edges::new(LIST_PADDING_TOP, 0.0, 0.0, 0.0),
-        EdgeFlags::TOP | EdgeFlags::LEFT | EdgeFlags::RIGHT,
-    )
-}
-
 /// The check box: [`indicator`] with its own corners, a check mark in the
 /// colour of [`on_accent`] (0.7.2: `checkbox.indicator_color` is
 /// `defaults.accent_text_color` where unstated), disabled in the scheme's
@@ -6120,8 +6110,23 @@ fn list(
             // `list.container.focus`: no ring, its selected row's colour shows the focus
             // (measured, measured/macos-rows.md MAC-30.3, F2F-4.1)
             PartProp::Focus(None),
-            list_room(),
+            // `list.container.padding`: 10 above the first row, none at the sides; what is left
+            // below the last was not read (measured, measured/macos-rows.md MAC-60.14)
+            PartProp::PaddingSides(
+                Edges::new(LIST_PADDING_TOP, 0.0, 0.0, 0.0),
+                EdgeFlags::TOP | EdgeFlags::LEFT | EdgeFlags::RIGHT,
+            ),
         ])
+        // `list.container.padding`, a table's: none above its header, which stands at the scroll
+        // view's top; the 5 between the header and the first row have no property (measured,
+        // measured/macos-rows.md MAC-60.14)
+        .rule(
+            RuleSelector::on(WidgetState::NONE).matcher(ListMatcher {
+                variant: Some(ListVariant::Table),
+                alternate: None,
+            }),
+            [PartProp::PaddingSides(Edges::all(0.0), EdgeFlags::TOP)],
+        )
         .build();
     let alternate = RuleSelector::on(WidgetState::NONE).matcher(ListMatcher {
         variant: None,
@@ -7355,7 +7360,6 @@ fn sidebar(
             // `sidebar.container.focus`: no ring, as the table's (measured,
             // measured/macos-rows.md MAC-30.3, F2F-4.1)
             PartProp::Focus(None),
-            list_room(),
         ])
         .build();
     // Hovered, transparent: the hovered source-list row differs from its normal capture in 0 pixels

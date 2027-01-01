@@ -5739,20 +5739,34 @@ fn a_line_lies_under_the_title_bar() {
 }
 
 /// A list's first row lies 10 below its top, at no room at the sides, and a
-/// source list's row is drawn as a table's selection is, 24 high, 10 in from
-/// the pane's sides, its label 8 inside (MAC-60.14): unstated, the rows would
-/// fill the pane with square corners.
+/// table's header at its top: with the list's room it stood 10 too low. A side
+/// bar's room is left unstated: only a source list's was read, and the part is
+/// any side panel's. A source list's row is drawn as a table's selection is,
+/// 24 high, 10 in from the pane's sides, its label 8 inside (MAC-60.14):
+/// unstated, the rows would fill the pane with square corners.
 #[test]
 fn a_source_list_s_rows_are_a_table_s() {
     let none = WidgetState::NONE;
     for (preset, theme) in every_theme() {
         let list = ListQuery::new(none);
-        for container in [theme.list.container(list), theme.sidebar.container(none)] {
+        let table = theme.list.container(ListVariant::Table);
+        for (container, above) in [(theme.list.container(list), 10.0), (table, 0.0)] {
             let sides =
                 PartStated::PADDING_TOP | PartStated::PADDING_LEFT | PartStated::PADDING_RIGHT;
             assert!(container.stated.contains(sides), "{preset:?}");
             assert!(!container.stated.contains(PartStated::PADDING_BOTTOM));
-            assert_eq!(container.padding, Edges::new(10.0, 0.0, 0.0, 0.0));
+            assert_eq!(container.padding, Edges::new(above, 0.0, 0.0, 0.0));
+        }
+        let pane = theme.sidebar.container(none);
+        for side in [
+            PartStated::PADDING_TOP,
+            PartStated::PADDING_RIGHT,
+            PartStated::PADDING_BOTTOM,
+            PartStated::PADDING_LEFT,
+        ] {
+            assert!(!pane.stated.contains(side), "{preset:?}");
+        }
+        for container in [theme.list.container(list), pane] {
             assert!(container.stated.contains(PartStated::FOCUS), "{preset:?}");
             assert_eq!(container.focus, None, "{preset:?}");
         }
