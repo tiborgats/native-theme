@@ -1819,11 +1819,13 @@ fn a_disabled_fields_overlapping_decorations_are_dimmed_once(cx: &mut TestAppCon
             // own where the theme states another for a disabled field
             // (ios-13).
             let [text, text_off] = [NONE, OFF].map(|state| text_at(r.input.text(state)));
-            // The selected letters fade with the selection's fill as one.
+            // The selected letters fade with the selection's opaque fill as
+            // one (ios-13; adwaita's is translucent).
             let chosen = crate::hsla(r.colors.text_selection.foreground);
+            let whole = select && r.colors.text_selection.background.a >= 1.0;
             let ground = field_ground(&r, FIELD, opacity);
             for (kind, colour) in &on {
-                let want = match select && *kind == Kind::Ink && same(*colour, chosen) {
+                let want = match whole && *kind == Kind::Ink && same(*colour, chosen) {
                     true => laid_over(ground, colour.opacity(opacity)),
                     false => colour.opacity(opacity),
                 };

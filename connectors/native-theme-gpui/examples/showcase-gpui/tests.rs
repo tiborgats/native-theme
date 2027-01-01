@@ -7811,22 +7811,26 @@ fn the_questionnaire_asks_its_questions_in_turn(cx: &mut TestAppContext) {
     let current = |cx: &mut VisualTestContext| {
         cx.update(|_, cx| state.read(cx).current_item().map(|name| name.to_string()))
     };
-    let alerts = |cx: &mut VisualTestContext| {
+    let sample = crate::demo::questionnaire::QUESTIONNAIRE;
+    // Whether the first question has an error, and how high the sample is:
+    // the error is a plain element of upstream's, found by no selector, and
+    // its line makes the sample higher.
+    let shown = |cx: &mut VisualTestContext| {
         cx.run_until_parked();
         draw(cx);
-        let sample = bounds_of(cx, crate::demo::questionnaire::QUESTIONNAIRE);
-        cx.update(|window, _| {
-            gpui_kit::test::TestQueryExt::find_all_by_role(window, gpui_kit::Role::Alert)
-                .into_iter()
-                .filter(|alert| sample.contains(&alert.bounds().center()))
-                .count()
-        })
+        let wrong = cx.update(|_, cx| state.read(cx).error("scheme").is_some());
+        (wrong, bounds_of(cx, sample).size.height)
     };
-    assert_eq!(alerts(&mut cx), 0, "an error before any answer");
+    let (wrong, asked) = shown(&mut cx);
+    assert!(!wrong, "an error before any answer");
     cx.update(|window, cx| state.update(cx, |state, cx| state.go_next(window, cx)));
     assert_eq!(current(&mut cx).as_deref(), Some("scheme"));
-    assert_eq!(alerts(&mut cx), 1, "no error for the missing answer");
-    let sample = crate::demo::questionnaire::QUESTIONNAIRE;
+    let (wrong, refused) = shown(&mut cx);
+    assert!(wrong, "no error for the missing answer");
+    assert!(
+        refused > asked,
+        "the sample shows no error: it is {refused:?} high, {asked:?} before"
+    );
     let claimed = settle_on(&mut cx, &showcase, sample).and_then(|info| {
         info.colors
             .iter()
@@ -9271,17 +9275,19 @@ fn a_menu_titles_text_is_the_bars_in_the_windows_state(cx: &mut TestAppContext) 
 
 /// The speech stop button is as wide as an icon-only button, its glyph
 /// between the side padding, and not as wide as the theme's least height:
-/// with that height grown, the width stays.
+/// with that height grown, the width stays. Under adwaita, which states a
+/// least height for its buttons.
 #[test]
 fn the_stop_button_is_not_as_wide_as_the_least_height() {
     use crate::info::inputs::StopSquare;
     use native_theme::{ButtonRule, PartPatch, ThemePatch};
-    let kde = every_next_variant()
+    let adwaita = every_next_variant()
         .into_iter()
-        .find(|(name, ..)| name.starts_with("kde-breeze"));
-    assert!(kde.is_some(), "no kde-breeze variant");
-    let Some((_, mut r, _)) = kde else { return };
+        .find(|(name, ..)| name.starts_with("adwaita"));
+    assert!(adwaita.is_some(), "no adwaita variant");
+    let Some((_, mut r, _)) = adwaita else { return };
     let before = StopSquare::of(&r);
+    assert!(before.is_some(), "adwaita states no least button height");
     r.apply_patch(
         &ThemePatch::new()
             .button(ButtonRule::new().body(PartPatch::new().min_size([None, Some(90.0)]))),
@@ -10379,7 +10385,9 @@ fn the_basic_icons_drop_down_and_list_frame_follow_the_installed_theme(cx: &mut 
     );
 }
 
-/// Ruling R-5 (review 34's M1): under adwaita on official GPUI, which clips
+/// Ruling R-5 (review 34's M1): under adwaita, its list frame given the line
+/// of 1 and the corners of 9 it does not state (gnome.md 1.24), on official
+/// GPUI, which clips
 /// to rectangles alone, nothing the Basic List paints shows past its
 /// frame's round inner edge, scrolled to its top, a row and a half down and
 /// to its end, a row under the pointer each time (`widgets::ViewFrame`'s
@@ -11991,11 +11999,11 @@ fn the_tables_sort_button_sorts_its_rows(cx: &mut TestAppContext) {
     sort_button_sorts_the_rows(cx, "kde-breeze");
 }
 
-/// As [`the_tables_sort_button_sorts_its_rows`] under adwaita, which states
-/// no sort arrow, every unsorted column then showing upstream's icon.
+/// As [`the_tables_sort_button_sorts_its_rows`] under windows-11, which
+/// states no sort arrow, every unsorted column then showing upstream's icon.
 #[gpui::test]
 fn the_tables_sort_button_sorts_its_rows_beside_unsorted_icons(cx: &mut TestAppContext) {
-    sort_button_sorts_the_rows(cx, "adwaita");
+    sort_button_sorts_the_rows(cx, "windows-11");
 }
 
 /// The body of [`the_tables_sort_button_sorts_its_rows`] under `preset`.
@@ -13779,6 +13787,9 @@ fn a_tree_row_follows_the_trees_focus_and_shows_its_icon(cx: &mut TestAppContext
     let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
     use_preset(&mut cx, &showcase, "kde-breeze");
     choose_icon_theme(&mut cx, &showcase, "gpui-component built-in (Lucide)");
+    // A view has the focus in the active window alone, and gpui opens a test
+    // window inactive.
+    cx.update(|window, _| window.activate_window());
     show(&mut cx, &showcase, Page::Data);
     let fill = |cx: &mut VisualTestContext, row: &'static str| {
         settle_on(cx, &showcase, row)
@@ -16368,8 +16379,8 @@ fn toggling_the_collapsible_redraws_it(cx: &mut TestAppContext) {
 
 /// The AlertDialog has its title as its name to a screen reader, its icon is
 /// `dialog.icon`'s size, KDE's 64 and not the 32 of the icons in a dialog's
-/// window, and its two Buttons are the page's own, each as high as the
-/// theme's least height where upstream's own stand 28 high, and each
+/// window, and its two Buttons are the page's own, each as high as the one
+/// that opens the dialog, where upstream's own stand 28 high, and each
 /// answering.
 #[gpui::test]
 fn the_alert_dialog_is_named_and_holds_the_themes_icon_size_and_buttons(cx: &mut TestAppContext) {
@@ -16378,14 +16389,14 @@ fn the_alert_dialog_is_named_and_holds_the_themes_icon_size_and_buttons(cx: &mut
     use_preset(&mut cx, &showcase, "kde-breeze");
     without_motion(&mut cx);
     show(&mut cx, &showcase, Page::Overlays);
-    let (stated, least) = read(&mut cx, &showcase, |_, cx| {
-        crate::support::resolved(cx).map_or((None, None), |r| {
-            (
-                Some(r.dialog.icon.size),
-                r.button.body(native_theme::WidgetState::NONE).min_size[1],
-            )
-        })
+    let stated = read(&mut cx, &showcase, |_, cx| {
+        crate::support::resolved(cx).map(|r| r.dialog.icon.size)
     });
+    let opener = f32::from(bounds_of(&mut cx, PROBE_ALERT_DIALOG).size.height);
+    assert!(
+        (opener - 28.0).abs() > 1.0,
+        "precondition: the page's own button is as high as upstream's in a dialog"
+    );
     for (button, answer) in [(ALERT_KEEP, "Keep"), (ALERT_DISCARD, "Discard")] {
         cx.update(|_, cx| showcase.update(cx, |this, _| this.alert_choice = None));
         click(&mut cx, PROBE_ALERT_DIALOG);
@@ -16405,8 +16416,8 @@ fn the_alert_dialog_is_named_and_holds_the_themes_icon_size_and_buttons(cx: &mut
         );
         let drawn = f32::from(bounds_of(&mut cx, button).size.height);
         assert!(
-            least.is_some_and(|least| drawn >= least),
-            "{button} is {drawn} high, under button.body's least height {least:?}"
+            (drawn - opener).abs() <= 1.0,
+            "{button} is {drawn} high, the page's own button {opener}"
         );
         click(&mut cx, button);
         draw(&mut cx);
@@ -17839,11 +17850,12 @@ fn the_reload_button_draws_the_icon_of_reloading(cx: &mut TestAppContext) {
 
 /// The window's toolbar is a toolbar to a screen reader, and Right moves the
 /// focus from its first button to its second: in a plain row Right does
-/// nothing and no element has the role.
+/// nothing and no element has the role. Under adwaita, whose tool buttons
+/// Tab reaches (`toolbar.button_focus`); kde-breeze's take no focus (K140).
 #[gpui::test]
 fn the_windows_toolbar_has_its_role_and_its_arrow_keys(cx: &mut TestAppContext) {
     let (showcase, _root, mut cx) = open(cx, WINDOW_SIZE);
-    use_preset(&mut cx, &showcase, "kde-breeze");
+    use_preset(&mut cx, &showcase, "adwaita");
     let row = bounds_of(&mut cx, CHROME_TOOLBAR);
     let toolbars: Vec<Option<String>> = cx.update(|window, _| {
         gpui_kit::test::TestQueryExt::find_all_by_role(window, gpui_kit::Role::Toolbar)
@@ -19110,13 +19122,28 @@ fn a_tags_painted_fill_is_its_bg_claim(cx: &mut TestAppContext) {
 /// `border` the colour of a quad's edge, the roles that say what a widget
 /// paints at rest. And how many claims of each of the two were held against
 /// the frame. A claim of a transparent colour is not: gpui paints no quad for
-/// it.
+/// it. Nor are those of a control that reports what it opens, a surface not
+/// on screen at rest, and of a target that the Attachments' scrolling row
+/// cuts off, of which gpui paints nothing outside the row.
 fn unpainted_claims(
     cx: &mut VisualTestContext,
     showcase: &Entity<Showcase>,
 ) -> (Vec<String>, [usize; 2]) {
-    let targets = read(cx, showcase, |this, cx| {
+    // The button that pushes the notification (`demo::
+    // unclosable_notification_button`) and the HoverCard's trigger
+    // (`demo::hover_card`).
+    const REPORTS_WHAT_IT_OPENS: [&str; 2] = [FEEDBACK_NOTIFY_UNCLOSABLE, "overlays-hover-card"];
+    let row = crate::demo::chat_kit::ATTACHMENT_GROUP;
+    let mut targets = read(cx, showcase, |this, cx| {
         this.info_ui.read(cx).targets_drawn()
+    });
+    let row_at = targets
+        .iter()
+        .find(|(id, ..)| id == row)
+        .map(|(_, bounds, _)| *bounds);
+    targets.retain(|(id, bounds, _)| {
+        !REPORTS_WHAT_IT_OPENS.contains(&id.as_str())
+            && (!id.starts_with(row) || row_at.is_none_or(|row_at| within(*bounds, row_at)))
     });
     let (quads, scale) = cx.update(|window, _| (scene_quads(window), window.scale_factor()));
     let mut unpainted = Vec::new();
@@ -33060,13 +33087,14 @@ fn the_synthetic_input_feeds_levels_and_stops_with_the_session(cx: &mut TestAppC
 /// The Inputs page's SpeechIndicator fills a stop button while the synthetic
 /// input captures, as its doc asks a caller to show it
 /// (speech/indicator.rs:45, :52-54), under kde-breeze and adwaita, each with
-/// its 0.8.0 theme installed: none at rest; while capturing, a square whose
-/// side is the installed theme's `button.body(NONE).min_size[1]` and whose
-/// painted fill is rounded by `button.body(NONE).corners` where the theme
-/// states both (adwaita must: it states a 34 px minimum height), and
-/// upstream's `size_8` where not; its info is the indicator's, and its
-/// "square" line names that side and radius, or `size_8`; a click on it stops
-/// the session and takes it away.
+/// its 0.8.0 theme installed: none at rest; while capturing, one as high as
+/// the installed theme's `button.body(NONE).min_size[1]`, as wide as an
+/// icon-only button (`StopSquare::width`) and with a painted fill rounded by
+/// `button.body(NONE).corners` where the theme states both (adwaita must: it
+/// states a 34 px minimum height), and upstream's square `size_8` where not;
+/// its info is the indicator's, and its "square" line names that height,
+/// width and radius, or `size_8`; a click on it stops the session and takes
+/// it away.
 #[gpui::test]
 fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppContext) {
     use gpui_component::speech::SpeechStatus;
@@ -33088,12 +33116,15 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
         cx.run_until_parked();
         draw(&mut cx);
         let stop = bounds_of(&mut cx, STOP);
-        let (body, rem, scale) = cx.update(|window, cx| {
+        let (body, width, rem, scale) = cx.update(|window, cx| {
             (
                 crate::support::resolved(cx).map(|r| {
                     let body = r.button.body(WidgetState::NONE);
                     (body.min_size[1], native_theme_gpui::radius_of(&body))
                 }),
+                crate::support::resolved(cx)
+                    .and_then(crate::info::inputs::StopSquare::of)
+                    .map(|square| square.width),
                 window.rem_size(),
                 window.scale_factor(),
             )
@@ -33123,8 +33154,15 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
              where the theme states it, {stated:?}, and size_8 where not, {upstream:?}"
         );
         assert_eq!(
-            stop.size.width, stop.size.height,
-            "{preset}: the stop button is not square"
+            stated.is_some(),
+            width.is_some(),
+            "{preset}: the square the info names is not stated as the button's is"
+        );
+        let wide = width.map_or(stop.size.height, px);
+        assert!(
+            (stop.size.width - wide).abs() <= px(0.5),
+            "{preset}: the stop button at {stop:?} is not {wide:?} wide, an icon-only button's width \
+             where the theme states one, and square where not"
         );
         if let Some((_, radius)) = stated {
             let painted = quads_inside(&mut cx, STOP)
@@ -33151,17 +33189,22 @@ fn the_speech_indicator_fills_a_stop_button_while_capturing(cx: &mut TestAppCont
             Some(_) => info.config.iter().find(|n| n.what == "square"),
             None => info.not_themeable.iter().find(|n| n.what == "square"),
         };
-        let names = |text: &str| match stated {
-            Some((side, radius)) => text.starts_with(&format!(
-                "{}px, button.body(NONE).min_size[1], rounded by button.body(NONE).corners, {}px,",
-                crate::info::px_text(side),
-                crate::info::px_text(radius.max(0.))
-            )),
+        let names = |text: &str| match stated.zip(width) {
+            Some(((side, radius), width)) => {
+                text.starts_with(&format!(
+                    "{}px high, button.body(NONE).min_size[1], and {}px wide,",
+                    crate::info::px_text(side),
+                    crate::info::px_text(width)
+                )) && text.contains(&format!(
+                    "rounded by button.body(NONE).corners, {}px,",
+                    crate::info::px_text(radius.max(0.))
+                ))
+            }
             None => text.starts_with("size_8,"),
         };
         assert!(
             square.is_some_and(|n| names(&n.text)),
-            "{preset}: the indicator's square line does not name the side and radius it draws, {stated:?}: {square:?}"
+            "{preset}: the indicator's square line does not name the height, width and radius it draws, {stated:?}, {width:?}: {square:?}"
         );
 
         click(&mut cx, STOP);
@@ -38081,11 +38124,18 @@ fn no_page_spaces_by_a_bare_rem_multiple() {
     const BARE: [&str; 10] = [
         "gap_x_", "gap_y_", "gap_", "px_", "py_", "pt_", "pr_", "pb_", "pl_", "p_",
     ];
-    const INSIDE_A_SAMPLE: [(&str, &[&str], &str); 1] = [(
-        "component_toolbar",
-        &[".gap_1()"],
-        "a ToolbarGroup's gap where toolbar.item_gap is unstated: upstream's own, the gap_1 a Small Toolbar spaces its items by (gpui-component 0.9.1 toolbar.rs:254), which a group, spacing nothing itself (gpui-base 0.9.1 toolbar.rs:266-277), takes from the caller; the sample shows upstream's Toolbar, so it keeps upstream's value and names no constant",
-    )];
+    const INSIDE_A_SAMPLE: [(&str, &[&str], &str); 2] = [
+        (
+            "component_toolbar",
+            &[".gap_1()"],
+            "a ToolbarGroup's gap where toolbar.item_gap is unstated: upstream's own, the gap_1 a Small Toolbar spaces its items by (gpui-component 0.9.1 toolbar.rs:254), which a group, spacing nothing itself (gpui-base 0.9.1 toolbar.rs:266-277), takes from the caller; the sample shows upstream's Toolbar, so it keeps upstream's value and names no constant",
+        ),
+        (
+            "tree_row",
+            &[".gap_x_1()"],
+            "a Tree row's icon's gap where list.icon_text_gap is unstated: upstream's own, the gap_x_1 a ListItem lays between its own parts (gpui-component/list/list_item.rs, ListItem::render), which the row's info names",
+        ),
+    ];
     let sources = showcase_sources();
     let read: Vec<_> = sources
         .iter()
@@ -40924,7 +40974,14 @@ fn a_raster_sets_icons_on_the_other_pages(cx: &mut TestAppContext) {
     );
     for (page, frame, name) in [
         (Page::Inputs, "inputs-input-groups", "raster-Search"),
-        (Page::Data, "data-attachment-complete", "raster-Inbox"),
+        // The last picture of the name on the page, which the selector finds:
+        // the first card's of the group below the single Attachments, built as
+        // they are (`demo::attachment_with`).
+        (
+            Page::Data,
+            crate::demo::chat_kit::FILES[0].0,
+            "raster-Inbox",
+        ),
         (Page::Feedback, "feedback-empty", "raster-Inbox"),
         (
             Page::Feedback,
@@ -41335,8 +41392,9 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
 
 /// M9x CI items 11 and 13(b) (M9-165): under macos-tahoe at scale 1 the
 /// Basic page's Separator, the page row's rule (a `widgets::Separator`
-/// under a theme that states no `tab.layout`) and the Basic table's two grid
-/// lines are painted as filled quads at least one device pixel thick, which
+/// under a theme that states no `tab.layout`) and, with `list.grid_shown`
+/// turned on, the Basic table's two grid lines are painted as filled quads
+/// at least one device pixel thick, which
 /// every gpui renderer draws, where the grid lines were boxes
 /// `separator.thickness` 0.5 thick that took no room and the two lines a
 /// border one device pixel thick that no renderer shades (the connector's
@@ -41347,6 +41405,12 @@ fn the_page_rule_opens_under_the_selected_tabs_seen_part_alone(cx: &mut TestAppC
 fn the_hairlines_are_filled_quads_at_scale_one(cx: &mut TestAppContext) {
     let (showcase, root, mut cx) = open(cx, WINDOW_SIZE);
     use_preset(&mut cx, &showcase, "macos-tahoe");
+    // A table view of macOS shows no grid: the theme is asked for one.
+    let r = theme(&mut cx, &showcase);
+    assert!(r.is_some(), "no 0.8.0 theme is installed");
+    let Some(mut r) = r else { return };
+    r.list.grid_shown = Some(true);
+    install_next(&mut cx, &r);
     cx.simulate_window_scale_factor_change(root, 1.0);
     cx.run_until_parked();
     draw(&mut cx);

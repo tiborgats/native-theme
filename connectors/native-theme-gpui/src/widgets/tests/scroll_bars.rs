@@ -157,13 +157,18 @@ fn the_handle_is_its_full_share() {
     );
 }
 
-/// Painted, on a 21 px track (kde-breeze) and a 12 px one (adwaita): the
-/// handle is the track's length times the view over the content, on adwaita,
-/// which states no corners of it, drawn 2 px shorter at each end, as far as
-/// it lies from the track's sides, as gpui-base's.
+/// Painted, on a 21 px track (kde-breeze), one of 11 whose ground is painted
+/// 8 wide (adwaita, `scrollbar.track_painted_width`) and one of 12
+/// (material-3): the handle is the track's length times the view over the
+/// content, on material-3, which states no corners of it, drawn 4 px shorter
+/// at each end, as far as it lies from the track's sides, as gpui-base's.
 #[gpui::test]
 fn the_painted_handle_is_its_full_share(cx: &mut TestAppContext) {
-    for (preset, ends) in [(Preset::KdeBreeze, 0.), (Preset::Adwaita, 2.)] {
+    for (preset, ends) in [
+        (Preset::KdeBreeze, 0.),
+        (Preset::Adwaita, 0.),
+        (Preset::Material3, 4.),
+    ] {
         let r = preset_resolved(preset, &ThemeContext::light());
         let groove = r
             .scrollbar
@@ -177,7 +182,7 @@ fn the_painted_handle_is_its_full_share(cx: &mut TestAppContext) {
         let thumb = bounds(cx, "native-scroll-bar-vertical-thumb");
         assert_eq!(
             Some(f32::from(track.size.width)),
-            groove,
+            r.scrollbar.track_painted_width.or(groove),
             "{preset:?}: the track's width"
         );
         assert_eq!(

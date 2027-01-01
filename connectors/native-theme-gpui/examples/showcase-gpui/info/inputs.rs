@@ -2151,6 +2151,22 @@ pub fn native_radio_column(
         "radios",
         format!("{radios}, each a widgets::Radio told its place in the group, widget_gap apart"),
     );
+    // With none selected the unselected colours are those shown at rest.
+    let info = if selected.is_none() {
+        let mut info = info;
+        for claim in &mut info.colors {
+            claim.role = match claim.role {
+                "fill" => "selected fill",
+                "border" => "selected border",
+                "unselected fill" => "fill",
+                "unselected border" => "border",
+                role => role,
+            };
+        }
+        info
+    } else {
+        info
+    };
     // The focused radio's row draws the ring, as gpui-component's and the
     // egui connector's do.
     let at = if selected.is_some() {
