@@ -179,15 +179,15 @@ const UNREAD_HOMES: &[UnreadHomes] = &[
     UnreadHomes {
         homes: &[
             "message.label*",
-            "message.icon*",
             "message.container(NONE).fill*",
             "message.container(DISABLED).stroke*",
             "message.container(NONE; variant=Information).stroke.color",
         ],
         kind: "no widget",
         why: "a message is the application's `widgets::part_box` of `message.container` with its \
-             own icon and text; `styles::container_status` takes the line and the corners of the \
-             error, success and warning kinds alone and fills with the status role",
+             own text and `widgets::message_icon`; `styles::container_status` takes the line and \
+             the corners of the error, success and warning kinds alone and fills with the status \
+             role",
     },
     // States iced or the connector's widget does not have.
     UnreadHomes {
@@ -1150,6 +1150,19 @@ impl Reading {
                 None,
             ),
         );
+        for kind in [
+            StatusKind::Error,
+            StatusKind::Warning,
+            StatusKind::Success,
+            StatusKind::Information,
+        ] {
+            for state in [WidgetState::NONE, WidgetState::DISABLED] {
+                x.accessor(
+                    &format!("crate::widgets::message_icon ({kind:?}, {state:?})"),
+                    crate::widgets::message_icon_paints(r, kind, state),
+                );
+            }
+        }
         // What the button draws outside its style function, by kind,
         // unchecked and checked, at rest, hovered, pressed and disabled: the
         // focused line, the icon's colour, the shadow.

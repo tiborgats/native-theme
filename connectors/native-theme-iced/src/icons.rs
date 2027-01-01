@@ -231,6 +231,29 @@ pub(crate) fn role_icon_to_tint(
     into_svg_handle(ThemedLoad::of(r, size).opaque().load(&role)?, None)
 }
 
+/// `provider`'s icon as [`themed_icon_to_svg_handle`] loads it for the theme
+/// `r`, pixels as well as an SVG, for a part that draws it in `color` alone:
+/// what its loader colours is in that, opaque, as the part draws it at the
+/// colour's alpha.
+#[cfg(feature = "widgets")]
+pub(crate) fn icon_painted(
+    r: &ResolvedTheme,
+    provider: &(impl IconProvider + ?Sized),
+    color: Option<iced_core::Color>,
+    size: Option<u32>,
+) -> Option<IconData> {
+    let load = ThemedLoad::of(r, size);
+    let load = match color {
+        Some(color) => ThemedLoad {
+            color: Some(to_rgba(color)),
+            ..load
+        }
+        .opaque(),
+        None => load,
+    };
+    load.load(provider)
+}
+
 /// The handle of the freedesktop icon `name` of `load`, for
 /// [`named_icon_to_svg_handle`] and [`named_icon_to_tint`].
 #[cfg(feature = "widgets")]

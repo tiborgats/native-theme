@@ -1960,6 +1960,9 @@ The model's other parts of Kirigami's small controls (`message`, `tag`,
 their boxes, and `widgets::message_label_align` gives the place of a
 message's text between its icon and its buttons (`message.label_align`), for
 the `align_x` of the application's text or container.
+`widgets::message_icon(r, kind, state)` is a message's icon from the theme's
+icon set as `message.icon` states it, with the second picture of WinUI's
+centred on it (`message.symbol`).
 
 > Note: `iced_aw::Card::on_close` styles its built-in close button with the
 > default card class rather than `.style(..)`: put `widgets::close_button` in
