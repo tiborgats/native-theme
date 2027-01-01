@@ -6,6 +6,7 @@
     "contrast": "normal",
     "motion": "none",
     "reduced_transparency": true,
+    "backdrop_blur": false,
     "bold_text": false,
     "button_shapes": false,
     "differentiate_without_color": false,
