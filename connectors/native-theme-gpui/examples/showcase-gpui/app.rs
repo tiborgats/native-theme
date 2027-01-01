@@ -685,6 +685,8 @@ pub(crate) struct Showcase {
     /// The Data page's tables, List and Tree of several selected cells and
     /// rows.
     pub(crate) data_kit: demo::data_kit::DataKit,
+    /// Which files of the Data page's `AttachmentGroup` are pinned.
+    pub(crate) chat_kit: demo::chat_kit::ChatKit,
     /// The page the `Pagination` is on, written by its `on_click`.
     pub(crate) page: usize,
     /// The chat thread the `MessageScroller` renders. The data stays with the
@@ -2378,6 +2380,7 @@ impl Showcase {
             list_state,
             tree_state,
             data_kit,
+            chat_kit: demo::chat_kit::ChatKit::default(),
             page: 5,
             chat_messages: initial_chat,
             chat_scroller,

@@ -38,6 +38,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
         include_str!("../examples/showcase-gpui/demo/charts.rs"),
     ),
     (
+        "demo/chat_kit.rs",
+        include_str!("../examples/showcase-gpui/demo/chat_kit.rs"),
+    ),
+    (
         "demo/data_kit.rs",
         include_str!("../examples/showcase-gpui/demo/data_kit.rs"),
     ),
@@ -77,6 +81,10 @@ const SHOWCASE_FILES: &[(&str, &str)] = &[
     (
         "info/charts.rs",
         include_str!("../examples/showcase-gpui/info/charts.rs"),
+    ),
+    (
+        "info/chat_kit.rs",
+        include_str!("../examples/showcase-gpui/info/chat_kit.rs"),
     ),
     (
         "info/chrome.rs",

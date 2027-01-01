@@ -4,7 +4,7 @@ use gpui::{Context, IntoElement, ParentElement, SharedString, Styled, Window, pr
 use gpui_component::{IconName, attachment::AttachmentStatus, h_flex, v_flex};
 
 use crate::app::Showcase;
-use crate::demo::{self, BubbleKind, DemoAttachment, DemoPagination, data_kit};
+use crate::demo::{self, BubbleKind, DemoAttachment, DemoPagination, chat_kit, data_kit};
 use crate::pages::page_root;
 use crate::support::{ChatMessage, PAGE_COUNT, metric, next_attachment_status, with_gap};
 use crate::{
@@ -77,6 +77,10 @@ impl Showcase {
             this.chat_scroller.update(cx, |state, cx| {
                 state.append(1, cx);
             });
+            cx.notify();
+        });
+        let on_pin = cx.listener(|this, ix: &usize, _w, cx| {
+            this.chat_kit.toggle_pin(*ix);
             cx.notify();
         });
         let on_attachment = cx.listener(|this, _ev, _w, cx| {
@@ -392,6 +396,17 @@ impl Showcase {
             .child(demo::heading(
                 ui,
                 cx,
+                "data-heading-groups",
+                "MessageGroup (a header, a footer) and BubbleGroup (reactions)",
+            ))
+            .child(
+                with_gap(v_flex().w(px(420.0)), widget_gap)
+                    .child(chat_kit::message_group(ui, cx))
+                    .child(chat_kit::bubble_group(ui, cx)),
+            )
+            .child(demo::heading(
+                ui,
+                cx,
                 "data-heading-message-scroller",
                 format!(
                     "MessageScroller (virtualised thread, {} messages)",
@@ -474,6 +489,21 @@ impl Showcase {
                             Some(on_attachment),
                         ),
                     )),
+            )
+            .child(demo::heading(
+                ui,
+                cx,
+                "data-heading-attachment-group",
+                "AttachmentGroup (each card with an action; scrolls sideways)",
+            ))
+            .child(
+                v_flex().w(px(420.0)).child(chat_kit::attachment_group(
+                    ui,
+                    cx,
+                    &self.chat_kit,
+                    chat_kit::FILES.map(|(.., icon)| self.sample_icon(icon)),
+                    on_pin,
+                )),
             )
     }
 }

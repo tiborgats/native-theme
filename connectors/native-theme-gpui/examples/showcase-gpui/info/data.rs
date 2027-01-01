@@ -2216,7 +2216,7 @@ fn bubble_colours(t: &Theme, kind: BubbleKind) -> Vec<ColorClaim> {
             ),
         ],
         BubbleKind::Muted => vec![
-            claim("bg", "muted", t.muted, "gpui-component/bubble.rs:225"),
+            claim("bg", "muted", t.muted, "gpui-component/bubble.rs:231"),
             claim(
                 "text",
                 "foreground",

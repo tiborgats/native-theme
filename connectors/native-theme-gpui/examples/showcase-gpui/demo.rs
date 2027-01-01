@@ -26,8 +26,8 @@ use gpui_component::{
     accordion::Accordion,
     alert::Alert,
     attachment::{
-        Attachment, AttachmentContent, AttachmentDescription, AttachmentMedia, AttachmentStatus,
-        AttachmentTitle,
+        Attachment, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentMedia,
+        AttachmentStatus, AttachmentTitle,
     },
     avatar::{Avatar, AvatarGroup},
     badge::Badge,
@@ -160,6 +160,7 @@ use crate::{
 };
 
 pub(crate) mod charts;
+pub(crate) mod chat_kit;
 pub(crate) mod data_kit;
 pub(crate) mod diff;
 pub(crate) mod dock_kit;
@@ -9823,6 +9824,17 @@ pub(crate) fn attachment(
     spec: DemoAttachment,
     on_click: Option<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static>,
 ) -> Stateful<Div> {
+    attachment_with(ui, cx, spec, None, on_click)
+}
+
+/// [`attachment`] with `actions` at its end.
+fn attachment_with(
+    ui: &Entity<InfoRegistry>,
+    cx: &App,
+    spec: DemoAttachment,
+    actions: Option<AttachmentActions>,
+    on_click: Option<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static>,
+) -> Stateful<Div> {
     let DemoAttachment {
         id,
         status,
@@ -9848,6 +9860,16 @@ pub(crate) fn attachment(
                 .title(AttachmentTitle::new(file).status(status))
                 .description(AttachmentDescription::new(description).status(status)),
         );
+    let card = match actions {
+        Some(actions) => {
+            card_info = card_info.instance(
+                "actions",
+                "an AttachmentActions slot at the card's end, 0.25rem between its buttons (gpui-component/attachment.rs, RenderOnce for AttachmentActions); each button reports itself",
+            );
+            card.actions(actions)
+        }
+        None => card,
+    };
     // The whole card is the click target, so the status it is in is the
     // status a click advances.
     let card = match on_click {

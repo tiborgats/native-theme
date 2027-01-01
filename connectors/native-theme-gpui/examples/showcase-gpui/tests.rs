@@ -7785,6 +7785,54 @@ fn the_sidebar_samples_icons_fit_their_items(cx: &mut TestAppContext) {
     }
 }
 
+/// The Data page's grouped conversation: the `MessageHeader` above the
+/// first message and the `MessageFooter` below the last, each in the
+/// group; the `BubbleReactions` on the last bubble's lower edge, in the room
+/// the group keeps for them; and the button in a card's `AttachmentActions`
+/// pins its file and nothing else.
+#[gpui::test]
+fn the_grouped_conversation_shows_its_parts(cx: &mut TestAppContext) {
+    use crate::demo::chat_kit::{
+        ATTACHMENT_GROUP, BUBBLE_GROUP, BUBBLE_REACTIONS, FILES, MESSAGE_FOOTER, MESSAGE_GROUP,
+        MESSAGE_HEADER,
+    };
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    use_preset(&mut cx, &showcase, "kde-breeze");
+    show(&mut cx, &showcase, Page::Data);
+    let group = bounds_of(&mut cx, MESSAGE_GROUP);
+    let (header, footer) = (
+        bounds_of(&mut cx, MESSAGE_HEADER),
+        bounds_of(&mut cx, MESSAGE_FOOTER),
+    );
+    assert!(
+        group.top() <= header.top()
+            && header.bottom() < footer.top()
+            && footer.bottom() <= group.bottom(),
+        "the header {header:?} and the footer {footer:?} are not at the ends of {group:?}"
+    );
+    let group = bounds_of(&mut cx, BUBBLE_GROUP);
+    let reactions = bounds_of(&mut cx, BUBBLE_REACTIONS);
+    assert!(
+        within(reactions, group),
+        "the reactions at {reactions:?} leave their group {group:?}"
+    );
+    let row = bounds_of(&mut cx, ATTACHMENT_GROUP);
+    let [(card, pin, ..), _, (last, ..)] = FILES;
+    assert!(
+        bounds_of(&mut cx, last).right() > row.right(),
+        "the cards fit in {row:?}, so the sample does not scroll"
+    );
+    let (card, button) = (bounds_of(&mut cx, card), bounds_of(&mut cx, pin));
+    assert!(
+        within(button, card),
+        "the action at {button:?} is not in its card {card:?}"
+    );
+    let pinned = |cx: &mut VisualTestContext| read(cx, &showcase, |this, _| this.chat_kit.pinned());
+    assert_eq!(pinned(&mut cx), [false; 3]);
+    click(&mut cx, pin);
+    assert_eq!(pinned(&mut cx), [true, false, false]);
+}
+
 /// The Data page's declarative Table ends in a `TableFooter`, filled with
 /// the colour its info claims, and a `TableCaption` below it, each
 /// reporting itself.
