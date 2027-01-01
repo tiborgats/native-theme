@@ -918,6 +918,7 @@ mod tests {
     #[allow(unsafe_code)]
     #[test]
     fn system_metrics_are_logical_at_any_system_dpi() {
+        // SAFETY: as in `logical_system_metric`.
         let at_96 =
             |index| unsafe { GetSystemMetricsForDpi(index, USER_DEFAULT_SCREEN_DPI) } as f32;
 
@@ -931,6 +932,9 @@ mod tests {
         // `SystemParametersInfoW` calls
         // read accessibility flags, which have no size, and the icon tests in
         // `winicons.rs` check that an icon loads, not its pixel size.
+        //
+        // SAFETY: the context is one of Windows' own constants, passed by
+        // value; a refused call changes nothing.
         let _ = unsafe {
             ::windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
                 ::windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
