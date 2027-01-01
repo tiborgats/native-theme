@@ -466,8 +466,9 @@ const SIDE_BAR_NOTE: (&str, &str) = (
      unselected by Ctrl+Space or a Ctrl+click while the side bar holds the focus (kde-breeze \
      dark: a 1 px #23262a line, K278); where the theme states sidebar.interaction the side bar is \
      one Tab stop walked by Up, Down, Home and End, which under GNOME's (GtkListBox) Down and Up at \
-     an end leave (GN-89.13), and has no ring where sidebar.container states none. The panel draws the side bar's fill and line; \
-     it is not resizable, so the line keeps its colour under the pointer",
+     an end leave (GN-89.13); after a key the focus ring of sidebar.item goes round the current \
+     item and sidebar.container's round the side bar, none where the part states none. The panel \
+     draws the side bar's fill and line; it is not resizable, so the line keeps its colour under the pointer",
 );
 
 /// The side bar's width where the theme states no `sidebar.width`: egui's own of a new side panel
