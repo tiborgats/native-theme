@@ -19,8 +19,9 @@ use super::checkbox::is_click_key;
 use super::text_field::{state_mut, state_of};
 use crate::focus_ring::{Focus, RingLook, rings_stay};
 use crate::opacity::ink;
+use crate::paint::form::Form;
 use crate::paint::{Look, PenAt, paint_part, pen_drawn};
-use crate::toolkit::styles::SegmentPosition;
+use crate::toolkit::styles::{SegmentPosition, painted};
 use crate::{LineAlign, Mapped, RingHomes, part_ring_look, text_color_of};
 
 /// A style function of a segment drawn as today's control draws it.
@@ -323,16 +324,19 @@ fn floored(value: f32, min: Option<f32>) -> f32 {
 }
 
 /// Today's track in `style` on `bounds`, the control's box, its shadow
-/// `spread` ([`track_spread`]), drawn by the painter as a part of the
-/// widget, on its device span below scale 1.
+/// `spread` ([`track_spread`]) and the track's line and corners of `form`,
+/// drawn by the painter as a part of the widget, on its device span below
+/// scale 1.
 fn paint_track<Renderer: iced_core::Renderer>(
     renderer: &mut Renderer,
     bounds: Rectangle,
     style: &container::Style,
     spread: Option<f32>,
+    form: &Form,
 ) {
+    let look = track_look(style, spread).with_form(form, painted(style.background));
     crate::scale::with_widget(bounds, || {
-        paint_part(renderer, bounds, &track_look(style, spread));
+        paint_part(renderer, bounds, &look);
     });
 }
 
@@ -416,6 +420,9 @@ pub struct Segmented<'a, Message, Renderer> {
 struct Today<'a> {
     track: [BoxStyle<'a>; 2],
     spread: Option<f32>,
+    /// What the track's and a segment's line and corners are where iced's
+    /// border has no form for them.
+    forms: [Form; 2],
     separator: [BoxStyle<'a>; 2],
     segments: Vec<SegmentStyle<'a>>,
 }
@@ -461,6 +468,10 @@ where
                     boxed(crate::styles::segmented_control(r, true)?),
                 ],
                 spread: track_spread(r),
+                forms: [
+                    Form::of(&r.segmented_control.track(WidgetState::NONE)),
+                    Form::of(&r.segmented_control.segment(WidgetState::NONE)),
+                ],
                 separator: [
                     boxed(crate::styles::segment_separator(r, false)?),
                     boxed(crate::styles::segment_separator(r, true)?),
@@ -959,7 +970,8 @@ where
             }
             (None, Some(today)) => {
                 if let Some(track) = today.track.get(disabled) {
-                    paint_track(renderer, layout.bounds(), &track(theme), today.spread);
+                    let [form, _] = &today.forms;
+                    paint_track(renderer, layout.bounds(), &track(theme), today.spread, form);
                 }
                 let line = today.separator.get(disabled).map(|line| line(theme));
                 let line = line.and_then(|l| l.background);
@@ -1010,12 +1022,14 @@ where
                     let drawn = segment(theme, status);
                     // A segment's style hands no line (`segment_from`):
                     // where a line would lie changes nothing.
+                    let [_, form] = &today.forms;
                     let look = Look::of_style(
                         drawn.background,
                         drawn.border,
                         Arc::from([]),
                         LineAlign::Inside,
-                    );
+                    )
+                    .with_form(form, painted(drawn.background));
                     if let Some(r) = radii.get_mut(i) {
                         *r = look.radii();
                     }

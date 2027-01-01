@@ -48,8 +48,9 @@ use super::row::{Dim, menu_row_height, part_opacity, pointed};
 use super::scroll::reaches_disabled;
 use super::text_field::{state_mut, state_of};
 use crate::opacity::ink;
+use crate::paint::form::Form;
 use crate::paint::{Look, PenAt, paint_iced_shadow, paint_part, pen_drawn};
-use crate::toolkit::styles::{composite_over, in_state};
+use crate::toolkit::styles::{composite_over, in_state, painted};
 use crate::{Mapped, padding_of, radius_of, state_fill_of, state_text_color_of, text_color_of};
 use branches::{Branch, Build, Since, Waited, branch_place};
 use scrolled::{Scroll, ScrolledRows, Scrollers};
@@ -324,6 +325,9 @@ pub(crate) struct MenuLook {
     /// How far inside the panel's edge its line's centre lies, where the
     /// theme states it (`PartStyle::stroke_inset`).
     panel_inset: Option<f32>,
+    /// What the panel's line and corners are where iced's border has no form
+    /// for them.
+    panel_form: Form,
     /// What `iced_aw`'s style reads from the theme: a menu paints its
     /// panel's fill and line as that style gives them ([`paint_panel`]).
     source: crate::toolkit::styles::aw::MenuSource,
@@ -572,6 +576,7 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
             &m.panel(WidgetState::NONE),
             "menu.panel(NONE).stroke_inset",
         )?,
+        panel_form: Form::of(&m.panel(WidgetState::NONE)),
         source,
         submenu_offset: m.submenu_offset,
         rtl,
@@ -888,7 +893,8 @@ fn paint_panel<Renderer: iced_core::Renderer>(
         shadows,
         crate::LineAlign::Inside,
     )
-    .with_inset(look.panel_inset);
+    .with_inset(look.panel_inset)
+    .with_form(&look.panel_form, painted(Some(style.menu_background)));
     let own = Some(style.menu_shadow).filter(|own| look.shadow.is_none() && own.color.a > 0.0);
     let reach = crate::paint::painted_bounds(window, &drawn);
     let reach = own.map_or(reach, |own| {
