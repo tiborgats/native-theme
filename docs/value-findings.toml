@@ -37819,10 +37819,6 @@ at = "expander.arrow(NONE).color"
 value = "#ffffff"
 source = "macos.md 118, 14, 15: stated by the preset"
 
-[[not_taken]]
-row = "macOS 35"
-reason = "a gradient: no source gives it in one colour; unit M2"
-
 [[entry]]
 row = "macOS E29"
 release = "0.8.4"
@@ -41714,6 +41710,708 @@ at = "window.frame(normal).shadows"
 value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#000000d4", inset = false }, { offset_x = 0.0, offset_y = 8.0, blur = 24.0, spread = 0.0, color = "#00000073", inset = false }]
 source = "fits.md S10, S16: a window not in front"
 context = { window_active = false }
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.body(PRESSED; variant=Primary).fill"
+value = "#006ee6"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.body(PRESSED; variant=Primary).fill"
+value = "#1987ff"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.track(CHECKED).fill"
+value = "#0077f9"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.track(CHECKED).fill"
+value = "#067cfd"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.track(CHECKED|PRESSED).fill"
+value = "#006bdf"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.track(CHECKED|PRESSED).fill"
+value = "#1f89fe"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.track(DISABLED|CHECKED).fill"
+value = "#0274f072"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.track(DISABLED|CHECKED).fill"
+value = "#0c7ffc72"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "slider.active_track(NONE).fill"
+value = "#0077f9"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "slider.active_track(NONE).fill"
+value = "#067dff"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "slider.active_track(PRESSED).fill"
+value = "#006be0"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "slider.active_track(PRESSED).fill"
+value = "#1f8aff"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "segmented_control.segment(SELECTED).fill"
+value = "#0077f9"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "segmented_control.segment(SELECTED).fill"
+value = "#067dff"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "toolbar.button(CHECKED|PRESSED).fill"
+value = "#0061e6"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "toolbar.button(CHECKED|PRESSED).fill"
+value = "#239dff"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.body(CHECKED).fill"
+value = "#0077f9"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.body(CHECKED).fill"
+value = "#067dff"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.body(CHECKED|PRESSED).fill"
+value = "#006be0"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.body(CHECKED|PRESSED).fill"
+value = "#1f8aff"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.indicator(CHECKED).fill"
+value = "#0077f9"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.indicator(CHECKED).fill"
+value = "#067dff"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.indicator(CHECKED|PRESSED).fill"
+value = "#006be0"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.indicator(CHECKED|PRESSED).fill"
+value = "#1f8aff"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.indicator(INDETERMINATE).fill"
+value = "#0077f9"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.indicator(INDETERMINATE).fill"
+value = "#067dff"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.indicator(INDETERMINATE|PRESSED).fill"
+value = "#006be0"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.indicator(INDETERMINATE|PRESSED).fill"
+value = "#1f8aff"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "checkbox.indicator(DISABLED|CHECKED).fill"
+value = "#0075f570"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "checkbox.indicator(DISABLED|CHECKED).fill"
+value = "#0a7fff70"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "radio.indicator(CHECKED).fill"
+value = "#0077f9"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "radio.indicator(CHECKED).fill"
+value = "#067dff"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "radio.indicator(CHECKED|PRESSED).fill"
+value = "#006be0"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "radio.indicator(CHECKED|PRESSED).fill"
+value = "#1f8aff"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "radio.indicator(DISABLED|CHECKED).fill"
+value = "#0075f570"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "radio.indicator(DISABLED|CHECKED).fill"
+value = "#0a7fff70"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 2.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.item(HOVER).fill"
+value = "#0b82ffbf"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.1"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.item(HOVER).fill"
+value = "#1769e6bf"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.1"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.body(NONE; variant=Primary).fill"
+value = [{ kind = "solid", color = "#1686ff" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#2c93ff" }, { offset = 0.98, color = "#0079ff" }, { offset = 1.0, color = "#0079ff" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.body(NONE; variant=Primary).fill"
+value = [{ kind = "solid", color = "#1674da" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#187ce8" }, { offset = 1.0, color = "#146ccc" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.body(PRESSED; variant=Primary).fill"
+value = [{ kind = "solid", color = "#0272eb" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#177feb" }, { offset = 0.55, color = "#0071eb" }, { offset = 1.0, color = "#0065eb" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.body(PRESSED; variant=Primary).fill"
+value = [{ kind = "solid", color = "#2277ee" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#257df6" }, { offset = 1.0, color = "#1e71e5" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 35"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.body(CHECKED).fill"
+value = [{ kind = "solid", color = "#1686ff" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#2c93ff" }, { offset = 0.98, color = "#0079ff" }, { offset = 1.0, color = "#0079ff" }] }]
+source = "measured/macos-rows.md MAC-50.9; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 35"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.body(CHECKED).fill"
+value = [{ kind = "solid", color = "#1674da" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#187ce8" }, { offset = 1.0, color = "#146ccc" }] }]
+source = "measured/macos-rows.md MAC-50.9; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 35"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.body(CHECKED|PRESSED).fill"
+value = [{ kind = "solid", color = "#0272eb" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#177feb" }, { offset = 0.55, color = "#0071eb" }, { offset = 1.0, color = "#0065eb" }] }]
+source = "measured/macos-rows.md MAC-50.9; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 35"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.body(CHECKED|PRESSED).fill"
+value = [{ kind = "solid", color = "#2277ee" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#257df6" }, { offset = 1.0, color = "#1e71e5" }] }]
+source = "measured/macos-rows.md MAC-50.9; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(CHECKED).fill"
+value = [{ kind = "solid", color = "#1385ff" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#0078ff" }, { offset = 0.1, color = "#007aff" }, { offset = 1.0, color = "#2b93ff" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(CHECKED).fill"
+value = [{ kind = "solid", color = "#1664da" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#145cca" }, { offset = 1.0, color = "#176be9" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(CHECKED|PRESSED).fill"
+value = [{ kind = "solid", color = "#0072eb" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#0064eb" }, { offset = 0.51, color = "#0072eb" }, { offset = 1.0, color = "#187feb" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(CHECKED|PRESSED).fill"
+value = [{ kind = "solid", color = "#2276ed" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#1f71e4" }, { offset = 1.0, color = "#247bf5" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.arrow_area(NONE).fill"
+value = [{ kind = "solid", color = "#1686ff" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#2c93ff" }, { offset = 0.98, color = "#0079ff" }, { offset = 1.0, color = "#0079ff" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.arrow_area(NONE).fill"
+value = [{ kind = "solid", color = "#1674da" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#187ce8" }, { offset = 1.0, color = "#146ccc" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(CHECKED).fill"
+value = [{ kind = "solid", color = "#1686ff" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#2c93ff" }, { offset = 0.98, color = "#0079ff" }, { offset = 1.0, color = "#0079ff" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(CHECKED).fill"
+value = [{ kind = "solid", color = "#1665db" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#176cea" }, { offset = 1.0, color = "#145dcc" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(INDETERMINATE).fill"
+value = [{ kind = "solid", color = "#1686ff" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#2c93ff" }, { offset = 0.98, color = "#0079ff" }, { offset = 1.0, color = "#0079ff" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(INDETERMINATE).fill"
+value = [{ kind = "solid", color = "#1665db" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#176cea" }, { offset = 1.0, color = "#145dcc" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "radio.indicator(CHECKED).fill"
+value = [{ kind = "solid", color = "#1686ff" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#2c93ff" }, { offset = 0.98, color = "#0079ff" }, { offset = 1.0, color = "#0079ff" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "radio.indicator(CHECKED).fill"
+value = [{ kind = "solid", color = "#1665db" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#176cea" }, { offset = 1.0, color = "#145dcc" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "limits L190"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(CHECKED|PRESSED).fill"
+value = [{ kind = "solid", color = "#0272eb" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#177feb" }, { offset = 0.55, color = "#0071eb" }, { offset = 1.0, color = "#0065eb" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "limits L190"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(CHECKED|PRESSED).fill"
+value = [{ kind = "solid", color = "#2277ee" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#257df6" }, { offset = 1.0, color = "#1e71e5" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "limits L190"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(INDETERMINATE|PRESSED).fill"
+value = [{ kind = "solid", color = "#0272eb" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#177feb" }, { offset = 0.55, color = "#0071eb" }, { offset = 1.0, color = "#0065eb" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "limits L190"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(INDETERMINATE|PRESSED).fill"
+value = [{ kind = "solid", color = "#2277ee" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#257df6" }, { offset = 1.0, color = "#1e71e5" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "limits L190"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "radio.indicator(CHECKED|PRESSED).fill"
+value = [{ kind = "solid", color = "#0272eb" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#177feb" }, { offset = 0.55, color = "#0071eb" }, { offset = 1.0, color = "#0065eb" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "limits L190"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "radio.indicator(CHECKED|PRESSED).fill"
+value = [{ kind = "solid", color = "#2277ee" }, { kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#257df6" }, { offset = 1.0, color = "#1e71e5" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.track(DISABLED|CHECKED).fill"
+value = [{ kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#0078ff80" }, { offset = 0.1, color = "#007aff80" }, { offset = 1.0, color = "#2b93ff80" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.track(DISABLED|CHECKED).fill"
+value = [{ kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#145cca80" }, { offset = 1.0, color = "#176be980" }] }]
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.2"
+
+[[entry]]
+row = "macOS 35"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.body(DISABLED|CHECKED).fill"
+value = "#e5e5e580"
+source = "measured/macos-rows.md MAC-50.9"
+
+[[entry]]
+row = "macOS 35"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.body(DISABLED|CHECKED).fill"
+value = "#ffffff40"
+source = "measured/macos-rows.md MAC-50.9"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "slider.active_track(NONE).fill"
+value = "#0a82ff"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.1"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "slider.active_track(NONE).fill"
+value = "#177be5"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.1"
+
+[[entry]]
+row = "limits L193"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "slider.active_track(PRESSED).fill"
+value = "#0a82ff"
+source = "measured/macos-rows.md MAC-51.1"
+
+[[entry]]
+row = "limits L193"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "slider.active_track(PRESSED).fill"
+value = "#177be5"
+source = "measured/macos-rows.md MAC-51.1"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "progress_bar.fill(NONE).fill"
+value = "#0a82ff"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.1"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "progress_bar.fill(NONE).fill"
+value = "#177be5"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.1"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.segment(SELECTED|PRESSED).fill"
+value = "#f0f0f0"
+source = "measured/macos-rows.md MAC-50.4; fits-accents.md, 2.3"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.segment(SELECTED|PRESSED).fill"
+value = "#fdfdfd65"
+source = "measured/macos-rows.md MAC-50.4; fits-accents.md, 2.3"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.item(HOVER).fill"
+value = "#0b82ffbf"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.1"
+
+[[entry]]
+row = "macOS 40"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.item(HOVER).fill"
+value = "#177be4bf"
+source = "measured/macos-rows.md MAC-50.3; fits-accents.md, 3.1"
 
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 

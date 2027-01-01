@@ -52,34 +52,26 @@
 //! header, the title bar with its buttons, the unfocused selection, the
 //! status colours' text, the scrim, the search match and the spelling mark.
 //!
-//! An explicit accent, or else a palette's `accent`, is written as given;
-//! no colour is computed from it (spec §6, step 2;
-//! `.superpowers/sdd/v0.8.0-plan/M2/units/accent-decision.md`) but
-//! `macos-tahoe`'s checked button fills, at rest, pressed and disabled, its
-//! measured mixes ([`BUTTON_CHECKED_MIX`], [`BUTTON_CHECKED_PRESSED_MIX`],
-//! [`BUTTON_CHECKED_DISABLED_MIX`] at [`BUTTON_CHECKED_DISABLED_ALPHA`]):
-//! it is the accent's fill, and so the checked
-//! fills, the slider's and the progress bar's fill, `macos-tahoe`'s selected
-//! segment and the disabled on switch's track at its generation's alpha; the
-//! selection's background; the text selection, which takes the selection's
-//! two colours; the focus ring, at alpha 0x7F ([`FOCUS_RING_ALPHA`]); the
-//! caret, unless a palette states one ([`lay_accent_over`]). The link, the
-//! status colours, the unfocused selection and the text on the accent and on
-//! the selection (`alternateSelectedControlTextColor`) keep the value of the
-//! layers below,
-//! as AppKit keeps them under another accent. An explicit accent over a
-//! palette replaces its `accent`, `accent_fg`, `selection_bg` and
-//! `selection_fg`; the two texts are then the ones of the layers below the
-//! palette, and its `link`, `info` and `caret` stand. Where AppKit draws a
-//! variant of the accent this crate does not compute, the result differs
-//! from AppKit's; for the red accent (`AppleAccentColor` 0, whose
-//! `controlAccentColor` is `#e0383e` in light and `#ff5257` in dark, given as
-//! the accent in each; the OS probe's `accent-red` reads, macOS 14, 15 and
-//! 26), light / dark: the selection is
-//! `#e0383e` / `#ff5257` here, `#c4262b` / `#d13539` in AppKit; the text
-//! selection `#e0383e` / `#ff5257` here, `#f6c4c5` / `#8b5759` in AppKit;
-//! the focus ring `#e0383e7f` / `#ff52577f` here, `#d321277f` / `#ff7a807f`
-//! in AppKit.
+//! The accent's role is the accent as AppKit reports it (the system's, a
+//! palette's `accent` or an explicit one). What AppKit paints from it
+//! differs from it and from part to part, and follows the accent in force:
+//! the default button's and every checked fill, the filled part of a slider
+//! and a progress bar, `macos-tahoe`'s selected segment and the menu's
+//! highlighted item are [`AccentPaints`], by the fits to the eight accents
+//! of System Settings ([`accents`]; spec §5, "Accent and gradients"). Where
+//! only tables exist (every painted part of `macos-monterey`, the menu's
+//! highlighted item of `macos-tahoe`), an accent of the application's or of
+//! a palette's own is painted as given, pressed too. The selection's
+//! background, the text selection's pale ground and the focus ring are the
+//! colours AppKit reports for the accent, by their fits; the caret is the
+//! accent, unless a palette states one ([`lay_accent_over`]). The link, the
+//! status colours, the unfocused selection and the text in the text
+//! selection keep the value of the layers below, as AppKit keeps them under
+//! another accent. The text on the accent and on the selection is AppKit's
+//! white (`alternateSelectedControlTextColor`) under a system's accent; under
+//! an explicit one it is white or black ([`text_on_accent`]). An explicit
+//! accent over a palette replaces its `accent`, `accent_fg`, `selection_bg`
+//! and `selection_fg`, and its `link`, `info` and `caret` stand.
 //!
 //! Defined by the presets (spec §1, "Axis values without data"): the
 //! variants `ButtonVariant::Primary` (0.7.2's `primary_*` fields),
@@ -102,12 +94,11 @@
 //!   disabled fill over both, as egui, which 0.7.2's egui connector letters
 //!   from these fields, takes a pressed widget's look before a hovered one's
 //!   and a widget that takes no input's before both (egui 0.37.0
-//!   `src/style.rs`, `Widgets::style`); the primary fill over the hovered and
-//!   the pressed ones, as 0.7.2's connectors keep `primary_background` in
-//!   every state (egui: "regardless of state"), and the disabled fill over
-//!   it; the label's disabled colour over the primary text; on
-//!   `macos-tahoe` the checked fill and label over the hovered look, as
-//!   hover draws nothing on a macOS 26 push button (`platform-facts.md`
+//!   `src/style.rs`, `Widgets::style`); the primary fills, at rest and
+//!   pressed, over the plain button's, and the disabled fill over
+//!   them; the label's disabled colour over the primary text;
+//!   the checked fill and label over the hovered look, as
+//!   hover draws nothing on a push button (`platform-facts.md`
 //!   §2.3, `hover_border_color`), and the checked and pressed fill over the
 //!   checked one, as AppKit draws a pressed checked toggle in a fill of its
 //!   own (`docs/facts/macos/button.toml` on `v0.8.0-rc1` at `78ee0efd`); the
@@ -121,8 +112,8 @@
 //!   button's absent fill and outline over the push button's at rest,
 //!   hovered, pressed and disabled, as measured (os-probe runs 41006842699
 //!   and 42272240639, `layers-key-styles_b.toml` and
-//!   `layers-key-image_b.toml` `*-flat.fill`, `*-flat.stroke` absent), and on
-//!   `macos-tahoe` the checked fills over its absent fill, as no checked
+//!   `layers-key-image_b.toml` `*-flat.fill`, `*-flat.stroke` absent), and
+//!   the checked fills over its absent fill, as no checked
 //!   borderless button was measured; the borderless button's measured
 //!   labels over the push button's, at rest, hovered and pressed, and on
 //!   `macos-tahoe` disabled (`layers-key-styles_b.toml` `*-flat.label`; on
@@ -246,7 +237,8 @@ use crate::roles::{
     AccentColors, ColorRoles, RoleOrigin, SelectionColors, StatusColors, StatusKind, SurfaceColors,
 };
 use crate::rules::{
-    ButtonMatcher, IconProp, ListMatcher, PartProp, Patched, RuleBuilder, RuleSelector, TextProp,
+    ButtonMatcher, IconProp, ListMatcher, PartProp, Patched, RuleBuilder, RuleSelector, RuleSet,
+    TextProp,
 };
 use crate::style::{
     DecorationKind, FocusIndicator, FocusKind, FocusTrigger, FontSize, FontStyle, IconStyle,
@@ -266,6 +258,10 @@ use crate::widgets::{
     SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
 };
 use crate::window::{CaptionButtonKind, CaptionLayout, EdgeFlags, WindowChrome};
+
+mod accents;
+
+use accents::AccentPaints;
 
 // ---------------------------------------------------------------------------
 // The constants
@@ -310,15 +306,8 @@ struct SchemeColors {
     /// The pressed push button's label colour, `None` where it keeps
     /// [`SchemeColors::button_foreground`].
     button_pressed_foreground: Option<Color>,
-    /// The colour a checked toggle's fill mixes into the accent, by
-    /// [`BUTTON_CHECKED_MIX`], pressed by [`BUTTON_CHECKED_PRESSED_MIX`] and
-    /// disabled by [`BUTTON_CHECKED_DISABLED_MIX`]; `None` where the
-    /// generation states no checked fill.
-    button_checked_mix_with: Option<Color>,
-    /// A checked toggle's label; `None` where the generation states none.
-    button_checked_foreground: Option<Color>,
-    /// A disabled checked toggle's label; `None` where the generation states
-    /// none.
+    /// A disabled checked toggle's label; `None` where it is the disabled
+    /// button's.
     button_checked_disabled_foreground: Option<Color>,
     /// The borderless button's labels at rest (and hovered), pressed and
     /// disabled; `None` where it takes the push button's, the disabled one
@@ -337,23 +326,15 @@ struct SchemeColors {
     radio_pressed_border: Option<Color>,
     /// The unchecked check box's fill pressed.
     checkbox_pressed: Color,
-    /// The checked check box's fill pressed, measured on the default accent;
-    /// `None` where no single colour was read or another accent is laid
-    /// over ([`drop_accent_measurements`]).
-    checkbox_checked_pressed: Option<Color>,
     /// The unchecked box's or circle's fill disabled.
     checkbox_disabled: Color,
     /// The disabled box's or circle's edge, checked or not; `#00000000`
     /// where no edge shows.
     checkbox_disabled_border: Color,
-    /// The checked box's or circle's fill disabled where the generation
-    /// draws it on the accent, measured on the default accent; `None` where
-    /// it does not or another accent is laid over
-    /// ([`drop_accent_measurements`]).
-    checkbox_checked_disabled: Option<Color>,
     /// The checked box's or circle's fill disabled, measured, where the
-    /// generation does not draw it on the accent; `None` where it does.
-    checkbox_checked_disabled_off_accent: Option<Color>,
+    /// generation does not draw it on the accent; `None` where it does
+    /// ([`AccentPaints::check_disabled`]).
+    checkbox_checked_disabled: Option<Color>,
     /// The disabled check mark's and dot's colour; `None` where it was not
     /// read.
     checkbox_disabled_mark: Option<Color>,
@@ -414,16 +395,15 @@ struct SchemeColors {
     slider_disabled_thumb: Option<Color>,
     /// The knob pressed; `None` where it is the rest one.
     slider_thumb_pressed: Option<Color>,
-    /// The track's filled part pressed, measured on the default accent;
-    /// `None` where it is the rest one or another accent is laid over
-    /// ([`drop_accent_measurements`]).
-    slider_fill_pressed: Option<Color>,
     /// The progress bar's groove.
     progress_bar_track: Color,
     spinner: Color,
     /// The menu's panel.
     menu_background: Color,
     menu_hover_foreground: Color,
+    /// The highlighted item's fill where a palette states it; `None` where
+    /// it is the accent's ([`AccentPaints::menu_row`]).
+    menu_hover: Option<Color>,
     /// An unselected tab at rest.
     tab_fill: Color,
     /// An unselected tab pressed.
@@ -458,7 +438,10 @@ struct SchemeColors {
     segmented_rim: Option<FieldEdge>,
     /// The line between two unselected segments.
     segment_separator: Color,
-    segmented_active: Option<Color>,
+    /// The selected segment's fill at rest and pressed, where the generation
+    /// does not draw it on the accent; `None` where it does
+    /// ([`AccentPaints::segment`]).
+    segmented_active: Option<(Color, Color)>,
     segmented_active_foreground: Option<Color>,
     /// An unselected segment pressed.
     segment_pressed: Color,
@@ -487,19 +470,20 @@ struct SchemeColors {
     /// measured, where the generation does not draw it on the accent; `None`
     /// where it does.
     toolbar_checked_off_accent: Option<(Color, Color, Color)>,
-    /// A checked toolbar button's fill hovered and pressed where the
-    /// generation draws it on the accent, measured on the default accent;
-    /// `None` where it does not or another accent is laid over
-    /// ([`drop_accent_measurements`]).
-    toolbar_checked_on_accent: Option<(Color, Color)>,
-    /// A checked toolbar button's label at rest, hovered and pressed.
+    /// A checked toolbar button's fill hovered where the generation draws it
+    /// on the accent, measured on the default accent; `None` where it does
+    /// not or another accent is laid over ([`drop_accent_measurements`]).
+    toolbar_checked_hover: Option<Color>,
+    /// A checked toolbar button's label at rest, hovered and pressed; on the
+    /// accent, the accent's text ([`lay_accent_text`]).
     toolbar_checked_label: (Color, Color, Color),
     /// A toolbar button's icon at rest and hovered.
     toolbar_icon: (Color, Color),
     /// An unchecked toolbar button's icon pressed; `None` where it was not
     /// read.
     toolbar_icon_pressed: Option<Color>,
-    /// A checked toolbar button's icon at rest, hovered and pressed.
+    /// A checked toolbar button's icon at rest, hovered and pressed, as its
+    /// label.
     toolbar_checked_icon: (Color, Color, Color),
     /// A toolbar button's icon disabled.
     toolbar_icon_disabled: Color,
@@ -692,11 +676,8 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // macOS 15, layers-key-push.toml `key.push.aqua.pressed.regular-plain.label`), opaque over the
     // pressed fill #f0f0f0
     button_pressed_foreground: Some(srgb8(0x2424_24ff)),
-    // `button.checked_background`, `button.checked_text_color`: unstated: a checked toggle in a
-    // key window of macOS 12-15 draws a gradient, pending (U141) in the parked facts
-    // (`docs/facts/macos/button.toml` on `v0.8.0-rc1` at `78ee0efd`)
-    button_checked_mix_with: None,
-    button_checked_foreground: None,
+    // a disabled checked toggle's label: the disabled button's (measured, os-probe run
+    // 41006842699, macOS 15, the captures MAC-50.9 names)
     button_checked_disabled_foreground: None,
     // the borderless button's labels: #00000080 at rest, labelColor pressed, its #000000d8 drawn as
     // #000000d9 (measured, os-probe run 41006842699, `os-probe-macos-15/layers-key-styles_b.toml`,
@@ -725,10 +706,6 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `checkbox.indicator(PRESSED).fill`: #f2f2f2, at rest #ffffff (measured, os-probe run
     // 45198750893, macOS 15, `*.pressed.checkbox_off` `fill`)
     checkbox_pressed: srgb8(0xf2f2_f2ff),
-    // `checkbox.indicator(CHECKED|PRESSED).fill`: not stated: the pressed checked box is a
-    // gradient (its edges #0072eb…, at rest #1485ff…), no single colour (the same run,
-    // `*.pressed.checkbox_on` `edge_*`)
-    checkbox_checked_pressed: None,
     // `checkbox.indicator(DISABLED).fill`: white at alpha 128/255, the box's and the circle's
     // (measured, os-probe run 45345116763, macOS 15, `*.normal.checkbox_disabled_off`,
     // `*.normal.radio_disabled_off` `fill`)
@@ -737,11 +714,10 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // checked or not; the circle's #d0d0d07c (top #bbbbbb7c) (measured, the same run,
     // `*.normal.checkbox_disabled_{off,on}`, `*.normal.radio_disabled_off` `edge_*`)
     checkbox_disabled_border: srgb8(0xd1d1_d180),
-    checkbox_checked_disabled: None,
     // `checkbox.indicator(DISABLED|CHECKED).fill`: not the accent: the unchecked one's white at
     // alpha 128/255 (measured, the same run, `*.normal.checkbox_disabled_on`,
-    // `*.normal.radio_disabled_on` `fill`)
-    checkbox_checked_disabled_off_accent: Some(srgb8(0xffff_ff80)),
+    // `*.normal.radio_disabled_on` `fill`), the same under every accent (MAC-50.4)
+    checkbox_checked_disabled: Some(srgb8(0xffff_ff80)),
     // `checkbox.checkmark(DISABLED|CHECKED).color`, `radio.dot(DISABLED|CHECKED).fill`: #01010140
     // (measured, the same run, `*.normal.checkbox_disabled_on`, `*.normal.radio_disabled_on`
     // `label`)
@@ -816,8 +792,6 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `slider.thumb(PRESSED).fill`: #f0f0f0, at rest #ffffff (measured, os-probe runs 45198750893
     // and 45208260830, macOS 15, `*.pressed.slider_knob` `fill`)
     slider_thumb_pressed: Some(srgb8(0xf0f0_f0ff)),
-    // `slider.active_track(PRESSED).fill`: as at rest (measured, measured/macos-rows.md MAC-51.1)
-    slider_fill_pressed: None,
     // `slider.disabled_fill_color`: platform-facts.md (§2.9): no value fill when disabled, the bar
     // black at alpha 7/255 on both sides of the knob (measured, os-probe run 40348854007,
     // renders/aqua/slider-regular-disabled@2x.png); over background_color #e6e6e6
@@ -834,6 +808,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     spinner: srgb8(0x0000_0052),
     // `menu.hover_text_color`: platform-facts.md: selectedMenuItemTextColor, probe
     menu_hover_foreground: srgb8(0xffff_ffff),
+    menu_hover: None,
     // `tab.tab.fill`: an unselected tab at rest, black at alpha 13/255 (measured, os-probe run
     // 45252258079, macOS 15, Reduce Transparency off, `*.normal.tab` `fill`)
     tab_fill: srgb8(0x0000_000d),
@@ -888,8 +863,9 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     combo_disabled: srgb8(0xffff_ff80),
     // `segmented_control.active_background`: Interactive state colors (platform-facts.md section
     // 2.25 macOS) platform-facts.md (§2.25): the selected segment in a key window, measured on
-    // macOS 14 and 15, which agree (os-probe run 40320895749, os-probe-macos-14/probe.toml)
-    segmented_active: Some(srgb8(0xffff_ffff)),
+    // macOS 14 and 15, which agree (os-probe run 40320895749, os-probe-macos-14/probe.toml);
+    // pressed #f0f0f0; both under every accent (measured, MAC-50.4; fits-accents.md, 2.3)
+    segmented_active: Some((srgb8(0xffff_ffff), srgb8(0xf0f0_f0ff))),
     // `segmented_control.active_text_color`: platform-facts.md (§2.25): labelColor (probe); a key
     // window's selected label measures within one level of it over the segment on macOS 14 and 15
     // (os-probe run 40320895749, os-probe-macos-14/renders/key_window/aqua.png)
@@ -937,7 +913,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `os-probe-macos-15-controls-accent/controls-toolbar_states_sheet.toml`, 48 of 48 entries
     // equal to the default accent's)
     toolbar_checked_off_accent: Some((srgb8(0xdfdf_dfff), srgb8(0xc6c6_c6ff), srgb8(0xb9b9_b9ff))),
-    toolbar_checked_on_accent: None,
+    toolbar_checked_hover: None,
     // `toolbar.button_label(CHECKED).color`, `(CHECKED|HOVER)`, `(CHECKED|PRESSED)`: #424242 at
     // rest, #343434 hovered and pressed (the same keys, `label`)
     toolbar_checked_label: (srgb8(0x4242_42ff), srgb8(0x3434_34ff), srgb8(0x3434_34ff)),
@@ -1143,11 +1119,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `78ee0efd` states no dark pressed `button.label.text.fill` (the pressed capture reads
     // #ffffffd9, the rest #ffffffda; os-probe run 41006842699, macOS 15)
     button_pressed_foreground: None,
-    // `button.checked_background`, `button.checked_text_color`: unstated: a checked toggle in a
-    // key window of macOS 12-15 draws a gradient, pending (U141) in the parked facts
-    // (`docs/facts/macos/button.toml` on `v0.8.0-rc1` at `78ee0efd`)
-    button_checked_mix_with: None,
-    button_checked_foreground: None,
+    // a disabled checked toggle's label: the disabled button's, as in the light scheme
     button_checked_disabled_foreground: None,
     // the borderless button's labels: #ffffff8c at rest, labelColor pressed, its #ffffffd8 drawn as
     // #ffffffd9 (measured, os-probe run 41006842699, `os-probe-macos-15/layers-key-styles_b.toml`,
@@ -1175,9 +1147,6 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `checkbox.indicator(PRESSED).fill`: white at alpha 92/255, at rest 41/255 (measured, the
     // same run, `*.pressed.checkbox_off` `fill`)
     checkbox_pressed: srgb8(0xffff_ff5c),
-    // `checkbox.indicator(CHECKED|PRESSED).fill`: not stated: a gradient (its edges #2277ed…, at
-    // rest #1664da…), no single colour (`*.pressed.checkbox_on` `edge_*`)
-    checkbox_checked_pressed: None,
     // `checkbox.indicator(DISABLED).fill`: white at alpha 21/255, the box's and the circle's
     // (measured, os-probe run 45345116763, macOS 15, `*.normal.checkbox_disabled_off`,
     // `*.normal.radio_disabled_off` `fill`)
@@ -1186,11 +1155,9 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // fill (#ffffff17 to #ffffff1b; the circle's #ffffff18, #f6f6f61c), so no line of its own shows
     // (measured, the same run, `*.normal.{checkbox,radio}_disabled_{off,on}` `edge_*`)
     checkbox_disabled_border: srgb8(0x0000_0000),
-    checkbox_checked_disabled: None,
-    // `checkbox.indicator(DISABLED|CHECKED).fill`: not the accent: the unchecked one's white at
-    // alpha 21/255 (measured, the same run, `*.normal.checkbox_disabled_on`,
-    // `*.normal.radio_disabled_on` `fill`)
-    checkbox_checked_disabled_off_accent: Some(srgb8(0xffff_ff15)),
+    // `checkbox.indicator(DISABLED|CHECKED).fill`: not the accent: white at alpha 33/255 in the
+    // box's middle row, the same under every accent (measured, MAC-50.4; fits-accents.md, 2.3)
+    checkbox_checked_disabled: Some(srgb8(0xffff_ff21)),
     // `checkbox.checkmark(DISABLED|CHECKED).color`, `radio.dot(DISABLED|CHECKED).fill`: white at
     // alpha 64/255 (measured, macos.md 18, measured/macos-rows.md MAC-CTL-2)
     checkbox_disabled_mark: Some(srgb8(0xffff_ff40)),
@@ -1266,8 +1233,6 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `slider.thumb(PRESSED).fill`: white at alpha 158/255, at rest 128/255 (measured, os-probe
     // runs 45198750893 and 45208260830, macOS 15, `*.pressed.slider_knob` `fill`)
     slider_thumb_pressed: Some(srgb8(0xffff_ff9e)),
-    // `slider.active_track(PRESSED).fill`: as at rest (measured, measured/macos-rows.md MAC-51.1)
-    slider_fill_pressed: None,
     // `slider.disabled_fill_color`: soft_option interactive state colors (platform-facts.md
     // section 2.9 macOS) platform-facts.md (§2.9): no value fill when disabled, the bar white at
     // alpha 13/255 on both sides of the knob (measured, os-probe run 40348854007,
@@ -1285,6 +1250,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     spinner: srgb8(0xffff_ff52),
     // `menu.hover_text_color`: platform-facts.md: selectedMenuItemTextColor, probe
     menu_hover_foreground: srgb8(0xffff_ffff),
+    menu_hover: None,
     // `tab.tab.fill`: an unselected tab at rest, white at alpha 13/255 (measured, os-probe run
     // 45252258079, macOS 15, Reduce Transparency off, `*.normal.tab` `fill`)
     tab_fill: srgb8(0xffff_ff0d),
@@ -1337,10 +1303,11 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `combo_box.field(DISABLED).fill`: white at alpha 32/255 (measured, measured/macos.md A26,
     // measured/macos-rows.md MAC-CTL-3.1)
     combo_disabled: srgb8(0xffff_ff20),
-    // `segmented_control.active_background`: Interactive state colors (platform-facts.md section
-    // 2.25 macOS) platform-facts.md (§2.25): the selected segment in a key window, measured on
-    // macOS 14 and 15, which agree (os-probe run 40320895749, os-probe-macos-14/probe.toml)
-    segmented_active: Some(srgb8(0x6666_66ff)),
+    // `segmented_control.segment(SELECTED).fill`, `(SELECTED|PRESSED)`: a translucent white,
+    // #e3e3e35a, pressed #fdfdfd65, under every accent (measured, MAC-50.4; fits-accents.md, 2.3);
+    // over the window's #323232 it gives #707070, where os-probe run 40320895749 read #666666 on
+    // macOS 14
+    segmented_active: Some((srgb8(0xe3e3_e35a), srgb8(0xfdfd_fd65))),
     // `segmented_control.active_text_color`: platform-facts.md (§2.25): labelColor (probe); a key
     // window's selected label measures within one level of it over the segment on macOS 14 and 15
     // (os-probe run 40320895749, os-probe-macos-14/renders/key_window/darkAqua.png)
@@ -1388,7 +1355,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `os-probe-macos-15-controls-accent/controls-toolbar_states_sheet.toml`, 48 of 48 entries
     // equal to the default accent's)
     toolbar_checked_off_accent: Some((srgb8(0x4141_41ff), srgb8(0x5a5a_5aff), srgb8(0x6767_67ff))),
-    toolbar_checked_on_accent: None,
+    toolbar_checked_hover: None,
     // `toolbar.button_label(CHECKED).color`, `(CHECKED|HOVER)`, `(CHECKED|PRESSED)`: #ececec at
     // rest, #efefef hovered, #f0f0f0 pressed (the same keys, `label`)
     toolbar_checked_label: (srgb8(0xecec_ecff), srgb8(0xefef_efff), srgb8(0xf0f0_f0ff)),
@@ -1603,21 +1570,10 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `78ee0efd` states one `button.label.text.fill` per scheme for every state but the disabled
     // and default ones (the pressed capture reads #000000d7; os-probe run 41006842699, macOS 26)
     button_pressed_foreground: None,
-    // `button.checked_background`: a checked toggle's fill is mix(accent, #000000, 0.025)
-    // (measured, os-probe run 41006842699, macOS 26.6.2, both accents at every size: #0077f9 under
-    // #007aff, #db373c under #e0383e; `docs/facts/macos/button.toml` on `v0.8.0-rc1` at
-    // `78ee0efd`, from the run's `os-probe-macos-26/tiebreak-derivations.toml`,
-    // `derivation.checked_fill_light_*`); pressed, mix(accent, #000000, 0.12) (#006be1 under
-    // #007aff, #c53236 under #e0383e: `derivation.checked_pressed_fill_light_*`); disabled,
-    // alpha(mix(accent, #000000, 0.04), 0.44) (#0076f470 under #007aff, #d6363d71 under #e0383e:
-    // `derivation.checked_disabled_fill_light_*`)
-    button_checked_mix_with: Some(srgb8(0x0000_00ff)),
-    // `button.checked_text_color`: #ffffff (measured, the same run's
-    // `os-probe-macos-26/layers-key-push.toml`, `key.push.aqua.normal.*-toggle_on.label`)
-    button_checked_foreground: Some(srgb8(0xffff_ffff)),
-    // a disabled checked toggle's label: #ffffff20 (measured, the same run's
-    // `os-probe-macos-26/layers-key-push.toml`, `key.push.aqua.disabled.*-toggle_on.label`; under
-    // the red accent too, `tiebreak-derivations.toml`, `derivation.checked_disabled_label_light_*`)
+    // a disabled checked toggle's label: #ffffff20 (measured, os-probe run 41006842699, macOS
+    // 26.6.2, `os-probe-macos-26/layers-key-push.toml`, `key.push.aqua.disabled.*-toggle_on.label`;
+    // under the red accent too, `tiebreak-derivations.toml`,
+    // `derivation.checked_disabled_label_light_*`)
     button_checked_disabled_foreground: Some(srgb8(0xffff_ff20)),
     // the borderless button's labels: #00000080 at rest, labelColor pressed, its #000000d8 drawn as
     // #000000d9, #00000040 disabled (measured, os-probe run 41006842699, `os-probe-macos-26/layers-key-styles_b.toml`,
@@ -1646,9 +1602,6 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `checkbox.indicator(PRESSED).fill`: black at alpha 48/255, at rest 25/255 (measured, os-probe
     // run 45198750893, macOS 26, `*.pressed.checkbox_off` `fill`)
     checkbox_pressed: srgb8(0x0000_0030),
-    // `checkbox.indicator(CHECKED|PRESSED).fill`: #006be1, at rest #0077f9, on the default accent
-    // (measured, the same run, `*.pressed.checkbox_on` `fill`)
-    checkbox_checked_pressed: Some(srgb8(0x006b_e1ff)),
     // `checkbox.indicator(DISABLED).fill`: black at alpha 13/255, the box's and the circle's
     // (measured, os-probe run 45345116763, macOS 26, `*.normal.checkbox_disabled_off`,
     // `*.normal.radio_disabled_off` `fill`)
@@ -1656,10 +1609,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `checkbox.indicator(DISABLED).stroke`: none: every edge pixel is the fill, checked or not
     // (measured, the same run, `*.normal.{checkbox,radio}_disabled_{off,on}` `edge_*`)
     checkbox_disabled_border: srgb8(0x0000_0000),
-    // `checkbox.indicator(DISABLED|CHECKED).fill`: #0076f470, on the default accent (measured, the
-    // same run, `*.normal.checkbox_disabled_on`, `*.normal.radio_disabled_on` `fill`)
-    checkbox_checked_disabled: Some(srgb8(0x0076_f470)),
-    checkbox_checked_disabled_off_accent: None,
+    checkbox_checked_disabled: None,
     // `checkbox.checkmark(DISABLED|CHECKED).color`, `radio.dot(DISABLED|CHECKED).fill`: #fefefe80
     // (measured, the same run, `*.normal.checkbox_disabled_on`, `*.normal.radio_disabled_on`
     // `label`)
@@ -1732,10 +1682,6 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `slider.thumb(PRESSED).fill`: as at rest (measured, os-probe run 45217592058, macOS 26,
     // `*.pressed.slider_knob` `fill`)
     slider_thumb_pressed: None,
-    // `slider.active_track(PRESSED).fill`: the track's filled part pressed, #006be1, at rest
-    // #0077f9, on the default accent (the same run, `*.pressed.slider_knob`, `*.normal.slider_knob`
-    // `fill`, `analysis/diff_layers-slider_knob.txt`)
-    slider_fill_pressed: Some(srgb8(0x006b_e1ff)),
     // `slider.disabled_fill_color`: platform-facts.md (§2.9): no accent when disabled, the bar left
     // of the knob a grey darker than the track: #dfdfdf over the window's #ffffff in a key window
     // (os-probe run 40348854007, os-probe-macos-26/probe.toml), black at alpha 32/255; over
@@ -1749,6 +1695,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     spinner: srgb8(0x0000_0052),
     // `menu.hover_text_color`: platform-facts.md: selectedMenuItemTextColor, probe
     menu_hover_foreground: srgb8(0xffff_ffff),
+    menu_hover: None,
     // `tab.tab.fill`: an unselected tab at rest, black at alpha 19/255 (measured, os-probe run
     // 45252258079, macOS 26, Reduce Transparency off, `*.normal.tab` `fill`)
     tab_fill: srgb8(0x0000_0013),
@@ -1839,12 +1786,11 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `controls-toolbar_states_sheet.toml`, `aqua.normal.toolbar_button_disabled` `label`)
     toolbar_label_disabled: srgb8(0xbfbf_bfff),
     toolbar_checked_off_accent: None,
-    // `toolbar.button(CHECKED|HOVER).fill`, `(CHECKED|PRESSED)`: the toolbar-bezel button as an on
-    // `NSButtonTypePushOnPushOff` toggle, #006df2 hovered, #0061e6 pressed, at rest the accent
-    // #007aff, on the default accent (measured, the same run's
-    // `controls-toolbar_states_sheet.toml`, `aqua.{normal,hovered,pressed}.toolbar_toggle_on`
-    // `fill`)
-    toolbar_checked_on_accent: Some((srgb8(0x006d_f2ff), srgb8(0x0061_e6ff))),
+    // `toolbar.button(CHECKED|HOVER).fill`: the toolbar-bezel button as an on
+    // `NSButtonTypePushOnPushOff` toggle, #006df2 hovered, at rest the accent #007aff, on the
+    // default accent (measured, the same run's `controls-toolbar_states_sheet.toml`,
+    // `aqua.{normal,hovered}.toolbar_toggle_on` `fill`)
+    toolbar_checked_hover: Some(srgb8(0x006d_f2ff)),
     // `toolbar.button_label(CHECKED).color`, `(CHECKED|HOVER)`, `(CHECKED|PRESSED)`: #ffffff in
     // each (the same keys, `label`)
     toolbar_checked_label: (srgb8(0xffff_ffff), srgb8(0xffff_ffff), srgb8(0xffff_ffff)),
@@ -2035,20 +1981,8 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `78ee0efd` states one `button.label.text.fill` per scheme for every state but the disabled
     // and default ones (the pressed capture reads #ffffffd9; os-probe run 41006842699, macOS 26)
     button_pressed_foreground: None,
-    // `button.checked_background`: a checked toggle's fill is mix(accent, #ffffff, 0.025)
-    // (measured, os-probe run 41006842699, macOS 26.6.2, both accents at every size: #077dff under
-    // #007aff, #ff575b under #ff5257; `docs/facts/macos/button.toml` on `v0.8.0-rc1` at
-    // `78ee0efd`, from the run's `os-probe-macos-26/tiebreak-derivations.toml`,
-    // `derivation.checked_fill_dark_*`); pressed, mix(accent, #ffffff, 0.12) (#1f8aff under
-    // #007aff, #ff676b under #ff5257: `derivation.checked_pressed_fill_dark_*`); disabled,
-    // alpha(mix(accent, #ffffff, 0.04), 0.44) (#0982ff70 under #007aff, #ff5b5d70 under #ff5257:
-    // `derivation.checked_disabled_fill_dark_*`)
-    button_checked_mix_with: Some(srgb8(0xffff_ffff)),
-    // `button.checked_text_color`: #ffffff (measured, the same run's
-    // `os-probe-macos-26/layers-key-push.toml`, `key.push.darkAqua.normal.*-toggle_on.label`)
-    button_checked_foreground: Some(srgb8(0xffff_ffff)),
     // a disabled checked toggle's label: #ffffff20, the parked facts' value for both schemes
-    // (measured, the same run's `os-probe-macos-26/layers-key-push.toml`,
+    // (measured, os-probe run 41006842699, macOS 26.6.2, `os-probe-macos-26/layers-key-push.toml`,
     // `key.push.darkAqua.disabled.*-toggle_on.label`, read #fefffe20 or #fdfffe20, within the
     // facts' tolerance of 2 levels; under the red accent too, `tiebreak-derivations.toml`,
     // `derivation.checked_disabled_label_dark_*`)
@@ -2080,9 +2014,6 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `checkbox.indicator(PRESSED).fill`: white at alpha 48/255, at rest 25/255 (measured, os-probe
     // run 45198750893, macOS 26, `*.pressed.checkbox_off` `fill`)
     checkbox_pressed: srgb8(0xffff_ff30),
-    // `checkbox.indicator(CHECKED|PRESSED).fill`: #1f8aff, at rest #077dff, on the default accent
-    // (measured, the same run, `*.pressed.checkbox_on` `fill`)
-    checkbox_checked_pressed: Some(srgb8(0x1f8a_ffff)),
     // `checkbox.indicator(DISABLED).fill`: white at alpha 13/255, the box's and the circle's
     // (measured, os-probe run 45345116763, macOS 26, `*.normal.checkbox_disabled_off`,
     // `*.normal.radio_disabled_off` `fill`)
@@ -2090,10 +2021,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `checkbox.indicator(DISABLED).stroke`: none: every edge pixel is the fill, checked or not
     // (measured, the same run, `*.normal.{checkbox,radio}_disabled_{off,on}` `edge_*`)
     checkbox_disabled_border: srgb8(0x0000_0000),
-    // `checkbox.indicator(DISABLED|CHECKED).fill`: #0982ff70, on the default accent (measured, the
-    // same run, `*.normal.checkbox_disabled_on`, `*.normal.radio_disabled_on` `fill`)
-    checkbox_checked_disabled: Some(srgb8(0x0982_ff70)),
-    checkbox_checked_disabled_off_accent: None,
+    checkbox_checked_disabled: None,
     // `checkbox.checkmark(DISABLED|CHECKED).color`, `radio.dot(DISABLED|CHECKED).fill`: #fdffff80
     // (measured, the same run, `*.normal.checkbox_disabled_on`, `*.normal.radio_disabled_on`
     // `label`)
@@ -2167,9 +2095,6 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `slider.thumb(PRESSED).fill`: the knob's own colour as at rest (measured, os-probe run
     // 45217592058, macOS 26, `*.pressed.slider_knob` `fill`)
     slider_thumb_pressed: None,
-    // `slider.active_track(PRESSED).fill`: the track's filled part pressed, #1e8aff, at rest
-    // #067dff, on the default accent (the same run and keys)
-    slider_fill_pressed: Some(srgb8(0x1e8a_ffff)),
     // `slider.disabled_fill_color`: platform-facts.md (§2.9): no accent when disabled, the bar left
     // of the knob a grey lighter than the track: #393939 over the window's #1e1e1e in a key window
     // (os-probe run 40348854007, os-probe-macos-26/probe.toml), white at alpha 31/255; over
@@ -2183,6 +2108,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     spinner: srgb8(0xffff_ff52),
     // `menu.hover_text_color`: platform-facts.md: selectedMenuItemTextColor, probe
     menu_hover_foreground: srgb8(0xffff_ffff),
+    menu_hover: None,
     // `tab.tab.fill`: an unselected tab at rest, white at alpha 19/255 (measured, os-probe run
     // 45252258079, macOS 26, Reduce Transparency off, `*.normal.tab` `fill`)
     tab_fill: srgb8(0xffff_ff13),
@@ -2275,12 +2201,11 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `controls-toolbar_states_sheet.toml`, `darkAqua.normal.toolbar_button_disabled` `label`)
     toolbar_label_disabled: srgb8(0x6666_66ff),
     toolbar_checked_off_accent: None,
-    // `toolbar.button(CHECKED|HOVER).fill`, `(CHECKED|PRESSED)`: the toolbar-bezel button as an on
-    // `NSButtonTypePushOnPushOff` toggle, #148eff hovered, #239dff pressed, at rest the accent
-    // #007aff, on the default accent (measured, the same run's
-    // `controls-toolbar_states_sheet.toml`, `darkAqua.{normal,hovered,pressed}.toolbar_toggle_on`
-    // `fill`)
-    toolbar_checked_on_accent: Some((srgb8(0x148e_ffff), srgb8(0x239d_ffff))),
+    // `toolbar.button(CHECKED|HOVER).fill`: the toolbar-bezel button as an on
+    // `NSButtonTypePushOnPushOff` toggle, #148eff hovered, at rest the accent #007aff, on the
+    // default accent (measured, the same run's `controls-toolbar_states_sheet.toml`,
+    // `darkAqua.{normal,hovered}.toolbar_toggle_on` `fill`)
+    toolbar_checked_hover: Some(srgb8(0x148e_ffff)),
     // `toolbar.button_label(CHECKED).color`, `(CHECKED|HOVER)`, `(CHECKED|PRESSED)`: #ffffff in
     // each (the same keys, `label`)
     toolbar_checked_label: (srgb8(0xffff_ffff), srgb8(0xffff_ffff), srgb8(0xffff_ffff)),
@@ -2408,6 +2333,8 @@ struct Generation {
     preset: Preset,
     light: SchemeColors,
     dark: SchemeColors,
+    /// What it paints from an accent in a scheme.
+    accents: fn(Color, Scheme) -> AccentPaints,
     icon_set: IconSet,
     icon_theme: &'static str,
     icon_toolbar: f32,
@@ -2561,7 +2488,6 @@ struct Generation {
     /// each other control size where both were read; the large one is the
     /// regular one where it is missing.
     switch_sizes: &'static [(ControlSize, [f32; 2], f32)],
-    switch_disabled_checked_alpha: u8,
     /// The sheet's corners.
     dialog_corner_radius: f32,
     /// The popover's corners.
@@ -2616,6 +2542,7 @@ const MONTEREY: Generation = Generation {
     preset: Preset::MacosMonterey,
     light: MONTEREY_LIGHT,
     dark: MONTEREY_DARK,
+    accents: accents::monterey,
     // `Resolved.icon_set`: SF Symbols, AppKit's NSImage.h:80 in Xcode 16.4's macOS 15.5 SDK
     // (`xcode@16.4`), whose system images are named from the SF Symbols catalog;
     // `docs/facts/macos/tokens.toml` on `v0.8.0-rc1` at `78ee0efd`, `token.icons.set`
@@ -2964,12 +2891,6 @@ const MONTEREY: Generation = Generation {
         (ControlSize::Mini, [26.0, 15.0], 13.0),
         (ControlSize::Small, [32.0, 18.0], 16.0),
     ],
-    // `switch.disabled_checked_background`: platform-facts.md (§2.21): accent_color at alpha
-    // 128/255, as macOS draws the enabled on track at one half (measured in a key window, os-probe
-    // run 40348854007, os-probe-macos-14/probe.toml); the macOS reader writes the user's accent at
-    // it; over background_color #76b3f6 in light, over background_color #195699 in dark, where the
-    // key window drew #1f4e81 (probe), macOS's dark on track being darker than the accent it reads
-    switch_disabled_checked_alpha: 0x80,
     // `dialog.panel.corners`: 10 (measured, measured/macos.md R1, measured/macos-rows.md MAC-18.3)
     dialog_corner_radius: 10.0,
     // `popover.panel.corners`: 10 (measured, measured/macos.md R1, measured/macos-rows.md MAC-18.4)
@@ -3074,6 +2995,7 @@ const TAHOE: Generation = Generation {
     preset: Preset::MacosTahoe,
     light: TAHOE_LIGHT,
     dark: TAHOE_DARK,
+    accents: accents::tahoe,
     // `Resolved.icon_set`: SF Symbols, AppKit's NSImage.h:80 in Xcode 26.6's macOS SDK
     // (`xcode@26.6`), whose system images are named from the SF Symbols catalog;
     // `docs/facts/macos/tokens.toml` on `v0.8.0-rc1` at `78ee0efd`, `token.icons.set`
@@ -3413,11 +3335,6 @@ const TAHOE: Generation = Generation {
     // `switch.track` in the other control sizes: 36 x 16, 44 x 20 and 64 x 28 (macos.md E48,
     // measured/macos-rows.md MAC-RDS-1.9), not stated, as their knobs were not read
     switch_sizes: &[],
-    // `switch.disabled_checked_background`: platform-facts.md (§2.21): accent_color at alpha
-    // 115/255, as macOS 26 draws the enabled on track at about 0.45 (measured in a key window,
-    // os-probe run 40348854007, os-probe-macos-26/probe.toml); the macOS reader writes the user's
-    // accent at it; over background_color #8cc3ff in light, over background_color #104783 in dark
-    switch_disabled_checked_alpha: 0x73,
     // `dialog.panel.corners`: 26 (measured, measured/macos.md R1, measured/macos-rows.md MAC-18.8)
     dialog_corner_radius: 26.0,
     // `popover.panel.corners`: 21 (measured, measured/macos.md R1, measured/macos-rows.md MAC-18.9)
@@ -3514,39 +3431,10 @@ const TAHOE: Generation = Generation {
 /// spec §4, `Typography::font_dpi`: "72.0 Apple").
 const FONT_DPI: f32 = 72.0;
 
-/// The focus ring's alpha over an accent laid as given, 0x7F of 255: the
-/// alpha of `keyboardFocusIndicatorColor` under both accents the OS probe
-/// measured (the default and `AppleAccentColor` 0), in both appearances, on
-/// macOS 14, 15 and 26 (spec §6, step 2; `docs/evidence/os-probe/`
-/// `2026-10-26-run-40348854007`, `os-probe-macos-{14,15,26}/probe.toml` and
-/// `os-probe-macos-{14,15,26}/accent-red/probe.toml`).
-const FOCUS_RING_ALPHA: u8 = 0x7f;
-
-/// The weight of the colour `macos-tahoe` mixes into the accent for a checked
-/// toggle's fill ([`SchemeColors::button_checked_mix_with`]): 0.025, in sRGB,
-/// the mix the parked facts measured under the default and the red accent, in
-/// both appearances and at every size (spec §8, "Derived by the macOS
-/// builders"; `docs/facts/macos/button.toml` on `v0.8.0-rc1` at `78ee0efd`,
-/// os-probe run 41006842699, `os-probe-macos-26/tiebreak-derivations.toml`,
-/// `derivation.checked_fill_*`).
-const BUTTON_CHECKED_MIX: f32 = 0.025;
-
-/// The weight of the colour `macos-tahoe` mixes into the accent for a
-/// pressed checked toggle's fill: 0.12, in sRGB, as [`BUTTON_CHECKED_MIX`]
-/// is measured (the same facts and run,
-/// `derivation.checked_pressed_fill_*`).
-const BUTTON_CHECKED_PRESSED_MIX: f32 = 0.12;
-
-/// The weight of the colour `macos-tahoe` mixes into the accent for a
-/// disabled checked toggle's fill, which is then at alpha
-/// [`BUTTON_CHECKED_DISABLED_ALPHA`]: 0.04, in sRGB, as
-/// [`BUTTON_CHECKED_MIX`] is measured (the same facts and run,
-/// `derivation.checked_disabled_fill_*`).
-const BUTTON_CHECKED_DISABLED_MIX: f32 = 0.04;
-
-/// The alpha of a disabled checked toggle's fill on `macos-tahoe`: 0.44
-/// (the same facts and run, `derivation.checked_disabled_fill_*`).
-const BUTTON_CHECKED_DISABLED_ALPHA: f32 = 0.44;
+/// The least contrast ratio of white text on an accent the application gives
+/// ([`text_on_accent`]), the one Windows' preset asks of its text there
+/// (spec §5, "Accent and gradients"; WCAG 2.2, SC 1.4.3, large text).
+const MIN_TEXT_ON_ACCENT_CONTRAST: f32 = 3.0;
 
 /// The space between a switch's label and its track, on macOS 15 and 26: 8
 /// (measured, os-probe run 45210835145, SwiftUI `Toggle` with
@@ -3757,10 +3645,10 @@ pub(crate) fn resolve_tahoe(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> R
 /// 0.7.2's `macos::reader_result`): the colours of the entry for the
 /// resolved scheme and contrast ([`lay_system_over`]), the title bar's text
 /// among them; the fonts ([`laid_over`]); the scroller's style and width;
-/// the font DPI. The disabled on switch's track is the accent at the
-/// alpha of `g`'s own generation ([`switch`]). Then the active palette
+/// the font DPI. Then the active palette
 /// ([`lay_palette_over`]) and the explicit accent ([`lay_accent_over`]),
-/// each over the layer below it (spec §6, resolution step 2).
+/// each over the layer below it (spec §6, resolution step 2). What is
+/// painted from the accent in force follows from it ([`AccentPaints`]).
 fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> ResolvedTheme {
     let system = inputs.system;
     let mut scheme_colors = match ctx.scheme {
@@ -3773,10 +3661,17 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
     }
     let explicit_accent = inputs.accent.is_some();
     if let Some(p) = inputs.palette {
-        lay_palette_over(&mut scheme_colors, p, explicit_accent);
+        lay_palette_over(&mut scheme_colors, p, ctx.scheme, explicit_accent);
     }
     if let Some(accent) = inputs.accent {
-        lay_accent_over(&mut scheme_colors, accent, inputs.palette.is_none());
+        lay_accent_over(
+            &mut scheme_colors,
+            accent,
+            ctx.scheme,
+            inputs.palette.is_none(),
+        );
+        lay_accent_text(&mut scheme_colors, text_on_accent(accent));
+        scheme_colors.selection_foreground = text_on_accent(scheme_colors.selection_background);
     }
     let title_bar_foreground = os
         .and_then(|os| os.surfaces.as_ref())
@@ -3784,6 +3679,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         .and_then(|s| s.foreground);
     let c = &scheme_colors;
     let colors = roles(c, g, inputs.palette);
+    let paints = (g.accents)(c.accent, ctx.scheme);
     let units = FontUnits {
         dpi: system.and_then(|s| s.font_dpi).unwrap_or(FONT_DPI),
         text_scale: ctx.text_scale,
@@ -3829,7 +3725,9 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
     ] {
         unstated.insert(value);
     }
-    let menu = menu(c, g, &colors, &typography, fonts.menu, units);
+    let menu = menu(c, g, &paints, &colors, &typography, fonts.menu, units);
+    let mut combo_box = combo_box(c, g, &colors, &typography, &layout, &menu, ctx.direction);
+    combo_box.arrow_area = arrow_area(g, &paints, ctx.direction);
     // `dialog.entrance` under Reduce Motion: a sheet comes in one frame (measured, macos.md E49,
     // measured/macos-rows.md MAC-28.1, RUNA-2.3).
     let entrance = match ctx.motion {
@@ -3887,9 +3785,9 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         elevations: Arc::from([]),
         marks: marks(g),
         unstated,
-        button: button(c, g, &colors, &typography, &layout),
-        checkbox: checkbox(c, g, &colors, &typography, &layout),
-        radio: radio(c, g, &colors, &typography, &layout),
+        button: button(c, g, &paints, &colors, &typography, &layout),
+        checkbox: checkbox(c, g, &paints, &colors, &typography, &layout),
+        radio: radio(c, g, &paints, &colors, &typography, &layout),
         scrollbar: scrollbar(
             c,
             g,
@@ -3924,22 +3822,22 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         input: input(c, g, &colors, &typography, &layout, true),
         text_area: input(c, g, &colors, &typography, &layout, false),
         link: link(g, &colors, &typography),
-        slider: slider(c, g, &colors),
-        progress_bar: progress_bar(c, g, &colors),
+        slider: slider(c, g, &paints, &colors),
+        progress_bar: progress_bar(c, g, &paints),
         splitter: splitter(c, g),
         separator: separator(c, &layout),
         spinner: spinner(c, g),
-        combo_box: combo_box(c, g, &colors, &typography, &layout, &menu, ctx.direction),
+        combo_box,
         menu,
         menu_bar: menu_bar(c),
         tab: tab(c, g, &colors, &typography),
         sidebar: sidebar(c, &colors, &typography),
-        toolbar: toolbar(c, g, &colors, &typography),
+        toolbar: toolbar(c, g, &paints, &typography),
         status_bar: status_bar(c, &typography),
         popover: popover(c, g, &colors, &typography),
-        switch: switch(c, g, &colors, &typography),
+        switch: switch(c, g, &paints, &colors, &typography),
         dialog: dialog(c, g, &colors, &typography, entrance, units),
-        segmented_control: segmented_control(c, g, &colors, &typography, &layout),
+        segmented_control: segmented_control(c, g, &paints, &colors, &typography, &layout),
         card: card(c, g, &colors),
         expander: expander(c, g, &typography),
         group_box: group_box(c, g, &colors),
@@ -4123,7 +4021,7 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
 /// The menu's panel takes the window's background, a text field's line the
 /// border on every side, and the title keeps its text in a window that is
 /// not key. The slots that state only their roles are read by [`roles`].
-fn lay_palette_over(c: &mut SchemeColors, p: &Palette, explicit_accent: bool) {
+fn lay_palette_over(c: &mut SchemeColors, p: &Palette, scheme: Scheme, explicit_accent: bool) {
     c.background = p.window_bg;
     c.menu_background = p.window_bg;
     c.title_inactive = None;
@@ -4147,84 +4045,76 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, explicit_accent: bool) {
     if explicit_accent {
         return;
     }
-    lay_accent_over(c, p.accent, false);
-    c.accent_foreground = p.accent_fg;
+    lay_accent_over(c, p.accent, scheme, false);
+    lay_accent_text(c, p.accent_fg);
     c.selection_background = p.selection_bg;
     c.selection_foreground = p.selection_fg;
     c.text_selection_background = p.selection_bg;
     c.text_selection_foreground = p.selection_fg;
+    c.menu_hover = Some(p.selection_bg);
     c.menu_hover_foreground = p.selection_fg;
 }
 
-/// Lays the accent `accent` over `c` as given (spec §6, step 2): the
-/// accent's fill, the selection's background, the text selection, which
-/// takes the selection's two colours, the focus ring at
-/// [`FOCUS_RING_ALPHA`], and, where `caret`, the caret. The text on the
-/// accent and on the selection keeps the value of the layers below. An
-/// accent other than the preset's drops the pressed colours measured on the
-/// preset's ([`drop_accent_measurements`]).
-fn lay_accent_over(c: &mut SchemeColors, accent: Color, caret: bool) {
+/// Lays the accent `accent` over `c` in `scheme`: the accent's role as
+/// given, and the colours AppKit reports for it, the selection's background,
+/// the text selection's, whose text stays, and the focus ring, by their fits
+/// ([`accents`]), and, where `caret`, the caret in the accent. An accent
+/// other than the preset's drops the colours measured on the preset's alone
+/// ([`drop_accent_measurements`]). The fills painted from the accent are
+/// [`AccentPaints`].
+fn lay_accent_over(c: &mut SchemeColors, accent: Color, scheme: Scheme, caret: bool) {
     if accent != c.accent {
         drop_accent_measurements(c);
     }
     c.accent = accent;
-    c.selection_background = accent;
-    c.text_selection_background = accent;
-    c.text_selection_foreground = c.selection_foreground;
-    c.focus_ring = accent.with_alpha(f32::from(FOCUS_RING_ALPHA) / f32::from(u8::MAX));
+    c.selection_background = accents::selection(accent, scheme);
+    c.text_selection_background = accents::text_selection(accent, scheme);
+    c.focus_ring = accents::focus_ring(accent, scheme);
     if caret {
         c.caret = accent;
     }
 }
 
-/// Drops the pressed colours the probe measured on the default accent (the
-/// checked box's, the slider's filled track's, the source-list row's): under
-/// the default accent the first two equal, within one level, the pressed
-/// checked button's mix of the accent by [`BUTTON_CHECKED_PRESSED_MIX`]
-/// (#006be1 light; #1f8aff and #1e8aff dark), the row's does not (#0069ee /
-/// #219bff, read with Reduce Transparency off over the material on the
-/// black desktop). Under one other accent, the red one, macOS 26's checked box and
-/// slider follow that mix again (#c53236 / #ff676b and #c53136 / #ff676a,
-/// within one level of it), the row's does not (os-probe run 45345116763,
-/// `controls-accent`, `*.pressed.checkbox_on`, `*.pressed.slider_knob`,
-/// `*.pressed.source_list_row` `fill`); macOS 15's checked box was read
-/// under it and does not follow the mix: in dark #fc4e55 pressed, where the
-/// mix of its rest fill #ec3f44 gives #ee5256, 14 levels off (the same run,
-/// `darkAqua.highlighted.checkbox_on`, `darkAqua.normal.checkbox_on`
-/// `fill`; `analysis/accent_mix.txt`), in light a gradient; its filled track
-/// not read.
-/// One accent besides the default does not show the function for every
-/// accent, so they are dropped, not derived: the checked box and the slider
-/// keep their rest fill pressed
-/// and the row takes the selection's. Once dropped, they stay dropped: a
-/// later layer that lays the preset's accent back (a palette's or the
-/// explicit accent over a system accent) compares it with the accent then in
-/// force, not the preset's, and does not restore them, which leaves the
-/// unmeasured rest fill rather than a colour measured for another accent.
-/// It also drops the selected tab's fill measured on the default accent,
-/// which then takes the accent's fill, as the checked box's does, and the
-/// disabled checked box's and circle's fill measured on it, which then take
-/// the checked button's disabled fill, the accent's mix at alpha 0x70, as
-/// the red accent reads ([`indicator`]), and the checked toolbar button's
-/// hovered and pressed fills measured on it, read under no other accent,
-/// which then keep the checked fill, the accent's ([`toolbar`]), and the
-/// token's fill, a tint of the accent no other accent was read for, which is
-/// then not stated ([`tag`]).
+/// Letters what lies on the accent in `text`: the accent's own text, the
+/// highlighted menu item's, and, where the generation draws it on the
+/// accent, the checked toolbar button's label and icon.
+fn lay_accent_text(c: &mut SchemeColors, text: Color) {
+    c.accent_foreground = text;
+    c.menu_hover_foreground = text;
+    if c.toolbar_checked_off_accent.is_none() {
+        c.toolbar_checked_label = (text, text, text);
+        c.toolbar_checked_icon = (text, text, text);
+    }
+}
+
+/// The text on `fill`, a fill of an accent the application gives: white, as
+/// AppKit's (`alternateSelectedControlTextColor`), where its contrast there
+/// is at least [`MIN_TEXT_ON_ACCENT_CONTRAST`], else black (spec §5, "Accent
+/// and gradients").
+fn text_on_accent(fill: Color) -> Color {
+    if Color::WHITE.contrast_ratio(fill) >= MIN_TEXT_ON_ACCENT_CONTRAST {
+        Color::WHITE
+    } else {
+        Color::BLACK
+    }
+}
+
+/// Drops what was measured on the default accent and was not captured under
+/// the eight (fits-accents.md, 6), so that no fit gives it for another: the
+/// pressed source-list row, which then takes the selection's fill
+/// ([`sidebar`]), the selected tab, which takes the accent's ([`tab`]), the
+/// hovered checked toolbar button, which keeps its rest fill ([`toolbar`]),
+/// and the token's tint, which is then not stated ([`tag`]). Once dropped,
+/// they stay dropped: a later layer that lays the preset's accent back (a
+/// palette's or the explicit accent over a system accent) compares it with
+/// the accent then in force, not the preset's, and does not restore them,
+/// which leaves the unmeasured rest fill rather than a colour measured for
+/// another accent.
 fn drop_accent_measurements(c: &mut SchemeColors) {
     c.tag_fill = None;
-    c.checkbox_checked_pressed = None;
-    c.checkbox_checked_disabled = None;
-    c.slider_fill_pressed = None;
     c.sidebar_pressed = None;
     c.tab_selected = None;
-    // macOS 26's checked toolbar button, read under the red accent too (os-probe run 45663039135,
-    // `os-probe-macos-26-controls-accent/controls-toolbar_states_sheet.toml`,
-    // `*.toolbar_{toggle_on,image_on,titled_image_on}` `fill`): over both accents read its shades
-    // are the rest fill shifted by fixed amounts per channel, but no source gives the rule for
-    // every accent, and a preset writes no value no source states (spec §1), so they stay
-    // dropped. macOS 15's grey checked fills are not dropped: under the red accent they read
-    // unchanged (the same run, `os-probe-macos-15-controls-accent`, 48 of 48 entries equal).
-    c.toolbar_checked_on_accent = None;
+    c.toolbar_checked_hover = None;
 }
 
 /// The fonts the system states for widgets of their own: the menu's
@@ -4476,6 +4366,11 @@ fn fill(color: Color) -> PartProp {
     PartProp::Fill(Paint::Solid(color))
 }
 
+/// A part's fill in `paint`, one colour or a gradient.
+fn painted(paint: &Paint) -> PartProp {
+    PartProp::Fill(paint.clone())
+}
+
 /// A part's outline in `color`, inside its edge, at the default border width
 /// (0.7.2: a widget's `border.line_width` is `defaults.border.line_width`
 /// where unstated, `resolve_border_inheritance`).
@@ -4551,14 +4446,11 @@ fn label(body: &TextStyle, color: Option<Color>) -> TextStyle {
 /// The push button: its fill with no line, its shadow where it casts one
 /// ([`SchemeColors::button_shadow`]), its radius, its padding and least
 /// size; hovered as at rest, the measured pressed fill and the disabled fill;
-/// checked (`macos-tahoe` only), the accent in force mixed with
-/// [`SchemeColors::button_checked_mix_with`] by [`BUTTON_CHECKED_MIX`], with
-/// its own label colour, pressed by [`BUTTON_CHECKED_PRESSED_MIX`], disabled
-/// by [`BUTTON_CHECKED_DISABLED_MIX`] at [`BUTTON_CHECKED_DISABLED_ALPHA`]
-/// with its own disabled label colour; the primary variant in the accent
-/// with its text (0.7.2: `primary_background` and `primary_text_color` are
-/// `defaults.accent_color` and `accent_text_color` where unstated). Its text
-/// keeps its colour hovered, takes
+/// checked and the primary variant in the accent's fills, at rest and
+/// pressed ([`AccentPaints::toggle`], [`AccentPaints::button`]), lettered in
+/// the accent's text; checked and disabled in its own fill and, on
+/// `macos-tahoe`, its own label colour. Its text keeps its colour hovered,
+/// takes
 /// [`SchemeColors::button_pressed_foreground`] pressed where stated, and is
 /// the disabled text when disabled (`defaults.disabled_text_color`). The flat
 /// variant is AppKit's borderless button, with no outline in any state and
@@ -4570,28 +4462,20 @@ fn label(body: &TextStyle, color: Option<Color>) -> TextStyle {
 fn button(
     c: &SchemeColors,
     g: &Generation,
+    paints: &AccentPaints,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
 ) -> ButtonWidget {
-    let primary = || {
-        RuleSelector::on(WidgetState::NONE).matcher(ButtonMatcher {
-            variant: Some(ButtonVariant::Primary),
-            shape: None,
-        })
-    };
-    let destructive = || {
-        RuleSelector::on(WidgetState::NONE).matcher(ButtonMatcher {
-            variant: Some(ButtonVariant::Destructive),
-            shape: None,
-        })
-    };
-    let flat = |state: WidgetState| {
+    let variant = |variant: ButtonVariant, state: WidgetState| {
         RuleSelector::on(state).matcher(ButtonMatcher {
-            variant: Some(ButtonVariant::Flat),
+            variant: Some(variant),
             shape: None,
         })
     };
+    let primary = |state: WidgetState| variant(ButtonVariant::Primary, state);
+    let destructive = || variant(ButtonVariant::Destructive, WidgetState::NONE);
+    let flat = |state: WidgetState| variant(ButtonVariant::Flat, state);
     // No stroke, its shadow alone: on macOS 15 the bezel's first pixel is its fill (measured,
     // macos.md 43), on macOS 26 too (`docs/facts/macos/button.toml` on `v0.8.0-rc1` at
     // `78ee0efd`, os-probe run 41006842699, layers-key-push.toml
@@ -4620,8 +4504,25 @@ fn button(
             g.button_padding_horizontal,
         )),
         PartProp::MinSize([Some(g.button_min_width), Some(g.button_min_height)]),
-        shadows(c.button_shadow),
     ]);
+    let sized = if c.button_shadow.is_some() {
+        // The default button and a checked toggle of macOS 15 cast a shadow of their own, blue in
+        // light, whose layers were not fitted (macos-rows.md MAC-50.9): theirs is not stated.
+        sized.rules(
+            [
+                ButtonVariant::Standard,
+                ButtonVariant::Secondary,
+                ButtonVariant::Destructive,
+                ButtonVariant::Outlined,
+                ButtonVariant::Glass,
+                ButtonVariant::Link,
+            ]
+            .map(|kind| variant(kind, WidgetState::NONE).except(WidgetState::CHECKED)),
+            [shadows(c.button_shadow)],
+        )
+    } else {
+        sized.base([shadows(None)])
+    };
     let sized = g
         .button_sizes
         .into_iter()
@@ -4655,8 +4556,8 @@ fn button(
         // layers-key-image_b.toml `key.image_b.<appearance>.pressed.regular-flat.fill` absent) and
         // disabled as disabled and pressed (`key.styles_b.<appearance>.disabled_pressed.*-flat.fill`
         // absent; a disabled and pressed button draws as a disabled one, below); hovered as at
-        // rest. Before the checked rules, as no checked borderless button was measured: where the
-        // generation states a checked fill, a checked one keeps it.
+        // rest. Before the checked rules, as no checked borderless button was measured: a checked
+        // one keeps the toggle's fill.
         .rules(
             [
                 flat(WidgetState::NONE),
@@ -4665,21 +4566,20 @@ fn button(
             ],
             [PartProp::Fill(Paint::None)],
         )
-        .rules(
-            c.button_checked_mix_with
-                .map(|_| RuleSelector::on(WidgetState::CHECKED)),
-            c.button_checked_mix_with
-                .map(|with| fill(roles.accent.fill.mix_srgb(with, BUTTON_CHECKED_MIX))),
+        .rule(
+            RuleSelector::on(WidgetState::CHECKED),
+            [painted(&paints.toggle)],
         )
-        .rules(
-            c.button_checked_mix_with.map(|_| {
-                RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
-                    .except(WidgetState::DISABLED)
-            }),
-            c.button_checked_mix_with
-                .map(|with| fill(roles.accent.fill.mix_srgb(with, BUTTON_CHECKED_PRESSED_MIX))),
+        .rule(
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
+                .except(WidgetState::DISABLED),
+            [painted(&paints.toggle_pressed)],
         )
-        .rule(primary(), [fill(roles.accent.fill)])
+        .rule(primary(WidgetState::NONE), [painted(&paints.button)])
+        .rule(
+            primary(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            [painted(&paints.button_pressed)],
+        )
         .rules(
             c.button_destructive.map(|_| destructive()),
             c.button_destructive.map(fill),
@@ -4689,11 +4589,9 @@ fn button(
             [fill(c.button_disabled)],
         )
         .rule(flat(WidgetState::DISABLED), [PartProp::Fill(Paint::None)])
-        .rules(
-            c.button_checked_mix_with
-                .map(|_| RuleSelector::on(WidgetState::CHECKED | WidgetState::DISABLED)),
-            c.button_checked_mix_with
-                .map(|with| fill(checked_disabled_fill(roles.accent.fill, with))),
+        .rule(
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::DISABLED),
+            [painted(&paints.toggle_disabled)],
         )
         // The borderless button (`bordered` NO) draws no outline, after the push button's rules
         // so that its own win: on macOS 15 at rest, pressed and disabled (measured, os-probe run
@@ -4759,11 +4657,12 @@ fn button(
                 .map(|(_, pressed, _)| TextProp::Color(pressed)),
         )
         .rules(
-            c.button_checked_foreground
-                .map(|_| RuleSelector::on(WidgetState::CHECKED)),
-            c.button_checked_foreground.map(TextProp::Color),
+            [
+                RuleSelector::on(WidgetState::CHECKED),
+                primary(WidgetState::NONE),
+            ],
+            [TextProp::Color(roles.accent.foreground)],
         )
-        .rule(primary(), [TextProp::Color(roles.accent.foreground)])
         .rule(
             destructive(),
             [TextProp::Color(c.button_destructive_foreground)],
@@ -4797,28 +4696,19 @@ fn button(
     )
 }
 
-/// `macos-tahoe`'s disabled checked fill: `accent` mixed with `with` by
-/// [`BUTTON_CHECKED_DISABLED_MIX`] at [`BUTTON_CHECKED_DISABLED_ALPHA`].
-fn checked_disabled_fill(accent: Color, with: Color) -> Color {
-    accent
-        .mix_srgb(with, BUTTON_CHECKED_DISABLED_MIX)
-        .with_alpha(BUTTON_CHECKED_DISABLED_ALPHA)
-}
-
 /// The box of a check box or the circle of a radio button, which 0.7.2's
 /// `checkbox.*` serves both: the unchecked fill in the unchecked outline,
 /// with its shadow where it casts one ([`SchemeColors::checkbox_shadow`]), of
 /// an exact size; hovered and pressed, the fills `states` gives;
-/// checked, the accent (0.7.2: `checkbox.checked_background` is
-/// `defaults.accent_color` where unstated) with no line: the checked box's
-/// edge pixels are its fill's (os-probe run 45198750893, macOS 26, and on
-/// macOS 15 shades of it, `*.normal.checkbox_on` `edge_*`), and the checked
-/// circle, whose edge was not read there, shares the box's look; disabled,
-/// the scheme's disabled fills and edge.
+/// checked or half checked, the accent's fills ([`AccentPaints::check`]) with
+/// no line: the checked box's edge pixels are its fill's (os-probe run
+/// 45198750893, macOS 26, and on macOS 15 shades of it, `*.normal.checkbox_on`
+/// `edge_*`), and the checked circle, whose edge was not read there, shares
+/// the box's look; disabled, the scheme's disabled fills and edge.
 fn indicator(
     c: &SchemeColors,
     g: &Generation,
-    roles: &ColorRoles,
+    paints: &AccentPaints,
     layout: &LayoutMetrics,
     states: IndicatorFills,
 ) -> RuleBuilder<PartStyle, PartProp> {
@@ -4832,19 +4722,14 @@ fn indicator(
         .pressed_border
         .map_or_else(|| rest_edge.clone(), |color| outline(layout, color));
     // Disabled, the measured fills and edge (os-probe run 45345116763, macOS 15 and 26,
-    // `*.normal.{checkbox,radio}_disabled_{off,on}` `fill`, `edge_*`); checked, on
-    // `macos-tahoe` under another accent the checked button's disabled fill, the accent mixed
-    // and at alpha 0x70, as that run reads under the red accent (`controls-accent`, macOS 26,
-    // `*.normal.checkbox_disabled_on` `fill` #d6363d71 / #ff5b5d70, which the mix gives within
-    // 2 levels, the test `the_disabled_checked_fill_measured_on_the_default_accent_drops_under_
-    // another`); where none is stated, the checked fill as at rest.
+    // `*.normal.{checkbox,radio}_disabled_{off,on}` `fill`, `edge_*`); checked, the generation's
+    // own fill or the accent's. A half checked box was not read disabled: it takes the checked
+    // one's, as at rest and pressed the two are drawn alike (fits-accents.md, 2.2 and 3.2).
     let checked_disabled = c
-        .checkbox_checked_disabled_off_accent
-        .or(c.checkbox_checked_disabled)
-        .or_else(|| {
-            c.button_checked_mix_with
-                .map(|with| checked_disabled_fill(roles.accent.fill, with))
-        });
+        .checkbox_checked_disabled
+        .map(Paint::Solid)
+        .or_else(|| paints.check_disabled.clone());
+    let on = [WidgetState::CHECKED, WidgetState::INDETERMINATE];
     let indicator = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.checkbox_unchecked),
@@ -4854,7 +4739,8 @@ fn indicator(
         ])
         .rule(
             if g.checked_shadow_unfitted {
-                RuleSelector::on(WidgetState::NONE).except(WidgetState::CHECKED)
+                RuleSelector::on(WidgetState::NONE)
+                    .except(WidgetState::CHECKED | WidgetState::INDETERMINATE)
             } else {
                 RuleSelector::on(WidgetState::NONE)
             },
@@ -4873,29 +4759,24 @@ fn indicator(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             states.pressed.map(fill).into_iter().chain([pressed_edge]),
         )
-        .rule(
-            RuleSelector::on(WidgetState::CHECKED),
-            [fill(roles.accent.fill), PartProp::Stroke(Stroke::None)],
+        .rules(
+            on.map(RuleSelector::on),
+            [painted(&paints.check), PartProp::Stroke(Stroke::None)],
         )
         .rules(
-            states.checked_pressed.map(|_| {
-                RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
-                    .except(WidgetState::DISABLED)
-            }),
-            states.checked_pressed.map(fill),
-        )
-        .rule(
-            RuleSelector::on(WidgetState::DISABLED).except(WidgetState::CHECKED),
-            [fill(c.checkbox_disabled)],
+            on.map(|on| RuleSelector::on(on | WidgetState::PRESSED).except(WidgetState::DISABLED)),
+            [painted(&paints.check_pressed)],
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            [outline(layout, c.checkbox_disabled_border)],
+            [
+                fill(c.checkbox_disabled),
+                outline(layout, c.checkbox_disabled_border),
+            ],
         )
         .rules(
-            checked_disabled
-                .map(|_| RuleSelector::on(WidgetState::CHECKED | WidgetState::DISABLED)),
-            checked_disabled.map(fill),
+            on.map(|on| RuleSelector::on(on | WidgetState::DISABLED)),
+            checked_disabled.map(PartProp::Fill),
         );
     g.check_sizes.into_iter().fold(indicator, |rules, check| {
         rules.rule(
@@ -4908,14 +4789,13 @@ fn indicator(
     })
 }
 
-/// The fills [`indicator`] states for the hovered, the pressed and the
-/// checked pressed box or circle, and its pressed edge; `None` where it
-/// states none (the edge: as at rest).
+/// The fills [`indicator`] states for the hovered and the pressed unchecked
+/// box or circle, and its pressed edge; `None` where it states none (the
+/// edge: as at rest).
 #[derive(Clone, Copy)]
 struct IndicatorFills {
     hover: Option<Color>,
     pressed: Option<Color>,
-    checked_pressed: Option<Color>,
     pressed_border: Option<Color>,
 }
 
@@ -4926,7 +4806,6 @@ fn check_fills(c: &SchemeColors, pressed_border: Option<Color>) -> IndicatorFill
     IndicatorFills {
         hover: Some(c.checkbox_unchecked),
         pressed: Some(c.checkbox_pressed),
-        checked_pressed: c.checkbox_checked_pressed,
         pressed_border,
     }
 }
@@ -4953,6 +4832,7 @@ fn check_row() -> RuleBuilder<PartStyle, PartProp> {
 fn checkbox(
     c: &SchemeColors,
     g: &Generation,
+    paints: &AccentPaints,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
@@ -4994,7 +4874,7 @@ fn checkbox(
     // pixels), where 0.7.2 macos-monterey.toml states an uncited hover fill (#e0e0e5 / #444446);
     // pressed, the measured fills and edge.
     let states = check_fills(c, c.checkbox_pressed_border);
-    let indicator = indicator(c, g, roles, layout, states).base([PartProp::Corners(
+    let indicator = indicator(c, g, paints, layout, states).base([PartProp::Corners(
         Corners::uniform(g.checkbox_corner_radius),
     )]);
     let indicator = g
@@ -5027,6 +4907,7 @@ fn checkbox(
 fn radio(
     c: &SchemeColors,
     g: &Generation,
+    paints: &AccentPaints,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
@@ -5065,16 +4946,14 @@ fn radio(
         )
         .build();
     // The check box's fills: hovered, the circle as at rest, not 0.7.2's uncited
-    // `checkbox.hover_background` (#e0e0e5 / #444446); pressed, the check box's pressed fill;
-    // checked and pressed, the check box's where one colour was read (os-probe run 45345116763,
-    // macOS 15 and 26: `*.hovered.radio_off` and `…radio_on` differ from the normal capture in 0
-    // pixels; `*.pressed.radio_off` `fill` #f2f2f2 / #ffffff5c on macOS 15, #00000030 / #ffffff30
-    // on macOS 26, `*.pressed.radio_on` `fill` #006be1 / #1f8aff on macOS 26, on macOS 15 a
-    // gradient, its edges #157deb… / #3384f4…); pressed, the circle's own measured edge.
+    // `checkbox.hover_background` (#e0e0e5 / #444446); pressed, the check box's pressed fill
+    // (os-probe run 45345116763, macOS 15 and 26: `*.hovered.radio_off` and `…radio_on` differ
+    // from the normal capture in 0 pixels; `*.pressed.radio_off` `fill` #f2f2f2 / #ffffff5c on
+    // macOS 15, #00000030 / #ffffff30 on macOS 26); pressed, the circle's own measured edge.
     let states = check_fills(c, c.radio_pressed_border);
     RadioWidget::new(
         WidgetOrigin::Native,
-        indicator(c, g, roles, layout, states).build(),
+        indicator(c, g, paints, layout, states).build(),
         dot,
         check_label(roles, typography).build(),
         check_row().build(),
@@ -5670,14 +5549,19 @@ fn square(
 }
 
 /// The slider: a groove of an exact thickness in its colour, the value's
-/// part in the accent (0.7.2: `slider.fill_color` is `defaults.accent_color`
-/// where unstated), a knob of an exact diameter in its colour where the
+/// part in the accent's fill ([`AccentPaints::slider`]), pressed in its own
+/// where the generation has one, a knob of an exact diameter in its colour where the
 /// scheme states one, else the view's background (0.7.2:
 /// `slider.thumb_color` is `defaults.surface_color` where unstated), with
 /// `macos-monterey`'s hovered knob; disabled, the value's part in its
 /// colour and `macos-monterey`'s groove and knob; its tick marks of an exact
 /// thickness and length.
-fn slider(c: &SchemeColors, g: &Generation, roles: &ColorRoles) -> SliderWidget {
+fn slider(
+    c: &SchemeColors,
+    g: &Generation,
+    paints: &AccentPaints,
+    roles: &ColorRoles,
+) -> SliderWidget {
     let track = across(
         RuleBuilder::new(PartStyle::default()).base([fill(c.slider_track)]),
         g.slider_track_height,
@@ -5688,13 +5572,14 @@ fn slider(c: &SchemeColors, g: &Generation, roles: &ColorRoles) -> SliderWidget 
         c.slider_disabled_track.map(fill),
     )
     .build();
-    // Pressed, the filled part as measured where the generation states it (`macos-tahoe`).
     let active_track = RuleBuilder::new(PartStyle::default())
-        .base([fill(roles.accent.fill)])
+        .base([painted(&paints.slider)])
         .rules(
-            c.slider_fill_pressed
+            paints
+                .slider_pressed
+                .as_ref()
                 .map(|_| RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED)),
-            c.slider_fill_pressed.map(fill),
+            paints.slider_pressed.as_ref().map(painted),
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
@@ -5749,10 +5634,10 @@ fn slider(c: &SchemeColors, g: &Generation, roles: &ColorRoles) -> SliderWidget 
 
 /// The progress bar: a groove of an exact height in its measured fill, with
 /// no line and no shadow, round at its ends, unpadded; the progress in the
-/// accent (`fill_color`: `defaults.accent_color` where unstated). The
+/// accent's fill ([`AccentPaints::progress`]). The
 /// indeterminate bar's run takes its generation's time, under Reduce Motion
 /// too, as AppKit's keeps running (measured, macos.md E49).
-fn progress_bar(c: &SchemeColors, g: &Generation, roles: &ColorRoles) -> ProgressBarWidget {
+fn progress_bar(c: &SchemeColors, g: &Generation, paints: &AccentPaints) -> ProgressBarWidget {
     let track = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.progress_bar_track),
@@ -5770,7 +5655,7 @@ fn progress_bar(c: &SchemeColors, g: &Generation, roles: &ColorRoles) -> Progres
         .base(no_shadow(g.progress_bar_shadow_enabled))
         .build();
     let progress = RuleBuilder::new(PartStyle::default())
-        .base([fill(roles.accent.fill)])
+        .base([painted(&paints.progress)])
         .build();
     let mut bar = ProgressBarWidget::new(
         WidgetOrigin::Native,
@@ -5854,8 +5739,8 @@ fn spinner(c: &SchemeColors, g: &Generation) -> SpinnerWidget {
 
 /// The menu: its panel in its measured composite, rounded, with its space
 /// above and below; items of an exact height and padding in from the panel's
-/// sides, hovered in the selection (`menu.hover_background`:
-/// `defaults.selection_background` where unstated), rounded; the UI font in
+/// sides, hovered in the accent's highlight ([`AccentPaints::menu_row`]) or
+/// a palette's selection, rounded; the UI font in
 /// the window's text (0.7.2: `menu.font` is
 /// `defaults.font` where unstated) with the system's menu font `os` laid over
 /// it, hovered in its own colour, the disabled text when disabled
@@ -5867,6 +5752,7 @@ fn spinner(c: &SchemeColors, g: &Generation) -> SpinnerWidget {
 fn menu(
     c: &SchemeColors,
     g: &Generation,
+    paints: &AccentPaints,
     roles: &ColorRoles,
     typography: &Typography,
     os: Option<&OsFont>,
@@ -5893,7 +5779,7 @@ fn menu(
         ])
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
-            [fill(roles.selection.background)],
+            [fill(c.menu_hover.unwrap_or(paints.menu_row))],
         )
         .build();
     let item_label = RuleBuilder::new(laid_over(label(&typography.body, None), os, units))
@@ -6166,14 +6052,14 @@ fn sidebar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Sid
 /// a hovered and a pressed button in its measured fill (0.7.2 states no
 /// button fill); checked, as an on `NSButtonTypePushOnPushOff` toggle, with
 /// no outline, its measured fills and labels, or where the generation draws
-/// it on the accent the accent's fill and the hovered and pressed fills
-/// measured on the default accent
-/// ([`SchemeColors::toolbar_checked_on_accent`]); disabled, the rest fill
+/// it on the accent the accent's fills ([`AccentPaints::toolbar`]), hovered
+/// the fill measured on the default accent
+/// ([`SchemeColors::toolbar_checked_hover`]); disabled, the rest fill
 /// or none, and its measured label.
 fn toolbar(
     c: &SchemeColors,
     g: &Generation,
-    roles: &ColorRoles,
+    paints: &AccentPaints,
     typography: &Typography,
 ) -> ToolbarWidget {
     let bar = RuleBuilder::new(PartStyle::default())
@@ -6251,17 +6137,20 @@ fn toolbar(
             [TextProp::Color(c.toolbar_label_disabled)],
         )
         .build();
-    // Checked, the measured fills, or on the accent the accent's fill and the hovered and pressed
-    // ones measured on the default accent, which another accent drops (no other accent was read):
-    // the checked button then keeps the accent's fill hovered and pressed.
-    let (checked_fill, checked_hover, checked_pressed) = match c.toolbar_checked_off_accent {
-        Some((rest, hover, pressed)) => (rest, Some(hover), Some(pressed)),
-        None => (
-            roles.accent.fill,
-            c.toolbar_checked_on_accent.map(|(hover, _)| hover),
-            c.toolbar_checked_on_accent.map(|(_, pressed)| pressed),
-        ),
-    };
+    // Checked, the measured fills, or the accent's; hovered, no other accent than the default was
+    // fitted, and another keeps the rest fill.
+    let (checked_fill, checked_hover, checked_pressed) =
+        match (c.toolbar_checked_off_accent, &paints.toolbar) {
+            (Some((rest, hover, pressed)), _) => {
+                (Some(fill(rest)), Some(fill(hover)), Some(fill(pressed)))
+            }
+            (None, Some([rest, pressed])) => (
+                Some(painted(rest)),
+                c.toolbar_checked_hover.map(fill),
+                Some(painted(pressed)),
+            ),
+            (None, None) => (None, None, None),
+        };
     // At rest and disabled, the rest fill where the generation states one, else no fill, as
     // measured absent ([`SchemeColors::toolbar_button_rest`]).
     let rest_fill = c
@@ -6283,15 +6172,21 @@ fn toolbar(
         )
         .rule(
             checked(WidgetState::NONE),
-            [fill(checked_fill), PartProp::Stroke(Stroke::None)],
+            checked_fill
+                .into_iter()
+                .chain([PartProp::Stroke(Stroke::None)]),
         )
         .rules(
-            checked_hover.map(|_| checked(WidgetState::HOVER).except(WidgetState::DISABLED)),
-            checked_hover.map(fill),
+            checked_hover
+                .as_ref()
+                .map(|_| checked(WidgetState::HOVER).except(WidgetState::DISABLED)),
+            checked_hover,
         )
         .rules(
-            checked_pressed.map(|_| checked(WidgetState::PRESSED).except(WidgetState::DISABLED)),
-            checked_pressed.map(fill),
+            checked_pressed
+                .as_ref()
+                .map(|_| checked(WidgetState::PRESSED).except(WidgetState::DISABLED)),
+            checked_pressed,
         )
         .rule(RuleSelector::on(WidgetState::DISABLED), [rest_fill])
         .build();
@@ -6360,11 +6255,9 @@ fn popover(
 
 /// The switch: a track of exact sizes and corners with no outline (0.7.2's
 /// track outlines unset: "`None` draws no outline"), off in its fill,
-/// `macos-monterey`'s hovered off fill, on in the accent (0.7.2:
-/// `switch.checked_background` is `defaults.accent_color` where unstated),
-/// whether hovered or not (`hover_checked_background` unset: the enabled
-/// colour); disabled, off in its fill and on in the accent at the preset's
-/// alpha; a knob of an exact diameter, on and off (0.7.2:
+/// `macos-monterey`'s hovered off fill, on in the accent's fill
+/// ([`AccentPaints::switch`]), whether hovered or not, pressed and disabled
+/// in its own; disabled, off in its fill; a knob of an exact diameter, on and off (0.7.2:
 /// `unchecked_thumb_diameter` and `unchecked_thumb_background` are
 /// `thumb_diameter` and `thumb_background` where unset), in its colour with
 /// no outline, disabled in the preset's disabled colour where the scheme
@@ -6372,14 +6265,11 @@ fn popover(
 fn switch(
     c: &SchemeColors,
     g: &Generation,
+    paints: &AccentPaints,
     roles: &ColorRoles,
     typography: &Typography,
 ) -> SwitchWidget {
     let size = [Some(g.switch_track_width), Some(g.switch_track_height)];
-    let disabled_on = roles
-        .accent
-        .fill
-        .with_alpha(f32::from(g.switch_disabled_checked_alpha) / f32::from(u8::MAX));
     let track = RuleBuilder::new(PartStyle::default()).base([
         fill(c.switch_unchecked),
         PartProp::Stroke(Stroke::None),
@@ -6415,7 +6305,12 @@ fn switch(
         )
         .rule(
             RuleSelector::on(WidgetState::CHECKED),
-            [fill(roles.accent.fill)],
+            [painted(&paints.switch)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED)
+                .except(WidgetState::DISABLED),
+            [painted(&paints.switch_pressed)],
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
@@ -6423,7 +6318,7 @@ fn switch(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED | WidgetState::CHECKED),
-            [fill(disabled_on)],
+            [painted(&paints.switch_disabled)],
         )
         .build();
     let thumb = square(
@@ -6673,46 +6568,19 @@ fn combo_box(
         IconProp::Size(COMBO_ARROW_SIZE),
         IconProp::StrokeWidth(Some(g.combo_chevron_stroke)),
     ]);
-    let mut arrow_area = RuleBuilder::new(PartStyle::default());
-    // On the accent square in the accent's text, as the check mark; disabled, no square and the
-    // disabled text (measured, macos.md 112, measured/macos-rows.md MAC-CTL-3.1).
+    // On the accent square ([`arrow_area`]) in the accent's text, as the check mark; disabled, in
+    // the disabled text (measured, macos.md 112, measured/macos-rows.md MAC-CTL-3.1).
     if let Some(square) = g.combo_arrow_square {
-        let trailing = match direction {
-            Direction::Ltr => EdgeFlags::RIGHT,
-            Direction::Rtl => EdgeFlags::LEFT,
-        };
-        let disabled = RuleSelector::on(WidgetState::DISABLED);
         chevron = chevron
             .base([IconProp::Color(roles.accent.foreground)])
-            .rule(disabled, [IconProp::Color(roles.disabled_text)]);
-        arrow_area = arrow_area
-            .base([
-                fill(roles.accent.fill),
-                PartProp::MinSize([Some(COMBO_ARROW_SIZE); 2]),
-                PartProp::MaxSize([Some(COMBO_ARROW_SIZE); 2]),
-                PartProp::Corners(Corners::uniform(square.radius)),
-                PartProp::MarginSides(
-                    physical_edges(
-                        Edges::new(0.0, COMBO_ARROW_SQUARE_MARGIN, 0.0, 0.0),
-                        direction,
-                    ),
-                    trailing,
-                ),
-            ])
-            .rule(disabled, [PartProp::Fill(Paint::None)]);
-        for (size, side, radius, stroke) in square.sizes {
-            let sized = RuleSelector::on(WidgetState::NONE).size(size);
-            arrow_area = arrow_area.rule(
-                sized,
-                [
-                    PartProp::MinSize([Some(side); 2]),
-                    PartProp::MaxSize([Some(side); 2]),
-                    PartProp::Corners(Corners::uniform(radius)),
-                ],
+            .rule(
+                RuleSelector::on(WidgetState::DISABLED),
+                [IconProp::Color(roles.disabled_text)],
             );
+        for (size, side, _, stroke) in square.sizes {
             if let Some(stroke) = stroke {
                 chevron = chevron.rule(
-                    sized,
+                    RuleSelector::on(WidgetState::NONE).size(size),
                     [IconProp::Size(side), IconProp::StrokeWidth(Some(stroke))],
                 );
             }
@@ -6736,7 +6604,6 @@ fn combo_box(
     // A row's icon is a menu item's, as the list is a menu.
     combo.item_icon = menu.icon.clone();
     combo.item_icon_text_gap = Some(g.menu_icon_text_gap);
-    combo.arrow_area = arrow_area.build();
     combo.chevron_shape = Some(MarkShape::Lines {
         lines: Arc::from(g.combo_chevron.map(Arc::<[[f32; 2]]>::from)),
         round: g.combo_chevron_round,
@@ -6749,20 +6616,72 @@ fn combo_box(
     combo
 }
 
+/// The square behind a pop-up button's arrows in the accent's paint
+/// ([`AccentPaints::arrow_square`]), where the generation draws one, at the
+/// trailing end, in each control size; disabled, none (measured, macos.md
+/// 112, measured/macos-rows.md MAC-CTL-3.1).
+fn arrow_area(
+    g: &Generation,
+    paints: &AccentPaints,
+    direction: Direction,
+) -> RuleSet<PartStyle, PartProp> {
+    let area = RuleBuilder::new(PartStyle::default());
+    let Some((square, paint)) = g.combo_arrow_square.zip(paints.arrow_square.as_ref()) else {
+        return area.build();
+    };
+    let trailing = match direction {
+        Direction::Ltr => EdgeFlags::RIGHT,
+        Direction::Rtl => EdgeFlags::LEFT,
+    };
+    let area = area
+        .base([
+            painted(paint),
+            PartProp::MinSize([Some(COMBO_ARROW_SIZE); 2]),
+            PartProp::MaxSize([Some(COMBO_ARROW_SIZE); 2]),
+            PartProp::Corners(Corners::uniform(square.radius)),
+            PartProp::MarginSides(
+                physical_edges(
+                    Edges::new(0.0, COMBO_ARROW_SQUARE_MARGIN, 0.0, 0.0),
+                    direction,
+                ),
+                trailing,
+            ),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [PartProp::Fill(Paint::None)],
+        );
+    square
+        .sizes
+        .into_iter()
+        .fold(area, |area, (size, side, radius, _)| {
+            area.rule(
+                RuleSelector::on(WidgetState::NONE).size(size),
+                [
+                    PartProp::MinSize([Some(side); 2]),
+                    PartProp::MaxSize([Some(side); 2]),
+                    PartProp::Corners(Corners::uniform(radius)),
+                ],
+            )
+        })
+        .build()
+}
+
 /// The segmented control: a track in its measured fill, in its rim's line
 /// where the scheme states one (`macos-tahoe`: none, measured), at the default
 /// radius (`segmented_control.border`: `defaults.border` where unstated), no
 /// shadow; segments of a least height with no gap between them (macos.md
 /// E30) but their separator, `macos-monterey`'s padding above and
-/// below, an unselected one pressed in its measured fill, the selected one in `macos-monterey`'s own fill,
-/// else the accent (`active_background`: `defaults.accent_color` where
-/// unstated); the UI font in the window's text (`segmented_control.font`:
+/// below, an unselected one pressed in its measured fill, the selected one,
+/// at rest and pressed, in `macos-monterey`'s own fills, else the accent's
+/// ([`AccentPaints::segment`]); the UI font in the window's text (`segmented_control.font`:
 /// `defaults.font` where unstated), the selected one's in
 /// `macos-monterey`'s own colour, else the accent's text
 /// (`active_text_color`: `defaults.accent_text_color` where unstated).
 fn segmented_control(
     c: &SchemeColors,
     g: &Generation,
+    paints: &AccentPaints,
     roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
@@ -6802,6 +6721,13 @@ fn segmented_control(
             )
         })
         .build();
+    let (selected, selected_pressed) = match c.segmented_active {
+        Some((rest, pressed)) => (Some(fill(rest)), Some(fill(pressed))),
+        None => (
+            paints.segment.as_ref().map(painted),
+            paints.segment_pressed.as_ref().map(painted),
+        ),
+    };
     let segment = g.segment_sizes.into_iter().fold(
         RuleBuilder::new(PartStyle::default())
             .base([PartProp::MinSize([None, Some(g.segment_height)])]),
@@ -6842,8 +6768,14 @@ fn segmented_control(
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
-            std::iter::once(fill(c.segmented_active.unwrap_or(roles.accent.fill)))
+            selected
+                .into_iter()
                 .chain(c.segment_shadow.map(|layers| shadows(Some(layers)))),
+        )
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED | WidgetState::PRESSED)
+                .except(WidgetState::DISABLED),
+            selected_pressed,
         )
         .build();
     // Hovered, the label as at rest (`*.hovered.segment` differs in 0 pixels, macOS 15 and 26);

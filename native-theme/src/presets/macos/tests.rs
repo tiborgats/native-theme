@@ -1,5 +1,6 @@
 use super::*;
 
+use crate::paint::PaintLayer;
 use crate::preset::Theme;
 use crate::query::{ButtonQuery, InputQuery, ListQuery, ListVariant, StyleQuery};
 use crate::style::{IconStated, PartStated};
@@ -369,15 +370,17 @@ fn the_segments_and_the_switch_follow_the_control_size() {
 }
 
 #[test]
-fn a_primary_button_keeps_the_accent_fill_until_disabled() {
-    for (preset, theme) in every_theme() {
-        for state in [WidgetState::NONE, WidgetState::HOVER, WidgetState::PRESSED] {
+fn a_primary_button_keeps_the_accent_s_paint_until_disabled() {
+    for (preset, scheme) in every_scheme() {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let paints = (generation(preset).accents)(theme.colors.accent.fill, scheme);
+        for (state, want) in [
+            (WidgetState::NONE, &paints.button),
+            (WidgetState::HOVER, &paints.button),
+            (WidgetState::PRESSED, &paints.button_pressed),
+        ] {
             let query = ButtonQuery::primary().state(state);
-            assert_eq!(
-                theme.button.body(query).fill,
-                Paint::Solid(theme.colors.accent.fill),
-                "{preset:?} {state:?}"
-            );
+            assert_eq!(&theme.button.body(query).fill, want, "{preset:?} {state:?}");
             assert_eq!(
                 theme.button.label(query).color,
                 theme.colors.accent.foreground,
@@ -655,6 +658,15 @@ fn a_control_s_shadow_is_macos_15_s_alone() {
             assert!(flat.stated.contains(PartStated::SHADOWS), "{preset:?}");
             assert_eq!(flat.shadows, None, "{preset:?} {scheme:?} {state:?}");
         }
+        // The default button's and the toggle's own shadow on macOS 15 was read and not fitted
+        // (MAC-50.9); disabled, it is the plain button's.
+        let checked = ButtonQuery::new(WidgetState::CHECKED);
+        for query in [ButtonQuery::primary(), checked] {
+            let stated = theme.button.body(query).stated;
+            assert_eq!(stated.contains(PartStated::SHADOWS), !monterey);
+            let body = theme.button.body(query.state(disabled));
+            assert_eq!(layers(&body), halves, "{preset:?} {scheme:?}");
+        }
 
         let dark = monterey && scheme == Scheme::Dark;
         let unchecked = if dark {
@@ -837,11 +849,18 @@ fn the_toolbar_button_takes_its_measured_states() -> TestResult {
             ),
             "{preset:?} {scheme:?}"
         );
+        // On the accent, hovered as fitted to the default one and pressed the accent less 25 a
+        // channel in light, plus 35 in dark (MAC-50.3).
         let (fill, hover, pressed) = c
             .toolbar_checked_off_accent
             .or_else(|| {
-                c.toolbar_checked_on_accent
-                    .map(|(hover, pressed)| (c.accent, hover, pressed))
+                let pressed = hex(if scheme == Scheme::Light {
+                    0x0061e6
+                } else {
+                    0x239dff
+                });
+                c.toolbar_checked_hover
+                    .map(|hover| (c.accent, hover, pressed))
             })
             .ok_or_else(|| format!("{preset:?} {scheme:?}: no checked fills"))?;
         let (label, hover_label, pressed_label) = c.toolbar_checked_label;
@@ -1125,9 +1144,9 @@ fn a_selected_item_wins_over_the_pointer() {
             theme.tab.tab(selected),
             "{preset:?}"
         );
-        assert_eq!(
-            theme.segmented_control.segment(pressed),
-            theme.segmented_control.segment(selected),
+        assert_ne!(
+            theme.segmented_control.segment(pressed).fill,
+            theme.segmented_control.segment(WidgetState::PRESSED).fill,
             "{preset:?}"
         );
         assert_ne!(
@@ -1144,16 +1163,14 @@ fn a_selected_item_wins_over_the_pointer() {
 }
 
 /// The on track keeps the accent under the pointer; disabled, the off track
-/// takes its own fill and the on track the accent at the preset's alpha
-/// (0x80 on `macos-monterey`, 0x73 on `macos-tahoe`); no state draws an
-/// outline; the disabled knob is one colour on and off.
+/// takes its own fill and the on track the accent's disabled paint, pressed
+/// or not; no state draws an outline; the disabled knob is one colour on and
+/// off.
 #[test]
 fn the_switch_s_disabled_look_wins_and_no_track_has_an_outline() {
-    for (preset, theme) in every_theme() {
-        let alpha = match preset {
-            Preset::MacosTahoe => 0x73,
-            _ => 0x80,
-        };
+    for (preset, scheme) in every_scheme() {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let paints = (generation(preset).accents)(theme.colors.accent.fill, scheme);
         let on = WidgetState::CHECKED;
         let off_disabled = WidgetState::DISABLED;
         let on_disabled = off_disabled | on;
@@ -1167,11 +1184,14 @@ fn the_switch_s_disabled_look_wins_and_no_track_has_an_outline() {
             theme.switch.track(off_disabled),
             "{preset:?}"
         );
-        let [r, g, b, _] = theme.colors.accent.fill.to_srgb8();
-        for state in [on_disabled, on_disabled | WidgetState::HOVER] {
+        for state in [
+            on_disabled,
+            on_disabled | WidgetState::HOVER,
+            on_disabled | WidgetState::PRESSED,
+        ] {
             assert_eq!(
                 theme.switch.track(state).fill,
-                Paint::Solid(Color::from_srgb8(r, g, b, alpha)),
+                paints.switch_disabled,
                 "{preset:?} {state:?}"
             );
         }
@@ -1577,10 +1597,15 @@ fn the_pop_up_button_s_chevron_lies_on_the_accent_square_up_to_macos_15() {
             let side = (!tahoe).then_some(side);
             assert_eq!(square.min_size, [side; 2], "{preset:?} {size:?}");
         }
-        let square = |state| solid(&combo.arrow_area(state).fill);
-        let accent = (!tahoe).then_some(theme.colors.accent.fill);
+        // The square is the default button's gradient (MAC-50.3).
+        let square = |state| combo.arrow_area(state).fill;
+        let accent = if tahoe {
+            Paint::None
+        } else {
+            theme.button.body(ButtonQuery::primary()).fill
+        };
         assert_eq!(square(WidgetState::NONE), accent, "{preset:?} {scheme:?}");
-        assert_eq!(square(WidgetState::DISABLED), None, "{preset:?}");
+        assert_eq!(square(WidgetState::DISABLED), Paint::None, "{preset:?}");
         if !tahoe {
             let chevron = |state| combo.chevron(state).color;
             assert_eq!(chevron(WidgetState::NONE), hex(0xffffff));
@@ -1723,11 +1748,6 @@ fn distinct_palette(scheme: Scheme) -> Palette {
     }
 }
 
-/// `accent` at the focus ring's alpha.
-fn ring(accent: Color) -> Color {
-    accent.with_alpha(f32::from(FOCUS_RING_ALPHA) / f32::from(u8::MAX))
-}
-
 /// The colour of a solid paint.
 fn solid(paint: &Paint) -> Option<Color> {
     match paint {
@@ -1744,52 +1764,108 @@ fn stroke_color(stroke: &Stroke) -> Option<Color> {
     }
 }
 
-/// Every colour `preset`'s theme draws in the accent's fill, each by its
-/// name: the checked fills, the slider's and the progress bar's fill, and
-/// the selected segment where the scheme states no fill of its own for it.
+/// Every part `theme` paints from the accent, each by its name, with what it
+/// draws and what `preset` paints there under `accent` in `scheme`
+/// ([`AccentPaints`], whose own values
+/// [`the_eight_accents_paint_what_app_kit_does`] and
+/// [`monterey_s_accents_are_gradients`] check).
 fn accent_fills(
     preset: Preset,
     scheme: Scheme,
     theme: &ResolvedTheme,
-) -> Vec<(&'static str, Option<Color>)> {
-    let checked = WidgetState::CHECKED;
+    accent: Color,
+) -> Vec<(&'static str, Paint, Paint)> {
+    let paints = (generation(preset).accents)(accent, scheme);
+    let c = constants(preset, scheme);
+    let (rest, pressed) = (WidgetState::NONE, WidgetState::PRESSED);
+    let (checked, disabled) = (WidgetState::CHECKED, WidgetState::DISABLED);
+    let button = |query| theme.button.body(query).fill;
+    let track = |state| theme.switch.track(state).fill;
+    let filled = |state| theme.slider.active_track(state).fill;
     let mut fills = vec![
         (
-            "primary button",
-            solid(&theme.button.body(ButtonQuery::primary()).fill),
+            "default button",
+            button(ButtonQuery::primary()),
+            paints.button,
         ),
         (
-            "checked check box",
-            solid(&theme.checkbox.indicator(checked).fill),
+            "default button, pressed",
+            button(ButtonQuery::primary().state(pressed)),
+            paints.button_pressed,
+        ),
+        ("toggle", button(ButtonQuery::new(checked)), paints.toggle),
+        (
+            "toggle, pressed",
+            button(ButtonQuery::new(checked | pressed)),
+            paints.toggle_pressed,
         ),
         (
-            "checked radio button",
-            solid(&theme.radio.indicator(checked).fill),
+            "toggle, disabled",
+            button(ButtonQuery::new(checked | disabled)),
+            paints.toggle_disabled,
         ),
-        ("on switch", solid(&theme.switch.track(checked).fill)),
+        ("switch", track(checked), paints.switch),
         (
-            "slider's filled part",
-            solid(&theme.slider.active_track(WidgetState::NONE).fill),
+            "switch, pressed",
+            track(checked | pressed),
+            paints.switch_pressed,
         ),
+        (
+            "switch, disabled",
+            track(checked | disabled),
+            paints.switch_disabled,
+        ),
+        (
+            "slider, pressed",
+            filled(pressed),
+            paints
+                .slider_pressed
+                .unwrap_or_else(|| paints.slider.clone()),
+        ),
+        ("slider", filled(rest), paints.slider),
         (
             "progress",
-            solid(&theme.progress_bar.fill(WidgetState::NONE).fill),
+            theme.progress_bar.fill(rest).fill,
+            paints.progress,
         ),
     ];
-    if constants(preset, scheme).segmented_active.is_none() {
+    let disabled_check = c.checkbox_checked_disabled.map(Paint::Solid);
+    let disabled_check = disabled_check.or(paints.check_disabled);
+    for on in [checked, WidgetState::INDETERMINATE] {
+        let box_of = |state| theme.checkbox.indicator(state).fill;
+        fills.extend([
+            ("check box", box_of(on), paints.check.clone()),
+            (
+                "check box, pressed",
+                box_of(on | pressed),
+                paints.check_pressed.clone(),
+            ),
+        ]);
+        if let Some(want) = &disabled_check {
+            fills.push(("check box, disabled", box_of(on | disabled), want.clone()));
+        }
+    }
+    fills.push((
+        "radio button",
+        theme.radio.indicator(checked).fill,
+        paints.check,
+    ));
+    if let Some(want) = paints.segment {
+        let segment = theme.segmented_control.segment(WidgetState::SELECTED);
+        fills.push(("selected segment", segment.fill, want));
+    }
+    if let Some([want, want_pressed]) = paints.toolbar {
+        let fill = |state| theme.toolbar.button(state).fill;
+        fills.push(("toolbar button", fill(checked), want));
         fills.push((
-            "selected segment",
-            solid(&theme.segmented_control.segment(WidgetState::SELECTED).fill),
+            "toolbar button, pressed",
+            fill(checked | pressed),
+            want_pressed,
         ));
     }
-    if constants(preset, scheme)
-        .toolbar_checked_off_accent
-        .is_none()
-    {
-        fills.push((
-            "checked toolbar button",
-            solid(&theme.toolbar.button(checked).fill),
-        ));
+    if let Some(want) = paints.arrow_square {
+        let square = theme.combo_box.arrow_area(rest).fill;
+        fills.push(("pop-up button's square", square, want));
     }
     fills
 }
@@ -1822,44 +1898,42 @@ fn on_accent(
     marks
 }
 
-/// The disabled on switch's track.
-fn disabled_on_track(theme: &ResolvedTheme) -> Option<Color> {
-    solid(
-        &theme
-            .switch
-            .track(WidgetState::DISABLED | WidgetState::CHECKED)
-            .fill,
-    )
+/// The selection's fill, the selected text's ground and the focus ring of
+/// [`RED`] in `scheme`: in light it is an accent of System Settings, whose
+/// three AppKit reports (macos-run-e-nscolors.toml, `macos-15.red.aqua`); in
+/// dark it is not (there the red is #ff5257), and the three are the lines of
+/// fits-accents.md, 2.1, worked out by hand.
+fn red_reads(scheme: Scheme) -> [u32; 3] {
+    match scheme {
+        Scheme::Light => [0xc426_2bff, 0xf6c4_c5ff, 0xd321_277f],
+        Scheme::Dark => [0xb51e_23ff, 0x8250_51ff, 0xff5e_657f],
+    }
 }
 
-/// An explicit accent is written as given (`accent-decision.md`, M1-M6):
-/// the accent's fill and every use of it, the disabled on switch's track at
-/// the generation's alpha, the selection, the text selection with the
-/// selection's text, the focus ring at alpha 0x7F and the caret; the link,
-/// the status colours, the unfocused selection and the two texts keep the
-/// preset's.
+/// An explicit accent is the accent's role as given, and what AppKit makes
+/// of one everywhere else: every part painted from it, the selection, the
+/// selected text's ground, the focus ring and the caret; the link, the status
+/// colours, the unfocused selection and the text in the text selection keep
+/// the preset's, and the text on the red is white (contrast 4.4).
 #[test]
-fn an_explicit_accent_is_written_as_given() {
+fn an_explicit_accent_is_worked_out_as_app_kit_s() {
     let accent = hex(RED);
     for (preset, scheme) in every_scheme() {
         let ctx = ThemeContext::default().with_scheme(scheme);
         let plain = Theme::preset(preset).resolve(&ctx);
         let theme = Theme::preset(preset).with_accent(accent).resolve(&ctx);
-        for (name, got) in accent_fills(preset, scheme, &theme) {
-            assert_eq!(got, Some(accent), "{preset:?} {scheme:?} {name}");
+        for (name, got, want) in accent_fills(preset, scheme, &theme, accent) {
+            assert_eq!(got, want, "{preset:?} {scheme:?} {name}");
         }
-        let alpha = match preset {
-            Preset::MacosTahoe => 0x73,
-            _ => 0x80,
-        };
+        let colors = &theme.colors;
         assert_eq!(
-            disabled_on_track(&theme).map(Color::to_srgb8),
-            Some([0xe0, 0x38, 0x3e, alpha]),
-            "{preset:?} {scheme:?}"
-        );
-        assert_eq!(
-            theme.colors.focus_ring.to_srgb8(),
-            [0xe0, 0x38, 0x3e, 0x7f],
+            [
+                colors.selection.background,
+                colors.text_selection.background,
+                colors.focus_ring,
+            ]
+            .map(Color::to_srgb8),
+            red_reads(scheme).map(u32::to_be_bytes),
             "{preset:?} {scheme:?}"
         );
         assert_eq!(
@@ -1869,16 +1943,12 @@ fn an_explicit_accent_is_written_as_given() {
         );
         let mut want = plain.colors.clone();
         want.accent.fill = accent;
-        want.selection.background = accent;
-        want.text_selection = SelectionColors::new(
-            accent,
-            plain.colors.selection.foreground,
-            plain.colors.text_selection.unfocused_background,
-            plain.colors.text_selection.unfocused_foreground,
-        );
-        want.focus_ring = ring(accent);
+        want.selection.background = colors.selection.background;
+        want.text_selection.background = colors.text_selection.background;
+        want.focus_ring = colors.focus_ring;
         want.caret = accent;
         assert_eq!(theme.colors, want, "{preset:?} {scheme:?}");
+        assert_eq!(colors.accent.foreground, hex(0xffffff));
         assert_eq!(
             solid(
                 &theme
@@ -1886,7 +1956,7 @@ fn an_explicit_accent_is_written_as_given() {
                     .highlight(ListQuery::new(WidgetState::SELECTED))
                     .fill
             ),
-            Some(accent),
+            Some(colors.selection.background),
             "{preset:?} {scheme:?}"
         );
         assert_eq!(
@@ -1980,20 +2050,16 @@ fn an_explicit_accent_stands_over_the_system_s_accent_reads() {
         for got in accent_roles(&theme) {
             assert!(!reads.contains(&got), "{preset:?} {scheme:?} {got}");
         }
-        assert_eq!(
-            disabled_on_track(&theme),
-            disabled_on_track(&alone),
-            "{preset:?} {scheme:?}"
-        );
-        for (name, got) in accent_fills(preset, scheme, &theme) {
-            assert_eq!(got, Some(accent), "{preset:?} {scheme:?} {name}");
+        for (name, got, want) in accent_fills(preset, scheme, &theme, accent) {
+            assert_eq!(got, want, "{preset:?} {scheme:?} {name}");
         }
     }
 }
 
-/// A palette states the roles its slots name (spec §7), its accent written
-/// as given: the focus ring is its accent at alpha 0x7F, the text selection
-/// its selection, the caret its caret.
+/// A palette states the roles its slots name (spec §7), its accent's role
+/// as given: the parts painted from it and the focus ring are AppKit's of
+/// that accent (fits-accents.md, 2.1), the text selection its selection, the
+/// caret its caret.
 #[test]
 fn a_palette_states_its_roles() {
     for (preset, scheme) in every_scheme() {
@@ -2047,7 +2113,15 @@ fn a_palette_states_its_roles() {
                 Some(c.text_selection_inactive_foreground)
             )
         );
-        assert_eq!(colors.focus_ring, ring(p.accent), "{preset:?} {scheme:?}");
+        let ring: u32 = match scheme {
+            Scheme::Light => 0x6d07_b17f,
+            Scheme::Dark => 0xb241_fe7f,
+        };
+        assert_eq!(
+            colors.focus_ring.to_srgb8(),
+            ring.to_be_bytes(),
+            "{preset:?} {scheme:?}"
+        );
         assert_eq!(colors.caret, p.caret);
         assert_eq!(colors.link, p.link);
         for (kind, status, fill, foreground) in [
@@ -2085,8 +2159,8 @@ fn a_palette_states_its_roles() {
         assert_eq!(colors.shadow, c.shadow);
         assert_eq!(colors.link_visited, None);
         assert_eq!(colors.osd, SurfaceColors::default());
-        for (name, got) in accent_fills(preset, scheme, &theme) {
-            assert_eq!(got, Some(p.accent), "{preset:?} {scheme:?} {name}");
+        for (name, got, want) in accent_fills(preset, scheme, &theme, p.accent) {
+            assert_eq!(got, want, "{preset:?} {scheme:?} {name}");
         }
         for (name, got) in on_accent(preset, scheme, &theme) {
             assert_eq!(got, Some(p.accent_fg), "{preset:?} {scheme:?} {name}");
@@ -2250,9 +2324,9 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
 }
 
 /// An explicit accent over a palette replaces the palette's accent, its
-/// text and its selection, whose texts are then the preset's
-/// (`accent-decision.md`, M7); every other slot of the palette stands, its
-/// link, informational colour and caret with it.
+/// text and its selection, whose texts are then white or black by their
+/// contrast and the preset's in the text selection; every other slot of the
+/// palette stands, its link, informational colour and caret with it.
 #[test]
 fn an_explicit_accent_replaces_the_palette_s_accent_slots() {
     let accent = hex(RED);
@@ -2269,24 +2343,34 @@ fn an_explicit_accent_replaces_the_palette_s_accent_slots() {
         assert_eq!(colors.accent.fill, accent);
         assert_eq!(colors.accent.foreground, c.accent_foreground);
         assert_eq!(
-            colors.selection,
-            SelectionColors::new(
-                accent,
-                c.selection_foreground,
-                Some(c.selection_inactive_background),
-                Some(c.selection_inactive_foreground)
-            )
+            [
+                colors.selection.background,
+                colors.text_selection.background,
+                colors.focus_ring,
+            ]
+            .map(Color::to_srgb8),
+            red_reads(scheme).map(u32::to_be_bytes),
+            "{preset:?} {scheme:?}"
+        );
+        assert_eq!(colors.selection.foreground, hex(0xffffff));
+        assert_eq!(
+            colors.text_selection.foreground,
+            c.text_selection_foreground
         );
         assert_eq!(
-            colors.text_selection,
-            SelectionColors::new(
-                accent,
-                c.selection_foreground,
+            [
+                colors.selection.unfocused_background,
+                colors.selection.unfocused_foreground,
+                colors.text_selection.unfocused_background,
+                colors.text_selection.unfocused_foreground,
+            ],
+            [
+                Some(c.selection_inactive_background),
+                Some(c.selection_inactive_foreground),
                 Some(c.text_selection_inactive_background),
-                Some(c.text_selection_inactive_foreground)
-            )
+                Some(c.text_selection_inactive_foreground),
+            ]
         );
-        assert_eq!(colors.focus_ring, ring(accent), "{preset:?} {scheme:?}");
         assert_eq!(colors.caret, p.caret);
         assert_eq!(colors.link, p.link);
         assert_eq!(colors.info, palette_only.colors.info);
@@ -2294,8 +2378,8 @@ fn an_explicit_accent_replaces_the_palette_s_accent_slots() {
         assert_eq!(colors.card, palette_only.colors.card);
         assert_eq!(colors.tooltip, palette_only.colors.tooltip);
         assert_eq!(colors.error, palette_only.colors.error);
-        for (name, got) in accent_fills(preset, scheme, &theme) {
-            assert_eq!(got, Some(accent), "{preset:?} {scheme:?} {name}");
+        for (name, got, want) in accent_fills(preset, scheme, &theme, accent) {
+            assert_eq!(got, want, "{preset:?} {scheme:?} {name}");
         }
         assert_eq!(
             theme.menu.item_label(WidgetState::HOVER).color,
@@ -2306,15 +2390,14 @@ fn an_explicit_accent_replaces_the_palette_s_accent_slots() {
 }
 
 /// `macos-tahoe`'s checked toggle mixes the accent in force with black
-/// (light) or white (dark) by [`BUTTON_CHECKED_MIX`], which gives each
+/// (light) or white (dark) by 0.025, which gives each
 /// reading of the parked facts, under the default and the red accent, to
 /// within one level per channel (os-probe run 41006842699,
 /// `os-probe-macos-26/tiebreak-derivations.toml`,
 /// `derivation.checked_fill_*`); its label is white. A hovered checked
 /// toggle keeps the checked look, the primary look wins over it, the
 /// checked and disabled look over the disabled one
-/// ([`tahoe_s_pressed_and_disabled_checked_button_mix_the_accent_in_force`]),
-/// and `macos-monterey` states no checked look.
+/// ([`tahoe_s_pressed_and_disabled_checked_button_mix_the_accent_in_force`]).
 #[test]
 fn tahoe_s_checked_button_mixes_the_accent_in_force() {
     let readings = [
@@ -2359,36 +2442,536 @@ fn tahoe_s_checked_button_mixes_the_accent_in_force() {
             "{scheme:?}"
         );
     }
-    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
-        let theme = Theme::preset(Preset::MacosMonterey).resolve(&ctx);
-        let rest = ButtonQuery::new(WidgetState::NONE);
-        assert_eq!(theme.button.body(checked), theme.button.body(rest));
-        assert_eq!(theme.button.label(checked), theme.button.label(rest));
-        for state in [WidgetState::PRESSED, WidgetState::DISABLED] {
-            assert_eq!(
-                theme
-                    .button
-                    .body(ButtonQuery::new(WidgetState::CHECKED | state)),
-                theme.button.body(ButtonQuery::new(state)),
-                "{state:?}"
-            );
-            assert_eq!(
-                theme
-                    .button
-                    .label(ButtonQuery::new(WidgetState::CHECKED | state)),
-                theme.button.label(ButtonQuery::new(state)),
-                "{state:?}"
-            );
+}
+
+/// The eight accents of System Settings in `scheme`, as AppKit reports them
+/// (MAC-50.1): graphite, red, orange, yellow, green, blue, purple, pink.
+fn system_accents(scheme: Scheme) -> [u32; 8] {
+    match scheme {
+        Scheme::Light => [
+            0x989898, 0xe0383e, 0xf7821b, 0xffc726, 0x62ba46, 0x007aff, 0x953d96, 0xf74f9e,
+        ],
+        Scheme::Dark => [
+            0x8c8c8c, 0xff5257, 0xf7821b, 0xffc600, 0x62ba46, 0x007aff, 0xa550a7, 0xf74f9e,
+        ],
+    }
+}
+
+/// Whether `got` is `want`, `0xRRGGBBAA`, to `levels` of 255 in each channel.
+fn within(got: Option<Color>, want: u32, levels: u8) -> bool {
+    let want = want.to_be_bytes();
+    got.map(Color::to_srgb8)
+        .is_some_and(|got| got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= levels))
+}
+
+/// Under each accent of System Settings every preset answers the selection,
+/// the selected text's ground and the focus ring AppKit reports
+/// (macos-run-e-nscolors.toml, the same on 15 and 26). Before, the
+/// accent itself stood for all three.
+#[test]
+fn the_eight_accents_give_app_kit_s_selection_and_ring() {
+    // Each accent's selection, selected text's ground and focus ring.
+    let light: [[u32; 3]; 8] = [
+        [0x8080_80ff, 0xe0e0_e0ff, 0x9999_9eff],
+        [0xc426_2bff, 0xf6c4_c5ff, 0xd321_277f],
+        [0xd96b_0aff, 0xfdda_bbff, 0xec70_027f],
+        [0xe1ac_15ff, 0xffee_beff, 0xf4b9_0e7f],
+        [0x4da0_33ff, 0xd0ea_c8ff, 0x4eab_307f],
+        [0x0064_e1ff, 0xb3d7_ffff, 0x0067_f47f],
+        [0x7d2a_7eff, 0xdfc5_e0ff, 0x8426_857f],
+        [0xd93b_86ff, 0xfdcb_e2ff, 0xec39_8d7f],
+    ];
+    let dark: [[u32; 3]; 8] = [
+        [0x6969_69ff, 0x6969_69ff, 0xc3c3_c37f],
+        [0xd135_39ff, 0x8b57_59ff, 0xff7a_807f],
+        [0xc960_03ff, 0x8966_47ff, 0xffb3_3a7f],
+        [0xd19e_00ff, 0x8b7a_3fff, 0xffff_1a7f],
+        [0x4393_2aff, 0x5c76_54ff, 0x8df5_6c7f],
+        [0x0059_d1ff, 0x3f63_8bff, 0x1aa9_ff7f],
+        [0x8034_82ff, 0x7057_71ff, 0xdc78_de7f],
+        [0xc933_79ff, 0x8957_6eff, 0xff77_d47f],
+    ];
+    for (preset, scheme) in every_scheme() {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let reported = match scheme {
+            Scheme::Light => &light,
+            Scheme::Dark => &dark,
+        };
+        for (accent, want) in system_accents(scheme).into_iter().zip(reported) {
+            let theme = Theme::preset(preset).with_accent(hex(accent)).resolve(&ctx);
+            let colors = &theme.colors;
+            let got = [
+                colors.selection.background,
+                colors.text_selection.background,
+                colors.focus_ring,
+            ];
+            for (got, want) in got.into_iter().zip(*want) {
+                assert!(
+                    within(Some(got), want, 2),
+                    "{preset:?} {scheme:?} {accent:06x}: {got} against {want:08x}"
+                );
+            }
         }
     }
 }
 
+/// Under each accent of System Settings `macos-tahoe` paints what macOS 26
+/// does, to 3 of 255 in a channel (macos-rows.md MAC-50.3; the disabled box,
+/// drawn at 0x70 to 0x71, is the widest). Without the mixes every part is
+/// the accent itself, up to 52 away.
+#[test]
+fn the_eight_accents_paint_what_app_kit_does() {
+    // One row per part, one column per accent.
+    let light: [[u32; 8]; 8] = [
+        [
+            0x8989_89ff,
+            0xca32_38ff,
+            0xdf75_18ff,
+            0xe6b3_22ff,
+            0x58a8_3fff,
+            0x006e_e6ff,
+            0x8637_87ff,
+            0xdf47_8eff,
+        ],
+        [
+            0x9494_94ff,
+            0xdb37_3cff,
+            0xf17f_1aff,
+            0xf9c2_25ff,
+            0x60b6_44ff,
+            0x0077_f9ff,
+            0x913c_92ff,
+            0xf14d_9aff,
+        ],
+        [
+            0x8585_85ff,
+            0xc532_36ff,
+            0xd973_17ff,
+            0xe1af_21ff,
+            0x57a4_3dff,
+            0x006b_e1ff,
+            0x8336_84ff,
+            0xd945_8bff,
+        ],
+        [
+            0x9090_9071,
+            0xd636_3d71,
+            0xec7d_1b70,
+            0xf2be_2671,
+            0x5db3_4671,
+            0x0076_f470,
+            0x8d3b_8f70,
+            0xec4d_9870,
+        ],
+        [
+            0x9393_93ff,
+            0xda37_3cff,
+            0xf07f_1aff,
+            0xf8c1_25ff,
+            0x60b5_44ff,
+            0x0077_f8ff,
+            0x903c_91ff,
+            0xf04d_99ff,
+        ],
+        [
+            0x8484_84ff,
+            0xc432_36ff,
+            0xd873_17ff,
+            0xe0ae_21ff,
+            0x57a3_3dff,
+            0x006b_e0ff,
+            0x8236_83ff,
+            0xd845_8aff,
+        ],
+        [
+            0x8f8f_8f72,
+            0xd536_3c72,
+            0xea7c_1b71,
+            0xf0bc_2672,
+            0x5cb1_4672,
+            0x0075_f171,
+            0x8c3b_8e71,
+            0xea4d_9771,
+        ],
+        [
+            0x7f7f_7fff,
+            0xc71f_25ff,
+            0xde69_02ff,
+            0xe6ae_0dff,
+            0x49a1_2dff,
+            0x0061_e6ff,
+            0x7c24_7dff,
+            0xde36_85ff,
+        ],
+    ];
+    let dark: [[u32; 8]; 8] = [
+        [
+            0x9797_97ff,
+            0xff63_67ff,
+            0xf88e_31ff,
+            0xffcc_19ff,
+            0x71c1_58ff,
+            0x1987_ffff,
+            0xae61_b0ff,
+            0xf860_a7ff,
+        ],
+        [
+            0x8e8e_8eff,
+            0xff57_5bff,
+            0xf885_20ff,
+            0xffc7_06ff,
+            0x65bc_4aff,
+            0x077d_ffff,
+            0xa755_a9ff,
+            0xf854_a0ff,
+        ],
+        [
+            0x9999_99ff,
+            0xff67_6bff,
+            0xf991_36ff,
+            0xffcc_1eff,
+            0x74c3_5cff,
+            0x1f8a_ffff,
+            0xb066_b1ff,
+            0xf965_a9ff,
+        ],
+        [
+            0x9090_9071,
+            0xff5b_5d70,
+            0xf887_2471,
+            0xffcb_0970,
+            0x68be_4f71,
+            0x0982_ff70,
+            0xa859_aa70,
+            0xf858_a071,
+        ],
+        [
+            0x8d8d_8dff,
+            0xfe57_5bff,
+            0xf784_20ff,
+            0xfec6_06ff,
+            0x65bb_4aff,
+            0x077d_feff,
+            0xa655_a8ff,
+            0xf754_9fff,
+        ],
+        [
+            0x9898_98ff,
+            0xfe67_6bff,
+            0xf890_36ff,
+            0xfecb_1eff,
+            0x74c2_5cff,
+            0x1f89_feff,
+            0xaf66_b0ff,
+            0xf865_a8ff,
+        ],
+        [
+            0x8f8f_8f72,
+            0xfd5a_5d71,
+            0xf686_2472,
+            0xfdc9_0971,
+            0x67bc_4e72,
+            0x0981_fd71,
+            0xa758_a971,
+            0xf657_9f72,
+        ],
+        [
+            0xafaf_afff,
+            0xff75_7aff,
+            0xffa5_3eff,
+            0xffe9_23ff,
+            0x85dd_69ff,
+            0x239d_ffff,
+            0xc873_caff,
+            0xff72_c1ff,
+        ],
+    ];
+    let (checked, pressed) = (WidgetState::CHECKED, WidgetState::PRESSED);
+    let disabled = WidgetState::DISABLED;
+    for (scheme, readings) in [(Scheme::Light, light), (Scheme::Dark, dark)] {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        for (column, accent) in system_accents(scheme).into_iter().enumerate() {
+            let theme = Theme::preset(Preset::MacosTahoe)
+                .with_accent(hex(accent))
+                .resolve(&ctx);
+            let check = |state: WidgetState| theme.checkbox.indicator(state).fill;
+            let track = |state: WidgetState| theme.switch.track(state).fill;
+            let drawn = [
+                theme
+                    .button
+                    .body(ButtonQuery::primary().state(pressed))
+                    .fill,
+                check(checked),
+                check(checked | pressed),
+                check(checked | disabled),
+                track(checked),
+                track(checked | pressed),
+                track(checked | disabled),
+                theme.toolbar.button(checked | pressed).fill,
+            ];
+            for (part, (got, row)) in drawn.iter().zip(&readings).enumerate() {
+                let want = row[column];
+                assert!(
+                    within(solid(got), want, 3),
+                    "{scheme:?} {accent:06x}, row {part}: {got:?} against {want:08x}"
+                );
+            }
+        }
+    }
+}
+
+/// On macOS 15 the accented parts run from a lighter to a darker colour
+/// (fits-accents.md, 3.2): the default button, at rest and pressed, and the
+/// switch, whose ends lie within 8 of 255 of the rows read a little inside
+/// them (MAC-50.3), for five of the eight accents; graphite's in dark is a
+/// translucent white (MAC-50.5). A gradient keeps its middle colour under it
+/// for a renderer that draws none. Without the tables each is the flat
+/// accent.
+#[test]
+fn monterey_s_accents_are_gradients() {
+    let ends = |paint: &Paint| -> Option<[Color; 2]> {
+        let Paint::Complex(complex) = paint else {
+            return solid(paint).map(|color| [color; 2]);
+        };
+        complex.layers.iter().find_map(|layer| match layer {
+            PaintLayer::LinearGradient {
+                stops, angle_deg, ..
+            } if *angle_deg == 180.0 => Some([stops.first()?.color, stops.last()?.color]),
+            _ => None,
+        })
+    };
+    // Each accent's default button, at rest and pressed, and switch: the top and the bottom.
+    let light: [(u32, [[u32; 2]; 3]); 5] = [
+        (
+            0x989898,
+            [
+                [0x8d8d_8dff, 0x7d7d_7dff],
+                [0x7979_79ff, 0x6969_69ff],
+                [0x7b7b_7bff, 0x8a8a_8aff],
+            ],
+        ),
+        (
+            0xe0383e,
+            [
+                [0xe13b_41ff, 0xdb1b_20ff],
+                [0xcd27_2dff, 0xca16_1aff],
+                [0xd819_1fff, 0xde36_3eff],
+            ],
+        ),
+        (
+            0xffc726,
+            [
+                [0xf2bd_20ff, 0xf0b3_00ff],
+                [0xdea9_0cff, 0xdda5_00ff],
+                [0xebaf_00ff, 0xeeb8_1dff],
+            ],
+        ),
+        (
+            0x007aff,
+            [
+                [0x2790_ffff, 0x037b_feff],
+                [0x137c_eaff, 0x0067_eaff],
+                [0x0279_faff, 0x248c_fbff],
+            ],
+        ),
+        (
+            0xf74f9e,
+            [
+                [0xed66_a4ff, 0xea4d_95ff],
+                [0xd952_90ff, 0xd744_87ff],
+                [0xe54b_92ff, 0xea61_a1ff],
+            ],
+        ),
+    ];
+    let dark: [(u32, [[u32; 2]; 3]); 5] = [
+        (
+            0x8c8c8c,
+            [
+                [0xffff_ff80, 0xffff_ff80],
+                [0xffff_ff9e, 0xffff_ff9e],
+                [0xffff_ff83, 0xffff_ff83],
+            ],
+        ),
+        (
+            0xff5257,
+            [
+                [0xee40_44ff, 0xd63a_3dff],
+                [0xfd4e_55ff, 0xef48_4eff],
+                [0xd63f_42ff, 0xed44_49ff],
+            ],
+        ),
+        (
+            0xffc600,
+            [
+                [0xeab0_04ff, 0xd29f_03ff],
+                [0xf8ba_11ff, 0xeab0_0dff],
+                [0xd2a1_0bff, 0xe9af_0bff],
+            ],
+        ),
+        (
+            0x007aff,
+            [
+                [0x177a_e4ff, 0x156e_cdff],
+                [0x247b_f3ff, 0x2073_e6ff],
+                [0x1b63_ceff, 0x1e6c_e5ff],
+            ],
+        ),
+        (
+            0xf74f9e,
+            [
+                [0xe64b_91ff, 0xce44_82ff],
+                [0xf559_a2ff, 0xe753_98ff],
+                [0xcf48_85ff, 0xe54e_94ff],
+            ],
+        ),
+    ];
+    for (scheme, readings) in [(Scheme::Light, light), (Scheme::Dark, dark)] {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        for (accent, rows) in readings {
+            let theme = Theme::preset(Preset::MacosMonterey)
+                .with_accent(hex(accent))
+                .resolve(&ctx);
+            let pressed = ButtonQuery::primary().state(WidgetState::PRESSED);
+            let drawn = [
+                theme.button.body(ButtonQuery::primary()).fill,
+                theme.button.body(pressed).fill,
+                theme.switch.track(WidgetState::CHECKED).fill,
+            ];
+            for (part, (paint, want)) in drawn.iter().zip(rows).enumerate() {
+                let got = ends(paint);
+                for (end, want) in want.into_iter().enumerate() {
+                    assert!(
+                        within(got.map(|ends| ends[end]), want, 8),
+                        "{scheme:?} {accent:06x}, part {part}, end {end}: {got:?} {want:08x}"
+                    );
+                }
+                let opaque = scheme == Scheme::Light || accent != 0x8c8c8c;
+                if opaque {
+                    let middle = paint.fallback_color();
+                    assert!(middle.is_some(), "{scheme:?} {accent:06x}, part {part}");
+                }
+            }
+        }
+    }
+}
+
+/// A toggle that is on looks on in macOS 12 to 15 too: the default button's
+/// gradient lettered in white, and disabled a fill and a label without the
+/// accent (MAC-50.9). Without it a toggle looked the same on and off.
+#[test]
+fn monterey_s_toggle_is_drawn_on() {
+    for (scheme, disabled) in [(Scheme::Light, 0xe5e5_e580), (Scheme::Dark, 0xffff_ff40)] {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let theme = Theme::preset(Preset::MacosMonterey).resolve(&ctx);
+        let on = ButtonQuery::new(WidgetState::CHECKED);
+        assert_eq!(
+            theme.button.body(on).fill,
+            theme.button.body(ButtonQuery::primary()).fill
+        );
+        assert_eq!(theme.button.label(on).color, hex(0xffffff));
+        let off = WidgetState::CHECKED | WidgetState::DISABLED;
+        let fill = solid(&theme.button.body(ButtonQuery::new(off)).fill);
+        assert!(within(fill, disabled, 0), "{scheme:?} {fill:?}");
+        assert_eq!(
+            theme.button.label(ButtonQuery::new(off)).color,
+            theme.colors.disabled_text
+        );
+    }
+}
+
+/// An accent of the application's own is no accent of a table: `macos-monterey`
+/// paints it flat, at half its alpha on a disabled switch, and the menu's
+/// highlighted row in both presets is it, whole (spec §5, "Accent and
+/// gradients"); a tint of the nearest accent would be a colour nobody chose.
+#[test]
+fn an_accent_no_table_holds_is_painted_flat() {
+    let accent = hex(0x20a0a0);
+    for (preset, scheme) in every_scheme() {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let theme = Theme::preset(preset).with_accent(accent).resolve(&ctx);
+        let row = theme.menu.item(WidgetState::HOVER).fill;
+        assert_eq!(solid(&row), Some(accent), "{preset:?} {scheme:?}");
+        if preset != Preset::MacosMonterey {
+            continue;
+        }
+        let pressed = ButtonQuery::primary().state(WidgetState::PRESSED);
+        for paint in [
+            theme.button.body(ButtonQuery::primary()).fill,
+            theme.button.body(pressed).fill,
+            theme.checkbox.indicator(WidgetState::CHECKED).fill,
+            theme.slider.active_track(WidgetState::NONE).fill,
+        ] {
+            assert_eq!(solid(&paint), Some(accent), "{scheme:?}");
+        }
+        let disabled = WidgetState::CHECKED | WidgetState::DISABLED;
+        let track = solid(&theme.switch.track(disabled).fill);
+        assert!(within(track, 0x20a0_a080, 0), "{scheme:?} {track:?}");
+    }
+}
+
+/// The highlighted row of a menu is not the selection's fill: it is the
+/// accent's own shade, translucent over the menu's material up to macOS 26
+/// (MAC-50.3, `menu_row_highlighted`).
+#[test]
+fn the_highlighted_menu_item_has_its_own_fill() {
+    for (preset, scheme) in every_scheme() {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let want = match (preset, scheme) {
+            (_, Scheme::Light) => 0x0b82_ffbf,
+            (Preset::MacosTahoe, _) => 0x1769_e6bf,
+            _ => 0x177b_e4bf,
+        };
+        let row = solid(&theme.menu.item(WidgetState::HOVER).fill);
+        assert!(within(row, want, 0), "{preset:?} {scheme:?} {row:?}");
+    }
+}
+
+/// The text on an accent the application gives is white to a contrast of 3
+/// and black below it (spec §5, "Accent and gradients"); the system's own
+/// accent keeps AppKit's white, yellow too. White on yellow has a contrast
+/// of 1.6.
+#[test]
+fn the_text_on_an_explicit_accent_is_readable() {
+    let (white, black) = (hex(0xffffff), hex(0x000000));
+    for (preset, scheme) in every_scheme() {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        for (accent, text) in [
+            (0x007aff, white),
+            (0xe0383e, white),
+            (0xf74f9e, white),
+            (0xffc726, black),
+            (0xf7821b, black),
+            (0x62ba46, black),
+        ] {
+            let theme = Theme::preset(preset).with_accent(hex(accent)).resolve(&ctx);
+            assert_eq!(theme.colors.accent.foreground, text, "{accent:06x}");
+            for (name, got) in on_accent(preset, scheme, &theme) {
+                assert_eq!(got, Some(text), "{preset:?} {scheme:?} {accent:06x} {name}");
+            }
+            let row = theme.menu.item_label(WidgetState::HOVER).color;
+            assert_eq!(row, text, "{preset:?} {scheme:?} {accent:06x}");
+        }
+        let system = SystemOverrides {
+            color_schemes: vec![(
+                (scheme, Contrast::Normal),
+                OsColors {
+                    accent: Some(hex(0xffc600)),
+                    ..OsColors::default()
+                },
+            )],
+            ..SystemOverrides::default()
+        };
+        let theme = Theme::preset(preset)
+            .with_system_overrides(system)
+            .resolve(&ctx);
+        assert_eq!(theme.colors.accent.foreground, white, "{preset:?}");
+    }
+}
+
 /// `macos-tahoe`'s pressed checked toggle mixes the accent in force with
-/// black (light) or white (dark) by [`BUTTON_CHECKED_PRESSED_MIX`], its
-/// disabled checked toggle by [`BUTTON_CHECKED_DISABLED_MIX`] at
-/// [`BUTTON_CHECKED_DISABLED_ALPHA`], which give each reading of the parked
-/// facts, under the default and the red accent, within the facts' own
-/// tolerance (2 levels pressed, 3 disabled; os-probe run 41006842699,
+/// black (light) or white (dark) by 0.12, its disabled checked toggle by
+/// 0.04 at alpha 0x70, which give each reading of the parked facts, under
+/// the default and the red accent, within the facts' own tolerance (2 levels pressed, 3 disabled; os-probe run 41006842699,
 /// `os-probe-macos-26/tiebreak-derivations.toml`,
 /// `derivation.checked_pressed_fill_*` and `derivation.checked_disabled_fill_*`).
 /// The pressed toggle's label stays white, the disabled one's is #ffffff20
@@ -2403,11 +2986,6 @@ fn tahoe_s_pressed_and_disabled_checked_button_mix_the_accent_in_force() {
         (Scheme::Dark, 0x007aff, 0x1f8a_ffff, 0x0982_ff70),
         (Scheme::Dark, 0xff5257, 0xff67_6bff, 0xff5b_5d70),
     ];
-    let near = |got: Option<Color>, want: u32, levels: u8| {
-        let want = want.to_be_bytes();
-        got.map(Color::to_srgb8)
-            .is_some_and(|got| got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= levels))
-    };
     let pressed = ButtonQuery::new(WidgetState::CHECKED | WidgetState::PRESSED);
     let disabled = ButtonQuery::new(WidgetState::CHECKED | WidgetState::DISABLED);
     for (scheme, accent, pressed_reading, disabled_reading) in readings {
@@ -2417,7 +2995,7 @@ fn tahoe_s_pressed_and_disabled_checked_button_mix_the_accent_in_force() {
             .resolve(&ctx);
         let body = theme.button.body(pressed);
         assert!(
-            near(solid(&body.fill), pressed_reading, 2),
+            within(solid(&body.fill), pressed_reading, 2),
             "{scheme:?} {accent:06x}: {:?} pressed",
             solid(&body.fill).map(Color::to_srgb8)
         );
@@ -2429,7 +3007,7 @@ fn tahoe_s_pressed_and_disabled_checked_button_mix_the_accent_in_force() {
         );
         let body = theme.button.body(disabled);
         assert!(
-            near(solid(&body.fill), disabled_reading, 3),
+            within(solid(&body.fill), disabled_reading, 3),
             "{scheme:?} {accent:06x}: {:?} disabled",
             solid(&body.fill).map(Color::to_srgb8)
         );
@@ -2447,55 +3025,37 @@ fn tahoe_s_pressed_and_disabled_checked_button_mix_the_accent_in_force() {
                 .button
                 .body(ButtonQuery::primary().state(WidgetState::CHECKED | WidgetState::PRESSED))
                 .fill,
-            Paint::Solid(theme.colors.accent.fill),
+            theme
+                .button
+                .body(ButtonQuery::primary().state(WidgetState::PRESSED))
+                .fill,
             "{scheme:?}"
         );
     }
 }
 
-/// The pressed fills `macos-tahoe` measured on the default accent (the
-/// checked box's, the slider's filled track's, the source-list row's, the
-/// checked toolbar button's hovered and pressed) stand under that accent,
-/// given explicitly or by a palette, and drop under another, given either
-/// way ([`lay_accent_over`]): the checked box, the filled track and the
-/// checked toolbar button then keep their fill, the row takes the
-/// selection's.
+/// The source-list row's pressed fill and the checked toolbar button's
+/// hovered one.
+fn measured_on_the_default_accent(theme: &ResolvedTheme) -> [Option<Color>; 2] {
+    let hovered = WidgetState::CHECKED | WidgetState::HOVER;
+    [
+        solid(&theme.sidebar.item(WidgetState::PRESSED).fill),
+        solid(&theme.toolbar.button(hovered).fill),
+    ]
+}
+
+/// The fills `macos-tahoe` measured on the default accent and no capture
+/// shows under another (the pressed source-list row's, the hovered checked
+/// toolbar button's) stand under that accent, given explicitly or by a
+/// palette, and drop under another, given either way ([`lay_accent_over`]):
+/// the toolbar button then keeps its fill, the row takes the selection's.
 #[test]
-fn the_pressed_fills_measured_on_the_default_accent_drop_under_another() {
-    let pressed = |theme: &ResolvedTheme| {
-        [
-            solid(
-                &theme
-                    .checkbox
-                    .indicator(WidgetState::CHECKED | WidgetState::PRESSED)
-                    .fill,
-            ),
-            solid(&theme.slider.active_track(WidgetState::PRESSED).fill),
-            solid(&theme.sidebar.item(WidgetState::PRESSED).fill),
-            solid(
-                &theme
-                    .toolbar
-                    .button(WidgetState::CHECKED | WidgetState::HOVER)
-                    .fill,
-            ),
-            solid(
-                &theme
-                    .toolbar
-                    .button(WidgetState::CHECKED | WidgetState::PRESSED)
-                    .fill,
-            ),
-        ]
-    };
+fn the_fills_measured_on_the_default_accent_drop_under_another() {
+    let pressed = measured_on_the_default_accent;
     for scheme in [Scheme::Light, Scheme::Dark] {
         let ctx = ThemeContext::default().with_scheme(scheme);
         let c = constants(Preset::MacosTahoe, scheme);
-        let measured = [
-            c.checkbox_checked_pressed,
-            c.slider_fill_pressed,
-            c.sidebar_pressed,
-            c.toolbar_checked_on_accent.map(|(hover, _)| hover),
-            c.toolbar_checked_on_accent.map(|(_, pressed)| pressed),
-        ];
+        let measured = [c.sidebar_pressed, c.toolbar_checked_hover];
         assert!(measured.iter().all(Option::is_some), "{scheme:?}");
         let preset = || Theme::preset(Preset::MacosTahoe);
         let default_palette = Palette {
@@ -2524,10 +3084,7 @@ fn the_pressed_fills_measured_on_the_default_accent_drop_under_another() {
             assert_eq!(
                 pressed(&theme),
                 [
-                    solid(&theme.checkbox.indicator(WidgetState::CHECKED).fill),
-                    solid(&theme.slider.active_track(WidgetState::NONE).fill),
                     solid(&theme.sidebar.item(WidgetState::SELECTED).fill),
-                    solid(&theme.toolbar.button(WidgetState::CHECKED).fill),
                     solid(&theme.toolbar.button(WidgetState::CHECKED).fill),
                 ],
                 "{scheme:?} {how}"
@@ -2588,35 +3145,24 @@ fn the_selected_tab_s_fill_follows_the_accent_where_it_is_drawn_on_it() {
     }
 }
 
-/// The disabled checked box's and circle's fill measured on macOS 26's
-/// default accent drops under another accent, and they then take the
-/// checked button's disabled fill, the accent's mix at alpha 0x70; macOS
-/// 15's, which is not on the accent, stays.
+/// The disabled checked box and circle of macOS 26 take the checked button's
+/// disabled fill, the accent's mix at alpha 0x70; macOS 15's hold no accent
+/// (MAC-50.4).
 #[test]
-fn the_disabled_checked_fill_measured_on_the_default_accent_drops_under_another() -> TestResult {
+fn the_disabled_checked_box_follows_the_accent_on_tahoe_alone() -> TestResult {
     let checked_disabled = WidgetState::CHECKED | WidgetState::DISABLED;
     for scheme in [Scheme::Light, Scheme::Dark] {
         let ctx = ThemeContext::default().with_scheme(scheme);
-        let tahoe = constants(Preset::MacosTahoe, scheme);
-        let monterey = constants(Preset::MacosMonterey, scheme);
-        let on_accent = tahoe
-            .checkbox_checked_disabled
-            .ok_or("macos-tahoe states no disabled checked fill")?;
-        let off_accent = monterey
-            .checkbox_checked_disabled_off_accent
-            .ok_or("macos-monterey states no disabled checked fill")?;
-        let tahoe_alone = Theme::preset(Preset::MacosTahoe).resolve(&ctx);
+        let off_accent: u32 = match scheme {
+            Scheme::Light => 0xffff_ff80,
+            Scheme::Dark => 0xffff_ff21,
+        };
         let tahoe_red = Theme::preset(Preset::MacosTahoe)
             .with_accent(hex(RED))
             .resolve(&ctx);
         let monterey_red = Theme::preset(Preset::MacosMonterey)
             .with_accent(hex(RED))
             .resolve(&ctx);
-        assert_eq!(
-            solid(&tahoe_alone.checkbox.indicator(checked_disabled).fill),
-            Some(on_accent),
-            "{scheme:?}"
-        );
         let button = tahoe_red
             .button
             .body(ButtonQuery::new(checked_disabled))
@@ -2653,52 +3199,24 @@ fn the_disabled_checked_fill_measured_on_the_default_accent_drops_under_another(
             monterey_red.checkbox.indicator(checked_disabled),
             monterey_red.radio.indicator(checked_disabled),
         ] {
-            assert_eq!(solid(&indicator.fill), Some(off_accent), "{scheme:?}");
+            let fill = solid(&indicator.fill).map(Color::to_srgb8);
+            assert_eq!(fill, Some(off_accent.to_be_bytes()), "{scheme:?}");
         }
     }
     Ok(())
 }
 
-/// The same pressed fills under a system accent ([`lay_system_over`]): a
-/// system that reads the preset's own accent keeps them, one that reads
-/// another accent drops them, so the checked box and the filled track keep
-/// their fill pressed and the row takes the selection's.
+/// The same fills under a system accent ([`lay_system_over`]): a system that
+/// reads the preset's own accent keeps them, one that reads another accent
+/// drops them, so the toolbar button keeps its fill and the row takes the
+/// selection's.
 #[test]
-fn the_pressed_fills_measured_on_the_default_accent_drop_under_a_system_accent() {
-    let pressed = |theme: &ResolvedTheme| {
-        [
-            solid(
-                &theme
-                    .checkbox
-                    .indicator(WidgetState::CHECKED | WidgetState::PRESSED)
-                    .fill,
-            ),
-            solid(&theme.slider.active_track(WidgetState::PRESSED).fill),
-            solid(&theme.sidebar.item(WidgetState::PRESSED).fill),
-            solid(
-                &theme
-                    .toolbar
-                    .button(WidgetState::CHECKED | WidgetState::HOVER)
-                    .fill,
-            ),
-            solid(
-                &theme
-                    .toolbar
-                    .button(WidgetState::CHECKED | WidgetState::PRESSED)
-                    .fill,
-            ),
-        ]
-    };
+fn the_fills_measured_on_the_default_accent_drop_under_a_system_accent() {
+    let pressed = measured_on_the_default_accent;
     for scheme in [Scheme::Light, Scheme::Dark] {
         let ctx = ThemeContext::default().with_scheme(scheme);
         let c = constants(Preset::MacosTahoe, scheme);
-        let measured = [
-            c.checkbox_checked_pressed,
-            c.slider_fill_pressed,
-            c.sidebar_pressed,
-            c.toolbar_checked_on_accent.map(|(hover, _)| hover),
-            c.toolbar_checked_on_accent.map(|(_, pressed)| pressed),
-        ];
+        let measured = [c.sidebar_pressed, c.toolbar_checked_hover];
         assert!(measured.iter().all(Option::is_some), "{scheme:?}");
         let with_system_accent = |accent| {
             let system = SystemOverrides {
@@ -2722,10 +3240,7 @@ fn the_pressed_fills_measured_on_the_default_accent_drop_under_a_system_accent()
         assert_eq!(
             pressed(&other),
             [
-                solid(&other.checkbox.indicator(WidgetState::CHECKED).fill),
-                solid(&other.slider.active_track(WidgetState::NONE).fill),
                 solid(&other.sidebar.item(WidgetState::SELECTED).fill),
-                solid(&other.toolbar.button(WidgetState::CHECKED).fill),
                 solid(&other.toolbar.button(WidgetState::CHECKED).fill),
             ],
             "{scheme:?} another accent"
