@@ -257,7 +257,11 @@ impl Typed {
                     self.word.clear();
                 }
             }
-            Event::PointerButton { pressed: true, .. } => self.word.clear(),
+            // a clipboard's shortcut comes as its event alone, without the key
+            Event::PointerButton { pressed: true, .. }
+            | Event::Copy
+            | Event::Cut
+            | Event::Paste(_) => self.word.clear(),
             _ => {}
         }
     }
@@ -392,6 +396,13 @@ mod tests {
             repeat: false,
             modifiers: Modifiers::NONE,
         };
+        let command = |key| Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::COMMAND,
+        };
         let text = |text: &str| Event::Text(text.to_owned());
         let press = Event::PointerButton {
             pos: egui::Pos2::ZERO,
@@ -428,6 +439,13 @@ mod tests {
                 Some(3),
             )],
             vec![(vec![text("a"), press, text("p")], Some(3))],
+            vec![(vec![text("a"), key(Key::A), text("p")], Some(1))],
+            vec![
+                (vec![text("a")], Some(1)),
+                (vec![command(Key::A)], None),
+                (vec![key(Key::P), text("p")], Some(3)),
+            ],
+            vec![(vec![text("a"), Event::Copy, text("p")], Some(3))],
             vec![(
                 vec![text("a"), key(Key::Space), text(" "), text("p")],
                 Some(3),
