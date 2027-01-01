@@ -217,6 +217,27 @@ fn the_icon_theme_holds_in_both_schemes() {
     }
 }
 
+/// The preset pinned on a system that names an icon theme for each scheme, as
+/// KDE with its automatic switch does, shows each in its own scheme. With the
+/// one theme for both, the dark theme's icons stand in the light scheme.
+#[test]
+fn a_system_with_two_icon_themes_shows_each_in_its_scheme() {
+    use crate::preset::Theme;
+    let theme = Theme::preset(Preset::Adwaita).with_system_overrides(SystemOverrides {
+        scheme: Some(Scheme::Dark),
+        icon_theme: Some(Arc::from("breeze-dark")),
+        other_scheme_icon_theme: Some(Arc::from("breeze")),
+        ..SystemOverrides::default()
+    });
+    for (ctx, name) in [
+        (ThemeContext::light(), "breeze"),
+        (ThemeContext::dark(), "breeze-dark"),
+    ] {
+        let icons = theme.resolve(&ctx).icons;
+        assert_eq!(icons.theme.as_deref(), Some(name), "{:?}", ctx.scheme);
+    }
+}
+
 /// A `button-layout` as GNOME writes it: two lists parted by a colon, one
 /// list alone at the leading end, and names that are no caption button passed
 /// over.

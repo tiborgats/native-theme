@@ -2471,9 +2471,12 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
     };
     let ui_size = system.and_then(|s| s.ui_font.as_ref()?.size);
     // The system's icon theme, in the scheme it was not read in too: `icon-theme` is one setting for
-    // both. The sizes stay the preset's.
+    // both. Where the preset is pinned on a system that names another one for that scheme, KDE with
+    // its automatic switch (kde-more.md K103), that one. The sizes stay the preset's.
     let icon_theme = system
-        .and_then(|s| s.icon_theme.clone())
+        .filter(|s| s.scheme.is_some_and(|scheme| scheme != ctx.scheme))
+        .and_then(|s| s.other_scheme_icon_theme.clone())
+        .or_else(|| system.and_then(|s| s.icon_theme.clone()))
         .unwrap_or_else(|| Arc::from(ICON_THEME));
     // No source the builder reads states a policy of GNOME's for reduced motion: `Reduced`
     // runs as `Full`.
