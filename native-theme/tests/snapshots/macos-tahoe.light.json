@@ -1813,7 +1813,7 @@
     "label_side": "leading",
     "label_gap": 8.0,
     "label_gap_stretches": false,
-    "show_state_glyphs": null,
+    "show_state_glyphs": false,
     "disabled_opacity": 1.0,
     "thumb_inset": null,
     "slide_fill": null,
@@ -2489,7 +2489,8 @@
         "fill": "#f2f2f2",
         "stroke": {
           "width": 1.0,
-          "color": "#fcfcfc"
+          "color": "#fcfcfc",
+          "align": "outside"
         },
         "corners": 12.0,
         "shadows": [
@@ -2551,7 +2552,7 @@
             "disabled"
           ],
           "item": {
-            "fill": "#0b82ffbf"
+            "fill": "#0064e1"
           }
         }
       ]
@@ -3474,7 +3475,8 @@
         "fill": "#f2f2f2",
         "stroke": {
           "width": 1.0,
-          "color": "#fcfcfc"
+          "color": "#fcfcfc",
+          "align": "outside"
         },
         "corners": 12.0,
         "shadows": [
@@ -3536,7 +3538,7 @@
             "disabled"
           ],
           "item": {
-            "fill": "#0b82ffbf"
+            "fill": "#0064e1"
           }
         }
       ]
@@ -3705,6 +3707,7 @@
             "hover"
           ],
           "not_states": [
+            "pressed",
             "disabled",
             "selected"
           ],
@@ -3962,7 +3965,8 @@
       "fill": "#f2f2f2",
       "stroke": {
         "width": 1.0,
-        "color": "#fcfcfc"
+        "color": "#fcfcfc",
+        "align": "outside"
       },
       "corners": 21.0,
       "shadows": [
@@ -4048,7 +4052,8 @@
       "fill": "#f2f2f2",
       "stroke": {
         "width": 1.0,
-        "color": "#fcfcfc"
+        "color": "#fcfcfc",
+        "align": "outside"
       },
       "corners": 26.0,
       "shadows": [

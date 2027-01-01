@@ -385,7 +385,8 @@
         "left": {
           "width": 1.0,
           "paint": "#4b4b4b"
-        }
+        },
+        "align": "outside"
       },
       "corners": 16.0,
       "shadows": [
@@ -425,7 +426,8 @@
         "left": {
           "width": 1.0,
           "paint": "#4b4b4b"
-        }
+        },
+        "align": "outside"
       },
       "corners": 16.0,
       "shadows": [
@@ -464,7 +466,7 @@
     "tools_area": {},
     "title": {
       "family": "SF Pro",
-      "color": "#18e030",
+      "color": "#17df2e",
       "size_px": 13.0,
       "weight": 700,
       "style": "normal",
@@ -1839,7 +1841,7 @@
     "label_side": "leading",
     "label_gap": 8.0,
     "label_gap_stretches": false,
-    "show_state_glyphs": null,
+    "show_state_glyphs": false,
     "disabled_opacity": 1.0,
     "thumb_inset": null,
     "slide_fill": null,
@@ -2523,7 +2525,8 @@
         "fill": "#141414",
         "stroke": {
           "width": 1.0,
-          "color": "#545454"
+          "color": "#545454",
+          "align": "outside"
         },
         "corners": 12.0,
         "shadows": [
@@ -2714,7 +2717,7 @@
   },
   "list": {
     "origin": "native",
-    "grid_color": "#17df2e",
+    "grid_color": "#ffffff19",
     "grid_shown": false,
     "grid_width": null,
     "alternate_rows": false,
@@ -3496,7 +3499,8 @@
         "fill": "#141414",
         "stroke": {
           "width": 1.0,
-          "color": "#545454"
+          "color": "#545454",
+          "align": "outside"
         },
         "corners": 12.0,
         "shadows": [
@@ -3727,6 +3731,7 @@
             "hover"
           ],
           "not_states": [
+            "pressed",
             "disabled",
             "selected"
           ],
@@ -3984,7 +3989,8 @@
       "fill": "#141414",
       "stroke": {
         "width": 1.0,
-        "color": "#545454"
+        "color": "#545454",
+        "align": "outside"
       },
       "corners": 21.0,
       "shadows": [
@@ -4070,7 +4076,8 @@
       "fill": "#141414",
       "stroke": {
         "width": 1.0,
-        "color": "#555555"
+        "color": "#555555",
+        "align": "outside"
       },
       "corners": 26.0,
       "shadows": [
@@ -4143,7 +4150,8 @@
       "fill": "#383838",
       "stroke": {
         "width": 1.0,
-        "color": "#565656"
+        "color": "#565656",
+        "align": "outside"
       },
       "corners": 0.0,
       "shadows": [

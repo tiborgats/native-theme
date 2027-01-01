@@ -869,7 +869,7 @@ mod tests {
         } else {
             0
         };
-        assert_eq!(cases.len(), gnome + 19 + 21);
+        assert_eq!(cases.len(), gnome + 19 + 22);
         let mut names = std::collections::BTreeSet::new();
         for (name, theme) in &cases {
             assert!(names.insert(name.clone()), "two cases named {name}");
@@ -952,7 +952,7 @@ mod tests {
     #[test]
     fn reader_cases_gives_every_case() -> Result<(), crate::Error> {
         let cases = reader_cases()?;
-        assert_eq!(cases.len(), 24 + 19 + 21 + 8);
+        assert_eq!(cases.len(), 24 + 19 + 22 + 8);
         Ok(())
     }
 }

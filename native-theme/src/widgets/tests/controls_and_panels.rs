@@ -706,7 +706,7 @@ fn windows_11_states_what_it_has_read_of_the_new_widgets() {
 /// them: a property one of them gains here without a row fails.
 #[test]
 fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
-    use crate::geometry::{Corners, Stroke};
+    use crate::geometry::{Corners, Stroke, StrokeAlign};
     use crate::style::{PartStated, TextStated};
     let srgb8 = |rgba: u32| {
         let [r, g, b, a] = rgba.to_be_bytes();
@@ -753,7 +753,10 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
                 let container = &group_box.container;
                 assert_eq!(container.stated, frame, "{at}");
                 assert_eq!(container.fill, Paint::Solid(srgb8(box_fill)), "{at}");
-                let line = box_line.map_or(Stroke::None, |line| Stroke::uniform(1.0, srgb8(line)));
+                // the line's own pixels, the fill ends at its inner edge
+                let line = box_line.map_or(Stroke::None, |line| {
+                    Stroke::uniform_aligned(1.0, srgb8(line), StrokeAlign::Outside)
+                });
                 assert_eq!(container.stroke, line, "{at}");
                 assert_eq!(container.corners, Corners::uniform(box_radius), "{at}");
                 assert_eq!(group_box.title, TextStyle::default(), "{at}");

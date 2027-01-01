@@ -430,7 +430,7 @@
     "tools_area": {},
     "title": {
       "family": "SF Pro",
-      "color": "#187c30",
+      "color": "#177b2e",
       "size_px": 13.0,
       "weight": 700,
       "style": "normal",
@@ -1813,7 +1813,7 @@
     "label_side": "leading",
     "label_gap": 8.0,
     "label_gap_stretches": false,
-    "show_state_glyphs": null,
+    "show_state_glyphs": false,
     "disabled_opacity": 1.0,
     "thumb_inset": null,
     "slide_fill": null,
@@ -2489,7 +2489,8 @@
         "fill": "#f2f2f2",
         "stroke": {
           "width": 1.0,
-          "color": "#fcfcfc"
+          "color": "#fcfcfc",
+          "align": "outside"
         },
         "corners": 12.0,
         "shadows": [
@@ -2680,7 +2681,7 @@
   },
   "list": {
     "origin": "native",
-    "grid_color": "#177b2e",
+    "grid_color": "#00000019",
     "grid_shown": false,
     "grid_width": null,
     "alternate_rows": false,
@@ -3462,7 +3463,8 @@
         "fill": "#f2f2f2",
         "stroke": {
           "width": 1.0,
-          "color": "#fcfcfc"
+          "color": "#fcfcfc",
+          "align": "outside"
         },
         "corners": 12.0,
         "shadows": [
@@ -3693,6 +3695,7 @@
             "hover"
           ],
           "not_states": [
+            "pressed",
             "disabled",
             "selected"
           ],
@@ -3950,7 +3953,8 @@
       "fill": "#f2f2f2",
       "stroke": {
         "width": 1.0,
-        "color": "#fcfcfc"
+        "color": "#fcfcfc",
+        "align": "outside"
       },
       "corners": 21.0,
       "shadows": [
@@ -4036,7 +4040,8 @@
       "fill": "#f2f2f2",
       "stroke": {
         "width": 1.0,
-        "color": "#fcfcfc"
+        "color": "#fcfcfc",
+        "align": "outside"
       },
       "corners": 26.0,
       "shadows": [

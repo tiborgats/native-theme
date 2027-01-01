@@ -215,7 +215,7 @@ impl OnLook {
             (_, Scheme::Light) => Self {
                 checked: 0.084,
                 slider: (Color::BLACK, 0.105),
-                disabled: 0.15,
+                disabled: 0.145,
                 disabled_alphas: [alpha(0x7a), alpha(0xbe)],
                 edge: Some(-166.0),
             },
@@ -390,7 +390,7 @@ pub(super) fn golden_gate(accent: Color, scheme: Scheme, contrast: Contrast) -> 
         ),
     };
     // Under Increase Contrast over the window #4169cb, which the switched on button's mix misses by
-    // 2 levels of blue, and #2e69aa, which it gives: the switch's own reading and the later one
+    // 3 levels of blue, and #2e69aa, which it gives: the switch's own reading and the later one
     // (derived, macos-rows.md MAC-58.50; the button's, MAC-57.28).
     let switch_disabled = match (contrast, scheme) {
         (Contrast::Normal, _) => switch_disabled,
