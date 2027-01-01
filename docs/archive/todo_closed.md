@@ -12324,3 +12324,22 @@ From docs/todo_v0.8.4_open-entries.md, whose item each names in quotes; none had
       15". Untrue: it was verified on 14 and 15; no run had a Mac with 12 or 13. Crate: docs; size S; checked:
       detect/generation.rs: "verified on 14.8.9 and 15.7.9"; rationale §1.3; release in the sorting: 0.8.4.
   *Closed 2027-01-01, fixed; unit S5 of 0.8.4:* the README says "measured on 14 and 15".
+
+### Closed items from iced: values without a source (sweep, 2026-12-24) (unit F4, 2027-01-01)
+
+- [x] [measure 0.8.4] (KDE, sweep K6) An editable combo box's text inset, 1 px apart from the line edit's in
+      K246's ink: `widgets::ComboBox` lays its text in the text field's padding and line (`crate::input_padding`,
+      kde-breeze 7 and 1 at the leading edge, so the text's box 8 in), as core's `ComboBoxWidget` docs state
+      (`text_end_room`: an editable one's padding is the text field's, its line too; `edit_height`). K246
+      (kde-more.md, the table) reads the editable combo box's Latin text at L 9 and the line edit's at L 8, ink
+      columns, where its table notes that letters start 1 to 2 px inside their box, so a label's two figures may
+      differ by 1, and the two texts are not named the same: whether the 1 px holds is not settled. Probe Q37:
+      an editable `QComboBox`'s `lineEdit()` geometry and its caret's `cursorRect()` at the start, against a
+      `QLineEdit`'s, the same text, offscreen Breeze, 1 and 2. Where they differ, an [error 0.8.3] for core: a
+      `combo_box` datum for the editable field's text inset. Crate: native-theme, iced; size S; checked: K246,
+      K254, the review of iced round 47 (M1); release in the sorting: 0.8.3.
+      *Retagged 2026-12-27* (no probe or measurement for 0.8.3: scope ruling 2026-12-27). `widgets::ComboBox` takes
+      the text field's padding and line, as core's `ComboBoxWidget` doc states for an editable box; the 1 px needs
+      probe Q37's reading, which did not run.
+  *Closed 2027-01-01, no defect; unit F4 of 0.8.4:* an editable combo box's text starts 8 from the widget's edge, as
+      the line edit's, with no pixel apart at 1, 1.25 and 2 (K1281); K912 had read it in December.

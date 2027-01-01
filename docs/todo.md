@@ -77,7 +77,7 @@ not look for one.
 
 ### Checkbox: a checked checkbox's hover appearance
 
-- [ ] [measure 0.8.4] (backlog 55) The other platforms' look of a checked check box under the pointer. KDE's part is
+- [ ] [error 0.8.4] (backlog 55) The other platforms' look of a checked check box under the pointer. KDE's part is
       built and closed (K111: one more 1 px line in DecorationFocus over the resting one, the fill unchanged;
       docs/archive/todo_closed.md, *Closed items from Checkbox: a checked checkbox's hover appearance*). Left:
       WinUI's stroke round a checked box under the pointer (`CheckBoxCheckBackgroundStrokeCheckedPointerOver` in
@@ -85,6 +85,9 @@ not look for one.
       and dark, whether an AppKit check box has a hover state, and which state each other preset's stated hover fill
       describes; then a hover capture of a checked box under each preset. The rest: gnome.md 1.43, macos.md 9,
       `presets/windows.rs` `checkbox()`. iOS and Material are 0.8.5's.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* GNOME lays 10 % over the accent fill
+      (gnome.md E63), macOS changes nothing (macos.md E39), Windows draws outline and fill in the accent at 0.9
+      (windows.md E92). Left: Windows' value in the preset, unit W1, and the captures.
 
 ### Tab: WinUI 3's tab separators and its tab bar's bottom rule
 
@@ -458,7 +461,7 @@ not look for one.
       *2026-12-26:* Material's part read from Compose Material 3 1.5.0: focus shows as the state layer, 40 round for
       the check box, the radio button and the switch (`StateLayerSize = 40.0.dp`), and a slider's handle narrows to
       `FocusHandleWidth = 2.0.dp` (the work folder's `platform-measure/material/rows.md`, MAT-5); ios-13's is open.
-- [ ] [measure 0.8.4] (backlog 576) Open question: does a Windows 11 text box show the system focus
+- [ ] [error 0.8.4] (backlog 576) Open question: does a Windows 11 text box show the system focus
       visual at all? `docs/platform-facts.md` §2.1.5 gives WinUI's focus
       visual (`focus_ring_*`) and §2.4 Text Input (`:1219`), for the
       field's own line, the accent underline a focused `TextBox` thickens
@@ -472,6 +475,9 @@ not look for one.
       (microsoft-ui-xaml `controls/dev/CommonStyles/TextBox_themeresources.xaml`,
       its `DefaultTextBoxStyle`, at 8463f45) and state the answer in §2.4,
       with its line; then decide whether the model needs a per-widget switch.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* none: a WinUI text box never shows the
+      system's focus ring, by its source and as captured (windows.md E91). Left: no ring there under windows-11, unit
+      W1.
 
 ### Model: an inactive window's palette
 
@@ -2045,7 +2051,7 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
 
 ### platform-facts: what reveals a hidden Windows scroll bar
 
-- [ ] [measure 0.8.4] (backlog 2489) gpui-component 0.10.0's `Theme::sync_scrollbar_appearance` maps
+- [ ] [error 0.8.4] (backlog 2489) gpui-component 0.10.0's `Theme::sync_scrollbar_appearance` maps
       Windows by its own rule, auto-hide to `Hover`, otherwise `Always`
       (`src/theme/mod.rs:145-154`, `:386-392`; 0.9.1 mapped auto-hide to
       `Scrolling` on every platform), while the gpui connector maps the model's
@@ -2055,14 +2061,19 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       source. Read Microsoft's documentation of the behaviour into the facts, with
       its source; the connector's mapping follows what it finds
       (`docs/archive/todo_v0.7.2_gpui-kit-0.10.0-rationale.md`, T9).
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* on Windows both a pointer move in the
+      view and a scroll show a hidden bar (windows.md E93). Left: the preset, unit W1, and gpui's mapping of it.
 
 ### platform-facts: a misspelled word's mark
 
-- [ ] [measure 0.8.4] (backlog 2502) The other platforms' mark of a misspelled word. KDE's part is built and closed
+- [ ] [error 0.8.4] (backlog 2502) The other platforms' mark of a misspelled word. KDE's part is built and closed
       (K95, K96; docs/archive/todo_closed.md, *Closed items from platform-facts: a misspelled word's mark*); egui
       0.38.1 and iced 0.14 have no spell checker, a capability those connectors do not offer. Left: which mark
       GNOME, Windows and macOS draw, its wave, thickness and colour, with their sources, for macOS and Windows
       perhaps a capture; their presets' `colors.spelling_error` follows. iOS and Material are 0.8.5's.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* GNOME draws a straight #e01b24 line, 1
+      px (gnome.md E64), macOS dots of 3 px (macos.md E40); left: their presets, units G2 and M1. Windows draws a wave
+      whose colour is [unknown] (windows.md E82; limits.md has the row).
 
 ---
 
@@ -2088,13 +2099,16 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
 
 ### Model: a tooltip that moves between neighbours (2026-12-09)
 
-- [ ] [measure 0.8.4] (backlog 2540) The other platforms' tooltip that moves between neighbours. KDE's part is built
+- [ ] [error 0.8.4] (backlog 2540) The other platforms' tooltip that moves between neighbours. KDE's part is built
       and closed (K97: it jumps; docs/archive/todo_closed.md, *Closed items from Model: a tooltip that moves between
       neighbours (2026-12-09)*). Left: what GNOME, Windows and macOS do, by a reading or a recording per platform;
       their presets' `tooltip.glides` follows. iOS and Material are 0.8.5's.
       *GPUI Kit 1.0.0 (0.8.3, read 2026-12-15):* gpui-component's tooltips now also hide when their trigger moves under
       the pointer and at any press anywhere (`src/root.rs`, `tooltip_press_listener`); the default move transition
       is unchanged. The other platforms' question is not changed by it.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* GNOME and Windows: false, one goes and
+      the next appears in its own place (gnome.md E65, windows.md E94); macOS: true, the panel moves (macos.md E41).
+      Each row has the time to the next one. Left: the presets, units G2, W1 and M1.
 
 ### Model: a popup's device position (2026-12-24)
 
@@ -2244,7 +2258,7 @@ Built in core round 57 (`prep/datums-decision.md` §4, N1 to N14, §5, W1 to W5,
 stated N4's, N7's, N11's, N12's and N13's open values. Each connector entry gates a rule it applies today by the
 data's shape, or under every preset, on the datum.
 
-- [ ] [measure 0.8.4] (KDE K267) The other desktops' current item, keys and pointer pairing of a list and a table
+- [ ] [error 0.8.4] (KDE K267) The other desktops' current item, keys and pointer pairing of a list and a table
       (`list.interaction`). KDE's is built: `ListInteraction::QtItemView`, Qt's item views' current item and keys, a
       press paired with its release and the tall row by Ctrl+End (core round 57). Left: how GTK's `GtkListView` and
       `GtkColumnView`, WinUI's `ListView` and AppKit's `NSTableView` move the current item by keys, pair a press with
@@ -2252,31 +2266,38 @@ data's shape, or under every preset, on the datum.
       follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K267, K549, K569, the tests
       `a_patch_states_the_list_interaction` and `a_theme_file_states_the_list_interaction`; release in the sorting:
       0.8.4.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* WinUI's is windows.md E35 to E44;
+      GNOME's and macOS's were measured before (GN-29; F2I-3). Left: the variants in the core, unit A1, WinUI's in the
+      preset, unit W1, and the widgets' keys, unit K8.
 - [ ] [measure 0.8.5] (KDE K267) iOS's and Material's current item, keys and pointer pairing of a list and a table, as
       the 0.8.4 entry above for the desktops: UIKit's `UITableView` and Compose's lazy lists, where they have a
       current item; `ios-13`'s and `material`'s `list.interaction` follows, `None` until then. Crate: native-theme;
       size S; checked: kde-more.md K267; release in the sorting: 0.8.5.
-- [ ] [measure 0.8.4] (KDE K278) The other desktops' sidebar's keys (`sidebar.interaction`). KDE's is built:
+- [ ] [error 0.8.4] (KDE K278) The other desktops' sidebar's keys (`sidebar.interaction`). KDE's is built:
       `SidebarInteraction::KPageView`, KPageView's list: Enter and Return activate and leave it unselected, Space
       selects again (core round 57). Left: how GTK's sidebars (`AdwNavigationSplitView`), WinUI's `NavigationView` and
       AppKit's source list answer the keys, by a capture or a recording per platform; their presets'
       `sidebar.interaction` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K278, K360,
       K537, the tests `a_patch_states_the_sidebar_interaction` and `a_theme_file_states_the_sidebar_interaction`;
       release in the sorting: 0.8.4.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* WinUI's is windows.md E45 to E49;
+      GNOME's and macOS's were measured before (GN-83.19; F2I-3). Left: units A1, W1 and K8.
 - [ ] [measure 0.8.5] (KDE K278) iOS's and Material's sidebar's keys, as the 0.8.4 entry above for the desktops:
       UIKit's and Compose's navigation lists; `ios-13`'s and `material`'s `sidebar.interaction` follows, `None` until
       then. Crate: native-theme; size S; checked: kde-more.md K278; release in the sorting: 0.8.5.
-- [ ] [measure 0.8.4] (KDE K555) The other desktops' menu's keys and pointer (`menu.interaction`). KDE's is built:
+- [ ] [error 0.8.4] (KDE K555) The other desktops' menu's keys and pointer (`menu.interaction`). KDE's is built:
       `MenuInteraction::QMenu`, QMenu's keys and pointer, right to left as K630 reads (core round 57). Left: how GTK's
       `GtkPopoverMenu`, WinUI's `MenuFlyout` and AppKit's `NSMenu` answer the keys and the pointer, by a capture or a
       recording per platform; their presets' `menu.interaction` follows, `None` until then. Crate: native-theme; size
       S; checked: kde-more.md K555, K629, K630, the tests `a_patch_states_the_menu_interaction` and
       `a_theme_file_states_the_menu_interaction`; release in the sorting: 0.8.4.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* WinUI's is windows.md E50 to E55;
+      GNOME's and macOS's were measured before (GN-27, GN-84.7; F2I-11, MENUS-4.7). Left: units A1, W1 and K8.
 - [ ] [measure 0.8.5] (KDE K555) iOS's and Material's menu's keys and pointer, as the 0.8.4 entry above for the
       desktops: UIKit's `UIMenu` and Compose's `DropdownMenu`; `ios-13`'s and `material`'s `menu.interaction` follows,
       `None` until then. Crate: native-theme; size S; checked: kde-more.md K555; release in the sorting: 0.8.5.
       release in the sorting: 0.8.3.
-- [ ] [measure 0.8.4] (KDE K185) The other desktops' combo box's keys and open list (`combo_box.interaction`). KDE's
+- [ ] [error 0.8.4] (KDE K185) The other desktops' combo box's keys and open list (`combo_box.interaction`). KDE's
       is built: `ComboBoxInteraction::QComboBox`, its keys closed and open (K185), the open list's one current row
       (K132), which stays current when the pointer leaves the list, Return choosing it (K760, probe Q34) (core round
       57). Left: how GTK's `GtkDropDown`, WinUI's `ComboBox` and AppKit's `NSPopUpButton` answer the keys and keep the
@@ -2284,6 +2305,8 @@ data's shape, or under every preset, on the datum.
       until then. Crate: native-theme; size S; checked: kde-more.md K185, K132, K760, the tests
       `a_patch_states_the_combo_box_interaction` and `a_theme_file_states_the_combo_box_interaction`; release in the
       sorting: 0.8.4.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* WinUI's is windows.md E56 to E61;
+      GNOME's and macOS's were measured before (GN-28; F2I-5). Left: units A1, W1 and K8.
 - [ ] [measure 0.8.5] (KDE K185) iOS's and Material's combo box's keys and open list, as the 0.8.4 entry above for the
       desktops: UIKit's pop-up button menus and Compose's `ExposedDropdownMenu`; `ios-13`'s and `material`'s
       `combo_box.interaction` follows, `None` until then. Crate: native-theme; size S; checked: kde-more.md K185;
@@ -2292,12 +2315,15 @@ data's shape, or under every preset, on the datum.
       for the desktops: UIKit's `UITextField` and Compose's `TextField`; `ios-13`'s and `material`'s
       `input.interaction` and `text_area.interaction` follow, `None` until then. Crate: native-theme; size S;
       checked: kde-more.md K264; release in the sorting: 0.8.5.
-- [ ] [measure 0.8.4] (KDE K503) The other desktops' extra wait before a view scrolls a partly shown row whole
+- [ ] [error 0.8.4] (KDE K503) The other desktops' extra wait before a view scrolls a partly shown row whole
       (`timings.row_reveal_extra_ms`). KDE's is built: 100 ms after the double-click interval (K503, K362; core round
       57). Left: whether GTK's, WinUI's and AppKit's views wait at all before such a scroll, by a recording per
       platform; their presets' `timings.row_reveal_extra_ms` follows, `None` until then. Crate: native-theme; size S;
       checked: kde-more.md K503, the tests `a_patch_states_the_row_reveal_extra` and
       `the_row_reveal_wait_is_the_interval_and_the_extra`; release in the sorting: 0.8.4.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* WinUI scrolls the row whole at once,
+      when the release focuses it (windows.md E42), and GTK at once too (GN-83.22). Left: units A1, W1 and K8. macOS's
+      was not read.
 - [ ] [measure 0.8.5] (KDE K503) iOS's and Material's, as the 0.8.4 entry above; `ios-13`'s and `material`'s
       `timings.row_reveal_extra_ms` follows. Crate: native-theme; size S; checked: kde-more.md K503; release in the
       sorting: 0.8.5.
@@ -2437,6 +2463,9 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       `widgets::date_picker`'s mirrored panel (`a_shown_date_picker_stands_on_the_menu_s_panel`) and the showcase's
       contract homes. Crate: iced; size S; checked: the iced sweep's K9, K859, `CalendarWidget::popup`; release in
       the sorting: 0.8.4.
+      *2027-01-01 (unit F1):* the popup's panel is windows.md E88 on Windows; GNOME has no date field, a calendar in a
+      popover stands on the popover's panel (gnome.md E60); macOS's panel was not read (macos.md E38). Left: the
+      presets, units W1 and G2, and iced, unit I1.
 - [ ] [wish] (KDE K823) presets/kde.rs, `timings.key_repeat_delay_ms` and `key_repeat_interval_ms`: the delay before a held key repeats is
       KWin's, not a Qt hint (K823), so kde-breeze states none; nor the interval (core round 63, the review of round 62, S2): offscreen Qt
       reads its own rate, 30 a second, not the rate a KWin session sends its clients. A virtual KWin (kwin_wayland 6.8.4
@@ -2611,11 +2640,15 @@ holds the options weighed and the tests asked for. Core built all three in 995fc
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* egui's
       `WidgetText::into_layout_job` builds a plain text with `TextFormat`'s default line height. Looked for a way and
       found none: the style, the plugin, a font tweak.
-- [ ] [measure 0.8.4] (backlog 2589) The other platforms' rubber band and momentum. KDE's part is built and closed
+- [ ] [error 0.8.4] (backlog 2589) The other platforms' rubber band and momentum. KDE's part is built and closed
       (K79, K80, K110; docs/archive/todo_closed.md, *Closed items from native-theme-egui connector*); egui's run-out
       after a touch drag stays egui's, limits.md's row of 2026-12-23 (class U). Left: what GNOME, Windows and macOS
       do at a scrolled area's end and after a flick, under reduced motion too: the toolkits' sources, macOS by a
       recording; their presets' `layout.overscroll` follows. iOS and Material are 0.8.5's.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* GNOME: false, a glow at the edge
+      instead, for which the model has no field (gnome.md E66); Windows: by touch alone, not by the wheel (windows.md
+      E80); macOS: true, how far and by what curve [unknown] (macos.md E42). Left: the presets, units G2, W1 and M1,
+      and the widgets, unit K6.
 - [ ] [error 0.8.4] (backlog 2623) **egui's check-box radius cap.** egui 0.37 draws a check box's
       corners at most `round(0.3 × icon_width)`
       (`egui-0.37.0/src/theme/default_style.rs:194-197`), and no `Style` value lifts
@@ -3780,7 +3813,7 @@ Each of these is a real route the connector or the model does not take. They
 are listed separately from the notes because correcting a note only records
 the gap — closing it is a change, and each wants its own decision.
 
-- [ ] [measure 0.8.4] (backlog 4148) The other platforms' message, tag, key cap, breadcrumb and badge. KDE's part is
+- [ ] [error 0.8.4] (backlog 4148) The other platforms' message, tag, key cap, breadcrumb and badge. KDE's part is
       built and closed (K117 to K126; docs/archive/todo_closed.md, *Closed items from Follow-ups from the v0.5.9
       showcase and contract work*). Left: whether GNOME, Windows and macOS have such controls and how they look:
       WinUI's InfoBar, BreadcrumbBar and InfoBadge, libadwaita's banner and shortcut label; no machine needed.
@@ -3789,6 +3822,11 @@ the gap — closing it is a change, and each wants its own decision.
       neutral ramp (`src/tag.rs`), `Alert`'s close is a ghost extra-small `Button` labelled "Close" (`src/alert.rs`),
       `Breadcrumb` is a navigation landmark with `Breadcrumb::id`, `Kbd` writes `fn`; `badge.rs` is unchanged. The
       other platforms' question is not changed by it.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* Windows has a message, a breadcrumb
+      and a badge, no tag and no key cap (windows.md E96); GNOME a banner, a badge in its view switcher and a key cap,
+      no tag and no breadcrumb (gnome.md E67); macOS a tag and a breadcrumb (macos.md E34), no message bar (E32), no
+      key cap, and badges whose size and colour no page or capture gives (E33). Left: the presets, units W1, G2 and
+      M1.
 - [ ] [error 0.8.4] (backlog 4161) **The showcase ignores its own `text_scale`.** `ResolvedTextScale` states
       four typographic roles — `caption`, `section_heading`, `dialog_title`,
       `display` — each with a size, a weight and a line height, and
@@ -4301,7 +4339,7 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       *2027-01-01 (the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* holds the entry `(backlog 4734)` too, closed
       today into this one: the kit's `Button` takes its least height and its icon gap from its `Size`, with no setter.
       Unit P10 reads it at GPUI Kit 1.2.0.
-- [ ] [measure 0.8.4] (backlog 4741) The other platforms' wheel at the end of a scrolled area inside another. KDE's
+- [ ] [error 0.8.4] (backlog 4741) The other platforms' wheel at the end of a scrolled area inside another. KDE's
       part is built and closed (K127: handed on at once; docs/archive/todo_closed.md, *Closed items from Upstream
       PRs to gpui-component*). Left: what GTK, WinUI and AppKit do there (`GtkScrolledWindow`,
       `ScrollViewer.IsVerticalScrollChainingEnabled`, `NSScrollView`); their presets' `layout.scroll_chaining`
@@ -4310,6 +4348,9 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       that can scroll in its direction. At an edge it can reach an area around it" (`src/scroll_bounce.rs`,
       `ScrollBounce`'s doc; upstream #4441), so 0.13.0's rule (the innermost area keeps the whole gesture, at its ends
       too) is gone; the request for chaining at an edge is done upstream.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* GNOME hands the wheel on at once
+      (gnome.md E68); Windows and macOS do not (windows.md E95, macos.md E43; a trackpad's gesture on macOS was not
+      read). Left: the presets, units G2, W1 and M1.
 - [ ] [wish] (backlog 4829) Additional PRs as gaps are discovered during connector implementation
 - [ ] [error 0.8.4] (backlog 4830) Left open by the v0.5.9 showcase-layout work
       ([archive](archive/todo_v0.5.9_showcase-layout.md)):
@@ -5121,6 +5162,9 @@ folder's `prep/next-round-pending.md`, "Older defects moved to 0.8.4", and the l
       native-theme, then egui-widgets (gpui's and iced's drop-down rows not checked for an icon); size not
       estimated; checked: the closed entry `(sweep 3) egui-widgets' open drop-down fades a row's image`
       (docs/archive/todo_closed.md), egui-widgets writer 15's report; release in the sorting: 0.8.4.
+      *2027-01-01 (unit F4):* the measurement is there: a disabled row's icon looks as a list's, half opacity and grey
+      (K993, K1282). K1282 has the icon's place too: 3 from the row's left, 6 to the text, a row with a 16 px icon 32
+      high, the first 33. Whether the field holds these or the look alone is unit A1's and E3's question.
 - [ ] [error 0.8.4] egui-widgets keeps a key's wish for a menu's first row by a count of passes: `PATIENCE`, 8
       (`menu/current.rs`), an upper bound documented since 46e98053c, no source's number. To build: a check each
       pass whether the menu is still open, with no count: for a bar's menu egui's own popup state
@@ -5479,9 +5523,10 @@ a picture shows it and the code was not read for it.
       (`toggle_icon_colour`, `chrome.rs`). Crate: egui (showcase); size S; checked: the code at v0.8.3; unit: S3;
       sorted as "pending (535, 560, 607) side-panel toggle's icon"; release in the sorting: 0.8.4.
 - [ ] [error 0.8.4] The egui showcase's colour list opens at its top, not at its chosen row. No row read a GTK
-      drop-down opened on a late row; a list that shows its chosen row needs no source. Crate: egui (showcase); size
-      S; checked: undecided; unit: S3; sorted as "pending (572) the colour list opens at its top"; release in the
+      drop-down opened on a late row; a list that shows its chosen row needs no source. Crate: egui-widgets; size S;
+      checked: undecided; unit: E3; sorted as "pending (572) the colour list opens at its top"; release in the
       sorting: 0.8.4.
+      *2027-01-01:* the unit was S3; the fault is in the egui-widgets crate, so it is E3's.
 - [ ] [error 0.8.4] The egui showcase's text buttons stand 5 px higher than their neighbours: the bar's row grows
       while it is laid. Crate: egui (showcase); size S; checked: the pending list of 2026-12-30; unit: S3; sorted as
       "pending (566) text buttons 5 px higher, egui"; release in the sorting: 0.8.4.
@@ -5616,12 +5661,16 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       another. Crate: gpui; size M; checked: README; ios.md 74; macos.md 41 becomes 1, so macOS ends right.
       Way round: an accordion of our own, as 4718's arrow and 5634's header ask; release in the sorting:
       0.8.5.
-- [ ] [measure 0.8.4] (limits L43) gpui README, Limits: Scroll bounce is the toolkit's, by build target. Whether
+- [ ] [error 0.8.4] (limits L43) gpui README, Limits: Scroll bounce is the toolkit's, by build target. Whether
       Windows and GNOME stretch or light up at the end of a scrolled area was never read; kde-breeze states none
       (K79, K80), and the row is class D for it since 2026-12-23 (its KDE part closed in
       docs/archive/todo_closed.md). Crate: gpui, docs; size S; checked: Sources to read: WinUI `ScrollPresenter`
       overpan, GTK `GtkScrolledWindow` overshoot; no machine needed. egui's half is backlog.md 2589; release in the
       sorting: 0.8.3+0.8.4, the part left 0.8.4.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* GNOME: false, a glow at the edge
+      instead, for which the model has no field (gnome.md E66); Windows: by touch alone, not by the wheel (windows.md
+      E80); macOS: true, how far and by what curve [unknown] (macos.md E42). Left: the presets, units G2, W1 and M1,
+      and the widgets, unit K6.
 - [ ] [error 0.8.4] (limits L48) gpui README, Widget icons: A freedesktop icon is looked up at 16 px. An icon
       drawn larger than 16 px, or on a scaled display, is the 16 px drawing enlarged, where the theme has one
       of its own for that size. Crate: gpui; size M; checked: icons.rs `WIDGET_ICON_SIZE` = 16. gpui hands the
@@ -5663,7 +5712,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `render_th`; the tests `right_to_left_a_columns_told_index_is_its_laid_one`,
       `left_to_right_a_columns_told_index_is_its_own`; release in the sorting: -. `[toolkit]`: class U with no
       release, what was tried and what stopped it being the row's own (the rationale's C13).
-- [ ] [measure 0.8.4] (limits, design run 15: The rows end at the last column's far edge) gpui's tables right to
+- [ ] [error 0.8.4] (limits, design run 15: The rows end at the last column's far edge) gpui's tables right to
       left, under a theme whose rows run across the view (`list.rows_end_at_last_column` not `true`): The rows
       end at the last column's far edge, the header's empty area beside them, as under kde-breeze. Needs where
       a table's rows end on GNOME, macOS and Windows, left to right and right to left; kde-breeze, the one
@@ -5679,6 +5728,11 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       table/delegate.rs `render_last_empty_col`; `table.rs` `TablePlace`; release in the sorting: 0.8.4.
       *2027-01-01 (the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* the same fault, one entry: pending (72)
       tables right to left. Unit F1.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* GNOME's rows end at the last column's
+      far edge in both directions, as KDE's (gnome.md E58). WinUI has no table with columns (windows.md E102), and
+      what AppKit does with columns narrower than the view is [unknown], its last column filling the view by default
+      (macos.md E37). So no platform asks for rows that run on, and the route above is not needed. Left: GNOME's value
+      in the preset, unit G2.
 - [ ] [toolkit] (limits, design run 15: A `TablePlace` table's Control and a press turn the row over also
       where the application set `TableState::select_on_modifier_click(false)`) gpui's tables, Control and a
       press where the application turned modifier clicks off: A `TablePlace` table's Control and a press turn
@@ -5948,17 +6002,24 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       stops after 10 s, Windows' after about 4 (windows.md D37); egui's blinks on. Crate: egui; size S;
       checked: snapshot adwaita caret.blink_timeout_ms 10000; mapping.toml. Way round, not tried: the plugin
       switches the blink off after the time; release in the sorting: 0.8.4.
-- [ ] [measure 0.8.4] (limits L96) egui mapping document, `[unwritten]`: The fade at a scrolled area's edges.
+- [ ] [error 0.8.4] (limits L96) egui mapping document, `[unwritten]`: The fade at a scrolled area's edges.
       Whether GNOME, Windows and macOS fade an edge was not read; kde-breeze states none (K91), and the row is class
       D for it since 2026-12-23 (its KDE part closed in docs/archive/todo_closed.md). Crate: egui, docs; size S;
       checked: Sources to read: libadwaita `_scrolling.scss` (undershoot), WinUI; macOS 26 needs a capture
       (`tools/os-probe`, CI); release in the sorting: 0.8.3+0.8.4, the part left 0.8.4.
-- [ ] [measure 0.8.4] (limits L97) egui mapping document, `[unwritten]`: The underline of text being composed (input
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* none of the three fades an edge by
+      default: gnome.md E69, windows.md E81, macos.md E44. Left: `Some(false)` in the presets, units G2, W1 and M1,
+      and the widgets, unit K6.
+- [ ] [error 0.8.4] (limits L97) egui mapping document, `[unwritten]`: The underline of text being composed (input
       methods). What GTK, WinUI and AppKit draw was never read; kde-breeze states Qt's line (K92 to K94), and the
       row is class D for it since 2026-12-23 (its KDE part closed in docs/archive/todo_closed.md). Crate: egui,
       docs; size S; checked: matters for Chinese, Japanese and Korean input. Sources to read: GTK, WinUI; AppKit
       needs a Mac with an input method in use, which CI cannot give; release in the sorting: 0.8.3+0.8.4, the part
       left 0.8.4.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* GNOME draws no line (gnome.md E70);
+      macOS none either, but a fill behind the text, for which the model has no field (macos.md E45); Windows is
+      [unknown], its line is the system's edit control's (windows.md E83; limits.md has the row). Left: the presets,
+      units G2 and M1.
 - [ ] [toolkit] (limits, 2026-12-16: The row of a text egui's own `Button` or `Label` places) egui README,
       Limits: The row of a text egui's own `Button` or `Label` places. At scale 1 it stands 1 px low at 7 pt
       (Hack, Ubuntu Light) and at 13.5 pt (Hack), and on KDE's row (K188) at 9 and 10 pt; at 1.25, 1.5 and 2
@@ -6039,7 +6100,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       row's own (the rationale's C13).
 ### Limits: connectors/native-theme-egui-widgets/README.md
 
-- [ ] [measure 0.8.4] (limits, 2026-12-26: A Hebrew header title is measured narrower than Qt sizes its section)
+- [ ] [error 0.8.4] (limits, 2026-12-26: A Hebrew header title is measured narrower than Qt sizes its section)
       egui-widgets `QtWidth::Section`: probe Q56's "שם הקובץ" in the bold copy of Noto Sans 10 pt is 62 in Qt
       (K1117) and 57 in the crate, so a Hebrew column sized to its title is 5 px narrower; the other 33 labels
       agree. To read first: which face Qt draws the Hebrew letters in (Noto Sans has none) and its width there.
@@ -6047,6 +6108,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       out; review AR S2; release in the sorting: 0.8.3.
       *Retagged 2026-12-27* (no probe or measurement for 0.8.3: scope ruling 2026-12-27). `text.rs` `qt_width`
       measures by the crate's Qt rule in the face egui has; Qt's face for the Hebrew title is not read.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F4 has read it):* Qt draws the Hebrew letters in the
+      bold face its fallback gives (DejaVu Sans Bold here) and the space in the header's own; the width is the sum of
+      the glyphs' advances, each in the face that draws it: 61.71875, so 62 (K1280). Left: unit E3 measures a title
+      so, in the face egui's fallback gives, with no constant.
 - [ ] [toolkit] (limits, 2026-12-23: Below scale 1 what an application lays in a table's body cell, and where
       egui tests the pointer, stand up to half a device pixel off the cell's ground and lines) egui-widgets
       `table::Table`: the table draws its body in the header's frame (the ruling 3a); a cell's contents and its
@@ -6055,11 +6120,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       0.38.0 `src/table.rs`, read; the tests `below_one_the_body_is_drawn_in_the_headers_frame`,
       `below_one_a_scrolled_body_moves_its_rows_by_whole_device_pixels`; release in the sorting: -. `[toolkit]`:
       class U with no release, what was tried and what stopped it being the row's own (the rationale's C13).
-- [ ] [measure 0.8.4] (limits L105) egui-widgets README, Rendering notes: `switch.show_state_glyphs` is not
+- [ ] [error 0.8.4] (limits L105) egui-widgets README, Rendering notes: `switch.show_state_glyphs` is not
       drawn. No preset states it. macOS, iOS and GNOME have a setting that puts marks on switches; what each
       draws was not read. Crate: egui-widgets, gpui, iced, native-theme; size M; checked: snapshots: empty in
       all seven. Sources to read: libadwaita `_switch.scss` and the desktop's setting for it; `tools/os-probe`
       and `tools/ios-host` with the setting on (CI); release in the sorting: 0.8.4+0.8.5.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* WinUI draws no marks and has no
+      setting for them (windows.md E97); GNOME draws two when `show-status-shapes` is on (gnome.md E71). Left: unit G3
+      for GNOME, unit W1 for Windows. macOS has the setting, what its switch then draws is [unknown] (macos.md E46;
+      limits.md has the row). iOS is 0.8.5's.
 - [ ] [error 0.8.5] (limits L109) egui-widgets README, Limits: egui underlines a link on hover or focus
       whatever the theme states. A platform whose links have no line shows one under the pointer. Crate:
       egui-widgets; size S; checked: egui 0.38.0 widgets/hyperlink.rs:49; links.rs module text. The text can
@@ -6544,10 +6613,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       rationale's C13).
 ### Limits: README.md, native-theme/README.md, native-theme-build and the crates' first pages
 
-- [ ] [measure 0.8.4] (limits L152) native-theme README, Platform readers: Windows 10 gets `windows-11`, with
+- [ ] [error 0.8.4] (limits L152) native-theme README, Platform readers: Windows 10 gets `windows-11`, with
       a diagnostic. Whether WinUI 3 draws the same on Windows 10 was not read. Crate: native-theme; size S;
       checked: Source to read: Windows App SDK's notes on Windows 10 (corners, fonts). CI has no Windows 10
       machine; release in the sorting: 0.8.4.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* WinUI draws the same controls on
+      Windows 10; round them differ the window's corners and Mica, the icon font (Segoe MDL2 Assets) and the text's
+      family ("Segoe UI") (windows.md E98). Left: unit W2.
 - [ ] [error 0.8.5] (limits L154) native-theme README, Preset: `material-3` and `ios-13` have no reader; SF
       Symbols load on macOS alone. The README says both "are chosen explicitly", but `Preset::detect` gives
       them on Android and iOS. And on iOS the detected icon set is SF Symbols, which load on macOS alone, so
@@ -6568,12 +6640,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       Windows, Material) is played as a plain fade. Crate: gpui; size M; checked: gpui-component 0.13.0
       dialog/entrance.rs: SlideDown, Fade, FadeSlide, None. Way round: our own animation round the dialog's
       content; release in the sorting: 0.8.4.
-- [ ] [measure 0.8.4] (limits L175) Upstream receivers: One grace time keeps a tooltip visible and shows the next at
+- [ ] [error 0.8.4] (limits L175) Upstream receivers: One grace time keeps a tooltip visible and shows the next at
       once. What GNOME, Windows and macOS do between two tooltips was never read; kde-breeze states Qt's times (K82,
       K98), and the row is class D for it since 2026-12-23 (its KDE part closed in docs/archive/todo_closed.md).
       Crate: gpui, native-theme, docs; size S; checked: Sources to read: GTK, WinUI `ToolTipService`; AppKit by a
       recording (`tools/os-probe`). Beside backlog.md 2540; release in the sorting: 0.8.3+0.8.4, the part left
       0.8.4.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* GNOME and Windows: false, one goes and
+      the next appears in its own place (gnome.md E65, windows.md E94); macOS: true, the panel moves (macos.md E41).
+      Each row has the time to the next one. Left: the presets, units G2, W1 and M1.
 - [ ] [error 0.8.4] (limits L181) In the 0.8.x releases: The double-click time and the drag distance on
       Windows need new `unsafe`. Untrue, and the drag distance is the toolkit's: the reader's own safe wrapper
       gives it without new `unsafe`. The double-click half is backlog.md 5892. Crate: native-theme; size S;
@@ -6646,25 +6721,36 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       its toolkit's own hovered fill". iOS changes nothing there, and ios.md states the rest fill for every
       other control (17, 18) but not for this one (29, marked as fixed). Crate: native-theme; size S; checked:
       the comment; ios.md 17, 18, 29; release in the sorting: 0.8.5.
-- [ ] [measure 0.8.4] (limits L214) All builders, module text: A maximized or full-screen window is drawn as a
+- [ ] [error 0.8.4] (limits L214) All builders, module text: A maximized or full-screen window is drawn as a
       normal one. GNOME's and Windows' frames of a maximized, tiled or full-screen window were not read; kde-breeze
       states KWin's (K105 to K107), and the row is class D for it since 2026-12-23 (its KDE part closed in
       docs/archive/todo_closed.md). Crate: native-theme, gpui; size M; checked: Sources to read: libadwaita
       `_window.scss` (maximized, tiled), WinUI. The model asks for the state (`WindowState`); release in the
       sorting: 0.8.3+0.8.4, the part left 0.8.4.
-- [ ] [measure 0.8.4] (limits L215) All builders, module text: No control size has data. Small, mini and large
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* GNOME: maximized and full screen
+      square with no line and no shadow, tiled square with one line (gnome.md E72); Windows: corners 0 maximized or
+      snapped (windows.md E99). Left: the presets, units G2 and W1. Windows' line and shadow in those states, and all
+      of macOS's (macos.md E47; limits.md has the row), are [unknown].
+- [ ] [error 0.8.4] (limits L215) All builders, module text: No control size has data. Small, mini and large
       controls get the normal one's look. Crate: native-theme; size L; checked: The probe renders small and
       mini controls on macOS; the Windows compact sizes and GNOME's classes are in their sources. backlog.md
       3183 is the radius alone; release in the sorting: 0.8.4.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* Windows has no size per control, but
+      one compact set for a whole window (windows.md E100); GNOME no size classes, but a `.pill` and a `.circular`
+      button (gnome.md E73); macOS four sizes measured (macos.md E48). Left: units A1, G2 and M1.
 - [ ] [measure 0.8.5] (limits L217) presets/material.rs, module text: The seed runs at the standard contrast
       level. Android lets the user raise the contrast; the medium and high schemes of Material were not read.
       Crate: native-theme; size S; checked: Source to read: Material's colour utilities (`contrastLevel`) and
       Compose; no machine needed; release in the sorting: 0.8.5.
-- [ ] [measure 0.8.4] (limits L218) All builders, module text: Reduced motion changes nothing. What GNOME, Windows,
+- [ ] [error 0.8.4] (limits L218) All builders, module text: Reduced motion changes nothing. What GNOME, Windows,
       macOS, iOS and Material do with "reduce" was not read; kde-breeze's motion is KDE's (K109, K110), and the row
       is class D for it since 2026-12-23 (its KDE part closed in docs/archive/todo_closed.md). Crate: native-theme,
       connectors; size S; checked: Sources to read: libadwaita, WinUI, Apple's guideline. Goes with the motion
       tokens, backlog.md 3815; release in the sorting: 0.8.3+0.8.4+0.8.5, the parts left 0.8.4 and 0.8.5.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* with the animations off the changes
+      between states end at once on Windows (windows.md E101), GTK's short fades go on (gnome.md E74), macOS's sheets
+      come and go in one frame (macos.md E49); the spinner and the busy bar go on on all three. Left: the presets and
+      the widgets, units W1, G2, M1, M3 and K5. iOS's and Material's are 0.8.5's.
 - [ ] [wish] (limits, 2026-12-23: A plain list's hovered line at its rounded corners) the
       connectors' rounded edges: K306's list readings #e5e7e9 (light, at (5, 95)) and #1d2124 (dark, at
       (5, 76) and (4, 77)) are corner pixels of the rounded hover box (K461). Qt's thin line drawer cuts a
@@ -6891,7 +6977,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       checked: egui 0.38.0 `containers/frame.rs` and `style/`, epaint 0.38.0 `tessellator.rs` read; the
       output-hook trial; release in the sorting: -. `[toolkit]`: class U with no release, what was tried
       and what stopped it being the row's own (the rationale's C13).
-- [ ] [measure 0.8.4] (limits, design run 15: Ctrl with an arrow key and Page Up or Down step 10) the
+- [ ] [error 0.8.4] (limits, design run 15: Ctrl with an arrow key and Page Up or Down step 10) the
       connectors' number field, its keys and focus: Ctrl with an arrow key and Page Up or Down step 10, a step
       selects the whole number, and a press on an arrow gives the field the focus, under every theme. These
       are Qt Widgets' (K243); measure Windows, macOS and GNOME. Until then they are kept under every theme, as
@@ -6904,6 +6990,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `(KDE K264)` too, closed today into this one. Measured since: on GNOME Page Up and Page Down step ten and
       Control does nothing (GN-83.21), macOS is read too, Windows is not. gpui steps so only where the theme names
       KDE's behaviour, egui too; iced steps by ten with Control under every theme. Units K7, T4 and P9.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* WinUI's number field steps by 1 with
+      Up and Down and by 10 with Page Up and Page Down, Control changing nothing (windows.md E62; the rest of its keys
+      E63 to E67). What a text field selects when Tab enters it is [unknown] there (E68). Left: units A1, W1 and K7.
 - [ ] [toolkit] (limits, design run 15: A number is shown and read with `.` unless the application gives its
       separator) the connectors' number field, its decimal separator: A number is shown and read with `.`
       unless the application gives its separator. The model has no number locale: KDE's Qt writes and reads a
@@ -7673,20 +7762,6 @@ round 47, M1 and M3): the model states an editable combo box's padding as the te
 spec's §5 the menu's popover padding; O2 and O5 are closed as wrong findings (docs/archive/todo_closed.md). The
 entries below need a datum, a measurement or a ruling.
 
-- [ ] [measure 0.8.4] (KDE, sweep K6) An editable combo box's text inset, 1 px apart from the line edit's in
-      K246's ink: `widgets::ComboBox` lays its text in the text field's padding and line (`crate::input_padding`,
-      kde-breeze 7 and 1 at the leading edge, so the text's box 8 in), as core's `ComboBoxWidget` docs state
-      (`text_end_room`: an editable one's padding is the text field's, its line too; `edit_height`). K246
-      (kde-more.md, the table) reads the editable combo box's Latin text at L 9 and the line edit's at L 8, ink
-      columns, where its table notes that letters start 1 to 2 px inside their box, so a label's two figures may
-      differ by 1, and the two texts are not named the same: whether the 1 px holds is not settled. Probe Q37:
-      an editable `QComboBox`'s `lineEdit()` geometry and its caret's `cursorRect()` at the start, against a
-      `QLineEdit`'s, the same text, offscreen Breeze, 1 and 2. Where they differ, an [error 0.8.3] for core: a
-      `combo_box` datum for the editable field's text inset. Crate: native-theme, iced; size S; checked: K246,
-      K254, the review of iced round 47 (M1); release in the sorting: 0.8.3.
-      *Retagged 2026-12-27* (no probe or measurement for 0.8.3: scope ruling 2026-12-27). `widgets::ComboBox` takes
-      the text field's padding and line, as core's `ComboBoxWidget` doc states for an editable box; the 1 px needs
-      probe Q37's reading, which did not run.
 - [ ] [error 0.8.4] (sweep O1) A menu row's corners are the panel's where `menu.item` states none:
       `widgets::menu`'s `menu_look`, the `row` closure; it reaches every preset but kde-breeze. The datum:
       `menu.item` corners in each desktop preset (the phones' in 0.8.5). Crate: iced; size S; checked:
@@ -7703,6 +7778,9 @@ entries below need a datum, a measurement or a ruling.
       *2027-01-01 (the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* GNOME's heading is measured (GN-47: Bold 11
       at 0.55; unit G2), WinUI's is read in F1 (unit W1), macOS's colour comes from the captures (unit F5), else it
       becomes `[unknown]`.
+      *2027-01-01 (unit F1):* WinUI's menu has no heading (windows.md E79). GNOME's label and room are gnome.md E59,
+      unit G2; macOS's has a disabled item's colour and an item's height, its font's size and weight are [unknown]
+      (macos.md E31), unit M1.
 - [ ] [error 0.8.4] (sweep O6) A menu's columns borrow sizes where unstated: the icon's side the label's size,
       the submenu arrow's side the label's size, the check column the check box's side plus
       `menu.icon_text_gap`, the gap before the arrow `layout.widget_gap` (sweep K2): `widgets::menu`; every
@@ -7725,6 +7803,8 @@ entries below need a datum, a measurement or a ruling.
       period, or `iced_aw`'s own `Spinner`, which is an orbiting dot, not an arc, so it changes the widget drawn;
       not built in round 47. Crate: iced; size M; checked: reviews/sweep-unsourced-iced.md O11; release in the
       sorting: 0.8.4.
+      *2027-01-01 (unit F1):* the arcs are windows.md E71 (0 to 180 degrees, two speeds) and gnome.md E61 (2.4 to
+      103.5 degrees); macOS has spokes (macos.md E29). Left: units K2, W1, G2 and M1.
 - [ ] [error 0.8.4] (sweep O12) Unstated segment corners are computed concentric (`toolkit/styles.rs`
       `segment_from`, `inner(a, b)`: the outline's radius less its width and the larger padding), the
       connector's own rule; ios-13, both macOS, material-3 and windows-11. The datum:
@@ -8020,7 +8100,7 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       (`docs/todo_v0.7.1_model-completeness-spike-w-coverage.md` on `v0.8.0-rc1`, row TextControlBorderBrushDisabled:
       its high-contrast column names the brush itself, unresolved, no line), so the preset states no disabled outline
       of its own there and the rest outline stays.
-- [ ] [measure 0.8.4] (backlog 5806) **windows-11**'s elevation borders beyond their one colour (M4 N38, 2026-11-27): the preset states each
+- [ ] [error 0.8.4] (backlog 5806) **windows-11**'s elevation borders beyond their one colour (M4 N38, 2026-11-27): the preset states each
       as the colour of its three sides (P8); not stated: the edge side's colour, `ControlElevationBorderBrush`'s stop
       0.33 `ControlStrokeColorSecondary` #29000000 / #18FFFFFF at the bottom in light and the top in dark (the dark
       dictionary has no flip), `AccentControlElevationBorderBrush`'s `ControlStrokeColorOnAccentSecondary` #66000000 /
@@ -8035,6 +8115,8 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       and the edge) with a model reduction for one-colour toolkits waits for the maintainer
       (`.superpowers/sdd/v0.8.0-plan/M4/design/N38-elevation-borders.md`, option b). The combo box's
       `BackgroundSizing` under high contrast is not read.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; unit F1 has read it):* the combo box's fill ends inside its
+      line in every theme, high contrast too (windows.md E90). Left: the other borders above, unit W1.
 - [ ] [error 0.8.4] (backlog 5821) **macos-monterey / macos-tahoe**: under a palette the title bar keeps its measured fill (AppKit names no
       colour for `header_bg`); colours no palette slot names keep the preset's (alternate row, list header, field,
       button, pop-up, placeholder, hover fills); white text on a light explicit accent; the text selection under an
