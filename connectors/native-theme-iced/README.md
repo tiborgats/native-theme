@@ -2773,6 +2773,15 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   macos-golden-gate's selected tab and, in dark, its panels of a menu, a
   popover and a dialog, their left and right sides in another colour than
   the upper and lower.
+- **Several drawings in one layer on OpenGL:** where iced draws with `wgpu`
+  on OpenGL, of several drawings in one layer (a `canvas`, a `qr_code`) the
+  last alone is shown: `iced_aw`'s colour picker shows its strip of hues and
+  not its square of shades. `wgpu` copies a layer's drawings to the window
+  with the last one's clip still on (wgpu-hal 27.0.4 `src/gles/queue.rs`,
+  `ResolveAttachment`; mended by wgpu's pull request 11205, in no release up
+  to 31.0.1). A `Spinner` drawn in lines ends with a transparent pixel
+  clipped to no less than its layer, so that it and every drawing before it
+  are shown; a drawing after the layer's last spinner hides them as before.
 - **Whole pixels:** iced shares out a row's width in fractions, so a widget
   can start between two pixels. Under `window_scale_ruled` or
   `window_scale_ruled_at` where the theme

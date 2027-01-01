@@ -24629,7 +24629,9 @@ impl<Message> canvas::Program<Message> for ThemeSketch {
 /// on OpenGL wgpu copies the pass to what the window shows with the last
 /// mesh's scissor still on (wgpu-hal 27.0.4 `src/gles/queue.rs`,
 /// `ResolveAttachment`), which cuts the copy too: of several drawings in a
-/// layer the last alone is shown.
+/// layer the last alone is shown. wgpu's pull request 11205 mends it, merged
+/// on 2026-12-07 and in no release up to 31.0.1: this can go once iced uses a
+/// wgpu that holds it.
 struct WholeLayer;
 
 impl<Message> canvas::Program<Message> for WholeLayer {

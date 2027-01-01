@@ -223,6 +223,59 @@ fn a_wheel_grows_with_its_place() -> TestResult {
     Ok(())
 }
 
+/// An application's own canvas: a square of [`SIDE`] in blue.
+struct Square;
+
+impl canvas::Program<(), iced_core::Theme, iced::Renderer> for Square {
+    type State = ();
+
+    fn draw(
+        &self,
+        _state: &Self::State,
+        renderer: &iced::Renderer,
+        _theme: &iced_core::Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<canvas::Geometry> {
+        let mut frame = canvas::Frame::new(renderer, bounds.size());
+        frame.fill_rectangle(Point::ORIGIN, bounds.size(), Color::from_rgb8(0, 0, 255));
+        vec![frame.into_geometry()]
+    }
+}
+
+/// A canvas of the application's, two arcs and two wheels in one layer are
+/// all shown. On OpenGL, which the renderer `ICED_TEST_BACKEND` names `wgpu`
+/// draws on under `WGPU_BACKEND=gl`, without [`whole_layer`] the last wheel
+/// alone is.
+#[test]
+fn several_drawings_in_a_layer_are_all_shown() -> TestResult {
+    let wheel = SpinnerSpokes::new(0.25, 6.0 / SIDE, [1.0]);
+    let arc = stated(growing(ArcTurns::Middle));
+    let wheel = stated(SpinnerPatch::new().kind(SpinnerKind::Spokes).spokes(wheel));
+    let spinner = |r: &ResolvedTheme| -> Result<_, Unmapped> {
+        Ok(crate::spinner(r, IconSet::SfSymbols, None)?.view(Duration::from_secs(1), false))
+    };
+    let drawings = iced_widget::row![
+        iced_widget::canvas(Square).width(SIDE).height(SIDE),
+        spinner(&arc)?,
+        spinner(&wheel)?,
+        spinner(&arc)?,
+        spinner(&wheel)?,
+    ];
+    let mut window = Timed::new(drawings.into(), iced_core::Size::new(5.0 * SIDE, SIDE))?;
+    window.at(0, mouse::Cursor::Unavailable);
+    let coloured = |place: u32| {
+        let left = place * SIDE as u32;
+        (left..left + SIDE as u32)
+            .flat_map(|x| (0..SIDE as u32).map(move |y| (x, y)))
+            .filter(|at| window.px(*at) != WHITE)
+            .count()
+    };
+    let shown: Vec<usize> = (0..5).map(coloured).collect();
+    assert!(shown.iter().all(|count| *count > 0), "{shown:?}");
+    Ok(())
+}
+
 /// The kind `Spokes` with no wheel, or with one that cannot be drawn, is
 /// reported, never drawn as something else.
 #[test]

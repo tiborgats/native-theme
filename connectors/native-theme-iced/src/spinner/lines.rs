@@ -6,7 +6,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use std::sync::Arc;
 use std::time::Duration;
 
-use iced_core::{Color, Point, Radians, Rectangle, Theme, mouse};
+use iced_core::{Color, Point, Radians, Rectangle, Size, Theme, mouse};
 use iced_widget::canvas::{self, LineCap, Path, Stroke};
 use iced_widget::graphics::geometry;
 use native_theme::{SpinnerKind, SpinnerWidget};
@@ -132,7 +132,7 @@ where
             let (sin, cos) = self.start.sin_cos();
             let at = Point::new(center.x + radius * cos, center.y + radius * sin);
             frame.fill(&Path::circle(at, self.stroke_width / 2.0), self.color);
-            return vec![frame.into_geometry()];
+            return vec![frame.into_geometry(), whole_layer(renderer)];
         }
         let arc = Path::new(|path| {
             path.arc(canvas::path::Arc {
@@ -148,8 +148,29 @@ where
             LineCap::Butt
         };
         frame.stroke(&arc, stroke.with_color(self.color).with_line_cap(cap));
-        vec![frame.into_geometry()]
+        vec![frame.into_geometry(), whole_layer(renderer)]
     }
+}
+
+/// One transparent pixel clipped to no less than the layer it is drawn in,
+/// laid after a spinner's own lines, so that the drawings before it in the
+/// layer are shown on OpenGL.
+///
+/// iced_wgpu draws the meshes of a layer in one multisampled pass, each
+/// clipped by the scissor (iced_wgpu 0.14.0 `src/triangle.rs`, `render`), and
+/// on OpenGL wgpu copies the pass to what the window shows with the last
+/// mesh's scissor still on (wgpu-hal 27.0.4 `src/gles/queue.rs`,
+/// `ResolveAttachment`), which cuts the copy too: of several spinners in a
+/// layer the last alone was shown. wgpu's pull request 11205 mends it, merged
+/// on 2026-12-07 and in no release up to 31.0.1: this can go once iced uses a
+/// wgpu that holds it.
+fn whole_layer<Renderer: geometry::Renderer>(renderer: &Renderer) -> canvas::Geometry<Renderer> {
+    /// Farther than any layer reaches from a widget in it, in logical pixels.
+    const FAR: f32 = 100_000.0;
+    let everywhere = Rectangle::new(Point::new(-FAR, -FAR), Size::new(2.0 * FAR, 2.0 * FAR));
+    let mut frame = canvas::Frame::with_bounds(renderer, everywhere);
+    frame.fill_rectangle(Point::ORIGIN, Size::new(1.0, 1.0), Color::TRANSPARENT);
+    frame.into_geometry()
 }
 
 /// The wheel of spokes a theme states (`spinner.spokes`), its lengths in
@@ -239,7 +260,7 @@ where
                 );
             }
         }
-        vec![frame.into_geometry()]
+        vec![frame.into_geometry(), whole_layer(renderer)]
     }
 }
 
