@@ -95,6 +95,7 @@ mod slider_qt;
 mod spin_box;
 mod spinner;
 mod spinner_lines;
+mod switch_track;
 mod tab_rows;
 #[cfg(feature = "tables")]
 mod table;
