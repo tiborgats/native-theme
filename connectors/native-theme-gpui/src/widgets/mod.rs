@@ -802,6 +802,19 @@ fn focus_seen(
     window: &mut Window,
     cx: &mut App,
 ) -> Option<bool> {
+    focus_seen_pressed(key, focused, false, window, cx)
+}
+
+/// [`focus_seen`] for a control whose press gives it the focus: one that was
+/// pressed since its last render with a key as the input before
+/// (`after_key`) has the focus as by that key.
+fn focus_seen_pressed(
+    key: impl Into<ElementId>,
+    focused: bool,
+    after_key: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<bool> {
     let state = window.use_keyed_state(key, cx, |window, cx| {
         regained_focus_by_no_key(window, cx, |seen: &mut FocusVisible| {
             seen.keyboard = false;
@@ -810,7 +823,9 @@ fn focus_seen(
     });
     let last = *state.read(cx);
     let mut seen = last;
-    if focused && !last.focused {
+    if focused && after_key {
+        seen.keyboard = true;
+    } else if focused && !last.focused {
         seen.keyboard = window.last_input_was_keyboard();
     } else if !focused {
         seen.keyboard = false;

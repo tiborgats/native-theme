@@ -13,11 +13,12 @@ use native_theme::FocusIndicator;
 
 use super::frame::{Fade, Motion};
 
-/// When a key was pressed last in each open window, a modifier alone being
-/// none, heard from the first [`apply`](crate::apply) on: a ring first drawn
-/// later, as the program moves the focus, counts from it too.
+/// When a key was pressed last in each open window, and how many were, a
+/// modifier alone being none, heard from the first [`apply`](crate::apply)
+/// on: a ring first drawn later, as the program moves the focus, counts from
+/// it too.
 struct Presses {
-    last: HashMap<WindowId, Instant>,
+    last: HashMap<WindowId, (Instant, u64)>,
     _heard: [Subscription; 2],
 }
 
@@ -32,7 +33,10 @@ pub(crate) fn hear_presses(cx: &mut App) {
         if !event.keystroke.is_modifier_key() && cx.has_global::<Presses>() {
             let now = cx.background_executor().now();
             let window = window.window_handle().window_id();
-            cx.global_mut::<Presses>().last.insert(window, now);
+            let last = cx.global_mut::<Presses>().last.entry(window);
+            let (at, count) = last.or_insert((now, 0));
+            *at = now;
+            *count = count.wrapping_add(1);
         }
     });
     let closed = cx.on_window_closed(|cx, window| {
@@ -44,6 +48,14 @@ pub(crate) fn hear_presses(cx: &mut App) {
         last: HashMap::new(),
         _heard: [keys, closed],
     });
+}
+
+/// How many key presses were heard in `window` so far ([`Presses`]); `None`
+/// before the first.
+pub(super) fn key_presses(window: &Window, cx: &App) -> Option<u64> {
+    let id = window.window_handle().window_id();
+    let (_, count) = cx.try_global::<Presses>()?.last.get(&id)?;
+    Some(*count)
 }
 
 /// How long a ring or a line stays, where its theme states a time.
@@ -216,8 +228,8 @@ impl LastKey {
         let now = cx.background_executor().now();
         let pressed = cx
             .try_global::<Presses>()
-            .and_then(|presses| presses.last.get(&self.window).copied())
-            .unwrap_or(now);
+            .and_then(|presses| presses.last.get(&self.window))
+            .map_or(now, |(at, _)| *at);
         let left = self
             .after
             .saturating_sub(now.saturating_duration_since(pressed));

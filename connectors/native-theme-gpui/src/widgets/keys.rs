@@ -42,9 +42,12 @@ pub(super) const WIN_EDITABLE: &str = "NativeOpensBothWays";
 pub(super) const DATE_FIELD: &str = "NativeOpens NativeSteps";
 /// An editable drop-down's field and arrow.
 pub(super) const EDITABLE: &str = "NativeEditable";
-/// The same under GNOME's rules, whose Alt+Down opens the list and whose Up
-/// and Down take a word (gnome-rows.md GN-92.26).
+/// The same under GNOME's rules, whose Alt+Down opens the list and whose Up,
+/// Down and page keys take a word (gnome-rows.md GN-92.26, GN-92.31).
 pub(super) const GTK_EDITABLE: &str = "NativeTakesWords";
+/// Its arrow, whose Enter opens the list, and whose Home and End take the
+/// first and the last word.
+pub(super) const GTK_EDIT_ARROW: &str = "NativePresses NativeTakesEnds";
 /// An open calendar or another popup with more than one place for the focus.
 pub(super) const POPUP: &str = "NativePopup";
 /// An open list or menu, whose rows are one place for the focus.
@@ -127,7 +130,7 @@ pub(super) const SPIN_STEPS: &str = "NativeSpin NativeSpinKeys";
 pub(super) const MAC_FIELD: &str = "NativeMacField";
 
 /// The keys of each name in the contexts.
-const CLAIMED: [(&str, &[&str]); 23] = [
+const CLAIMED: [(&str, &[&str]); 24] = [
     (
         "NativeSpin",
         &["pageup", "pagedown", "secondary-up", "secondary-down"],
@@ -141,7 +144,11 @@ const CLAIMED: [(&str, &[&str]); 23] = [
         &["alt-up", "alt-down", "f4", "pageup", "pagedown"],
     ),
     ("NativePopUpButton", &["down", "alt-down"]),
-    ("NativeTakesWords", &["up", "down", "alt-down"]),
+    (
+        "NativeTakesWords",
+        &["up", "down", "alt-down", "pageup", "pagedown"],
+    ),
+    ("NativeTakesEnds", &["home", "end"]),
     ("NativeStepsFocus", &["up", "down"]),
     ("NativeOpensBothWays", &["alt-up", "alt-down", "f4"]),
     ("NativeWalks", &["space", "up", "down", "home", "end"]),

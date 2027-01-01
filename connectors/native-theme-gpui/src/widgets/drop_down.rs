@@ -43,8 +43,8 @@ use super::list_select::{in_view, page_row};
 use super::popup::{Inert, QtPlaced};
 use super::{
     ButtonIcon, FrameParts, LabelFont, ListRow, Mark, OwnTrigger, Part, PartBounds, PartFrame,
-    RingHomes, ScrollBars, ThemeSource, at_opacity, colour_at, focus_seen, item_opacity,
-    item_picture_opacity, keys, length, list_row, shadows,
+    RingHomes, ScrollBars, ThemeSource, at_opacity, colour_at, focus_seen, focus_seen_pressed,
+    item_opacity, item_picture_opacity, keys, length, list_row, shadows,
 };
 use crate::{Mapped, Unmapped};
 
@@ -562,6 +562,16 @@ pub struct DropDownState<D: SearchableListDelegate> {
     /// Whether the edits told now are an undo's, a redo's or a paste's
     /// ([`Self::edits_untyped`]).
     untyped: bool,
+    /// The text last typed in GNOME's editable box, which is no row's, one's
+    /// title too, until a row is chosen ([`Self::gtk_at`]).
+    typed: Option<SharedString>,
+    /// The key presses heard as a button was pressed last in the window of
+    /// GNOME's editable box ([`Self::pointer_pressed`]).
+    keys_heard: Option<u64>,
+    /// Whether a key was the input before that press.
+    after_key: bool,
+    /// Whether the arrow was pressed so since it was drawn last.
+    arrow_after_key: bool,
     /// The focus on a row of GNOME's searched list, which its search field
     /// has given up ([`Self::gtk_key`]).
     rows_focus: FocusHandle,
@@ -680,6 +690,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             stands_for: None,
             taken: SharedString::default(),
             untyped: false,
+            typed: None,
+            keys_heard: None,
+            after_key: false,
+            arrow_after_key: false,
             rows_focus: cx.focus_handle(),
             arrow_focus: cx.focus_handle(),
             searchable: false,
@@ -747,6 +761,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             })
             .collect();
         self.selection = selection;
+        self.typed = None;
         let cursor = self.selection.first().map(|(ix, _)| *ix);
         self.sync(cursor, window, cx);
         cx.notify();
@@ -994,13 +1009,23 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         }
     }
 
+    /// A button is pressed anywhere in the window of GNOME's editable box,
+    /// before the press reaches anything.
+    fn pointer_pressed(&mut self, window: &Window, cx: &App) {
+        let heard = super::ring_stay::key_presses(window, cx);
+        self.after_key = std::mem::replace(&mut self.keys_heard, heard) != heard;
+    }
+
     /// The arrow of an editable box is pressed: under GNOME's rules the focus
-    /// goes to it and the release opens the list (gnome-rows.md GN-92.22),
+    /// goes to it, with its ring where a key was the input before (gnome-rows.md
+    /// GN-92.28), and the release opens the list (GN-92.22),
     /// under WinUI 3's the release alone does all (windows.md E60, W-127),
     /// else the press opens it.
     fn arrow_pressed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if gtk(cx) {
+            self.arrow_after_key = self.after_key;
             self.arrow_focus.focus(window, cx);
+            cx.notify();
         } else if !winui(cx) {
             self.toggle(window, cx);
         }
@@ -1144,6 +1169,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             self.set_open(false, window, cx);
             self.leaving &= !searched;
             if let Some(input) = self.edit.clone() {
+                self.typed = None;
                 let title = item.title();
                 if winui(cx) {
                     self.write(title, Some(at), window, cx);
@@ -1567,8 +1593,8 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     }
 
     /// An edit of an editable combo box's text. Under GNOME's rules no row is
-    /// the chosen one once the text is not its title (gnome-rows.md
-    /// GN-92.27), which nobody is told.
+    /// the chosen one any more (gnome-rows.md GN-92.27), also where the text
+    /// is a row's title (GN-92.32), which nobody is told.
     ///
     /// WinUI 3's (windows.md E58, E106, E123): text typed, an input method's too, wherever it was, completes
     /// the whole to the first enabled row that begins so, that row's own
@@ -1584,8 +1610,8 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         cx: &mut Context<Self>,
     ) {
         if gtk(cx) {
-            let text = input.read(cx).value();
-            if self.title().is_some_and(|title| title != text) {
+            self.typed = Some(input.read(cx).value());
+            if !self.selection.is_empty() {
                 self.unchoose(cx);
                 self.sync(self.selected_index(), window, cx);
                 cx.notify();
@@ -1758,16 +1784,41 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         self.choose_other(target, window, cx);
     }
 
-    /// Up or Down on GNOME's closed editable box, in its text or on its arrow:
-    /// the word before or after is taken, nothing of it selected, the caret
-    /// at its start, and the focus stays (gnome-rows.md GN-92.23, GN-92.26).
-    /// At either end, and from a text that is no row's, as
-    /// [`neighbour`](Self::neighbour) goes: not measured.
-    fn gtk_step(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {
+    /// Where the word of GNOME's editable box stands in `rows`: at no row
+    /// where the text was typed (gnome-rows.md GN-92.32), else, as the
+    /// application set it, at the chosen row where that one has its title, or
+    /// the first that has.
+    fn gtk_at(&self, rows: &[(IndexPath, bool)], cx: &App) -> Option<usize> {
+        let text = self.edit.as_ref()?.read(cx).value();
+        if self.typed.as_ref() == Some(&text) {
+            return None;
+        }
+        let is = |ix: IndexPath| self.title_at(ix, cx).as_ref() == Some(&text);
+        let chosen = self.chosen_at(rows);
+        chosen
+            .filter(|at| rows.get(*at).is_some_and(|(ix, _)| is(*ix)))
+            .or_else(|| rows.iter().position(|(ix, _)| is(*ix)))
+    }
+
+    /// Up, Down, Page Up, Page Down, Home or End on GNOME's closed editable
+    /// box, in its text or on its arrow: the enabled word before or after is
+    /// taken, the last or the first where the text is no row's, or the first
+    /// or the last of all, nothing of it selected, the caret at its start,
+    /// and the focus stays; with no such word nothing happens (gnome-rows.md
+    /// GN-92.23, GN-92.26, GN-92.31, GN-92.32, GN-92.35).
+    fn gtk_step(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
         let rows = self.rows(cx);
-        let chosen = self.selected_index();
-        let target = Self::neighbour(&rows, self.chosen_at(&rows), forward);
-        let Some(ix) = target.filter(|ix| Some(*ix) != chosen) else {
+        let at = self.gtk_at(&rows, cx);
+        let enabled = |(ix, on): &(IndexPath, bool)| on.then_some(*ix);
+        let target = match (key, at) {
+            ("down", _) => Self::neighbour(&rows, at, true),
+            ("up", Some(_)) => Self::neighbour(&rows, at, false),
+            ("pageup" | "home", _) => rows.iter().find_map(enabled),
+            ("up" | "pagedown" | "end", _) => rows.iter().rev().find_map(enabled),
+            _ => None,
+        };
+        let here = at.and_then(|at| rows.get(at)).map(|(ix, _)| *ix);
+        let Some(ix) = target.filter(|ix| Some(*ix) != here) else {
             return;
         };
         self.choose_then(ix, Then::Leave, window, cx);
@@ -1777,20 +1828,21 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     }
 
     /// A key on GNOME's closed editable box that its text has no action for
-    /// (gnome-rows.md GN-92.26): Alt+Down opens the list, and on the arrow Up
-    /// and Down take a word as in the text. Space and Enter there are gpui's
-    /// click. Whether it took the key.
+    /// (gnome-rows.md GN-92.26, GN-92.31): Alt+Down opens the list, Page Up
+    /// and Page Down take a word, and on the arrow Up, Down, Home and End
+    /// too. Space and Enter there are gpui's click. Whether it took the key.
     fn gtk_edit_key(
         &mut self,
         event: &KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        let on_arrow = self.arrow_focus.is_focused(window);
         match event.keystroke.key.as_str() {
             "down" if opens(event) => self.set_open(true, window, cx),
-            key @ ("up" | "down") if !event.keystroke.modifiers.modified() => {
-                self.gtk_step(key == "down", window, cx);
-            }
+            _ if event.keystroke.modifiers.modified() => return false,
+            key @ ("up" | "down" | "pageup" | "pagedown") => self.gtk_step(key, window, cx),
+            key @ ("home" | "end") if on_arrow => self.gtk_step(key, window, cx),
             _ => return false,
         }
         true
@@ -2383,8 +2435,8 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
         let winui = winui(cx);
         let hover = follows.then(|| {
             Rc::new(cx.listener(move |list, _: &MouseMoveEvent, window, cx| {
-                if gtk {
-                    list.delegate_mut().pointed = Some(ix);
+                if gtk && list.delegate_mut().pointed.replace(ix) != Some(ix) {
+                    cx.notify();
                 }
                 if winui {
                     let rows = list.delegate_mut();
@@ -2414,10 +2466,10 @@ impl<D: SearchableListDelegate> ListDelegate for Rows<D> {
             first: self.indices(cx).next() == Some(ix),
             icon: self.icon_of(ix),
             unlit: self.unlit,
-            pointed: if gtk {
+            pointed: if entry {
                 self.cursor == Some(ix) && !self.unlit
             } else {
-                winui && self.pointed == Some(ix)
+                (gtk || winui) && self.pointed == Some(ix) && !self.unlit
             },
             content,
             hover,
@@ -2491,9 +2543,9 @@ struct DropRow {
     /// Whether it is drawn as any other row while it is the current one
     /// ([`Rows`]).
     unlit: bool,
-    /// Whether it is drawn as the pointer's: WinUI 3's pointer lights it
-    /// ([`Rows`]), or it is GNOME's current one, which the pointer makes it,
-    /// and in an editable box's list the keys too (gnome-rows.md GN-83.6,
+    /// Whether it is drawn as the pointer's: WinUI 3's or GNOME's pointer
+    /// lights it ([`Rows`]), or it is the current one of a GNOME editable
+    /// box's list, which the keys light too (gnome-rows.md GN-83.6,
     /// GN-92.27).
     pointed: bool,
     content: AnyElement,
@@ -3620,6 +3672,21 @@ fn wheel_steps<D: SearchableListDelegate>(
     )
 }
 
+/// A canvas that tells `state` of every button pressed in the window, before
+/// the press reaches anything ([`DropDownState::pointer_pressed`]).
+fn presses_heard<D: SearchableListDelegate>(state: Entity<DropDownState<D>>) -> gpui::Canvas<()> {
+    canvas(
+        |_, _, _| {},
+        move |_, (), window, _| {
+            window.on_mouse_event(move |_: &MouseDownEvent, phase, window, cx| {
+                if phase == gpui::DispatchPhase::Capture {
+                    state.update(cx, |s, cx| s.pointer_pressed(window, cx));
+                }
+            });
+        },
+    )
+}
+
 /// An editable combo box (0.8.3 spec, the gpui part, G8; design run 9,
 /// ruling 12): a text field over an `InputState` with the arrow of a
 /// [`DropDownState`]'s list at its end.
@@ -3664,17 +3731,21 @@ fn wheel_steps<D: SearchableListDelegate>(
 ///   list and Alt+Down does not (macos-rows.md F2I-5.2); where it is
 ///   unstated, every key is the text's. On the open list, as [`DropDown`]'s.
 ///   Where it is GNOME's, whose older `GtkComboBox` has such a control
-///   (gnome-rows.md GN-92.22 to GN-92.29), the press on the arrow takes the
+///   (gnome-rows.md GN-92.22 to GN-92.35), the press on the arrow takes the
 ///   focus to it, from the text too, and the release on it opens the list,
-///   its first row the current one, drawn as the pointer's, whatever is
-///   chosen, from which Up and Down go on and which Return takes; a row is
+///   its first enabled row the current one, drawn as the pointer's, whatever
+///   is chosen, from which Up and Down go on and which Return takes; a row is
 ///   taken at the press; a press beside the open list, on the arrow too,
-///   closes it and does nothing else; as the list closes the focus goes to
-///   the text, all of it selected. On the closed one Alt+Down opens the
-///   list, from the text or the arrow, which is the Tab stop after the text
-///   and which Space and Return open it from too; Up and Down take the word
-///   before or after, and F4 does nothing. A text typed is no row's any
-///   more, unless it is the chosen one's title. Where it is WinUI 3's (windows.md E58,
+///   closes it, and the left button's or a finger's does nothing else; as the
+///   list closes the focus goes to the text, all of it selected. On the
+///   closed one Alt+Down opens the list, from the text or the arrow, which is
+///   the Tab stop after the text and which Space and Return open it from too;
+///   Up and Down take the enabled word before or after, without wrapping,
+///   Page Up and Page Down the first and the last, Home and End too on the
+///   arrow alone, and F4 does nothing. A text typed is no row's any more,
+///   also where it is a row's title: Down then takes the first word and Up
+///   the last; one the application set is the row's of that title. Where it
+///   is WinUI 3's (windows.md E58,
 ///   E60, E104, E106) Up, Down, with Alt or without, and F4 open the list,
 ///   and the arrow does at the release, and closes the open one so too, the
 ///   text focused and all of it selected then, or with a finger the caret at
@@ -3772,6 +3843,8 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
                 let text = input.read(cx).value();
                 s.searched = text.clone();
                 s.taken = text;
+                s.typed = None;
+                s.keys_heard = super::ring_stay::key_presses(window, cx);
                 s.edited = vec![
                     cx.subscribe_in(&input, window, DropDownState::on_edit),
                     cx.subscribe_in(&input, window, DropDownState::on_typed),
@@ -3806,7 +3879,9 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         let (gtk, winui) = (gtk(cx), winui(cx));
         let arrow_focus = state.read(cx).arrow_focus.clone();
         let on_arrow = gtk && !disabled && arrow_focus.is_focused(window);
-        let by_key = focus_seen((id.clone(), "arrow-focus-visible"), on_arrow, window, cx);
+        let after_key = state.update(cx, |s, _| std::mem::take(&mut s.arrow_after_key));
+        let seen = (id.clone(), "arrow-focus-visible");
+        let by_key = focus_seen_pressed(seen, on_arrow, after_key, window, cx);
         let fade = super::ring_fade::RingFade::of((id.clone(), "arrow-focus-ring"), window, cx);
         let ring = ThemeSource::of(cx)
             .zip(by_key.filter(|_| !open))
@@ -3899,7 +3974,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
             // The stop after the text (GN-92.26).
             .when(gtk && !disabled, |a| {
                 a.track_focus(&arrow_focus.clone().tab_stop(true))
-                    .key_context(keys::LINK)
+                    .key_context(keys::GTK_EDIT_ARROW)
             })
             .when(!disabled && (!open || winui), |a| {
                 let clicked = pressed.clone();
@@ -4043,6 +4118,9 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
             .when(winui && (open || focused), |d| {
                 d.child(wheel_steps(state.clone()).absolute().inset_0())
             })
+            .when(gtk, |d| {
+                d.child(presses_heard(state.clone()).absolute().size_0())
+            })
             .children(panel)
     }
 }
@@ -4118,11 +4196,11 @@ fn gtk_editing<D: SearchableListDelegate>(
     field
         .capture_action(move |_: &MoveUp, window, cx| {
             cx.stop_propagation();
-            up.update(cx, |s, cx| s.gtk_step(false, window, cx));
+            up.update(cx, |s, cx| s.gtk_step("up", window, cx));
         })
         .capture_action(move |_: &MoveDown, window, cx| {
             cx.stop_propagation();
-            down.update(cx, |s, cx| s.gtk_step(true, window, cx));
+            down.update(cx, |s, cx| s.gtk_step("down", window, cx));
         })
         .on_key_down(move |event: &KeyDownEvent, window, cx| {
             if keys.update(cx, |s, cx| s.gtk_edit_key(event, window, cx)) {

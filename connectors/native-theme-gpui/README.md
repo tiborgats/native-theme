@@ -1229,12 +1229,14 @@ if let Some(anim) = load_icon_indicator(resolved.icons.set, resolved.icons.theme
   `SelectingTree`, a `Sidebar`, a `Menu`, a `MenuBar`, a `DropDown`, an
   `EditableDropDown`, a number field (not macOS's) and a text field (macOS's
   alone) answer the keys and the buttons as measured or read there
-  (gnome-rows.md GN-23, GN-27 to GN-29, GN-83, GN-84, GN-86, GN-89, GN-92.22 to GN-92.29;
+  (gnome-rows.md GN-23, GN-27 to GN-29, GN-83, GN-84, GN-86, GN-89, GN-92.22 to GN-92.35;
   macos-rows.md F2I, MENUS, MAC-57; windows.md E35 to E67, E103 to E109, E116 to E126;
-  windows-rows.md W-127). Up
-  and Down in GNOME's `EditableDropDown` whose text is no row's take the first
-  row and none, which was not measured. Its arrow's fills and the line between
-  it and the text, which adwaita's theme does not state, are not drawn. A
+  windows-rows.md W-127). In
+  GNOME's `EditableDropDown` a typed text is no row's, also where it is a
+  row's title, and a text the application sets is the row's of that title.
+  Its arrow's fills change at once, where adwaita's theme states 200 ms, and
+  the line between the arrow and the text, which the theme does not state, is
+  not drawn. A
   key of a closed control that was not measured does what it does where the
   theme states nothing; an open menu or list keeps it, an application's
   shortcut alone going on. Only the keys of Windows' and GNOME's menus, the
