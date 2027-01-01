@@ -2030,8 +2030,9 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
         |ui, list, reg| {
             ui.set_max_width(BASIC_WIDE);
             scroll = ui.spacing().scroll;
-            let kept_id = egui::Id::unique("basic/list/kept");
-            let height_id = egui::Id::unique("basic/list/height");
+            // by the scope the list keeps its selection in: one laid in another has kept none yet
+            let kept_id = ui.scope_id().with("basic/list/kept");
+            let height_id = ui.scope_id().with("basic/list/height");
             let (kept, height) = ui.data(|d| {
                 (
                     d.get_temp::<Option<usize>>(kept_id),
