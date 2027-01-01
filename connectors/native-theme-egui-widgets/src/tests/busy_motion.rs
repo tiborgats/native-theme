@@ -3,6 +3,7 @@
 //! two segments (windows.md E69).
 
 use super::busy::repaint_delay;
+use super::pixels::Picture;
 use super::*;
 
 use std::time::Duration;
@@ -120,6 +121,46 @@ fn segments_lie_on_a_groove_only_where_it_has_a_fill() -> TestResult {
         assert!(alike(&drawn, whole), "{motion} {rule}: {drawn:?}");
         let (fill, _) = pieces(&ctx, 8.75, RED)?;
         assert_eq!(fill.len(), 1, "{motion} {rule}");
+    }
+    Ok(())
+}
+
+/// A piece 2 wide at either round end of the bar, 8 high, stays in the groove's outline, whether
+/// the fill begins to grow there or a segment comes in or goes out past it: the bar's corner shows
+/// the ground, its middle the fill. Without the cut the piece is a box as high as the bar there,
+/// its corners 1 round at most.
+#[test]
+fn a_short_piece_stays_in_the_bars_round_end() -> TestResult {
+    let segment = "indeterminate_period_ms = 1000\nbusy_motion = { segments = [\
+        { length = 0.5, from = -0.5, to = 1.0, start_ms = 0, end_ms = 1000, \
+        timing = \"linear\" }] }\n";
+    for (motion, time, at_start) in [
+        (GROW, (4.0 + 0.25 * 0.01) * 1.9, true),
+        (GROW, (4.0 + 0.25 * 1.99) * 1.9, false),
+        (segment, 8.0 + 0.01 / 1.5, true),
+        (segment, 8.0 + 1.49 / 1.5, false),
+    ] {
+        let ctx = installed(&theme(motion));
+        let _ = pieces(&ctx, time - 0.5, RED)?;
+        let (out, bar) = response(&ctx, at(time), |ui: &mut egui::Ui| {
+            ui.add(ProgressBar::busy().desired_width(WIDTH))
+        });
+        let rect = bar.rect;
+        let picture = Picture::of(&ctx, out.shapes);
+        let shown = |from_end: f32, y: f32| {
+            let x = if at_start {
+                rect.left() + from_end
+            } else {
+                rect.right() - from_end
+            };
+            picture.at(egui::Color32::GREEN, egui::pos2(x, y))
+        };
+        let middle = shown(1.0, rect.center().y);
+        assert!(middle.r() > 128, "{motion} {time}: {middle:?} in {rect:?}");
+        for y in [rect.top() + 0.5, rect.bottom() - 0.5] {
+            let corner = shown(0.5, y);
+            assert_eq!(corner, egui::Color32::GREEN, "{motion} {time}");
+        }
     }
     Ok(())
 }

@@ -367,7 +367,7 @@ impl Outline {
     }
 
     /// A box and its corners' radii.
-    fn radii(self) -> Option<(egui::Rect, egui::epaint::CornerRadiusF32)> {
+    pub(crate) fn radii(self) -> Option<(egui::Rect, egui::epaint::CornerRadiusF32)> {
         match self {
             Self::Box(rect, corners) => Some((rect, corners.into())),
             Self::Rounded(rect, radius) => {

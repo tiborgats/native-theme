@@ -127,8 +127,20 @@ fn paint(
         None => egui::Stroke::NONE,
     };
     let fill = AsOne::shown(as_one, under, fill);
+    let painter = ui.painter();
+    let whole = RoundBox::of(painter, rect, bar.radius_in(rect));
+    // a segment goes on past the bar's end, which cuts it; the other motions stop there
+    let goes_on = moved.is_some()
+        && matches!(r.progress_bar.busy_motion, Some(BusyMotion::Segments(_)))
+        && rect.width() > 0.0;
     for [from, to] in moved.unwrap_or_else(|| vec![[0.0, 1.0]]) {
-        let [from, to] = [from, to].map(|share| rect.width() * share);
+        let past = |cut: bool| {
+            if cut && goes_on { rect.height() } else { 0.0 }
+        };
+        let (from, to) = (
+            rect.width() * from - past(from <= 0.0),
+            rect.width() * to + past(to >= 1.0),
+        );
         let along = if r.context.direction == Direction::Rtl {
             rect.right() - to..=rect.right() - from
         } else {
@@ -138,12 +150,100 @@ fn paint(
         let radius = reads::radius(&part, Some(piece.width()), Some(piece.height()))
             .filter(|radius| radius.is_finite())
             .unwrap_or_else(|| bar.radius_in(rect));
+        let cut = RoundBox::of(painter, piece, radius)
+            .zip(whole)
+            .and_then(|(piece, whole)| piece.cut_to(whole));
+        if let Some(points) = cut {
+            // none where the piece is thinner than egui lays
+            if points.len() > 2 {
+                let line = egui::epaint::PathStroke::from(line).inside();
+                painter.add(egui::Shape::convex_polygon(points, fill, line));
+            }
+            continue;
+        }
         Outline::Box(piece, radius.into()).paint_at(
-            ui.painter(),
+            painter,
             Some(fill),
             line,
             (under_line(&part), line_inset(&part)),
         );
+    }
+}
+
+/// How far apart two places of an outline may be and count as one: half the grid egui lays
+/// rectangles on.
+const ONE_PLACE: f32 = 0.5 * egui::emath::GUI_ROUNDING;
+
+/// The straight pieces a quarter circle is drawn in where a piece is cut to the bar.
+const ARC_PIECES: u8 = 8;
+
+/// A box with four like corners, as egui lays it.
+#[derive(Clone, Copy, Debug)]
+struct RoundBox {
+    rect: egui::Rect,
+    /// At most half the shorter side.
+    radius: f32,
+}
+
+impl RoundBox {
+    fn of(painter: &egui::Painter, rect: egui::Rect, radius: f32) -> Option<Self> {
+        let outline = Outline::Box(rect, radius.into()).snapped(painter);
+        let (rect, corners) = outline.radii()?;
+        let most = 0.5 * rect.width().min(rect.height());
+        Some(Self {
+            rect,
+            radius: corners.nw.min(most),
+        })
+    }
+
+    /// Half its height at `x`.
+    fn half_height(self, x: f32) -> f32 {
+        let from_end = (x - self.rect.left()).min(self.rect.right() - x);
+        let in_corner = (self.radius - from_end).clamp(0.0, self.radius.max(0.0));
+        let arc = (self.radius * self.radius - in_corner * in_corner).sqrt();
+        0.5 * self.rect.height() - self.radius + arc
+    }
+
+    /// Where its height changes: along the arcs at its two ends.
+    fn places(self) -> impl Iterator<Item = f32> {
+        (0..=ARC_PIECES).flat_map(move |piece| {
+            let turned = std::f32::consts::FRAC_PI_2 * f32::from(piece) / f32::from(ARC_PIECES);
+            let from_end = self.radius * (1.0 - turned.cos());
+            [self.rect.left() + from_end, self.rect.right() - from_end]
+        })
+    }
+
+    /// The part of this piece of a bar that lies in the outline of the `whole` one, clockwise;
+    /// `None` where no part of it lies outside. Near the bar's round ends a piece shorter than
+    /// the bar is high would stand out of it.
+    fn cut_to(self, whole: Self) -> Option<Vec<egui::Pos2>> {
+        let from = self.rect.left().max(whole.rect.left());
+        let to = self.rect.right().min(whole.rect.right());
+        let mut places: Vec<f32> = self
+            .places()
+            .chain(whole.places())
+            .filter(|x| (from..=to).contains(x))
+            .chain([from, to])
+            .collect();
+        places.sort_by(f32::total_cmp);
+        places.dedup_by(|x, before| *x - *before <= ONE_PLACE);
+        let past = self.rect.left() < from || self.rect.right() > to;
+        let out = |x: &f32| self.half_height(*x) > whole.half_height(*x) + ONE_PLACE;
+        if !past && !places.iter().any(out) {
+            return None;
+        }
+        let middle = whole.rect.center().y;
+        let edge = places.into_iter().map(|x| {
+            let half = self.half_height(x).min(whole.half_height(x)).max(0.0);
+            (x, half)
+        });
+        let above = edge.clone().map(|(x, half)| egui::pos2(x, middle - half));
+        // one point where the two edges meet
+        let below = edge
+            .rev()
+            .filter(|(_, half)| *half > ONE_PLACE)
+            .map(|(x, half)| egui::pos2(x, middle + half));
+        Some(above.chain(below).collect())
     }
 }
 
