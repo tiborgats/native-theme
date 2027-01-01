@@ -17,11 +17,54 @@ fn moved_to(clock: &mut Clock<'_>, cursor: mouse::Cursor) {
     let _ = clock.window.event(event, cursor);
 }
 
-/// A key hides no tooltip, shown or waiting (K930), where a press, the
+/// A key before the tooltip's time keeps it from showing, at its time and
+/// later, until the pointer moves on the control: it then shows after the
+/// whole delay (K1284). One that comes before the first frame on the control
+/// does too. Without it the tooltip comes at 700 ms; where the theme states
+/// no dismissal the move brings none.
+#[test]
+fn a_key_cancels_a_waiting_tooltip() -> TestResult {
+    let aside =
+        mouse::Cursor::Available(on(0).position().unwrap_or_default() + Vector::new(3.0, 0.0));
+    let letter = || key_event(keyboard::Key::Character("a".into()), Some("a"), false);
+    let escape = || key_event(keyboard::Key::Named(key::Named::Escape), None, false);
+    for (stated, pressed_at, key) in [
+        (true, 200, letter()),
+        (true, 200, shift()),
+        (true, 200, escape()),
+        (true, 0, shift()),
+        (false, 200, shift()),
+    ] {
+        let mut r = dark();
+        if !stated {
+            r.tooltip.dismissal = None;
+        }
+        let mut clock = Clock::new(controls(&r, &["Tip"])?)?;
+        moved_to(&mut clock, on(0));
+        if pressed_at > 0 {
+            clock.at(0, on(0));
+            clock.at(pressed_at, on(0));
+        }
+        let _ = clock.window.event(key, on(0));
+        for ms in [690, 700, 900, 3_000] {
+            clock.at(ms, on(0));
+            assert_eq!(clock.panels(), [], "{ms} ms");
+        }
+        moved_to(&mut clock, aside);
+        clock.at(3_010, aside);
+        clock.at(3_709, aside);
+        assert_eq!(clock.panels(), [], "before its whole delay");
+        clock.at(3_710, aside);
+        assert_eq!(clock.panels().len(), usize::from(stated), "after the move");
+    }
+    Ok(())
+}
+
+/// A key hides no tooltip that is shown (K930), where a press, the
 /// wheel and the window's loss of the focus do; without the reader a key
 /// hides it, as where the theme states no dismissal.
 #[test]
-fn a_key_leaves_the_tooltip() -> TestResult {
+fn a_key_leaves_a_shown_tooltip() -> TestResult {
     let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
     let wheel = Event::Mouse(mouse::Event::WheelScrolled {
         delta: mouse::ScrollDelta::Lines { x: 0.0, y: 1.0 },
@@ -41,16 +84,8 @@ fn a_key_leaves_the_tooltip() -> TestResult {
         ] {
             let mut clock = Clock::new(controls(&r, &["Tip"])?)?;
             clock.at(0, on(0));
-            let waiting = what == "a key";
-            if waiting {
-                let _ = clock.window.event(event.clone(), on(0));
-            }
             clock.at(700, on(0));
-            assert_eq!(
-                clock.panels().len(),
-                usize::from(!waiting || stays),
-                "{what}"
-            );
+            assert_eq!(clock.panels().len(), 1, "{what}");
             let _ = clock.window.event(event, on(0));
             clock.at(1_000, on(0));
             clock.at(3_000, on(0));

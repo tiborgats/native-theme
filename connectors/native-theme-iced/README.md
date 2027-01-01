@@ -1251,8 +1251,9 @@ let controls: Column<'_, Message> = column![
   was shown (later by `tooltip_hide_per_char` for a long text), and at once at
   a press, a key, the wheel or when the window loses the focus; where the
   theme states `tooltip.dismissal` `QToolTip` (kde-breeze), a key hides none
-  (K930), the control's gaining or losing the focus does, and after the
-  window was not the active one the next waits for a move of the pointer
+  (K930), the control's gaining or losing the focus does, and after a key
+  that came while one still waited (K1284), or after the
+  window was not the active one, the next waits for a move of the pointer
   (K974). It fades in
   over the panel's transition and out over `tooltip.exit_transition`. One
   stands at a time: of two controls with a tooltip, one inside the other, the

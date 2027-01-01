@@ -185,8 +185,9 @@ struct State {
 struct QtState {
     /// The window is not the active one: no tip comes.
     inactive: bool,
-    /// The window became the active one with the pointer on the control: the
-    /// tip waits for a move of the pointer (K974).
+    /// The window became the active one with the pointer on the control, or a
+    /// key came while the tip waited: the tip waits for a move of the pointer
+    /// (K974, K1284).
     unmoved: bool,
     /// A press or the wheel came with the pointer on the control since the
     /// window was last left, and the pointer has not left the control: the
@@ -263,10 +264,16 @@ impl State {
             }
             Event::Mouse(mouse::Event::CursorMoved { .. }) if self.qt.unmoved => {
                 self.qt.unmoved = false;
-                if over.is_some() {
+                if over.is_some() && self.phase == Phase::Spent {
                     self.phase = Phase::Away;
                     return true;
                 }
+            }
+            Event::Keyboard(keyboard::Event::KeyPressed { .. })
+                if over.is_some() && matches!(self.phase, Phase::Away | Phase::Waiting { .. }) =>
+            {
+                self.phase = Phase::Spent;
+                self.qt.unmoved = true;
             }
             _ => {}
         }
@@ -348,7 +355,9 @@ impl State {
 /// window's loss of the focus hides it at once, and it then stays away until
 /// the pointer has left the control and come back. Where the theme states
 /// `tooltip.dismissal` `QToolTip` (kde-breeze), a key hides none (K930) but
-/// ends, as the others do, the time in which the next comes quickly (K931);
+/// ends, as the others do, the time in which the next comes quickly (K931),
+/// and keeps one still waiting from showing until the pointer has moved on
+/// the control and then rested for the whole `tooltip_show_ms` (K1284);
 /// the control's gaining or losing the keyboard focus hides it too; and in a
 /// window that is not the active one none comes, nor, once it is the active
 /// one again, before the pointer moves on the control (K974). iced tells a
