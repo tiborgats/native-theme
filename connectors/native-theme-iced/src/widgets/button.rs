@@ -678,7 +678,9 @@ impl Icon {
     /// disabled icon; where it states `IconRenderingMode::Lightened`, in the
     /// stated colour as it is, else in the label's lightened
     /// (`icons::lightened`), as KDE does for a hovered or pressed tool
-    /// button's icon. iced's `Svg::color` paints every visible pixel in it.
+    /// button's icon. iced's `Svg::color` paints every visible pixel in it
+    /// and keeps the pixel's own alpha, so the handle is one of an opaque
+    /// icon: one coloured in a translucent text would be faded twice.
     #[must_use]
     pub fn in_text_color(handle: svg::Handle) -> Self {
         Self {

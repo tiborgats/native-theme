@@ -5557,7 +5557,8 @@ struct ChromeIcons {
 /// it is unstated, each in the colour its loader gives it. An SF Symbol and a
 /// Segoe Fluent glyph are loaded opaque, as their place gives them their
 /// colour ([`recoloured_icon`]), and a translucent one here would fade them
-/// twice.
+/// twice; so is Save, the disabled one, where it is drawn in the disabled
+/// colour the theme states ([`disabled_tool_tint`]).
 fn load_chrome_icons(
     choice: &IconSetChoice,
     r: &native_theme::ResolvedTheme,
@@ -5575,10 +5576,10 @@ fn load_chrome_icons(
         .foreground
         .map(|c| native_theme::Color::new(c.r, c.g, c.b, c.a));
     let opaque = fg.map(|c| native_theme::Color { a: 1.0, ..c });
-    let freedesktop = |loader: FreedesktopLoader<'_>, size: Option<u32>| {
+    let freedesktop = |loader: FreedesktopLoader<'_>, size: Option<u32>, colour| {
         let loader = loader
             .scheme_colors(IconColors::from_theme(r))
-            .color_opt(fg);
+            .color_opt(colour);
         let loader = match size {
             Some(size) => loader.size(size),
             None => loader,
@@ -5595,11 +5596,21 @@ fn load_chrome_icons(
     let named = |size, lucide: &str, material: &str, desktop: &'static [&'static str]| match set {
         IconSet::Lucide => LucideLoader::new(lucide).load(),
         IconSet::Material => MaterialLoader::new(material).load(),
-        IconSet::Freedesktop => freedesktop(FreedesktopLoader::any(desktop), size),
+        IconSet::Freedesktop => freedesktop(FreedesktopLoader::any(desktop), size, fg),
         _ => None,
     };
+    let save_colour = match disabled_tool_tint(r) {
+        Some(_) => opaque,
+        None => fg,
+    };
     let by_role = |role: IconRole, size| match set {
-        IconSet::Freedesktop => freedesktop(FreedesktopLoader::new(role), size),
+        IconSet::Freedesktop => {
+            let colour = match role {
+                IconRole::ActionSave => save_colour,
+                _ => fg,
+            };
+            freedesktop(FreedesktopLoader::new(role), size, colour)
+        }
         IconSet::Material => MaterialLoader::new(role).load(),
         IconSet::Lucide => LucideLoader::new(role).load(),
         IconSet::SfSymbols => load_sf_symbol(role, size, opaque),
@@ -29449,8 +29460,10 @@ mod tests {
     /// one's #fcfcfc, 98 of the red), not in the tool bar's
     /// disabled text, which that part's colour is;
     /// under macos-tahoe, which states a colour and no greys, both halves are
-    /// drawn in it ([`disabled_tool_tint`]). The icon theme is a fixture, so
-    /// on every host.
+    /// drawn in it ([`disabled_tool_tint`]); under adwaita, whose text and
+    /// disabled colour are translucent, a symbolic one too, its alpha laid
+    /// once: loaded in the text's own alpha it would be paler. The icon theme
+    /// is a fixture, so on every host.
     #[cfg(target_os = "linux")]
     #[test]
     fn an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_grey() -> std::io::Result<()>
@@ -29458,6 +29471,7 @@ mod tests {
         const NAME: &str =
             "tests::an_os_icon_on_the_disabled_tool_button_takes_the_stated_disabled_grey";
         const STYLED: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><style id="current-color-scheme">.ColorScheme-Text { color:#232629; }</style><path class="ColorScheme-Text" fill="currentColor" d="M3 3h8v16H3z"/><path fill="#d42235" d="M11 3h8v16h-8z"/></svg>"##;
+        const SYMBOLIC: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22"><path fill="#2e3436" d="M3 3h16v16H3z"/></svg>"##;
         if native_theme_test_fixtures::in_child() {
             for (preset, mode, set, greys) in [
                 ("kde-breeze", AppColorMode::Light, "styled", Some([37, 98])),
@@ -29468,6 +29482,7 @@ mod tests {
                     Some([252, 98]),
                 ),
                 ("macos-tahoe", AppColorMode::Light, "styled", None),
+                ("adwaita", AppColorMode::Light, "symbolic", None),
             ] {
                 let what = format!("{preset} {mode:?}");
                 let mut state = State::default();
@@ -29533,6 +29548,11 @@ mod tests {
                     icons,
                     "styled-dark",
                     &[("document-save", &STYLED.replace("#232629", "#fcfcfc"))],
+                )?;
+                native_theme_test_fixtures::write_scalable_theme(
+                    icons,
+                    "symbolic",
+                    &[("document-save-symbolic", SYMBOLIC)],
                 )
             },
         )

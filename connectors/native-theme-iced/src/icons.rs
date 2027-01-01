@@ -83,7 +83,9 @@ pub fn to_image_handle(data: &IconData) -> Option<iced_core::image::Handle> {
 /// Returns `Some(Handle)` for [`IconData::Svg`] data, or `None` for
 /// [`IconData::Rgba`]. When `color` is `Some`, colorizes the SVG for
 /// monochrome icon sets (Material, Lucide) through
-/// [`colorize_monochrome_svg`]. Pass `None` for multi-color system icons to
+/// [`colorize_monochrome_svg`], a translucent colour's alpha with it: draw
+/// the handle as it is (`widgets::own_colors_icon`), not tinted or faded by
+/// that alpha again. Pass `None` for multi-color system icons to
 /// preserve their native palette.
 #[must_use]
 pub fn to_svg_handle(
@@ -203,10 +205,39 @@ pub(crate) fn named_icon_to_svg_handle(
     name: &str,
     size: Option<u32>,
 ) -> Option<iced_core::svg::Handle> {
-    if r.icons.set != IconSet::Freedesktop {
+    named_handle(&ThemedLoad::of(r, size), name)
+}
+
+/// [`named_icon_to_svg_handle`] for an icon drawn in one colour
+/// ([`crate::widgets::Icon::in_text_color`]): made opaque, as that colour
+/// brings its own alpha.
+#[cfg(feature = "widgets")]
+pub(crate) fn named_icon_to_tint(
+    r: &ResolvedTheme,
+    name: &str,
+    size: Option<u32>,
+) -> Option<iced_core::svg::Handle> {
+    named_handle(&ThemedLoad::of(r, size).opaque(), name)
+}
+
+/// [`role_icon_to_svg_handle`] for an icon drawn in one colour, made opaque
+/// as [`named_icon_to_tint`]'s.
+#[cfg(feature = "widgets")]
+pub(crate) fn role_icon_to_tint(
+    r: &ResolvedTheme,
+    role: IconRole,
+    size: Option<u32>,
+) -> Option<iced_core::svg::Handle> {
+    into_svg_handle(ThemedLoad::of(r, size).opaque().load(&role)?, None)
+}
+
+/// The handle of the freedesktop icon `name` of `load`, for
+/// [`named_icon_to_svg_handle`] and [`named_icon_to_tint`].
+#[cfg(feature = "widgets")]
+fn named_handle(load: &ThemedLoad<'_>, name: &str) -> Option<iced_core::svg::Handle> {
+    if load.set != IconSet::Freedesktop {
         return None;
     }
-    let load = ThemedLoad::of(r, size);
     let symbolic = if name.ends_with("-symbolic") {
         None
     } else {
@@ -297,6 +328,15 @@ impl<'a> ThemedLoad<'a> {
             color: r.colors.window.foreground,
             colours: IconColors::from_theme(r),
             size,
+        }
+    }
+
+    /// This load with its text colour opaque.
+    #[cfg(feature = "widgets")]
+    fn opaque(self) -> Self {
+        Self {
+            color: self.color.map(|c| native_theme::Color { a: 1.0, ..c }),
+            ..self
         }
     }
 
@@ -569,15 +609,15 @@ pub(crate) fn set_svg_handle(
     }))
 }
 
-/// An iced colour as an opaque [`native_theme::Color`] of 8-bit
-/// channels, each clamped to `0.0..=1.0`.
+/// An iced colour as a [`native_theme::Color`] of 8-bit channels, its alpha
+/// with them, each clamped to `0.0..=1.0`.
 fn to_rgba(color: iced_core::Color) -> native_theme::Color {
     let channel = |c: f32| (c.clamp(0.0, 1.0) * 255.0).round() as u8;
     native_theme::Color::from_srgb8(
         channel(color.r),
         channel(color.g),
         channel(color.b),
-        u8::MAX,
+        channel(color.a),
     )
 }
 
@@ -646,6 +686,20 @@ mod tests {
 
         let result = svg_text(&to_svg_handle(&data, Some(color)).unwrap());
         assert!(result.contains("fill=\"#0080ff\""));
+    }
+
+    /// A translucent colour's alpha is the icon's opacity, 0x66 of 255 being
+    /// 0.4; dropped, a faded text's icon would be drawn in full.
+    #[test]
+    fn to_svg_handle_keeps_the_colours_alpha() {
+        let data = IconData::Svg(std::borrow::Cow::Borrowed(
+            b"<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0\"/></svg>",
+        ));
+        let color = iced_core::Color::from_rgba8(0, 0x80, 0xff, 0.4);
+
+        let result = svg_text(&to_svg_handle(&data, Some(color)).unwrap());
+        assert!(result.contains("#0080ff"), "{result}");
+        assert!(result.contains("opacity=\"0.400\""), "{result}");
     }
 
     #[test]
