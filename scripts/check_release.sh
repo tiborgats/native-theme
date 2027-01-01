@@ -1994,10 +1994,12 @@ run_check "unstated properties: self-test" \
 #
 # scripts/check_contrast.py (docs/todo.md, backlog 3649). A text of a corrected
 # preset below WCAG AA's 4.5 is named in docs/contrast.toml, as the platform's
-# own colours or as an open question. The full run fails on its open questions
-# too, and reads the bundled palettes over the presets, which the test
-# palette_themes writes; --commit and --quick, and CI, check that each pair of
-# the presets is named and the record holds.
+# own colours or as an open question, and so is a text whose colour a preset
+# leaves out. The full run fails on the open questions too, those of the
+# bundled palettes among them; --commit and --quick, and CI, check that each is
+# named and the record holds. The palettes over the presets need a build: CI's
+# parity job alone writes and reads them, on every commit it tests, the tag's
+# among them (publish.yml calls ci.yml).
 # ─────────────────────────────────────────────────────────────────────────────
 print_section "Contrast"
 if [[ $COMMIT_MODE ]]; then
@@ -2006,14 +2008,8 @@ if [[ $COMMIT_MODE ]]; then
 else
     run_check "contrast: each text below 4.5 is judged" \
         python3 -I scripts/check_contrast.py
-    PALETTE_THEMES=$(mktemp -d)
-    run_tests "contrast: the palettes over the presets" \
-        env NATIVE_THEME_PALETTE_THEMES="$PALETTE_THEMES" \
-        cargo test -p native-theme --features serde --test palette_themes
-    run_check "contrast: each text of a palette below 4.5 is judged" \
-        python3 -I scripts/check_contrast.py --palettes "$PALETTE_THEMES"
-    rm -r -- "${PALETTE_THEMES:?}"
 fi
+print_info "the bundled palettes over the presets: left to CI's parity job"
 run_check "contrast: self-test" \
     python3 -I scripts/check_contrast.py --self-test
 
