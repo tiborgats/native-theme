@@ -456,9 +456,8 @@ impl ItemSelection {
     ///   Shift selects the range from the anchor beside the kept items
     ///   (K1173, K1267, K1275), from the current item where no anchor is
     ///   kept, from `corner` where none is current, nothing where `corner`
-    ///   is none (K1266); Control turns it over, the anchor there (K1173).
-    ///   Whether Control unselects at the press or at the release is not
-    ///   measured here: at the press. Control with Shift is not measured: as
+    ///   is none (K1266); Control turns it over at the press, the anchor
+    ///   there (K446, K554, K1173). Control with Shift is not measured: as
     ///   Shift.
     /// * [`SelectionMode::Multi`]: a press, with Control too, turns the item
     ///   over (an unselected one measured, K1273's setups; a selected one
