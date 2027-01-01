@@ -809,7 +809,8 @@ pub fn button_warning(
 ///
 /// Disabled its label is `link.label(DISABLED)`'s, where that is the one at
 /// rest faded by the theme's
-/// `colors.disabled_opacity`, the link stating none of its own. A hover
+/// `colors.disabled_opacity`, the link stating none of its own. A label no
+/// rule states for `HOVER` or `PRESSED` is the one at rest. A hover
 /// fill no `HOVER` rule states is iced's own text button's, and so is each
 /// of the fill and the label at rest and the disabled label the theme
 /// leaves unstated (spec §10, rule 0).
@@ -831,9 +832,8 @@ pub fn button_link(
 /// it is true, the label at rest `link.label(VISITED)`, hovered and pressed
 /// `link.label(VISITED|HOVER)` and `link.label(VISITED|PRESSED)` where a
 /// rule states them (a `VISITED` rule, or the unvisited `HOVER` and
-/// `PRESSED` ones the model applies to a visited link too), iced's own text
-/// button's change otherwise. Whether a link was visited the application
-/// says.
+/// `PRESSED` ones the model applies to a visited link too), the label at
+/// rest otherwise. Whether a link was visited the application says.
 ///
 /// # Errors
 ///
@@ -963,7 +963,8 @@ fn state_border(
 /// answer for `CHECKED | HOVER` and `CHECKED | PRESSED`, as
 /// [`button_toggle`] draws the plain button; where none states the stroke,
 /// it is outlined as the unchecked button in the same status. A disabled
-/// button is drawn unchecked. Each property the theme leaves unstated in a
+/// button is drawn unchecked. A label unstated under the pointer or pressed
+/// is the one at rest; each other property the theme leaves unstated in a
 /// status is iced's own flat button's, `button::text` (spec §10, rule 0).
 /// iced's button takes no keyboard focus; [`crate::widgets::Button`] draws
 /// the focused look.
@@ -1099,11 +1100,7 @@ pub fn button_flat(
                 None,
                 (rest.background, own.background),
             ),
-            text_color: old::in_state(
-                stated_label,
-                label.unwrap_or(rest.text_color),
-                (rest.text_color, own.text_color),
-            ),
+            text_color: old::flat_label(stated_label, label, theme, status),
             border,
             ..own
         };

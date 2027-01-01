@@ -5889,6 +5889,24 @@ fn in_state<T: PartialEq>(stated: Option<T>, rest: T, iced: (T, T)) -> T {
     }
 }
 
+/// The label of a flat button in `status`, as the connector's own
+/// (`styles::button_flat`): `stated`, what the theme states for the
+/// status's state; where it states nothing, the label at rest (`rest`), and
+/// disabled what iced's own changes ([`in_state`]), `iced` its label at rest
+/// and in the status. Iced's own flat button dims its label under the
+/// pointer, which no theme says of the label it states.
+fn flat_label(
+    status: button::Status,
+    stated: Option<Color>,
+    rest: Color,
+    iced: (Color, Color),
+) -> Color {
+    match status {
+        button::Status::Disabled => in_state(stated, rest, iced),
+        _ => stated.unwrap_or(rest),
+    }
+}
+
 /// The padding of a flat button: the sides
 /// `button.body(NONE;variant=Flat).padding` states ([`flat`]), iced's own
 /// button padding, `button::DEFAULT_PADDING`, on a side it leaves unstated.
@@ -6052,7 +6070,8 @@ fn menu_item_radius(m: &native_theme::MenuWidget) -> Option<f32> {
 /// pressed state asked alone (spec §2, `from_state`: a query of `HOVER` and
 /// `PRESSED` would take a `HOVER` rule's values as the pressed row's);
 /// `menu.item_label(DISABLED).color` disabled; rounded by
-/// [`menu_item_radius`]. Each property a status leaves
+/// [`menu_item_radius`]. A label unstated under the pointer or pressed is
+/// the one at rest ([`flat_label`]), each other property a status leaves
 /// unstated is iced's own flat button's, `button::text` ([`in_state`]). iced
 /// draws a button's border on its bounds, over the padding (iced_widget
 /// 0.14.2 `src/button.rs:379-385`), so the outline moves nothing; and it
@@ -6096,7 +6115,8 @@ fn menu_row(
                 None,
                 (rest.background, own.background),
             ),
-            text_color: in_state(
+            text_color: flat_label(
+                status,
                 text,
                 label.unwrap_or(rest.text_color),
                 (rest.text_color, own.text_color),
@@ -6134,7 +6154,9 @@ fn titles_stated(r: &native_theme::ResolvedTheme) -> bool {
 /// `HOVER`'s fill and label colour; while its menu is `open` or the title is
 /// pressed in `OPEN`'s, else `HOVER`'s; disabled in `DISABLED`'s label
 /// colour; rounded by the item's corners at rest, a row's by
-/// [`menu_item_radius`], with no outline. Each property a status leaves
+/// [`menu_item_radius`], with no outline. A label unstated under the
+/// pointer, open or pressed is the title's own at rest ([`flat_label`]),
+/// each other property a status leaves
 /// unstated is iced's own flat button's, `button::text` ([`in_state`]). The
 /// open title is the bar's current item, drawn so whether or not the
 /// pointer is on it, as a desktop menu bar marks the item whose menu is
@@ -6189,7 +6211,8 @@ fn menu_title(
                 None,
                 (rest.background, own.background),
             ),
-            text_color: in_state(
+            text_color: flat_label(
+                shown,
                 text,
                 label.unwrap_or(rest.text_color),
                 (rest.text_color, own.text_color),
@@ -6484,8 +6507,10 @@ fn list_lit(
 /// paints a border in place of the fill under it ([`part_border`]);
 /// `list.item_label(DISABLED).color` disabled. Each state is asked with
 /// `UNFOCUSED_VIEW` too while the window is not active, `window_active`
-/// false ([`view_focus`]). Each property a status leaves unstated is iced's
-/// own flat button's, `button::text` ([`in_state`]). Square.
+/// false ([`view_focus`]). A label unstated under the pointer or pressed is
+/// the one at rest ([`flat_label`]), each other property a status leaves
+/// unstated is iced's own flat button's, `button::text` ([`in_state`]).
+/// Square.
 fn list_row(
     r: &native_theme::ResolvedTheme,
     window_active: bool,
@@ -6510,7 +6535,8 @@ fn list_row(
                 None,
                 (rest.background, own.background),
             ),
-            text_color: in_state(
+            text_color: flat_label(
+                status,
                 text,
                 label.unwrap_or(rest.text_color),
                 (rest.text_color, own.text_color),
@@ -10696,9 +10722,9 @@ fn push_on_flat_route(flat: &str) -> String {
 /// `styles::button_flat` draws of its flat variant's ([`ghost_home`]), `selected` or not,
 /// where its label shows or, `icon`, the set's icon in its place, which
 /// [`icon_colour`] colours as it loads, an OS icon theme's (`os_icon`)
-/// keeping its own. A home the theme leaves unstated is iced's own flat
-/// button's, `button::text`, which has no fill, dims its label under the
-/// pointer and keeps it pressed ([`in_state`]). A selected button is drawn
+/// keeping its own. A fill the theme leaves unstated is iced's own flat
+/// button's, `button::text`, which has none, and a label unstated under the
+/// pointer or pressed is the one at rest. A selected button is drawn
 /// checked in every status (spec §10, rule 0a): its stated checked fill and
 /// label, the label at rest on a stated checked fill, else the connector's
 /// primary button's fill and label in the same status; under the pointer and
@@ -10812,8 +10838,9 @@ fn ghost_route(
                  button.label(CHECKED;variant=Flat).color is unstated"
             }
             (false, false) => {
-                "styles::button_flat: the label's text_color at rest, and pressed where \
-                 button.label(PRESSED;variant=Flat).color is unstated, button.label(NONE;variant=Flat).color"
+                "styles::button_flat: the label's text_color at rest, and under the pointer and \
+                 pressed where the state's button.label(..;variant=Flat).color is unstated, \
+                 button.label(NONE;variant=Flat).color"
             }
         },
         "button.body(HOVER).fill" => match (selected, hover) {
@@ -10856,8 +10883,8 @@ fn ghost_route(
             (false, true) if os_icon => OS_ICON_COLOURS,
             (false, true) => ICON_FOR_LABEL,
             (false, false) if !hover_label => {
-                "not drawn: button.label(HOVER;variant=Flat).color is unstated, so the Hovered \
-                 label is iced's own flat button's (button::text)"
+                "not drawn: button.label(HOVER;variant=Flat).color is unstated, so \
+                 styles::button_flat keeps the label at rest under the pointer"
             }
             (false, false) => {
                 "styles::button_flat: the Hovered text_color, button.label(HOVER;variant=Flat).color"
@@ -10903,8 +10930,7 @@ fn ghost_route(
             }
             _ if !pressed_label => {
                 "not drawn: button.label(PRESSED;variant=Flat).color is unstated, so \
-                 styles::button_flat keeps the label at rest pressed, as iced's own flat button \
-                 (button::text) does"
+                 styles::button_flat keeps the label at rest pressed"
             }
             (false, true) => ICON_FOR_LABEL,
             (false, false) => {
@@ -11005,9 +11031,9 @@ fn ghost_route(
 fn copy_route(r: &native_theme::ResolvedTheme, home: &str) -> String {
     let sidebar =
         native_theme_iced::text_color_of(&r.sidebar.item_label(WidgetState::NONE)).is_some();
-    let pressed_label =
-        native_theme_iced::state_text_color_of(&r.button.label(flat(WidgetState::PRESSED)))
-            .is_some();
+    let state_labels = [WidgetState::HOVER, WidgetState::PRESSED].map(|state| {
+        native_theme_iced::state_text_color_of(&r.button.label(flat(state))).is_some()
+    });
     match home {
         "sidebar.item_label(NONE).color" if sidebar => {
             "copy_button: the label at rest, sidebar.item_label(NONE).color".to_owned()
@@ -11015,14 +11041,14 @@ fn copy_route(r: &native_theme::ResolvedTheme, home: &str) -> String {
         "sidebar.item_label(NONE).color" => "not drawn: sidebar.item_label(NONE).color is \
                                              unstated, so the label at rest is styles::button_flat's"
             .to_owned(),
-        "button.label(NONE).color" if sidebar && pressed_label => {
+        "button.label(NONE).color" if sidebar && state_labels == [true; 2] => {
             "not drawn: copy_button letters the label at rest in \
-             sidebar.item_label(NONE).color, and styles::button_flat pressed in \
-             button.label(PRESSED;variant=Flat).color"
+             sidebar.item_label(NONE).color, and styles::button_flat under the pointer and \
+             pressed in button.label(..;variant=Flat).color of HOVER and PRESSED"
                 .to_owned()
         }
-        "button.label(NONE).color" if sidebar => "styles::button_flat: the label's text_color pressed, \
-             where button.label(PRESSED;variant=Flat).color is unstated, \
+        "button.label(NONE).color" if sidebar => "styles::button_flat: the label's text_color under \
+             the pointer and pressed, where the state's button.label(..;variant=Flat).color is unstated, \
              button.label(NONE;variant=Flat).color; at rest copy_button letters it in \
              sidebar.item_label(NONE).color"
             .to_owned(),
@@ -25150,7 +25176,8 @@ fn aw_menu_info(state: &State) -> String {
                  the pointer and menu.item_label(PRESSED).color on \
                  menu.item(PRESSED).fill pressed, outlined by the state's \
                  stroke where a rule states it; menu.item_label(DISABLED).color \
-                 disabled; iced's own flat button's where a state is unstated; \
+                 disabled; the label at rest where HOVER or PRESSED is unstated, \
+                 iced's own flat button's where DISABLED is; \
                  a title menu_title, menu_bar.item(HOVER).fill under the \
                  pointer and while iced_aw marks its menu open, lettered \
                  menu_bar.item_label(HOVER).color, with no outline, \
@@ -48565,7 +48592,7 @@ mod tests {
     /// title's: under kde-breeze light with it patched to #2468ac, in
     /// #2468ac, open or not; with that label's colour alone left unstated,
     /// in iced's own flat button's disabled colour, a menu row's not standing
-    /// in, as the theme states a title's look; under adwaita light, which
+    /// in, as the theme states a title's look; under macos-tahoe light, which
     /// states none, in a menu row's disabled label, patched to #f0a014.
     #[test]
     fn a_disabled_menu_title_is_lettered_as_a_titles() -> Result<(), String> {
@@ -48593,12 +48620,12 @@ mod tests {
         let unread = native_theme::Theme::preset(Preset::KdeBreeze)
             .with_system_overrides(system)
             .resolve(&native_theme::ThemeContext::light());
-        let adwaita = loaded("adwaita", false);
-        let theme = &adwaita.current_theme;
+        let macos = loaded("macos-tahoe", false);
+        let theme = &macos.current_theme;
         let own = color_to_hex(button::text(theme, disabled).text_color);
         for (what, shown, want) in [
             ("kde-breeze, its Header set unread", &unread, own.as_str()),
-            ("adwaita", adwaita.shown(), "#f0a014"),
+            ("macos-tahoe", macos.shown(), "#f0a014"),
         ] {
             let r = with_home(shown, "menu.item_label(DISABLED).color", "#f0a014")
                 .ok_or("no patch reaches menu.item_label(DISABLED)")?;

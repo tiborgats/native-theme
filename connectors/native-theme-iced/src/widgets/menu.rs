@@ -49,7 +49,7 @@ use super::scroll::reaches_disabled;
 use super::text_field::{state_mut, state_of};
 use crate::opacity::ink;
 use crate::paint::{Look, PenAt, paint_iced_shadow, paint_part, pen_drawn};
-use crate::toolkit::styles::{composite_over, in_state};
+use crate::toolkit::styles::{composite_over, flat_label, in_state};
 use crate::{Mapped, padding_of, radius_of, state_fill_of, state_text_color_of, text_color_of};
 use branches::{Branch, Build, Since, Waited, branch_place};
 use scrolled::{Scroll, ScrolledRows, Scrollers};
@@ -2225,8 +2225,7 @@ pub fn menu_bar_title_unmapped(r: &ResolvedTheme) -> Vec<crate::Unmapped> {
 }
 
 /// Whether the theme states a look of its menu bar's titles in any state: a
-/// fill, a line, corners or a label colour. A padding is no look: adwaita
-/// states one alone.
+/// fill, a line, corners or a label colour. A padding is no look.
 fn states_titles(r: &ResolvedTheme) -> bool {
     let look = PartStated::FILL | PartStated::STROKE | PartStated::CORNERS;
     [
@@ -2245,7 +2244,7 @@ fn states_titles(r: &ResolvedTheme) -> bool {
 
 /// The style of a menu bar's title `index`. Its look is one theme's word,
 /// taken as a whole: where the theme states a look of a title in any state
-/// ([`states_titles`]; kde-breeze), from the title's own parts alone: no
+/// ([`states_titles`]), from the title's own parts alone: no
 /// fill at rest, its label `menu_bar.item_label(NONE).color`; under the
 /// pointer `menu_bar.item(HOVER).fill`, lettered
 /// `menu_bar.item_label(HOVER).color`; while its menu is open (`open`) or
@@ -2255,13 +2254,13 @@ fn states_titles(r: &ResolvedTheme) -> bool {
 /// `menu_bar.item_label(DISABLED).color`, the title `open` names, there the
 /// one under the pointer, asked with `HOVER` too where the theme states
 /// `menu.interaction` ([`pointed`]); rounded by
-/// `menu_bar.item(NONE).corners`. Where it states none (adwaita,
-/// windows-11, the macOS presets, material-3, ios-13), as a menu's row, from
+/// `menu_bar.item(NONE).corners`. Where it states none, as a menu's row, from
 /// `menu.item` and `menu.item_label` in the same states, a disabled title
 /// alike under the pointer and away from it, rounded by
 /// `menu.item(NONE).corners`, else `menu.panel(NONE).corners`. A disabled
 /// title whose stated colour is the one at rest is lettered in it at
-/// `colors.disabled_opacity`. Each property
+/// `colors.disabled_opacity`. A label unstated under the pointer, open or
+/// pressed is the title's own at rest ([`flat_label`]). Each other property
 /// a status leaves unstated is iced's own flat button's (`button::text`).
 fn title_style(
     r: &ResolvedTheme,
@@ -2345,11 +2344,7 @@ fn title_style(
                 None,
                 (rest.background, own.background),
             ),
-            text_color: in_state(
-                text,
-                label.unwrap_or(rest.text_color),
-                (rest.text_color, own.text_color),
-            ),
+            text_color: flat_label(text, label, theme, shown),
             border: match corners {
                 Some(radius) => own.border.rounded(radius),
                 None => own.border,

@@ -938,11 +938,11 @@ fn an_unstated_state_is_iceds_change_to_the_secondary_button() -> TestResult {
 }
 
 /// A hovered or pressed link whose theme states no fill and no label for
-/// the state takes, of iced's own text button, what iced changes for the
-/// status (iced_widget 0.14.2 `button::text`: the hovered label, and
-/// nothing pressed), and keeps its fill and label at rest for the rest.
+/// the state keeps its own at rest: iced's own text button (iced_widget
+/// 0.14.2 `button::text`) changes its label alone, to 80 % of the window's
+/// under the pointer, which the link does not take.
 #[test]
-fn an_unstated_state_is_iceds_change_to_the_text_button() -> TestResult {
+fn a_link_unstated_under_the_pointer_keeps_its_label() -> TestResult {
     use iced_widget::button::Status;
     let patch = ThemePatch::new().link(
         LinkRule::new()
@@ -958,12 +958,37 @@ fn an_unstated_state_is_iceds_change_to_the_text_button() -> TestResult {
         assert_ne!(hovered.text_color, rest.text_color, "{preset:?}");
         assert_eq!(hovered.background, rest.background, "{preset:?}");
 
-        let style = link(&theme, Status::Hovered);
-        assert_eq!(style.background, fill, "{preset:?}");
-        assert_eq!(style.text_color, hovered.text_color, "{preset:?}");
-        let style = link(&theme, Status::Pressed);
-        assert_eq!(style.background, fill, "{preset:?}");
-        assert_eq!(style.text_color, to_color(LABEL), "{preset:?}");
+        for status in [Status::Hovered, Status::Pressed] {
+            let style = link(&theme, status);
+            assert_eq!(style.background, fill, "{preset:?} {status:?}");
+            assert_eq!(style.text_color, to_color(LABEL), "{preset:?} {status:?}");
+        }
+    }
+    Ok(())
+}
+
+/// A flat button whose theme states a label at rest alone keeps it under the
+/// pointer and pressed, where iced's own flat button dims its label to 80 %
+/// under the pointer; what the theme states for a state stands.
+#[test]
+fn a_flat_label_unstated_in_a_state_is_the_one_at_rest() -> TestResult {
+    use crate::toolkit::styles::flat_label;
+    use iced_widget::button::{Status, text};
+    let theme = iced_core::theme::Theme::Light;
+    let (rest, stated) = (to_color(LABEL), to_color(DISTINCT));
+    let own = |status| text(&theme, status).text_color;
+    assert_ne!(own(Status::Hovered), own(Status::Active));
+    for status in [Status::Active, Status::Hovered, Status::Pressed] {
+        let kept = flat_label(None, Some(rest), &theme, status);
+        assert_eq!(kept, rest, "{status:?}");
+        let kept = flat_label(None, None, &theme, status);
+        assert_eq!(kept, own(Status::Active), "{status:?}, none at rest");
+    }
+    let off = flat_label(None, Some(rest), &theme, Status::Disabled);
+    assert_eq!(off, own(Status::Disabled));
+    for status in [Status::Hovered, Status::Pressed, Status::Disabled] {
+        let drawn = flat_label(Some(stated), Some(rest), &theme, status);
+        assert_eq!(drawn, stated, "{status:?}");
     }
     Ok(())
 }

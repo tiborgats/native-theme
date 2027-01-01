@@ -317,6 +317,27 @@ pub(crate) fn in_state<T: PartialEq>(stated: Option<T>, rest: T, iced: (T, T)) -
     }
 }
 
+/// The label of a flat button in `status`, a menu bar's title too: `stated`,
+/// what the theme states for the status's state; where it states nothing,
+/// under the pointer and pressed the label's own at rest (`rest`, iced's own
+/// flat button's where unstated too), and disabled what iced's own changes
+/// ([`in_state`]). Iced's `button::text` dims its label to 80 % under the
+/// pointer, which no theme says of the label it states.
+pub(crate) fn flat_label(
+    stated: Option<Color>,
+    rest: Option<Color>,
+    theme: &Theme,
+    status: iced_widget::button::Status,
+) -> Color {
+    use iced_widget::button::{Status, text};
+    let own = |status| text(theme, status).text_color;
+    let label = rest.unwrap_or(own(Status::Active));
+    match status {
+        Status::Disabled => in_state(stated, label, (own(Status::Active), own(status))),
+        Status::Active | Status::Hovered | Status::Pressed => stated.unwrap_or(label),
+    }
+}
+
 /// A pill's corners, half the shorter side, as iced rounds one: a radius
 /// larger than any side, which both renderers clamp to half the shorter
 /// side (iced_wgpu 0.14.0 `src/shader/quad/solid.wgsl`, `solid_vs_main`;
@@ -1220,8 +1241,9 @@ pub(crate) fn button_default_from(
 }
 
 /// What [`crate::styles::button_link`] reads. A hover or pressed fill
-/// or label `None` is iced's own text button's for the status (spec §2,
-/// `from_state`). The fill and the label at rest and the disabled label the
+/// `None` is iced's own text button's for the status (spec §2,
+/// `from_state`), a hover or pressed label `None` the one at rest
+/// ([`flat_label`]). The fill and the label at rest and the disabled label the
 /// theme leaves unstated are `None`, iced's own text button's (spec §10,
 /// rule 0).
 #[derive(Clone, Copy, Debug)]
@@ -1261,10 +1283,10 @@ pub(crate) fn button_link_from(
 
     move |theme, status| {
         let iced = iced_widget::button::text(theme, status);
-        // Each of the fill and the label the theme states nothing for in a
-        // hover or a press is as [`in_state`] gives it against iced's own
-        // text button, as is each at rest and the disabled label where the
-        // theme leaves it unstated.
+        // A fill the theme states nothing for in a hover or a press is as
+        // [`in_state`] gives it against iced's own text button, a label the
+        // one at rest ([`flat_label`]); each at rest and the disabled label
+        // are iced's own where the theme leaves them unstated.
         let rest = iced_widget::button::text(theme, Status::Active);
         let idle = source.background.map(Background::Color).or(rest.background);
         let label = source.label.unwrap_or(rest.text_color);
@@ -1277,7 +1299,7 @@ pub(crate) fn button_link_from(
         let own = |fill: Option<Background>, text: Option<Color>| {
             (
                 in_state(fill.map(Some), idle, (rest.background, iced.background)),
-                in_state(text, label, (rest.text_color, iced.text_color)),
+                flat_label(text, Some(label), theme, status),
             )
         };
         let (background, text_color) = match status {

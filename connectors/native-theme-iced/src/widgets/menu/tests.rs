@@ -1976,6 +1976,30 @@ fn tab_stops_at_no_title() -> TestResult {
     Ok(())
 }
 
+/// A title whose theme states its label at rest and none for the pointer,
+/// the open menu and the press (adwaita's) is lettered in it in each of
+/// them; iced's own flat button would dim it to 80 % under the pointer.
+#[test]
+fn a_hovered_title_keeps_a_label_stated_at_rest_alone() -> TestResult {
+    use iced_widget::button::Status;
+    use native_theme::TextStated;
+    for context in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = native_theme::Theme::preset(Preset::Adwaita).resolve(&context);
+        let hovered = r.menu_bar.item_label(WidgetState::HOVER);
+        assert!(!hovered.from_state.contains(TextStated::COLOR));
+        let label = text_color_of(&r.menu_bar.item_label(WidgetState::NONE));
+        let theme = crate::to_theme(&r)?;
+        for open in [None, Some(0)] {
+            let style = title_style(&r, 0, Rc::new(Cell::new(open)))?;
+            for status in [Status::Active, Status::Hovered, Status::Pressed] {
+                let drawn = style(&theme, status).text_color;
+                assert_eq!(Some(drawn), label, "{open:?} {status:?}");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The titles' unstated colours are reported at their homes: where the
 /// Header set's text is unknown (`OsColors::kde_header_unread`) kde-breeze
 /// states neither the rest nor the disabled title colour, and bundled

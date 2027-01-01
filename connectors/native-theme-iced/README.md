@@ -2389,9 +2389,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   an application's own bar acts only on the row pressed and closes the
   menus at any release after a press on a row that publishes; a bar title
   takes its look as a whole: from `menu_bar.item` and `menu_bar.item_label`
-  alone, iced's own flat button's where they leave a colour out, if the theme
-  states a fill, a line, corners or a label colour of a title in any state
-  (kde-breeze), else from `menu.item` and `menu.item_label`, as a menu's row;
+  alone, its label at rest where they leave its colour out under the pointer
+  or with its menu open and iced's own flat button's colours elsewhere, if the
+  theme states a fill, a line, corners or a label colour of a title in any
+  state, else from `menu.item` and `menu.item_label`, as a menu's row;
   iced's own `Button` does not pass its hovered and pressed states to an SVG
   or image icon inside it, so an icon in the theme's colour for each state
   needs `widgets::Button`, which colours an SVG icon alone (an image takes no
