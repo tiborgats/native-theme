@@ -27,7 +27,6 @@ use super::{
 use crate::macos::buttons::{
     self, BUTTON_MARGIN, Case, Pass, Sheet, extras, from_top_left, sheet_window,
 };
-use crate::macos::shots::Session;
 use crate::macos::{
     SETTLE_STEPS, colors_table, control_common, ffi, menus, ns, point_text, rect, state_value,
 };
@@ -117,17 +116,11 @@ pub(in crate::macos::buttons) fn specimens_table(
     drop(keep);
 
     out::put_table(&mut t, "colors", colors_table(Some(pass.mtm)));
-    let session = Session {
-        mtm: pass.mtm,
-        app: pass.app,
-        out_dir: pass.out_dir,
-        os_version: format!(
-            "{}.{}.{}",
-            version.majorVersion, version.minorVersion, version.patchVersion
-        ),
-        primary_height: pass.primary_height,
-    };
-    out::put_table(&mut t, "menu", menus::highlighted_row_table(&session));
+    out::put_table(
+        &mut t,
+        "menu",
+        menus::highlighted_row_table(&pass.session(version)),
+    );
     t
 }
 

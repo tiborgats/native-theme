@@ -1584,10 +1584,23 @@ fn menu_bounds(base: &[i64]) -> Result<[f64; 4], String> {
     }
 }
 
+/// The numbers of the process's windows on the screen: what `list_menus`
+/// leaves out.
+pub(in crate::macos::buttons) fn window_numbers() -> Result<Vec<i64>, String> {
+    Ok(windows_but(&[])?
+        .iter()
+        .filter_map(|row| row.number)
+        .collect())
+}
+
 /// A thread that lists the menus' windows, each as number@alpha, until
 /// `ended`: every listing that differs from the one before, with the ms
 /// since `began`.
-fn list_menus(base: Vec<i64>, began: Instant, ended: &Arc<AtomicBool>) -> JoinHandle<Vec<Value>> {
+pub(in crate::macos::buttons) fn list_menus(
+    base: Vec<i64>,
+    began: Instant,
+    ended: &Arc<AtomicBool>,
+) -> JoinHandle<Vec<Value>> {
     let ended = Arc::clone(ended);
     std::thread::spawn(move || {
         let mut listings = Vec::new();

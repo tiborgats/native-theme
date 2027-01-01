@@ -5,23 +5,34 @@
 //! [`controls::remaining`], the posted trials (`tooltip`, `cmd-click`,
 //! `type-select`, `drag-axes`) [`interaction::trials`], the keys and presses
 //! of a list, a tree, a menu, a pop-up button and text fields (`keys-…`)
-//! [`interaction::keys`]; this module starts them and holds the reads both
-//! share.
+//! [`interaction::keys`], the recordings (`motion-…`) [`motion::cases`], the
+//! tool tip's and the half-hidden row's times (`times-…`)
+//! [`interaction::times`], the menus (`menu-…`) [`menus`], the ring after a
+//! click (`click-focus`) [`focus_rings`]; this module starts them, reads the
+//! switch of the toolbar buttons' shapes (`toolbar-shapes`) and holds the
+//! reads they share.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::ffi::CStr;
 
 use block2::RcBlock;
+use objc2::AnyThread;
 use objc2::rc::Retained;
+use objc2::runtime::AnyClass;
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSColor, NSColorSpace, NSTextField, NSTextView, NSView,
 };
-use objc2_foundation::{NSOperatingSystemVersion, NSPoint, NSSize};
+use objc2_core_foundation::{CFPreferencesCopyAppValue, CFString};
+use objc2_foundation::{NSBundle, NSOperatingSystemVersion, NSPoint, NSSize, NSUserDefaults};
 use toml::{Table, Value};
 
-use super::{Pass, controls, interaction, px_ratio};
+use super::{Pass, controls, focus_rings, interaction, motion, px_ratio};
 use crate::macos::layer::{Rgba, hex};
-use crate::macos::{APPEARANCES, color_value, font_table, ns, pixel_index, rect};
+use crate::macos::{
+    APPEARANCES, accessibility_table, color_value, default_value, font_table, menus, ns,
+    pixel_index, rect,
+};
 use crate::out;
 
 /// How deep `text_reads` walks a window's views.
@@ -43,6 +54,13 @@ pub(super) fn remaining_table(
         "sizes" => controls::remaining::sizes_table(pass, version),
         "overlay-handle" => controls::remaining::overlay_handle_table(pass),
         "sidebar-divider" => controls::remaining::sidebar_divider_table(pass),
+        "menu-row" => menus::highlighted_row_table(&pass.session(version)),
+        "menu-scales" => menus::scales_table(&pass.session(version)),
+        "toolbar-shapes" => toolbar_shapes_table(),
+        "click-focus" => focus_rings::click_focus_table(pass),
+        "times-tooltip" => interaction::times::tooltip_times_table(pass),
+        "times-reveal" => interaction::times::reveal_times_table(pass),
+        motion if motion.starts_with("motion-") => motion::cases::motion_case_table(pass, motion),
         keys if keys.starts_with("keys-") => interaction::keys::keys_table(pass, keys),
         other => {
             let mut t = Table::new();
@@ -55,6 +73,95 @@ pub(super) fn remaining_table(
         }
     };
     out::put(&mut t, "case", out::text(case));
+    t
+}
+
+/// The preferences domain of System Settings' Accessibility pane, the switch
+/// that shows the toolbar buttons' shapes, and two others of the domain: a
+/// read that is refused leaves out all three.
+const ACCESSIBILITY_DOMAIN: &str = "com.apple.universalaccess";
+const ACCESSIBILITY_KEYS: [&str; 3] = [
+    "showToolbarButtonShapes",
+    "increaseContrast",
+    "reduceTransparency",
+];
+
+/// The classes whose own instance methods are searched for one that tells of
+/// the shapes.
+const SHAPE_CLASSES: [&CStr; 6] = [
+    c"NSWorkspace",
+    c"NSApplication",
+    c"NSAppearance",
+    c"NSToolbar",
+    c"NSToolbarItem",
+    c"NSWindow",
+];
+
+/// `[macos.button_pass.remaining]`, case `toolbar-shapes`: whether an
+/// application can read "Show toolbar button shapes" from its own process.
+fn toolbar_shapes_table() -> Table {
+    let mut t = Table::new();
+    out::put(
+        &mut t,
+        "method",
+        out::text(format!(
+            "in this process, per key of {ACCESSIBILITY_KEYS:?}: NSUserDefaults initWithSuiteName: {ACCESSIBILITY_DOMAIN:?} objectForKey: (suite) and CFPreferencesCopyAppValue of that domain (cfpreferences), absent where nil; main_bundle: NSBundle mainBundle's identifier; accessibilityDisplay: NSWorkspace's four switches; selectors: per class of {SHAPE_CLASSES:?} its own instance methods (class_copyMethodList) whose name holds \"hape\", or that the class is absent"
+        )),
+    );
+    out::put(
+        &mut t,
+        "main_bundle",
+        NSBundle::mainBundle()
+            .bundleIdentifier()
+            .map_or_else(|| out::text("nil"), |id| out::text(id.to_string())),
+    );
+    let suite =
+        NSUserDefaults::initWithSuiteName(NSUserDefaults::alloc(), Some(&ns(ACCESSIBILITY_DOMAIN)));
+    let mut read = Table::new();
+    let mut copied = Table::new();
+    for key in ACCESSIBILITY_KEYS {
+        out::put(
+            &mut read,
+            key,
+            match &suite {
+                Some(suite) => suite
+                    .objectForKey(&ns(key))
+                    .map_or_else(|| out::text("absent"), |value| default_value(&value)),
+                None => out::unavailable("initWithSuiteName: is nil"),
+            },
+        );
+        let value = CFPreferencesCopyAppValue(
+            &CFString::from_static_str(key),
+            &CFString::from_static_str(ACCESSIBILITY_DOMAIN),
+        );
+        out::put(
+            &mut copied,
+            key,
+            value.map_or_else(|| out::text("absent"), |v| out::text(format!("{v:?}"))),
+        );
+    }
+    out::put_table(&mut t, "suite", read);
+    out::put_table(&mut t, "cfpreferences", copied);
+    out::put_table(&mut t, "accessibilityDisplay", accessibility_table());
+    let mut selectors = Table::new();
+    for name in SHAPE_CLASSES {
+        let found = AnyClass::get(name).map_or_else(
+            || out::text("absent"),
+            |class| {
+                out::array(
+                    class
+                        .instance_methods()
+                        .iter()
+                        .map(|m| m.name().name().to_string_lossy())
+                        .filter(|m| m.contains("hape"))
+                        .map(out::text)
+                        .collect(),
+                )
+            },
+        );
+        out::put(&mut selectors, &name.to_string_lossy(), found);
+    }
+    out::put_table(&mut t, "selectors", selectors);
     t
 }
 

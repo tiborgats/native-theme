@@ -21,7 +21,9 @@ use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
 use objc2_app_kit::{NSBox, NSColor, NSEventMask, NSView, NSWindow};
-use objc2_core_graphics::{CGEvent, CGEventTapLocation, CGEventType, CGMouseButton};
+use objc2_core_graphics::{
+    CGEvent, CGEventTapLocation, CGEventType, CGMouseButton, CGScrollEventUnit,
+};
 use objc2_foundation::{NSDate, NSPoint, NSRect};
 use toml::{Table, Value};
 
@@ -64,6 +66,8 @@ pub(super) enum Posted {
     Drag(NSPoint),
     /// A key-down (true) or key-up (false) of a virtual key code.
     Key(u16, bool),
+    /// So many lines of the wheel, at the cursor.
+    Wheel(i32),
     /// `screencapture -l` of a window, to a path, named in the log.
     Capture(isize, PathBuf, String),
 }
@@ -261,7 +265,7 @@ pub(super) fn record(
         .iter()
         .filter_map(|p| match p.event {
             Posted::Move(at) | Posted::Down(at) | Posted::Up(at) | Posted::Drag(at) => Some(at),
-            Posted::Key(..) | Posted::Capture(..) => None,
+            Posted::Key(..) | Posted::Wheel(_) | Posted::Capture(..) => None,
         })
         .collect();
     let keys = posts.iter().any(|p| matches!(p.event, Posted::Key(..)));
@@ -521,6 +525,13 @@ fn post_one(event: &Posted) -> Result<String, String> {
             let e = CGEvent::new_keyboard_event(None, *code, *down).ok_or_else(null)?;
             CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&*e));
             Ok(format!("posted key {code}"))
+        }
+        Posted::Wheel(lines) => {
+            let e =
+                CGEvent::new_scroll_wheel_event2(None, CGScrollEventUnit::Line, 1, *lines, 0, 0)
+                    .ok_or_else(null)?;
+            CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&*e));
+            Ok(format!("posted {lines} lines of the wheel"))
         }
         Posted::Capture(number, path, name) => {
             Ok(match crate::macos::screencapture(*number, path) {

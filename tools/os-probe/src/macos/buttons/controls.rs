@@ -2820,7 +2820,7 @@ fn build(pass: &Pass<'_>) -> Result<(Sheet, Vec<Pending>, Keep), String> {
 /// An NSButton (NSBezelStyleToolbar, `TITLE`) as the view of the one item of
 /// an NSToolbar (identifier `id`) given to `window`; the button and the
 /// toolbar's delegate, which must stay alive while the toolbar is shown.
-fn toolbar_with_button(
+pub(super) fn toolbar_with_button(
     mtm: objc2::MainThreadMarker,
     window: &NSWindow,
     id: &str,
@@ -3081,7 +3081,7 @@ fn build_toolbar_items_sheet(pass: &Pass<'_>) -> Result<ItemsSheet, String> {
 /// hidden, whose document view (an empty NSView) is `SCROLL_DOCUMENT_FACTOR`
 /// times its height; neither the scroll view nor its clip view draws a
 /// background, so the backdrop shows behind the scroller.
-fn scroll_in(
+pub(super) fn scroll_in(
     mtm: objc2::MainThreadMarker,
     frame: NSRect,
     style: NSScrollerStyle,
@@ -3105,7 +3105,7 @@ fn scroll_in(
 
 /// Scroll `scroll`'s document so the middle of it is shown (the knob in the
 /// middle of its track).
-fn scroll_to_middle(scroll: &NSScrollView) {
+pub(super) fn scroll_to_middle(scroll: &NSScrollView) {
     let Some(document) = scroll.documentView() else {
         return;
     };
@@ -3163,7 +3163,7 @@ pub(super) fn table_in(
 /// on a `TAB_SCAN_STEP` grid over the tab view's bounds, at which
 /// `tabViewItemAtPoint:` gives that tab's item, widened by one step on its
 /// far sides.
-fn tab_rects(tab_view: &NSTabView) -> Vec<Option<NSRect>> {
+pub(super) fn tab_rects(tab_view: &NSTabView) -> Vec<Option<NSRect>> {
     let bounds = tab_view.bounds();
     let items: Vec<Retained<NSTabViewItem>> = tab_view.tabViewItems().iter().collect();
     let mut found: Vec<Option<(f64, f64, f64, f64)>> = vec![None; items.len()];

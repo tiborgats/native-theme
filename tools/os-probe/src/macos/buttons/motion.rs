@@ -10,7 +10,10 @@
 //! typing, at a mixed-direction boundary and in a read-only text view (U328,
 //! U606), and (run C) a check box, a switch and a segmented control
 //! clicked on and off, and a spinner started and stopped. The workflow cuts
-//! each recording to its crop, frame by frame.
+//! each recording to its crop, frame by frame. [`cases`] holds the other
+//! controls' recordings, a group of them a process.
+
+pub(super) mod cases;
 
 use objc2::rc::Retained;
 use objc2::{MainThreadOnly, Message};

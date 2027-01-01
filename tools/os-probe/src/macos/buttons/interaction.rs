@@ -10,6 +10,7 @@
 //! keys; and two clicks 300 ms apart at stepped distances.
 
 pub(super) mod keys;
+pub(super) mod times;
 pub(super) mod trials;
 
 use std::cell::{Cell, RefCell};
@@ -35,7 +36,7 @@ use objc2_foundation::{
 use toml::{Table, Value};
 
 use super::{Parking, Pass, SETTLE_STEPS};
-use crate::macos::shots::{self, Session};
+use crate::macos::shots;
 use crate::macos::{control_common, ffi, ns, point_text, rect, rect_text, state_value};
 use crate::out;
 
@@ -209,20 +210,10 @@ pub(super) fn interaction_table(pass: &Pass<'_>, version: &NSOperatingSystemVers
     out::put_table(&mut t, "slider_keys", slider_table(pass, &ui));
     out::put_table(&mut t, "double_click", double_click_table(pass, &ui));
     close(&ui);
-    let session = Session {
-        mtm: pass.mtm,
-        app: pass.app,
-        out_dir: pass.out_dir,
-        os_version: format!(
-            "{}.{}.{}",
-            version.majorVersion, version.minorVersion, version.patchVersion
-        ),
-        primary_height: pass.primary_height,
-    };
     out::put_table(
         &mut t,
         "menu_keys",
-        crate::macos::menus::menu_keys_table(&session),
+        crate::macos::menus::menu_keys_table(&pass.session(version)),
     );
     t
 }
@@ -237,7 +228,7 @@ fn close(ui: &Ui) {
 
 /// A view-based table of `ROWS` in a scroll view at `frame`, its cells
 /// labels set as their cell view's text field (type-select reads them).
-fn list_in(
+pub(super) fn list_in(
     pass: &Pass<'_>,
     content: &NSView,
     frame: NSRect,
@@ -450,7 +441,7 @@ fn build(pass: &Pass<'_>) -> Result<Ui, String> {
 }
 
 /// `view`'s point `p` (its own coordinates) in Quartz's global points.
-fn quartz_in(pass: &Pass<'_>, view: &NSView, p: NSPoint) -> NSPoint {
+pub(super) fn quartz_in(pass: &Pass<'_>, view: &NSView, p: NSPoint) -> NSPoint {
     let r = view.convertRect_toView(NSRect::new(p, NSSize::new(0.0, 0.0)), None);
     match view.window() {
         Some(w) => pass.quartz(w.convertRectToScreen(r).origin),
@@ -608,7 +599,7 @@ fn list_reset(pass: &Pass<'_>, ui: &Ui, table: &NSTableView) {
 }
 
 /// The centre of `row` of `table` in Quartz points.
-fn row_point(pass: &Pass<'_>, table: &NSTableView, row: isize) -> NSPoint {
+pub(super) fn row_point(pass: &Pass<'_>, table: &NSTableView, row: isize) -> NSPoint {
     let r = table.rectOfRow(row);
     quartz_in(
         pass,
@@ -674,38 +665,8 @@ fn list_table(pass: &Pass<'_>, ui: &Ui, table: &NSTableView) -> Table {
 
     let mut half = Table::new();
     list_reset(pass, ui, table);
-    // Run D: the list scrolled down by half a row first (run C: the rows
-    // filled the visible rectangle exactly, so none lay across its bottom).
-    if let Some(scroll) = table.enclosingScrollView() {
-        let clip = scroll.contentView();
-        let half_row = table.rectOfRow(0).size.height / 2.0;
-        clip.scrollToPoint(NSPoint::new(clip.bounds().origin.x, half_row));
-        scroll.reflectScrolledClipView(&clip);
-        pass.settle(&ui.window, EVENT_STEPS);
-        out::put(
-            &mut half,
-            "scrolled_clip_origin_y",
-            out::float(clip.bounds().origin.y),
-        );
-    }
-    let visible = table.visibleRect();
-    out::put(&mut half, "visibleRect_xywh", rect(visible));
-    let bottom = visible.origin.y + visible.size.height;
-    let hidden = (0..table.numberOfRows()).find(|r| {
-        let f = table.rectOfRow(*r);
-        f.origin.y < bottom && f.origin.y + f.size.height > bottom
-    });
-    match hidden {
-        Some(r) => {
-            let f = table.rectOfRow(r);
-            out::put(&mut half, "row", out::int_isize(r));
-            out::put(&mut half, "row_rect_xywh", rect(f));
-            let at = quartz_in(
-                pass,
-                table,
-                NSPoint::new(f.origin.x + 20.0, (f.origin.y + bottom) / 2.0),
-            );
-            out::put(&mut half, "click_quartz_xy", out::floats(&[at.x, at.y]));
+    match half_hidden_row(pass, &ui.window, table, &mut half) {
+        Some(at) => {
             let start = Instant::now();
             out::put(&mut half, "made", out::boolean(click(pass, ui, at, none)));
             let mut samples = Vec::new();
@@ -736,6 +697,46 @@ fn list_table(pass: &Pass<'_>, ui: &Ui, table: &NSTableView) -> Table {
     let _ = ui.window.makeFirstResponder(None);
     table.selectRowIndexes_byExtendingSelection(&NSIndexSet::new(), false);
     t
+}
+
+/// Scroll `table` down by half a row, so that one lies across the bottom of
+/// its visible rectangle (run C: its rows filled that exactly): the middle
+/// of that row's visible part in Quartz points, and what was read, into `t`.
+fn half_hidden_row(
+    pass: &Pass<'_>,
+    window: &NSWindow,
+    table: &NSTableView,
+    t: &mut Table,
+) -> Option<NSPoint> {
+    if let Some(scroll) = table.enclosingScrollView() {
+        let clip = scroll.contentView();
+        let half_row = table.rectOfRow(0).size.height / 2.0;
+        clip.scrollToPoint(NSPoint::new(clip.bounds().origin.x, half_row));
+        scroll.reflectScrolledClipView(&clip);
+        pass.settle(window, EVENT_STEPS);
+        out::put(
+            t,
+            "scrolled_clip_origin_y",
+            out::float(clip.bounds().origin.y),
+        );
+    }
+    let visible = table.visibleRect();
+    out::put(t, "visibleRect_xywh", rect(visible));
+    let bottom = visible.origin.y + visible.size.height;
+    let row = (0..table.numberOfRows()).find(|r| {
+        let f = table.rectOfRow(*r);
+        f.origin.y < bottom && f.origin.y + f.size.height > bottom
+    })?;
+    let f = table.rectOfRow(row);
+    out::put(t, "row", out::int_isize(row));
+    out::put(t, "row_rect_xywh", rect(f));
+    let at = quartz_in(
+        pass,
+        table,
+        NSPoint::new(f.origin.x + 20.0, (f.origin.y + bottom) / 2.0),
+    );
+    out::put(t, "click_quartz_xy", out::floats(&[at.x, at.y]));
+    Some(at)
 }
 
 /// Pump the run loop for `span` in 5 ms steps.

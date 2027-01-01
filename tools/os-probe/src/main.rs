@@ -87,11 +87,11 @@ mod windows;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-const USAGE: &str = "usage: native-theme-os-probe [--out <dir>] [--not-key] [--button-pass [--focus | --focus-transition | --not-key | --inactive | --key-not-main | --main-not-key | --motion | --events | --controls | --focus-rings | --interaction | --specimens | --remaining <case>]] [--symbols | --reads | --colors | --menus | --dialogs | --text | --window]   (--focus-rings, with --button-pass only: each control of the focus-rings window reached by Tab and by a click, its ring captured; --interaction, with --button-pass only: posted keys and clicks on text fields, tables, a pop-up, a combo box, a menu, buttons, a scroll view and a slider, what each did read; --specimens, with --button-pass only: one sheet of the controls painted with the accent, at rest, highlighted and three of them pressed, every NSColor and a menu with a row highlighted; --remaining, with --button-pass only: one case of what the earlier runs left unread (tooltip, cmd-click, type-select, drag-axes, destructive, disabled, sizes, overlay-handle, sidebar-divider, or the keys and presses of AppKit's own controls: keys-list, keys-tree, keys-source-list, keys-menu, keys-popup, keys-fields), a case a process; --menus, --dialogs, --text and --window, macOS only, each alone: menus popped up and captured while they track, alerts, a sheet and a popover, a text view's link, spelling, marked text and find marks, title bars and tabs; default: os-probe-out; --not-key, macOS only: the key-window section, or the button pass, captures its windows after another window took the key; --button-pass, macOS only: the button pass alone; --focus, --focus-transition and --inactive, with --button-pass only: each button focused in turn, the screen recorded while two buttons are focused and unfocused, or another application active; --key-not-main and --main-not-key, with --button-pass only: each sheet a panel that is key while another window is main, or each sheet's window main while a panel is key; --motion and --events, with --button-pass only: scripted screen recordings of presses, radios, a search field and carets, or posted clicks, drags, hovers and typing; --controls, with --button-pass only: the other controls (the scrollers' knobs and radio buttons among them) hovered and pressed by posted mouse events over every backdrop, disabled check boxes and radio buttons at rest, then the toolbar button in a toolbar sheet, image items in a toolbar and the toolbar button's states (disabled, a toggle on and off, an image and no title) in a toolbar over an opaque title bar; --symbols, macOS only: the symbols pass alone; --reads, macOS only: the reads pass alone; --colors, macOS only: the colours pass alone)";
+const USAGE: &str = "usage: native-theme-os-probe [--out <dir>] [--not-key] [--button-pass [--focus | --focus-transition | --not-key | --inactive | --key-not-main | --main-not-key | --motion | --events | --controls | --focus-rings | --interaction | --specimens | --remaining <case>]] [--symbols | --reads | --colors | --menus | --dialogs | --text | --window]   (--focus-rings, with --button-pass only: each control of the focus-rings window reached by Tab and by a click, its ring captured; --interaction, with --button-pass only: posted keys and clicks on text fields, tables, a pop-up, a combo box, a menu, buttons, a scroll view and a slider, what each did read; --specimens, with --button-pass only: one sheet of the controls painted with the accent, at rest, highlighted and three of them pressed, every NSColor and a menu with a row highlighted; --remaining, with --button-pass only: one case of what the earlier runs left unread (tooltip, cmd-click, type-select, drag-axes, destructive, disabled, sizes, overlay-handle, sidebar-divider, or the keys and presses of AppKit's own controls: keys-list, keys-tree, keys-source-list, keys-menu, keys-popup, keys-fields; a menu with a row highlighted, and menus drawn at two scales: menu-row, menu-scales; the switch of the toolbar buttons' shapes read: toolbar-shapes; the focus ring after a click: click-focus; screen recordings: motion-fields, motion-lists, motion-slider, motion-scrollers, motion-tooltip, motion-caption; a tool tip's and a half-hidden row's times: times-tooltip, times-reveal), a case a process; --menus, --dialogs, --text and --window, macOS only, each alone: menus popped up and captured while they track, alerts, a sheet and a popover, a text view's link, spelling, marked text and find marks, title bars and tabs; default: os-probe-out; --not-key, macOS only: the key-window section, or the button pass, captures its windows after another window took the key; --button-pass, macOS only: the button pass alone; --focus, --focus-transition and --inactive, with --button-pass only: each button focused in turn, the screen recorded while two buttons are focused and unfocused, or another application active; --key-not-main and --main-not-key, with --button-pass only: each sheet a panel that is key while another window is main, or each sheet's window main while a panel is key; --motion and --events, with --button-pass only: scripted screen recordings of presses, radios, a search field and carets, or posted clicks, drags, hovers and typing; --controls, with --button-pass only: the other controls (the scrollers' knobs and radio buttons among them) hovered and pressed by posted mouse events over every backdrop, disabled check boxes and radio buttons at rest, then the toolbar button in a toolbar sheet, image items in a toolbar and the toolbar button's states (disabled, a toggle on and off, an image and no title) in a toolbar over an opaque title bar; --symbols, macOS only: the symbols pass alone; --reads, macOS only: the reads pass alone; --colors, macOS only: the colours pass alone)";
 
 /// The cases `--remaining` takes, each run in a process of its own
 /// (`remaining_table` in `macos/buttons/remaining.rs`).
-const REMAINING: [&str; 15] = [
+const REMAINING: [&str; 27] = [
     "tooltip",
     "cmd-click",
     "type-select",
@@ -107,6 +107,18 @@ const REMAINING: [&str; 15] = [
     "keys-menu",
     "keys-popup",
     "keys-fields",
+    "menu-row",
+    "menu-scales",
+    "toolbar-shapes",
+    "click-focus",
+    "motion-fields",
+    "motion-lists",
+    "motion-slider",
+    "motion-scrollers",
+    "motion-tooltip",
+    "motion-caption",
+    "times-tooltip",
+    "times-reveal",
 ];
 
 /// What the command line asks for.
@@ -576,9 +588,10 @@ const TIP_BUTTONS: [&str; 3] = ["words", "blocks", "lines"];
 /// not there. The sheets are taken as the controls pass takes its own
 /// (`targets_error`, `states_error`), `sizes` in each size the system has; a
 /// tool tip needs its text and its captures, in one of its tries; no click,
-/// typed or dragged trial may be in error or lack an event, and a keys case
-/// must hold as many trials as it planned; every capture of
-/// the overlay handle and of the side bar's divider must be there.
+/// typed or dragged trial may be in error or lack an event, and a keys or a
+/// times case must hold as many trials as it planned; every capture of
+/// the overlay handle and of the side bar's divider must be there, every
+/// menu's too, and every recording must have ended as it should.
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 fn remaining_error(doc: &toml::Table, case: &str) -> Option<String> {
     let path = "[macos.button_pass.remaining]";
@@ -657,7 +670,26 @@ fn remaining_error(doc: &toml::Table, case: &str) -> Option<String> {
                         picture_error(t, key, path)?;
                     }
                 }
-                keys if keys.starts_with("keys-") => {
+                "menu-row" => menu_error(t, "key", path)?,
+                "menu-scales" => {
+                    for menu in ["section_header", "submenu"] {
+                        menu_error(child(t, menu, path)?, "renders", &format!("{path}.{menu}"))?;
+                    }
+                }
+                "toolbar-shapes" => {
+                    child(t, "suite", path)?;
+                }
+                "click-focus" => {
+                    for key in CONTROLS_APPEARANCES {
+                        first_error(child(t, key, path)?, &format!("{path}.{key}"))?;
+                    }
+                }
+                motion if motion.starts_with("motion-") => {
+                    for key in CONTROLS_APPEARANCES {
+                        recordings_error(child(t, key, path)?, &format!("{path}.{key}"))?;
+                    }
+                }
+                trials if trials.starts_with("keys-") || trials.starts_with("times-") => {
                     let trials = child(t, "trials", path)?;
                     let planned = t.get("planned").and_then(toml::Value::as_integer);
                     if trials.is_empty() || planned != i64::try_from(trials.len()).ok() {
@@ -688,6 +720,41 @@ fn child<'a>(table: &'a toml::Table, key: &str, path: &str) -> Result<&'a toml::
         .get(key)
         .ok_or(format!("{at} is missing"))
         .and_then(|value| table_without_error(value, &at))
+}
+
+/// An error (the reason) where a menu popped up once per appearance failed
+/// or holds no `what`: its capture, or its views drawn.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+fn menu_error(menu: &toml::Table, what: &str, path: &str) -> Result<(), String> {
+    for key in CONTROLS_APPEARANCES {
+        let at = format!("{path}.{key}");
+        let per = child(menu, key, path)?;
+        first_error(per, &at)?;
+        if !per.contains_key(what) {
+            return Err(format!("{at} has no {what}"));
+        }
+    }
+    Ok(())
+}
+
+/// An error (the reason) where an appearance's recordings are none, or one
+/// of them failed or did not end as it should.
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+fn recordings_error(per: &toml::Table, path: &str) -> Result<(), String> {
+    first_error(per, path)?;
+    let mut made = false;
+    for (name, recording) in per.iter().filter(|(name, _)| *name != "cursor") {
+        let end = recording.get("recording").and_then(toml::Value::as_str);
+        if end != Some("exit 0") {
+            return Err(format!("{path}.{name}.recording = {end:?}"));
+        }
+        made = true;
+    }
+    if made {
+        Ok(())
+    } else {
+        Err(format!("{path} holds no recording"))
+    }
 }
 
 /// An error (the reason) where the capture `key` of `table` is missing or
@@ -1448,8 +1515,40 @@ mod tests {
         fails(remaining_error(&doc, "overlay-handle").is_some())
     }
 
-    /// A keys case fails on a trial in error, on one that is not there and on
-    /// a run of none.
+    /// A case of menus, clicks or recordings fails on an appearance in error,
+    /// on one that is not there and on one that lacks what the case is for.
+    #[test]
+    fn a_case_per_appearance_fails_on_either() -> Result<(), String> {
+        let text = |below: &str, light: &str, dark: &str| {
+            format!("[{REMAINS}{below}.aqua]\n{light}\n[{REMAINS}{below}.darkAqua]\n{dark}\n")
+        };
+        let recording = "cursor = {}\nrows = { recording = \"exit 0\" }";
+        for (case, good, bad) in [
+            ("menu-row", "key = {}", "other = {}"),
+            ("click-focus", "rest = {}", "rest = { error = \"x\" }"),
+            ("motion-lists", recording, "cursor = {}"),
+            (
+                "motion-lists",
+                recording,
+                "rows = { recording = \"exit 1\" }",
+            ),
+            ("motion-lists", recording, "error = \"unavailable: x\""),
+        ] {
+            let error = |text: &str| Ok::<_, String>(remaining_error(&remaining_doc(text)?, case));
+            error(&text("", good, good))?.map_or(Ok(()), Err)?;
+            fails(error(&text("", good, bad))?.is_some())?;
+            fails(error(&text("", bad, good))?.is_some())?;
+            fails(error(&format!("[{REMAINS}.aqua]\n{good}"))?.is_some())?;
+        }
+        let drawn = "renders = []";
+        let header = text(".section_header", drawn, drawn);
+        let whole = format!("{header}{}", text(".submenu", drawn, drawn));
+        remaining_error(&remaining_doc(&whole)?, "menu-scales").map_or(Ok(()), Err)?;
+        fails(remaining_error(&remaining_doc(&header)?, "menu-scales").is_some())
+    }
+
+    /// A keys or a times case fails on a trial in error, on one that is not
+    /// there and on a run of none.
     #[test]
     fn a_keys_case_fails_on_a_missing_or_failed_trial() -> Result<(), String> {
         let text = |planned: i64, trials: &[&str]| {
@@ -1461,7 +1560,10 @@ mod tests {
             format!("planned = {planned}\n{trials}")
         };
         let good = "events_made = true\nfailed_runs = [\"the window is not key\"]\nruns = [{ events = [{ event = \"up\" }] }]";
-        for case in REMAINING.iter().filter(|case| case.starts_with("keys-")) {
+        for case in REMAINING
+            .iter()
+            .filter(|case| case.starts_with("keys-") || case.starts_with("times-"))
+        {
             remaining_error(&remaining_doc(&text(2, &[good, good]))?, case).map_or(Ok(()), Err)?;
             for failed in [
                 text(0, &[]),

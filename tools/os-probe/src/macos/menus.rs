@@ -98,6 +98,9 @@ const KEY_ESCAPE: u16 = 0x35;
 /// The row the hover and key states highlight: item 2.
 const ROW_2: usize = 1;
 
+/// The pixels a point `Step::Render` draws at, with the files' suffixes.
+const RENDER_SCALES: [(&str, f64); 2] = [("1x", 1.0), ("2x", 2.0)];
+
 /// One step of a session's script.
 #[derive(Clone, Copy, Debug)]
 enum Step {
@@ -107,6 +110,9 @@ enum Step {
     /// Capture every menu window: the window list, the menu's reads, a pair
     /// over the backdrops and a `screencapture -l` with the shadow.
     Capture(&'static str),
+    /// Draw each in-process menu window's views at `RENDER_SCALES`
+    /// (`renders`).
+    Render,
     /// Scan the first menu window's rows.
     Scan,
     /// Move onto the scanned row of the item at this index.
@@ -960,6 +966,13 @@ impl Script {
                 out::put_table(&mut self.log, name, t);
                 self.next();
             }
+            Step::Render => {
+                match self.render() {
+                    Ok(renders) => self.note("renders", renders),
+                    Err(reason) => add_error(&mut self.log, &reason),
+                }
+                self.next();
+            }
             Step::Scan => self.scan(),
             Step::Move(i) => {
                 match self.row_point(i) {
@@ -1250,10 +1263,8 @@ impl Script {
             .any(|case| self.ctx.stem.starts_with(case.name()))
             && let Some(mtm) = MainThreadMarker::new()
         {
-            let views: Vec<Value> = objc2_app_kit::NSApplication::sharedApplication(mtm)
-                .windows()
+            let views: Vec<Value> = app_menu_windows(mtm)
                 .iter()
-                .filter(|w| w.isVisible() && w.class().name().to_string_lossy().contains("Menu"))
                 .map(|w| {
                     let mut v = Table::new();
                     out::put(
@@ -1262,7 +1273,7 @@ impl Script {
                         out::text(w.class().name().to_string_lossy()),
                     );
                     out::put(&mut v, "frame_xywh", rect(w.frame()));
-                    out::put(&mut v, "subviews", super::dialogs::subviews_value(&w));
+                    out::put(&mut v, "subviews", super::dialogs::subviews_value(w));
                     if let Some(root) = w.contentView().map(|c| ffi::superview(&c).unwrap_or(c)) {
                         out::put(&mut v, "text", super::buttons::remaining::text_reads(&root));
                     }
@@ -1273,6 +1284,50 @@ impl Script {
         }
         t
     }
+
+    /// Each in-process menu window's frame view drawn at every scale of
+    /// `RENDER_SCALES`, with its views' frames, texts and fonts.
+    fn render(&self) -> Result<Value, String> {
+        let mtm = MainThreadMarker::new().ok_or_else(|| "not on the main thread".to_owned())?;
+        std::fs::create_dir_all(&self.ctx.dir)
+            .map_err(|e| format!("cannot create {}: {e}", self.ctx.dir.display()))?;
+        let mut renders = Vec::new();
+        for (k, w) in app_menu_windows(mtm).iter().enumerate() {
+            let root = w
+                .contentView()
+                .map(|c| ffi::superview(&c).unwrap_or(c))
+                .ok_or_else(|| "a menu window has no content view".to_owned())?;
+            let mut r = Table::new();
+            out::put(
+                &mut r,
+                "class",
+                out::text(w.class().name().to_string_lossy()),
+            );
+            out::put(&mut r, "frame_xywh", rect(w.frame()));
+            out::put(&mut r, "text", super::buttons::remaining::text_reads(&root));
+            for (name, scale) in RENDER_SCALES {
+                let file = format!("{}-views-w{k}-{name}.png", self.ctx.stem);
+                let rel = format!("{}/{file}", self.ctx.rel);
+                let value =
+                    super::reads::render_value(&root, scale, &self.ctx.dir.join(&file), &rel);
+                out::put(&mut r, &format!("at_{name}"), value);
+            }
+            renders.push(Value::Table(r));
+        }
+        if renders.is_empty() {
+            return Err("no menu window is the process's own: nothing is drawn".to_owned());
+        }
+        Ok(out::array(renders))
+    }
+}
+
+/// The application's visible windows that are menus, by their class's name.
+fn app_menu_windows(mtm: MainThreadMarker) -> Vec<Retained<NSWindow>> {
+    objc2_app_kit::NSApplication::sharedApplication(mtm)
+        .windows()
+        .iter()
+        .filter(|w| w.isVisible() && w.class().name().to_string_lossy().contains("Menu"))
+        .collect()
 }
 
 /// Run C: a thread started where the tracking ends (`cancelTracking`, or a
@@ -1650,19 +1705,67 @@ pub(super) fn menu_keys_table(session: &Session<'_>) -> Table {
 /// plain_3 case in its key state alone, the second of three items
 /// highlighted by the Down key and captured as there.
 pub(super) fn highlighted_row_table(session: &Session<'_>) -> Table {
+    one_menu_table(
+        session,
+        Case::Three,
+        "menu",
+        &State::Key.steps(Case::Three),
+        &format!(
+            "Down posted until item index {ROW_2} is highlighted, {} ms, then captured as there: {}",
+            HOVER_WAIT.as_millis(),
+            shots::pair_text(),
+        ),
+    )
+}
+
+/// The menus whose text and arrow are read larger than the runner's screen
+/// shows them: the section header's and the submenu's, at rest, each
+/// captured as the menus pass captures it and its windows' views drawn at
+/// every scale of `RENDER_SCALES`.
+pub(super) fn scales_table(session: &Session<'_>) -> Table {
+    let steps = [
+        Step::WaitMenus(1),
+        Step::Pause(HOVER_WAIT),
+        Step::Capture("rest"),
+        Step::Render,
+        Step::Cancel,
+    ];
+    let how = format!(
+        "{} ms, then captured as there ({}) and, while it tracks, per visible window of NSApp whose class name holds Menu its frame view drawn with cacheDisplayInRect:toBitmapImageRep: into bitmaps of {RENDER_SCALES:?} pixels a point (renders: at_<scale>, <appearance>/<menu>-views-w<n>-<scale>.png; text: every view under it, a text's string, colour and font): what the views draw themselves, without the window's material",
+        HOVER_WAIT.as_millis(),
+        shots::pair_text(),
+    );
+    let mut t = Table::new();
+    for case in [Case::SectionHeader, Case::Submenu] {
+        out::put_table(
+            &mut t,
+            case.name(),
+            one_menu_table(session, case, case.name(), &steps, &how),
+        );
+    }
+    t
+}
+
+/// The menu of `case` popped up over a window of its own, per appearance,
+/// its script `steps`, which `how` says; its files begin with `stem`.
+fn one_menu_table(
+    session: &Session<'_>,
+    case: Case,
+    stem: &str,
+    steps: &[Step],
+    how: &str,
+) -> Table {
     let mut t = Table::new();
     let mtm = session.mtm;
     out::put(
         &mut t,
         "method",
         out::text(format!(
-            "a titled window as the menus pass's (content {} from {}) made key; per appearance the menus pass's menu of {} popped up at {} in its content view as that pass pops it, Down posted until item index {ROW_2} is highlighted, {} ms, then captured as there: {}",
+            "a titled window as the menus pass's (content {} from {}) made key; per appearance the menus pass's menu of {} popped up at {} in its content view as that pass pops it, {how}",
             rect_text(NSRect::new(NSPoint::new(0.0, 0.0), WINDOW_FRAME.size)),
             point_text(WINDOW_FRAME.origin),
-            Case::Three.setup(),
+            case.setup(),
             point_text(POP_AT),
-            HOVER_WAIT.as_millis(),
-            shots::pair_text(),
         )),
     );
     let window = match ffi::titled_window(mtm, WINDOW_FRAME) {
@@ -1676,7 +1779,7 @@ pub(super) fn highlighted_row_table(session: &Session<'_>) -> Table {
     let (Some(content), Ok(backdrop), Some(menu)) = (
         window.contentView(),
         Backdrop::new(mtm),
-        build_menu(mtm, Case::Three),
+        build_menu(mtm, case),
     ) else {
         out::put(
             &mut t,
@@ -1705,12 +1808,12 @@ pub(super) fn highlighted_row_table(session: &Session<'_>) -> Table {
             primary_height: session.primary_height,
             dir: session.out_dir.join(key),
             rel: key.to_owned(),
-            stem: "menu".to_owned(),
+            stem: stem.to_owned(),
             backdrop: Rc::clone(&backdrop),
             paint: None,
             exclude: numbers(&[window.windowNumber(), backdrop.number()]),
         };
-        let script = Script::new(ctx, Some(menu.clone()), State::Key.steps(Case::Three));
+        let script = Script::new(ctx, Some(menu.clone()), steps.to_vec());
         for (k, v) in pop_up(session, &menu, &content, script) {
             per.insert(k, v);
         }

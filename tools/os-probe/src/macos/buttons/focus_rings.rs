@@ -9,7 +9,8 @@
 //! Run C adds: the ring read again 5 and 10 s after a Tab (does it time
 //! out), the table's ring with a row selected, and a second window whose
 //! toolbar holds two buttons, Tabbed through (does a toolbar button take
-//! the focus).
+//! the focus). `click_focus_table` is a remaining case: the ring after a
+//! click into an editable combo box and a text view.
 
 use std::time::{Duration, Instant};
 
@@ -17,17 +18,19 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadOnly, Message};
 use objc2_app_kit::{
-    NSAppearanceCustomization, NSBezelStyle, NSButton, NSButtonType, NSControlSize, NSPopUpButton,
-    NSSegmentedControl, NSSlider, NSSwitch, NSTableView, NSTextField, NSToolbar, NSToolbarItem,
-    NSView, NSWindow,
+    NSAppearanceCustomization, NSBezelStyle, NSButton, NSButtonType, NSComboBox, NSControlSize,
+    NSPopUpButton, NSSegmentedControl, NSSlider, NSSwitch, NSTableView, NSTextField, NSTextView,
+    NSToolbar, NSToolbarItem, NSView, NSWindow,
 };
+use objc2_core_graphics::{CGEventType, CGMouseButton};
 use objc2_foundation::{NSIndexSet, NSPoint, NSRect, NSSize, NSURL, NSUserDefaults};
 use toml::{Table, Value};
 
 use super::controls::table_in;
-use super::{Parking, Pass, from_top_left, px_ratio, sheet_window};
+use super::remaining::appearance;
+use super::{Parking, Pass, from_top_left, px_ratio, sheet_window, timeline};
 use crate::macos::layer::{PxRect, Rgba};
-use crate::macos::shots::post_key;
+use crate::macos::shots::{post_key, post_mouse};
 use crate::macos::{
     APPEARANCES, SETTLE_STEPS, control_common, ns, point_text, rect, rect_text, state_value,
 };
@@ -662,6 +665,189 @@ fn click_point(window: &NSWindow, view: &NSView) -> NSPoint {
         r.origin.x + r.size.width / 2.0,
         r.origin.y + r.size.height / 2.0,
     )
+}
+
+/// The click-focus case's window, and each control's frame in it.
+const CLICK_CONTENT: NSSize = NSSize::new(400.0, 240.0);
+const CLICK_FIELD: NSRect = NSRect::new(NSPoint::new(40.0, 190.0), NSSize::new(160.0, 22.0));
+const CLICK_COMBO: NSRect = NSRect::new(NSPoint::new(40.0, 140.0), NSSize::new(160.0, 26.0));
+const CLICK_AREA: NSRect = NSRect::new(NSPoint::new(40.0, 30.0), NSSize::new(240.0, 80.0));
+
+/// How far in from its left edge a control is clicked: on its text.
+const CLICK_INSET: f64 = 30.0;
+const CLICK_ROUNDS: u32 = 2;
+
+/// `[macos.button_pass.remaining]`, case `click-focus`: whether a click into
+/// an editable combo box and a text view shows a focus ring, and where, a
+/// text field beside them.
+pub(super) fn click_focus_table(pass: &Pass<'_>) -> Table {
+    let mut t = Table::new();
+    out::put(
+        &mut t,
+        "method",
+        out::text(format!(
+            "a titled window ({} x {} pt) of a bezeled editable NSTextField {}, an editable NSComboBox of two items {} and NSTextView's scrollableTextView {}; per appearance makeFirstResponder: nil, the cursor parked and the window captured (rest.png), then twice per control: the same again, a click {CLICK_INSET} pt in from the control's left edge at half its height, the cursor parked, {SETTLE_STEPS} pump steps, the first responder's class, focusRingMaskBounds and focusRingType (0 default, 1 none, 2 exterior) of the control and, as `document`, of the text view in its scroll view, and the window captured (clicked-<control>-<round>.png); changed_from_rest: the box of the pixels that differ from rest inside the control's frame grown by {RING_MARGIN} pt, from the frame's top left: a ring outside the frame gives it a negative origin, one inside it or none leaves the caret, the selection and the picture to tell",
+            CLICK_CONTENT.width,
+            CLICK_CONTENT.height,
+            rect_text(CLICK_FIELD),
+            rect_text(CLICK_COMBO),
+            rect_text(CLICK_AREA),
+        )),
+    );
+    let (window, content, _backdrop) = match sheet_window(pass.mtm, ORIGIN, CLICK_CONTENT, false) {
+        Ok(parts) => parts,
+        Err(reason) => {
+            out::put(&mut t, "error", out::unavailable(reason));
+            return t;
+        }
+    };
+    let field = NSTextField::initWithFrame(NSTextField::alloc(pass.mtm), CLICK_FIELD);
+    field.setBezeled(true);
+    field.setEditable(true);
+    field.setStringValue(&ns("Text"));
+    control_common(&field, NSControlSize::Regular);
+    content.addSubview(&field);
+    let combo = NSComboBox::initWithFrame(NSComboBox::alloc(pass.mtm), CLICK_COMBO);
+    for item in ["Option", "Other"] {
+        crate::macos::ffi::combo_add_item(&combo, &ns(item));
+    }
+    combo.setStringValue(&ns("Option"));
+    control_common(&combo, NSControlSize::Regular);
+    content.addSubview(&combo);
+    let area = NSTextView::scrollableTextView(pass.mtm);
+    area.setFrame(CLICK_AREA);
+    content.addSubview(&area);
+    let document = area.documentView();
+    let controls: [(&str, &NSView, Option<&NSView>); 3] = [
+        ("text_field", &field, None),
+        ("combo_box", &combo, None),
+        ("text_view", &area, document.as_deref()),
+    ];
+    let _ = pass.present(&window, &mut t);
+    for (key, _) in APPEARANCES {
+        let per = match appearance(key) {
+            Ok(look) => {
+                window.setAppearance(Some(&look));
+                click_focus_clicks(pass, &window, &controls, key)
+            }
+            Err(reason) => {
+                let mut per = Table::new();
+                out::put(&mut per, "error", out::unavailable(reason));
+                per
+            }
+        };
+        out::put_table(&mut t, key, per);
+    }
+    window.setAppearance(None);
+    window.orderOut(None);
+    window.close();
+    t
+}
+
+/// One appearance of the click-focus case.
+fn click_focus_clicks(
+    pass: &Pass<'_>,
+    window: &NSWindow,
+    controls: &[(&str, &NSView, Option<&NSView>)],
+    key: &str,
+) -> Table {
+    let mut t = Table::new();
+    let dir = pass.out_dir.join(key);
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        out::put(
+            &mut t,
+            "error",
+            out::unavailable(format!("cannot create {}: {e}", dir.display())),
+        );
+        return t;
+    }
+    let rested = |t: &mut Table| {
+        out::put(
+            t,
+            "makeFirstResponder_nil",
+            out::boolean(window.makeFirstResponder(None)),
+        );
+        out::put_table(t, "cursor_parked", pass.park(window, Parking::Controls));
+        pass.settle(window, SETTLE_STEPS);
+    };
+    let mut row = Table::new();
+    rested(&mut row);
+    let rest = pass.shot(window, &mut row, &dir, key, "rest.png");
+    out::put_table(&mut t, "rest", row);
+    let frame = window.frame().size;
+    for round in 1..=CLICK_ROUNDS {
+        for (name, view, document) in controls {
+            let mut row = Table::new();
+            rested(&mut row);
+            let local = from_top_left(view, frame);
+            let at = timeline::quartz_at(pass, view, CLICK_INSET, local.size.height / 2.0);
+            if let Some(reason) = pass.posts_error(window, &[at], false) {
+                out::put(&mut row, "error", out::unavailable(reason));
+                out::put_table(&mut t, &format!("{name}_{round}"), row);
+                continue;
+            }
+            let left = CGMouseButton::Left;
+            let made = post_mouse(CGEventType::LeftMouseDown, at, left, 1)
+                && post_mouse(CGEventType::LeftMouseUp, at, left, 1);
+            out::put(&mut row, "events_made", out::boolean(made));
+            pass.settle(window, EVENT_STEPS);
+            out::put_table(
+                &mut row,
+                "cursor_parked_after",
+                pass.park(window, Parking::Controls),
+            );
+            pass.settle(window, SETTLE_STEPS);
+            out::put(
+                &mut row,
+                "firstResponder_class",
+                window.firstResponder().map_or_else(
+                    || out::text("nil"),
+                    |r| out::text(r.class().name().to_string_lossy()),
+                ),
+            );
+            out::put_table(&mut row, "control", ring_reads(view));
+            if let Some(document) = document {
+                out::put_table(&mut row, "document", ring_reads(document));
+            }
+            let mut capture = Table::new();
+            let now = pass.shot(
+                window,
+                &mut capture,
+                &dir,
+                key,
+                &format!("clicked-{name}-{round}.png"),
+            );
+            out::put_table(&mut row, "capture", capture);
+            out::put(&mut row, "frame_from_top_left_xywh", rect(local));
+            out::put(
+                &mut row,
+                "changed_from_rest",
+                match (rest.as_ref(), now.as_ref()) {
+                    (Some(a), Some(b)) => changed_box(a, b, local, frame),
+                    _ => out::unavailable("a capture is missing"),
+                },
+            );
+            out::put_table(&mut t, &format!("{name}_{round}"), row);
+        }
+    }
+    let _ = window.makeFirstResponder(None);
+    t
+}
+
+/// What `view` says of its focus ring.
+fn ring_reads(view: &NSView) -> Table {
+    let mut t = Table::new();
+    out::put(
+        &mut t,
+        "focusRingMaskBounds_xywh",
+        rect(view.focusRingMaskBounds()),
+    );
+    out::put(
+        &mut t,
+        "focusRingType_raw",
+        i64::try_from(view.focusRingType().0).map_or_else(out::unavailable, out::int),
+    );
+    t
 }
 
 /// The controls set back after a click.

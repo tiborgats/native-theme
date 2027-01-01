@@ -1227,6 +1227,20 @@ struct Shots {
 }
 
 impl Pass<'_> {
+    /// The pass as the standalone passes' session, for the scripts they share.
+    fn session(&self, version: &NSOperatingSystemVersion) -> super::shots::Session<'_> {
+        super::shots::Session {
+            mtm: self.mtm,
+            app: self.app,
+            out_dir: self.out_dir,
+            os_version: format!(
+                "{}.{}.{}",
+                version.majorVersion, version.minorVersion, version.patchVersion
+            ),
+            primary_height: self.primary_height,
+        }
+    }
+
     /// One sheet: its buttons' setup and geometry, its window made key and
     /// the mode's condition set, and each appearance's captures.
     fn sheet(&self, sheet: &Sheet) -> Table {
