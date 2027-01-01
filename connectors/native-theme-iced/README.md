@@ -2606,14 +2606,14 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   bullets and quotes, a number field's step buttons' boxes, a message's box
   (`styles::container_status`'s
   success, warning and danger), the window's frame and its tools area, and
-  with `iced_aw` the date picker's panel (`calendar.popup`) and a badge. A
+  with `iced_aw` a badge. A
   radio button's dot is one too, but where the theme states
   `radio.dot_reveal` `BreezeGrow` and the dot's transition is its
   indicator's: it then grows and fades by that transition (kde-breeze).
   Where the theme was resolved for full motion
   `widgets::transitions_unmapped` names such a transition (kde-breeze: the
-  segment's 100 ms, K34, and, with `iced_aw`, the date picker panel's,
-  K859; adwaita: that of
+  segment's 100 ms, K34, and, with `iced_aw`, `menu.exit_transition`, which
+  the date picker's calendar does not take; adwaita: that of
   the box behind an editable combo box's arrow too) and
   `widgets::fades_unmapped` such fades; under less motion a connector
   animates nothing, and neither names them.
@@ -3201,11 +3201,17 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 - **Date, colour and time pickers (`iced_aw`):** `styles::aw::date_picker`
   fills the seven colours and sizes `DatePicker`'s style has; `iced_aw` 0.14.1
   lays and draws the rest itself, so that its calendar
-  - opens and closes at once: `iced_aw` has no motion for it, so the
-    panel's `calendar.popup` transition and fades are not drawn
-    (kde-breeze states the menu's 150 ms fade, K859), and
-    `widgets::transitions_unmapped` and `widgets::fades_unmapped` name
-    them under full motion;
+  - opens at once unless wrapped in `widgets::date_picker`, which fades it
+    in over `calendar.popup`'s transition (kde-breeze's the menu's 150 ms,
+    K859): what `styles::aw::date_picker` gives it, its buttons, and what
+    another style reads from its theme, while a colour another style sets
+    itself is whole from the first frame;
+  - closes at once: `iced_aw` makes the calendar only while its picker shows
+    it (`src/widget/date_picker.rs`, `overlay`), from a style and a size the
+    picker keeps to itself, so nothing is left to draw along
+    `menu.exit_transition`, by which the theme closes a popup it states;
+    `widgets::transitions_unmapped` names it under full motion for this,
+    though the widgets' menus draw it;
   - does not mirror from right to left, unless wrapped in
     `widgets::date_picker`, which mirrors every part as KDE's calendar,
     the arrows keeping their pictures and changing places with their

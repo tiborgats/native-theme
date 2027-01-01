@@ -70,6 +70,15 @@ impl Comings {
         )
     }
 
+    /// The date picker's calendar's: `calendar.popup`'s transition
+    /// ([`Motion::of_part`]), none where the theme states no popup. It goes at
+    /// once: `iced_aw` keeps nothing of a closed calendar to draw.
+    #[cfg(feature = "iced_aw")]
+    pub(crate) fn calendar(r: &ResolvedTheme) -> Self {
+        let homes = ("calendar.popup.transition", "calendar.popup.fades");
+        Self::new(Motion::of_part(r, &r.calendar.popup, homes), None)
+    }
+
     /// The drop-down list's: `combo_box.list(NONE)`'s transition, or
     /// `menu.panel(NONE)`'s where the theme states no list, as its panel is
     /// then the menu's ([`Motion::of_part`]), and
@@ -350,16 +359,17 @@ impl Appear {
 /// `MotionPreference::Full`, of a part the widgets draw without motion
 /// that states no fades, a `transition` of more than 0 ms in any state (a
 /// segmented control's segment, a menu's items, a list's rows and
-/// highlight, with the `iced_aw` feature the date picker's panel,
-/// `calendar.popup`, …). Under less motion a connector animates nothing, so
-/// none of these is named. A radio button's dot is drawn without motion but
+/// highlight, …), and with the `iced_aw` feature `menu.exit_transition` where
+/// the theme states `calendar.popup`, as the date picker's calendar closes at
+/// once where the widgets' menus fade out. Under less motion a connector
+/// animates nothing, so none of these is named. A radio button's dot is drawn
+/// without motion but
 /// where the theme states `radio.dot_reveal` `BreezeGrow` and the dot's
 /// transition is its indicator's in every state: the dot then grows and
 /// fades by the indicator's transition. A part with one changes at once
 /// and keeps the rest of its look. Under `kde-breeze` at
 /// `MotionPreference::Full`: `segmented_control.segment(NONE).transition`
-/// (100 ms, kde-more.md K34) and, with `iced_aw`,
-/// `calendar.popup.transition` (K859).
+/// (100 ms, kde-more.md K34) and, with `iced_aw`, `menu.exit_transition`.
 ///
 /// Requires the `widgets` feature (on by default).
 #[must_use]
@@ -377,8 +387,9 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 /// not mix, such as its corners or its padding (under less motion a
 /// connector animates nothing, so that is no gap), and the list
 /// of a part drawn by its `transition` alone, which draws none of it: the
-/// popover's, the tooltip's, the drop-down list's and a menu's panel, a
-/// switch's track and thumb, a progress bar's fill. Every part and icon the
+/// popover's, the tooltip's, the drop-down list's and a menu's panel, with
+/// the `iced_aw` feature the date picker's (`calendar.popup`), a switch's
+/// track and thumb, a progress bar's fill. Every part and icon the
 /// widgets draw without motion mixes nothing, so where `r` was resolved for
 /// `MotionPreference::Full` any fade of it that names a property is named:
 /// a combo box's field, rows and arrow, a menu's items, separators and
@@ -387,7 +398,7 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 /// highlight and focus frame, a radio button's dot, a splitter's handle, a
 /// slider's and a scroll bar's groove, a tool bar, a status bar, a
 /// dialog's panel, a link's box, the window's frame, with the `iced_aw`
-/// feature the date picker's panel and a badge, and every other part a
+/// feature a badge, and every other part a
 /// widget draws whose look no fade or transition changes, each asked at
 /// rest. Any other
 /// part mixes its fill and its line; a check box's and a radio button's
@@ -482,8 +493,12 @@ fn read_motions(r: &ResolvedTheme) {
     }
     #[cfg(feature = "iced_aw")]
     {
-        let popup = ("calendar.popup.transition", "calendar.popup.fades");
-        crate::fade::drawn_at_once(r, |_| r.calendar.popup.clone(), &states, popup);
+        let _ = Comings::calendar(r);
+        // A stated popup is a menu's, which goes as a menu does.
+        if !r.calendar.popup.stated.is_empty() {
+            let exit = r.menu.exit_transition;
+            crate::fade::transition_not_drawn(r, exit, "menu.exit_transition");
+        }
         for (kind, homes) in BADGE_KINDS {
             let part = |state| r.badge.container(StatusQuery::new(state).variant(kind));
             crate::fade::drawn_at_once(r, part, &states, homes);
@@ -1129,13 +1144,13 @@ mod tests {
     }
 
     /// The transitions kde-breeze states on what the widgets draw without
-    /// motion, sorted: the segment's (K34) and with `iced_aw` the date
-    /// picker's panel's (K859).
+    /// motion, sorted: the segment's (K34) and with `iced_aw` the menu's
+    /// exit, which the date picker's calendar does not take.
     fn breeze_still() -> Vec<&'static str> {
         #[allow(unused_mut, reason = "the iced_aw part is added with its feature")]
         let mut homes = vec!["segmented_control.segment(NONE).transition"];
         #[cfg(feature = "iced_aw")]
-        homes.push("calendar.popup.transition");
+        homes.push("menu.exit_transition");
         homes.sort_unstable();
         homes
     }
@@ -1174,8 +1189,8 @@ mod tests {
         broken(&mut r.dialog.entrance_fade_transition);
         broken(&mut r.dialog.exit_transition);
         broken(&mut r.menu.exit_transition);
-        let named = transitions_unmapped(&r);
-        for home in [
+        #[allow(unused_mut, reason = "the iced_aw part is added with its feature")]
+        let mut homes = vec![
             "popover.panel.transition",
             "popover.exit_transition",
             "combo_box.list_exit_transition",
@@ -1187,10 +1202,16 @@ mod tests {
             "dialog.scrim_transition",
             "dialog.exit_transition",
             "menu.exit_transition",
-        ] {
-            assert!(named.contains(&Unmapped(home)), "{home} in {named:?}");
+        ];
+        #[cfg(feature = "iced_aw")]
+        {
+            broken(&mut r.calendar.popup.transition);
+            homes.push("calendar.popup.transition");
         }
-        assert_eq!(named.len(), 11 + still.len());
+        let mut expected: Vec<Unmapped> = homes.into_iter().map(Unmapped).chain(still).collect();
+        expected.sort_by_key(|unmapped| unmapped.0);
+        expected.dedup();
+        assert_eq!(sorted(transitions_unmapped(&r)), expected);
         let panel = PartPatch::new().transition(Some(Transition {
             duration_ms: 150,
             delay_ms: 0,
@@ -1331,8 +1352,7 @@ mod tests {
     /// name a transition and a fade they state: a tool bar, a status bar, a
     /// dialog's panel, rich text's code, bullets and quotes, a link's box,
     /// an expander's frame, a message's box of each kind
-    /// `styles::container_status` draws, and with `iced_aw` the date
-    /// picker's panel, which `iced_aw` opens whole, and a badge of each
+    /// `styles::container_status` draws, and with `iced_aw` a badge of each
     /// kind. The window's frame, which no patch reaches, is in the table.
     #[test]
     fn each_part_drawn_at_rest_names_its_transition_and_fades() {
@@ -1353,8 +1373,6 @@ mod tests {
                 .status_bar(StatusBarPatch::new().bar(p()))
                 .dialog(DialogPatch::new().panel(p()))
                 .rich_text(RichTextPatch::new().code(p()).bullet(p()).quote(p()));
-            #[cfg(feature = "iced_aw")]
-            let widgets = widgets.calendar(native_theme::CalendarPatch::new().popup(p()));
             patch.widget_rules(widgets)
         };
         #[allow(unused_mut, reason = "the iced_aw parts are added with its feature")]
@@ -1373,7 +1391,6 @@ mod tests {
         ];
         #[cfg(feature = "iced_aw")]
         homes.extend([
-            "calendar.popup",
             "badge.container(NONE; variant=Error)",
             "badge.container(NONE; variant=Warning)",
             "badge.container(NONE; variant=Success)",
@@ -1391,6 +1408,28 @@ mod tests {
         }
         let frame = ("window.frame.transition", "window.frame.fades");
         assert!(STILL_PARTS.iter().any(|(homes, _)| *homes == frame));
+    }
+
+    /// The date picker's calendar comes by its popup's transition, which is
+    /// not named, and goes at once, so the menu's exit, by which the theme
+    /// closes a stated popup, is; a theme with no popup names none, and a
+    /// popup's fades, which it comes without, are named.
+    #[cfg(feature = "iced_aw")]
+    #[test]
+    fn a_calendar_names_the_exit_it_does_not_take() {
+        let exit = Unmapped("menu.exit_transition");
+        let mut r = kde(MotionPreference::Full);
+        let named = transitions_unmapped(&r);
+        assert!(named.contains(&exit), "{named:?}");
+        assert!(!named.contains(&Unmapped("calendar.popup.transition")));
+        r.calendar.popup.stated = native_theme::PartStated::default();
+        assert!(!transitions_unmapped(&r).contains(&exit));
+
+        let popup = native_theme::CalendarPatch::new().popup(fill_fade(hundred_ms(Timing::Linear)));
+        let r = patched(ThemePatch::new().widget_rules(WidgetPatchMap::new().calendar(popup)));
+        let named = fades_unmapped(&r);
+        let fades = Unmapped("calendar.popup.fades");
+        assert!(named.contains(&fades), "{named:?}");
     }
 
     /// A radio button's dot that grows by its indicator's transition

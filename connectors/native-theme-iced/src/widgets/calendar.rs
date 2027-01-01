@@ -15,8 +15,12 @@ use native_theme::{
     ResolvedTheme, TextStated, TextStyle, WidgetState,
 };
 
+use super::appear::{Appear, Comings};
 use super::text_field::state_mut;
 use crate::Unmapped;
+use fading::Fading;
+
+mod fading;
 
 /// `picker` laid by the direction of `r`: from right to left its calendar
 /// is its left-to-right self mirrored, every part at x' = W − x − w in the
@@ -43,6 +47,17 @@ use crate::Unmapped;
 /// K927 and K945 to K947 have nothing to run on, and no year's field. Where
 /// the theme states none, `iced_aw`'s own keys.
 ///
+/// The calendar fades in over `calendar.popup`'s transition where the theme
+/// states one (kde-breeze, K859): what [`crate::styles::aw::date_picker`]
+/// gives it, its buttons, and what another style reads from its theme. A
+/// colour another style sets itself is there whole from the first frame. It
+/// closes at once: `iced_aw` 0.14.1 makes its calendar only while its picker
+/// shows it (`src/widget/date_picker.rs`, `overlay`), from a style and a
+/// size the picker keeps to itself, so nothing is left to draw along
+/// `menu.exit_transition`, and [`transitions_unmapped`] names that.
+///
+/// [`transitions_unmapped`]: crate::widgets::transitions_unmapped
+///
 /// Requires the `iced_aw` feature.
 pub fn date_picker<'a, Message>(
     r: &ResolvedTheme,
@@ -55,6 +70,7 @@ where
         inner: picker.into(),
         rtl: r.context.direction == Direction::Rtl,
         kde_keys: r.calendar.interaction == Some(CalendarInteraction::KDatePicker),
+        comings: Comings::calendar(r),
     })
 }
 
@@ -187,21 +203,31 @@ pub fn calendar_days_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
     .collect()
 }
 
-/// A date picker, its direction and its keys.
+/// A date picker, its direction, its keys and its calendar's fade.
 struct Directed<'a, Message> {
     inner: Element<'a, Message, Theme, Renderer>,
     rtl: bool,
     /// `calendar.interaction` `KDatePicker` ([`Keyed`]).
     kde_keys: bool,
+    /// What the calendar comes by ([`Fading`]).
+    comings: Comings,
+}
+
+/// What a date picker keeps from view to view.
+#[derive(Debug, Default)]
+struct Held {
+    keys: Keys,
+    /// How far the open calendar has come.
+    appear: Appear,
 }
 
 impl<Message> Widget<Message, Theme, Renderer> for Directed<'_, Message> {
     fn tag(&self) -> tree::Tag {
-        tree::Tag::of::<Keys>()
+        tree::Tag::of::<Held>()
     }
 
     fn state(&self) -> tree::State {
-        tree::State::new(Keys::default())
+        tree::State::new(Held::default())
     }
 
     fn children(&self) -> Vec<Tree> {
@@ -312,10 +338,11 @@ impl<Message> Widget<Message, Theme, Renderer> for Directed<'_, Message> {
             state, children, ..
         } = tree;
         let child = children.first_mut()?;
-        let mut keys = match state {
-            tree::State::Some(keys) if self.kde_keys => keys.downcast_mut::<Keys>(),
-            _ => None,
+        let tree::State::Some(state) = state else {
+            return None;
         };
+        let Held { keys, appear } = state.downcast_mut::<Held>()?;
+        let mut keys = self.kde_keys.then_some(keys);
         // Today, which N asked for, as the calendar is made again.
         if let Some(keys) = keys.as_deref_mut()
             && std::mem::take(&mut keys.today)
@@ -323,18 +350,32 @@ impl<Message> Widget<Message, Theme, Renderer> for Directed<'_, Message> {
         {
             picker.reset();
         }
-        let inner =
+        let Some(inner) =
             self.inner
                 .as_widget_mut()
-                .overlay(child, layout, renderer, viewport, translation)?;
+                .overlay(child, layout, renderer, viewport, translation)
+        else {
+            *appear = Appear::default();
+            return None;
+        };
         let inner = if rtl {
             overlay::Element::new(Box::new(Mirrored { inner }))
         } else {
             inner
         };
-        Some(match keys {
+        let inner = match keys {
             Some(keys) => overlay::Element::new(Box::new(Keyed { inner, keys })),
             None => inner,
+        };
+        Some(if self.comings.enter.is_some() {
+            let comings = self.comings;
+            overlay::Element::new(Box::new(Fading {
+                inner,
+                appear,
+                comings,
+            }))
+        } else {
+            inner
         })
     }
 }
