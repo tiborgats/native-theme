@@ -89,6 +89,7 @@ mod text_fields;
 mod text_fields_off;
 mod title_place;
 mod toggles;
+mod tool_focus;
 mod toolkit_trials;
 mod tooltips;
 mod view_frames;

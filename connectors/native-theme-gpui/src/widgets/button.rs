@@ -745,7 +745,8 @@ type ClickHandler = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 /// button reads `toolbar.button*`, one showing its label alone keeping
 /// `toolbar.button_label_spaces` advances of the space beside it (K258), and, where the theme says a toolbar's
 /// button takes no focus (`toolbar.button_focus`), is no Tab stop and
-/// takes no focus at a press. While it has the focus it draws the theme's
+/// takes no focus at a press; where it says the Tab key alone gives it, it
+/// is a Tab stop and takes none at a press. While it has the focus it draws the theme's
 /// focus ring (`button.body(FOCUSED).focus`, else `focus_ring`), from the
 /// focus's start until it moves, for a focus that followed a key only where
 /// the theme says keyboard only. A loading button shows the theme's spinner
@@ -1182,8 +1183,10 @@ impl Button {
         keys::claim(cx);
         let toolbar = self.toolbar;
         let refuses = toolbar && !self.takes_focus;
-        let Some(no_focus) = ThemeSource::of(cx).map(|ThemeSource::Next(r)| {
-            refuses && r.toolbar.button_focus == Some(native_theme::ButtonFocus::Never)
+        // Whether it takes no focus, and whether the Tab key alone gives it.
+        let Some([no_focus, by_tab]) = ThemeSource::of(cx).map(|ThemeSource::Next(r)| {
+            use native_theme::ButtonFocus::{Never, Tab};
+            [Never, Tab].map(|by| refuses && r.toolbar.button_focus == Some(by))
         }) else {
             return Err(self.fallback(menu));
         };
@@ -1677,8 +1680,13 @@ impl Button {
                     return base;
                 }
                 let focus = (!no_focus).then(|| focus.clone());
-                menu.pressed(base, focus.clone())
+                menu.pressed(base, focus.clone().filter(|_| !by_tab))
                     .on_click(menu.clicked(focus))
+            })
+            // gpui gives the focus at a press after these listeners, where
+            // none of them took the default.
+            .when(by_tab, |base| {
+                base.on_any_mouse_down(|_, window, _| window.prevent_default())
             })
             .when(!inert, |base| base.key_context(keys::button(qt)))
             .when(!inert && menu.is_none() && qt, |base| {
