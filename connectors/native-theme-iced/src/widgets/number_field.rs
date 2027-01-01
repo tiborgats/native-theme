@@ -105,11 +105,26 @@ const ICED_AW_WIDTH: f32 = 127.0;
 /// (gnome-rows.md GN-23, GN-83.21); the steps of an arrow or of Up or Down
 /// held grow, one for the first eight of an arrow's (the first six of a
 /// key's), then six each of two to nine, then ten (GN-84.11, GN-84.12).
-/// Elsewhere no key steps, `NsTextField`'s
+/// Under `WinUiTextBox` (windows.md E62 to E66) Up and Down step by one
+/// and the page keys by the number ten, whatever the step is, with Control
+/// too; the wheel steps once an event, only while the field has the focus,
+/// though `input.wheel_steps` states none; a held arrow does not step while
+/// the pointer is off it; and after a step the caret stands at the text's
+/// end. Elsewhere no key steps, `NsTextField`'s
 /// not being read, a step is one and an arrow gives no focus. Each event of
 /// the wheel, a part of a notch too, takes what was typed.
 ///
-/// Where the theme does not state `QLineEdit`, typing is checked as
+/// Under `WinUiTextBox` any text may be typed, and nothing is sent until it
+/// is taken: by a step, by Enter's release or as the field loses the focus.
+/// A number beyond the range is then its end, one with more digits than
+/// [`Self::decimals`] is rounded, and the value comes back for text that is
+/// no number, and for an empty one, which WinUI takes as no value and
+/// `on_change` cannot tell. Escape's release brings the value back, both
+/// keys' releases are the field's, and a focus by a key or a press selects
+/// the number (E64).
+///
+/// Where the theme states another or no interaction, `QLineEdit` aside,
+/// typing is checked as
 /// iced_aw's `NumberInput` checks it (iced_aw 0.14.1
 /// `src/widget/number_input.rs`, `update`'s `check_value`): an edit stands
 /// where the text it leaves is a number of the range as `T::from_str`
@@ -207,7 +222,7 @@ struct Look {
     /// further, where the theme states both.
     repeat: Option<[Duration; 2]>,
     /// `input.wheel_steps`.
-    wheel: bool,
+    wheel: Option<bool>,
     /// `input.interaction` `QLineEdit`: Up, Down, Page Up and Page Down
     /// step and a step selects the number, as Qt's spin box (K243); else
     /// the field binds no key and a step leaves the text's selection as
@@ -217,6 +232,9 @@ struct Look {
     /// modifier alone, and a step of an arrow gives the field the focus
     /// (gnome-rows.md GN-23, GN-83.21); the rest as where none is stated.
     gtk: bool,
+    /// `input.interaction` `WinUiTextBox`: WinUI's number box (windows.md
+    /// E62 to E66).
+    win: bool,
 }
 
 /// What the [`TextField`] of a [`NumberField`] sends: its text, changed.
@@ -278,7 +296,7 @@ where
                 repeat: ms(timings.spin_repeat_delay_ms)
                     .zip(ms(timings.spin_repeat_interval_ms))
                     .map(|(delay, interval)| [delay, interval]),
-                wheel: r.input.wheel_steps == Some(true),
+                wheel: r.input.wheel_steps,
                 qt: matches!(
                     r.input.interaction,
                     Some(native_theme::InputInteraction::QLineEdit)
@@ -286,6 +304,10 @@ where
                 gtk: matches!(
                     r.input.interaction,
                     Some(native_theme::InputInteraction::GtkEntry)
+                ),
+                win: matches!(
+                    r.input.interaction,
+                    Some(native_theme::InputInteraction::WinUiTextBox)
                 ),
             },
         })
@@ -399,7 +421,8 @@ where
             self.separator,
         )
         .grouped(self.group)
-        .judged_as_qt(self.look.qt);
+        .judged_as_qt(self.look.qt)
+        .read_late(self.look.win);
         let mut field = self.field;
         if self.enabled {
             field = field.on_input(Typed);
@@ -459,6 +482,9 @@ struct State<P: text::Paragraph> {
     modifiers: keyboard::Modifiers,
     /// Whether the field held the focus after the last event.
     focused: bool,
+    /// Whether the press that gave WinUI's field the focus is held: its
+    /// whole text stays selected (E64).
+    entering: bool,
     /// What the last redraw request showed of the two arrows.
     shown: Option<[WidgetState; 2]>,
     arrows: [Fades; 2],
@@ -595,11 +621,14 @@ where
     /// The number what was typed leaves: its number where it is one of the
     /// range, else the last one; and whether it was one of the range.
     /// Judged as iced_aw's, the empty text and a `-` alone leave zero,
-    /// brought into the range.
+    /// brought into the range. WinUI's box puts the value back for what is
+    /// no number, and steps from it (E62, E64); its empty text is no value,
+    /// which the field has no number for: the value comes back too.
     fn taken(&self, draft: Option<&str>) -> (T, bool) {
         match draft.map(|draft| self.numbers.read(draft)) {
             None => (self.value, true),
             Some(Reading::Number(number)) => (number, true),
+            Some(_) if self.look.win => (self.value, true),
             Some(Reading::Unfinished) if !self.numbers.is_qt() => {
                 (self.numbers.clamped(T::ZERO), true)
             }
@@ -618,6 +647,9 @@ where
     /// Moves the number by `count` steps and selects it, after taking what
     /// was typed: after text that is no number of the range yet the last
     /// number comes back and it does not step, as Qt's `stepBy` does.
+    /// WinUI's box reads what was typed first (E62), its step of [`LONG`],
+    /// the page keys' alone, is ten whatever [`NumberField::step`] is, and
+    /// the caret then stands at the text's end (E63).
     /// Whether it could step that way.
     fn step(
         &mut self,
@@ -627,6 +659,20 @@ where
         field: &mut Tree,
         shell: &mut Shell<'_, Message>,
     ) -> bool {
+        if self.look.win {
+            let (from, _) = self.taken(state.draft.as_deref());
+            let steps = self.enabled && self.numbers.steps(from, up);
+            let to = match count {
+                _ if !steps => from,
+                LONG => self.numbers.moved_by(from, up, LONG),
+                _ => self.numbers.moved(from, up, count),
+            };
+            self.set(to, state, shell);
+            if let Some(input) = input_mut::<Renderer::Paragraph>(field) {
+                input.move_cursor_to_end();
+            }
+            return steps;
+        }
         let [ups, downs] = self.steps();
         if !(if up { ups } else { downs }) {
             return false;
@@ -645,7 +691,9 @@ where
     }
 
     /// The step `event` asks for while the field holds the focus: up or
-    /// not, and how many. GTK's takes none with a modifier (GN-83.21).
+    /// not, and how many. GTK's takes none with a modifier (GN-83.21), and
+    /// Control changes nothing in WinUI's, whose other modifiers are not
+    /// read (E62).
     fn key_step(&self, event: &Event) -> Option<(bool, u32)> {
         use keyboard::key::Named;
         // The key as the keyboard's locks leave it: with Num Lock on, the
@@ -658,10 +706,15 @@ where
         else {
             return None;
         };
-        if !(self.look.qt || self.look.gtk && modifiers.is_empty()) {
+        let held = if self.look.win {
+            modifiers.difference(keyboard::Modifiers::CTRL)
+        } else {
+            *modifiers
+        };
+        if !(self.look.qt || (self.look.gtk || self.look.win) && held.is_empty()) {
             return None;
         }
-        let short = if modifiers.command() { LONG } else { 1 };
+        let short = if held.command() { LONG } else { 1 };
         match named {
             Named::ArrowUp => Some((true, short)),
             Named::ArrowDown => Some((false, short)),
@@ -703,6 +756,13 @@ where
                     return false;
                 };
                 let up = index == 0;
+                // WinUI disables the button at the range's end (E65), by the
+                // value, what is typed being read only as it is taken.
+                let [ups, downs] = self.steps();
+                if self.look.win && !(if up { ups } else { downs }) {
+                    shell.capture_event();
+                    return true;
+                }
                 // Qt's spin box takes the focus at a press on an arrow, and
                 // an arrow that cannot step leaves the press to what is
                 // round the field (K243); `iced_aw`'s `NumberInput` gives
@@ -727,7 +787,37 @@ where
                 shell.request_redraw();
                 true
             }
-            Event::Mouse(mouse::Event::WheelScrolled { delta }) if on_field && self.look.wheel => {
+            // WinUI's box steps once an event, whatever its size, and only
+            // while it has the focus (E66), which `input.wheel_steps` does
+            // not state.
+            Event::Mouse(mouse::Event::WheelScrolled { delta })
+                if on_field && self.look.win && self.look.wheel.is_none() =>
+            {
+                let (mouse::ScrollDelta::Lines { y, .. } | mouse::ScrollDelta::Pixels { y, .. }) =
+                    *delta;
+                if y == 0.0 || !is_focused::<Renderer::Paragraph>(field) {
+                    return false;
+                }
+                self.step(y > 0.0, 1, state, field, shell);
+                shell.capture_event();
+                true
+            }
+            // Its box takes Enter and Escape at their release (E64).
+            Event::Keyboard(keyboard::Event::KeyReleased {
+                key: keyboard::Key::Named(named),
+                ..
+            }) if self.look.win && is_focused::<Renderer::Paragraph>(field) => {
+                match named {
+                    keyboard::key::Named::Enter => self.take(state, shell),
+                    keyboard::key::Named::Escape => self.set(self.value, state, shell),
+                    _ => return false,
+                }
+                shell.capture_event();
+                true
+            }
+            Event::Mouse(mouse::Event::WheelScrolled { delta })
+                if on_field && self.look.wheel == Some(true) =>
+            {
                 let parts = match delta {
                     mouse::ScrollDelta::Lines { y, .. } => y * NOTCH,
                     mouse::ScrollDelta::Pixels { y, .. } => {
@@ -776,6 +866,37 @@ where
         }
     }
 
+    /// Selects the whole text of WinUI's box as a press gives it the focus
+    /// (E64), `focused` whether it has it after `event`, and keeps it so
+    /// until the button is let go of: iced's field would select from the
+    /// press to the pointer as it moves.
+    fn enter_by_press(
+        &self,
+        event: &Event,
+        focused: bool,
+        state: &mut State<Renderer::Paragraph>,
+        field: &mut Tree,
+    ) {
+        let pressed = matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerPressed { .. })
+        );
+        if pressed {
+            state.entering = focused && !state.focused;
+        }
+        if state.entering {
+            select_all::<Renderer::Paragraph>(field);
+        }
+        if matches!(
+            event,
+            Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
+                | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
+        ) {
+            state.entering = false;
+        }
+    }
+
     /// Follows a held arrow: its next step when that is due, the other
     /// arrow where the pointer went onto that, and its end where it left
     /// both, or the button was let go of.
@@ -796,6 +917,11 @@ where
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
             | Event::Window(window::Event::Unfocused) => state.held = None,
+            // WinUI's button steps no further while the pointer is off it
+            // (E65), and waits anew once it is back.
+            _ if self.look.win && over != Some(held.up) => {
+                state.held = Some(Hold { due: None, ..held });
+            }
             _ if over.is_none() => state.held = None,
             _ if over != Some(held.up) => {
                 let up = !held.up;
@@ -839,6 +965,7 @@ where
                     shell.request_redraw_at(next);
                 }
             }
+            _ if self.look.win && held.due.is_none() => shell.request_redraw(),
             _ => {}
         }
     }
@@ -904,6 +1031,7 @@ where
             wheel: 0.0,
             modifiers: keyboard::Modifiers::default(),
             focused: false,
+            entering: false,
             shown: None,
             arrows: Default::default(),
             ends: Default::default(),
@@ -963,7 +1091,8 @@ where
     }
 
     /// The text field's; where the theme states `input.interaction`
-    /// `QLineEdit`, a focus it gives selects the number, as Qt's Tab does.
+    /// `QLineEdit`, a focus it gives selects the number, as Qt's Tab does,
+    /// and under `WinUiTextBox` too (E64).
     fn operate(
         &mut self,
         tree: &mut Tree,
@@ -979,7 +1108,7 @@ where
         let shown = self.field.value();
         // A dialog that gives the focus back puts the caret where it was.
         let at_end = |cursor: cursor::Cursor| matches!(cursor.state(shown), cursor::State::Index(at) if at == shown.len());
-        if self.look.qt
+        if (self.look.qt || self.look.win)
             && !before
             && let Some((true, cursor)) = input_of::<Renderer::Paragraph>(field)
             && at_end(cursor)
@@ -1063,8 +1192,10 @@ where
                             input.move_cursor_to(at);
                         }
                         state.draft = Some(text);
+                        // WinUI's box reads its text as it is taken (E64).
                         if let Reading::Number(number) = reading
                             && number != self.value
+                            && !self.look.win
                         {
                             state.last = self.numbers.text(number);
                             self.value = number;
@@ -1095,6 +1226,12 @@ where
             self.follow(event, over, state, field, shell);
         }
         let focused = is_focused::<Renderer::Paragraph>(field);
+        if self.look.win {
+            self.enter_by_press(event, focused, state, field);
+            if state.focused && !focused {
+                self.take(state, shell);
+            }
+        }
         let left = matches!(event, Event::Window(window::Event::Unfocused));
         if self.look.qt && state.focused && (!focused || left) {
             self.take(state, shell);

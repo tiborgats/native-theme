@@ -11,6 +11,8 @@ use super::clipboard_keys;
 /// to what is round it, where iced's field gives the focus up and keeps the
 /// key: as Qt's line edit (kde-more.md K264), GTK's entry (gnome-rows.md
 /// GN-23) and AppKit's text field (macos-rows.md F2I-1.7) keep the focus.
+/// WinUI's leaves the key to the system's edit control, which is not read
+/// (windows.md E67): the connector's choice.
 pub(super) fn escape_goes_on(rule: Option<InputInteraction>) -> bool {
     matches!(
         rule,
@@ -18,6 +20,7 @@ pub(super) fn escape_goes_on(rule: Option<InputInteraction>) -> bool {
             InputInteraction::QLineEdit
                 | InputInteraction::GtkEntry
                 | InputInteraction::NsTextField
+                | InputInteraction::WinUiTextBox
         )
     )
 }
@@ -37,7 +40,10 @@ pub(super) fn handed(rule: InputInteraction, event: &Event, selected: bool) -> O
         return None;
     };
     match rule {
-        InputInteraction::QLineEdit => clipboard_keys(key, *modifiers, selected),
+        // WinUI's by E67.
+        InputInteraction::QLineEdit | InputInteraction::WinUiTextBox => {
+            clipboard_keys(key, *modifiers, selected)
+        }
         // Home and End move no caret (F2I-1.1), Up and Down move it to the
         // text's start and end (F2I-1.5), as iced's Home and End do.
         InputInteraction::NsTextField if modifiers.is_empty() => match modified_key {

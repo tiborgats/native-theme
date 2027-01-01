@@ -320,6 +320,15 @@ let controls: Column<'_, Message> = column![
   focus; the steps of an arrow or of Up or Down held grow from one to ten as
   GTK's spin button's do (GN-84.11, GN-84.12); the rest is as where none is
   stated.
+  Under `WinUiTextBox` (E62 to E66) Up and Down step by one and Page Up and
+  Page Down by the number ten, whatever the step, with Control too, and the
+  caret then stands at the text's end; an arrow held does not step while the
+  pointer is off it and gives no focus; the wheel steps once an event, only
+  while the field has the focus, where `input.wheel_steps` is unstated. Any
+  text may be typed and nothing is sent until a step, Enter's release or the
+  loss of the focus takes it: a number beyond the range is then its end, and
+  text that is no number gives way to the value, as all of it does at
+  Escape's release. A focus by a key or a press selects the number.
   Where the theme states no `input.interaction`, and under `NsTextField`, whose
   stepper's keys are not read, the field binds no key
   and selects nothing, a step is one whatever the modifiers, and a press on
@@ -1050,7 +1059,8 @@ let controls: Column<'_, Message> = column![
   `focus_next` and a press leave iced's caret at the end. Where
   `input.interaction` (a field) or `text_area.interaction` (an area)
   states `QLineEdit`, Ctrl+Insert copies, Shift+Insert pastes and
-  Shift+Delete cuts, as Qt's line edit and text edit do;
+  Shift+Delete cuts, as Qt's line edit and text edit do, and in the field
+  under `WinUiTextBox` too (E67);
   Shift+Delete with nothing selected deletes nothing, and a read-only
   area takes Ctrl+Insert alone (K1171).
   Where the
@@ -1060,8 +1070,10 @@ let controls: Column<'_, Message> = column![
   its text, caret and selection, and a `Dialog` round it closes at the first
   press, where iced's give up the focus. The field does so under `GtkEntry`
   and `NsTextField` too, whose platforms keep the focus at Escape (GN-23,
-  F2I-1.7); under `NsTextField` Home and End move no caret (F2I-1.1), and Up
-  and Down move it to the text's start and end (F2I-1.5). Their builders
+  F2I-1.7), and under `WinUiTextBox`, whose Escape was not read (E67), by the
+  connector's choice; under `NsTextField` Home and End move no caret
+  (F2I-1.1), and Up and Down move it to the text's start and end (F2I-1.5).
+  Their builders
   pass through to iced's; an application that gives the area a highlighter of
   its own uses iced's `TextEditor` in `styles::text_editor` instead.
 - `widgets::focus_next_by_tab` / `widgets::focus_previous_by_tab` — Tab's
@@ -2235,6 +2247,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `NsPopUpButton`'s open list and Page Up in `GtkDropDown`'s. The time after
   which AppKit's typed letters begin anew is not read either, so a letter begins
   anew where no row goes on with it, or after another key or a press.
+- **Fields on Windows:** iced's text field has no undo, so Ctrl+Z and Ctrl+Y
+  (E67) do nothing under `WinUiTextBox`; a `widgets::NumberField` always has
+  a number, so an emptied one gives the value back, where WinUI's has no
+  value then (E64), and its page keys step by ten, WinUI's default, with no
+  builder for another number (E62).
 - **Accents in the letters typed on Windows:** under `WinUiComboBox` a letter
   finds the rows that begin with it in either case and width, but not those
   that begin with it under an accent, which WinUI finds too (E57): the crate

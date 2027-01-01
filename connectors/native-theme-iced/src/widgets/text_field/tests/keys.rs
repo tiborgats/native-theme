@@ -39,7 +39,8 @@ fn pressed(
 
 /// Escape leaves the focus and the caret under GTK's and AppKit's models
 /// (GN-23, F2I-1.7), as under Qt's, and is the parent's; with no model
-/// stated iced's field gives the focus up. Under AppKit's Home and End move
+/// stated iced's field gives the focus up. Under WinUI's, whose Escape is
+/// not read, keeping the focus is the connector's choice. Under AppKit's Home and End move
 /// no caret (F2I-1.1), Up and Down move it to the text's start and end
 /// (F2I-1.5); elsewhere the four are iced's. Without the rule each case
 /// would be iced's.
@@ -65,6 +66,7 @@ fn a_fields_keys_are_the_platforms() -> TestResult {
             (Some(3), false),
             appkit,
         ),
+        (Some(InputInteraction::WinUiTextBox), (Some(3), false), iced),
         (None, (None, true), iced),
     ] {
         let r = theme(interaction);
