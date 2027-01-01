@@ -999,6 +999,43 @@ fn the_dialog_enters_as_its_generation_s_and_at_once_under_less_motion() {
             );
             assert_eq!(theme.motion_tokens, MotionTokens::default());
         }
+        let grows_from = resolve(MotionPreference::Full).dialog.entrance_scale;
+        let measured = (preset == Preset::MacosTahoe).then_some(0.84);
+        assert_eq!(grows_from, measured, "{preset:?}");
+    }
+}
+
+/// The spinner is AppKit's wheel of eight spokes, each one paler than the
+/// one before it against the turning direction (macos.md E29), and it turns
+/// under less motion as the busy bar moves (macos.md E49). Without the
+/// preset's spokes a connector draws the crate's arc; without
+/// `ignores_motion` the wheel stands still under Reduce Motion.
+#[test]
+fn the_spinner_is_a_wheel_of_spokes_that_turns_under_reduced_motion() {
+    for (preset, theme) in every_theme() {
+        let spinner = &theme.spinner;
+        assert_eq!(spinner.kind, Some(SpinnerKind::Spokes), "{preset:?}");
+        assert_eq!(spinner.ignores_motion, Some(true), "{preset:?}");
+        let opacities = spinner.spokes.as_ref().map(|s| s.opacities.to_vec());
+        let opacities = opacities.unwrap_or_default();
+        assert_eq!(opacities.len(), 8, "{preset:?}");
+        assert!(opacities.is_sorted_by(|a, b| a > b), "{preset:?}");
+    }
+}
+
+/// The busy bar's fill slides to and fro up to macOS 15 and grows and
+/// shrinks on macOS 26 (macos.md E50); unstated, a connector draws its
+/// toolkit's own run.
+#[test]
+fn the_busy_bar_moves_as_its_generation_s() {
+    for (preset, theme) in every_theme() {
+        let motion = theme.progress_bar.busy_motion;
+        if preset == Preset::MacosTahoe {
+            assert_eq!(motion, Some(BusyMotion::GrowShrink));
+        } else {
+            let slides = matches!(motion, Some(BusyMotion::Slide { length }) if length < 0.5);
+            assert!(slides, "{motion:?}");
+        }
     }
 }
 

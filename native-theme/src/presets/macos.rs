@@ -253,8 +253,8 @@ use crate::style::{
 };
 use crate::typography::{Antialiasing, TextRendering, Typography};
 use crate::widgets::{
-    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, RichTextWidget,
-    TagWidget,
+    BadgeWidget, BreadcrumbWidget, BusyMotion, CalendarWidget, GroupBoxWidget, MessageWidget,
+    RichTextWidget, SpinnerKind, SpinnerSpokes, TagWidget,
 };
 use crate::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
@@ -2367,6 +2367,9 @@ struct Generation {
     progress_bar_track_height: f32,
     /// One run of the indeterminate bar.
     progress_bar_period_ms: u32,
+    /// The indeterminate bar's sliding segment, as a part of the bar; `None`
+    /// where the fill grows from one end and shrinks into the other.
+    progress_bar_slide: Option<f32>,
     progress_bar_padding_vertical: f32,
     progress_bar_padding_horizontal: f32,
     progress_bar_shadow_enabled: bool,
@@ -2415,6 +2418,8 @@ struct Generation {
     /// The popover's arrow: its base and its depth.
     popover_arrow: [f32; 2],
     dialog_entrance: DialogEntranceStyle,
+    /// The size the dialog's entrance grows from; `None` where it only fades.
+    dialog_entrance_scale: Option<f32>,
     dialog_icon_size: f32,
     dialog_button_order: DialogButtonOrder,
     alert_title_size_pt: f32,
@@ -2677,6 +2682,10 @@ const MONTEREY: Generation = Generation {
     // `progress_bar.indeterminate_period_ms`: 2670 (measured, measured/macos.md R4,
     // measured/macos-rows.md MAC-49.1)
     progress_bar_period_ms: 2670,
+    // `progress_bar.busy_motion`: a segment about 40 of the bar's 150 long goes to and fro
+    // (measured, macos.md E50, measured/macos-rows.md MAC-49.1); there it shortens to 6 at each
+    // end, which the model does not say
+    progress_bar_slide: Some(40.0 / 150.0),
     // `progress_bar.border.padding.top`, `progress_bar.border.padding.bottom`: the fill covers the
     // track (measured, macos.md 76)
     progress_bar_padding_vertical: 0.0,
@@ -2771,6 +2780,7 @@ const MONTEREY: Generation = Generation {
     // `dialog.entrance`: the alert fades in (measured, measured/macos.md R5,
     // measured/macos-rows.md MAC-28.1)
     dialog_entrance: DialogEntranceStyle::Fade,
+    dialog_entrance_scale: None,
     // `dialog.icon_size`: 64 (measured, macos.md 28, measured/macos-rows.md MAC-1.1)
     dialog_icon_size: 64.0,
     // `dialog.button_order`: platform-facts.md (§2.22): the default button rightmost (measured,
@@ -3066,6 +3076,9 @@ const TAHOE: Generation = Generation {
     // `progress_bar.indeterminate_period_ms`: 1900 (measured, measured/macos.md R4,
     // measured/macos-rows.md MAC-49.1)
     progress_bar_period_ms: 1900,
+    // `progress_bar.busy_motion`: the fill grows from one end and shrinks into the other (measured,
+    // macos.md E50, measured/macos-rows.md MAC-49.1)
+    progress_bar_slide: None,
     // `progress_bar.border.padding.top`, `progress_bar.border.padding.bottom`: the fill covers the
     // track (measured, macos.md 76)
     progress_bar_padding_vertical: 0.0,
@@ -3155,9 +3168,11 @@ const TAHOE: Generation = Generation {
     // `popover.arrow.min_size`: base 24 along one edge and 25 along the other, depth 10 (measured,
     // measured/macos.md A30, measured/macos-rows.md MAC-18.10)
     popover_arrow: [24.0, 10.0],
-    // `dialog.entrance`: the alert grows from 0.84 of its size as it fades in (measured,
-    // measured/macos.md R5, measured/macos-rows.md MAC-37.1)
+    // `dialog.entrance`, `dialog.entrance_scale`: the alert grows from 0.84 of its size as it fades
+    // in (measured, measured/macos.md R5, measured/macos-rows.md MAC-28.3; fits.md T3); it takes
+    // 217 ms along a curve no fit settled, so `dialog.entrance_transition` is unstated
     dialog_entrance: DialogEntranceStyle::ScaleFade,
+    dialog_entrance_scale: Some(0.84),
     // `dialog.icon_size`: 64 (measured, macos.md 28, measured/macos-rows.md F2D-2.1)
     dialog_icon_size: 64.0,
     // `dialog.button_order`: platform-facts.md (§2.22): the default button rightmost
@@ -3298,6 +3313,10 @@ const LARGE_TITLE_LINE_PT: f32 = 32.0;
 const CARET_BLINK_ON_MS: u32 = 650;
 const CARET_BLINK_OFF_MS: u32 = 350;
 
+/// How long the caret fades at each edge of its blink, 100 to 133 ms read:
+/// 120 (measured/macos.md A19; MAC-22.1).
+const CARET_FADE_MS: u32 = 120;
+
 /// The delay before a tooltip, 1500 ms, on macOS 15 and 26 (macos.md 32;
 /// measured/macos.md A13; EVENTS-1.1). None hid within 30 s (EVENTS-1.2).
 const TOOLTIP_SHOW_MS: u32 = 1500;
@@ -3330,6 +3349,14 @@ const SLIDER_TICK_WIDTH: f32 = 2.0;
 /// One turn of the spinner's spokes, 800 ms, on macOS 15 and 26
 /// (measured/macos.md A6; MAC-33.4).
 const SPINNER_PERIOD_MS: u32 = 800;
+
+/// The spinner's eight spokes, alike on macOS 14, 15 and 26 and in both
+/// schemes: each one's length and width, in parts of the diameter (fits.md
+/// M17), and its alpha, 73, 65, 55, 47, 37, 28, 18 and 8 of 255, from the one
+/// at the top against the turning direction (macos.md E29).
+const SPINNER_SPOKE_LENGTH: f32 = 0.308;
+const SPINNER_SPOKE_WIDTH: f32 = 0.126;
+const SPINNER_SPOKE_OPACITIES: [f32; 8] = [0.286, 0.255, 0.216, 0.184, 0.145, 0.110, 0.071, 0.031];
 
 /// The selected row's distance from the list's sides, and the label's from
 /// the row's: 10 and 8 (macos.md 60, 110).
@@ -3574,6 +3601,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         caret: CaretSpec {
             blink_on_ms: Some(CARET_BLINK_ON_MS),
             blink_off_ms: Some(CARET_BLINK_OFF_MS),
+            fade_ms: Some(CARET_FADE_MS),
             ..CaretSpec::default()
         },
         elevations: Arc::from([]),
@@ -5344,6 +5372,12 @@ fn progress_bar(c: &SchemeColors, g: &Generation, roles: &ColorRoles) -> Progres
         progress,
         Some(g.progress_bar_period_ms),
     );
+    bar.busy_motion = Some(
+        g.progress_bar_slide
+            .map_or(BusyMotion::GrowShrink, |length| BusyMotion::Slide {
+                length,
+            }),
+    );
     bar.indeterminate_ignores_motion = Some(true);
     bar
 }
@@ -5378,18 +5412,27 @@ fn separator(c: &SchemeColors, layout: &LayoutMetrics) -> SeparatorWidget {
     )
 }
 
-/// The spinner, in its colour, of its sizes, one turn in its time. AppKit's
-/// has spokes, no ring, so its stroke's width is the crate's default,
-/// unstated ([`resolve`]).
+/// The spinner, a wheel of spokes in its colour, of its sizes, one turn in
+/// its time, under Reduce Motion too (measured, macos.md E49,
+/// measured/macos-rows.md MAC-33.4). It has no ring, so its stroke's width
+/// is the crate's default, unstated ([`resolve`]).
 fn spinner(c: &SchemeColors, g: &Generation) -> SpinnerWidget {
-    SpinnerWidget::new(
+    let mut spinner = SpinnerWidget::new(
         WidgetOrigin::Native,
         c.spinner,
         g.spinner_diameter,
         g.spinner_min_diameter,
         RequiredValue::DEFAULT_SPINNER_STROKE_WIDTH,
         Some(SPINNER_PERIOD_MS),
-    )
+    );
+    spinner.kind = Some(SpinnerKind::Spokes);
+    spinner.spokes = Some(SpinnerSpokes::new(
+        SPINNER_SPOKE_LENGTH,
+        SPINNER_SPOKE_WIDTH,
+        SPINNER_SPOKE_OPACITIES,
+    ));
+    spinner.ignores_motion = Some(true);
+    spinner
 }
 
 /// The menu: its panel in its measured composite, rounded, with its space
@@ -6053,6 +6096,7 @@ fn dialog(
         Some(g.dialog_button_order),
         entrance,
     );
+    dialog.entrance_scale = g.dialog_entrance_scale;
     dialog.placement = Some(DialogPlacement::Centered);
     dialog.button_icons = Some(false);
     dialog.header_padding = Some(Edges::new(
