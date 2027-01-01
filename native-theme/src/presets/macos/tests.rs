@@ -2559,14 +2559,23 @@ fn the_menu_the_popover_and_the_switch_run_as_measured() {
                 switch.map(Some),
                 "{name}"
             );
-            // a press changes the track's colour in one frame, on and off
+            // a press changes the track's colour and the knob's in one frame, on and off
             for pressed in [WidgetState::PRESSED, on | WidgetState::PRESSED] {
                 assert_eq!(
-                    ms(theme.switch.track(pressed).transition),
-                    Some(0),
+                    [
+                        ms(theme.switch.track(pressed).transition),
+                        ms(theme.switch.thumb(pressed).transition)
+                    ],
+                    [Some(0); 2],
                     "{name}"
                 );
             }
+            // off, the knob goes back as it came
+            assert_eq!(
+                theme.switch.thumb(off).transition,
+                theme.switch.thumb(on).transition,
+                "{name}"
+            );
         }
     }
 }

@@ -91703,3 +91703,111 @@ scheme = "dark"
 at = "scrollbar.thumb(NONE; orientation=Horizontal).margin.right"
 value = 1.0
 source = "measured/macos-rows.md MAC-CTL-10.3: 18 drawn of the knob's 20"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.thumb(PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.54: the next frame of the recording has the held colour whole"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.thumb(PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.54: the next frame of the recording has the held colour whole"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.thumb(PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.54: the next frame of the recording has the held colour whole"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.thumb(PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.54: the next frame of the recording has the held colour whole"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.thumb(PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.54: the next frame of the recording has the held colour whole"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.thumb(PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.54: the next frame of the recording has the held colour whole"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "switch.thumb(CHECKED|PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.54: the next frame of the recording has the held colour whole"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "switch.thumb(CHECKED|PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.54: the next frame of the recording has the held colour whole"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "switch.thumb(CHECKED|PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.54: the next frame of the recording has the held colour whole"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "switch.thumb(CHECKED|PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.54: the next frame of the recording has the held colour whole"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "switch.thumb(CHECKED|PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.54: the next frame of the recording has the held colour whole"
+
+[[entry]]
+row = "macOS E49"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "switch.thumb(CHECKED|PRESSED).transition.duration_ms"
+value = 0
+source = "measured/macos-rows.md MAC-60.54: the next frame of the recording has the held colour whole"

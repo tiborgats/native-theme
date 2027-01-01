@@ -8278,7 +8278,7 @@ fn popover(
 /// marks for on and off where `state_glyphs`, the user's setting to
 /// differentiate without colour; the track's colour and the knob's place
 /// each on its own curve ([`Generation::switch_track_transitions`],
-/// [`Generation::switch_thumb_transition`]) under `motion`.
+/// [`Generation::switch_thumb_transition`]) under `motion`, a press at once.
 fn switch(
     c: &SchemeColors,
     g: &Generation,
@@ -8412,6 +8412,12 @@ fn switch(
             c.switch_pressed_thumb
                 .map(|_| RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED)),
             c.switch_pressed_thumb.map(fill),
+        )
+        // `switch.thumb(PRESSED).transition`: the held colour stands in one frame, as the track's
+        // (measured, measured/macos-rows.md MAC-60.54)
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            [at_once()],
         )
         .rules(
             c.switch_disabled_thumb
