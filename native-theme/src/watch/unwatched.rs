@@ -29,10 +29,11 @@
 /// ```
 ///
 /// On Windows, with the feature `windows`, it holds the animation switch, the
-/// caret's blink time and blink switch, the double-click time, the drag
-/// distance, the border's width, the icon sizes, the accent on title bars, a
-/// submenu's delay and the application's language; and whether scroll bars
-/// hide, for which Windows has an event, but one not verified to come.
+/// caret's blink time and blink switch, the hover time a tooltip waits, the
+/// double-click time, the drag distance, the border's width, the icon sizes,
+/// the accent on title bars, a submenu's delay and the application's language;
+/// and whether scroll bars hide, for which Windows has an event, but one not
+/// verified to come.
 /// Everywhere else it holds nothing, and two of them are always equal.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UnwatchedSettings {

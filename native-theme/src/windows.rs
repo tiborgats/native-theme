@@ -51,8 +51,8 @@
 //!   did not come on either image measured (row W-100).
 //! - `GetCaretBlinkTime` and `SM_CARETBLINKINGENABLED`: the caret's blink.
 //!   Windows announces a change of the time to nobody (row W-100).
-//! - `UISettings.DoubleClickTime`, `SM_CXDRAG`, `SM_CXBORDER`, `SM_CXSMICON`
-//!   and `SM_CXICON`.
+//! - `UISettings.MouseHoverTime`, `UISettings.DoubleClickTime`, `SM_CXDRAG`,
+//!   `SM_CXBORDER`, `SM_CXSMICON` and `SM_CXICON`.
 //! - `HKCU\Software\Microsoft\Windows\DWM` `ColorPrevalence`: the accent on
 //!   title bars.
 //! - `HKCU\Control Panel\Desktop` `MenuShowDelay`: a submenu's delay.
@@ -123,6 +123,8 @@ pub(crate) struct UnwatchedWindowsSettings {
     pub(crate) caret_blinking: bool,
     /// What `GetCaretBlinkTime` returned ([`caret_blink`]).
     pub(crate) caret_blink_time: u32,
+    /// `UISettings.MouseHoverTime`, in milliseconds, or the error's text.
+    pub(crate) hover_time: Result<u32, String>,
     /// `UISettings.DoubleClickTime`, in milliseconds, or the error's text.
     pub(crate) double_click_time: Result<u32, String>,
     /// `SM_CXDRAG`, in logical pixels; 0 where the call fails.
@@ -342,7 +344,7 @@ fn logical_system_metric(index: SYSTEM_METRICS_INDEX) -> f32 {
 }
 
 /// Read the settings no event reports, `settings` giving whether scroll bars
-/// hide and the double-click time, or why there is none.
+/// hide, the hover time and the double-click time, or why there is none.
 ///
 /// `SM_CXBORDER` is the Windows source of `layout.border_width`
 /// (`docs/platform-facts.md`, the layout table). The focus ring's width is not
@@ -359,6 +361,9 @@ fn read_unwatched(settings: Result<&UISettings, String>) -> UnwatchedWindowsSett
             SM_CARETBLINKINGENABLED.cast_signed(),
         )) != 0.0,
         caret_blink_time: read_caret_blink_time(),
+        hover_time: settings
+            .clone()
+            .and_then(|settings| settings.MouseHoverTime().map_err(|e| e.to_string())),
         double_click_time: settings
             .and_then(|settings| settings.DoubleClickTime().map_err(|e| e.to_string())),
         drag_distance: logical_system_metric(SM_CXDRAG),
@@ -1001,6 +1006,10 @@ mod tests {
         assert!(unwatched.auto_hide_scroll_bars.is_ok(), "{unwatched:?}");
         assert!(unwatched.caret_blinking);
         assert_ne!(unwatched.caret_blink_time, CARET_BLINK_FAILED);
+        assert!(
+            unwatched.hover_time.as_ref().is_ok_and(|t| *t > 0),
+            "{unwatched:?}"
+        );
         assert!(
             unwatched.double_click_time.as_ref().is_ok_and(|t| *t > 0),
             "{unwatched:?}"

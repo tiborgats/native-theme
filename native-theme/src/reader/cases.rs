@@ -199,6 +199,7 @@ fn default_windows_settings() -> crate::windows::WindowsSettings {
             auto_hide_scroll_bars: Err("not read".to_owned()),
             caret_blinking: true,
             caret_blink_time: CARET_BLINK_FAILED,
+            hover_time: Err("not read".to_owned()),
             double_click_time: Err("not read".to_owned()),
             drag_distance: 0.0,
             border_width: 1.0,

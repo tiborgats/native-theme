@@ -26,14 +26,15 @@ fn light_read() -> WindowsSettings {
 }
 
 /// The settings of a Windows 11 nobody changed, as its images answer (rows
-/// W-31, W-70 and W-86 of the 0.8.3 facts' `measured/windows-rows.md`, V7 of
-/// their `windows.md`).
+/// W-31, W-70, W-85 and W-86 of the 0.8.3 facts' `measured/windows-rows.md`,
+/// V7 of their `windows.md`).
 fn default_unwatched() -> UnwatchedWindowsSettings {
     UnwatchedWindowsSettings {
         reduce_motion: Some(false),
         auto_hide_scroll_bars: Ok(true),
         caret_blinking: true,
         caret_blink_time: 530,
+        hover_time: Ok(400),
         double_click_time: Ok(500),
         drag_distance: 4.0,
         border_width: 1.0,
@@ -96,6 +97,8 @@ fn windows_own_settings_reach_their_slots() {
         font_dpi: Some(96.0),
         icon_sizes: Some(IconSizes::new(None, Some(16.0), Some(32.0), None, None)),
         overlay_scrollbars: Some(true),
+        tooltip_show_ms: Some(800),
+        tooltip_reshow_delay_ms: Some(400),
         double_click_ms: Some(500),
         menu_hover_open_ms: Some(400),
         drag_threshold_px: Some(4.0),
@@ -219,6 +222,7 @@ fn an_unreadable_setting_is_diagnosed() {
         unwatched: UnwatchedWindowsSettings {
             auto_hide_scroll_bars: Err(error("no such interface")),
             caret_blink_time: CARET_BLINK_FAILED,
+            hover_time: Err(error("no hover time")),
             double_click_time: Err(error("call failed")),
             drag_distance: 0.0,
             border_width: 0.0,
@@ -233,6 +237,7 @@ fn an_unreadable_setting_is_diagnosed() {
         "no font group",
         "AutoHideScrollBars cannot be read: no such interface",
         "GetCaretBlinkTime cannot be read",
+        "MouseHoverTime cannot be read: no hover time",
         "DoubleClickTime cannot be read: call failed",
         "SM_CXDRAG cannot be read",
         "SM_CXBORDER cannot be read",
@@ -395,6 +400,7 @@ fn the_reader_states_this_systems_settings() -> Result<(), crate::Error> {
     let overrides = read()?.overrides;
     assert!(overrides.ui_font.is_some_and(|font| font.family.is_some()));
     assert!(overrides.overlay_scrollbars.is_some());
+    assert!(overrides.tooltip_show_ms.is_some());
     assert!(overrides.double_click_ms.is_some());
     assert!(overrides.drag_threshold_px.is_some());
     let unread: Vec<_> = overrides

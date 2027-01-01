@@ -108,8 +108,8 @@ pub(crate) fn snapshot_from_settings(settings: &WindowsSettings) -> SystemSnapsh
 
 /// A diagnostic for each of these settings that could not be read, whose
 /// preset value stands: the family, `AutoHideScrollBars`, the caret's blink
-/// time, `DoubleClickTime`, the system metrics, `ColorPrevalence` and
-/// `MenuShowDelay`.
+/// time, `MouseHoverTime`, `DoubleClickTime`, the system metrics,
+/// `ColorPrevalence` and `MenuShowDelay`.
 fn read_diagnostics(settings: &WindowsSettings) -> impl Iterator<Item = DiagnosticEntry> {
     let unwatched = &settings.unwatched;
     let error = |name: &str, read: Option<&String>| {
@@ -127,6 +127,7 @@ fn read_diagnostics(settings: &WindowsSettings) -> impl Iterator<Item = Diagnost
             "GetCaretBlinkTime",
             unwatched.caret_blink_time == CARET_BLINK_FAILED,
         ),
+        error("MouseHoverTime", unwatched.hover_time.as_ref().err()),
         error(
             "DoubleClickTime",
             unwatched.double_click_time.as_ref().err(),
@@ -199,12 +200,15 @@ pub(crate) fn context_from_settings(
 /// where read, except the three 0.7.2's reader always sets: `scheme`,
 /// `theme_name` ([`THEME_NAME`]) and `font_dpi` (96,
 /// `windows::LOGICAL_DPI`). The font is the family alone: the size and the
-/// weight are the preset's. The caret times are `windows::caret_blink`'s.
+/// weight are the preset's. The caret times are `windows::caret_blink`'s. A
+/// tooltip waits two hover times, and one where another was just shown, as
+/// WinUI's does (V10 of the 0.8.3 facts' `windows.md`).
 /// `color_schemes` holds [`color_schemes`]' entries.
 pub(crate) fn overrides_from_settings(settings: &WindowsSettings) -> SystemOverrides {
     let unwatched = &settings.unwatched;
     let (small, large) = unwatched.icon_sizes;
     let (small, large) = (metric(small), metric(large));
+    let hover_time = unwatched.hover_time.as_ref().ok().copied();
     let [dark1, dark2, dark3, light1, light2, light3] = settings.accent_shades;
     SystemOverrides {
         color_schemes: color_schemes(settings),
@@ -224,6 +228,8 @@ pub(crate) fn overrides_from_settings(settings: &WindowsSettings) -> SystemOverr
         icon_sizes: (small.is_some() || large.is_some())
             .then(|| IconSizes::new(None, small, large, None, None)),
         overlay_scrollbars: unwatched.auto_hide_scroll_bars.as_ref().ok().copied(),
+        tooltip_show_ms: hover_time.map(|time| time.saturating_mul(2)),
+        tooltip_reshow_delay_ms: hover_time,
         double_click_ms: unwatched.double_click_time.as_ref().ok().copied(),
         menu_hover_open_ms: menu_show_delay(&unwatched.menu_show_delay).ok().flatten(),
         drag_threshold_px: metric(unwatched.drag_distance),
