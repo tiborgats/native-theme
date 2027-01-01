@@ -22,7 +22,8 @@
 //! `defaults.surface_color`); `sidebar_bg` is the sidebar's; `foreground` is
 //! the window's text, in which the preset letters its widgets, and the text
 //! of the eight surfaces (§7: one text colour); `foreground_muted` is the
-//! window's and the view's, and the text below a field; `border` is the
+//! window's and the view's, the text below a field and the fainter text of a
+//! pressed tab or breadcrumb (`TextFillColorTertiary`); `border` is the
 //! window's, so every outline drawn in the default border,
 //! the popups' and the neutral elevation borders' colour (the push
 //! button's, the combo box's and the text field's outline at rest, hovered
@@ -38,11 +39,25 @@
 //! `header_bg` and `caret` state their roles; `tooltip_bg` the
 //! tooltip's, so its panel (the preset's `AcrylicInAppFillColorDefault` is
 //! the popover's too); `surface_bg` the card's, the dialog's and the
-//! popover's, so their panels. Every other colour keeps the value of the
-//! layers below: the control fills, strokes and hover layers (the accent
-//! elevation border of the primary and the checked buttons among them,
-//! WinUI's `ControlStrokeColorOnAccentDefault` and its edge), every disabled
-//! colour, the focus ring, the status colours' text.
+//! popover's, so their panels. Outside high contrast no grey of WinUI stays a
+//! ground under the palette's text, nor its black or white a layer over the
+//! palette's ground: the menu, the drop-down list, the scroll bar's groove
+//! and the selected tab take `surface_bg`, the focused text
+//! field and the calendar `view_bg`; an inactive window's title is
+//! `foreground_muted`; a neutral fill or stroke (`ControlFillColor*`,
+//! `ControlAltFillColor*`, `SubtleFillColor*`, `ControlStrongFillColor*`,
+//! `ControlStrongStrokeColor*`, the segmented control's outline) is
+//! `foreground` where it takes the ground towards the scheme's text and
+//! `surface_bg` where it takes it the other way, and the text on a pressed
+//! accent fill (`TextOnAccentFillColorSecondary`) `accent_fg`, each at
+//! WinUI's alpha; the message's error, warning and success grounds are
+//! `window_bg`, as far towards the status colour as WinUI's are
+//! ([`lay_palette_layers_over`]).
+//! Every other colour keeps the value of the layers below: the accent
+//! elevation border of the primary and the checked buttons
+//! (`ControlStrokeColorOnAccentDefault` and its edge), the disabled accent
+//! fill and the disabled texts, the focus ring, and the status colours' text
+//! where it is readable on the palette's colour ([`Palette::text_on`]).
 //!
 //! An explicit accent, or else a palette's `accent`, is written as given;
 //! no colour is computed from it (spec §6, step 2;
@@ -58,7 +73,8 @@
 //! hovered and pressed colours, WinUI's text shades, keep the value of the
 //! layers below. An explicit accent over a palette replaces its `accent`,
 //! `accent_fg`, `info`, `selection_bg` and `selection_fg`; the selection's
-//! text is then the one of the layers below the palette.
+//! text and the one on a pressed accent fill are then those of the layers
+//! below the palette.
 //!
 //! The colours are what WinUI 3 draws (the header of 0.7.2's
 //! `windows-11.toml`): a brush with alpha as the resource gives it (ARGB
@@ -355,6 +371,8 @@ struct SchemeColors {
     sidebar_background: Color,
     /// The active window's title; a palette's `foreground` replaces it.
     title: Color,
+    /// An inactive window's title; a palette's `foreground_muted` replaces it
+    /// outside high contrast.
     inactive_title: Color,
     error_background: Color,
     warning_background: Color,
@@ -2191,6 +2209,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
     let explicit_accent = inputs.accent.is_some();
     if let Some(p) = inputs.palette {
         lay_palette_over(&mut scheme_colors, p, explicit_accent);
+        if high_contrast.is_none() {
+            lay_palette_layers_over(&mut scheme_colors, &preset_colors, p, explicit_accent);
+        }
     }
     if let Some(accent) = inputs.accent {
         lay_explicit_accent_over(&mut scheme_colors, accent, ctx.scheme);
@@ -2470,7 +2491,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         tag: TagWidget::unstated(WidgetOrigin::Native),
         badge: badge(c, &colors, &typography, units),
         breadcrumb: breadcrumb(c, &hc, &typography, &layout),
-        calendar: calendar(c, &hc, &typography, &layout),
+        calendar: calendar(c, &hc, inputs.palette, &typography, &layout),
         // Backlog 5481: not read for this platform yet.
         rich_text: RichTextWidget::unstated(WidgetOrigin::Native),
         custom_colors: BTreeMap::new(),
@@ -2764,6 +2785,102 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, explicit_accent: bool) {
     c.selection_foreground = p.selection_fg;
 }
 
+/// Lay the palette `p` over `c`'s grounds, layers and fainter texts that no
+/// slot names: the flyouts' and the selected and the pressed tab's ground on
+/// `surface_bg`, the focused text field's and the calendar's on `view_bg`, the
+/// title of an inactive window in `foreground_muted`, the neutral fills and
+/// strokes by one rule ([`in_palette`]), the text on a pressed accent fill in
+/// `accent_fg` unless an explicit accent (`explicit_accent`) replaces it, each
+/// at WinUI's alpha; the message's error, warning and success grounds are the
+/// palette's window, tinted as WinUI's ([`tint`]). `own` are the preset's
+/// constants of the scheme. Under high contrast they stay the system's.
+fn lay_palette_layers_over(
+    c: &mut SchemeColors,
+    own: &SchemeColors,
+    p: &Palette,
+    explicit_accent: bool,
+) {
+    c.acrylic_fill = p.surface_bg;
+    c.menu_background = p.surface_bg;
+    c.tab_selected = p.surface_bg;
+    c.input_active_fill = p.view_bg.mul_alpha(c.input_active_fill.a);
+    c.inactive_title = p.foreground_muted;
+    for neutral in [
+        &mut c.control_fill,
+        &mut c.control_fill_hover,
+        &mut c.control_fill_pressed,
+        &mut c.control_fill_disabled,
+        &mut c.control_alt_fill,
+        &mut c.control_stroke,
+        &mut c.strong_stroke,
+        &mut c.strong_stroke_disabled,
+        &mut c.strong_fill,
+        &mut c.strong_fill_disabled,
+        &mut c.subtle_fill,
+        &mut c.subtle_fill_pressed,
+        &mut c.alt_fill_tertiary,
+        &mut c.alt_fill_quarternary,
+        &mut c.tab_hover,
+        &mut c.tab_pressed,
+        &mut c.slider_thumb,
+        &mut c.info_background,
+    ] {
+        *neutral = in_palette(*neutral, own, p);
+    }
+    let window = own.window_background;
+    for (ground, own_ground, own_status, status) in [
+        (
+            &mut c.error_background,
+            own.error_background,
+            own.error,
+            p.error,
+        ),
+        (
+            &mut c.warning_background,
+            own.warning_background,
+            own.warning,
+            p.warning,
+        ),
+        (
+            &mut c.success_background,
+            own.success_background,
+            own.success,
+            p.success,
+        ),
+    ] {
+        *ground = p
+            .window_bg
+            .mix_srgb(status, tint(window, own_ground, own_status));
+    }
+    if !explicit_accent {
+        c.accent_text_secondary = p.accent_fg.mul_alpha(c.accent_text_secondary.a);
+    }
+}
+
+/// A neutral fill or stroke of WinUI in the colours of the palette `p`, at
+/// its own alpha. Where it takes the ground towards the scheme's text (`own`'s
+/// `window_foreground`), black in light and white in dark, it is `foreground`;
+/// where it takes it the other way, `surface_bg`.
+fn in_palette(neutral: Color, own: &SchemeColors, p: &Palette) -> Color {
+    let dark = |color: Color| color.r < 0.5;
+    if dark(neutral) == dark(own.window_foreground) {
+        p.foreground.mul_alpha(neutral.a)
+    } else {
+        p.surface_bg.mul_alpha(neutral.a)
+    }
+}
+
+/// How far WinUI tints its `window` with a kind's colour `status` for the
+/// message's `ground`: the part of the way from the one to the other at which
+/// the line between them passes the ground the closest, in gamma-encoded sRGB.
+/// It is worked out from WinUI's own colours, no value of it is set here.
+fn tint(window: Color, ground: Color, status: Color) -> f32 {
+    let from_window = |to: Color| [to.r - window.r, to.g - window.g, to.b - window.b];
+    let way = from_window(status);
+    let along = |to: [f32; 3]| -> f32 { to.into_iter().zip(way).map(|(a, b)| a * b).sum() };
+    along(from_window(ground)) / along(way)
+}
+
 /// Lay the explicit accent `accent` over `c` for `scheme`, as given (spec
 /// §6, step 2): the accent, the accent's fill and the informational fill,
 /// whatever the system's shades; the text on the accent's fill
@@ -2909,18 +3026,15 @@ fn roles(
     // A colour the palette states stands over the high-contrast one.
     let system = |color: Option<Color>| color.filter(|_| palette.is_none());
     // Under high contrast each status is the highlight with the highlight's text on it, the pair of
-    // the InfoBar's icon (windows-rows.md W-108).
+    // the InfoBar's icon (windows-rows.md W-108). On a palette's colour the crate chooses the text
+    // ([`Palette::text_on`]).
     let status = |fill| StatusColors {
         fill,
-        foreground: system(hc.highlight_text).unwrap_or(c.status_foreground),
+        foreground: palette.map_or(hc.highlight_text.unwrap_or(c.status_foreground), |p| {
+            p.text_on(fill, c.status_foreground)
+        }),
         standalone: None,
         origin,
-    };
-    // An explicit accent is the informational fill ([`lay_explicit_accent_over`]).
-    let info_origin = if explicit_accent {
-        RoleOrigin::Custom
-    } else {
-        origin
     };
     let unstated = SurfaceColors::default();
     let text = system(hc.window_text).unwrap_or(c.window_foreground);
@@ -3004,12 +3118,16 @@ fn roles(
         error: status(c.error),
         warning: status(c.warning),
         success: status(c.success),
-        info: StatusColors {
-            foreground: system(hc.highlight_text)
-                .filter(|_| !explicit_accent)
-                .unwrap_or(c.status_foreground),
-            origin: info_origin,
-            ..status(c.info)
+        // An explicit accent is the informational fill ([`lay_explicit_accent_over`]); over a
+        // palette its text is chosen as on the palette's own.
+        info: if explicit_accent && palette.is_none() {
+            StatusColors {
+                foreground: c.status_foreground,
+                origin: RoleOrigin::Custom,
+                ..status(c.info)
+            }
+        } else {
+            status(c.info)
         },
     }
 }
@@ -7392,6 +7510,7 @@ fn breadcrumb(
 fn calendar(
     c: &SchemeColors,
     hc: &HighContrast,
+    palette: Option<&Palette>,
     typography: &Typography,
     layout: &LayoutMetrics,
 ) -> CalendarWidget {
@@ -7435,7 +7554,7 @@ fn calendar(
         calendar.container.apply(&prop);
     }
     calendar.day = calendar_day(c, hc, layout);
-    calendar.day_label = calendar_day_label(c, hc, typography);
+    calendar.day_label = calendar_day_label(c, hc, palette, typography);
     calendar
 }
 
@@ -7535,13 +7654,20 @@ fn calendar_day(
 
 /// A day's number, its brushes from the same rows ([`calendar_day`]). The
 /// chosen day's under a press is AccentTextFillColorTertiary, the accent's
-/// fill.
+/// fill; a palette's accent is no text, so outside high contrast it stays the
+/// palette's `link` there.
 fn calendar_day_label(
     c: &SchemeColors,
     hc: &HighContrast,
+    palette: Option<&Palette>,
     typography: &Typography,
 ) -> RuleSet<TextStyle, TextProp, Option<CalendarDay>> {
     let on = |states: WidgetState| RuleSelector::on(states).except(WidgetState::DISABLED);
+    let chosen_pressed = if palette.is_some() && !hc.active() {
+        c.link
+    } else {
+        c.accent_fill
+    };
     let text = hc.button_text.unwrap_or(c.window_foreground);
     let other = Some(CalendarDay::OtherMonth);
     RuleBuilder::new(label(&typography.body, Some(text)))
@@ -7575,7 +7701,7 @@ fn calendar_day_label(
         )
         .rule(
             on(WidgetState::SELECTED | WidgetState::PRESSED),
-            [TextProp::Color(c.accent_fill)],
+            [TextProp::Color(chosen_pressed)],
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED | WidgetState::DISABLED),

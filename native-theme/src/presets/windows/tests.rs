@@ -681,6 +681,38 @@ fn a_pressed_link_wins_over_the_pointer_and_a_disabled_one_over_both() {
     }
 }
 
+/// Under a palette the title of an inactive window is its muted text; WinUI's
+/// grey stood at 2.44 on Tokyo Night Day's window. High contrast keeps the
+/// system's grey text.
+#[test]
+fn a_palette_letters_an_inactive_window_s_title() {
+    let state = WindowState::default();
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let p = distinct_palette(scheme);
+        let ctx = ThemeContext::default()
+            .with_scheme(scheme)
+            .with_window_active(false);
+        let theme = Theme::preset(Preset::Windows11)
+            .with_palette(p.clone())
+            .resolve(&ctx);
+        assert_eq!(theme.window.title(state).color, p.foreground_muted);
+    }
+    let gray = Color::from_srgb8(0, 0, 5, 0xff);
+    let ctx = ThemeContext::light()
+        .with_contrast(Contrast::High)
+        .with_window_active(false);
+    let kept = Theme::preset(Preset::Windows11)
+        .with_system_overrides(high_contrast_system(
+            Color::from_srgb8(0, 0, 2, 0xff),
+            None,
+            gray,
+        ))
+        .with_palette(distinct_palette(Scheme::Light))
+        .preserve_palette_in_high_contrast(true)
+        .resolve(&ctx);
+    assert_eq!(kept.window.title(state).color, gray);
+}
+
 #[test]
 fn an_inactive_window_has_the_inactive_title() {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -2853,6 +2885,47 @@ fn a_palette_kept_under_high_contrast_stands_over_its_outlines() {
     }
 }
 
+/// High contrast's grounds, layers and fainter texts are the system's, a
+/// palette kept there or not.
+#[test]
+fn a_palette_kept_under_high_contrast_leaves_the_system_s_grounds_and_layers() {
+    let [button_text, highlight, highlight_text, gray] =
+        [2, 3, 4, 5].map(|b| Color::from_srgb8(0, 0, b, 0xff));
+    let ctx = ThemeContext::light().with_contrast(Contrast::High);
+    let system = Theme::preset(Preset::Windows11).with_system_overrides(high_contrast_system(
+        button_text,
+        Some([highlight, highlight_text]),
+        gray,
+    ));
+    let kept = system
+        .clone()
+        .with_palette(distinct_palette(Scheme::Light))
+        .preserve_palette_in_high_contrast(true)
+        .resolve(&ctx);
+    let system = system.resolve(&ctx);
+    let (none, hover, pressed, selected) = (
+        WidgetState::NONE,
+        WidgetState::HOVER,
+        WidgetState::PRESSED,
+        WidgetState::SELECTED,
+    );
+    let fills = |t: &ResolvedTheme| {
+        [
+            solid(&t.menu.panel(none).fill),
+            solid(&t.combo_box.list(none).fill),
+            solid(&t.calendar.popup.fill),
+            solid(&t.tab.tab(hover).fill),
+            solid(&t.tab.tab(pressed).fill),
+            solid(&t.tab.tab(selected).fill),
+            solid(&t.list.highlight(ListQuery::new(hover)).fill),
+            solid(&t.list.highlight(ListQuery::new(pressed)).fill),
+            solid(&t.toolbar.button(pressed).fill),
+            Some(t.breadcrumb.item_label(pressed).color),
+        ]
+    };
+    assert_eq!(fills(&kept), fills(&system));
+}
+
 /// The focus visual is the 2px outer ring around the 1px inner one in
 /// `FocusStrokeColorInner` (#B3FFFFFF / #B3000000), 1 px outside the part
 /// (Button's `FocusVisualMargin` -3); a list row's lies inside it, its outer
@@ -3313,7 +3386,11 @@ fn a_palette_states_its_roles() {
             (colors.info, p.info),
         ] {
             assert_eq!(status.fill, fill, "{scheme:?}");
-            assert_eq!(status.foreground, c.status_foreground, "{scheme:?}");
+            assert_eq!(
+                status.foreground,
+                p.text_on(fill, c.status_foreground),
+                "{scheme:?}"
+            );
             assert_eq!(status.origin, RoleOrigin::Custom, "{scheme:?}");
         }
         assert_eq!(colors.focus_ring, c.focus_ring);
@@ -3334,8 +3411,13 @@ fn a_palette_states_its_roles() {
 }
 
 /// The widgets the preset draws in a colour a slot replaces take the slot's
-/// colour; the control fills, the hover layers, the strokes of their own and
-/// the disabled colours keep the preset's.
+/// colour, and the text on a pressed accent fill and the neutral fills and
+/// strokes are the palette's at WinUI's alphas. No grey of WinUI stays
+/// a ground under the palette's text, whose contrast its author did not
+/// choose: the menu and the selected tab stand on `surface_bg`, and a layer
+/// is `foreground` where WinUI's takes the ground towards the scheme's text,
+/// `surface_bg` where it takes it the other way. The disabled accent's fill,
+/// the disabled texts and the focus ring keep the preset's.
 #[test]
 fn a_palette_recolours_what_it_states_and_nothing_else() {
     for scheme in [Scheme::Light, Scheme::Dark] {
@@ -3375,6 +3457,12 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
             ),
             ("popover", solid(&theme.popover.panel.fill), p.surface_bg),
             ("dialog", solid(&theme.dialog.panel.fill), p.surface_bg),
+            ("menu", solid(&theme.menu.panel(none).fill), p.surface_bg),
+            (
+                "selected tab",
+                solid(&theme.tab.tab(WidgetState::SELECTED).fill),
+                p.surface_bg,
+            ),
             ("tooltip", solid(&theme.tooltip.panel.fill), p.tooltip_bg),
             (
                 "card's outline",
@@ -3399,24 +3487,102 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
             p.foreground
         );
         assert_eq!(theme.input.placeholder(none).color, p.foreground_muted);
-        let unchanged = |t: &ResolvedTheme| {
+        let pressed = |t: &ResolvedTheme| {
+            [
+                t.button
+                    .label(ButtonQuery::primary().state(WidgetState::PRESSED))
+                    .color,
+                t.button
+                    .label(ButtonQuery::new(
+                        WidgetState::PRESSED | WidgetState::CHECKED,
+                    ))
+                    .color,
+            ]
+        };
+        let [primary, checked] = pressed(&preset).map(|text| text.a);
+        assert_eq!(
+            pressed(&theme),
+            [
+                p.accent_fg.mul_alpha(primary),
+                p.accent_fg.mul_alpha(checked),
+            ],
+            "{scheme:?}"
+        );
+        // `TextFillColor`'s side in both schemes, the other one in both, and the two that change
+        // sides: the control fills are white, the alternate ones black, in light and in dark.
+        let text_side = |t: &ResolvedTheme| {
+            [
+                solid(&t.list.highlight(ListQuery::new(WidgetState::HOVER)).fill),
+                solid(&t.toolbar.button(WidgetState::HOVER).fill),
+                solid(&t.toolbar.button(WidgetState::PRESSED).fill),
+                solid(&t.tab.tab(WidgetState::HOVER).fill),
+                solid(&t.checkbox.indicator(WidgetState::HOVER).fill),
+                solid(&t.checkbox.indicator(WidgetState::PRESSED).fill),
+                stroke_color(&t.checkbox.indicator(none).stroke),
+                solid(&t.slider.track(none).fill),
+            ]
+        };
+        let other_side = |t: &ResolvedTheme| {
+            [
+                solid(&t.tab.tab(WidgetState::PRESSED).fill),
+                solid(&t.slider.thumb(none).fill),
+            ]
+        };
+        let white = |t: &ResolvedTheme| {
             [
                 solid(&t.button.body(ButtonQuery::new(none)).fill),
                 solid(&t.button.body(ButtonQuery::new(WidgetState::HOVER)).fill),
+                solid(&t.button.body(ButtonQuery::new(WidgetState::PRESSED)).fill),
                 solid(&t.button.body(ButtonQuery::new(WidgetState::DISABLED)).fill),
                 solid(&t.input.field(none).fill),
+                solid(&t.combo_box.field(none).fill),
+                solid(&t.segmented_control.segment(WidgetState::SELECTED).fill),
+                solid(&t.message.container(StatusKind::Information).fill),
+            ]
+        };
+        let black = |t: &ResolvedTheme| {
+            [
                 solid(&t.checkbox.indicator(none).fill),
-                stroke_color(&t.checkbox.indicator(none).stroke),
+                solid(&t.radio.indicator(none).fill),
+                solid(&t.switch.track(none).fill),
+                solid(&t.segmented_control.track(none).fill),
+            ]
+        };
+        let (white_slot, black_slot) = match scheme {
+            Scheme::Light => (p.surface_bg, p.foreground),
+            Scheme::Dark => (p.foreground, p.surface_bg),
+        };
+        let laid = |slot: Color| move |layer: Color| slot.mul_alpha(layer.a);
+        for (got, want) in text_side(&theme)
+            .into_iter()
+            .zip(text_side(&preset).map(|layer| layer.map(laid(p.foreground))))
+            .chain(
+                other_side(&theme)
+                    .into_iter()
+                    .zip(other_side(&preset).map(|layer| layer.map(laid(p.surface_bg)))),
+            )
+            .chain(
+                white(&theme)
+                    .into_iter()
+                    .zip(white(&preset).map(|layer| layer.map(laid(white_slot)))),
+            )
+            .chain(
+                black(&theme)
+                    .into_iter()
+                    .zip(black(&preset).map(|layer| layer.map(laid(black_slot)))),
+            )
+        {
+            assert!(want.is_some(), "{scheme:?}");
+            assert_eq!(got, want, "{scheme:?}");
+        }
+        let unchanged = |t: &ResolvedTheme| {
+            [
                 solid(
                     &t.switch
                         .track(WidgetState::DISABLED | WidgetState::CHECKED)
                         .fill,
                 ),
-                solid(&t.slider.thumb(none).fill),
                 solid(&t.slider.active_track(WidgetState::DISABLED).fill),
-                solid(&t.menu.panel(none).fill),
-                solid(&t.list.highlight(ListQuery::new(WidgetState::HOVER)).fill),
-                solid(&t.toolbar.button(WidgetState::HOVER).fill),
                 Some(
                     t.button
                         .label(ButtonQuery::new(WidgetState::DISABLED))
@@ -3474,6 +3640,12 @@ fn an_explicit_accent_replaces_the_palette_s_accent_slots() {
         for (name, got) in accent_fills(&theme) {
             assert_eq!(got, Some(accent), "{scheme:?} {name}");
         }
+        let pressed = ButtonQuery::primary().state(WidgetState::PRESSED);
+        assert_eq!(
+            theme.button.label(pressed).color,
+            c.accent_text_secondary,
+            "{scheme:?}"
+        );
         assert_eq!(colors.window, palette_only.colors.window);
         assert_eq!(colors.card, palette_only.colors.card);
         assert_eq!(colors.tooltip, palette_only.colors.tooltip);
