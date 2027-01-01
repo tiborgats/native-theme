@@ -2157,6 +2157,14 @@ impl RingHomes {
         corners: "combo_box.edit_focus.corners",
         transition: "combo_box.edit_focus.transition",
     };
+    /// Its arrow's own, `combo_box.edit_arrow_focus`.
+    pub const COMBO_EDIT_ARROW: Self = Self {
+        kind: "combo_box.edit_arrow_focus.kind",
+        stroke: "combo_box.edit_arrow_focus.stroke",
+        inner_stroke: "combo_box.edit_arrow_focus.inner_stroke",
+        corners: "combo_box.edit_arrow_focus.corners",
+        transition: "combo_box.edit_arrow_focus.transition",
+    };
     /// A menu's row's own, `menu.item`.
     pub const MENU_ITEM: Self = Self {
         kind: "menu.item(FOCUSED).focus.kind",
@@ -2286,6 +2294,21 @@ pub(crate) fn edit_focus_rings(
         }
         None => Ok(None),
     }
+}
+
+/// The ring round the arrow alone of an editable combo box of corner
+/// `radius`, as `combo_box.edit_arrow_focus` states it, at
+/// [`RingHomes::COMBO_EDIT_ARROW`]; `None` where the theme leaves the datum
+/// unstated, one ring then going round the whole box.
+///
+/// # Errors
+///
+/// As [`ring_look`], at [`RingHomes::COMBO_EDIT_ARROW`].
+#[cfg(feature = "widgets")]
+pub(crate) fn edit_arrow_ring(r: &ResolvedTheme, radius: f32) -> Mapped<Option<Option<RingLook>>> {
+    (r.combo_box.edit_arrow_focus.as_ref())
+        .map(|f| indicator_look(r, f, &RingHomes::COMBO_EDIT_ARROW, radius))
+        .transpose()
 }
 
 /// The line of the indicator `f` of kind `Underline`, the homes of its

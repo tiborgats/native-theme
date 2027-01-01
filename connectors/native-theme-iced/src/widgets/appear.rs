@@ -303,6 +303,7 @@ fn read_motions(r: &ResolvedTheme) {
     let _ = crate::mapping::switch_rings(r);
     let _ = crate::ring_look(r, 0.0);
     let _ = crate::mapping::edit_focus_rings(r, 0.0);
+    let _ = crate::mapping::edit_arrow_ring(r, 0.0);
     for (field, homes) in [
         (r.input.field(WidgetState::FOCUS_VISIBLE), RingHomes::INPUT),
         (

@@ -604,7 +604,10 @@ let controls: Column<'_, Message> = column![
   (`combo_box.arrow_area`), where the theme states one, stands in the middle
   of the arrow's column, the arrow in its middle; a drop-down's arrow is of
   `combo_box.chevron_shape` where stated, an editable combo box's always of
-  `marks.arrow`. iced's own `PickList` draws neither: `pick_list_handle` is a
+  `marks.arrow`. Where the theme states `combo_box.edit_arrow_area`
+  (windows-11, W-129) an editable box has that one instead: as wide as it
+  states, its margin from the field's edges, filled as stated for the pointer
+  on the arrow and a press there, the arrow staying where it is. iced's own `PickList` draws neither: `pick_list_handle` is a
   glyph.
 - `widgets::DropDown::swatches` — a colour combo box: each option with a
   colour is a box of it, in the field and in its row, where and as round as
@@ -661,13 +664,19 @@ let controls: Column<'_, Message> = column![
   so does an emptied text as it is taken. Another text written in the place
   of the one there is selected whole. Any other key does nothing in the open
   list and goes on from the closed box. Under `GtkDropDown` an editable box
-  is the older `GtkComboBox` with an entry (GN-92.22): the press on its arrow
-  takes the focus from the field to the arrow and the release opens the list,
-  its first row the current one, from which Up and Down go on and which Enter
-  takes; as the list closes the field has the focus, all of its text
-  selected. Under `WinUiComboBox` the press on the arrow moves nothing and
-  the release gives the field the focus, all of its text selected, or with a
-  finger the caret at its end (W-127).
+  is the older `GtkComboBox` with an entry (GN-92.22 to GN-92.29): the press
+  on its arrow takes the focus from the field to the arrow and the release
+  there opens the list, its first row the current one and alone marked,
+  whatever is chosen, from which Up, Down and the pointer go on and which
+  Enter takes, a press on a row at once; a press anywhere beside the list
+  closes it and reaches nothing else, and as the list closes the field has
+  the focus, all of its text selected. The arrow is the focus's next stop
+  after the field: there Space, Enter and Alt+Down open the list, in the
+  field Alt+Down alone, and in both Down and Up take the next and the
+  previous option without opening it, the caret then at the start. Under
+  `WinUiComboBox` the press on the arrow moves nothing and the release gives
+  the field the focus, all of its text selected, or with a finger the caret
+  at its end, and opens the list or closes the open one (W-127).
 - Under `QComboBox`, Enter and Return on the open list of `widgets::DropDown` and
   `widgets::ComboBox` take its row and close it, and reach the window too, so
   that a dialog's default button takes them, only where
@@ -679,6 +688,11 @@ let controls: Column<'_, Message> = column![
   `QFocusFrame`'s band, for a focus by Tab alone, none once the window is
   made inactive and active again, K948, K949), elsewhere by
   the plain box's ring, `combo_box.field`'s, as `widgets::DropDown` is.
+  Where the theme states `combo_box.edit_arrow_focus` too (adwaita, GN-92.28)
+  the arrow is a part of its own at the field's end: that ring goes round it
+  alone and `combo_box.edit_focus`'s round the rest, each while its part has
+  the focus and without curves where the two meet, and none shows while the
+  list is open.
   Its list stands where a drop-down's of the same size does where
   `combo_box.edit_list_as_plain` is true (kde-breeze, K909).
 - The list of `widgets::DropDown` and `widgets::ComboBox` fades in over
@@ -2682,11 +2696,15 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the connector's choice, as the platform's own were not read: Enter and Up
   in the menus of `NsMenu`, Enter in
   `NsPopUpButton`'s open list, Page Up in `GtkDropDown`'s, and in its
-  editable box's Tab, Home, End and the page keys; that box's closed list no
-  key opens, and a press on its arrow let go elsewhere leaves the focus on
-  the arrow, where no key does anything. The time after
+  editable box's Tab, Home, End and the page keys; on that closed box Down
+  takes the first option where its text is none, and Up with such a text, Up
+  on the first option and Down on the last do nothing. The time after
   which AppKit's typed letters begin anew is not read either, so a letter begins
   anew where no row goes on with it, or after another key or a press.
+- **The release after the press that closes GNOME's editable list:** under
+  `GtkDropDown` a press beside the open list of `widgets::ComboBox` closes it
+  and reaches nothing else, but its release, the list gone, goes on to what
+  lies under the pointer; iced hands an overlay no event once it is closed.
 - **GNOME's keys the connector does not copy:** under `GtkListBox` a disabled
   row is passed over, where GTK gives it the focus and the choice
   (GN-89.10), and a press held longer than the double-click time still

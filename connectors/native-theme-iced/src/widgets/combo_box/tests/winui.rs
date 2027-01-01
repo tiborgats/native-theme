@@ -694,6 +694,9 @@ fn select_all() -> impl Operation {
 /// focused or not; the release opens the list with the focus in the field,
 /// all of its text selected, a finger's with the caret at its end (W-127).
 /// Were the press the field's, as Qt's is, its caret would go to the end.
+/// The second press leaves the list open and its release closes it, all of
+/// the text selected again; were it a press beside the list, it would close
+/// it and its release open it anew.
 #[test]
 fn the_arrow_s_release_selects_the_text() -> TestResult {
     let (r, all) = (theme(), names());
@@ -725,13 +728,20 @@ fn the_arrow_s_release_selects_the_text() -> TestResult {
                 Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
             ]
         };
-        assert!(app.send(press, to)?, "{what}: the press");
+        assert!(app.send(press.clone(), to)?, "{what}: the press");
         assert_eq!(app.window.holds_focus(), focused, "{what}: the press");
         assert_eq!(app.selection(), Some((2, 2)), "{what}: the press");
-        assert!(app.send(release, to)?, "{what}: the release");
-        assert!(is_open(&app.window), "{what}");
-        assert_eq!(app.window.focused(), Some(widget::Id::new(ID)), "{what}");
-        assert_eq!(app.selection(), Some((want, 5)), "{what}");
+        for open in [true, false] {
+            if !open {
+                assert!(app.send(press.clone(), to)?, "{what}: the second press");
+                assert!(is_open(&app.window), "{what}: the second press");
+            }
+            assert!(app.send(release.clone(), to)?, "{what}: the release");
+            assert_eq!(is_open(&app.window), open, "{what}");
+            assert_eq!(app.window.focused(), Some(widget::Id::new(ID)), "{what}");
+            assert_eq!(app.selection(), Some((want, 5)), "{what}");
+        }
+        assert!(app.picked.borrow().is_empty(), "{what}: chose");
     }
     Ok(())
 }

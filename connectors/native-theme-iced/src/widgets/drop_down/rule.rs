@@ -109,14 +109,16 @@ impl Rule {
 
     /// Whether the list opens with its first row current and draws no row
     /// so but the one under the pointer: GTK's focused row draws nothing
-    /// (GN-83.6).
+    /// (GN-83.6). In the list of its editable box the focused row is the one
+    /// drawn so (GN-92.27), which the list sees to.
     pub(crate) fn lights_the_pointers_row_alone(self) -> bool {
         self == Self::Gtk
     }
 
     /// Whether `event` is a key that opens the closed list of a box of
     /// `keys`, a drop-down's or an editable one's; WinUI's are
-    /// [`super::winui::closed`]'s.
+    /// [`super::winui::closed`]'s, and those of GTK's editable box, which go
+    /// by its part with the focus, the combo box's own.
     pub(crate) fn opens(self, event: &Event, keys: ListKeys) -> bool {
         let Event::Keyboard(keyboard::Event::KeyPressed {
             key: Key::Named(named),

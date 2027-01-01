@@ -1,7 +1,8 @@
-//! The box behind a combo box's arrow, `combo_box.arrow_area`.
+//! The box behind a combo box's arrow, `combo_box.arrow_area`, and an
+//! editable one's own, `combo_box.edit_arrow_area`.
 
 use iced_core::{Color, Rectangle};
-use native_theme::{PartStated, PartStyle};
+use native_theme::{Edges, PartStated, PartStyle};
 
 use crate::Mapped;
 use crate::paint::pixels::{whole_rows, whole_span};
@@ -89,6 +90,86 @@ impl ArrowArea {
         Rectangle {
             x: bounds.center_x() - column.width / 2.0,
             ..column
+        }
+    }
+}
+
+/// The box behind an editable combo box's arrow that stands by the field's
+/// edges, `combo_box.edit_arrow_area` (windows-rows.md W-129), in one state.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct EndArea {
+    look: Look,
+    size: [Option<f32>; 2],
+    /// The room between it and the field's edges.
+    margin: Edges,
+}
+
+impl EndArea {
+    /// The box of `part`; `None` where the theme states none, the arrow then
+    /// having [`ArrowArea`]'s.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Unmapped`] where the painter cannot draw it.
+    pub(super) fn of(part: &PartStyle) -> Mapped<Option<Self>> {
+        if part.stated.is_empty() && part.min_size == [None; 2] {
+            return Ok(None);
+        }
+        let room = |side: f32| if side.is_finite() { side } else { 0.0 };
+        let Edges {
+            top,
+            right,
+            bottom,
+            left,
+        } = part.margin;
+        Ok(Some(Self {
+            look: Look::of(part, "combo_box.edit_arrow_area(..)", None)?,
+            size: (part.min_size).map(|side| side.filter(|s| s.is_finite() && *s > 0.0)),
+            margin: Edges::new(room(top), room(right), room(bottom), room(left)),
+        }))
+    }
+
+    /// Where it stands in the whole `field`, `column` its arrow's: its width
+    /// from the trailing edge, the left one from right to left (`rtl`), the
+    /// column's where it states none, and its height in the middle of what
+    /// its margins leave, all of that where it states none.
+    fn within(&self, field: Rectangle, column: Rectangle, rtl: bool) -> Rectangle {
+        let Edges {
+            top,
+            right,
+            bottom,
+            left,
+        } = self.margin;
+        let [width, height] = self.size;
+        let width = width.unwrap_or(column.width);
+        let x = if rtl {
+            field.x + left
+        } else {
+            field.x + field.width - right - width
+        };
+        let (x, width) = whole_span((x, width), false);
+        let room = (field.height - top - bottom).max(0.0);
+        let height = height.unwrap_or(room);
+        let (y, height) = whole_rows((field.y + top + (room - height) / 2.0, height), false);
+        Rectangle {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    /// Draws the box at the end of `field`, whose arrow's column is `column`.
+    pub(crate) fn paint<Renderer: iced_core::Renderer>(
+        &self,
+        renderer: &mut Renderer,
+        field: Rectangle,
+        column: Rectangle,
+        rtl: bool,
+    ) {
+        let bounds = self.within(field, column, rtl);
+        if bounds.width > 0.0 && bounds.height > 0.0 {
+            paint_part(renderer, bounds, &self.look);
         }
     }
 }

@@ -177,7 +177,9 @@ fn an_editable_box_is_ringed_by_its_edit_focus() -> TestResult {
 
 /// Under every preset, light and dark, a box holding the focus is drawn with
 /// its ring at the ring's place, after Tab and after a press, there but for
-/// a ring for keyboard focus only; without the focus it has none.
+/// a ring for keyboard focus only; without the focus it has none. adwaita's
+/// box rings its parts itself (`rule::adwaita_rings_the_part_with_the_focus`)
+/// and has none round the whole.
 #[test]
 fn a_focused_box_is_drawn_with_its_ring() -> TestResult {
     let options = fruit();

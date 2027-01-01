@@ -67,12 +67,22 @@ pub struct RingLook {
     /// `offset` places (spec §2, `FocusIndicator`), as stated, in place of
     /// the field's grown; `None` where the theme states none.
     pub(crate) corners: Option<Radius>,
+    /// The side at which the ring has no curves, its part of a field there
+    /// beside another ([`Self::squared_at`]).
+    pub(crate) squared: Option<Side>,
     /// `focus_ring.timeout_ms`: how long the ring stays after the last key,
     /// in ms ([`timeout`]); `None` where it stays with the focus.
     pub(crate) timeout_ms: Option<u32>,
     /// `focus_ring.transition`: how the ring comes and goes ([`turn`]);
     /// `None` at once.
     pub(crate) motion: Option<Motion>,
+}
+
+/// A side of a field's part.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Side {
+    Left,
+    Right,
 }
 
 /// The look of a ring `width` wide in `color`, `offset` out from the
@@ -101,6 +111,7 @@ pub(crate) fn ring_look_from(
         keyboard_only,
         inner: None,
         corners: None,
+        squared: None,
         timeout_ms: None,
         motion: None,
     })
@@ -114,6 +125,16 @@ impl RingLook {
         Self {
             inner: inner.filter(|(_, width)| width.is_finite() && *width > 0.0),
             corners,
+            ..self
+        }
+    }
+
+    /// This ring without curves at `side`, for a part of a field that meets
+    /// another there.
+    #[cfg(feature = "widgets")]
+    pub(crate) fn squared_at(self, side: Side) -> Self {
+        Self {
+            squared: Some(side),
             ..self
         }
     }
@@ -141,11 +162,12 @@ impl RingLook {
     /// `offset` places, are the field's radius plus `offset`, floored at 0,
     /// or those the theme states ([`corners`](Self::corners)); the quad's
     /// radius is each grown by `width`, the outer edge concentric with the
-    /// inner (spec §2, `FocusIndicator`: the geometry of a `Ring`). `None`
+    /// inner (spec §2, `FocusIndicator`: the geometry of a `Ring`), none at
+    /// the side without curves ([`squared`](Self::squared)). `None`
     /// where an inset ring leaves no room.
     pub(crate) fn quad(&self, field: Rectangle) -> Option<(Quad, Background)> {
         let grow = |corner: f32| corner.max(0.0) + self.width;
-        let radius = self.corners.map_or_else(
+        let mut radius = self.corners.map_or_else(
             || Radius::from(grow(self.radius + self.offset)),
             |r| Radius {
                 top_left: grow(r.top_left),
@@ -154,6 +176,11 @@ impl RingLook {
                 bottom_left: grow(r.bottom_left),
             },
         );
+        match self.squared {
+            Some(Side::Left) => (radius.top_left, radius.bottom_left) = (0.0, 0.0),
+            Some(Side::Right) => (radius.top_right, radius.bottom_right) = (0.0, 0.0),
+            None => {}
+        }
         ring_quad(
             self.grown(field, self.width),
             self.color,
