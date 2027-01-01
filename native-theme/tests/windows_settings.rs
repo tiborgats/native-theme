@@ -8,8 +8,8 @@
 //!
 //! `cargo test -p native-theme --features windows,watch --test windows_settings -- --ignored --test-threads=1`
 //!
-//! Nothing here is timed: a test waits for a callback after which the read is
-//! right, and [`PATIENCE`] only ends one that will never come.
+//! A test waits for a callback, and [`PATIENCE`] only ends a wait for one that
+//! will never come; then until none has come for [`QUIET`]; and reads once.
 
 #![cfg(all(target_os = "windows", feature = "windows", feature = "watch"))]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
@@ -19,10 +19,14 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use native_theme::watch::{UnwatchedSettings, on_theme_change};
-use native_theme::{Scheme, Theme, ThemeContext};
+use native_theme::{Scheme, Theme};
 
 /// How long a test waits for a callback before it fails.
 const PATIENCE: Duration = Duration::from_secs(120);
+
+/// How long no callback comes before a test takes the last one for the last:
+/// longer than the watcher's longest wait for a burst, 2 s.
+const QUIET: Duration = Duration::from_secs(3);
 
 /// Runs `script` in a PowerShell of its own and returns what it printed.
 fn powershell(script: &str) -> String {
@@ -92,35 +96,36 @@ impl Drop for RegistryValue {
     }
 }
 
-/// Changes `setting` to `value` while the watcher runs: a callback comes, and
-/// after the last of them the system's theme is read in a context that is
-/// `right`.
+/// Changes `setting` to `value` while the watcher runs, with every event it
+/// watches by subscribed: a callback comes, and after the last of them the
+/// system's theme read is `right`.
 fn assert_the_change_is_reported(
     setting: &RegistryValue,
     value: &str,
-    right: impl Fn(&ThemeContext) -> bool,
+    right: impl Fn(&Theme) -> bool,
 ) {
     assert!(
-        !right(Theme::from_system().unwrap().context()),
+        !right(&Theme::from_system().unwrap()),
         "the setting is `{value}` already"
     );
     let (tx, rx) = mpsc::channel();
-    let _watcher = on_theme_change(move |event| {
+    let watcher = on_theme_change(move |event| {
         let _ = tx.send(event);
     })
     .unwrap();
+    assert!(watcher.diagnostics().is_empty(), "{watcher:?}");
     setting.set(value);
-    loop {
-        assert!(
-            rx.recv_timeout(PATIENCE).is_ok(),
-            "no callback after which the theme read is right"
-        );
-        if right(Theme::from_system().unwrap().context()) {
-            break;
-        }
-    }
+    assert!(rx.recv_timeout(PATIENCE).is_ok(), "no callback");
+    while rx.recv_timeout(QUIET).is_ok() {}
+    assert!(
+        right(&Theme::from_system().unwrap()),
+        "the theme read after the last callback is not right"
+    );
 }
 
+/// Not measured before this test: where it is red on CI, no event reports the
+/// text scale, and the factor goes into `windows::UnwatchedWindowsSettings`
+/// too.
 #[test]
 #[ignore = "changes the user's own text scale; CI runs it"]
 fn a_change_of_the_text_scale_is_reported() {
@@ -129,7 +134,32 @@ fn a_change_of_the_text_scale_is_reported() {
         "TextScaleFactor",
         "",
     );
-    assert_the_change_is_reported(&setting, "150", |context| context.text_scale == 1.5);
+    assert_the_change_is_reported(&setting, "150", |theme| theme.context().text_scale == 1.5);
+}
+
+/// Not measured before this test: while it has not been green on CI, the texts
+/// of `windows.rs`, `watch/mod.rs` and `watch/windows.rs` say "not verified",
+/// and the setting is one of `UnwatchedSettings`' too. The value is the one
+/// WinUI reads, on where it is missing (row V8 of the 0.8.3 facts'
+/// `windows.md`).
+#[test]
+#[ignore = "changes whether the user's own scroll bars hide; CI runs it"]
+fn a_change_of_the_hiding_scroll_bars_is_reported() {
+    let hide = |theme: &Theme| {
+        theme
+            .system_overrides()
+            .unwrap()
+            .overlay_scrollbars
+            .unwrap()
+    };
+    let before = hide(&Theme::from_system().unwrap());
+    let setting = RegistryValue::new(
+        r"HKCU:\Control Panel\Accessibility",
+        "DynamicScrollbars",
+        "",
+    );
+    let other = if before { "0" } else { "1" };
+    assert_the_change_is_reported(&setting, other, |theme| hide(theme) != before);
 }
 
 #[test]
@@ -142,7 +172,7 @@ fn a_change_of_the_scheme_is_reported() {
         "ImmersiveColorSet",
     );
     let light = if before == Scheme::Dark { "1" } else { "0" };
-    assert_the_change_is_reported(&setting, light, |context| context.scheme != before);
+    assert_the_change_is_reported(&setting, light, |theme| theme.context().scheme != before);
 }
 
 /// The caret's blink time, put back as it was when dropped.

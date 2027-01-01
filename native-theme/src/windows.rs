@@ -22,7 +22,10 @@
 //!   (`UISettings::AdvancedEffectsEnabledChanged`, Windows 10 1703 and later,
 //!   <https://learn.microsoft.com/en-us/uwp/api/windows.ui.viewmanagement.uisettings.advancedeffectsenabled>).
 //! - `UISettings.AutoHideScrollBars`: whether scroll bars hide
-//!   (`UISettings::AutoHideScrollBarsChanged`).
+//!   (`UISettings::AutoHideScrollBarsChanged`). Not verified: whether that
+//!   event comes in an unpackaged process was not measured, and
+//!   `AnimationsEnabledChanged` beside it does not, so the setting is one of
+//!   [`UnwatchedWindowsSettings`] too.
 //! - `SPI_GETHIGHCONTRAST`: high contrast. Its own event,
 //!   `AccessibilitySettings::HighContrastChanged`, "never fires" outside UWP:
 //!   it relies on the `CoreWindow` to handle `WM_THEMECHANGED`, and a Win32
@@ -48,8 +51,8 @@
 //!   did not come on either image measured (row W-100).
 //! - `GetCaretBlinkTime` and `SM_CARETBLINKINGENABLED`: the caret's blink.
 //!   Windows announces a change of the time to nobody (row W-100).
-//! - `UISettings.DoubleClickTime`, `SM_CXDRAG`, `SM_CXBORDER`, `SM_CXSMICON`
-//!   and `SM_CXICON`.
+//! - `UISettings.MouseHoverTime`, `UISettings.DoubleClickTime`, `SM_CXDRAG`,
+//!   `SM_CXBORDER`, `SM_CXSMICON` and `SM_CXICON`.
 //! - `HKCU\Software\Microsoft\Windows\DWM` `ColorPrevalence`: the accent on
 //!   title bars.
 //! - `HKCU\Control Panel\Desktop` `MenuShowDelay`: a submenu's delay.
@@ -104,26 +107,33 @@ pub(crate) struct AccessibilityData {
     pub(crate) advanced_effects_enabled: Option<bool>,
 }
 
-/// The settings the reader reads that no event reports (the module's
-/// "Sources not watched"), each as read: the reader takes them from here
+/// The settings the reader reads that no event reports, or none that is
+/// verified to come (the module's "Sources not watched", and
+/// `UISettings.AutoHideScrollBars`), each as read: the reader takes them from here
 /// alone, and `watch::UnwatchedSettings` holds the same value, so that a
 /// setting the one follows the other compares.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct UnwatchedWindowsSettings {
     /// Client-area animations are off ([`read_reduce_motion`]).
     pub(crate) reduce_motion: Option<bool>,
-    /// `SM_CARETBLINKINGENABLED`.
+    /// `UISettings.AutoHideScrollBars`, or the error's text.
+    pub(crate) auto_hide_scroll_bars: Result<bool, String>,
+    /// `SM_CARETBLINKINGENABLED`; a failed call answers 0, which cannot be
+    /// told from the switch off.
     pub(crate) caret_blinking: bool,
     /// What `GetCaretBlinkTime` returned ([`caret_blink`]).
     pub(crate) caret_blink_time: u32,
-    /// `UISettings.DoubleClickTime`, in milliseconds.
-    pub(crate) double_click_time: Option<u32>,
+    /// `UISettings.MouseHoverTime`, in milliseconds, or the error's text.
+    pub(crate) hover_time: Result<u32, String>,
+    /// `UISettings.DoubleClickTime`, in milliseconds, or the error's text.
+    pub(crate) double_click_time: Result<u32, String>,
     /// `SM_CXDRAG`, in logical pixels; 0 where the call fails.
     pub(crate) drag_distance: f32,
-    /// `SM_CXBORDER`, in logical pixels.
+    /// `SM_CXBORDER`, in logical pixels; 0 where the call fails.
     pub(crate) border_width: f32,
-    /// `SM_CXSMICON` and `SM_CXICON`, in logical pixels.
-    pub(crate) icon_sizes: Option<(f32, f32)>,
+    /// `SM_CXSMICON` and `SM_CXICON`, in logical pixels; 0 where the call
+    /// fails.
+    pub(crate) icon_sizes: (f32, f32),
     /// `ColorPrevalence` under [`DWM_KEY`].
     pub(crate) accent_on_title_bars: RegistryRead<u32>,
     /// `MenuShowDelay` under [`DESKTOP_KEY`].
@@ -165,8 +175,6 @@ pub(crate) struct WindowsSettings {
     /// The family of WinUI's text ([`ui_font_family`]), or why it is not
     /// known.
     pub(crate) ui_font_family: Result<String, String>,
-    /// `UISettings.AutoHideScrollBars`.
-    pub(crate) auto_hide_scroll_bars: Option<bool>,
     /// The accessibility settings.
     pub(crate) accessibility: Option<AccessibilityData>,
     /// The high-contrast colours, read only under high contrast.
@@ -342,25 +350,32 @@ fn logical_system_metric(index: SYSTEM_METRICS_INDEX) -> f32 {
     unsafe { GetSystemMetricsForDpi(index, USER_DEFAULT_SCREEN_DPI) as f32 }
 }
 
-/// Read the settings no event reports, `settings` giving the double-click
-/// time.
+/// Read the settings no event reports, `settings` giving whether scroll bars
+/// hide, the hover time and the double-click time, or why there is none.
 ///
 /// `SM_CXBORDER` is the Windows source of `layout.border_width`
 /// (`docs/platform-facts.md`, the layout table). The focus ring's width is not
 /// read: `SM_CXFOCUSBORDER` is 1, and WinUI 3 draws a 2 px ring, which the
 /// preset states.
 #[cfg(all(target_os = "windows", feature = "windows"))]
-fn read_unwatched(settings: Option<&UISettings>) -> UnwatchedWindowsSettings {
+fn read_unwatched(settings: Result<&UISettings, String>) -> UnwatchedWindowsSettings {
     UnwatchedWindowsSettings {
         reduce_motion: read_reduce_motion(),
+        auto_hide_scroll_bars: settings
+            .clone()
+            .and_then(|settings| settings.AutoHideScrollBars().map_err(|e| e.to_string())),
         caret_blinking: logical_system_metric(SYSTEM_METRICS_INDEX(
             SM_CARETBLINKINGENABLED.cast_signed(),
         )) != 0.0,
         caret_blink_time: read_caret_blink_time(),
-        double_click_time: settings.and_then(|settings| settings.DoubleClickTime().ok()),
+        hover_time: settings
+            .clone()
+            .and_then(|settings| settings.MouseHoverTime().map_err(|e| e.to_string())),
+        double_click_time: settings
+            .and_then(|settings| settings.DoubleClickTime().map_err(|e| e.to_string())),
         drag_distance: logical_system_metric(SM_CXDRAG),
         border_width: logical_system_metric(SM_CXBORDER),
-        icon_sizes: Some(read_icon_sizes()),
+        icon_sizes: read_icon_sizes(),
         accent_on_title_bars: read_registry(DWM_KEY, |key| key.get_u32("ColorPrevalence")),
         menu_show_delay: read_registry(DESKTOP_KEY, |key| key.get_string("MenuShowDelay")),
         language: read_language(),
@@ -371,7 +386,10 @@ fn read_unwatched(settings: Option<&UISettings>) -> UnwatchedWindowsSettings {
 /// `watch::UnwatchedSettings`.
 #[cfg(all(target_os = "windows", feature = "windows", feature = "watch"))]
 pub(crate) fn read_unwatched_settings() -> UnwatchedWindowsSettings {
-    read_unwatched(UISettings::new().ok().as_ref())
+    match UISettings::new() {
+        Ok(settings) => read_unwatched(Ok(&settings)),
+        Err(e) => read_unwatched(Err(e.to_string())),
+    }
 }
 
 /// The value `read` reads from the current user's registry key `path`.
@@ -507,6 +525,12 @@ pub(crate) const CARET_BLINK_FAILED: u32 = 0;
 /// (<https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getcaretblinktime>).
 pub(crate) const CARET_BLINK_NONE: u32 = 4_294_967_295;
 
+/// The longest blink time WinUI takes, in milliseconds; a longer one counts as
+/// this (`CTextBoxHelpers::GetCaretBlinkingPeriod`, microsoft-ui-xaml 2.7.2
+/// `src/dxaml/xcp/core/text/TextBox/TextBoxHelpers.cpp`; row V9 of the 0.8.3
+/// facts' `windows.md`).
+const CARET_BLINK_LONGEST_MS: u32 = 10_000;
+
 /// How long WinUI's caret blinks without input, in milliseconds, before the
 /// whole-period rule of [`caret_blink_timeout`] (`m_rCaretBlinkTimeout`,
 /// microsoft-ui-xaml 2.7.2 `src/dxaml/xcp/core/text/common/TextSelectionSettings.cpp`).
@@ -534,9 +558,10 @@ fn caret_blink_timeout(time: u32) -> u32 {
 /// `SM_CARETBLINKINGENABLED` (`blinking`): a caret that does not blink, by
 /// the switch or by [`CARET_BLINK_NONE`], states `caret_blink_off_ms` 0 alone;
 /// [`CARET_BLINK_FAILED`] states nothing, and the preset's blink applies; any
-/// other value states both durations, as WinUI shows and hides the caret one
-/// blink time each (`CTextBoxHelpers::GetCaretBlinkingPeriod`,
-/// microsoft-ui-xaml 2.7.2 `src/dxaml/xcp/core/text/TextBox/TextBoxHelpers.cpp`),
+/// other value, at most [`CARET_BLINK_LONGEST_MS`], states both durations, as
+/// WinUI shows and hides the caret one blink time each
+/// (`CTextBoxHelpers::GetCaretBlinkingPeriod`, microsoft-ui-xaml 2.7.2
+/// `src/dxaml/xcp/core/text/TextBox/TextBoxHelpers.cpp`),
 /// and [`caret_blink_timeout`]. The settings returned state the caret's fields
 /// and nothing else.
 pub(crate) fn caret_blink(blinking: bool, time: u32) -> crate::SystemOverrides {
@@ -545,6 +570,7 @@ pub(crate) fn caret_blink(blinking: bool, time: u32) -> crate::SystemOverrides {
         (false, _) | (_, CARET_BLINK_NONE) => caret.caret_blink_off_ms = Some(0),
         (_, CARET_BLINK_FAILED) => {}
         _ => {
+            let time = time.min(CARET_BLINK_LONGEST_MS);
             caret.caret_blink_on_ms = Some(time);
             caret.caret_blink_off_ms = Some(time);
             caret.caret_blink_timeout_ms = Some(caret_blink_timeout(time));
@@ -578,6 +604,10 @@ pub(crate) fn menu_show_delay(read: &RegistryRead<String>) -> Result<Option<u32>
 /// toolkit may set the title bar back to the system's scheme when the
 /// system's settings change, so call this again after each such change, at a
 /// window's activation, and when the application's scheme changes.
+///
+/// `window` must be a window that still exists. Windows uses the handles of
+/// closed windows again: one it has given to another window since names that
+/// window, whose title bar is then set, and this is no error.
 ///
 /// # Errors
 ///
@@ -630,7 +660,8 @@ fn write_title_bar_scheme(window: std::num::NonZeroIsize, scheme: Scheme) -> cra
         )
     }
     .map_err(|e| crate::Error::TitleBar {
-        reason: e.to_string(),
+        hresult: e.code().0,
+        reason: e.message(),
     })
 }
 
@@ -664,7 +695,7 @@ pub(crate) fn read_windows_settings() -> crate::Result<WindowsSettings> {
     let accent_shades = read_accent_shades(&settings);
     let accessibility = read_accessibility(&settings);
     let sys_colors = (accessibility.high_contrast == Some(true)).then(read_sys_colors);
-    let unwatched = read_unwatched(Some(&settings));
+    let unwatched = read_unwatched(Ok(&settings));
 
     Ok(WindowsSettings {
         accent,
@@ -676,7 +707,6 @@ pub(crate) fn read_windows_settings() -> crate::Result<WindowsSettings> {
             read_script,
             read_font_group_family,
         ),
-        auto_hide_scroll_bars: settings.AutoHideScrollBars().ok(),
         accessibility: Some(accessibility),
         sys_colors,
         unwatched,
@@ -726,10 +756,23 @@ mod tests {
             (2_500, 5_000),
             (2_501, 15_006),
             (2_600, 15_600),
+            (10_000, 60_000),
         ] {
             assert_eq!(
                 blink(true, time),
                 (Some(time), Some(time), Some(timeout)),
+                "{time}"
+            );
+        }
+    }
+
+    /// A time above 10000 ms is 10000 ms, in all three.
+    #[test]
+    fn a_blink_time_above_the_longest_is_the_longest() {
+        for time in [10_001, CARET_BLINK_NONE - 1] {
+            assert_eq!(
+                blink(true, time),
+                (Some(10_000), Some(10_000), Some(60_000)),
                 "{time}"
             );
         }
@@ -858,7 +901,7 @@ mod tests {
             let result = set_title_bar_scheme(window, scheme);
             #[cfg(all(target_os = "windows", feature = "windows"))]
             assert!(
-                matches!(result, Err(crate::Error::TitleBar { .. })),
+                matches!(result, Err(crate::Error::TitleBar { hresult, .. }) if hresult < 0),
                 "{result:?}"
             );
             #[cfg(all(target_os = "windows", not(feature = "windows")))]
@@ -925,6 +968,7 @@ mod tests {
     #[allow(unsafe_code)]
     #[test]
     fn system_metrics_are_logical_at_any_system_dpi() {
+        // SAFETY: as in `logical_system_metric`.
         let at_96 =
             |index| unsafe { GetSystemMetricsForDpi(index, USER_DEFAULT_SCREEN_DPI) } as f32;
 
@@ -938,6 +982,9 @@ mod tests {
         // `SystemParametersInfoW` calls
         // read accessibility flags, which have no size, and the icon tests in
         // `winicons.rs` check that an icon loads, not its pixel size.
+        //
+        // SAFETY: the context is one of Windows' own constants, passed by
+        // value; a refused call changes nothing.
         let _ = unsafe {
             ::windows::Win32::UI::HiDpi::SetProcessDpiAwarenessContext(
                 ::windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
@@ -945,13 +992,10 @@ mod tests {
         };
 
         assert_eq!(LOGICAL_DPI, USER_DEFAULT_SCREEN_DPI);
-        let read = read_unwatched(None);
+        let read = read_unwatched(Err("not needed".to_owned()));
         assert_eq!(read.border_width, at_96(SM_CXBORDER));
         assert_eq!(read.drag_distance, at_96(SM_CXDRAG));
-        assert_eq!(
-            read.icon_sizes,
-            Some((at_96(SM_CXSMICON), at_96(SM_CXICON)))
-        );
+        assert_eq!(read.icon_sizes, (at_96(SM_CXSMICON), at_96(SM_CXICON)));
     }
 
     /// What the reader reads of this system: every call answers, none is an
@@ -965,11 +1009,22 @@ mod tests {
             read.ui_font_family.as_ref().map(String::is_empty),
             Ok(false)
         );
-        assert!(read.auto_hide_scroll_bars.is_some());
         let unwatched = &read.unwatched;
+        assert!(unwatched.auto_hide_scroll_bars.is_ok(), "{unwatched:?}");
         assert!(unwatched.caret_blinking);
-        assert!(unwatched.double_click_time.is_some_and(|time| time > 0));
+        assert_ne!(unwatched.caret_blink_time, CARET_BLINK_FAILED);
+        assert!(
+            unwatched.hover_time.as_ref().is_ok_and(|t| *t > 0),
+            "{unwatched:?}"
+        );
+        assert!(
+            unwatched.double_click_time.as_ref().is_ok_and(|t| *t > 0),
+            "{unwatched:?}"
+        );
         assert!(unwatched.drag_distance > 0.0);
+        assert!(unwatched.border_width > 0.0);
+        let (small, large) = unwatched.icon_sizes;
+        assert!(small > 0.0 && large > 0.0);
         assert!(!unwatched.language.is_empty());
         assert!(unwatched.accent_on_title_bars.is_ok(), "{unwatched:?}");
         assert!(
@@ -978,5 +1033,13 @@ mod tests {
         );
         assert!(read_font_group_family("ja-JP").is_ok_and(|family| !family.is_empty()));
         assert_eq!(read_script("en-US").as_deref(), Some("Latn"));
+    }
+
+    /// The script of a language's full name, as `ApplicationLanguages` gives
+    /// it: the one the name states.
+    #[cfg(all(target_os = "windows", feature = "windows"))]
+    #[test]
+    fn a_language_that_names_its_script_has_that_script() {
+        assert_eq!(read_script("zh-Hans-CN").as_deref(), Some("Hans"));
     }
 }

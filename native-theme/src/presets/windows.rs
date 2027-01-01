@@ -171,10 +171,10 @@
 //! Of the context it acts on the scheme and on the direction: a layout from
 //! right to left places every per-side value on the mirrored side through the
 //! shared helper ([`physical_edges`]); the one per-corner radius, the
-//! selected tab's, is alike on both sides. The text scale is linear (spec §6, resolution step 2): every font
-//! size, converted at the font DPI, times the text scale, not rounded (0.7.2
-//! rounds a size only where the preset states `font_whole_pixels`, which
-//! `windows-11.toml` does not), and every line height times it too; each
+//! selected tab's, is alike on both sides. The text scale is WinUI's (windows.md V11, W-43): every font
+//! size, converted at the font DPI, grows by WinUI's formula
+//! (`platform::winui_text_scale`), a large one less than a small one, not
+//! rounded, and every line is the font's multiple of the size so scaled; each
 //! `defined_size` stays the unscaled size. The motion preference:
 //! `MotionPreference::None` collapses every transition, and so does
 //! `MotionPreference::Reduced`, which is how the reader gives *Animation
@@ -219,13 +219,14 @@ use crate::layout::{
     ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
     TitleAlign,
 };
-use crate::marks::Marks;
-use crate::motion::{CaretSpec, MotionTokens, Timing, Transition, UiTimings};
+use crate::marks::{MarkShape, Marks};
+use crate::motion::{CaretSpec, DragRule, MotionTokens, Timing, Transition, UiTimings};
 use crate::paint::Paint;
 use crate::palette::Palette;
+use crate::platform::winui_text_scale::winui_font_px;
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
-    Motion, linear_font_px, motion, motion_tokens, physical_edges, rest_color_rules, transition,
+    Motion, motion, motion_tokens, physical_edges, rest_color_rules, transition,
 };
 use crate::query::{
     ButtonVariant, Contrast, Direction, MotionPreference, Orientation, Scheme, ThemeContext,
@@ -245,15 +246,18 @@ use crate::style::{
 };
 use crate::typography::{MnemonicUnderline, TextRendering, Typography};
 use crate::widgets::{
-    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, RichTextWidget,
-    TagWidget,
+    ArcMotion, ArcTurns, BadgeWidget, BreadcrumbWidget, BusyMotion, BusySegment, CalendarWidget,
+    GroupBoxWidget, MessageWidget, RichTextWidget, TagWidget,
 };
 use crate::widgets::{
-    ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget, ExpanderWidget,
-    InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
+    ButtonFocus, ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, DialogWidget,
+    ExpanderWidget, InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
     ProgressBarWidget, RadioWidget, ResolvedTheme, ScrollbarWidget, SegmentedControlWidget,
-    SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget, SplitterWidget, StatusBarWidget,
-    SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
+    SeparatorWidget, SidebarWidget, SidebarWidth, SliderWidget, SpinnerWidget, SplitterWidget,
+    StatusBarWidget, SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
+};
+use crate::widgets::{
+    ComboBoxInteraction, InputInteraction, ListInteraction, MenuInteraction, SidebarInteraction,
 };
 use crate::window::WindowChrome;
 
@@ -353,7 +357,8 @@ struct SchemeColors {
     tooltip_shadow: [ShadowLayer; 1],
     /// The menu's and the combo box's open list's.
     menu_shadow: [ShadowLayer; 1],
-    /// The popover's and the calendar's popup's.
+    /// The popover's and the calendar's popup's, both a flyout's presenter
+    /// (windows.md E88).
     flyout_shadow: [ShadowLayer; 1],
     dialog_shadow: [ShadowLayer; 2],
 }
@@ -1217,11 +1222,11 @@ const SUBTLE_FILL_TRANSPARENT: Color = srgb8(0xffff_ff00);
 // changes only its foreground
 const LINK_BACKGROUND: Color = srgb8(0x0000_0000);
 
-// `defaults.font.family`: the message font's family, lfMessageFont "Segoe UI" (windows.md V1); a
-// reader that finds Segoe UI Variable installed states it (windows.md D1)
+// `defaults.font.family`: WinUI's own where "Segoe UI Variable" is not its family (windows.md V1);
+// the reader states the family WinUI takes (windows.md D1)
 const FONT_FAMILY: &str = "Segoe UI";
 // `defaults.font.size`, `defaults.font.defined_size`: platform-facts.md (§2.1.1): WinUI3
-// ControlContentThemeFontSize 14px; lfMessageFont is 9pt
+// ControlContentThemeFontSize 14px
 const FONT_SIZE_PT: f32 = 10.5;
 // `defaults.font.weight`: BodyTextBlockStyle's FontWeight Normal (TextBlock_themeresources.xaml:24
 // at microsoft-ui-xaml 2.5.1), 400 (microsoft.ui.text/fontweights_normal.md:14 at
@@ -1237,13 +1242,12 @@ const MONO_WEIGHT: u16 = 400;
 // the monospace line over the size (windows.md W-61)
 const MONO_LINE_HEIGHT: f32 = 1.162;
 // `defaults.line_height`: the line WinUI draws, the font's own: 18.6211 px at 14 px, the same factor
-// at 12, 14, 20, 28 and 68 px (windows.md D2, W-41)
+// at 12, 14, 20, 28 and 68 px (windows.md D2, W-41); so `text_scale.caption.line_height` and the
+// other entries' too (windows.md R12), at a text scale of 150 % as well (W-43)
 const LINE_HEIGHT: f32 = 1.3301;
 // `text_scale.caption.size`: CaptionTextBlockFontSize 12px, 9pt at 96 DPI
 // (TextBlock_themeresources.xaml:3, :20 at microsoft-ui-xaml 2.5.1)
 const CAPTION_SIZE_PT: f32 = 9.0;
-// `text_scale.caption.line_height`: 12 px at the drawn line's factor (windows.md D2, R12)
-const CAPTION_LINE_HEIGHT_PX: f32 = 12.0 * LINE_HEIGHT;
 // `text_scale.section_heading.size`: SubtitleTextBlockFontSize 20px, 15pt at 96 DPI
 // (TextBlock_themeresources.xaml:6, :37 at microsoft-ui-xaml 2.5.1)
 const HEADLINE_SIZE_PT: f32 = 15.0;
@@ -1251,8 +1255,6 @@ const HEADLINE_SIZE_PT: f32 = 15.0;
 // BaseTextBlockStyle (TextBlock_themeresources.xaml:36, :13 at microsoft-ui-xaml 2.5.1), 600
 // (microsoft.ui.text/fontweights_semibold.md:14 at winapps-winrt-api 554b7e3a)
 const HEADLINE_WEIGHT: u16 = 600;
-// `text_scale.section_heading.line_height`: 20 px at the drawn line's factor (windows.md D2, R12)
-const HEADLINE_LINE_HEIGHT_PX: f32 = 20.0 * LINE_HEIGHT;
 // `text_scale.dialog_title.size`: TitleTextBlockFontSize 28px, 21pt at 96 DPI
 // (TextBlock_themeresources.xaml:7, :41 at microsoft-ui-xaml 2.5.1)
 const TITLE1_SIZE_PT: f32 = 21.0;
@@ -1260,8 +1262,6 @@ const TITLE1_SIZE_PT: f32 = 21.0;
 // BaseTextBlockStyle (TextBlock_themeresources.xaml:40, :13 at microsoft-ui-xaml 2.5.1), 600
 // (microsoft.ui.text/fontweights_semibold.md:14 at winapps-winrt-api 554b7e3a)
 const TITLE1_WEIGHT: u16 = 600;
-// `text_scale.dialog_title.line_height`: 28 px at the drawn line's factor (windows.md D2, R12)
-const TITLE1_LINE_HEIGHT_PX: f32 = 28.0 * LINE_HEIGHT;
 // `text_scale.display.size`: DisplayTextBlockFontSize 68px, 51pt at 96 DPI
 // (TextBlock_themeresources.xaml:9, :49 at microsoft-ui-xaml 2.5.1)
 const DISPLAY_SIZE_PT: f32 = 51.0;
@@ -1269,8 +1269,6 @@ const DISPLAY_SIZE_PT: f32 = 51.0;
 // BaseTextBlockStyle (TextBlock_themeresources.xaml:48, :13 at microsoft-ui-xaml 2.5.1), 600
 // (microsoft.ui.text/fontweights_semibold.md:14 at winapps-winrt-api 554b7e3a)
 const DISPLAY_WEIGHT: u16 = 600;
-// `text_scale.display.line_height`: 68 px at the drawn line's factor (windows.md D2, R12)
-const DISPLAY_LINE_HEIGHT_PX: f32 = 68.0 * LINE_HEIGHT;
 
 // `defaults.border.corner_radius`: ControlCornerRadius 4,4,4,4 (CornerRadius_themeresources.xaml:5,
 // :9, :13 at microsoft-ui-xaml 2.5.1)
@@ -1313,6 +1311,14 @@ const LIST_ROW_FOCUS_RING_OFFSET: f32 = -3.0;
 // `defaults.focus_ring_offset`: platform-facts.md (§2.1.5): Button FocusVisualMargin -3 around a
 // 2px outer and a 1px inner ring
 const FOCUS_RING_OFFSET: f32 = 1.0;
+// the ring round a whole check box or radio button, FocusVisualMargin -7,-3,-7,-3, and round a
+// slider, -7,0,-7,0: its outer edge 7 px out at the sides (windows.md E6, W-8)
+const CONTROL_FOCUS_RING_OFFSET_SIDES: f32 = 5.0;
+const SLIDER_FOCUS_RING_OFFSET: f32 = -2.0;
+// its corners where its two lines meet, round the check box and the radio button and round the
+// slider (windows-rows.md W-119)
+const CHECK_FOCUS_RING_CORNER_RADIUS: f32 = 8.0;
+const SLIDER_FOCUS_RING_CORNER_RADIUS: f32 = 6.5;
 // `defaults.focus_ring_keyboard_only`: platform-facts.md (§2.1.5): focus_ring_keyboard_only: the
 // focus visual is drawn only in the Keyboard focus state (focusmgr.cpp:2731-2733,
 // microsoft-ui-xaml 2.5.1)
@@ -1359,12 +1365,14 @@ const TOOLTIP_SHOW_MS: u32 = 800;
 const TOOLTIP_RESHOW_MS: u32 = 200;
 // a reshow's delay: 1 × SPI_GETMOUSEHOVERTIME, the cast of 1.5 to an integer (windows.md W-17)
 const TOOLTIP_RESHOW_DELAY_MS: u32 = 400;
-// how long a tooltip stays once the pointer left (windows.md W-17)
+// how long a tooltip stays once the pointer left (windows.md E94, W-60)
 const TOOLTIP_LINGER_MS: u32 = 200;
-// GetDoubleClickTime, its default (windows.md W-31)
+// GetDoubleClickTime, its default (windows.md W-70)
 const DOUBLE_CLICK_MS: u32 = 500;
 // SM_CXDRAG 4 (windows.md W-31)
 const DRAG_THRESHOLD: f32 = 4.0;
+// SM_CXDRAG and SM_CYDRAG each alone (windows.md E87)
+const DRAG_RULE: DragRule = DragRule::PerAxis;
 // a scroll bar leaves 2 s after the pointer (windows.md E20)
 const SCROLLBAR_AUTO_HIDE_MS: u32 = 2000;
 // a submenu's wait: MenuShowDelay 400 (windows.md W-31, W-85)
@@ -1400,6 +1408,15 @@ const BUTTON_PADDING_BOTTOM: f32 = 6.0;
 
 // `checkbox.indicator_width`: 0.7.2 windows-11.toml (uncited)
 const CHECKBOX_INDICATOR_SIZE: f32 = 20.0;
+// `marks`: the glyphs E73E, E9AE and E70D fitted to the captures as lines with round ends and
+// corners and as a box, each in its square of 12 (fits.md M5, M7, M8)
+const CHECK_MARK_SIZE: f32 = 12.0;
+const CHECK_MARK_STROKE_WIDTH: f32 = 1.23;
+const CHECK_MARK_LINE: [[f32; 2]; 3] = [[0.12, 0.557], [0.376, 0.803], [0.885, 0.3]];
+const MIXED_MARK_BOX: [f32; 4] = [0.156, 0.448, 0.692, 0.104];
+const MIXED_MARK_CORNER_RADIUS: f32 = 0.052;
+const ARROW_MARK_LINE: [[f32; 2]; 3] = [[0.213, 0.359], [0.5, 0.644], [0.787, 0.359]];
+const ARROW_MARK_STROKE_WIDTH: f32 = 1.0;
 // `checkbox.radio_dot_diameter`: platform-facts.md (§2.5): RadioButtonCheckGlyphSize = 12
 const RADIO_DOT_SIZE: f32 = 12.0;
 // the dot hovered or disabled, and pressed (windows.md E1, W-50)
@@ -1422,6 +1439,14 @@ const LIST_ROW_PADDING_RIGHT: f32 = 12.0;
 const LIST_ROW_PADDING_LEFT: f32 = 16.0;
 // the highlight in its row: 4 in at the sides, 2 above and below (windows.md E13, W-65)
 const LIST_HIGHLIGHT_MARGIN: Edges = Edges::symmetric(2.0, 4.0);
+// the bar at a selected item's start: a list row's, a sidebar item's
+// (NavigationViewSelectionIndicatorWidth, …Height) and a combo box row's (ComboBoxItemPillWidth,
+// …Height; pressed at ComboBoxItemPillMinScale 0.625) (windows.md E13 to E15, W-11, W-23, W-65)
+const SELECTION_BAR_WIDTH: f32 = 3.0;
+const SELECTION_BAR_HEIGHT: f32 = 16.0;
+const SELECTION_BAR_CORNER_RADIUS: f32 = 1.5;
+const SIDEBAR_SELECTION_BAR_CORNER_RADIUS: f32 = 2.0;
+const COMBO_BOX_PRESSED_BAR_HEIGHT: f32 = 10.0;
 
 // `scrollbar.groove_width`: ScrollBarSize 12 (windows.md U19)
 const SCROLLBAR_GROOVE_WIDTH: f32 = 12.0;
@@ -1487,6 +1512,14 @@ const SLIDER_TRACK_CORNER_RADIUS: f32 = 2.0;
 // `slider.thumb_diameter`: the outer thumb 22, its 1 px edge included (windows.md U24, W-10)
 const SLIDER_THUMB_DIAMETER: f32 = 22.0;
 const SLIDER_THUMB_BORDER_WIDTH: f32 = 1.0;
+// SliderInnerThumbWidth 12 at the scales 0.86, 1.167 and 0.71 of its states, disabled as hovered
+// (windows.md X10)
+const SLIDER_DOT_DIAMETER: f32 = 10.3;
+const SLIDER_DOT_DIAMETER_HOVER: f32 = 14.0;
+const SLIDER_DOT_DIAMETER_PRESSED: f32 = 8.5;
+// SliderHorizontalHeight, SliderVerticalWidth: the whole control's least size across its groove
+// (windows.md W-10)
+const SLIDER_MIN_THICKNESS: f32 = 32.0;
 // `slider.tick_mark_length`: 0.7.2 windows-11.toml (uncited)
 const SLIDER_TICK_LENGTH: f32 = 4.0;
 
@@ -1500,6 +1533,28 @@ const PROGRESS_BAR_TRACK_CORNER_RADIUS: f32 = 0.5;
 // a busy bar's motion is a state's own, which the animations setting does not end
 // (windows.md E101)
 const PROGRESS_BAR_IGNORES_MOTION: bool = true;
+// the cycle of a busy bar and its two segments: 0.4 of the bar from -0.4 to 1.2 of it in 0 to
+// 1500 ms, 0.6 of it from -0.9 to 0.996 in 750 to 2000 ms, each on (0.4, 0, 0.6, 1)
+// (windows.md E69)
+const PROGRESS_BAR_BUSY_PERIOD_MS: u32 = 2000;
+const PROGRESS_BAR_BUSY_SEGMENTS: [BusySegment; 2] = [
+    BusySegment {
+        length: 0.4,
+        from: -0.4,
+        to: 1.2,
+        start_ms: 0,
+        end_ms: 1500,
+        timing: Timing::CubicBezier(0.4, 0.0, 0.6, 1.0),
+    },
+    BusySegment {
+        length: 0.6,
+        from: -0.9,
+        to: 0.996,
+        start_ms: 750,
+        end_ms: 2000,
+        timing: Timing::CubicBezier(0.4, 0.0, 0.6, 1.0),
+    },
+];
 // `progress_bar.border.line_width`: platform-facts.md (§2.10): ProgressBarBorderThemeThickness = 0
 // (1 in high contrast)
 const PROGRESS_BAR_BORDER_WIDTH: f32 = 0.0;
@@ -1513,6 +1568,12 @@ const PROGRESS_BAR_PADDING_VERTICAL: f32 = 0.0;
 
 // `splitter.divider_width`: 0.7.2 windows-11.toml (uncited)
 const SPLITTER_DIVIDER_WIDTH: f32 = 1.0;
+// the Toolkit's sizer: the strip that takes the pointer, and in its middle the grip, across the
+// split and along it (windows.md E84)
+const SPLITTER_GRAB_WIDTH: f32 = 12.0;
+const SPLITTER_GRIP_SIZE: [Option<f32>; 2] = [Some(4.0), Some(24.0)];
+const SPLITTER_GRIP_CORNER_RADIUS: f32 = 2.0;
+const SPLITTER_GRIP_DISABLED_OPACITY: f32 = 0.45;
 
 // `spinner.diameter`: 0.7.2 windows-11.toml (uncited)
 const SPINNER_DIAMETER: f32 = 32.0;
@@ -1522,6 +1583,18 @@ const SPINNER_MIN_DIAMETER: f32 = 16.0;
 const SPINNER_STROKE_WIDTH: f32 = 3.0;
 // the ring's box (windows.md E72)
 const SPINNER_ROOM: f32 = 32.0;
+// the arc grows from 0 to 180 degrees in 1000 ms and shrinks to 0 in 1000, its trailing end 450
+// degrees further, then 630: its middle turns 540 in each, once round in 2000 / 3 ms
+// (windows.md E71)
+const SPINNER_PERIOD_MS: f32 = 2000.0 / 3.0;
+const SPINNER_ARC_MOTION: ArcMotion = ArcMotion {
+    least: 0.0,
+    greatest: 180.0,
+    grow_ms: 1000,
+    shrink_ms: 1000,
+    rest_ms: 0,
+    turns: ArcTurns::Middle,
+};
 
 // the panel: MenuFlyoutPresenterThemePadding 0,2,0,2 (windows.md W-1, W-45), in OverlayCornerRadius
 const MENU_PANEL_PADDING: Edges = Edges::symmetric(2.0, 0.0);
@@ -1532,7 +1605,7 @@ const MENU_ITEM_MIN_HEIGHT: f32 = 28.0;
 // a separator: a 1 px line, 1 above and below it (windows.md W-45)
 const MENU_SEPARATOR_HEIGHT: f32 = 1.0;
 const MENU_SEPARATOR_MARGIN: Edges = Edges::symmetric(1.0, 0.0);
-// a shortcut: CaptionTextBlockStyle's 12 px, 24 after the label (windows.md W-45)
+// a shortcut: CaptionTextBlockStyle's 12 px, 24 after the label (windows.md W-2)
 const MENU_SHORTCUT_SIZE_PT: f32 = 9.0;
 const MENU_SHORTCUT_GAP: f32 = 24.0;
 // the submenu's chevron, 12 at the item's trailing padding (windows.md W-3); the submenu opens 4
@@ -1585,10 +1658,14 @@ const TAB_MIN_HEIGHT: f32 = 32.0;
 // `tab.item_gap`: platform-facts.md (§2.11): TabView stacks its items with no margin
 // (TabView.xaml:76-82, :292-300)
 const TAB_ITEM_GAP: f32 = 0.0;
+// `tab.separator`: TabViewItem's TabSeparator 1 wide, TabViewItemSeparatorMargin 0,8,0,8
+// (TabView_themeresources.xaml at microsoft-ui-xaml 2.7.2; backlog 118)
+const TAB_SEPARATOR_WIDTH: f32 = 1.0;
+const TAB_SEPARATOR_MARGIN: f32 = 8.0;
 // `tab.active_outward_corner_radius`: platform-facts.md (§2.11): the selected tab's bottom corners
 // curve out by 4 (TabViewItem.cpp:106 at microsoft-ui-xaml 8463f45)
 const TAB_OUTWARD_CORNER_RADIUS: f32 = 4.0;
-// `tab.border.corner_radius`: 0.7.2 windows-11.toml (uncited)
+// `tab.border.corner_radius`: OverlayCornerRadius (windows.md U33)
 const TAB_CORNER_RADIUS: f32 = 8.0;
 // `tab.border.line_width`: platform-facts.md (§2.11): 1, OverlayCornerRadius 8 on the top corners,
 // no shadow
@@ -1603,6 +1680,8 @@ const TAB_PADDING_HORIZONTAL: f32 = 8.0;
 // NavigationViewItemOnLeftMinHeight 36 high, no space between the items (windows.md E14, W-23,
 // W-66)
 const SIDEBAR_ITEM_MARGIN: Edges = Edges::symmetric(2.0, 4.0);
+// NavigationView's OpenPaneLength (windows-rows.md W-23)
+const SIDEBAR_WIDTH: SidebarWidth = SidebarWidth::Fixed(320.0);
 const SIDEBAR_ITEM_HEIGHT: f32 = 36.0;
 const SIDEBAR_ITEM_GAP: f32 = 0.0;
 // an item's icon, 16 at 16 from the pane, 12 in its box, its label at 48 (windows.md W-66)
@@ -1617,6 +1696,8 @@ const SIDEBAR_HEADER_WEIGHT: u16 = 600;
 const TOOLBAR_BAR_HEIGHT: f32 = 48.0;
 // `toolbar.item_gap`: platform-facts.md (§2.13): WinUI3 0
 const TOOLBAR_ITEM_GAP: f32 = 0.0;
+// an app bar button is a Tab stop and leaves the focus where it is on a press (windows-rows.md W-67)
+const TOOLBAR_BUTTON_FOCUS: ButtonFocus = ButtonFocus::Tab;
 // `toolbar.border.corner_radius`: 0.7.2 windows-11.toml (uncited)
 const TOOLBAR_CORNER_RADIUS: f32 = 0.0;
 // `toolbar.border.line_width`: platform-facts.md §2.13 border.line_width, border.corner_radius: 0
@@ -1713,9 +1794,14 @@ const COMBO_BOX_MIN_WIDTH: f32 = 64.0;
 // the open list: ComboBoxPopupThemeMinWidth 80, ComboBoxDropdownContentMargin 0,4 (windows.md W-11)
 const COMBO_BOX_LIST_MIN_WIDTH: f32 = 80.0;
 const COMBO_BOX_LIST_PADDING: Edges = Edges::symmetric(4.0, 0.0);
-// its rows: ComboBoxItemThemePadding 11,5,11,7, ComboBoxItemCornerRadius 3 (windows.md W-11)
-const COMBO_BOX_ITEM_PADDING: Edges = Edges::new(5.0, 11.0, 7.0, 11.0);
+// its rows: ComboBoxItemThemePadding 11,5,11,7 inside a line of 1 in the fill's own colour
+// (windows-rows.md W-118), ComboBoxItemCornerRadius 3 (windows.md W-11)
+const COMBO_BOX_ITEM_PADDING: Edges = Edges::new(6.0, 12.0, 8.0, 12.0);
 const COMBO_BOX_ITEM_CORNER_RADIUS: f32 = 3.0;
+// ComboBoxItem's LayoutRoot margin 5,2,5,2 (windows-rows.md W-116)
+const COMBO_BOX_ITEM_MARGIN: Edges = Edges::symmetric(2.0, 5.0);
+// the chosen row's bar, inside the row's line (windows-rows.md W-118)
+const COMBO_BOX_SELECTION_BAR_MARGIN: Edges = Edges::new(0.0, 0.0, 0.0, 1.0);
 // the list leaves: its opacity in the last 83 ms of 167 (windows.md E75); its clip, which closes
 // with it, has no field
 const COMBO_BOX_LIST_EXIT: Transition = Transition {
@@ -1737,10 +1823,17 @@ const COMBO_BOX_PADDING_BOTTOM: f32 = 7.0;
 // right, where the text column meets the 38px arrow column
 const COMBO_BOX_PADDING_LEFT: f32 = 12.0;
 
-// `segmented_control.segment_height`: an item and the whole control are 32 high, the items 1 px
-// apart (windows.md D31, R7, W-53)
+// `segmented_control.segment_height`: an item and the whole control are 32 high, the track's line
+// inside the same 32, the items 1 px apart (windows.md R7, W-53)
 const SEGMENT_HEIGHT: f32 = 32.0;
 const SEGMENT_GAP: f32 = 1.0;
+// PART_Pill, 4 x 3 at the scales 4 and, pressed, 2, inside the item's line of 1 (windows.md E116,
+// W-14)
+const SEGMENT_PILL_WIDTH: f32 = 16.0;
+const SEGMENT_PILL_WIDTH_PRESSED: f32 = 8.0;
+const SEGMENT_PILL_HEIGHT: f32 = 3.0;
+const SEGMENT_PILL_CORNER_RADIUS: f32 = 1.0;
+const SEGMENT_PILL_MARGIN_BOTTOM: f32 = 1.0;
 // `segmented_control.separator_width`: platform-facts.md (§2.25): no separator line, the items 1
 // apart on the group's fill
 const SEGMENT_SEPARATOR_WIDTH: f32 = 0.0;
@@ -1770,8 +1863,13 @@ const EXPANDER_ARROW_SIZE: f32 = 12.0;
 // `expander.arrow_side`: platform-facts.md (§2.27): the chevron at the row's end, its 12px glyph 20
 // + (32 - 12) / 2 from the content, the content padded 16, header and content framed
 const EXPANDER_ARROW_SIDE: ArrowSide = ArrowSide::Trailing;
-// `expander.arrow_gap`: 0.7.2 windows-11.toml (uncited)
-const EXPANDER_ARROW_GAP: f32 = 30.0;
+// `expander.arrow_gap`: ExpanderChevronMargin 20,0,8,0, from the text to the arrow's box
+// (windows.md E26)
+const EXPANDER_ARROW_GAP: f32 = 20.0;
+// ExpanderChevronButtonSize, and ExpanderChevronMargin's right side from the box to the header's
+// edge (windows.md E26)
+const EXPANDER_ARROW_BUTTON_SIZE: [Option<f32>; 2] = [Some(32.0); 2];
+const EXPANDER_ARROW_BUTTON_INSET: f32 = 8.0;
 // `expander.content_indent`: 0.7.2 windows-11.toml (uncited)
 const EXPANDER_CONTENT_INDENT: f32 = 16.0;
 // `expander.frame_enabled`: 0.7.2 windows-11.toml (uncited)
@@ -1889,9 +1987,11 @@ const MIN_TEXT_ON_ACCENT_CONTRAST: f32 = 3.0;
 /// `windows::build_theme` and `apply_sys_colors`): each setting applies in
 /// whichever scheme is resolved (spec §8, "Every reader"); the accent's
 /// values of [`lay_accent_over`]; the fonts, the tooltip's `tooltip_font`,
-/// else `status_bar_font`; the scroll bar's sizes, the border's width, the
-/// icons' small and large sizes and the caret's times; and, where
-/// `Contrast::High` is resolved, the high-contrast mapping of
+/// else `status_bar_font`; the scroll bar's sizes and whether it overlays the
+/// content, the border's width, the icons' small and large sizes, the
+/// pointer's, a tooltip's and a submenu's times and distance, the caret's
+/// times and the active title bar's colours; and, where `Contrast::High` is
+/// resolved, the high-contrast mapping of
 /// [`HighContrast`] in place of the accent's values; then the active palette
 /// ([`lay_palette_over`]) and the explicit accent ([`lay_explicit_accent_over`]),
 /// each over the layer below it (spec §6, resolution step 2).
@@ -1970,6 +2070,9 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         raster_rule: None,
     };
     let fonts = SystemFonts::of(system);
+    let menu_hover_ms = system
+        .and_then(|s| s.menu_hover_open_ms)
+        .or(Some(MENU_HOVER_MS));
     let direction = ctx.direction;
     ResolvedTheme {
         name: Arc::from(Preset::Windows11.display_name()),
@@ -2011,13 +2114,18 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
                 .and_then(|s| s.tooltip_reshow_delay_ms)
                 .or(Some(TOOLTIP_RESHOW_DELAY_MS)),
             tooltip_linger_ms: Some(TOOLTIP_LINGER_MS),
-            double_click_ms: Some(DOUBLE_CLICK_MS),
-            drag_threshold_px: Some(DRAG_THRESHOLD),
-            drag_rule: None,
+            double_click_ms: system
+                .and_then(|s| s.double_click_ms)
+                .or(Some(DOUBLE_CLICK_MS)),
+            drag_threshold_px: system
+                .and_then(|s| s.drag_threshold_px)
+                .or(Some(DRAG_THRESHOLD)),
+            drag_rule: Some(DRAG_RULE),
             double_click_distance_px: None,
             scrollbar_auto_hide_ms: Some(SCROLLBAR_AUTO_HIDE_MS),
-            menu_hover_open_ms: Some(MENU_HOVER_MS),
-            menu_hover_close_ms: Some(MENU_HOVER_MS),
+            menu_hover_open_ms: menu_hover_ms,
+            // WinUI waits MenuShowDelay before it closes one too (windows.md W-5)
+            menu_hover_close_ms: menu_hover_ms,
             key_repeat_delay_ms: None,
             key_repeat_interval_ms: None,
             spin_repeat_delay_ms: Some(SPIN_REPEAT_DELAY_MS),
@@ -2048,29 +2156,33 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             blink_off_ms: system
                 .and_then(|s| s.caret_blink_off_ms)
                 .or(Some(CARET_BLINK_OFF_MS)),
-            blink_timeout_ms: system
-                .and_then(|s| s.caret_blink_timeout_ms)
-                .or(Some(CARET_BLINK_TIMEOUT_MS)),
+            // the time-out the system's blink gives, none where the caret does not blink
+            blink_timeout_ms: match system {
+                Some(s) if s.caret_blink_off_ms.is_some() => s.caret_blink_timeout_ms,
+                _ => Some(CARET_BLINK_TIMEOUT_MS),
+            },
             fade_ms: None,
             shape: None,
             shown_in_read_only: None,
             direction_mark: None,
         },
         elevations: Arc::from([]),
-        marks: Marks::default(),
+        marks: marks(),
         unstated: Unstated::default(),
         button: button(c, &hc, &colors, inputs.palette, &typography, &layout),
         checkbox: checkbox(c, &hc, &colors, &typography, &layout),
         radio: radio(c, &hc, &colors, &typography, &layout),
         scrollbar: scrollbar(
             c,
-            &hc,
             system
                 .and_then(|s| s.scrollbar_width_px)
                 .unwrap_or(SCROLLBAR_GROOVE_WIDTH),
             system
                 .and_then(|s| s.scrollbar_min_thumb_length_px)
                 .unwrap_or(SCROLLBAR_MIN_THUMB_LENGTH),
+            system
+                .and_then(|s| s.overlay_scrollbars)
+                .unwrap_or(SCROLLBAR_OVERLAY),
         ),
         list: list(c, &hc, &colors, &typography, &layout, direction),
         tab: tab(c, &hc, &colors, &typography, units, direction),
@@ -2094,6 +2206,11 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             ),
             &layout,
             ctx.window_active,
+            system
+                .filter(|_| inputs.palette.is_none())
+                .and_then(|s| s.colors_for(ctx.scheme, ctx.contrast))
+                .and_then(|colors| colors.surfaces.as_ref())
+                .and_then(|surfaces| surfaces.title_bar),
         ),
         input: input(
             c,
@@ -2151,7 +2268,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             motion,
         ),
         segmented_control: segmented_control(c, &hc, &typography, &layout),
-        card: card(c, &colors),
+        card: card(c, &hc, &colors, inputs.palette),
         expander: expander(c, &hc, &colors, &typography, &layout, direction),
         group_box: group_box(&typography),
         message: message(c, &hc, &typography, &layout, direction),
@@ -2184,7 +2301,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
 /// brush cited there, microsoft-ui-xaml 8463f45): `COLOR_WINDOW` the
 /// window's, the view's, the menu's, the tooltip's and the title bar's
 /// backgrounds and the progress bar's groove; `COLOR_WINDOWTEXT` the text,
-/// the informational fill, the focus ring, the border (at an opacity of 1,
+/// the muted text, the focus ring, the border (at an opacity of 1,
 /// [`HIGH_CONTRAST_BORDER_OPACITY`]), the placeholder, the tooltip's text and
 /// the progress bar's outline (1 px wide,
 /// [`HIGH_CONTRAST_PROGRESS_BAR_BORDER_WIDTH`]); `COLOR_BTNFACE` the push
@@ -2197,7 +2314,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
 /// control's outline and selected segment, the focused text field's outline,
 /// the primary button's outline, the hovered push button's, text field's
 /// and combo box's outline, the pressed combo box's and a checked toolbar
-/// button's; `COLOR_HIGHLIGHTTEXT` the text on them, the hovered unchecked
+/// button's, and the status fills; `COLOR_HIGHLIGHTTEXT` the text on them, the hovered unchecked
 /// box and circle, the hovered and pressed push button's fill, its pressed
 /// outline and a checked button's outline; `COLOR_HOTLIGHT` the link;
 /// `COLOR_GRAYTEXT` the disabled text, the inactive title, the disabled push
@@ -2292,7 +2409,9 @@ impl HighContrast {
     }
 
     /// Lay the colours over each of `c`'s fields whose every key takes the
-    /// same system colour: the view's background, the menu's and the focus
+    /// same system colour: the window's background, text, muted and fainter
+    /// text and border (`COLOR_WINDOW` and `COLOR_WINDOWTEXT`;
+    /// windows-rows.md W-106); the view's background, the menu's and the focus
     /// visual's inner ring (`COLOR_WINDOW`: `FocusStrokeColorInnerBrush` =
     /// `SystemColorWindowColor`, Common_themeresources_any.xaml:473 at
     /// microsoft-ui-xaml 8463f45); the accent, the accent's fill and the segmented
@@ -2302,8 +2421,9 @@ impl HighContrast {
     /// `RadioButtonOuterEllipseFillPointerOver` =
     /// `SystemColorHighlightTextColorBrush`, CheckBox_themeresources.xaml:142,
     /// RadioButton_themeresources.xaml:81 at microsoft-ui-xaml 8463f45); the
-    /// focus ring and the informational fill
-    /// (`COLOR_WINDOWTEXT`); the link (`COLOR_HOTLIGHT`); the inactive title
+    /// focus ring (`COLOR_WINDOWTEXT`); the four status fills
+    /// (`COLOR_HIGHLIGHT`: the InfoBar's icon, windows-rows.md W-108); the
+    /// link (`COLOR_HOTLIGHT`); the inactive title
     /// and every disabled text,
     /// the disabled slider's and scroll bar's fill (`COLOR_GRAYTEXT`); the
     /// slider's groove and handle, the scroll bar's handle and the title
@@ -2320,6 +2440,11 @@ impl HighContrast {
                 *field = color;
             }
         };
+        lay(&mut c.window_background, self.window);
+        lay(&mut c.window_foreground, self.window_text);
+        lay(&mut c.window_foreground_muted, self.window_text);
+        lay(&mut c.text_tertiary, self.window_text);
+        lay(&mut c.window_border, self.window_text);
         lay(&mut c.view_background, self.window);
         lay(&mut c.menu_background, self.window);
         lay(&mut c.focus_ring_inner, self.window);
@@ -2329,7 +2454,10 @@ impl HighContrast {
         lay(&mut c.selection_foreground, self.highlight_text);
         lay(&mut c.alt_fill_tertiary, self.highlight_text);
         lay(&mut c.focus_ring, self.window_text);
-        lay(&mut c.info, self.window_text);
+        lay(&mut c.error, self.highlight);
+        lay(&mut c.warning, self.highlight);
+        lay(&mut c.success, self.highlight);
+        lay(&mut c.info, self.highlight);
         lay(&mut c.link, self.hotlight);
         lay(&mut c.inactive_title, self.gray_text);
         lay(&mut c.disabled_text, self.gray_text);
@@ -2521,6 +2649,29 @@ fn laid_over(base: TextStyle, os: Option<&OsFont>, units: FontUnits) -> TextStyl
     font
 }
 
+/// The marks: the check box's check, its mixed bar and the arrow of a
+/// drop-down field and an expander. A menu's check is another glyph, thinner
+/// and smaller (fits.md M6), and a submenu's arrow another too; neither is
+/// read well enough to state, so a menu draws these, known to be wrong there
+/// (docs/value-findings.toml, Windows X5).
+fn marks() -> Marks {
+    let line = |points: [[f32; 2]; 3]| {
+        let points: Arc<[[f32; 2]]> = Arc::from(points);
+        MarkShape::Lines {
+            lines: Arc::from([points]),
+            round: true,
+        }
+    };
+    Marks {
+        check: Some(line(CHECK_MARK_LINE)),
+        mixed: Some(MarkShape::Boxes {
+            boxes: Arc::from([MIXED_MARK_BOX]),
+            corner_radius: MIXED_MARK_CORNER_RADIUS,
+        }),
+        arrow: Some(line(ARROW_MARK_LINE)),
+    }
+}
+
 /// The colour roles of one scheme from its colours `c`. The window's surface
 /// is WinUI's window colours, the view's its card background
 /// (`defaults.surface_color`), the tooltip's the tooltip's own colours; the
@@ -2554,9 +2705,13 @@ fn roles(
     } else {
         RoleOrigin::Native
     };
+    // A colour the palette states stands over the high-contrast one.
+    let system = |color: Option<Color>| color.filter(|_| palette.is_none());
+    // Under high contrast each status is the highlight with the highlight's text on it, the pair of
+    // the InfoBar's icon (windows-rows.md W-108).
     let status = |fill| StatusColors {
         fill,
-        foreground: c.status_foreground,
+        foreground: system(hc.highlight_text).unwrap_or(c.status_foreground),
         standalone: None,
         origin,
     };
@@ -2567,8 +2722,6 @@ fn roles(
         origin
     };
     let unstated = SurfaceColors::default();
-    // A colour the palette states stands over the high-contrast one.
-    let system = |color: Option<Color>| color.filter(|_| palette.is_none());
     let text = system(hc.window_text).unwrap_or(c.window_foreground);
     let surface = |background: fn(&Palette) -> Color| {
         palette.map_or(unstated, |p| {
@@ -2648,6 +2801,9 @@ fn roles(
         warning: status(c.warning),
         success: status(c.success),
         info: StatusColors {
+            foreground: system(hc.highlight_text)
+                .filter(|_| !explicit_accent)
+                .unwrap_or(c.status_foreground),
             origin: info_origin,
             ..status(c.info)
         },
@@ -2664,11 +2820,10 @@ struct FontUnits {
     text_scale: f32,
 }
 
-/// A font size in logical pixels: converted at the font DPI, times the text
-/// scale, linear on Windows (spec §6, resolution step 2), not rounded (0.7.2
-/// rounds only where `font_whole_pixels` is stated, `src/resolve/validate.rs`).
+/// A font size in logical pixels: converted at the font DPI, scaled by
+/// WinUI's formula (windows.md V11, W-43), not rounded.
 fn font_px(size: FontSize, units: FontUnits) -> f32 {
-    linear_font_px(size, units.dpi, units.text_scale, None)
+    winui_font_px(size.to_logical_px(units.dpi), units.text_scale)
 }
 
 /// A font as 0.7.2 resolves it: its family, size, weight and normal style
@@ -2691,19 +2846,15 @@ fn font(family: &str, size: FontSize, weight: u16, color: Color, units: FontUnit
 }
 
 /// A text-scale entry as 0.7.2 resolves it: its size, weight and line height
-/// stated, nothing else (0.7.2's `TextScaleEntry`); the TOML states each
-/// entry's line height in pixels.
-fn text_scale_entry(
-    size: FontSize,
-    weight: u16,
-    line_height_px: f32,
-    units: FontUnits,
-) -> TextStyle {
+/// stated, nothing else (0.7.2's `TextScaleEntry`); the line is
+/// [`LINE_HEIGHT`] times the size as scaled.
+fn text_scale_entry(size: FontSize, weight: u16, units: FontUnits) -> TextStyle {
+    let size_px = font_px(size, units);
     TextStyle {
-        size_px: font_px(size, units),
+        size_px,
         defined_size: Some(size),
         weight,
-        line_height: font_px(FontSize::Px(line_height_px), units),
+        line_height: LINE_HEIGHT * size_px,
         stated: TextStated::SIZE_PX | TextStated::WEIGHT | TextStated::LINE_HEIGHT,
         ..TextStyle::default()
     }
@@ -2715,13 +2866,11 @@ fn text_scale_entry(
 /// `resolve_defaults_internal`). The caption takes the UI font's weight,
 /// which the TOML does not state for it (0.7.2's `resolve_text_scale_entry`);
 /// the section heading is `headline`, the dialog title `title1` and the
-/// display style `display` (spec §4). The body's line height is the
-/// multiplier times its size, in its unit (spec §4; 0.7.2's
-/// `resolve_text_scale_entry`, then its conversion in `validate`). Sizes
-/// convert at the system's font DPI, else [`FONT_DPI`], and scale by
-/// `text_scale` (spec §6, resolution step 2); each keeps its unscaled size as
-/// its `defined_size`. The system's UI font (`ui_font`, 0.7.2's
-/// `defaults.font` from `lfMessageFont`) is laid over the body, and so its
+/// display style `display` (spec §4). A line height is the font's multiplier
+/// times the size as scaled. Sizes convert at the system's font DPI, else
+/// [`FONT_DPI`], and scale by `text_scale` ([`font_px`]); each keeps its
+/// unscaled size as its `defined_size`. The system's UI font (`ui_font`, of
+/// which Windows' reader states the family) is laid over the body, and so its
 /// weight is the caption's and its size gives the body's line height. The
 /// window's foreground is `text`, the window's role ([`roles`]; under high
 /// contrast the window text, 0.7.2's `defaults.text_color`).
@@ -2731,17 +2880,18 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
         text_scale,
     };
     let ui = system.and_then(|s| s.ui_font.as_ref());
-    let body_size = FontSize::Pt(FONT_SIZE_PT);
     let mut body = laid_over(
-        font(FONT_FAMILY, body_size, FONT_WEIGHT, text, units),
+        font(
+            FONT_FAMILY,
+            FontSize::Pt(FONT_SIZE_PT),
+            FONT_WEIGHT,
+            text,
+            units,
+        ),
         ui,
         units,
     );
-    let line_height = match ui.and_then(|f| f.size).unwrap_or(body_size) {
-        FontSize::Pt(size) => FontSize::Pt(LINE_HEIGHT * size),
-        FontSize::Px(size) => FontSize::Px(LINE_HEIGHT * size),
-    };
-    body.line_height = font_px(line_height, units);
+    body.line_height = LINE_HEIGHT * body.size_px;
     body.stated |= TextStated::LINE_HEIGHT;
     let mut monospace = font(
         MONO_FAMILY,
@@ -2750,20 +2900,18 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
         text,
         units,
     );
-    monospace.line_height = font_px(FontSize::Pt(MONO_LINE_HEIGHT * MONO_SIZE_PT), units);
+    monospace.line_height = MONO_LINE_HEIGHT * monospace.size_px;
     monospace.stated |= TextStated::LINE_HEIGHT;
     let caption_weight = body.weight;
     Typography {
         display: Some(text_scale_entry(
             FontSize::Pt(DISPLAY_SIZE_PT),
             DISPLAY_WEIGHT,
-            DISPLAY_LINE_HEIGHT_PX,
             units,
         )),
         title1: Some(text_scale_entry(
             FontSize::Pt(TITLE1_SIZE_PT),
             TITLE1_WEIGHT,
-            TITLE1_LINE_HEIGHT_PX,
             units,
         )),
         title2: None,
@@ -2772,7 +2920,6 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
         headline: Some(text_scale_entry(
             FontSize::Pt(HEADLINE_SIZE_PT),
             HEADLINE_WEIGHT,
-            HEADLINE_LINE_HEIGHT_PX,
             units,
         )),
         body,
@@ -2781,7 +2928,6 @@ fn typography(text: Color, system: Option<&SystemOverrides>, text_scale: f32) ->
         caption: Some(text_scale_entry(
             FontSize::Pt(CAPTION_SIZE_PT),
             caption_weight,
-            CAPTION_LINE_HEIGHT_PX,
             units,
         )),
         monospace,
@@ -3231,17 +3377,22 @@ fn button(
             disabled_outline.map(|_| RuleSelector::on(WidgetState::DISABLED)),
             disabled_outline.map(|color| outside_stroke(layout.border_width, color)),
         )
-        // Checked and disabled, ToggleButtonBorderBrushCheckedDisabled =
+        // Checked and disabled, ToggleButtonBackgroundCheckedDisabled = AccentFillColorDisabledBrush,
+        // under high contrast SystemControlBackgroundBaseLowBrush, the button face;
+        // ToggleButtonBorderBrushCheckedDisabled =
         // ControlFillColorTransparentBrush, no outline (ToggleButton_themeresources.xaml:154, :38 at
         // microsoft-ui-xaml 2.5.1); under high contrast SystemColorGrayTextColor (:96), outside the
         // fill: CheckedDisabled sets no BackgroundSizing, so the style's InnerBorderEdge
         // (`docs/facts/windows/button.toml` on `v0.8.0-rc1` at `78ee0efd`, row W1-022).
         .rule(
             RuleSelector::on(WidgetState::CHECKED | WidgetState::DISABLED),
-            [hc.gray_text
-                .map_or(PartProp::Stroke(Stroke::None), |color| {
-                    outside_stroke(layout.border_width, color)
-                })],
+            [
+                fill(hc.button_face.unwrap_or(c.accent_fill_disabled)),
+                hc.gray_text
+                    .map_or(PartProp::Stroke(Stroke::None), |color| {
+                        outside_stroke(layout.border_width, color)
+                    }),
+            ],
         )
         // The primary button disabled, AccentButtonBackgroundDisabled =
         // AccentFillColorDisabledBrush (windows.md X11), under high contrast the button face, and
@@ -3374,13 +3525,17 @@ fn button(
     // Disabled, ButtonForegroundDisabled = TextFillColorDisabled (Button_themeresources.xaml:135 at
     // microsoft-ui-xaml 8463f45); under high contrast SystemControlDisabledBaseMediumLowBrush
     // (:85), SystemColorGrayTextColor (generic.xaml:2026), as AccentButtonForegroundDisabled
-    // (:61) gives the primary button, outside it TextOnAccentFillColorDisabled (windows.md X11).
+    // (:61) gives the primary button and ToggleButtonForegroundCheckedDisabled the checked one,
+    // outside it both TextOnAccentFillColorDisabled (windows.md X11).
     .rule(
         RuleSelector::on(WidgetState::DISABLED),
         [TextProp::Color(c.disabled_text)],
     )
-    .rule(
-        primary(WidgetState::DISABLED),
+    .rules(
+        [
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::DISABLED),
+            primary(WidgetState::DISABLED),
+        ],
         [TextProp::Color(
             hc.gray_text.unwrap_or(c.accent_text_disabled),
         )],
@@ -3498,10 +3653,14 @@ fn check_label(
         .build()
 }
 
-/// The whole control of a check box or a radio button: its least size alone.
-fn check_row() -> RuleSet<PartStyle, PartProp> {
+/// The whole control of a check box or a radio button: its least size and its
+/// focus ring, which lies round the box and the label together.
+fn check_row(c: &SchemeColors, roles: &ColorRoles) -> RuleSet<PartStyle, PartProp> {
     RuleBuilder::new(PartStyle::default())
-        .base([PartProp::MinSize(CHECKBOX_MIN_SIZE)])
+        .base([
+            PartProp::MinSize(CHECKBOX_MIN_SIZE),
+            control_focus(c, roles, FOCUS_RING_OFFSET, CHECK_FOCUS_RING_CORNER_RADIUS),
+        ])
         .build()
 }
 
@@ -3532,14 +3691,20 @@ fn checkbox(
     // SystemColorHighlightTextColor pressed (:162, :163), outside it as the checked mark (:250,
     // :251).
     let checkmark = RuleBuilder::new(IconStyle::default())
-        .base([IconProp::Color(roles.accent.foreground)])
+        .base([
+            IconProp::Size(CHECK_MARK_SIZE),
+            IconProp::StrokeWidth(Some(CHECK_MARK_STROKE_WIDTH)),
+            IconProp::Color(roles.accent.foreground),
+        ])
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [IconProp::Color(roles.accent.foreground)],
         )
         .rule(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
-            [IconProp::Color(c.accent_text_secondary)],
+            [IconProp::Color(
+                hc.highlight_text.unwrap_or(c.accent_text_secondary),
+            )],
         )
         .rule(
             RuleSelector::on(WidgetState::HOVER | WidgetState::CHECKED)
@@ -3690,7 +3855,7 @@ fn checkbox(
         indicator,
         checkmark,
         check_label(c, hc, typography),
-        check_row(),
+        check_row(c, roles),
         CHECKBOX_LABEL_GAP,
         // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
@@ -3839,7 +4004,7 @@ fn radio(
         indicator,
         dot,
         check_label(c, hc, typography),
-        check_row(),
+        check_row(c, roles),
         CHECKBOX_LABEL_GAP,
         // 0.7.2: `checkbox.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
@@ -3863,6 +4028,15 @@ fn focus_ring(c: &SchemeColors, roles: &ColorRoles, offset: f32) -> FocusIndicat
             FocusTrigger::Always
         }),
     )
+}
+
+/// The focus visual round a whole control, `offset` above and below it and
+/// [`CONTROL_FOCUS_RING_OFFSET_SIDES`] at its sides, its corners of `radius`.
+fn control_focus(c: &SchemeColors, roles: &ColorRoles, offset: f32, radius: f32) -> PartProp {
+    let mut ring = focus_ring(c, roles, offset);
+    ring.offset_sides = Some(CONTROL_FOCUS_RING_OFFSET_SIDES);
+    ring.corners = Some(Corners::uniform(radius));
+    PartProp::Focus(Some(Arc::new(ring)))
 }
 
 /// The fills of an item in `builder`, a list row's, a sidebar item's and a
@@ -3890,6 +4064,20 @@ fn item_fills<M: Default>(
             on(WidgetState::SELECTED | WidgetState::PRESSED),
             [fill(secondary)],
         )
+}
+
+/// The bar at the start of a selected item, in `color`, at the edge of the
+/// item's fill (windows.md E13 to E15).
+fn selection_bar<M: Default>(
+    corner_radius: f32,
+    color: Color,
+) -> RuleBuilder<PartStyle, PartProp, M> {
+    RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::MinSize([Some(SELECTION_BAR_WIDTH), Some(SELECTION_BAR_HEIGHT)]),
+            corners(corner_radius),
+        ])
+        .rule(RuleSelector::on(WidgetState::SELECTED), [fill(color)])
 }
 
 /// The text of an item [`item_fills`] fills: `text` hovered and selected,
@@ -3990,7 +4178,7 @@ fn list(
     let header = RuleBuilder::new(PartStyle::default())
         .base([fill(c.window_background)])
         .build();
-    ListWidget::new(
+    let mut list = ListWidget::new(
         WidgetOrigin::Native,
         container,
         row,
@@ -4000,7 +4188,21 @@ fn list(
         RuleBuilder::new(label(&typography.body, None)).build(),
         RuleBuilder::new(PartStyle::default()).build(),
         roles.window.border.unwrap_or(c.window_border),
+    );
+    // ListViewItemSelectionIndicatorBrush, the same hovered and pressed, and …DisabledBrush
+    // (ListViewItem_themeresources.xaml at microsoft-ui-xaml 2.7.2).
+    list.selection_indicator = selection_bar(
+        SELECTION_BAR_CORNER_RADIUS,
+        hc.highlight_text.unwrap_or(c.accent_fill),
     )
+    .rule(
+        RuleSelector::on(WidgetState::SELECTED | WidgetState::DISABLED),
+        [fill(hc.gray_text.unwrap_or(c.accent_fill_disabled))],
+    )
+    .build();
+    // windows.md E35 to E44
+    list.interaction = Some(ListInteraction::WinUiListView);
+    list
 }
 
 /// The parts `builder` sizes across their orientation: `thickness` wide on a
@@ -4040,16 +4242,16 @@ fn across_in(
 /// 2 px indicator while the pointer is not on the bar and 6 px wide with it
 /// there (`HOVER_WITHIN`; E32); a transparent groove, filled while the pointer
 /// is on the bar (E3, R8). Each of an exact thickness across the bar. Under
-/// high contrast the handle is the button text, hovered and pressed the
-/// highlight, disabled the grey text, and the filled groove the window's
-/// colour (`ScrollBarThumbFillPointerOver`, `…Pressed`,
-/// `ScrollBarTrackFillPointerOver`, ScrollBar_themeresources.xaml at
-/// microsoft-ui-xaml 2.7.2; windows.md, *High contrast*).
+/// high contrast the handle is the button text, hovered and pressed too, as
+/// the thumb's templates have no state for either, disabled the grey text, and
+/// the filled groove the window's colour (`ScrollBarTrackFillPointerOver`,
+/// ScrollBar_themeresources.xaml at microsoft-ui-xaml 2.7.2; windows.md, *High
+/// contrast*). It overlays the content where `overlay`.
 fn scrollbar(
     c: &SchemeColors,
-    hc: &HighContrast,
     groove_width: f32,
     min_thumb_length: f32,
+    overlay: bool,
 ) -> ScrollbarWidget {
     let track = across(
         RuleBuilder::new(PartStyle::default()).base([fill(SUBTLE_FILL_TRANSPARENT)]),
@@ -4066,13 +4268,6 @@ fn scrollbar(
         SCROLLBAR_INDICATOR_WIDTH,
     );
     let thumb = across_in(thumb, WidgetState::HOVER_WITHIN, SCROLLBAR_THUMB_WIDTH)
-        .rules(
-            hc.highlight.into_iter().flat_map(|_| {
-                [WidgetState::HOVER, WidgetState::PRESSED]
-                    .map(|state| RuleSelector::on(state).except(WidgetState::DISABLED))
-            }),
-            hc.highlight.map(fill),
-        )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [fill(c.strong_fill_disabled)],
@@ -4083,7 +4278,7 @@ fn scrollbar(
         track,
         thumb,
         min_thumb_length,
-        SCROLLBAR_OVERLAY,
+        overlay,
     )
 }
 
@@ -4144,13 +4339,17 @@ fn tooltip(
 /// fallback; the title in `title_font` (the UI font at its own size with the
 /// system's title font laid over it, 0.7.2's `window.title_bar_font`), in its
 /// own colour, active or not (E8). Under high contrast the title bar is the
-/// window colour and the title the button text ([`HighContrast`]).
+/// window colour and the title the button text ([`HighContrast`]). An active
+/// window's title bar takes what `title_bar`, the system's own colours of it,
+/// states: the accent under white text where the user has the accent on title
+/// bars; an inactive one does not change (windows.md V13, W-86, W-97).
 fn window(
     c: &SchemeColors,
     roles: &ColorRoles,
     title_font: TextStyle,
     layout: &LayoutMetrics,
     active: bool,
+    title_bar: Option<SurfaceColors>,
 ) -> WindowChrome {
     let mut frame = PartStyle::default();
     for prop in roles
@@ -4163,11 +4362,20 @@ fn window(
     {
         frame.apply(&prop);
     }
+    let system = title_bar.filter(|_| active);
     let mut title_bar = PartStyle::default();
-    if let Some(prop) = roles.window.background.map(fill) {
+    if let Some(prop) = system
+        .and_then(|s| s.background)
+        .or(roles.window.background)
+        .map(fill)
+    {
         title_bar.apply(&prop);
     }
-    let title_color = if active { c.title } else { c.inactive_title };
+    let title_color = match system.and_then(|s| s.foreground) {
+        Some(color) => color,
+        None if active => c.title,
+        None => c.inactive_title,
+    };
     let mut frame_maximized = frame.clone();
     frame_maximized.apply(&PartProp::Corners(Corners::NONE));
     WindowChrome::new(
@@ -4326,7 +4534,7 @@ fn input(
             hc.window_text.unwrap_or(c.window_foreground_muted),
         )])
         .build();
-    InputWidget::new(
+    let mut input = InputWidget::new(
         WidgetOrigin::Native,
         field,
         text,
@@ -4334,7 +4542,10 @@ fn input(
         RuleBuilder::new(TextStyle::default()).build(),
         // 0.7.2: `input.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
-    )
+    );
+    // `input.interaction`, `text_area.interaction`: windows.md E62 to E65, E67
+    input.interaction = Some(InputInteraction::WinUiTextBox);
+    input
 }
 
 /// The link: a transparent background, at rest and under the pointer; the
@@ -4387,7 +4598,8 @@ fn link(
 /// The slider: a groove in `ControlStrongFillColorDefault` of an exact
 /// thickness, its filled part in the accent's fill, each with its disabled
 /// colour; the handle in its own colour and the elevation border, of an exact
-/// diameter.
+/// diameter; the dot in it in the accent's fills, larger hovered and smaller
+/// pressed (X10); the focus ring round the whole control (E6).
 fn slider(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> SliderWidget {
     let track_height = if hc.active() {
         HIGH_CONTRAST_SLIDER_TRACK_HEIGHT
@@ -4435,7 +4647,62 @@ fn slider(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> SliderWidg
             [fill(c.slider_thumb)],
         )
         .build();
-    SliderWidget::new(
+    // SliderThumbBackground, …PointerOver, …Pressed and …Disabled: the accent's fills, under high
+    // contrast the button text, the highlight, the link's colour and the grey text
+    // (Slider_themeresources.xaml at microsoft-ui-xaml 2.7.2).
+    let dot = |diameter: f32, color: Color| {
+        [
+            fill(color),
+            PartProp::MinSize([Some(diameter); 2]),
+            PartProp::MaxSize([Some(diameter); 2]),
+        ]
+    };
+    let thumb_dot = RuleBuilder::new(PartStyle::default())
+        .base(dot(
+            SLIDER_DOT_DIAMETER,
+            hc.button_text.unwrap_or(c.accent_fill),
+        ))
+        .rule(
+            RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+            dot(
+                SLIDER_DOT_DIAMETER_HOVER,
+                hc.highlight
+                    .unwrap_or(c.accent_fill.mul_alpha(ACCENT_FILL_SECONDARY_OPACITY)),
+            ),
+        )
+        .rule(
+            RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
+            dot(
+                SLIDER_DOT_DIAMETER_PRESSED,
+                hc.hotlight
+                    .unwrap_or(c.accent_fill.mul_alpha(ACCENT_FILL_TERTIARY_OPACITY)),
+            ),
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            dot(
+                SLIDER_DOT_DIAMETER_HOVER,
+                hc.gray_text.unwrap_or(c.accent_fill_disabled),
+            ),
+        )
+        .build();
+    let container = RuleBuilder::new(PartStyle::default())
+        .base([control_focus(
+            c,
+            roles,
+            SLIDER_FOCUS_RING_OFFSET,
+            SLIDER_FOCUS_RING_CORNER_RADIUS,
+        )])
+        .rule(
+            RuleSelector::on(WidgetState::NONE).orientation(Orientation::Vertical),
+            [PartProp::MinSize([Some(SLIDER_MIN_THICKNESS), None])],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::NONE).orientation(Orientation::Horizontal),
+            [PartProp::MinSize([None, Some(SLIDER_MIN_THICKNESS)])],
+        )
+        .build();
+    let mut slider = SliderWidget::new(
         WidgetOrigin::Native,
         track,
         active_track,
@@ -4444,14 +4711,18 @@ fn slider(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> SliderWidg
         SLIDER_TICK_LENGTH,
         // 0.7.2: `slider.disabled_opacity` is `defaults.disabled_opacity` where unstated.
         Some(roles.disabled_opacity),
-    )
+    );
+    slider.thumb_dot = thumb_dot;
+    slider.container = container;
+    slider
 }
 
 /// The progress bar: a groove in `ControlStrongStrokeColorDefault` with no
 /// outline, in the default border colour, its own corners, no shadow,
 /// unpadded, of an exact height and any length (windows.md D24); the progress
 /// in the accent's fill, thicker than the groove (X8); a busy bar's motion,
-/// which runs whatever the motion preference is (E101). It has no disabled
+/// two segments over no groove (E69), which runs whatever the motion
+/// preference is (E101). It has no disabled
 /// look: WinUI's template holds no such state (backlog 586). Under high
 /// contrast the groove is the window colour in a 1 px outline
 /// ([`HighContrast`]).
@@ -4475,6 +4746,13 @@ fn progress_bar(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> Prog
             PartProp::MinSize([None, Some(PROGRESS_BAR_TRACK_HEIGHT)]),
             PartProp::MaxSize([None, Some(PROGRESS_BAR_TRACK_HEIGHT)]),
         ])
+        // The groove is not drawn under a busy bar's segments (windows.md E69); the outline, the
+        // root's own, stays (ProgressBar.xaml, `ProgressBarTrack.Opacity`, at microsoft-ui-xaml
+        // 2.7.2).
+        .rule(
+            RuleSelector::on(WidgetState::INDETERMINATE),
+            [PartProp::Fill(Paint::None)],
+        )
         .build();
     let progress = RuleBuilder::new(PartStyle::default())
         .base([
@@ -4486,6 +4764,8 @@ fn progress_bar(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> Prog
         .build();
     let mut bar = ProgressBarWidget::new(WidgetOrigin::Native, track, progress, None);
     bar.indeterminate_ignores_motion = Some(PROGRESS_BAR_IGNORES_MOTION);
+    bar.indeterminate_period_ms = Some(PROGRESS_BAR_BUSY_PERIOD_MS);
+    bar.busy_motion = Some(BusyMotion::Segments(Arc::from(PROGRESS_BAR_BUSY_SEGMENTS)));
     bar
 }
 
@@ -4519,10 +4799,28 @@ fn splitter(c: &SchemeColors, hc: &HighContrast, roles: &ColorRoles) -> Splitter
             [fill(hc.highlight.unwrap_or(c.alt_fill_quarternary))],
         )
         .build();
-    SplitterWidget::new(WidgetOrigin::Native, handle, SPLITTER_DIVIDER_WIDTH)
+    let mut splitter = SplitterWidget::new(WidgetOrigin::Native, handle, SPLITTER_DIVIDER_WIDTH);
+    splitter.grab_width = Some(SPLITTER_GRAB_WIDTH);
+    // ControlStrongFillColorDefault, the same hovered and pressed, under high contrast the button
+    // text; the disabled sizer's grip is translucent.
+    splitter.grip = RuleBuilder::new(PartStyle::default())
+        .base([
+            fill(c.strong_fill),
+            corners(SPLITTER_GRIP_CORNER_RADIUS),
+            PartProp::MinSize(SPLITTER_GRIP_SIZE),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [fill(
+                c.strong_fill.mul_alpha(SPLITTER_GRIP_DISABLED_OPACITY),
+            )],
+        )
+        .build();
+    splitter
 }
 
-/// The spinner, in the accent's fill.
+/// The spinner (ProgressRing; windows.md E71, E72), in the accent's fill: its
+/// box, and its arc's motion.
 fn spinner(c: &SchemeColors) -> SpinnerWidget {
     let mut spinner = SpinnerWidget::new(
         WidgetOrigin::Native,
@@ -4533,6 +4831,8 @@ fn spinner(c: &SchemeColors) -> SpinnerWidget {
         None,
     );
     spinner.room = Some(SPINNER_ROOM);
+    spinner.period_ms = Some(SPINNER_PERIOD_MS);
+    spinner.arc_motion = Some(SPINNER_ARC_MOTION);
     spinner
 }
 
@@ -4621,7 +4921,7 @@ fn menu(
             [TextProp::Color(c.disabled_text)],
         )
         .build();
-    // MenuFlyoutItemKeyboardAcceleratorTextForeground (windows.md W-45).
+    // MenuFlyoutItemKeyboardAcceleratorTextForeground (windows.md W-2).
     let shortcut = RuleBuilder::new(label(
         &sized(item_text, FontSize::Pt(MENU_SHORTCUT_SIZE_PT), units),
         Some(hc.window_text.unwrap_or(c.window_foreground_muted)),
@@ -4640,21 +4940,17 @@ fn menu(
     let icon = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(MENU_ICON_SIZE)])
         .build();
-    // MenuFlyoutSubItemChevron, pressed TextFillColorTertiary (windows.md W-3).
+    // MenuFlyoutSubItemChevron, drawn hovered and pressed as at rest (windows-rows.md W-76).
     let submenu_arrow = RuleBuilder::new(IconStyle::default())
         .base([
             IconProp::Size(MENU_ARROW_SIZE),
             IconProp::Color(hc.button_text.unwrap_or(c.window_foreground_muted)),
         ])
         .rules(
-            hc.highlight_text.map(|_| on(WidgetState::HOVER)),
+            hc.highlight_text
+                .into_iter()
+                .flat_map(|_| [on(WidgetState::HOVER), on(WidgetState::PRESSED)]),
             hc.highlight_text.map(IconProp::Color),
-        )
-        .rule(
-            on(WidgetState::PRESSED),
-            [IconProp::Color(
-                hc.highlight_text.unwrap_or(c.text_tertiary),
-            )],
         )
         .rule(
             on(WidgetState::OPEN),
@@ -4692,6 +4988,8 @@ fn menu(
     menu.arrow_column = Some(MENU_ARROW_COLUMN);
     menu.shortcut_gap = Some(MENU_SHORTCUT_GAP);
     menu.exit_transition = Some(transition(MENU_EXIT, motion));
+    // windows.md E50 to E55, the menu bar's too
+    menu.interaction = Some(MenuInteraction::WinUiMenuFlyout);
     menu
 }
 
@@ -4726,8 +5024,9 @@ fn popup_shadows(hc: &HighContrast, layers: &[ShadowLayer]) -> PartProp {
 /// `defaults.background_color` where unstated), of a least height, padded;
 /// its titles of a least height, padded, in the default corners, with their
 /// hovered, pressed and open fills, the pointer's over the open one; the
-/// window's text, the muted one pressed. Under high contrast a title under
-/// the pointer is lettered in the highlight and has no fill (W-80).
+/// window's text, the muted one pressed. Under high contrast a title is
+/// outlined in the button text, under the pointer and open outlined and
+/// lettered in the highlight, and has no fill (W-80, W-113).
 fn menu_bar(
     c: &SchemeColors,
     hc: &HighContrast,
@@ -4745,15 +5044,29 @@ fn menu_bar(
         .build();
     let hovered = no_fill_in_high_contrast(hc, c.subtle_fill);
     let pressed = no_fill_in_high_contrast(hc, c.subtle_fill_pressed);
+    // MenuBarItemBorderThickness, 0 outside high contrast; MenuBarItemBorderBrush, …PointerOver,
+    // …Pressed and …Selected (windows-rows.md W-113).
+    let outline = |color: Color| stroke(popup_border_width(hc, layout), color);
     let item = RuleBuilder::new(PartStyle::default())
         .base([
             PartProp::MinSize([None, Some(MENU_BAR_ITEM_HEIGHT)]),
             PartProp::Padding(MENU_BAR_ITEM_PADDING),
             corners(layout.corner_radius),
         ])
+        .base(hc.button_text.map(outline))
         .rule(on(WidgetState::OPEN), [pressed.clone()])
         .rule(on(WidgetState::HOVER), [hovered])
         .rule(on(WidgetState::PRESSED), [pressed])
+        .rules(
+            hc.highlight.into_iter().flat_map(|_| {
+                [
+                    on(WidgetState::OPEN),
+                    on(WidgetState::HOVER),
+                    on(WidgetState::PRESSED),
+                ]
+            }),
+            hc.highlight.map(outline),
+        )
         .build();
     let text = hc.button_text.unwrap_or(c.window_foreground);
     let item_label = RuleBuilder::new(label(&typography.body, Some(text)))
@@ -4786,8 +5099,8 @@ fn menu_bar(
 /// `tab.bar_background` and `tab.background_color` are
 /// `defaults.background_color` where unstated), a tab of least sizes, padded,
 /// no shadow, no outline, its hover layer, and the bar a line below
-/// (windows.md E5); the selected tab's own fill, in the default border colour
-/// at its own width, open to the page, its upper corners round; the muted
+/// (windows.md E5); every tab's upper corners round; the selected tab's own
+/// fill, in the default border colour at its own width, open to the page; the muted
 /// text at its own size, which a hovered tab keeps (`tab.hover_text_color`),
 /// the window's text on the selected tab; the close button's box, fills and
 /// glyph (E25). 0.7.2 states no indicator. Under high contrast the bar and the
@@ -4836,6 +5149,18 @@ fn tab(
                 TAB_PADDING_VERTICAL,
                 TAB_PADDING_HORIZONTAL,
             )),
+            // In every state: TabContainer's CornerRadius is the item's OverlayCornerRadius through
+            // TopCornerRadiusFilterConverter (TabView.xaml at microsoft-ui-xaml 2.7.2;
+            // windows-rows.md W-116).
+            PartProp::Corners(Corners {
+                radius: CornerRadius::PerCorner {
+                    top_left: TAB_CORNER_RADIUS,
+                    top_right: TAB_CORNER_RADIUS,
+                    bottom_right: 0.0,
+                    bottom_left: 0.0,
+                },
+                curve: CornerCurve::Circular,
+            }),
         ])
         // Hovered and pressed, no outline, as at rest: PointerOver and Pressed set TabContainer's
         // Background and the foregrounds only (TabView.xaml:315-334 at microsoft-ui-xaml 8463f45);
@@ -4865,15 +5190,6 @@ fn tab(
                     line,
                     StrokeAlign::Inside,
                 )),
-                PartProp::Corners(Corners {
-                    radius: CornerRadius::PerCorner {
-                        top_left: TAB_CORNER_RADIUS,
-                        top_right: TAB_CORNER_RADIUS,
-                        bottom_right: 0.0,
-                        bottom_left: 0.0,
-                    },
-                    curve: CornerCurve::Circular,
-                }),
             ],
         )
         .build();
@@ -4952,7 +5268,7 @@ fn tab(
             [IconProp::Color(c.disabled_text)],
         )
         .build();
-    TabWidget::new(
+    let mut tabs = TabWidget::new(
         WidgetOrigin::Native,
         bar,
         tab,
@@ -4963,7 +5279,24 @@ fn tab(
         Some(TAB_ITEM_GAP),
         None,
         Some(TAB_OUTWARD_CORNER_RADIUS),
-    )
+    );
+    // TabViewItemSeparator, hidden on both sides of the selected tab and of the hovered one
+    // (TabView_themeresources.xaml at microsoft-ui-xaml 2.7.2).
+    tabs.separator = RuleBuilder::new(PartStyle::default())
+        .base([
+            fill(c.divider_stroke),
+            PartProp::MinSize([Some(TAB_SEPARATOR_WIDTH), None]),
+            PartProp::Margin(Edges::symmetric(TAB_SEPARATOR_MARGIN, 0.0)),
+        ])
+        .rules(
+            [
+                RuleSelector::on(WidgetState::SELECTED),
+                RuleSelector::on(WidgetState::HOVER),
+            ],
+            [fill(SUBTLE_FILL_TRANSPARENT)],
+        )
+        .build();
+    tabs
 }
 
 /// The toolbar: the window's background (0.7.2: `toolbar.background_color`
@@ -5160,7 +5493,7 @@ fn toolbar(
             [TextProp::Color(hc.window.unwrap_or(c.accent_text_disabled))],
         )
         .build();
-    ToolbarWidget::new(
+    let mut toolbar = ToolbarWidget::new(
         WidgetOrigin::Native,
         bar,
         button,
@@ -5168,7 +5501,9 @@ fn toolbar(
         button_icon,
         RuleBuilder::new(PartStyle::default()).build(),
         Some(TOOLBAR_ITEM_GAP),
-    )
+    );
+    toolbar.button_focus = Some(TOOLBAR_BUTTON_FOCUS);
+    toolbar
 }
 
 /// The status bar: the window's background (0.7.2:
@@ -5255,8 +5590,18 @@ fn sidebar(
         RuleBuilder::new(section_header).build(),
         Some(SIDEBAR_ITEM_GAP),
     );
+    sidebar.width = Some(SIDEBAR_WIDTH);
     sidebar.icon_inset = Some(SIDEBAR_ICON_INSET);
     sidebar.icon_text_gap = Some(SIDEBAR_ICON_TEXT_GAP);
+    // NavigationViewSelectionIndicatorForeground (NavigationView_themeresources.xaml at
+    // microsoft-ui-xaml 2.7.2).
+    sidebar.selection_indicator = selection_bar(
+        SIDEBAR_SELECTION_BAR_CORNER_RADIUS,
+        hc.highlight_text.unwrap_or(c.accent_fill),
+    )
+    .build();
+    // windows.md E45 to E49
+    sidebar.interaction = Some(SidebarInteraction::WinUiNavigationView);
     sidebar
 }
 
@@ -5541,6 +5886,11 @@ fn dialog(
         DIALOG_AREA_LINE_WIDTH,
         hc.window_text.unwrap_or(c.window_border),
     ));
+    // ContentDialog's CommandSpace in ContentDialogBackground, the window's background
+    // (ContentDialog_themeresources.xaml at microsoft-ui-xaml 2.7.2; windows.md X2).
+    dialog.button_row.apply(&fill(
+        roles.window.background.unwrap_or(c.window_background),
+    ));
     dialog.placement = Some(DialogPlacement::Centered);
     dialog.button_icons = Some(false);
     dialog.exit_transition = Some(transition(DIALOG_EXIT, motion));
@@ -5555,9 +5905,9 @@ fn dialog(
 /// the highlight hovered and pressed and the grey text disabled where no
 /// palette `palette` is kept under high contrast ([`unless_palette`]); the
 /// window's text, the disabled text's colour when disabled; its arrow's size
-/// and column. Its open list (windows.md W-11, W-56, W-58): the acrylic's
+/// and column. Its open list (windows.md W-11, W-58): the acrylic's
 /// fallback colour in the flyout's outline, the large corners, padded above
-/// and below, of a least width, its rows padded, in their own corners and the
+/// and below, of a least width, its rows padded in a margin, in their own corners and the
 /// fills of [`item_fills`]; it leaves by its opacity (E75). Under high contrast
 /// the field is the button face, hovered the window colour, and the list the
 /// button face in the button text (windows.md D33).
@@ -5680,7 +6030,11 @@ fn combo_box(
         .build();
     // ComboBoxDropDownGlyphForeground = TextFillColorSecondary (windows.md W-11).
     let chevron = RuleBuilder::new(IconStyle::default())
-        .base([IconProp::Size(COMBO_BOX_ARROW_SIZE), IconProp::Color(muted)])
+        .base([
+            IconProp::Size(COMBO_BOX_ARROW_SIZE),
+            IconProp::StrokeWidth(Some(ARROW_MARK_STROKE_WIDTH)),
+            IconProp::Color(muted),
+        ])
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
             [IconProp::Color(c.disabled_text)],
@@ -5702,6 +6056,7 @@ fn combo_box(
     let item = item_fills(
         RuleBuilder::new(PartStyle::default()).base([
             PartProp::Padding(COMBO_BOX_ITEM_PADDING),
+            PartProp::Margin(COMBO_BOX_ITEM_MARGIN),
             corners(COMBO_BOX_ITEM_CORNER_RADIUS),
         ]),
         c,
@@ -5728,7 +6083,28 @@ fn combo_box(
     combo_box.list = list;
     combo_box.item = item;
     combo_box.item_label = item_label;
+    // ComboBoxItemPillFillBrush, under high contrast SystemControlHighlightListAccentLowBrush, the
+    // highlight (ComboBox_themeresources.xaml at microsoft-ui-xaml 2.7.2).
+    combo_box.selection_indicator = selection_bar(
+        SELECTION_BAR_CORNER_RADIUS,
+        hc.highlight.unwrap_or(c.accent_fill),
+    )
+    .base([PartProp::Margin(physical_edges(
+        COMBO_BOX_SELECTION_BAR_MARGIN,
+        direction,
+    ))])
+    .rule(
+        RuleSelector::on(WidgetState::SELECTED | WidgetState::PRESSED)
+            .except(WidgetState::DISABLED),
+        [PartProp::MinSize([
+            Some(SELECTION_BAR_WIDTH),
+            Some(COMBO_BOX_PRESSED_BAR_HEIGHT),
+        ])],
+    )
+    .build();
     combo_box.list_exit_transition = Some(transition(COMBO_BOX_LIST_EXIT, motion));
+    // windows.md E56 to E61
+    combo_box.interaction = Some(ComboBoxInteraction::WinUiComboBox);
     combo_box
 }
 
@@ -5854,6 +6230,37 @@ fn segmented_control(
         Some(SEGMENT_DISABLED_OPACITY),
     );
     segmented.segment_gap = Some(SEGMENT_GAP);
+    // SegmentedPillBackground, …PointerOver, …Pressed and …Disabled: the accent's fills, under
+    // high contrast the window colour in each (SegmentedItem.xaml at Windows Community Toolkit
+    // v8.2.251219; Common_themeresources_any.xaml at microsoft-ui-xaml 2.7.2).
+    let pill = |color: Color| fill(hc.window.unwrap_or(color));
+    segmented.indicator = RuleBuilder::new(PartStyle::default())
+        .base([
+            PartProp::MinSize([Some(SEGMENT_PILL_WIDTH), Some(SEGMENT_PILL_HEIGHT)]),
+            corners(SEGMENT_PILL_CORNER_RADIUS),
+            PartProp::Margin(Edges::new(0.0, 0.0, SEGMENT_PILL_MARGIN_BOTTOM, 0.0)),
+        ])
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED),
+            [pill(c.accent_fill)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED | WidgetState::HOVER),
+            [pill(c.accent_fill.mul_alpha(ACCENT_FILL_SECONDARY_OPACITY))],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED | WidgetState::PRESSED)
+                .except(WidgetState::DISABLED),
+            [
+                pill(c.accent_fill.mul_alpha(ACCENT_FILL_TERTIARY_OPACITY)),
+                PartProp::MinSize([Some(SEGMENT_PILL_WIDTH_PRESSED), Some(SEGMENT_PILL_HEIGHT)]),
+            ],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::SELECTED | WidgetState::DISABLED),
+            [pill(c.accent_fill_disabled)],
+        )
+        .build();
     segmented
 }
 
@@ -5861,12 +6268,22 @@ fn segmented_control(
 /// card's background where a palette states it (`surface_bg`), else the
 /// view's (0.7.2: `card.background_color` is `defaults.surface_color` where
 /// unstated) in its outline, of its own width and corners, no shadow, padded,
-/// of least sizes.
-fn card(c: &SchemeColors, roles: &ColorRoles) -> CardWidget {
+/// of least sizes. Under high contrast the button face in the button text
+/// where no palette `palette` is kept (windows-rows.md W-107).
+fn card(
+    c: &SchemeColors,
+    hc: &HighContrast,
+    roles: &ColorRoles,
+    palette: Option<&Palette>,
+) -> CardWidget {
+    let ground = unless_palette(hc.button_face, palette)
+        .or(roles.card.background)
+        .or(roles.view.background);
+    let line = unless_palette(hc.button_text, palette).unwrap_or(c.window_border);
     let container = RuleBuilder::new(PartStyle::default())
-        .base(roles.card.background.or(roles.view.background).map(fill))
+        .base(ground.map(fill))
         .base([
-            stroke(CARD_BORDER_WIDTH, c.window_border),
+            stroke(CARD_BORDER_WIDTH, line),
             corners(CARD_CORNER_RADIUS),
             // `card.border.shadow_enabled`: 0.7.2 windows-11.toml (uncited)
             PartProp::Shadows(None),
@@ -5944,6 +6361,7 @@ fn expander(
     let arrow = RuleBuilder::new(IconStyle::default())
         .base([
             IconProp::Size(EXPANDER_ARROW_SIZE),
+            IconProp::StrokeWidth(Some(ARROW_MARK_STROKE_WIDTH)),
             IconProp::Color(hc.button_text.unwrap_or(c.window_foreground)),
         ])
         .rules(
@@ -5966,7 +6384,33 @@ fn expander(
             [TextProp::Color(c.disabled_text)],
         )
         .build();
-    ExpanderWidget::new(
+    // ExpanderChevronBackground, …PointerOverBackground and …PressedBackground, no line; under high
+    // contrast the button face, hovered and pressed clear, in the outline of the header's colours
+    // (Expander_themeresources.xaml at microsoft-ui-xaml 2.7.2).
+    let arrow_button = RuleBuilder::new(PartStyle::default())
+        .base(hc.button_text.map(outline))
+        .base([
+            fill(hc.button_face.unwrap_or(SUBTLE_FILL_TRANSPARENT)),
+            PartProp::MinSize(EXPANDER_ARROW_BUTTON_SIZE),
+            PartProp::MaxSize(EXPANDER_ARROW_BUTTON_SIZE),
+            corners(layout.corner_radius),
+            PartProp::Margin(physical_edges(
+                Edges::new(0.0, EXPANDER_ARROW_BUTTON_INSET, 0.0, 0.0),
+                direction,
+            )),
+        ])
+        .rule(
+            on(WidgetState::HOVER),
+            std::iter::once(no_fill_in_high_contrast(hc, c.subtle_fill))
+                .chain(hc.highlight.map(outline)),
+        )
+        .rule(
+            on(WidgetState::PRESSED),
+            std::iter::once(no_fill_in_high_contrast(hc, c.subtle_fill_pressed))
+                .chain(hc.highlight.map(outline)),
+        )
+        .build();
+    let mut expander = ExpanderWidget::new(
         WidgetOrigin::Native,
         container,
         header,
@@ -5976,7 +6420,9 @@ fn expander(
         Some(EXPANDER_ARROW_GAP),
         Some(EXPANDER_CONTENT_INDENT),
         Some(EXPANDER_FRAME_ENABLED),
-    )
+    );
+    expander.arrow_button = arrow_button;
+    expander
 }
 
 /// The kinds a message and a badge come in.

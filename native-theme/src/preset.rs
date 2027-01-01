@@ -828,7 +828,7 @@ impl Theme {
     /// inputs the preset's builder gets.
     ///
     /// The text scale is the one the context applies
-    /// ([`ThemeContext::text_scale_in_x11_font`]), sanitized (clamped to
+    /// ([`ThemeContext::x11_font_text_scale`]), sanitized (clamped to
     /// `0.5..=4.0`, 1.0 where it is not finite). A contrast level is available for a scheme where the
     /// preset defines it ([`contrast_levels`]) or the system's settings carry
     /// colours for that scheme and level (an entry of `color_schemes` that
@@ -2499,11 +2499,11 @@ mod tests {
         assert_eq!(read(&patched), (Some(1234), Some(5), None));
     }
 
-    /// Backlog 5500: under the X11 backend a marked text scale resolves as 1.0, the text as large
-    /// as without a scale and the accessibility preferences saying so; under Wayland, and
-    /// unmarked, it is applied.
+    /// Backlog 5500: under the X11 backend the text scale the X11 font size holds resolves as 1.0,
+    /// the text as large as without a scale and the accessibility preferences saying so; under
+    /// Wayland, and where none is held, it is applied.
     #[test]
-    fn a_marked_text_scale_resolves_as_one_on_x11() {
+    fn a_text_scale_the_x11_font_holds_resolves_as_one_on_x11() {
         use crate::query::DisplayBackend;
 
         for preset in [Preset::Adwaita, Preset::KdeBreeze] {
@@ -2512,14 +2512,14 @@ mod tests {
             let plain = size(&ThemeContext::light());
             let scaled = size(&ThemeContext::light().with_text_scale(2.0));
             assert!(scaled > plain, "{preset:?}");
-            let mut marked = ThemeContext::light().with_text_scale(2.0);
-            marked.text_scale_in_x11_font = true;
-            let x11 = marked.clone().with_display_backend(DisplayBackend::X11);
-            let wayland = marked.with_display_backend(DisplayBackend::Wayland);
-            let unmarked = x11.clone().with_text_scale(2.0);
+            let mut held = ThemeContext::light().with_text_scale(2.0);
+            held.x11_font_text_scale = Some(2.0);
+            let x11 = held.clone().with_display_backend(DisplayBackend::X11);
+            let wayland = held.with_display_backend(DisplayBackend::Wayland);
+            let zoomed = x11.clone().with_text_scale(4.0);
             assert_eq!(size(&x11), plain, "{preset:?}");
             assert_eq!(size(&wayland), scaled, "{preset:?}");
-            assert_eq!(size(&unmarked), scaled, "{preset:?}");
+            assert_eq!(size(&zoomed), scaled, "{preset:?}");
             let resolved = theme.resolve(&x11);
             assert_eq!(resolved.context.text_scale, 1.0);
             assert_eq!(resolved.context.display_backend, x11.display_backend);
@@ -2622,19 +2622,22 @@ mod tests {
     /// The design ruling on the class (d) items, items 19 and 18: kde-breeze states that its busy
     /// bar's stripes move whatever the motion preference is (kde-more.md K56, K110), in the
     /// reading direction (K56; K532) and that a full-screen window has no title bar (K107);
-    /// windows-11 that its bar moves too (windows.md E101), and the macOS presets that their busy
-    /// bar runs on under Reduce Motion (macos.md E49); no other bundled preset states any of them.
+    /// adwaita that its bar moves too (gnome.md E74) and that a full-screen window keeps its
+    /// header bar (E16); windows-11 that its bar moves too (windows.md E101), and the macOS
+    /// presets that their busy bar runs on under Reduce Motion (macos.md E49); no other bundled
+    /// preset states any of them.
     #[test]
     fn the_busy_bar_s_motion_and_the_full_screen_title_bar_are_stated_where_read() {
         for preset in Preset::ALL {
             for ctx in [ThemeContext::light(), ThemeContext::dark()] {
                 let t = Theme::preset(*preset).resolve(&ctx);
                 let kde = *preset == Preset::KdeBreeze;
+                let gnome = *preset == Preset::Adwaita;
                 let windows = *preset == Preset::Windows11;
                 let macos = matches!(preset, Preset::MacosMonterey | Preset::MacosTahoe);
                 assert_eq!(
                     t.progress_bar.indeterminate_ignores_motion,
-                    (kde || windows || macos).then_some(true),
+                    (kde || gnome || windows || macos).then_some(true),
                     "{preset:?}"
                 );
                 assert_eq!(
@@ -2644,7 +2647,7 @@ mod tests {
                 );
                 assert_eq!(
                     t.window.fullscreen_title_bar,
-                    kde.then_some(false),
+                    (kde || gnome).then_some(gnome),
                     "{preset:?}"
                 );
             }
@@ -2665,7 +2668,7 @@ mod tests {
                     (t.timings.double_click_ms, t.timings.row_reveal_wait_ms()),
                     match preset {
                         Preset::KdeBreeze => (Some(400), Some(500)),
-                        // windows.md W-31; no wait (E42)
+                        // windows.md W-70; no wait (E42)
                         Preset::Windows11 => (Some(500), None),
                         Preset::MacosMonterey | Preset::MacosTahoe => (Some(500), None),
                         _ => (None, None),

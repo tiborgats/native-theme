@@ -158,6 +158,7 @@ pub struct ThemeSubscription {
     shutdown_tx: Option<mpsc::Sender<()>>,
     thread: Option<JoinHandle<()>>,
     platform_shutdown: Option<Box<dyn FnOnce() + Send>>,
+    diagnostics: Vec<crate::DiagnosticEntry>,
 }
 
 impl std::fmt::Debug for ThemeSubscription {
@@ -169,11 +170,21 @@ impl std::fmt::Debug for ThemeSubscription {
                 "platform_shutdown",
                 &self.platform_shutdown.as_ref().map(|_| "..."),
             )
+            .field("diagnostics", &self.diagnostics)
             .finish()
     }
 }
 
 impl ThemeSubscription {
+    /// What the watcher runs without: one entry for each notification it
+    /// watches by and the system refused to send, whose changes are then not
+    /// reported. Only Windows' watcher starts so; the others fail to start, or
+    /// have all of theirs.
+    #[must_use]
+    pub fn diagnostics(&self) -> &[crate::DiagnosticEntry] {
+        &self.diagnostics
+    }
+
     /// Create a new `ThemeSubscription` from a shutdown channel, thread handle,
     /// and optional platform-specific shutdown action.
     ///
@@ -198,7 +209,15 @@ impl ThemeSubscription {
             shutdown_tx: Some(shutdown_tx),
             thread: Some(thread),
             platform_shutdown,
+            diagnostics: Vec::new(),
         }
+    }
+
+    /// The same subscription with these [`diagnostics`](Self::diagnostics).
+    #[cfg(any(test, all(target_os = "windows", feature = "windows")))]
+    pub(crate) fn with_diagnostics(mut self, diagnostics: Vec<crate::DiagnosticEntry>) -> Self {
+        self.diagnostics = diagnostics;
+        self
     }
 
     /// Create a `ThemeSubscription` for a watcher without a thread: dropping
@@ -209,6 +228,7 @@ impl ThemeSubscription {
             shutdown_tx: None,
             thread: None,
             platform_shutdown: Some(platform_shutdown),
+            diagnostics: Vec::new(),
         }
     }
 }
@@ -466,11 +486,13 @@ impl Debounce {
 /// and the `org.gnome.desktop.interface`, `org.gnome.desktop.wm.preferences`
 /// and `org.gnome.desktop.a11y.interface` keys the reader reads; on macOS
 /// the appearance, system-colour, scroller-style and accessibility-display
-/// notifications; on Windows `UISettings::ColorValuesChanged`,
-/// `TextScaleFactorChanged`, `AdvancedEffectsEnabledChanged` and
-/// `AutoHideScrollBarsChanged`, by which a change of high contrast arrives
-/// too. The settings no event reports are [`UnwatchedSettings`]', which an
-/// application compares at each activation. One change can raise several notifications, so the
+/// notifications; on Windows `UISettings::ColorValuesChanged`, by which a
+/// change of high contrast arrives too, `TextScaleFactorChanged`,
+/// `AdvancedEffectsEnabledChanged` and `AutoHideScrollBarsChanged`. Of the last
+/// it is not verified that it comes, so whether scroll bars hide is one of
+/// [`UnwatchedSettings`]' settings too: those no event reports, which an
+/// application compares at each activation. An event Windows refuses is named
+/// in [`ThemeSubscription::diagnostics`]. One change can raise several notifications, so the
 /// callback fires once per burst, 300 ms after the last, and at the latest 2000 ms after the
 /// first should they never pause for 300 ms.
 ///
@@ -799,6 +821,9 @@ mod tests {
             "UISettings.AdvancedEffectsEnabled",
             "AdvancedEffectsEnabledChanged",
         ),
+        // Not verified that it comes in an unpackaged process
+        // (`tests/windows_settings.rs`), so the setting is one of
+        // `UnwatchedSettings`' too.
         (
             "windows",
             "UISettings.AutoHideScrollBars",
@@ -1006,6 +1031,10 @@ mod tests {
         });
 
         let watcher = ThemeSubscription::new(tx, thread_handle, None);
+        assert!(watcher.diagnostics().is_empty());
+        let refused = vec![crate::DiagnosticEntry::new("watcher", "refused".to_owned())];
+        let watcher = watcher.with_diagnostics(refused.clone());
+        assert_eq!(watcher.diagnostics(), refused);
         // Drop the watcher -- should signal shutdown and join thread
         drop(watcher);
         // If we get here, the thread was joined successfully (did not hang)
