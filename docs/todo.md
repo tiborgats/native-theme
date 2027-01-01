@@ -78,6 +78,10 @@ not look for one.
       (`typography.rendering`), and its reader reads no ClearType setting, as WinUI's text stays greyscale with
       ClearType on (measured/windows-rows.md W-42: ClearType level 1, RGB, no coloured pixel; W-31: smoothing
       type 2). Not measured: WinUI's text with ClearType switched off.
+      *2027-01-01 (0.8.4's close-out):* GNOME's part is built (unit G3: hinting, antialiasing and the pixel order
+      from the portal), Windows' is settled above, macOS' coverage is stated. iced has no setting of its own for any
+      of the three (its README's *Limits*), egui for two. Left: WinUI's text with ClearType switched off, a Windows
+      run.
 
 ### Segmented control: the join and the divider
 
@@ -132,6 +136,9 @@ not look for one.
       blink time (`docs/archive/todo_v0.7.2_caret-blink-spec.md` C.3), a
       source the watcher hears no change of either; which message Windows
       sends for it was not read.
+      *2027-01-01 (0.8.4's close-out):* built: the watcher hears high contrast, the colours and the animations
+      through `UISettings` and the reader reads no source it does not watch (unit W4, `UnwatchedSettings`), and the
+      showcases use it (unit W5). Left: its step in the Windows CI, never run green; then this entry closes.
 - [ ] [measure 0.8.4] (backlog 322) **macOS watcher: check on a Mac which center posts the
       colour and scroller notifications.** The watcher observes
       `NSSystemColorsDidChangeNotification` and
@@ -141,6 +148,7 @@ not look for one.
       the accent colour and "Show scroll bars" in System Settings with an
       application running its main run loop, and see that the callback
       fires (`native-theme/src/watch/macos.rs` `registrations`).
+      *2027-01-01 (0.8.4's close-out):* waits for a Mac run.
 - [ ] [measure 0.8.4] (backlog 331) **iced on macOS: the watcher started from iced's executor
       thread.** The iced connector's `theme_changes()` (feature `watch`)
       calls `native_theme::watch::on_theme_change` inside its subscription's
@@ -157,6 +165,7 @@ not look for one.
       on a Mac in the System colour mode, change the appearance and the
       accent in System Settings, and see the showcase follow (the CI macOS
       leg or the maintainer).
+      *2027-01-01 (0.8.4's close-out):* waits for a Mac run, the same one as the entry above.
 
 ### platform-facts: macOS vertical padding is measured outside the border
 
@@ -191,6 +200,8 @@ not look for one.
       the title rect sits 2 below the top and 2 above the bottom of the
       21-tall field on macOS 14.8.9 (`docs/platform-facts.md:1214`), from the
       outer edge again, so its border's share is open as the other two's.
+      *2027-01-01 (0.8.4's close-out):* waits for a Mac run that reads the border and the padding of the button, the
+      field and the tab apart (docs/platform-facts.md, §2.3, §2.4 and §2.11).
 
 ### Presets: a spinner stroke width platform-facts does not give
 
@@ -269,7 +280,7 @@ not look for one.
 model, the platform presets and the three connectors
 (`docs/platform-facts.md` §2.11, §2.5, §2.27, §2.29). Left open:
 
-- [ ] [error 0.8.4] (backlog 789) **gpui Textarea padding below upstream's editor padding.** gpui-component
+- [ ] [toolkit] (backlog 789) **gpui Textarea padding below upstream's editor padding.** gpui-component
       pads a multi-line field's editor by its `Size`'s `input_px` / `input_py`
       in render (`input/input.rs:531-541`), and a `Textarea` offers no size
       (Medium: 10 across, 8 down). `geometry::text_area` pads the root by the
@@ -302,6 +313,9 @@ model, the platform presets and the three connectors
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). KDE's 6 is built (gpui
       round 26, test `the_text_areas_text_sits_6_in_across_and_down`); what is left (a side below `XSmall`'s 4,
       adwaita's 0) is a 0.8.4 preset's and needs a seam upstream.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* `widgets::TextField`'s area has the
+      theme's own padding, adwaita's 0 too (unit P2). gpui-component's `Textarea` keeps its 4 across: it has no size
+      and no padding of the editor for an application to set.
 - [ ] [error 0.8.5] (backlog 829) material-3's and ios-13's group box: both unstated, as `[error 0.8.4] (backlog
       829)` says.
 
@@ -400,6 +414,8 @@ model, the platform presets and the three connectors
       200 % display give. Measure on T1's CI legs or a real machine, then
       adopt `.scale(f32)` on both loaders (and the connectors' window scale)
       or record that it is not needed.
+      *2027-01-01 (0.8.4's close-out):* waits for a Mac run (the raster's pixels at scale 2) and a Windows run (a
+      glyph at 150 % and 200 %).
 
 ### Segoe Fluent icons as SVG outlines
 
@@ -422,7 +438,7 @@ model, the platform presets and the three connectors
 
 ### Presets: values the M8 T15 platform-facts rows disagree with
 
-- [ ] [measure 0.8.4] (backlog 1243) From M8 T15 (2026-10-17): the 49 rows T15 added to
+- [ ] [error 0.8.5] (backlog 1243) From M8 T15 (2026-10-17): the 49 rows T15 added to
       `docs/platform-facts.md` (the state colours of §2.3–§2.28, the toolbar's
       and the list's border, the progress bar's and the sidebar's padding)
       and its re-sourced §2.16 edge cells disagree with these preset values.
@@ -703,6 +719,10 @@ model, the platform presets and the three connectors
       app-defined and unstated. The three sidebar-padding clauses above are
       fixed, and the gpui showcase's two side-panel tests take the panel's
       padding from the theme. The rest of this item stays open.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; 0.8.4's close-out):* the desktops' items are done: the
+      values named here, read again in the light snapshots, are the rows' (adwaita's layers of the text colour,
+      windows-11's disabled fills and borders, and on macOS what the runs read in the place of the values without
+      a source). Left is material-3's item.
 
 ### Material: a toolbar button's states
 
@@ -935,17 +955,6 @@ KColorScheme 8bb948c4, to be re-pinned to the release tags `platform-facts.md` u
 The gap map's cross-check (pass 2, 2026-10-28) found more; `platform-facts.md` lines are at
 caeddd6b, each platform file's *Cross-check* section has the detail.
 
-- [ ] [measure 0.8.4] (backlog 2342) **macOS.** (1) `platform-facts.md:1622` says the 12–15 pop-up button casts
-      no shadow, and `:1644` the same of the selected segment; the gap map (MAC-X01,
-      MAC-SG02) finds both, and the cells were likely read from the non-key render, which
-      cannot show them; settle them on the macOS 14 key-window render (the review of
-      2026-10-28 found the pop-up's alpha fading below its bezel like the push button's,
-      which `platform-facts.md` calls a soft shadow). (2) `:1236`, no
-      checkbox shadow on 12–15, was never measured on a 12–15 render. (3) The reader does
-      not read `NSColor.shadowColor` for `defaults.shadow_color`
-      (`native-theme/src/macos.rs:157` at caeddd6b), and the sidebar's width is readable
-      at run time (MAC-SB09†). (4) `:1568` gives the 12–15 dialog icon 64 px with no
-      source (MAC-IC04†).
 - [ ] [error 0.8.5] (backlog 2363) **Material has a scrollbar.** Compose Material 3 draws one
       (`Scrollbar.kt`, `NonInteractiveScrollbarDefaults` at `:119-148`, androidx
       1e677685), against `platform-facts.md:1304-1311` and the gap map's "M3 has no
@@ -972,7 +981,7 @@ macos-monterey 5 → 4, macos-tahoe 6 → 5 (`docs/archive/todo_v0.7.2_egui-0.37
 `defaults.border.corner_radius`. What would decide whether the connector draws the
 theme's radius past egui's cap, with a check box of its own in the widgets crate:
 
-- [ ] [error 0.8.4] (backlog 2424) The check-box radius rule in `docs/inheritance-rules.toml`: a check
+- [ ] [error 0.8.5] (backlog 2424) The check-box radius rule in `docs/inheritance-rules.toml`: a check
       box without a radius of its own inherits `defaults.border.corner_radius`
       (`"corner_radius.inherits_from"`), while the desktops' sources give the box a
       radius of its own: GNOME's `$check_radius` 6 against the button's 9 (libadwaita
@@ -990,10 +999,13 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       `native-theme-egui-widgets` that draws the theme's radius is built then (E7
       (c)); see also the `[upstream]` draft under *native-theme-egui connector*,
       "egui's check-box radius cap".
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* every desktop preset states
+      `checkbox.indicator.corners` with its row, and a palette changes colours alone, so the question is left for
+      ios-13.
 
 ### platform-facts: a search match's emphasis
 
-- [ ] [error 0.8.4] (backlog 2461) gpui-component 0.10.0 draws the matched part of a searchable row's
+- [ ] [toolkit] (backlog 2461) gpui-component 0.10.0 draws the matched part of a searchable row's
       title (`highlight_matches` on `Select`, `Combobox` and `Command`) in one
       colour, `list_highlight_foreground`, on a row at rest, hovered and selected
       (`src/label.rs:264-275`). The gpui connector gives it the resting text colour,
@@ -1014,6 +1026,10 @@ theme's radius past egui's cap, with a check box of its own in the widgets crate
       `colors.find_highlight` (K71; test `search_filters_and_highlights`, `widgets/tests/drop_down.rs`,
       52fa28240). Left: the other desktops' emphasis in the facts, and gpui-component's own `Select`, `Combobox`
       and `Command`.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* the connector's drop-down has no search,
+      and iced's `widgets::match_highlighted` and egui-widgets' `highlight_matches` draw the match on
+      `colors.find_highlight`. Left is the kit's own searchable `Select` and `Combobox`, which hand out no colour
+      for the matched part.
 
 ---
 
@@ -1259,6 +1275,9 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
       *2027-01-01 (unit F1):* the popup's panel is windows.md E88 on Windows; GNOME has no date field, a calendar in a
       popover stands on the popover's panel (gnome.md E60); macOS's panel was not read (macos.md E38). Left: the
       presets, units W1 and G2, and iced, unit I1.
+      *2027-01-01 (0.8.4's close-out):* the presets of GNOME and Windows state the calendar's popup or the panel it
+      stands on. Left: AppKit's calendar overlay, which no capture shows (macos.md E38), a Mac run; and then iced's
+      fallback.
 - [ ] [wish] (KDE K823) presets/kde.rs, `timings.key_repeat_delay_ms` and `key_repeat_interval_ms`: the delay before a held key repeats is
       KWin's, not a Qt hint (K823), so kde-breeze states none; nor the interval (core round 63, the review of round 62, S2): offscreen Qt
       reads its own rate, 30 a second, not the rate a KWin session sends its clients. A virtual KWin (kwin_wayland 6.8.4
@@ -1449,6 +1468,9 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       kde-breeze too. Crates: native-theme, gpui; size S; checked: the sweep; release in the sorting: 0.8.3.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). `XSMALL_RATIO`,
       `SMALL_RATIO` and `LARGE_RATIO` stand in `widgets/spinner.rs` at v0.8.2.
+      *2027-01-01 (0.8.4's close-out):* still so: `widgets/spinner.rs` multiplies the diameter by the three ratios,
+      where the presets now state a least and a greatest size (`spinner.min_diameter`, `spinner.max_diameter`). To
+      decide: a small and a large spinner take those, or the toolkit's own sizes.
 - [ ] [error 0.8.4] (gpui sweep F13) The showcase's toolbar row pads by `layout.container_margin`, else 8, and spaces
       its items by `layout.widget_gap`, else 4, where `toolbar.bar` states no padding side and `toolbar.item_gap` is
       unstated (`examples/showcase-gpui/demo.rs` `toolbar`, `TOOLBAR_PADDING`, `TOOLBAR_GAP`; the Basic page's
@@ -1457,6 +1479,9 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       material-3. Crate: gpui (the showcase); size S; checked: the sweep; release in the sorting: 0.8.3.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). showcase-gpui `demo.rs`
       has `TOOLBAR_PADDING` 8 and `TOOLBAR_GAP` 4 at v0.8.2, used as now.
+      *2027-01-01 (0.8.4's close-out):* GNOME, Windows and KDE state the bar's padding and the gap. Left: macOS'
+      padding of `toolbar.bar`, which a Mac run reads; until then the showcase's 8 stands there. The phones' part is
+      0.8.5's.
 
 - [ ] [wish] (backlog 2666) Key the icon tables by `gpui_kit_assets::IconName` (gpui-kit 0.6.1:
       `ALL`, `PartialEq`, `Debug`, `Hash`) so the hand audit and the
@@ -1469,7 +1494,7 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       and has 107 names: 1.0.0 adds `WholeWord` (`icons/whole-word.svg`, the editor's search), which the move maps
       (rationale M5); a table keyed by `ALL` would still need the wildcard arm a non-exhaustive enum asks.
 
-- [ ] [error 0.8.4] (backlog 2704) **File the gpui-fast issue: `Window::painted_quads()` omits
+- [ ] [toolkit] (backlog 2704) **File the gpui-fast issue: `Window::painted_quads()` omits
       what a rounded clip and a scroll layer paint.** For the maintainer to
       file on longbridge/gpui-fast (an agent files nothing). Under
       `test-support`, gpui-fast 0.1.10's `painted_quads()` (`src/window.rs:2925`)
@@ -1509,6 +1534,9 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       groups opened and closed at `:58-80`). The tests' descent is
       `connectors/native-theme-gpui/src/widgets/scene_read.rs` (`scene_quads`,
       `scene_underlines`), which both test modules include.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* our side is done: the tests read a
+      scroll layer as the frame without it (unit S6, test `a_scroll_layer_is_read_as_the_frame_without_it`). Left:
+      the issue, the maintainer's to file.
 
 - [ ] [wish] (backlog 2779) **The gpui showcase keeps little of GPUI Fast's reuse.** Every
       Widget Info record is an update of the `InfoRegistry` entity made
@@ -1547,7 +1575,7 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       bodies as in 0.1.10; `Window::layout_stats` is `src/fast/stats.rs:241`. The
       counts above were not taken again.
 
-- [ ] [error 0.8.4] (backlog 2816) **File the gpui-kit issue: gpui-pre clips a rounded box's
+- [ ] [toolkit] (backlog 2816) **File the gpui-kit issue: gpui-pre clips a rounded box's
       children to a rectangle.** For the maintainer to file on
       longbridge/gpui-kit (an agent files nothing). gpui-pre 0.3.9's content
       mask is a rectangle (`ContentMask`, `src/window.rs:2226-2234`: "only
@@ -1609,6 +1637,9 @@ reviews/design-probes-p1p8.md, the figures in the row. Read at the egui lane's h
       says "only rectangular content masks are supported" (`src/window.rs:2544-2552`, the
       words at `:2545`), and gpui-fast 0.1.20's lines hold (`src/style.rs:743`, the file
       unchanged from 0.1.16; `src/fast/rounded_clip.rs:68-70`).
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* with `widgets` the connector cuts a
+      list's rows itself (test `on_official_gpui_no_scrolled_list_row_shows_past_the_frames_curve`). Left: the
+      issue, the maintainer's to file.
 - [ ] [wish] (backlog 2878) **File the gpui-kit issue: a non-panicking
       `TextSystem::try_resolve_font`.** For the maintainer to file on
       longbridge/gpui-kit (an agent files nothing); gpui-pre is a snapshot of
@@ -1834,7 +1865,7 @@ connectors/native-theme-gpui/README.md*.
       from `accessibility_label`. The `Combobox`'s half is done: `geometry::combobox` carries the text's colour. Test,
       written and not compiled: `a_check_boxs_label_is_in_the_stated_colour` (`widgets/tests/toggles.rs`). limits.md:
       "The kit's own widgets (unit P10, 2027-01-01)".
-- [ ] [measure 0.8.4] (backlog 3077) `WindowBorder`'s shadow is a literal: no theme value reaches the
+- [ ] [toolkit] (backlog 3077) `WindowBorder`'s shadow is a literal: no theme value reaches the
       two-layer black shadow it draws below the frame in its `render`.
       *GPUI Kit 0.8.1 (2026-10-27, G4):* still so. gpui-component 0.8.1's `render`
       picks the frame colour from two literals by `is_dark()` at
@@ -1858,6 +1889,8 @@ connectors/native-theme-gpui/README.md*.
       `the_windows_shadow_is_the_toolkits_under_every_theme` (`widgets/tests/window_shadow.rs`, GPUI Fast on Linux).
       Where both pass as written, this entry becomes `[toolkit]`; where the sliver is gone, the plugin is ours to
       build.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; 0.8.4's close-out):* both trials of the entry passed as
+      written on GPUI Fast: the frame can be cut, and the kit's shadow stays at the round corners.
 - [ ] [toolkit] (backlog 3089) a placeholder colour for `Input`. `Input::render` rebuilds the editor
       style from the theme on every frame and hands it `muted_foreground`
       (`input/input.rs:496-499`), which gpui-base paints the placeholder with
@@ -1970,17 +2003,7 @@ connectors/native-theme-gpui/README.md*.
       `widgets::Button` draws the theme's.
       *2027-01-01 (unit P10 of 0.8.4):* an `Icon` given to a `Button` as a child keeps its own size; `Button::icon` is
       what drops it. limits.md: "The kit's own widgets (unit P10, 2027-01-01)".
-- [ ] [measure 0.8.4] (backlog 3183) Whether any platform scales a control's corner radius with its control
-      size. platform-facts records one `border.corner_radius` per widget on all
-      four platforms (§2.3 and the per-widget tables), and records size classes
-      only for *dimensions* — NSTextField 22/19/17, NSSwitch 38x22/32x18/26x15,
-      NSPopUpButton 21/18/15/24. On macOS the bezel corners are baked into
-      CoreUI `.car` artwork with no queryable constant (`:1343`), so a
-      size-dependent radius there is unmodelled rather than known to be absent.
-      If one exists, `ResolvedBorderSpec` would need a per-size radius and
-      `geometry::button` / `input_group_button` would follow it; today both
-      restore the widget's single radius, which is what the model carries.
-- [ ] [error 0.8.4] (backlog 3222) `TabVariant::Outline` hovers with `tokens.secondary_hover`, the *button*
+- [ ] [toolkit] (backlog 3222) `TabVariant::Outline` hovers with `tokens.secondary_hover`, the *button*
       hover (`tab/tab.rs:233` in gpui-component 0.8.0, `:187` in 0.7.3); every
       preset has a different
       `tab.hover_background` (Breeze: `#dee0e2` against the button's
@@ -1994,6 +2017,8 @@ connectors/native-theme-gpui/README.md*.
       *GPUI Kit 0.9.1 (2026-11-17):* still so; `TabVariant::Outline` hovers with
       `tokens.secondary_hover` (gpui-component 0.9.1 `src/tab/tab.rs:233`), and
       `TabVariant::Folder`'s hover is the inset fill in `tokens.secondary` (`:1015`).
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* a `TabBar` takes no hover of the
+      caller's; `widgets::TabBar` draws the theme's own.
 - [ ] [wish] (backlog 3260) a styled `Theme` scrollbar-style override honoured by `base_theme()`
       (would make the connector's re-apply observer unnecessary)
       *GPUI Kit 0.9.1 (2026-11-17):* still so; `base_theme()` builds the Base layer's
@@ -2144,7 +2169,7 @@ connectors/native-theme-gpui/README.md*.
       `with_list_style`) can be kept clear of the bar with `geometry::scrollbar_gutter`, as the showcase does. Left is
       `Command`: its list takes no style (`src/command/state.rs`). None of the four gives the bar a place beside its
       content. limits.md: "The kit's own widgets (unit P10, 2027-01-01)".
-- [ ] [error 0.8.4] (backlog 3432) a right-clicked `Tree` row shows the hover text colour without the
+- [ ] [toolkit] (backlog 3432) a right-clicked `Tree` row shows the hover text colour without the
       hover fill: gpui-component 0.7.3 marks the row right-clicked after the
       application's `render_item` closure built it
       (`.secondary_selected(entry_state.is_right_clicked())`, `tree.rs:90-92`),
@@ -2176,6 +2201,8 @@ connectors/native-theme-gpui/README.md*.
       row after it (`:99-101`), its context menu is `:105`, its scrollbar `:132`, and
       its `src/list/list_item.rs:190`, `:227-233` hold; gpui-base 0.9.1's `Tree` keeps
       `src/tree.rs:183`, `:188`, `:196` and `:458`.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* with `widgets` the connector's own row
+      shows the right press (unit S2). Without them `TreeState` does not tell which row was right-clicked.
 - [ ] [wish] (backlog 3464) element hooks on the surfaces upstream builds itself, so an
       application can attach an id, a hover handler or a debug selector to
       them (found 2026-09-23 by v0.5.9 Task 12). A `SettingGroup` is not an
@@ -2490,116 +2517,6 @@ the gap — closing it is a change, and each wants its own decision.
       hovered element's identity (M9b T7), not the innermost instance under
       the pointer.
 
-- [ ] [measure 0.8.4] (backlog 4421) **Follow-up plan: the other sizing fields a platform leaves
-      unstated.** The v0.5.9 unstated-sizes plan
-      ([rationale](archive/todo_v0.5.9_unstated-sizes-and-chrome-ux-rationale.md)
-      §7) made padding, `toolbar.bar_height` and `toolbar.item_gap` follow
-      platform-facts, with a gate. Every other sizing field still carries
-      numbers where platform-facts states **(none)**, a range, a preset's own
-      choice, or no number at all. Each needs its own connector decision,
-      e.g. what a builder does without a minimum height or a dialog bound,
-      and `bar_height`'s change to `Option` is the pattern. The plan's audit
-      (Table B, 2026-09-23) found these; the values are unchanged since but where a row says done, and
-      were the same in each `-live` twin until M1-T4-01 removed them:
-
-      | Field | Platform-facts cell | Stated by |
-      |---|---|---|
-      | `button.min_width` | macOS, Windows (none); GNOME "none" (§2.3) | macos-monterey, windows-11, adwaita 64 |
-      | `button.min_height` | KDE (none), sizes to content (§2.3) | kde-breeze 32. Also Windows: platform-facts "27 (derived)" against windows-11 32 and the reader's 32, a value mismatch |
-      | `input.min_height` | KDE (none) (§2.4) | kde-breeze 32 |
-      | `menu.row_height` | KDE (none), sizes to font (§2.6) | done 2026-09-24: kde-breeze's 28 removed, and the gate checks the field (D3 of docs/archive/todo_v0.5.9_pre-merge-fixes.md) |
-      | `menu.row_height` | Windows per context: touch 31, mouse 23 (§2.6) | done 2026-09-24: windows-11 and the reader state the mouse context's 23, and the gate checks the field (D3 of docs/archive/todo_v0.5.9_pre-merge-fixes.md) |
-      | `tooltip.max_width` | KDE "(none) — preset: 300"; GNOME "(none) — preset: 360" (§2.7) | kde-breeze 300, adwaita 360 |
-      | `scrollbar.groove_width` | GNOME "slider: 8 + margins", no total; macOS per context, legacy 15 / overlay 16 (§2.8, the macOS 14.8.9 probe) | adwaita 12; macos-monterey 16, the overlay context's, which it states. The macOS reader's fixed 15 (the legacy context's) went in M2a Step 8a; since M4 T24 (e6c5c737) the reader writes AppKit's `scrollerWidth(for: .regular, scrollerStyle:)` for the user's style, with `overlay_mode`. Under the legacy style the merged theme mixes styles: the reader's groove 15 and overlay off beside the preset's overlay thumb 7 and transparent track; no source gives the legacy thumb or track (see `scrollbar.thumb_width`) |
-      | `scrollbar.thumb_width` | macOS per context; Windows "↕ `SM_CXVSCROLL` (same)" (§2.8) | macos-monterey 7 (the macOS reader's 7 went in M2a Step 8a); windows-11 6 against the API value. Under the legacy style the macOS theme keeps the overlay thumb 7 and the preset's transparent track beside the reader's groove 15 (M4 T24's preset-validator run): fixing it needs the legacy scroller's knob rectangle in the OS probe and a source for the legacy track colour |
-      | `scrollbar.min_thumb_length` | Windows `SM_CYVTHUMB` (§2.8) | windows-11 17 |
-      | `slider.tick_mark_length` | GNOME (none), no ticks (§2.9) | adwaita 4 |
-      | `progress_bar.min_width` | macOS, Windows, KDE (none) (§2.10) | macos-monterey 100, windows-11 100, kde-breeze 6 (the KDE reader's comment says "Preset provides the value") |
-      | `tab.min_width` | macOS (none); GNOME "none" (§2.11) | macos-monterey, adwaita 64 (windows-11 states WinUI's 100 since M2b Step 7, §2.11) |
-      | `list.row_height` | KDE (none); GNOME per context, rich list 32 / plain list none (§2.15) | done 2026-09-24: kde-breeze's 28 and adwaita's 34 removed, and the gate checks the field (D3 of docs/archive/todo_v0.5.9_pre-merge-fixes.md) |
-      | `splitter.divider_width` | GNOME per context, 1 / 5 (§2.17) | adwaita 1. (The macOS mismatch closed: AppKit's 9 in facts and preset since M2a Step 7, the reader's constant gone in Step 8a) |
-      | `layout.widget_gap` | Windows, Material (none) (§2.20) | windows-11 6, material-3 6 |
-      | `layout.container_margin` | macOS, Windows, Material (none) (§2.20) | macos-monterey 8, windows-11 6, material-3 6 |
-      | `layout.window_margin` | Windows, Material (none) (§2.20) | windows-11 10, material-3 10 |
-      | `layout.section_gap` | Windows, KDE, Material (none) (§2.20) | windows-11 18, kde-breeze 18, material-3 18 |
-      | `dialog.min_width` / `max_width` / `min_height` / `max_height` | macOS and KDE all (none); GNOME min and max height (none), max width per context 372 / wide 600 (§2.22) | macos-monterey and kde-breeze 320/560/140/600; adwaita min height 140, max height 600 |
-      | `dialog.icon_size` | Windows, GNOME (none) (§2.22) | windows-11, adwaita 32. Done for KDE 2026-11-14: §2.22 gives KDE 64, which kde-breeze states (811bee05) |
-      | `spinner.min_diameter` | KDE, GNOME (none) (§2.23) | kde-breeze, adwaita 16 |
-      | `spinner.stroke_width` | macOS, KDE, GNOME (none) (§2.23) | macos-monterey, kde-breeze, adwaita 2 |
-      | `combo_box.min_height` | KDE (none); GNOME a derivation, "← button min-height (24+pad)" (§2.24) | kde-breeze 32, adwaita 34 |
-      | `combo_box.min_width` | macOS, KDE, GNOME (none) (§2.24) | macos-monterey, kde-breeze, adwaita 120 |
-      | `combo_box.arrow_icon_size` | macOS: a chevron measured 6 × 10, not a square (§2.24) | macos-monterey 17 |
-      | `combo_box.arrow_area_width` | macOS range ~16–18; GNOME (none) (§2.24) | done 2026-09-24: both removed, and the gate checks the field (docs/archive/todo_v0.5.9_pre-merge-fixes.md) |
-      | `segmented_control.segment_height` | Windows (none); KDE the tab bar as proxy (§2.25). GNOME now gives 28 (`AdwToggleGroup`, `docs/platform-facts.md:1638`, since 0c7bde37), adwaita's value | windows-11 28, adwaita 28, kde-breeze 30 |
-      | `segmented_control.separator_width` | GNOME (none) (§2.25) | adwaita 1. Done for Windows 2026-10-26: §2.25 gives WinUI's none drawn, which windows-11 states as 0 (49e9703e) |
-      | `expander.header_height` | macOS, KDE (none) (§2.27) | macos-monterey 40, kde-breeze 40 |
-      | `defaults.icon_sizes.small` | macOS range, "sidebar: 16–20pt" (§2.1.8) | macos-monterey 16 |
-      | `defaults.icon_sizes.large` | macOS (none) (§2.1.8) | macos-monterey 32 |
-      | `defaults.icon_sizes.dialog` | macOS, Windows (none); GNOME "(none) — 48 (GTK3 legacy)" (§2.1.8) | macos-monterey, windows-11, adwaita 22 |
-      | `defaults.icon_sizes.panel` | macOS, Windows, GNOME (none) (§2.1.8) | macos-monterey, windows-11, adwaita 20 |
-      | `defaults.icon_sizes.toolbar` | macOS per context, "32pt (reg) / 24 (sm)" (§2.1.8) | macos-monterey 24, the small mode rather than the regular default |
-
-      `macos-tahoe` (M2a Step 9) carries `macos-monterey`'s number, marked
-      "no macOS 26 source" in the file, in these macOS rows above:
-      `button.min_width` 64, `scrollbar.thumb_width` 7,
-      `progress_bar.min_width` 100, `tab.min_width` 64, the dialog bounds
-      320/560/140/600, `spinner.stroke_width` 2, `combo_box.min_width` 120,
-      `combo_box.arrow_icon_size` 17 (the chevron measures 7 × 10.5 on macOS
-      26, `docs/platform-facts.md:1619`, not a square either),
-      `expander.header_height` 40 and the icon sizes small 16, large 32,
-      dialog 22 and panel 20; it makes
-      `macos-monterey`'s choice of the small toolbar mode, 24 (the cell's
-      macOS 26 tag: "same"). It does not carry `scrollbar.groove_width`:
-      macOS 26 reports `scrollerWidth` 17 in both modes
-      (`docs/platform-facts.md:1307`), which `macos-tahoe` states; and it
-      leaves `layout.container_margin` unstated. It carries the same way,
-      wherever else the model requires a number that no source gives for
-      macOS 26: `focus_ring_offset` -1, `border.corner_radius_lg` 10 (Tahoe's
-      window radii are larger per third-party measurements,
-      `docs/platform-facts.md:177`; not adopted, no API gives them),
-      `border.line_width` 0.5, `border.shadow_enabled`,
-      `button.icon_text_gap` and `menu.icon_text_gap` 4, `tooltip.max_width`
-      300, `scrollbar.min_thumb_length` 40, `tab.min_height` 24,
-      `segmented_control.separator_width` 1, `expander.arrow_icon_size` 13,
-      `dialog.button_gap` 12 and `icon_size` 64, and the link's underline and
-      transparent fills. It carries the same way, marked, six values the
-      model would otherwise inherit from a safety net known to be the wrong
-      kind: `scrollbar.track_color` (transparent), `menu.icon_size` 16, the
-      expander's `shadow_enabled` (false), the tooltip's colours,
-      `sidebar.background_color` and `button.hover_background` (the inherited
-      opaque window colour would hide the translucent button on hover); and
-      two that would fall back to a value of another kind: `dialog.title_font`
-      (13 pt Bold, against the inherited regular weight) and
-      `segmented_control.active_background` (against the inherited accent)
-      (`docs/archive/todo_v0.7.0_code-review-findings.md`, M2a Steps 8-12).
-
-      The Icons page's Icon Sizes section already marks the unsourced icon
-      sizes (panel 20, dialog 22, macOS large 32). Outside sizing, KDE's
-      `defaults.border.corner_radius_lg` is "(none) — preset" (§2.1.6) while
-      kde-breeze states 8. Two value mismatches the audit noticed and did
-      not follow: adwaita's `checkbox.indicator_width` 20 against §2.5's
-      "libadwaita CSS: 14" (Ch. 1 gives 20 with padding:
-      `docs/platform-facts.md:1233` gives GNOME 14, the CSS `min-width`,
-      which is the content box, while `adwaita.toml` states the 20-point box
-      that `:980` defines, 14 + 2 · `padding: 3px`, so the table cell should
-      read 20; it does since 963bcdd2, which closes this mismatch), and windows-11's
-      menu `row_height` 36, which no platform-facts context gave (it states the
-      mouse context's 23 since 2026-09-24: the `menu.row_height` row above). Also for
-      this plan:
-      - **KDE input vertical padding** (the audit's N4): platform-facts'
-        §2.4 cell is "3 (measured)", and the gate keeps 3/6/3/6. Breeze's
-        `lineEditSizeFromContents` expands by `LineEdit_FrameWidth` = 6 on
-        both axes, and QLineEdit's own margins were not read.
-      - **iOS.** Platform-facts has no iOS column, so no iOS size is
-        sourced: `ios-13.toml`'s `bar_height_px = 44.0` is unsourced, and so is
-        every other size in it (the 44 `min_height` of button, input and
-        combo box, the 44 `row_height` of menu and list, tooltip
-        `max_width` 300, the dialog bounds 270/560/140/600, the layout
-        8/8/20/20). The gate does not cover iOS.
-      M9a T6 fix round 2 (2026-10-18, 8fbcf9ae): windows-11 states no menu
-      `row_height` any more (`windows-11.toml` `[light.menu]`, `[dark.menu]`):
-      §2.6's Windows cell is ❓, WinUI 3's `MenuFlyoutItem` being its padding
-      round a Segoe UI Variable line box no source states.
 - [ ] [wish] (backlog 4540) **A machine-readable platform-facts.** The documented-sizes gate
       (`native-theme/src/presets/documented_sizes.rs`) copies each value it
       checks by hand from `docs/platform-facts.md` and cites the line; a
@@ -2820,6 +2737,8 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       0.3.9 still needs it cannot be read from Linux. At the next asset run,
       take a macOS capture without it (the frame check fails if it is still
       needed); drop it if the capture passes.
+      *2027-01-01 (0.8.4's close-out):* waits for the macOS pictures of the comparison run, taken once without the
+      nudge.
 - [ ] [toolkit] (backlog 4867) PR: ColorSelect: apply the caller's refinement to the framed field
       (`color_picker.rs:488` lands on the wrapper; the field is
       `render_field`, `:762-813`).
@@ -2906,7 +2825,10 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       called from the system's appearance alone, when the window opens
       (`src/window.rs:581`) and when the system's changes (`src/events.rs:1258`, in
       `handle_system_theme_changed`, `:1238`). gpui-pre was not read again here.
-- [ ] [error 0.8.4] (backlog 4986) **A search match that keeps the row's text colour, or a colour for
+      *2027-01-01 (0.8.4's close-out):* 0.8.3 calls `DwmSetWindowAttribute` itself for the title bar
+      (`set_title_bar_scheme`). Left: a Windows run that shows the bar following the theme's scheme against the
+      system's; gpui's own `set_window_appearance` stays the toolkit's.
+- [ ] [toolkit] (backlog 4986) **A search match that keeps the row's text colour, or a colour for
       the selected row.** gpui-component 0.10.0's `highlight_matches` (`Select`,
       `Combobox`, `Command`) draws a row's matched text in one colour,
       `list_highlight_foreground` (`src/label.rs:264-275`), while a hovered or
@@ -2932,6 +2854,8 @@ Checklist of likely needed PRs (discover exact gaps during connector work):
       `list_highlight_foreground` (`src/label.rs:262-273`, `highlight_matches`), and a
       hovered or selected row still letters its text `accent_foreground`
       (`src/searchable_list/item.rs:112-123`, the file unchanged since 0.10.0).
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* as backlog 2461: the kit's own `Select`
+      and `Combobox` alone.
 - [ ] [wish] (backlog 5012) **A focus callback on gpui-base's `Tabs`.** From 0.10.0 each tab in
       gpui-base's `Tabs` has a focus handle, the list is one tab stop, and the
       arrows, Home and End move the focus (`src/tabs.rs:160-173`), but `Tabs` gives
@@ -3200,6 +3124,9 @@ iced's parts of those rows is built.
       way at large scales (scrolled with the page, or shrunk), check the other
       pages and the gpui and iced showcases at 2 the same way, and add the case
       to a test.
+      *2027-01-01 (0.8.4's close-out):* egui's page is done (unit S3, tests `the_nested_panels_stay_inside_the_page`
+      and `every_page_has_its_room_at_a_text_scale_of_2`). Left: the gpui and the iced showcase at a text scale of
+      2, looked at in the comparison run.
 
 ### gpui showcase: look at the overlays that open on input
 
@@ -3220,6 +3147,8 @@ iced's parts of those rows is built.
       widths and places on the capture; a difference is an error of its own entry. Crate: showcase-gpui; size M.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). An overlay review open
       since v0.7.0; it needs desktop captures.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides. The overlays are opened in it under the three presets.
 
 ### gpui: the claim gates find a cited line by its content
 
@@ -3262,7 +3191,7 @@ iced's parts of those rows is built.
 
 ### gpui: the description list's label cells end short of their rows
 
-- [ ] [error 0.8.4] (backlog 5402) Since GPUI Kit 0.13.0 a label cell of gpui-component's
+- [ ] [toolkit] (backlog 5402) Since GPUI Kit 0.13.0 a label cell of gpui-component's
       `DescriptionList` is as tall as its own text, so its fill and its divider end
       short of a row that a taller value makes: the label and its item are `h_full` in
       a centred row (gpui-component 0.13.0 `src/description_list.rs`,
@@ -3277,6 +3206,8 @@ iced's parts of those rows is built.
       upstream repairs the list. The report for upstream, not sent without the
       maintainer's approval: the label and its item need a height that does not rest on
       a percentage (a stretched item). Found in the GPUI Kit 0.13.0 move (0.8.2).
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* a test holds it
+      (`the_description_label_cell_is_less_tall_than_its_row`); the kit's own layout.
 
 ### gpui: what GPUI Kit 1.0.0 changes that the move records (0.8.3)
 
@@ -3333,9 +3264,13 @@ a picture shows it and the code was not read for it.
 - [ ] [measure 0.8.4] A token's chip in adwaita's dark scheme: its fill is the tag's stated one. Look at it again with
       GNOME's pictures; no change before that. Crate: gpui, native-theme; size S; checked: the pending list of
       2026-12-30; unit: G1; sorted as "pending (588) token chip in adwaita dark"; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* GNOME's pictures exist since (unit G2). Left: to look at the chip beside
+      them in the comparison run.
 - [ ] [measure 0.8.4] The inspector's tab strip is white under adwaita: gpui draws `tab.bar`'s stated fill. Compare it
       with libadwaita's picture first. Crate: gpui, native-theme; size S; checked: the pending list of 2026-12-30;
       unit: G2; sorted as "pending (547) inspector's tab strip is white"; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* GNOME's pictures exist since (unit G2). Left: to look at the strip beside
+      them in the comparison run.
 - [ ] [error 0.8.5] material-3 states no padding of a popover's panel, so the popover's text touches the edge in gpui.
       Crate: native-theme; size S; checked: the pending list of 2026-12-30; unit: none; sorted as "pending (589, 605)
       popover text touches the edge"; release in the sorting: 0.8.5.
@@ -3362,9 +3297,11 @@ a picture shows it and the code was not read for it.
 
 #### Values of GNOME, Windows and macOS, and icons of the core
 
-- [ ] [error 0.8.4] macOS: a disabled chosen row has a contrast of 1.8 and 2.0. Whether a row of run F2 reads that
+- [ ] [measure 0.8.4] macOS: a disabled chosen row has a contrast of 1.8 and 2.0. Whether a row of run F2 reads that
       state was not found; else it is a line for the runs RM1 to RM10. Crate: native-theme; size S; checked: the
       pending list; unit: M1; sorted as "pending (581) a disabled chosen row, macOS"; release in the sorting: 0.8.4.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* the macOS presets letter a disabled row
+      that is chosen in the disabled text's colour on the chosen row's fill; no run has drawn that state. A Mac run.
 - [ ] [error 0.8.5] material-3 states no look of a disabled button that is on. The widget's side is built (8228b1fc9).
       Crate: native-theme; size S; checked: the pending list; unit: none; sorted as "pending (591) disabled button
       that is on, preset"; release in the sorting: 0.8.5.
@@ -3376,12 +3313,16 @@ a picture shows it and the code was not read for it.
       Windows run. Android's part is 0.8.5's. Crate: gpui, egui, iced; size S; checked: the code at v0.8.3; unit: F3;
       sorted as "pending (349) the ring after a return to the window", "pending (349) focus ring after the window
       comes back"; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* waits for a Windows run.
 
 #### The egui connector and egui-widgets
 
-- [ ] [error 0.8.4] egui: the page moves 4 px at a click on a slider's number box. The cause was not traced; trace it
+- [ ] [error 0.8.5] egui: the page moves 4 px at a click on a slider's number box. The cause was not traced; trace it
       first. Crate: egui; size S; checked: not verified: a picture of 2026-12-30; unit: E2; sorted as "pending (573)
       the page moves 4 px at a click"; release in the sorting: 0.8.4.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* traced and mended (unit E2): the cause
+      was the body's line spacing, and under the desktops' presets nothing moves. 0.4 points are left under
+      material-3.
 - [ ] [toolkit] egui fades the edge of a scrolled area by a rectangle (`paint_fade_areas`, egui 0.38.1
       `containers/scroll_area.rs`), which shows over a round corner of its frame. Crate: egui; size S; checked: egui's
       code; the picture itself not verified; unit: none; sorted as "pending (602) edge fade over a round corner,
@@ -3392,12 +3333,19 @@ a picture shows it and the code was not read for it.
 - [ ] [error 0.8.4] iced: the fills of a table's rows lie over its frame under macos-tahoe at scale 1. Crate: iced;
       size S; checked: not verified: pictures of 2026-12-30; unit: I2; sorted as "pending (565) fills over the frame,
       iced table"; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* a test of it measured another box and was taken out again (unit I2). Left:
+      to look at the table's frame at scale 1 in the comparison run.
 - [ ] [error 0.8.4] iced: whether the focus frame lies under a hover line: a rendered test at 1.25 and 1.5 decides it.
       Crate: iced; size S; checked: undecided; unit: I2; sorted as "pending (526) focus frame under a hover line";
       release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* a test of it lit another row and was taken out again (unit I2). Left: to
+      look at a focused row with its neighbour hovered at 1.25 and 1.5 in the comparison run.
 - [ ] [error 0.8.4] iced: `iced_aw`'s tab bar shows no chosen tab: the style gives it no line. Crate: iced; size S;
       checked: the code at v0.8.3; unit: I1; sorted as "pending (549, 558, 565) no chosen tab in iced_aw's bar";
       release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* `styles::aw::tab_bar` is not changed in 0.8.4, since `widgets::TabBar` draws
+      the theme's own. Left: the line and the fill of the chosen tab from `tab.tab(SELECTED)` in that style, as far
+      as `iced_aw`'s style has a slot for them.
 - [ ] [toolkit] iced has no opacity for a group, so a dialog's parts fade one by one when it opens and closes, for a
       fraction of a second. Looked for: an opacity of iced's own over several widgets; there is none. Crate: iced;
       size S; checked: iced 0.14; no recording made; unit: none; sorted as "pending (364) a dialog's parts fade one by
@@ -3408,6 +3356,8 @@ a picture shows it and the code was not read for it.
 - [ ] [error 0.8.4] The iced showcase's Canvas sample is empty in the pictures; the hidden display shows it with a
       real renderer, so look there first. Crate: iced (showcase); size S; checked: undecided; unit: S4; sorted as
       "pending (549, 570) the empty Canvas sample"; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* the sample is drawn through a cache now (unit S4, test
+      `the_kept_sketch_is_painted_again_under_another_theme`). Left: a picture on wgpu, the comparison run.
 
 ---
 
@@ -3444,7 +3394,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       another. Crate: gpui; size M; checked: README; ios.md 74; macos.md 41 becomes 1, so macOS ends right.
       Way round: an accordion of our own, as 4718's arrow and 5634's header ask; release in the sorting:
       0.8.5.
-- [ ] [error 0.8.4] (limits L48) gpui README, Widget icons: A freedesktop icon is looked up at 16 px. An icon
+- [ ] [toolkit] (limits L48) gpui README, Widget icons: A freedesktop icon is looked up at 16 px. An icon
       drawn larger than 16 px, or on a scaled display, is the 16 px drawing enlarged, where the theme has one
       of its own for that size. Crate: gpui; size M; checked: icons.rs `WIDGET_ICON_SIZE` = 16. gpui hands the
       asset source a path without a size; way round, not tried: the size the widget draws at in the path;
@@ -3454,10 +3404,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       connector's lookup.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). `icons/widget.rs`
       `WIDGET_ICON_SIZE` is 16 at v0.8.2 as now.
-- [ ] [error 0.8.4] (limits L49) gpui README, Widget icons: The Markdown task box's mark does not go through
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* `Inbox`, the one icon the kit draws far
+      from 16 px, is looked up at its own size (unit P3, test `a_name_drawn_large_is_looked_up_large`). The kit's
+      resolver gets a path and no size, so the others stay at 16.
+- [ ] [toolkit] (limits L49) gpui README, Widget icons: The Markdown task box's mark does not go through
       the resolver. The mark is the toolkit's under every set. Crate: gpui; size M; checked: README. Goes with
       the check mark of every platform, backlog.md 191; release in the sorting: 0.8.3.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27).
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* tried by reading gpui-component 1.2.0:
+      its Markdown draws the task's box itself, with no setter and no path of an asset.
 - [ ] [toolkit] (limits, 2026-12-16: `[toolkit]`: official GPUI clips to a rectangle only) native-theme-gpui
       README.md, *Lists and tables*: `[toolkit]`: official GPUI clips to a rectangle only. A list or a table
       fills its whole box, so `ViewFrame` moves the view in until its square corners touch the line's inner
@@ -3474,6 +3429,9 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       than once a notch; macOS was not read. Other desktops are 0.8.4's (the release split of 2026-12-14).
       Crate: gpui; size S; checked: Read gpui_platform_windows' and gpui_platform_macos' wheel events; measure
       a notch on each; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* built for Windows: under WinUI's keys gpui's number field steps once for
+      each wheel event, whatever its size, and with the focus alone (windows.md E66). Left: what macOS sends for a
+      notch, a Mac run.
 - [ ] [toolkit] (limits, design run 15: A column's index is told from the left) gpui's tables right to left, a
       screen reader: A column's index is told from the left. Right to left `widgets::TableMirror` lays the
       application's first column at the right (K246), and gpui-component tells assistive technology the index
@@ -3689,18 +3647,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       (the rationale's C13).
 ### Limits: connectors/native-theme-egui/README.md and the crate's mapping document
 
-- [ ] [error 0.8.4] (limits L61) egui README, Limits: Any other per-side stroke keeps egui's own. A line on
-      one side only is drawn round the whole box, in egui's look. Crate: egui; size M; checked: as above;
-      rationale C10; release in the sorting: 0.8.3.
-      *2026-12-24 (egui round AF, the stale audit):* 5966b9d68 (E8) draws one-sided panel lines, framed
-      windows and dialogs, `input_frame` and the progress bar (`paint_edges`). Left: every other per-side
-      stroke, which keeps egui's own and is reported as a `Note::Unmapped`, as the README says.
-      *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). 0.8.3 draws some sides
-      (5966b9d68); the rest keeps egui's own, as before.
-- [ ] [error 0.8.4] (limits L66) egui README, Limits: A ring of the kind underline or fill is not drawn (a
+- [ ] [wish] (limits L66) egui README, Limits: A ring of the kind underline or fill is not drawn (a
       global one makes `to_theme` fail). Windows' focused field is marked by a 2 px line at its lower edge;
       egui cannot take that mark from the theme. Crate: egui; size M; checked: windows.md D22 is the value.
       The plugin paints the ring itself, so it can paint a line; release in the sorting: 0.8.4.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* decided in
+      docs/todo_v0.8.4_desktops-spec.md (*A focused field*): WinUI's line is the field's own bottom side in its
+      state, which egui draws; no platform asks for a global ring of that kind.
 - [ ] [toolkit] (limits, 2026-12-16: The row of a text egui's own `Button` or `Label` places) egui README,
       Limits: The row of a text egui's own `Button` or `Label` places. At scale 1 it stands 1 px low at 7 pt
       (Hack, Ubuntu Light) and at 13.5 pt (Hack), and on KDE's row (K188) at 9 and 10 pt; at 1.25, 1.5 and 2
@@ -3798,6 +3751,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       setting for them (windows.md E97); GNOME draws two when `show-status-shapes` is on (gnome.md E71). Left: unit G3
       for GNOME, unit W1 for Windows. macOS has the setting, what its switch then draws is [unknown] (macos.md E46;
       limits.md has the row). iOS is 0.8.5's.
+      *2027-01-01 (0.8.4's close-out):* the GNOME reader gives the setting (unit G3). Left: none of the three
+      connectors draws the two marks; gnome.md E71 and macos.md E46 have their shapes.
 - [ ] [error 0.8.5] (limits L109) egui-widgets README, Limits: egui underlines a link on hover or focus
       whatever the theme states. A platform whose links have no line shows one under the pointer. Crate:
       egui-widgets; size S; checked: egui 0.38.0 widgets/hyperlink.rs:49; links.rs module text. The text can
@@ -4145,7 +4100,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       states it.
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* winit
       gives light or dark only, and the system draws the bar.
-- [ ] [error 0.8.4] (limits L125) iced README, Limits: On tiny-skia a translucent outline may show the fill
+- [ ] [toolkit] (limits L125) iced README, Limits: On tiny-skia a translucent outline may show the fill
       under it. The fill runs under the outline, as in gpui, where the same is an error with two ways round;
       nothing was tried here. Crate: iced; size M; checked: connectors/native-theme-iced/src/mapping.rs, the
       module text; not seen (class corrected 2026-12-14); release in the sorting: 0.8.3.
@@ -4155,9 +4110,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       tiny-skia may still show the fill under a translucent outline (README *Limits*).
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). The v0.8.2 iced README
       states it; the crate's painter is built (72769ab02), iced's own widgets are left.
-- [ ] [error 0.8.4] (limits L130) iced README, Limits: `focus_ring` draws rings only. Windows' line under a
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* iced's own widgets alone: tiny-skia
+      draws the fill under the whole border (limits.md, L125).
+- [ ] [wish] (limits L130) iced README, Limits: `focus_ring` draws rings only. Windows' line under a
       focused field is not drawn. Crate: iced; size M; checked: windows.md D22; `focus_ring.rs` is ours and
       can draw a line; release in the sorting: 0.8.4.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* decided as limits L66.
 - [ ] [toolkit] (limits, 2026-12-23: After a theme change a text that sets no font or size of its own keeps the
       start's) native-theme-iced README.md, *Fonts*: After a theme change a text that sets no font or size of
       its own keeps the start's (L141's leftover). `native_theme_iced::settings` gives iced the theme's body text as the default
@@ -4243,10 +4201,12 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       sorting.
 ### Limits: ROADMAP.md
 
-- [ ] [error 0.8.4] (limits L172) Upstream receivers: A TextView's rule takes the border's colour. The line in
+- [ ] [toolkit] (limits L172) Upstream receivers: A TextView's rule takes the border's colour. The line in
       Markdown text is drawn in the window border's colour where the theme has one for separators. Crate:
       gpui; size S; checked: ROADMAP (read at 0.10.0, not re-read at 0.13.0); windows.md X4: the two differ in
       the dark scheme; release in the sorting: 0.8.4.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* gpui-component draws the rule in its
+      border's colour and offers no other.
 ### Limits: Comments of the presets
 
 - [ ] [error 0.8.4] (limits L194) presets/macos.rs, `toolbar_button_rest`, `toolbar_button_corners`:
@@ -4254,10 +4214,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       Titled toolbar buttons have no outline where the Mac draws one; a button with an icon alone has none.
       Crate: native-theme; size S; checked: the comment, run 45634379188. Not verified there: whether "Show
       toolbar button shapes" draws it; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* the macOS presets state one look of `toolbar.button` for a button with a
+      title and one with a picture alone. To decide: a look of its own for the titled one, or a row of
+      docs/value-findings.toml that it is not taken. Whether "Show borders" draws the ring is a Mac run's
+      (macos-rows.md MAC-56.4).
 - [ ] [measure 0.8.4] (limits L208) presets/windows.rs, `radio`: What the runtime draws from the disabled
       dot's colour "is not measured". The source names a colour where a brush is asked for. Crate:
       native-theme; size S; checked: Run: a disabled checked radio button in the Windows host of
       `tools/os-probe` (CI); release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* waits for a Windows run.
 - [ ] [error 0.8.5] (limits L209) presets/material.rs, `indicator`, `slider`, `switch`: The hover and press
       layer round a handle is filled into the box or left out. Material lays a circle round the check box (40
       px) and the slider's handle; we tint the box itself, or draw nothing. Radio button and switch were not
@@ -4434,6 +4399,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       colour the reader asks for is one was never run. Crate: native-theme; size S; checked: Look: existing
       `tools/os-probe` output, a colour that failed to convert (class corrected 2026-12-14); release in the
       sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* waits for a Mac run.
 - [ ] [unknown] (limits, design run 4: A system font whose face the reader cannot read gets the line of the
       preset's own face) reader/kde.rs, the fonts' line metrics: A system font whose face the reader cannot
       read gets the line of the preset's own face (Noto Sans 1069 and 293 of 1000; Hack 1901 and 483 of 2048),
@@ -4592,7 +4558,7 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       rounded up (gpui 0.3.0 `src/elements/text.rs`, `TextMeasure::measure`), and a box's edges are rounded to device
       pixels (`src/taffy.rs`, `TaffyLayoutEngine::layout_bounds`), the boxes in GPUI Fast 0.1.25 too. No setting for
       it was found.
-- [ ] [error 0.8.4] (limits, 2026-12-23: A label whose marked letter gpui draws in a fallback face gets no
+- [ ] [wish] (limits, 2026-12-23: A label whose marked letter gpui draws in a fallback face gets no
       mnemonic line, and a label gpui lays right to left or mixed is drawn whole while the line shows) gpui's
       mnemonics: the keys, the line (core's `fonts::qt_mnemonic_line`) and the split label are built (gpui
       rounds 22 to 24). Left: (1) the face of a marked letter gpui draws in cosmic-text's fallback, for which
@@ -4614,6 +4580,10 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       way, a group box of the connector's own, is not tried (gpui round 26: not cheap), and a group box's letter is
       also the entry `[error 0.8.4]` "gpui and egui: Alt and the letter of a group box's title". Retagged 0.8.4 (older
       than 0.8.3: present at v0.8.2, where gpui had no mnemonics; scope ruling 2026-12-27).
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* (3) and (4) are built: a tab's split
+      label stands as Qt's (`a_tabs_split_label_is_centred_on_the_width_drawn`) and `widgets::group_box_mnemonic`
+      takes the group box's letter. (2) and (5), an Arabic label's joins and a combining mark, are not worth their
+      cost (docs/todo_v0.8.4_open-entries.md, *Decisions, and what is not worth a change*).
 - [ ] [toolkit] (limits, 2026-12-27: gpui's `TextSystem` names no fallback face, so a marked letter drawn in one gets no mnemonic line)
       gpui's mnemonics, the line: the line is laid from the face's own underline metrics (core's
       `fonts::qt_mnemonic_line`), read through gpui's `TextSystem::get_font_for_id` for the font id of the marked
@@ -4775,6 +4745,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       *The merge, 2026-12-25:* after the close-out capture: the two unscoped keys are scoped to the presets whose run
       still differs, which only that capture's dumps tell.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27).
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
 - [ ] [error 0.8.4] (exceptions 189) `kde-breeze:chrome.menu.theme.light.h`: the group's reason in
       `docs/showcase-exceptions.toml`, "no preset states the room round a menu separator", is no longer true for
       kde-breeze: it states the room since 180baafd2 (`MENU_SEPARATOR_MARGIN`, `MENU_SEPARATOR_LINE_HEIGHT`;
@@ -4790,6 +4762,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       goes, or gets the reason the capture shows.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). The fix is built
       (180baafd2); the key goes at the close-out capture.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
 - [ ] [error 0.8.5] (exceptions 189) `material-3:chrome.menu.theme.y`: material-3 states no room round a menu
       separator and no row padding above and below (its rows' padding left and right only, 16); ios-13 no room round
       a separator either. The group's other key, kde-breeze's, is `[error 0.8.3] (exceptions 189)`'s; the desktops'
@@ -4804,6 +4778,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the capture shows.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). kde-breeze's room is
       built; the key goes at the close-out capture.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
 - [ ] [error 0.8.4] (exceptions 203) `chrome.menu.theme.h`: as 189 (the menu's height sums it). Size S;
       checked: keys read; release in the sorting: 0.8.3+0.8.4+0.8.5.
       *Core round 59 (2026-12-24):* the reason's "no preset states the room round a menu separator" corrected to adwaita's and
@@ -4813,6 +4789,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       *The merge, 2026-12-25:* after the close-out capture, as 196.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). As 196: the key goes at
       the close-out capture.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
 - [ ] [error 0.8.4] (exceptions 209) `chrome.menu.theme.reload.w` and 6 more: as 189 (the rows' widths). Size
       S; checked: keys read; release in the sorting: 0.8.3+0.8.4+0.8.5.
       *Core round 59 (2026-12-24):* the reason's "no preset states the room round a menu separator" corrected to adwaita's and
@@ -4822,6 +4800,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       *The merge, 2026-12-25:* after the close-out capture, as 196.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). As 196: the keys go at the
       close-out capture.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
 - [ ] [error 0.8.4] (exceptions 227) `chrome.menu.theme.separator_1.y` and 3 more: as 189: iced draws the
       separator with no room round it, gpui and egui with their own. Size S; checked: snapshots, as 189;
       release in the sorting: 0.8.3+0.8.4+0.8.5.
@@ -4832,6 +4812,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       *The merge, 2026-12-25:* after the close-out capture, as 196.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). As 196: the keys go at the
       close-out capture.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
 - [ ] [error 0.8.4] (exceptions 236) `chrome.menu.theme.system.y` and 1 more: as 189. Size S; checked:
       snapshots, as 189; release in the sorting: 0.8.3+0.8.4+0.8.5.
       *Core round 59 (2026-12-24):* the reason's "no preset states the room round a menu separator" corrected to adwaita's and
@@ -4841,20 +4823,27 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       *The merge, 2026-12-25:* after the close-out capture, as 196.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). As 196: the keys go at the
       close-out capture.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
 - [ ] [error 0.8.5] (exceptions 243) `material-3:chrome.toolbar.y`: material-3 leaves the tool bar's padding
       out; its place also follows the menu bar (148). Size S; checked: material.md has no row for it (41 and
       C8 are the buttons'); release in the sorting: 0.8.5.
 - [ ] [error 0.8.4] (exceptions 249) `menu@adwaita:chrome.toolbar.preferences.fill` and 1 more: no defect of
       its own: goes when the menu stands and measures alike (182, 189). Size S; checked: reason read; release
       in the sorting: 0.8.4+0.8.5.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
 - [ ] [error 0.8.5] (exceptions 256) `material-3:chrome.side_panel.y` and 5 more: no defect of its own: goes
       when the menu bar's height agrees (148). Size S; checked: reason read; release in the sorting: 0.8.5.
-- [ ] [error 0.8.4] (exceptions 267) `adwaita:chrome.side_panel.settings.h` and 127 more: a line of text with
+- [ ] [toolkit] (exceptions 267) `adwaita:chrome.side_panel.settings.h` and 127 more: a line of text with
       a fractional height: iced keeps the fraction, gpui and egui round it, so boxes differ by one pixel; a
       text engine's own rounding. Below the widget, by the sorting (class U), until a trial says so. Size -;
       checked: gpui-pre 0.3.16 style.rs:554-556; epaint 0.38.0 text_layout.rs:686; iced's side not re-read;
       release in the sorting: 0.8.3+0.8.4+0.8.5.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27).
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* the reason in
+      docs/showcase-exceptions.toml was read again and holds (unit S7): iced keeps the fraction of a line's height,
+      gpui and egui round it.
 - [ ] [error 0.8.4] (exceptions 409) `menu@kde-breeze:chrome.side_panel.settings.mode.border` and 6 more: no
       defect of its own: goes when the menus agree (182, 189) and the shadows are stated (gnome.md 3.21,
       kde.md B20, material.md C10). Two keys (`chrome.page_tabs.basic.fill`) carry a note "undecided" since
@@ -4864,6 +4853,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the menus agree in it (189's kde-breeze part) and the popup's shadow is stated (kde.md B20; the kde-breeze
       builder cites no B20 at 37a36cf50, not read further).
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27).
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
 - [ ] [error 0.8.4] (exceptions 424) `rest@kde-breeze/light:chrome.side_panel.settings.palette.text` and 44
       more: as 174. Size S; checked: as 174; release in the sorting: 0.8.3+0.8.4+0.8.5.
       *The merge, 2026-12-25:* built: gpui follows the desktop's text rendering (`mapping.rs` maps
@@ -4871,22 +4862,32 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       after the close-out capture.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). The fix is built
       (`install_text_rendering`, test `text_rendering_maps_each_answer`); the keys go at the close-out capture.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides. The reason says that each toolkit smooths a text in its own way, while gpui now follows the
+      desktop's rendering.
 - [ ] [error 0.8.4] (exceptions 474) `menu@adwaita:chrome.side_panel.settings.mode.fill` and 2 more: no defect
       of its own: goes when the menus agree (182, 189). Size S; checked: reason read; release in the sorting:
       0.8.3+0.8.4+0.8.5.
       *The merge, 2026-12-25:* after the close-out capture: the `menu` run's keys go when the menus agree (182, 189).
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27).
-- [ ] [error 0.8.4] (exceptions 482) `adwaita:chrome.side_panel.inspector_tabs.theme.w` and 5 more: gpui lays
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
+- [ ] [toolkit] (exceptions 482) `adwaita:chrome.side_panel.inspector_tabs.theme.w` and 5 more: gpui lays
       text and boxes on whole pixels, one pixel apart from iced. The reason's two last parts speak of
       material-3, but every key is adwaita's: to be cut. Below the widget, by the sorting (class U), until a
       trial says so. Size -; checked: gpui-pre 0.3.16 style.rs:554-556; keys read; release in the sorting:
       0.8.4.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* the reason in
+      docs/showcase-exceptions.toml was read again and holds (unit S7): gpui rounds a text's width up to whole
+      pixels.
 - [ ] [error 0.8.5] (exceptions 510) `material-3:basic.buttons.primary.w` and 1 more: the reason gives no
       cause: it says what padding the theme states, which explains no difference. Either rounding (then as
       493) or a real difference nobody looked at. Size S; checked: reason and keys read; git: from the first
       list of 2026-09-30; release in the sorting: 0.8.5.
 - [ ] [error 0.8.4] (exceptions 517) `adwaita:chrome.status_bar.toggle.w` and 1 more: as 510: no cause given.
       Size S; checked: as 510; release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
 - [ ] [error 0.8.5] (exceptions 524) `material-3:chrome.status_bar.toggle.fill`: material-3 states no look for
       a flat button that is on, so each toolkit draws its own selected fill. Not sure: Material 3's baseline
       text button has none (material.md C5, 51); an icon button's selected look would be the nearest (41).
@@ -4894,10 +4895,13 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.5] (exceptions 537) `material-3:basic.column_1.w` and 5 more: column edges on half pixels,
       rounded apart. Below the widget, by the sorting (class U), until a trial says so. Size -; checked:
       gpui-pre 0.3.16 taffy.rs rounds each edge to device pixels; release in the sorting: 0.8.5.
-- [ ] [error 0.8.4] (exceptions 548) `adwaita:basic.column_2.w` and 6 more: as 537: a column's width is the
+- [ ] [toolkit] (exceptions 548) `adwaita:basic.column_2.w` and 6 more: as 537: a column's width is the
       difference of two rounded edges. Below the widget, by the sorting (class U), until a trial says so. Size
       -; checked: as 537; release in the sorting: 0.8.3+0.8.4+0.8.5.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27).
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* the reason in
+      docs/showcase-exceptions.toml was read again and holds (unit S7): a column's width is the difference of two
+      rounded edges.
 - [ ] [error 0.8.4] (exceptions 560) `adwaita:basic.column_2.h` and 3 more: gpui's text area pads its text 10
       and 8 px where Breeze states 5 and Adwaita 0, and the column follows. Upstream, workaround possible:
       `Size::XSmall` pads 4 and 0, the rest from the root (not tried). The reason's part on the switch label
@@ -4910,9 +4914,14 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       keys go or get the capture's reason; adwaita's 0 across is 0.8.4's.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). kde-breeze's part is built
       (`TextField::area`, test `the_text_areas_text_sits_6_in_across_and_down`); adwaita's 0 is left.
-- [ ] [error 0.8.4] (exceptions 577) `adwaita:basic.column_5.h`: no defect of its own: goes when the tabs
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
+- [ ] [toolkit] (exceptions 577) `adwaita:basic.column_5.h`: no defect of its own: goes when the tabs
       (993) agree; the reason speaks of material-3, the key is adwaita's. Size S; checked: keys read; release
       in the sorting: 0.8.4.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* the reason in
+      docs/showcase-exceptions.toml was read again and holds (unit S7): it follows from the lines' heights of group
+      267.
 - [ ] [error 0.8.4] (exceptions 583) `adwaita:basic.buttons.heading.w` and 11 more: bold text in Adwaita Sans,
       one variable font file, is drawn at normal weight by gpui on Linux. The cause is gpui's text system,
       which asks for every face at the normal weight. It will also hide gnome.md 3.1 (bold button labels) in
@@ -4920,30 +4929,46 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       :449; the same in gpui-fast-wgpu 0.1.22. Not tried: giving gpui's text system a bold copy of the face
       made from the variable file; if that draws, this is an error of size L. Untried, so an error until a
       trial shows otherwise (rationale C13) (class corrected 2026-12-14); release in the sorting: 0.8.4.
-- [ ] [error 0.8.4] (exceptions 600) `adwaita:basic.buttons.default.w` and 3 more: as 493. Below the widget,
+      *2027-01-01 (0.8.4's close-out):* built for the interface's family with official GPUI on Linux and FreeBSD
+      (unit P2, test `gpui_draws_the_weight_written_out`). No code is left: the comparison run of the three
+      showcases over the merged lanes decides.
+- [ ] [toolkit] (exceptions 600) `adwaita:basic.buttons.default.w` and 3 more: as 493. Below the widget,
       by the sorting (class U), until a trial says so. Size -; checked: as 493; release in the sorting:
       0.8.4+0.8.5.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* the reason in
+      docs/showcase-exceptions.toml was read again and holds (unit S7): gpui rounds a text's width up to whole
+      pixels.
 - [ ] [error 0.8.4] (exceptions 609) `hover@basic.buttons.default.border`: the reason is out of date: all
       seven presets state the hovered button's line, so our own variant always draws the Basic button and the
       limit is not reached; the key hides a difference that should fail the check. Size S; checked: snapshots
       button.body HOVER; mapping/builders.rs `hover_border`; demo.rs `bordered`; no run made; release in the
       sorting: 0.8.4.
-- [ ] [error 0.8.4] (exceptions 615) `adwaita:basic.buttons.default.label.y` and 23 more: as 267: labels
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
+- [ ] [toolkit] (exceptions 615) `adwaita:basic.buttons.default.label.y` and 23 more: as 267: labels
       centred on a fractional line. Below the widget, by the sorting (class U), until a trial says so. Size -;
       checked: as 267; release in the sorting: 0.8.3+0.8.4+0.8.5.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27).
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* the reason in
+      docs/showcase-exceptions.toml was read again and holds (unit S7): iced keeps the fraction of a line's height,
+      gpui and egui round it.
 - [ ] [error 0.8.5] (exceptions 651) `material-3:basic.buttons.tooltip.x` and 5 more: each toolkit's text
       shaper gives a word a slightly different width. Below the widget, by the sorting (class U), until a
       trial says so. Size -; checked: reason read, not looked up upstream; release in the sorting: 0.8.5.
-- [ ] [error 0.8.4] (exceptions 662) `kde-breeze:basic.checkboxes.unchecked.w` and 2 more: as 493 and 651.
+- [ ] [toolkit] (exceptions 662) `kde-breeze:basic.checkboxes.unchecked.w` and 2 more: as 493 and 651.
       Below the widget, by the sorting (class U), until a trial says so. Size -; checked: as 493; release in
       the sorting: 0.8.3+0.8.4.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27).
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* the reason in
+      docs/showcase-exceptions.toml was read again and holds (unit S7): gpui rounds a text's width up to whole
+      pixels.
 - [ ] [error 0.8.4] (exceptions 691) `adwaita/dark:basic.checkboxes.disabled.mark.mark` and 1 more: the reason
       is untrue: it says the widget does not know the page's colour, while our gpui check box fades fill, mark
       and border as one over it; the keys hide a difference that should fail the check. Size S; checked: gpui
       widgets/checkbox.rs `faded_over`, since b37ddfa62 (2026-09-30); no run made; release in the sorting:
       0.8.4.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
 - [ ] [toolkit] (exceptions 698) `basic.radios.option_a.indicator.border` and 1 more: antialiasing of a 1
       px ring, each renderer its own. Below the widget, by the sorting (class U), until a trial says so. Size
       -; checked: reason read, not looked up upstream; release in the sorting: 0.8.3.
@@ -4956,21 +4981,32 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
 - [ ] [error 0.8.5] (exceptions 705) `material-3:basic.radios.option_a.indicator.fill`: as 698, on the radio's
       inner edge. Below the widget, by the sorting (class U), until a trial says so. Size -; checked: as 698;
       release in the sorting: 0.8.5.
-- [ ] [error 0.8.4] (exceptions 723) `adwaita:basic.switches.off.label.y` and 9 more: as 267: edges rounded
+- [ ] [toolkit] (exceptions 723) `adwaita:basic.switches.off.label.y` and 9 more: as 267: edges rounded
       apart by a pixel. Below the widget, by the sorting (class U), until a trial says so. Size -; checked: as
       267; release in the sorting: 0.8.3+0.8.4.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27).
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* the reason in
+      docs/showcase-exceptions.toml was read again and holds (unit S7): iced keeps the fraction of a line's height,
+      gpui and egui round it.
 - [ ] [error 0.8.4] (exceptions 744) `adwaita:basic.text_inputs.heading.w` and 3 more: as 583 and 651: the
       width of bold headings. Size S; checked: as 583; the half on iced's widths not looked up. Untried, so an
       error until a trial shows otherwise (rationale C13) (class corrected 2026-12-14); release in the
       sorting: 0.8.4.
-- [ ] [error 0.8.4] (exceptions 753) `basic.text_inputs.placeholder.text.present`: the check is blind here:
+      *2027-01-01 (0.8.4's close-out):* built as 583. No code is left: the comparison run of the three showcases
+      over the merged lanes decides.
+- [ ] [toolkit] (exceptions 753) `basic.text_inputs.placeholder.text.present`: the check is blind here:
       gpui draws the placeholder but reports no place for it, so its colour, wrong wherever the platform's
       placeholder is not its secondary text (docs/todo.md, line 3089), is compared with nothing. Size M;
       checked: reason read, not re-read at 0.13.0. Way round: the text field of our own that line 3089 needs,
       or a place read from the painted frame; release in the sorting: 0.8.4.
-- [ ] [error 0.8.4] (exceptions 759) `adwaita:basic.text_inputs.placeholder.text.y` and 4 more: as 753; the
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* the reason in
+      docs/showcase-exceptions.toml was read again and holds (unit S7): gpui-base 1.2.0 gives the place of the
+      value's text and none of the placeholder's.
+- [ ] [toolkit] (exceptions 759) `adwaita:basic.text_inputs.placeholder.text.y` and 4 more: as 753; the
       places left over are rounding (267). Size S; checked: as 753; release in the sorting: 0.8.4.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* the reason in
+      docs/showcase-exceptions.toml was read again and holds (unit S7): gpui-base 1.2.0 gives the place of the
+      value's text and none of the placeholder's.
 - [ ] [toolkit] (exceptions 769) `basic.text_inputs.disabled.text.text`: gpui draws a disabled field's
       text at half the stated strength, so paler than the platform's, under every preset. Upstream, workaround
       possible: hand it a colour that gives the stated one once halved over the field (possible wherever that
@@ -5019,19 +5055,27 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       blind here: since a blinking caret may be caught on or off, the focused field's text colour is compared
       under no preset. A caret held still for a capture would end it. Size S; checked: reason and keys read;
       release in the sorting: 0.8.4.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides. Its one key is adwaita's dark field: a caret held still, as `CursorBlinkRate` 0 gives it under
+      KDE, was not tried for a capture.
 - [ ] [error 0.8.4] (exceptions 790) `menu@basic.text_inputs.focused.border` and 1 more: two things under one
       reason: in gpui a field looks unfocused while a menu is open (the showcase's own menu bar takes the
       focus; keys could be routed without it, not tried); and the key `rest@material-3` is no menu capture, so
       its reason is wrong. Its cause may be material.md C1, the 2 px line of a focused field. Size M; checked:
       keys read; demo.rs `MenuBar` tracks its own focus; material.md C1; release in the sorting: 0.8.4+0.8.5.
+      *2027-01-01 (0.8.4's close-out):* a menu run decides the first key; the second is material-3's, 0.8.5's.
 - [ ] [error 0.8.4] (exceptions 797) `adwaita:basic.text_area.field.h` and 1 more: as 560: the text area's
       height. Size S; checked: as 560; release in the sorting: 0.8.3+0.8.4.
       *The merge, 2026-12-25:* after the close-out capture, as 560.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27).
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
 - [ ] [error 0.8.4] (exceptions 804) `adwaita:basic.text_area.field.text.x` and 3 more: as 560: the text's
       place in it. Size S; checked: as 560; release in the sorting: 0.8.3+0.8.4.
       *The merge, 2026-12-25:* after the close-out capture, as 560.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27).
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
 - [ ] [error 0.8.5] (exceptions 825) `material-3:basic.drop_down.trigger.arrow.x`: material-3 leaves the
       arrow's column out, so each toolkit places the arrow its own way. Size S; checked: reason; material.md
       87 gives the padding behind it only; release in the sorting: 0.8.5.
@@ -5074,11 +5118,15 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       0.8.4's part is done: `widgets::SegmentedControl` draws no track under kde-breeze, whose key is gone, and the
       showcase built without `widgets` keeps the kit's own 4 px, as the README says. Left: Material's part, its keys
       in `docs/showcase-exceptions.toml` with the reason that material-3 states no padding of the track.
-- [ ] [error 0.8.4] (exceptions 917) `kde-breeze:basic.list.scrollbar.h` and 1 more: the kde-breeze key is the
+- [ ] [error 0.8.5] (exceptions 917) `kde-breeze:basic.list.scrollbar.h` and 1 more: the kde-breeze key is the
       missing place of gpui's bar (896); the material-3 key goes when material.md 14, 17 and C9 are built.
       Size S; checked: as 902 and 896; release in the sorting: 0.8.4+0.8.5.
-- [ ] [error 0.8.4] (exceptions 930) `adwaita:basic.list.scrollbar.thumb.h` and 1 more: as 917. Size S;
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* gpui's bar is recorded now (unit S7),
+      and the keys of kde-breeze and adwaita are gone. Left is material-3's.
+- [ ] [error 0.8.5] (exceptions 930) `adwaita:basic.list.scrollbar.thumb.h` and 1 more: as 917. Size S;
       checked: as 917; release in the sorting: 0.8.4+0.8.5.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* gpui's bar is recorded now (unit S7),
+      and the keys of kde-breeze and adwaita are gone. Left is material-3's.
 - [ ] [error 0.8.5] (exceptions 937) `material-3:basic.expander.details.h` and 8 more: material-3 leaves out
       whether an expander has a frame, its arrow's side, gap and indent: gpui draws a frame, iced and egui
       none. Partly covered (material.md 29, 30, 89, 90, C7); side, gap and indent in no row. Size S; checked:
@@ -5099,6 +5147,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       draw the theme's chevron; the keys go after the close-out capture.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). Built in egui (c152cdb22,
       test `the_expander_draws_the_themes_arrow`) and in iced (2a72d3899); the keys go at the close-out capture.
+      *2027-01-01 (0.8.4's close-out):* no code is left: the comparison run of the three showcases over the merged
+      lanes decides.
 - [ ] [error 0.8.5] (exceptions 978) `material-3:basic.table.heading.y`: no defect of its own: goes when the
       expander above it agrees (937). Size S; checked: reason read; release in the sorting: 0.8.5.
 - [ ] [error 0.8.5] (exceptions 1004) `material-3:chrome.side_panel.inspector_tabs.theme.x` and 3 more:
@@ -5114,6 +5164,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       the same parts, and no source of their platform's colour picker was read. Size M; checked: styles/aw.rs,
       `color_picker`; what each platform's control looks like has to be read first; release in the sorting:
       0.8.3+0.8.4+0.8.5.
+      *2027-01-01 (0.8.4's close-out):* to decide: what a `ColorPicker` of `iced_aw` takes under a desktop whose own
+      colour picker no source describes. Today it takes the popover's panel and the field's line of each.
 - [ ] [error 0.8.4] (exceptions 104) date_picker: kde-breeze's part is built: `styles::aw::date_picker`
       takes `menu.panel(NONE)` and the list's labels and highlights, and the iced showcase's Extra page shows
       two `DatePicker`s (7f1437acc, tests `date_picker_days_as_list_rows`,
@@ -5121,18 +5173,23 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       README's *Limits*. Under the other presets it takes the same parts, and no source of their platform's
       date picker was read. Size M; checked: styles/aw.rs, `date_picker`; what each platform's control looks
       like has to be read first; release in the sorting: 0.8.3+0.8.4+0.8.5.
+      *2027-01-01 (0.8.4's close-out):* as (KDE K241): it waits for AppKit's calendar overlay, a Mac run.
 - [ ] [error 0.8.4] (exceptions 108) slide_bar: kde-breeze's part is built: `SlideBar` takes no style, and
       `widgets::slide_bar` gives it the slider's groove (`slider.track`); the iced showcase's Extra page shows
       it (7f1437acc, test `the_slide_bar_is_the_groove`). Under the other presets it takes their slider's
       groove, and no source of their platform's slide bar was read. Size M; checked: widgets/frames.rs,
       `slide_bar`; what each platform's control looks like has to be read first; release in the sorting:
       0.8.3+0.8.4+0.8.5.
+      *2027-01-01 (0.8.4's close-out):* to decide, as for the colour picker: today it takes each desktop's own
+      slider groove.
 - [ ] [error 0.8.4] (exceptions 109) time_picker: kde-breeze's part is built: `styles::aw::time_picker`
       takes `popover.panel`, `popover.text` and the selection colour, and the iced showcase's Extra page shows
       a `TimePicker` (7f1437acc, test `time_picker_hand_in_selection`); KDE has no clock face, its time
       picker is two number fields (K133). Under the other presets it takes the same parts, and no source of
       their platform's time picker was read. Size M; checked: styles/aw.rs, `time_picker`; what each
       platform's control looks like has to be read first; release in the sorting: 0.8.3+0.8.4+0.8.5.
+      *2027-01-01 (0.8.4's close-out):* to decide, as for the colour picker: today it takes each desktop's own
+      popover and selection.
 
 ### iced: values without a source (sweep, 2026-12-24)
 
@@ -5180,6 +5237,9 @@ entries below need a datum, a measurement or a ruling.
 - [ ] [error 0.8.4] (backlog 5500) An X11 client through Xwayland on a GNOME or Budgie Wayland session draws the text-scaling factor twice: it gets the `Xft.dpi` gnome-settings-daemon writes as 96 × `text-scaling-factor` × the window scale (gnome-settings-daemon 51.0 `plugins/xsettings/gsd-xsettings-manager.c:666-668`, `:742`, `:797-798`), winit 0.30.13 and gpui-pre-linux 0.3.9 take their X11 scale factor from it (`src/platform_impl/linux/x11/util/randr.rs:41-53`, `:145-146`; `src/linux/x11/client.rs:2671-2678`), and the GNOME reader, which sees a `wayland` session, reports the factor, which the connectors apply again. Core cannot see a client's backend, and the connectors' entry points take no window (M8 Step 6 ruling, 2026-10-16). The lengths winit and gpui scale by the factor on X11, which GTK does not, are theirs, not ours. The same holds for an X11 session started with `startx` from a text login: it runs in the text login's session, whose `XDG_SESSION_TYPE` is `tty` (one of pam_systemd's session types, `pam_systemd(8)` `type=`, systemd 262), so the reader reports the factor and the X11 toolkit's `Xft.dpi` scale carries it too. The rule stays `x11` exactly (Step 6 ruling); `DISPLAY` or `WAYLAND_DISPLAY` would guess the backend, not know it. Waits on a way for the reader to learn the backend the client actually uses (Xwayland, `startx`), which no toolkit exposes to a theme reader today.
   *GPUI Kit 0.8.1 (2026-10-27, G4):* still so: gpui-pre-linux 0.3.10 takes its X11 scale factor from `Xft.dpi` at `src/linux/x11/client.rs:2674-2681` (0.3.9 `:2671-2678`), and gpui-fast-linux 0.1.12 does the same (`:2711-2718`).
   *GPUI Fast 0.1.16 (2026-11-18):* still so: gpui-fast-linux 0.1.16 takes its X11 scale factor from `Xft.dpi` at `src/linux/x11/client.rs:2713-2720` (0.1.12 `:2711-2718`; the file is unchanged from 0.1.15). gpui-pre-linux was not read again here.
+      *2027-01-01 (0.8.4's close-out):* the core asks for the display server (`DisplayBackend`,
+      `ThemeContext::with_display_backend`) and gpui tells it. Left: egui's and iced's showcases and READMEs, in the
+      round of renamed names now being built.
 
 ### docs.rs feature badges
 - [ ] [wish] (backlog 5505) docs.rs `doc(cfg)` badges: mark each feature-gated item on docs.rs with the feature it needs. It needs nightly's `doc_cfg` (`#![cfg_attr(docsrs, feature(doc_cfg))]` and `--cfg docsrs` in `[package.metadata.docs.rs]`); until then the item's rustdoc names the feature in prose (the v0.5.9 second pre-merge review's Task 6).
@@ -5188,7 +5248,9 @@ entries below need a datum, a measurement or a ruling.
 - [ ] [wish] (backlog 5511) iced 0.14 draws text with cosmic-text 0.15, which matches a face only at the weight fontdb filed it at (`font/fallback/mod.rs:279-287`, `:299-303`, `:446-456`), and fontdb 0.23 files a variable font at its OS/2 weight alone (`lib.rs:1034-1037`, `:1161`). The iced showcase therefore files an extra face at each weight a variable face's `wght` axis covers (`register_weight` in `connectors/native-theme-iced/examples/showcase-iced.rs`), and the iced connector's README and *Font Configuration* docs teach consumers the same. cosmic-text 0.19 matches a variable face at any weight its axis covers itself (`variable_weight_match`, `font/system.rs:38-44`, used at `font/fallback/mod.rs:285`, `:301`). When iced moves to cosmic-text 0.19 or later, remove `register_weight` and the recipe, and check whether the nearest-face fallback in `drawable_font` is still needed for families with no face at a weight.
 
 ### iced showcase: the macOS system menu goes in after the window opens
-- [ ] [error 0.8.4] (backlog 5514) On macOS the iced showcase puts its menus into the system menu bar from `update`, on a message `boot`'s task sends (`system_menu` and `boot` in `connectors/native-theme-iced/examples/showcase-iced.rs`, M9b T17), which an `iced::application` runs once its window is open (`iced_winit-0.14.0/src/lib.rs:108-113`), so possibly after the window's first frame, and winit's default app menu can stand for that frame. Not in `boot`: iced 0.14 builds winit's event loop with winit's default menu on and offers no way to turn it off (`iced_winit-0.14.0/src/lib.rs:79-81`; the egui showcase turns it off through eframe's `event_loop_builder`, `with_default_menu(false)`), and winit installs that menu when the application has finished launching (`winit-0.30.13/src/platform_impl/macos/app_state.rs:139-143`), inside the event loop's run (`iced_winit-0.14.0/src/lib.rs:451`), which `boot` comes before (`:105`), so it would replace a menu `boot` installed. Proposal: run the showcase as an `iced::daemon`. A daemon opens no window of its own (`iced-0.14.0/src/daemon.rs:76-78`), so its boot task runs at once (`iced_winit-0.14.0/src/lib.rs:108-119`); an `update` on its message installs the menus and then opens the window (`window::open` with `main`'s and `capture_window_settings`' settings), `view`, `title` and `theme` take the `window::Id`, and the run exits on the window's close. The menus are then in before any window or frame exists, provided winit's launch handling, which installs its default menu, has run by the time `update` handles the boot task's message: that order is assumed here, not read from the sources, so when the entry is picked up, check that winit's launch handling cannot replace a daemon's menus. Not taken in M9b (controller's ruling, M9b T17 fix round 1): a daemon opens and closes its window itself, which changes the start, the exit and the window settings on every platform, for one frame of winit's menu on macOS that no capture shows.
+- [ ] [measure 0.8.4] (backlog 5514) On macOS the iced showcase puts its menus into the system menu bar from `update`, on a message `boot`'s task sends (`system_menu` and `boot` in `connectors/native-theme-iced/examples/showcase-iced.rs`, M9b T17), which an `iced::application` runs once its window is open (`iced_winit-0.14.0/src/lib.rs:108-113`), so possibly after the window's first frame, and winit's default app menu can stand for that frame. Not in `boot`: iced 0.14 builds winit's event loop with winit's default menu on and offers no way to turn it off (`iced_winit-0.14.0/src/lib.rs:79-81`; the egui showcase turns it off through eframe's `event_loop_builder`, `with_default_menu(false)`), and winit installs that menu when the application has finished launching (`winit-0.30.13/src/platform_impl/macos/app_state.rs:139-143`), inside the event loop's run (`iced_winit-0.14.0/src/lib.rs:451`), which `boot` comes before (`:105`), so it would replace a menu `boot` installed. Proposal: run the showcase as an `iced::daemon`. A daemon opens no window of its own (`iced-0.14.0/src/daemon.rs:76-78`), so its boot task runs at once (`iced_winit-0.14.0/src/lib.rs:108-119`); an `update` on its message installs the menus and then opens the window (`window::open` with `main`'s and `capture_window_settings`' settings), `view`, `title` and `theme` take the `window::Id`, and the run exits on the window's close. The menus are then in before any window or frame exists, provided winit's launch handling, which installs its default menu, has run by the time `update` handles the boot task's message: that order is assumed here, not read from the sources, so when the entry is picked up, check that winit's launch handling cannot replace a daemon's menus. Not taken in M9b (controller's ruling, M9b T17 fix round 1): a daemon opens and closes its window itself, which changes the start, the exit and the window settings on every platform, for one frame of winit's menu on macOS that no capture shows.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* built (unit S4): on macOS the showcase
+      puts its menus up before its window. No Mac has run it: a Mac run.
 
 ### gpui: Settings and dock splitters draw upstream's renderer
 - [ ] [toolkit] (backlog 5523) gpui-component 0.7.0's `Settings` divider and the dock's edges install gpui-component's own resize-handle renderer internally (`setting/settings.rs:416`, `dock/dock.rs:143`), so the splitter colours `base_layer::resizable_theme` writes do not reach them. Ask upstream for a handle-appearance setter on `Settings` (and the dock), then route the splitter colours through it.
@@ -5263,14 +5325,16 @@ M8 T21 (2026-10-17): its `[v0.7.0]` entries are under *M7 close (2026-10-16), it
 M9c T13 (2026-10-24): that section's last entry closed (efb1d47e) and the section left
 this file; its closed entries are in [`archive/todo_closed.md`](archive/todo_closed.md)
 under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the presets*.
-- [ ] [error 0.8.4] (backlog 5631) egui text-size cap residuals (M7 T1): the TrueType `ISECT` instruction, the autohinter's CJK and Indic script groups, and hinting settings an application changes itself are unbounded in the hinting source, so they are not covered. Neither is a viewport two immediate levels up during its very first pass, which loses that pass's parts.
+- [ ] [toolkit] (backlog 5631) egui text-size cap residuals (M7 T1): the TrueType `ISECT` instruction, the autohinter's CJK and Indic script groups, and hinting settings an application changes itself are unbounded in the hinting source, so they are not covered. Neither is a viewport two immediate levels up during its very first pass, which loses that pass's parts.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27).
       `ThemeAtlas::text_size_cap` is M7's code; the residuals are unchanged.
       *2027-01-01 (the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* unit E2, which first tries
       `FontTweak::hinting`; if that changes nothing, this becomes `[toolkit]` with that trial.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* tried: egui's hinting is set per face
+      and has no size, so switching it off changes the text at 13 points as well (unit E2).
 
 ### egui showcase: the Basic list's contents paint over its frame by fractions of a point
-- [ ] [error 0.8.4] (backlog 5640) The egui showcase's Basic list draws its `ScrollArea` straight into `list_frame`'s inside, with no margin (`connectors/native-theme-egui/examples/showcase-egui/pages/basic.rs:1371`, `:1484` at 56e1c9de). egui paints the frame's fill and stroke under the content (`Frame::begin` reserves the background's shape first, egui 0.36.2 `src/containers/frame.rs:379`), and nothing clips the content to the frame's rounded inside, so three things the scroll area paints reach over the frame's line by fractions of a point. M9c T9 rounded the row fills at the frame's corners (M9-110, bbd12680, 56e1c9de); these are what its review found beyond that (the M9c T9 review, its probe rects at 1 pixel per point).
+- [ ] [toolkit] (backlog 5640) The egui showcase's Basic list draws its `ScrollArea` straight into `list_frame`'s inside, with no margin (`connectors/native-theme-egui/examples/showcase-egui/pages/basic.rs:1371`, `:1484` at 56e1c9de). egui paints the frame's fill and stroke under the content (`Frame::begin` reserves the background's shape first, egui 0.36.2 `src/containers/frame.rs:379`), and nothing clips the content to the frame's rounded inside, so three things the scroll area paints reach over the frame's line by fractions of a point. M9c T9 rounded the row fills at the frame's corners (M9-110, bbd12680, 56e1c9de); these are what its review found beyond that (the M9c T9 review, its probe rects at 1 pixel per point).
       (1) material-3 (`material-3.toml` `[light.scrollbar] groove_width_px` 12, `[light.scrollbar] thumb_width_px` 4, `[light.scrollbar] overlay_mode` false): the solid rail is the view's height, inset `(groove − thumb) / 2` = 4 from the frame's inside on each side (`connectors/native-theme-egui/src/style/derived.rs:83-110`; egui `src/containers/scroll_area.rs:1297-1301`, `:1356-1363`), and rounded by its widget visuals' radius (egui `:1505-1511`), more than half its 4 pt width, so the tessellator clamps it to 2 (epaint 0.36.2 `src/tessellator.rs:637-642`). Its top cap reaches 12.30 pt from the frame's top-right arc centre, past the inner arc (11) and 0.3 pt past the frame's outer edge (12), and the same at the bottom. It is painted in `scrollbar.track_color`, which the review read as `list.background_color` on material-3, so it can wipe a sliver of the border's arc at both right-hand corners.
       (2) macos-tahoe (`macos-tahoe.toml` `[light.scrollbar] overlay_mode` true, `[light.scrollbar] thumb_width_px` 7, `[light.defaults.border] corner_radius_px` 6, `[light.defaults.border] line_width_px` 0.5): the floating thumb lies flush with the inside's right edge, and its 3.5 pt cap reaches about 6.33 pt from the top-right arc centre, past the inner (5.5) and the outer (6) radius, while the thumb is shown; hovered, it is drawn wider. This is computed from the probe's rects, not seen on screen.
       (3) macos-tahoe and macos-monterey (`macos-tahoe.toml` and `macos-monterey.toml` `[light.defaults.border] line_width_px` 0.5): the scroll area lays its rows on whole pixels (egui `src/containers/scroll_area.rs:797-803`), half a point right of the frame's inside, so a filled row covers the frame's 0.5 pt right line along its height; at rest the selected Item 2 does.
@@ -5282,6 +5346,9 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       outer side meets the frame's arcs (`ScrollArea::scroll_bar_rect`, `pages/basic.rs`,
       `fn list`, `arc_inset`), held under material-3 and kde-breeze by
       `the_basic_lists_scroll_bar_keeps_inside_the_frames_corners`. Items (3) and (4) stay.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* the egui list is the widgets crate's own
+      now, which draws the frame's corners over its rows (unit S3, test
+      `a_lists_fills_and_bar_keep_inside_the_frames_arcs`). (4) is gpui's rectangular clip, backlog 2816.
 
 ### Documentation audit of 0.7.1: what needs more than a text edit
 - [ ] [measure 0.8.4] (backlog 5704) The gpui README's *Backends* and `CONTRIBUTING.md` leave the
@@ -5290,6 +5357,8 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       `cargo test --doc -p native-theme-gpui --features gpui-fast,native,watch`
       settles whether the exclusion, its reason and the `gpui` dev-dependency
       kept for the doctests can go.
+      *2027-01-01 (0.8.4's close-out):* the run is a step of the CI and of scripts/check_release.sh now. Left: that
+      it is green once; then this entry closes.
 - [ ] [wish] (backlog 5710) The gpui README's *Compatibility* table cannot carry the
       `gpui-fast` bound as a row: `compat.rs`'s
       `the_readme_states_the_manifest_floors` accepts only its fixed list of four
@@ -5311,6 +5380,9 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       §2.1.5, `focus_ring_offset`; `CheckBox_themeresources.xaml:275` at microsoft-ui-xaml 8463f45), not round the
       indicator; with no part for that box the check box and the radio keep the Button's global ring (offset 1),
       drawn round the indicator.
+      *2027-01-01 (0.8.4's close-out):* built: `checkbox.container` and `radio.container` carry the ring on GNOME
+      and on Windows. Left: the ring of a checked toggle in a group, 1 px outside, which adwaita does not state; the
+      other parts named here are no widgets of the model.
 - [ ] [error 0.8.5] (backlog 5827) **material-3**'s list frame: `docs/platform-facts.md` §2.15 gives Material's list no outline
       (`border.color` none, `border.line_width` 0) and no rounded corners (`border.corner_radius` 0), while the
       preset's `fn list` (`native-theme/src/presets/material.rs`) gives the list's container the default border, a
@@ -5328,7 +5400,7 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       **ios-26** is not bundled: rc1's facts leave at least 30 of the 38 fields without an iOS 26 source (no dialog,
       spinner, expander, splitter, scroll bar, segmented control, tab, tooltip, progress bar, slider thumb, switch,
       icon sizes, check box and menu gaps).
-- [ ] [error 0.8.4] (backlog 5848) **State values 0.7.2 states without a source** (M2.FS, 2026-11-23): model parity now requires a value
+- [ ] [error 0.8.5] (backlog 5848) **State values 0.7.2 states without a source** (M2.FS, 2026-11-23): model parity now requires a value
       the unresolved 0.7.2 theme states under a state to be a rule for that state (`from_state` set), so the builders
       state these as 0.7.2 does, each equal to the rest value and cited `0.7.2 <preset>.toml (uncited)`: **adwaita**
       `button.hover_text_color`, `button.active_text_color`, `link.hover_text_color`, `link.active_text_color`,
@@ -5340,6 +5412,8 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       it, check that the row gives this value (not checked in M2.FS).
       *2027-01-01 (the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* units G1 (GNOME 1.1, 1.4) and W1 (Windows
       U37) for 0.8.4; Material's and iOS's part then moves on to 0.8.5.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* GNOME's values have their rows (unit
+      G1), Windows' theirs (unit W1). Left: material-3's and ios-13's.
 - [ ] [error 0.8.5] (backlog 5858) material-3's and ios-13's motion tokens: both state none, as `[error 0.8.4]
       (backlog 5858)` says for the desktops; Material 3's duration and easing tokens and UIKit's are to be
       researched first.
@@ -5402,12 +5476,15 @@ docs/todo_v0.8.5_phones-spec.md), each value read twice, and where named on the 
 
 ### 0.8.0's context: flags and axes without data (2026-11-24)
 
-- [ ] [error 0.8.4] (backlog 5923) `ThemeContext::bold_text` changes nothing in any preset: the weight step is
+- [ ] [error 0.8.5] (backlog 5923) `ThemeContext::bold_text` changes nothing in any preset: the weight step is
       pending on iOS and Android and has no source elsewhere (`docs/archive/v0.8.0-spec.md` §6,
       resolution step 2). A builder applies an accessibility flag only through a rule a cited
       source states for its platform; `kde-breeze`'s module documentation says that none of
       them changes anything on KDE. Find each platform's rule for `bold_text`,
       `button_shapes` and `differentiate_without_color` and state it.
+      *Class changed 2027-01-01 ([error 0.8.4] before; 0.8.4's close-out):* macOS has no setting for bold text, and
+      its presets follow the other two flags (unit M3); no source names such a setting on another desktop. Left: iOS
+      and Android.
 - [ ] [wish] (backlog 5929) The model has no flavor and no density axis (KDE Kirigami, Material 3
       Expressive, compact or touch density): no verified values for them were in scope
       (`docs/archive/v0.8.0-spec.md` §3, `ThemeContext`). `ThemeContext` is
@@ -5419,6 +5496,8 @@ docs/todo_v0.8.5_phones-spec.md), each value read twice, and where named on the 
       `MacosMonterey`, as 0.7.2 does (`native-theme/src/preset.rs`): the `SystemVersion.plist`
       read that would tell `MacosTahoe` without AppKit waits for a proof on a macOS 26 runner
       (`docs/archive/v0.8.0-plan.md`, `M3` item 2, which allows leaving it so).
+      *2027-01-01 (0.8.4's close-out):* still so. A Mac run on macOS 26 reads `SystemVersion.plist` without AppKit;
+      the source allows leaving it.
 
 ### 0.8.0's presets: no public builder (2026-11-24)
 
@@ -5483,6 +5562,9 @@ docs/todo_v0.8.5_phones-spec.md), each value read twice, and where named on the 
     default and mono fonts, monterey `combo_box.min_width`; windows the mono font, `icon_theme`, four icon sizes,
     `button.icon_text_gap`, `shadow_enabled`; material the section heading's style, `icon_theme`, two icon sizes and
     every colour (the seed `input.accent` is pending). The look-ups' records: `.superpowers/sdd/v0.8.0-plan/M5/R4/`.
+      *2027-01-01 (0.8.4's close-out):* counted again today: adwaita 21 literals without a source, kde-breeze 24,
+      windows-11 17, the three macOS presets 86; ios-13 116 citations and material-3 129 are 0.8.5's. Left: each
+      literal's row, or its reason.
 
 ### gpui Widget Info: swatches for a part's own focus ring (2026-11-24)
 

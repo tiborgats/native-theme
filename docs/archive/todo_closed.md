@@ -16328,3 +16328,170 @@ folder's `prep/next-round-pending.md`, "Older defects moved to 0.8.4", and the l
 - [x] [error 0.8.4] (backlog 6108) Where the page tabs are wider than the strip, the gpui showcase scrolls the strip only to a tab that is clicked: `widgets::TabBar` asks `ScrollHandle::scroll_to_item` from its own click handler and nowhere else, and "A change of the selection, the tabs or the layout scrolls nothing" (`connectors/native-theme-gpui/src/widgets/tab_bar.rs`, `track_scroll`'s doc; gpui-component 0.8.0 `tab/tab_bar.rs:138-142` the same), and the showcase's `demo::native_tab_bar` passes no handle (`connectors/native-theme-gpui/examples/showcase-gpui/demo.rs` at de75bda7). So a page opened by `--tab`, the command palette, the View menu or the pages menu leaves its tab out of view, and no tab shows as selected: the M9c Step 8 captures show it under material-3 with `--tab theme-map` (`target/m9c-after/gpui/gpui-material-3-light-theme-map.png`, a local capture). The iced showcase scrolls its strip to the open tab since M9b (`reveal_open_tab`) and the egui showcase since M9c Step 8 (`demo::reveal_selected_tab`, the M9c Step 8 fix, item 2). gpui's milestone is closed, so its half waits here. To fix: keep a `ScrollHandle` for the page tabs in the showcase, pass it with `track_scroll`, and scroll it to the open tab when the page, the tabs or the strip's width changes, widened by the tab's flares as *gpui: a tab scrolled into view loses its outer flare* asks, with a test on gpui's test platform that a page shown by `ShowPage` has its tab inside the strip's bounds.
   *Closed 2027-01-01, built; unit S2 of 0.8.4:* a page chosen from the menu has its tab shown. Test:
       `a_page_chosen_from_the_menu_has_its_tab_shown`.
+
+### Closed items from Values the v0.7.1 gap map found against their sources (0.8.4's close-out, 2027-01-01)
+
+- [x] [measure 0.8.4] (backlog 2342) **macOS.** (1) `platform-facts.md:1622` says the 12–15 pop-up button casts
+      no shadow, and `:1644` the same of the selected segment; the gap map (MAC-X01,
+      MAC-SG02) finds both, and the cells were likely read from the non-key render, which
+      cannot show them; settle them on the macOS 14 key-window render (the review of
+      2026-10-28 found the pop-up's alpha fading below its bezel like the push button's,
+      which `platform-facts.md` calls a soft shadow). (2) `:1236`, no
+      checkbox shadow on 12–15, was never measured on a 12–15 render. (3) The reader does
+      not read `NSColor.shadowColor` for `defaults.shadow_color`
+      (`native-theme/src/macos.rs:157` at caeddd6b), and the sidebar's width is readable
+      at run time (MAC-SB09†). (4) `:1568` gives the 12–15 dialog icon 64 px with no
+      source (MAC-IC04†).
+  *Closed 2027-01-01, measured; units M1, M2 and A5 of 0.8.4:* (1) and (2): the shadows of the pop-up button, the
+      chosen segment and the check box are fitted on the run's pictures and stated; (3) `NSColor.shadowColor` is
+      opaque black on macOS 14, 15 and 26 (macos.md 115), so nothing is to be read, and the side bar's width is
+      stated; (4) the alert's icon is 64 px, measured (macos-rows.md MAC-1.1). Test:
+      `each_scheme_s_theme_is_its_snapshot`.
+
+### Closed items from Upstream PR candidates from v0.5.8 (Tier U) (0.8.4's close-out, 2027-01-01)
+
+- [x] [measure 0.8.4] (backlog 3183) Whether any platform scales a control's corner radius with its control
+      size. platform-facts records one `border.corner_radius` per widget on all
+      four platforms (§2.3 and the per-widget tables), and records size classes
+      only for *dimensions* — NSTextField 22/19/17, NSSwitch 38x22/32x18/26x15,
+      NSPopUpButton 21/18/15/24. On macOS the bezel corners are baked into
+      CoreUI `.car` artwork with no queryable constant (`:1343`), so a
+      size-dependent radius there is unmodelled rather than known to be absent.
+      If one exists, `ResolvedBorderSpec` would need a per-size radius and
+      `geometry::button` / `input_group_button` would follow it; today both
+      restore the widget's single radius, which is what the model carries.
+  *Closed 2027-01-01, measured; unit A5 of 0.8.4:* macOS 26 scales the corners with the control's size (a push
+      button 4, 5 and 14, a check box 3.5, 4.5 and 6.5 from mini to large), macOS 15 does not; both are stated, and
+      the connectors read the corners of the size asked for. GNOME and Windows state none of their own. Tests:
+      `the_control_sizes_state_their_heights`, `each_scheme_s_theme_is_its_snapshot`.
+
+### Closed items from What the audit turned up that is ours to fix (0.8.4's close-out, 2027-01-01)
+
+- [x] [measure 0.8.4] (backlog 4421) **Follow-up plan: the other sizing fields a platform leaves
+      unstated.** The v0.5.9 unstated-sizes plan
+      ([rationale](archive/todo_v0.5.9_unstated-sizes-and-chrome-ux-rationale.md)
+      §7) made padding, `toolbar.bar_height` and `toolbar.item_gap` follow
+      platform-facts, with a gate. Every other sizing field still carries
+      numbers where platform-facts states **(none)**, a range, a preset's own
+      choice, or no number at all. Each needs its own connector decision,
+      e.g. what a builder does without a minimum height or a dialog bound,
+      and `bar_height`'s change to `Option` is the pattern. The plan's audit
+      (Table B, 2026-09-23) found these; the values are unchanged since but where a row says done, and
+      were the same in each `-live` twin until M1-T4-01 removed them:
+
+      | Field | Platform-facts cell | Stated by |
+      |---|---|---|
+      | `button.min_width` | macOS, Windows (none); GNOME "none" (§2.3) | macos-monterey, windows-11, adwaita 64 |
+      | `button.min_height` | KDE (none), sizes to content (§2.3) | kde-breeze 32. Also Windows: platform-facts "27 (derived)" against windows-11 32 and the reader's 32, a value mismatch |
+      | `input.min_height` | KDE (none) (§2.4) | kde-breeze 32 |
+      | `menu.row_height` | KDE (none), sizes to font (§2.6) | done 2026-09-24: kde-breeze's 28 removed, and the gate checks the field (D3 of docs/archive/todo_v0.5.9_pre-merge-fixes.md) |
+      | `menu.row_height` | Windows per context: touch 31, mouse 23 (§2.6) | done 2026-09-24: windows-11 and the reader state the mouse context's 23, and the gate checks the field (D3 of docs/archive/todo_v0.5.9_pre-merge-fixes.md) |
+      | `tooltip.max_width` | KDE "(none) — preset: 300"; GNOME "(none) — preset: 360" (§2.7) | kde-breeze 300, adwaita 360 |
+      | `scrollbar.groove_width` | GNOME "slider: 8 + margins", no total; macOS per context, legacy 15 / overlay 16 (§2.8, the macOS 14.8.9 probe) | adwaita 12; macos-monterey 16, the overlay context's, which it states. The macOS reader's fixed 15 (the legacy context's) went in M2a Step 8a; since M4 T24 (e6c5c737) the reader writes AppKit's `scrollerWidth(for: .regular, scrollerStyle:)` for the user's style, with `overlay_mode`. Under the legacy style the merged theme mixes styles: the reader's groove 15 and overlay off beside the preset's overlay thumb 7 and transparent track; no source gives the legacy thumb or track (see `scrollbar.thumb_width`) |
+      | `scrollbar.thumb_width` | macOS per context; Windows "↕ `SM_CXVSCROLL` (same)" (§2.8) | macos-monterey 7 (the macOS reader's 7 went in M2a Step 8a); windows-11 6 against the API value. Under the legacy style the macOS theme keeps the overlay thumb 7 and the preset's transparent track beside the reader's groove 15 (M4 T24's preset-validator run): fixing it needs the legacy scroller's knob rectangle in the OS probe and a source for the legacy track colour |
+      | `scrollbar.min_thumb_length` | Windows `SM_CYVTHUMB` (§2.8) | windows-11 17 |
+      | `slider.tick_mark_length` | GNOME (none), no ticks (§2.9) | adwaita 4 |
+      | `progress_bar.min_width` | macOS, Windows, KDE (none) (§2.10) | macos-monterey 100, windows-11 100, kde-breeze 6 (the KDE reader's comment says "Preset provides the value") |
+      | `tab.min_width` | macOS (none); GNOME "none" (§2.11) | macos-monterey, adwaita 64 (windows-11 states WinUI's 100 since M2b Step 7, §2.11) |
+      | `list.row_height` | KDE (none); GNOME per context, rich list 32 / plain list none (§2.15) | done 2026-09-24: kde-breeze's 28 and adwaita's 34 removed, and the gate checks the field (D3 of docs/archive/todo_v0.5.9_pre-merge-fixes.md) |
+      | `splitter.divider_width` | GNOME per context, 1 / 5 (§2.17) | adwaita 1. (The macOS mismatch closed: AppKit's 9 in facts and preset since M2a Step 7, the reader's constant gone in Step 8a) |
+      | `layout.widget_gap` | Windows, Material (none) (§2.20) | windows-11 6, material-3 6 |
+      | `layout.container_margin` | macOS, Windows, Material (none) (§2.20) | macos-monterey 8, windows-11 6, material-3 6 |
+      | `layout.window_margin` | Windows, Material (none) (§2.20) | windows-11 10, material-3 10 |
+      | `layout.section_gap` | Windows, KDE, Material (none) (§2.20) | windows-11 18, kde-breeze 18, material-3 18 |
+      | `dialog.min_width` / `max_width` / `min_height` / `max_height` | macOS and KDE all (none); GNOME min and max height (none), max width per context 372 / wide 600 (§2.22) | macos-monterey and kde-breeze 320/560/140/600; adwaita min height 140, max height 600 |
+      | `dialog.icon_size` | Windows, GNOME (none) (§2.22) | windows-11, adwaita 32. Done for KDE 2026-11-14: §2.22 gives KDE 64, which kde-breeze states (811bee05) |
+      | `spinner.min_diameter` | KDE, GNOME (none) (§2.23) | kde-breeze, adwaita 16 |
+      | `spinner.stroke_width` | macOS, KDE, GNOME (none) (§2.23) | macos-monterey, kde-breeze, adwaita 2 |
+      | `combo_box.min_height` | KDE (none); GNOME a derivation, "← button min-height (24+pad)" (§2.24) | kde-breeze 32, adwaita 34 |
+      | `combo_box.min_width` | macOS, KDE, GNOME (none) (§2.24) | macos-monterey, kde-breeze, adwaita 120 |
+      | `combo_box.arrow_icon_size` | macOS: a chevron measured 6 × 10, not a square (§2.24) | macos-monterey 17 |
+      | `combo_box.arrow_area_width` | macOS range ~16–18; GNOME (none) (§2.24) | done 2026-09-24: both removed, and the gate checks the field (docs/archive/todo_v0.5.9_pre-merge-fixes.md) |
+      | `segmented_control.segment_height` | Windows (none); KDE the tab bar as proxy (§2.25). GNOME now gives 28 (`AdwToggleGroup`, `docs/platform-facts.md:1638`, since 0c7bde37), adwaita's value | windows-11 28, adwaita 28, kde-breeze 30 |
+      | `segmented_control.separator_width` | GNOME (none) (§2.25) | adwaita 1. Done for Windows 2026-10-26: §2.25 gives WinUI's none drawn, which windows-11 states as 0 (49e9703e) |
+      | `expander.header_height` | macOS, KDE (none) (§2.27) | macos-monterey 40, kde-breeze 40 |
+      | `defaults.icon_sizes.small` | macOS range, "sidebar: 16–20pt" (§2.1.8) | macos-monterey 16 |
+      | `defaults.icon_sizes.large` | macOS (none) (§2.1.8) | macos-monterey 32 |
+      | `defaults.icon_sizes.dialog` | macOS, Windows (none); GNOME "(none) — 48 (GTK3 legacy)" (§2.1.8) | macos-monterey, windows-11, adwaita 22 |
+      | `defaults.icon_sizes.panel` | macOS, Windows, GNOME (none) (§2.1.8) | macos-monterey, windows-11, adwaita 20 |
+      | `defaults.icon_sizes.toolbar` | macOS per context, "32pt (reg) / 24 (sm)" (§2.1.8) | macos-monterey 24, the small mode rather than the regular default |
+
+      `macos-tahoe` (M2a Step 9) carries `macos-monterey`'s number, marked
+      "no macOS 26 source" in the file, in these macOS rows above:
+      `button.min_width` 64, `scrollbar.thumb_width` 7,
+      `progress_bar.min_width` 100, `tab.min_width` 64, the dialog bounds
+      320/560/140/600, `spinner.stroke_width` 2, `combo_box.min_width` 120,
+      `combo_box.arrow_icon_size` 17 (the chevron measures 7 × 10.5 on macOS
+      26, `docs/platform-facts.md:1619`, not a square either),
+      `expander.header_height` 40 and the icon sizes small 16, large 32,
+      dialog 22 and panel 20; it makes
+      `macos-monterey`'s choice of the small toolbar mode, 24 (the cell's
+      macOS 26 tag: "same"). It does not carry `scrollbar.groove_width`:
+      macOS 26 reports `scrollerWidth` 17 in both modes
+      (`docs/platform-facts.md:1307`), which `macos-tahoe` states; and it
+      leaves `layout.container_margin` unstated. It carries the same way,
+      wherever else the model requires a number that no source gives for
+      macOS 26: `focus_ring_offset` -1, `border.corner_radius_lg` 10 (Tahoe's
+      window radii are larger per third-party measurements,
+      `docs/platform-facts.md:177`; not adopted, no API gives them),
+      `border.line_width` 0.5, `border.shadow_enabled`,
+      `button.icon_text_gap` and `menu.icon_text_gap` 4, `tooltip.max_width`
+      300, `scrollbar.min_thumb_length` 40, `tab.min_height` 24,
+      `segmented_control.separator_width` 1, `expander.arrow_icon_size` 13,
+      `dialog.button_gap` 12 and `icon_size` 64, and the link's underline and
+      transparent fills. It carries the same way, marked, six values the
+      model would otherwise inherit from a safety net known to be the wrong
+      kind: `scrollbar.track_color` (transparent), `menu.icon_size` 16, the
+      expander's `shadow_enabled` (false), the tooltip's colours,
+      `sidebar.background_color` and `button.hover_background` (the inherited
+      opaque window colour would hide the translucent button on hover); and
+      two that would fall back to a value of another kind: `dialog.title_font`
+      (13 pt Bold, against the inherited regular weight) and
+      `segmented_control.active_background` (against the inherited accent)
+      (`docs/archive/todo_v0.7.0_code-review-findings.md`, M2a Steps 8-12).
+
+      The Icons page's Icon Sizes section already marks the unsourced icon
+      sizes (panel 20, dialog 22, macOS large 32). Outside sizing, KDE's
+      `defaults.border.corner_radius_lg` is "(none) — preset" (§2.1.6) while
+      kde-breeze states 8. Two value mismatches the audit noticed and did
+      not follow: adwaita's `checkbox.indicator_width` 20 against §2.5's
+      "libadwaita CSS: 14" (Ch. 1 gives 20 with padding:
+      `docs/platform-facts.md:1233` gives GNOME 14, the CSS `min-width`,
+      which is the content box, while `adwaita.toml` states the 20-point box
+      that `:980` defines, 14 + 2 · `padding: 3px`, so the table cell should
+      read 20; it does since 963bcdd2, which closes this mismatch), and windows-11's
+      menu `row_height` 36, which no platform-facts context gave (it states the
+      mouse context's 23 since 2026-09-24: the `menu.row_height` row above). Also for
+      this plan:
+      - **KDE input vertical padding** (the audit's N4): platform-facts'
+        §2.4 cell is "3 (measured)", and the gate keeps 3/6/3/6. Breeze's
+        `lineEditSizeFromContents` expands by `LineEdit_FrameWidth` = 6 on
+        both axes, and QLineEdit's own margins were not read.
+      - **iOS.** Platform-facts has no iOS column, so no iOS size is
+        sourced: `ios-13.toml`'s `bar_height_px = 44.0` is unsourced, and so is
+        every other size in it (the 44 `min_height` of button, input and
+        combo box, the 44 `row_height` of menu and list, tooltip
+        `max_width` 300, the dialog bounds 270/560/140/600, the layout
+        8/8/20/20). The gate does not cover iOS.
+      M9a T6 fix round 2 (2026-10-18, 8fbcf9ae): windows-11 states no menu
+      `row_height` any more (`windows-11.toml` `[light.menu]`, `[dark.menu]`):
+      §2.6's Windows cell is ❓, WinUI 3's `MenuFlyoutItem` being its padding
+      round a Segoe UI Variable line box no source states.
+  *Closed 2027-01-01, moved; units S5 and the presets' of 0.8.4:* into the entry "(backlog 5961)". Each size of the
+      table is now stated with its row, or unstated with its reason in docs/unstated-properties.toml
+      (scripts/check_unstated_properties.py); the literals that still have no source are counted there. The phones'
+      part is in "What ios-13 and material-3 still leave unstated". Test: `each_scheme_s_theme_is_its_snapshot`.
+
+### Closed items from Limits: connectors/native-theme-egui/README.md and the crate's mapping document (0.8.4's close-out, 2027-01-01)
+
+- [x] [error 0.8.4] (limits L61) egui README, Limits: Any other per-side stroke keeps egui's own. A line on
+      one side only is drawn round the whole box, in egui's look. Crate: egui; size M; checked: as above;
+      rationale C10; release in the sorting: 0.8.3.
+      *2026-12-24 (egui round AF, the stale audit):* 5966b9d68 (E8) draws one-sided panel lines, framed
+      windows and dialogs, `input_frame` and the progress bar (`paint_edges`). Left: every other per-side
+      stroke, which keeps egui's own and is reported as a `Note::Unmapped`, as the README says.
+      *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). 0.8.3 draws some sides
+      (5966b9d68); the rest keeps egui's own, as before.
+  *Closed 2027-01-01, no longer true; unit E1 of 0.8.4:* on every frame the connector can name each side's line is
+      drawn in its own width and colour; two parts that share one of egui's looks keep egui's rectangle, with a note
+      (limits.md, L61). Test: `a_side_of_its_own_stays_while_the_look_changes`. In the code: `FramePathShared`.
