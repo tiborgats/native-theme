@@ -137,7 +137,7 @@ fn a_label_laid_late_waits_for_no_time_of_its_own() {
 }
 
 /// The keys wait for no line: Alt and the letter in the pass Alt goes down in clicks the button.
-/// Under `off` no line shows, Alt held or not, and the letter clicks nothing and goes on.
+/// Under `no_mnemonics` no line shows, Alt held or not, and the letter clicks nothing and goes on.
 #[test]
 fn the_keys_do_not_wait_and_off_has_neither_line_nor_key() {
     let waits = Window::new(&breeze("[typography]\nmnemonic_delay_ms = 300\n"));
@@ -145,7 +145,9 @@ fn the_keys_do_not_wait_and_off_has_neither_line_nor_key() {
     let _ = waits.pass((1.0, true), events.clone());
     assert!(waits.clicked.get(), "Alt+A before the line shows");
 
-    let off = Window::new(&breeze("[typography]\nmnemonic_underline = \"off\"\n"));
+    let off = Window::new(&breeze(
+        "[typography]\nmnemonic_underline = \"no_mnemonics\"\n",
+    ));
     assert!(!off.line(1.0, true), "off: Alt down");
     assert!(!off.line(2.0, true), "off: Alt held");
     let _ = off.pass((2.1, true), events);
