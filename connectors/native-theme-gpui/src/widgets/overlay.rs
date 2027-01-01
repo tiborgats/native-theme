@@ -40,6 +40,7 @@ use centred::{Centred, Centring};
 
 use super::button::{BUTTON_ICON_SIZE, GROUP, bands_inside, icon_button_height, roomless};
 use super::frame::{Fade, Ground, Motion, round_half_toward_zero};
+use super::lengths::plus;
 use super::named_icon::{ByName, Named, icon_size, named_icon, on_a_button};
 use super::{
     Button, ButtonIcon, ButtonLook, LabelFont, PartFrame, ThemeSource, keys, scroll_area, shadows,
@@ -2038,7 +2039,7 @@ impl Panel<'_> {
         let always = look.area_line_placement == Some(DialogAreaLinePlacement::FooterAlways);
         let drawn = if over_more {
             // Under half a device pixel below the edge is none.
-            f32::from(most + self.body.offset().y) * scale >= 0.5
+            f32::from(plus(most, self.body.offset().y)) * scale >= 0.5
         } else {
             always || most > px(0.0)
         };
@@ -2049,7 +2050,7 @@ impl Panel<'_> {
         // The row of its own of a line that always stands.
         let last = match line {
             Some((_, width)) if always => Edges {
-                top: last.top + width,
+                top: plus(last.top, width),
                 ..last
             },
             _ => last,

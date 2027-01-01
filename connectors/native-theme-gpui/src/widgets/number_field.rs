@@ -54,8 +54,8 @@ const GTK_NO_NUMBER: f64 = 0.0;
 /// one in each of the first `ones`, two in each of the next six, and so on
 /// to ten (gnome-rows.md GN-84.11, GN-84.12).
 fn grown(at: u32, ones: u32) -> u32 {
-    match at.checked_sub(ones) {
-        Some(past) => (past / 6).saturating_add(2).min(10),
+    match at.checked_sub(ones).and_then(|past| past.checked_div(6)) {
+        Some(sixes) => sixes.saturating_add(2).min(10),
         None => 1,
     }
 }
@@ -860,7 +860,7 @@ impl NumberFieldState {
     ) {
         let first = self.asked_steps == 0;
         let count = i64::from(count);
-        let count = if up { count } else { -count };
+        let count = if up { count } else { count.saturating_neg() };
         self.asked_steps = self.asked_steps.saturating_add(count);
         if first {
             cx.defer_in(window, |this, window, cx| {
@@ -901,7 +901,7 @@ impl NumberFieldState {
     /// The range's largest value, or its smallest where not `up`: GNOME's
     /// Control with Page Up or Page Down, and the secondary button let go on
     /// an arrow (gnome-rows.md GN-89.28).
-    pub(crate) fn to_end(&mut self, up: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn go_to_end(&mut self, up: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.read_and_step(
             |numbers, _| {
                 let (low, high) = numbers.ends();
@@ -1069,7 +1069,7 @@ impl NumberFieldState {
     /// Under GNOME's rules with no modifier alone (gnome-rows.md GN-83.21,
     /// GN-89.28), Up and Down held [`grown`] (GN-84.12), but for Control with
     /// Page Up and Page Down, which go to the range's ends
-    /// ([`to_end`](Self::to_end)); under WinUI 3's with Control or without,
+    /// ([`go_to_end`](Self::go_to_end)); under WinUI 3's with Control or without,
     /// Page Up and Page Down by [`large_step`](Self::large_step) (windows.md
     /// E62; Shift and Alt were not read).
     pub(crate) fn key(
@@ -1087,7 +1087,7 @@ impl NumberFieldState {
                     && m.number_of_modifiers() == 1
                     && matches!(stroke.key.as_str(), "pageup" | "pagedown") =>
             {
-                self.to_end(up_key, window, cx);
+                self.go_to_end(up_key, window, cx);
                 return true;
             }
             Some(Toolkit::Gtk) if m.modified() => return false,

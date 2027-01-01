@@ -14,6 +14,7 @@ use gpui_base::input::{InputBaseState, InputModeKind};
 use gpui_base::{AutoScroll, GlobalState};
 
 use super::FieldState;
+use crate::widgets::lengths::minus;
 
 /// A drag begun beside a field's text.
 pub(super) struct Drag<S> {
@@ -169,8 +170,8 @@ where
             return None;
         }
         let (at, seen) = (self.scroll_offset(), self.input_bounds());
-        let past = gpui::point(outside(to.x, seen.left(), seen.right()), px(0.0));
-        select(self, anchor, to, at - past, cx);
+        let past = outside(to.x, seen.left(), seen.right());
+        select(self, anchor, to, gpui::point(minus(at.x, past), at.y), cx);
         if self.is_single_line() {
             return None;
         }
@@ -226,7 +227,7 @@ fn select<M: InputModeKind>(
 
 /// How far `at` lies outside `low` to `high`, negative below `low`.
 fn outside(at: Pixels, low: Pixels, high: Pixels) -> Pixels {
-    at - at.min(high).max(low)
+    minus(at, at.min(high).max(low))
 }
 
 /// Where in the room round `text` inside `frame` the point `at` lies, as the
@@ -248,11 +249,11 @@ fn beside(
     let [left, right] = room.map(|room| room.map_or((false, 0.0), |room| (addons, room)));
     let within = |from_edge: Pixels, (all, room): (bool, f32)| all || f32::from(from_edge) < room;
     let along = at.x >= text.left() && at.x <= text.right();
-    let at_left = at.x < text.left() && within(at.x - frame.left(), left);
-    let at_right = at.x > text.right() && within(frame.right() - at.x, right);
+    let at_left = at.x < text.left() && within(minus(at.x, frame.left()), left);
+    let at_right = at.x > text.right() && within(minus(frame.right(), at.x), right);
     (along || at_left || at_right).then(|| {
         // The last row of pixels is the box's own, its bottom the next one's.
-        let foot = (text.bottom() - px(1.0)).max(text.top());
+        let foot = minus(text.bottom(), px(1.0)).max(text.top());
         gpui::point(
             at.x.max(text.left()).min(text.right()),
             at.y.max(text.top()).min(foot),

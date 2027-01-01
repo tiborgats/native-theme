@@ -2535,8 +2535,8 @@ const ROUND_NOISE: f32 = 1e-4;
 /// ([`ROUND_NOISE`]): a side of no length between them has no direction to
 /// join a line along.
 fn same_point(one: gpui::Point<Pixels>, other: gpui::Point<Pixels>) -> bool {
-    let off = one - other;
-    f32::from(off.x).abs() <= ROUND_NOISE && f32::from(off.y).abs() <= ROUND_NOISE
+    let near = |a: Pixels, b: Pixels| (f32::from(a) - f32::from(b)).abs() <= ROUND_NOISE;
+    near(one.x, other.x) && near(one.y, other.y)
 }
 
 /// A box with rounded corners in logical pixels; radii top left, top

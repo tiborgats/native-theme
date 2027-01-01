@@ -867,7 +867,7 @@ impl DateFieldState {
             return;
         }
         self.open = true;
-        self.low.from_top();
+        self.low.show_from_top();
         self.popover = Some(GlobalState::register_deferred_popover(cx));
         self.enter(self.value, window, cx);
         self.grid.focus(window, cx);

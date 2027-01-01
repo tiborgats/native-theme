@@ -11,6 +11,8 @@ use gpui::{
 };
 use gpui_base::Placement;
 
+use crate::widgets::lengths::{minus, plus};
+
 /// Where an open popover was last laid.
 #[derive(Default)]
 pub(super) struct Place {
@@ -55,10 +57,10 @@ fn across(side: Placement) -> Placement {
 /// it, give or take the half pixel the two may be laid apart by.
 pub(super) fn is_beyond(trigger: Bounds<Pixels>, panel: Bounds<Pixels>, side: Placement) -> bool {
     let over = match side {
-        Placement::Bottom => trigger.bottom() - panel.top(),
-        Placement::Top => panel.bottom() - trigger.top(),
-        Placement::Right => trigger.right() - panel.left(),
-        Placement::Left => panel.right() - trigger.left(),
+        Placement::Bottom => minus(trigger.bottom(), panel.top()),
+        Placement::Top => minus(panel.bottom(), trigger.top()),
+        Placement::Right => minus(trigger.right(), panel.left()),
+        Placement::Left => minus(panel.right(), trigger.left()),
     };
     over <= px(0.5)
 }
@@ -72,12 +74,13 @@ fn fits(
     trigger: Bounds<Pixels>,
     room: Bounds<Pixels>,
 ) -> bool {
-    match side {
-        Placement::Top => size.height + gap <= trigger.top() - room.top(),
-        Placement::Bottom => size.height + gap <= room.bottom() - trigger.bottom(),
-        Placement::Left => size.width + gap <= trigger.left() - room.left(),
-        Placement::Right => size.width + gap <= room.right() - trigger.right(),
-    }
+    let (length, free) = match side {
+        Placement::Top => (size.height, minus(trigger.top(), room.top())),
+        Placement::Bottom => (size.height, minus(room.bottom(), trigger.bottom())),
+        Placement::Left => (size.width, minus(trigger.left(), room.left())),
+        Placement::Right => (size.width, minus(room.right(), trigger.right())),
+    };
+    plus(length, gap) <= free
 }
 
 /// Where a popup of this layer may be laid, as gpui-base's `Positioner` has
@@ -93,14 +96,17 @@ fn room(margin: Pixels, window: &Window) -> Bounds<Pixels> {
         .map_or_else(Edges::default, |_| gpui_component::window_paddings(window));
     inside(
         Bounds::new(gpui::Point::default(), window.viewport_size()),
-        frame.map(|side| *side + margin),
+        frame.map(|side| plus(*side, margin)),
     )
 }
 
 fn inside(area: Bounds<Pixels>, less: Edges<Pixels>) -> Bounds<Pixels> {
     Bounds::from_corners(
-        gpui::point(area.left() + less.left, area.top() + less.top),
-        gpui::point(area.right() - less.right, area.bottom() - less.bottom),
+        gpui::point(plus(area.left(), less.left), plus(area.top(), less.top)),
+        gpui::point(
+            minus(area.right(), less.right),
+            minus(area.bottom(), less.bottom),
+        ),
     )
 }
 

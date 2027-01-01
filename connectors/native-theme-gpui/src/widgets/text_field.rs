@@ -648,7 +648,7 @@ fn dimming_fades(
             // decorations' own fades takes from it.
             let left = match chosen {
                 Some(alpha) => Some(alpha).filter(|alpha| *alpha < 1.0),
-                None => Some(share).filter(|_| lettered),
+                None => lettered.then_some(share),
             };
             let faded = match (left, own) {
                 (Some(left), Some(faded)) => 1.0 - (1.0 - faded) * left,
@@ -1854,7 +1854,7 @@ struct Arrow<'a> {
 /// does, drawn disabled where the field is or where it stands at its end
 /// of the range; a press steps and holds it ([`NumberFieldState::press`]),
 /// GNOME's other buttons a page and to the range's end
-/// ([`NumberFieldState::to_end`]), and at its end gives the field the focus
+/// ([`NumberFieldState::go_to_end`]), and at its end gives the field the focus
 /// alone (kde-more.md K243).
 fn spin_arrow(steps: &Steps, arrow: Arrow<'_>, rtl: bool) -> gpui_base::Button {
     let Arrow {
@@ -1891,7 +1891,7 @@ fn spin_arrow(steps: &Steps, arrow: Arrow<'_>, rtl: bool) -> gpui_base::Button {
                 })
                 .on_aux_click(move |event, window, cx| {
                     if event.is_right_click() {
-                        end.update(cx, |spin, cx| spin.to_end(up, window, cx));
+                        end.update(cx, |spin, cx| spin.go_to_end(up, window, cx));
                     }
                 })
         })

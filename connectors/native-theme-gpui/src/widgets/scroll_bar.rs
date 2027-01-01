@@ -27,6 +27,7 @@ use native_theme::{Edges, Orientation, PartStated, ResolvedTheme, StyleQuery, Wi
 
 use super::dim::Dim;
 use super::frame::{Fading, Motion, or_filled, or_rounded, theme_shown};
+use super::lengths::plus;
 use super::{
     FrameLook, FrameParts, Part, PartBounds, PartFrame, ThemeSource, WheelChain, finite, length,
 };
@@ -318,11 +319,11 @@ fn within(region: Bounds<Pixels>, axis: Axis, [start, end]: [Pixels; 2]) -> Boun
     let long = px((less(whole, start) - f32::from(end)).max(0.));
     match axis {
         Axis::Vertical => Bounds::new(
-            point(region.left(), region.top() + start),
+            point(region.left(), plus(region.top(), start)),
             size(region.size.width, long),
         ),
         Axis::Horizontal => Bounds::new(
-            point(region.left() + start, region.top()),
+            point(plus(region.left(), start), region.top()),
             size(long, region.size.height),
         ),
     }
@@ -1013,11 +1014,11 @@ impl Element for Bar {
                 let beside = px(less(thickness, painted) / 2.);
                 match axis {
                     Axis::Vertical => Bounds::new(
-                        point(region.left() + beside, region.top()),
+                        point(plus(region.left(), beside), region.top()),
                         size(painted, region.size.height),
                     ),
                     Axis::Horizontal => Bounds::new(
-                        point(region.left(), region.top() + beside),
+                        point(region.left(), plus(region.top(), beside)),
                         size(region.size.width, painted),
                     ),
                 }

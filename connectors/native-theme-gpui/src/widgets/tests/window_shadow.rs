@@ -80,14 +80,12 @@ fn frame_in(bounds: Bounds<Pixels>, window: &Window) -> Bounds<Pixels> {
     )
 }
 
-/// What the window shows of each shadow it painted, in device pixels, its
-/// blur and its colour; the frame beside them.
-fn painted(
-    cx: &mut VisualTestContext,
-) -> (
-    Bounds<ScaledPixels>,
-    Vec<(Bounds<ScaledPixels>, ScaledPixels, Hsla)>,
-) {
+/// What a window shows of a shadow it painted, in device pixels, its blur
+/// and its colour.
+type Shown = (Bounds<ScaledPixels>, ScaledPixels, Hsla);
+
+/// Each shadow the window painted, the frame beside them.
+fn painted(cx: &mut VisualTestContext) -> (Bounds<ScaledPixels>, Vec<Shown>) {
     cx.update(|window, _| {
         let whole = Bounds::new(point(px(0.), px(0.)), window.viewport_size());
         let frame = frame_in(whole, window).scale(window.scale_factor());

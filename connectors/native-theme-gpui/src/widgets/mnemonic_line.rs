@@ -235,7 +235,7 @@ impl OwnLine {
             color: Some(window.text_style().color),
             wavy: false,
         };
-        let at = point(px(left + piece.start), px(top) + below);
+        let at = point(px(left + piece.start), px(top + f32::from(below)));
         window.paint_underline(at, px(piece.end - piece.start), &style);
     }
 }

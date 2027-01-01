@@ -26,12 +26,12 @@ pub(super) fn struck(
             let sides = [of(wide, cell.size.width), of(high, cell.size.height)];
             let [width, height] = sides;
             let (left, top) = (
-                cell.center().x - px(width / 2.0),
-                cell.center().y - px(height / 2.0),
+                f32::from(cell.center().x) - width / 2.0,
+                f32::from(cell.center().y) - height / 2.0,
             );
             let [from, to] = strike
                 .line(sides, f32::from(font))
-                .map(|[x, y]| point(left + px(x), top + px(y)));
+                .map(|[x, y]| point(px(left + x), px(top + y)));
             let mut path = PathBuilder::stroke(px(strike.width));
             path.move_to(from);
             path.line_to(to);

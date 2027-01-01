@@ -1368,7 +1368,9 @@ fn matches_are_found_on_character_boundaries() {
 #[test]
 fn a_letter_of_two_lowercase_ones_is_in_one_match() {
     use crate::widgets::drop_down::match_ranges;
-    assert_eq!(match_ranges("İİİ", "\u{307}i"), [0..4]);
+    let one = 0..4;
+    let found = match_ranges("İİİ", "\u{307}i");
+    assert_eq!(found, std::slice::from_ref(&one));
 }
 
 /// The trigger rings on a focus by key, round the field.

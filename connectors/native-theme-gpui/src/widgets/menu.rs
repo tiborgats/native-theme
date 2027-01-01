@@ -5202,7 +5202,10 @@ struct OpenContext {
 /// ([`super::TableSource::menu_key`]). The slot holds the element weakly:
 /// one no longer drawn has no menu to open.
 #[derive(Clone, Default)]
-pub struct KeyMenuSlot(Rc<RefCell<Option<(WeakEntity<ContextState>, Build)>>>);
+pub struct KeyMenuSlot(Rc<RefCell<Option<SlotMenu>>>);
+
+/// The menu a [`KeyMenuSlot`] holds.
+type SlotMenu = (WeakEntity<ContextState>, Build);
 
 impl KeyMenuSlot {
     /// A slot no element has filled yet.

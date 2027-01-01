@@ -174,7 +174,7 @@ impl Gradient {
             .iter()
             .map(|stop| (stop.offset, crate::hsla(stop.color)))
             .collect();
-        let along_a_side = angle % 90.0 == 0.0;
+        let along_a_side = angle.rem_euclid(90.0) == 0.0;
         let drawn = angle.is_finite()
             && stops.iter().all(|(offset, _)| offset.is_finite())
             && (stops.len() == 2 || (stops.len() > 2 && along_a_side));

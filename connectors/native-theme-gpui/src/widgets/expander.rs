@@ -507,7 +507,7 @@ impl RenderOnce for Expander {
         let leading = look.arrow_side == Some(ArrowSide::Leading);
         // A box round the arrow states its own distance from the row's edge.
         let at_left = leading != rtl;
-        let from_edge = arrow_box.as_ref().and_then(|at| at.from_edge(at_left));
+        let from_edge = arrow_box.as_ref().and_then(|at| at.edge_room(at_left));
         let (left, right) = match from_edge.map(px) {
             Some(edge) if at_left => (edge, right),
             Some(edge) => (left, edge),
@@ -894,7 +894,7 @@ fn content_frame(
     corners: [f32; 4],
     at_bottom: bool,
 ) -> Option<(PartFrame, native_theme::PartStyle)> {
-    let [_, _, right, left] = corners.map(|radius| Some(radius).filter(|_| at_bottom));
+    let [_, _, right, left] = corners.map(|radius| at_bottom.then_some(radius));
     super::list_row::meeting(content.clone(), [0.0; 4], [None, None, right, left])
         .and_then(|part| Ok((PartFrame::new(&part, CONTENT_HOME)?, part)))
         .or_else(|_| PartFrame::new(content, CONTENT_HOME).map(|frame| (frame, content.clone())))

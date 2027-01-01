@@ -354,7 +354,6 @@ fn glyph_at(glyph: Glyph, size: Option<Size>) -> Glyph {
 /// The side of the box a theme-drawn Button lays its icon in for an icon at
 /// `size` ([`glyph_at`]), so that the box is the icon's: `None` for a size
 /// upstream names (`Size::Medium`, ...), whose box stays the Button's own.
-#[cfg(feature = "widgets")]
 fn size_px(size: Option<Size>) -> Option<Pixels> {
     match size {
         Some(Size::Size(side)) => Some(side),
@@ -11178,9 +11177,9 @@ pub(crate) fn built_tooltip_button(
                     refined(div().child(text), content.as_ref()).when_some(
                         listed.as_ref(),
                         |content, (ui, [bubble, text])| {
-                            content.child(elements::record(ui, *text)).child(
+                            content.child(elements::record(ui, text)).child(
                                 bubble_box(frame.as_ref(), window.rem_size())
-                                    .child(elements::record(ui, *bubble)),
+                                    .child(elements::record(ui, bubble)),
                             )
                         },
                     )

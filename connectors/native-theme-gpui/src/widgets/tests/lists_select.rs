@@ -41,7 +41,7 @@ struct Rows {
     disabled: Option<usize>,
     /// Whether it shows alternate rows.
     striped: bool,
-    told: Rc<RefCell<Vec<Vec<usize>>>>,
+    told: ToldRows,
     menus: Vec<KeyMenuPlace>,
     confirmed: usize,
 }
@@ -138,6 +138,12 @@ impl SelectingListDelegate for Rows {
 /// The list of a [`rows_window`].
 type RowsState = Entity<ListState<Rows>>;
 
+/// The selections a delegate heard, each its rows.
+type ToldRows = Rc<RefCell<Vec<Vec<usize>>>>;
+
+/// A tree and its selection.
+type TreeAndRows = (Entity<TreeState>, Entity<TreeSelection>);
+
 /// The debug selector of the box a view is drawn in, and how high it is.
 const VIEW: &str = "select-view";
 const HIGH: f32 = 200.;
@@ -151,11 +157,7 @@ const HEADER: f32 = 30.;
 fn rows_window(
     cx: &mut TestAppContext,
     disabled: Option<usize>,
-) -> (
-    &mut VisualTestContext,
-    RowsState,
-    Rc<RefCell<Vec<Vec<usize>>>>,
-) {
+) -> (&mut VisualTestContext, RowsState, ToldRows) {
     rows_window_with(cx, disabled, false)
 }
 
@@ -183,11 +185,7 @@ fn rows_window_with(
     cx: &mut TestAppContext,
     disabled: Option<usize>,
     searchable: bool,
-) -> (
-    &mut VisualTestContext,
-    RowsState,
-    Rc<RefCell<Vec<Vec<usize>>>>,
-) {
+) -> (&mut VisualTestContext, RowsState, ToldRows) {
     rows_window_in(cx, disabled, searchable, &[])
 }
 
@@ -197,11 +195,7 @@ fn rows_window_in<'a>(
     disabled: Option<usize>,
     searchable: bool,
     sections: &'static [usize],
-) -> (
-    &'a mut VisualTestContext,
-    RowsState,
-    Rc<RefCell<Vec<Vec<usize>>>>,
-) {
+) -> (&'a mut VisualTestContext, RowsState, ToldRows) {
     let (build, held, told) = rows_build(disabled, searchable, sections);
     let cx = if searchable {
         rooted(cx, build)
@@ -224,9 +218,9 @@ fn rows_build(
     disabled: Option<usize>,
     searchable: bool,
     sections: &'static [usize],
-) -> (Build, HeldRows, Rc<RefCell<Vec<Vec<usize>>>>) {
+) -> (Build, HeldRows, ToldRows) {
     let held = HeldRows::default();
-    let told: Rc<RefCell<Vec<Vec<usize>>>> = Rc::default();
+    let told = ToldRows::default();
     let (kept, heard) = (held.clone(), told.clone());
     let build: Build = Box::new(move |window, cx| {
         let heard = heard.clone();
@@ -902,7 +896,7 @@ fn tree_window_with(
     Entity<TreeState>,
     Entity<TreeSelection>,
 ) {
-    let held: Rc<RefCell<Option<(Entity<TreeState>, Entity<TreeSelection>)>>> = Rc::default();
+    let held: Rc<RefCell<Option<TreeAndRows>>> = Rc::default();
     let kept = held.clone();
     let cx = window_with(
         cx,

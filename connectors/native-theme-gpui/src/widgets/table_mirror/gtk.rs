@@ -4,7 +4,7 @@
 //! [`ItemSelection::picked`]). GTK has no view that selects cells or
 //! columns, so a table that does keeps gpui-component's own.
 
-use gpui::{KeyDownEvent, Keystroke, WeakEntity};
+use gpui::{KeyDownEvent, WeakEntity};
 
 use super::super::item_selection::RowPick;
 use super::super::list_keys::{RowAsk, hear_keys, leave, tab_in, view_ask};
@@ -321,10 +321,10 @@ impl<S: TableSource> TableMirror<S> {
 /// presses' releases do.
 pub(in super::super) struct GnomeRoom {
     id: EntityId,
-    typed: Rc<dyn Fn(&KeyDownEvent, &mut Window, &mut App) -> bool>,
-    heard: Rc<dyn Fn(&Keystroke, &mut App)>,
-    released: Rc<dyn Fn(MouseButton, &mut App)>,
-    pressed: Rc<dyn Fn(&MouseDownEvent, &mut App)>,
+    typed: OnTyped,
+    heard: OnStroke,
+    released: OnReleased,
+    pressed: OnPress,
     lost: Rc<dyn Fn(&mut App)>,
 }
 

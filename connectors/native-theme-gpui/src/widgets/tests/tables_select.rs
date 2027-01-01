@@ -64,6 +64,9 @@ const CELL_NAMES: [[&str; 3]; ROWS] = [
     ["pick-11-0", "pick-11-1", "pick-11-2"],
 ];
 
+/// The selections a mirror told, each its cells.
+type ToldCells = Rc<RefCell<Vec<Vec<(usize, usize)>>>>;
+
 /// A table of [`ROWS`] rows of three columns drawn through [`TableParts`],
 /// in the selection mode `mode`, telling each change of the mirror's
 /// selection in `told` and each Menu key in `menus`.
@@ -73,7 +76,7 @@ struct Picks {
     rows: usize,
     /// The disabled rows.
     off: Vec<usize>,
-    told: Rc<RefCell<Vec<Vec<(usize, usize)>>>>,
+    told: ToldCells,
     menus: Rc<RefCell<Vec<KeyMenuPlace>>>,
     /// Whether each column's header cell was last drawn selected.
     heads: Rc<RefCell<[bool; 3]>>,
@@ -212,7 +215,7 @@ type PicksState = Entity<TableState<TableMirror<Picks>>>;
 /// keys that reached what holds the place.
 #[derive(Default)]
 struct Seen {
-    told: Rc<RefCell<Vec<Vec<(usize, usize)>>>>,
+    told: ToldCells,
     menus: Rc<RefCell<Vec<KeyMenuPlace>>>,
     heads: Rc<RefCell<[bool; 3]>>,
     passed: Rc<RefCell<Vec<String>>>,

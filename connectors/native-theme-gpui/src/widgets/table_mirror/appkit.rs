@@ -6,13 +6,13 @@
 //! Left and Right, which no row reads, stay gpui-component's, and so does a
 //! table that selects cells or columns, which AppKit has not.
 
-use gpui::{KeyDownEvent, Keystroke, WeakEntity};
+use gpui::{KeyDownEvent, WeakEntity};
 use gpui_base::actions::{Cancel, SelectNextColumn, SelectPrevColumn};
 
 use super::super::RowSelection;
 use super::super::list_keys::{RowAsk, TypedLetters, hear_keys, letter_in};
 use super::super::list_select::{RowStroke, press_focuses, row_stroke, shown_after, stroke_key};
-use super::super::reveal_wait::ended_by_keys;
+use super::super::reveal_wait::{Heard, ended_by_keys};
 use super::*;
 
 /// What macOS' rules keep of a table's rows between its events.
@@ -253,13 +253,13 @@ pub(in super::super) struct AppKitRoom {
     focus: FocusHandle,
     /// Whether the mirror keeps the selection itself.
     owned: bool,
-    typed: Rc<dyn Fn(&KeyDownEvent, &mut Window, &mut App) -> bool>,
+    typed: OnTyped,
     /// A key pressed in the window, before anything acts on it.
-    heard: Rc<dyn Fn(&Keystroke, &mut App)>,
+    heard: OnStroke,
     /// A key the table received ([`TableMirror::key_received`]).
     received: Rc<dyn Fn(&mut App)>,
-    pressed: Rc<dyn Fn(&MouseDownEvent, &mut App)>,
-    drawn: Rc<dyn Fn(f32, &mut App)>,
+    pressed: OnPress,
+    drawn: OnDrawn,
 }
 
 impl AppKitRoom {
@@ -307,7 +307,7 @@ impl AppKitRoom {
 
     /// What is to hear that the table was drawn at a scale
     /// ([`TableMirror::drawn_scrolled`]).
-    pub(in super::super) fn drawn(&self) -> Rc<dyn Fn(f32, &mut App)> {
+    pub(in super::super) fn drawn(&self) -> OnDrawn {
         self.drawn.clone()
     }
 
@@ -332,7 +332,7 @@ impl AppKitRoom {
         };
         // Escape, Left and Right stay component's: taken as its actions they
         // reach no key listener, and end the wait as any key does.
-        let ends: Rc<dyn Fn(&Window, &mut App)> = Rc::new({
+        let ends: Heard = Rc::new({
             let (focus, received) = (focus.clone(), received.clone());
             move |window, cx| {
                 if focus.is_focused(window) {

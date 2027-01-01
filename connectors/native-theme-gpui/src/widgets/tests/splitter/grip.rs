@@ -111,7 +111,8 @@ fn a_handle_without_a_stated_grip_has_none(base: &mut TestAppContext) {
         let fill = PartPatch::new().fill(Paint::Solid(BLUE));
         r.apply_patch(&ThemePatch::new().splitter(SplitterRule::new().grip(fill)));
     };
-    let edits: [(fn(&mut ResolvedTheme), Option<&str>); 2] =
+    type Edit = fn(&mut ResolvedTheme);
+    let edits: [(Edit, Option<&str>); 2] =
         [(three_fills, None), (unsized_grip, Some("splitter.grip"))];
     for (edit, want) in edits {
         let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());

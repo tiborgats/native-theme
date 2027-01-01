@@ -3049,8 +3049,10 @@ mod tests {
         let alphas: Vec<u8> = image
             .as_bytes(0)
             .expect("the image has a frame")
-            .chunks_exact(4)
-            .map(|pixel| pixel[3])
+            .as_chunks()
+            .0
+            .iter()
+            .map(|[_, _, _, alpha]| *alpha)
             .collect();
         assert!(
             alphas.len() == 24 * 24 && alphas.iter().all(|alpha| alpha.abs_diff(102) <= 1),

@@ -357,7 +357,7 @@ pub struct TablePlace {
     /// Turns component's strip of row headers off, before the table renders.
     unstripped: Box<dyn FnOnce(&mut App)>,
     /// Hears the right presses the table answers ([`hear_menus`]).
-    heard: Box<dyn FnOnce(&mut Window, &mut App)>,
+    heard: HearMenus,
     /// The table's state.
     of: EntityId,
     header: Pixels,
@@ -390,7 +390,7 @@ struct OnCurrent {
     /// Ctrl+A: whether the table took it ([`TableMirror::select_all`]).
     all: Rc<dyn Fn(&mut App) -> bool>,
     /// The Menu key: whether a menu opened ([`TableMirror::menu_pressed`]).
-    menu: Rc<dyn Fn(&mut Window, &mut App) -> bool>,
+    menu: OnMenu,
     /// Whether the mirror keeps the selection itself, which then takes the
     /// keys with Shift.
     owned: bool,
@@ -412,7 +412,13 @@ struct OnCurrent {
 }
 
 /// A [`TablePlace`]'s table drawn at a scale.
-type OnDrawn = Rc<dyn Fn(f32, &mut App)>;
+pub(super) type OnDrawn = Rc<dyn Fn(f32, &mut App)>;
+
+/// What hears the right presses a [`TablePlace`]'s table answers.
+type HearMenus = Box<dyn FnOnce(&mut Window, &mut App)>;
+
+/// The Menu key in a [`TablePlace`]'s room: whether a menu opened.
+type OnMenu = Rc<dyn Fn(&mut Window, &mut App) -> bool>;
 
 /// A key pressed in a [`TablePlace`]'s room, to its table, with Shift where
 /// it says so: what the table made of it.
@@ -420,7 +426,7 @@ type OnKey = Rc<dyn Fn(CurrentKey, SelectMove, &mut App) -> CurrentAct>;
 
 /// A press in a [`TablePlace`]'s room, to its table, before a cell takes
 /// it.
-type OnPress = Rc<dyn Fn(&MouseDownEvent, &mut App)>;
+pub(super) type OnPress = Rc<dyn Fn(&MouseDownEvent, &mut App)>;
 
 /// A key component's table is to take, first to the mirror, which takes it
 /// where it goes to a disabled row ([`TableMirror::stepped_over`]); whether

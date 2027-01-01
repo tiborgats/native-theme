@@ -17,6 +17,8 @@ use gpui_component::Size;
 use gpui_component::input::{Textarea, TextareaState};
 use native_theme::{ResolvedTheme, WidgetState};
 
+use crate::widgets::lengths::minus;
+
 /// The size [`super::TextField::area`] lays its area at, the one whose
 /// editor pads the least.
 pub(super) const SIZE: Size = Size::XSmall;
@@ -94,8 +96,8 @@ impl Nearer {
             .child(
                 div()
                     .h_full()
-                    .when_some(self.left, |area, left| area.ml(left - own))
-                    .when_some(self.right, |area, right| area.mr(right - own))
+                    .when_some(self.left, |area, left| area.ml(minus(left, own)))
+                    .when_some(self.right, |area, right| area.mr(minus(right, own)))
                     .child(area),
             )
             .into_any_element()

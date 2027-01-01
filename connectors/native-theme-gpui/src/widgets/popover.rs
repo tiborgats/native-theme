@@ -15,6 +15,7 @@ use native_theme::{PartStyle, ResolvedTheme, TextStyle};
 
 use super::frame::{Motion, or_rounded, padding_inside};
 use super::inert::keep_focus_out;
+use super::lengths::{minus, plus, times};
 use super::popup::{self, Inert};
 use super::{LabelFont, PartFrame, ThemeSource, shadows};
 use crate::Mapped;
@@ -319,16 +320,16 @@ impl Arrow {
         } else {
             (panel.left(), panel.right(), trigger.center().x)
         };
-        let middle = (end - start) * 0.5;
+        let middle = times(minus(end, start), 0.5);
         let half = px(self.base * 0.5).min(middle);
-        let clear = (px(radius) + half).min(middle);
-        let at = aim.max(start + clear).min(end - clear);
+        let clear = plus(px(radius), half).min(middle);
+        let at = aim.max(plus(start, clear)).min(minus(end, clear));
         let depth = px(self.depth);
         let (edge, tip) = match side {
-            Placement::Bottom => (panel.top(), panel.top() - depth),
-            Placement::Top => (panel.bottom(), panel.bottom() + depth),
-            Placement::Right => (panel.left(), panel.left() - depth),
-            Placement::Left => (panel.right(), panel.right() + depth),
+            Placement::Bottom => (panel.top(), minus(panel.top(), depth)),
+            Placement::Top => (panel.bottom(), plus(panel.bottom(), depth)),
+            Placement::Right => (panel.left(), minus(panel.left(), depth)),
+            Placement::Left => (panel.right(), plus(panel.right(), depth)),
         };
         let place = |along: Pixels, across: Pixels| {
             if beside {
@@ -338,9 +339,9 @@ impl Arrow {
             }
         };
         [
-            place(at - half, edge),
+            place(minus(at, half), edge),
             place(at, tip),
-            place(at + half, edge),
+            place(plus(at, half), edge),
         ]
     }
 
@@ -355,10 +356,10 @@ impl Arrow {
         let [foot_from, _, foot_to] = line.map_or(points, |(_, within)| within);
         let band = if band > 0.0 { px(band) } else { SEAM };
         let inside = |p: Point<Pixels>| match side {
-            Placement::Bottom => point(p.x, p.y + band),
-            Placement::Top => point(p.x, p.y - band),
-            Placement::Right => point(p.x + band, p.y),
-            Placement::Left => point(p.x - band, p.y),
+            Placement::Bottom => point(p.x, plus(p.y, band)),
+            Placement::Top => point(p.x, minus(p.y, band)),
+            Placement::Right => point(plus(p.x, band), p.y),
+            Placement::Left => point(minus(p.x, band), p.y),
         };
         let mut shape = PathBuilder::fill();
         shape.move_to(from);
@@ -393,14 +394,15 @@ impl Arrow {
 /// its foot, which is all of it where the line is as thick.
 fn inside_line(points: [Point<Pixels>; 3], width: f32) -> [Point<Pixels>; 3] {
     let [from, tip, to] = points;
-    let middle = point((from.x + to.x) * 0.5, (from.y + to.y) * 0.5);
-    let away = |p: Point<Pixels>| f32::from(p.x - middle.x).hypot(f32::from(p.y - middle.y));
+    let [from, tip, to] = [from, tip, to].map(|p| [f32::from(p.x), f32::from(p.y)]);
+    let middle = [(from[0] + to[0]) * 0.5, (from[1] + to[1]) * 0.5];
+    let away = |[x, y]: [f32; 2]| (x - middle[0]).hypot(y - middle[1]);
     let (half, depth) = (away(from), away(tip));
     let less = (1.0 - width * half.hypot(depth) / (half * depth)).max(0.0);
     points.map(|p| {
         point(
-            middle.x + (p.x - middle.x) * less,
-            middle.y + (p.y - middle.y) * less,
+            px(middle[0] + (f32::from(p.x) - middle[0]) * less),
+            px(middle[1] + (f32::from(p.y) - middle[1]) * less),
         )
     })
 }
@@ -410,10 +412,10 @@ fn inside_line(points: [Point<Pixels>; 3], width: f32) -> [Point<Pixels>; 3] {
 fn without_strip(bounds: Bounds<Pixels>, side: Placement, depth: Pixels) -> Bounds<Pixels> {
     let (mut from, mut to) = (bounds.origin, bounds.bottom_right());
     match side {
-        Placement::Bottom => from.y += depth,
-        Placement::Top => to.y -= depth,
-        Placement::Right => from.x += depth,
-        Placement::Left => to.x -= depth,
+        Placement::Bottom => from.y = plus(from.y, depth),
+        Placement::Top => to.y = minus(to.y, depth),
+        Placement::Right => from.x = plus(from.x, depth),
+        Placement::Left => to.x = minus(to.x, depth),
     }
     Bounds::from_corners(from, to)
 }
@@ -424,7 +426,7 @@ impl RenderOnce for Popover {
         let look = ThemeSource::of(cx).and_then(|t| t.look(|r| PopoverLook::of(r, radius)));
         let gap = match &look {
             Some(PopoverLook { arrow: Some(_), .. }) => px(0.),
-            _ => window.rem_size() * KIT_GAP,
+            _ => times(window.rem_size(), KIT_GAP),
         };
         let Self {
             id,

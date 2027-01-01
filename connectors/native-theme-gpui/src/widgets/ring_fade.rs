@@ -117,7 +117,7 @@ impl RingFade {
             }
             _ => (None, end),
         };
-        let drawn = Some(drawn).filter(|_| shown || since.is_some());
+        let drawn = (shown || since.is_some()).then_some(drawn);
         self.0.set(Going {
             ring: drawn,
             shown,

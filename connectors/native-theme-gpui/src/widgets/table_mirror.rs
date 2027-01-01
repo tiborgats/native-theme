@@ -58,6 +58,7 @@ use super::interaction::Toolkit;
 use super::list_select::{reveal_left, selects_at_press};
 use super::part_rings::RowFocus;
 use super::reveal_wait::RevealWait;
+use super::table::{OnDrawn, OnPress};
 use super::{
     CurrentAct, CurrentKey, CurrentView, HeaderSection, ItemSelection, KeyMenuPlace, SelectMove,
     SelectPress, SelectionMode, SelectionUnit,
@@ -649,6 +650,15 @@ pub(super) fn strip_width(pad: Edges<Pixels>, window: &Window) -> Pixels {
 /// Where a row's cell of the strip of row headers lies in the window, once
 /// it was laid out.
 type StripPlace = Rc<Cell<Option<Bounds<Pixels>>>>;
+
+/// What a key does in a table's room; whether it took it.
+type OnTyped = Rc<dyn Fn(&gpui::KeyDownEvent, &mut Window, &mut App) -> bool>;
+
+/// Hears a key pressed in the window.
+type OnStroke = Rc<dyn Fn(&gpui::Keystroke, &mut App)>;
+
+/// What a button let go in a table's room does.
+type OnReleased = Rc<dyn Fn(MouseButton, &mut App)>;
 
 /// Which row a [`TableMirror`]'s strip of row headers is drawn in.
 #[derive(Clone, Copy)]
@@ -2350,7 +2360,7 @@ impl<S: TableSource> TableMirror<S> {
                     (scroll.base_handle.bounds(), scroll.base_handle.offset().y)
                 };
                 let high = mirror.source.size(cx).table_row_height();
-                let top = f32::from(body.top() + down) + row as f32 * f32::from(high);
+                let top = f32::from(body.top()) + f32::from(down) + row as f32 * f32::from(high);
                 let widths = Self::laid_widths(table, cx);
                 let laid = mirror.column_at(col, cx);
                 let width = widths.get(laid).copied()?;

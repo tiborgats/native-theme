@@ -13,6 +13,7 @@ use gpui::{
 use gpui_base::slider::{SliderEvent, SliderState};
 
 use super::{qt, steps};
+use crate::widgets::lengths::{minus, plus, times};
 use crate::widgets::number_field::NOTCH_LINES;
 use crate::widgets::ring_stay::{key_presses, key_since_turn, wheel_turned};
 
@@ -75,7 +76,7 @@ fn wheel_steps(delta: &ScrollDelta) -> Option<f32> {
         ScrollDelta::Pages(pages) => pages.y * NOTCH_LINES,
         ScrollDelta::Pixels(_) => return None,
     };
-    (lines != 0.).then(|| lines / NOTCH_LINES * steps::PAGE_STEPS)
+    (lines != 0.).then_some(lines / NOTCH_LINES * steps::PAGE_STEPS)
 }
 
 /// The middle of the knob of `state`, over the travel gpui-base records
@@ -84,11 +85,20 @@ fn wheel_steps(delta: &ScrollDelta) -> Option<f32> {
 fn knob(state: &SliderState, axis: Axis, rtl: bool) -> Point<Pixels> {
     let (travel, share) = (state.bounds(), state.percentage().end);
     let middle = travel.center();
+    let (high, wide) = (
+        times(travel.size.height, share),
+        times(travel.size.width, share),
+    );
     match axis {
-        Axis::Vertical => point(middle.x, travel.bottom() - travel.size.height * share),
-        Axis::Horizontal if rtl => point(travel.right() - travel.size.width * share, middle.y),
-        Axis::Horizontal => point(travel.left() + travel.size.width * share, middle.y),
+        Axis::Vertical => point(middle.x, minus(travel.bottom(), high)),
+        Axis::Horizontal if rtl => point(minus(travel.right(), wide), middle.y),
+        Axis::Horizontal => point(plus(travel.left(), wide), middle.y),
     }
+}
+
+/// `at` as seen from `from`.
+fn seen_from(at: Point<Pixels>, from: Point<Pixels>) -> Point<Pixels> {
+    point(minus(at.x, from.x), minus(at.y, from.y))
 }
 
 /// Puts the knob's middle at `at`, off the step grid, as gpui-base does on
@@ -246,7 +256,7 @@ pub(super) fn pointer(
                         let s = state.read(cx);
                         (knob(s, axis, rtl), towards.up(s))
                     };
-                    let from = event.position - middle;
+                    let from = seen_from(event.position, middle);
                     let half = px(knob_size / 2.);
                     let on_knob = from.x.abs() <= half && from.y.abs() <= half;
                     match event.button {
@@ -311,7 +321,7 @@ pub(super) fn pointer(
                         return;
                     };
                     cx.stop_propagation();
-                    place(&state, axis, event.position - from, window, cx);
+                    place(&state, axis, seen_from(event.position, from), window, cx);
                 });
             }
             {

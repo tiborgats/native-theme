@@ -470,7 +470,7 @@ fn shift(cx: &mut VisualTestContext) {
     cx.simulate_modifiers_change(Modifiers::default());
 }
 
-const KEYS: [(&str, fn(&mut VisualTestContext)); 3] = [
+const KEYS: [(&str, Act); 3] = [
     ("a letter", |cx| activate_key(cx, "x")),
     ("Escape", |cx| activate_key(cx, "escape")),
     ("Shift alone", shift),

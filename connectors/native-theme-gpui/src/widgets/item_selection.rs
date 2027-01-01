@@ -8,6 +8,8 @@ use std::collections::BTreeSet;
 
 use gpui::{MouseButton, Pixels, Point, px};
 
+use super::lengths::{minus, plus};
+
 /// How many items a view selects, as a Qt item view's selection mode
 /// (`QAbstractItemView::SelectionMode`) under KDE (Qt 6.12.1, Breeze 6.8.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -498,7 +500,7 @@ impl ItemSelection {
     /// * [`SelectionMode::Multi`]: both turn it alone over.
     /// * [`SelectionMode::Contiguous`]: both select it alone, the anchor
     ///   there.
-    /// * [`SelectionMode::NoSelection`]: nothing.
+    /// * [`SelectionMode::NoSelection`][]: nothing.
     pub fn space(&mut self, at: (usize, usize), control: bool, disabled: &dyn Fn(usize) -> bool) {
         self.pending = None;
         let unit = self.unit_of(at);
@@ -577,7 +579,7 @@ impl ItemSelection {
     /// * [`SelectionMode::Contiguous`]: a plain press as `Extended`'s;
     ///   Shift, and Control (as a header's press under `Contiguous`, K1264;
     ///   on an item not measured), select the range from the anchor alone.
-    /// * [`SelectionMode::NoSelection`]: nothing.
+    /// * [`SelectionMode::NoSelection`][]: nothing.
     ///
     /// The middle button acts as the left under `Single`, `Extended` and
     /// `Contiguous`, and under `Multi` changes nothing (K1261); with Shift or
@@ -941,10 +943,10 @@ pub(super) fn cell_centre(
 ) -> Point<Pixels> {
     if let Some(line) = line.map(px) {
         if rtl {
-            cell.origin.x += line;
+            cell.origin.x = plus(cell.origin.x, line);
         }
-        cell.size.width -= line;
-        cell.size.height -= line;
+        cell.size.width = minus(cell.size.width, line);
+        cell.size.height = minus(cell.size.height, line);
     }
     let along = |view: Pixels, start: Pixels, length: Pixels| {
         px(qt_centre(

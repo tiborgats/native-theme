@@ -311,7 +311,8 @@ fn tab_passes_by_what_does_not_take_it(base: &mut TestAppContext) {
         Built(built).into_any_element()
     }
     let asked = Asked::default();
-    let mut controls: Vec<(&str, Rc<dyn Fn() -> AnyElement>)> = vec![
+    type Draws = Rc<dyn Fn() -> AnyElement>;
+    let mut controls: Vec<(&str, Draws)> = vec![
         ("slider", Rc::new(slider)),
         ("drop-down", Rc::new(drop_down)),
         ("radios", Rc::new(|| radios(Rc::new(Cell::new(1))))),

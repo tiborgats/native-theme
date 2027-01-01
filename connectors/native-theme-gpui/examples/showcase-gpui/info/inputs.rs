@@ -5,10 +5,9 @@ use gpui::{Hsla, Pixels};
 use gpui_component::theme::Theme;
 #[cfg(feature = "widgets")]
 use native_theme::{
-    ComboBoxInteraction, FocusTrigger, IconStated, InputInteraction, PartStated, Stroke,
-    TextStated, TextStyle,
+    ComboBoxInteraction, FocusTrigger, IconStated, InputInteraction, Stroke, TextStated, TextStyle,
 };
-use native_theme::{ResolvedTheme as NtTheme, WidgetState};
+use native_theme::{PartStated, ResolvedTheme as NtTheme, WidgetState};
 #[cfg(feature = "widgets")]
 use native_theme_gpui::widgets::{
     CheckboxLook, SliderLook, SwitchLabelFont, SwitchLabelHome, SwitchLook, ThumbOutline,
@@ -18,13 +17,11 @@ use native_theme_gpui::widgets::{RingHomes, ring_stroke_color_of};
 use native_theme_gpui::{fill_of, radius_of, state_fill_of, text_color_of};
 
 #[cfg(feature = "widgets")]
-use super::{
-    LINE_AT_THE_MULTIPLIER, drawn_font, icon_color_of, percent_text, state_icon_color_of, stated,
-};
+use super::{LINE_AT_THE_MULTIPLIER, drawn_font, icon_color_of, percent_text, state_icon_color_of};
 use super::{
     WidgetInfo,
     chrome::{GhostContent, disabled_input_background, ghost_colours, input_background},
-    claim, edge_claim, px_text, state_stroke_color_of, stated_claim, stroke_color_of,
+    claim, edge_claim, px_text, state_stroke_color_of, stated, stated_claim, stroke_color_of,
     stroke_width_of,
 };
 use crate::demo::{InputField, WaveformKind};

@@ -18,6 +18,7 @@ use native_theme::{
 use super::dim::Dim;
 use super::frame::under_pointer;
 use super::interaction::Toolkit;
+use super::lengths::plus;
 use super::{Mark, laid_over, length};
 
 /// The group a tree's arrow takes its box's states from, where those are not
@@ -112,7 +113,7 @@ fn level_bit(level: usize) -> u64 {
 fn levels_to(level: usize) -> u64 {
     match level_bit(level) {
         0 => u64::MAX,
-        own => own | (own - 1),
+        own => own | own.saturating_sub(1),
     }
 }
 
@@ -406,7 +407,7 @@ impl TreeLook {
                 move |bounds: Bounds<Pixels>, (), window, _| {
                     let row = [bounds.size.width, bounds.size.height].map(f32::from);
                     for [x, y, wide, high] in branch_lines(place, columns, row) {
-                        let at = bounds.origin + point(px(x), px(y));
+                        let at = point(plus(bounds.left(), px(x)), plus(bounds.top(), px(y)));
                         let line = Bounds::new(at, size(px(wide), px(high)));
                         window.paint_quad(gpui::fill(line, colour));
                     }

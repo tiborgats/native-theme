@@ -18,7 +18,7 @@ use gpui::{App, Window};
 /// ([`Theme::from_system()`](native_theme::Theme::from_system), or
 /// [`Theme::from_system_with_preset`](native_theme::Theme::from_system_with_preset)
 /// for a pinned preset), resolve it in its own context with
-/// [`display_backend`](crate::display_backend)'s answer
+/// [`display_backend`](crate::display_backend())'s answer
 /// and [`apply`](crate::apply) it: the reader's detection values (dark
 /// mode, the icon theme, the accessibility preferences) stay cached until the
 /// caches are cleared.

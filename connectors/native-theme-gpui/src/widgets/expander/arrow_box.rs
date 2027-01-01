@@ -54,7 +54,7 @@ impl ArrowBox {
 
     /// Its stated distance from the title row's edge it stands at, the left
     /// one or the right one.
-    pub(super) fn from_edge(&self, at_left: bool) -> Option<f32> {
+    pub(super) fn edge_room(&self, at_left: bool) -> Option<f32> {
         let [_, right, _, left] = self.margin;
         if at_left { left } else { right }
     }

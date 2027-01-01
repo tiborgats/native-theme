@@ -19,6 +19,7 @@ use native_theme::{TooltipDismissal, TooltipReshowFrom};
 use super::Tooltip;
 use crate::millis;
 use crate::widgets::ThemeSource;
+use crate::widgets::lengths::minus;
 
 /// gpui-base's priority of a tooltip's layer (`tooltip.rs`,
 /// `TOOLTIP_PRIORITY`, one above `TOP_PRIORITY`), for one on its way out:
@@ -116,7 +117,7 @@ fn still(now: Bounds<Pixels>, at: Bounds<Pixels>) -> bool {
         (now.size.height, at.size.height),
     ]
     .into_iter()
-    .all(|(now, at)| (now - at).abs() <= STILL)
+    .all(|(now, at)| minus(now, at).abs() <= STILL)
 }
 
 /// A tooltip that stands, and where its control was as it was shown.

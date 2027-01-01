@@ -149,6 +149,9 @@ enum With {
     Disabled(&'static [usize]),
 }
 
+/// A list and the focus of what stands beside it.
+type ListAndOther = (Entity<ListState<Rows>>, FocusHandle);
+
 /// [`list_window`], the list with a menu or with disabled rows.
 fn list_window_in(
     cx: &mut TestAppContext,
@@ -156,7 +159,7 @@ fn list_window_in(
     with: Option<With>,
     edit: impl FnOnce(&mut ResolvedTheme),
 ) -> (&mut VisualTestContext, Drawn) {
-    let held: Rc<RefCell<Option<(Entity<ListState<Rows>>, FocusHandle)>>> = Rc::default();
+    let held: Rc<RefCell<Option<ListAndOther>>> = Rc::default();
     let confirmed: Rc<RefCell<Vec<Option<usize>>>> = Rc::default();
     let (kept, told) = (held.clone(), confirmed.clone());
     let (passed, menus): (Rc<Cell<usize>>, Rc<Cell<usize>>) = Default::default();
@@ -674,7 +677,10 @@ fn a_release_off_the_list_ends_the_press(base: &mut TestAppContext) {
 /// that row; E41: coming by Tab it goes to the selected one.
 #[gpui::test]
 fn windowss_focus_comes_at_the_release(base: &mut TestAppContext) {
-    base.update(|cx| cx.bind_keys([gpui::KeyBinding::new("tab", ToList, None)]));
+    base.update(|cx| {
+        let binding = gpui::KeyBinding::load("tab", Box::new(ToList), None, false, None, cx);
+        cx.bind_keys(binding.ok());
+    });
     let (cx, list) = list_window(base, SelectionMode::Single, |r| {
         r.list.interaction = Some(WINUI);
     });

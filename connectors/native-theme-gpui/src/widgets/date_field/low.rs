@@ -11,6 +11,7 @@ use gpui::{
 use gpui_component::{ActiveTheme as _, ElementExt as _, window_paddings};
 
 use crate::widgets::frame::padding_inside;
+use crate::widgets::lengths::minus;
 use crate::widgets::menu::VIEWPORT_MARGIN;
 use crate::widgets::popup::CalendarPanel;
 use crate::widgets::scroll_bar::{again, reveal_focused};
@@ -52,7 +53,7 @@ impl Low {
     }
 
     /// Shows the content from its top, as the popup opens.
-    pub(super) fn from_top(&self) {
+    pub(super) fn show_from_top(&self) {
         self.handle.set_offset(Point::default());
         self.focused.set(None);
     }
@@ -162,7 +163,8 @@ fn most(laid: Laid, window: &Window, cx: &App) -> Pixels {
         Some(padding) => px(padding),
         None => rems(KIT_PADDING.0 + KIT_PADDING.0).to_pixels(window.rem_size()),
     };
-    (room - px(VIEWPORT_MARGIN + VIEWPORT_MARGIN) - padding).max(px(0.0))
+    let inside = minus(room, px(VIEWPORT_MARGIN + VIEWPORT_MARGIN));
+    minus(inside, padding).max(px(0.0))
 }
 
 /// The height of the area a popup may be placed in beyond the window, while

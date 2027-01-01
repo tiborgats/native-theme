@@ -526,8 +526,8 @@ fn shown(
     // Moves a primitive's bounds and its mask; whether any of it shows.
     let place = |bounds: &mut gpui::Bounds<gpui::ScaledPixels>,
                  mask: &mut gpui::ContentMask<gpui::ScaledPixels>| {
-        bounds.origin = bounds.origin + moved;
-        mask.bounds.origin = mask.bounds.origin + moved;
+        bounds.origin += moved;
+        mask.bounds.origin += moved;
         mask.bounds = mask.bounds.intersect(&viewport);
         !bounds.intersect(&mask.bounds).is_empty()
     };
@@ -544,7 +544,7 @@ fn shown(
     }
     for mut shadow in content.shadows.iter().copied() {
         if place(&mut shadow.bounds, &mut shadow.content_mask) {
-            shadow.shape_bounds.origin = shadow.shape_bounds.origin + moved;
+            shadow.shape_bounds.origin += moved;
             shown.shadows.push(shadow);
         }
     }

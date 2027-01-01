@@ -2695,6 +2695,7 @@ fn laid_group<E: Styled + ParentElement + InteractiveElement>(
 /// left where not `right`, as high as a part of it, the nearest first: none
 /// in a group of one column.
 fn beside(radios: &[GroupRadio], at: usize, right: bool) -> Vec<usize> {
+    use super::lengths::minus;
     let place = |ix: usize| radios.get(ix).and_then(|radio| radio.place.get());
     let Some(from) = place(at) else {
         return Vec::new();
@@ -2703,9 +2704,9 @@ fn beside(radios: &[GroupRadio], at: usize, right: bool) -> Vec<usize> {
         .filter_map(|ix| {
             let to = place(ix)?;
             let away = if right {
-                to.left() - from.left()
+                minus(to.left(), from.left())
             } else {
-                from.left() - to.left()
+                minus(from.left(), to.left())
             };
             let level = to.top() < from.bottom() && from.top() < to.bottom();
             (level && away > px(0.)).then_some((away, ix))

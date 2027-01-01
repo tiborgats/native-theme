@@ -13,6 +13,7 @@ use gpui::{
 use native_theme::{SpinnerKind, SpinnerWidget};
 
 use super::{ARC_PERIOD, SpinnerLook};
+use crate::widgets::lengths::{minus, plus};
 
 /// The longest piece of a circle drawn as one curve, in radians: a third of
 /// it, so that no piece's two ends meet.
@@ -184,7 +185,7 @@ impl Spoke {
         let middle = bounds.center();
         let [from, to] = self
             .line(turned)
-            .map(|[x, y]| point(middle.x + px(x), middle.y + px(y)));
+            .map(|[x, y]| point(plus(middle.x, px(x)), plus(middle.y, px(y))));
         if from == to {
             dot(from, self.width, self.colour, window);
             return;
@@ -220,7 +221,7 @@ fn dot(middle: gpui::Point<Pixels>, across: f32, colour: Hsla, window: &mut Wind
     window.paint_quad(
         gpui::fill(
             Bounds::new(
-                point(middle.x - half, middle.y - half),
+                point(minus(middle.x, half), minus(middle.y, half)),
                 gpui::size(px(across), px(across)),
             ),
             colour,
@@ -244,7 +245,7 @@ pub(super) fn round_arc(
     let middle = bounds.center();
     let at = |angle: f32| {
         let [x, y] = on_circle(radius, angle);
-        point(middle.x + px(x), middle.y + px(y))
+        point(plus(middle.x, px(x)), plus(middle.y, px(y)))
     };
     if width <= 0. {
         return;

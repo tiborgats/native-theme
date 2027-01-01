@@ -414,7 +414,8 @@ fn f10_is_left_where_it_is_not_gnomes(base: &mut TestAppContext) {
     let heard = Rc::new(Cell::new(0));
     let counted = heard.clone();
     cx.update(|_, cx| {
-        cx.bind_keys([gpui::KeyBinding::new("f10", Saves, None)]);
+        let binding = gpui::KeyBinding::load("f10", Box::new(Saves), None, false, None, cx);
+        cx.bind_keys(binding.ok());
         cx.on_action(move |_: &Saves, _| counted.set(counted.get() + 1));
     });
     activate_key(cx, "f10");
@@ -454,7 +455,8 @@ fn gnomes_bar_is_no_tab_stop(base: &mut TestAppContext) {
 #[gpui::test]
 fn gnomes_bar_goes_to_the_neighbour(base: &mut TestAppContext) {
     use gpui_base::LayoutDirection::{Ltr, Rtl};
-    let cases: &[(&[&str], (usize, Option<usize>, bool))] = &[
+    type Stands = (usize, Option<usize>, bool);
+    let cases: &[(&[&str], Stands)] = &[
         (&["right"], (1, Some(0), false)),
         (&["left"], (2, Some(0), false)),
         (&["left", "right"], (0, Some(0), false)),

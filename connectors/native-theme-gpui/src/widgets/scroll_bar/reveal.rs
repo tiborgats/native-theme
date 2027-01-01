@@ -86,6 +86,7 @@ impl Watched {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod tests {
     use native_theme::{Preset, Theme, ThemeContext, Timing, Transition};
 

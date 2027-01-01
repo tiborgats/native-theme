@@ -2035,6 +2035,9 @@ mod caret;
 // A part's style over another's (`dialog.button`, `calendar.day`, a row's mark).
 mod laid_over;
 
+// Lengths added and taken from each other.
+mod lengths;
+
 pub use mnemonic::mnemonic_line_unmapped;
 
 // When the line under a label's mark shows, and the line gpui itself draws.

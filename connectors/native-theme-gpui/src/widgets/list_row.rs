@@ -811,7 +811,7 @@ impl RenderOnce for ListRow {
                 let (kept, seen) = super::focus_kept(key, current || away, false, window, cx);
                 let seen = seen.filter(|_| current);
                 (
-                    Some(kept).filter(|_| seen == Some(true)),
+                    (seen == Some(true)).then_some(kept),
                     seen.map(|by_key| (by_key, None)),
                 )
             }

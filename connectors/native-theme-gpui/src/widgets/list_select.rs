@@ -35,6 +35,7 @@ use tree_slide::{SlideFrame, TreeSlide};
 use super::frame::Motion;
 use super::interaction::Toolkit;
 use super::item_selection::RowPick;
+use super::lengths::{minus, plus, times};
 use super::list_keys::{GoHow, RowAsk, TypedLetters, hear_keys, letter_in, letter_of, tab_in};
 use super::list_row::tree_cell_start;
 use super::menu::PassedPress;
@@ -1341,7 +1342,7 @@ pub trait SelectingListDelegate: ListDelegate {
             if left < count {
                 return Some(IndexPath::default().section(section).row(left));
             }
-            left -= count;
+            left = left.saturating_sub(count);
         }
         None
     }
@@ -1388,6 +1389,9 @@ pub trait SelectingListDelegate: ListDelegate {
 /// What a press on a [`SelectRow`] tells its list.
 type RowPress = Rc<dyn Fn(&MouseDownEvent, &mut Window, &mut App)>;
 
+/// Hears that a row was pressed.
+type AnyPress = Rc<dyn Fn(&mut App)>;
+
 /// What a release over a [`SelectRow`] tells its list.
 type RowRelease = Rc<dyn Fn(&MouseUpEvent, &mut Window, &mut App)>;
 
@@ -1409,12 +1413,12 @@ fn list_disabled<D: SelectingListDelegate>(list: &ListState<D>, cx: &App) -> Vec
 
 /// The row after the last one of each of `delegate`'s sections that has rows.
 fn section_ends<D: SelectingListDelegate>(delegate: &D, cx: &App) -> Vec<usize> {
-    let mut end = 0;
+    let mut end: usize = 0;
     (0..delegate.sections_count(cx).max(1))
         .map(|section| delegate.items_count(section, cx))
         .filter(|&count| count > 0)
         .map(|count| {
-            end += count;
+            end = end.saturating_add(count);
             end
         })
         .collect()
@@ -1725,7 +1729,7 @@ fn list_menu<D: SelectingListDelegate>(
         .map(|((laid, places), current)| {
             let on = places.section(current) as f64 - laid.section as f64;
             let mut first = laid.first;
-            first.origin.y += px((on * places.between) as f32);
+            first.origin.y = plus(first.origin.y, px((on * places.between) as f32));
             first
         });
     let menu = key_menu(list.scroll_handle(), first, current, px(0.), window, cx);
@@ -1740,8 +1744,15 @@ fn list_row_drawn<D: SelectingListDelegate>(
     cx: &App,
 ) {
     let handle = list.scroll_handle();
-    let mut first = at - handle.viewport_bounds().origin;
-    first.origin.y -= handle.offset().y + at.size.height * row as f32;
+    let view = handle.viewport_bounds().origin;
+    let before = plus(handle.offset().y, times(at.size.height, row as f32));
+    let first = Bounds::new(
+        Point::new(
+            minus(at.origin.x, view.x),
+            minus(minus(at.origin.y, view.y), before),
+        ),
+        at.size,
+    );
     let section = section_ends(list.delegate(), cx).partition_point(|&end| end <= row);
     let rows = list.delegate_mut().row_selection_mut();
     let before = rows
@@ -1752,7 +1763,7 @@ fn list_row_drawn<D: SelectingListDelegate>(
             return laid.between;
         }
         let sections = section as f32 - laid.section as f32;
-        Some(f32::from(first.top() - laid.first.top()) / sections)
+        Some(f32::from(minus(first.top(), laid.first.top())) / sections)
     });
     rows.laid = Some(LaidRow {
         first,
@@ -1911,7 +1922,7 @@ pub struct SelectRow {
     press: Option<RowPress>,
     /// What hears each press on it before anything acts on it: no key moved
     /// the focus last.
-    any_press: Option<Rc<dyn Fn(&mut App)>>,
+    any_press: Option<AnyPress>,
     release: Option<RowRelease>,
     drawn: Option<RowDrawn>,
     /// A press on it dragged off it, in GNOME's list of one selectable row.
@@ -2624,12 +2635,15 @@ type TreeRow = Rc<dyn Fn(usize, &TreeEntry, &mut Window, &mut App) -> ListRow>;
 /// Where an entry's cell starts, from its row's leading edge.
 type TreeLead = Rc<dyn Fn(&TreeEntry) -> Pixels>;
 
+/// Opens a tree's menu at the place given; whether one opened.
+type OpenMenu = Rc<dyn Fn(KeyMenuPlace, &mut Window, &mut App) -> bool>;
+
 /// What the Menu key opens in a [`SelectingTree`]
 /// ([`SelectingTree::menu_key`]).
 #[derive(Clone)]
 struct TreeMenu {
     lead: Option<TreeLead>,
-    open: Rc<dyn Fn(KeyMenuPlace, &mut Window, &mut App) -> bool>,
+    open: OpenMenu,
 }
 
 impl SelectingTree {
@@ -2821,7 +2835,7 @@ fn tree_menu(
     // The entries lie one under the other from the view's top, each as high.
     let laid = handle.0.borrow().last_item_size;
     let first = laid.filter(|_| rows > 0).map(|laid| {
-        let high = laid.contents.height * (1. / rows as f32);
+        let high = times(laid.contents.height, 1. / rows as f32);
         Bounds::new(Point::default(), gpui::size(laid.item.width, high))
     });
     let at = key_menu(handle, first, current, start, window, cx);
@@ -3200,7 +3214,7 @@ impl RenderOnce for SelectingTree {
                         stands: slid.stands,
                         ..of
                     };
-                    let place = Some(slid.place).filter(|_| lead.is_none());
+                    let place = lead.is_none().then_some(slid.place);
                     let drawn = of.drawn(slid.ix, &slid.entry, place, window, cx);
                     ListItem::from(drawn).into_any_element()
                 })

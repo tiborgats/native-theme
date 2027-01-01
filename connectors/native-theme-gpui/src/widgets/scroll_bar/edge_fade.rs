@@ -5,6 +5,8 @@ use gpui::{
     Styled as _, Window, canvas, div, linear_color_stop, linear_gradient, point, px, rems, size,
 };
 
+use crate::widgets::lengths::{minus, plus};
+
 /// How far the fade reaches into the area and how much hidden content shows
 /// it: gpui-component's own at the edges of its `AttachmentGroup`
 /// (`attachment.rs`, `with_edge_fade`), as no theme states them.
@@ -35,7 +37,7 @@ fn paint(handle: &ScrollHandle, ground: Hsla, window: &mut Window) {
         (Axis::Horizontal, offset.x, most.x),
     ] {
         // The offset is negative by what is hidden before the view.
-        let hidden = [-offset, most + offset];
+        let hidden = [minus(px(0.), offset), plus(most, offset)];
         for (hidden, last) in hidden.into_iter().zip([false, true]) {
             if most <= LEAST || hidden <= LEAST {
                 continue;
@@ -68,7 +70,7 @@ fn edge(view: Bounds<Pixels>, axis: Axis, last: bool, reach: Pixels) -> Bounds<P
         Axis::Vertical => {
             let high = reach.min(view.size.height);
             let top = if last {
-                view.bottom() - high
+                minus(view.bottom(), high)
             } else {
                 view.top()
             };
@@ -77,7 +79,7 @@ fn edge(view: Bounds<Pixels>, axis: Axis, last: bool, reach: Pixels) -> Bounds<P
         Axis::Horizontal => {
             let wide = reach.min(view.size.width);
             let left = if last {
-                view.right() - wide
+                minus(view.right(), wide)
             } else {
                 view.left()
             };

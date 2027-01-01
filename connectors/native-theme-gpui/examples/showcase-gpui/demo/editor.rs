@@ -136,7 +136,7 @@ pub(crate) fn diagnosed_state(window: &mut Window, cx: &mut Context<EditorState>
             let Some(start) = DIAGNOSED_SAMPLE.find(part) else {
                 continue;
             };
-            let place = range_in(&text, &(start..start + part.len()));
+            let place = range_in(&text, &(start..start.saturating_add(part.len())));
             let mut diagnostic = Diagnostic::new(place.start..place.end, message)
                 .with_severity(DiagnosticSeverity::Hint);
             diagnostic.tags = Some(vec![tag]);

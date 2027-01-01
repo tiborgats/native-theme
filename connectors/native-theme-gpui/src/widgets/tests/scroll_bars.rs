@@ -164,11 +164,12 @@ fn the_handle_is_its_full_share() {
 #[gpui::test]
 fn the_bars_hand_over_their_vertical_groove_and_handle(cx: &mut TestAppContext) {
     use gpui::StatefulInteractiveElement as _;
+    type Seen = Rc<RefCell<Vec<(Part, Bounds<Pixels>)>>>;
     for (mode, shown) in [
         (gpui_base::ScrollbarMode::Always, true),
         (gpui_base::ScrollbarMode::Scrolling, false),
     ] {
-        let seen: Rc<RefCell<Vec<(Part, Bounds<Pixels>)>>> = Rc::new(RefCell::new(Vec::new()));
+        let seen = Seen::default();
         let (kept, handle) = (seen.clone(), ScrollHandle::new());
         cx.update(|cx| cx.set_reduce_motion(true));
         let cx = window_with_resolved(

@@ -94,6 +94,9 @@ impl RevealWait {
     }
 }
 
+/// Hears a key that ends the wait.
+pub(super) type Heard = Rc<dyn Fn(&Window, &mut App)>;
+
 /// `view`, told by `typed` of each key it receives while `focused` says it
 /// has the focus, a lone modifier pressed too (kde-more.md K363); a modifier
 /// let go of, as after a press with Control, tells nothing (probe G4, K444: 5
@@ -106,7 +109,7 @@ pub(super) fn ended_by_keys<E: InteractiveElement>(
     focused: impl Fn(&Window, &App) -> bool + 'static,
     typed: impl Fn(&mut App) + 'static,
 ) -> E {
-    let heard: Rc<dyn Fn(&Window, &mut App)> = Rc::new(move |window, cx| {
+    let heard: Heard = Rc::new(move |window, cx| {
         if focused(window, cx) {
             typed(cx);
         }

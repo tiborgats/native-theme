@@ -17,6 +17,7 @@ use native_theme::{
 use super::button_shares::{Shares, Stand};
 use crate::Mapped;
 use crate::widgets::frame::Ground;
+use crate::widgets::lengths::minus;
 
 /// How the buttons stand where one row has no room for them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -139,7 +140,7 @@ pub(super) fn laid(
             // end: an equal part of the row with it is then the share and
             // the gap, `(W + gap) / n = (W − gap × (n − 1)) / n + gap`.
             let count = buttons.iter().fold(0.0, |n: f32, _| n + 1.0);
-            let past = px(0.0) - gap;
+            let past = minus(px(0.0), gap);
             row.map(|row| if rtl { row.ml(past) } else { row.mr(past) })
                 .children(buttons.into_iter().map(|button| {
                     div()
@@ -200,14 +201,14 @@ fn stacked(
                 match cancel.filter(|(apart, _)| *apart == at && at > 0) {
                     Some((_, own)) => div()
                         .flex_none()
-                        .mt(own - above)
+                        .mt(minus(own, above))
                         .child(button)
                         .into_any_element(),
                     None => button,
                 }
             }))
             // The dialog stays as wide as the one row makes it.
-            .child(div().flex_none().h_0().w(wide).mt(px(0.0) - above)),
+            .child(div().flex_none().h_0().w(wide).mt(minus(px(0.0), above))),
     };
     whole
         .relative()
@@ -258,7 +259,7 @@ pub(super) fn ground(
         let [_, _, bottom_right, bottom_left] =
             crate::widgets::ring_corners(&panel.corners, "dialog.panel.corners")?;
         let [_, right, bottom, left] = bands;
-        part.corners = panel.corners.clone();
+        part.corners = panel.corners;
         part.corners.radius = CornerRadius::PerCorner {
             top_left: 0.0,
             top_right: 0.0,

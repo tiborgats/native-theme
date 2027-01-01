@@ -160,7 +160,8 @@ fn a_wider_grab_width_is_taken(base: &mut TestAppContext) {
         three_fills(r);
         r.splitter.grab_width = Some(12.0);
     }
-    let groups: [(fn(&'static str) -> gpui_base::ResizablePanelGroup, Axis); 2] = [
+    type Group = fn(&'static str) -> gpui_base::ResizablePanelGroup;
+    let groups: [(Group, Axis); 2] = [
         (crate::widgets::h_resizable, Axis::Horizontal),
         (crate::widgets::v_resizable, Axis::Vertical),
     ];

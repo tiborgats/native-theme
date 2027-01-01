@@ -80,7 +80,7 @@ const SIDEBAR_HEADER: &str = "Workspace";
 /// The Sidebar samples' footer text, a user's name.
 const SIDEBAR_FOOTER: &str = "Dana";
 
-/// The height of gpui-component's Sidebar samples, [`SIDEBAR_HEIGHT`] with
+/// The height of gpui-component's Sidebar samples, `SIDEBAR_HEIGHT` with
 /// room for a footer and for the padding a `SidebarHeader` and a
 /// `SidebarFooter` take round their text (`p_2`, sidebar/header.rs and
 /// sidebar/footer.rs), the showcase's own as well.
@@ -92,6 +92,7 @@ const SIDEBAR_FOOTED_HEIGHT: Rems = rems(16.);
 /// so this is the showcase's own: room for the header and the three items,
 /// in rems, so it grows with the text as the rows do (`h_7`,
 /// sidebar/menu.rs:1001).
+#[cfg(feature = "widgets")]
 const SIDEBAR_HEIGHT: Rems = rems(12.);
 
 /// How wide the connector's Sidebar sample is where the theme states no
@@ -140,7 +141,8 @@ pub(crate) fn title_bar_heading(os: &str) -> String {
 /// leaves its frame to it.
 fn window_width(window: &Window) -> gpui::Pixels {
     let edge = window_paddings(window);
-    window.viewport_size().width - edge.left - edge.right
+    let [all, left, right] = [window.viewport_size().width, edge.left, edge.right].map(f32::from);
+    gpui::px(all - left - right)
 }
 
 /// The pages the Breadcrumb leads through to this one.

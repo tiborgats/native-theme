@@ -12,6 +12,7 @@ use gpui_base::{HandleEdge, ResizeHandleContext};
 use native_theme::ResolvedTheme;
 
 use super::{GRAB_BAND, HANDLE_SIZE};
+use crate::widgets::lengths::{minus, plus};
 
 /// How far inside the band's edge a press handed on to it lands: more than
 /// gpui rounds a strip's edge by.
@@ -54,14 +55,14 @@ impl Grab {
     /// container's edge, as far as its half.
     pub(super) fn element(self, handle: &ResizeHandleContext) -> AnyElement {
         let horizontal = handle.axis() == Axis::Horizontal;
-        let half = |width: f32| px((width - f32::from(HANDLE_SIZE)) / 2.0);
-        let (reach, beside) = (half(self.width), half(self.width) - half(GRAB_BAND));
+        let half = |width: f32| (width - f32::from(HANDLE_SIZE)) / 2.0;
+        let (reach, beside) = (half(self.width), px(half(self.width) - half(GRAB_BAND)));
         let (before, after) = match handle.edge() {
             None => (true, true),
             Some(HandleEdge::Leading) => (false, true),
             Some(HandleEdge::Trailing) => (true, false),
         };
-        let out = |there: bool| if there { -reach } else { px(0.0) };
+        let out = |there: bool| px(if there { -reach } else { 0.0 });
         let hovered = self.hovered;
         let strip = canvas(
             move |bounds, window, _| Laid::of(bounds, horizontal, [before, after], beside, window),
@@ -101,8 +102,8 @@ impl Laid {
         };
         let cut =
             |from: Pixels, to: Pixels| Bounds::from_corners(corner(from, top), corner(to, foot));
-        let from = if before { start + beside } else { start };
-        let to = if after { end - beside } else { end };
+        let from = if before { plus(start, beside) } else { start };
+        let to = if after { minus(end, beside) } else { end };
         let parts = [
             before.then(|| cut(start, from)),
             after.then(|| cut(to, end)),
@@ -161,7 +162,8 @@ impl Laid {
 
 /// The point of `band` nearest to `at`, [`INSIDE`] its edges.
 fn nearest(at: Point<Pixels>, band: Bounds<Pixels>) -> Point<Pixels> {
-    let within = |at: Pixels, from: Pixels, to: Pixels| at.min(to - INSIDE).max(from + INSIDE);
+    let within =
+        |at: Pixels, from: Pixels, to: Pixels| at.min(minus(to, INSIDE)).max(plus(from, INSIDE));
     point(
         within(at.x, band.left(), band.right()),
         within(at.y, band.top(), band.bottom()),

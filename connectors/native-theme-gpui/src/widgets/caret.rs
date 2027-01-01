@@ -73,13 +73,13 @@ impl Blink {
         if self.off.is_zero() {
             return None;
         }
-        let cycle = self.on + self.off;
-        let at = since.as_nanos() % cycle.as_nanos();
+        let cycle = self.on.checked_add(self.off)?;
+        let at = since.as_nanos().checked_rem(cycle.as_nanos())?;
         let at = Duration::from_nanos(u64::try_from(at).ok()?);
         Some(if at < self.on {
-            (self.on - at, true)
+            (self.on.saturating_sub(at), true)
         } else {
-            (cycle - at, false)
+            (cycle.saturating_sub(at), false)
         })
     }
 
@@ -100,7 +100,7 @@ impl Blink {
     fn shown_by(&self, since: Duration) -> Duration {
         match self.phase(since) {
             Some((left, false)) => {
-                let at = (self.on + self.off).saturating_sub(left);
+                let at = self.on.saturating_add(self.off).saturating_sub(left);
                 self.off.min(at)
             }
             _ => Duration::ZERO,
@@ -127,7 +127,7 @@ impl Blink {
     /// the caret shown until then, `since` zero.
     fn steady_for(&self, ahead: Duration, since: Duration, quiet: Duration) -> Option<Duration> {
         let (left, shown) = self.phase(since).filter(|_| !self.ended(quiet))?;
-        let steady = ahead + left.saturating_sub(self.fade_of(shown));
+        let steady = ahead.saturating_add(left.saturating_sub(self.fade_of(shown)));
         Some(match self.stop {
             Some(stop) => steady.min(stop.saturating_sub(quiet)),
             None => steady,
@@ -345,7 +345,8 @@ impl Clock {
             // An error is a field no longer drawn.
             let _ = clock.update(cx, |_, cx| cx.notify());
         });
-        self.next = Some((cx.background_executor().now() + wait, task));
+        let due = cx.background_executor().now().checked_add(wait);
+        self.next = due.map(|due| (due, task));
     }
 }
 
@@ -422,7 +423,7 @@ pub(super) fn own(
         Some(wait) if wait.is_zero() => window.request_animation_frame(),
         Some(wait) => {
             let due = clock.read(cx).next.as_ref().map(|(due, _)| *due);
-            if due != Some(now + wait) {
+            if due != now.checked_add(wait) {
                 clock.update(cx, |clock, cx| clock.wake_in(wait, cx));
             }
         }

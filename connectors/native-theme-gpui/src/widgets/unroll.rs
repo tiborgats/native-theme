@@ -11,6 +11,7 @@ use gpui_base::{MotionStatus, TransitionState};
 use native_theme::{PanelUnroll, Transition};
 
 use super::frame::Motion;
+use super::lengths::{minus, plus};
 
 /// How much of a panel's height is cut off now.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -185,8 +186,8 @@ impl Element for Cutting {
         match ((self.above)(), self.cut.moves) {
             (false, true) => top = bounds.top(),
             (true, true) => bottom = bounds.bottom(),
-            (false, false) => bottom = bounds.bottom() - self.hidden,
-            (true, false) => top = bounds.top() + self.hidden,
+            (false, false) => bottom = minus(bounds.bottom(), self.hidden),
+            (true, false) => top = plus(bounds.top(), self.hidden),
         }
         let shown = Bounds::from_corners(
             point(around.left(), top),
