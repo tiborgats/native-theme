@@ -22,7 +22,8 @@
 //! `defaults.surface_color`); `sidebar_bg` is the sidebar's; `foreground` is
 //! the window's text, in which the preset letters its widgets, at WinUI's
 //! alpha the third text (`TextFillColorTertiary`, a pressed tab's, a pressed
-//! breadcrumb's), and the text
+//! breadcrumb's) and the layer of a hovered, pressed or selected row, button
+//! or tab (`SubtleFillColor*`, black or white in WinUI), and the text
 //! of the eight surfaces (§7: one text colour); `foreground_muted` and
 //! `border` are the window's, so every outline drawn in the default border,
 //! the popups' and the neutral elevation borders' colour (the push
@@ -41,7 +42,7 @@
 //! tooltip's, so its panel (the preset's `AcrylicInAppFillColorDefault` is
 //! the popover's too); `surface_bg` the card's, the dialog's and the
 //! popover's, so their panels. Every other colour keeps the value of the
-//! layers below: the control fills, strokes and hover layers (the accent
+//! layers below: the control fills and strokes (the accent
 //! elevation border of the primary and the checked buttons among them,
 //! WinUI's `ControlStrokeColorOnAccentDefault` and its edge), every disabled
 //! colour, the focus ring, and the status colours' text where it is readable
@@ -2590,7 +2591,18 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, explicit_accent: bool) {
     c.error = p.error;
     c.warning = p.warning;
     c.success = p.success;
+    c.acrylic_fill = p.surface_bg;
+    c.menu_background = p.surface_bg;
+    c.tab_selected = p.surface_bg;
+    c.input_active_fill = p.view_bg.mul_alpha(c.input_active_fill.a);
     c.text_tertiary = p.foreground.mul_alpha(c.text_tertiary.a);
+    for layer in [
+        &mut c.subtle_fill,
+        &mut c.subtle_fill_pressed,
+        &mut c.tab_hover,
+    ] {
+        *layer = p.foreground.mul_alpha(layer.a);
+    }
     if explicit_accent {
         return;
     }

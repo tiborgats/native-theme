@@ -3226,7 +3226,11 @@ fn a_palette_states_its_roles() {
 }
 
 /// The widgets the preset draws in a colour a slot replaces take the slot's
-/// colour; the control fills, the hover layers, the strokes of their own and
+/// colour, and the third text, the text on a pressed accent fill and the
+/// subtle layers are the palette's at WinUI's alphas. No grey of WinUI stays
+/// a ground under the palette's text, whose contrast its author did not
+/// choose: the menu and the selected tab stand on `surface_bg` and the hover
+/// layers are `foreground`'s. The control fills, the strokes of their own and
 /// the disabled colours keep the preset's.
 #[test]
 fn a_palette_recolours_what_it_states_and_nothing_else() {
@@ -3267,6 +3271,12 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
             ),
             ("popover", solid(&theme.popover.panel.fill), p.surface_bg),
             ("dialog", solid(&theme.dialog.panel.fill), p.surface_bg),
+            ("menu", solid(&theme.menu.panel(none).fill), p.surface_bg),
+            (
+                "selected tab",
+                solid(&theme.tab.tab(WidgetState::SELECTED).fill),
+                p.surface_bg,
+            ),
             ("tooltip", solid(&theme.tooltip.panel.fill), p.tooltip_bg),
             (
                 "card's outline",
@@ -3314,6 +3324,20 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
             ],
             "{scheme:?}"
         );
+        let layers = |t: &ResolvedTheme| {
+            [
+                solid(&t.list.highlight(ListQuery::new(WidgetState::HOVER)).fill),
+                solid(&t.toolbar.button(WidgetState::HOVER).fill),
+                solid(&t.toolbar.button(WidgetState::PRESSED).fill),
+                solid(&t.tab.tab(WidgetState::HOVER).fill),
+            ]
+        };
+        assert_eq!(
+            layers(&theme),
+            layers(&preset).map(|layer| layer.map(|fill| p.foreground.mul_alpha(fill.a))),
+            "{scheme:?}"
+        );
+        assert!(layers(&preset).iter().all(Option::is_some), "{scheme:?}");
         let unchanged = |t: &ResolvedTheme| {
             [
                 solid(&t.button.body(ButtonQuery::new(none)).fill),
@@ -3329,9 +3353,6 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
                 ),
                 solid(&t.slider.thumb(none).fill),
                 solid(&t.slider.active_track(WidgetState::DISABLED).fill),
-                solid(&t.menu.panel(none).fill),
-                solid(&t.list.highlight(ListQuery::new(WidgetState::HOVER)).fill),
-                solid(&t.toolbar.button(WidgetState::HOVER).fill),
                 Some(
                     t.button
                         .label(ButtonQuery::new(WidgetState::DISABLED))
