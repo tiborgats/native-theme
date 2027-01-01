@@ -579,12 +579,14 @@ let controls: Column<'_, Message> = column![
   `menu.scroller`), with a scroller at each end in `menu.scroller`'s
   fill and `menu.scroller_arrow`'s arrow: a pointer resting on one steps
   a row every `menu.scroll_step_ms` (none where the theme states no such
-  time), the first step to the partly shown row's edge, the
+  time: the wheel and the keys still move the menu), the first step to the
+  partly shown row's edge, the
   wheel a row a line, Page Up and Page Down a page, and a key that moves
   the current row scrolls it into view (K1005, K1090, K1091); without
   them it scrolls by the wheel as `iced_aw` does, and under
   `GtkPopoverMenu` Page Up and Page Down scroll it by `menu.page_scroll`
-  of its view, by nothing where the theme states no part. A bar's menus scroll by
+  of its view, by nothing where the theme states no part: the wheel, the
+  arrows, Home and End still move it. A bar's menus scroll by
   `iced_aw`'s wheel alone, with no scrollers (Limits).
 - Mnemonics (opt-in): `widgets::menu::mnemonic_bar` takes its titles and
   `Entry::mnemonic` a row's label as Qt reads them, `&File` marking the F
