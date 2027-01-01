@@ -31,7 +31,7 @@
 //! gpui cannot draw, it renders gpui-component's own control instead, so
 //! nothing here ever paints a value no source gives.
 //!
-//! Rules (first set out in `docs/archive/todo_gpui-widgets-spec.md`):
+//! Rules:
 //!
 //! * a hover fill is the fill the theme states for the hovered state, as
 //!   it is; an unstated hover leaves the part at rest. A tab's hover takes
