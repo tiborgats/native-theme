@@ -4328,14 +4328,14 @@ fn without_a_native_theme_a_slider_passes_on_its_label_and_disabled_state(cx: &m
 
 /// M6-27: `focus_ring(false)` keeps a focused switch's track free of the
 /// ring: told to, the focused track draws the theme's ring
-/// ([`FocusRing::draw`], kde-breeze's across the track's edge, from 1 px
-/// inside it to 1 px outside), and told not to, none.
+/// ([`FocusRing::draw`], material-3's, outside the track's edge), and told
+/// not to, none.
 #[gpui::test]
 fn a_switch_told_not_to_draws_no_focus_ring(cx: &mut TestAppContext) {
     for (focus_ring, drawn) in [(true, true), (false, false)] {
         let cx = window_with(
             cx,
-            Some((Preset::KdeBreeze, ThemeContext::light())),
+            Some((Preset::Material3, ThemeContext::light())),
             Box::new(move |_, _| Switch::new("s").focus_ring(focus_ring).into_any_element()),
         );
         a_key_that_moves_no_focus(cx);
@@ -4358,8 +4358,20 @@ fn a_key_that_moves_no_focus(cx: &mut VisualTestContext) {
     assert_eq!(before, after, "the key moved the focus");
 }
 
+/// A preset whose theme rings the control `name` for keyboard focus only:
+/// kde-breeze, but material-3 for the Switch, whose lines alone show the
+/// focus under kde-breeze (kde-more.md K1294).
+fn ringing(name: &str) -> Preset {
+    if name == "switch" {
+        Preset::Material3
+    } else {
+        Preset::KdeBreeze
+    }
+}
+
 /// A focused Checkbox, Radio, Switch and Slider each draw the theme's ring
-/// (C-06) after a key press: kde-breeze's, as the theme says keyboard only,
+/// (C-06) after a key press: kde-breeze's (the Switch material-3's,
+/// [`ringing`]), as the theme says keyboard only,
 /// across the control's edge, from 1 px inside it to 1 px outside; adwaita's,
 /// whose ring states no trigger, so the check box, the radio and the switch
 /// ring for a focus that followed a key press only (`OwnTrigger`),
@@ -4367,7 +4379,7 @@ fn a_key_that_moves_no_focus(cx: &mut VisualTestContext) {
 #[gpui::test]
 fn every_focused_control_draws_the_ring(cx: &mut TestAppContext) {
     type Build = Box<dyn Fn() -> AnyElement>;
-    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+    for adwaita in [false, true] {
         let controls: [(&str, Build); 3] = [
             (
                 "checkbox",
@@ -4380,6 +4392,11 @@ fn every_focused_control_draws_the_ring(cx: &mut TestAppContext) {
             ("switch", Box::new(|| Switch::new("s").into_any_element())),
         ];
         for (name, build) in controls {
+            let preset = if adwaita {
+                Preset::Adwaita
+            } else {
+                ringing(name)
+            };
             let cx = window_with(
                 cx,
                 Some((preset, ThemeContext::light())),
@@ -4439,8 +4456,9 @@ fn d4_slider_state(cx: &mut TestAppContext) -> Entity<SliderState> {
 }
 
 /// D4: under kde-breeze, which says the platform shows its ring for keyboard
-/// focus only, a Checkbox, a Switch and a Slider the program focuses with no
-/// key before draw no ring. The same theme with `focus_ring.trigger` and the
+/// focus only, a Checkbox and a Slider the program focuses with no key before
+/// draw no ring, nor does a Switch under material-3, which says the same
+/// ([`ringing`]). The same theme with `focus_ring.trigger` and the
 /// slider handle's own band's trigger unset
 /// takes the trigger of gpui-component's own control (`OwnTrigger`): the
 /// Checkbox and the Switch ring a focus that followed a key press only
@@ -4450,18 +4468,20 @@ fn d4_slider_state(cx: &mut TestAppContext) -> Entity<SliderState> {
 fn a_control_focused_without_a_key_shows_no_ring_where_the_theme_says_keyboard_only(
     cx: &mut TestAppContext,
 ) {
-    assert_eq!(
-        preset_resolved(Preset::KdeBreeze, &ThemeContext::light())
-            .focus_ring
-            .trigger,
-        Some(FocusTrigger::KeyboardOnly)
-    );
+    for preset in [Preset::KdeBreeze, Preset::Material3] {
+        assert_eq!(
+            preset_resolved(preset, &ThemeContext::light())
+                .focus_ring
+                .trigger,
+            Some(FocusTrigger::KeyboardOnly)
+        );
+    }
     for unset in [false, true] {
         let state = d4_slider_state(cx);
         for (name, build) in d4_controls(&state) {
             let cx = window_with_resolved(
                 cx,
-                Preset::KdeBreeze,
+                ringing(name),
                 ThemeContext::light(),
                 |r| {
                     if unset {
@@ -4515,7 +4535,7 @@ fn a_control_focused_without_a_key_shows_no_ring_where_the_theme_says_keyboard_o
 fn the_ring_outlasts_a_mouse_move_and_ends_with_the_focus(cx: &mut TestAppContext) {
     let state = d4_slider_state(cx);
     for (name, build) in d4_controls(&state) {
-        let cx = window_with(cx, Some((Preset::KdeBreeze, ThemeContext::light())), build);
+        let cx = window_with(cx, Some((ringing(name), ThemeContext::light())), build);
         a_key_that_moves_no_focus(cx);
         focus_next(cx);
         redraw(cx);
