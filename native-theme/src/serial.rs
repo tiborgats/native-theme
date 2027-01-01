@@ -1492,7 +1492,7 @@ ruled_widget! {
     GroupBoxWidget { origin, title_align, title_padding; container, title }
     MessageWidget {
         origin, icon_text_gap, fill_corners, icon_centred_up_to, label_align;
-        container, label, icon
+        container, label, icon, symbol
     }
     TagWidget { origin, remove_gap; container, label }
     BadgeWidget { origin, icon_text_gap; container, label }

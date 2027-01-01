@@ -923,6 +923,7 @@ fn ruled(
         ("message", "container") => style(theme.message.container(q.status()?)),
         ("message", "label") => style(theme.message.label(q.status()?)),
         ("message", "icon") => style(theme.message.icon(q.status()?)),
+        ("message", "symbol") => style(theme.message.symbol(q.status()?)),
         ("tag", "container") => style(theme.tag.container(q.style()?)),
         ("tag", "label") => style(theme.tag.label(q.style()?)),
         ("badge", "container") => style(theme.badge.container(q.status()?)),

@@ -3,7 +3,8 @@
 
 use super::*;
 
-use crate::patch::{ButtonPatch, CheckboxPatch, SliderPatch, SwitchRule};
+use crate::patch::{ButtonPatch, CheckboxPatch, MessageRule, SliderPatch, SwitchRule};
+use crate::style::IconStyle;
 use crate::{ButtonInteraction, PanelUnroll, SliderInteraction};
 
 /// WinUI's, AppKit's and GTK's variant of a button's and a slider's interaction, by its name in a
@@ -176,6 +177,34 @@ a_field_is_read_back! {
     );
     unroll_file!("combo_box", "list_exit_unroll", "0.5");
     unroll_file!("combo_box", "list_unroll", "0.5")
+}
+
+/// `message.symbol` for one kind; the message's icon, its text and its box are as they were, and
+/// the other kinds have no second picture.
+#[test]
+fn a_message_s_symbol_is_read_back() -> TestResult {
+    let patch = ThemePatch::new().message(
+        MessageRule::new()
+            .variant(StatusKind::Error)
+            .symbol(IconPatch::new().color(RED).size(16.0)),
+    );
+    let file = "[[widgets.message.rules]]\nvariant = \"error\"\n\
+                symbol = { color = \"#ff0000\", size = 16.0 }\n";
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    let theme = read_back(&patch, file)?;
+    for kind in [StatusKind::Error, StatusKind::Warning] {
+        let before = base.message.parts(kind);
+        assert_eq!(before.symbol, IconStyle::default());
+        let mut parts = theme.message.parts(kind);
+        let drawn = kind == StatusKind::Error;
+        assert_eq!(parts.symbol.stated.is_empty(), !drawn, "{kind:?}");
+        if drawn {
+            assert_eq!((parts.symbol.color, parts.symbol.size), (RED, 16.0));
+        }
+        parts.symbol = before.symbol.clone();
+        assert_eq!(parts, before, "{kind:?}");
+    }
+    Ok(())
 }
 
 /// The numbers a theme file is refused for, each by its path.

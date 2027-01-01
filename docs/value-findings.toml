@@ -69240,8 +69240,8 @@ release = "0.8.4"
 preset = "windows-11"
 scheme = "light"
 at = "message.icon(NONE; kind=Information).rendering_mode"
-value = "palette"
-source = "windows.md E140"
+value = "monochrome"
+source = "windows.md E140: two glyphs, one on the other, each in one colour"
 
 [[entry]]
 row = "Windows E140"
@@ -69249,8 +69249,8 @@ release = "0.8.4"
 preset = "windows-11"
 scheme = "dark"
 at = "message.icon(NONE; kind=Information).rendering_mode"
-value = "palette"
-source = "windows.md E140"
+value = "monochrome"
+source = "windows.md E140: two glyphs, one on the other, each in one colour"
 
 [[entry]]
 row = "Windows E141"
@@ -93771,3 +93771,111 @@ scheme = "dark"
 at = "expander.content(NONE).padding"
 value = 16.0
 source = "windows.md E26: content fill Secondary, padding 16"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.symbol(NONE; kind=Information).color"
+value = "#ffffff"
+source = "windows.md E140: in front, InfoBar...SeverityIconForeground = TextFillColorInverse"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.symbol(NONE; kind=Information).color"
+value = "#000000e4"
+source = "windows.md E140: in front, InfoBar...SeverityIconForeground = TextFillColorInverse"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.symbol(NONE; kind=Error).color"
+value = "#ffffff"
+source = "windows.md E140: in front, InfoBar...SeverityIconForeground = TextFillColorInverse"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.symbol(NONE; kind=Error).color"
+value = "#000000e4"
+source = "windows.md E140: in front, InfoBar...SeverityIconForeground = TextFillColorInverse"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.symbol(NONE; kind=Warning).color"
+value = "#ffffff"
+source = "windows.md E140: in front, InfoBar...SeverityIconForeground = TextFillColorInverse"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.symbol(NONE; kind=Warning).color"
+value = "#000000e4"
+source = "windows.md E140: in front, InfoBar...SeverityIconForeground = TextFillColorInverse"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.symbol(NONE; kind=Success).color"
+value = "#ffffff"
+source = "windows.md E140: in front, InfoBar...SeverityIconForeground = TextFillColorInverse"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.symbol(NONE; kind=Success).color"
+value = "#000000e4"
+source = "windows.md E140: in front, InfoBar...SeverityIconForeground = TextFillColorInverse"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.symbol(NONE; kind=Information).size"
+value = 16.0
+source = "windows.md E140: two glyphs of 16 px"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.symbol(NONE; kind=Information).size"
+value = 16.0
+source = "windows.md E140: two glyphs of 16 px"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.symbol(NONE; kind=Information).rendering_mode"
+value = "monochrome"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.symbol(NONE; kind=Information).rendering_mode"
+value = "monochrome"
+source = "windows.md E140"

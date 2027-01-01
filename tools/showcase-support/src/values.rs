@@ -505,6 +505,7 @@ pub fn ruled_style(
         ("message", "container") => Styled::Part(theme.message.container(q.status()?)),
         ("message", "label") => Styled::Text(theme.message.label(q.status()?)),
         ("message", "icon") => Styled::Icon(theme.message.icon(q.status()?)),
+        ("message", "symbol") => Styled::Icon(theme.message.symbol(q.status()?)),
         ("tag", "container") => Styled::Part(theme.tag.container(q.style()?)),
         ("tag", "label") => Styled::Text(theme.tag.label(q.style()?)),
         ("badge", "container") => Styled::Part(theme.badge.container(q.status()?)),

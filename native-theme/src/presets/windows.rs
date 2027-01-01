@@ -2539,7 +2539,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         card: card(c, &hc, &colors, inputs.palette),
         expander: expander(c, &hc, &colors, &typography, &layout, direction),
         group_box: group_box(&typography),
-        message: message(c, &hc, &typography, &layout, direction),
+        message: message(c, &hc, &colors, &typography, &layout, direction),
         // WinUI and the Toolkit read have no tag (windows.md E96).
         tag: TagWidget::unstated(WidgetOrigin::Native),
         badge: badge(c, &colors, &typography, units),
@@ -7506,12 +7506,13 @@ const STATUS_KINDS: [StatusKind; 4] = [
 
 /// The message (InfoBar; windows.md W-19, W-64): each kind's own fill in the
 /// card's outline, the default corners, of a least height, padded before its
-/// icon; the icon in the kind's colour; the window's text. Under high contrast
-/// the window colour in a thicker outline of the button text, its icon the
-/// highlight.
+/// icon; the icon a disc in the kind's colour with the kind's symbol on it; the
+/// window's text. Under high contrast the window colour in a thicker outline of
+/// the button text, its icon the highlight and its text.
 fn message(
     c: &SchemeColors,
     hc: &HighContrast,
+    roles: &ColorRoles,
     typography: &Typography,
     layout: &LayoutMetrics,
     direction: Direction,
@@ -7543,13 +7544,14 @@ fn message(
         ]),
         |builder, kind| builder.rule(on(kind), [fill(kind_colors(kind).0)]),
     );
-    // Two glyphs, one on the other: IconBackground in the kind's colour, StandardIcon in
-    // TextFillColorInverse, for which there is no field (windows.md E140).
+    // Two glyphs, one on the other, each in one colour: IconBackground, the disc, in the kind's
+    // colour, and StandardIcon, the symbol, in TextFillColorInverse, under high contrast in the
+    // highlight's text (windows.md E140; windows-rows.md W-108).
     let icon = STATUS_KINDS.into_iter().fold(
         RuleBuilder::new(IconStyle::default()).base([
             IconProp::Size(MESSAGE_ICON_SIZE),
             IconProp::Opacity(1.0),
-            IconProp::RenderingMode(IconRenderingMode::Palette),
+            IconProp::RenderingMode(IconRenderingMode::Monochrome),
         ]),
         |builder, kind| {
             builder.rule(
@@ -7558,13 +7560,47 @@ fn message(
             )
         },
     );
-    MessageWidget::new(
+    // `message.symbol.color`: windows.md E140: TextFillColorInverse, which the status roles carry
+    let ColorRoles {
+        error,
+        warning,
+        success,
+        info,
+        ..
+    } = roles;
+    let on_status = |kind| {
+        let role = match kind {
+            StatusKind::Error => error,
+            StatusKind::Warning => warning,
+            StatusKind::Success => success,
+            StatusKind::Information => info,
+        };
+        role.foreground
+    };
+    let symbol = STATUS_KINDS.into_iter().fold(
+        RuleBuilder::new(IconStyle::default()).base([
+            IconProp::Size(MESSAGE_ICON_SIZE),
+            IconProp::Opacity(1.0),
+            IconProp::RenderingMode(IconRenderingMode::Monochrome),
+        ]),
+        |builder, kind| {
+            builder.rule(
+                on(kind),
+                [IconProp::Color(
+                    hc.highlight_text.unwrap_or(on_status(kind)),
+                )],
+            )
+        },
+    );
+    let mut message = MessageWidget::new(
         WidgetOrigin::Native,
         container.build(),
         RuleBuilder::new(label(&typography.body, None)).build(),
         icon.build(),
         Some(MESSAGE_ICON_TEXT_GAP),
-    )
+    );
+    message.symbol = symbol.build();
+    message
 }
 
 /// The badge (InfoBadge with a number; windows.md W-20, W-64): round, of an

@@ -1697,7 +1697,7 @@ widget_patch! {
 
 widget_patch! {
     ruled message: MessageWidget, MessagePatch, MessageRule<Option<StatusKind>> {
-        parts { container: PartPatch, label: TextPatch, icon: IconPatch }
+        parts { container: PartPatch, label: TextPatch, icon: IconPatch, symbol: IconPatch }
         set {}
         opt {
             icon_text_gap: f32 => size,

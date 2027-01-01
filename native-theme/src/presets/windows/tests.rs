@@ -4337,8 +4337,57 @@ fn an_icon_has_the_colour_of_its_text() {
                 "tool bar, {state:?}"
             );
         }
-        let icon = theme.message.icon(StatusKind::Error);
-        assert_eq!(icon.rendering_mode, IconRenderingMode::Palette);
+    }
+}
+
+/// The InfoBar's icon is two glyphs of one colour each: a disc in the kind's colour and, on it, the
+/// kind's symbol in TextFillColorInverse, both 16 (windows.md E140, windows-rows.md W-64); under high
+/// contrast the highlight and its text (W-108). One picture in the kind's colour had no symbol. No
+/// other preset lays a picture on a message's icon.
+#[test]
+fn an_info_bar_has_a_disc_and_a_symbol() {
+    let kinds = STATUS_KINDS;
+    let inverse = [srgb8(0xffff_ffff), srgb8(0x0000_00e4)];
+    for (theme, inverse) in both_schemes().iter().zip(inverse) {
+        let colors = &theme.colors;
+        let fills = [
+            colors.error.fill,
+            colors.warning.fill,
+            colors.success.fill,
+            colors.info.fill,
+        ];
+        for (kind, fill) in kinds.into_iter().zip(fills) {
+            let (icon, symbol) = (theme.message.icon(kind), theme.message.symbol(kind));
+            assert_eq!((icon.color, symbol.color), (fill, inverse), "{kind:?}");
+            for part in [icon, symbol] {
+                assert_eq!(part.size, 16.0, "{kind:?}");
+                assert_eq!(part.rendering_mode, IconRenderingMode::Monochrome);
+            }
+        }
+    }
+    let [button_text, highlight, highlight_text, gray] =
+        [2, 3, 4, 5].map(|b| Color::from_srgb8(0, 0, b, 0xff));
+    let high = Theme::preset(Preset::Windows11)
+        .with_system_overrides(high_contrast_system(
+            button_text,
+            Some([highlight, highlight_text]),
+            gray,
+        ))
+        .resolve(&ThemeContext::light().with_contrast(Contrast::High));
+    for kind in kinds {
+        assert_eq!(high.message.icon(kind).color, highlight, "{kind:?}");
+        assert_eq!(high.message.symbol(kind).color, highlight_text, "{kind:?}");
+    }
+    for &preset in Preset::ALL {
+        let symbol = Theme::preset(preset)
+            .resolve_current()
+            .message
+            .symbol(StatusKind::Error);
+        assert_eq!(
+            symbol.stated.is_empty(),
+            preset != Preset::Windows11,
+            "{preset:?}"
+        );
     }
 }
 

@@ -607,6 +607,7 @@ fn the_new_widgets_state_nothing_in_the_other_presets() {
                     assert_eq!(message.container, PartStyle::default(), "{at}");
                     assert_eq!(message.label, TextStyle::default(), "{at}");
                     assert_eq!(message.icon, IconStyle::default(), "{at}");
+                    assert_eq!(message.symbol, IconStyle::default(), "{at}");
                     let badge = theme.badge.parts(query);
                     assert_eq!(badge.container, PartStyle::default(), "{at}");
                     assert_eq!(badge.label, TextStyle::default(), "{at}");
