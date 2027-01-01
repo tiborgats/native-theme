@@ -11,6 +11,9 @@ use native_theme_egui::{Pixels, part_box, states_more, stroke_color_over};
 
 use crate::reads;
 
+/// How far apart two lines' widths, in points, are one.
+const SAME_WIDTH: f32 = 0.001;
+
 /// The fade that takes `stated` to `painted`, 1 where they are one; `None` where no fade does,
 /// and the colour is another's.
 fn fade_of(stated: egui::Color32, painted: egui::Color32) -> Option<f32> {
@@ -75,7 +78,7 @@ pub(crate) fn shape(
     let stated = reads::stroke_color_of(part).zip(reads::stroke_width_of(part));
     let over = stated.map(|(color, _)| stroke_color_over(part, color, fill));
     let lined = stated
-        .filter(|(_, width)| (width - painted.stroke.width).abs() < 1.0e-3)
+        .filter(|(_, width)| (width - painted.stroke.width).abs() < SAME_WIDTH)
         .and_then(|(color, _)| {
             [Some(color), over]
                 .into_iter()
@@ -93,7 +96,7 @@ pub(crate) fn shape(
     }
     if lined.is_none() && !sided {
         // the sides of one line in the colour painted, a side of its own in its own
-        let as_wide = stated.filter(|(_, width)| (width - painted.stroke.width).abs() < 1.0e-3);
+        let as_wide = stated.filter(|(_, width)| (width - painted.stroke.width).abs() < SAME_WIDTH);
         match as_wide.and_then(|_| recoloured(&part.stroke, painted.stroke.color, fade)) {
             Some(stroke) => part.stroke = stroke,
             None => kept |= PartStated::STROKE,

@@ -178,10 +178,11 @@ fn shape(ui: &egui::Ui, part: &PartStyle, drawn: Drawn, inset: bool) -> Option<e
     use egui::emath::GuiRounding as _;
     let layers = layers_of(part)?;
     // the layers on the curve the box is drawn on; a handle is a circle
+    let (radii, curve) = shadow_corners(drawn.corners, part);
     let corners = if drawn.circle {
-        ([f32::INFINITY; 4], CornerCurve::Circular)
+        (radii.map(|_| f32::INFINITY), CornerCurve::Circular)
     } else {
-        shadow_corners(drawn.corners, part)
+        (radii, curve)
     };
     let snapped = drawn.snapped && ui.ctx().tessellation_options(|o| o.round_rects_to_pixels);
     let rect = if snapped {

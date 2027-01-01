@@ -243,7 +243,7 @@ fn add_circle(
     let outline = Outline::Circle(circle.center(), radius);
     // the circle's own layers, the outer ones under it, the inner ones over its fill
     let (fill, line) = look(state);
-    let whole = egui::Rect::from_center_size(circle.center(), egui::Vec2::splat(2.0 * radius));
+    let whole = egui::Rect::from_center_size(circle.center(), egui::Vec2::splat(radius + radius));
     let casting = indicator::casting(ui, &now, layers::Drawn::round(whole, fill, line), ground);
     layers::paint_outer(ui, &now, casting);
     drawn.paint(ui.painter(), outline, &now, look);

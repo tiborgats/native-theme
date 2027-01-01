@@ -225,7 +225,7 @@ pub(crate) struct Layout {
     pub(crate) button: Option<egui::Vec2>,
     /// `expander.arrow_button(NONE)`'s margin at the left and at the right: its distance from
     /// the header's edge, in place of the header's padding there.
-    pub(crate) button_margin: [Option<f32>; 2],
+    pub(crate) button_margin: (Option<f32>, Option<f32>),
     /// The header's line box above a text scale of 1 ([`line()`]).
     pub(crate) line: Option<f32>,
     /// Whether the theme is resolved for right-to-left reading (`context.direction`): the
@@ -258,7 +258,7 @@ impl Layout {
             button: width
                 .zip(height)
                 .map(|(width, height)| egui::vec2(width, height)),
-            button_margin: [button_left, button_right],
+            button_margin: (button_left, button_right),
             trailing: e.arrow_side.map(|side| side == NtArrowSide::Trailing),
             arrow_gap: e.arrow_gap,
             content_indent: e.content_indent,
@@ -792,8 +792,8 @@ fn header(
     let place = layout.button.unwrap_or(egui::Vec2::splat(side));
     let arrow = place.x;
     let (left, right) = match (layout.button, layout.button_margin) {
-        (Some(_), [own, _]) if trailing == layout.rtl => (own.unwrap_or(left), right),
-        (Some(_), [_, own]) => (left, own.unwrap_or(right)),
+        (Some(_), (own, _)) if trailing == layout.rtl => (own.unwrap_or(left), right),
+        (Some(_), (_, own)) => (left, own.unwrap_or(right)),
         (None, _) => (left, right),
     };
     let line = layout.line;

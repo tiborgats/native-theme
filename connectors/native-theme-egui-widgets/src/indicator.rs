@@ -342,7 +342,7 @@ impl Outline {
             Self::Box(rect, corners) => (rect, corners, false),
             Self::Rounded(rect, radius) => (rect, whole(radius).into(), false),
             Self::Circle(centre, radius) => (
-                egui::Rect::from_center_size(centre, egui::Vec2::splat(2.0 * radius)),
+                egui::Rect::from_center_size(centre, egui::Vec2::splat(radius + radius)),
                 u8::MAX.into(),
                 true,
             ),

@@ -3111,7 +3111,9 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// order: the advances of an "x" an empty drop-down takes (`combo_box::EMPTY_TEXT`), the
 /// calendar's twelve months and seven days (`date_picker`), Qt's
 /// mitre limit (`marks::MITRE_LIMIT`), egui's separator room
-/// (`menu::EGUI_SEPARATOR_SPACING`), the 1/1024 px grid (`indicator::GRID`),
+/// (`menu::EGUI_SEPARATOR_SPACING`), the 1/1024 px grid (`indicator::GRID`), how near two places
+/// and two widths are one (`part_boxes::PLACE`, `part_boxes::SAME_WIDTH`), how many sides a box
+/// has and how many lengths a size (`small_parts::SIDES`, `small_parts::SIZES`),
 /// egui's least width of a progress bar
 /// (`progress_bar::EGUI_PROGRESS_BAR_FLOOR`), the percent in a whole (`progress_bar::WHOLE`),
 /// Qt's documented page step of a slider (`slider::QT_PAGE_STEP`) and its rail's repeat interval
@@ -3120,11 +3122,11 @@ fn the_crate_hardcodes_no_values() -> std::io::Result<()> {
 /// (`spin_box::PAGE`), the reach from zero from which it reads group
 /// separators (`spin_box::numbers::GROUPED_FROM`), the hundredths a selected row's edge share is
 /// matched to (`table::HUNDREDTHS`), the pieces a table's body row lays in shapes of their own
-/// (`table::ROW_PIECES`), egui_extras' allowance for a column narrower than its cells used
+/// (`table::ROW_PIECES`) and the bar's place among them (`table::BAR`), egui_extras' allowance for a column narrower than its cells used
 /// (`table::resize::MAX_SHRINKAGE_PER_FRAME`), the grid a button's and its icon's widths are put on
 /// (`text::ICON_GRID`), the steps Qt rounds a font's pixel size to (`text::PIXEL_SIZE_STEPS`, K251),
 /// the units of a pixel Qt's advances are in (`text::UNITS_PER_PIXEL`).
-const NAMED_LITERALS: [(&str, &str, &str); 23] = [
+const NAMED_LITERALS: [(&str, &str, &str); 28] = [
     ("combo_box.rs", "EMPTY_TEXT: f32", "7.0"),
     ("date_picker.rs", "MONTHS: usize", "12"),
     ("date_picker/grid.rs", "COLUMNS: usize", "7"),
@@ -3134,16 +3136,21 @@ const NAMED_LITERALS: [(&str, &str, &str); 23] = [
     ("marks.rs", "MITRE_LIMIT: f32", "2.0"),
     ("menu.rs", "EGUI_SEPARATOR_SPACING: f32", "6.0"),
     ("menu/scroll.rs", "STEP_EVERY: f64", "0.050"),
+    ("part_boxes.rs", "PLACE: f32", "0.1"),
+    ("part_boxes.rs", "SAME_WIDTH: f32", "0.001"),
     ("progress_bar.rs", "EGUI_PROGRESS_BAR_FLOOR: f32", "96.0"),
     ("progress_bar.rs", "WHOLE: f32", "100.0"),
     ("slider.rs", "QT_PAGE_STEP: f64", "10.0"),
     ("slider.rs", "QT_RAIL_REPEAT_INTERVAL: f64", "0.05"),
+    ("small_parts.rs", "SIDES: usize", "4"),
+    ("small_parts.rs", "SIZES: usize", "2"),
     ("spin_box.rs", "PAGE: f64", "10.0"),
     ("spin_box/numbers.rs", "GROUPED_FROM: f64", "1000.0"),
+    ("table.rs", "BAR: usize", "2"),
     ("table.rs", "HUNDREDTHS: f64", "100.0"),
     ("table.rs", "QT_SECTION_SIDES: f32", "12.0"),
     ("table.rs", "QT_SECTION_SORT_INDICATOR: f32", "14.0"),
-    ("table.rs", "ROW_PIECES: usize", "4"),
+    ("table.rs", "ROW_PIECES: usize", "5"),
     ("table/resize.rs", "MAX_SHRINKAGE_PER_FRAME: f32", "8.0"),
     ("text.rs", "ICON_GRID: f32", "64.0"),
     ("text.rs", "PIXEL_SIZE_STEPS: f64", "100.0"),

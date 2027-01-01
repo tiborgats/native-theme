@@ -10,7 +10,7 @@ use native_theme_egui::native_theme::{
 use crate::{scope, small_parts};
 
 /// The flags of a segment the line beside it is asked with.
-const BESIDE: [WidgetState; 3] = [
+const BESIDE: &[WidgetState] = &[
     WidgetState::SELECTED,
     WidgetState::HOVER,
     WidgetState::PRESSED,
@@ -23,7 +23,7 @@ pub(super) fn stated(r: &NtResolvedTheme) -> bool {
     let line = |state: WidgetState| r.segmented_control.separator(state);
     let [_, height] = small_parts::size(&line(WidgetState::NONE));
     let ruled = |state| line(state).from_state.contains(PartStated::FILL);
-    height.is_some() || BESIDE.into_iter().any(ruled)
+    height.is_some() || BESIDE.iter().copied().any(ruled)
 }
 
 /// Whether the theme gives a disabled control's lines a colour of their own, which takes no fade.
@@ -57,7 +57,8 @@ pub(super) fn between(
             }
             let either = a_state | b_state;
             let state = BESIDE
-                .into_iter()
+                .iter()
+                .copied()
                 .chain([WidgetState::DISABLED])
                 .filter(|flag| either.contains(*flag))
                 .fold(WidgetState::NONE, WidgetState::union);

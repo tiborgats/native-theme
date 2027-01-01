@@ -10,8 +10,14 @@ use native_theme_egui::{Note, egui};
 use crate::indicator::{Outline, line_inset, under_line};
 use crate::{fade, reads, scope};
 
+/// A part's width and its height.
+const SIZES: usize = 2;
+
+/// The sides of a box: top, right, bottom, left.
+const SIDES: usize = 4;
+
 /// The width and the height `part` states (`min_size`), each where it is a length above 0.
-pub(crate) fn size(part: &PartStyle) -> [Option<f32>; 2] {
+pub(crate) fn size(part: &PartStyle) -> [Option<f32>; SIZES] {
     part.min_size.map(|length| {
         length
             .and_then(scope::length)
@@ -21,7 +27,7 @@ pub(crate) fn size(part: &PartStyle) -> [Option<f32>; 2] {
 
 /// The margin `part` states on each side, `[top, right, bottom, left]`: each where stated and
 /// finite, below 0 too.
-pub(crate) fn margin(part: &PartStyle) -> [Option<f32>; 4] {
+pub(crate) fn margin(part: &PartStyle) -> [Option<f32>; SIDES] {
     let side = |flag: PartStated, length: f32| {
         (part.stated.contains(flag) && length.is_finite()).then_some(length)
     };
