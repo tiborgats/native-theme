@@ -1370,6 +1370,56 @@ fn a_faded_switch_fades_its_outline_over_its_track() -> crate::Mapped<()> {
     Ok(())
 }
 
+/// A line whose sides have colours of their own is held side by side, with
+/// the left and the right one's for the round corners: the progress bar of
+/// macOS 15 with more contrast (measured/macos-rows.md MAC-CTC-4.3), the
+/// knob of its switch (MAC-60.28) and macOS 27's chosen tab (MAC-60.24).
+/// Without the mend each of the three looks is refused and gpui-component's
+/// own control is drawn; the last has one line of its own along every side.
+#[test]
+fn a_line_of_four_sides_keeps_each_ones_colour() -> crate::Mapped<()> {
+    use native_theme::Contrast;
+    let black = |alpha| crate::hsla(native_theme::Color::from_srgb8(0, 0, 0, alpha));
+    let more = ThemeContext::light().with_contrast(Contrast::Increased);
+    let monterey = preset_resolved(Preset::MacosMonterey, &more);
+    let bar = ProgressBarLook::of(&monterey)?;
+    assert_eq!(
+        bar.border_colors,
+        Some([0x46, 0x26, 0x46, 0x26].map(black)),
+        "the progress bar"
+    );
+    assert_eq!(bar.border, black(0x26), "the progress bar's ends");
+
+    for checked in [false, true] {
+        let knob = SwitchLook::of(&monterey, checked, false)?;
+        let sides = knob.thumb_border_colors;
+        assert!(
+            sides.is_some_and(|[top, right, bottom, left]| {
+                right == left
+                    && top != left
+                    && bottom != left
+                    && top != bottom
+                    && knob.thumb_border == Some(left)
+            }),
+            "the knob, checked {checked}: {sides:?}, {:?}",
+            knob.thumb_border
+        );
+    }
+
+    let golden_gate = preset_resolved(Preset::MacosGoldenGate, &ThemeContext::light());
+    let tab = TabLook::of(&golden_gate)?;
+    assert_eq!(
+        tab.border_colors,
+        Some([0x0b, 0x57, 0x0e, 0x57].map(black)),
+        "the chosen tab"
+    );
+    assert_eq!(tab.border, black(0x57), "the chosen tab's corners");
+
+    let breeze = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    assert_eq!(ProgressBarLook::of(&breeze)?.border_colors, None);
+    Ok(())
+}
+
 /// The same rule for a checkbox: its mark on its fill, the pair faded over
 /// the window.
 #[test]

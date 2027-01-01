@@ -1382,7 +1382,8 @@ pub(crate) fn group_box(r: &ResolvedTheme) -> Mapped<super::geometry::GroupBoxSt
 }
 
 /// [`super::geometry::group_box`] of the frame `container` and the title
-/// `title`, `homes` the frame's fill's, its line's and the title's.
+/// `title`, `homes` the frame's fill's, its line's and the title's, which is
+/// lettered in what the theme states of it.
 pub(crate) fn group_box_of(
     r: &ResolvedTheme,
     container: &PartStyle,
@@ -1395,7 +1396,19 @@ pub(crate) fn group_box_of(
     let [fill, line, letters] = homes;
     let padding = padding_of(container);
     let root = boxed(StyleRefinement::default(), container, fill, line)?;
-    let lettering = lettered(r, StyleRefinement::default(), title, letters)?;
+    // A title whose font was not read (macOS', measured/macos-rows.md
+    // MAC-60.23: its colour alone) keeps gpui-component's in what the theme
+    // leaves unstated.
+    let whole = TextStated::FAMILY
+        | TextStated::SIZE_PX
+        | TextStated::WEIGHT
+        | TextStated::STYLE
+        | TextStated::COLOR;
+    let lettering = if title.stated.contains(whole) {
+        lettered(r, StyleRefinement::default(), title, letters)?
+    } else {
+        text_refined(StyleRefinement::default(), title, text_color_of(title))
+    };
     let rtl = r.context.direction == Direction::Rtl;
     let lettering = match g.title_align {
         None => lettering,

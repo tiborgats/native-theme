@@ -17,7 +17,9 @@ use native_theme::TabIndicatorSide;
 use super::dim::Dim;
 use super::frame::{round_half_toward_zero, round_half_toward_zero_wide, under_pointer};
 use super::{Part, PartBounds, ThemeSource, length, outer_edge, over, part_bounds_above};
-use crate::{Mapped, Unmapped, fill, radius, state_fill_of, stated, text_color};
+use crate::{
+    FrameLine, Mapped, Unmapped, fill, frame_line, radius, state_fill_of, stated, text_color,
+};
 
 /// A tab's side padding where `tab.tab(NONE).padding` states none: gpui-component's for a
 /// tab at the default `Size`, 0.75 rem at the theme's font size, the window's rem under
@@ -53,8 +55,13 @@ pub struct TabLook {
     pub active: Hsla,
     /// `tab.label(SELECTED).color`: the selected tab's label.
     pub active_text: Hsla,
-    /// `tab.tab(SELECTED).stroke.color`: the selected tab's outline.
+    /// `tab.tab(SELECTED).stroke.color`: the selected tab's outline; where
+    /// the theme states the sides in colours of their own, that of the round
+    /// corners (`border_colors`).
     pub border: Hsla,
+    /// The outline's colour on each side, top, right, bottom, left, where the
+    /// sides differ in it; `None` where `border` is every side's.
+    pub border_colors: Option<[Hsla; 4]>,
     /// `tab.tab(SELECTED).stroke.width`; the widest side's where the theme
     /// states the line on some sides only (`border_sides`).
     pub border_width: Pixels,
@@ -305,7 +312,8 @@ impl TabLook {
                 "tab.indicator(HOVER | PRESSED).fill",
             )?,
         ];
-        let (border, border_widths) = selected_outline(&selected)?;
+        let curves_out = t.active_outward_corner_radius.is_some_and(|r| r > 0.);
+        let outline = selected_outline(&selected, curves_out)?;
         super::finite(
             Self::from_reads(&TabReads {
                 bar: fill(&dim.part(state, |s| t.bar(s)), "tab.bar(NONE).fill")?,
@@ -319,8 +327,7 @@ impl TabLook {
                 },
                 active: fill(&selected, "tab.tab(SELECTED).fill")?,
                 active_text: text_color(&label_at(chosen), "tab.label(SELECTED).color")?,
-                border,
-                border_widths,
+                outline,
                 radius: if selected.stated.contains(PartStated::CORNERS) {
                     top_radius(&selected, "tab.tab(SELECTED).corners")?
                 } else {
@@ -362,7 +369,7 @@ impl TabLook {
         };
         let [idle_line, hover_line, pressed_line] = t.state_lines;
         let [top, right, bottom, left] = t.padding;
-        let (border_width, border_sides) = super::line_widths(t.border_widths)?;
+        let (border_width, border_sides) = super::line_widths(t.outline.widths)?;
         let (left, right) = (side(left).ok()?, side(right).ok()?);
         Some(Self {
             bar: t.bar,
@@ -372,7 +379,8 @@ impl TabLook {
             hover_text: t.hover_text,
             active: t.active,
             active_text: t.active_text,
-            border: t.border,
+            border: t.outline.color,
+            border_colors: t.outline.colors,
             border_width,
             border_sides,
             radius: length(t.radius)?,
@@ -470,19 +478,34 @@ fn top_radius(part: &native_theme::PartStyle, home: &'static str) -> Mapped<f32>
     }
 }
 
-/// The selected tab's outline of a 0.8.0 theme, as its colour and width on
-/// each side, top, right, bottom, left: the stroke of `tab.tab(SELECTED)`
-/// where stated as one, or as a line of one colour on some sides
-/// ([`crate::control_line`]); none where the theme states no stroke or
+/// The selected tab's outline, as its colour and width on each side, top,
+/// right, bottom, left: the stroke of `tab.tab(SELECTED)` as
+/// [`crate::frame_line`] reads it; none where the theme states no stroke or
 /// states that it has none, a width of 0 and a colour no border of no width
-/// paints, transparent.
-fn selected_outline(part: &native_theme::PartStyle) -> Mapped<(Hsla, [f32; 4])> {
+/// paints, transparent. A tab that `curves_out` at its feet is drawn in one
+/// colour with its flares ([`flare_quads`]), so sides in colours of their own
+/// are not mapped there.
+fn selected_outline(part: &native_theme::PartStyle, curves_out: bool) -> Mapped<FrameLine> {
     use native_theme::{PartStated, Stroke};
+    const HOME: &str = "tab.tab(SELECTED).stroke.color";
     if !part.stated.contains(PartStated::STROKE) || matches!(part.stroke.prevailing(), Stroke::None)
     {
-        return Ok((transparent_black(), [0.; 4]));
+        return Ok(FrameLine {
+            color: transparent_black(),
+            widths: [0.; 4],
+            colors: None,
+        });
     }
-    crate::control_line(part, "tab.tab(SELECTED).stroke.color")
+    let line = frame_line(part, HOME)?;
+    if curves_out && line.colors.is_some() {
+        let (color, widths) = crate::control_line(part, HOME)?;
+        return Ok(FrameLine {
+            color,
+            widths,
+            colors: None,
+        });
+    }
+    Ok(line)
 }
 
 /// A hovered tab's label colour, its label `label` at a state, its home `home`: where a
@@ -868,8 +891,7 @@ struct TabReads {
     hover_text: Hsla,
     active: Hsla,
     active_text: Hsla,
-    border: Hsla,
-    border_widths: [f32; 4],
+    outline: FrameLine,
     radius: f32,
     min_width: Option<f32>,
     min_height: f32,

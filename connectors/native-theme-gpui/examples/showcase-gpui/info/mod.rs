@@ -896,6 +896,19 @@ pub fn px_text(v: f32) -> String {
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
+/// What a line's text adds where its sides are drawn in `colours` of their
+/// own, top, right, bottom, left (a look's `border_colors`); nothing where
+/// one colour is every side's.
+#[cfg(feature = "widgets")]
+pub fn side_colours_text(colours: Option<[Hsla; 4]>) -> String {
+    match colours.map(|sides| sides.map(as_rgba)) {
+        Some([top, right, bottom, left]) => format!(
+            ", each side in its own colour: {top} at the top, {right} at the right, {bottom} at the bottom, {left} at the left"
+        ),
+        None => String::new(),
+    }
+}
+
 /// An icon's colour where a rule states it for the queried state, as
 /// [`icon_color_of`] reads it; `None` where none does and the colour at
 /// rest stays.

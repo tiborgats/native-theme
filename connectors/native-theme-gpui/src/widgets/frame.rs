@@ -676,6 +676,31 @@ impl PartFrame {
         self
     }
 
+    /// Draws each side's line in its colour of `colours`, top, right, bottom,
+    /// left, as [`lined`](Self::lined) draws them all in one.
+    #[must_use]
+    pub(super) fn lined_by_side(mut self, colours: [Hsla; 4]) -> Self {
+        let line = |look: &mut Look| {
+            for (side, colour) in look.sides.iter_mut().zip(colours) {
+                if let Some((own, _)) = side {
+                    *own = colour;
+                }
+            }
+        };
+        match &mut self.looks {
+            Looks::One(look) => line(look),
+            Looks::Three {
+                rest,
+                hovered,
+                pressed,
+                ..
+            } => [rest, hovered, pressed]
+                .into_iter()
+                .for_each(|look| line(look)),
+        }
+        self
+    }
+
     /// Draws the line of `other` at the look this frame shows (at rest,
     /// hovered or pressed), its colours and widths unfaded, in place of
     /// this frame's own, while the fill and the rest fade as before: a

@@ -186,20 +186,102 @@ pub(crate) fn control_line(part: &PartStyle, home: &'static str) -> Mapped<(Hsla
     if let Some((width, color)) = drawn_line(part) {
         return Ok((color, [width; 4]));
     }
-    // A transparent side draws no line either, so it asks for no colour of
-    // its own (macos-golden-gate's chosen tab, lined at its sides alone).
-    let sides = stated(stroke_sides(part, home)?, home)?
-        .map(|side| side.filter(|(color, _)| !color.is_transparent()));
+    let (sides, widths) = shown_sides(part, home)?;
     let mut colours = sides.iter().flatten().map(|(color, _)| *color);
     let first = colours.next();
     if colours.any(|other| Some(other) != first) {
         return Err(Unmapped(home));
     }
+    Ok((first.unwrap_or(hsla(Color::TRANSPARENT)), widths))
+}
+
+/// The sides of a part's stated stroke that show, and the width of each of
+/// the four, none on a side that draws no line. A transparent side draws
+/// none either, so it asks for no colour of its own (macos-golden-gate's
+/// chosen tab in dark, lined at its sides alone).
+///
+/// # Errors
+///
+/// [`Unmapped`] at `home` where the theme states no stroke, or a side in
+/// gradients alone.
+fn shown_sides(part: &PartStyle, home: &'static str) -> Mapped<(StrokeSides, [f32; 4])> {
+    let sides = stated(stroke_sides(part, home)?, home)?
+        .map(|side| side.filter(|(color, _)| !color.is_transparent()));
     let width = |side: Option<(Hsla, f32)>| match side {
         Some((_, width)) => width,
         None => 0.0,
     };
-    Ok((first.unwrap_or(hsla(Color::TRANSPARENT)), sides.map(width)))
+    Ok((sides, sides.map(width)))
+}
+
+/// A part's line as the look of a control holds it whose frame
+/// (`widgets::PartFrame`) draws each side in its own colour
+/// ([`frame_line`]).
+#[cfg(feature = "widgets")]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct FrameLine {
+    /// The line's colour; where the sides differ and [`Stroke::prevailing`]
+    /// gives none, the one of the left and the right or of the top and the
+    /// bottom side, which the round corners have too.
+    pub(crate) color: Hsla,
+    /// Its width on each side, top, right, bottom, left, none on a side that
+    /// draws no line.
+    pub(crate) widths: [f32; 4],
+    /// Each side's colour, in the same order, where the four differ in it.
+    pub(crate) colors: Option<[Hsla; 4]>,
+}
+
+#[cfg(feature = "widgets")]
+impl FrameLine {
+    /// The line in what `tone` makes of each of its colours.
+    pub(crate) fn toned(self, tone: impl Fn(Hsla) -> Hsla) -> Self {
+        Self {
+            color: tone(self.color),
+            widths: self.widths,
+            colors: self.colors.map(|sides| sides.map(&tone)),
+        }
+    }
+}
+
+/// [`control_line`] for a control whose frame draws each side in its own
+/// colour: sides of different colours are no error where the left and the
+/// right or the top and the bottom one are one line, the one the frame draws
+/// its round corners in (`macos-monterey`'s progress bar with more contrast,
+/// measured/macos-rows.md MAC-CTC-4.3; the knob of its switch, MAC-60.28;
+/// `macos-golden-gate`'s chosen tab, MAC-60.24).
+///
+/// # Errors
+///
+/// [`Unmapped`] at `home` where the theme states no stroke, a side in
+/// gradients alone, or sides of different colours one of which draws no line
+/// or no two opposite ones of which are one line.
+#[cfg(feature = "widgets")]
+pub(crate) fn frame_line(part: &PartStyle, home: &'static str) -> Mapped<FrameLine> {
+    let one = control_line(part, home);
+    let of_one = |(color, widths)| FrameLine {
+        color,
+        widths,
+        colors: None,
+    };
+    let Ok(([Some(top), Some(right), Some(bottom), Some(left)], widths)) = shown_sides(part, home)
+    else {
+        return one.map(of_one);
+    };
+    let colors = [top, right, bottom, left].map(|(color, _)| color);
+    if colors.iter().all(|color| *color == top.0) {
+        return one.map(of_one);
+    }
+    let (color, widths) = match one {
+        Ok(line) => line,
+        Err(_) if left == right => (left.0, widths),
+        Err(_) if top == bottom => (top.0, widths),
+        Err(unmapped) => return Err(unmapped),
+    };
+    Ok(FrameLine {
+        color,
+        widths,
+        colors: Some(colors),
+    })
 }
 
 /// A part's stroke colour as `stroke_color` reads one stroke, `None` where
@@ -1729,6 +1811,110 @@ pub fn body_text_unmapped(r: &ResolvedTheme) -> Option<Unmapped> {
     font_weight(r).err()
 }
 
+/// The lines of `r` gpui-component's own controls do not draw: each part the
+/// [`geometry`] and [`variants`] builders style one of them from whose stroke
+/// has sides of their own that [`Stroke::prevailing`] does not reduce to one
+/// line, by its home, at rest and in each state a rule states it for. Such a
+/// control has a border of one colour and keeps its own line there
+/// (`macos-monterey`'s push button and pop-up button with more contrast,
+/// measured/macos-rows.md MAC-60.27); the `widgets`, which draw a line side
+/// by side, draw it. Empty where every line is one.
+#[must_use]
+pub fn lines_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
+    const REST: WidgetState = WidgetState::NONE;
+    let (button, flat) = (&r.button, |state| {
+        r.button.body(ButtonQuery::flat().state(state))
+    });
+    let chosen_off = WidgetState::DISABLED | WidgetState::CHECKED;
+    let segment_off = WidgetState::DISABLED | WidgetState::SELECTED;
+    let rest = [
+        (button.body(REST), "button.body(NONE).stroke.color"),
+        (r.input.field(REST), "input.field(NONE).stroke.color"),
+        (
+            r.combo_box.field(REST),
+            "combo_box.field(NONE).stroke.color",
+        ),
+        (r.list.container(REST), "list.container(NONE).stroke.color"),
+        (r.card.container(REST), "card.container(NONE).stroke.color"),
+        (
+            r.group_box.container(REST),
+            "group_box.container(NONE).stroke.color",
+        ),
+        (
+            r.expander.container(REST),
+            "expander.container(NONE).stroke.color",
+        ),
+        (r.tag.container(REST), "tag.container(NONE).stroke.color"),
+        (r.popover.panel.clone(), "popover.panel.stroke.color"),
+        (r.dialog.panel.clone(), "dialog.panel.stroke.color"),
+        (r.tooltip.panel.clone(), "tooltip.panel.stroke.color"),
+        (
+            r.calendar.container.clone(),
+            "calendar.container.stroke.color",
+        ),
+        (r.rich_text.code.clone(), "rich_text.code.stroke.color"),
+        (r.rich_text.quote.clone(), "rich_text.quote.stroke.color"),
+    ];
+    let ruled = [
+        (
+            button.body(WidgetState::DEFAULT),
+            "button.body(DEFAULT).stroke.color",
+        ),
+        (
+            button.body(WidgetState::HOVER),
+            "button.body(HOVER).stroke.color",
+        ),
+        (
+            button.body(WidgetState::CHECKED),
+            "button.body(CHECKED).stroke.color",
+        ),
+        (
+            button.body(WidgetState::DISABLED),
+            "button.body(DISABLED).stroke.color",
+        ),
+        (
+            button.body(chosen_off),
+            "button.body(DISABLED|CHECKED).stroke.color",
+        ),
+        (
+            flat(WidgetState::HOVER),
+            "button.body(HOVER; variant=Flat).stroke.color",
+        ),
+        (
+            flat(WidgetState::CHECKED),
+            "button.body(CHECKED; variant=Flat).stroke.color",
+        ),
+        (
+            r.toolbar.button(WidgetState::HOVER),
+            "toolbar.button(HOVER).stroke.color",
+        ),
+        (
+            r.toolbar.button(WidgetState::CHECKED),
+            "toolbar.button(CHECKED).stroke.color",
+        ),
+        (
+            r.segmented_control.segment(WidgetState::SELECTED),
+            "segmented_control.segment(SELECTED).stroke.color",
+        ),
+        (
+            r.segmented_control.segment(segment_off),
+            "segmented_control.segment(DISABLED|SELECTED).stroke.color",
+        ),
+        (
+            r.input.field(WidgetState::DISABLED),
+            "input.field(DISABLED).stroke.color",
+        ),
+    ];
+    let ruled = ruled
+        .into_iter()
+        .filter(|(part, _)| part.from_state.contains(PartStated::STROKE));
+    rest.into_iter()
+        .chain(ruled)
+        .filter(|(part, _)| part.stated.contains(PartStated::STROKE) && drawn_line(part).is_none())
+        .map(|(_, home)| Unmapped(home))
+        .collect()
+}
+
 /// The monospace text's CSS weight
 /// (`typography.monospace.weight`).
 ///
@@ -2677,6 +2863,84 @@ mod tests {
             }
         }
         Ok(())
+    }
+
+    /// A control whose frame draws side by side takes sides in colours of
+    /// their own where two opposite ones are one line, with their colour for
+    /// the round corners; a line of one colour has none of them, and sides no
+    /// frame draws are refused. Without the mend the first is refused, as by
+    /// `control_line`.
+    #[cfg(feature = "widgets")]
+    #[test]
+    fn a_frames_line_holds_each_sides_colour() -> Mapped<()> {
+        let part = |stroke| {
+            let mut part = PartStyle::default();
+            part.stroke = stroke;
+            part.stated = PartStated::STROKE;
+            part
+        };
+        let three = part(per_side(GREEN, BLUE));
+        assert_eq!(control_line(&three, "line"), Err(Unmapped("line")));
+        let line = frame_line(&three, "line")?;
+        assert_eq!((line.color, line.widths), (hsla(GREEN), [1.0; 4]));
+        assert_eq!(line.colors, Some([RED, GREEN, BLUE, GREEN].map(hsla)));
+
+        let one = frame_line(&part(per_side(RED, RED)), "line")?;
+        assert_eq!((one.color, one.colors), (hsla(RED), None));
+
+        // The fourth side of three of one colour keeps its own.
+        let fourth = frame_line(&part(per_side(RED, GREEN)), "line")?;
+        assert_eq!(fourth.color, hsla(RED));
+        assert_eq!(fourth.colors, Some([RED, RED, GREEN, RED].map(hsla)));
+
+        let side = |color| native_theme::StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(color),
+        };
+        let corner = Stroke::sides(
+            side(RED),
+            side(RED),
+            side(GREEN),
+            side(GREEN),
+            StrokeAlign::Inside,
+        );
+        assert_eq!(frame_line(&part(corner), "line"), Err(Unmapped("line")));
+        Ok(())
+    }
+
+    /// The lines gpui-component's one border colour cannot draw are named at
+    /// their homes (`macos-monterey`'s push button and pop-up button with
+    /// more contrast, measured/macos-rows.md MAC-60.27), and the builders map
+    /// the preset nevertheless; a line of one colour is not named.
+    #[test]
+    fn lines_of_sides_of_their_own_are_named() {
+        use native_theme::{ButtonRule, PartPatch, Preset, Theme, ThemeContext, ThemePatch};
+
+        let ctx = ThemeContext::light().with_contrast(Contrast::Increased);
+        let r = Theme::preset(Preset::MacosMonterey).resolve(&ctx);
+        let named = lines_unmapped(&r);
+        for home in [
+            "button.body(NONE).stroke.color",
+            "combo_box.field(NONE).stroke.color",
+        ] {
+            assert!(named.contains(&Unmapped(home)), "{home}: {named:?}");
+        }
+        assert!(builders::button(&r).is_ok());
+
+        let body = Unmapped("button.body(NONE).stroke.color");
+        for (stroke, lacks) in [
+            (per_side(GREEN, RED), true),
+            (per_side(RED, GREEN), false),
+            (per_side(RED, RED), false),
+        ] {
+            let r = Theme::preset(Preset::KdeBreeze)
+                .with_patch(
+                    ThemePatch::new()
+                        .button(ButtonRule::new().body(PartPatch::new().stroke(stroke))),
+                )
+                .resolve(&ThemeContext::light());
+            assert_eq!(lines_unmapped(&r).contains(&body), lacks);
+        }
     }
 
     /// 0.8.0 spec §6, step 2, on the macOS presets, whose push button draws

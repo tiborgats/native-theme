@@ -1339,7 +1339,7 @@ fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool)
         .colors(edge_claim(
             "selected tab's outline",
             "tab.tab(SELECTED).stroke.color",
-            stroke_color_of(&r.tab.tab(WidgetState::SELECTED)),
+            Some(look.border),
             Some(f32::from(look.border_width)),
             "native-theme-gpui/widgets/tab_bar.rs:485",
         ))
@@ -1400,8 +1400,9 @@ fn tab_row_info(t: &Theme, r: &NtTheme, variant: &'static str, over_pages: bool)
     };
     let outline = if look.border_width.as_f32() > 0.0 {
         format!(
-            "tab.tab(SELECTED).stroke on the selected tab only: {}px, on its top corners {radius}, as Breeze and Windows draw it (docs/platform-facts.md §2.11){}",
+            "tab.tab(SELECTED).stroke on the selected tab only: {}px, on its top corners {radius}, as Breeze and Windows draw it (docs/platform-facts.md §2.11){}{}",
             px_text(look.border_width.as_f32()),
+            super::side_colours_text(look.border_colors),
             if look.outward_radius.is_some() {
                 "; no bottom edge: it runs on down the outward corners instead"
             } else {

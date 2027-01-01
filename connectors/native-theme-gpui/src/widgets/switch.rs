@@ -19,7 +19,7 @@ use super::{
     FrameParts, KitDisabled, Part, PartBounds, PartFrame, ThemeSource, faded, finite, length, over,
     part_bounds,
 };
-use crate::{Mapped, Unmapped, hsla, radius, stated, text_color, text_color_of};
+use crate::{FrameLine, Mapped, Unmapped, hsla, radius, stated, text_color, text_color_of};
 
 /// The space between the track and the label where the theme states no
 /// `switch.label_gap`: gpui-component's own, `gap_2` (switch.rs:273).
@@ -58,8 +58,14 @@ pub struct SwitchLook {
     /// The track's outline, drawn inside it: `switch.track`'s stroke colour at
     /// the switch's state (`CHECKED` where checked, `DISABLED` where disabled)
     /// where the theme states it; `None` where the theme states no colour
-    /// or no `switch.track(NONE).stroke.width` (docs/platform-facts.md §2.21).
+    /// or no `switch.track(NONE).stroke.width` (docs/platform-facts.md §2.21);
+    /// of sides in colours of their own, that of the round ends
+    /// (`track_border_colors`).
     pub track_border: Option<Hsla>,
+    /// The track's outline's colour on each side, top, right, bottom, left,
+    /// where the sides differ in it; `None` where `track_border` is every
+    /// side's.
+    pub track_border_colors: Option<[Hsla; 4]>,
     /// The track outline's width: `switch.track(NONE).stroke.width`, 0 where
     /// [`track_border`](Self::track_border) is `None`; the widest side's
     /// where the theme states the line on some sides only.
@@ -74,8 +80,12 @@ pub struct SwitchLook {
     pub thumb_color: Hsla,
     /// The thumb's outline, drawn inside it: `switch.thumb`'s stroke colour at
     /// the switch's state; `None` where the theme states no colour or no
-    /// `switch.thumb(NONE).stroke.width`.
+    /// `switch.thumb(NONE).stroke.width`; of sides in colours of their own,
+    /// one that two opposite sides share (`thumb_border_colors`).
     pub thumb_border: Option<Hsla>,
+    /// The thumb's outline's colour on each side, as
+    /// [`track_border_colors`](Self::track_border_colors).
+    pub thumb_border_colors: Option<[Hsla; 4]>,
     /// The thumb outline's width: `switch.thumb(NONE).stroke.width`, 0 where
     /// [`thumb_border`](Self::thumb_border) is `None`; the widest side's
     /// where the theme states the line on some sides only.
@@ -197,7 +207,7 @@ impl SwitchLook {
                             "switch.thumb(DISABLED|CHECKED).fill",
                         ]),
                     )?,
-                    track_border: outline_color(
+                    track_border: outline(
                         &s.track(state),
                         at([
                             "switch.track(NONE).stroke.color",
@@ -207,7 +217,7 @@ impl SwitchLook {
                         ]),
                     )?,
                     track_border_width: outline_width(&track, "switch.track(NONE).stroke.width")?,
-                    thumb_border: outline_color(
+                    thumb_border: outline(
                         &s.thumb(state),
                         at([
                             "switch.thumb(NONE).stroke.color",
@@ -237,15 +247,15 @@ impl SwitchLook {
 
     fn from_reads(s: &SwitchReads, disabled: bool) -> Option<Self> {
         let hover_track = (!disabled).then(|| s.hover.unwrap_or(s.base));
-        let outline = |colour: Option<Hsla>, widths: Option<[f32; 4]>| match colour.zip(widths) {
-            Some((colour, widths)) => {
-                super::line_widths(widths).map(|(width, sides)| (Some(colour), width, sides))
+        let outline = |line: Option<FrameLine>, widths: Option<[f32; 4]>| match line.zip(widths) {
+            Some((line, widths)) => {
+                super::line_widths(widths).map(|(width, sides)| (Some(line), width, sides))
             }
             None => Some((None, px(0.), None)),
         };
-        let (track_border, track_border_width, track_border_sides) =
+        let (track_line, track_border_width, track_border_sides) =
             outline(s.track_border, s.track_border_width)?;
-        let (thumb_border, thumb_border_width, thumb_border_sides) =
+        let (thumb_line, thumb_border_width, thumb_border_sides) =
             outline(s.thumb_border, s.thumb_border_width)?;
         let [upstream_width, upstream_height] = UPSTREAM_TRACK;
         let track_height = length(s.track_height.unwrap_or(upstream_height))?;
@@ -260,11 +270,13 @@ impl SwitchLook {
             end_inset: px(((f32::from(track_height) - f32::from(thumb)) / 2.).max(0.)),
             track: s.track,
             hover_track,
-            track_border,
+            track_border: track_line.map(|line| line.color),
+            track_border_colors: track_line.and_then(|line| line.colors),
             track_border_width,
             track_border_sides,
             thumb_color: s.thumb,
-            thumb_border,
+            thumb_border: thumb_line.map(|line| line.color),
+            thumb_border_colors: thumb_line.and_then(|line| line.colors),
             thumb_border_width,
             thumb_border_sides,
             label: s.label,
@@ -291,11 +303,15 @@ impl SwitchLook {
         }
         let a = self.opacity;
         let track = over(ground, self.track);
+        let edge = |edge: Hsla| faded(ground, track, edge, a);
+        let sides = |sides: [Hsla; 4]| sides.map(edge);
         Self {
             track: faded(ground, ground, self.track, a),
-            track_border: self.track_border.map(|edge| faded(ground, track, edge, a)),
+            track_border: self.track_border.map(edge),
+            track_border_colors: self.track_border_colors.map(sides),
             thumb_color: faded(ground, track, self.thumb_color, a),
-            thumb_border: self.thumb_border.map(|edge| faded(ground, track, edge, a)),
+            thumb_border: self.thumb_border.map(edge),
+            thumb_border_colors: self.thumb_border_colors.map(sides),
             label: faded(ground, ground, self.label, a),
             opacity: 1.,
             track_layers: self.track_layers.over(ground, a),
@@ -612,9 +628,9 @@ struct SwitchReads {
     layers: [LayerFade; 2],
     hover: Option<Hsla>,
     thumb: Hsla,
-    track_border: Option<Hsla>,
+    track_border: Option<FrameLine>,
     track_border_width: Option<[f32; 4]>,
-    thumb_border: Option<Hsla>,
+    thumb_border: Option<FrameLine>,
     thumb_border_width: Option<[f32; 4]>,
     label: Hsla,
     label_gap: Option<Pixels>,
@@ -649,8 +665,14 @@ impl SwitchReads {
         let kit = KitDisabled::of(r, s.disabled_opacity);
         let thumb_states = |bit| states_disabled(|query| s.thumb(query), rest, bit);
         let track_lined = states_disabled(|query| s.track(query), rest, PartStated::STROKE);
-        let line = |stated: bool, under, line: Option<Hsla>| {
-            line.map(|line| if stated { line } else { kit.line(under, line) })
+        let line = |stated: bool, under, line: Option<FrameLine>| {
+            line.map(|line| {
+                if stated {
+                    line
+                } else {
+                    line.toned(|colour| kit.line(under, colour))
+                }
+            })
         };
         let (thumb, thumb_layers) = if thumb_states(PartStated::FILL) {
             (self.thumb, LayerFade::NONE)
@@ -681,29 +703,22 @@ const UPSTREAM_TRACK: [f32; 2] = [36., 20.];
 /// (gpui-component 1.0.0 switch.rs:214), where the theme states none.
 const UPSTREAM_THUMB: f32 = 16.;
 
-/// A part's stroke colour, where stated as one stroke; `None` where it has
-/// none or the theme states none (no outline, as gpui-component's switch
-/// draws none).
-fn outline_color(part: &native_theme::PartStyle, home: &'static str) -> Mapped<Option<Hsla>> {
-    Ok(outline(part, home)?.map(|(color, _)| color))
-}
-
-/// A part's stroke width on each side, top, right, bottom, left, where
-/// stated as one stroke or as a line of one colour on some sides; `None`
-/// where it has none or the theme states none.
-fn outline_width(part: &native_theme::PartStyle, home: &'static str) -> Mapped<Option<[f32; 4]>> {
-    Ok(outline(part, home)?.map(|(_, widths)| widths))
-}
-
-/// A part's stroke as [`crate::control_line`] reads it, where stated and
-/// not stated as none.
-fn outline(part: &native_theme::PartStyle, home: &'static str) -> Mapped<Option<(Hsla, [f32; 4])>> {
+/// A part's line as [`crate::frame_line`] reads it; `None` where it has none
+/// or the theme states none (no outline, as gpui-component's switch draws
+/// none).
+fn outline(part: &native_theme::PartStyle, home: &'static str) -> Mapped<Option<FrameLine>> {
     use native_theme::{PartStated, Stroke};
     if !part.stated.contains(PartStated::STROKE) || matches!(part.stroke.prevailing(), Stroke::None)
     {
         return Ok(None);
     }
-    crate::control_line(part, home).map(Some)
+    crate::frame_line(part, home).map(Some)
+}
+
+/// The width of a part's line on each side, top, right, bottom, left
+/// ([`outline`]).
+fn outline_width(part: &native_theme::PartStyle, home: &'static str) -> Mapped<Option<[f32; 4]>> {
+    Ok(outline(part, home)?.map(|line| line.widths))
 }
 
 /// A switch whose track, thumb and states are `SwitchWidget`'s,
@@ -1085,9 +1100,13 @@ impl Frames {
         };
         let track = parts(&|s| r.switch.track(s), f32::from(look.track_radius));
         let thumb = parts(&|s| r.switch.thumb(s), f32::from(look.thumb) / 2.);
-        let lined = |frame: PartFrame, line: Option<Hsla>| match line.filter(|_| fades) {
-            Some(line) => frame.lined(|_| line),
-            None => frame,
+        let lined = |frame: PartFrame, line: Option<Hsla>, sides: Option<[Hsla; 4]>| match sides {
+            _ if !fades => frame,
+            Some(sides) => frame.lined_by_side(sides),
+            None => match line {
+                Some(line) => frame.lined(|_| line),
+                None => frame,
+            },
         };
         let frame = |id: &'static str,
                      parts: &FrameParts,
@@ -1113,7 +1132,7 @@ impl Frames {
                 look.thumb_layers,
             ),
         )?;
-        let thumb = lined(thumb, look.thumb_border);
+        let thumb = lined(thumb, look.thumb_border, look.thumb_border_colors);
         let breeze = r.switch.slide_fill == Some(native_theme::SlideFill::BreezeTrack);
         let Some((disabled, ground)) = slides.filter(|_| breeze) else {
             let fills = pointed_fills(
@@ -1126,7 +1145,7 @@ impl Frames {
             let fills = (fills, look.track_layers);
             let track = frame("track-frame", &track, "switch.track", fills)?;
             return Ok(Self {
-                track: lined(track, look.track_border),
+                track: lined(track, look.track_border, look.track_border_colors),
                 thumb,
                 slide: None,
             });
@@ -1167,7 +1186,7 @@ impl Frames {
             thumb,
             slide: Some((
                 fill("track-checked-fill", true)?,
-                lined(line, look.track_border),
+                lined(line, look.track_border, look.track_border_colors),
             )),
         })
     }

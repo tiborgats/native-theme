@@ -328,6 +328,40 @@ fn the_group_box_styles_follow_what_is_stated() {
     }));
 }
 
+/// A title whose colour alone is stated (macOS', measured/macos-rows.md
+/// MAC-60.23) takes that colour, and its font stays gpui-component's;
+/// without the mend the whole group box is refused at
+/// `group_box.title(NONE)`.
+#[test]
+fn a_group_box_title_of_a_colour_alone_keeps_the_components_font() {
+    use native_theme::TextStated;
+    for preset in [
+        Preset::MacosMonterey,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ] {
+        for ctx in schemes() {
+            let r = preset_resolved(preset, &ctx);
+            let title = r.group_box.title(WidgetState::NONE);
+            assert_eq!(
+                title.stated,
+                TextStated::COLOR,
+                "{preset:?}: the title states more than its colour"
+            );
+            let styles = crate::geometry::group_box(&r);
+            assert!(styles.is_ok(), "{preset:?}: {:?}", styles.as_ref().err());
+            let Ok(styles) = styles else { continue };
+            let text = styles.title.text;
+            assert_eq!(text.color, Some(crate::hsla(title.color)), "{preset:?}");
+            assert_eq!(
+                (text.font_family, text.font_size, text.font_weight),
+                (None, None, None),
+                "{preset:?}"
+            );
+        }
+    }
+}
+
 /// `Tag`'s and a status `Tag`'s styles are the theme's parts', and nothing
 /// where the theme states none.
 #[gpui::test]

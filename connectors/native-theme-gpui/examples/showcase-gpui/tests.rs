@@ -40277,10 +40277,11 @@ fn every_native_tab_rows_selection_mark_is_the_looks() -> Result<(), String> {
         seen.0 && seen.1,
         "the presets did not cover both an indicator and none: {seen:?}"
     );
-    // A selected tab's stroke per side that `Stroke::prevailing` does not
-    // reduce (two colours on two sides each), which gpui cannot draw:
-    // TabLook builds no look, the bar is gpui-component's, and the info
-    // gives that reason, not a theme that states no indicator.
+    // A selected tab's stroke whose sides no frame draws round a corner (two
+    // colours, each on two sides that meet): TabLook builds no look, the bar
+    // is gpui-component's, and the info gives that reason, not a theme that
+    // states no indicator. Two colours on two opposite sides each are drawn,
+    // side by side (macOS 27's tab, measured/macos-rows.md MAC-60.24).
     let Some((name, mut r, t)) = variants.first().cloned() else {
         return Ok(());
     };
@@ -40304,8 +40305,8 @@ fn every_native_tab_rows_selection_mark_is_the_looks() -> Result<(), String> {
                 .tab(
                     native_theme::PartPatch::new().stroke(native_theme::Stroke::sides(
                         side(colour),
-                        side(other),
                         side(colour),
+                        side(other),
                         side(other),
                         native_theme::StrokeAlign::Inside,
                     )),
