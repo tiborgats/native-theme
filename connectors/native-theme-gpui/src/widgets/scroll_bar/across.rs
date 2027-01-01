@@ -112,10 +112,11 @@ impl Way {
 impl Glide {
     /// The width at `now` on the way to `asked`, from where it stands, and
     /// whether it is still on its way; the first one asked for stands at
-    /// once.
+    /// once, and so does one asked for without a motion while it is on its
+    /// way there ([`Width::at_once`]).
     pub(super) fn sample(&mut self, asked: Width, now: Instant) -> (Pixels, bool) {
         let way = match self.0 {
-            Some(way) if way.to == asked.to => way,
+            Some(way) if way.to == asked.to && asked.motion.is_some() => way,
             Some(way) => Way {
                 from: way.at(now).0,
                 to: asked.to,
@@ -199,5 +200,18 @@ mod tests {
             glide.sample(width(11., 0), now);
             assert_eq!(glide.sample(asked, now), (px(24.), false));
         }
+    }
+
+    /// A bar that hides on its way to its width at rest stands there at once:
+    /// with the way kept a hidden bar would ask for frames to its end.
+    #[test]
+    fn a_way_ends_where_its_motion_is_taken_off() {
+        let now = Instant::now();
+        let mut glide = Glide::default();
+        glide.sample(width(24., 200), now);
+        assert_eq!(glide.sample(width(11., 200), now), (px(24.), true));
+        let hidden = width(11., 200).at_once();
+        assert_eq!(glide.sample(hidden, now), (px(11.), false));
+        assert_eq!(glide.sample(width(11., 200), now), (px(11.), false));
     }
 }
