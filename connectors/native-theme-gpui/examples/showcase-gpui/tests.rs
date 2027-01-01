@@ -14645,6 +14645,51 @@ fn the_layout_page_draws_the_folder_tab_bar(cx: &mut TestAppContext) {
     );
 }
 
+/// A tab of the Layout page's reorderable TabBar dragged to the far half of
+/// another takes its place: while it is dragged its ghost follows the
+/// pointer and a line in `drag_border` stands in the bar, and the tab shown
+/// stays shown in its new place. Without `TabBar::on_reorder` the drag
+/// starts nothing, and with the selection kept by index another tab would
+/// show.
+#[gpui::test]
+fn a_tab_dragged_past_another_takes_its_place(cx: &mut TestAppContext) {
+    use crate::demo::layout_kit::{REORDER_TAB_LABELS, REORDER_TABS};
+    let (showcase, _root, mut cx) = open(cx, TALL_WINDOW);
+    show(&mut cx, &showcase, Page::Layout);
+    let tabs = |cx: &mut VisualTestContext| read(cx, &showcase, |this, _| this.layout_kit.tabs());
+    assert_eq!(tabs(&mut cx), (REORDER_TAB_LABELS, "Home"), "at the start");
+    let line = read(&mut cx, &showcase, |_, cx| Theme::global(cx).drag_border);
+    let drawn = quads_filled_in(&mut cx, REORDER_TABS, line).len();
+
+    let from = bounds_of(&mut cx, "layout-reorder-tabs-tab-0").center();
+    let onto = bounds_of(&mut cx, "layout-reorder-tabs-tab-2");
+    let to = point(onto.right() - px(4.), onto.center().y);
+    let none = Modifiers::default();
+    cx.simulate_mouse_down(from, MouseButton::Left, none);
+    for at in [from + point(px(10.), px(0.)), onto.center(), to] {
+        cx.simulate_mouse_move(at, Some(MouseButton::Left), none);
+        cx.run_until_parked();
+        draw(&mut cx);
+    }
+    assert!(
+        cx.debug_bounds("tab-bar-drag-preview").is_some(),
+        "no ghost follows the pointer"
+    );
+    assert_eq!(
+        quads_filled_in(&mut cx, REORDER_TABS, line).len(),
+        drawn + 1,
+        "no line marks where the tab drops"
+    );
+    cx.simulate_mouse_up(to, MouseButton::Left, none);
+    cx.run_until_parked();
+    draw(&mut cx);
+    assert_eq!(
+        tabs(&mut cx),
+        (["Notes", "Mail", "Home", "Calendar"], "Home"),
+        "after the drop"
+    );
+}
+
 /// The Layout page shows a `GridLayout` that reports itself, its cards laid
 /// out as GRID_LAYOUT_ITEMS places them: the first two side by side a gap
 /// apart, the theme's spacing_tokens().md, and the third below both, as wide

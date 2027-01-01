@@ -652,6 +652,8 @@ pub(crate) struct Showcase {
     pub(crate) step: usize,
     /// The selected tab of the Folder TabBar, written by its `on_click`.
     pub(crate) folder_tab: usize,
+    /// The Layout page's TabBar whose tabs the user puts in another order.
+    pub(crate) layout_kit: demo::layout_kit::LayoutKit,
     /// The Layout page's GridLayout: GRID_LAYOUT_ITEMS's areas, which a drag or a
     /// resize changes.
     pub(crate) grid_layout_state: Entity<GridLayoutState>,
@@ -2345,6 +2347,7 @@ impl Showcase {
             carousel_state,
             step: 1,
             folder_tab: 0,
+            layout_kit: demo::layout_kit::LayoutKit::new(),
             grid_layout_state,
             settings_state,
             editor_state,

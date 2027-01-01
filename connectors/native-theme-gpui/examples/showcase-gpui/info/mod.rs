@@ -21,6 +21,7 @@ pub mod icons;
 pub mod inputs;
 pub mod inputs_kit;
 pub mod layout;
+pub mod layout_kit;
 pub mod leaves;
 pub mod overlays;
 pub mod registry;

@@ -156,6 +156,7 @@ use crate::{
 
 pub(crate) mod data_kit;
 pub(crate) mod inputs_kit;
+pub(crate) mod layout_kit;
 
 /// The `Icon` `drawn` is: gpui-component's `icon` where the built-in set is
 /// chosen, the chosen set's SVG otherwise, and `None` where that set has

@@ -650,7 +650,7 @@ pub fn tab_row(
 
 /// `info` with what gpui-component's `TabBar` of the Tab variant paints on
 /// `t` and what of it no theme reaches.
-fn upstream_tab_row(t: &Theme, info: WidgetInfo) -> WidgetInfo {
+pub(super) fn upstream_tab_row(t: &Theme, info: WidgetInfo) -> WidgetInfo {
     info
         .color(claim(
                 "bar",
