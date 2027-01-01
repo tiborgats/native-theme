@@ -1689,7 +1689,7 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         WidgetState::OPEN,
         WidgetState::DISABLED,
     ];
-    const PARTS: [(&str, Part); 19] = [
+    const PARTS: [(&str, Part); 20] = [
         ("toolbar.button.transition", |r, s| r.toolbar.button(s)),
         ("input.field.transition", |r, s| r.input.field(s)),
         ("text_area.field.transition", |r, s| r.text_area.field(s)),
@@ -1702,6 +1702,7 @@ pub fn transitions_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         }),
         ("radio.indicator.transition", |r, s| r.radio.indicator(s)),
         ("radio.dot.transition", |r, s| r.radio.dot(s)),
+        ("switch.track.transition", |r, s| r.switch.track(s)),
         ("switch.thumb.transition", |r, s| r.switch.thumb(s)),
         ("segmented_control.segment.transition", |r, s| {
             r.segmented_control.segment(s)
@@ -1835,6 +1836,7 @@ pub fn fades_unmapped(r: &native_theme::ResolvedTheme) -> Vec<Unmapped> {
         ("radio.container.fades", r.radio.container(REST), focus),
         ("radio.dot.fades", r.radio.dot(REST), none),
         ("slider.thumb.fades", r.slider.thumb(REST), look),
+        ("switch.track.fades", r.switch.track(REST), none),
         ("switch.thumb.fades", r.switch.thumb(REST), none),
         (
             "segmented_control.segment.fades",

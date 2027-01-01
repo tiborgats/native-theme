@@ -45,7 +45,7 @@ pub(crate) use fades::{Clocks, Crossing, Fading, Group, MIXED, Runs, Tint};
 use gradient::{Gradient, fill_layers, laid};
 pub(crate) use gradient::{LayerFade, has_gradients, painted_fill, painted_state_fill};
 use mesh::{DeviceBox, MeshLayer};
-use motion::mix;
+pub(crate) use motion::mix;
 pub(crate) use motion::{Fade, Motion};
 pub(crate) use passes::Passes;
 use ring::{Ring, device_mask};

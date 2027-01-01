@@ -2492,6 +2492,13 @@ pub fn native_switch(
                 outline(look.thumb_border, look.thumb_border_width, "switch.thumb(NONE).stroke.width"),
             ),
         )
+        .config(
+            "motion",
+            match r.switch.slide_fill {
+                Some(native_theme::SlideFill::BreezeTrack) => "the thumb slides over switch.thumb.transition; switch.slide_fill BreezeTrack: the checked fill lies over the track up to the thumb as it slides, and the track's line changes at once (native-theme-gpui/widgets/switch.rs, Switch::row, Frames::of)",
+                _ => "the thumb slides over switch.thumb.transition and the track goes from colour to colour over switch.track.transition, each as stated for the state it goes to, at once where the track states none (native-theme-gpui/widgets/switch.rs, Switch::row, Frames::of)",
+            },
+        )
         .config("label font", switch_label_font_text(font.ok().as_ref()))
         .config(
             "label gap",
