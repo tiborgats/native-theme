@@ -1114,6 +1114,7 @@ impl RenderOnce for TextField {
                 let rtl = LayoutDirection::global(cx).is_rtl();
                 let apart = states_font(input.style());
                 let side = own_side(&state, apart, cx);
+                let appkit = Toolkit::installed(cx, Toolkit::input) == Some(Toolkit::AppKit);
                 layered(&state, Kind::Line, own, apart, window, cx, |letters| {
                     let mut input = input
                         .bg(gpui::transparent_black())
@@ -1129,6 +1130,11 @@ impl RenderOnce for TextField {
                     let input = on_row(input, &style, Laid::Editor, row);
                     let apart = letters.and_then(|l| l.apart.clone());
                     let input = with_placeholder_apart(input, &state, &style, apart);
+                    let input = if appkit {
+                        moving_as_macos(input)
+                    } else {
+                        input
+                    };
                     match trailing.filter(|_| letters.is_some()) {
                         Some(trailing) => div()
                             .flex()
@@ -1295,6 +1301,27 @@ fn with_placeholder_apart(
         .into_any_element()
 }
 
+/// `input`, a text field of one line, with the keys macOS's moves its caret
+/// by where gpui-base's are other ones (macos-rows.md F2I-1.1, F2I-1.5): Home
+/// and End do nothing, Up and Down go to the text's start and end.
+fn moving_as_macos(input: AnyElement) -> AnyElement {
+    use gpui_component::input::{MoveDown, MoveEnd, MoveHome, MoveToEnd, MoveToStart, MoveUp};
+    div()
+        .w_full()
+        .capture_action(|_: &MoveHome, _, cx| cx.stop_propagation())
+        .capture_action(|_: &MoveEnd, _, cx| cx.stop_propagation())
+        .capture_action(|_: &MoveUp, window, cx| {
+            cx.stop_propagation();
+            window.dispatch_action(Box::new(MoveToStart), cx);
+        })
+        .capture_action(|_: &MoveDown, window, cx| {
+            cx.stop_propagation();
+            window.dispatch_action(Box::new(MoveToEnd), cx);
+        })
+        .child(input)
+        .into_any_element()
+}
+
 /// The number field over `state`, its steps and wheel taken by `spin`
 /// where given ([`TextField::number_field`]), else by gpui-base.
 fn number_field(
@@ -1335,10 +1362,18 @@ fn number_field(
     if spin.is_some() {
         super::keys::claim(cx);
     }
-    // Page Up and Page Down step under Qt's rules and GNOME's; the step
-    // modifier's keys under Qt's alone. macOS's stepper was not measured.
+    // Page Up and Page Down step under Qt's rules, GNOME's and WinUI 3's; the
+    // step modifier's keys under Qt's alone; Up and Down are the field's own
+    // under the other two, which count the steps of a held key or take the
+    // typed text first. macOS's stepper was not measured.
+    let toolkit = Toolkit::installed(cx, Toolkit::input);
     let qt = line_edit(cx);
-    let spin_keys = qt || Toolkit::installed(cx, Toolkit::input) == Some(Toolkit::Gtk);
+    let winui = toolkit == Some(Toolkit::WinUi);
+    let spin_keys = match toolkit {
+        _ if qt => Some(super::keys::SPIN),
+        Some(Toolkit::Gtk | Toolkit::WinUi) => Some(super::keys::SPIN_STEPS),
+        _ => None,
+    };
     layered(state, Kind::Line, own, apart, window, cx, move |letters| {
         let mut input = Input::new(&field)
             .appearance(false)
@@ -1428,15 +1463,30 @@ fn number_field(
                 .relative()
                 .size_full()
                 .when(!off, |field| keeps_before_deletions(field, &spin))
-                .when(!off && spin_keys, |field| {
+                .when_some(spin_keys.filter(|_| !off), |field, context| {
                     let keys = spin.clone();
-                    field.key_context(super::keys::SPIN).on_key_down(
+                    field.key_context(context).on_key_down(
                         move |event: &gpui::KeyDownEvent, window, cx| {
                             if keys.update(cx, |spin, cx| spin.key(event, window, cx)) {
                                 cx.stop_propagation();
                             }
                         },
                     )
+                })
+                // WinUI 3's Enter and Escape act as they are let go, and both
+                // are the field's (windows.md E64).
+                .when(!off && winui, |field| {
+                    use gpui_component::input::{Enter, Escape};
+                    let keys = spin.clone();
+                    field
+                        .capture_action(|_: &Enter, _, cx| cx.stop_propagation())
+                        .capture_action(|_: &Escape, _, cx| cx.stop_propagation())
+                        .on_key_up(move |event: &gpui::KeyUpEvent, window, cx| {
+                            let key = event.keystroke.key.as_str();
+                            if keys.update(cx, |spin, cx| spin.key_up(key, window, cx)) {
+                                cx.stop_propagation();
+                            }
+                        })
                 })
                 .when(!off && qt, |field| {
                     let (ups, downs) = (spin.clone(), spin.clone());
@@ -1606,14 +1656,17 @@ fn held_arrow(spin: Entity<NumberFieldState>, places: Rc<ArrowPlaces>) -> gpui::
 
 /// A box that hands the wheel turned over it to `spin`, in the capture
 /// phase of the wheel's dispatch, ahead of a scroll area round it, which
-/// moves in that phase (gpui-base `scroll_bounce.rs`), and keeps it there.
+/// moves in that phase (gpui-base `scroll_bounce.rs`), and keeps it there
+/// where the field took it ([`NumberFieldState::wheel`]).
 fn wheel_steps(spin: Entity<NumberFieldState>) -> gpui::Canvas<gpui::Hitbox> {
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
         move |_, hitbox, window, _| {
             window.on_mouse_event(move |event: &gpui::ScrollEvent, phase, window, cx| {
-                if phase == gpui::DispatchPhase::Capture && hitbox.should_handle_scroll(window) {
-                    spin.update(cx, |spin, cx| spin.wheel(event, window, cx));
+                if phase == gpui::DispatchPhase::Capture
+                    && hitbox.should_handle_scroll(window)
+                    && spin.update(cx, |spin, cx| spin.wheel(event, window, cx))
+                {
                     cx.stop_propagation();
                 }
             });

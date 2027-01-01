@@ -2179,11 +2179,11 @@ impl Menu {
     ///   close one level, right to left too; else Left and Right ask the bar
     ///   for its neighbour.
     ///
-    /// What no row says of Enter, macOS's Home and End, and Escape in
-    /// GNOME's and macOS's submenus is as gpui-component's `PopupMenu`
-    /// (`menu/popup_menu.rs`): Enter runs the highlighted item, or does
-    /// nothing with none; Home and End go to the first and the last; Escape
-    /// closes every menu; but at an end no key goes round. An open menu owns
+    /// What no row says of Enter, and of Escape in GNOME's and macOS's
+    /// submenus, is as gpui-component's `PopupMenu` (`menu/popup_menu.rs`):
+    /// Enter runs the highlighted item, or does nothing with none; Escape
+    /// closes every menu. macOS's Home and End, and its Up, were not
+    /// measured: Up is Down's mirror, the two do nothing. An open menu owns
     /// the keyboard (gnome-rows.md GN-27, GN-84.8): every other key does
     /// nothing, in it or behind it, an application's shortcut alone, the
     /// secondary modifier with a character, going on.
@@ -2251,9 +2251,7 @@ impl Menu {
             }
             "left" => self.sideways(rtl, window, cx),
             "right" => self.sideways(!rtl, window, cx),
-            "home" | "end" if toolkit == Toolkit::Gtk => {}
-            "home" => self.highlight(self.next(None, true), cx),
-            "end" => self.highlight(self.next(None, false), cx),
+            "home" | "end" => {}
             "escape" if self.inline && self.submenu.is_some() => self.close_submenu(window, cx),
             _ if self.inline => return,
             "escape" => self.kit_escape(window, cx),

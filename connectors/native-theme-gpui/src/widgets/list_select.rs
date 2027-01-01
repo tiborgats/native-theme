@@ -716,7 +716,7 @@ fn timings(cx: &App) -> native_theme::UiTimings {
 /// `handle` shows whole, at least one, and which row lies at its top edge:
 /// the rows' height read from the content's, which is at least the view's
 /// and which the view's own padding adds to (not handled).
-fn in_view(handle: &impl ScrollbarHandle, rows: usize) -> (usize, Option<usize>) {
+pub(super) fn in_view(handle: &impl ScrollbarHandle, rows: usize) -> (usize, Option<usize>) {
     let content = f64::from(f32::from(handle.content_size().height));
     let view = f64::from(f32::from(handle.viewport_bounds().size.height));
     let count = rows as f64;
@@ -737,7 +737,12 @@ fn in_view(handle: &impl ScrollbarHandle, rows: usize) -> (usize, Option<usize>)
 /// the last, or the first, row in view whole; where `from` is it or past it,
 /// the one that is so once the view has scrolled one page, and one row on at
 /// least. `None` where the view is not laid out.
-fn page_row(handle: &impl ScrollbarHandle, rows: usize, from: usize, down: bool) -> Option<usize> {
+pub(super) fn page_row(
+    handle: &impl ScrollbarHandle,
+    rows: usize,
+    from: usize,
+    down: bool,
+) -> Option<usize> {
     let content = f64::from(f32::from(handle.content_size().height));
     let view = f64::from(f32::from(handle.viewport_bounds().size.height));
     let last_row = rows.checked_sub(1)?;

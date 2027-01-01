@@ -1,6 +1,6 @@
-//! The keys and presses of a drop-down, plain and editable, under GNOME's
-//! and macOS's `combo_box.interaction`, from gnome-rows.md and
-//! macos-rows.md.
+//! The keys and presses of a drop-down, plain and editable, under GNOME's,
+//! macOS's and Windows' `combo_box.interaction`, from gnome-rows.md,
+//! macos-rows.md and windows.md.
 
 use gpui::MouseButton;
 use native_theme::{ComboBoxInteraction, ResolvedTheme};
@@ -9,6 +9,7 @@ use super::*;
 
 const GTK: ComboBoxInteraction = ComboBoxInteraction::GtkDropDown;
 const APPKIT: ComboBoxInteraction = ComboBoxInteraction::NsPopUpButton;
+const WINUI: ComboBoxInteraction = ComboBoxInteraction::WinUiComboBox;
 
 fn gtk(r: &mut ResolvedTheme) {
     r.combo_box.interaction = Some(GTK);
@@ -20,20 +21,38 @@ fn appkit(r: &mut ResolvedTheme) {
     r.combo_box.list_enter_reaches_parent = None;
 }
 
+fn winui(r: &mut ResolvedTheme) {
+    r.combo_box.interaction = Some(WINUI);
+    r.combo_box.list_enter_reaches_parent = None;
+}
+
 /// A drop-down of [`NAMES`] under `toolkit`, "Elementary" (4) chosen,
 /// focused.
 fn focused(
     cx: &mut TestAppContext,
     toolkit: ComboBoxInteraction,
 ) -> (&mut VisualTestContext, Opened) {
+    let (cx, opened) = unfocused(cx, toolkit);
+    focus_next(cx);
+    settle(cx);
+    (cx, opened)
+}
+
+/// [`focused`] without the focus.
+fn unfocused(
+    cx: &mut TestAppContext,
+    toolkit: ComboBoxInteraction,
+) -> (&mut VisualTestContext, Opened) {
     let setup = Setup {
         chosen: Some(4),
-        edit: if toolkit == GTK { gtk } else { appkit },
+        edit: match toolkit {
+            GTK => gtk,
+            APPKIT => appkit,
+            _ => winui,
+        },
         ..Setup::kde()
     };
     let (cx, opened) = drop_window(cx, setup);
-    settle(cx);
-    focus_next(cx);
     settle(cx);
     (cx, opened)
 }
@@ -61,9 +80,10 @@ type Case = (
     &'static str,
 );
 
-/// Every key a row measured, and the open list's that none did, as
-/// gpui-component's. Under `QComboBox`'s rules the closed keys would choose
-/// other rows, and Enter open nothing.
+/// Every key a row measured, and keys none did, which an open list keeps and
+/// does nothing by. Under `QComboBox`'s rules the closed keys would choose
+/// other rows, and Enter open nothing. Between two keys more than a second
+/// passes, so a letter begins a new word of WinUI 3's.
 const KEYS: &[Case] = &[
     (GTK, &["space"], Some(0), 4, "GN-83.6"),
     (GTK, &["enter"], Some(0), 4, "GN-83.6"),
@@ -74,11 +94,38 @@ const KEYS: &[Case] = &[
     (GTK, &["pagedown"], None, 4, "GN-28"),
     (GTK, &["alt-down"], None, 4, "GN-83.6"),
     (GTK, &["f4"], None, 4, "GN-83.6"),
-    (GTK, &["space", "down"], Some(1), 4, "not measured"),
-    (GTK, &["space", "end", "down"], Some(10), 4, "not round"),
-    (GTK, &["space", "f"], Some(0), 4, "no letters measured"),
-    (GTK, &["space", "escape"], None, 4, "not measured"),
-    (GTK, &["space", "down", "enter"], None, 1, "not measured"),
+    (GTK, &["space", "enter"], None, 4, "GN-86.2"),
+    (GTK, &["space", "escape"], None, 4, "GN-86.2"),
+    (GTK, &["space", "down"], Some(0), 4, "GN-86.2"),
+    (GTK, &["space", "right"], Some(0), 4, "GN-86.2"),
+    (GTK, &["space", "down", "enter"], None, 0, "GN-86.2"),
+    (GTK, &["space", "left", "enter"], None, 0, "GN-86.2"),
+    (GTK, &["space", "space"], Some(0), 4, "GN-86.2"),
+    (GTK, &["space", "space", "enter"], None, 0, "GN-86.2"),
+    (GTK, &["space", "down", "down"], Some(1), 4, "GN-86.2"),
+    (GTK, &["space", "home", "up"], Some(0), 4, "GN-86.2"),
+    (GTK, &["space", "end", "down"], Some(10), 4, "GN-86.2"),
+    (GTK, &["space", "end", "enter"], None, 10, "GN-86.2"),
+    (GTK, &["space", "pagedown"], Some(9), 4, "GN-86.2"),
+    (GTK, &["space", "pageup", "enter"], None, 4, "GN-86.2"),
+    (GTK, &["space", "f", "enter"], None, 4, "GN-86.2"),
+    (GTK, &["space", "tab"], Some(1), 4, "GN-86.2"),
+    (GTK, &["space", "shift-tab"], Some(10), 4, "GN-86.2"),
+    (GTK, &["space", "shift-tab", "tab"], Some(0), 4, "GN-86.2"),
+    (
+        GTK,
+        &["space", "down", "down", "tab", "enter"],
+        None,
+        1,
+        "GN-86.2: the marked row, not the focused one",
+    ),
+    (
+        GTK,
+        &["space", "down", "escape", "space", "enter"],
+        None,
+        0,
+        "GN-86.2: the mark is not put back",
+    ),
     (APPKIT, &["space"], Some(4), 4, "F2I-5.1, MENUS-5.1"),
     (APPKIT, &["down"], Some(4), 4, "F2I-5.1"),
     (APPKIT, &["alt-down"], Some(4), 4, "F2I-5.1"),
@@ -86,10 +133,59 @@ const KEYS: &[Case] = &[
     (APPKIT, &["up"], None, 4, "not measured"),
     (APPKIT, &["f4"], None, 4, "not measured"),
     (APPKIT, &["down", "down"], Some(5), 4, "F2I-11.1"),
-    (APPKIT, &["down", "end", "down"], Some(10), 4, "F2I-11.1"),
+    (APPKIT, &["down", "end"], Some(4), 4, "not measured"),
+    (APPKIT, &["down", "space"], Some(4), 4, "not measured"),
     (APPKIT, &["down", "n"], Some(8), 4, "F2I-11.2"),
     (APPKIT, &["down", "escape"], None, 4, "F2I-5"),
     (APPKIT, &["down", "n", "enter"], None, 8, "not measured"),
+    (WINUI, &["enter"], Some(4), 4, "E56, E60"),
+    (WINUI, &["space"], Some(4), 4, "E56"),
+    (WINUI, &["f4"], Some(4), 4, "E56"),
+    (WINUI, &["alt-down"], Some(4), 4, "E56"),
+    (WINUI, &["alt-up"], Some(4), 4, "E56"),
+    (WINUI, &["down"], None, 5, "E56"),
+    (WINUI, &["up"], None, 3, "E56"),
+    (WINUI, &["home"], None, 0, "E56"),
+    (WINUI, &["home", "up"], None, 0, "E56: not round"),
+    (WINUI, &["end"], None, 10, "E56"),
+    (WINUI, &["pagedown"], None, 4, "E56: the parent's"),
+    (WINUI, &["pageup"], None, 4, "E56: the parent's"),
+    (WINUI, &["escape"], None, 4, "E56: the parent's"),
+    (WINUI, &["n"], None, 8, "E57"),
+    (WINUI, &["n", "b"], None, 1, "E57: round the end"),
+    (WINUI, &["f4", "down"], Some(5), 4, "E59"),
+    (WINUI, &["f4", "up"], Some(3), 4, "E59"),
+    (WINUI, &["f4", "home"], Some(0), 4, "E59"),
+    (WINUI, &["f4", "end", "down"], Some(10), 4, "E59"),
+    (WINUI, &["f4", "pagedown"], Some(9), 4, "E59, E37"),
+    (WINUI, &["f4", "pageup"], Some(0), 4, "E59, E37"),
+    (WINUI, &["f4", "left"], Some(4), 4, "E59: swallowed"),
+    (WINUI, &["f4", "down", "enter"], None, 5, "E59"),
+    (WINUI, &["f4", "down", "space"], None, 5, "E59"),
+    (WINUI, &["f4", "down", "escape"], None, 4, "E59"),
+    (WINUI, &["f4", "down", "f4"], None, 4, "E103"),
+    (WINUI, &["f4", "down", "alt-up"], None, 4, "E103"),
+    (WINUI, &["f4", "down", "alt-down"], None, 4, "E103"),
+    (WINUI, &["f4", "down", "tab"], None, 4, "E103"),
+    (WINUI, &["f4", "down", "shift-f4"], Some(5), 4, "E103"),
+    (WINUI, &["f4", "n"], Some(8), 8, "E105"),
+    (
+        WINUI,
+        &["f4", "end", "f"],
+        Some(5),
+        5,
+        "E105: from the chosen",
+    ),
+    (WINUI, &["f4", "n", "escape"], None, 4, "E105"),
+    (WINUI, &["f4", "n", "f4"], None, 8, "E105"),
+    (WINUI, &["f4", "n", "down", "enter"], None, 9, "E105"),
+    (
+        WINUI,
+        &["f4", "down", "secondary-enter"],
+        None,
+        5,
+        "E59: another row",
+    ),
 ];
 
 #[gpui::test]
@@ -108,12 +204,208 @@ fn a_drop_downs_keys_are_its_toolkits(base: &mut TestAppContext) {
     }
 }
 
-/// GN-83.6: GNOME's opens at the button's release; MENUS-5.1: macOS's at its
-/// press, and the release leaves it open. Were the press not taken for
-/// macOS's, the list would open at the release as GNOME's.
+/// GN-86.3: GNOME's searched list opens with the focus in its search field,
+/// where Escape and Return do nothing; Down goes to its first row, Shift+Tab
+/// back; the row a search leaves is taken from there.
+#[gpui::test]
+fn gnomes_searched_list_begins_in_its_field(cx: &mut TestAppContext) {
+    let setup = Setup {
+        chosen: Some(4),
+        searched: true,
+        edit: gtk,
+        ..Setup::kde()
+    };
+    let (cx, opened) = drop_window(cx, setup);
+    settle(cx);
+    focus_next(cx);
+    settle(cx);
+    let state = opened.state();
+    let is_open = |cx: &mut VisualTestContext| cx.update(|_, cx| state.read(cx).is_open());
+    press(cx, "space");
+    for key in ["escape", "enter", "up"] {
+        press(cx, key);
+        assert!(is_open(cx), "{key} in the field");
+        assert_eq!(now(cx, &opened), (None, Some(4)), "{key} in the field");
+    }
+    press(cx, "down");
+    assert_eq!(now(cx, &opened), (Some(0), Some(4)), "on the first row");
+    press(cx, "shift-tab");
+    assert_eq!(now(cx, &opened), (None, Some(4)), "back in the field");
+    cx.simulate_input("mo");
+    settle(cx);
+    press(cx, "enter");
+    assert!(is_open(cx), "Return in the field");
+    press(cx, "down");
+    press(cx, "enter");
+    assert_eq!(now(cx, &opened), (None, Some(7)), "Moka");
+    press(cx, "space");
+    press(cx, "down");
+    press(cx, "escape");
+    assert_eq!(now(cx, &opened), (None, Some(7)), "Escape on a row");
+}
+
+/// GN-86.1: Up and Down on GNOME's closed one give the focus to what stands
+/// before and after it.
+#[gpui::test]
+fn gnomes_up_and_down_move_the_focus(base: &mut TestAppContext) {
+    for (key, place) in [("up", "before"), ("down", "after")] {
+        let mut base = base.clone();
+        let handles: Rc<RefCell<Vec<gpui::FocusHandle>>> = Rc::default();
+        let kept = handles.clone();
+        let cx = window_with_resolved(
+            &mut base,
+            Preset::KdeBreeze,
+            ThemeContext::light(),
+            gtk,
+            Box::new(move |window, cx| {
+                let stop = |id: &'static str, window: &mut Window, cx: &mut App| {
+                    let handle = window.use_keyed_state(id, cx, |_, cx| cx.focus_handle());
+                    handle.read(cx).clone().tab_stop(true)
+                };
+                let (before, after) = (stop("before", window, cx), stop("after", window, cx));
+                let state = window.use_keyed_state("state", cx, |window, cx| {
+                    let item = Item {
+                        title: "Adwaita".into(),
+                        off: false,
+                    };
+                    DropDownState::new(SearchableVec::new(vec![item]), Vec::new(), window, cx)
+                });
+                let own = state.focus_handle(cx);
+                *kept.borrow_mut() = vec![before.clone(), own, after.clone()];
+                div()
+                    .child(div().id("before").track_focus(&before))
+                    .child(DropDown::new(&state).id("dd"))
+                    .child(div().id("after").track_focus(&after))
+                    .into_any_element()
+            }),
+        );
+        settle(cx);
+        let handle = |at: usize| handles.borrow().get(at).cloned().expect("drawn");
+        cx.update(|window, cx| handle(1).focus(window, cx));
+        settle(cx);
+        press(cx, key);
+        let want = handle(if key == "up" { 0 } else { 2 });
+        let there = cx.update(|window, _| want.is_focused(window));
+        assert!(there, "{key}: {place}");
+    }
+}
+
+/// An open list owns the keyboard (GN-27, GN-84.8): a key it does nothing by
+/// reaches nothing behind it. The window counts each Enter it hears.
+#[gpui::test]
+fn an_open_list_keeps_a_key_it_has_no_use_for(base: &mut TestAppContext) {
+    for toolkit in [GTK, APPKIT, WINUI] {
+        let mut base = base.clone();
+        let (cx, opened) = focused(&mut base, toolkit);
+        press(cx, "space");
+        for key in ["alt-enter", "shift-enter"] {
+            press(cx, key);
+        }
+        assert!(now(cx, &opened).0.is_some(), "{toolkit:?}: open");
+        assert_eq!(opened.enters.get(), 0, "{toolkit:?}");
+    }
+}
+
+/// A key pressed and released without the time [`press`] lets pass.
+fn tap(cx: &mut VisualTestContext, key: &str) {
+    activate_key(cx, key);
+    cx.run_until_parked();
+    redraw(cx);
+}
+
+/// E57: letters within a second of each other are one word, which "no" is,
+/// so Nord (8) stays; a second later "o" is a word of its own, Oxygen (9).
+/// Within a word Space opens nothing and Enter does nothing.
+#[gpui::test]
+fn windowss_letters_are_a_word_for_a_second(base: &mut TestAppContext) {
+    for (wait, chosen) in [(999, 8), (1000, 9)] {
+        let mut base = base.clone();
+        let (cx, opened) = focused(&mut base, WINUI);
+        tap(cx, "n");
+        cx.executor().advance_clock(Duration::from_millis(wait));
+        cx.run_until_parked();
+        tap(cx, "o");
+        assert_eq!(now(cx, &opened), (None, Some(chosen)), "{wait} ms");
+        for key in ["enter", "space"] {
+            tap(cx, key);
+            assert_eq!(now(cx, &opened), (None, Some(chosen)), "{key} in a word");
+        }
+    }
+}
+
+/// E59: Control with Enter or Space on the chosen row clears the choice, the
+/// application told.
+#[gpui::test]
+fn windowss_control_enter_clears_the_choice(base: &mut TestAppContext) {
+    for key in ["secondary-enter", "secondary-space"] {
+        let mut base = base.clone();
+        let (cx, opened) = focused(&mut base, WINUI);
+        press(cx, "f4");
+        press(cx, key);
+        assert_eq!(now(cx, &opened), (None, None), "{key}");
+        assert_eq!(*opened.log.borrow(), [Vec::<SharedString>::new()], "{key}");
+    }
+}
+
+/// E61: the wheel chooses the next row down, the one before up, over the
+/// closed box with the focus; over one without it nothing is chosen.
+#[gpui::test]
+fn windowss_wheel_chooses_while_the_box_has_the_focus(base: &mut TestAppContext) {
+    for has_focus in [true, false] {
+        let mut base = base.clone();
+        let (cx, opened) = if has_focus {
+            focused(&mut base, WINUI)
+        } else {
+            unfocused(&mut base, WINUI)
+        };
+        let at = centre(bounds(cx, "dd"));
+        for (lines, chosen) in [(-3., 5), (3., 4)] {
+            cx.simulate_event(gpui::ScrollEvent {
+                position: at,
+                delta: gpui::ScrollDelta::Lines(point(0., lines)),
+                modifiers: Modifiers::default(),
+                touch_phase: gpui::TouchPhase::Moved,
+                source: gpui::ScrollSource::Pointer,
+            });
+            settle(cx);
+            let chosen = if has_focus { chosen } else { 4 };
+            assert_eq!(now(cx, &opened), (None, Some(chosen)), "{has_focus}");
+        }
+    }
+}
+
+/// E60: the pointer lights the row it is on and leaves the current one, which
+/// Enter takes; the click takes its own.
+#[gpui::test]
+fn windowss_pointer_leaves_the_current_row(base: &mut TestAppContext) {
+    for clicks in [false, true] {
+        let mut base = base.clone();
+        let (cx, opened) = focused(&mut base, WINUI);
+        press(cx, "down");
+        press(cx, "f4");
+        let row = centre(bounds(cx, "native-drop-row-0-2"));
+        cx.simulate_mouse_move(row, None, Modifiers::default());
+        settle(cx);
+        assert_eq!(now(cx, &opened), (Some(5), Some(5)), "under the pointer");
+        if clicks {
+            cx.simulate_click(row, Modifiers::default());
+            settle(cx);
+            assert_eq!(now(cx, &opened), (None, Some(2)), "clicked");
+        } else {
+            press(cx, "down");
+            press(cx, "enter");
+            assert_eq!(now(cx, &opened), (None, Some(6)), "by the keys");
+        }
+    }
+}
+
+/// GN-83.6: GNOME's opens at the button's release, as Windows' (E60);
+/// MENUS-5.1: macOS's at its press, and the release leaves it open. Were the
+/// press not taken for macOS's, the list would open at the release as
+/// GNOME's.
 #[gpui::test]
 fn the_button_opens_the_list_as_the_toolkit_does(base: &mut TestAppContext) {
-    for toolkit in [GTK, APPKIT] {
+    for toolkit in [GTK, APPKIT, WINUI] {
         let mut base = base.clone();
         let (cx, opened) = focused(&mut base, toolkit);
         let state = opened.state();
@@ -157,6 +449,120 @@ fn gnomes_enter_chooses_the_row_last_under_the_pointer(cx: &mut TestAppContext) 
     assert!(!lit(cx, "native-drop-row-0-2"), "the pointer left");
     press(cx, "enter");
     assert_eq!(now(cx, &opened), (None, Some(2)));
+}
+
+/// WinUI 3's editable one with the focus in its text.
+fn windowss_editable(cx: &mut TestAppContext) -> (&mut VisualTestContext, Edited) {
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    winui(&mut r);
+    let (cx, edited) = edit_window_under(cx, &r);
+    settle(cx);
+    let input = edited.input();
+    cx.update(|window, cx| input.read(cx).focus_handle(cx).focus(window, cx));
+    settle(cx);
+    (cx, edited)
+}
+
+/// The text of `edited`, and whether it has the focus.
+fn text(cx: &mut VisualTestContext, edited: &Edited) -> (String, bool) {
+    let input = edited.input();
+    cx.update(|window, cx| {
+        let input = input.read(cx);
+        let focused = input.focus_handle(cx).is_focused(window);
+        (input.value().to_string(), focused)
+    })
+}
+
+/// E58, E104: Up, Down and F4 open the list, whose moving keys write their
+/// row into the text, which keeps the focus; F4 and Enter take the row, and
+/// Escape brings the text and the row of the opening back.
+#[gpui::test]
+fn windowss_editable_keys(base: &mut TestAppContext) {
+    let cases: [(&[&str], Option<usize>, usize, &str); 12] = [
+        (&["down"], Some(0), 0, "Adwaita"),
+        (&["up"], Some(0), 0, "Adwaita"),
+        (&["alt-down"], Some(0), 0, "Adwaita"),
+        (&["alt-up"], Some(0), 0, "Adwaita"),
+        (&["f4"], Some(0), 0, "Adwaita"),
+        (&["home"], None, 0, "Adwaita"),
+        (&["down", "down"], Some(1), 0, "Breeze"),
+        (&["down", "alt-down", "alt-down"], Some(2), 0, "Cinnamon"),
+        (&["down", "pagedown"], Some(9), 0, "Oxygen"),
+        (&["down", "down", "f4"], None, 1, "Breeze"),
+        (&["down", "down", "enter"], None, 1, "Breeze"),
+        (&["down", "down", "escape"], None, 0, "Adwaita"),
+    ];
+    for (keys, current, chosen, shown) in cases {
+        let mut base = base.clone();
+        let (cx, edited) = windowss_editable(&mut base);
+        for key in keys {
+            press(cx, key);
+        }
+        assert_eq!(now(cx, &edited.opened), (current, Some(chosen)), "{keys:?}");
+        assert_eq!(text(cx, &edited), (shown.to_owned(), true), "{keys:?}");
+        let told = usize::from(chosen != 0);
+        assert_eq!(edited.opened.log.borrow().len(), told, "{keys:?}");
+    }
+}
+
+/// E58: typing completes the text with the first row that begins so, the
+/// added part selected; a text made shorter is not completed; Enter and the
+/// focus leaving take the row of that title, and Escape brings the text back.
+#[gpui::test]
+fn windowss_editable_completes_the_text(base: &mut TestAppContext) {
+    for end in ["enter", "leaves", "escape"] {
+        let mut base = base.clone();
+        let (cx, edited) = windowss_editable(&mut base);
+        let input = edited.input();
+        let selected =
+            |cx: &mut VisualTestContext| cx.update(|_, cx| input.read(cx).selected_range());
+        cx.update(|_, cx| input.update(cx, |input, cx| input.set_selected_range(0..7, cx)));
+        cx.simulate_input("n");
+        settle(cx);
+        assert_eq!(text(cx, &edited).0, "nord");
+        assert_eq!(selected(cx), 1..4);
+        cx.simulate_input("o");
+        settle(cx);
+        assert_eq!(text(cx, &edited).0, "nord");
+        assert_eq!(selected(cx), 2..4);
+        assert!(edited.opened.log.borrow().is_empty(), "nothing taken yet");
+        let (row, shown) = match end {
+            "escape" => {
+                press(cx, "backspace");
+                assert_eq!(text(cx, &edited).0, "no", "made shorter");
+                press(cx, "escape");
+                (0, "Adwaita")
+            }
+            "leaves" => {
+                cx.update(|window, cx| window.blur(cx));
+                settle(cx);
+                (8, "Nord")
+            }
+            key => {
+                press(cx, key);
+                (8, "Nord")
+            }
+        };
+        assert_eq!(now(cx, &edited.opened), (None, Some(row)), "{end}");
+        assert_eq!(text(cx, &edited), (shown.to_owned(), end != "leaves"));
+    }
+}
+
+/// E60: the arrow opens the editable one's list at the release.
+#[gpui::test]
+fn windowss_editable_arrow_opens_at_the_release(cx: &mut TestAppContext) {
+    let (cx, edited) = windowss_editable(cx);
+    let at = centre(bounds(cx, "ec-arrow"));
+    cx.simulate_mouse_move(at, None, Modifiers::default());
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    assert_eq!(now(cx, &edited.opened).0, None, "pressed");
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());
+    settle(cx);
+    assert_eq!(now(cx, &edited.opened).0, Some(0), "released");
+    cx.simulate_click(at, Modifiers::default());
+    settle(cx);
+    assert_eq!(now(cx, &edited.opened).0, None, "a second click closes it");
 }
 
 /// F2I-5.2: Down alone opens macOS's editable one, Alt+Down and a letter do

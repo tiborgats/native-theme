@@ -179,6 +179,13 @@ const KEYS: &[Case] = &[
         (Some(LAST), None),
         "MENUS-4.7: stops at the last",
     ),
+    (
+        APPKIT,
+        &["down", "end"],
+        (Some(ALPHA), None),
+        "not measured",
+    ),
+    (APPKIT, &["l", "home"], (Some(LAST), None), "not measured"),
     (APPKIT, &["l"], (Some(LAST), None), "F2I-11.2"),
     (
         APPKIT,

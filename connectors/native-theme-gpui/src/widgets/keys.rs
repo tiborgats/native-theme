@@ -25,6 +25,15 @@ pub(super) const MULTIPLE: &str = "NativeOpens";
 /// A closed drop-down's trigger under macOS's rules, which Down opens, with
 /// Alt too; a single choice's and a multiple one's.
 pub(super) const POP_UP_BUTTON: &str = "NativePopUpButton";
+/// A closed drop-down's trigger under GNOME's rules, whose Up and Down move
+/// the focus.
+pub(super) const GTK_BUTTON: &str = "NativeStepsFocus";
+/// A closed drop-down's trigger under WinUI 3's rules, a multiple choice's,
+/// which opens alone, and an editable one's field and arrow (windows.md E56,
+/// E58). The page keys go on from all three.
+pub(super) const WIN_BOX: &str = "NativePresses NativeOpensBothWays NativeWalks";
+pub(super) const WIN_MULTIPLE: &str = "NativePresses NativeOpens NativeOpensBothWays";
+pub(super) const WIN_EDITABLE: &str = "NativeOpensBothWays";
 /// A closed date field under `calendar.interaction` `KDatePicker`; under no
 /// such rule it takes [`LINK`]'s Enter alone, which opens it.
 pub(super) const DATE_FIELD: &str = "NativeOpens NativeSteps";
@@ -39,8 +48,6 @@ pub(super) const LIST: &str = "NativePopup NativePopupList";
 /// in a list, a tree or a table it opened over, with Shift or Control too, and
 /// Shift+F10 reach none behind it.
 pub(super) const MENU: &str = "NativePopup NativePopupList NativeOwnsKeys";
-/// The same where a field in it may have the focus, as a searchable list's.
-pub(super) const OWNING_POPUP: &str = "NativePopup NativeOwnsKeys";
 /// A drop-down's open list, which the keys that opened it close.
 pub(super) const DROP_LIST: &str = "NativePopup NativePopupList NativeDropList";
 /// A menu laid in place, which leaves Tab and Escape to what lies round it.
@@ -98,9 +105,13 @@ pub(super) fn enter_pressed_in_kirigami(event: &gpui::ClickEvent, window: &Windo
 /// A number field, KDE's spin box, which steps by Page Up and Page Down
 /// and by Up and Down with the step modifier.
 pub(super) const SPIN: &str = "NativeSpin";
+/// The same under GNOME's and WinUI 3's rules, which takes Up, Down and the
+/// page keys from its text field, whose bindings hand them to gpui-base's own
+/// steps.
+pub(super) const SPIN_STEPS: &str = "NativeSpin NativeSpinKeys";
 
 /// The keys of each name in the contexts.
-const CLAIMED: [(&str, &[&str]); 18] = [
+const CLAIMED: [(&str, &[&str]); 21] = [
     (
         "NativeSpin",
         &["pageup", "pagedown", "secondary-up", "secondary-down"],
@@ -114,6 +125,9 @@ const CLAIMED: [(&str, &[&str]); 18] = [
         &["alt-up", "alt-down", "f4", "pageup", "pagedown"],
     ),
     ("NativePopUpButton", &["down", "alt-down"]),
+    ("NativeStepsFocus", &["up", "down"]),
+    ("NativeOpensBothWays", &["alt-up", "alt-down", "f4"]),
+    ("NativeWalks", &["space", "up", "down", "home", "end"]),
     ("NativeDropList", &["alt-down", "f4"]),
     (
         "NativePopup",
@@ -224,7 +238,12 @@ pub(super) fn item_rows(qt: bool) -> &'static str {
 /// 1.2.0), and those that move a list's or a tree's one selected row or
 /// select several its own way (`list/list.rs`, `init`; gpui-base `tree.rs`,
 /// `init`).
-const SELECTING_VIEWS: [(&str, &[&str]); 3] = [
+const SELECTING_VIEWS: [(&str, &[&str]); 4] = [
+    // No view, but the number field's text field ([`SPIN_STEPS`]).
+    (
+        "NativeSpinKeys > Input",
+        &["up", "down", "pageup", "pagedown"],
+    ),
     (
         "NativeTableSelects > DataTable",
         &["shift-left", "shift-right"],
