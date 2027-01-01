@@ -5,7 +5,7 @@
 //! asked for.
 
 use iced_core::time::{Duration, Instant};
-use iced_core::{Event, Shell, window};
+use iced_core::{Event, Shell, mouse, touch, window};
 
 use super::turn::Indicator;
 use super::{Focus, RingLook, UnderlineLook, key_or_pointer};
@@ -97,7 +97,38 @@ fn millis(ms: u32) -> Duration {
     Duration::from_millis(u64::from(ms))
 }
 
+/// When the last key was pressed, where no button and no finger has been
+/// pressed since; the pointer's moves between leave it. By it a press gives
+/// GTK's focus its ring (gnome-rows.md GN-92.28).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct LastKey(Option<Instant>);
+
+impl LastKey {
+    /// Takes in `event`.
+    pub(crate) fn hear(&mut self, event: &Event) {
+        match event {
+            Event::Mouse(mouse::Event::ButtonPressed(_))
+            | Event::Touch(touch::Event::FingerPressed { .. }) => self.0 = None,
+            _ if key_or_pointer(event) == Some(true) => self.0 = Some(Instant::now()),
+            _ => {}
+        }
+    }
+
+    /// The moment of that key's press.
+    pub(crate) fn pressed(self) -> Option<Instant> {
+        self.0
+    }
+}
+
 impl Focus {
+    /// Takes the focus from a pointer's press that followed a key pressed at
+    /// `pressed`, as a key gives it: its indicators' time runs from that key.
+    pub(crate) fn focus_after_key(&mut self, pressed: Instant) {
+        self.field = true;
+        self.by_key = true;
+        self.quiet.press(pressed);
+    }
+
     /// Takes in `event`, which a widget hands each event it sees before it
     /// answers it: whether the last key-or-pointer event was a key, and for
     /// the time-outs of `stays`, the indicators the widget shows the focus

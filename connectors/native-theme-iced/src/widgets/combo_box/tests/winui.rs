@@ -690,6 +690,62 @@ fn select_all() -> impl Operation {
     widget::operation::text_input::select_all::<()>(widget::Id::new(ID))
 }
 
+/// The press on the arrow moves neither the focus nor the caret, the field
+/// focused or not; the release opens the list with the focus in the field,
+/// all of its text selected, a finger's with the caret at its end (W-127).
+/// Were the press the field's, as Qt's is, its caret would go to the end.
+/// The second press leaves the list open and its release closes it, all of
+/// the text selected again; were it a press beside the list, it would close
+/// it and its release open it anew.
+#[test]
+fn the_arrow_s_release_selects_the_text() -> TestResult {
+    let (r, all) = (theme(), names());
+    for (focused, by_finger, want) in [(false, false, 0), (true, false, 0), (false, true, 5)] {
+        let what = format!("focused {focused}, a finger {by_finger}");
+        let mut app = App::new(&r, &all, "Bravo")?;
+        if focused {
+            app.window.focus(ID);
+        }
+        let at = field(&app.window).ok_or("no field")?;
+        let look = drop_down_look(&r)?;
+        let size = look.text_size.ok_or("no text size")?;
+        let position = look.edit_column_in(at, size).center();
+        let to = mouse::Cursor::Available(position);
+        app.window
+            .operate(&mut widget::operation::text_input::move_cursor_to::<()>(
+                widget::Id::new(ID),
+                2,
+            ));
+        let id = touch::Finger(0);
+        let [press, release] = if by_finger {
+            [
+                Event::Touch(touch::Event::FingerPressed { id, position }),
+                Event::Touch(touch::Event::FingerLifted { id, position }),
+            ]
+        } else {
+            [
+                Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+                Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)),
+            ]
+        };
+        assert!(app.send(press.clone(), to)?, "{what}: the press");
+        assert_eq!(app.window.holds_focus(), focused, "{what}: the press");
+        assert_eq!(app.selection(), Some((2, 2)), "{what}: the press");
+        for open in [true, false] {
+            if !open {
+                assert!(app.send(press.clone(), to)?, "{what}: the second press");
+                assert!(is_open(&app.window), "{what}: the second press");
+            }
+            assert!(app.send(release.clone(), to)?, "{what}: the release");
+            assert_eq!(is_open(&app.window), open, "{what}");
+            assert_eq!(app.window.focused(), Some(widget::Id::new(ID)), "{what}");
+            assert_eq!(app.selection(), Some((want, 5)), "{what}");
+        }
+        assert!(app.picked.borrow().is_empty(), "{what}: chose");
+    }
+    Ok(())
+}
+
 /// The list opens at the release over the arrow's column alone, not over the
 /// text (E60), and the wheel over the focused box chooses the next row
 /// (E61).

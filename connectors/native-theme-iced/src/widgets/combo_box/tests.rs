@@ -177,7 +177,9 @@ fn an_editable_box_is_ringed_by_its_edit_focus() -> TestResult {
 
 /// Under every preset, light and dark, a box holding the focus is drawn with
 /// its ring at the ring's place, after Tab and after a press, there but for
-/// a ring for keyboard focus only; without the focus it has none.
+/// a ring for keyboard focus only; without the focus it has none. adwaita's
+/// box rings its parts itself (`rule::adwaita_rings_the_part_with_the_focus`)
+/// and has none round the whole.
 #[test]
 fn a_focused_box_is_drawn_with_its_ring() -> TestResult {
     let options = fruit();
@@ -330,9 +332,9 @@ impl<'a> Run<'a> {
 /// light and dark, focused by a press and by Tab, the box whose open list
 /// has a row taken with the mouse or with Enter, is left by Escape or by a
 /// press outside is drawn as after an operation, which asks it for its
-/// focus; where the theme states no `combo_box.interaction`, or
-/// `GtkDropDown`, a row taken gives the focus up, in the list's own events,
-/// which the box's ring does not see.
+/// focus; where the theme states no `combo_box.interaction` a row taken
+/// gives the focus up, in the list's own events, which the box's ring does
+/// not see. GTK's list opens by the arrow alone.
 #[test]
 fn the_ring_goes_with_the_focus_a_taken_row_gives_up() -> TestResult {
     let options = fruit();
@@ -344,8 +346,7 @@ fn the_ring_goes_with_the_focus_a_taken_row_gives_up() -> TestResult {
             // Two pictures of one caret, whatever the time between them.
             r.caret.blink_off_ms = Some(0);
             let rule = r.combo_box.interaction;
-            let gtk = native_theme::ComboBoxInteraction::GtkDropDown;
-            let own_rule = rule.is_none_or(|rule| rule == gtk);
+            let own_rule = rule.is_none();
             for by_key in [false, true] {
                 for way in ["a row", "Enter", "Escape", "outside"] {
                     let what = format!("{preset:?} {ctx:?}, by a key {by_key}: {way}");
@@ -361,6 +362,10 @@ fn the_ring_goes_with_the_focus_a_taken_row_gives_up() -> TestResult {
                     // F4 opens no list of AppKit's.
                     if rule == Some(native_theme::ComboBoxInteraction::NsPopUpButton) {
                         run.key(key::Named::ArrowDown);
+                    } else if rule == Some(native_theme::ComboBoxInteraction::GtkDropDown) {
+                        let look = drop_down_look(&r)?;
+                        let size = look.text_size.ok_or("no text size")?;
+                        run.click(look.edit_column_in(field, size).center());
                     } else if !own_rule {
                         run.key(key::Named::F4);
                     }
