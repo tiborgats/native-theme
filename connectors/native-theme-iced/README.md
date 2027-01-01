@@ -382,7 +382,7 @@ let controls: Column<'_, Message> = column![
   (GN-89.30); Tab into the field selects the number, a press does not
   (GN-89.29).
   Under `WinUiTextBox` (E62 to E66) Up and Down step by one and Page Up and
-  Page Down by the number ten, whatever the step, with Control too, and the
+  Page Down by `NumberField::large_step`, 10 unless set, whatever the step, with Control too, and the
   caret then stands at the text's end; an arrow held does not step while the
   pointer is off it and gives no focus; the wheel steps once an event, only
   while the field has the focus, where `input.wheel_steps` is unstated. Any
@@ -2792,8 +2792,7 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   follow the pointer that drags it.
 - **Fields on Windows:** iced's text field keeps no history of its text and
   this crate adds none, so Ctrl+Z and Ctrl+Y (E67) do nothing under
-  `WinUiTextBox`. The page keys of `widgets::NumberField` step by ten,
-  WinUI's default, with no builder for another number (E62). A field
+  `WinUiTextBox`. A field
   emptied under `NumberField::on_clear` knows that it is empty by its own
   state alone: one that a view makes anew shows the number the application
   gives it.

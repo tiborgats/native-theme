@@ -71,6 +71,43 @@ fn keys_step_by_the_small_and_the_large_change() -> TestResult {
     Ok(())
 }
 
+/// The page keys move the number by `large_step` where the application sets
+/// one (WinUI's `LargeChange`), whatever the step: a quarter of a range that
+/// the ten of a field without it would cross in one press; 0 moves nothing.
+/// KDE's page stays ten steps.
+#[test]
+fn the_page_keys_move_by_the_large_step() -> TestResult {
+    fn focused(
+        r: &ResolvedTheme,
+        change: Change<f64>,
+    ) -> Result<App<f64>, Box<dyn std::error::Error>> {
+        let mut app = App::new(r, 0.5, 0.0..=1.0, change)?;
+        app.window.focus(ID);
+        let _ = app.at(0, NONE)?;
+        Ok(app)
+    }
+    let quarter: Change<f64> = |field| field.step(0.0625).large_step(0.25);
+    let mut app = focused(&windows(), quarter)?;
+    for (named, want) in [
+        (Named::PageUp, 0.75),
+        (Named::PageDown, 0.5),
+        (Named::PageDown, 0.25),
+        (Named::ArrowUp, 0.3125),
+    ] {
+        let _ = app.key(named)?;
+        assert_eq!(app.value, want, "{named:?}");
+    }
+
+    let mut app = focused(&windows(), |field| field.large_step(0.0))?;
+    let _ = app.key(Named::PageUp)?;
+    assert!(app.sent().is_empty(), "no amount");
+
+    let mut app = focused(&kde(), quarter)?;
+    let _ = app.key(Named::PageUp)?;
+    assert_eq!(app.value, 1.0, "ten of KDE's steps");
+    Ok(())
+}
+
 /// E62, E64: what is typed stands unread and unsent until a step, Enter's
 /// release or the loss of the focus takes it; Escape's release brings the
 /// value back; neither key's press goes on, which would accept or close a

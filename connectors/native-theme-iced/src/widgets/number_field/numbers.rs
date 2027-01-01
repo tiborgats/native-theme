@@ -17,6 +17,9 @@ pub trait FieldNumber: Counted {}
 pub trait Counted: Copy + PartialOrd + Display + FromStr {
     const ZERO: Self;
     const ONE: Self;
+    /// WinUI's `LargeChange` where the application sets none (windows.md
+    /// E62).
+    const TEN: Self;
     const LEAST: Self;
     const GREATEST: Self;
     /// Whether the type holds whole numbers alone, so that no decimal
@@ -45,6 +48,7 @@ macro_rules! integers {
         impl Counted for $number {
             const ZERO: Self = 0;
             const ONE: Self = 1;
+            const TEN: Self = 10;
             const LEAST: Self = Self::MIN;
             const GREATEST: Self = Self::MAX;
             const WHOLE: bool = true;
@@ -80,6 +84,7 @@ macro_rules! floats {
         impl Counted for $number {
             const ZERO: Self = 0.0;
             const ONE: Self = 1.0;
+            const TEN: Self = 10.0;
             const LEAST: Self = Self::MIN;
             const GREATEST: Self = Self::MAX;
             const WHOLE: bool = false;
@@ -537,12 +542,13 @@ impl<T: FieldNumber> Numbers<T> {
     }
 
     /// `value` moved up or down by the number `by`, whatever the step, as
-    /// [`Self::moved`] moves it by steps.
-    pub(super) fn moved_by(&self, value: T, up: bool, by: u32) -> T {
-        if !self.steps(value, up) {
+    /// [`Self::moved`] moves it by steps; `value` where `by` is none above
+    /// zero.
+    pub(super) fn moved_by(&self, value: T, up: bool, by: T) -> T {
+        if !self.steps(value, up) || by <= T::ZERO || !by.is_finite() {
             return value;
         }
-        let moved = self.clamped(value.moved(T::ONE, up, by));
+        let moved = self.clamped(value.moved(by, up, 1));
         self.clamped(self.rounded(moved))
     }
 }
@@ -629,8 +635,11 @@ mod tests {
         ] {
             assert_eq!(tenths.read(text), want, "{text:?}");
         }
-        assert_eq!(tenths.moved_by(50.0, true, 10), 60.0);
-        assert_eq!(tenths.moved_by(5.0, false, 10), 0.0);
+        assert_eq!(tenths.moved_by(50.0, true, 10.0), 60.0);
+        assert_eq!(tenths.moved_by(5.0, false, 10.0), 0.0);
+        for none in [0.0, -10.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(tenths.moved_by(50.0, true, none), 50.0, "{none}");
+        }
         let bytes = Numbers::new((5_u8, 200), 1, None, '.').read_late(true);
         for (text, want) in [("300", 200), ("-3", 5), ("7", 7)] {
             assert_eq!(bytes.read(text), Reading::Number(want), "{text:?}");

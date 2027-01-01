@@ -124,8 +124,8 @@ const ICED_AW_WIDTH: f32 = 127.0;
 /// (GN-89.28). After every step the caret stands before the number, nothing
 /// selected (GN-89.27), and a part of a wheel's notch changes nothing.
 /// Under `WinUiTextBox` (windows.md E62 to E66) Up and Down step by one
-/// and the page keys by the number ten, whatever the step is, with Control
-/// too; the wheel steps once an event, only while the field has the focus,
+/// and the page keys by [`Self::large_step`], whatever the step is, with
+/// Control too; the wheel steps once an event, only while the field has the focus,
 /// though `input.wheel_steps` states none; a held arrow does not step while
 /// the pointer is off it; and after a step the caret stands at the text's
 /// end. Elsewhere no key steps, `NsTextField`'s
@@ -194,6 +194,7 @@ where
     value: T,
     range: RangeInclusive<T>,
     step: T,
+    large: T,
     decimals: Option<usize>,
     separator: char,
     group: char,
@@ -309,6 +310,7 @@ where
             value,
             range,
             step: T::ONE,
+            large: T::TEN,
             decimals: None,
             separator: '.',
             group: ',',
@@ -353,6 +355,17 @@ where
     #[must_use]
     pub fn step(mut self, step: T) -> Self {
         self.step = step;
+        self
+    }
+
+    /// What Page Up and Page Down move the number by where the theme states
+    /// `input.interaction` `WinUiTextBox`, WinUI's `LargeChange` (windows.md
+    /// E62): an amount of its own, 10 unless set, whatever [`Self::step`] is.
+    /// Under `QLineEdit` and `GtkEntry` a page is ten steps, and elsewhere no
+    /// key steps. Above zero; with another the two keys move nothing.
+    #[must_use]
+    pub fn large_step(mut self, step: T) -> Self {
+        self.large = step;
         self
     }
 
@@ -483,6 +496,7 @@ where
             field,
             value: self.value,
             numbers,
+            large: self.large,
             on_change: self.on_change,
             on_clear: self.on_clear.filter(|_| self.look.win),
             enabled: self.enabled,
@@ -501,6 +515,8 @@ where
     field: TextField<'a, Typed, Renderer>,
     value: T,
     numbers: Numbers<T>,
+    /// [`NumberField::large_step`].
+    large: T,
     on_change: Box<dyn Fn(T) -> Message + 'a>,
     /// Under WinUI's rule alone.
     on_clear: Option<Box<dyn Fn() -> Message + 'a>>,
@@ -795,8 +811,7 @@ where
     /// was typed: after text that is no number of the range yet the last
     /// number comes back and it does not step, as Qt's `stepBy` does.
     /// WinUI's box reads what was typed first (E62), its step of [`LONG`],
-    /// the page keys' alone, is ten whatever [`NumberField::step`] is, and
-    /// the caret then stands at the text's end (E63). GTK's reads it first
+    /// the page keys' alone, is [`NumberField::large_step`], and the caret then stands at the text's end (E63). GTK's reads it first
     /// too, and the caret then stands before the number (GN-89.27, GN-89.29).
     /// Whether it could step that way.
     fn step(
@@ -815,7 +830,7 @@ where
             let steps = self.enabled && self.numbers.steps(from, up);
             let to = match count {
                 _ if !steps => from,
-                LONG => self.numbers.moved_by(from, up, LONG),
+                LONG => self.numbers.moved_by(from, up, self.large),
                 _ => self.numbers.moved(from, up, count),
             };
             self.set(to, state, shell);
