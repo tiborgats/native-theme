@@ -220,7 +220,8 @@ pub enum ButtonInteraction {
     /// * **The keys**: Space presses the control at the key's press, drawn
     ///   pressed, a repeat of the held key no further press, and acts at the
     ///   key's release; another key pressed between the two drops it, with no
-    ///   action. Enter does the same on a push button and a toggle button and
+    ///   action, and so does the loss of the focus. Enter does the same on a
+    ///   push button and a toggle button and
     ///   nothing on a check box, a radio button or a switch. A switch acts at
     ///   Space's release too, but the key does not draw it pressed. On a check
     ///   box of two states the keypad's `+` checks and its `-` unchecks, each
@@ -230,6 +231,9 @@ pub enum ButtonInteraction {
     /// * **A group of radio buttons** (`RadioButtons`) is one Tab stop, at the
     ///   chosen one. The arrows move the focus and choose, with Ctrl they move
     ///   the focus alone; at either end they do not go round.
+    /// * **Radio buttons by themselves** (`RadioButton`s of one `GroupName` or
+    ///   one parent, outside such a group): the four arrows move the focus
+    ///   among them, round the ends, and choose nothing.
     WinUiButton,
     /// AppKit's buttons (`NSButton`, its check boxes and radio buttons,
     /// `NSSwitch`, `NSSegmentedControl`), on macOS 15 and 26

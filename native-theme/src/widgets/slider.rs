@@ -88,17 +88,17 @@ pub enum SliderInteraction {
     /// * **The wheel** does nothing.
     /// * **A left press** anywhere on the slider gives it the focus, whose
     ///   ring does not show, moves the handle to the pointer and drags it on
-    ///   from there.
+    ///   from there. A key that then moves the handle makes the ring show.
     WinUiSlider,
     /// AppKit's `NSSlider`, on macOS 15 and 26 (measured/macos-rows.md):
     ///
-    /// * **The keys** (F2I-9.1, MAC-48.2): Right and Left move the value by
-    ///   5 % of the range, and Option changes nothing; Page Up goes to the
-    ///   greatest value, Page Down to the least.
+    /// * **The keys** (F2I-9.1, MAC-48.2): Right raises the value by 5 % of
+    ///   the range, and Option changes nothing; Page Up goes to the greatest
+    ///   value, Page Down to the least.
     /// * **A press** gives no focus (F2F-2.1).
     ///
-    /// Not measured, and so left to the toolkit's own under this rule: Up,
-    /// Down, Home and End, and what a press on the groove does.
+    /// Not measured, and so left to the toolkit's own under this rule: Left,
+    /// Up, Down, Home and End, and what a press on the groove does.
     NsSlider,
     /// GTK 4's `GtkScale` (gnome-rows.md GN-92.6, GN-93.1 to GN-93.3). Its
     /// step and its page are two amounts the application gives; a scale from
@@ -124,8 +124,9 @@ pub enum SliderInteraction {
     ///   gives none, and a view around the slider does not scroll. The
     ///   sideways wheel does nothing.
     /// * **A press** with any button, on the groove or the handle, gives the
-    ///   slider the focus, whose ring does not show; the slider's whole box
-    ///   takes it. The left button beside the handle moves the handle to the
+    ///   slider the focus, whose ring shows only where the last input before
+    ///   the press was a key; the slider's whole box takes the press. The
+    ///   left button beside the handle moves the handle to the
     ///   pointer at the press, not rounded to the step, and drags it on from
     ///   there; on the handle it moves nothing, and a drag keeps the
     ///   pointer's place on the handle.

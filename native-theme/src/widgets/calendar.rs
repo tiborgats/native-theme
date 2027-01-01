@@ -75,7 +75,8 @@ impl BevelFrame {
     serde(deny_unknown_fields)
 )]
 pub struct DayStrike {
-    /// The line's colour.
+    /// The line's colour, but on today and in a disabled calendar
+    /// ([`CalendarWidget::refused_day_strike`]).
     pub color: Color,
     /// The line's width, in logical pixels, above zero.
     pub width: f32,
@@ -426,7 +427,9 @@ pub struct CalendarWidget {
     pub refused_day_hover_fill: Option<Color>,
     /// The line over a day that cannot be chosen, beside or in place of
     /// [`refused_day_fill`](Self::refused_day_fill); `None` where no source
-    /// states it.
+    /// states it. On today, and on every such day of a disabled calendar, the
+    /// line is not in its own colour but in that of the day's number there,
+    /// [`day_label`](Self::day_label)'s in that state (windows.md E147).
     pub refused_day_strike: Option<DayStrike>,
     /// The box that opens over the year to enter another one: its fill, its
     /// corners and its padding, which counts from the box's edge and so

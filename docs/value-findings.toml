@@ -51921,8 +51921,8 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "list.header(NONE).stroke.bottom.width"
-value = 2.0
-source = "measured/macos-rows.md MAC-58.52"
+value = 1.0
+source = "measured/macos-rows.md MAC-58.52: the lower of its two rows"
 
 [[entry]]
 row = "macOS E18"
@@ -51931,7 +51931,7 @@ preset = "macos-golden-gate"
 scheme = "light"
 at = "list.header(NONE).stroke.bottom.paint"
 value = "#e5e5e5"
-source = "measured/macos-rows.md MAC-58.52: Reduce Transparency on; the second row is #e5e5e5 / #2e2e2e, and a line has one colour"
+source = "measured/macos-rows.md MAC-58.52: Reduce Transparency on; both its rows"
 
 [[entry]]
 row = "macOS E18"
@@ -51939,8 +51939,17 @@ release = "0.8.4"
 preset = "macos-golden-gate"
 scheme = "dark"
 at = "list.header(NONE).stroke.bottom.paint"
-value = "#383838"
-source = "measured/macos-rows.md MAC-58.52: Reduce Transparency on; the second row is #e5e5e5 / #2e2e2e, and a line has one colour"
+value = "#2e2e2e"
+source = "measured/macos-rows.md MAC-58.52: Reduce Transparency on; the lower of its two rows"
+
+[[entry]]
+row = "macOS E18"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "list.header(NONE).shadows[0]"
+value = { offset_x = 0.0, offset_y = -1.0, blur = 0.0, spread = 0.0, color = "#383838", inset = true }
+source = "measured/macos-rows.md MAC-58.52: Reduce Transparency on; the upper of its two rows"
 
 [[entry]]
 row = "macOS 50"
@@ -94247,7 +94256,7 @@ preset = "windows-11"
 scheme = "light"
 at = "calendar.weekday_label.color"
 value = "#000000e4"
-source = "windows-rows.md W-27: TextFillColorPrimary"
+source = "the brush of the days' numbers, CalendarItemForeground = TextFillColorPrimary (CalendarView_themeresources_21h1.xaml at microsoft-ui-xaml v2.7.2, the template's WeekDay1 to WeekDay7)"
 
 [[entry]]
 row = "Windows E12"
@@ -94256,7 +94265,7 @@ preset = "windows-11"
 scheme = "dark"
 at = "calendar.weekday_label.color"
 value = "#ffffff"
-source = "windows-rows.md W-27: TextFillColorPrimary"
+source = "the brush of the days' numbers, CalendarItemForeground = TextFillColorPrimary (CalendarView_themeresources_21h1.xaml at microsoft-ui-xaml v2.7.2, the template's WeekDay1 to WeekDay7)"
 
 [[entry]]
 row = "Windows E12"
