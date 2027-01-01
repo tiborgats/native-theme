@@ -12,6 +12,8 @@ use crate::widgets::text_field::tests::{
     TestResult, Timed, Window, assert_between, assert_focus_fades_from_the_hovered_line, kde, lined,
 };
 
+mod rule;
+
 const ID: &str = "combo-box";
 
 /// An editable combo box of `r` over `options` with the text `value`, each

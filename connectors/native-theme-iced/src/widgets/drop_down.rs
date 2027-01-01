@@ -33,7 +33,10 @@ use crate::paint::{Look, paint_part, rounded_or};
 use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::{Mapped, RingHomes, text_color_of, to_color};
 
+use rule::{Act, Rule};
+
 pub(crate) mod bounding;
+pub(crate) mod rule;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -227,9 +230,12 @@ pub(crate) struct DropDownLook {
     /// theme leaves it unstated.
     pub(crate) enter_passes: bool,
     /// `combo_box.interaction` `QComboBox`: the keys of the box, closed and
-    /// open, plain and editable, run as Qt's (K185); else it binds none,
-    /// as iced's `PickList` and its menu take no key.
+    /// open, plain and editable, run as Qt's (K185); else it has those of
+    /// [`Self::rule`], and without one binds none, as iced's `PickList` and
+    /// its menu take no key.
     pub(crate) qt_keys: bool,
+    /// The keys and presses of a `combo_box.interaction` that is not Qt's.
+    pub(crate) rule: Option<Rule>,
     /// The context's direction is right to left: the arrow stands at the
     /// left, the text at the right.
     pub(crate) rtl: bool,
@@ -495,6 +501,7 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
             c.interaction,
             Some(native_theme::ComboBoxInteraction::QComboBox)
         ),
+        rule: Rule::of(c.interaction),
         rtl: r.context.direction == Direction::Rtl,
         states: [
             by_pointer(WidgetState::NONE)?,
@@ -744,6 +751,21 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
 }
 
 impl DropDownLook {
+    /// The rule of a box of `keys`: none of GTK's in an editable one, which
+    /// has no such control read.
+    pub(crate) fn rule_of(&self, keys: ListKeys) -> Option<Rule> {
+        self.rule
+            .filter(|rule| keys == ListKeys::All || *rule != Rule::Gtk)
+    }
+
+    /// Whether an editable combo box's list shows while its field holds the
+    /// focus, as iced's own `ComboBox`'s does (iced_widget 0.14.2
+    /// `src/combo_box.rs`, `overlay`): where no model of its keys is
+    /// stated.
+    pub(crate) fn edit_follows_the_focus(&self) -> bool {
+        !self.qt_keys && self.rule_of(ListKeys::Arrows).is_none()
+    }
+
     /// The field's look while `enabled`, `open` or not, the pointer at
     /// `pointer` and the focus at `focus` (indices into [`POINTER`] and
     /// [`FOCUS`]); disabled, faded over `backdrop` where the theme fades a
@@ -1121,6 +1143,9 @@ struct Rows<'b, Renderer: text::Renderer> {
     frame: &'b Cell<Rectangle>,
     scrolled: &'b Cell<Vector>,
     look: &'b ListLook,
+    /// Whether the row under the pointer alone is drawn current
+    /// ([`Rule::lights_the_pointers_row_alone`]).
+    lights_pointed: bool,
     heights: RowHeights,
     line: f32,
     size: f32,
@@ -1153,7 +1178,11 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
 
     /// The look of row `index`, the pointer over it or not.
     fn look(&self, index: usize, under: bool) -> Option<&RowLook> {
-        let current = self.current.get() == Some(index);
+        let current = if self.lights_pointed {
+            under
+        } else {
+            self.current.get() == Some(index)
+        };
         let pressed = self.pressed.get() == Some(index);
         match self.colour_rows {
             Some(colours) => {
@@ -1250,7 +1279,7 @@ where
         let under = cursor
             .position_over(*viewport)
             .and_then(|point| self.row_at(bounds, point));
-        if self.colour_rows.is_some() && under != self.pointed.get() {
+        if (self.colour_rows.is_some() || self.lights_pointed) && under != self.pointed.get() {
             shell.request_redraw();
         }
         match event {
@@ -1521,6 +1550,12 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     enter_passes: bool,
     /// Whether the list takes Qt's keys ([`DropDownLook::qt_keys`]).
     qt_keys: bool,
+    /// The keys of a list that are not Qt's ([`DropDownLook::rule_of`]).
+    rule: Option<Rule>,
+    /// Whether the list shows while its field holds the focus: an editable
+    /// box's alone ([`DropDownLook::edit_follows_the_focus`]). A press on
+    /// the field and the window's loss of the focus then leave it open.
+    follows_the_focus: bool,
     /// The rows whose Enter the list keeps all the same ([`DropDown::asks`]).
     asks: &'b [bool],
 }
@@ -1585,7 +1620,9 @@ where
             ),
             None => (look.row_heights(size), look.list.max_rows),
         };
+        let rule = look.rule_of(keys);
         let rows = Rows {
+            lights_pointed: rule.is_some_and(Rule::lights_the_pointers_row_alone),
             labels,
             texts,
             swatches,
@@ -1635,6 +1672,8 @@ where
             keys,
             enter_passes: look.enter_passes,
             qt_keys: look.qt_keys,
+            rule,
+            follows_the_focus: keys == ListKeys::Arrows && look.edit_follows_the_focus(),
             asks,
         }
     }
@@ -1664,13 +1703,36 @@ where
         self.close(shell);
     }
 
-    /// Whether the list shows while its field holds the focus, as iced's
-    /// own `ComboBox`'s does (iced_widget 0.14.2 `src/combo_box.rs`,
-    /// `overlay`): an editable combo box's where the theme states no
-    /// `combo_box.interaction`. A press on the field and the window's loss
-    /// of the focus then leave it open.
-    fn follows_the_focus(&self) -> bool {
-        !self.qt_keys && self.keys == ListKeys::Arrows
+    /// What `event` does in a list under `rule` ([`Rule::act`]), a held
+    /// key's repeats neither taking a row nor closing it: whether it was
+    /// the list's. The Enter that takes a row is, as no source reads it
+    /// going on, and a closed GTK field would open the list again with it.
+    fn key_by(
+        &mut self,
+        rule: Rule,
+        event: &Event,
+        layout: Layout<'_>,
+        renderer: &Renderer,
+        shell: &mut Shell<'_, Message>,
+    ) -> bool {
+        let repeat = matches!(
+            event,
+            Event::Keyboard(keyboard::Event::KeyPressed { repeat: true, .. })
+        );
+        match rule.act(event, self.texts, self.current.get(), self.keys) {
+            Act::PassOn => return false,
+            Act::Stay => {}
+            Act::Current(row) => {
+                self.current.set(Some(row));
+                self.reveal(layout, renderer);
+                shell.request_redraw();
+            }
+            Act::Take(row) if !repeat => self.take(row, shell),
+            Act::Close if !repeat => self.close(shell),
+            Act::Take(_) | Act::Close => {}
+        }
+        shell.capture_event();
+        true
     }
 
     /// Closes the list and sends `on_close` at once, where the open list was
@@ -1918,6 +1980,11 @@ where
             return;
         }
         let bounds = layout.bounds();
+        if let Some(rule) = self.rule
+            && self.key_by(rule, event, layout, renderer, shell)
+        {
+            return;
+        }
         if let Event::Keyboard(keyboard::Event::KeyPressed {
             key,
             text,
@@ -1925,7 +1992,7 @@ where
             modifiers,
             ..
         }) = event
-            && (self.qt_keys || self.keys == ListKeys::Arrows)
+            && (self.qt_keys || self.follows_the_focus)
         {
             // Where the theme states no combo box model, the editable combo
             // box's open list takes the keys iced's own `ComboBox` gives its
@@ -1998,7 +2065,7 @@ where
             Event::Mouse(mouse::Event::ButtonPressed(_))
             | Event::Touch(touch::Event::FingerPressed { .. })
                 if !cursor.is_over(bounds)
-                    && !(self.follows_the_focus() && cursor.is_over(self.field)) =>
+                    && !(self.follows_the_focus && cursor.is_over(self.field)) =>
             {
                 self.close(shell);
                 // A press on the field closes the list and opens nothing.
@@ -2006,7 +2073,7 @@ where
                     shell.capture_event();
                 }
             }
-            Event::Window(window::Event::Unfocused) if !self.follows_the_focus() => {
+            Event::Window(window::Event::Unfocused) if !self.follows_the_focus => {
                 self.close(shell);
             }
             _ => {}
@@ -2111,6 +2178,15 @@ impl<P: text::Paragraph> State<P> {
 /// to the window where `combo_box.list_enter_reaches_parent` is true, but
 /// for a row of [`Self::asks`]), Space does nothing, Escape and a press
 /// elsewhere close the list.
+///
+/// Those are the keys and presses of `combo_box.interaction` `QComboBox`.
+/// Under `GtkDropDown` the list opens at the release of a press, Space and
+/// Enter; its first row is current and drawn as the others until the
+/// pointer lights one, and Enter takes the row last under the pointer.
+/// Under `NsPopUpButton` it opens at the press, Space, Down and Alt+Down on
+/// the chosen row; Down and Up move the current row, a letter to the first
+/// row that begins with it, Enter takes it and Escape closes the list. Any
+/// other key goes on, and every key where none is stated.
 ///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// text and svgs.
@@ -2355,8 +2431,9 @@ where
     fn open(&self, state: &mut State<Renderer::Paragraph>, renderer: &Renderer) {
         let size = self.row_size(renderer);
         let line = self.look.row_line(size);
+        let first = (self.look.rule).is_some_and(Rule::lights_the_pointers_row_alone);
         state.list.open_on(
-            self.selected,
+            if first { Some(0) } else { self.selected },
             &self.texts,
             self.font_of(renderer),
             size,
@@ -2516,6 +2593,7 @@ where
             }
         }
         let over = cursor.is_over(bounds);
+        let at_release = self.look.rule.is_some_and(Rule::opens_at_release);
         match event {
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
@@ -2526,7 +2604,7 @@ where
                     state.pressed = true;
                     if state.list.open {
                         state.list.close();
-                    } else {
+                    } else if !at_release {
                         self.open(state, renderer);
                     }
                     shell.invalidate_layout();
@@ -2535,7 +2613,26 @@ where
             }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. }) => {
-                state.pressed = false;
+                let lost = matches!(event, Event::Touch(touch::Event::FingerLost { .. }));
+                let pressed = std::mem::take(&mut state.pressed);
+                if at_release && pressed && over && !lost && !state.list.open {
+                    self.open(state, renderer);
+                    shell.invalidate_layout();
+                    shell.capture_event();
+                }
+            }
+            Event::Keyboard(keyboard::Event::KeyPressed { repeat, .. })
+                if self.enabled
+                    && state.focus.field
+                    && !state.list.open
+                    && !shell.is_event_captured()
+                    && (self.look.rule).is_some_and(|rule| rule.opens(event, ListKeys::All)) =>
+            {
+                if !repeat {
+                    self.open(state, renderer);
+                    shell.invalidate_layout();
+                }
+                shell.capture_event();
             }
             // Closed, as Qt's combo box that is not editable (K185): Space,
             // Alt+Down and F4 open the list; Up, Down, Page Up, Page Down,

@@ -57,7 +57,11 @@ mod tests;
 /// still pass on to the window where `combo_box.list_enter_reaches_parent`
 /// is true) and Escape closes the list; Space, Home,
 /// End and letters stay the field's, and Enter and Return pass on to the
-/// window while it is closed. Where it states none, the list shows as
+/// window while it is closed. Under `NsPopUpButton`, AppKit's editable box,
+/// Down and a press on the column open it, Alt+Down and typing do not;
+/// while it is open Down and Up move its current row, stopping at the ends,
+/// Enter takes it and Escape closes the list. Where it states none, or
+/// `GtkDropDown`, which has no editable box, the list shows as
 /// iced's own `ComboBox`'s: while the field holds the focus and it has
 /// options, through a press on the field or the column and the window's
 /// loss of the focus; it closes when the options become none; taking a row
@@ -421,7 +425,7 @@ where
                 // Qt's column closes an open list; iced's field keeps it.
                 if !state.list.open {
                     self.open(&mut state.list, renderer);
-                } else if self.look.qt_keys {
+                } else if !self.look.edit_follows_the_focus() {
                     state.list.close();
                 }
             }
@@ -458,8 +462,17 @@ where
             // Closed, as Qt's editable combo box (K185): Alt+Down and F4
             // open the list; Up, Down, Page Up and Page Down choose another
             // option without opening it; Space, Home, End, Enter and Return
-            // stay the field's.
-            let mut opens = typed;
+            // stay the field's. AppKit's opens on Down alone, and not as it
+            // is typed in (F2I-5.2).
+            let rule = self.look.rule_of(ListKeys::Arrows);
+            let mut opens = typed && rule.is_none();
+            if let Event::Keyboard(keyboard::Event::KeyPressed { repeat, .. }) = event
+                && !shell.is_event_captured()
+                && rule.is_some_and(|rule| rule.opens(event, ListKeys::Arrows))
+            {
+                opens = !repeat;
+                shell.capture_event();
+            }
             if let Event::Keyboard(keyboard::Event::KeyPressed {
                 key,
                 modifiers,
@@ -497,14 +510,15 @@ where
                 shell.invalidate_layout();
             }
         }
-        // Where the theme states no `combo_box.interaction`, iced's own
+        // Where the theme states no model of these keys, iced's own
         // `ComboBox`'s rule: the list shows while the field holds the focus
         // and there are options, the window's focus aside, and a row taken
         // gives the focus up (iced_widget 0.14.2 `src/combo_box.rs`,
         // `overlay`).
         let taken = std::mem::take(&mut state.list.taken);
         let mut unfocus = false;
-        if !self.look.qt_keys && self.enabled {
+        let follows = self.look.edit_follows_the_focus();
+        if follows && self.enabled {
             if focused && taken {
                 unfocus = true;
             } else if focused && !state.list.open && !self.texts.is_empty() {
@@ -512,9 +526,8 @@ where
                 shell.invalidate_layout();
             }
         }
-        let window_lost =
-            self.look.qt_keys && matches!(event, Event::Window(window::Event::Unfocused));
-        let emptied = !self.look.qt_keys && self.texts.is_empty();
+        let window_lost = !follows && matches!(event, Event::Window(window::Event::Unfocused));
+        let emptied = follows && self.texts.is_empty();
         if state.list.open && (!focused || unfocus || window_lost || emptied) {
             state.list.close();
             shell.invalidate_layout();
@@ -617,12 +630,13 @@ where
         let size = self.row_size(renderer);
         let font = self.font_of(renderer);
         // A row the list took, which keeps its event from the field, gives
-        // the focus up as iced's own `ComboBox`'s does, where the theme
-        // states no `combo_box.interaction` ([`ListState::taken`]).
+        // the focus up as iced's own `ComboBox`'s does, where the list
+        // follows the focus as it does ([`ListState::taken`]).
+        let follows = self.look.edit_follows_the_focus();
         let focused = field_focused::<Renderer::Paragraph>(tree);
         let state = state_mut::<State<Renderer::Paragraph>>(tree)?;
         let taken = std::mem::take(&mut state.list.taken);
-        if !self.look.qt_keys
+        if follows
             && focused
             && taken
             && let Some(input) = tree
@@ -634,7 +648,7 @@ where
             input.unfocus();
         }
         let state = state_mut::<State<Renderer::Paragraph>>(tree)?;
-        let emptied = !self.look.qt_keys && self.texts.is_empty();
+        let emptied = follows && self.texts.is_empty();
         if (!self.enabled || emptied) && state.list.open {
             state.list.close();
         }

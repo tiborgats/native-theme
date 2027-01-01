@@ -521,7 +521,17 @@ let controls: Column<'_, Message> = column![
   `swatch_shown` gives the field a colour that is in no row. Where the theme
   states no swatch the box is square, in the field the field's own padding
   short of the arrow's column, and the rows are another drop-down's.
-- Enter and Return on the open list of `widgets::DropDown` and
+- The keys and presses of `widgets::DropDown` and `widgets::ComboBox` are
+  those of `combo_box.interaction`. Under `QComboBox` (kde-breeze) they are
+  Qt's. Under `GtkDropDown` a drop-down opens at the release of a press, by
+  Space and by Enter; no row is lit but the one under the pointer, and Enter
+  takes the row last under it, or the first. Under `NsPopUpButton` it opens
+  at the press, by Space, Down and Alt+Down, on the chosen row; Down and Up
+  move, a letter goes to the first row that begins with it, Enter takes the
+  row and Escape closes the list; an editable box opens by Down alone, not as
+  it is typed in. Any other key goes on, and an editable box under
+  `GtkDropDown`, which has none, is as where none is stated (Limits).
+- Under `QComboBox`, Enter and Return on the open list of `widgets::DropDown` and
   `widgets::ComboBox` take its row and close it, and reach the window too, so
   that a dialog's default button takes them, only where
   `combo_box.list_enter_reaches_parent` is true (kde-breeze). On a row
@@ -2175,7 +2185,8 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   that holds it still lets it go: iced's `TextInput` drops its focus at any
   press beside it, whatever the press falls on.
 - **Keys no reading gives on GNOME and macOS:** under `GtkListBox`,
-  `NsTableView`, `NsOutlineView`, `GtkPopoverMenu` and `NsMenu` a key the
+  `NsTableView`, `NsOutlineView`, `GtkPopoverMenu`, `NsMenu`, `GtkDropDown`
+  (the open list's Escape and arrows among them) and `NsPopUpButton` a key the
   platform was not read with goes on to the window; the time after which
   AppKit's typed letters begin anew is not read either, so a letter begins
   anew where no row goes on with it, or after another key or a press.

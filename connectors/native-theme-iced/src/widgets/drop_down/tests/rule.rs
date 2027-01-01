@@ -1,0 +1,207 @@
+//! The keys and presses of a drop-down by the platform
+//! `combo_box.interaction` names.
+
+use iced_core::keyboard::Modifiers;
+use iced_core::keyboard::key::Named;
+use native_theme::ComboBoxInteraction;
+
+use super::*;
+
+const GTK: Option<ComboBoxInteraction> = Some(ComboBoxInteraction::GtkDropDown);
+const NS: Option<ComboBoxInteraction> = Some(ComboBoxInteraction::NsPopUpButton);
+
+/// kde-breeze with `interaction` in place of its own.
+fn theme(interaction: Option<ComboBoxInteraction>) -> ResolvedTheme {
+    let mut r = kde();
+    r.combo_box.interaction = interaction;
+    r
+}
+
+fn names() -> Vec<String> {
+    ["Alpha", "Bravo", "Charlie", "Delta", "Echo"]
+        .map(str::to_owned)
+        .to_vec()
+}
+
+fn key(named: Named, modifiers: Modifiers) -> Event {
+    held_key(keyboard::Key::Named(named), None, false, modifiers)
+}
+
+fn typed(letter: &str) -> Event {
+    key_event(keyboard::Key::Character(letter.into()), Some(letter), false)
+}
+
+fn is_open(window: &Window<'_>) -> bool {
+    state(window).is_some_and(|s| s.list.open)
+}
+
+fn current(window: &Window<'_>) -> Option<usize> {
+    state(window).and_then(|s| s.list.current.get())
+}
+
+fn moved_to(window: &mut Window<'_>, at: Point) {
+    let moved = Event::Mouse(mouse::Event::CursorMoved { position: at });
+    let _ = send(window, moved, mouse::Cursor::Available(at));
+}
+
+/// Closed and focused, Charlie chosen: Space and Enter open GTK's list
+/// (GN-83.6), Space, Down and Alt+Down AppKit's (F2I-5.1); every other key
+/// goes on and no key chooses another row. Without the rules none would
+/// open it, as where no interaction is stated.
+#[test]
+fn closed_keys_open_by_platform() -> TestResult {
+    let all = names();
+    let cases: [(_, &[&str]); 3] = [
+        (GTK, &["Space", "Enter"]),
+        (NS, &["Space", "Down", "Alt+Down"]),
+        (None, &[]),
+    ];
+    for (interaction, opening) in cases {
+        let r = theme(interaction);
+        for (name, event) in k185_keys() {
+            let picked = Picked::default();
+            let ours = drop_down(&r, &all, all.get(2), &picked)?;
+            let mut window = Window::new(framed(ours, None), SIZE)?;
+            window.focus(ID);
+            let captured = send(&mut window, event, mouse::Cursor::Unavailable);
+            let opens = opening.contains(&name);
+            let what = format!("{interaction:?}, {name}");
+            assert_eq!(is_open(&window), opens, "{what}: open");
+            assert_eq!(captured, opens, "{what}: captured");
+            assert!(picked.borrow().is_empty(), "{what}: chose");
+        }
+    }
+    Ok(())
+}
+
+/// Keys in turn in the list Space opened, Charlie chosen: what the last
+/// leaves current, whether the list is still open, what was chosen and
+/// whether the last key was the list's. AppKit's is a menu opened on the
+/// chosen row (MENUS-5.1, F2I-11.1, F2I-11.2); of GTK's Enter alone is
+/// read (GN-28), which takes the focused row, the first.
+#[test]
+fn open_keys_move_take_and_close_by_platform() -> TestResult {
+    use Named::{ArrowDown, ArrowUp, End, Enter, Escape, Home, Space};
+    type Case = (Vec<Event>, Option<usize>, bool, Option<&'static str>, bool);
+    let plain = |named| key(named, Modifiers::empty());
+    let ns: Vec<Case> = vec![
+        (vec![], Some(2), true, None, true),
+        (vec![plain(ArrowDown)], Some(3), true, None, true),
+        (vec![plain(ArrowUp)], Some(1), true, None, true),
+        (vec![plain(ArrowDown); 4], Some(4), true, None, true),
+        (vec![plain(ArrowUp); 4], Some(0), true, None, true),
+        (vec![typed("b")], Some(1), true, None, true),
+        (vec![typed("z")], Some(2), true, None, false),
+        (vec![plain(Home)], Some(2), true, None, false),
+        (vec![plain(End)], Some(2), true, None, false),
+        (vec![plain(Space)], Some(2), true, None, false),
+        (vec![plain(Escape)], Some(2), false, None, true),
+        (
+            vec![plain(ArrowDown), plain(Enter)],
+            Some(3),
+            false,
+            Some("Delta"),
+            true,
+        ),
+    ];
+    let gtk: Vec<Case> = vec![
+        (vec![], Some(0), true, None, true),
+        (vec![plain(ArrowDown)], Some(0), true, None, false),
+        (vec![typed("b")], Some(0), true, None, false),
+        (vec![plain(Escape)], Some(0), true, None, false),
+        (vec![plain(Enter)], Some(0), false, Some("Alpha"), true),
+    ];
+    let all = names();
+    for (interaction, cases) in [(NS, ns), (GTK, gtk)] {
+        let r = theme(interaction);
+        for (events, row, open, chosen, captures) in cases {
+            let picked = Picked::default();
+            let ours = drop_down(&r, &all, all.get(2), &picked)?;
+            let mut window = Window::new(framed(ours, None), SIZE)?;
+            window.focus(ID);
+            let mut captured = named(&mut window, Space);
+            for event in &events {
+                captured = send(&mut window, event.clone(), mouse::Cursor::Unavailable);
+            }
+            let what = format!("{interaction:?}, {events:?}");
+            assert_eq!(current(&window), row, "{what}: current");
+            assert_eq!(is_open(&window), open, "{what}: open");
+            assert_eq!(captured, captures, "{what}: captured");
+            let want: Vec<&str> = chosen.into_iter().collect();
+            assert_eq!(*picked.borrow(), want, "{what}: chosen");
+        }
+    }
+    Ok(())
+}
+
+/// The left button opens GTK's list at its release over the field (GN-83.6)
+/// and not where it is let go beside it, AppKit's at the press (MENUS-5.1),
+/// as with no interaction stated.
+#[test]
+fn the_button_opens_by_platform() -> TestResult {
+    let all = names();
+    for (interaction, at_press) in [(GTK, false), (NS, true), (None, true)] {
+        let r = theme(interaction);
+        let picked = Picked::default();
+        let ours = drop_down(&r, &all, all.get(2), &picked)?;
+        let mut window = Window::new(framed(ours, None), SIZE)?;
+        let at = mouse::Cursor::Available(field(&window).ok_or("no field")?.center());
+        let beside = mouse::Cursor::Available(Point::new(390.0, 5.0));
+        let press = Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left));
+        let release = Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left));
+        if !at_press {
+            let _ = send(&mut window, press.clone(), at);
+            let _ = send(&mut window, release.clone(), beside);
+            assert!(!is_open(&window), "{interaction:?}: released beside it");
+        }
+        let _ = send(&mut window, press.clone(), at);
+        assert_eq!(is_open(&window), at_press, "{interaction:?}: the press");
+        let _ = send(&mut window, release.clone(), at);
+        assert!(is_open(&window), "{interaction:?}: the release");
+        let _ = send(&mut window, press, at);
+        let _ = send(&mut window, release, at);
+        assert!(!is_open(&window), "{interaction:?}: a second click");
+    }
+    Ok(())
+}
+
+/// GTK's list draws the row under the pointer lit and, the pointer gone,
+/// none, as it did at its opening (GN-28, GN-83.6: the focused row draws
+/// nothing); Enter takes the row last under the pointer all the same.
+/// Without the rule the chosen row would be lit at once and the pointer's
+/// stay so.
+#[test]
+fn gtks_list_lights_the_pointers_row_alone() -> TestResult {
+    let all = names();
+    let r = theme(GTK);
+    let picked = Picked::default();
+    let ours = drop_down(&r, &all, all.get(2), &picked)?;
+    let mut window = Window::new(framed(ours, None), SIZE)?;
+    window.focus(ID);
+    assert!(named(&mut window, Named::Space));
+    let (_, area) = list(&mut window).ok_or("no list")?;
+    let height = area.height / 5.0;
+    let in_row = |row: f32| {
+        Point::new(
+            (area.x + area.width - 6.0).floor(),
+            (area.y + (row + 0.5) * height).floor(),
+        )
+    };
+    let fills = |window: &mut Window<'_>, cursor| {
+        let pixels = shot_at(window, cursor);
+        [0.0, 1.0, 2.0, 3.0, 4.0].map(|row| px(&pixels, in_row(row).x, in_row(row).y))
+    };
+    let opened = fills(&mut window, mouse::Cursor::Unavailable);
+    assert_eq!(opened, [opened[4]; 5], "a row is lit at the opening");
+    moved_to(&mut window, in_row(1.0));
+    let over = fills(&mut window, mouse::Cursor::Available(in_row(1.0)));
+    let lit = [0, 1, 2, 3, 4].map(|row| over[row] != opened[row]);
+    assert_eq!(lit, [false, true, false, false, false], "{over:?}");
+    let off = Point::new(390.0, 5.0);
+    moved_to(&mut window, off);
+    let left = fills(&mut window, mouse::Cursor::Available(off));
+    assert_eq!(left, opened, "the pointer gone");
+    let _ = named(&mut window, Named::Enter);
+    assert_eq!(*picked.borrow(), ["Bravo"]);
+    Ok(())
+}
