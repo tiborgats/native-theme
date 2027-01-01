@@ -5,6 +5,7 @@ use super::{
 };
 use crate::geometry::Edges;
 use crate::layout::{MenuCheckStyle, WholePixelCentring};
+use crate::marks::MarkShape;
 use crate::motion::Transition;
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
@@ -109,13 +110,32 @@ pub enum MenuInteraction {
     ///
     /// Not measured: a native menu bar.
     QMenu,
-    /// GTK 4's `GtkPopoverMenu`, as libadwaita 1.10 runs it
-    /// (gnome-rows.md):
+    /// GTK 4's `GtkPopoverMenu` and `GtkPopoverMenuBar`, as libadwaita 1.10
+    /// runs them (gnome-rows.md):
     ///
-    /// * **The keys** (GN-27): the first item is current as the menu opens;
-    ///   Down and Up move one item, End and Home do not move. Right on a
-    ///   submenu's item opens the submenu, Left closes it. Escape closes the
-    ///   menu, the focus going back to the button that opened it.
+    /// * **The keys that move** (GN-27, GN-89.15, GN-89.16): the first enabled
+    ///   item is current as the menu opens; Down and Up, and Tab and
+    ///   Shift+Tab, move one item, past the disabled ones and round the ends.
+    ///   Home, End and the page keys leave the current item and scroll a long
+    ///   menu.
+    /// * **The keys that act** (GN-89.16, GN-89.17): Return and Space run the
+    ///   current item at the key's press, or open its submenu; a marked
+    ///   letter runs its item, another letter does nothing. Right on a
+    ///   submenu's item opens the submenu, Left closes it. Escape closes every
+    ///   level, the focus going back to the button that opened the menu. Right
+    ///   to left Left and Right keep their meaning (GN-89.18).
+    /// * **The pointer** (GN-89.19 to GN-89.21): an item under it is current;
+    ///   on a disabled item and off the menu the last one stays so, without
+    ///   its highlight. An item runs at the release of any of the three
+    ///   buttons, where the press began on it; let go elsewhere nothing runs
+    ///   and the menu stays open. With the pointer off it the menu stays open
+    ///   until a key or a press. A menu button opens its menu at the release.
+    /// * **A menu bar** (GN-89.22 to GN-89.24): a title opens its menu at the
+    ///   press, and a second press closes it; F10 gives the first title the
+    ///   focus, and opens nothing. On a focused title Down, Up, Return and Space open its menu,
+    ///   Left and Right go to the neighbour, round the ends; in an open menu
+    ///   they open the neighbour's. Escape closes every level, and the title
+    ///   has the focus, as after an item has run.
     /// * **A submenu and the pointer** (GN-84.7): in a sliding menu, the
     ///   default, the pointer resting on a submenu's item only highlights
     ///   it; in a nested one it opens the submenu after
@@ -127,8 +147,9 @@ pub enum MenuInteraction {
     ///   closes the menu at the press and does not reach what is under it;
     ///   on the desktop it closes the menu at the release.
     ///
-    /// Not measured: typed letters, the ends' wrap, a press on another
-    /// application's window.
+    /// Not measured: a press on another application's window, a letter two
+    /// items share, and Left in a nested submenu under GNOME's own window
+    /// manager: without one it closed the whole menu (GN-89.17).
     GtkPopoverMenu,
     /// AppKit's `NSMenu`, on macOS 15 and 26 (macos-rows.md):
     ///
@@ -205,10 +226,11 @@ pub struct MenuWidget {
     /// What a checkable item shows for its state; `None` where no source
     /// states it.
     pub check_style: Option<MenuCheckStyle>,
-    /// Where a menu shows its check marks as indicators
-    /// ([`MenuCheckStyle::Indicator`]): the indicator's distance from the
-    /// item's leading edge, and the room added before the icon or text of
-    /// every item, in logical pixels; `None` where no source states it.
+    /// Where a menu shows the state of its checkable items
+    /// ([`check_style`](Self::check_style)): the distance of the indicator,
+    /// or of a mark's square and not of its ink, from the item's leading
+    /// edge, and the room added before the icon or text of every item, in
+    /// logical pixels; `None` where no source states it.
     pub check_column: Option<[f32; 2]>,
     /// The submenu's panel from its menu's edge, and from the top of the item
     /// that opened it, in logical pixels; negative where it overlaps. `None`
@@ -319,11 +341,23 @@ pub struct MenuWidget {
     /// holds an icon's or an indicator's size and the spacing beside it.
     /// `None` where no source states it (the toolkit's own width).
     pub width_columns: Option<[f32; 2]>,
+    /// The shape of a checked item's check mark, in place of
+    /// [`Marks::check`](crate::Marks::check) in a menu alone (WinUI's menu
+    /// has a thinner glyph than its check box, fits.md M6). `None` where no
+    /// source states it: `Marks::check`.
+    pub check_shape: Option<MarkShape>,
+    /// The shape of a submenu's arrow, pointing down and turned as
+    /// [`Marks::arrow`](crate::Marks::arrow) is, drawn in its place by
+    /// [`submenu_arrow`](Self::submenu_arrow)'s size, colour and stroke
+    /// width (WinUI's glyph E974). `None` where no source states it:
+    /// `Marks::arrow`.
+    pub submenu_arrow_shape: Option<MarkShape>,
     pub(crate) panel: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
     pub(crate) shortcut: TextRules,
     pub(crate) icon: IconRules,
+    pub(crate) check: IconRules,
     pub(crate) submenu_arrow: IconRules,
     pub(crate) separator: PartRules,
     pub(crate) scroller: PartRules,
@@ -344,6 +378,8 @@ pub struct MenuParts {
     pub shortcut: TextStyle,
     /// An item's icon.
     pub icon: IconStyle,
+    /// A checked item's mark.
+    pub check: IconStyle,
     /// The arrow of an item that opens a submenu.
     pub submenu_arrow: IconStyle,
     /// The line between groups of items.
@@ -387,11 +423,14 @@ impl MenuWidget {
             shortcut_gap: None,
             trailing_padding_without_shortcuts: None,
             width_columns: None,
+            check_shape: None,
+            submenu_arrow_shape: None,
             panel,
             item,
             item_label,
             shortcut,
             icon,
+            check: unstated_icon(),
             submenu_arrow,
             separator,
             scroller: unstated_part(),
@@ -451,6 +490,21 @@ impl MenuWidget {
         self.icon.eval(&query.into())
     }
 
+    /// The style for `query` of the mark a checked item shows where
+    /// [`check_style`](Self::check_style) is [`MenuCheckStyle::Mark`], asked
+    /// with the item's flags: its size, its colour and its stroke width; its
+    /// shape is [`check_shape`](Self::check_shape)'s. Where it states no
+    /// colour, the mark has the colour of the item's text,
+    /// [`item_label`](Self::item_label)'s at the same flags, and never that
+    /// of a check box's mark
+    /// ([`CheckboxWidget::checkmark`](crate::CheckboxWidget::checkmark)),
+    /// which is made for the box's fill; where it states no size or no
+    /// stroke width, those are the check box's mark's.
+    #[must_use]
+    pub fn check(&self, query: impl Into<StyleQuery>) -> IconStyle {
+        self.check.eval(&query.into())
+    }
+
     /// The submenu arrow's style for `query`.
     #[must_use]
     pub fn submenu_arrow(&self, query: impl Into<StyleQuery>) -> IconStyle {
@@ -490,6 +544,7 @@ impl MenuWidget {
             item_label: self.item_label.eval(&query),
             shortcut: self.shortcut.eval(&query),
             icon: self.icon.eval(&query),
+            check: self.check.eval(&query),
             submenu_arrow: self.submenu_arrow.eval(&query),
             separator: self.separator.eval(&query),
             scroller: self.scroller.eval(&query),
@@ -506,6 +561,7 @@ impl MenuWidget {
             ("menu.item_label", self.item_label.dead_rules()),
             ("menu.shortcut", self.shortcut.dead_rules()),
             ("menu.icon", self.icon.dead_rules()),
+            ("menu.check", self.check.dead_rules()),
             ("menu.submenu_arrow", self.submenu_arrow.dead_rules()),
             ("menu.separator", self.separator.dead_rules()),
             ("menu.scroller", self.scroller.dead_rules()),

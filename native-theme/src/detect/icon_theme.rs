@@ -446,23 +446,11 @@ fn command_icon_theme(
     output: std::io::Result<std::process::Output>,
     parse: fn(&str) -> &str,
 ) -> Result<String, SourceFailure> {
-    let reason = match output {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => "command not found".to_string(),
-        Err(e) if e.kind() == std::io::ErrorKind::TimedOut => e.to_string(),
-        Err(e) => format!("could not run ({e})"),
-        Ok(output) if !output.status.success() => {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            match stderr.trim() {
-                "" => format!("unsuccessful ({})", output.status),
-                stderr => format!("unsuccessful ({}): {stderr}", output.status),
-            }
-        }
-        Ok(output) => match String::from_utf8(output.stdout) {
-            Err(_) => "printed output that is not UTF-8".to_string(),
-            Ok(printed) => match parse(&printed) {
-                "" => "printed no theme name".to_string(),
-                theme => return Ok(theme.to_string()),
-            },
+    let reason = match crate::detect::printed(output) {
+        Err(reason) => reason,
+        Ok(printed) => match parse(&printed) {
+            "" => "printed no theme name".to_string(),
+            theme => return Ok(theme.to_string()),
         },
     };
     Err(SourceFailure { source, reason })

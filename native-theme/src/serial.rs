@@ -40,7 +40,9 @@ use super::rules::{ButtonMatcher, ListMatcher, Patched, RuleSelector, RuleSet};
 use super::style::{
     FontWidth, IconStated, IconStyle, PartStated, PartStyle, TextStated, TextStyle,
 };
-use super::widgets::{BadgeWidget, BreadcrumbWidget, GroupBoxWidget, MessageWidget, TagWidget};
+use super::widgets::{
+    BadgeWidget, BreadcrumbWidget, CalendarWidget, GroupBoxWidget, MessageWidget, TagWidget,
+};
 use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, ExpanderWidget, InputWidget,
     LinkWidget, ListWidget, MenuBarWidget, MenuWidget, ProgressBarWidget, RadioWidget,
@@ -1425,7 +1427,8 @@ ruled_widget! {
         track, fill, label
     }
     ScrollbarWidget {
-        origin, min_thumb_length, overlay_mode, idle_line_weight, track_painted_width, interaction;
+        origin, min_thumb_length, overlay_mode, idle_line_weight, track_painted_width, interaction,
+        reveal;
         track, thumb
     }
     TabWidget {
@@ -1435,20 +1438,23 @@ ruled_widget! {
     MenuWidget {
         origin, icon_text_gap, check_style, check_column, submenu_offset, section_label, section,
         arrow_column, label_inset, exit_transition, interaction, label_centring, shortcut_gap,
-        trailing_padding_without_shortcuts, width_columns;
-        panel, item, item_label, shortcut, icon, submenu_arrow, separator, scroller, scroller_arrow
+        trailing_padding_without_shortcuts, width_columns, check_shape, submenu_arrow_shape;
+        panel, item, item_label, shortcut, icon, check, submenu_arrow, separator, scroller,
+        scroller_arrow
     }
     MenuBarWidget { origin, item_gap, menu_offset; bar, item, item_label }
     ListWidget {
         origin, grid_color, grid_shown, grid_width, alternate_rows, ascending_arrow_up, icon_inset,
         icon_text_gap, icon_size, icon_room, sort_arrow_gap, header_align, grid_color_disabled,
         grid_line_after_last_column, rows_end_at_last_column, selected_edge_fills,
-        header_line_placement, header_min_section_size, interaction, takes_focus_at_press;
+        header_line_placement, header_min_section_size, interaction, takes_focus_at_press,
+        selects_at_press;
         container, row, highlight, item_label, header, header_label, header_separator, sort_arrow,
         item_icon, header_rest, item_focus, item_check, drop_indicator, selection_indicator
     }
     SidebarWidget {
-        origin, item_gap, width, icon_inset, icon_text_gap, icon_room, interaction;
+        origin, item_gap, width, icon_inset, icon_text_gap, icon_room, interaction,
+        selects_at_press;
         container, item, item_label, item_icon, section_header, item_focus, selection_indicator
     }
     ToolbarWidget {
@@ -1463,9 +1469,9 @@ ruled_widget! {
         row_padding, first_row_padding, item_icon_text_gap, item_icon_room, max_rows, swatch,
         list_exit_transition,
         list_enter_reaches_parent,
-        edit_list_as_plain, edit_focus, interaction, chevron_shape;
+        edit_list_as_plain, edit_focus, interaction, chevron_shape, item_check_place;
         field, label, list, item, item_label, chevron, edit_chevron, placeholder, arrow_area,
-        item_icon, selection_indicator
+        item_icon, item_check, selection_indicator
     }
     SegmentedControlWidget {
         origin, separator_width, disabled_opacity, segment_gap, segment_at_least_square, wraps;
@@ -1479,10 +1485,19 @@ ruled_widget! {
     SplitterWidget { origin, divider_width, grab_width; handle, grip }
     LinkWidget { origin; container, label }
     GroupBoxWidget { origin, title_align, title_padding; container, title }
-    MessageWidget { origin, icon_text_gap, fill_corners, icon_centred_up_to; container, label, icon }
+    MessageWidget {
+        origin, icon_text_gap, fill_corners, icon_centred_up_to, label_align;
+        container, label, icon
+    }
     TagWidget { origin, remove_gap; container, label }
     BadgeWidget { origin, icon_text_gap; container, label }
     BreadcrumbWidget { origin, arrow_room; container, item, item_label }
+    CalendarWidget {
+        origin, holiday, title, cell_min_height, cell_extra_width, highlight_margin,
+        refused_day_fill, refused_day_hover_fill, year_popup, year_bevel, year_field_chars,
+        table_placement, popup, popup_date_actions, interaction, container;
+        day, day_label
+    }
 }
 
 #[cfg(test)]

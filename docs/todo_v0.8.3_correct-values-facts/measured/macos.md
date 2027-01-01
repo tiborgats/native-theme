@@ -193,3 +193,81 @@ Added on 2027-01-01. Raw rows: MAC-50 to MAC-56 in [macos-rows.md](macos-rows.md
 | E16. 27: the tooltip with RT on, light | M4 | ANSWERED | #f6f6f6, text #4a4a4a, corners 4.75, 2 higher than on 26: 28 x 20 (MAC-56.6) | The preset's own corner and height |
 | E17. 27: the tooltip with RT on, dark | M4 | `[unknown]` | No tooltip window showed within 8000 ms in runs 53059862067 and 53068466399; cause not known (MAC-56.6) | Named as `[unknown]` |
 | E18. 27: the shapes of toolbar buttons (L194) | M4 | `[unknown]` | "Show toolbar button shapes" is gone; a switch "Show borders" (`AX_SHOW_BORDERS`) exists, which was not pressed: what it writes and draws, and whether it replaces the other, is not verified (run 53059862067, MAC-56.4) | Named as `[unknown]` |
+
+## 10. Run G: macOS 27 against 26: windows, dialogs, menus, tooltips, text
+
+Added on 2027-01-01. Raw rows: MAC-58.1 to MAC-58.61 in [macos-rows.md](macos-rows.md), which also names each run and lists
+what stayed the same, by part and state. 27 is 27.0.1 (run 53051111562); 26 is 26.7.3, and 26.6.2 where a row says so. "27" below is
+`macos-golden-gate`, which starts as Tahoe's values. Each pair of runs had the same settings, so nothing here is a setting's doing.
+
+**The October notes:** a field's fill is confirmed (MAC-58.42) and so is the dark title bar without reduced transparency (MAC-58.25). So are the
+segmented control's width, the stepper's height, the disabled switch that is on, the disabled slider's fill, `underPageBackgroundColor`
+and `systemFillColor`.
+
+| item | unit | state | evidence | what is to be built |
+|---|---|---|---|---|
+| G1. Translucent panels: alert, sheet, popover, menu | M4, with M3's two looks | ANSWERED | More of the backdrop shows: alpha 0.53 to 0.54 in light (26: 0.70 to 0.73); dark panels brighten over white (MAC-58.1 to 58.3, 58.12) | `dialog.panel`, `popover.panel`, `menu.panel` fill, translucent look. The solved layers: L alert #fdfdfd89, sheet #ffffff87, popover #fdfdfd87, menu #fbfbfb87; D #313131a6, #7676764b, #313131a6, #48484872 |
+| G2. The same, opaque look (RT on) | M4 | ANSWERED | L #fffffffa, not #f2f2f2; D #141414 as on 26 (MAC-58.5, 58.14) | the same fields, opaque look |
+| G3. The same under IC | M4 | ANSWERED | Fills MAC-58.6, 58.15; **the contrast line of 26 is gone** (MAC-58.7, 58.15) | fill and stroke, contrast scheme |
+| G4. The light line inside a panel's edge | M4 | ANSWERED for top and left | Fainter at the sides; in dark the top is lit and runs out over four pixels (MAC-58.4, 58.13) | the stroke takes the side's colour; the lit top: no field |
+| G5. An alert's short text | M4 | ANSWERED | Icon and texts are centred where 26 leads, and lead with an accessory field where 26 centres (MAC-58.8) | no field holds it; the 400-character text leads on both, where the change lies is `[unknown]` |
+| G6. The menu's highlighted row | M4 | ANSWERED | The accent, opaque, with RT off and on (26: a layer, or a darker blue); IC #0040dd, #1774da (MAC-58.16) | `menu.item(HOVER)` fill: `roles.accent`, no table |
+| G7. The menu's texts and line | M4 | ANSWERED | MAC-58.17 to 58.19 | `menu.item_label`, its disabled rule, `menu.shortcut`, `menu.section_label`, `menu.separator` |
+| G8. The menu's columns | M4 | ANSWERED | 6 more for the check mark (MAC-58.20); the probe's item image is not drawn (MAC-58.21) | no field for either; whether 27 leaves out every image is not verified |
+| G9. The window's corner | M4 | ANSWERED | Every window has the plain one's corner, the same contour as 26's plain window, line by line in light (MAC-58.24) | `window.frame` corners as Tahoe's plain window: the value does not change, and on 27 it is right for the unified tool bar too |
+| G10. The dark title bar, RT off | M4 | ANSWERED | #232323, content #1b1b1b, key and not (MAC-58.25). RT on: #1e1e1e as 26 | `window.title_bar`, `toolbar.bar` fill, translucent look (`title_bar_background`, and inactive) |
+| G11. The line under the title bar | M4 | ANSWERED | L #e5e5e5; D #2b2b2b (RT off), #2e2e2e (RT on); first row below the bar; IC #595959, #b0b0b0 (MAC-58.26, 58.27, 58.54) | `window.title_bar` stroke |
+| G12. The window's inner line, dark; the shadow when not key | M4 | ANSWERED | MAC-58.29, 58.30 | `window.frame` stroke; its inactive shadow: one shadow serves both states today |
+| G13. The traffic lights | M4 | ANSWERED at rest | Shaded, a pale ring in light (MAC-58.31, 58.32) | a flat colour (the centre's) is the nearest our fields hold |
+| G14. The tool bar's button | M4 | ANSWERED | MAC-58.33 to 58.35; hover and press: MAC-57 | `toolbar.button` fill, stroke, padding; `toolbar.button_label` |
+| G15. The window's own tabs | M4 | ANSWERED | MAC-58.36, 58.37 | `tab.bar`, `tab.tab(SELECTED)` only if they stand for window tabs, which Tahoe's do not |
+| G16. The tooltip, RT off | M4 | ANSWERED | 2 higher, corners 5.0, a darker line in dark (MAC-58.39 to 58.41) | `tooltip.panel` corners, stroke, `tooltip_padding_vertical` 1 more; with MAC-56.6 the same corner and height with RT on |
+| G17. Fields | M4 | ANSWERED | Fill #fffffff9 / #171717f9, outline #00000026 / #ffffff17; IC fill #fffffff9 / #0d0d0df9, outline #00000046 / #ffffff30 (MAC-58.42, 58.43, 58.53) | `input.field` fill and stroke |
+| G18. Segmented control's width | M4 | ANSWERED | 1.3 to 1.5 more per segment (mini, small), 3.3 to 3.5 (regular, large) (MAC-58.46) | the segment's horizontal padding, which `segmented_control` does not state today |
+| G19. Disabled switch that is on, disabled slider, table header | M4 | ANSWERED | MAC-58.50 to 58.52 | `switch_disabled_checked_alpha`, `slider_disabled_fill`, `list_header_background` and its line |
+| G20. Controls under IC | M4 | ANSWERED against 26.6.2 | **No contrast outline round any control** (MAC-58.53) | the strokes of `button`, `checkbox`, `radio`, `switch`, `slider`, `segmented_control`, contrast scheme: none. Before it is built: does System Settings turn "Show borders" on with the contrast? (MAC-56.4; not verified) |
+| G21. Arrows of the pop-up button | M4 | ANSWERED | Softer and lighter strokes in the same box (MAC-58.49) | the arrow's strength |
+| G22. Stepper, search field's width, font cascade, route picker, an `NSComboBox`'s list | none | ANSWERED | MAC-58.22, 58.23, 58.47, 58.48, 58.56, 58.57 | nothing: no field |
+| G23. The tooltip with RT on, dark | M4 | `[unknown]` | No pass of this run shows it (MAC-58.58); E17 stays | Named as `[unknown]` |
+| G24. When a drag of text starts; whether typing hides the pointer in light | none | `[unknown]` | The trials of 27 run into each other; one recording (MAC-58.59, 58.60) | nothing: Tahoe's stays, unproven for 27 |
+
+**What no field holds:** glass that answers its backdrop (one layer stands for it); the lit top of a dark panel; the
+shading and ring of the traffic lights; the alert's rule for centred or leading text; the check mark's column; whether menus show images; a
+second shadow for a window that is not key.
+
+**Rows of 26 found wrong:** none.
+
+## 11. Run F: macOS 27 against 26: the controls, their states and motion
+
+Added on 2027-01-01. Raw rows: MAC-57.1 to MAC-57.39 in [macos-rows.md](macos-rows.md), which also names each run, lists what
+stayed the same by part and state, and the fields. 27 is 27.0.1 (run 53051111562); 26 is 26.7.3, 26.7.2 or 26.6.2, per pass as
+the table there says. Both runs of a pair had the same settings. "27" below is `macos-golden-gate`, which starts as Tahoe's
+values; where no row stands, 26's value holds, and the list of what stayed the same is its source.
+
+**The October notes:** a field's fill, the dark title bar without reduced transparency and the stepper's height are confirmed
+(MAC-57.1, 57.13, 57.11); the segmented control's width for a control sized to fit, 131 → 141, while one with set segment widths is 2
+narrower (MAC-57.5). The disabled switch that is on and the disabled slider are in none of these passes.
+
+| item | unit | state | evidence | what is to be built |
+|---|---|---|---|---|
+| F1. Fields | M4 | ANSWERED | RT off: one fill, #ffffffd9 / #161616d9, enabled, disabled and read-only; a slightly stronger line; the token too (MAC-57.1 to 57.4) | `input.field` fill and stroke, no disabled fill; `tag` has no macOS value today |
+| F2. Segmented control | M4 | ANSWERED | No gap between segments, wider to fit, a stronger dividing line, a lighter press (MAC-57.5 to 57.7) | the segment's padding, `segment_gap`, the separator's fill, `segment_pressed` |
+| F3. Selected tab | M4 | ANSWERED | A raised neutral shape, no accent, no white label; no line between tabs (MAC-57.8, 57.9) | `tab.tab(SELECTED)`: fill, side line, shadow, label; `tab_selected_on_accent` false |
+| F4. Held tab | M4 | ANSWERED; its shape has no field | A clear lens larger than the strip (MAC-57.10) | the fill inside it, #0000001d / #a4a4a41c, is the nearest `tab_pressed` holds |
+| F5. Stepper, textual date picker | M4 | ANSWERED | 24 high, 20 (MAC-57.11, 57.12) | nothing: the preset states no stepper, the model no such field |
+| F6. Title bar and table header, RT off | M4 | ANSWERED | D #232323; line #e5e5e5 / #2b2b2b, one row lower; two lines under the table header (MAC-57.13 to 57.15) | `title_bar_background`, `list_header_background` (dark), both lines |
+| F7. Toolbar button | M4 | ANSWERED | 4 more on each side of a title, half the distance, an image alone is a circle; shaded body, black or white label; held as hovered in dark (MAC-57.16 to 57.20) | `toolbar.button` padding, fills and strokes, `toolbar_item_gap`, the label and icon colours |
+| F8. Chosen item of a preference tool bar | none | ANSWERED | MAC-57.21 | nothing: no field |
+| F9. A held row | M4 | ANSWERED | Nothing changes before the button is released (MAC-57.22) | `sidebar_pressed` none; `list.row(PRESSED)` as at rest |
+| F10. Disabled accent button and toggle | M4 | ANSWERED | Alpha b0 to b4 (26: 6d, 70) (MAC-57.23) | `BUTTON_CHECKED_DISABLED_ALPHA` 0.70; the primary button's disabled fill |
+| F11. Glass button | M4 | ANSWERED with RT on; RT off `[unknown]` | MAC-57.24, 57.25, 57.39; no pass draws it with RT off | `ButtonVariant::Glass`, if the preset is to state it |
+| F12. Combo button | none | ANSWERED | 1 to 29 wider (MAC-57.26) | nothing: no part |
+| F13. Increase Contrast | M4 | ANSWERED; "Show borders" `[unknown]` | No rim round any control, bodies the same, weaker field lines, black and white dividing lines, lines of title bar and header stronger (MAC-57.27 to 57.32, 57.39) | the strokes under contrast: none. First read whether "Show borders" brings them back (MAC-56.4) |
+| F14. Focus ring | M4 | ANSWERED | The same but on a toolbar button, half a point further out (MAC-57.33) | that button's ring offset -0.5 |
+| F15. Motion: check box, switch, segments, spinner, focus ring, caret | M4 | ANSWERED | Within 26's spread | Tahoe's values |
+| F16. A click on a half-shown row | M4 | ANSWERED from one run | 27 selects the row and does not scroll it whole (MAC-57.37) | no row reveal; a second run would settle it |
+| F17. Disabled check box and radio button, on: the mark | M4 | ANSWERED | MAC-57.38 | `checkbox_disabled_mark` |
+| F18. `underPageBackgroundColor`, light | none | ANSWERED | #969696e5 → #f6f6f6 (MAC-57.34) | nothing: no field |
+
+**Rows of 26 found wrong:** MAC-CTL-6.1 (the token has no rim: the colour read is the corner's half-covered pixels) and MAC-CTC-3.1 (the
+rim's top is #000000d2 / #ffffffd3 as its sides; #000000bd was read inside the corner's curve). Neither changes a value of the preset.

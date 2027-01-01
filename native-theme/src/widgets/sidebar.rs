@@ -39,18 +39,30 @@ pub enum SidebarInteraction {
     /// Not measured: other scales than 1, the `Tree` and `Tabbed` faces, and
     /// a `KPageDialog`.
     KPageView,
-    /// libadwaita 1.10's sidebar, a `GtkListBox` of the class
-    /// `navigation-sidebar` or an `AdwSidebar`, alike but for Tab
-    /// (gnome-rows.md GN-83.19):
+    /// libadwaita 1.10's sidebar, an `AdwSidebar`, a list box within
+    /// (gnome-rows.md GN-83.19, GN-89.13, GN-89.14):
     ///
     /// * **The keys that select**: Down and Up select the next and the
-    ///   previous row, Home and End the first and the last, Page Down and
+    ///   previous item, Home and End the first and the last, Page Down and
     ///   Page Up move by a page, the focus going with the selection;
-    ///   Shift+Down acts as Down.
-    /// * **The focus alone**: Ctrl+Down and Ctrl+Up move it and leave the
-    ///   selection; Ctrl+Space and Return then select the focused row.
-    /// * **Tab** moves to the next row and selects it in a `GtkListBox` and
-    ///   leaves an `AdwSidebar`.
+    ///   Shift+Down acts as Down. At an end a moving key gives the focus to
+    ///   the next or the previous control and leaves the selection, where a
+    ///   `GtkListBox` of the class `navigation-sidebar` stays. Left, Right
+    ///   and letters do nothing.
+    /// * **The focus alone**: each of them with Ctrl moves it and leaves the
+    ///   selection; Space, Ctrl+Space and Return then select the focused item
+    ///   and activate it.
+    /// * **Tab** and Shift+Tab leave the sidebar, and into it go to the
+    ///   selected item.
+    /// * **A click** selects, activates and takes the focus at the release, on
+    ///   the selected item too; let go on another item or off, nothing. The
+    ///   secondary button opens the menu of the item pressed, at the press,
+    ///   and selects nothing; the Menu key and Shift+F10 open the selected
+    ///   item's.
+    ///
+    /// A disabled item is passed over, where GTK selects it and keeps the
+    /// focus (as [`ListInteraction::GtkListBox`](crate::ListInteraction::GtkListBox)
+    /// says).
     ///
     /// Not measured: right to left.
     GtkListBox,
@@ -163,6 +175,10 @@ pub struct SidebarWidget {
     /// leaves the keys to its toolkit's own sidebar, or, where the toolkit
     /// has none, binds no platform key, timer or pairing rule.
     pub interaction: Option<SidebarInteraction>,
+    /// Whether a row is chosen when it is pressed. `Some(false)`: the held
+    /// row is drawn as at rest and is chosen at the release over the same
+    /// row. `None` where no source states it (as [`Self::interaction`] says).
+    pub selects_at_press: Option<bool>,
     pub(crate) container: PartRules,
     pub(crate) item: PartRules,
     pub(crate) item_label: TextRules,
@@ -209,6 +225,7 @@ impl SidebarWidget {
             icon_text_gap: None,
             icon_room: None,
             interaction: None,
+            selects_at_press: None,
             container,
             item,
             item_label,

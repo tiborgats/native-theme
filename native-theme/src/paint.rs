@@ -102,7 +102,9 @@ pub enum PaintLayer {
     },
     /// A linear gradient.
     LinearGradient {
-        /// The gradient line's angle, in degrees.
+        /// The direction the gradient line runs in, in degrees clockwise, as
+        /// CSS's `linear-gradient()` counts it: 0 goes up, 90 to the right,
+        /// 180 down.
         angle_deg: f32,
         /// The colour stops, in offset order.
         stops: Arc<[GradientStop]>,

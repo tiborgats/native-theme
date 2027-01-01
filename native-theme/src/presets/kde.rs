@@ -4503,6 +4503,12 @@ const TAB_CORNER_RADIUS: f32 = FRAME_PATH_RADIUS + TAB_PATH_INSET;
 // parts keep what they state)
 const TAB_INDICATOR_CORNER_RADIUS: f32 = 5.0;
 
+/// The radius of an unselected end tab's outer upper corner, a fill without a
+/// pen.
+// `tab.tab` corners at `First` and `Last`: kde-more.md K1283 (read from K249's captures at scales
+// 1, 1.25 and 2)
+const TAB_END_CORNER_RADIUS: f32 = 5.0;
+
 /// The selected tab's corners: the two upper ones round, the two lower ones
 /// square, where the tab is open to its page.
 // `tab.tab` selected corners: kde-more.md K249 (measured 2026-12-16 at scales 1, 1.25 and 2, framed
@@ -12093,19 +12099,22 @@ fn window(
         CaptionButtonKind::Close => close_colors.is_some(),
         _ => c.header_group && foreground.is_some(),
     };
-    // A lit glyph over a bar the system leaves unknown: neither the bar's colour nor the rest's
+    // A lit glyph over a bar the system leaves unknown: neither the bar's colour nor the rest's;
+    // a disabled button's is not lit, under the pointer either
     let at_rest = |kind: CaptionButtonKind| {
-        let rest = on(WidgetState::NONE, kind);
         if lit_glyph(kind) && title_bar_fill.is_none() {
-            rest.except(WidgetState::HOVER | WidgetState::PRESSED)
+            vec![
+                on(WidgetState::NONE, kind).except(WidgetState::HOVER | WidgetState::PRESSED),
+                on(WidgetState::DISABLED, kind),
+            ]
         } else {
-            rest
+            vec![on(WidgetState::NONE, kind)]
         }
     };
     let caption_icon = RuleBuilder::new(IconStyle::default())
         .rules((!icon_props.is_empty()).then(window_icon), icon_props)
         .rules(
-            button_kinds.map(at_rest),
+            button_kinds.into_iter().flat_map(at_rest),
             glyph_foreground
                 .map(IconProp::Color)
                 .into_iter()
@@ -13287,9 +13296,18 @@ fn header_pair(c: &SchemeColors, window_active: bool) -> SurfaceColors {
 /// translucent (four numbers, kde-more.md K1254), the mix over it not
 /// measured.
 fn header_line_known(c: &SchemeColors, window_active: bool) -> bool {
-    let known = |pair: SurfaceColors| pair.background.is_some() && pair.foreground.is_some();
     let [.., alpha] = c.toolbar_background.to_srgb8();
-    known(header_pair(c, true)) && known(header_pair(c, window_active)) && alpha == u8::MAX
+    header_known(c, window_active) && alpha == u8::MAX
+}
+
+/// Whether the Header set's background and text, active and in the window's
+/// state, are all known: the disabled text of the menu bar's titles and the
+/// tool bar's buttons is derived from them ([`header_pair`]).
+fn header_known(c: &SchemeColors, window_active: bool) -> bool {
+    [true, window_active]
+        .map(|state| header_pair(c, state))
+        .iter()
+        .all(|pair| pair.background.is_some() && pair.foreground.is_some())
 }
 
 /// The menu bar's titles: Breeze's margins; a hovered title filled in
@@ -13352,13 +13370,9 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
             [PartProp::Fill(Paint::None), PartProp::Stroke(Stroke::None)],
         )
         .build();
-    // The Header set's background and text, active and in the window's state, all known: the
-    // disabled title's colour is derived from them ([`header_pair`]). A disabled title takes no
-    // other state's colour, so where that one is not stated it states none
+    // A disabled title takes no other state's colour, so where its own is not stated
+    // ([`header_known`]) it states none
     let [active_header, state_header] = [true, window_active].map(|state| header_pair(c, state));
-    let header_known = [active_header, state_header]
-        .iter()
-        .all(|pair| pair.background.is_some() && pair.foreground.is_some());
     let item_label = RuleBuilder::new(TextStyle::default())
         // `menu_bar.item_label` at rest: kde-more.md K809 (measured, probe Q37, an active window):
         // #232629 / #fcfcfc, the colours `header_foreground` holds (the row does not tell which
@@ -13388,7 +13402,7 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
         // Header set's background and text: where the system's colours leave either unknown,
         // active or in the window's state, not stated
         .rules(
-            header_known.then(|| RuleSelector::on(WidgetState::DISABLED)),
+            header_known(c, window_active).then(|| RuleSelector::on(WidgetState::DISABLED)),
             [TextProp::Color(c.toolbar_button_disabled_foreground)],
         )
         .build();
@@ -13403,10 +13417,30 @@ fn menu_bar(c: &SchemeColors, roles: &ColorRoles, window_active: bool) -> MenuBa
     menu_bar
 }
 
+/// An unselected end tab's corners: the upper one at the bar's end round, the
+/// left one where `left`, the others square.
+fn end_tab_corners(left: bool) -> PartProp {
+    let (top_left, top_right) = if left {
+        (TAB_END_CORNER_RADIUS, 0.0)
+    } else {
+        (0.0, TAB_END_CORNER_RADIUS)
+    };
+    PartProp::Corners(Corners {
+        radius: CornerRadius::PerCorner {
+            top_left,
+            top_right,
+            bottom_right: 0.0,
+            bottom_left: 0.0,
+        },
+        ..Corners::NONE
+    })
+}
+
 /// The tab bar: the bar in the window's background (0.7.2:
 /// `tab.bar_background` is `defaults.background_color` where unstated);
 /// tabs of a least size with Breeze's margins, no shadow and no outline, filled
-/// `Window.darker(120)`, hovered in DecorationHover at alpha 0.2, the
+/// `Window.darker(120)`, the outer upper corner of the first and the last one
+/// round (kde-more.md K1283), hovered in DecorationHover at alpha 0.2, the
 /// selected one in its own fill, outlined at its sides and its top, rounded
 /// at its top, open at its bottom (kde-more.md K249); the UI font in the
 /// window text (0.7.2: `tab.font` is `defaults.font` where unstated); the
@@ -13537,6 +13571,22 @@ fn tab(
                 RuleSelector::on(WidgetState::PRESSED),
             ],
             [fill(c.tab_hover), PartProp::Stroke(Stroke::None)],
+        )
+        // `tab.tab` corners, unselected: kde-more.md K1283 (read from K249's captures): the first
+        // tab's and the last one's outer upper corner round, every other corner square; a tab
+        // alone in its bar and unselected was not read, nor a bar from right to left, whose
+        // corners are these mirrored
+        .rule(
+            RuleSelector::on(WidgetState::NONE)
+                .except(WidgetState::SELECTED)
+                .position(GroupPosition::First),
+            [end_tab_corners(direction == Direction::Ltr)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::NONE)
+                .except(WidgetState::SELECTED)
+                .position(GroupPosition::Last),
+            [end_tab_corners(direction == Direction::Rtl)],
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
@@ -13844,6 +13894,11 @@ fn toolbar(
             ],
         )
         .build();
+    // Where the Header set is unknown, a disabled button's text and icon state no colour: they
+    // take no other state's either
+    let disabled_known = header_known(c, window_active);
+    let [disabled_opacity, disabled_mode, disabled_color] =
+        disabled_icon(c.toolbar_button_disabled_foreground);
     let button_icon = RuleBuilder::new(IconStyle::default())
         .base([IconProp::Size(icon_size)])
         // `toolbar.button_icon` HOVER, PRESSED: kde-more.md K268 (measured 2026-12-22): an
@@ -13853,8 +13908,8 @@ fn toolbar(
         // (breezestyle.cpp `drawToolButtonLabelControl` at breeze v6.8.4)
         .rules(
             [
-                RuleSelector::on(WidgetState::HOVER),
-                RuleSelector::on(WidgetState::PRESSED),
+                RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
+                RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
             ],
             [
                 IconProp::RenderingMode(IconRenderingMode::Lightened),
@@ -13866,7 +13921,9 @@ fn toolbar(
         // the application's (breezehelper.cpp `Helper::coloredIcon` at breeze v6.8.4)
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            disabled_icon(c.toolbar_button_disabled_foreground),
+            [disabled_opacity, disabled_mode]
+                .into_iter()
+                .chain(disabled_known.then_some(disabled_color)),
         )
         .build();
     // Hovered and pressed, the label as at rest: drawToolButtonLabelControl letters an
@@ -13874,9 +13931,13 @@ fn toolbar(
     // breeze f0b1d75); disabled, in the tool bar's Disabled WindowText
     // (`toolbar_button_disabled_foreground`): the button's disabled opacity, `DISABLED_OPACITY`,
     // is 1, so no fade draws it.
-    let button_label = single_line(label(font, None));
-    let (selectors, color) =
+    let mut button_label = single_line(label(font, None));
+    let (mut selectors, color) =
         rest_color_rules(&button_label, [WidgetState::HOVER, WidgetState::PRESSED]);
+    if !disabled_known && color.is_some() {
+        button_label.stated = button_label.stated.difference(TextStated::COLOR);
+        selectors = vec![RuleSelector::on(WidgetState::NONE).except(WidgetState::DISABLED)];
+    }
     // `toolbar.separator`: kde-more.md K239 (measured): separatorColor() of the bar's Header set,
     // the colour of the line under the bar, from the Disabled group in a disabled bar; on by
     // default, `ToolBarDrawItemSeparator` (breezestyle.cpp `drawIndicatorToolBarSeparatorPrimitive`
@@ -13900,8 +13961,8 @@ fn toolbar(
         button,
         RuleBuilder::new(button_label)
             .rules(selectors, color)
-            .rule(
-                RuleSelector::on(WidgetState::DISABLED),
+            .rules(
+                disabled_known.then(|| RuleSelector::on(WidgetState::DISABLED)),
                 [TextProp::Color(c.toolbar_button_disabled_foreground)],
             )
             .build(),
