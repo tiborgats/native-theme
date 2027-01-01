@@ -45,6 +45,11 @@ const LARGE_CHANGE: f64 = 10.0;
 const ONES_HELD: u32 = 8;
 const ONES_KEYED: u32 = 6;
 
+/// What GNOME's spin button reads a text as that begins with no number, an
+/// empty one too, before it is put into the range (gnome-rows.md GN-89.30,
+/// measured).
+const GTK_NO_NUMBER: f64 = 0.0;
+
 /// The steps of the step `at`, counted from 0, of GNOME's spin button held:
 /// one in each of the first `ones`, two in each of the next six, and so on
 /// to ten (gnome-rows.md GN-84.11, GN-84.12).
@@ -146,9 +151,9 @@ pub enum NumberFieldFault {
 /// button on an arrow ten steps at its press and the secondary one the
 /// range's end at its release (GN-89.28); a step leaves nothing selected and
 /// the caret before the number (GN-89.27); any text may be typed, and it is
-/// read by Enter, by a step and as the focus leaves, brought into the range,
-/// an empty one as the range's smallest value, and one that is no number
-/// replaced by the number's (GN-89.29). Where it is WinUI 3's
+/// read by Enter, by a step and as the focus leaves: the number it begins
+/// with counts, else 0, brought into the range (GN-89.29, GN-89.30). Where it
+/// is WinUI 3's
 /// (windows.md E62 to E66), any text may be typed, and it is read by Enter at
 /// the key's release, by a step and as the focus leaves: brought into the
 /// range, a text that is no number replaced by the number's, and an empty
@@ -535,19 +540,22 @@ impl NumberFieldState {
     }
 
     /// Reads the text as WinUI 3's number box does (windows.md E64) and
-    /// GNOME's spin button (gnome-rows.md GN-89.29): a
-    /// number, brought into the range, is the field's; an empty text is no
-    /// number in the one, in the other the range's smallest value; any other
-    /// gives way to the number's.
+    /// GNOME's spin button (gnome-rows.md GN-89.29, GN-89.30): a
+    /// number, brought into the range, is the field's; in the one an empty
+    /// text is no number and any other gives way to the number's, in the
+    /// other the number the text begins with counts, else 0
+    /// ([`Numbers::leading`], [`GTK_NO_NUMBER`]).
     fn take_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.input.read(cx).value().to_string();
         let text = text.trim();
-        if text.is_empty() && Self::gtk(cx) {
-            // A field that holds no number, its value refused, keeps none.
-            let value = if self.value.is_finite() {
-                self.numbers().ends().0
-            } else {
-                self.value
+        if Self::gtk(cx) {
+            // A field that holds no number, its value refused, keeps none
+            // until one is typed.
+            let numbers = self.numbers();
+            let value = match numbers.leading(text) {
+                Some(number) => number,
+                None if text.is_empty() && !self.value.is_finite() => self.value,
+                None => numbers.fitted(GTK_NO_NUMBER),
             };
             self.set(value, false, window, cx);
             return;
@@ -566,15 +574,12 @@ impl NumberFieldState {
     }
 
     /// [`take_text`](Self::take_text) for GNOME's Enter and the focus
-    /// leaving: the caret stands before a text that changed by it
-    /// (gnome-rows.md GN-89.29).
+    /// leaving: the caret stands before the number then (gnome-rows.md
+    /// GN-89.30).
     fn take_to_start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let typed = self.input.read(cx).value().to_string();
         self.take_text(window, cx);
-        if self.input.read(cx).value() != typed.as_str() {
-            self.input
-                .update(cx, |input, cx| input.set_selected_range(0..0, cx));
-        }
+        self.input
+            .update(cx, |input, cx| input.set_selected_range(0..0, cx));
     }
 
     /// WinUI 3's Enter and Escape, at their release (windows.md E64):
@@ -1245,6 +1250,35 @@ impl Numbers {
         Some(self.fitted(number))
     }
 
+    /// The number `text` leaves in GNOME's spin button, brought into the
+    /// range (gnome-rows.md GN-89.30): its own where it is one as a whole
+    /// ([`any`](Self::any)), else the one it [begins](Self::begun) with;
+    /// `None` where it begins with none.
+    fn leading(&self, text: &str) -> Option<f64> {
+        let text = text.trim();
+        self.any(text)
+            .or_else(|| self.begun(text).map(|number| self.fitted(number)))
+    }
+
+    /// The number `text` begins with: a sign and digits, with decimals the
+    /// separator and the digits after it too; `None` where it begins with
+    /// none.
+    fn begun(&self, text: &str) -> Option<f64> {
+        let digits = |s: &str| s.chars().take_while(char::is_ascii_digit).count();
+        let rest = text.strip_prefix(['+', '-']).unwrap_or(text);
+        let sign = text.len().saturating_sub(rest.len());
+        let whole = digits(rest);
+        let end = sign.saturating_add(whole);
+        let part = rest.get(whole..)?.strip_prefix(self.separator);
+        let end = match part.filter(|_| self.decimals.is_some()) {
+            Some(part) => end
+                .saturating_add(self.separator.len_utf8())
+                .saturating_add(digits(part)),
+            None => end,
+        };
+        self.decimal(text.get(..end)?)
+    }
+
     /// What `text`, typed, is to the range, as Qt's spin box's validator
     /// judges it.
     fn read(&self, text: &str) -> Reading {
@@ -1454,6 +1488,31 @@ mod tests {
             decimals: Some(decimals),
             ..Numbers::default()
         }
+    }
+
+    /// GN-89.30: the number a text begins with, none where it begins with
+    /// none. Read as a whole alone, as Qt's, `427x` would be none.
+    #[test]
+    fn gnomes_text_counts_as_the_number_it_begins_with() {
+        let whole = whole_in(-50.0, 2000.0);
+        for (text, want) in [
+            ("", None),
+            ("x", None),
+            ("x7", None),
+            ("-", None),
+            (" 7", Some(7.0)),
+            ("427x", Some(427.0)),
+            ("427x9", Some(427.0)),
+            ("-42x", Some(-42.0)),
+            ("-427x", Some(-50.0)),
+            // A number as a whole, by the field's own parser.
+            ("1,000", Some(1000.0)),
+        ] {
+            assert_eq!(whole.leading(text), want, "{text:?}");
+        }
+        let decimal = decimal_in(-50.0, 50.0, 2);
+        assert_eq!(decimal.leading("-4.25"), Some(-4.25));
+        assert_eq!(decimal.leading("-4.25x"), Some(-4.25));
     }
 
     #[test]

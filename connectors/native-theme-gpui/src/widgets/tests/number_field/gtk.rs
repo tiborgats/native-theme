@@ -1,5 +1,5 @@
 //! GNOME's spin button (`input.interaction` `GtkEntry`, gnome-rows.md
-//! GN-89.27 to GN-89.29): where a step leaves the caret, the keys and the
+//! GN-89.27 to GN-89.30): where a step leaves the caret, the keys and the
 //! buttons of the pointer that step, and when typed text is read.
 
 use gpui::MouseButton;
@@ -130,51 +130,107 @@ fn gnomes_arrows_take_every_button(base: &mut TestAppContext) {
 }
 
 /// GN-89.29: typed text is read at Enter, at a step, which steps from it, and
-/// as the focus leaves; no number gives way to the old one, the caret before
-/// it, an emptied field to the smallest value. By Qt's judging the number
-/// would change as it is typed and the letters be refused.
+/// as the focus leaves; the caret stands before the number then. By Qt's
+/// judging the number would change as it is typed and the letters be refused.
 #[gpui::test]
 fn gnomes_typed_text_is_read_when_it_is_taken(cx: &mut TestAppContext) {
     let (cx, f) = draw_edited(cx, fifty_from_ten, false, gnomes);
     f.retyped(cx, "42");
     assert_eq!(f.value(cx), 50.0, "typed, not taken");
     pressed(cx, "enter");
-    assert_eq!(f.value(cx), 42.0, "Enter");
+    assert_eq!((f.value(cx), f.selected(cx)), (42.0, 0..0), "Enter");
     f.retyped(cx, "27");
     pressed(cx, "up");
     assert_eq!((f.value(cx), f.selected(cx)), (28.0, 0..0), "a step");
-    f.retyped(cx, "xy");
-    assert_eq!(f.text(cx), "xy", "a letter is let in");
+    f.retyped(cx, "42x");
+    assert_eq!(f.text(cx), "42x", "a letter is let in");
     pressed(cx, "enter");
     assert_eq!(
         (f.value(cx), f.text(cx), f.selected(cx)),
-        (28.0, "28".into(), 0..0),
-        "no number"
+        (42.0, "42".into(), 0..0),
+        "a letter after the number"
     );
     f.retyped(cx, "500");
-    let blurred = |cx: &mut VisualTestContext| {
-        cx.update(|window, cx| window.blur(cx));
-        cx.run_until_parked();
-        redraw(cx);
-    };
     blurred(cx);
     assert_eq!(
         (f.value(cx), f.text(cx)),
         (100.0, "100".into()),
         "the focus leaves"
     );
+    assert_eq!(*f.told.borrow(), [42.0, 27.0, 28.0, 42.0, 100.0]);
+}
+
+fn blurred(cx: &mut VisualTestContext) {
+    cx.update(|window, cx| window.blur(cx));
+    cx.run_until_parked();
+    redraw(cx);
+}
+
+/// The whole text taken away.
+fn emptied(cx: &mut VisualTestContext, f: &Drawn) {
+    let length = f.text(cx).len();
     let input = f.input(cx);
     cx.update(|window, cx| {
         input.update(cx, |input, cx| {
             input.focus(window, cx);
-            input.set_selected_range(0..3, cx);
+            input.set_selected_range(0..length, cx);
         });
     });
     pressed(cx, "backspace");
-    assert_eq!(f.text(cx), "");
-    pressed(cx, "enter");
-    assert_eq!((f.value(cx), f.text(cx)), (10.0, "10".into()), "emptied");
-    assert_eq!(*f.told.borrow(), [42.0, 27.0, 28.0, 100.0, 10.0]);
+    assert_eq!(f.text(cx), "", "precondition");
+}
+
+/// GN-89.30, its ranges and its texts: the number the text begins with
+/// counts, 0 where it begins with none, then put into the range; a step goes
+/// on from it. By the old value, or by the range's smallest, the emptied
+/// field on -50 to 50 would not be 0.
+#[gpui::test]
+fn gnomes_text_is_the_number_it_begins_with(base: &mut TestAppContext) {
+    let around: Make = |w, cx| NumberFieldState::new(42.0, -50.0..=50.0, w, cx);
+    let above: Make = |w, cx| NumberFieldState::new(42.0, 10.0..=50.0, w, cx);
+    let below: Make = |w, cx| NumberFieldState::new(-42.0, -50.0..=-10.0, w, cx);
+    let from_0: Make = |w, cx| NumberFieldState::new(42.0, 0.0..=100.0, w, cx);
+    let wide: Make = |w, cx| NumberFieldState::new(42.0, -50.0..=1000.0, w, cx);
+    for (make, text, key, want) in [
+        (around, "", "enter", 0.0),
+        (above, "", "enter", 10.0),
+        (below, "", "enter", -10.0),
+        (from_0, "", "enter", 0.0),
+        (around, "", "up", 1.0),
+        (above, "", "up", 11.0),
+        (below, "", "up", -10.0),
+        (from_0, "", "up", 1.0),
+        (around, "", "down", -1.0),
+        (above, "", "down", 10.0),
+        (below, "", "down", -11.0),
+        (from_0, "", "down", 0.0),
+        (around, "x", "enter", 0.0),
+        (above, "x", "enter", 10.0),
+        (wide, "427x", "enter", 427.0),
+        (wide, "427x9", "enter", 427.0),
+        (wide, "x7", "enter", 0.0),
+        (wide, "-", "enter", 0.0),
+        (wide, " 7", "enter", 7.0),
+    ] {
+        for leaves in [false, true] {
+            // The focus leaving reads as Enter does.
+            if leaves && key != "enter" {
+                continue;
+            }
+            let mut base = base.clone();
+            let (cx, f) = draw_edited(&mut base, make, false, gnomes);
+            emptied(cx, &f);
+            f.typed(cx, text);
+            if leaves {
+                blurred(cx);
+            } else {
+                pressed(cx, key);
+                assert_eq!(f.selected(cx), 0..0, "{text:?}, {key}: the caret");
+            }
+            assert_eq!(f.value(cx), want, "{text:?}, {key}, leaving: {leaves}");
+            assert_eq!(f.text(cx), want.to_string(), "{text:?}, {key}");
+        }
+    }
 }
 
 /// GN-89.29: a focus by Tab selects all, a click in the text nothing.
