@@ -895,8 +895,9 @@ fn a_face_no_row_measures_states_no_baseline() {
 
 /// With *Animation effects* off every change between states ends at once
 /// (windows.md E101): `MotionPreference::Reduced`, which the reader gives for
-/// it, collapses the exits as `None` does. The preset states no motion token
-/// and no entrance of the dialog.
+/// it, collapses the exits, the motion tokens and the parts' transitions, the
+/// scroll bar's wait with them, as `None` does. The preset states no entrance
+/// of the dialog.
 #[test]
 fn reduced_motion_ends_every_change_at_once() {
     let resolve = |motion: MotionPreference| {
@@ -918,7 +919,26 @@ fn reduced_motion_ends_every_change_at_once() {
     for motion in [MotionPreference::None, MotionPreference::Reduced] {
         let theme = resolve(motion);
         assert_eq!(exits(&theme), [Some((0, 0)); 3], "{motion:?}");
-        assert_eq!(theme.motion_tokens, MotionTokens::default(), "{motion:?}");
+        let none = WidgetState::NONE;
+        let hovered = WidgetState::HOVER_WITHIN;
+        let changes = [
+            theme.motion_tokens.fast,
+            theme.motion_tokens.standard,
+            theme.button.body(ButtonQuery::new(none)).transition,
+            theme.toolbar.button(none).transition,
+            theme.segmented_control.segment(none).transition,
+            theme.switch.track(none).transition,
+            theme.switch.thumb(none).transition,
+            theme.radio.dot(WidgetState::HOVER).transition,
+            theme.slider.thumb_dot(WidgetState::HOVER).transition,
+            theme.scrollbar.track(hovered).transition,
+            theme.scrollbar.thumb(hovered).transition,
+        ];
+        assert_eq!(
+            changes.map(|change| change.map(|t| (t.duration_ms, t.delay_ms))),
+            [Some((0, 0)); 11],
+            "{motion:?}"
+        );
         assert_eq!(theme.dialog.entrance, None, "{motion:?}");
     }
 }
@@ -3248,7 +3268,17 @@ fn a_palette_states_its_roles() {
         );
         assert_eq!(
             colors.text_selection,
-            SelectionColors::new(p.selection_bg, p.selection_fg, None, None)
+            SelectionColors::new(
+                p.selection_bg,
+                p.selection_fg,
+                Some(srgb8(0x0000_0000)),
+                Some(p.foreground)
+            )
+        );
+        assert_eq!(colors.view.foreground_muted, Some(p.foreground_muted));
+        assert_eq!(
+            theme.input.helper_text(WidgetState::NONE).color,
+            p.foreground_muted
         );
         assert_eq!(colors.link, p.link);
         assert_eq!(colors.caret, p.caret);
@@ -3574,6 +3604,427 @@ fn the_system_s_title_bar_is_an_active_window_s() {
         assert_eq!(
             theme.with_palette(palette.clone()).resolve(&ctx).window,
             preset.with_palette(palette).resolve(&ctx).window
+        );
+    }
+}
+
+/// A transition's duration and wait, and whether it runs on WinUI's easing (`true`) or linearly.
+fn change(transition: Option<Transition>) -> Option<(u32, u32, bool)> {
+    transition.map(|t| {
+        (
+            t.duration_ms,
+            t.delay_ms,
+            t.timing == Timing::CubicBezier(0.0, 0.0, 0.0, 1.0),
+        )
+    })
+}
+
+/// What fades and what changes at once (windows.md E132): a button's fill in 83 ms, a field's, a
+/// row's and a box's in one frame. Unstated, a toolkit's own fade, or its jump, would stay.
+#[test]
+fn a_button_fades_and_a_row_changes_at_once() {
+    for theme in both_schemes() {
+        for (name, part) in [
+            ("button", theme.button.body(ButtonQuery::new(REST))),
+            ("tool button", theme.toolbar.button(REST)),
+            ("segment", theme.segmented_control.segment(REST)),
+            ("switch", theme.switch.track(REST)),
+        ] {
+            assert_eq!(change(part.transition), Some((83, 0, false)), "{name}");
+        }
+        for (name, part) in [
+            ("check box", theme.checkbox.indicator(REST)),
+            ("radio button", theme.radio.indicator(REST)),
+            ("list", theme.list.highlight(ListQuery::new(HOVER))),
+            ("menu", theme.menu.item(HOVER)),
+            ("menu panel", theme.menu.panel(REST)),
+            ("menu bar", theme.menu_bar.item(HOVER)),
+            ("tab", theme.tab.tab(HOVER)),
+            ("sidebar", theme.sidebar.item(HOVER)),
+            ("combo box", theme.combo_box.field(HOVER)),
+            ("open list", theme.combo_box.list(REST)),
+            ("combo box row", theme.combo_box.item(HOVER)),
+            ("text field", theme.input.field(HOVER)),
+            ("text area", theme.text_area.field(HOVER)),
+            ("slider's handle", theme.slider.thumb(REST)),
+        ] {
+            assert_eq!(change(part.transition), Some((0, 0, false)), "{name}");
+        }
+        let tokens = &theme.motion_tokens;
+        assert_eq!(change(tokens.fast), Some((167, 0, true)));
+        assert_eq!(change(tokens.standard), Some((250, 0, true)));
+    }
+}
+
+/// The dots and the knob grow on the easing, each state in its own time, and the scroll bar waits
+/// 400 ms before it widens and 500 ms before it narrows (windows.md E132; windows-rows.md W-55).
+/// Without the waits it would widen under a pointer that only passes.
+#[test]
+fn dots_grow_and_the_scroll_bar_waits() {
+    for theme in both_schemes() {
+        let dot = |state| change(theme.radio.dot(state).transition);
+        assert_eq!(
+            [REST, HOVER, PRESSED, DISABLED].map(dot),
+            [(0, false), (250, true), (250, true), (167, true)].map(|(ms, e)| Some((ms, 0, e)))
+        );
+        let dot = |state| change(theme.slider.thumb_dot(state).transition);
+        assert_eq!(
+            [REST, HOVER, PRESSED, DISABLED].map(dot),
+            [167, 250, 250, 167].map(|ms| Some((ms, 0, true)))
+        );
+        let knob = |state| change(theme.switch.thumb(state).transition);
+        assert_eq!(
+            [REST, HOVER, DISABLED].map(knob),
+            [83, 83, 250].map(|ms| Some((ms, 0, true)))
+        );
+        let bar = &theme.scrollbar;
+        let on = WidgetState::HOVER_WITHIN;
+        assert_eq!(change(bar.track(on).transition), Some((83, 400, false)));
+        assert_eq!(change(bar.track(REST).transition), Some((83, 500, false)));
+        assert_eq!(change(bar.thumb(on).transition), Some((167, 400, true)));
+        assert_eq!(change(bar.thumb(REST).transition), Some((167, 500, true)));
+    }
+}
+
+/// What a part does not draw is stated as none (windows.md E133 to E141; windows-rows.md W-53):
+/// left unstated, a toolkit would draw its own fill, line, shadow or ring there.
+#[test]
+fn a_part_that_draws_nothing_says_so() {
+    for theme in both_schemes() {
+        let nothing = |name: &str, part: &PartStyle, which: PartStated| {
+            assert!(part.stated.contains(which), "{name}: {which:?}");
+            if which == PartStated::FILL {
+                assert_eq!(part.fill, Paint::None, "{name}");
+            } else if which == PartStated::STROKE {
+                assert_eq!(part.stroke, Stroke::None, "{name}");
+            } else if which == PartStated::SHADOWS {
+                assert_eq!(part.shadows, None, "{name}");
+            } else {
+                assert_eq!(part.focus, None, "{name}");
+            }
+        };
+        let (segment, tool) = (
+            theme.segmented_control.segment(REST),
+            theme.toolbar.button(REST),
+        );
+        let (crumb, crumbs) = (
+            theme.breadcrumb.item(REST),
+            theme.breadcrumb.container(REST),
+        );
+        let row = theme.combo_box.item(REST);
+        for (name, part) in [
+            ("segment", &segment),
+            (
+                "between two segments",
+                &theme.segmented_control.separator(REST),
+            ),
+            ("tool button", &tool),
+            ("breadcrumb", &crumb),
+            ("breadcrumb's bar", &crumbs),
+            ("combo box row", &row),
+        ] {
+            nothing(name, part, PartStated::FILL);
+            nothing(name, part, PartStated::STROKE);
+        }
+        nothing(
+            "expander",
+            &theme.expander.container(REST),
+            PartStated::FILL,
+        );
+        for (name, part) in [
+            ("menu item", theme.menu.item(REST)),
+            ("menu bar", theme.menu_bar.bar(REST)),
+            ("menu bar item", theme.menu_bar.item(REST)),
+            ("list row", theme.list.highlight(ListQuery::new(REST))),
+            ("sidebar item", theme.sidebar.item(REST)),
+            ("groove", theme.slider.track(REST)),
+            ("filled groove", theme.slider.active_track(REST)),
+            ("scroll bar", theme.scrollbar.track(REST)),
+            ("scroll bar's handle", theme.scrollbar.thumb(REST)),
+            ("progress bar", theme.progress_bar.fill(REST)),
+            ("badge", theme.badge.container(StatusKind::Information)),
+        ] {
+            nothing(name, &part, PartStated::STROKE);
+        }
+        for (name, part) in [
+            ("segment", segment),
+            ("combo box row", row),
+            ("breadcrumb's bar", crumbs),
+            ("knob", theme.switch.thumb(REST)),
+            ("slider's handle", theme.slider.thumb(REST)),
+            ("scroll bar's handle", theme.scrollbar.thumb(REST)),
+        ] {
+            nothing(name, &part, PartStated::SHADOWS);
+        }
+        for (name, part) in [
+            ("check box", theme.checkbox.indicator(REST)),
+            ("radio button", theme.radio.indicator(REST)),
+            ("switch", theme.switch.track(REST)),
+            ("slider's handle", theme.slider.thumb(REST)),
+            ("list", theme.list.container(ListQuery::new(REST))),
+            ("sidebar", theme.sidebar.container(REST)),
+            ("card", theme.card.container(REST)),
+        ] {
+            nothing(name, &part, PartStated::FOCUS);
+        }
+    }
+}
+
+/// The room and the corners of the parts (windows.md E133 to E140; windows-rows.md W-124): none
+/// where WinUI has none, which a toolkit's own padding would else fill.
+#[test]
+fn rooms_and_corners_are_winui_s() {
+    for theme in both_schemes() {
+        for (name, part) in [
+            ("button", theme.button.body(ButtonQuery::new(REST))),
+            ("combo box", theme.combo_box.field(REST)),
+            ("open list", theme.combo_box.list(REST)),
+        ] {
+            assert!(part.stated.contains(PartStated::MARGIN_TOP), "{name}");
+            assert_eq!(part.margin, Edges::ZERO, "{name}");
+        }
+        for (name, part, want) in [
+            ("segments", theme.segmented_control.track(REST), Edges::ZERO),
+            ("check box", theme.checkbox.container(REST), Edges::ZERO),
+            ("box", theme.checkbox.indicator(REST), Edges::ZERO),
+            ("radio button", theme.radio.container(REST), Edges::ZERO),
+            ("circle", theme.radio.indicator(REST), Edges::ZERO),
+            (
+                "list",
+                theme.list.container(ListQuery::new(REST)),
+                Edges::ZERO,
+            ),
+            ("sidebar", theme.sidebar.container(REST), Edges::ZERO),
+            (
+                "sidebar item",
+                theme.sidebar.item(REST),
+                Edges::new(0.0, 22.0, 0.0, 12.0),
+            ),
+            (
+                "tab strip",
+                theme.tab.bar(REST),
+                Edges::new(8.0, 0.0, 0.0, 8.0),
+            ),
+        ] {
+            assert!(part.stated.contains(PartStated::PADDING_TOP), "{name}");
+            assert_eq!(part.padding, want, "{name}");
+        }
+        for (name, part, radius) in [
+            ("check box", theme.checkbox.container(REST), 4.0),
+            ("radio button", theme.radio.container(REST), 4.0),
+            ("filled groove", theme.slider.active_track(REST), 2.0),
+            ("slider's handle", theme.slider.thumb(REST), 10.0),
+            ("tab's close button", theme.tab.close_button(REST), 4.0),
+        ] {
+            assert_eq!(part.corners, Corners::uniform(radius), "{name}");
+        }
+        assert_eq!(theme.splitter.grip(REST).max_size, [Some(4.0), Some(24.0)]);
+        assert_eq!(theme.combo_box.list(REST).max_size, [None, Some(504.0)]);
+        assert_eq!(theme.dialog.close_button, Some(false));
+        assert_eq!(theme.dialog.window_margin, Some(0.0));
+    }
+}
+
+/// From right to left the room before the first tab and round a side bar's label changes its side.
+#[test]
+fn the_tab_strip_and_the_sidebar_begin_at_the_right_from_right_to_left() {
+    let ctx = ThemeContext::light().with_direction(Direction::Rtl);
+    let theme = Theme::preset(Preset::Windows11).resolve(&ctx);
+    assert_eq!(theme.tab.bar(REST).padding, Edges::new(8.0, 8.0, 0.0, 0.0));
+    assert_eq!(
+        theme.sidebar.item(REST).padding,
+        Edges::new(0.0, 12.0, 0.0, 22.0)
+    );
+}
+
+/// A slider's tick marks and the line between tool buttons (windows.md E135, E140): without them a
+/// toolkit would draw its own, in its own colour.
+#[test]
+fn tick_marks_and_the_tool_bar_s_line_have_winui_s_colours() {
+    let [light, dark] = both_schemes();
+    for (theme, tick, disabled, line) in [
+        (light, 0x0000_0072, 0x0000_0051, 0x0000_000f),
+        (dark, 0xffff_ff8b, 0xffff_ff3f, 0xffff_ff15),
+    ] {
+        let at = |state, orientation| {
+            let query: StyleQuery = StyleQuery::new(state).orientation(orientation);
+            theme.slider.tick(query)
+        };
+        let across = at(REST, Orientation::Horizontal);
+        assert_eq!(solid(&across.fill), Some(srgb8(tick)));
+        assert_eq!(across.min_size, [Some(1.0), None]);
+        assert_eq!(across.margin, Edges::new(4.0, 0.0, 0.0, 0.0));
+        let up = at(REST, Orientation::Vertical);
+        assert_eq!(up.min_size, [None, Some(1.0)]);
+        assert_eq!(up.margin, Edges::new(0.0, 0.0, 0.0, 4.0));
+        let disabled_tick = at(DISABLED, Orientation::Horizontal);
+        assert_eq!(solid(&disabled_tick.fill), Some(srgb8(disabled)));
+        let separator = theme.toolbar.separator(REST);
+        assert_eq!(solid(&separator.fill), Some(srgb8(line)));
+        assert_eq!(separator.min_size, [Some(1.0), None]);
+        assert_eq!(separator.corners, Corners::uniform(0.5));
+        assert_eq!(separator.margin, Edges::new(8.0, 2.0, 8.0, 2.0));
+    }
+}
+
+/// An icon has the colour of the text beside it in every state, at full strength (windows.md E138,
+/// E139, E140); unstated, it would keep the colour it has at rest on a disabled item.
+#[test]
+fn an_icon_has_the_colour_of_its_text() {
+    for theme in both_schemes() {
+        for state in [REST, HOVER, PRESSED, DISABLED, WidgetState::OPEN] {
+            let (icon, text) = (theme.menu.icon(state), theme.menu.item_label(state));
+            assert_eq!(icon.color, text.color, "menu, {state:?}");
+            assert_eq!((icon.opacity, icon.size), (1.0, 16.0));
+        }
+        for state in [
+            REST,
+            HOVER,
+            PRESSED,
+            DISABLED,
+            SELECTED,
+            SELECTED | HOVER,
+            SELECTED | PRESSED,
+        ] {
+            let (icon, text) = (
+                theme.sidebar.item_icon(state),
+                theme.sidebar.item_label(state),
+            );
+            assert_eq!(icon.color, text.color, "sidebar, {state:?}");
+        }
+        for state in [
+            REST,
+            HOVER,
+            PRESSED,
+            DISABLED,
+            CHECKED,
+            CHECKED | HOVER,
+            CHECKED | PRESSED,
+            CHECKED | DISABLED,
+        ] {
+            let bar = &theme.toolbar;
+            assert_eq!(
+                bar.button_icon(state).color,
+                bar.button_label(state).color,
+                "tool bar, {state:?}"
+            );
+        }
+        let icon = theme.message.icon(StatusKind::Error);
+        assert_eq!(icon.rendering_mode, IconRenderingMode::Palette);
+    }
+}
+
+/// A combo box with the keyboard's focus: a ring of 2 in FocusStrokeColorOuter, 2 off the field,
+/// the field's fill in between, not the button's ring of 2 and 1 (windows.md E137); and the text
+/// of a box with nothing chosen.
+#[test]
+fn a_combo_box_has_its_own_ring_and_placeholder() -> TestResult {
+    let [light, dark] = both_schemes();
+    for (theme, outer, inner, text, pressed, disabled) in [
+        (
+            light,
+            0x0000_00e4,
+            0xffff_ffb3,
+            0x0000_009e,
+            0x0000_0072,
+            0x0000_005c,
+        ),
+        (
+            dark,
+            0xffff_ffff,
+            0xffff_ff0f,
+            0xffff_ffc5,
+            0xffff_ff87,
+            0xffff_ff5d,
+        ),
+    ] {
+        let combo = &theme.combo_box;
+        let field = combo.field(WidgetState::FOCUS_VISIBLE);
+        let ring = field.focus.ok_or("the field has no ring")?;
+        assert_eq!(ring.stroke, Stroke::uniform(2.0, srgb8(outer)));
+        assert_eq!(ring.inner_stroke, Stroke::uniform(2.0, srgb8(inner)));
+        assert_eq!(ring.offset, 2.0);
+        assert_eq!(ring.trigger, Some(FocusTrigger::KeyboardOnly));
+        for (state, want) in [
+            (REST, text),
+            (HOVER, text),
+            (PRESSED, pressed),
+            (DISABLED, disabled),
+        ] {
+            let placeholder = combo.placeholder(state);
+            assert_eq!(placeholder.color, srgb8(want), "{state:?}");
+            assert_eq!(
+                placeholder.centre_baseline,
+                theme.typography.body.centre_baseline
+            );
+        }
+        assert_eq!(combo.edit_chevron(REST), combo.chevron(REST));
+    }
+    Ok(())
+}
+
+/// The text below a field is SystemBaseMediumColor in every state, in the field's 14 px; the caret
+/// is a bar; a field that has lost the focus shows no selection (windows.md E136).
+#[test]
+fn a_field_has_its_description_and_no_selection_without_the_focus() {
+    let [light, dark] = both_schemes();
+    for (theme, description, text) in [
+        (light, 0x0000_0099, 0x0000_00e4),
+        (dark, 0xffff_ff99, 0xffff_ffff),
+    ] {
+        for state in [REST, WidgetState::FOCUSED, DISABLED] {
+            for (name, below) in [
+                ("input", theme.input.helper_text(state)),
+                ("text area", theme.text_area.helper_text(state)),
+            ] {
+                assert_eq!(below.color, srgb8(description), "{name}, {state:?}");
+                assert_eq!(below.size_px, 14.0, "{name}, {state:?}");
+            }
+        }
+        assert_eq!(theme.caret.shape, Some(CaretShape::Bar));
+        let selection = &theme.colors.text_selection;
+        assert_eq!(selection.unfocused_background, Some(srgb8(0x0000_0000)));
+        assert_eq!(selection.unfocused_foreground, Some(srgb8(text)));
+        assert_eq!(theme.colors.view.foreground, Some(srgb8(text)));
+        assert_eq!(theme.layout.cursor_size_px, Some(32.0));
+        assert_eq!(theme.typography.font_whole_pixels, Some(false));
+    }
+}
+
+/// The title bar is 31 high at scale 1, without a line to the page, its title after the icon; a
+/// maximized window's has square corners, and its height is left unstated, not read
+/// (windows-rows.md W-105, W-124; windows.md E99).
+#[test]
+fn the_title_bar_is_as_measured() {
+    let maximized = WindowState {
+        maximized: true,
+        ..WindowState::default()
+    };
+    for theme in both_schemes() {
+        let window = &theme.window;
+        assert_eq!(window.title_bar_height(WindowState::default()), Some(31.0));
+        let bar = window.title_bar(WindowState::default());
+        assert!(bar.stated.contains(PartStated::STROKE));
+        assert_eq!(bar.stroke, Stroke::None);
+        assert_eq!(window.title_place, Some(TitleAlign::Start));
+        assert_eq!(window.title_bar_height(maximized), None);
+        let bar = window.title_bar(maximized);
+        assert!(bar.stated.contains(PartStated::CORNERS));
+        assert!(!bar.stated.contains(PartStated::STROKE));
+        assert_eq!(bar.fill, window.title_bar(WindowState::default()).fill);
+    }
+}
+
+/// Under a contrast theme the scroll bar's groove is outlined in the button text while the pointer
+/// is on the bar, and not otherwise (windows-rows.md W-123).
+#[test]
+fn a_contrast_theme_s_groove_is_outlined_under_the_pointer() {
+    for t in ContrastTheme::all() {
+        let track = |state| t.resolve().scrollbar.track(state).stroke;
+        assert_eq!(track(REST), Stroke::None);
+        assert_eq!(
+            track(WidgetState::HOVER_WITHIN),
+            Stroke::uniform(1.0, t.button_text)
         );
     }
 }

@@ -664,6 +664,138 @@ row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a r
 reason = "no row of this platform names it"
 
 [[reason]]
+presets = ["windows-11"]
+properties = ["button.body.focus", "segmented_control.segment.focus", "tab.tab.focus", "expander.header.focus"]
+row = "windows.md E133; windows.md E140; windows.md E141"
+reason = "FocusVisualMargin -3 of each is the ring 1 off the control, which focus_ring states for every part without a ring of its own"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["button.icon", "list.item_icon", "list.icon_text_gap", "combo_box.item_icon"]
+row = "windows.md E133; windows.md E137; windows.md E139"
+reason = "WinUI gives no icon to a plain button, a list row or a combo box row: one there is an element of the application, with the size, the colour and the gap it chooses"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["list.item_focus", "sidebar.item_focus"]
+row = "windows.md E139"
+reason = "the system rings the row itself, which the item's focus and focus_ring state; there is no second frame"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["menu.item.max_size", "combo_box.item.{min_size,max_size}"]
+row = "windows.md E137; windows.md E138"
+reason = "no such size: a menu item is as wide as its menu, a combo box row as large as its text with the padding"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["combo_box.row_padding"]
+row = "windows.md E137; measured/windows-rows.md W-118"
+reason = "a row has its room in combo_box.item, its margin and its padding; this one is for a list whose rows have none"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["toolbar.button.min_size.width"]
+row = "windows.md E140; measured/windows-rows.md W-40"
+reason = "with the label at the side the button is as wide as its content, 71 and 65 measured; 68 is the width with the label below, for which the model has no part"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["slider.thumb.margin"]
+row = "windows.md E135"
+reason = "the handle is drawn 2 past its box on each side, a negative margin, which min_size 22 already gives; a toolkit refuses a negative margin"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["progress_bar.fill.transition"]
+row = "windows.md E135"
+reason = "a RepositionThemeAnimation, whose time the system's theme holds and no source gives: not at once, and no number to state"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["calendar.popup.transition"]
+row = "windows.md E77"
+reason = "the popup is a flyout, whose entrance the system's theme holds and no source gives"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["checkbox.check_reveal", "radio.dot_reveal"]
+row = "windows.md E132"
+reason = "the field names the ways of Breeze alone; the radio button's dot grows by radio.dot's own transitions"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["dialog.button"]
+row = "windows.md E141"
+reason = "ContentDialog's buttons are the plain and the accent button, which button states"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["popover.arrow"]
+row = "windows.md E141"
+reason = "FlyoutPresenter draws no arrow"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["separator.{inset,margin}"]
+row = "windows.md E141"
+reason = "WinUI has no separator of its own: each belongs to its container, whose part states its margin"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["colors.{error,warning,success,info}.standalone"]
+row = "windows.md E143"
+reason = "WinUI names a fill and a background for a status and no text colour"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["colors.find_highlight"]
+row = "windows.md E136"
+reason = "WinUI marks nothing found: TextHighlighter takes the brushes of the application"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["typography.rendering.hinting"]
+row = "windows.md E143; measured/windows-rows.md W-42"
+reason = "DirectWrite's DEFAULT takes the grid fitting from each font's own table, which none of the levels says"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["layout.cursor_theme"]
+row = "windows.md E143"
+reason = "the system draws the pointer, for every toolkit alike; there is no theme name to hand on"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["window.{frame,frame_maximized}.shadows"]
+row = "windows.md E142"
+reason = "the system draws the shadow round the window of every toolkit; stated, it would be drawn twice"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["segmented_control.separator.{min_size,max_size}"]
+row = "measured/windows-rows.md W-53"
+reason = "nothing is drawn between two segments, whose fill and line are none, so it has no size"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["breadcrumb.container.{corners,min_size,transition}"]
+row = "windows.md E140"
+reason = "the bar draws nothing of its own, whose corners or whose change would show, and is as large as its items"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["toolbar.separator.min_size.height"]
+row = "windows.md E140"
+reason = "the line has no height of its own: it fills the bar but for its margin of 8 above and below"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["motion_tokens.theme_change"]
+row = 'todo_v0.8.4_open-entries.md "No connector reads motion_tokens.theme_change"'
+reason = "no connector reads it: all three change the scheme at once"
+
+[[reason]]
 presets = ["macos-*"]
 properties = [
   "calendar.holiday",
@@ -698,27 +830,17 @@ properties = ["layout.context_menu_dismissal", "segmented_control.segment.transi
 question = "a row gives the value and the preset does not state it: the press that closes a menu is used up (measured/macos-rows.md F2I-7.1), the selection does not slide (MAC-33.3), the marks are off unless the setting is on (MAC-53.1)"
 
 [[open]]
-presets = ["windows-11"]
-properties = ["segmented_control.separator", "timings.double_click_distance_px"]
-question = "a row gives the value and the preset does not state it: no line stands between two segments (measured/windows-rows.md W-53), and the system's SM_CXDOUBLECLK is 4 (W-31), which the reader could ask for"
-
-[[open]]
-presets = ["windows-11"]
-properties = ["*.*.centre_baseline"]
-question = "measured/windows-rows.md W-41 gives the baseline at 1.0791 of the size in a line of 1.3301, so 0.414 of the size below the middle: is a centred text of WinUI placed so, and is it to be stated?"
-
-[[open]]
 presets = ["adwaita", "macos-*"]
 properties = ["*.*.centre_baseline"]
 question = "how far below the middle of its box a centred text's baseline stands, before rounding: no row reads it, and each toolkit then centres its own way"
 
 [[open]]
-presets = ["adwaita", "windows-11", "macos-*"]
+presets = ["adwaita", "macos-*"]
 properties = ["*.*.line_gap"]
 question = "what the platform adds between two lines of one paragraph: the rows give one line's height (W-41 the line's own, `LineHeight` 0), none compares it with the pitch of several"
 
 [[open]]
-presets = ["adwaita", "windows-11", "macos-*"]
+presets = ["adwaita", "macos-*"]
 properties = ["*.*.transition", "*.{check_reveal,dot_reveal,exit_transition,list_exit_transition,entrance_distance}"]
 question = "the part's own motion: GNOME's rows name the parts that have one (GN-30, GN-73) and the others are not said to have none; WinUI's brush transitions are in its public source (measured/windows.md O8) and not in a row; AppKit's are read for a few controls alone"
 
@@ -728,22 +850,22 @@ properties = ["{scrollbar.track,focus_ring}.transition", "focus_ring.transition"
 question = "kde-more.md K51 says that the focus ring comes at once, and K199 that the handle fades: is the track's fade none too? Then both are to be stated as none"
 
 [[open]]
-presets = ["kde-breeze", "adwaita", "windows-11", "macos-*"]
+presets = ["kde-breeze", "adwaita", "macos-*"]
 properties = ["*.*.{min_size,max_size}"]
 question = "has the platform a least or a greatest size here? Where its rows build the size from the content and the padding (kde-more.md K28: \"No fixed least height\"), that is the reason to write; where they give a size, it is to be stated"
 
 [[open]]
-presets = ["kde-breeze", "adwaita", "windows-11", "macos-*"]
+presets = ["kde-breeze", "adwaita", "macos-*"]
 properties = ["*.*.{padding,margin}"]
 question = "is the room none, or is it unread? A toolkit's own padding stands where it is unstated, so none has to be stated as 0"
 
 [[open]]
-presets = ["kde-breeze", "adwaita", "windows-11", "macos-*"]
+presets = ["kde-breeze", "adwaita", "macos-*"]
 properties = ["*.*.{stroke,corners,shadows,fill,focus}"]
 question = "has the part no line, no round corners, no shadow, no fill or no ring of its own on this platform? Then \"none\" (0 for corners) is to be stated, since a toolkit's own stays where it is unstated; else the value is to be read"
 
 [[open]]
-presets = ["adwaita", "windows-11", "macos-*"]
+presets = ["adwaita", "macos-*"]
 properties = [
   "*.*.{color,opacity,rendering_mode,size,stroke_width}",
   "{button.icon,list.item_icon,sidebar.item_icon,combo_box.item_icon}",
@@ -763,7 +885,7 @@ properties = [
 question = "no row of kde.md or kde-more.md was found that says why KDE has none of these or takes them from another property: the calendar's box and days (K133, K242), a page list's heading, a chosen row's check, a dialog's buttons and texts (K66, K136), an arrow on a popover, a tab's close button (K168), the largest text, the pointer's theme, an arrow's strength, the font rendering the system's settings give"
 
 [[open]]
-presets = ["adwaita", "windows-11", "macos-*"]
+presets = ["adwaita", "macos-*"]
 properties = [
   "{caret.shape,input.helper_text,text_area.helper_text,dialog.window_margin,separator.inset,separator.margin}",
   "colors.{error,info,success,warning}.standalone",
@@ -779,17 +901,6 @@ properties = [
   "{colors.find_highlight,combo_box.arrow_area_width,combo_box.edit_chevron,list.header_separator,motion_tokens.fast,motion_tokens.standard}",
 ]
 question = "rows speak of these (E59 the menu's section, GN-83.22 the reveal of a row, GN-56 the alert's rooms, R2 the 200 ms, GN-49 the lines between columns) and no entry says that they stay unstated: is each a value or a reason?"
-
-[[open]]
-presets = ["windows-11"]
-properties = [
-  "{breadcrumb.container,combo_box.row_padding,combo_box.edit_chevron,dialog.button,dialog.close_button,window.title_place,toolbar.separator}",
-  "{list.icon_text_gap,list.item_focus,sidebar.item_focus,slider.tick,popover.arrow,motion_tokens}",
-  "{layout.cursor_theme,layout.cursor_size_px,typography.font_whole_pixels,colors.find_highlight}",
-  "colors.text_selection.{unfocused_background,unfocused_foreground}",
-  "typography.rendering.hinting",
-]
-question = "named by another preset, and no row says why not here: the breadcrumb's bar (W-63), a drop-down's row (W-11), a slider's ticks, the line between tool buttons, WinUI's named durations (83, 167, 250 ms, which its rows use), the selection of a field without the focus, a font's size in whole pixels (W-41: fractional)"
 
 [[open]]
 presets = ["macos-*"]
@@ -809,6 +920,11 @@ question = "named by another preset, and no entry says why not here, though rows
 presets = ["macos-monterey"]
 properties = ["{dialog.entrance_scale,marks.arrow,combo_box.edit_chevron}"]
 question = "macos-tahoe states both: a sheet of 15 only fades, which its entrance says already, and the shape of 15's arrows is not fitted (only the pop-up button's is)"
+
+[[open]]
+presets = ["windows-11"]
+properties = ["window.title_bar_maximized.{min_size,stroke}"]
+question = "a maximized window's title bar was never captured: how high is it, and is there a line under it? To measure: the table of the report A4-windows (winui-host, a maximized window, active and not, light and dark)"
 
 # ---------------------------------------------------------------------------
 # What a preset states in part: under a state alone, on one side, in one
@@ -877,25 +993,6 @@ properties = [
   "radio.container.min_size.width",
   "sidebar.item.padding.bottom",
   "sidebar.item.padding.top",
-]
-question = "stated in part: the side or the dimension named here is left out, and a toolkit keeps its own there. Is it 0, is it read, or has the platform no such measure (a width its content gives)?"
-
-[[open]]
-presets = ["windows-11"]
-properties = [
-  "combo_box.item.fill.rest",
-  "message.container.fill.rest",
-  "segmented_control.segment.fill.rest",
-  "segmented_control.segment.stroke.rest",
-  "toolbar.button.fill.rest",
-  "toolbar.button.stroke.rest",
-]
-question = 'stated under a state or a variant alone, and nothing at rest, where a toolkit then keeps its own: has the part none at rest (then "none" is to be stated in its base) or a value of its own?'
-
-[[open]]
-presets = ["windows-11"]
-properties = [
-  "toolbar.button.min_size.width",
 ]
 question = "stated in part: the side or the dimension named here is left out, and a toolkit keeps its own there. Is it 0, is it read, or has the platform no such measure (a width its content gives)?"
 

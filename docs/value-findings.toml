@@ -60998,6 +60998,2706 @@ value = 5.796875
 source = "measured/windows-rows.md W-122: the text's own font and size"
 
 [[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.body(NONE).transition"
+value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.body(NONE).transition"
+value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button(NONE).transition"
+value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button(NONE).transition"
+value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(NONE).transition"
+value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(NONE).transition"
+value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(NONE).transition"
+value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(NONE).transition"
+value = { duration_ms = 83, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: BrushTransition 0:0:0.083, linear"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.indicator(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.indicator(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.indicator(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.indicator(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.container(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.container(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.highlight(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.highlight(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.tab(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.tab(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.field(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.field(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.field(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.field(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "text_area.field(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "text_area.field(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.dot(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.dot(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: each state sets its look in one frame"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.panel(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: no fade in, a clip unrolls it (E73, E75)"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.panel(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: no fade in, a clip unrolls it (E73, E75)"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.list(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: no fade in, a clip unrolls it (E73, E75)"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.list(NONE).transition"
+value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
+source = "windows.md E132: no fade in, a clip unrolls it (E73, E75)"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.dot(HOVER).transition"
+value = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.dot(HOVER).transition"
+value = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.dot(PRESSED).transition"
+value = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.dot(PRESSED).transition"
+value = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.dot(DISABLED).transition"
+value = { duration_ms = 167, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.dot(DISABLED).transition"
+value = { duration_ms = 167, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(NONE).transition"
+value = { duration_ms = 167, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(NONE).transition"
+value = { duration_ms = 167, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(HOVER).transition"
+value = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(HOVER).transition"
+value = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(PRESSED).transition"
+value = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(PRESSED).transition"
+value = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb_dot(DISABLED).transition"
+value = { duration_ms = 167, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb_dot(DISABLED).transition"
+value = { duration_ms = 167, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.thumb(NONE).transition"
+value = { duration_ms = 83, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.thumb(NONE).transition"
+value = { duration_ms = 83, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.thumb(DISABLED).transition"
+value = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.thumb(DISABLED).transition"
+value = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "motion_tokens.fast"
+value = { duration_ms = 167, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "motion_tokens.fast"
+value = { duration_ms = 167, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "motion_tokens.standard"
+value = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "motion_tokens.standard"
+value = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: on ControlFastOutSlowInKeySpline 0,0,0,1"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(NONE).transition"
+value = { duration_ms = 83, delay_ms = 500, timing = "linear" }
+source = "windows.md E132: ScrollBarExpandBeginTime 0.40, ScrollBarContractBeginTime 0.50"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(NONE).transition"
+value = { duration_ms = 83, delay_ms = 500, timing = "linear" }
+source = "windows.md E132: ScrollBarExpandBeginTime 0.40, ScrollBarContractBeginTime 0.50"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(HOVER_WITHIN).transition"
+value = { duration_ms = 83, delay_ms = 400, timing = "linear" }
+source = "windows.md E132: ScrollBarExpandBeginTime 0.40, ScrollBarContractBeginTime 0.50"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(HOVER_WITHIN).transition"
+value = { duration_ms = 83, delay_ms = 400, timing = "linear" }
+source = "windows.md E132: ScrollBarExpandBeginTime 0.40, ScrollBarContractBeginTime 0.50"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(NONE).transition"
+value = { duration_ms = 167, delay_ms = 500, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: ScrollBarExpandBeginTime 0.40, ScrollBarContractBeginTime 0.50"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).transition"
+value = { duration_ms = 167, delay_ms = 500, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: ScrollBarExpandBeginTime 0.40, ScrollBarContractBeginTime 0.50"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(HOVER_WITHIN).transition"
+value = { duration_ms = 167, delay_ms = 400, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: ScrollBarExpandBeginTime 0.40, ScrollBarContractBeginTime 0.50"
+
+[[entry]]
+row = "Windows E132"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(HOVER_WITHIN).transition"
+value = { duration_ms = 167, delay_ms = 400, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } }
+source = "windows.md E132: ScrollBarExpandBeginTime 0.40, ScrollBarContractBeginTime 0.50"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.body(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E133"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.body(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E133"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.track(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E133"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.track(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E133"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(NONE).fill"
+value = "none"
+source = "windows.md E133"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(NONE).fill"
+value = "none"
+source = "windows.md E133"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(NONE).stroke"
+value = "none"
+source = "windows.md E133"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(NONE).stroke"
+value = "none"
+source = "windows.md E133"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.segment(NONE).shadows"
+value = "none"
+source = "windows.md E133"
+
+[[entry]]
+row = "Windows E133"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.segment(NONE).shadows"
+value = "none"
+source = "windows.md E133"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.container(NONE).corners"
+value = 4.0
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.container(NONE).corners"
+value = 4.0
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.container(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.container(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.indicator(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.indicator(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "checkbox.indicator(NONE).focus"
+value = "none"
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "checkbox.indicator(NONE).focus"
+value = "none"
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.container(NONE).corners"
+value = 4.0
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.container(NONE).corners"
+value = 4.0
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.container(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.container(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.indicator(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.indicator(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "radio.indicator(NONE).focus"
+value = "none"
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "radio.indicator(NONE).focus"
+value = "none"
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.track(NONE).focus"
+value = "none"
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.track(NONE).focus"
+value = "none"
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "switch.thumb(NONE).shadows"
+value = "none"
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E134"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "switch.thumb(NONE).shadows"
+value = "none"
+source = "windows.md E134"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.track(NONE).stroke"
+value = "none"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.track(NONE).stroke"
+value = "none"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.active_track(NONE).stroke"
+value = "none"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.active_track(NONE).stroke"
+value = "none"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.active_track(NONE).corners"
+value = 2.0
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.active_track(NONE).corners"
+value = 2.0
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb(NONE).corners"
+value = 10.0
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb(NONE).corners"
+value = 10.0
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb(NONE).shadows"
+value = "none"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb(NONE).shadows"
+value = "none"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.thumb(NONE).focus"
+value = "none"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.thumb(NONE).focus"
+value = "none"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.tick(NONE).fill"
+value = "#00000072"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.tick(NONE).fill"
+value = "#ffffff8b"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.tick(DISABLED).fill"
+value = "#00000051"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.tick(DISABLED).fill"
+value = "#ffffff3f"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.tick(NONE; orientation=Horizontal).margin"
+value = { top = 4.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.tick(NONE; orientation=Horizontal).margin"
+value = { top = 4.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.tick(NONE; orientation=Vertical).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 4.0 }
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.tick(NONE; orientation=Vertical).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 4.0 }
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.tick(NONE; orientation=Horizontal).min_size[0]"
+value = 1.0
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.tick(NONE; orientation=Horizontal).min_size[0]"
+value = 1.0
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "slider.tick(NONE; orientation=Vertical).min_size[1]"
+value = 1.0
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "slider.tick(NONE; orientation=Vertical).min_size[1]"
+value = 1.0
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.track(NONE).stroke"
+value = "none"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.track(NONE).stroke"
+value = "none"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(NONE).stroke"
+value = "none"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).stroke"
+value = "none"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "scrollbar.thumb(NONE).shadows"
+value = "none"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "scrollbar.thumb(NONE).shadows"
+value = "none"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "progress_bar.fill(NONE).stroke"
+value = "none"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E135"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "progress_bar.fill(NONE).stroke"
+value = "none"
+source = "windows.md E135"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "splitter.grip(NONE).max_size"
+value = [4.0, 24.0]
+source = "windows.md E84, E135: 4 by 24 in every size of the splitter"
+
+[[entry]]
+row = "Windows E84"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "splitter.grip(NONE).max_size"
+value = [4.0, 24.0]
+source = "windows.md E84, E135: 4 by 24 in every size of the splitter"
+
+[[entry]]
+row = "Windows E136"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.helper_text(NONE).color"
+value = "#00000099"
+source = "windows.md E136: SystemBaseMediumColor"
+
+[[entry]]
+row = "Windows E136"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.helper_text(NONE).color"
+value = "#ffffff99"
+source = "windows.md E136: SystemBaseMediumColor"
+
+[[entry]]
+row = "Windows E136"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "input.helper_text(NONE).size_px"
+value = 14.0
+source = "windows.md E136: SystemBaseMediumColor"
+
+[[entry]]
+row = "Windows E136"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "input.helper_text(NONE).size_px"
+value = 14.0
+source = "windows.md E136: SystemBaseMediumColor"
+
+[[entry]]
+row = "Windows E136"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "text_area.helper_text(NONE).color"
+value = "#00000099"
+source = "windows.md E136: SystemBaseMediumColor"
+
+[[entry]]
+row = "Windows E136"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "text_area.helper_text(NONE).color"
+value = "#ffffff99"
+source = "windows.md E136: SystemBaseMediumColor"
+
+[[entry]]
+row = "Windows E136"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "text_area.helper_text(NONE).size_px"
+value = 14.0
+source = "windows.md E136: SystemBaseMediumColor"
+
+[[entry]]
+row = "Windows E136"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "text_area.helper_text(NONE).size_px"
+value = 14.0
+source = "windows.md E136: SystemBaseMediumColor"
+
+[[entry]]
+row = "Windows E136"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "caret.shape"
+value = "bar"
+source = "windows.md E136"
+
+[[entry]]
+row = "Windows E136"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "caret.shape"
+value = "bar"
+source = "windows.md E136"
+
+[[entry]]
+row = "Windows E136"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.text_selection.unfocused_background"
+value = "#00000000"
+source = "windows.md E136"
+
+[[entry]]
+row = "Windows E136"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.text_selection.unfocused_background"
+value = "#00000000"
+source = "windows.md E136"
+
+[[entry]]
+row = "Windows E136"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.text_selection.unfocused_foreground"
+value = "#000000e4"
+source = "windows.md E136"
+
+[[entry]]
+row = "Windows E136"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.text_selection.unfocused_foreground"
+value = "#ffffff"
+source = "windows.md E136"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.field(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.field(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.field(FOCUS_VISIBLE).focus.stroke.width"
+value = 2.0
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.field(FOCUS_VISIBLE).focus.stroke.width"
+value = 2.0
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.field(FOCUS_VISIBLE).focus.stroke.color"
+value = "#000000e4"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.field(FOCUS_VISIBLE).focus.stroke.color"
+value = "#ffffff"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.field(FOCUS_VISIBLE).focus.inner_stroke.width"
+value = 2.0
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.field(FOCUS_VISIBLE).focus.inner_stroke.width"
+value = 2.0
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.field(FOCUS_VISIBLE).focus.inner_stroke.color"
+value = "#ffffffb3"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.field(FOCUS_VISIBLE).focus.inner_stroke.color"
+value = "#ffffff0f"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.field(FOCUS_VISIBLE).focus.offset"
+value = 2.0
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.field(FOCUS_VISIBLE).focus.offset"
+value = 2.0
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.field(FOCUS_VISIBLE).focus.trigger"
+value = "keyboard_only"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.field(FOCUS_VISIBLE).focus.trigger"
+value = "keyboard_only"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.list(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.list(NONE).margin"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.list(NONE).max_size[1]"
+value = 504.0
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.list(NONE).max_size[1]"
+value = 504.0
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).fill"
+value = "none"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).fill"
+value = "none"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).stroke"
+value = "none"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).stroke"
+value = "none"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.item(NONE).shadows"
+value = "none"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.item(NONE).shadows"
+value = "none"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.edit_chevron(NONE).size"
+value = 12.0
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.edit_chevron(NONE).size"
+value = 12.0
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.edit_chevron(NONE).color"
+value = "#0000009e"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.edit_chevron(NONE).color"
+value = "#ffffffc5"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.placeholder(NONE).color"
+value = "#0000009e"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.placeholder(NONE).color"
+value = "#ffffffc5"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.placeholder(HOVER).color"
+value = "#0000009e"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.placeholder(HOVER).color"
+value = "#ffffffc5"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.placeholder(PRESSED).color"
+value = "#00000072"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.placeholder(PRESSED).color"
+value = "#ffffff87"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.placeholder(DISABLED).color"
+value = "#0000005c"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E137"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.placeholder(DISABLED).color"
+value = "#ffffff5d"
+source = "windows.md E137"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.item(NONE).stroke"
+value = "none"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.item(NONE).stroke"
+value = "none"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.bar(NONE).stroke"
+value = "none"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.bar(NONE).stroke"
+value = "none"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu_bar.item(NONE).stroke"
+value = "none"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu_bar.item(NONE).stroke"
+value = "none"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.icon(NONE).color"
+value = "#000000e4"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.icon(NONE).color"
+value = "#ffffff"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.icon(HOVER).color"
+value = "#000000e4"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.icon(HOVER).color"
+value = "#ffffff"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.icon(PRESSED).color"
+value = "#000000e4"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.icon(PRESSED).color"
+value = "#ffffff"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.icon(OPEN).color"
+value = "#000000e4"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.icon(OPEN).color"
+value = "#ffffff"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.icon(DISABLED).color"
+value = "#0000005c"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.icon(DISABLED).color"
+value = "#ffffff5d"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.icon(NONE).opacity"
+value = 1.0
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.icon(NONE).opacity"
+value = 1.0
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.icon(NONE).rendering_mode"
+value = "monochrome"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E138"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.icon(NONE).rendering_mode"
+value = "monochrome"
+source = "windows.md E138"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.container(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.container(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.container(NONE).focus"
+value = "none"
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.container(NONE).focus"
+value = "none"
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "list.highlight(NONE).stroke"
+value = "none"
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "list.highlight(NONE).stroke"
+value = "none"
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.container(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.container(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.container(NONE).focus"
+value = "none"
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.container(NONE).focus"
+value = "none"
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item(NONE).padding"
+value = { top = 0.0, right = 22.0, bottom = 0.0, left = 12.0 }
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item(NONE).padding"
+value = { top = 0.0, right = 22.0, bottom = 0.0, left = 12.0 }
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item(NONE).stroke"
+value = "none"
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item(NONE).stroke"
+value = "none"
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item_icon(NONE).color"
+value = "#000000e4"
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item_icon(NONE).color"
+value = "#ffffff"
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item_icon(DISABLED).color"
+value = "#0000005c"
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item_icon(DISABLED).color"
+value = "#ffffff5d"
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item_icon(NONE).opacity"
+value = 1.0
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item_icon(NONE).opacity"
+value = 1.0
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "sidebar.item_icon(NONE).rendering_mode"
+value = "monochrome"
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E139"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "sidebar.item_icon(NONE).rendering_mode"
+value = "monochrome"
+source = "windows.md E139"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.bar(NONE).padding"
+value = { top = 8.0, right = 0.0, bottom = 0.0, left = 8.0 }
+source = "windows.md E140; measured/windows-rows.md W-124"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.bar(NONE).padding"
+value = { top = 8.0, right = 0.0, bottom = 0.0, left = 8.0 }
+source = "windows.md E140; measured/windows-rows.md W-124"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "tab.close_button(NONE).corners"
+value = 4.0
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "tab.close_button(NONE).corners"
+value = 4.0
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button(NONE).fill"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button(NONE).fill"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button(NONE).stroke"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button(NONE).stroke"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button_icon(NONE).color"
+value = "#000000e4"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button_icon(NONE).color"
+value = "#ffffff"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button_icon(PRESSED).color"
+value = "#0000009e"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button_icon(PRESSED).color"
+value = "#ffffffc5"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button_icon(DISABLED).color"
+value = "#0000005c"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button_icon(DISABLED).color"
+value = "#ffffff5d"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button_icon(CHECKED).color"
+value = "#ffffff"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button_icon(CHECKED).color"
+value = "#000000"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button_icon(NONE).opacity"
+value = 1.0
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button_icon(NONE).opacity"
+value = 1.0
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.button_icon(NONE).rendering_mode"
+value = "monochrome"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.button_icon(NONE).rendering_mode"
+value = "monochrome"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.separator(NONE).fill"
+value = "#0000000f"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.separator(NONE).fill"
+value = "#ffffff15"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.separator(NONE).min_size[0]"
+value = 1.0
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.separator(NONE).min_size[0]"
+value = 1.0
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.separator(NONE).corners"
+value = 0.5
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.separator(NONE).corners"
+value = 0.5
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "toolbar.separator(NONE).margin"
+value = { top = 8.0, right = 2.0, bottom = 8.0, left = 2.0 }
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "toolbar.separator(NONE).margin"
+value = { top = 8.0, right = 2.0, bottom = 8.0, left = 2.0 }
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "breadcrumb.container(NONE).fill"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "breadcrumb.container(NONE).fill"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "breadcrumb.container(NONE).stroke"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "breadcrumb.container(NONE).stroke"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "breadcrumb.container(NONE).shadows"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "breadcrumb.container(NONE).shadows"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "breadcrumb.container(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "breadcrumb.container(NONE).padding"
+value = { top = 0.0, right = 0.0, bottom = 0.0, left = 0.0 }
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "breadcrumb.container(NONE).focus"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "breadcrumb.container(NONE).focus"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "breadcrumb.item(NONE).fill"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "breadcrumb.item(NONE).fill"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "breadcrumb.item(NONE).stroke"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "breadcrumb.item(NONE).stroke"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "badge.container(NONE; kind=Information).stroke"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "badge.container(NONE; kind=Information).stroke"
+value = "none"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.icon(NONE; kind=Information).opacity"
+value = 1.0
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.icon(NONE; kind=Information).opacity"
+value = 1.0
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "message.icon(NONE; kind=Information).rendering_mode"
+value = "palette"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E140"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "message.icon(NONE; kind=Information).rendering_mode"
+value = "palette"
+source = "windows.md E140"
+
+[[entry]]
+row = "Windows E141"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "expander.container(NONE).fill"
+value = "none"
+source = "windows.md E141"
+
+[[entry]]
+row = "Windows E141"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "expander.container(NONE).fill"
+value = "none"
+source = "windows.md E141"
+
+[[entry]]
+row = "Windows E141"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "card.container(NONE).focus"
+value = "none"
+source = "windows.md E141"
+
+[[entry]]
+row = "Windows E141"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "card.container(NONE).focus"
+value = "none"
+source = "windows.md E141"
+
+[[entry]]
+row = "Windows E141"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.close_button"
+value = false
+source = "windows.md E141"
+
+[[entry]]
+row = "Windows E141"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.close_button"
+value = false
+source = "windows.md E141"
+
+[[entry]]
+row = "Windows E141"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "dialog.window_margin"
+value = 0.0
+source = "windows.md E141"
+
+[[entry]]
+row = "Windows E141"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "dialog.window_margin"
+value = 0.0
+source = "windows.md E141"
+
+[[entry]]
+row = "Windows E142"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "window.title_bar(normal).min_size[1]"
+value = 31.0
+source = "measured/windows-rows.md W-124, W-105, measured at scale 1"
+
+[[entry]]
+row = "Windows E142"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "window.title_bar(normal).min_size[1]"
+value = 31.0
+source = "measured/windows-rows.md W-124, W-105, measured at scale 1"
+
+[[entry]]
+row = "Windows E142"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "window.title_bar(normal).stroke"
+value = "none"
+source = "measured/windows-rows.md W-124, W-105, measured at scale 1"
+
+[[entry]]
+row = "Windows E142"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "window.title_bar(normal).stroke"
+value = "none"
+source = "measured/windows-rows.md W-124, W-105, measured at scale 1"
+
+[[entry]]
+row = "Windows E142"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "window.title_place"
+value = "start"
+source = "measured/windows-rows.md W-124, W-105, measured at scale 1"
+
+[[entry]]
+row = "Windows E142"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "window.title_place"
+value = "start"
+source = "measured/windows-rows.md W-124, W-105, measured at scale 1"
+
+[[entry]]
+row = "Windows E99"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "window.title_bar(maximized).corners"
+value = "none"
+source = "windows.md E99: square corners when maximized"
+
+[[entry]]
+row = "Windows E99"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "window.title_bar(maximized).corners"
+value = "none"
+source = "windows.md E99: square corners when maximized"
+
+[[entry]]
+row = "Windows E143"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.view.foreground"
+value = "#000000e4"
+source = "windows.md E143"
+
+[[entry]]
+row = "Windows E143"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.view.foreground"
+value = "#ffffff"
+source = "windows.md E143"
+
+[[entry]]
+row = "Windows E143"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "colors.view.foreground_muted"
+value = "#0000009e"
+source = "windows.md E143"
+
+[[entry]]
+row = "Windows E143"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "colors.view.foreground_muted"
+value = "#ffffffc5"
+source = "windows.md E143"
+
+[[entry]]
+row = "Windows E143"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "layout.cursor_size_px"
+value = 32.0
+source = "windows.md E143"
+
+[[entry]]
+row = "Windows E143"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "layout.cursor_size_px"
+value = 32.0
+source = "windows.md E143"
+
+[[entry]]
+row = "Windows E143"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "typography.font_whole_pixels"
+value = false
+source = "windows.md E143"
+
+[[entry]]
+row = "Windows E143"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "typography.font_whole_pixels"
+value = false
+source = "windows.md E143"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "segmented_control.separator(NONE).fill"
+value = "none"
+source = "measured/windows-rows.md W-53: nothing between two items"
+
+[[entry]]
+row = "Windows E16"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "segmented_control.separator(NONE).fill"
+value = "none"
+source = "measured/windows-rows.md W-53: nothing between two items"
+
+[[entry]]
 row = "backlog 31"
 release = "0.8.4"
 preset = "kde-breeze"

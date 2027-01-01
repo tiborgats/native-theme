@@ -638,9 +638,10 @@ fn windows_11_states_what_it_has_read_of_the_new_widgets() {
             let container = &badge.container;
             assert_eq!(
                 container.stated,
-                PartStated::FILL | PartStated::CORNERS | padding,
+                PartStated::FILL | PartStated::STROKE | PartStated::CORNERS | padding,
                 "{at} {kind:?}"
             );
+            assert_eq!(container.stroke, Stroke::None, "{at} {kind:?}");
             assert_eq!(container.fill, Paint::Solid(srgb8(accent)), "{at} {kind:?}");
             assert_eq!(container.corners.radius, CornerRadius::Pill, "{at}");
             assert_eq!(container.min_size, [Some(16.0); 2], "{at}");
@@ -658,12 +659,25 @@ fn windows_11_states_what_it_has_read_of_the_new_widgets() {
             .zip(crumb)
         {
             let breadcrumb = theme.breadcrumb.parts(state);
-            assert_eq!(breadcrumb.container, PartStyle::default(), "{at}");
+            // Both state that they draw nothing of their own.
+            let nothing = PartStated::FILL | PartStated::STROKE;
             assert_eq!(
-                breadcrumb.item.stated,
-                PartStated::CORNERS | padding,
+                breadcrumb.container.stated,
+                nothing | PartStated::SHADOWS | PartStated::FOCUS | padding,
                 "{at} {state:?}"
             );
+            assert_eq!(
+                breadcrumb.item.stated,
+                nothing | PartStated::CORNERS | padding,
+                "{at} {state:?}"
+            );
+            for part in [&breadcrumb.container, &breadcrumb.item] {
+                assert_eq!(part.fill, Paint::None, "{at} {state:?}");
+                assert_eq!(part.stroke, Stroke::None, "{at} {state:?}");
+            }
+            assert_eq!(breadcrumb.container.shadows, None, "{at} {state:?}");
+            assert_eq!(breadcrumb.container.focus, None, "{at} {state:?}");
+            assert_eq!(breadcrumb.container.padding, Edges::ZERO, "{at} {state:?}");
             assert_eq!(breadcrumb.item.padding, Edges::symmetric(3.0, 1.0), "{at}");
             assert!(breadcrumb.item_label.stated.contains(TextStated::COLOR));
             assert_eq!(breadcrumb.item_label.color, srgb8(color), "{at} {state:?}");
@@ -791,7 +805,8 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
 }
 
 /// Design run 6's additions (C1 to C6): a preset other than `kde-breeze` and `adwaita` states none
-/// of them but the three exits `windows-11` has read (windows.md E18, E74, E75).
+/// of them but what `windows-11` has read: its three exits (windows.md E18, E74, E75), a dialog that
+/// may reach the window's edge (E141) and its fonts' baselines (windows-rows.md W-122).
 #[test]
 fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
     use crate::motion::Timing;
@@ -820,11 +835,14 @@ fn design_run_6_s_additions_are_unstated_in_the_other_presets() {
             assert_eq!(theme.popover.exit_transition, None, "{at}");
             assert_eq!(theme.combo_box.list_exit_transition, list, "{at}");
             assert_eq!(theme.dialog.exit_transition, dialog, "{at}");
-            assert_eq!(theme.dialog.window_margin, None, "{at}");
+            let windows = *preset == Preset::Windows11;
+            let margin = windows.then_some(0.0);
+            assert_eq!(theme.dialog.window_margin, margin, "{at}");
             assert_eq!(theme.dialog.width_from_content, None, "{at}");
             assert_eq!(theme.spinner.fade, None, "{at}");
-            assert_eq!(theme.typography.body.centre_baseline, None, "{at}");
-            assert_eq!(theme.typography.monospace.centre_baseline, None, "{at}");
+            let fonts = &theme.typography;
+            assert_eq!(fonts.body.centre_baseline.is_some(), windows, "{at}");
+            assert_eq!(fonts.monospace.centre_baseline.is_some(), windows, "{at}");
         }
     }
 }
