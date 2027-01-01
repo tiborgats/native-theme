@@ -279,7 +279,7 @@ pub fn transitions_unmapped(r: &ResolvedTheme) -> Vec<Unmapped> {
 /// track and thumb, a progress bar's fill. Every part and icon the widgets draw
 /// without motion mixes nothing, so where `r` was resolved for
 /// `MotionPreference::Full` any fade of it that names a property is named:
-/// a combo box's field, rows and arrow, a menu's panel, items, separators
+/// a drop-down's arrow and the box behind it, a menu's panel, items, separators
 /// and icons, a menu bar's bar and items, a segmented control's track, an
 /// expander's frame, header and arrow, a list's and a table's rows,
 /// highlight and focus frame, a radio button's dot, a splitter's handle, a
@@ -484,7 +484,7 @@ const POINTERS: [WidgetState; 3] = [WidgetState::NONE, WidgetState::HOVER, Widge
 /// a radio button's dot ([`RADIO_DOT`]), a message's box
 /// ([`MESSAGE_KINDS`]) and the parts only `iced_aw`'s widgets draw, read
 /// beside them.
-const STILL_PARTS: [((&str, &str), Part); 45] = [
+const STILL_PARTS: [((&str, &str), Part); 44] = [
     (
         (
             "input.step_button(NONE).transition",
@@ -541,17 +541,10 @@ const STILL_PARTS: [((&str, &str), Part); 45] = [
     }),
     (
         (
-            "combo_box.field(NONE).transition",
-            "combo_box.field(NONE).fades",
+            "combo_box.arrow_button(NONE).transition",
+            "combo_box.arrow_button(NONE).fades",
         ),
-        |r, s| r.combo_box.field(s),
-    ),
-    (
-        (
-            "combo_box.item(NONE).transition",
-            "combo_box.item(NONE).fades",
-        ),
-        |r, s| r.combo_box.item(s),
+        |r, s| r.combo_box.arrow_button(s),
     ),
     (
         (
@@ -1176,20 +1169,28 @@ mod tests {
         assert!(!transitions_unmapped(&r).contains(&Unmapped("slider.tick(NONE).transition")));
     }
 
-    /// A part whose look goes along its transition names none: kde-breeze's
-    /// segment of a segmented control (100 ms, K34). Without the code its
-    /// transition is named.
+    /// A part whose look goes along its transition names none, nor a fade of
+    /// its fill: a segment of a segmented control, a drop-down's field and
+    /// its rows. Without the code each is named.
     #[test]
-    fn a_part_that_moves_names_no_transition() {
-        let r = kde(MotionPreference::Full);
-        let moved = transitions_unmapped(&r);
-        for (home, part) in [(
-            "segmented_control.segment(NONE).transition",
-            r.segmented_control.segment(WidgetState::NONE),
-        )] {
-            assert!(part.transition.is_some_and(|t| t.duration_ms > 0), "{home}");
-            assert!(!moved.contains(&Unmapped(home)), "{home} in {moved:?}");
-        }
+    fn a_part_that_moves_names_neither() {
+        use native_theme::SegmentedControlRule;
+        let moving = |p: &dyn Fn() -> PartPatch| {
+            patched(
+                ThemePatch::new()
+                    .segmented_control(SegmentedControlRule::new().segment(p()))
+                    .combo_box(ComboBoxRule::new().field(p()).item(p())),
+            )
+        };
+        let still: Vec<Unmapped> = breeze_still().into_iter().map(Unmapped).collect();
+        let by_transition = moving(&|| {
+            let linear = hundred_ms(Timing::Linear);
+            PartPatch::new().transition(Some(linear))
+        });
+        assert_eq!(sorted(transitions_unmapped(&by_transition)), still);
+        let by_fade = moving(&|| fill_fade(hundred_ms(Timing::Linear)));
+        assert_eq!(sorted(transitions_unmapped(&by_fade)), still);
+        assert_eq!(fades_unmapped(&by_fade), []);
     }
 
     /// A transition of 100 ms on a linear curve, or on `timing`.

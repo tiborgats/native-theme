@@ -417,6 +417,18 @@ impl Look {
         }
     }
 
+    /// This look with the corners and their curve, the way its line lies and
+    /// the cut at its box of `shape`.
+    pub(crate) fn in_shape_of(self, shape: &Self) -> Self {
+        Self {
+            continuous: shape.continuous,
+            radii: shape.radii,
+            inset: shape.inset,
+            clip: shape.clip,
+            ..self
+        }
+    }
+
     /// This look with no shadow: its fill and line alone.
     #[cfg(test)]
     pub(crate) fn without_shadows(self) -> Self {

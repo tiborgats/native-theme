@@ -14,6 +14,7 @@ use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, kde, rend
 use crate::widgets::{Button, ButtonKind, Dialog};
 
 mod chosen;
+mod fading;
 mod frame;
 mod icons;
 mod rule;

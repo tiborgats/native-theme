@@ -10,6 +10,7 @@ use native_theme::{
 };
 
 use super::mark::MarkPaint;
+use crate::fade::{PartFades, PartMoves};
 use crate::opacity::{ink, undone};
 use crate::paint::bar::Bar;
 use crate::paint::{Look, paint_part};
@@ -204,6 +205,69 @@ impl RowLook {
         inset.width = inset.width.max(0.0);
         inset.height = inset.height.max(0.0);
         inset
+    }
+}
+
+/// How the rows of a view change their highlights, from one state's look to
+/// the next's.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RowMoves {
+    moves: PartMoves,
+    /// A row whose highlight draws something: its box and its corners are
+    /// those of a highlight on its way to one that draws nothing, which has
+    /// none of its own.
+    shape: Option<RowLook>,
+}
+
+impl RowMoves {
+    /// The changes of the rows `part`, by state, in `states`, its transition
+    /// and its fades stated at `homes` ([`PartMoves::of`]), `look` the row
+    /// drawn in a state; `None` where each is at once.
+    pub(crate) fn of<'l>(
+        r: &ResolvedTheme,
+        homes: (&'static str, &'static str),
+        states: &[WidgetState],
+        part: impl Fn(WidgetState) -> PartStyle,
+        look: impl Fn(WidgetState) -> Option<&'l RowLook>,
+    ) -> Option<Self> {
+        let moves = PartMoves::of(r, homes, states.iter().copied(), part)?;
+        let drawn = |state: &WidgetState| look(*state).filter(|row| row.look.draws());
+        Some(Self {
+            moves,
+            shape: states.iter().find_map(drawn).cloned(),
+        })
+    }
+
+    /// The changes alone, as [`PartFades::frame`] takes them.
+    pub(crate) fn moves(&self) -> &PartMoves {
+        &self.moves
+    }
+
+    /// Row `index` at `state` with its highlight on its way as `fades` has
+    /// it, `row` the row at rest in that state and `look` the one drawn in
+    /// any; `None` where it stands.
+    pub(crate) fn between<'l>(
+        &self,
+        fades: &PartFades,
+        (index, state): (usize, WidgetState),
+        row: &RowLook,
+        look: impl Fn(WidgetState) -> Option<&'l RowLook>,
+    ) -> Option<RowLook> {
+        let way = fades.look(index, Some(&self.moves), state, |state| {
+            look(state).unwrap_or(row).look.clone()
+        })?;
+        Some(match &self.shape {
+            Some(shape) if !row.look.draws() => RowLook {
+                look: way.in_shape_of(&shape.look),
+                margin: shape.margin,
+                corners: shape.corners,
+                ..row.clone()
+            },
+            _ => RowLook {
+                look: way,
+                ..row.clone()
+            },
+        })
     }
 }
 

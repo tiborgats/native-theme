@@ -27,10 +27,10 @@ use super::baseline::{Baseline, line_top};
 use super::button::Icon;
 use super::mark::{MarkPaint, Turn, Written};
 use super::paint_margin::PaintMargin;
-use super::row::{Label, RowLook, inside, menu_row_height, off_the_line, paint_row};
+use super::row::{Label, RowLook, RowMoves, inside, menu_row_height, off_the_line, paint_row};
 use super::scroll::{Scroll, ScrollLook, scroll_look, scroll_with};
 use super::text_field::{field_rings, state_mut, state_of};
-use crate::fade::FlagRuns;
+use crate::fade::{FlagRuns, PartFade, PartFades, PartMoves, ShownPart};
 use crate::focus_ring::{Focus, LastKey, RingLook, rings_stay};
 use crate::mapping::{padded_as, padding_inside, padding_with_sides};
 use crate::opacity::{ink, with_opacity};
@@ -138,6 +138,8 @@ pub(crate) struct ListLook {
     /// `ComboBoxInteraction::QComboBox`, whose view selects the current row,
     /// so `SELECTED` is that one's.
     pub(crate) chosen: Option<[RowLook; 3]>,
+    /// How a row changes its highlight; `None` at once.
+    moves: Option<RowMoves>,
     /// The bar at the start of the chosen row, `combo_box.selection_indicator`
     /// with `SELECTED`, in the states of `rows`.
     pub(crate) bars: [Option<Bar>; 3],
@@ -200,6 +202,8 @@ pub(crate) struct DropDownLook {
     pub(crate) states: [[[FieldLook; 3]; 3]; 2],
     /// `DISABLED`.
     pub(crate) disabled: FieldLook,
+    /// How the field's box changes its look; `None` at once.
+    field_moves: Option<PartMoves>,
     /// The focus ring at `FOCUSED` and at `FOCUS_VISIBLE`.
     pub(crate) rings: (Option<RingLook>, Option<RingLook>),
     /// The room between the field's edge and its text.
@@ -306,6 +310,35 @@ pub(crate) struct SwatchLook {
     /// `list.item_label(q)`'s colour, by the current row or another and the
     /// pointer on the row ([`POINTER`], the pressed one under it too).
     pub(crate) rows: [[RowLook; 3]; 2],
+    /// How a row changes its highlight; `None` at once.
+    moves: Option<RowMoves>,
+}
+
+/// The states a list's row is asked in: [`ROW`]'s, and each of them of the
+/// chosen row, a colour combo box's current one.
+fn row_states() -> [WidgetState; 6] {
+    let [rest, current, pressed] = ROW;
+    let chosen = WidgetState::SELECTED;
+    [
+        rest,
+        current,
+        pressed,
+        rest | chosen,
+        current | chosen,
+        pressed | chosen,
+    ]
+}
+
+/// The row of `state` among `rows`, in [`ROW`]'s order.
+fn row_in(rows: &[RowLook; 3], state: WidgetState) -> &RowLook {
+    let [rest, current, pressed] = rows;
+    if state.contains(WidgetState::PRESSED) {
+        pressed
+    } else if state.contains(WidgetState::HOVER) {
+        current
+    } else {
+        rest
+    }
 }
 
 impl SwatchLook {
@@ -350,10 +383,32 @@ impl SwatchLook {
                 row(current | WidgetState::HOVER | WidgetState::PRESSED)?,
             ])
         };
+        let rows = [rows(WidgetState::NONE)?, rows(WidgetState::SELECTED)?];
+        let moves = RowMoves::of(
+            r,
+            (
+                "list.highlight(NONE).transition",
+                "list.highlight(NONE).fades",
+            ),
+            &row_states(),
+            |state| r.list.highlight(state),
+            |state| Some(Self::row_of(&rows, state)),
+        );
         Ok(Some(Self {
             swatch,
-            rows: [rows(WidgetState::NONE)?, rows(WidgetState::SELECTED)?],
+            rows,
+            moves,
         }))
+    }
+
+    /// The row of `state`, `SELECTED` the current one's, among `rows`.
+    fn row_of(rows: &[[RowLook; 3]; 2], state: WidgetState) -> &RowLook {
+        let [other, current] = rows;
+        if state.contains(WidgetState::SELECTED) {
+            row_in(current, state)
+        } else {
+            row_in(other, state)
+        }
     }
 
     /// The room between a row's edge and its text, alone or over its box:
@@ -565,7 +620,21 @@ pub(crate) fn drop_down_look(r: &ResolvedTheme) -> Mapped<DropDownLook> {
         Ok([end(rest)?, end(hover)?, end(hover | pressed)?])
     };
     let open = WidgetState::OPEN;
+    let field_states = [no_focus, focused, by_key].into_iter().flat_map(|focus| {
+        POINTER
+            .into_iter()
+            .flat_map(move |pointer| [focus | pointer, focus | pointer | open])
+    });
     Ok(DropDownLook {
+        field_moves: PartMoves::of(
+            r,
+            (
+                "combo_box.field(NONE).transition",
+                "combo_box.field(NONE).fades",
+            ),
+            field_states.chain([WidgetState::DISABLED]),
+            |state| c.field(state),
+        ),
         edit_button: [edit_rest, edit_button(WidgetState::HOVER)?, edit_off],
         edit_end: [
             [edit_end(no_focus)?, edit_end(focused)?],
@@ -755,6 +824,18 @@ pub(super) fn menu_panel(r: &ResolvedTheme) -> PartStyle {
     panel
 }
 
+/// A list's rows in `state`: with `SELECTED` the `chosen` ones, where there
+/// are any.
+fn list_rows<'l>(
+    rows: &'l [RowLook; 3],
+    chosen: Option<&'l [RowLook; 3]>,
+    state: WidgetState,
+) -> &'l [RowLook; 3] {
+    chosen
+        .filter(|_| state.contains(WidgetState::SELECTED))
+        .unwrap_or(rows)
+}
+
 /// The open list of `r`. Where the theme states `combo_box.list(NONE)`:
 /// that panel, as wide as the field; rows `combo_box.item(q)` alone, their
 /// text `combo_box.item_label(q)` alone, as the popup's rows are no list
@@ -852,15 +933,38 @@ fn list_look(r: &ResolvedTheme) -> Mapped<ListLook> {
     let [above, _, below, _] = margin;
     let row_size = [item.max_size[1], item.min_size[1]]
         .map(|h| h.filter(|h| h.is_finite()).map(|h| h + above + below));
+    let rows = [
+        row(rest, rest_home)?,
+        row(current, current_home)?,
+        row(pressed, pressed_home)?,
+    ];
+    let homes = if stated {
+        (
+            "combo_box.item(NONE).transition",
+            "combo_box.item(NONE).fades",
+        )
+    } else {
+        ("menu.item(NONE).transition", "menu.item(NONE).fades")
+    };
+    let moves = RowMoves::of(
+        r,
+        homes,
+        &row_states(),
+        |state| {
+            if stated {
+                c.item(state)
+            } else {
+                r.menu.item(state)
+            }
+        },
+        |state| Some(row_in(list_rows(&rows, chosen.as_ref(), state), state)),
+    );
     Ok(ListLook {
+        moves,
         padding: padding_inside(&panel, Padding::new(line)),
         inner_radius: (look.radius() - line).max(0.0),
         panel: look,
-        rows: [
-            row(rest, rest_home)?,
-            row(current, current_home)?,
-            row(pressed, pressed_home)?,
-        ],
+        rows,
         chosen,
         bars: [bar(rest)?, bar(current)?, bar(pressed)?],
         row_padding,
@@ -937,6 +1041,31 @@ impl DropDownLook {
             .and_then(|by_pointer| by_pointer.get(pointer))
             .and_then(|by_focus| by_focus.get(focus))
             .cloned()
+    }
+
+    /// The state [`Self::field`]'s arguments stand for, as the theme is asked.
+    fn field_state(enabled: bool, open: bool, pointer: usize, focus: usize) -> WidgetState {
+        if !enabled {
+            return WidgetState::DISABLED;
+        }
+        let flags = [POINTER.get(pointer), FOCUS.get(focus)];
+        let flags = (flags.into_iter().flatten()).fold(WidgetState::NONE, |all, flag| all | *flag);
+        if open {
+            flags | WidgetState::OPEN
+        } else {
+            flags
+        }
+    }
+
+    /// The field's box in `state`, over `backdrop` ([`Self::field`]).
+    fn box_in(&self, state: WidgetState, backdrop: Option<Color>) -> Look {
+        let index_in = |flags: [WidgetState; 3]| {
+            (flags.iter().rposition(|flag| state.contains(*flag))).unwrap_or_default()
+        };
+        let enabled = !state.contains(WidgetState::DISABLED);
+        let open = state.contains(WidgetState::OPEN);
+        self.field(enabled, open, index_in(POINTER), index_in(FOCUS), backdrop)
+            .map_or_else(|| self.disabled.field.clone(), |look| look.field)
     }
 
     /// The arrow column's width: `combo_box.arrow_area_width`, else the
@@ -1239,6 +1368,8 @@ pub(crate) struct ListState<P: text::Paragraph> {
     marked: Cell<Option<usize>>,
     /// The box's choice [`Self::marked`] last began from.
     marked_from: Option<Option<usize>>,
+    /// The changes of highlight of the open list's rows.
+    fades: PartFades,
     /// The row the pointer was over at the last draw.
     pointed: Cell<Option<usize>>,
     /// The row the pointer was last on since the list opened, where it moves
@@ -1289,6 +1420,7 @@ impl<P: text::Paragraph> ListState<P> {
             current: Cell::new(None),
             marked: Cell::new(None),
             marked_from: None,
+            fades: PartFades::default(),
             pointed: Cell::new(None),
             lit: Cell::new(None),
             opened_on: None,
@@ -1320,6 +1452,7 @@ impl<P: text::Paragraph> ListState<P> {
         self.lit.set(None);
         self.pressed.set(None);
         self.chosen.set(None);
+        self.fades.clear();
         self.reveal = true;
         self.measured.clear();
         self.measure(texts, font, size, line);
@@ -1354,6 +1487,7 @@ impl<P: text::Paragraph> ListState<P> {
             .iter()
             .map(|content| P::with_text(line_text(content, size, line, font)).min_width())
             .collect();
+        self.fades.clear();
         self.widest = self.widths.iter().copied().fold(0.0, f32::max);
         self.measured = texts.to_vec();
     }
@@ -1416,6 +1550,8 @@ struct Rows<'b, Renderer: text::Renderer> {
     /// A colour combo box's rows, where the theme states them.
     colour_rows: Option<&'b SwatchLook>,
     current: &'b Cell<Option<usize>>,
+    /// The rows' changes of highlight.
+    fades: &'b mut PartFades,
     /// The row the pointer was over at the last draw.
     pointed: &'b Cell<Option<usize>>,
     /// [`ListState::lit`], under a rule by which the pointer [moves no
@@ -1438,7 +1574,7 @@ struct Rows<'b, Renderer: text::Renderer> {
     font: Renderer::Font,
 }
 
-impl<Renderer: text::Renderer> Rows<'_, Renderer> {
+impl<'b, Renderer: text::Renderer> Rows<'b, Renderer> {
     /// The row under `point` of rows laid out at `bounds`.
     fn row_at(&self, bounds: Rectangle, point: Point) -> Option<usize> {
         if !bounds.contains(point) {
@@ -1476,29 +1612,81 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
         }
     }
 
-    /// The look of row `index`, the pointer over it or not.
-    fn look(&self, index: usize, under: bool) -> Option<&RowLook> {
-        let pressed = self.pressed.get() == Some(index);
+    /// The state row `index` is asked in, the pointer `under` it or not:
+    /// with `SELECTED` the chosen one, a colour combo box's the current one.
+    fn state(&self, index: usize, under: bool) -> WidgetState {
+        let (selected, lit) = match self.colour_rows {
+            Some(_) => (self.is_current(index, under), under || self.is_lit(index)),
+            None => (
+                self.look.chosen.is_some() && self.selected == Some(index),
+                self.is_current(index, under) || self.is_lit(index),
+            ),
+        };
+        let [rest, current, pressed] = ROW;
+        let pointer = match (lit, self.pressed.get() == Some(index)) {
+            (false, _) => rest,
+            (true, false) => current,
+            (true, true) => pressed,
+        };
+        if selected {
+            pointer | WidgetState::SELECTED
+        } else {
+            pointer
+        }
+    }
+
+    /// The row's look in `state`.
+    fn look(&self, state: WidgetState) -> &RowLook {
         match self.colour_rows {
-            Some(colours) => {
-                let current = self.is_current(index, under);
-                let pointer = match (under || self.is_lit(index), pressed) {
-                    (false, _) => 0,
-                    (true, false) => 1,
-                    (true, true) => 2,
-                };
-                colours
-                    .rows
-                    .get(usize::from(current))
-                    .and_then(|row| row.get(pointer))
-            }
+            Some(colours) => SwatchLook::row_of(&colours.rows, state),
             None => {
-                let chosen = (self.look.chosen.as_ref()).filter(|_| self.selected == Some(index));
-                chosen
-                    .unwrap_or(&self.look.rows)
-                    .get(self.row_state(index, under))
+                let rows = list_rows(&self.look.rows, self.look.chosen.as_ref(), state);
+                row_in(rows, state)
             }
         }
+    }
+
+    /// How the rows change their highlights.
+    fn moves(&self) -> Option<&'b RowMoves> {
+        let (colours, look): (Option<&'b SwatchLook>, &'b ListLook) = (self.colour_rows, self.look);
+        match colours {
+            Some(colours) => colours.moves.as_ref(),
+            None => look.moves.as_ref(),
+        }
+    }
+
+    /// Row `index` of rows laid out at `bounds`.
+    fn place(&self, bounds: Rectangle, index: usize) -> Rectangle {
+        Rectangle {
+            x: bounds.x,
+            y: bounds.y + self.heights.top(index),
+            width: bounds.width,
+            height: self.heights.height(index),
+        }
+    }
+
+    /// The frame at `now` of the rows in `view`, the pointer on the row
+    /// `under`: whether another follows.
+    fn frame(
+        &mut self,
+        bounds: Rectangle,
+        view: &Rectangle,
+        under: Option<usize>,
+        now: Instant,
+    ) -> bool {
+        let Some(moves) = self.moves() else {
+            self.fades.clear();
+            return false;
+        };
+        let shown: Vec<ShownPart<'_>> = (0..self.texts.len())
+            .filter(|index| self.place(bounds, *index).intersection(view).is_some())
+            .map(|index| ShownPart {
+                index,
+                state: self.state(index, under == Some(index)),
+                moves: Some(moves.moves()),
+            })
+            .collect();
+        self.fades.frame(WidgetState::NONE, shown, now)
     }
 
     /// Whether row `index`, the pointer `under` it or not, is drawn as the
@@ -1653,6 +1841,11 @@ where
                     shell.capture_event();
                 }
             }
+            Event::Window(window::Event::RedrawRequested(now)) => {
+                if self.frame(bounds, viewport, under, *now) {
+                    shell.request_redraw();
+                }
+            }
             _ => {}
         }
     }
@@ -1682,18 +1875,17 @@ where
         };
         for (index, label) in self.labels.iter().enumerate() {
             let pad = self.centred(index);
-            let row = Rectangle {
-                x: bounds.x,
-                y: bounds.y + self.heights.top(index),
-                width: bounds.width,
-                height: self.heights.height(index),
-            };
+            let row = self.place(bounds, index);
             if row.intersection(viewport).is_none() {
                 continue;
             }
-            let Some(look) = self.look(index, under == Some(index)) else {
-                continue;
-            };
+            let asked = self.state(index, under == Some(index));
+            let look = self.look(asked);
+            let way = self.moves().and_then(|moves| {
+                moves.between(self.fades, (index, asked), look, |state| {
+                    Some(self.look(state))
+                })
+            });
             let state = self.row_state(index, under == Some(index));
             paint_row(
                 renderer,
@@ -1701,7 +1893,7 @@ where
                 *viewport,
                 frame,
                 self.look.inner_radius,
-                look,
+                way.as_ref().unwrap_or(look),
             );
             let mut color = look.text().map_or(style.text_color, ink);
             if let Some(colour) = self.swatches.colour(index) {
@@ -1993,6 +2185,7 @@ where
             current,
             marked,
             marked_from: _,
+            fades,
             pointed,
             lit,
             opened_on,
@@ -2056,6 +2249,7 @@ where
             },
             swatches,
             colour_rows,
+            fades,
             pointed,
             lit: (!gtk_edit && rule.is_some_and(Rule::keeps_the_current_row)).then_some(lit),
             current,
@@ -2638,6 +2832,8 @@ struct State<P: text::Paragraph> {
     measured_at: Option<f32>,
     /// The state the field was last drawn in: open, pointer, focus.
     drawn: Option<(bool, usize, usize)>,
+    /// The field's box's change of look.
+    fade: PartFade,
     list: ListState<P>,
 }
 
@@ -2651,6 +2847,7 @@ impl<P: text::Paragraph> State<P> {
             widths: Vec::new(),
             measured_at: None,
             drawn: None,
+            fade: PartFade::default(),
             list: ListState::new(),
         }
     }
@@ -2677,7 +2874,9 @@ impl<P: text::Paragraph> State<P> {
 /// `combo_box.chevron`'s size and stroke, in its colour of the state,
 /// centred in the column, else iced's chevron glyph. From right to left the
 /// arrow stands at the left, the label and the rows' texts at the right.
-/// The field stands `combo_box.field(NONE).margin` inside the drop-down's
+/// The field's box and a row's highlight go to another state's fill and line
+/// by the fades `combo_box.field` and `combo_box.item` state, else by their
+/// transition; all else of them changes at once. The field stands `combo_box.field(NONE).margin` inside the drop-down's
 /// box, none where unstated, as Breeze draws a plain `QComboBox`'s frame 1
 /// inside its widget (kde-more.md K250, K254); the whole box takes the
 /// pointer. It takes the focus as
@@ -3350,7 +3549,13 @@ where
             state.focus_index(),
         );
         (state.focus).come_and_go(event, &[rings_stay(self.look.rings)], shell);
-        if let Event::Window(window::Event::RedrawRequested(_)) = event {
+        if let Event::Window(window::Event::RedrawRequested(now)) = event {
+            let (open, pointer, focus) = drawn;
+            let shown = DropDownLook::field_state(self.enabled, open, pointer, focus);
+            let moves = self.look.field_moves.as_ref();
+            if state.fade.frame(moves, shown, *now) {
+                shell.request_redraw();
+            }
             state.drawn = Some(drawn);
         } else if state.drawn.is_some_and(|last| last != drawn) {
             shell.request_redraw();
@@ -3379,8 +3584,11 @@ where
         else {
             return;
         };
+        let shown = DropDownLook::field_state(self.enabled, state.list.open, pointer, focus);
+        let moves = self.look.field_moves.as_ref();
+        let way = (state.fade).look(moves, shown, |x| self.look.box_in(x, self.backdrop));
         crate::scale::with_widget(layout.bounds(), || {
-            paint_part(renderer, bounds, &look.field);
+            paint_part(renderer, bounds, way.as_ref().unwrap_or(&look.field));
         });
         let size = self.size(renderer);
         let line = self.look.line_box(size);

@@ -1,5 +1,85 @@
 use super::*;
 
+/// A highlight on its way to a row that draws none goes in its own box and
+/// its own corners, fainter; one on its way to a row that draws one takes
+/// that one's box at once. Without the code the going one is square and as
+/// wide as the row.
+#[test]
+fn a_highlight_goes_in_its_own_shape() -> Mapped<()> {
+    use iced_core::time::{Duration, Instant};
+    use native_theme::{Corners, Edges, Paint, Preset, Theme, ThemeContext, Timing, Transition};
+
+    use crate::fade::ShownPart;
+
+    let hover = WidgetState::HOVER;
+    let selected = WidgetState::SELECTED;
+    let part = |state: WidgetState| {
+        let mut part = PartStyle::default();
+        part.transition = Some(Transition {
+            duration_ms: 100,
+            delay_ms: 0,
+            timing: Timing::Linear,
+        });
+        part.stated = PartStated::TRANSITION;
+        if state == WidgetState::NONE {
+            return part;
+        }
+        let side = if state == hover { 4.0 } else { 2.0 };
+        part.fill = Paint::Solid(native_theme::Color::rgb(1.0, 0.0, 0.0));
+        part.corners = Corners::uniform(6.0);
+        part.margin = Edges::all(side);
+        part.stated |= PartStated::FILL
+            | PartStated::CORNERS
+            | PartStated::MARGIN_TOP
+            | PartStated::MARGIN_RIGHT
+            | PartStated::MARGIN_BOTTOM
+            | PartStated::MARGIN_LEFT;
+        part
+    };
+    let states = [WidgetState::NONE, hover, selected];
+    let [rest, lit, chosen] = states.map(|state| RowLook::of(&part(state), "test", None));
+    let rows = [rest?, lit?, chosen?];
+    let row = |state: WidgetState| {
+        let [rest, lit, chosen] = &rows;
+        Some(if state == hover {
+            lit
+        } else if state == selected {
+            chosen
+        } else {
+            rest
+        })
+    };
+    let r = Theme::preset(Preset::KdeBreeze).resolve(&ThemeContext::light());
+    let homes = ("test.transition", "test.fades");
+    let Some(moves) = RowMoves::of(&r, homes, &states, part, row) else {
+        panic!("no motion");
+    };
+    let start = Instant::now();
+    let whole = Rectangle::new(iced_core::Point::ORIGIN, iced_core::Size::new(100.0, 30.0));
+    for (to, side, alpha) in [(WidgetState::NONE, 4.0, 0.5), (selected, 2.0, 1.0)] {
+        let mut fades = PartFades::default();
+        for (ms, state) in [(0, hover), (100, to), (150, to)] {
+            let shown = ShownPart {
+                index: 0,
+                state,
+                moves: Some(moves.moves()),
+            };
+            let now = start + Duration::from_millis(ms);
+            let _ = fades.frame(WidgetState::NONE, [shown], now);
+        }
+        let own = row(to).unwrap_or(&rows[0]);
+        let Some(way) = moves.between(&fades, (0, to), own, row) else {
+            panic!("{to:?}: not on its way");
+        };
+        assert_eq!(way.highlight().radius(), 6.0, "{to:?}");
+        assert!(way.corners, "{to:?}");
+        assert_eq!(way.highlight_box(whole).x, side, "{to:?}");
+        let fill = way.highlight().fill().map(|fill| fill.a);
+        assert!(fill.is_some_and(|a| (a - alpha).abs() < 1e-3), "{fill:?}");
+    }
+    Ok(())
+}
+
 /// A bar 6 across and 100 long whose own corners are 2, in a frame of
 /// corners of 10: the part drawn on the roomier rectangle, the strip of 2 on
 /// the bar's other side, and what the strip is drawn on, shortened by 2 at
