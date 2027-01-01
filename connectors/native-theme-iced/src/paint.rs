@@ -30,6 +30,8 @@ pub(crate) mod bar;
 pub(crate) mod form;
 pub(crate) mod pixels;
 
+use self::pixels::whole_length;
+
 /// What [`paint_part`] draws of a part, read from its style
 /// ([`Look::of`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -220,6 +222,29 @@ impl Look {
                 .map(|width| under_line(width, *align, self.inset)),
             None => [0.0; 4],
         }
+    }
+
+    /// This look with its line, where it is one all round, a whole number of
+    /// physical pixels wide ([`whole_length`]), as a line with sides of its
+    /// own is drawn; `None` where it is as it stands.
+    fn on_whole_pixels(&self) -> Option<Self> {
+        let Some(Lines::Uniform {
+            width,
+            color,
+            align,
+        }) = &self.line
+        else {
+            return None;
+        };
+        let whole = whole_length(*width);
+        (whole != *width).then(|| Self {
+            line: Some(Lines::Uniform {
+                width: whole,
+                color: *color,
+                align: *align,
+            }),
+            ..self.clone()
+        })
     }
 
     /// The look of a style function's answer: its fill `background`, its
@@ -1135,6 +1160,10 @@ fn paint_part_cut<Renderer: iced_core::Renderer>(
     {
         return false;
     }
+    // iced's shader puts the box on whole pixels, its border as wide as it
+    // is handed.
+    let whole = look.on_whole_pixels();
+    let look = whole.as_ref().unwrap_or(look);
     // An inner shadow lies between the fill and the line.
     let one_shape = inner.is_empty() && look.line_is_fill();
     // A style function's fill and line, under no raster rule of the theme,

@@ -250,6 +250,55 @@ fn a_line_beside_a_continuous_corner_is_whole_pixels() -> TestResult {
     Ok(())
 }
 
+/// WinUI's button has a darker bottom edge at rest and one line all round
+/// while pressed: a side of 1 is as many whole pixels in both, 1 at 1.25
+/// and 2 at 1.5, the fill beside it. iced drew the line all round 1.25 and
+/// 1.5 pixels wide.
+#[test]
+fn a_line_all_round_is_as_wide_as_one_with_sides() -> TestResult {
+    let black = Model::new(0.0, 0.0, 0.0, 1.0);
+    // Its edges on whole pixels: 15 to 65 at 1.25, 18 to 78 at 1.5.
+    let bounds = Rectangle {
+        x: 12.0,
+        y: 12.0,
+        ..BOUNDS
+    };
+    for (scale, from, to, wide) in [(1.25, 15, 65, 1), (1.5, 18, 78, 2)] {
+        for foot in [black, EDGE] {
+            let sides = [black, black, foot, black];
+            let of_part = Look::of(&lined([1.0; 4], sides, StrokeAlign::Inside), "test", None)?;
+            let border = Border {
+                width: 1.0,
+                color: Color::BLACK,
+                radius: 4.0.into(),
+            };
+            let (fill, align) = (Some(to_color(FILL).into()), LineAlign::Inside);
+            let of_style = Look::of_style(fill, border, Arc::from([]), align);
+            let looks = [Some(of_part), (foot == black).then_some(of_style)];
+            for (look, backend) in (looks.iter().flatten())
+                .flat_map(|look| both_renderers().into_iter().map(move |b| (look, b)))
+            {
+                let drawn = painted(backend, scale, bounds, |renderer| {
+                    with_scale(Some(scale), || paint_part(renderer, bounds, look));
+                })?;
+                let at = format!("{backend} at {scale}, {foot:?}");
+                let middle = drawn.row[40];
+                assert!(middle[2] > 250, "{at}: {middle:?}");
+                let all = |pixels: &[[u8; 3]], want: [u8; 3]| {
+                    let alike = (pixels.iter().flatten())
+                        .zip(want.iter().cycle())
+                        .all(|(a, b)| a.abs_diff(*b) <= 2);
+                    assert!(alike, "{at}: {pixels:?}, not {want:?}");
+                };
+                all(&drawn.row[from..from + wide], [0; 3]);
+                all(&drawn.row[from + wide..to - wide], middle);
+                all(&drawn.row[to - wide..to], [0; 3]);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A shadow round a continuous corner is cut by that curve: over an opaque
 /// layer 2 wider all round, the pixels the curve crosses are opaque, which
 /// a circle's cut-out would leave open.
