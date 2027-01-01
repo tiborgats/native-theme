@@ -833,7 +833,7 @@ reason = "GTK's text widgets mark no found text"
 presets = ["adwaita"]
 properties = ["timings.row_reveal_extra_ms"]
 row = "measured/gnome-rows.md GN-83.22"
-reason = "a partly shown row moves into view at the click itself: nothing is waited for, which the field cannot say"
+reason = "a partly shown row moves into view at the click itself: nothing is waited for. The field adds to the double-click interval, so 0 would say a wait of 400 ms"
 
 [[reason]]
 presets = ["adwaita"]
