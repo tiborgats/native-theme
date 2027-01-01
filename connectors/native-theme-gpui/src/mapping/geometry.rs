@@ -65,7 +65,7 @@
 //! displace `foreground`: [`input`], [`text_area`], [`text_area_xsmall`],
 //! [`list_item`], [`radio`], [`select`], [`combobox`], [`accordion_title`] and
 //! [`title_bar`], whose bar upstream labels with it before it
-//! refines, its window controls inheriting it (`title_bar.rs:522-525`); [`dialog_title`]
+//! refines, its window controls inheriting it (`title_bar.rs:531-534`); [`dialog_title`]
 //! and [`toolbar`] displace nothing (`dialog/title.rs:39-46` and
 //! `toolbar.rs:243-257` set no colour). They carry it so a source that
 //! states a colour of its own is honoured rather than silently overridden.
@@ -759,12 +759,12 @@ builders! {
     ///
     /// The colour is carried for the same reason as [`list_item`]: upstream
     /// labels the trigger with `foreground` through `input_style`
-    /// (`src/input/input.rs:218`, applied at `select.rs:569`) before applying
+    /// (`src/input/input.rs:214`, applied at `select.rs:678`) before applying
     /// this refinement, and dims a disabled one by an opacity, which
     /// [`combo_box_fill`] replaces with the platform's own and its text
     /// colour (gpui-component 1.2.0 select.rs, `Render for SelectState`).
     select -> StyleRefinement;
-    /// `Combobox` (`src/combobox.rs:1027-1043` → `:1044`): [`select`]'s
+    /// `Combobox` (`src/combobox.rs:1084-1100` → `:1101`): [`select`]'s
     /// metrics, and `combo_box.label(NONE)`'s font, its colour included.
     ///
     /// The metrics are the height and the padding sides, and the right side

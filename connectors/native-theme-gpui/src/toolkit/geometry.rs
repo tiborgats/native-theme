@@ -3214,7 +3214,7 @@ mod tests {
     /// earlier and dims the disabled state by an opacity or on a child, an
     /// open accordion title and the title bar with `foreground` and no
     /// disabled colour at all, and a dialog's title and a toolbar with nothing
-    /// at all (`title_bar.rs:522-525`, `dialog/title.rs:39-46`,
+    /// at all (`title_bar.rs:531-534`, `dialog/title.rs:39-46`,
     /// `toolbar.rs:243-257`) -- so where a theme states a colour of its own
     /// for one of them, the element is painted with it instead of silently
     /// keeping the window's.
