@@ -1236,6 +1236,16 @@ impl ChromeIcon {
         matches!(self, Self::Raster(..))
     }
 
+    /// This icon on a disabled button: one whose one colour is its own as a
+    /// mask, in the button's disabled colour as its other icons are, since an
+    /// image would stay in its full colour; one in several colours stays one.
+    pub(crate) fn disabled(self) -> Self {
+        match self {
+            Self::Raster(name, RasterIcon(_, Some(svg))) => Self::Loaded(name, svg),
+            other => other,
+        }
+    }
+
     /// This icon for a widget that takes an `Icon` and nothing else -- a
     /// `Toggle`'s, a `CommandItem`'s, an `Alert`'s, a `StepperItem`'s, a
     /// `SidebarMenuItem`'s, a `Button`'s icon beside its label

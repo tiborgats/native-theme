@@ -14605,7 +14605,8 @@ pub(crate) struct IconButton<'a> {
 /// (`Showcase::role_chrome_icon`), at `toolbar.button_icon(NONE).size`, the icon
 /// recording its bounds as the element `listed_icon`. Where the set has no
 /// icon for the role the button shows `name` instead -- never another set's
-/// icon. A button given `on_click` is a switch (the edit-mode one,
+/// icon; a disabled one shows an icon whose one colour is its own in the
+/// button's (`ChromeIcon::disabled`). A button given `on_click` is a switch (the edit-mode one,
 /// `Showcase::basic_edit`): while `selected` it is shown selected and refined
 /// by `geometry::toolbar_button_checked` after its other refinements. A
 /// `disabled` one is gpui-component's disabled Button, refined by
@@ -14632,6 +14633,11 @@ pub(crate) fn icon_button(
         WidgetState::CHECKED
     } else {
         WidgetState::NONE
+    };
+    let off = disabled.then(|| (drawn.0.clone().disabled(), drawn.1.clone()));
+    let drawn = match &off {
+        Some(off) => off,
+        None => drawn,
     };
     let icon = role_glyph_of(drawn);
     // Under a native theme, the theme-drawn toolbar Button: its body, label
