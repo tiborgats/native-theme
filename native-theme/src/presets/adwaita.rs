@@ -2488,7 +2488,8 @@ const TREE_ARROW_GAP: f32 = 4.0;
 /// ([`BUTTON_ARROW_MARK_LINE`]), 1 lower.
 // `tree.arrow`, `tree.arrow_shape`: gnome-rows.md GN-95.3 (measured): open 10.2 x 6.2, 2.9 from
 // the left of the box of 16 x 18 and 6.9 from its top, closed 6.2 x 10.1 at 5.9 and 3.9, each 1
-// off the square's middle to where it points; 0.4385 = 0.376 + 1 / 16, 0.6875 = 0.625 + 1 / 16
+// off the square's middle to where it points; the path of fits.md M4, (0.251, 0.376), (0.5, 0.625),
+// (0.749, 0.376), as large, 1 / 16 lower: 0.4385 = 0.376 + 1 / 16, 0.6875 = 0.625 + 1 / 16
 const TREE_ARROW_SIZE: f32 = 16.0;
 const TREE_ARROW_MARK_LINE: [[f32; 2]; 3] = [[0.251, 0.4385], [0.5, 0.6875], [0.749, 0.4385]];
 
@@ -6944,8 +6945,8 @@ fn tree(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> TreeWi
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            // gnome-rows.md GN-95.3 (measured): insensitive the arrow at 0.5, under high contrast
-            // at 0.4
+            // `tree.arrow` DISABLED: gnome-rows.md GN-95.3 (measured): insensitive the arrow at
+            // 0.5, under high contrast at 0.4; platform-facts.md (§2.1.6) `disabled_opacity`
             [IconProp::Color(layer_of(
                 c.window_foreground,
                 roles.disabled_opacity,

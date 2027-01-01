@@ -443,6 +443,8 @@ pub fn ruled_style(
         ("menu_bar", "item") => Styled::Part(theme.menu_bar.item(q.style()?)),
         ("menu_bar", "item_label") => Styled::Text(theme.menu_bar.item_label(q.style()?)),
         ("tree", "row") => Styled::Part(theme.tree.row(q.style()?)),
+        ("tree", "highlight") => Styled::Part(theme.tree.highlight(q.style()?)),
+        ("tree", "selection_indicator") => Styled::Part(theme.tree.selection_indicator(q.style()?)),
         ("tree", "item_label") => Styled::Text(theme.tree.item_label(q.style()?)),
         ("tree", "arrow") => Styled::Icon(theme.tree.arrow(q.style()?)),
         ("tree", "arrow_button") => Styled::Part(theme.tree.arrow_button(q.style()?)),
