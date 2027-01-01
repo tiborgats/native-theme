@@ -4304,7 +4304,8 @@ impl Look {
     }
 
     /// Whether the table keeps its selection itself: given [`Table::selection`] where the theme
-    /// states `list.interaction` `QtItemView`; where not, the application's `selected` stands.
+    /// states `list.interaction` `QtItemView`, and one of rows under `GtkListBox`, `NsTableView`
+    /// and `WinUiListView`; where not, the application's `selected` stands.
     #[must_use]
     pub fn keeps_selection(&self) -> bool {
         self.mode.is_some()
@@ -4312,8 +4313,8 @@ impl Look {
 
     /// The rows the table keeps selected ([`Table::selection`] `Row` or `Rows`), by their
     /// `TableRow::index`, as this pass leaves them, from the first: read once the body is laid,
-    /// a press's choice included. None where the table selects columns or nothing, keeps no
-    /// selection, or the theme states no Qt item view.
+    /// a press's choice included. None where the table selects columns or nothing or keeps no
+    /// selection ([`Self::keeps_selection`]).
     #[must_use]
     pub fn selected_rows(&self) -> Vec<usize> {
         match self.mode {

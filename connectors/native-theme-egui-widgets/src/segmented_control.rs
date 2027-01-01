@@ -63,7 +63,9 @@ pub(crate) mod boxes;
 /// * where the theme's `context.direction` is `Rtl` the first segment lies on the right, and Tab
 ///   still goes from the first to the last;
 /// * the row is a `RadioGroup` for AccessKit and each segment a `RadioButton` and a focus stop,
-///   which Space chooses on its release; Enter does nothing to it and passes on. The control's
+///   which Space chooses on its release; Enter does nothing to it and passes on. Where the theme
+///   states `button.interaction` `GtkButton` both choose it at their press, once while held, and a
+///   press of the pointer gives it the focus (gnome-rows.md GN-89.25). The control's
 ///   `Response` holds them all, marked changed when a click moved the selection.
 /// * it has no `.enabled(..)`: under `ui.add_enabled(false, ..)` the track, the dividers, the
 ///   segments and the labels are drawn as the theme states them for `DISABLED` (and

@@ -58,7 +58,8 @@ pub(super) fn look(ui: &egui::Ui, id: Id, state: WidgetState) -> WidgetState {
     let hovered = state.contains(WidgetState::HOVER);
     let left = ctx.data(|d| d.get_temp::<Id>(key)) == Some(id);
     let moved = ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO);
-    if hovered || !left && !(moved && super::pointer_in(ui)) {
+    let leaves = moved && super::pointer_in(ui);
+    if hovered || !(left || leaves) {
         forget_left(ctx);
         return state;
     }

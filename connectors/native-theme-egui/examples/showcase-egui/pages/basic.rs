@@ -821,7 +821,7 @@ fn checkboxes(reg: &mut Registry, atlas: &OldAtlas, ui: &mut egui::Ui) {
 /// The Radio buttons group: the companion crate's radio button
 /// (docs/archive/todo_egui-widgets-spec.md §4.8): egui's, in `RoleVariant::Selected` while selected as
 /// on the Selection page, its dot `radio.dot(NONE).min_size[0]` across where the theme states
-/// one.
+/// one. The two are one group (`RadioButton::group`), whose arrows choose under GNOME.
 fn radios(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
     let normal = RoleVariant::Normal;
     heading(reg, ui, "basic.radios.heading", "Radio buttons");
@@ -840,7 +840,8 @@ fn radios(reg: &mut Registry, state: &mut DemoState, ui: &mut egui::Ui) {
         };
         let r = demo::widget(reg, ui, Role::Radio, variant, "RadioButton", |ui| {
             let text = demo::lined(ui, label, egui::TextStyle::Body);
-            ui.add(RadioButton::new(selected, text))
+            let group = egui::Id::unique("basic.radios");
+            ui.add(RadioButton::new(selected, text).group(group))
         });
         reg.tag(id, &r);
         let names = [
