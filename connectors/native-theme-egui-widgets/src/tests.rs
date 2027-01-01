@@ -64,6 +64,7 @@ mod group_box_mnemonic;
 #[cfg(feature = "tables")]
 mod hebrew_title;
 mod indicator;
+mod kept_widths;
 mod keys;
 mod layers;
 mod line_field;

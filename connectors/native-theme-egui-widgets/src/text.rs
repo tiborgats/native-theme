@@ -219,14 +219,30 @@ pub(crate) enum QtWidth {
     Advance,
 }
 
-/// The widths [`qt_width`] measured in the last pass and in this one, by rule, faces (their names
-/// and the first one's data), size, scale and text: a text measured in neither is shaped again, so
-/// the store holds the texts of two passes at most, as egui's own cache of laid texts.
+/// The widths [`qt_width`] measured in the last pass and in this one, by rule, faces (the names
+/// and the data of the whole family's), size, scale and text: a text measured in neither is
+/// shaped again, so the store holds the texts of two passes at most, as egui's own cache of laid
+/// texts.
 #[derive(Clone, Default)]
 struct Measured {
     pass: u64,
     now: std::collections::HashMap<egui::Id, Option<f32>>,
     last: std::collections::HashMap<egui::Id, Option<f32>>,
+}
+
+/// The key of a `Context`'s [`Measured`].
+fn measured_id() -> egui::Id {
+    egui::Id::unique("native_theme_egui_widgets::text::Measured")
+}
+
+/// How many widths `ctx` keeps of the pass [`qt_width`] was last called in, and how many of the
+/// pass before it that nothing has asked for again.
+#[cfg(test)]
+pub(crate) fn kept_widths(ctx: &egui::Context) -> [usize; 2] {
+    ctx.data_mut(|d| {
+        let measured = d.get_temp_mut_or_default::<Measured>(measured_id());
+        [measured.now.len(), measured.last.len()]
+    })
 }
 
 /// Whether the theme installed in `ctx` states that texts are measured as Qt measures them
@@ -252,15 +268,23 @@ pub(crate) fn qt_width(
     if !qt_metrics(ctx) {
         return None;
     }
-    // the faces by their names and the first one by its data too, which an application may
-    // replace under the same name, in a family of the `Context`'s definitions or one an atlas
-    // named
+    // the faces by their names, and each by its data too, which an application may replace under
+    // the same name: where its bytes lie, which every `FontData` of them shares, a family an
+    // atlas named having new ones at each call, and what of it a width depends on
     let defs = native_theme_egui::fonts::family_definitions(ctx, &font.family)?;
     let faces = defs.families.get(&font.family)?.clone();
-    let data = Arc::as_ptr(defs.font_data.get(faces.first()?)?);
+    let data: Vec<_> = faces
+        .iter()
+        .filter_map(|name| defs.font_data.get(name))
+        .map(|data| {
+            let tweak = &data.tweak;
+            let bytes = data.bytes().as_ptr();
+            (bytes, data.index, tweak.scale.to_bits(), &tweak.coords)
+        })
+        .collect();
     let scale = ctx.pixels_per_point();
     let key = egui::Id::unique((rule, faces, data, font, scale.to_bits(), text));
-    let store = egui::Id::unique("native_theme_egui_widgets::text::Measured");
+    let store = measured_id();
     let pass = ctx.cumulative_pass_nr();
     let known = ctx.data_mut(|d| {
         let measured = d.get_temp_mut_or_default::<Measured>(store);
