@@ -2778,7 +2778,8 @@ fn a_palette_s_surfaces_are_the_controls() {
 /// Under a palette a menu's shortcut and heading take its muted text, the
 /// destructive button its red, at a quarter as the tint from macOS 26 on, and a
 /// tab's and a segment's pressed or selected fill lies as far from the surface
-/// towards the text as the preset's from its button's fill. Kept, AppKit's
+/// towards the text as the preset's from its button's fill; a tab at rest and
+/// the segmented control's track are the text at the preset's alpha. Kept, AppKit's
 /// quarter-strength white and its greys would letter and fill another theme's
 /// grounds. Under Increase Contrast the fills keep the looks measured there.
 #[test]
@@ -2851,6 +2852,23 @@ fn a_palette_letters_the_menu_the_tabs_and_the_destructive_button() {
             if let Some(want) = want {
                 assert!(within(got, want, 1), "{at} {name}: {got:?}");
             }
+        }
+        let layer = match preset {
+            Preset::MacosMonterey => 0x0d,
+            _ => 0x13,
+        };
+        for (name, got) in [
+            ("tab", tab(none)),
+            (
+                "segmented track",
+                solid(&theme.segmented_control.track(none).fill),
+            ),
+        ] {
+            assert_eq!(
+                got.map(Color::to_srgb8),
+                Some([0x20, 0x18, 0x10, layer]),
+                "{at} {name}"
+            );
         }
         for (name, label, own) in [
             ("tab", theme.tab.label(selected).color, tab_on.is_some()),

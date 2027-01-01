@@ -1604,6 +1604,14 @@ fn a_palette_recolours_the_widgets_of_its_colours() {
             "{scheme:?} pressed toggle"
         );
         assert_eq!(
+            solid(&theme.segmented_control.segment(WidgetState::SELECTED).fill),
+            Some(match scheme {
+                Scheme::Light => p.view_bg,
+                Scheme::Dark => p.foreground.mul_alpha(DARK.segment_selected.a),
+            }),
+            "{scheme:?} selected toggle"
+        );
+        assert_eq!(
             theme.input.placeholder(none).color,
             layer_of(p.foreground, DIM_OPACITY)
         );

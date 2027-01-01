@@ -7,8 +7,8 @@
 use std::path::PathBuf;
 
 use native_theme::{
-    Color, ListQuery, Paint, Palette, Preset, ResolvedTheme, Scheme, Stroke, Theme, ThemeContext,
-    WidgetState,
+    Color, ListQuery, Paint, Palette, Preset, ResolvedTheme, Scheme, StatusKind, StatusQuery,
+    Stroke, Theme, ThemeContext, WidgetState,
 };
 
 /// A test's result.
@@ -88,6 +88,67 @@ fn a_status_text_is_readable_on_every_palette_s_colour() -> TestResult {
                 if *preset != Preset::Material3 && contrast(own) >= 4.5 {
                     assert_eq!(text, own, "{over}");
                 }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Kirigami moves a badge's text towards its fill through the colours between
+/// the two: over Tokyo Night Day's warning that would be a light blue at 1.56.
+#[test]
+fn a_kde_badge_s_text_is_readable_on_every_palette() -> TestResult {
+    for name in Palette::BUNDLED_NAMES {
+        let palette = Palette::from_name(name).ok_or("a bundled name without a palette")?;
+        let ctx = ThemeContext::default().with_scheme(palette.scheme);
+        let window = palette.window_bg;
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_palette(palette)
+            .resolve(&ctx);
+        for kind in [
+            StatusKind::Error,
+            StatusKind::Warning,
+            StatusKind::Success,
+            StatusKind::Information,
+        ] {
+            let query = StatusQuery::from(kind);
+            let fill = solid(&theme.badge.container(query).fill)
+                .ok_or("a badge without a fill")?
+                .composite_over(window);
+            let ratio = theme.badge.label(query).color.contrast_ratio(fill);
+            assert!(ratio >= 4.5, "{name} {kind:?}: {ratio}");
+        }
+    }
+    Ok(())
+}
+
+/// The shades libadwaita and Kirigami give a link of the palette's link are
+/// readable on every palette or are not drawn: Kirigami's pressed one, half
+/// as light, would stand on Dracula's window at 1.33.
+#[test]
+fn a_link_s_shade_is_readable_or_the_palette_s_link() -> TestResult {
+    for name in Palette::BUNDLED_NAMES {
+        let palette = Palette::from_name(name).ok_or("a bundled name without a palette")?;
+        let ctx = ThemeContext::default().with_scheme(palette.scheme);
+        for preset in [Preset::Adwaita, Preset::KdeBreeze, Preset::Windows11] {
+            let theme = Theme::preset(preset)
+                .with_palette(palette.clone())
+                .resolve(&ctx);
+            for state in [
+                WidgetState::HOVER,
+                WidgetState::PRESSED,
+                WidgetState::VISITED,
+            ] {
+                let text = theme.link.label(state).color;
+                let least = [palette.window_bg, palette.view_bg]
+                    .map(|ground| text.contrast_ratio(ground))
+                    .into_iter()
+                    .fold(f32::INFINITY, f32::min);
+                assert!(
+                    least >= 4.5 || text == palette.link,
+                    "{}+{name} {state:?}: {least}",
+                    preset.as_str()
+                );
             }
         }
     }

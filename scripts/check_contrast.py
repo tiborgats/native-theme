@@ -224,6 +224,7 @@ TEXT_SLOTS = {
     "foreground": "colors.window.foreground",
     "foreground_muted": "colors.window.foreground_muted",
     "link": "colors.link",
+    "caret": "colors.caret",
     "error": "colors.error.fill",
     "warning": "colors.warning.fill",
     "success": "colors.success.fill",
@@ -596,7 +597,8 @@ class Judge:
     def is_layer(self, theme: Theme, row: Row, slot: str, states: frozenset[str], level: int) -> bool:
         """The text is the slot's, or its colour at no less than the alpha the
         preset's text has there, and each fill that is not one of the own pair's ground is a
-        colour of the palette at the alpha of the preset's fill there."""
+        colour of the palette at the alpha of the preset's fill there, or at
+        its share of the text's."""
         text, fills = theme.place(row.pair, row.below or (), row.states, dict(row.axes))
         plain_text, plain_fills = self.plain.place(row.pair, row.below or (), row.states, dict(row.axes))
         if not isinstance(text, str) or not isinstance(plain_text, str):
@@ -611,7 +613,9 @@ class Judge:
                 continue
             if not isinstance(fill, str) or not isinstance(plain, str) or plain == "none" or fill == plain:
                 return False
-            if shown(colour(fill))[:7] not in colours or alpha(fill) == 255 or alpha(fill) != alpha(plain):
+            if alpha(fill) == 255 or not any(same_layer(colour(fill), colour(mine)) for mine in colours):
+                return False
+            if alpha(fill) != alpha(plain) and share(theme, fill) != share(self.plain, plain):
                 return False
         return True
 
@@ -649,6 +653,19 @@ def measured(theme: Theme, text: Colour, fills: list) -> tuple[float, float]:
 
 def alpha(value: str) -> int:
     return round(colour(value)[3] * 255)
+
+
+def same_layer(fill: Colour, slot: Colour) -> bool:
+    """Whether a layer is of a slot's colour, as 8 bits hold it multiplied by
+    its alpha, which is how Qt's raster lays it."""
+    return all(abs(a - b) * fill[3] * 255 <= 1.0 for a, b in zip(fill[:3], slot[:3]))
+
+
+def share(theme: Theme, fill: str) -> float:
+    """A layer's alpha as a part of the window text's: libadwaita's layers
+    are its `currentColor`, which has an alpha of its own, at so much."""
+    text = field(theme.snapshot, TEXT_SLOTS["foreground"])
+    return round(alpha(fill) / alpha(text), 2) if isinstance(text, str) and alpha(text) else 0.0
 
 
 class Group(facts.Group):

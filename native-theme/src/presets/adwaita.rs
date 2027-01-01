@@ -63,7 +63,10 @@
 //! window text. A status colour keeps the preset's text where that is
 //! readable on the palette's fill, else it takes the palette's window
 //! background, its foreground, white or black, the first that is
-//! ([`Palette::text_on`]). Every other colour keeps the preset's value: the
+//! ([`Palette::text_on`]); a hovered or a visited link whose shade is not
+//! readable is the palette's `link` ([`Palette::link_shade`]). The selected
+//! toggle is `view_bg` in light and a layer of `foreground` in dark, where
+//! libadwaita's is white. Every other colour keeps the preset's value: the
 //! tooltip's outline, the switch's thumb and the slider's handle, the lines
 //! and shadows round windows and panels. An explicit accent is libadwaita's accent as the system's accent
 //! is ([`lay_accent_over`]), the later statement of layer 3: it replaces the
@@ -2440,8 +2443,10 @@ fn lay_text_layers_over(c: &mut SchemeColors) {
 /// layers of the text are derived again from the palette's
 /// ([`lay_text_layers_over`]) where no slot states them, the accent is laid
 /// as the system's is ([`lay_accent_over`]), so the focus ring is derived
-/// again from it, and each status keeps its text where that is readable on
-/// its fill ([`Palette::text_on`]), as the module documentation lists; the
+/// again from it, each status keeps its text where that is readable on
+/// its fill ([`Palette::text_on`]), and a hovered and a visited link its
+/// shade where that is readable on the window and the view
+/// ([`Palette::link_shade`]), as the module documentation lists; the
 /// slots that state only their roles are read by [`roles`].
 fn lay_palette_over(c: &mut SchemeColors, p: &Palette, scheme: Scheme) {
     c.window_background = p.window_bg;
@@ -2470,6 +2475,14 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, scheme: Scheme) {
     c.success_foreground = p.text_on(p.success, c.success_foreground);
     lay_accent_over(c, p.accent, scheme);
     lay_link_over(c, p.link);
+    c.link_hover = p.link_shade(c.link_hover);
+    c.link_visited = p.link_shade(c.link_visited);
+    // libadwaita's is white: in dark a layer at 0.2, its text's colour; in light a ground, the
+    // view's colour.
+    c.segment_selected = match scheme {
+        Scheme::Light => p.view_bg,
+        Scheme::Dark => p.foreground.mul_alpha(c.segment_selected.a),
+    };
 }
 
 // ---------------------------------------------------------------------------

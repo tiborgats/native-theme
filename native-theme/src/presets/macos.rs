@@ -27,7 +27,7 @@
 //! and bar the preset fills with it (the menu bar's, the toolbar's, the
 //! status bar's) and the menu's panel, whose measured composite is the
 //! window's material;
-//! the tabs at rest keep their measured fill, [`SchemeColors::tab_fill`];
+//! the tabs at rest keep the alpha of their measured fill, [`SchemeColors::tab_fill`];
 //! `view_bg` is `controlBackgroundColor`, the view's
 //! background (`defaults.surface_color`), so also the list's
 //! (`list.background_color`, the same colour) with its header, which AppKit
@@ -4725,7 +4725,8 @@ const DESTRUCTIVE_TINT_ALPHA: f32 = 64.0 / 255.0;
 /// the preset's measured ones give: a pressed or alternate fill moves as far
 /// towards the text as the preset's ([`share_to_text`]), and so do a pressed
 /// tab's and segment's and a selected one's that is not in the accent, each
-/// from the button's fill; a disabled one
+/// from the button's fill; a tab at rest and the segmented control's track are
+/// the text at the preset's alphas; a disabled one
 /// keeps its part of the alpha ([`dimmed`]), and the placeholder and the
 /// borderless button's label are the text at the preset's alphas. The
 /// destructive button's label is the palette's `error`, which at macOS 26's
@@ -4759,6 +4760,9 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
             .segmented_active
             .map(|(selected, pressed)| (look(selected), look(pressed)));
         c.segmented_active_foreground = c.segmented_active_foreground.map(|_| text);
+        // AppKit's own layers are black in light and white in dark, as its text is.
+        c.tab_fill = text.mul_alpha(c.tab_fill.a);
+        c.segmented_track = text.mul_alpha(c.segmented_track.a);
     }
     c.button_disabled = dimmed(p.surface_bg, c.button_background, c.button_disabled);
     c.button_background = p.surface_bg;

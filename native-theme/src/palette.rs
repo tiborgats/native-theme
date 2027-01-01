@@ -238,6 +238,17 @@ impl Palette {
             .find(|&text| contrast(text) >= MIN_CHOSEN_TEXT_CONTRAST)
             .unwrap_or(stronger)
     }
+
+    /// The colour of a hovered, a pressed or a visited link: `shade`, which a
+    /// preset works out from the palette's `link`, where its contrast on the
+    /// window and on the view is at least [`MIN_CHOSEN_TEXT_CONTRAST`], else
+    /// `link` itself, whose contrast the palette's author chose.
+    pub(crate) fn link_shade(&self, shade: Color) -> Color {
+        let readable = [self.window_bg, self.view_bg].into_iter().all(|ground| {
+            shade.composite_over(ground).contrast_ratio(ground) >= MIN_CHOSEN_TEXT_CONTRAST
+        });
+        if readable { shade } else { self.link }
+    }
 }
 
 #[cfg(test)]

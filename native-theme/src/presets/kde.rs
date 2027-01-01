@@ -5997,7 +5997,9 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
 /// Plasma writes from the accent replaced by what it writes over them
 /// ([`lay_accent_over`]); a derived colour that reads a replaced setting, the
 /// handle of the view that has the focus (`S3`) among them, is derived again
-/// from the settings in force, every other one kept.
+/// from the settings in force, every other one kept. Kirigami's darker
+/// pressed link stays the palette's link where it would not be readable on
+/// the palette ([`Palette::link_shade`]).
 fn lay_layer_3_over(c: &mut SchemeColors, palette: Option<&Palette>, accent: Option<Color>) {
     let by_palette = palette.is_some();
     if let Some(p) = palette {
@@ -6059,6 +6061,9 @@ fn lay_layer_3_over(c: &mut SchemeColors, palette: Option<&Palette>, accent: Opt
         c.tooltip_frame = p.border;
         c.title_bar_frame = p.border;
         c.title_bar_inactive_frame = p.border;
+        if accent.is_none() {
+            c.link_pressed = p.link_shade(c.link_pressed);
+        }
     }
 }
 
@@ -8184,7 +8189,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         group_box: group_box(c, &typography, &layout),
         message: message(c, &as_read, &typography, &layout),
         tag: tag(c, &typography, &layout),
-        badge: badge(c, &as_read, &typography, &layout, &ui_bold_face),
+        badge: badge(c, &as_read, palette, &typography, &layout, &ui_bold_face),
         breadcrumb: breadcrumb(c, &colors, &typography, &layout, &ui_bold_face, motion),
         // highcontrasthelper.cpp `isHighContrastColorSchemeInUse` at kwidgetsaddons v6.33.0: Qt's
         // contrast preference `Qt::ContrastPreference::HighContrast`, the crate's
@@ -15986,10 +15991,13 @@ fn tag(c: &SchemeColors, typography: &Typography, layout: &LayoutMetrics) -> Tag
 /// of its kind, padding 3 and 7 inside the line; the smallest readable font, bold, WindowText moved
 /// 0.17 towards the fill (kde-more.md K123: controls/Badge.qml, templates/Badge.qml at kirigami
 /// v6.33.0), centred by `bold_face`, the bold face of the UI font the caption is drawn in (K188).
+/// Under a palette a text so moved that is not readable on the fill gives way to another
+/// ([`Palette::text_on`]).
 /// Not in the model: corners 5 for a badge of more lines, and a badge never narrower than high.
 fn badge(
     c: &SchemeColors,
     as_read: &SchemeColors,
+    palette: Option<&Palette>,
     typography: &Typography,
     layout: &LayoutMetrics,
     bold_face: &Face,
@@ -16051,7 +16059,9 @@ fn badge(
             ) {
                 Some(color) => builder.rule(
                     RuleSelector::on(WidgetState::NONE).matcher(Some(kind)),
-                    [TextProp::Color(color)],
+                    [TextProp::Color(palette.map_or(color, |p| {
+                        p.text_on(status_fill(c, kind), color)
+                    }))],
                 ),
                 None => builder,
             };
