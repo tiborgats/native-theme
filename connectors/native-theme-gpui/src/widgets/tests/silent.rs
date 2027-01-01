@@ -37,6 +37,18 @@ const OTHERS: &[Preset] = &[
     Preset::Ios13,
 ];
 
+/// The presets whose parts are measured least.
+const BARE: &[Preset] = &[Preset::Material3, Preset::Ios13];
+
+/// [`BARE`]'s and the macOS ones.
+const MACOS_AND_BARE: &[Preset] = &[
+    Preset::MacosMonterey,
+    Preset::MacosTahoe,
+    Preset::MacosGoldenGate,
+    Preset::Material3,
+    Preset::Ios13,
+];
+
 // ---------------------------------------------------------------------------
 // The matrix: which properties are unstated, and where
 // ---------------------------------------------------------------------------
@@ -137,123 +149,102 @@ const SILENT: &[(&str, &str, &[Preset], &str)] = &[
     (
         "popover.panel",
         "shadow",
-        OTHERS,
+        BARE,
         "SURFACES, as the menu, the drop-down, the calendar and the toast",
     ),
-    ("menu.panel", "line", OTHERS, "popover.panel's"),
     (
         "menu.panel",
-        "corners",
-        &[
-            Preset::Adwaita,
-            Preset::MacosMonterey,
-            Preset::MacosTahoe,
-            Preset::MacosGoldenGate,
-            Preset::Windows11,
-            Preset::Ios13,
-        ],
+        "line",
+        &[Preset::MacosMonterey, Preset::Material3, Preset::Ios13],
         "popover.panel's",
     ),
-    ("menu.panel", "shadow", OTHERS, "SURFACES"),
+    ("menu.panel", "corners", &[Preset::Ios13], "popover.panel's"),
+    ("menu.panel", "shadow", BARE, "SURFACES"),
     (
         "menu.panel",
         "padding",
-        OTHERS,
+        BARE,
         "popover.panel's, else 0.25 rem",
     ),
     (
         "menu.separator",
         "thickness",
-        OTHERS,
+        BARE,
         "separator.thickness, a device pixel at least",
     ),
     (
         "menu.separator",
         "margin",
-        OTHERS,
+        BARE,
         "none, the rows' gap alone",
     ),
-    (
-        "tooltip.panel",
-        "shadow",
-        &[
-            Preset::Adwaita,
-            Preset::MacosMonterey,
-            Preset::MacosTahoe,
-            Preset::MacosGoldenGate,
-            Preset::Windows11,
-            Preset::Ios13,
-        ],
-        "SURFACES",
-    ),
-    ("dialog.panel", "shadow", OTHERS, "SURFACES"),
+    ("tooltip.panel", "shadow", &[Preset::Ios13], "SURFACES"),
+    ("dialog.panel", "shadow", BARE, "SURFACES"),
     (
         "card.container",
         "shadow",
-        &[
-            Preset::Adwaita,
-            Preset::MacosMonterey,
-            Preset::MacosTahoe,
-            Preset::MacosGoldenGate,
-            Preset::Material3,
-            Preset::Ios13,
-        ],
+        MACOS_AND_BARE,
         "SURFACES, as the sheet",
     ),
     (
         "calendar.popup",
         "fill",
-        OTHERS,
+        MACOS_AND_BARE,
         "gpui-component's popover, padded 0.75 rem",
     ),
     (
         "calendar.popup",
         "shadow",
-        OTHERS,
+        MACOS_AND_BARE,
         "gpui-component's popover's",
     ),
-    ("combo_box.list", "fill", OTHERS, "popover.panel's"),
-    ("combo_box.list", "shadow", OTHERS, "SURFACES"),
+    ("combo_box.list", "fill", BARE, "popover.panel's"),
+    ("combo_box.list", "shadow", BARE, "SURFACES"),
     (
         "list.highlight, hovered",
         "corners",
-        OTHERS,
+        &[Preset::Adwaita, Preset::Material3, Preset::Ios13],
         "a day's: layout.corner_radius; a drop-down's row's: 4 px less",
     ),
     (
         "list.highlight, selected",
         "corners",
-        OTHERS,
+        &[Preset::Adwaita, Preset::Material3, Preset::Ios13],
         "as the hovered one's",
     ),
     (
         "list.header_separator",
         "fill",
-        OTHERS,
+        &[
+            Preset::Adwaita,
+            Preset::Windows11,
+            Preset::Material3,
+            Preset::Ios13,
+        ],
         "list.grid_color, none where list.grid_shown is false",
     ),
     (
         "menu.item",
         "height",
-        &[Preset::MacosTahoe, Preset::MacosGoldenGate, Preset::Ios13],
+        &[Preset::Ios13],
         "1.625 rem, gpui-component's row",
     ),
     (
         "menu.item, hovered",
         "corners",
-        OTHERS,
+        BARE,
         "layout.corner_radius less 0.25 rem",
     ),
     (
         "sidebar.item, hovered",
         "corners",
-        OTHERS,
+        MACOS_AND_BARE,
         "layout.corner_radius",
     ),
     (
         "sidebar.item, selected",
         "corners",
-        OTHERS,
+        MACOS_AND_BARE,
         "as the hovered one's",
     ),
     (
@@ -269,15 +260,23 @@ const SILENT: &[(&str, &str, &[Preset], &str)] = &[
     (
         "scrollbar.thumb, at rest",
         "corners",
-        OTHERS,
+        MACOS_AND_BARE,
         "layout.corner_radius",
     ),
     (
         "scrollbar.thumb, hovered",
         "corners",
-        OTHERS,
+        MACOS_AND_BARE,
         "as the resting one's",
     ),
+];
+
+/// The properties left unstated in the dark alone: no fact gives the line
+/// just inside the edge of macOS 12's dark panels; none is drawn, and the
+/// shadow's first layer lines the panel outside.
+const SILENT_IN_THE_DARK: &[(&str, &str, Preset)] = &[
+    ("popover.panel", "line", Preset::MacosMonterey),
+    ("dialog.panel", "line", Preset::MacosMonterey),
 ];
 
 /// Whether `part` leaves `property` unstated.
@@ -328,8 +327,8 @@ fn themes(presets: &[Preset]) -> Vec<(String, Preset, ResolvedTheme)> {
     themes
 }
 
-/// The properties the bundled presets leave unstated are [`SILENT`]'s, no
-/// more and no fewer.
+/// The properties the bundled presets leave unstated are [`SILENT`]'s and
+/// [`SILENT_IN_THE_DARK`]'s, no more and no fewer.
 #[test]
 fn every_unstated_property_is_listed() {
     let mut found = BTreeSet::new();
@@ -348,6 +347,11 @@ fn every_unstated_property_is_listed() {
                 listed.insert(format!("{home}, {property}: {name}"));
             }
         }
+        for (home, property, silent) in SILENT_IN_THE_DARK {
+            if *silent == preset && theme.is_dark() {
+                listed.insert(format!("{home}, {property}: {name}"));
+            }
+        }
     }
     let unlisted: Vec<_> = found.difference(&listed).collect();
     let stated: Vec<_> = listed.difference(&found).collect();
@@ -363,7 +367,6 @@ fn every_unstated_property_is_listed() {
 /// button's fill has a rule for both.
 #[test]
 fn the_presets_without_a_pointers_rule_are_listed() {
-    let toolbars = &[Preset::Material3, Preset::Ios13];
     let homes: [(&str, StateOf, &[Preset]); 4] = [
         ("Standard", |r, s| r.button.body(s), &[]),
         (
@@ -374,9 +377,9 @@ fn the_presets_without_a_pointers_rule_are_listed() {
         (
             "Primary",
             |r, s| r.button.body(ButtonQuery::primary().state(s)),
-            OTHERS,
+            BARE,
         ),
-        ("a toolbar's", |r, s| r.toolbar.button(s), toolbars),
+        ("a toolbar's", |r, s| r.toolbar.button(s), BARE),
     ];
     let mut faults = Vec::new();
     for (name, preset, theme) in themes(Preset::ALL) {
@@ -395,29 +398,44 @@ fn the_presets_without_a_pointers_rule_are_listed() {
 /// A part at a state.
 type StateOf = fn(&ResolvedTheme, WidgetState) -> PartStyle;
 
-/// No preset has a rule of its own for these variants of a button, which
-/// are then gpui-component's ([`a_variant_without_a_rule_is_components`]).
+/// The presets that state a destructive button (gnome.md E11; macOS 12's its
+/// label alone, macos-rows.md MAC-27.1).
+const DESTRUCTIVE: &[Preset] = &[
+    Preset::Adwaita,
+    Preset::MacosMonterey,
+    Preset::MacosTahoe,
+    Preset::MacosGoldenGate,
+];
+
+/// Whether `theme` has a rule of its own for `variant`, at rest, under the
+/// pointer or pressed.
+fn has_a_rule(theme: &ResolvedTheme, variant: ButtonVariant) -> bool {
+    [NONE, HOVER, PRESSED].into_iter().any(|state| {
+        let [own, standard] = [variant, ButtonVariant::Standard]
+            .map(|variant| ButtonQuery::from(variant).state(state));
+        theme.button.body(own).fill != theme.button.body(standard).fill
+            || theme.button.label(own).color != theme.button.label(standard).color
+    })
+}
+
+/// No preset but [`DESTRUCTIVE`]'s, of that one, has a rule of its own for
+/// these variants of a button, which are then gpui-component's
+/// ([`a_variant_without_a_rule_is_components`]).
 #[test]
-fn no_preset_states_these_button_variants() {
+fn the_presets_that_state_these_button_variants_are_listed() {
     let mut faults = Vec::new();
-    for (name, _, theme) in themes(Preset::ALL) {
-        for state in [NONE, HOVER, PRESSED] {
-            let body = |variant| {
-                theme
-                    .button
-                    .body(ButtonQuery::from(variant).state(state))
-                    .fill
-            };
-            for variant in [
-                ButtonVariant::Secondary,
-                ButtonVariant::Destructive,
-                ButtonVariant::Outlined,
-                ButtonVariant::Glass,
-                ButtonVariant::Link,
-            ] {
-                if body(variant) != body(ButtonVariant::Standard) {
-                    faults.push(format!("{name}: {variant:?} is stated at {state:?}"));
-                }
+    for (name, preset, theme) in themes(Preset::ALL) {
+        for variant in [
+            ButtonVariant::Secondary,
+            ButtonVariant::Destructive,
+            ButtonVariant::Outlined,
+            ButtonVariant::Glass,
+            ButtonVariant::Link,
+        ] {
+            let listed = variant == ButtonVariant::Destructive && DESTRUCTIVE.contains(&preset);
+            let ruled = has_a_rule(&theme, variant);
+            if ruled != listed {
+                faults.push(format!("{name}: {variant:?}, a rule: {ruled}"));
             }
         }
     }
@@ -964,7 +982,7 @@ mod shadows {
 /// `ButtonVariant::normal`, `hovered`, `active` and `selected`).
 type Tokens = fn(&gpui_component::Theme) -> [(Option<Hsla>, Hsla); 4];
 
-/// Each variant no preset states.
+/// Each variant a preset leaves unstated.
 const VARIANTS: [(ButtonVariant, Tokens); 3] = [
     (ButtonVariant::Destructive, |t| {
         [
@@ -1111,6 +1129,9 @@ fn a_variant_without_a_rule_is_components(cx: &mut TestAppContext) {
     let mut lineless = BTreeSet::new();
     for (name, _, theme) in themes(Preset::ALL) {
         for (variant, tokens) in VARIANTS {
+            if has_a_rule(&theme, variant) {
+                continue;
+            }
             let build: fn() -> Button = match variant {
                 ButtonVariant::Destructive => || button_of(ButtonVariant::Destructive),
                 ButtonVariant::Outlined => || button_of(ButtonVariant::Outlined),
@@ -1339,13 +1360,34 @@ fn a_toolbars_label_can_be_read_on_components_fill(cx: &mut TestAppContext) {
     assert!(faults.is_empty(), "{}", faults.join("\n"));
 }
 
+/// `theme` with its destructive button the standard one again.
+fn without_destructive(mut theme: ResolvedTheme) -> ResolvedTheme {
+    use native_theme::{ButtonRule, PartPatch, TextPatch, ThemePatch};
+    for state in [NONE, HOVER, PRESSED] {
+        let standard = ButtonQuery::default().state(state);
+        let rule = ButtonRule::new()
+            .variant(ButtonVariant::Destructive)
+            .states(state)
+            .body(PartPatch::new().fill(theme.button.body(standard).fill))
+            .label(TextPatch::new().color(theme.button.label(standard).color));
+        theme.apply_patch(&ThemePatch::new().button(rule));
+    }
+    theme
+}
+
 /// Disabled, a variant the theme has no rule for is in the look the theme
 /// states for a disabled button, where it states one, else its own colour is
-/// dimmed once by `button.disabled_opacity`.
+/// dimmed once by `button.disabled_opacity`, as adwaita's would be without
+/// its own.
 #[gpui::test]
 fn a_disabled_variant_without_a_rule_is_dimmed_once(cx: &mut TestAppContext) {
     let mut faults = Vec::new();
-    for (name, _, theme) in themes(Preset::ALL) {
+    for (name, preset, theme) in themes(Preset::ALL) {
+        let theme = match preset {
+            Preset::Adwaita => without_destructive(theme),
+            _ if has_a_rule(&theme, ButtonVariant::Destructive) => continue,
+            _ => theme,
+        };
         let query = ButtonQuery::from(ButtonVariant::Destructive);
         let stated = theme.button.body(query.state(WidgetState::DISABLED));
         let mut cx = button_window(cx, &theme, || {
@@ -1391,12 +1433,12 @@ fn a_disabled_variant_without_a_rule_is_dimmed_once(cx: &mut TestAppContext) {
 fn a_button_without_a_pointers_rule_answers_as_components(cx: &mut TestAppContext) {
     type Fills = fn(&gpui_component::Theme) -> [Hsla; 2];
     let primary: (_, fn() -> Button, Fills) = (
-        OTHERS,
+        BARE,
         || Button::new("b").label("Go").variant(ButtonVariant::Primary),
         |t| [t.button_primary_hover, t.button_primary_active],
     );
     let toolbar: (&[Preset], fn() -> Button, Fills) = (
-        &[Preset::Material3, Preset::Ios13],
+        BARE,
         || Button::new("b").label("Go").toolbar(),
         |t| {
             let share = if t.mode.is_dark() { 0.5 } else { 1.0 };
@@ -1550,6 +1592,9 @@ fn table(cx: &mut TestAppContext, theme: &ResolvedTheme) -> VisualTestContext {
 fn a_header_without_a_stated_line_has_components(cx: &mut TestAppContext) {
     let mut faults = Vec::new();
     for (name, preset, theme) in themes(OTHERS) {
+        if !unstated(&theme.list.header_separator(NONE), "fill") {
+            continue;
+        }
         let mut cx = table(cx, &theme);
         let (Some(head), Some(first)) = (cx.debug_bounds("head"), cx.debug_bounds("first")) else {
             faults.push(format!("{name}: no header"));
@@ -1584,9 +1629,16 @@ fn a_header_without_a_stated_line_has_components(cx: &mut TestAppContext) {
 
 /// A sortable title not yet sorted ends with gpui-component's icon
 /// (`table/state.rs`, `render_sort_icon`) where the theme states no sort
-/// arrow; under kde-breeze, which states one, with none.
+/// arrow, its shape, size and stroke; under kde-breeze, adwaita, macos-tahoe
+/// and macos-golden-gate, which state one, with none.
 #[gpui::test]
 fn an_unsorted_title_shows_that_it_sorts(cx: &mut TestAppContext) {
+    let stating = [
+        Preset::KdeBreeze,
+        Preset::Adwaita,
+        Preset::MacosTahoe,
+        Preset::MacosGoldenGate,
+    ];
     let mut faults = Vec::new();
     for (name, preset, theme) in themes(Preset::ALL) {
         let mut cx = table(cx, &theme);
@@ -1595,7 +1647,7 @@ fn an_unsorted_title_shows_that_it_sorts(cx: &mut TestAppContext) {
         let inside = icon
             .zip(first)
             .is_some_and(|(icon, first)| first.contains(&icon.center()));
-        if inside != (preset != Preset::KdeBreeze) {
+        if inside == stating.contains(&preset) {
             faults.push(format!("{name}: {icon:?}"));
         }
     }
@@ -1614,6 +1666,9 @@ fn an_unsorted_title_shows_that_it_sorts(cx: &mut TestAppContext) {
 fn a_scroll_handle_without_stated_corners_is_rounded_and_inset(cx: &mut TestAppContext) {
     let mut faults = Vec::new();
     for (name, _, theme) in themes(OTHERS) {
+        if !unstated(&theme.scrollbar.thumb(NONE), "corners") {
+            continue;
+        }
         let handle = ScrollHandle::new();
         let tracked = handle.clone();
         let mut cx = window(
@@ -1684,6 +1739,9 @@ fn a_scroll_handle_without_stated_corners_is_rounded_and_inset(cx: &mut TestAppC
 fn a_menus_rows_lie_an_eighth_of_a_rem_apart(cx: &mut TestAppContext) {
     let mut faults = Vec::new();
     for (name, _, theme) in themes(OTHERS) {
+        if !unstated(&theme.menu.panel(NONE), "padding") {
+            continue;
+        }
         let mut cx = menu(cx, &theme);
         let gap = cx.update(|window, _| f32::from(window.rem_size()) * 0.125);
         let boxes = [
@@ -1835,6 +1893,9 @@ fn a_menu_without_a_theme_is_components(cx: &mut TestAppContext) {
 fn a_menus_separator_is_as_thick_as_any(cx: &mut TestAppContext) {
     let mut faults = Vec::new();
     for (name, _, theme) in themes(OTHERS) {
+        if !unstated(&theme.menu.separator(NONE), "thickness") {
+            continue;
+        }
         let mut cx = menu(cx, &theme);
         let pixel = cx.update(|window, _| 1.0 / window.scale_factor());
         let line = cx
@@ -1850,16 +1911,16 @@ fn a_menus_separator_is_as_thick_as_any(cx: &mut TestAppContext) {
 
 /// Where neither `menu.panel` nor `popover.panel` states a padding, a menu's
 /// rows lie 0.25 rem inside its line, as gpui-component's
-/// (`menu/popup_menu.rs`, `p_1`).
+/// (`menu/popup_menu.rs`, `p_1`): ios-13, its continuous corners, which are
+/// no quad, made circular to read the panel by.
 #[gpui::test]
 fn a_menu_without_a_stated_padding_has_components(cx: &mut TestAppContext) {
     let mut faults = Vec::new();
-    for (name, _, theme) in themes(&[
-        Preset::MacosMonterey,
-        Preset::MacosTahoe,
-        Preset::MacosGoldenGate,
-        Preset::Ios13,
-    ]) {
+    for (name, _, mut theme) in themes(&[Preset::Ios13]) {
+        for panel in [&theme.menu.panel(NONE), &theme.popover.panel] {
+            assert!(unstated(panel, "padding"), "precondition: {name}");
+        }
+        theme.popover.panel.corners.curve = native_theme::CornerCurve::Circular;
         let mut cx = menu(cx, &theme);
         let room = cx.update(|window, _| f32::from(window.rem_size()) * 0.25);
         let row = cx.debug_bounds("native-menu-row-0-0");
@@ -1920,24 +1981,25 @@ fn radius_in(
 #[gpui::test]
 fn a_menus_row_and_a_side_bars_item_are_rounded_as_components(cx: &mut TestAppContext) {
     let mut faults = Vec::new();
-    for (name, _, theme) in themes(OTHERS) {
+    for (name, _, theme) in themes(BARE) {
         let mut shown = menu(cx, &theme);
-        if let Some(row) = shown.debug_bounds("native-menu-row-0-0") {
-            shown.simulate_mouse_move(row.center(), None, Modifiers::default());
-            settle(&mut shown);
-            draw(&mut shown);
-            let own = shown.update(|window, cx| {
-                let room = f32::from(window.rem_size()) * 0.25;
-                (f32::from(cx.theme().radius) - room).max(0.0)
-            });
-            let radius = radius_in(&mut shown, &theme.menu.item(HOVER), row);
-            if !radius.is_some_and(|(radius, most)| near(radius, own.min(most))) {
-                faults.push(format!("{name}, a row: want {own}, drawn {radius:?}"));
-            }
-        } else {
+        let Some(row) = shown.debug_bounds("native-menu-row-0-0") else {
             faults.push(format!("{name}: no row"));
+            continue;
+        };
+        shown.simulate_mouse_move(row.center(), None, Modifiers::default());
+        settle(&mut shown);
+        draw(&mut shown);
+        let own = shown.update(|window, cx| {
+            let room = f32::from(window.rem_size()) * 0.25;
+            (f32::from(cx.theme().radius) - room).max(0.0)
+        });
+        let radius = radius_in(&mut shown, &theme.menu.item(HOVER), row);
+        if !radius.is_some_and(|(radius, most)| near(radius, own.min(most))) {
+            faults.push(format!("{name}, a row: want {own}, drawn {radius:?}"));
         }
-
+    }
+    for (name, _, theme) in themes(MACOS_AND_BARE) {
         let mut shown = window(
             cx,
             &theme,
@@ -1973,10 +2035,15 @@ fn a_calendar_without_stated_parts_is_components(cx: &mut TestAppContext) {
             faults.push(format!("{name}: no calendar"));
             continue;
         };
-        let radius = highlight_radius(&mut cx, &theme, day);
-        let own = theme.layout.corner_radius;
-        if !radius.is_some_and(|(radius, most)| near(radius, own.min(most))) {
-            faults.push(format!("{name}: want a radius of {own}, drawn {radius:?}"));
+        if unstated(&theme.list.highlight(SELECTED), "corners") {
+            let radius = highlight_radius(&mut cx, &theme, day);
+            let own = theme.layout.corner_radius;
+            if !radius.is_some_and(|(radius, most)| near(radius, own.min(most))) {
+                faults.push(format!("{name}: want a radius of {own}, drawn {radius:?}"));
+            }
+        }
+        if !unstated(&theme.calendar.popup, "padding") {
+            continue;
         }
         let room = cx.update(|window, _| f32::from(window.rem_size()) * 0.75);
         let grid = cx.debug_bounds("native-calendar-grid");
@@ -2018,11 +2085,15 @@ fn a_calendar_without_stated_parts_is_components(cx: &mut TestAppContext) {
 /// colour at 0.4, pressed at 0.6, as gpui-component's
 /// (`input/number_input.rs`, `button_hover` and `button_active`), whose
 /// `input` the field's line is. The presets letter a button and a field
-/// alike, so each is made to letter its button red.
+/// alike, so each is made to letter its button red. adwaita states both
+/// (gnome.md E22).
 #[gpui::test]
 fn a_step_button_without_a_stated_arrow_is_components(base: &mut TestAppContext) {
     let mut faults = Vec::new();
-    for (name, _, mut theme) in themes(OTHERS) {
+    for (name, preset, mut theme) in themes(OTHERS) {
+        if preset == Preset::Adwaita {
+            continue;
+        }
         let red = native_theme::TextPatch::new().color(native_theme::Color::rgb(0.9, 0.1, 0.1));
         let rule = native_theme::ButtonRule::new().label(red);
         theme.apply_patch(&native_theme::ThemePatch::new().button(rule));
@@ -2175,13 +2246,21 @@ fn the_search_panels_ground_is_components(cx: &mut TestAppContext) {
 }
 
 /// The chosen row of a drop-down's list is rounded 4 px less than
-/// gpui-component's radius where `list.highlight` states no corners, as
-/// gpui-component's (`searchable_list/item.rs`: `DROPDOWN_LIST_PADDING`
-/// inside the popup's corners).
+/// gpui-component's radius where neither `combo_box.item` nor
+/// `list.highlight` states corners, as gpui-component's
+/// (`searchable_list/item.rs`: `DROPDOWN_LIST_PADDING` inside the popup's
+/// corners).
 #[gpui::test]
 fn a_drop_downs_row_is_rounded_as_components(cx: &mut TestAppContext) {
     let mut faults = Vec::new();
-    for (name, _, theme) in themes(OTHERS) {
+    for (name, _, theme) in themes(BARE) {
+        let silent = [
+            theme.combo_box.item(SELECTED),
+            theme.list.highlight(SELECTED),
+        ]
+        .iter()
+        .all(|part| unstated(part, "corners"));
+        assert!(silent, "precondition: {name}");
         let mut cx = drop_down(cx, &theme);
         let Some(rows) = cx.debug_bounds("native-drop-down-rows") else {
             faults.push(format!("{name}: no list"));
