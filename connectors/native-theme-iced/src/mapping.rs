@@ -162,9 +162,8 @@ pub(crate) fn fill_color(part: &PartStyle) -> Option<IcedColor> {
 /// transparent, and a layered paint gives its fallback colour (spec §10,
 /// rule 2: each solid layer its colour, each material its fallback, the
 /// topmost opaque one). Layers that come to one linear gradient give the
-/// colour halfway along it: the crate's widgets and the styles of iced's
-/// buttons, check boxes, radio buttons and togglers draw the gradient
-/// itself.
+/// colour halfway along it: the crate's widgets and the styles the README
+/// names under *Limits* draw the gradient itself.
 ///
 /// # Errors
 ///

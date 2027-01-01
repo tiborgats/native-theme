@@ -6,8 +6,9 @@ use std::sync::Arc;
 use iced_core::{Background, Color};
 use iced_widget::{button, checkbox, toggler};
 use native_theme::{
-    ButtonRule, CheckboxRule, Color as Model, GradientStop, Paint, PaintLayer, PartPatch, Preset,
-    ResolvedTheme, SegmentedControlRule, SwitchRule, Theme, ThemeContext, ThemePatch, WidgetState,
+    ButtonRule, CheckboxRule, Color as Model, GradientStop, InputRule, MenuRule, Paint, PaintLayer,
+    PartPatch, Preset, ResolvedTheme, SegmentedControlRule, SwitchRule, Theme, ThemeContext,
+    ThemePatch, WidgetState,
 };
 
 use super::super::super::ramp::Ramp;
@@ -168,6 +169,68 @@ fn a_disabled_gradient_is_faded_stop_by_stop() -> TestResult {
         stops(style.background.ok_or("no fill")?),
         both(FOOT, Model::WHITE, |c| c)
     );
+    Ok(())
+}
+
+/// A text field, a text area, a pick list's menu and a segmented control's
+/// track draw their gradient, each in the status it is stated for, a
+/// disabled one's stops faded as the style fades one colour. Each was the
+/// colour halfway along.
+#[test]
+fn the_fields_the_menu_and_the_track_draw_their_gradient() -> TestResult {
+    use iced_widget::{text_editor, text_input};
+    let focused = || {
+        InputRule::new()
+            .states(WidgetState::FOCUSED)
+            .field(fill(down(FOOT, TOP)))
+    };
+    let rest = || InputRule::new().field(fill(down(TOP, FOOT)));
+    let patch = ThemePatch::new()
+        .input(rest())
+        .input(focused())
+        .text_area(rest())
+        .text_area(focused())
+        .menu(MenuRule::new().panel(fill(down(TOP, FOOT))))
+        .segmented_control(SegmentedControlRule::new().track(fill(down(TOP, FOOT))));
+    let mut r = adwaita(patch);
+    r.input.disabled_opacity = Some(0.5);
+    r.text_area.disabled_opacity = Some(0.5);
+    r.segmented_control.disabled_opacity = Some(0.5);
+    let theme = to_theme(&r)?;
+    let (as_stated, turned) = (both(TOP, FOOT, |c| c), both(FOOT, TOP, |c| c));
+    let halved = both(TOP, FOOT, |c| old::faded(c, 0.5));
+    let on = |is_hovered: bool| text_input::Status::Focused { is_hovered };
+    for (status, want) in [
+        (text_input::Status::Active, &as_stated),
+        (on(false), &turned),
+        (on(true), &turned),
+        (text_input::Status::Disabled, &halved),
+    ] {
+        let style = super::super::text_input(&r)?(&theme, status);
+        assert_eq!(&stops(style.background), want, "{status:?}");
+    }
+    for (status, want) in [
+        (text_editor::Status::Active, &as_stated),
+        (text_editor::Status::Focused { is_hovered: true }, &turned),
+        (text_editor::Status::Disabled, &halved),
+    ] {
+        let style = super::super::text_editor(&r)?(&theme, status);
+        assert_eq!(&stops(style.background), want, "{status:?}");
+    }
+    let menu = super::super::menu(&r)?(&theme);
+    assert_eq!(stops(menu.background), as_stated, "the menu");
+    let window = r
+        .colors
+        .window
+        .background
+        .map(to_color)
+        .ok_or("no window")?;
+    let over = both(TOP, FOOT, |c| old::faded_as_one(window, window, c, 0.5));
+    for (disabled, want) in [(false, as_stated), (true, over)] {
+        let track = super::super::segmented_control(&r, disabled)?(&theme);
+        let background = track.background.ok_or("no track")?;
+        assert_eq!(stops(background), want, "the track, disabled {disabled}");
+    }
     Ok(())
 }
 

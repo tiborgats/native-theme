@@ -7280,6 +7280,53 @@ fn a_panels_fill_and_line_are_iceds_one_quad() -> TestResult {
     Ok(())
 }
 
+/// A menu's panel is filled in the gradient the theme states for it, at a
+/// stated scale in the rows of its cells: darker at the top than at the
+/// foot. It was the one colour halfway along.
+#[test]
+fn a_panels_gradient_is_drawn() -> TestResult {
+    use crate::paint::tests::Recorder;
+    use native_theme::{MenuRule, PaintLayer, PartPatch, ThemePatch};
+    let stops = [(0.0, 0.2), (1.0, 0.8)].map(|(offset, grey)| native_theme::GradientStop {
+        offset,
+        color: native_theme::Color::new(grey, grey, grey, 1.0),
+    });
+    let down = native_theme::Paint::layers(vec![PaintLayer::LinearGradient {
+        angle_deg: 180.0,
+        stops: Arc::from(stops),
+        blend: Default::default(),
+    }]);
+    let panel = PartPatch::new()
+        .fill(down)
+        .stroke(native_theme::Stroke::None);
+    let r = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(ThemePatch::new().menu(MenuRule::new().panel(panel)))
+        .resolve(&ThemeContext::light());
+    let look = menu_look(&r)?;
+    let edge = Rectangle::new(Point::new(3.0, 3.0), Size::new(90.0, 60.0));
+    let mut recorder = Recorder::default();
+    with_scale(Some(1.0), || {
+        paint_panel(&mut recorder, &Theme::Light, &look, edge);
+    });
+    // The red of the last quad over the panel's middle column in `row`.
+    let red = |row: f32| {
+        let at = Point::new(48.0, row);
+        (recorder.0.iter().rev())
+            .find(|(quad, _)| quad.bounds.contains(at))
+            .and_then(|(_, own)| match own {
+                Background::Color(color) => Some(color.r),
+                Background::Gradient(_) => None,
+            })
+            .ok_or("no cell")
+    };
+    let (top, foot) = (red(3.5)?, red(62.5)?);
+    assert!(
+        top < 0.25 && foot > 0.75,
+        "{top} at the top, {foot} at the foot"
+    );
+    Ok(())
+}
+
 /// K300 with K705: two right presses in one batch of events, as iced's
 /// runtime hands a batch to the window's widgets alone where no menu was open
 /// at its start (iced_runtime 0.14.0 `UserInterface::update`). The first

@@ -2776,7 +2776,7 @@ impl SegmentedFade {
 
     /// `color` laid on the window, faded with the control: the group fill and
     /// the outline.
-    fn over_ground(self, color: Color) -> Color {
+    pub(crate) fn over_ground(self, color: Color) -> Color {
         self.over(self.ground, color)
     }
 

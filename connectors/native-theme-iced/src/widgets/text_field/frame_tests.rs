@@ -77,6 +77,39 @@ fn a_fields_heavier_bottom_line_is_drawn() -> TestResult {
     Ok(())
 }
 
+/// A field's and an area's gradient runs from its first colour at the top
+/// to its last at the foot. Both were filled in the colour halfway along.
+#[test]
+fn a_fields_gradient_is_drawn() -> TestResult {
+    let stops = [(0.0, [1.0, 0.0]), (1.0, [0.0, 1.0])].map(|(offset, [r, b])| {
+        let color = native_theme::Color::new(r, 0.0, b, 1.0);
+        native_theme::GradientStop { offset, color }
+    });
+    let down = Paint::layers(vec![native_theme::PaintLayer::LinearGradient {
+        angle_deg: 180.0,
+        stops: Arc::from(stops),
+        blend: Default::default(),
+    }]);
+    let part = PartPatch::new().fill(down).stroke(Stroke::None);
+    let r = patched(&InputRule::new().field(part));
+    for (what, column) in ["field", "area"].into_iter().zip(columns(&r)?) {
+        // The window's ground has green, the gradient none.
+        let filled: Vec<[u8; 3]> = (column.iter().copied())
+            .filter(|[_, green, _]| *green == 0)
+            .collect();
+        let (first, last) = (filled.first(), filled.last());
+        assert!(
+            first.is_some_and(|[r, _, b]| r > b && *r > 220),
+            "{what}: red at the top, {filled:?}"
+        );
+        assert!(
+            last.is_some_and(|[r, _, b]| b > r && *b > 220),
+            "{what}: blue at the foot, {filled:?}"
+        );
+    }
+    Ok(())
+}
+
 /// A shadow a theme states for its fields lies under both. iced's own field
 /// and editor take none.
 #[test]

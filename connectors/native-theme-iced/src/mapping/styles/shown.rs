@@ -5,7 +5,9 @@
 use iced_core::theme::Theme;
 use iced_core::{Background, Color};
 use iced_widget::button::{Status, Style};
-use native_theme::{ButtonQuery, PartStated, PartStyle, ResolvedTheme, StyleQuery, WidgetState};
+use native_theme::{
+    ButtonQuery, InputWidget, PartStated, PartStyle, ResolvedTheme, StyleQuery, WidgetState,
+};
 
 use super::super::fill_color;
 use super::super::ramp::Ramp;
@@ -15,11 +17,11 @@ use crate::toolkit::styles::{self as old, ICED_DISABLED_BUTTON_ALPHA, SegmentedF
 /// A fill's gradient, where it is one, beside the colour a style gives in
 /// its place.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(super) struct Shown(Option<(Color, Ramp)>);
+pub(crate) struct Shown(Option<(Color, Ramp)>);
 
 impl Shown {
     /// The gradient `part` states as its fill.
-    pub(super) fn of(part: &PartStyle) -> Self {
+    pub(crate) fn of(part: &PartStyle) -> Self {
         if !part.stated.contains(PartStated::FILL) {
             return Self(None);
         }
@@ -27,14 +29,14 @@ impl Shown {
     }
 
     /// This gradient and the colour in its place, both as `to` makes them.
-    fn mapped(&self, to: impl Fn(Color) -> Color) -> Self {
+    pub(super) fn mapped(&self, to: impl Fn(Color) -> Color) -> Self {
         let shown = self.0.as_ref();
         Self(shown.map(|(color, ramp)| (to(*color), ramp.mapped(&to))))
     }
 
     /// `background`, or the gradient where it is the colour in its place: a
     /// fill iced's own style gives in the status stays.
-    pub(super) fn in_place_of(&self, background: Background) -> Background {
+    pub(crate) fn in_place_of(&self, background: Background) -> Background {
         match (&self.0, background) {
             (Some((color, ramp)), Background::Color(given)) if *color == given => ramp.background(),
             _ => background,
@@ -294,6 +296,44 @@ impl CheckShown {
 
     pub(super) fn off(&self, is_on: bool) -> &Shown {
         Self::pick(&self.disabled, is_on)
+    }
+}
+
+/// The gradients of a text field's or a text area's fills in each of iced's
+/// statuses.
+#[derive(Clone, Debug)]
+pub(super) struct FieldShown {
+    pub(super) rest: Shown,
+    pub(super) hovered: Shown,
+    pub(super) focused: Shown,
+    /// As `old::InputColors` dims it: the disabled fill as stated where its
+    /// colour is not the one at rest, else faded.
+    pub(super) disabled: Shown,
+}
+
+impl FieldShown {
+    pub(super) fn of(input: &InputWidget) -> Self {
+        let part = |state: WidgetState| {
+            let own = input.field(state);
+            if own.from_state.contains(PartStated::FILL) {
+                own
+            } else {
+                input.field(WidgetState::NONE)
+            }
+        };
+        let (rest, off) = (part(WidgetState::NONE), part(WidgetState::DISABLED));
+        let disabled = match input.disabled_opacity {
+            Some(opacity) if fill_color(&off) == fill_color(&rest) => {
+                Shown::of(&off).mapped(|color| old::faded(color, opacity))
+            }
+            _ => Shown::of(&off),
+        };
+        Self {
+            hovered: Shown::of(&part(WidgetState::HOVER)),
+            focused: Shown::of(&part(WidgetState::FOCUSED)),
+            rest: Shown::of(&rest),
+            disabled,
+        }
     }
 }
 

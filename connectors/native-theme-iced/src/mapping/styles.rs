@@ -84,7 +84,7 @@ use crate::toolkit::styles::{
     SwitchEdges, SwitchSource, ToolbarButtonSource, ToolbarLabels, ToolbarOutline,
 };
 pub use crate::toolkit::styles::{SegmentPosition, composite_over};
-use shown::{ButtonShown, CheckShown};
+use shown::{ButtonShown, CheckShown, FieldShown, Shown};
 
 /// A part's fill, where stated, as the state's whole fill (spec §6, step
 /// 2): its colour as [`fill`] reads it, or, for a stated `Paint::None`, no
@@ -1275,7 +1275,22 @@ pub fn text_input(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::text_input::Status) -> iced_widget::text_input::Style + Clone + use<>,
 > {
-    Ok(old::text_input_from(&text_input_source(r)?))
+    let style = old::text_input_from(&text_input_source(r)?);
+    let shown = FieldShown::of(&r.input);
+    Ok(move |theme: &Theme, status| {
+        use iced_widget::text_input::Status;
+        let fill = match status {
+            Status::Active => &shown.rest,
+            Status::Hovered => &shown.hovered,
+            Status::Focused { .. } => &shown.focused,
+            Status::Disabled => &shown.disabled,
+        };
+        let style = style(theme, status);
+        iced_widget::text_input::Style {
+            background: fill.in_place_of(style.background),
+            ..style
+        }
+    })
 }
 
 /// [`InputSource`] of the 0.8.0 model's text field.
@@ -1306,7 +1321,22 @@ pub fn text_editor(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::text_editor::Status) -> iced_widget::text_editor::Style + Clone + use<>,
 > {
-    Ok(old::text_editor_from(&text_area_source(r)?))
+    let style = old::text_editor_from(&text_area_source(r)?);
+    let shown = FieldShown::of(&r.text_area);
+    Ok(move |theme: &Theme, status| {
+        use iced_widget::text_editor::Status;
+        let fill = match status {
+            Status::Active => &shown.rest,
+            Status::Hovered => &shown.hovered,
+            Status::Focused { .. } => &shown.focused,
+            Status::Disabled => &shown.disabled,
+        };
+        let style = style(theme, status);
+        iced_widget::text_editor::Style {
+            background: fill.in_place_of(style.background),
+            ..style
+        }
+    })
 }
 
 /// [`InputSource`] of the 0.8.0 model's text area.
@@ -1973,7 +2003,15 @@ fn shadow(part: &PartStyle) -> Option<Shadow> {
 pub fn menu(
     r: &ResolvedTheme,
 ) -> Mapped<impl Fn(&Theme) -> iced_widget::overlay::menu::Style + Clone + use<>> {
-    Ok(old::menu_from(&menu_source(r)?))
+    let style = old::menu_from(&menu_source(r)?);
+    let shown = Shown::of(&r.menu.panel(WidgetState::NONE));
+    Ok(move |theme: &Theme| {
+        let style = style(theme);
+        iced_widget::overlay::menu::Style {
+            background: shown.in_place_of(style.background),
+            ..style
+        }
+    })
 }
 
 /// [`MenuSource`] of the 0.8.0 model.
@@ -2382,7 +2420,18 @@ pub fn segmented_control(
     r: &ResolvedTheme,
     disabled: bool,
 ) -> Mapped<impl Fn(&Theme) -> iced_widget::container::Style + Clone + use<>> {
-    Ok(old::segmented_control_from(&segmented_source(r)?, disabled))
+    let source = segmented_source(r)?;
+    let fade = old::SegmentedFade::of(&source, disabled);
+    let track = r.segmented_control.track(WidgetState::NONE);
+    let shown = Shown::of(&track).mapped(|color| fade.over_ground(color));
+    let style = old::segmented_control_from(&source, disabled);
+    Ok(move |theme: &Theme| {
+        let style = style(theme);
+        iced_widget::container::Style {
+            background: style.background.map(|fill| shown.in_place_of(fill)),
+            ..style
+        }
+    })
 }
 
 /// The line between two segments of the platform's own segmented control,
@@ -3190,7 +3239,7 @@ pub fn application(
 
 #[cfg(feature = "iced_aw")]
 pub mod aw;
-mod shown;
+pub(crate) mod shown;
 
 #[cfg(test)]
 mod tests;

@@ -27,6 +27,7 @@ use super::tab_moves::TabFocus;
 use crate::LineAlign;
 use crate::fade::{Fades, FlagRuns, MIXED, faded_look};
 use crate::focus_ring::{FocusRing, RingLook};
+use crate::mapping::ramp::Ramp;
 use crate::opacity::{Faded as _, ink};
 use crate::paint::form::Form;
 use crate::paint::{Look, paint_part};
@@ -210,8 +211,7 @@ impl FieldFades {
     }
 
     /// Gives the closure the fill and the line of a field at `state`,
-    /// `own` giving the style's at any state. A gradient fill, which no
-    /// style function of the crate gives, stays the state's own.
+    /// `own` giving the style's at any state.
     pub(crate) fn draw(
         &self,
         fades: &Fades,
@@ -223,8 +223,8 @@ impl FieldFades {
                 let (fill, line) = own(x);
                 Look::of_style(Some(fill), line, Arc::from([]), crate::LineAlign::Inside)
             });
-            let fill = look.fill().map(Background::Color);
-            (fill.unwrap_or_else(|| own(state).0), look.border())
+            let fill = look.background().unwrap_or_else(|| own(state).0);
+            (fill, look.border())
         }));
     }
 
@@ -289,6 +289,8 @@ pub(crate) struct BoxLine {
     inset: Option<f32>,
     /// The form of its line and corners.
     form: Form,
+    /// Whether its fill is a gradient.
+    ramped: bool,
     shadows: Arc<[ShadowLayer]>,
 }
 
@@ -299,6 +301,7 @@ impl BoxLine {
             align: line_align_of(field, home)?,
             inset: crate::paint::stroke_inset_of(field, home)?,
             form: Form::of(field),
+            ramped: Ramp::of(&field.fill).is_some(),
             shadows: crate::paint::shadows_of(field, home)?,
         })
     }
@@ -306,7 +309,7 @@ impl BoxLine {
     /// Whether iced's fill and border draw the whole frame, but for where a
     /// fill ends under an opaque line.
     fn is_iceds(&self) -> bool {
-        self.form.is_plain() && self.shadows.is_empty()
+        self.form.is_plain() && !self.ramped && self.shadows.is_empty()
     }
 
     /// This frame, a disabled field's, its shadows at the field's `opacity`

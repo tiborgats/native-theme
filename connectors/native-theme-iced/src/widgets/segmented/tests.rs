@@ -723,6 +723,36 @@ fn track_of(r: &ResolvedTheme) -> Mapped<Look> {
     ))
 }
 
+/// Today's track keeps the gradient the theme fills it with. It was painted
+/// in the colour halfway along.
+#[test]
+fn todays_track_keeps_its_gradient() -> TestResult {
+    use iced_core::{Background, Color};
+    use native_theme::{PaintLayer, PartPatch, SegmentedControlRule, ThemePatch};
+    let stops = [(0.0, 0.2), (1.0, 0.8)].map(|(offset, grey)| native_theme::GradientStop {
+        offset,
+        color: native_theme::Color::new(grey, grey, grey, 1.0),
+    });
+    let down = native_theme::Paint::layers(vec![PaintLayer::LinearGradient {
+        angle_deg: 180.0,
+        stops: Arc::from(stops),
+        blend: Default::default(),
+    }]);
+    let track = PartPatch::new().fill(down);
+    let patch = ThemePatch::new().segmented_control(SegmentedControlRule::new().track(track));
+    let r = native_theme::Theme::preset(Preset::Adwaita)
+        .with_patch(patch)
+        .resolve(&ThemeContext::light());
+    let Some(Background::Gradient(iced_core::Gradient::Linear(drawn))) = track_of(&r)?.background()
+    else {
+        return Err("a track of one colour".into());
+    };
+    let drawn: Vec<Color> = (drawn.stops.iter().flatten()).map(|s| s.color).collect();
+    let want = [0.2, 0.8].map(|grey| Color::from_rgb(grey, grey, grey));
+    assert_eq!(drawn, want);
+    Ok(())
+}
+
 /// Today's track draws every shadow layer of `segmented_control.track` as
 /// stated, of which iced's `Shadow` holds the first outer one without its
 /// spread: under every preset, light and dark, and under adwaita given an

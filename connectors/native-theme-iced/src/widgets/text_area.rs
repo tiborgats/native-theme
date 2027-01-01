@@ -39,6 +39,9 @@ use crate::{Mapped, RingHomes};
 /// `src/text_editor.rs`, `TextEditor::new`).
 const ICED_EDITOR_PADDING: f32 = 5.0;
 
+/// A style function of iced's text editor.
+type AreaStyle = Rc<dyn Fn(&Theme, Status) -> text_editor::Style>;
+
 /// A moment in iced's own blink at which it hides its caret: 750 ms after
 /// the clock's start, the middle of the hidden half of its 500 ms on, 500
 /// ms off (iced_widget 0.14.2 `src/text_editor.rs`, `Focus`,
@@ -699,6 +702,8 @@ where
     editor: Option<TextEditor<'a, Paint, Message, Theme, Renderer>>,
     content: &'a Content<Renderer>,
     source: Rc<InputSource>,
+    /// [`crate::styles::text_editor`]'s, the frame's.
+    style: AreaStyle,
     look: TextLook,
     enabled: bool,
     /// Whether the editor's style is asked for the disabled look: `!enabled`,
@@ -764,7 +769,8 @@ where
         let selection = Rc::new(Cell::new(None));
         let fades = FieldFades::text_area(r);
         let faded = fades.faded();
-        let style = text_editor_from(&source);
+        let style: AreaStyle = Rc::new(crate::styles::text_editor(r)?);
+        let frame_style = Rc::clone(&style);
         let shown_disabled = Rc::new(Cell::new(true));
         let disabled = Rc::clone(&shown_disabled);
         let fill = Rc::clone(&selection);
@@ -863,6 +869,7 @@ where
             editor: Some(editor),
             content,
             source,
+            style: frame_style,
             look,
             enabled: false,
             shown_disabled,
@@ -2025,7 +2032,7 @@ where
             .set((!state.window).then_some(self.look.unfocused_background));
         let at = state.shown.unwrap_or(WidgetState::DISABLED);
         let own = |x| {
-            let own = text_editor_from(&self.source)(theme, editor_status(x));
+            let own = (self.style)(theme, editor_status(x));
             (own.background, own.border)
         };
         match &self.frame {

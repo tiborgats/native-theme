@@ -1965,9 +1965,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   so, as its container's border and no rule under the bar, and of any other
   per-side stroke the rule under the bar is its bottom side), and a continuous
   corner is circular there. Concentric radii return `Unmapped` everywhere.
-  The styles of iced's button (the plain, default, primary, checked and
-  toolbar's one and a segment), check box, radio button and toggler hand iced
-  a fill's linear gradient of up to the 8 stops iced holds, which `wgpu`
+  The styles of iced's button (the plain, default, primary, checked, flat and
+  toolbar's one and a segment), check box, radio button, toggler, text field,
+  text area and drop-down menu, of a segmented control's track and of
+  `iced_aw`'s menus hand iced a fill's linear gradient of up to the 8 stops
+  iced holds, which `wgpu`
   draws with noise of its own (iced_wgpu 0.14.0
   `src/shader/quad/gradient.wgsl`); every other style gives its colour
   halfway along. Other layered fills use their fallback solid colour, and

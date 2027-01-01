@@ -275,6 +275,11 @@ impl Look {
         self.fill
     }
 
+    /// The fill as iced's own widgets take it, a gradient as iced's.
+    pub(crate) fn background(&self) -> Option<Background> {
+        (self.ramp.as_ref().map(Ramp::background)).or(self.fill.map(Background::Color))
+    }
+
     /// This look with `fill` in place of its own: a busy bar's second
     /// stripes (K56).
     pub(crate) fn with_fill(self, fill: Color) -> Self {
