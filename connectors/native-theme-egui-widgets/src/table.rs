@@ -4566,10 +4566,12 @@ impl Look {
         }
         speak_title(&response, text, sorted);
         // a click is the title's where it is on the title itself, not within egui's
-        // `interact_radius` of it, as its look and the press that chooses a column
+        // `interact_radius` of it, as its look and the press that chooses a column; `Flags` and
+        // `Response::flags` are `#[doc(hidden)]` in egui (`egui-0.38.0/src/response.rs`), which
+        // has no documented way to take a click back
         let (ctx, layer) = (&response.ctx, response.layer_id);
         if !ctx.rect_contains_pointer(layer, outer) {
-            response.flags.remove(egui::response::Flags::CLICKED);
+            response.flags.remove(Flags::CLICKED);
         }
         response
     }
