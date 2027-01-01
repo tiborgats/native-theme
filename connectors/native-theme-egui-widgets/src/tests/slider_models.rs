@@ -125,6 +125,22 @@ fn win_uis_press_takes_the_knob_and_the_focus() {
     assert!(!native_theme_egui::focus_by_key(&rig.ctx, laid.id));
 }
 
+/// A press and its release that come in one pass do what they do in two. Were the button read as
+/// held alone, the click would give no focus and leave the knob where it was.
+#[test]
+fn a_press_and_its_release_in_one_pass_take_win_uis_knob() {
+    let mut rig = Rig::new(Preset::Windows11, "win_ui_slider", Direction::Ltr);
+    let laid = rig.run(idle());
+    let at = egui::pos2(egui::lerp(laid.rect.x_range(), 0.75), laid.rect.center().y);
+    rig.run(moved(at));
+    let mut click = pointer(at, true);
+    click.events.extend(pointer(at, false).events);
+    rig.run(click);
+    assert!(rig.value > 140.0, "{}", rig.value);
+    assert!(rig.ctx.memory(|m| m.has_focus(laid.id)));
+    assert!(!native_theme_egui::focus_by_key(&rig.ctx, laid.id));
+}
+
 /// The ring a press on WinUI's slider does not show shows from the key that then moves the knob;
 /// one that moves nothing shows none. Without the code the ring stays away as long as the slider
 /// keeps the focus.

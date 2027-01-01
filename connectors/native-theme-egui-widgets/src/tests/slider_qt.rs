@@ -423,6 +423,29 @@ fn under_qslider_a_held_rail_repeats_its_page_step_to_the_end() {
     assert_eq!(rig.value, 10.0, "the release stopped the repeat");
 }
 
+/// A slider disabled under a held rail repeats no page step, and none once it is enabled again.
+/// Were the press kept, the value would go on to the range's end.
+#[test]
+fn under_qslider_a_slider_disabled_meanwhile_lets_the_rail_go() {
+    let at_time = |time: f64, input: egui::RawInput| egui::RawInput {
+        time: Some(time),
+        ..input
+    };
+    let mut rig = Rig::new(breeze(), plain);
+    let rect = rig.run(at_time(1.0, idle())).rect;
+    let quarter = egui::pos2(rect.left() + 0.25 * rect.width(), rect.center().y);
+    rig.run(at_time(2.0, pointer(quarter, true)));
+    assert_eq!(rig.value, 40.0, "one page step at the press");
+    rig.build = |slider| slider.enabled(false);
+    rig.run(at_time(2.6, idle()));
+    rig.run(at_time(2.7, idle()));
+    assert_eq!(rig.value, 40.0, "disabled");
+    rig.build = plain;
+    rig.run(at_time(3.4, idle()));
+    rig.run(at_time(4.0, idle()));
+    assert_eq!(rig.value, 40.0, "enabled again");
+}
+
 /// K920: a left press on the rail moves one page step towards the pointer and gives the focus;
 /// a left press on the knob moves nothing and drags it from where it was taken; a middle press
 /// puts the knob under the pointer.

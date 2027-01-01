@@ -372,6 +372,36 @@ fn the_other_presses_of_a_gtk_scale() {
     }
 }
 
+/// A scale disabled while a press pages it, or lets it creep, keeps its value, and enabled again
+/// under the held button too. Were the press kept, the value would go on until the release.
+#[test]
+fn a_gtk_scale_disabled_meanwhile_lets_the_press_go() {
+    for (button, modifiers) in [
+        (PointerButton::Primary, Modifiers::SHIFT),
+        (PointerButton::Secondary, Modifiers::NONE),
+    ] {
+        let mut rig = Rig::new(Direction::Ltr);
+        let place = rig.at(0.95);
+        rig.press(place, (button, true), modifiers);
+        for _ in 0..16 {
+            rig.with(Vec::new(), modifiers);
+        }
+        let held = rig.value;
+        assert!(held > 50.0, "{button:?}: {held}");
+        for enabled in [false, true] {
+            rig.build = if enabled {
+                |slider| slider
+            } else {
+                |slider| slider.enabled(false)
+            };
+            for _ in 0..20 {
+                rig.with(Vec::new(), modifiers);
+            }
+            assert_eq!(rig.value, held, "{button:?}, enabled {enabled}");
+        }
+    }
+}
+
 /// GN-93.3: every press gives the scale the focus, as by a key only where a key was the last thing
 /// pressed before it, which its ring goes by; a second press with no key between ends the ring the
 /// first one left.

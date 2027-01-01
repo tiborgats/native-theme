@@ -1151,7 +1151,8 @@ enum Held {
 /// page step towards the pointer, a middle press puts the knob under the pointer and holds it;
 /// a held knob follows the pointer until every button is released. A rail held repeats its
 /// page step the same way ([`QT_RAIL_REPEAT_DELAY`], [`QT_RAIL_REPEAT_INTERVAL`], one a pass however late it comes) up to the end
-/// of the range, not stopping at the pointer, wherever the pointer goes (K920, K1014).
+/// of the range, not stopping at the pointer, wherever the pointer goes (K920, K1014). A slider
+/// disabled meanwhile lets the press go.
 fn qt_pointer(
     ui: &egui::Ui,
     response: &egui::Response,
@@ -1206,7 +1207,7 @@ fn qt_pointer(
         });
         return moved;
     }
-    if none_down {
+    if none_down || !ui.is_enabled() {
         ui.data_mut(|d| d.remove::<Held>(id));
         return value;
     }
@@ -1331,11 +1332,14 @@ fn win_ui_pointer(ui: &egui::Ui, response: &egui::Response, track: &Track, value
             pointer.primary_down() || pointer.primary_released(),
         )
     });
-    if pressed && response.is_pointer_button_down_on() {
+    // released in the pass of its press it is no longer down, and to egui no drag
+    let at_once = pressed.then(|| response.hover_pos()).flatten();
+    if pressed && (response.is_pointer_button_down_on() || at_once.is_some()) {
         response.request_focus();
     }
     response
         .interact_pointer_pos()
+        .or(at_once)
         .map(|pointer| track.axis.along_of(pointer))
         .filter(|x| held && x.is_finite())
         .map_or(value, |x| track.value_of(x))
