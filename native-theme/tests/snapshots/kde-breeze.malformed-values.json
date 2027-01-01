@@ -3575,6 +3575,38 @@
           }
         },
         {
+          "not_states": [
+            "selected"
+          ],
+          "position": "first",
+          "tab": {
+            "corners": {
+              "radius": {
+                "top_left": 5.0,
+                "top_right": 0.0,
+                "bottom_right": 0.0,
+                "bottom_left": 0.0
+              }
+            }
+          }
+        },
+        {
+          "not_states": [
+            "selected"
+          ],
+          "position": "last",
+          "tab": {
+            "corners": {
+              "radius": {
+                "top_left": 0.0,
+                "top_right": 5.0,
+                "bottom_right": 0.0,
+                "bottom_left": 0.0
+              }
+            }
+          }
+        },
+        {
           "states": [
             "selected"
           ],
@@ -3870,6 +3902,8 @@
       22.0,
       22.0
     ],
+    "check_shape": null,
+    "submenu_arrow_shape": null,
     "panel": {
       "base": {
         "fill": "#2d3136",
@@ -6646,7 +6680,6 @@
     "button_label": {
       "base": {
         "family": "Noto Sans",
-        "color": "#fcfcfc",
         "size_px": 13.0,
         "weight": 400,
         "style": "normal",
@@ -6658,33 +6691,11 @@
       },
       "rules": [
         {
-          "states": [
-            "hover"
-          ],
           "not_states": [
             "disabled"
           ],
           "button_label": {
             "color": "#fcfcfc"
-          }
-        },
-        {
-          "states": [
-            "pressed"
-          ],
-          "not_states": [
-            "disabled"
-          ],
-          "button_label": {
-            "color": "#fcfcfc"
-          }
-        },
-        {
-          "states": [
-            "disabled"
-          ],
-          "button_label": {
-            "color": "#6d6f72"
           }
         }
       ]
@@ -6698,6 +6709,9 @@
           "states": [
             "hover"
           ],
+          "not_states": [
+            "disabled"
+          ],
           "button_icon": {
             "color": "#fdfdfd",
             "rendering_mode": "lightened"
@@ -6706,6 +6720,9 @@
         {
           "states": [
             "pressed"
+          ],
+          "not_states": [
+            "disabled"
           ],
           "button_icon": {
             "color": "#fdfdfd",
@@ -6717,7 +6734,6 @@
             "disabled"
           ],
           "button_icon": {
-            "color": "#6e6e6e",
             "opacity": 0.5,
             "rendering_mode": "grayscale"
           }

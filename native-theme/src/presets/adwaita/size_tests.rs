@@ -612,7 +612,8 @@ fn a_message_under_a_palette_states_no_fill() {
 /// sheet's `frame__rest`; GN-60).
 #[test]
 fn the_group_box_the_message_and_the_badge_are_gnome_s() {
-    use crate::query::{StatusKind, StatusQuery};
+    use crate::query::StatusQuery;
+    use crate::roles::StatusKind;
     for theme in both_schemes() {
         let rest = WidgetState::NONE;
         let frame = theme.group_box.container(rest);

@@ -2496,7 +2496,8 @@ mod tests {
                     .timings(crate::patch::TimingsPatch::new().tooltip_reshow_delay_ms(5)),
             )
             .resolve_current();
-        assert_eq!(read(&patched), (Some(1234), Some(5), None));
+        // windows.md E97: the preset's own, as a switch's glyphs are GNOME's setting
+        assert_eq!(read(&patched), (Some(1234), Some(5), Some(false)));
     }
 
     /// Backlog 5500: under the X11 backend the text scale the X11 font size holds resolves as 1.0,

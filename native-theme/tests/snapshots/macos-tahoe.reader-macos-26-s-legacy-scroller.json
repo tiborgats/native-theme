@@ -11,7 +11,7 @@
     "differentiate_without_color": false,
     "window_active": true,
     "text_scale": 1.0,
-    "text_scale_in_x11_font": false,
+    "x11_font_text_scale": null,
     "display_backend": null,
     "direction": "ltr",
     "display_scale": null,
@@ -283,14 +283,15 @@
     "offset_sides": null,
     "corners": null,
     "trigger": null,
-    "timeout_ms": null
+    "timeout_ms": null,
+    "transition": null
   },
   "caret": {
     "width": null,
     "blink_on_ms": 650,
     "blink_off_ms": 350,
     "blink_timeout_ms": null,
-    "fade_ms": null,
+    "fade_ms": 120,
     "shape": null,
     "shown_in_read_only": null,
     "direction_mark": null
@@ -320,7 +321,7 @@
     "frame": {
       "fill": "#f6f6f6",
       "stroke": {
-        "width": 1.0,
+        "width": 0.5,
         "color": "#c8c8c8"
       },
       "corners": 16.0
@@ -328,7 +329,7 @@
     "frame_maximized": {
       "fill": "#f6f6f6",
       "stroke": {
-        "width": 1.0,
+        "width": 0.5,
         "color": "#c8c8c8"
       },
       "corners": 16.0
@@ -680,7 +681,7 @@
           ],
           "variant": "flat",
           "label": {
-            "color": "#000000d9"
+            "color": "#000000d8"
           }
         },
         {
@@ -777,7 +778,8 @@
           "offset_sides": null,
           "corners": null,
           "trigger": "always",
-          "timeout_ms": null
+          "timeout_ms": null,
+          "transition": null
         }
       },
       "rules": [
@@ -914,6 +916,9 @@
     },
     "step_arrow": {
       "base": {}
+    },
+    "step_button": {
+      "base": {}
     }
   },
   "text_area": {
@@ -1032,6 +1037,9 @@
     },
     "step_arrow": {
       "base": {}
+    },
+    "step_button": {
+      "base": {}
     }
   },
   "checkbox": {
@@ -1096,10 +1104,7 @@
           ],
           "indicator": {
             "fill": "#007aff",
-            "stroke": {
-              "width": 1.0,
-              "color": "#c8c8c8"
-            }
+            "stroke": "none"
           }
         },
         {
@@ -1276,10 +1281,7 @@
           ],
           "indicator": {
             "fill": "#007aff",
-            "stroke": {
-              "width": 1.0,
-              "color": "#c8c8c8"
-            }
+            "stroke": "none"
           }
         },
         {
@@ -1715,7 +1717,7 @@
     "label_end_inset": null,
     "label_layout": null,
     "short_fill": null,
-    "busy_motion": null,
+    "busy_motion": "grow_shrink",
     "track": {
       "base": {
         "fill": "#0000000f",
@@ -1752,6 +1754,7 @@
     "min_thumb_length": 20.0,
     "overlay_mode": false,
     "idle_line_weight": null,
+    "track_painted_width": null,
     "interaction": null,
     "track": {
       "base": {
@@ -2065,6 +2068,8 @@
     "shortcut_gap": null,
     "trailing_padding_without_shortcuts": null,
     "width_columns": null,
+    "check_shape": null,
+    "submenu_arrow_shape": null,
     "panel": {
       "base": {
         "fill": "#f2f2f2",
@@ -2464,7 +2469,7 @@
       "base": {
         "fill": "#f6f6f6",
         "stroke": {
-          "width": 1.0,
+          "width": 0.5,
           "color": "#c8c8c8"
         }
       }
@@ -3052,7 +3057,27 @@
         "stroke": "none",
         "corners": 6.0,
         "shadows": "none"
-      }
+      },
+      "rules": [
+        {
+          "size": "mini",
+          "track": {
+            "corners": 3.875
+          }
+        },
+        {
+          "size": "small",
+          "track": {
+            "corners": 4.875
+          }
+        },
+        {
+          "size": "large",
+          "track": {
+            "corners": 14.0
+          }
+        }
+      ]
     },
     "segment": {
       "base": {
@@ -3062,6 +3087,33 @@
         ]
       },
       "rules": [
+        {
+          "size": "mini",
+          "segment": {
+            "min_size": [
+              "none",
+              16.0
+            ]
+          }
+        },
+        {
+          "size": "small",
+          "segment": {
+            "min_size": [
+              "none",
+              20.0
+            ]
+          }
+        },
+        {
+          "size": "large",
+          "segment": {
+            "min_size": [
+              "none",
+              28.0
+            ]
+          }
+        },
         {
           "states": [
             "pressed"
@@ -3171,6 +3223,7 @@
     "arrow_gap": 6.0,
     "content_indent": null,
     "frame_enabled": false,
+    "arrow_shape": null,
     "container": {
       "base": {
         "stroke": "none",
@@ -3303,7 +3356,7 @@
     "panel": {
       "fill": "#f2f2f2",
       "stroke": {
-        "width": 1.0,
+        "width": 0.5,
         "color": "#c8c8c8"
       },
       "corners": 21.0
@@ -3334,7 +3387,7 @@
     "button_align": null,
     "entrance": "scale_fade",
     "entrance_distance": null,
-    "entrance_scale": null,
+    "entrance_scale": 0.84,
     "entrance_transition": null,
     "exit_transition": null,
     "window_margin": null,
@@ -3364,7 +3417,7 @@
     "panel": {
       "fill": "#f2f2f2",
       "stroke": {
-        "width": 1.0,
+        "width": 0.5,
         "color": "#c8c8c8"
       },
       "corners": 26.0,
@@ -3410,9 +3463,9 @@
     "exit_transition": null,
     "dismissal": null,
     "panel": {
-      "fill": "#e0e0e0e6",
+      "fill": "#f6f6f6",
       "stroke": {
-        "width": 1.0,
+        "width": 0.5,
         "color": "#c8c8c8"
       },
       "corners": 0.0,
@@ -3421,13 +3474,13 @@
         "bottom": 2.0
       },
       "max_size": [
-        263.0,
+        247.0,
         "none"
       ]
     },
     "text": {
       "family": "SF Pro",
-      "color": "#3f3f3f",
+      "color": "#000000d8",
       "size_px": 11.0,
       "weight": 400,
       "style": "normal",
@@ -3438,7 +3491,7 @@
   },
   "spinner": {
     "origin": "native",
-    "kind": null,
+    "kind": "spokes",
     "color": "#00000052",
     "disabled_color": null,
     "diameter": 32.0,
@@ -3446,12 +3499,25 @@
     "stroke_width": 2.0,
     "room": null,
     "icon_sizes": null,
-    "period_ms": 800,
+    "period_ms": 800.0,
     "fade": null,
     "ring_color": null,
-    "spokes": null,
+    "spokes": {
+      "length": 0.308,
+      "width": 0.126,
+      "opacities": [
+        0.286,
+        0.255,
+        0.216,
+        0.184,
+        0.145,
+        0.11,
+        0.071,
+        0.031
+      ]
+    },
     "arc_motion": null,
-    "ignores_motion": null
+    "ignores_motion": true
   },
   "splitter": {
     "origin": "native",
@@ -3593,7 +3659,7 @@
     },
     "label": {
       "base": {
-        "color": "#1b2126"
+        "color": "#000000"
       }
     }
   },
