@@ -492,6 +492,7 @@ fn the_new_widgets_state_nothing_in_the_other_presets() {
                 | Preset::Adwaita
                 | Preset::MacosMonterey
                 | Preset::MacosTahoe
+                | Preset::MacosGoldenGate
         )
     }) {
         for ctx in [ThemeContext::light(), ThemeContext::dark()] {
@@ -681,10 +682,19 @@ fn windows_11_states_what_it_has_read_of_the_new_widgets() {
             "{at}"
         );
         assert_eq!(calendar.popup.corners, Corners::uniform(8.0), "{at}");
-        // Everything but what is checked above and the three metrics is as unstated.
+        assert_eq!(
+            calendar.container.stated,
+            PartStated::FILL | PartStated::STROKE | PartStated::CORNERS,
+            "{at}"
+        );
+        // Everything but what is checked above, the days (the preset's own test checks them) and
+        // the metrics is as unstated.
         let mut want = CalendarWidget::unstated(WidgetOrigin::Native);
         want.title = calendar.title.clone();
         want.popup = calendar.popup.clone();
+        want.container = calendar.container.clone();
+        want.day = calendar.day.clone();
+        want.day_label = calendar.day_label.clone();
         want.cell_min_height = Some(42.0);
         want.highlight_margin = Some(Edges::all(1.0));
         assert_eq!(*calendar, want, "{at}");
@@ -716,6 +726,13 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
             [
                 (0x0000_0008, None, 12.0, 0xb2db_ffff),
                 (0xffff_ff08, None, 12.0, 0x133e_60ff),
+            ],
+        ),
+        (
+            Preset::MacosGoldenGate,
+            [
+                (0x0000_0008, None, 12.0, 0xaad6_ffe5),
+                (0xffff_ff08, None, 12.0, 0x0f3f_65e4),
             ],
         ),
     ];

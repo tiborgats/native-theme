@@ -298,7 +298,8 @@ use crate::style::{
     TextDecoration, TextStated, TextStyle,
 };
 use crate::typography::{
-    Antialiasing, FontHinting, MnemonicLinePlacement, MnemonicUnderline, TextMetrics, Typography,
+    Antialiasing, FontHinting, MnemonicLinePlacement, MnemonicUnderline, TextCoverage, TextMetrics,
+    Typography,
 };
 use crate::widgets::{
     BadgeWidget, BevelFrame, BreadcrumbWidget, CalendarWidget, DateTablePlacement, GroupBoxWidget,
@@ -8907,6 +8908,10 @@ fn typography(
         text,
         units,
     );
+    let mut rendering = system.and_then(|s| s.text_rendering).unwrap_or_default();
+    // kde-more.md K1285, K1286 (measured): the coverage is the alpha, whatever the colours; not
+    // read: Wayland, a real graphics driver; Qt Quick's QtRendering on OpenGL draws its own shapes
+    rendering.coverage = rendering.coverage.or(Some(TextCoverage::Linear));
     Typography {
         display: None,
         title1: Some(heading(
@@ -8935,7 +8940,7 @@ fn typography(
         line_height_multiplier: LINE_HEIGHT,
         fallbacks: Arc::from([]),
         emoji_family: None,
-        rendering: system.and_then(|s| s.text_rendering).unwrap_or_default(),
+        rendering,
         // kde-more.md K92, K94: one solid line, in the text's own colour, the font's own
         // underline thickness (qwaylandinputmethodeventbuilder.cpp `addPreeditStyling` at qtbase
         // v6.12.1; qpainter.cpp `drawTextItemDecoration` at qtbase v6.12.1)

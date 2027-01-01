@@ -1,8 +1,11 @@
-//! The `macos-monterey` and `macos-tahoe` presets' builder (spec §6): AppKit
-//! from macOS 12 Monterey to 15 Sequoia, and AppKit's Liquid Glass look of
-//! macOS 26 Tahoe, light and dark.
+//! The `macos-monterey`, `macos-tahoe` and `macos-golden-gate` presets'
+//! builder (spec §6): AppKit from macOS 12 Monterey to 15 Sequoia, and
+//! AppKit's Liquid Glass look of macOS 26 Tahoe and of macOS 27 Golden Gate,
+//! light and dark.
 //!
-//! The two presets share the builder and differ in their constants: each
+//! `macos-golden-gate` is `macos-tahoe` but for what macOS 27 was read to
+//! draw otherwise; what this page says of `macos-tahoe` holds for it too.
+//! The presets share the builder and differ in their constants: each
 //! has its own table of colours per scheme ([`SchemeColors`]) and its own
 //! generation of metrics, fonts and other constants ([`Generation`]), each
 //! constant with the citation its 0.7.2 TOML gives it. The builder runs in
@@ -431,6 +434,8 @@ struct SchemeColors {
     /// A selected tab's fill and label, measured, where the generation does
     /// not draw it on the accent; `None` where it does.
     tab_selected_off_accent: Option<(Color, Color)>,
+    /// The line outside a selected tab; `None` where it was not read.
+    tab_selected_edge: Option<FieldEdge>,
     sidebar_background: Color,
     sidebar_foreground: Color,
     /// A pressed source-list row's fill, measured on the default accent;
@@ -480,6 +485,9 @@ struct SchemeColors {
     /// title bar; `None` where it draws none at rest and disabled, which the
     /// preset states as no fill.
     toolbar_button_rest: Option<Color>,
+    /// The line outside a toolbar button that is not checked; `None` where
+    /// it is not stated.
+    toolbar_button_edge: Option<FieldEdge>,
     /// A toolbar button's label disabled.
     toolbar_label_disabled: Color,
     /// A checked toolbar button's fill at rest, hovered and pressed,
@@ -585,6 +593,16 @@ impl FieldEdge {
             top: color,
             side: color,
             bottom: color,
+        }
+    }
+
+    /// The same line in `color`, on the sides where one shows.
+    fn recoloured(self, color: Color) -> Self {
+        let side = |drawn: Color| if drawn.a > 0.0 { color } else { drawn };
+        Self {
+            top: side(self.top),
+            side: side(self.side),
+            bottom: side(self.bottom),
         }
     }
 
@@ -891,6 +909,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // #262626, a composite over the opaque fill (measured, os-probe run 45252258079, macOS 15,
     // Reduce Transparency off, `aqua.normal.tab_One` `fill`, `label`)
     tab_selected_off_accent: Some((srgb8(0xffff_ffff), srgb8(0x2626_26ff))),
+    tab_selected_edge: None,
     // `sidebar.background_color`: platform-facts.md (§2.12): NSVisualEffectView's sidebar
     // material, which blends what lies behind the window (#dddddd over the runners' black
     // desktop, os-probe run 45252258079, macOS 15, Reduce Transparency off,
@@ -972,6 +991,7 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `aqua.normal.toolbar_button`, `aqua.normal.toolbar_image` `fill` "none (the title bar)";
     // `aqua.normal.toolbar_button_disabled` `fill`, `edge_*`); the 1 px rest ring is not stated
     toolbar_button_rest: None,
+    toolbar_button_edge: None,
     // `toolbar.button_label(DISABLED).color`: #acacac, opaque (measured, the same run's
     // `controls-toolbar_states_sheet.toml`, `aqua.normal.toolbar_button_disabled` `label`)
     toolbar_label_disabled: srgb8(0xacac_acff),
@@ -1352,6 +1372,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // 73/255, lettered in labelColor, white at alpha 216/255, drawn as 217 (measured, os-probe run
     // 45252258079, macOS 15, Reduce Transparency off, `darkAqua.normal.tab_One` `fill`, `label`)
     tab_selected_off_accent: Some((srgb8(0xffff_ff49), srgb8(0xffff_ffd8))),
+    tab_selected_edge: None,
     // `sidebar.background_color`: platform-facts.md (§2.12): the sidebar material, which blends
     // what lies behind the window (#424242 over the runners' black desktop, os-probe run
     // 45252258079, macOS 15, Reduce Transparency off, `*.normal.source_list_row` `fill`), stated
@@ -1433,6 +1454,7 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // bar)"; `darkAqua.normal.toolbar_button_disabled` `fill`, `edge_*`); the 1 px rest ring is not
     // stated
     toolbar_button_rest: None,
+    toolbar_button_edge: None,
     // `toolbar.button_label(DISABLED).color`: #585858, opaque (measured, the same run's
     // `controls-toolbar_states_sheet.toml`, `darkAqua.normal.toolbar_button_disabled` `label`)
     toolbar_label_disabled: srgb8(0x5858_58ff),
@@ -1817,6 +1839,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // run 45252258079, macOS 26, Reduce Transparency off, `aqua.normal.tab_One` `fill`, `label`)
     tab_selected: Some(srgb8(0x0077_f9ff)),
     tab_selected_off_accent: None,
+    tab_selected_edge: None,
     // `sidebar.background_color`: platform-facts.md (§2.12): the sidebar material, which blends
     // what lies behind the window (#dddddd over the runners' black desktop, os-probe run
     // 45252258079, macOS 26, Reduce Transparency off, `*.normal.source_list_row` `fill`), stated
@@ -1893,6 +1916,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `aqua.normal.toolbar_button_disabled`, `aqua.normal.toolbar_image` `fill`); its light edge
     // is the fill (`toolbar_bezel_fitted-toolbar_states_sheet.toml`, `edge_*`)
     toolbar_button_rest: Some(srgb8(0xffff_ffff)),
+    toolbar_button_edge: None,
     // `toolbar.button_label(DISABLED).color`: #bfbfbf, opaque (measured, the same run's
     // `controls-toolbar_states_sheet.toml`, `aqua.normal.toolbar_button_disabled` `label`)
     toolbar_label_disabled: srgb8(0xbfbf_bfff),
@@ -2246,6 +2270,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `label`)
     tab_selected: Some(srgb8(0x077d_ffff)),
     tab_selected_off_accent: None,
+    tab_selected_edge: None,
     // `sidebar.background_color`: platform-facts.md (§2.12): the sidebar material, which blends
     // what lies behind the window (#424242 over the runners' black desktop, os-probe run
     // 45252258079, macOS 26, Reduce Transparency off, `*.normal.source_list_row` `fill`), stated
@@ -2323,6 +2348,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // 1 px rim on its edge (#3e3e3e at rest) not stated, as it is not settled as one fixed layer
     // (`toolbar_bezel_fitted-toolbar_states_sheet.toml`, `edge_*`)
     toolbar_button_rest: Some(srgb8(0x2525_25ff)),
+    toolbar_button_edge: None,
     // `toolbar.button_label(DISABLED).color`: #666666, opaque (measured, the same run's
     // `controls-toolbar_states_sheet.toml`, `darkAqua.normal.toolbar_button_disabled` `label`)
     toolbar_label_disabled: srgb8(0x6666_66ff),
@@ -2450,6 +2476,205 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     segment_shadow: None,
 };
 
+/// `macos-golden-gate`'s light scheme: `macos-tahoe`'s but for what macOS 27
+/// was read to draw otherwise (measured/macos-rows.md, MAC-56 to MAC-59).
+/// What was not read on macOS 27 keeps `macos-tahoe`'s value.
+const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
+    // `checkbox.indicator(DISABLED|CHECKED).fill`, `radio.indicator(DISABLED|CHECKED).fill`:
+    // #00000013 under every accent (measured, measured/macos-rows.md MAC-56.2, MAC-57.38)
+    checkbox_checked_disabled: Some(srgb8(0x0000_0013)),
+    // `checkbox.checkmark(DISABLED|CHECKED).color`, `radio.dot(DISABLED|CHECKED).fill`: black at
+    // alpha 66/255, which over the fill gives the #00000050 read (derived,
+    // measured/macos-rows.md MAC-57.38)
+    checkbox_disabled_mark: Some(srgb8(0x0000_0042)),
+    // `input.field.fill`: #fffffff9, Reduce Transparency on (measured, measured/macos-rows.md
+    // MAC-58.42); disabled the same (measured, measured/macos-rows.md MAC-57.2)
+    input_background: srgb8(0xffff_fff9),
+    input_disabled: None,
+    // `input.field.stroke`: black at alpha 20/255, one pixel outside the frame (measured,
+    // measured/macos-rows.md MAC-57.3); a field drawn offscreen shows #00000026 (MAC-58.43)
+    input_edge: FieldEdge::all(srgb8(0x0000_0014)),
+    // `button.body.fill`, the destructive button's: #ff383c at alpha 64/255, which over the alert's
+    // panel gives the #ffcdce and the #fbc9ca read (derived, measured/macos-rows.md MAC-58.11)
+    button_destructive: Some(srgb8(0xff38_3c40)),
+    // `slider.active_track(DISABLED).fill`: #d8d8d8 over the window's #ffffff, black at alpha 39/255
+    // (measured, measured/macos-rows.md MAC-58.51)
+    slider_disabled_fill: srgb8(0x0000_0027),
+    // `segmented_control.segment(PRESSED).fill`: #0000003a (measured, measured/macos-rows.md
+    // MAC-57.7)
+    segment_pressed: srgb8(0x0000_003a),
+    // `segmented_control.separator.fill`: #0000004a (measured, measured/macos-rows.md MAC-57.6)
+    segment_separator: srgb8(0x0000_004a),
+    // `tab.tab(PRESSED).fill`: #0000001d, the inside of the lens a held tab is, which is larger
+    // than the tab (measured, measured/macos-rows.md MAC-57.10)
+    tab_pressed: srgb8(0x0000_001d),
+    tab_selected: None,
+    // `tab.tab(SELECTED).fill`, `tab.label(SELECTED).color`: #ededed90 under every accent, the
+    // label labelColor, which over the body gives the #181818ec read (measured and derived,
+    // measured/macos-rows.md MAC-57.9)
+    tab_selected_off_accent: Some((srgb8(0xeded_ed90), srgb8(0x0000_00d8))),
+    // `tab.tab(SELECTED).stroke`: the line outside it at the sides alone (measured,
+    // measured/macos-rows.md MAC-57.9)
+    tab_selected_edge: Some(FieldEdge {
+        top: srgb8(0x0000_0000),
+        side: srgb8(0x0000_0057),
+        bottom: srgb8(0x0000_0000),
+    }),
+    sidebar_pressed: None,
+    // `toolbar.button.fill`, `(HOVER)`, `(PRESSED)`: the middle of the body, #f9f9f9, #efefef and
+    // #e5e5e5, up to 8 levels lighter at its top and its bottom, opaque over the opaque title bar,
+    // Reduce Transparency off as `macos-tahoe`'s (measured, measured/macos-rows.md MAC-57.17,
+    // MAC-57.18)
+    toolbar_button_rest: Some(srgb8(0xf9f9_f9ff)),
+    toolbar_button_hover: srgb8(0xefef_efff),
+    toolbar_button_pressed: srgb8(0xe5e5_e5ff),
+    // `toolbar.button.stroke`: the line outside it (measured, measured/macos-rows.md MAC-57.17)
+    toolbar_button_edge: Some(FieldEdge {
+        top: srgb8(0xeded_edff),
+        side: srgb8(0xc1c1_c1ff),
+        bottom: srgb8(0xeaea_eaff),
+    }),
+    // `toolbar.button_label.color`, `toolbar.button_icon.color` at rest, hovered and pressed:
+    // #000000; disabled #aeaeae and #adadad (measured, measured/macos-rows.md MAC-57.19)
+    toolbar_label: srgb8(0x0000_00ff),
+    toolbar_label_hover: None,
+    toolbar_label_pressed: srgb8(0x0000_00ff),
+    toolbar_label_disabled: srgb8(0xaeae_aeff),
+    toolbar_icon: (srgb8(0x0000_00ff), srgb8(0x0000_00ff)),
+    toolbar_icon_pressed: Some(srgb8(0x0000_00ff)),
+    toolbar_icon_disabled: srgb8(0xadad_adff),
+    // `toolbar.button(CHECKED|HOVER).fill`: #0070f5, on the default accent (measured,
+    // measured/macos-rows.md MAC-57.20)
+    toolbar_checked_hover: Some(srgb8(0x0070_f5ff)),
+    // `window.caption_button` fill and stroke: close, minimize and zoom at the middle of the disc
+    // and at its side, the disc shaded from its top to its bottom, then all three in a window that
+    // is not key (measured, measured/macos-rows.md MAC-58.31, MAC-58.32)
+    caption_buttons: [
+        (srgb8(0xfa7f_78ff), Some(srgb8(0xde4f_48ff))),
+        (srgb8(0xfeca_3aff), Some(srgb8(0xd08d_06ff))),
+        (srgb8(0x86d9_60ff), Some(srgb8(0x509f_32ff))),
+    ],
+    caption_buttons_inactive: (srgb8(0xf3f4_f5ff), Some(srgb8(0xc9c9_cdff))),
+    // `menu.panel.fill`, `dialog.panel.fill`, `popover.panel.fill`: #fffffffa, Reduce Transparency
+    // on (measured, measured/macos-rows.md MAC-58.14, MAC-58.5)
+    menu_background: srgb8(0xffff_fffa),
+    dialog_background: srgb8(0xffff_fffa),
+    popover_background: srgb8(0xffff_fffa),
+    // `menu.panel.stroke`, `dialog.panel.stroke`, `popover.panel.stroke`: none that shows: #ffffff
+    // at the top and the bottom alone, 5 of 255 from the fill (measured, measured/macos-rows.md
+    // MAC-59.4)
+    menu_rim: PanelRim::Absent,
+    popover_rim: PanelRim::Absent,
+    dialog_rim: PanelRim::Absent,
+    // `tag.container.fill`: #aad6ffe5, on the default accent (measured, measured/macos-rows.md
+    // MAC-57.4)
+    tag_fill: Some(srgb8(0xaad6_ffe5)),
+    // `window.frame` shadow in a window that is not key (fitted, measured/macos-rows.md MAC-59.5)
+    window_inactive_shadow: panel_shadow(0.14, 0.214, 15.5, 7.0),
+    ..TAHOE_LIGHT
+};
+
+/// `macos-golden-gate`'s dark scheme, as [`GOLDEN_GATE_LIGHT`].
+const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
+    // `checkbox.indicator(DISABLED|CHECKED).fill`, `radio.indicator(DISABLED|CHECKED).fill`:
+    // #ffffff13 under every accent (measured, measured/macos-rows.md MAC-56.2, MAC-57.38)
+    checkbox_checked_disabled: Some(srgb8(0xffff_ff13)),
+    // `checkbox.checkmark(DISABLED|CHECKED).color`, `radio.dot(DISABLED|CHECKED).fill`: white at
+    // alpha 63/255, which over the fill gives the #ffffff4d read (derived,
+    // measured/macos-rows.md MAC-57.38)
+    checkbox_disabled_mark: Some(srgb8(0xffff_ff3f)),
+    // `input.field.fill`: #171717f9, Reduce Transparency on (measured, measured/macos-rows.md
+    // MAC-58.42), disabled the same (measured, measured/macos-rows.md MAC-57.2)
+    input_background: srgb8(0x1717_17f9),
+    // `input.field.stroke`: white at alpha 12/255, one pixel outside the frame (measured,
+    // measured/macos-rows.md MAC-57.3); a field drawn offscreen shows #ffffff17 (MAC-58.43)
+    input_edge: FieldEdge::all(srgb8(0xffff_ff0c)),
+    // `slider.active_track(DISABLED).fill`: #3c3c3c over the window's #1e1e1e, white at alpha 34/255
+    // (measured, measured/macos-rows.md MAC-58.51)
+    slider_disabled_fill: srgb8(0xffff_ff22),
+    // `segmented_control.segment(PRESSED).fill`: #ffffff3a (measured, measured/macos-rows.md
+    // MAC-57.7)
+    segment_pressed: srgb8(0xffff_ff3a),
+    // `segmented_control.separator.fill`: #ffffff4a (measured, measured/macos-rows.md MAC-57.6)
+    segment_separator: srgb8(0xffff_ff4a),
+    // `tab.tab(PRESSED).fill`: #a4a4a41c, the inside of the lens a held tab is, which is larger
+    // than the tab (measured, measured/macos-rows.md MAC-57.10)
+    tab_pressed: srgb8(0xa4a4_a41c),
+    tab_selected: None,
+    // `tab.tab(SELECTED).fill`, `tab.label(SELECTED).color`: #6c6c6c78 under every accent, the
+    // label labelColor, which over the body gives the #f3f3f3eb read (measured and derived,
+    // measured/macos-rows.md MAC-57.9)
+    tab_selected_off_accent: Some((srgb8(0x6c6c_6c78), srgb8(0xffff_ffd8))),
+    // `tab.tab(SELECTED).stroke`: the line outside it at the sides alone (measured,
+    // measured/macos-rows.md MAC-57.9)
+    tab_selected_edge: Some(FieldEdge {
+        top: srgb8(0x0000_0000),
+        side: srgb8(0x0909_0993),
+        bottom: srgb8(0x0000_0000),
+    }),
+    sidebar_pressed: None,
+    // `toolbar.button.fill`, `(HOVER)`, `(PRESSED)`: the middle of the body, #404040, #545454 and
+    // #545454, lighter in its first and last rows, opaque over the opaque title bar, Reduce
+    // Transparency off as `macos-tahoe`'s (measured, measured/macos-rows.md MAC-57.17, MAC-57.18)
+    toolbar_button_rest: Some(srgb8(0x4040_40ff)),
+    toolbar_button_hover: srgb8(0x5454_54ff),
+    toolbar_button_pressed: srgb8(0x5454_54ff),
+    // `toolbar.button.stroke`: the line outside it at the sides alone (measured,
+    // measured/macos-rows.md MAC-57.17)
+    toolbar_button_edge: Some(FieldEdge {
+        top: srgb8(0x0000_0000),
+        side: srgb8(0x0d0d_0dff),
+        bottom: srgb8(0x0000_0000),
+    }),
+    // `toolbar.button_label.color`, `toolbar.button_icon.color` at rest, hovered and pressed:
+    // #ffffff; disabled #747474 both (measured, measured/macos-rows.md MAC-57.19)
+    toolbar_label: srgb8(0xffff_ffff),
+    toolbar_label_hover: None,
+    toolbar_label_pressed: srgb8(0xffff_ffff),
+    toolbar_label_disabled: srgb8(0x7474_74ff),
+    toolbar_icon: (srgb8(0xffff_ffff), srgb8(0xffff_ffff)),
+    toolbar_icon_pressed: Some(srgb8(0xffff_ffff)),
+    toolbar_icon_disabled: srgb8(0x7474_74ff),
+    // `window.caption_button` fill and stroke: close, minimize and zoom at the middle of the disc
+    // and at its side, the disc shaded from its top to its bottom, then all three in a window that
+    // is not key, whose edge was read at its top and its bottom alone, not the same there
+    // (measured, measured/macos-rows.md MAC-58.31, MAC-58.32)
+    caption_buttons: [
+        (srgb8(0xf260_56ff), Some(srgb8(0xee54_4aff))),
+        (srgb8(0xfdc1_01ff), Some(srgb8(0xf9b9_01ff))),
+        (srgb8(0x39c1_01ff), Some(srgb8(0x01b9_01ff))),
+    ],
+    caption_buttons_inactive: (srgb8(0x4848_48ff), None),
+    // `menu.panel.stroke`, `dialog.panel.stroke`, `popover.panel.stroke`: #515151, the popover's
+    // #4f4f4f, at the top and the bottom, whose next rows run out into the fill, #2b2b2b at the
+    // sides (measured, measured/macos-rows.md MAC-59.4)
+    menu_rim: PanelRim::Line(FieldEdge {
+        top: srgb8(0x5151_51ff),
+        side: srgb8(0x2b2b_2bff),
+        bottom: srgb8(0x5151_51ff),
+    }),
+    popover_rim: PanelRim::Line(FieldEdge {
+        top: srgb8(0x4f4f_4fff),
+        side: srgb8(0x2b2b_2bff),
+        bottom: srgb8(0x4f4f_4fff),
+    }),
+    dialog_rim: PanelRim::Line(FieldEdge {
+        top: srgb8(0x5151_51ff),
+        side: srgb8(0x2b2b_2bff),
+        bottom: srgb8(0x5151_51ff),
+    }),
+    // `window.frame.stroke`: #353535 on every side, #303030 in a window that is not key (measured,
+    // measured/macos-rows.md MAC-58.29, MAC-59.3)
+    window_rim: PanelRim::Line(FieldEdge::all(srgb8(0x3535_35ff))),
+    window_inactive_rim: PanelRim::Line(FieldEdge::all(srgb8(0x3030_30ff))),
+    // `tag.container.fill`: #0f3f65e4, on the default accent (measured, measured/macos-rows.md
+    // MAC-57.4)
+    tag_fill: Some(srgb8(0x0f3f_65e4)),
+    // `window.frame` shadow in a window that is not key (fitted, measured/macos-rows.md MAC-59.5)
+    window_inactive_shadow: panel_shadow(0.83, 0.465, 15.7, 6.6),
+    ..TAHOE_DARK
+};
+
 /// The accent square behind a pop-up button's chevron.
 #[derive(Clone, Copy)]
 struct ArrowSquare {
@@ -2559,6 +2784,11 @@ struct Generation {
     /// The selected row's corners.
     list_highlight_radius: f32,
     list_header_height: f32,
+    /// The line under the table's header.
+    list_header_line_width: f32,
+    /// Whether a list's and a sidebar's row is selected, and so drawn, while
+    /// it is pressed; where not, it is at the release.
+    row_selected_at_press: bool,
     list_row_height: f32,
     scrollbar_groove_width: f32,
     scrollbar_overlay: bool,
@@ -2568,6 +2798,10 @@ struct Generation {
     scrollbar_overlay_thumb_width: f32,
     /// The overlay-style scroller's knob hovered and held.
     scrollbar_overlay_active_thumb_width: f32,
+    /// The tooltip's corners.
+    tooltip_corner_radius: f32,
+    /// The space above and below the tooltip's text.
+    tooltip_padding_vertical: f32,
     /// The space left and right of the tooltip's text; `None` where it was
     /// not read.
     tooltip_padding_horizontal: Option<f32>,
@@ -2907,6 +3141,10 @@ const MONTEREY: Generation = Generation {
     // `list.header_height`: platform-facts.md (§2.15): NSTableHeaderView height 28, .fullWidth,
     // macOS 14.8.9 and 15.7.9 (probe)
     list_header_height: 28.0,
+    // `list.header` stroke: 1 (macos.md E18; measured/macos-rows.md MAC-CTL-11.1)
+    list_header_line_width: 1.0,
+    // `*.pressed.table_row`, `*.pressed.source_list_row` (os-probe run 45198750893, macOS 15)
+    row_selected_at_press: true,
     // `list.row_height`: platform-facts.md (§2.15): NSTableView rowHeight 24 (probe; macos.md 61)
     list_row_height: 24.0,
     // `scrollbar.groove_width`: platform-facts.md (§2.8): scrollerWidth overlay 16 (legacy 15),
@@ -2922,6 +3160,11 @@ const MONTEREY: Generation = Generation {
     // 23, measured/macos-rows.md MAC-CTL-10.1)
     scrollbar_overlay_thumb_width: 7.0,
     scrollbar_overlay_active_thumb_width: 11.0,
+    // `tooltip.panel.corners`: square (measured, measured/macos.md A29, measured/macos-rows.md
+    // MAC-31.1)
+    tooltip_corner_radius: 0.0,
+    // `tooltip.panel.padding`, above and below the text: 2 (macos.md 68; EVENTS-2.2)
+    tooltip_padding_vertical: 2.0,
     // `tooltip.border.padding.left`, `tooltip.border.padding.right`: platform-facts.md (§2.7):
     // NSToolTipManager 4; 4
     tooltip_padding_horizontal: Some(4.0),
@@ -3365,6 +3608,10 @@ const TAHOE: Generation = Generation {
     // `list.header_height`: platform-facts.md (§2.15): NSTableHeaderView height 28, .fullWidth,
     // macOS 26 (probe 26)
     list_header_height: 28.0,
+    // `list.header` stroke: 1 (macos.md E18; measured/macos-rows.md MAC-CTL-11.1)
+    list_header_line_width: 1.0,
+    // `*.pressed.table_row`, `*.pressed.source_list_row` (os-probe run 45198750893, macOS 26)
+    row_selected_at_press: true,
     // `list.row_height`: platform-facts.md (§2.15): NSTableView rowHeight 24 (probe)
     list_row_height: 24.0,
     // `scrollbar.groove_width`: platform-facts.md (§2.8): scrollerWidth 17 in both modes (probe)
@@ -3378,6 +3625,11 @@ const TAHOE: Generation = Generation {
     // 24, measured/macos-rows.md MAC-CTL-10.1)
     scrollbar_overlay_thumb_width: 6.0,
     scrollbar_overlay_active_thumb_width: 11.0,
+    // `tooltip.panel.corners`: square (measured, measured/macos.md A29, measured/macos-rows.md
+    // MAC-31.1)
+    tooltip_corner_radius: 0.0,
+    // `tooltip.panel.padding`, above and below the text: 2 (macos.md 68; EVENTS-2.2)
+    tooltip_padding_vertical: 2.0,
     tooltip_padding_horizontal: None,
     // `tooltip.max_width`: the text wraps at 247 (measured, measured/macos.md R12,
     // measured/macos-rows.md MAC-42.1); the padding beside it is not stated
@@ -3592,6 +3844,41 @@ const TAHOE: Generation = Generation {
     expander_shadow_enabled: false,
 };
 
+/// `macos-golden-gate`'s constants: `macos-tahoe`'s but for what macOS 27 was
+/// read to draw otherwise (measured/macos-rows.md, MAC-56 to MAC-59).
+const GOLDEN_GATE: Generation = Generation {
+    preset: Preset::MacosGoldenGate,
+    light: GOLDEN_GATE_LIGHT,
+    dark: GOLDEN_GATE_DARK,
+    accents: accents::golden_gate,
+    // `list.header` stroke: two rows, in light both #e5e5e5, in dark #383838 and #2e2e2e, of which
+    // the line has the first (measured, measured/macos-rows.md MAC-58.52)
+    list_header_line_width: 2.0,
+    // `list.selects_at_press`, `sidebar.selects_at_press`: a held row is drawn as at rest and is
+    // selected after the click (measured, measured/macos-rows.md MAC-57.22)
+    row_selected_at_press: false,
+    // `tooltip.panel.corners`: 5, read in light (measured, measured/macos-rows.md MAC-58.40;
+    // MAC-56.6 with Reduce Transparency on)
+    tooltip_corner_radius: 5.0,
+    // `tooltip.panel.padding`, above and below the text: one more on each side than macOS 26's
+    // (measured, measured/macos-rows.md MAC-58.39, MAC-56.6)
+    tooltip_padding_vertical: 3.0,
+    // `menu.check_column`: the mark's ink 13 from the panel's edge, so 8 inside the item's box,
+    // and every label 12 further in (measured, measured/macos-rows.md MAC-58.20); the mark is
+    // macOS 26's (MAC-58.49), so its square begins 3 before the ink
+    menu_check_column: [5.0, 12.0],
+    // `dialog.text_align`: centred with the message alone and with a short informative text
+    // (measured, measured/macos-rows.md MAC-58.8); it leads with a long one, which has no form
+    dialog_text_align: DialogTextAlign::Center,
+    // `tab.tab.padding`, left and right: three tabs 172 wide, macOS 26's 160 (measured,
+    // measured/macos-rows.md MAC-57.8)
+    tab_padding_horizontal: 14.0,
+    tab_selected_on_accent: false,
+    // `toolbar.item_gap`: 8 (measured, measured/macos-rows.md MAC-57.16)
+    toolbar_item_gap: Some(8.0),
+    ..TAHOE
+};
+
 /// The font DPI a point size converts at: 72, "where a point is a pixel"
 /// (0.7.2's `ResolutionContext::from_system` on macOS, `src/resolve/context.rs`;
 /// spec §4, `Typography::font_dpi`: "72.0 Apple").
@@ -3704,9 +3991,6 @@ const TEXT_AREA_PADDING_HORIZONTAL: f32 = 5.0;
 /// sidebar's own line was not read there.
 const PANEL_LINE_WIDTH: f32 = 0.5;
 
-/// The space above and below a tooltip's text (macos.md 68; EVENTS-2.2).
-const TOOLTIP_PADDING_VERTICAL: f32 = 2.0;
-
 /// The menu panel's space above its first and below its last item, and an
 /// item's box from the panel's sides (measured/macos.md A28; MENUS-2.2, 3.1).
 const MENU_PANEL_PADDING: f32 = 5.0;
@@ -3799,7 +4083,7 @@ const fn srgb8(rgba: u32) -> Color {
 // The builder
 // ---------------------------------------------------------------------------
 
-/// The contrast levels both presets define (spec §1, "Axis values without
+/// The contrast levels each preset defines (spec §1, "Axis values without
 /// data"): `Normal` only, as the module documentation says.
 pub(crate) const CONTRAST_LEVELS: &[Contrast] = &[Contrast::Normal];
 
@@ -3811,6 +4095,11 @@ pub(crate) fn resolve_monterey(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -
 /// The theme of `macos-tahoe` for `ctx.scheme` ([`resolve`]).
 pub(crate) fn resolve_tahoe(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> ResolvedTheme {
     resolve(&TAHOE, ctx, inputs)
+}
+
+/// The theme of `macos-golden-gate` for `ctx.scheme` ([`resolve`]).
+pub(crate) fn resolve_golden_gate(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> ResolvedTheme {
+    resolve(&GOLDEN_GATE, ctx, inputs)
 }
 
 /// The theme of the preset of `g` for `ctx.scheme`, from the preset's
@@ -4007,7 +4296,7 @@ fn resolve(g: &Generation, ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Re
         menu,
         menu_bar: menu_bar(c),
         tab: tab(c, g, &colors, &typography),
-        sidebar: sidebar(c, &colors, &typography),
+        sidebar: sidebar(c, g, &colors, &typography),
         toolbar: toolbar(c, g, &paints, &typography),
         status_bar: status_bar(c, &typography),
         popover: popover(c, g, &colors, &typography),
@@ -4202,7 +4491,8 @@ fn lay_system_over(c: &mut SchemeColors, os: &OsColors) {
 /// over the accent's, which the text selection and the hovered menu item's
 /// text take, unless an explicit accent (`explicit_accent`) replaces them.
 /// The menu's panel takes the window's background, a text field's line and
-/// the window's and the panels' rims the border on every side, and the title
+/// the window's and the panels' rims the border on every side, a selected tab's
+/// and a toolbar button's line the border where they have one, and the title
 /// keeps its text in a window that is not key. The controls take the palette's surfaces and its text, in looks
 /// the preset's measured ones give: a pressed or alternate fill moves as far
 /// towards the text as the preset's ([`share_to_text`]), a disabled one
@@ -4264,9 +4554,11 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, scheme: Scheme, explicit_
         &mut c.dialog_rim,
     ] {
         if let PanelRim::Line(edge) = rim {
-            *edge = FieldEdge::all(p.border);
+            *edge = edge.recoloured(p.border);
         }
     }
+    c.tab_selected_edge = c.tab_selected_edge.map(|edge| edge.recoloured(p.border));
+    c.toolbar_button_edge = c.toolbar_button_edge.map(|edge| edge.recoloured(p.border));
     c.surface = p.view_bg;
     c.list_background = p.view_bg;
     c.sidebar_background = p.sidebar_bg;
@@ -4594,7 +4886,7 @@ fn typography(
         emoji_family: None,
         // `typography.rendering`: every glyph's pixels are grey, none tinted (measured,
         // measured/macos.md A18, measured/macos-rows.md MAC-7.1)
-        rendering: TextRendering::new(Some(Antialiasing::Grayscale), None, None, None),
+        rendering: TextRendering::new(Some(Antialiasing::Grayscale), None, None, None, None),
         composition_underline: None,
         // `typography.mnemonic_underline`: macOS has neither the line nor the key
         // (docs/todo_v0.8.4_desktops-spec.md §2.1)
@@ -4743,7 +5035,22 @@ fn button(
         })
     };
     let primary = |state: WidgetState| variant(ButtonVariant::Primary, state);
-    let destructive = || variant(ButtonVariant::Destructive, WidgetState::NONE);
+    // Hovered, the two as at rest, as every push button is (below), stated after the rule at rest
+    // (spec §2, `from_state`); pressed, a destructive button was not read on the alert's tint.
+    let primary_at_rest = || {
+        [
+            primary(WidgetState::NONE),
+            primary(WidgetState::HOVER).except(WidgetState::DISABLED),
+        ]
+    };
+    let destructive_at_rest = || {
+        [
+            variant(ButtonVariant::Destructive, WidgetState::NONE),
+            variant(ButtonVariant::Destructive, WidgetState::HOVER)
+                .except(WidgetState::DISABLED)
+                .except(WidgetState::PRESSED),
+        ]
+    };
     let flat = |state: WidgetState| variant(ButtonVariant::Flat, state);
     // No stroke, its shadow alone: on macOS 15 the bezel's first pixel is its fill (measured,
     // macos.md 43), on macOS 26 too (`docs/facts/macos/button.toml` on `v0.8.0-rc1` at
@@ -4845,13 +5152,15 @@ fn button(
                 .except(WidgetState::DISABLED),
             [painted(&paints.toggle_pressed)],
         )
-        .rule(primary(WidgetState::NONE), [painted(&paints.button)])
+        .rules(primary_at_rest(), [painted(&paints.button)])
         .rule(
             primary(WidgetState::PRESSED).except(WidgetState::DISABLED),
             [painted(&paints.button_pressed)],
         )
         .rules(
-            c.button_destructive.map(|_| destructive()),
+            c.button_destructive
+                .into_iter()
+                .flat_map(|_| destructive_at_rest()),
             c.button_destructive.map(fill),
         )
         .rule(
@@ -4927,23 +5236,20 @@ fn button(
                 .map(|(_, pressed, _)| TextProp::Color(pressed)),
         )
         .rules(
-            [
-                RuleSelector::on(WidgetState::CHECKED),
-                primary(WidgetState::NONE),
-            ],
+            std::iter::once(RuleSelector::on(WidgetState::CHECKED)).chain(primary_at_rest()),
             [TextProp::Color(on_accent(c, roles))],
         )
         .rules(
-            c.on_accent_pressed.into_iter().flat_map(|_| {
-                [
-                    RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED),
-                    primary(WidgetState::PRESSED),
-                ]
-            }),
-            c.on_accent_pressed.map(TextProp::Color),
+            [
+                RuleSelector::on(WidgetState::CHECKED | WidgetState::PRESSED),
+                primary(WidgetState::PRESSED),
+            ],
+            [TextProp::Color(
+                c.on_accent_pressed.unwrap_or(on_accent(c, roles)),
+            )],
         )
-        .rule(
-            destructive(),
+        .rules(
+            destructive_at_rest(),
             [TextProp::Color(c.button_destructive_foreground)],
         )
         .rule(
@@ -5248,7 +5554,8 @@ fn radio(
 /// and `selection_text_color` are the selection's where unstated); the item
 /// text in the window's text (0.7.2: `list.item_font` is `defaults.font`
 /// where unstated), which a hovered row keeps (`hover_text_color`:
-/// `item_font.color` where unstated), the disabled text when disabled;
+/// `item_font.color` where unstated), a pressed one in the selection's text
+/// where the press selects it, the disabled text when disabled;
 /// headers of the preset's height in their own fill and text, over their
 /// line, with their separators and the sort arrow. No hover fill
 /// (0.7.2: `list.hover_background` unset is the container's fill, "no tint")
@@ -5287,7 +5594,14 @@ fn list(
     let unfocused_selected = WidgetState::SELECTED.union(WidgetState::UNFOCUSED_VIEW);
     // Hovered, transparent: the hovered row differs from its normal capture in 0 pixels; pressed,
     // the selection's, as the mouse-down selects the row (os-probe run 45198750893, macOS 15 and
-    // 26, `*.hovered.table_row`, `*.pressed.table_row` `fill` #0064e1 / #0059d1).
+    // 26, `*.hovered.table_row`, `*.pressed.table_row` `fill` #0064e1 / #0059d1), or as at rest
+    // where the release does (`Generation::row_selected_at_press`).
+    let pressed = if g.row_selected_at_press {
+        // `list.selection_background`: platform-facts.md (§2.15, §2.1.3), the pressed row's too
+        roles.selection.background
+    } else {
+        Color::TRANSPARENT
+    };
     let highlight = RuleBuilder::new(PartStyle::default())
         // `list.highlight` margin, corners: 10 in from each of the row's sides, rounded (measured,
         // macos.md 110)
@@ -5301,8 +5615,7 @@ fn list(
         )
         .rule(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
-            // `list.selection_background`: platform-facts.md (§2.15, §2.1.3), the pressed row's too
-            [fill(roles.selection.background)],
+            [fill(pressed)],
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
@@ -5318,8 +5631,23 @@ fn list(
             roles.selection.unfocused_background.map(fill),
         )
         .build();
+    // Pressed, the selection's text, white over the pressed fill (the same run's
+    // `*.pressed.table_row` `label`, the reads of os-probe run 45208260830), or as at rest where
+    // the release selects the row (measured/macos-rows.md MAC-57.22).
+    let pressed_label = if g.row_selected_at_press {
+        // `list.selection_text_color`: platform-facts.md (§2.15, §2.1.3)
+        Some(roles.selection.foreground)
+    } else {
+        // `list.item_text_color`: platform-facts.md (§2.15, §2.1.3)
+        roles.window.foreground
+    };
     // `list.item_text_color`: platform-facts.md (§2.15, §2.1.3)
     let item_label = RuleBuilder::new(label(&typography.body, roles.window.foreground))
+        .rules(
+            pressed_label
+                .map(|_| RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED)),
+            pressed_label.map(TextProp::Color),
+        )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
             // `list.selection_text_color`: platform-facts.md (§2.15, §2.1.3)
@@ -5342,7 +5670,7 @@ fn list(
     let header = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.list_header_background),
-            bottom_line(LIST_HEADER_LINE_WIDTH, c.list_header_line),
+            bottom_line(g.list_header_line_width, c.list_header_line),
             PartProp::MinSize([None, Some(g.list_header_height)]),
         ])
         .build();
@@ -5389,6 +5717,7 @@ fn list(
     // measured/macos-rows.md F2I-3.1, F2F-2.3)
     list.interaction = Some(ListInteraction::NsTableView);
     list.takes_focus_at_press = Some(true);
+    list.selects_at_press = (!g.row_selected_at_press).then_some(false);
     list
 }
 
@@ -5483,7 +5812,7 @@ fn scrollbar(
 }
 
 /// The tooltip: its fill, with the line inside its edge in dark, the one
-/// outside it being the first layer of its shadow, square, with its padding above and
+/// outside it being the first layer of its shadow, its corners, its padding above and
 /// below, `macos-monterey`'s across and the greatest width; the one panel
 /// moves from control to control; its text in
 /// the UI font's family, weight and style at the tooltip's size (0.7.2:
@@ -5500,16 +5829,14 @@ fn tooltip(
     for prop in [
         fill(c.tooltip_background),
         shadows(Some(c.tooltip_shadow)),
-        // `tooltip.panel.corners`: square (measured, measured/macos.md A29,
-        // measured/macos-rows.md MAC-31.1)
-        PartProp::Corners(Corners::uniform(0.0)),
+        PartProp::Corners(Corners::uniform(g.tooltip_corner_radius)),
         PartProp::MaxSize([Some(g.tooltip_max_width), None]),
         g.tooltip_padding_horizontal.map_or(
             PartProp::PaddingSides(
-                Edges::symmetric(TOOLTIP_PADDING_VERTICAL, 0.0),
+                Edges::symmetric(g.tooltip_padding_vertical, 0.0),
                 EdgeFlags::TOP | EdgeFlags::BOTTOM,
             ),
-            |h| PartProp::Padding(Edges::symmetric(TOOLTIP_PADDING_VERTICAL, h)),
+            |h| PartProp::Padding(Edges::symmetric(g.tooltip_padding_vertical, h)),
         ),
     ]
     .into_iter()
@@ -5607,25 +5934,17 @@ fn window(
         Direction::Ltr => EdgeFlags::LEFT,
         Direction::Rtl => EdgeFlags::RIGHT,
     };
-    // The window's icon, which the title bar's layout has none of, states nothing.
-    let caption_button = RuleBuilder::new(PartStyle::default()).rules(
-        [
-            CaptionButtonKind::Close,
-            CaptionButtonKind::Minimize,
-            CaptionButtonKind::Maximize,
-            CaptionButtonKind::Restore,
-        ]
-        .map(|kind| RuleSelector::on(WidgetState::NONE).matcher(Some(kind))),
-        [
-            PartProp::MinSize([Some(g.caption_button_diameter); 2]),
-            PartProp::MaxSize([Some(g.caption_button_diameter); 2]),
-            PartProp::Corners(Corners::pill()),
-            PartProp::MarginSides(
-                physical_edges(Edges::new(gap, 0.0, 0.0, gap), direction),
-                EdgeFlags::TOP | leading,
-            ),
-        ],
-    );
+    // The disc of the buttons the title bar has, no base of every kind's: a window icon is none of
+    // them.
+    let disc = [
+        PartProp::MinSize([Some(g.caption_button_diameter); 2]),
+        PartProp::MaxSize([Some(g.caption_button_diameter); 2]),
+        PartProp::Corners(Corners::pill()),
+        PartProp::MarginSides(
+            physical_edges(Edges::new(gap, 0.0, 0.0, gap), direction),
+            EdgeFlags::TOP | leading,
+        ),
+    ];
     let [close, minimize, zoom] = if ctx.window_active {
         c.caption_buttons
     } else {
@@ -5638,15 +5957,19 @@ fn window(
         (CaptionButtonKind::Restore, zoom),
     ]
     .into_iter()
-    .fold(caption_button, |rules, (kind, (color, edge))| {
-        rules.rule(
-            RuleSelector::on(WidgetState::NONE).matcher(Some(kind)),
-            // `defaults.border.line_width`: platform-facts.md (§2.1.6)
-            [fill(color)]
-                .into_iter()
-                .chain(edge.map(|edge| outline(layout, edge))),
-        )
-    });
+    .fold(
+        RuleBuilder::new(PartStyle::default()),
+        |rules, (kind, (color, edge))| {
+            rules.rule(
+                RuleSelector::on(WidgetState::NONE).matcher(Some(kind)),
+                disc.iter()
+                    .cloned()
+                    .chain([fill(color)])
+                    // `defaults.border.line_width`: platform-facts.md (§2.1.6)
+                    .chain(edge.map(|edge| outline(layout, edge))),
+            )
+        },
+    );
     let mut window = WindowChrome::new(
         WidgetOrigin::Native,
         Some(CaptionLayout::new(
@@ -6210,6 +6533,7 @@ fn menu_bar(c: &SchemeColors) -> MenuBarWidget {
 /// off the accent without a measured label (0.7.2: `tab.font` is
 /// `defaults.font`, `hover_text_color` `tab.font.color` and
 /// `active_text_color` `defaults.text_color` where unstated).
+/// The selected tab's line where it was read ([`SchemeColors::tab_selected_edge`]);
 /// 0.7.2 states no outline, corners, shadow or indicator.
 fn tab(c: &SchemeColors, g: &Generation, roles: &ColorRoles, typography: &Typography) -> TabWidget {
     let bar = RuleBuilder::new(PartStyle::default())
@@ -6250,6 +6574,12 @@ fn tab(c: &SchemeColors, g: &Generation, roles: &ColorRoles, typography: &Typogr
                     .or(roles.window.background)
                     .map(fill)
             },
+        )
+        .rules(
+            c.tab_selected_edge
+                .map(|_| RuleSelector::on(WidgetState::SELECTED)),
+            c.tab_selected_edge
+                .map(|edge| edge.stroke(1.0, StrokeAlign::Outside)),
         )
         .build();
     // Hovered and pressed, the label as at rest: the hovered tab differs from its normal capture
@@ -6308,8 +6638,14 @@ fn tab(c: &SchemeColors, g: &Generation, roles: &ColorRoles, typography: &Typogr
 /// ([`SchemeColors::sidebar_foreground`]), or in the palette's text where a
 /// palette is laid over ([`lay_palette_over`]). No hover fill (0.7.2:
 /// `sidebar.hover_background` unset is the pane's fill, "no tint"); a
-/// pressed item in its measured fill and the selection's text.
-fn sidebar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> SidebarWidget {
+/// pressed item in its measured fill and the selection's text, or as at rest
+/// where the release selects it ([`Generation::row_selected_at_press`]).
+fn sidebar(
+    c: &SchemeColors,
+    g: &Generation,
+    roles: &ColorRoles,
+    typography: &Typography,
+) -> SidebarWidget {
     let container = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.sidebar_background),
@@ -6319,6 +6655,12 @@ fn sidebar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Sid
     // Hovered, transparent: the hovered source-list row differs from its normal capture in 0 pixels
     // (os-probe run 45198750893, macOS 15 and 26, `*.hovered.source_list_row`); pressed, the
     // generation's measured fill, else the selection's (`*.pressed.source_list_row` `fill`).
+    let pressed = if g.row_selected_at_press {
+        // `sidebar.selection_background`: platform-facts.md (§2.12, §2.1.3)
+        c.sidebar_pressed.unwrap_or(roles.selection.background)
+    } else {
+        Color::TRANSPARENT
+    };
     let item = RuleBuilder::new(PartStyle::default())
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
@@ -6326,10 +6668,7 @@ fn sidebar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Sid
         )
         .rule(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
-            [fill(
-                // `sidebar.selection_background`: platform-facts.md (§2.12, §2.1.3)
-                c.sidebar_pressed.unwrap_or(roles.selection.background),
-            )],
+            [fill(pressed)],
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
@@ -6341,13 +6680,18 @@ fn sidebar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Sid
     // the pressed fill (`*.pressed.source_list_row` `label`, the reads of os-probe run
     // 45208260830).
     let rest_label = label(&typography.body, Some(c.sidebar_foreground));
+    let pressed_label = if g.row_selected_at_press {
+        // `sidebar.selection_text_color`: platform-facts.md (§2.12, §2.1.3), a pressed item's
+        roles.selection.foreground
+    } else {
+        c.sidebar_foreground
+    };
     let (selectors, color) = rest_color_rules(&rest_label, [WidgetState::HOVER]);
     let item_label = RuleBuilder::new(rest_label)
         .rules(selectors, color)
         .rule(
             RuleSelector::on(WidgetState::PRESSED).except(WidgetState::DISABLED),
-            // `sidebar.selection_text_color`: platform-facts.md (§2.12, §2.1.3), a pressed item's
-            [TextProp::Color(roles.selection.foreground)],
+            [TextProp::Color(pressed_label)],
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
@@ -6374,6 +6718,7 @@ fn sidebar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Sid
     // `sidebar.interaction`: the source list's keys and presses (measured,
     // measured/macos-rows.md F2I-3.1)
     sidebar.interaction = Some(SidebarInteraction::NsOutlineView);
+    sidebar.selects_at_press = (!g.row_selected_at_press).then_some(false);
     sidebar
 }
 
@@ -6387,7 +6732,8 @@ fn sidebar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> Sid
 /// at rest, hovered, checked and disabled; the button (the toolbar-bezel
 /// `NSButton` set as a toolbar item's view) in its measured corners, at rest
 /// in its measured fill or, where it draws none, no fill
-/// ([`SchemeColors::toolbar_button_rest`]),
+/// ([`SchemeColors::toolbar_button_rest`]), with its line where one is
+/// stated ([`SchemeColors::toolbar_button_edge`]),
 /// a hovered and a pressed button in its measured fill (0.7.2 states no
 /// button fill); checked, as an on `NSButtonTypePushOnPushOff` toggle, with
 /// no outline, its measured fills and labels, or where the generation draws
@@ -6501,6 +6847,10 @@ fn toolbar(
             PartProp::MinSize([None, Some(g.toolbar_button_min_height)]),
             rest_fill.clone(),
         ])
+        .base(
+            c.toolbar_button_edge
+                .map(|edge| edge.stroke(1.0, StrokeAlign::Outside)),
+        )
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             [fill(c.toolbar_button_hover)],
@@ -6683,8 +7033,10 @@ fn switch(
         .switch_sizes
         .iter()
         .fold(thumb, |thumb, &(size, _, diameter)| {
-            thumb.rule(
-                RuleSelector::on(WidgetState::NONE).size(size),
+            // On too: the size's rule stands after the on thumb's.
+            thumb.rules(
+                [WidgetState::NONE, WidgetState::CHECKED]
+                    .map(|state| RuleSelector::on(state).size(size)),
                 [
                     PartProp::MinSize([Some(diameter); 2]),
                     PartProp::MaxSize([Some(diameter); 2]),
