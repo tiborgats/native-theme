@@ -800,9 +800,11 @@ fn right_to_left_mirrors_the_unequal_sides() {
                 Edges::new(0.0, 12.0, 0.0, 22.0),
             ]
         );
-        // And nothing else differs.
+        // And nothing else differs, but the scroll handle's side, which
+        // `the_scroll_bar_s_parts_stand_and_end_as_winui_s` reads.
         let mut same = rtl.clone();
         same.context = ltr.context.clone();
+        same.scrollbar.thumb = ltr.scrollbar.thumb.clone();
         same.list = ltr.list.clone();
         same.input = ltr.input.clone();
         same.text_area = ltr.text_area.clone();
@@ -3917,6 +3919,33 @@ fn dots_grow_and_the_scroll_bar_waits() {
         assert_eq!(change(bar.track(REST).transition), Some((83, 500, false)));
         assert_eq!(change(bar.thumb(on).transition), Some((167, 400, true)));
         assert_eq!(change(bar.thumb(REST).transition), Some((167, 500, true)));
+    }
+}
+
+/// The scroll bar's indicator and its thumb stand 3 from the groove's outer edge (W-55), the
+/// groove's ends are round at twice the thumb's corners (ScrollBar_themeresources.xaml at
+/// microsoft-ui-xaml 2.7.2): with no margin the indicator of 2 stood in the middle of the 12, and
+/// the groove had each toolkit's own ends.
+#[test]
+fn the_scroll_bar_s_parts_stand_and_end_as_winui_s() {
+    for (direction, edge) in [
+        (Direction::Ltr, Edges::new(0.0, 3.0, 0.0, 0.0)),
+        (Direction::Rtl, Edges::new(0.0, 0.0, 0.0, 3.0)),
+    ] {
+        let theme = Theme::preset(Preset::Windows11)
+            .resolve(&ThemeContext::light().with_direction(direction));
+        let bar = &theme.scrollbar;
+        for state in [REST, WidgetState::HOVER_WITHIN] {
+            let at =
+                |orientation| -> StyleQuery { StyleQuery::new(state).orientation(orientation) };
+            let upright = bar.thumb(at(Orientation::Vertical));
+            assert_eq!(upright.margin, edge, "{direction:?} {state:?}");
+            let flat = bar.thumb(at(Orientation::Horizontal));
+            assert_eq!(flat.margin, Edges::new(0.0, 0.0, 3.0, 0.0), "{state:?}");
+            let track = bar.track(state);
+            assert!(track.stated.contains(PartStated::CORNERS), "{state:?}");
+            assert_eq!(track.corners, Corners::uniform(6.0), "{state:?}");
+        }
     }
 }
 

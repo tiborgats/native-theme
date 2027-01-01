@@ -2,7 +2,7 @@ use super::*;
 
 use crate::geometry::{StrokeAlign, StrokeSide};
 use crate::preset::Theme;
-use crate::query::{ButtonQuery, ListQuery, MotionPreference};
+use crate::query::{ButtonQuery, ListQuery, MotionPreference, StyleQuery};
 use crate::window::WindowState;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -862,6 +862,49 @@ fn only_an_overlay_scroll_bar_has_an_edge_and_a_hovered_groove() {
     }
 }
 
+/// The scroll handle's distance from the view's edge: 4 of an overlay bar at rest, 8 with the
+/// pointer on it and of a classic one (GN-45, GN-84.19, measured), on the side the bar stands at.
+/// Without the wide one's the handle grew towards the edge alone.
+#[test]
+fn the_scroll_handle_stands_at_its_distance_from_the_edge() {
+    use crate::style::PartStated;
+    for (direction, side) in [
+        (Direction::Ltr, PartStated::MARGIN_RIGHT),
+        (Direction::Rtl, PartStated::MARGIN_LEFT),
+    ] {
+        for (overlay, rest) in [(true, 4.0_f32), (false, 8.0)] {
+            let theme = Theme::preset(Preset::Adwaita)
+                .with_system_overrides(SystemOverrides {
+                    overlay_scrollbars: Some(overlay),
+                    ..SystemOverrides::default()
+                })
+                .resolve(&ThemeContext::light().with_direction(direction));
+            for (state, distance) in [
+                (WidgetState::NONE, rest),
+                (WidgetState::DISABLED | WidgetState::HOVER_WITHIN, rest),
+                (WidgetState::HOVER_WITHIN, 8.0),
+                (WidgetState::HOVER, 8.0),
+                (WidgetState::PRESSED, 8.0),
+            ] {
+                let upright: StyleQuery = StyleQuery::new(state).orientation(Orientation::Vertical);
+                let thumb = theme.scrollbar.thumb(upright);
+                let sides = PartStated::MARGIN_LEFT | PartStated::MARGIN_RIGHT;
+                let at = if side == PartStated::MARGIN_RIGHT {
+                    thumb.margin.right
+                } else {
+                    thumb.margin.left
+                };
+                assert_eq!(at, distance, "{direction:?} overlay {overlay} {state:?}");
+                assert_eq!(thumb.stated & sides, side, "{direction:?} {state:?}");
+                let flat: StyleQuery = StyleQuery::new(state).orientation(Orientation::Horizontal);
+                let thumb = theme.scrollbar.thumb(flat);
+                assert_eq!(thumb.margin.bottom, distance, "{state:?}");
+                assert!(thumb.stated.contains(PartStated::MARGIN_BOTTOM));
+            }
+        }
+    }
+}
+
 /// A text area is the view's box, square, with no line and no ring of its own in any state
 /// (gnome.md 3.17; GN-40, measured), where the entry keeps its fill and its ring.
 #[test]
@@ -1242,10 +1285,12 @@ fn an_inactive_window_s_title_is_at_half_opacity() {
     }
 }
 
-/// From right to left only the side bar's line changes: it stays on the edge to the content, the
-/// left one there (gnome.md 3.22); stated for the right edge alone it would lie on the window's.
+/// From right to left the side bar's line stays on the edge to the content, the left one there
+/// (gnome.md 3.22); stated for the right edge alone it would lie on the window's. Beside it only the
+/// scroll handle's distance changes its side
+/// ([`the_scroll_handle_stands_at_its_distance_from_the_edge`]).
 #[test]
-fn right_to_left_moves_the_side_bar_s_line_alone() {
+fn right_to_left_moves_the_side_bar_s_line_and_the_scroll_handle_alone() {
     for ctx in [ThemeContext::light(), ThemeContext::dark()] {
         let theme = Theme::preset(Preset::Adwaita);
         let ltr = theme.resolve(&ctx);
@@ -1265,6 +1310,7 @@ fn right_to_left_moves_the_side_bar_s_line_alone() {
         );
         rtl.context = ctx.clone();
         rtl.sidebar.container = ltr.sidebar.container.clone();
+        rtl.scrollbar.thumb = ltr.scrollbar.thumb.clone();
         assert_eq!(rtl, ltr);
     }
 }
@@ -1790,6 +1836,7 @@ fn a_part_with_its_own_ring_offset_states_its_ring() -> TestResult {
             );
             global.timeout_ms = Some(3000);
             global.transition = Some(STATE_TRANSITION);
+            global.exit_transition = Some(STATE_TRANSITION);
             assert_eq!(theme.focus_ring, global);
             assert_eq!(theme.button.body(ButtonQuery::new(none)).focus, None);
             assert_eq!(theme.checkbox.indicator(none).focus, None);

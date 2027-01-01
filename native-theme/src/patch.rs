@@ -1774,7 +1774,10 @@ widget_patch! {
     static popover: PopoverWidget, PopoverPatch {
         parts { panel: PartPatch, arrow: PartPatch, text: TextPatch }
         set {}
-        opt { exit_transition: Transition => transition }
+        opt {
+            entrance_scale: f32 => size,
+            exit_transition: Transition => transition,
+        }
     }
 }
 
@@ -1798,6 +1801,7 @@ widget_patch! {
             entrance_distance: f32 => size,
             entrance_scale: f32 => positive,
             entrance_transition: Transition => transition,
+            entrance_fade_transition: Transition => transition,
             exit_transition: Transition => transition,
             window_margin: f32 => size,
             width_from_content: bool => none,
@@ -2391,6 +2395,7 @@ impl Finite for FocusIndicator {
             && self.offset_sides.all_finite()
             && self.corners.all_finite()
             && self.transition.all_finite()
+            && self.exit_transition.all_finite()
     }
 }
 
@@ -4083,8 +4088,11 @@ pub(crate) mod check {
         if let Some(c) = &focus.corners {
             corners(&format!("{path}.corners"), c)?;
         }
-        match &focus.transition {
-            Some(value) => transition(&format!("{path}.transition"), value),
+        if let Some(value) = &focus.transition {
+            transition(&format!("{path}.transition"), value)?;
+        }
+        match &focus.exit_transition {
+            Some(value) => transition(&format!("{path}.exit_transition"), value),
             None => Ok(()),
         }
     }

@@ -460,6 +460,30 @@ reason = "Breeze's bars are always shown, at one width"
 
 [[reason]]
 presets = ["kde-breeze"]
+properties = ["scrollbar.thumb.margin"]
+row = "kde.md U38, U39"
+reason = "the handle of 8 stands in the middle of the groove of 21, to the half pixel: the columns 7 to 14"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["scrollbar.track.corners"]
+row = "kde-more.md K218"
+reason = "the groove has no fill of its own, only a line on one straight edge: there is no corner to round"
+
+[[reason]]
+presets = ["kde-breeze", "macos-monterey"]
+properties = ["scrollbar.track.margin"]
+row = "kde-more.md K218; measured/macos-rows.md MAC-60.51"
+reason = "the groove fills its whole box, to both ends of its view"
+
+[[reason]]
+presets = ["windows-11", "macos-monterey"]
+properties = ["scrollbar.track_painted_width"]
+row = "measured/windows-rows.md W-55; measured/macos-rows.md MAC-60.47"
+reason = "the groove is painted over the bar's whole width"
+
+[[reason]]
+presets = ["kde-breeze"]
 properties = ["spinner.{max_diameter,stroke_scales}"]
 row = "kde.md U60; kde-more.md K69"
 reason = "KDE's spinner is an icon, not an arc"
@@ -596,7 +620,6 @@ properties = [
   "input.{caret_typing,step_button}",
   "list.icon_inset",
   "menu.trailing_padding_without_shortcuts",
-  "scrollbar.track_painted_width",
   "slider.tick_length_above_only",
   "spinner.{icon_sizes,max_diameter}",
   "tab.{layout,scroll_arrow,scroll_button}",
@@ -629,7 +652,7 @@ reason = "no row of this platform names it"
 presets = ["windows-11"]
 properties = [
   "combo_box.{item_check,item_check_place}",
-  "focus_ring.transition",
+  "focus_ring.{transition,exit_transition}",
   "input.{step_arrow,step_column}",
   "layout.context_menu_dismissal",
   "list.icon_size",
@@ -1197,8 +1220,8 @@ question = "the filled part moves to a new value by a RepositionThemeAnimation (
 
 [[open]]
 presets = ["windows-11"]
-properties = ["calendar.popup.transition", "popover.{panel.transition,exit_transition}"]
-question = "a flyout comes in from 50 px away and goes by the system's theme (windows.md E77): how long, what fades, on what curve? To measure: the table of the report A4-windows (winui-host, a Flyout and a CalendarDatePicker's calendar, opened and closed, frame by frame)"
+properties = ["calendar.popup.transition", "popover.{entrance_scale,panel.transition,exit_transition}"]
+question = "a flyout comes in from 50 px away and goes by the system's theme (windows.md E77): how long, what fades, on what curve, and does its size change? To measure: the table of the report A4-windows (winui-host, a Flyout and a CalendarDatePicker's calendar, opened and closed, frame by frame)"
 
 [[open]]
 presets = ["windows-11"]
@@ -1309,12 +1332,6 @@ row = "measured/macos-rows.md F2D-2.1, F2D-2.2"
 reason = "the first button the application adds, whatever its role, which the field has no form for"
 
 [[reason]]
-presets = ["macos-monterey"]
-properties = ["dialog.entrance_scale"]
-row = "measured/macos-rows.md MAC-28.2"
-reason = "a fade in place, no scale"
-
-[[reason]]
 presets = ["macos-*"]
 properties = ["combo_box.row_padding", "combo_box.list.{margin,max_size,min_size}"]
 row = "measured/macos-rows.md MENUS-5.1"
@@ -1351,10 +1368,46 @@ row = "measured/macos-rows.md MAC-CTL-5.3, MAC-57.11"
 reason = "NSStepper is a control of its own beside the field, not a column in it"
 
 [[reason]]
+presets = ["adwaita"]
+properties = ["dialog.entrance_fade_transition"]
+row = "fits.md T1, T2"
+reason = "the opacity runs along the scale's transition, held at 1 where that passes it, which is what none stated says"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["dialog.entrance_fade_transition"]
+row = "kde-more.md K62"
+reason = "the opacity and the rise run together, over the one transition"
+
+[[reason]]
+presets = ["windows-11"]
+properties = ["dialog.entrance_fade_transition"]
+row = "measured/windows-rows.md W-59, W-77"
+reason = "the dialog as drawn has no entrance: it is there in its first frame"
+
+[[reason]]
 presets = ["macos-*"]
-properties = ["scrollbar.thumb.fill.rest"]
-row = "measured/macos-rows.md MAC-34.4"
-reason = "an overlay knob is hidden at rest; the other looks state theirs by their rules"
+properties = ["{slider,switch}.thumb.shadows.rest"]
+row = "measured/macos-rows.md MAC-60.42"
+reason = "stated at rest by a rule that leaves out the disabled knob, whose shadow was not read"
+
+[[reason]]
+presets = ["macos-monterey"]
+properties = ["scrollbar.thumb.shadows.rest"]
+row = "measured/macos-rows.md MAC-60.45"
+reason = "the line round an overlay knob was read with the pointer on it, in a layer of its own; at rest it was not"
+
+[[reason]]
+presets = ["macos-monterey"]
+properties = ["scrollbar.track.stroke.rest"]
+row = "measured/macos-rows.md MAC-60.47"
+reason = "stated by the orientation and, on an overlay bar, by the pointer: the lines are an upright bar's, a flat one's were not read"
+
+[[reason]]
+presets = ["macos-*"]
+properties = ["{menu.panel,combo_box.list}.transition"]
+row = "measured/macos-rows.md MAC-60.33"
+reason = "how a menu or a list opens was not read: its first listing has no alpha, and the next reading comes 400 ms later"
 
 [[reason]]
 presets = ["macos-*"]
@@ -1477,31 +1530,14 @@ properties = [
 question = "does the look change at once or over a time here? One recording of a click, a hover and a value for each. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
 
 [[open]]
-presets = ["macos-*"]
-properties = [
-  "{switch.thumb,switch.track,menu.panel,popover.panel,combo_box.list}.transition",
-  "{menu.exit_transition,popover.exit_transition,combo_box.list_exit_transition,focus_ring.transition}",
-  "dialog.{entrance_transition,exit_transition,entrance_distance}",
-]
-question = "the durations are read (MAC-23.3, MAC-28.2, MAC-28.3, MAC-33.2, MAC-37.2, F2D-5.1) and the recordings kept; the curve has to be fitted to them, without a new run. Among the fits in the report of the macOS unit (reports/A4-macos.md)"
+presets = ["adwaita", "windows-11"]
+properties = ["scrollbar.track.margin"]
+question = "how far from the ends of its view does the groove under the pointer begin and end? GN-84.19 gives GNOME's 282 long without its view's height, W-55 and W-79 read WinUI's across the bar alone. The dump asked for below (GNOME), one column of a captured bar (Windows) give it"
 
 [[open]]
-presets = ["macos-*"]
-properties = [
-  "{slider.thumb,switch.thumb,scrollbar.thumb}.shadows",
-  "scrollbar.{thumb.corners,thumb.stroke,track.stroke}",
-]
-question = "seen in kept renders (the knobs at scale 2, the scrollers in the control pass) and not fitted. Among the fits in the report of the macOS unit (reports/A4-macos.md)"
-
-[[open]]
-presets = ["macos-golden-gate"]
-properties = ["tab.tab.corners"]
-question = "the selected tab's corners, blurred by its glass's rim, were not fitted from the kept capture (MAC-60.19). Among the fits in the report of the macOS unit (reports/A4-macos.md)"
-
-[[open]]
-presets = ["macos-monterey"]
-properties = ["{dialog.button.corners,marks.arrow}"]
-question = "the large push button's corners and the shape of 15's arrows were not fitted from the kept renders. Among the fits in the report of the macOS unit (reports/A4-macos.md)"
+presets = ["adwaita"]
+properties = ["scrollbar.track.corners"]
+question = "the trough of 8 under the pointer (GN-84.19): has it the handle's corners of 4 or square ones? The kept render nodes hold no trough: one dump of an overlay bar with the pointer on it gives its rounded rectangle"
 
 [[open]]
 presets = ["macos-monterey"]
@@ -1536,8 +1572,8 @@ question = "the room in the part, and the colour of the editable box's arrow. Ea
 
 [[open]]
 presets = ["macos-monterey"]
-properties = ["segmented_control.segment.padding.{left,right}", "combo_box.edit_chevron"]
-question = "the room beside a segment's text, and the arrow of an editable box. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
+properties = ["segmented_control.segment.padding.{left,right}", "combo_box.edit_chevron.color"]
+question = "the room beside a segment's text, and the colour of the editable box's arrow. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
 
 [[open]]
 presets = ["macos-*"]
