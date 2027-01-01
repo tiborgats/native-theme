@@ -875,6 +875,7 @@ fn the_macos_presets_state_what_they_have_read_of_the_new_widgets() {
                 let breadcrumb = theme.breadcrumb.parts(state);
                 let mut nothing = PartStyle::default();
                 nothing.stated = frame | PartStated::SHADOWS | padding;
+                nothing.corners = Corners::uniform(0.0);
                 assert_eq!(breadcrumb.item, nothing, "{at}");
                 nothing.min_size = [None, Some(22.0)];
                 assert_eq!(breadcrumb.container, nothing, "{at}");

@@ -305,15 +305,19 @@ fn the_ring_is_on_the_part_gtk_draws_it_on() -> TestResult {
             assert_eq!(ring.offset, -2.0, "{what}");
         }
         for (what, part, corners) in [
-            ("side bar row", theme.sidebar.item(NONE), 9.0),
-            ("tab", theme.tab.tab(NONE), 0.0),
+            (
+                "side bar row",
+                theme.sidebar.item(NONE),
+                Corners::uniform(9.0),
+            ),
+            ("tab", theme.tab.tab(NONE), Corners::NONE),
         ] {
             let ring = part.focus.ok_or(what)?;
             let line = Stroke::uniform(2.0, theme.colors.focus_ring);
             assert_eq!(ring.stroke, line, "{what}");
             // Concentric with the part, whose corners its outer edge so has.
             assert_eq!(ring.corners, None, "{what}");
-            assert_eq!(part.corners, Corners::uniform(corners), "{what}");
+            assert_eq!(part.corners, corners, "{what}");
         }
     }
     Ok(())
