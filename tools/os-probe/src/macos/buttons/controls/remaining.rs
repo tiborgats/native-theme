@@ -7,7 +7,7 @@
 //! (`overlay-handle`); and the dividing line of a split view controller's
 //! side bar (`sidebar-divider`).
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
 use objc2::{MainThreadOnly, Message};
@@ -28,10 +28,11 @@ use super::{
 };
 use crate::macos::buttons::remaining::{appearance, line_colours, text_reads};
 use crate::macos::buttons::{
-    self, BUTTON_SIZES, Backdrop, Case, Parking, Pass, Sheet, from_top_left, sheet_window,
+    self, BUTTON_SIZES, Backdrop, Case, Parking, Pass, Sheet, from_top_left, sheet_window, timeline,
 };
+use crate::macos::layer::Rgba;
 use crate::macos::{
-    APPEARANCES, SETTLE_STEPS, control_common, ffi, ns, point_text, pump, rect, rect_text,
+    APPEARANCES, SETTLE_STEPS, control_common, ffi, ns, point_text, pump, rect, rect_text, shots,
     state_value,
 };
 use crate::out;
@@ -723,7 +724,7 @@ pub(in crate::macos::buttons) fn overlay_handle_table(pass: &Pass<'_>) -> Table 
         &mut t,
         "method",
         out::text(format!(
-            "a titled window ({} x {} pt content from {}) over the button pass's backdrop box with three overlay scroll views ({} x {} pt, no background, scrolled to the middle) whose scrollerKnobStyle is default, dark and light; per appearance and backdrop (window: the window's own background) the cursor parked, flashScrollers on each, the run loop pumped {} ms and the window captured (<appearance>/overlay-handle/rest-<backdrop>.png); per scroll view the knob's rect from the window frame's top left and across: the colours of {HANDLE_ACROSS} points, 1 pt apart, across the scroller at the knob's middle, from 2 pt left of the scroller. The handle at rest, drawn over black, over white and over grey, gives its colour and alpha",
+            "a titled window ({} x {} pt content from {}) over the button pass's backdrop box with three overlay scroll views ({} x {} pt, no background, scrolled to the middle) whose scrollerKnobStyle is default, dark and light; per appearance and backdrop (window: the window's own background) the cursor parked, flashScrollers on each, the run loop pumped {} ms and the window's frame on the screen captured at one pixel a point with CGWindowListCreateImage (<appearance>/overlay-handle/rest-<backdrop>.png), captured_after_flash_ms after the last flash: in row MAC-CTL-10.2 a handle began to fade about 0.6 s after a wheel event, and how long a flash holds is not measured; per scroll view the knob's rect from the window frame's top left and across: the colours of {HANDLE_ACROSS} points, 1 pt apart, across the scroller at the knob's middle, from 2 pt left of the scroller. The handle at rest, drawn over black, over white and over grey, gives its colour and alpha",
             HANDLE_CONTENT.width,
             HANDLE_CONTENT.height,
             point_text(CONTROLS_ORIGIN),
@@ -766,7 +767,7 @@ pub(in crate::macos::buttons) fn overlay_handle_table(pass: &Pass<'_>) -> Table 
         pass.settle(window, SETTLE_STEPS);
         let mut per = Table::new();
         let (dir, rel) = sheet.folder(pass.out_dir, key);
-        if let Err(reason) = crate::macos::shots::ensure_dir(&dir) {
+        if let Err(reason) = shots::ensure_dir(&dir) {
             out::put(&mut t, key, out::unavailable(reason));
             continue;
         }
@@ -775,6 +776,17 @@ pub(in crate::macos::buttons) fn overlay_handle_table(pass: &Pass<'_>) -> Table 
             let mut row = Table::new();
             sheet.show(backdrop);
             pass.settle(window, SETTLE_STEPS);
+            // The screen is captured, not the window alone: nothing may lie
+            // over the handles.
+            let points: Vec<NSPoint> = scrolls
+                .iter()
+                .map(|(_, scroll)| timeline::quartz_centre(pass, scroll))
+                .collect();
+            if let Some(reason) = pass.posts_error(window, &points, false) {
+                out::put(&mut row, "error", out::unavailable(reason));
+                out::put_table(&mut per, backdrop.key(), row);
+                continue;
+            }
             for (_, scroll) in &scrolls {
                 // A system set to always show scroll bars gives new scroll
                 // views the legacy style back.
@@ -783,17 +795,35 @@ pub(in crate::macos::buttons) fn overlay_handle_table(pass: &Pass<'_>) -> Table 
                 scroll_to_middle(scroll);
                 scroll.flashScrollers();
             }
-            let started = std::time::Instant::now();
-            while started.elapsed() < HANDLE_SHOWN {
+            let flashed = Instant::now();
+            while flashed.elapsed() < HANDLE_SHOWN {
                 let _ = pump(pass.app, 1, || false);
             }
-            let rgba = pass.shot(
-                window,
-                &mut row,
-                &dir,
-                &rel,
-                &format!("rest{}.png", backdrop.suffix()),
-            );
+            let before = (window.isKeyWindow(), pass.app.isActive());
+            let taken = shots::screen_rep(shots::quartz_rect(pass.primary_height, window.frame()));
+            let after_ms = flashed.elapsed().as_secs_f64() * 1000.0;
+            let after = (window.isKeyWindow(), pass.app.isActive());
+            pass.record_key(&mut row, before, after);
+            out::put(&mut row, "captured_after_flash_ms", out::float(after_ms));
+            let decoded = taken.and_then(|rep| {
+                let file = format!("rest{}.png", backdrop.suffix());
+                out::put(&mut row, "file", shots::write_rep(&rep, &dir, &rel, &file));
+                Rgba::from_rep(&rep)
+            });
+            let rgba = match decoded {
+                Ok(rgba) => {
+                    out::put(
+                        &mut row,
+                        "pixels_wh",
+                        out::array(vec![buttons::raw(rgba.width), buttons::raw(rgba.height)]),
+                    );
+                    Some(rgba)
+                }
+                Err(reason) => {
+                    out::put(&mut row, "error", out::unavailable(reason));
+                    None
+                }
+            };
             for (name, scroll) in &scrolls {
                 let mut h = Table::new();
                 out::put(
@@ -934,7 +964,7 @@ pub(in crate::macos::buttons) fn sidebar_divider_table(pass: &Pass<'_>) -> Table
         pass.settle(&window, SETTLE_STEPS);
         let mut per = Table::new();
         let dir = pass.out_dir.join(key);
-        if let Err(reason) = crate::macos::shots::ensure_dir(&dir) {
+        if let Err(reason) = shots::ensure_dir(&dir) {
             out::put(&mut t, key, out::unavailable(reason));
             continue;
         }
