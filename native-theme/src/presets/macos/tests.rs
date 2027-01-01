@@ -542,14 +542,58 @@ fn the_one_pixel_line_is_the_controls_alone() {
         assert_eq!(theme.layout.border_width, 1.0, "{preset:?}");
         let sidebar = theme.sidebar.container(WidgetState::NONE).stroke;
         assert_eq!(width(&sidebar), Some(0.5), "{preset:?}");
-        for panel in [
-            theme.window.frame(WindowState::default()),
-            theme.tooltip.panel,
-            theme.popover.panel,
-            theme.dialog.panel,
-        ] {
-            assert_eq!(panel.stroke, Stroke::None, "{preset:?}");
-            assert!(panel.stated.contains(PartStated::STROKE), "{preset:?}");
+    }
+}
+
+/// In dark the window and the tooltip have a light line just inside their
+/// edge, the window's lighter at the top and weaker in a window that is not
+/// key (macos-rows.md F2W-6.3, MAC-52.1); in light none shows. The alert and
+/// the popover have one in dark, and on macOS 26 in light too, that no row
+/// gives: there it is not stated. Before, every theme claimed there was none.
+#[test]
+fn the_dark_panels_have_a_light_line_inside_their_edge() {
+    let rim = |[top, side]: [u32; 2]| {
+        let line = |color| StrokeSide {
+            width: 1.0,
+            paint: Paint::Solid(hex(color)),
+        };
+        Stroke::sides(
+            line(top),
+            line(side),
+            line(side),
+            line(side),
+            StrokeAlign::Inside,
+        )
+    };
+    for (preset, scheme) in every_scheme() {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let [active, inactive] = [true, false].map(|active| {
+            let ctx = ctx.clone().with_window_active(active);
+            Theme::preset(preset).resolve(&ctx)
+        });
+        let want = match (preset, scheme) {
+            (_, Scheme::Light) => [Stroke::None, Stroke::None],
+            (Preset::MacosTahoe, _) => [[0x5d5d5d, 0x4b4b4b], [0x595959, 0x474747]].map(rim),
+            _ => [[0x636363, 0x535353], [0x525252, 0x4f4f4f]].map(rim),
+        };
+        for (theme, want) in [&active, &inactive].into_iter().zip(want) {
+            let frame = theme.window.frame(WindowState::default());
+            assert_eq!(frame.stroke, want, "{preset:?} {scheme:?}");
+            assert!(frame.stated.contains(PartStated::STROKE), "{preset:?}");
+        }
+        let tooltip = match scheme {
+            Scheme::Light => Stroke::None,
+            Scheme::Dark => Stroke::uniform(1.0, hex(0x565656)),
+        };
+        assert_eq!(
+            active.tooltip.panel.stroke, tooltip,
+            "{preset:?} {scheme:?}"
+        );
+        for panel in [&active.popover.panel, &active.dialog.panel] {
+            let stated = panel.stated.contains(PartStated::STROKE);
+            let none = preset == Preset::MacosMonterey && scheme == Scheme::Light;
+            assert_eq!(stated, none, "{preset:?} {scheme:?}");
+            assert_eq!(panel.stroke, Stroke::None, "{preset:?} {scheme:?}");
         }
     }
 }

@@ -41116,35 +41116,8 @@ source = "fits.md S15: the line of 1 px outside, then the shadow"
 [[entry]]
 row = "macOS 50"
 release = "0.8.4"
-preset = "macos-monterey"
-scheme = "light"
-at = "window.frame(normal).stroke"
-value = "none"
-source = "fits.md S9, S15: the one line lies outside the panel, the first layer of its shadow"
-
-[[entry]]
-row = "macOS 50"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "window.frame(normal).stroke"
-value = "none"
-source = "fits.md S9, S15: the one line lies outside the panel, the first layer of its shadow"
-
-[[entry]]
-row = "macOS 50"
-release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
-at = "window.frame(normal).stroke"
-value = "none"
-source = "fits.md S9, S15: the one line lies outside the panel, the first layer of its shadow"
-
-[[entry]]
-row = "macOS 50"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "dark"
 at = "window.frame(normal).stroke"
 value = "none"
 source = "fits.md S9, S15: the one line lies outside the panel, the first layer of its shadow"
@@ -41190,33 +41163,6 @@ row = "macOS E9"
 release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
-at = "dialog.panel.stroke"
-value = "none"
-source = "fits.md S9, S15: the one line lies outside the panel, the first layer of its shadow"
-
-[[entry]]
-row = "macOS E9"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "dialog.panel.stroke"
-value = "none"
-source = "fits.md S9, S15: the one line lies outside the panel, the first layer of its shadow"
-
-[[entry]]
-row = "macOS E9"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "light"
-at = "dialog.panel.stroke"
-value = "none"
-source = "fits.md S9, S15: the one line lies outside the panel, the first layer of its shadow"
-
-[[entry]]
-row = "macOS E9"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "dark"
 at = "dialog.panel.stroke"
 value = "none"
 source = "fits.md S9, S15: the one line lies outside the panel, the first layer of its shadow"
@@ -41339,33 +41285,6 @@ value = "none"
 source = "fits.md S13, S19: the one line lies outside the panel, the first layer of its shadow"
 
 [[entry]]
-row = "macOS E25"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "popover.panel.stroke"
-value = "none"
-source = "fits.md S13, S19: the one line lies outside the panel, the first layer of its shadow"
-
-[[entry]]
-row = "macOS E25"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "light"
-at = "popover.panel.stroke"
-value = "none"
-source = "fits.md S13, S19: the one line lies outside the panel, the first layer of its shadow"
-
-[[entry]]
-row = "macOS E25"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "dark"
-at = "popover.panel.stroke"
-value = "none"
-source = "fits.md S13, S19: the one line lies outside the panel, the first layer of its shadow"
-
-[[entry]]
 row = "macOS 50"
 release = "0.8.4"
 preset = "macos-monterey"
@@ -41413,26 +41332,8 @@ source = "fits.md S14, S20: the one line lies outside the panel, the first layer
 [[entry]]
 row = "macOS 50"
 release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "tooltip.panel.stroke"
-value = "none"
-source = "fits.md S14, S20: the one line lies outside the panel, the first layer of its shadow"
-
-[[entry]]
-row = "macOS 50"
-release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
-at = "tooltip.panel.stroke"
-value = "none"
-source = "fits.md S14, S20: the one line lies outside the panel, the first layer of its shadow"
-
-[[entry]]
-row = "macOS 50"
-release = "0.8.4"
-preset = "macos-tahoe"
-scheme = "dark"
 at = "tooltip.panel.stroke"
 value = "none"
 source = "fits.md S14, S20: the one line lies outside the panel, the first layer of its shadow"
@@ -42538,6 +42439,153 @@ scheme = "dark"
 at = "radio.indicator(NONE).fill"
 value = [{ kind = "linear_gradient", angle_deg = 180.0, stops = [{ offset = 0.0, color = "#ffffff21" }, { offset = 1.0, color = "#ffffff49" }] }]
 source = "fits-accents.md, 4, L191"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.frame(normal).stroke.top.paint"
+value = "#636363"
+source = "measured/macos-rows.md F2W-6.3; the value with Reduce Transparency on, as the fills are stated: os-probe run 52053201519, window-rt-on, window-plain key"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.frame(normal).stroke.right.paint"
+value = "#535353"
+source = "measured/macos-rows.md F2W-6.3; the value with Reduce Transparency on, as the fills are stated: os-probe run 52053201519, window-rt-on, window-plain key"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.frame(normal).stroke.bottom.paint"
+value = "#535353"
+source = "measured/macos-rows.md F2W-6.3; the value with Reduce Transparency on, as the fills are stated: os-probe run 52053201519, window-rt-on, window-plain key, its bottom line too"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.frame(normal).stroke.left.paint"
+value = "#535353"
+source = "measured/macos-rows.md F2W-6.3; the value with Reduce Transparency on, as the fills are stated: os-probe run 52053201519, window-rt-on, window-plain key"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.frame(normal).stroke.top.width"
+value = 1.0
+source = "measured/macos-rows.md F2W-6.3"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tooltip.panel.stroke.color"
+value = "#565656"
+source = "measured/macos-rows.md MAC-52.1, the outer of its two lines"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tooltip.panel.stroke.width"
+value = 1.0
+source = "measured/macos-rows.md MAC-52.1"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.frame(normal).stroke.top.paint"
+value = "#5d5d5d"
+source = "measured/macos-rows.md F2W-6.3; the value with Reduce Transparency on, as the fills are stated: os-probe run 52053201519, window-rt-on, window-plain key"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.frame(normal).stroke.right.paint"
+value = "#4b4b4b"
+source = "measured/macos-rows.md F2W-6.3; the value with Reduce Transparency on, as the fills are stated: os-probe run 52053201519, window-rt-on, window-plain key"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.frame(normal).stroke.bottom.paint"
+value = "#4b4b4b"
+source = "measured/macos-rows.md F2W-6.3; the value with Reduce Transparency on, as the fills are stated: os-probe run 52053201519, window-rt-on, window-plain key, its bottom line too"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.frame(normal).stroke.left.paint"
+value = "#4b4b4b"
+source = "measured/macos-rows.md F2W-6.3; the value with Reduce Transparency on, as the fills are stated: os-probe run 52053201519, window-rt-on, window-plain key"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.frame(normal).stroke.top.width"
+value = 1.0
+source = "measured/macos-rows.md F2W-6.3"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tooltip.panel.stroke.color"
+value = "#565656"
+source = "measured/macos-rows.md MAC-52.1, the outer of its two lines"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tooltip.panel.stroke.width"
+value = 1.0
+source = "measured/macos-rows.md MAC-52.1"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "window.frame(normal).stroke"
+value = "none"
+source = "fits.md S9: the one line lies outside the panel. With Reduce Transparency on, which the fills are stated for, the edge rows lie within 2 of 255 of the fill (os-probe run 52053201519, window-rt-on, window-plain key); with it off a rim of #ededed is read (measured/macos-rows.md F2W-6.3)"
+
+[[not_taken]]
+row = "macOS 50"
+reason = "the second line inside the dark tooltip's edge, #3e3e3e on 26 (MAC-52.1; on 15 the capture of run 53052267363 shows none): a part has one stroke"
+
+[[not_taken]]
+row = "macOS E9"
+reason = "the alert's line inside its edge, in dark and in 26's light: no row gives it. The captures of os-probe run 52053201519 (dialogs-rt-on, alert-buttons_3) read, outermost first: 15 dark top #686868, sides and bottom #565656; 26 dark #595959; 26 light #fdfdfd then #f6f6f6"
+
+[[not_taken]]
+row = "macOS E25"
+reason = "the popover's line inside its edge, in dark and in 26's light: no row gives it. The captures of os-probe run 52053201519 (dialogs-rt-on, popover-min_y) read, outermost first: 15 dark #5f5f5f; 26 dark #545454 then #1d1d1d; 26 light #fcfcfc then #f6f6f6"
 
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 
