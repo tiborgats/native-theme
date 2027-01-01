@@ -61,8 +61,8 @@ pub(crate) struct DialogLook {
     /// Whether the panel is as wide as its parts need; else as it may be.
     from_content: bool,
     button_gap: f32,
-    /// How the application's own buttons stand where the footer is too
-    /// narrow for them, and how a row of standard ones does.
+    /// How the application's own buttons share the footer's width, and how a
+    /// row of standard ones does.
     narrow: [Narrow; 2],
     /// Where the buttons stand along the footer (`dialog.button_align`):
     /// the trailing end where the theme states none.
@@ -587,10 +587,11 @@ where
     /// ([`Dialog`]).
     ///
     /// Where the theme states `dialog.button_row_shares` `EqualUpToNatural`
-    /// (kde-breeze, kde-more.md K833, K1070) a row too narrow for its
-    /// buttons stays one: each is at most an equal share of it in whole
-    /// pixels wide, its label shortened with "…", what a narrower one leaves
-    /// going to no other. A row with an action of the application's own,
+    /// (kde-breeze, kde-more.md K833, K1070) the buttons stay in one row at
+    /// every width: each is at most an equal share of it in whole pixels
+    /// wide, its label shortened with "…", what a narrower one leaves going
+    /// to no other, so that a long label is cut beside a short one at the
+    /// dialog's own width too. A row with an action of the application's own,
     /// which never narrows, goes on in further rows as [`Self::footer`]'s.
     ///
     /// # Errors

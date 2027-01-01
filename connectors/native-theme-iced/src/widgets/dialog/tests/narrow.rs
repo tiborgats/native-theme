@@ -47,11 +47,43 @@ fn laid(
     Ok((at, buttons))
 }
 
-/// K1070: in a row too narrow for them kde-breeze's standard buttons are
-/// each at most an equal share of it, floored, 6 apart, the row ending 8
-/// from the panel's trailing edge; a narrower one keeps its width, and with
-/// room for all each is as wide as it is. Without the reader the last one
-/// goes to a further row.
+/// The widths of [`standard`]'s three buttons with no dialog round them.
+fn alone(r: &ResolvedTheme) -> Result<[f32; 3], Box<dyn std::error::Error>> {
+    fn row(app: &App) -> Mapped<View<'_>> {
+        let r = &app.r;
+        let style = r.button.label(WidgetState::NONE);
+        let button = |label: &'static str, id: &'static str| {
+            let label = TextLine::new(r, &style, label);
+            Mapped::Ok(
+                Button::new(r, ButtonKind::Plain, label)?
+                    .on_press_maybe(Some(Msg::Ok))
+                    .id(id),
+            )
+        };
+        Ok(iced_widget::row![
+            button("OK", "OK")?,
+            button("Cancel", "Cancel")?,
+            button("Restore all of the defaults", "long")?,
+        ]
+        .into())
+    }
+    let mut app = App::new(r.clone(), Content::Box(20.0, 20.0));
+    app.size = Size::new(1000.0, 500.0);
+    let mut stage = Stage::of(app, row)?;
+    Ok([
+        stage.bounds("OK")?.width,
+        stage.bounds("Cancel")?.width,
+        stage.bounds("long")?.width,
+    ])
+}
+
+/// K1070: kde-breeze's standard buttons are each at most an equal share of
+/// the row, floored, 6 apart, the row ending 8 from the panel's trailing
+/// edge, and a narrower one keeps its width: at the dialog's own width, made
+/// from the buttons as wide as they are, so that the long one is cut there
+/// too, and in two windows too narrow for it. Without the reader the long
+/// one is whole at the dialog's own width and goes to a further row in the
+/// narrower ones.
 #[test]
 fn standard_buttons_share_a_narrow_row() -> TestResult {
     for direction in [Direction::Ltr, Direction::Rtl] {
@@ -61,14 +93,21 @@ fn standard_buttons_share_a_narrow_row() -> TestResult {
             r.dialog.button_row_shares,
             Some(DialogButtonShares::EqualUpToNatural)
         );
-        let (_, natural) = laid(&r, 1000.0, standard)?;
-        let widths = natural.map(|button| button.width);
+        let widths = alone(&r)?;
         let [ok, cancel, long] = widths;
         assert!(long > ok.max(cancel) + 60.0, "{widths:?}");
-        for taken in [40.0, 200.0] {
-            let room = 16.0 + 12.0 + ok + cancel + long;
-            let (at, buttons) = laid(&r, (room - taken).floor(), standard)?;
+        let own = (16.0 + 12.0 + ok + cancel + long).ceil();
+        // The panel stands 8 from the window's edges where it is too narrow.
+        assert_eq!(r.dialog.window_margin, Some(8.0));
+        for (window, want) in [
+            (1000.0, own),
+            (own - 40.0 + 16.0, own - 40.0),
+            (own - 200.0 + 16.0, own - 200.0),
+        ] {
+            let (at, buttons) = laid(&r, window, standard)?;
+            assert!((at.width - want).abs() < 0.01, "{at:?}, not {want} wide");
             let share = ((at.width - 16.0 - 12.0) / 3.0).floor();
+            assert!(share < long, "{share} of {long}");
             for (button, natural) in buttons.iter().zip(widths) {
                 assert!(
                     (button.width - natural.min(share)).abs() < 0.01,

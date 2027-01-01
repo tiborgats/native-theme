@@ -56,9 +56,10 @@ pub(super) enum Narrow {
     /// Each in a row of its own (`dialog.button_row_stacks` `true`).
     Stacked,
     /// In the one row, each at most an equal share of it in whole pixels
-    /// (`dialog.button_row_shares` `EqualUpToNatural`, kde-more.md K1070):
-    /// what a narrower one leaves goes to no other, and none has a least
-    /// width.
+    /// (`dialog.button_row_shares` `EqualUpToNatural`, kde-more.md K1070),
+    /// where all fit too: at the dialog's own width, measured with each as
+    /// wide as it is, a wider one is cut beside a narrower. What a narrower
+    /// one leaves goes to no other, and none has a least width.
     Shares,
 }
 
@@ -177,6 +178,10 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
+        // Without bounds while the dialog measures its own width.
+        if self.narrow == Narrow::Shares && limits.max().width.is_finite() {
+            return self.rows(&mut tree.children, renderer, limits);
+        }
         let size = self.size();
         let mut row = |limits: &layout::Limits| {
             flex::resolve(
