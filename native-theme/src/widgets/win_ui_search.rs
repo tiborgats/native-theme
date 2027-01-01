@@ -32,15 +32,15 @@ const KATAKANA_FROM_HIRAGANA: u32 = 0x60;
 /// * **The user's language.** Windows keeps a letter apart where the user's
 ///   language has it as one of its own: ö and ő go together in Hungarian and
 ///   are not o, ø is not o in Danish, ł not l in Polish, and ı goes with I,
-///   İ with i, in Turkish. German and English have no such letter. The key is
-///   the same in every language.
+///   İ with i, in Turkish. In Russian and Ukrainian й is not и, though ё is е
+///   in Russian. German and English have no such letter. The key is the same
+///   in every language.
 /// * **The texts' lengths.** WinUI takes no item that is shorter than the
 ///   typed text, so "ae" does not find an item "æ" there; the keys are equal.
 ///
-/// Not read on Windows: the accents of scripts other than Latin (here those of
-/// Greek and Cyrillic are dropped, by Unicode's canonical decomposition, and
-/// the marks of every other script kept), and whether a text that ends inside
-/// ß's ss ("stras") finds "Straße", as it does here.
+/// Not read on Windows: whether は finds ば, which the key keeps apart, and
+/// whether a text that ends inside ß's ss ("stras") finds "Straße", as it
+/// does here.
 ///
 /// Requires the `text-search` feature.
 ///
