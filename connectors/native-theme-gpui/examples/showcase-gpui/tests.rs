@@ -16373,8 +16373,8 @@ fn toggling_the_collapsible_redraws_it(cx: &mut TestAppContext) {
 
 /// The AlertDialog has its title as its name to a screen reader, its icon is
 /// `dialog.icon`'s size, KDE's 64 and not the 32 of the icons in a dialog's
-/// window, and its two Buttons are the page's own, each as high as the
-/// theme's least height where upstream's own stand 28 high, and each
+/// window, and its two Buttons are the page's own, each as high as the one
+/// that opens the dialog, where upstream's own stand 28 high, and each
 /// answering.
 #[gpui::test]
 fn the_alert_dialog_is_named_and_holds_the_themes_icon_size_and_buttons(cx: &mut TestAppContext) {
@@ -16383,14 +16383,14 @@ fn the_alert_dialog_is_named_and_holds_the_themes_icon_size_and_buttons(cx: &mut
     use_preset(&mut cx, &showcase, "kde-breeze");
     without_motion(&mut cx);
     show(&mut cx, &showcase, Page::Overlays);
-    let (stated, least) = read(&mut cx, &showcase, |_, cx| {
-        crate::support::resolved(cx).map_or((None, None), |r| {
-            (
-                Some(r.dialog.icon.size),
-                r.button.body(native_theme::WidgetState::NONE).min_size[1],
-            )
-        })
+    let stated = read(&mut cx, &showcase, |_, cx| {
+        crate::support::resolved(cx).map(|r| r.dialog.icon.size)
     });
+    let opener = f32::from(bounds_of(&mut cx, PROBE_ALERT_DIALOG).size.height);
+    assert!(
+        (opener - 28.0).abs() > 1.0,
+        "precondition: the page's own button is as high as upstream's in a dialog"
+    );
     for (button, answer) in [(ALERT_KEEP, "Keep"), (ALERT_DISCARD, "Discard")] {
         cx.update(|_, cx| showcase.update(cx, |this, _| this.alert_choice = None));
         click(&mut cx, PROBE_ALERT_DIALOG);
@@ -16410,8 +16410,8 @@ fn the_alert_dialog_is_named_and_holds_the_themes_icon_size_and_buttons(cx: &mut
         );
         let drawn = f32::from(bounds_of(&mut cx, button).size.height);
         assert!(
-            least.is_some_and(|least| drawn >= least),
-            "{button} is {drawn} high, under button.body's least height {least:?}"
+            (drawn - opener).abs() <= 1.0,
+            "{button} is {drawn} high, the page's own button {opener}"
         );
         click(&mut cx, button);
         draw(&mut cx);
