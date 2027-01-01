@@ -3325,17 +3325,22 @@ fn button(
             disabled_outline.map(|_| RuleSelector::on(WidgetState::DISABLED)),
             disabled_outline.map(|color| outside_stroke(layout.border_width, color)),
         )
-        // Checked and disabled, ToggleButtonBorderBrushCheckedDisabled =
+        // Checked and disabled, ToggleButtonBackgroundCheckedDisabled = AccentFillColorDisabledBrush,
+        // under high contrast SystemControlBackgroundBaseLowBrush, the button face;
+        // ToggleButtonBorderBrushCheckedDisabled =
         // ControlFillColorTransparentBrush, no outline (ToggleButton_themeresources.xaml:154, :38 at
         // microsoft-ui-xaml 2.5.1); under high contrast SystemColorGrayTextColor (:96), outside the
         // fill: CheckedDisabled sets no BackgroundSizing, so the style's InnerBorderEdge
         // (`docs/facts/windows/button.toml` on `v0.8.0-rc1` at `78ee0efd`, row W1-022).
         .rule(
             RuleSelector::on(WidgetState::CHECKED | WidgetState::DISABLED),
-            [hc.gray_text
-                .map_or(PartProp::Stroke(Stroke::None), |color| {
-                    outside_stroke(layout.border_width, color)
-                })],
+            [
+                fill(hc.button_face.unwrap_or(c.accent_fill_disabled)),
+                hc.gray_text
+                    .map_or(PartProp::Stroke(Stroke::None), |color| {
+                        outside_stroke(layout.border_width, color)
+                    }),
+            ],
         )
         // The primary button disabled, AccentButtonBackgroundDisabled =
         // AccentFillColorDisabledBrush (windows.md X11), under high contrast the button face, and
@@ -3468,13 +3473,17 @@ fn button(
     // Disabled, ButtonForegroundDisabled = TextFillColorDisabled (Button_themeresources.xaml:135 at
     // microsoft-ui-xaml 8463f45); under high contrast SystemControlDisabledBaseMediumLowBrush
     // (:85), SystemColorGrayTextColor (generic.xaml:2026), as AccentButtonForegroundDisabled
-    // (:61) gives the primary button, outside it TextOnAccentFillColorDisabled (windows.md X11).
+    // (:61) gives the primary button and ToggleButtonForegroundCheckedDisabled the checked one,
+    // outside it both TextOnAccentFillColorDisabled (windows.md X11).
     .rule(
         RuleSelector::on(WidgetState::DISABLED),
         [TextProp::Color(c.disabled_text)],
     )
-    .rule(
-        primary(WidgetState::DISABLED),
+    .rules(
+        [
+            RuleSelector::on(WidgetState::CHECKED | WidgetState::DISABLED),
+            primary(WidgetState::DISABLED),
+        ],
         [TextProp::Color(
             hc.gray_text.unwrap_or(c.accent_text_disabled),
         )],

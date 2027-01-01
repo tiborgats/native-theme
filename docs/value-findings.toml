@@ -38305,3 +38305,45 @@ value = "#263b50"
 source = "W-108: the system colour highlight text"
 context = { contrast = "high" }
 test = "src/presets/windows/tests.rs::contrast_themes_colour_surfaces"
+
+# a checked push button disabled, as the toolbar's (review 6)
+
+[[entry]]
+row = "Windows X11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.body(CHECKED|DISABLED).fill"
+value = "#00000037"
+source = "ToggleButtonBackgroundCheckedDisabled = AccentFillColorDisabled (ToggleButton_themeresources.xaml, microsoft-ui-xaml 2.7.2)"
+test = "src/presets/windows/tests.rs::a_checked_push_button_disabled_keeps_its_checked_look"
+
+[[entry]]
+row = "Windows X11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.body(CHECKED|DISABLED).fill"
+value = "#ffffff28"
+source = "ToggleButtonBackgroundCheckedDisabled = AccentFillColorDisabled (ToggleButton_themeresources.xaml, microsoft-ui-xaml 2.7.2)"
+test = "src/presets/windows/tests.rs::a_checked_push_button_disabled_keeps_its_checked_look"
+
+[[entry]]
+row = "Windows X11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "button.label(CHECKED|DISABLED).color"
+value = "#ffffff"
+source = "ToggleButtonForegroundCheckedDisabled = TextOnAccentFillColorDisabled (ToggleButton_themeresources.xaml, microsoft-ui-xaml 2.7.2)"
+test = "src/presets/windows/tests.rs::a_checked_push_button_disabled_keeps_its_checked_look"
+
+[[entry]]
+row = "Windows X11"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "button.label(CHECKED|DISABLED).color"
+value = "#ffffff87"
+source = "ToggleButtonForegroundCheckedDisabled = TextOnAccentFillColorDisabled (ToggleButton_themeresources.xaml, microsoft-ui-xaml 2.7.2)"
+test = "src/presets/windows/tests.rs::a_checked_push_button_disabled_keeps_its_checked_look"

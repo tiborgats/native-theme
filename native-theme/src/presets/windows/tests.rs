@@ -328,6 +328,29 @@ fn a_checked_push_button_hovered_or_pressed_keeps_its_checked_look() {
     }
 }
 
+/// A checked push button disabled is `AccentFillColorDisabled` lettered in
+/// `TextOnAccentFillColorDisabled`, as the toolbar's
+/// (ToggleButton_themeresources.xaml, `ToggleButtonBackgroundCheckedDisabled`
+/// and `ToggleButtonForegroundCheckedDisabled`), not the unchecked disabled
+/// look; a flat one, which WinUI has not, keeps its own.
+#[test]
+fn a_checked_push_button_disabled_keeps_its_checked_look() {
+    let state = WidgetState::CHECKED | WidgetState::DISABLED;
+    for (theme, [fill, text, disabled]) in both_schemes().into_iter().zip([
+        [0x0000_0037, 0xffff_ffff, 0x0000_005c],
+        [0xffff_ff28, 0xffff_ff87, 0xffff_ff5d],
+    ]) {
+        let button = &theme.button;
+        assert_eq!(solid(&button.body(state).fill), Some(srgb8(fill)));
+        assert_eq!(button.body(state).stroke, Stroke::None);
+        assert_eq!(button.label(state).color, srgb8(text));
+        let unchecked = button.label(WidgetState::DISABLED).color;
+        assert_eq!(unchecked, srgb8(disabled));
+        let flat = button.label(ButtonQuery::flat().state(state)).color;
+        assert_eq!(flat, srgb8(disabled));
+    }
+}
+
 /// The push button's, the text field's and the combo box's outline at rest,
 /// hovered and disabled is the three sides of their elevation brushes,
 /// `ControlStrokeColorDefault` #0F000000 / #12FFFFFF
