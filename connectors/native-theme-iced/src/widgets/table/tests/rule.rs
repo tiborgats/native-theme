@@ -82,6 +82,13 @@ fn a_tables_keys_are_the_lists() -> TestResult {
         (plain(Tab), None, 4, false),
         (key(Tab, Modifiers::SHIFT), None, 3, true),
         (key(Space, Modifiers::CTRL), Some(3), 3, true),
+        (key(Space, Modifiers::SHIFT), Some(3), 3, true),
+        (
+            key(ArrowUp, Modifiers::CTRL | Modifiers::SHIFT),
+            Some(2),
+            2,
+            true,
+        ),
     ];
     let ns: Vec<Case> = vec![
         (plain(ArrowDown), Some(3), 3, true),

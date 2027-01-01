@@ -145,6 +145,7 @@ fn each_key_does_what_its_platform_has() -> TestResult {
     let plain = |named| key(named, Modifiers::empty());
     let shift = |named| key(named, Modifiers::SHIFT);
     let control = |named| key(named, Modifiers::CTRL);
+    let both = |named| key(named, Modifiers::CTRL | Modifiers::SHIFT);
     let gtk: Vec<Case> = vec![
         (vec![plain(ArrowDown)], vec![2], 2, true),
         (vec![plain(ArrowUp)], vec![0], 0, true),
@@ -181,8 +182,12 @@ fn each_key_does_what_its_platform_has() -> TestResult {
         (vec![plain(End), plain(ArrowDown)], vec![11], 11, true),
         (vec![plain(End), plain(PageDown)], vec![11], 11, true),
         (vec![plain(Home), plain(ArrowUp)], vec![0], 0, true),
+        (vec![both(ArrowDown)], vec![], 2, true),
+        (vec![both(ArrowUp)], vec![], 0, true),
+        (vec![both(End)], vec![], 11, true),
     ];
     let bar: Vec<Case> = vec![
+        (vec![both(ArrowDown)], vec![], 1, false),
         (vec![plain(Tab)], vec![], 1, false),
         (vec![shift(Tab)], vec![], 1, false),
         (vec![plain(End), plain(ArrowDown)], vec![11], 11, false),

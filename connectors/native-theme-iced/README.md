@@ -864,12 +864,15 @@ let controls: Column<'_, Message> = column![
   below, and the table's, are KDE's views'. Under `GtkListBox` (GN-89.1 to GN-89.9) a row is
   chosen at the click's release, which gives the focus and shows a part-shown
   row whole, and not once the pointer has left the row pressed;
-  Up, Down, Home, End and the page keys choose, with Control they move the
-  current row alone, Space and Enter choose it, Ctrl+Space turns its choice
-  over, and Tab and Shift+Tab choose the next row and the one before, leaving
-  the list at its ends; a list of several rows, and a table, take GTK's list
-  view's keys and presses: a press gives its row the focus, and its release,
-  wherever it is, selects it. Under `NsTableView` Up, Down
+  Up, Down, Home, End and the page keys choose, with Control, and with
+  Control and Shift, they move the current row alone, Space and Enter choose
+  it, Ctrl+Space turns its choice over, and Tab and Shift+Tab choose the next
+  row and the one before, leaving the list at its ends; a list of several
+  rows, and a table, take GTK's list view's keys and presses but for a plain
+  key after Ctrl+Down (Limits): a press gives its row the focus, and its
+  release, wherever it is, selects it, Shift with a moving key selects the
+  range, Space and Ctrl+Space turn the current row's choice over, and with
+  Shift they select it beside the others. Under `NsTableView` Up, Down
   and the letters a row begins with choose, End scrolls alone, Shift and
   Command with a click select several, and a part-shown row pressed is
   shown whole after `row_reveal_wait_ms`, where stated. Under
@@ -2661,8 +2664,11 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
 - **GNOME's keys the connector does not copy:** under `GtkListBox` a disabled
   row is passed over, where GTK gives it the focus and the choice
   (GN-89.10), and a press held longer than the double-click time still
-  chooses at its release, where GTK's list box forgets it (GN-89.9). Enter on
-  a row has no message of its own. In a `bar`'s menu cut to its window under
+  chooses at its release, where GTK's list box forgets it (GN-89.9). In a list
+  of several rows, and in a table, a plain Down after Ctrl+Down goes on to the
+  next row, where GTK's list view selects the row Ctrl+Down left current and
+  does not move, and Shift+Down ranges to the next, GTK's to that row
+  (GN-89.2, GN-89.3). Enter on a row has no message of its own. In a `bar`'s menu cut to its window under
   `GtkPopoverMenu`, Home, End and the page keys do nothing, as `iced_aw`
   keeps its scroll to itself; a `context` menu scrolls by them. A bar takes
   the focus from the widget that holds it, as F10 is pressed or a menu opens,

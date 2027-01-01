@@ -346,7 +346,7 @@ pub(crate) fn list_look(r: &ResolvedTheme, enabled: bool) -> Mapped<RowsLook> {
 /// release of a click chooses its row, shows it whole and gives the focus,
 /// the press not, and none once the pointer has left the row pressed; Up,
 /// Down, Home, End and the page keys choose, with Shift too, and with
-/// Control move the current row alone; Space and Enter choose it, Enter's
+/// Control, or both, move the current row alone; Space and Enter choose it, Enter's
 /// activation having no message, and Ctrl+Space turns its choice over; Tab
 /// and Shift+Tab choose the next row and the one before, and from the last
 /// and the first go on, as Ctrl+Tab does; into the list Tab goes to the
@@ -534,9 +534,13 @@ where
     /// turns it over, with Shift selects the range from the anchor alone and
     /// with both beside the rest; a moving key selects its row alone, with
     /// Shift the range, with Control moves the current row alone; Space and
-    /// Ctrl+Space turn the current row over, Ctrl+A selects every row and
+    /// Ctrl+Space turn the current row over, with Shift they select it
+    /// beside the others, Ctrl+A selects every row and
     /// Ctrl+Shift+A none, Tab and Shift+Tab move the current row alone, and
-    /// Enter goes on; under `WinUiListView`, as in WinUI's mode Extended
+    /// Enter goes on. Where Ctrl+Down left the current row unselected, GTK's
+    /// plain moving key selects that row and does not move, and with Shift
+    /// ranges to it (GN-89.2, GN-89.3): not copied, here it goes on to the
+    /// next. Under `WinUiListView`, as in WinUI's mode Extended
     /// (windows.md E43), a click, a moving key and Space select their row
     /// alone, Shift with a click, a moving key, Space or Enter the range from
     /// the anchor alone, or with Control beside the rest, Control with a click or Space

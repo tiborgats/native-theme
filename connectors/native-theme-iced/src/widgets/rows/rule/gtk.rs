@@ -85,15 +85,15 @@ pub(super) fn act(
             Move::To(row) => Act::To(row),
             Move::Pass | Move::Stay => Act::PassOn,
         },
-        // Control with Shift is a list or column view's Shift (GN-89.3); a
-        // list box's is not taken over.
+        // Control with Shift is a list or column view's Shift and a list
+        // box's Control (GN-89.3); a side bar's was not read.
         Named::ArrowDown
         | Named::ArrowUp
         | Named::Home
         | Named::End
         | Named::PageDown
         | Named::PageUp
-            if view || !(control && shift) =>
+            if rule != Rule::GtkSideBar || !(control && shift) =>
         {
             match to(named) {
                 Move::Pass => Act::PassOn,
@@ -105,7 +105,7 @@ pub(super) fn act(
                 },
                 Move::Stay => Act::Stay,
                 Move::To(row) if several && shift => Act::Range(row, false),
-                Move::To(row) if control && !shift => Act::Focus(row),
+                Move::To(row) if control && !(shift && view) => Act::Focus(row),
                 Move::To(row) => Act::To(row),
             }
         }
@@ -116,6 +116,9 @@ pub(super) fn act(
             Rule::GtkList if control => turned(),
             _ => focused(Act::Select),
         },
+        // A list or column view's Shift+Space, with Control too, turns none
+        // over (GN-89.4); a list box's goes on.
+        Named::Space if view => focused(Act::Select),
         Named::Enter if !shift && !control && !view => focused(Act::Select),
         _ => Act::PassOn,
     }
