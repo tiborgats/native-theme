@@ -33,7 +33,9 @@
 //! (`list.background_color`, the same colour) with its header, which AppKit
 //! draws in the table's fill, and its alternate rows, the text field's, the
 //! text view's and the slider's knob where
-//! the scheme states no knob colour; `sidebar_bg` is the sidebar's material, so its pane; `tooltip_bg`
+//! the scheme states no knob colour, and, as far towards the text as AppKit's
+//! are and at AppKit's alpha, the scroll bar's groove, knob and lines;
+//! `sidebar_bg` is the sidebar's material, so its pane; `tooltip_bg`
 //! is the tooltip's panel; `foreground` is `labelColor`, the window's text,
 //! in which the preset letters its widgets, the sidebar's items
 //! (`sidebar.font.color`, `labelColor`) and the tooltip's text, the text
@@ -58,8 +60,8 @@
 //! as AppKit's are, a pressed tab's and segment's, a selected one's that is
 //! not in the accent and a toolbar button's, lettered in `foreground`, which
 //! at AppKit's alpha is a tab at rest and the segmented control's track too;
-//! under Increase Contrast these, the destructive button and the menu's
-//! shortcuts and headings keep their own.
+//! under Increase Contrast these, the scroll bar, the destructive button and
+//! the menu's shortcuts and headings keep their own.
 //! Every other colour keeps the
 //! value of the layers below: the check box's and the switch's fills, the
 //! grooves (the progress bar's, the slider's), the outlines of
@@ -2031,7 +2033,7 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // overlay mode's transparent track; the inherited window background would be the wrong kind
     scrollbar_track: srgb8(0x0000_0000),
     // `scrollbar.track(HOVER_WITHIN).fill`: the legacy track's (measured, measured/macos-rows.md
-    // MAC-CTL-10.5, MAC-60.47; `mac-fits/scroller_fit`)
+    // MAC-CTL-10.5, MAC-60.47, MAC-60.52)
     scrollbar_track_overlay_active: srgb8(0x0000_000c),
     // `scrollbar.track(NONE).fill`, legacy style: #0000000c, the translucent track round the knob
     // (measured, os-probe run 45252258079, macOS 26, Reduce Transparency off,
@@ -2490,7 +2492,7 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // overlay mode's transparent track; the inherited window background would be the wrong kind
     scrollbar_track: srgb8(0x0000_0000),
     // `scrollbar.track(HOVER_WITHIN).fill`: the legacy track's (measured, measured/macos-rows.md
-    // MAC-CTL-10.5, MAC-60.47; `mac-fits/scroller_fit`)
+    // MAC-CTL-10.5, MAC-60.47, MAC-60.52)
     scrollbar_track_overlay_active: srgb8(0xffff_ff0c),
     // `scrollbar.track(NONE).fill`, legacy style: #ffffff0c, the translucent track round the knob
     // (measured, os-probe run 45252258079, macOS 26, Reduce Transparency off,
@@ -3130,6 +3132,9 @@ struct Generation {
     /// scroller's; `None` where it is the whole.
     scrollbar_track_painted_width: Option<f32>,
     scrollbar_track_corners: Corners,
+    /// The space between either end of the track and the end of its view;
+    /// `None` where it reaches it.
+    scrollbar_track_end_margin: Option<f32>,
     /// The tooltip's corners.
     tooltip_corner_radius: f32,
     /// The space above and below the tooltip's text.
@@ -3525,10 +3530,11 @@ const MONTEREY: Generation = Generation {
     // 7 to 13 of 16 and hovered in 427 to 437 of a view that ends at 439 (measured,
     // measured/macos-rows.md MAC-CTL-10.1, macos.md 23)
     scrollbar_thumb_margins: [3.0, 2.0],
-    // `scrollbar.track.corners`: none: its columns run straight from end to end, the lines at its
-    // sides too (measured, measured/macos-rows.md TEXT-1.2, MAC-60.47)
+    // `scrollbar.track.corners`: none: its columns run straight from end to end of the view, the
+    // lines at its sides too (measured, measured/macos-rows.md TEXT-1.2, MAC-60.47, MAC-60.51)
     scrollbar_track_painted_width: None,
     scrollbar_track_corners: Corners::uniform(0.0),
+    scrollbar_track_end_margin: None,
     // `tooltip.panel.corners`: square (measured, measured/macos.md A29, measured/macos-rows.md
     // MAC-31.1)
     tooltip_corner_radius: 0.0,
@@ -4036,12 +4042,12 @@ const TAHOE: Generation = Generation {
     // (measured, measured/macos-rows.md MAC-CTL-10.1), the track's own place hovered and in the
     // legacy style (MAC-60.46), which is 3 to 13 of 17 (MAC-CTL-10.3)
     scrollbar_thumb_margins: [3.0; 2],
-    // `scrollbar.track_painted_width`, `scrollbar.track.corners`: 11 wide with rounded ends
-    // (measured, measured/macos-rows.md TEXT-1.2), hovered in the overlay style too; its ends
-    // cover their pixels as the knob's do (os-probe runs 52070988181, macOS 26, and 53051111562,
-    // macOS 27, `hovered-scroller_knob_{legacy,overlay}-layer`)
+    // `scrollbar.track_painted_width`, `scrollbar.track.corners`, `scrollbar.track.margin`: 11 wide
+    // with rounded ends, each 3 from its end of the view, in the overlay style too (measured,
+    // measured/macos-rows.md TEXT-1.2, MAC-60.52)
     scrollbar_track_painted_width: Some(11.0),
     scrollbar_track_corners: Corners::pill(),
+    scrollbar_track_end_margin: Some(3.0),
     // `tooltip.panel.corners`: square (measured, measured/macos.md A29, measured/macos-rows.md
     // MAC-31.1)
     tooltip_corner_radius: 0.0,
@@ -4197,8 +4203,8 @@ const TAHOE: Generation = Generation {
         },
     },
     // `switch.track.transition`: easeInEaseOut to off, the default function to on, each without a
-    // delay (measured, measured/macos-rows.md MAC-60.40; the two fits by version in that row's
-    // `mac-fits/switch_fit3`)
+    // delay (measured, measured/macos-rows.md MAC-60.55: the recordings show no difference between
+    // macOS 26 and 27)
     switch_track_transitions: [
         Transition {
             duration_ms: 268,
@@ -4347,20 +4353,6 @@ const GOLDEN_GATE: Generation = Generation {
     title_bar_line_align: StrokeAlign::Outside,
     // `toolbar.item_gap`: 8 (measured, measured/macos-rows.md MAC-57.16)
     toolbar_item_gap: Some(8.0),
-    // `switch.track.transition`: macOS 26's curves, each a little shorter, without a delay
-    // (measured, measured/macos-rows.md MAC-60.40; `mac-fits/switch_fit3`)
-    switch_track_transitions: [
-        Transition {
-            duration_ms: 258,
-            delay_ms: 0,
-            timing: EASE_IN_EASE_OUT,
-        },
-        Transition {
-            duration_ms: 227,
-            delay_ms: 0,
-            timing: DEFAULT_CURVE,
-        },
-    ],
     ..TAHOE
 };
 
@@ -5250,7 +5242,9 @@ const DESTRUCTIVE_TINT_ALPHA: f32 = 64.0 / 255.0;
 /// towards the text as the preset's ([`share_to_text`]), and so do a pressed
 /// tab's and segment's and a selected one's that is not in the accent, each
 /// from the button's fill; a tab at rest and the segmented control's track are
-/// the text at the preset's alphas; a disabled one
+/// the text at the preset's alphas; the scroll bar's groove, its lines, the
+/// knob and the line round it are the view's background as far towards the
+/// text as the preset's, at the preset's alphas; a disabled control
 /// keeps its part of the alpha ([`dimmed`]), and the placeholder and the
 /// borderless button's label are the text at the preset's alphas. A tool
 /// bar's first tile is the surface, from which the others move as the
@@ -5258,8 +5252,8 @@ const DESTRUCTIVE_TINT_ALPHA: f32 = 64.0 / 255.0;
 /// destructive button's label is the palette's `error`, which at macOS 26's
 /// alpha is its tint ([`DESTRUCTIVE_TINT_ALPHA`]), and a menu's shortcuts and
 /// headings take the muted text. Under Increase Contrast the tabs, the
-/// segments, the tool bar's buttons, the destructive button and the menu's
-/// shortcuts and headings keep the looks measured there. The slots
+/// segments, the scroll bar, the tool bar's buttons, the destructive button
+/// and the menu's shortcuts and headings keep the looks measured there. The slots
 /// that state only their roles are read by [`roles`].
 fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, explicit_accent: bool) {
     let text = p.foreground;
@@ -5274,8 +5268,8 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
     );
     let row_share = share_to_text(c.list_background, c.list_alternate, c.foreground, c.surface);
     let moved = |surface: Color, share| surface.mix_srgb(text.composite_over(surface), share);
-    // Under Increase Contrast the tabs, the segments, the tool bar's buttons, the destructive one and
-    // the menu's quiet texts keep the looks measured there.
+    // Under Increase Contrast the tabs, the segments, the scroll bar, the tool bar's buttons, the
+    // destructive one and the menu's quiet texts keep the looks measured there.
     if ctx.contrast == Contrast::Normal {
         let (rest, own_text, ground) = (c.button_background, c.foreground, c.background);
         let look = |fill| moved(p.surface_bg, share_to_text(rest, fill, own_text, ground));
@@ -5294,6 +5288,26 @@ fn lay_palette_over(c: &mut SchemeColors, p: &Palette, ctx: &ThemeContext, expli
         // AppKit's own layers are black in light and white in dark, as its text is.
         c.tab_fill = text.mul_alpha(c.tab_fill.a);
         c.segmented_track = text.mul_alpha(c.segmented_track.a);
+        // The scroll bar lies on the view: each of its layers, AppKit's greys too, is the view's
+        // ground moved as far towards the text as AppKit's, at AppKit's alpha.
+        let view = c.surface;
+        let on_view = |layer: Color| {
+            let share = share_to_text(view, layer.with_alpha(1.0), own_text, view);
+            moved(p.view_bg, share).mul_alpha(layer.a)
+        };
+        for layer in [
+            &mut c.scrollbar_thumb_legacy,
+            &mut c.scrollbar_thumb_legacy_active,
+            &mut c.scrollbar_thumb_overlay,
+            &mut c.scrollbar_track_overlay_active,
+            &mut c.scrollbar_track_legacy,
+        ] {
+            *layer = on_view(*layer);
+        }
+        c.scrollbar_thumb_lines = c.scrollbar_thumb_lines.map(|line| line.map(on_view));
+        let on_view_both = |lines: Option<[Color; 2]>| lines.map(|lines| lines.map(on_view));
+        c.scrollbar_track_legacy_lines = on_view_both(c.scrollbar_track_legacy_lines);
+        c.scrollbar_track_overlay_lines = on_view_both(c.scrollbar_track_overlay_lines);
         // The first tile the tool bar draws, at rest or under the pointer, is the surface's.
         let tile = c.toolbar_button_rest.unwrap_or(c.toolbar_button_hover);
         let on_tile = |fill| moved(p.surface_bg, share_to_text(tile, fill, own_text, ground));
@@ -6689,7 +6703,8 @@ fn list(
 /// fills and widths of that style, as far from the edge of the view as it
 /// stands there: where `overlay`, a knob of one colour, wider hovered and
 /// pressed, over a groove that shows only then; else the legacy knob at rest
-/// and hovered and pressed, of one width. The groove is `groove_width` thick
+/// and hovered and pressed, of one width. The groove is `groove_width` thick,
+/// ends as far from the ends of the view as the generation's stands there,
 /// and the bar overlays the content where `overlay` (the system's scroller
 /// width and style, else the preset's).
 ///
@@ -6767,6 +6782,27 @@ fn scrollbar(
             None => track.base([PartProp::Stroke(Stroke::None)]),
         }
     };
+    let any = RuleSelector::on(WidgetState::NONE);
+    // `scrollbar.track.margin`, at both ends of the bar; a flat bar's as an upright one's, which
+    // alone was read
+    let track = match g.scrollbar_track_end_margin {
+        Some(end) => track
+            .rule(
+                any.orientation(Orientation::Vertical),
+                [PartProp::MarginSides(
+                    Edges::symmetric(end, 0.0),
+                    EdgeFlags::TOP | EdgeFlags::BOTTOM,
+                )],
+            )
+            .rule(
+                any.orientation(Orientation::Horizontal),
+                [PartProp::MarginSides(
+                    Edges::symmetric(0.0, end),
+                    EdgeFlags::LEFT | EdgeFlags::RIGHT,
+                )],
+            ),
+        None => track,
+    };
     let track = across(track, groove_width).build();
 
     let (rest_fill, active_fill, margin) = if overlay {
@@ -6812,7 +6848,6 @@ fn scrollbar(
         Some(line) if overlay => thumb.rules(active(), [thumb_line(Some(line))]),
         _ => thumb.base([thumb_line(legacy_line.filter(|_| !overlay))]),
     };
-    let any = RuleSelector::on(WidgetState::NONE);
     let thumb = from_the_edge(across(thumb, rest_width), any, margin, direction)
         .rules(active(), [fill(active_fill)])
         .rules(
@@ -7325,9 +7360,8 @@ fn slider(
             ]),
         g.slider_thumb_diameter,
     )
-    // `slider.thumb.shadows` (measured, measured/macos-rows.md MAC-60.42, MAC-60.43), held too: no
-    // pixel round the held knob differs from the capture at rest (measured, os-probe runs
-    // 52070988181, macOS 15 and 26, and 53051111562, macOS 27, `clicked-slider_knob-layer`);
+    // `slider.thumb.shadows` (measured, measured/macos-rows.md MAC-60.42, MAC-60.43), held too: the
+    // press changes the knob and the filled part beside it, not the shadow (measured, MAC-60.53);
     // disabled not read
     .rule(
         RuleSelector::on(WidgetState::NONE).except(WidgetState::DISABLED),
@@ -8223,7 +8257,7 @@ fn switch(
         ),
     };
     // `switch.track.transition`: off as `to_off`, on as `to_on`, pressed in one frame (measured,
-    // measured/macos-rows.md MAC-60.39, MAC-60.40; macOS 15's press in `mac-fits/switch_read`).
+    // measured/macos-rows.md MAC-60.39, MAC-60.40, macOS 15's press MAC-60.54).
     let [to_off, to_on] = g.switch_track_transitions;
     let at_once = || PartProp::Transition(Some(AT_ONCE));
     let track = RuleBuilder::new(PartStyle::default()).base([
@@ -8297,8 +8331,7 @@ fn switch(
     )
     // `switch.thumb.shadows`: on and off alike (measured, measured/macos-rows.md MAC-60.42,
     // MAC-60.44), held too: over the pressed track the pixels beside the knob are as much darker
-    // as at rest (measured, os-probe runs 52070988181, macOS 15 and 26, and 53051111562, macOS 27,
-    // `clicked-switch_{off,on}-layer`); disabled not read
+    // as at rest (measured, MAC-60.54); disabled not read
     .rules(
         c.switch_thumb_shadow
             .map(|_| RuleSelector::on(WidgetState::NONE).except(WidgetState::DISABLED)),

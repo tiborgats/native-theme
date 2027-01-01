@@ -1764,9 +1764,9 @@ fn the_scroll_handle_is_a_pill_at_its_distance_from_the_edge() {
 
 /// macOS 15's groove has square ends and a line of one pixel on either side,
 /// the one towards the content the stronger; an overlay one's show with the
-/// groove. On 26 and 27 the groove is 11 wide with round ends and has no line
-/// (TEXT-1.2, MAC-60.47): unstated, each toolkit rounds its own way and the
-/// groove fills its strip.
+/// groove. On 26 and 27 the groove is 11 wide with round ends, each 3 from its
+/// end of the view, and has no line (TEXT-1.2, MAC-60.47, MAC-60.52):
+/// unstated, each toolkit rounds its own way and the groove fills its strip.
 #[test]
 fn the_scroll_groove_has_its_lines_and_ends() {
     let on = |state: WidgetState, orientation| -> StyleQuery {
@@ -1797,8 +1797,15 @@ fn the_scroll_groove_has_its_lines_and_ends() {
                     assert!(flat.stated.contains(PartStated::STROKE), "{name}");
                     assert_eq!(track.corners, Corners::pill(), "{name}");
                     assert_eq!(bar.track_painted_width, Some(11.0), "{name}");
+                    assert_eq!(track.margin, Edges::symmetric(3.0, 0.0), "{name}");
+                    assert_eq!(flat.margin, Edges::symmetric(0.0, 3.0), "{name}");
+                    let ends = PartStated::MARGIN_TOP | PartStated::MARGIN_BOTTOM;
+                    assert!(track.stated.contains(ends), "{name}");
+                    assert!(!track.stated.contains(PartStated::MARGIN_RIGHT), "{name}");
                     continue;
                 }
+                // it reaches the ends of its view (MAC-60.51)
+                assert!(!track.stated.contains(PartStated::MARGIN_TOP), "{name}");
                 assert_eq!(track.corners, Corners::uniform(0.0), "{name}");
                 assert!(track.stated.contains(PartStated::CORNERS), "{name}");
                 assert_eq!(bar.track_painted_width, None, "{name}");
@@ -1865,6 +1872,44 @@ fn increased_contrast_has_its_own_scroll_groove_lines() {
         };
         let want = lines.map(|[content, edge]| (srgb8(content), srgb8(edge)));
         assert_eq!(drawn, want, "{preset:?} {scheme:?}");
+        // the line round the knob, in dark on macOS 15 (MAC-60.56)
+        let round = thumb
+            .shadows
+            .as_deref()
+            .and_then(|layers| layers.first().map(|layer| layer.color));
+        let want =
+            (preset == Preset::MacosMonterey && scheme == Scheme::Dark).then(|| srgb8(0x0000_001a));
+        assert_eq!(round, want, "{preset:?} {scheme:?}");
+    }
+}
+
+/// Under Increase Contrast the overlay bar of macOS 26 and 27 is drawn with
+/// the pointer on it as the legacy one is, its groove and its knob stronger
+/// than at the normal level (MAC-60.56): at that level's alphas the bar
+/// would stay pale.
+#[test]
+fn increased_contrast_strengthens_both_scroll_bars() {
+    for (preset, scheme) in every_scheme() {
+        if preset == Preset::MacosMonterey {
+            continue;
+        }
+        let (knob, groove) = match scheme {
+            Scheme::Light => (0x0000_00c1, 0x0000_0026),
+            Scheme::Dark => (0xffff_ffb3, 0xffff_ff26),
+        };
+        let ctx = ThemeContext::default()
+            .with_scheme(scheme)
+            .with_contrast(Contrast::Increased);
+        for overlay in [false, true] {
+            let bar = with_scrollers(preset, &ctx, overlay).scrollbar;
+            for state in [WidgetState::HOVER, WidgetState::PRESSED] {
+                assert_eq!(
+                    (solid(&bar.thumb(state).fill), solid(&bar.track(state).fill)),
+                    (Some(srgb8(knob)), Some(srgb8(groove))),
+                    "{preset:?} {scheme:?} overlay {overlay} {state:?}"
+                );
+            }
+        }
     }
 }
 
@@ -2449,15 +2494,14 @@ fn the_dialog_enters_as_its_generation_s_and_at_once_under_less_motion() {
 /// The menus close and the switch moves as on the full setting under Reduce
 /// Motion, where a popover stops zooming: on macOS 15 it fades, from 26 on it
 /// is there and gone at once (MAC-60.32, MAC-60.34, MAC-60.35, MAC-60.39,
-/// MAC-60.40). Unstated, a connector draws its toolkit's own, which shortens
-/// them all alike. `MotionPreference::None` collapses every one.
+/// MAC-60.40, MAC-60.55). Unstated, a connector draws its toolkit's own, which
+/// shortens them all alike. `MotionPreference::None` collapses every one.
 #[test]
 fn the_menu_the_popover_and_the_switch_run_as_measured() {
     for preset in PRESETS {
         let (popover_reduced, knob, [to_off, to_on]) = match preset {
             Preset::MacosMonterey => ([250, 250], 311, [296, 296]),
-            Preset::MacosTahoe => ([0, 0], 283, [268, 248]),
-            _ => ([0, 0], 283, [258, 227]),
+            _ => ([0, 0], 283, [268, 248]),
         };
         for (motion, menu, popover, switch) in [
             (
@@ -3661,6 +3705,128 @@ fn a_palette_s_tool_bar_is_of_its_surface_and_its_text() {
     }
 }
 
+/// Under a palette the scroll bar's groove, its lines, the knob and the line
+/// round it are the view's background as far towards the text as AppKit's, at
+/// AppKit's alphas. Kept, macOS 15's grey groove and knob stood on a view of
+/// another colour. Under Increase Contrast the bar stays as measured.
+#[test]
+fn a_palette_s_scroll_bar_lies_on_its_view_towards_its_text() {
+    let upright = |state: WidgetState| -> StyleQuery {
+        StyleQuery::new(state).orientation(Orientation::Vertical)
+    };
+    let looks = |theme: &ResolvedTheme| {
+        let bar = &theme.scrollbar;
+        let hovered = WidgetState::HOVER | WidgetState::HOVER_WITHIN;
+        let (thumb, track) = (bar.thumb(upright(hovered)), bar.track(upright(hovered)));
+        let lines = match &track.stroke {
+            Stroke::Complex(sides) => [solid(&sides.left.paint), solid(&sides.right.paint)],
+            _ => [None, None],
+        };
+        let round = thumb
+            .shadows
+            .as_deref()
+            .and_then(|layers| layers.first().map(|layer| layer.color));
+        [
+            solid(&bar.thumb(upright(WidgetState::NONE)).fill),
+            solid(&thumb.fill),
+            solid(&track.fill),
+            lines[0],
+            lines[1],
+            round,
+        ]
+    };
+    for (preset, scheme) in every_scheme() {
+        let p = distinct_palette(scheme);
+        // The knob at rest and hovered, the hovered groove, its line towards the content and the one
+        // at the view's edge, and the line round the knob; of the legacy and of the overlay bar.
+        let wants: [[Option<u32>; 6]; 2] = match (preset, scheme) {
+            (Preset::MacosMonterey, Scheme::Light) => [
+                [
+                    Some(0xbcb7_b1ff),
+                    Some(0x7770_69ff),
+                    Some(0xf5f0_ebff),
+                    Some(0xe3dd_d8ff),
+                    Some(0xe8e3_ddff),
+                    None,
+                ],
+                [
+                    Some(0x2018_1080),
+                    Some(0x2018_1080),
+                    Some(0xf5f0_ebbf),
+                    Some(0xd4ce_c9c7),
+                    Some(0xeee9_e4c0),
+                    Some(0xfaf5_f025),
+                ],
+            ],
+            (Preset::MacosMonterey, Scheme::Dark) => [
+                [
+                    Some(0x2018_104d),
+                    Some(0x2018_1080),
+                    Some(0x362f_2713),
+                    Some(0x221a_122b),
+                    Some(0x3b33_2c16),
+                    Some(0xfaf5_f02e),
+                ],
+                [
+                    Some(0x2018_1080),
+                    Some(0x2018_1080),
+                    Some(0x362f_2726),
+                    Some(0x2018_1033),
+                    Some(0x362f_2726),
+                    Some(0xfaf5_f02e),
+                ],
+            ],
+            (_, Scheme::Light) => {
+                [[
+                    Some(0x2018_107f),
+                    Some(0x2018_107f),
+                    Some(0x2018_100c),
+                    None,
+                    None,
+                    None,
+                ]; 2]
+            }
+            (_, Scheme::Dark) => {
+                [[
+                    Some(0x2018_108c),
+                    Some(0x2018_108c),
+                    Some(0x2018_100c),
+                    None,
+                    None,
+                    None,
+                ]; 2]
+            }
+        };
+        for (overlay, want) in [false, true].into_iter().zip(wants) {
+            let at = format!("{preset:?} {scheme:?} overlay {overlay}");
+            let system = SystemOverrides {
+                overlay_scrollbars: Some(overlay),
+                ..SystemOverrides::default()
+            };
+            let ctx = ThemeContext::default().with_scheme(scheme);
+            let recoloured = Theme::preset(preset)
+                .with_palette(p.clone())
+                .with_system_overrides(system);
+            for (part, (got, want)) in looks(&recoloured.resolve(&ctx))
+                .into_iter()
+                .zip(want)
+                .enumerate()
+            {
+                match want {
+                    Some(want) => assert!(within(got, want, 1), "{at} {part}: {got:?}"),
+                    None => assert_eq!(got, None, "{at} {part}"),
+                }
+            }
+            let ctx = ctx.with_contrast(Contrast::Increased);
+            assert_eq!(
+                looks(&recoloured.resolve(&ctx)),
+                looks(&with_scrollers(preset, &ctx, overlay)),
+                "{at}"
+            );
+        }
+    }
+}
+
 /// The widgets the preset draws in a colour a slot replaces take the slot's
 /// colour; the check box's and the switch's fills, the grooves, the outlines
 /// of their own, the disabled text, the unfocused selection and the grid's
@@ -3784,12 +3950,6 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
                 Some(t.spinner.color),
                 Some(t.colors.disabled_text),
                 Some(t.colors.shadow),
-                t.scrollbar
-                    .thumb(none)
-                    .stated
-                    .contains(PartStated::FILL)
-                    .then(|| solid(&t.scrollbar.thumb(none).fill))
-                    .flatten(),
                 t.colors.selection.unfocused_background,
                 t.colors.selection.unfocused_foreground,
             ]
@@ -5399,8 +5559,8 @@ fn increase_contrast_keeps_the_disabled_lines_as_read() {
 
 /// Under Increase Contrast macOS 15 paints its box, its circle and its switch
 /// in gradients of the darker accent too, within 3 of 255 of the rows read,
-/// and in dark a slider's and a bar's filled part in one colour (run
-/// 51667813609 controls-contrast). An accent of the application's own stays
+/// and in dark a slider's and a bar's filled part in one colour
+/// (MAC-60.57). An accent of the application's own stays
 /// flat. Without the fits each part would be the accent, #0040dd / #1774da.
 #[test]
 fn increase_contrast_paints_macos_15_s_accented_parts_as_read() {
