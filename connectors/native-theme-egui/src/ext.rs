@@ -179,7 +179,8 @@ pub trait NativeThemeUiExt: sealed::Sealed {
     /// `scrollbar.thumb`'s fill and line at the state it is in, `focused` whether the view in
     /// `area` has the focus, whose handle is another on KDE (`UNFOCUSED_VIEW` in a view without
     /// it, and in a window that is not active). The handle's colours fade as the theme states.
-    /// Its place, its length and its input are egui's.
+    /// Its place, its length and its input are egui's; a bar laid over the content takes a press
+    /// on all of the width it is drawn in.
     ///
     /// The contents keep this `Ui`'s own style, and the focus ring round a widget in them its
     /// corners; they fade out at an edge and move on after a drag as this `Ui`'s

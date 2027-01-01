@@ -5,7 +5,7 @@ use native_theme_egui::native_theme::{
     ComboBoxInteraction, Direction, PartStated, PopupPlacement, ResolvedTheme as NtResolvedTheme,
     TextStyle, WidgetState,
 };
-use native_theme_egui::{Note, Role, RoleVariant, ThemeAtlas};
+use native_theme_egui::{Note, Role, RoleVariant, ScrollBars, ThemeAtlas};
 use native_theme_egui::{padding_of, register_popup, stroke_color_over, stroke_width_of};
 
 use crate::marks::{self, Arrow};
@@ -291,6 +291,9 @@ impl ComboBox {
             native_theme_egui::role_modifier(ui, list_role(atlas.resolved(ui.ctx())), variant)
                 .map(|list| scope::with_stated_edge_fade(ui.ctx(), list))
         });
+        // the style the rows are laid in, that of the area round them having its bar held whole
+        let own_list = popup_style.clone();
+        let popup_style = popup_style.map(|list| ScrollBars::popup_style(ui.ctx(), list));
         // Where the border's stated width is not finite, egui's own padding and arrow place
         // stand.
         let sides = atlas.resolved(ui.ctx()).and_then(Sides::of);
@@ -595,7 +598,15 @@ impl ComboBox {
                     if let Some(model) = model {
                         model.own_keyboard(ui, button_id, knows);
                     }
-                    list_bars = Some(bars::ListBars::begin(ui));
+                    let bars = bars::ListBars::begin(ui, own_list.as_ref());
+                    let own = bars.own;
+                    list_bars = Some(bars);
+                    let contents = |ui: &mut egui::Ui| {
+                        if let Some(own) = own {
+                            ui.spacing_mut().scroll = own;
+                        }
+                        contents(ui)
+                    };
                     let width = ui.ctx().read_response(button_id).map(|b| b.rect.width());
                     let Some(list) = qt_sized else {
                         if let Some(width) = width {

@@ -6232,12 +6232,22 @@ tested_by = "T18(i)"
 
 ["scrollbar.track(HOVER|HOVER_WITHIN; orientation=Vertical).min_size[0]"]
 verdict = "derived"
-note    = "a home of the 0.8.0 model alone: how wide the whole bar is with the pointer on its handle, which egui's own bar holds in overlay mode; `native_scroll` and `ScrollBars` draw it in each state's width"
+note    = "a home of the 0.8.0 model alone: how wide the whole bar is with the pointer on its handle, which egui's own bar holds in overlay mode; `native_scroll` and `ScrollBars` draw it in each state's width and have egui sense it there, `spacing.scroll` of the area's `Ui` holding the widest of both bars' widths with no margins meanwhile"
 sinks   = [
   { path = "spacing.scroll.bar_width", when = "overlay mode, with a thumb wider than the groove, §6.5" },
   { path = "spacing.scroll.bar_inner_margin", when = "overlay mode, §6.5" },
   { path = "spacing.scroll.bar_outer_margin", when = "overlay mode, §6.5" },
 ]
+
+["scrollbar.track(HOVER_WITHIN).fill"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: the groove of a bar laid over the content with the pointer on the bar, shown as far as its handle is, drawn by `native_scroll` and `ScrollBars` in the groove's fill of each state; egui's own groove has one colour, extreme_bg_color"
+tested_by = "T18(i)"
+
+["scrollbar.track(NONE).transition"]
+verdict   = "derived"
+note      = "a home of the 0.8.0 model alone: how the fill of a groove laid over the content changes with the pointer on the bar, drawn by `native_scroll` and `ScrollBars`; unstated it changes as the bar widens, by the handle's transition or over animation_time"
+tested_by = "T18(i)"
 
 ["scrollbar.track(NONE).fill"]
 leaf    = "scrollbar.track_color"
