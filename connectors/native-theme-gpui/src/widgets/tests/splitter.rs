@@ -111,6 +111,31 @@ fn rest_hover_press_drag(cx: &mut VisualTestContext, axis: Axis) {
     cx.simulate_mouse_up(away, MouseButton::Left, Modifiers::default());
 }
 
+/// A stated `splitter.grab_width` is named as not drawn, unless it is the
+/// band gpui-base has, whose width the pointer finds round the line: 4 px
+/// beside the handle's pixel it is on it, 5 px beside it is not.
+#[gpui::test]
+fn a_grab_width_other_than_gpui_bases_is_named(cx: &mut TestAppContext) {
+    let mut r = preset_resolved(Preset::KdeBreeze, &ThemeContext::light());
+    let mut named = |grab, divider| {
+        r.splitter.grab_width = grab;
+        r.splitter.divider_width = divider;
+        crate::widgets::splitter_unmapped(&r).map(|unmapped| unmapped.home())
+    };
+    assert_eq!(named(None, 1.0), None);
+    assert_eq!(named(Some(9.0), 1.0), None);
+    assert_eq!(named(Some(12.0), 1.0), Some("splitter.grab_width"));
+    assert_eq!(named(Some(4.0), 9.0), None, "at least the line's width");
+    let cx = group_window(cx, crate::widgets::h_resizable);
+    redraw(cx);
+    for (x, taken) in [(96.5, true), (95.5, false), (104.5, true), (105.5, false)] {
+        cx.simulate_mouse_move(point(px(x), px(50.)), None, Modifiers::default());
+        let (_, colour) = line(cx);
+        let want = if taken { GREEN } else { RED };
+        assert!(colour.is_some_and(|c| same(c, want)), "at {x}: {colour:?}");
+    }
+}
+
 #[gpui::test]
 fn a_groups_line_has_the_themes_width_and_colour(cx: &mut TestAppContext) {
     let cx = group_window(cx, crate::widgets::h_resizable);

@@ -2325,6 +2325,10 @@ pub fn resize_handle(t: &Theme, between: &'static str, native: Option<&NtTheme>)
                     "splitter.divider_width, {}px, from the boundary back over the side panel's edge: the handle gives its line a 1px box past the boundary and lays it out absolutely (native-theme-gpui/widgets/splitter.rs, HANDLE_SIZE), so the side panel's content keeps clear of the line by the width beyond that 1px (native-theme-gpui/widgets/splitter.rs, splitter_reserve), and the line takes a margin of neither panel",
                     px_text(r.splitter.divider_width)
                 ),
+            )
+            .not_themeable(
+                "grab width",
+                "gpui-base's own band: its group makes its handles itself, so a splitter.grab_width the theme states otherwise is not taken (native-theme-gpui/widgets/splitter.rs, splitter_unmapped)",
             ),
         None => info
             .instance(

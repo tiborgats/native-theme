@@ -1336,7 +1336,9 @@ mod dock;
 mod splitter;
 
 pub use dock::DockSkin;
-pub use splitter::{HANDLE_SIZE, h_resizable, splitter_handle, splitter_reserve, v_resizable};
+pub use splitter::{
+    HANDLE_SIZE, h_resizable, splitter_handle, splitter_reserve, splitter_unmapped, v_resizable,
+};
 
 // The scroll bar, its room and the wheel (0.8.3 spec, the gpui part, G6).
 mod scroll_bar;

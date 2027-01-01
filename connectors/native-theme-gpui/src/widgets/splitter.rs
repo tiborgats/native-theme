@@ -15,7 +15,7 @@ use gpui_base::{
 use native_theme::{PartStated, ResolvedTheme, WidgetState};
 
 use super::{FrameLook, FrameParts, PartFrame, ThemeSource, finite, length};
-use crate::Mapped;
+use crate::{Mapped, Unmapped};
 
 /// The extent of the box a resize handle gives its renderer's element
 /// across the boundary: gpui-base's `HANDLE_SIZE`, `pub(crate)` upstream
@@ -58,6 +58,24 @@ pub fn splitter_reserve(r: &ResolvedTheme) -> Option<Pixels> {
     let width = r.splitter.divider_width;
     let beyond = width - f32::from(HANDLE_SIZE);
     (width.is_finite() && beyond > 0.0).then(|| px(beyond))
+}
+
+/// The width of the band gpui-base lets the pointer take a group's handle
+/// in: its `HANDLE_SIZE` with its `HANDLE_PADDING` on each side, both
+/// `pub(crate)` upstream (`resizable/resize_handle.rs`, `straddle_extent`).
+const GRAB_BAND: f32 = 9.0;
+
+/// `splitter.grab_width` where the theme `r` states it, at least
+/// `splitter.divider_width` wide, and it is not gpui-base's own band of 9:
+/// [`h_resizable`] and [`v_resizable`] keep that band, as gpui-base's group
+/// makes its handles itself and hands a renderer their drawing alone.
+#[must_use]
+pub fn splitter_unmapped(r: &ResolvedTheme) -> Option<Unmapped> {
+    r.splitter
+        .grab_width
+        .map(|grab| grab.max(r.splitter.divider_width))
+        .filter(|grab| *grab != GRAB_BAND)
+        .map(|_| Unmapped("splitter.grab_width"))
 }
 
 /// gpui-base's horizontal group of resizable panels, its handles drawn by
