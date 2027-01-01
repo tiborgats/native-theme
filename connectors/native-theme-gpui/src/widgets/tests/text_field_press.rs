@@ -69,6 +69,40 @@ fn a_drag_from_beside_the_text_selects(cx: &mut TestAppContext) {
     }
 }
 
+/// A right click in the padding opens the field's menu at the press, as one
+/// in the text does: the caret at the nearest place, a selection the place
+/// lies in kept, for Copy. Without the field's own area gpui-component's
+/// field takes the focus from the text and no menu opens.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+#[gpui::test]
+fn a_right_click_beside_the_text_opens_the_fields_menu(base: &mut TestAppContext) {
+    for (range, left) in [(0..2, 0..2), (2..2, 0..0)] {
+        let mut app = base.clone();
+        let (cx, state) = with_text(&mut app, "ab");
+        cx.update(|_, cx| state.update(cx, |s, cx| s.set_selected_range(range.clone(), cx)));
+        redraw(cx);
+        let field = bounds(cx, FIELD);
+        let at = point(field.left() + px(2.), centre(field).y);
+        cx.simulate_mouse_down(at, MouseButton::Right, Modifiers::default());
+        redraw(cx);
+        let focused = cx.update(|window, cx| {
+            gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window)
+        });
+        assert!(focused, "{range:?}: the press took the focus from the text");
+        cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
+        super::overlay::settle(cx);
+        let panel = bounds(cx, "native-menu-panel-0");
+        assert!(
+            f32::from((panel.left() - at.x).abs()) <= 0.5
+                && f32::from((panel.top() - at.y).abs()) <= 0.5,
+            "{range:?}: the menu at {:?}, the press at {at:?}",
+            panel.origin
+        );
+        let selected = cx.update(|_, cx| state.read(cx).selected_range());
+        assert_eq!(selected, left, "{range:?}");
+    }
+}
+
 /// A text longer than the field scrolls with a drag past its end, and back
 /// with one past its start. Without the offset set after the selection the
 /// field scrolls to where the drag began.

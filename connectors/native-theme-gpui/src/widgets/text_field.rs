@@ -2064,13 +2064,16 @@ mod field_menu {
 
     /// The handler that opens the menu, kept in `open`, with the misspelled
     /// word `misspelling` reads where there is one, its rows as the
-    /// application's `own` leaves them.
+    /// application's `own` leaves them, at the press beside the text that
+    /// asked for it (`press`), else where gpui-base says.
     pub(super) fn handler(
         open: Entity<Open>,
         own: Option<MenuRows>,
+        press: super::press::MenuPress,
         misspelling: impl Fn(&App) -> Option<gpui_base::input::Misspelling> + 'static,
     ) -> Handler {
         Rc::new(move |_, capabilities, at, window, cx| {
+            let at = press.take().unwrap_or(at);
             let found = misspelling(cx);
             let labels = InputMenuLabels::global(cx);
             let fields = rows(MenuBuilder::new(), &labels, found.as_ref(), &capabilities);
@@ -2149,13 +2152,19 @@ fn layered<S: press::Pressed>(
     let fade = super::ring_fade::RingFade::of((id.clone(), "focus-ring"), window, cx);
     let focus = state.focus_handle(cx);
     super::mnemonic::offer_in_box((id.clone(), "mnemonic"), !off, &focus, window, cx);
+    let menu_press = window
+        .use_keyed_state((id.clone(), "menu-press"), cx, |_, _| {
+            press::MenuPress::default()
+        })
+        .read(cx)
+        .clone();
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let (menu_handler, menu) = {
         let open = window.use_keyed_state((id.clone(), "context-menu"), cx, |_, _| {
             field_menu::Open::default()
         });
         let read = state.downgrade();
-        let handler = field_menu::handler(open.clone(), own.menu, move |cx| {
+        let handler = field_menu::handler(open.clone(), own.menu, menu_press.clone(), move |cx| {
             read.upgrade().and_then(|s| s.read(cx).misspelling(cx))
         });
         (handler, field_menu::drawn(&open, cx))
@@ -2296,7 +2305,7 @@ fn layered<S: press::Pressed>(
     if off {
         anchor.set(None);
     }
-    let beside = room.map(|room| press::area(state, room, anchor));
+    let beside = room.map(|room| press::area(state, room, anchor, menu_press));
     let state = state.clone();
     let editor = canvas(
         move |_, window, cx| {

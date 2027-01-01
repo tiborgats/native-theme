@@ -19,6 +19,25 @@ use super::FieldState;
 /// button is down.
 pub(super) type Anchor = Rc<Cell<Option<usize>>>;
 
+/// A press of the right button beside the text, which asks for the field's
+/// menu.
+#[derive(Clone, Default)]
+pub(super) struct MenuPress {
+    /// Where the button went down, while it is down.
+    down: Rc<Cell<Option<Point<Pixels>>>>,
+    /// Where the menu it asked gpui-base for opens.
+    asked: Rc<Cell<Option<Point<Pixels>>>>,
+}
+
+impl MenuPress {
+    /// The place of the press that asked for the menu now opened, and none
+    /// where gpui-base's own press or a key did.
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    pub(super) fn take(&self) -> Option<Point<Pixels>> {
+        self.asked.take()
+    }
+}
+
 /// A field whose caret a press places.
 pub(super) trait Pressed: FieldState {
     /// The box the field's text is seen in, once it was laid.
@@ -43,6 +62,17 @@ pub(super) trait Pressed: FieldState {
         window: &mut Window,
         cx: &mut gpui::Context<Self>,
     );
+    /// Gives the field the focus and puts the caret at the place in the text
+    /// nearest to `at`, but one in the selection, which stays, as gpui-base's
+    /// own press of the right button does in the text.
+    fn press_for_menu(
+        &mut self,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut gpui::Context<Self>,
+    );
+    /// Opens the field's context menu as a key does; whether one opens.
+    fn open_menu(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) -> bool;
 }
 
 impl<M: InputModeKind> Pressed for InputBaseState<M>
@@ -94,6 +124,25 @@ where
         );
         self.set_scroll_offset(at - past, cx);
     }
+
+    fn press_for_menu(
+        &mut self,
+        at: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut gpui::Context<Self>,
+    ) {
+        if !self.focus_handle(cx).is_focused(window) {
+            self.focus(window, cx);
+        }
+        let (offset, _) = self.index_for_mouse_position(at);
+        if !self.selected_range().contains(&offset) {
+            self.set_selected_range(offset..offset, cx);
+        }
+    }
+
+    fn open_menu(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) -> bool {
+        self.show_context_menu(window, cx)
+    }
 }
 
 /// How far `at` lies outside `low` to `high`, negative below `low`.
@@ -136,9 +185,19 @@ fn beside(
 /// there selects from that place, kept in `anchor`, as gpui-base's own does
 /// from a press in the text; the page's text selection begins none. With
 /// Shift, and from the second click of a row, the caret stays where it is. A
-/// control that takes its press stops it before it comes here; `room` is 0
-/// at a side where one that does not lies in the padding.
-pub(super) fn area<S: Pressed>(state: &Entity<S>, room: [f32; 2], anchor: Anchor) -> AnyElement {
+/// press of the right button there opens the field's menu as one in the text
+/// does, at its release: gpui-component's field would take the focus from
+/// the text and open none. The menu stands at the press, which `menu` holds,
+/// where the connector draws it, and under the caret where it is the
+/// system's (macOS, Windows). A control that takes its press stops it before
+/// it comes here; `room` is 0 at a side where one that does not lies in the
+/// padding.
+pub(super) fn area<S: Pressed>(
+    state: &Entity<S>,
+    room: [f32; 2],
+    anchor: Anchor,
+    menu: MenuPress,
+) -> AnyElement {
     let state: WeakEntity<S> = state.downgrade();
     canvas(
         |bounds, window: &mut Window, _: &mut App| {
@@ -147,9 +206,11 @@ pub(super) fn area<S: Pressed>(state: &Entity<S>, room: [f32; 2], anchor: Anchor
         move |_, hitbox, window, _| {
             window.on_mouse_event({
                 let (state, anchor) = (state.clone(), anchor.clone());
+                let (hitbox, menu) = (hitbox.clone(), menu.clone());
                 move |event: &MouseDownEvent, phase, window, cx| {
+                    let right = event.button == MouseButton::Right;
                     let taken = phase.bubble()
-                        && event.button == MouseButton::Left
+                        && (right || event.button == MouseButton::Left)
                         && hitbox.is_hovered(window);
                     let Some(state) = state.upgrade().filter(|_| taken) else {
                         return;
@@ -160,14 +221,19 @@ pub(super) fn area<S: Pressed>(state: &Entity<S>, room: [f32; 2], anchor: Anchor
                     let Some(at) = beside(event.position, hitbox.bounds, text, room) else {
                         return;
                     };
-                    let place = event.click_count == 1 && !event.modifiers.shift;
-                    anchor.set(state.update(cx, |s, cx| s.press(at, place, window, cx)));
+                    if right {
+                        state.update(cx, |s, cx| s.press_for_menu(at, window, cx));
+                        menu.down.set(Some(event.position));
+                    } else {
+                        let place = event.click_count == 1 && !event.modifiers.shift;
+                        anchor.set(state.update(cx, |s, cx| s.press(at, place, window, cx)));
+                    }
                     GlobalState::suppress_text_selection(cx);
                     window.prevent_default();
                 }
             });
             window.on_mouse_event({
-                let anchor = anchor.clone();
+                let (state, anchor) = (state.clone(), anchor.clone());
                 move |event: &MouseMoveEvent, phase, window, cx| {
                     if !phase.capture() {
                         return;
@@ -181,9 +247,23 @@ pub(super) fn area<S: Pressed>(state: &Entity<S>, room: [f32; 2], anchor: Anchor
                     }
                 }
             });
-            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, _| {
-                if phase.capture() && event.button == MouseButton::Left {
-                    anchor.set(None);
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+                if !phase.capture() {
+                    return;
+                }
+                match event.button {
+                    MouseButton::Left => anchor.set(None),
+                    MouseButton::Right => {
+                        let at = menu.down.take().filter(|_| hitbox.is_hovered(window));
+                        let Some((at, state)) = at.zip(state.upgrade()) else {
+                            return;
+                        };
+                        menu.asked.set(Some(at));
+                        if !state.update(cx, |s, cx| s.open_menu(window, cx)) {
+                            menu.asked.set(None);
+                        }
+                    }
+                    _ => {}
                 }
             });
         },
