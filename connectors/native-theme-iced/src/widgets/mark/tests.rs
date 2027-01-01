@@ -226,7 +226,7 @@ fn a_mark_drawn_along_is_one_dash_of_its_share() -> TestResult {
 fn a_mark_without_its_values_is_not_written() {
     let line = |points: Vec<[f32; 2]>| MarkShape::Lines {
         lines: Arc::from([Arc::from(points)]),
-        round_ends: true,
+        round: true,
     };
     let two = line(vec![[0.0, 0.0], [1.0, 1.0]]);
     assert_eq!(
@@ -450,6 +450,96 @@ fn mark_pixels_follow_the_points() -> TestResult {
             let thin = matches!(shape, MarkShape::Lines { .. })
                 && style.stroke_width.unwrap_or_default() * scale < 2.0;
             assert!(full > 0 || thin, "{turn:?} at {scale}: no pixel inside");
+        }
+    }
+    Ok(())
+}
+
+/// A V whose corner at (8, 10) of 16 turns by more than a right angle, its
+/// lines 4 wide.
+fn sharp(round: bool) -> MarkShape {
+    MarkShape::Lines {
+        lines: Arc::from([Arc::from([[0.25, 0.25], [0.5, 0.625], [0.75, 0.25]])]),
+        round,
+    }
+}
+
+/// `round` is the line cap and the line join of the SVG, round both; without
+/// it the ends are square and the corners mitred. Nothing else in the SVG
+/// depends on it.
+#[test]
+fn round_is_the_cap_and_the_join() {
+    let svg = |cap: &str, join: &str| {
+        format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" \
+             viewBox=\"0 0 16 16\"><polyline fill=\"none\" stroke=\"#000\" stroke-width=\"4\" \
+             stroke-linecap=\"{cap}\" stroke-linejoin=\"{join}\" points=\"4,4 8,10 12,4\"/></svg>"
+        )
+    };
+    for (round, want) in [
+        (true, svg("round", "round")),
+        (false, svg("square", "miter")),
+    ] {
+        assert_eq!(
+            svg_of(&sharp(round), 16.0, Some(4.0), Turn::Down),
+            Ok(want),
+            "round: {round}"
+        );
+    }
+}
+
+/// At scale 2, on tiny-skia: a round line paints no pixel farther than half
+/// its width from it, at its ends and at its corner; the mitre of a square
+/// one, 1.8 times as long, paints some below the corner, which a round line
+/// drawn with a mitred corner would too.
+#[test]
+fn a_round_corner_keeps_to_half_the_width() -> TestResult {
+    let scale = 2.0;
+    let style = black(16.0, 4.0);
+    let line = [[4.0, 4.0], [8.0, 10.0], [12.0, 4.0]].map(|[x, y]| [x + PAD, y + PAD]);
+    for round in [true, false] {
+        let (shot, window) = drawn(&sharp(round), &style, Turn::Down, scale)?;
+        let side = (window.size.width * scale) as u32;
+        let (mut inside, mut beyond, mut below) = (0, 0, 0);
+        for py in 0..side {
+            for px in 0..side {
+                let Some(pixel) = window.pixel(&shot, scale, px, py) else {
+                    continue;
+                };
+                let centre = [px as f32 + 0.5, py as f32 + 0.5];
+                let away = line
+                    .windows(2)
+                    .filter_map(|pair| match pair {
+                        [a, b] => Some(to_segment(
+                            centre,
+                            a.map(|v| v * scale),
+                            b.map(|v| v * scale),
+                        )),
+                        _ => None,
+                    })
+                    .fold(f32::INFINITY, f32::min);
+                // Half the line, 4 pixels; a pixel's corner lies 0.71 from
+                // its centre.
+                if away < 4.0 - 0.8 {
+                    inside += 1;
+                    assert!(
+                        pixel.iter().all(|c| *c <= 3),
+                        "round {round}: ({px}, {py}) {pixel:?}"
+                    );
+                }
+                if away > 4.0 + 0.8 && pixel.iter().any(|c| *c < 252) {
+                    beyond += 1;
+                    if centre[1] > line[1][1] * scale {
+                        below += 1;
+                    }
+                }
+            }
+        }
+        assert!(inside > 0, "round {round}: nothing drawn");
+        if round {
+            assert_eq!(beyond, 0, "painted beyond half the width");
+        } else {
+            assert!(below > 0, "no mitre below the corner");
         }
     }
     Ok(())

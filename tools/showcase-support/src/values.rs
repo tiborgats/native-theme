@@ -399,11 +399,13 @@ pub fn ruled_style(
         ("input", "placeholder") => Styled::Text(theme.input.placeholder(q.input()?)),
         ("input", "helper_text") => Styled::Text(theme.input.helper_text(q.input()?)),
         ("input", "step_arrow") => Styled::Icon(theme.input.step_arrow(q.input()?)),
+        ("input", "step_button") => Styled::Part(theme.input.step_button(q.input()?)),
         ("text_area", "field") => Styled::Part(theme.text_area.field(q.input()?)),
         ("text_area", "text") => Styled::Text(theme.text_area.text(q.input()?)),
         ("text_area", "placeholder") => Styled::Text(theme.text_area.placeholder(q.input()?)),
         ("text_area", "helper_text") => Styled::Text(theme.text_area.helper_text(q.input()?)),
         ("text_area", "step_arrow") => Styled::Icon(theme.text_area.step_arrow(q.input()?)),
+        ("text_area", "step_button") => Styled::Part(theme.text_area.step_button(q.input()?)),
         ("link", "container") => Styled::Part(theme.link.container(q.style()?)),
         ("link", "label") => Styled::Text(theme.link.label(q.style()?)),
         ("slider", "track") => Styled::Part(theme.slider.track(q.style()?)),
@@ -937,8 +939,9 @@ const LENGTHS: [&str; 84] = [
 /// body font's "x" (`calendar.year_field_chars`) or of a label font's space
 /// (`toolbar.button_label_spaces`), a display scale and a share of a device
 /// row (`list.selected_edge_fills`' `scale` and `cover`).
-const UNITLESS: [&str; 20] = [
+const UNITLESS: [&str; 21] = [
     "entrance_scale",
+    "x11_font_text_scale",
     "cubic_bezier",
     "opacity",
     "disabled_opacity",
@@ -983,7 +986,11 @@ pub fn unit_of(segments: &[&str]) -> Result<Option<&'static str>, String> {
         .copied()
         .filter(|segment| segment.parse::<usize>().is_err())
         .collect();
-    if named.first() == Some(&"marks") || named.contains(&"chevron_shape") {
+    if named.first() == Some(&"marks")
+        || named
+            .iter()
+            .any(|name| ["chevron_shape", "arrow_shape"].contains(name))
+    {
         return Ok(None);
     }
     let (last, parent) = match named.as_slice() {
@@ -1995,6 +2002,8 @@ mod tests {
             ("splitter.grab_width", Some("px")),
             ("combo_box.item_icon_room", Some("px")),
             ("combo_box.chevron_shape.polyline.points.0.0", None),
+            ("expander.arrow_shape.lines.lines.0.0.0", None),
+            ("scrollbar.track_painted_width", Some("px")),
             ("dialog.entrance_scale", None),
             ("sidebar.width.fixed", Some("px")),
             ("sidebar.width.fraction.of_window", None),

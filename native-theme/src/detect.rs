@@ -818,8 +818,8 @@ pub(crate) fn reader_accessibility() -> crate::AccessibilityPreferences {
 }
 
 /// The accessibility preferences `context`, a reader's context, states: the
-/// text scale a theme applies for it, 1.0 where the X11 font size holds it
-/// ([`ThemeContext::text_scale_in_x11_font`](crate::ThemeContext::text_scale_in_x11_font));
+/// text scale a theme applies for it, without what the X11 font size holds
+/// ([`ThemeContext::x11_font_text_scale`](crate::ThemeContext::x11_font_text_scale));
 /// reduced motion where its motion preference is not
 /// `Full`; high contrast where its contrast is not `Normal` (macOS'
 /// Increase contrast, which the reader reads as `Contrast::Increased`, is

@@ -25,7 +25,9 @@ pub enum SpinnerKind {
 }
 
 /// The wheel of a [`SpinnerKind::Spokes`] spinner: straight spokes of one
-/// size, evenly apart round its middle, each from the outer edge inward.
+/// size, evenly apart round its middle, each from the outer edge inward, both
+/// its ends round (half a circle of its width, within its length; fits.md
+/// M17).
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 #[cfg_attr(
@@ -83,7 +85,9 @@ pub enum ArcTurns {
 /// turns ([`SpinnerWidget::arc_motion`]): from its least length to its
 /// greatest in [`grow_ms`](Self::grow_ms), back in
 /// [`shrink_ms`](Self::shrink_ms), then at its least length for
-/// [`rest_ms`](Self::rest_ms), and again; evenly within each.
+/// [`rest_ms`](Self::rest_ms), and again; evenly within each. The line's ends
+/// are round: half a circle of its width beyond each of the two angles
+/// (gnome-rows.md GN-84.15, windows.md E72).
 /// [`SpinnerWidget::arc_ends`] gives the arc at a moment.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
@@ -140,7 +144,7 @@ impl ArcMotion {
             .grow_ms
             .saturating_add(self.shrink_ms)
             .saturating_add(self.rest_ms);
-        let at = within_cycle(elapsed, cycle)?;
+        let at = within_cycle(elapsed, f64::from(cycle))?;
         let [least, greatest] = [self.least, self.greatest].map(f64::from);
         let grown = if at < grow {
             at / grow
@@ -180,9 +184,10 @@ pub struct SpinnerWidget {
     /// pixels ([`SpinnerWidget::icon_size`]); `None` where no source states
     /// them.
     pub icon_sizes: Option<Arc<[f32]>>,
-    /// The period of one turn, in milliseconds; `None` where no source states
-    /// it.
-    pub period_ms: Option<u32>,
+    /// The period of one turn, in milliseconds, above zero; not always a whole
+    /// number (WinUI's ring turns in 2000 / 3 ms, windows.md E71). `None`
+    /// where no source states it.
+    pub period_ms: Option<f32>,
     /// How the spinner appears when it starts and vanishes when it stops:
     /// its opacity over this transition; `None` where no source states it.
     pub fade: Option<Transition>,
@@ -210,7 +215,7 @@ impl SpinnerWidget {
         diameter: f32,
         min_diameter: f32,
         stroke_width: f32,
-        period_ms: Option<u32>,
+        period_ms: Option<f32>,
     ) -> Self {
         Self {
             origin,
@@ -234,15 +239,16 @@ impl SpinnerWidget {
     /// Where the turning arc's trailing and leading end stand `elapsed` after
     /// the spinner started, in degrees clockwise from the top: the trailing
     /// one from 0 to 360, the leading one the arc's length after it, so past
-    /// 360 where the arc crosses the top. It starts with the point
+    /// 360 where the arc crosses the top. The line's round ends reach beyond
+    /// both angles, which leave them out. It starts with the point
     /// [`ArcMotion::turns`] names at the top and the arc at its least length.
     /// `None` where the theme states no [`arc_motion`](Self::arc_motion) or
     /// no [`period_ms`](Self::period_ms), or one of no length.
     #[must_use]
     pub fn arc_ends(&self, elapsed: Duration) -> Option<[f32; 2]> {
         let motion = self.arc_motion?;
-        let period = self.period_ms?;
-        let turned = within_cycle(elapsed, period)? / f64::from(period) * 360.0;
+        let period = f64::from(self.period_ms?);
+        let turned = within_cycle(elapsed, period)? / period * 360.0;
         let length = motion.length(elapsed)?;
         let trailing = match motion.turns {
             ArcTurns::TrailingEnd => turned,

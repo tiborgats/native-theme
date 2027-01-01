@@ -84,6 +84,8 @@ Each comes with its patch, its key in theme files and the snapshots.
 | `progress_bar.busy_motion` | `Option<BusyMotion>`: `Slide { length }`, to and fro; `GrowShrink`; `Segments`, a list of `BusySegment { length, from, to, start_ms, end_ms, timing }`, lengths and left edges as parts of the bar's width, each moving one way and out of sight before and after. `indeterminate_period_ms`, which exists, is the full cycle. Under `Segments` the groove is drawn only where the theme states its fill | GNOME, macOS; Windows (E69: two segments) | GN-84.17, macOS R4 |
 | `FocusIndicator::timeout_ms` | `Option<u32>`: how long the ring stays after the last key | GNOME (3000) | backlog 2122 |
 | `CaretSpec::fade_ms` | `Option<u32>`: how long each edge of a blink fades | GNOME (300), macOS (120) | backlog 1689 |
+| `MarkShape::Lines { round }` | takes `round_ends`' place: a line's ends **and** its corners are round; false is square ends and mitred corners | GNOME, Windows, macOS: round; KDE: false | fits M1 to M17 |
+| `CaretTyping::Unaffected` | typing leaves the blink alone, the caret only moves. The caret's width needs no field: the preset computes int(line x 0.04 + 1) from the field's line height | GNOME (GN-34, GN-74) | backlog 1649 |
 | `dialog.entrance_scale` | `Option<f32>`: where `ScaleFade` starts | GNOME, macOS 26 | limits, design run 6 |
 | `sidebar.width` | becomes `Option<SidebarWidth>`: `Fixed(px)` or `Fraction { of_window, least, greatest }` | GNOME (0.25, 180, 280, the two growing with the text scale: R10), macOS (0.15, 140, none), Windows (320), KDE as today | backlog 4220 |
 | `toolbar.button_focus` | replaces `button_takes_focus`: an `Option` of `Never`, `Tab`, `TabAndClick` | all | backlog 2214, W-67 |
@@ -98,7 +100,7 @@ Each comes with its patch, its key in theme files and the snapshots.
 | `window.title_place` | `Option<TitleAlign>`, the type `layout` has | macOS: 15 `Center`, 26 `Start`; the others where a row says it | macOS E14 |
 | `SystemOverrides::tooltip_show_ms`, `tooltip_reshow_delay_ms`; `switch_state_glyphs` | `Option<u32>`; `Option<bool>` | Windows' reader; GNOME's | backlog 5467; GNOME E30 |
 | `ThemeContext::with_display_backend(DisplayBackend)` | `X11` or `Wayland`, §3 | the application | backlog 5500 |
-| `ThemeContext::text_scale_in_x11_font` | a public `bool` with `serde(default)`: the text scale is one the X11 font size holds already. `with_text_scale` clears it; its text says that an application with a zoom of its own sets it again | the readers | backlog 5500 |
+| `ThemeContext::x11_font_text_scale` | a public `Option<f32>` with `serde(default)`: the text scale the X11 font size holds already. On X11 resolution divides `text_scale` by it, so an application's own zoom over the system's scale stays; `with_text_scale` leaves it as it is | the readers | backlog 5500 |
 | `UiTimings::drag_rule` | `Option<DragRule>`: `Manhattan` (KDE's, today bound to the distance) or `PerAxis` | each platform's as F1 reads or measures it; KDE's rule where unread, with a limits row | macOS E16, GNOME E25 |
 | variants of `RequiredValue` | one per required value a NO SOURCE row names and 0.8.3 has none for; A1 lists them from the rows | - | C5 |
 
@@ -199,8 +201,8 @@ portal's signal and, for a key only the desktop's own schema has, through the sa
 the subscription (L51).
 
 **X11 programs in a GNOME session** (backlog 5500): the text scale is drawn twice, because X11's font size holds it
-already. The reader marks the text scale it puts into the context as one the X11 font size holds (`text_scale_in_x11_font`,
-§2.1; GNOME and Budgie, and each desktop of G4 for which F1 finds it so). A marked scale resolves as 1.0 where the backend is
+already. Beside the text scale the reader puts the one the X11 font size holds into the context (`x11_font_text_scale`,
+§2.1; GNOME and Budgie, and each desktop of G4 for which F1 finds it so). The text scale is divided by it where the backend is
 `X11`, and where no backend is told and the session's type is `x11`. So an application that calls nothing is right in an X11
 session on every desktop, as it is under GNOME today. The connectors get a resolved theme, so the application
 sets the backend on its context: the gpui connector offers a function that names it (from `App::compositor_name()`), in egui
@@ -302,8 +304,8 @@ system is switched to light, and the title bar stays dark (W-97 shows that the i
 **Values** (M1): the rows for 12 to 15 (`macos-monterey`) and 26 (`macos-tahoe`). One preset still covers 12 to 15. No machine
 with 12, 13 or 14 can be had (R17): they stay `[unknown]`, and the README says "measured on 14 and 15" (L150). Decided:
 
-- **Corners of 26** are stated per part (R1): the plain window 17 (`corner_radius_lg`), alert and sheet 26, popover 21, menu
-  12. With the unified tool bar a window has 27; the preset stands for the plain one, whose title bar the showcases have.
+- **Corners of 26** are stated per part (R1): the plain window 16 (`corner_radius_lg`), alert and sheet 26, popover 21, menu
+  12, each with the continuous curve (fits C1 to C7). With the unified tool bar a window has 26; the preset stands for the plain one, whose title bar the showcases have.
 - **The tool bar** is the unified style, 52 high with the title bar in it (R16), as AppKit's default.
 - **`combo_box`** is the pop-up button; an `NSComboBox`'s own list is not modelled (R15).
 - **`icons.sizes.toolbar`** is the size of a symbol, 20: the sets the presets name on macOS are symbols (E6).
@@ -400,7 +402,8 @@ RW6 but for what follows, macOS RM1 to RM6. What is left:
 | KDE (F4) | one offscreen probe: the width of a Hebrew header title, the text's place in an editable drop-down, a disabled icon in a drop-down's list | before E3 needs them |
 
 **Fits** (F5), on captures we have, no run: the shadows' layers of the three platforms (K4), macOS 26's corner, the marks, the
-spring of GNOME's dialog and macOS 26's sheet. A curve no fit settles is stated by its duration alone.
+spring of GNOME's dialog and macOS 26's sheet: done, [fits.md](todo_v0.8.3_correct-values-facts/fits.md). GNOME's dialog is
+stated as `Timing::Spring` (T2). A curve no fit settles is stated by its duration alone (macOS 26's sheet, 217 ms).
 
 A value none of these gives becomes `[unknown]` with the run that failed. No unit waits for one more run. Two reads would
 need a call of the probe that acts on the system (the find bar's steady highlight, a trackpad's overscroll): they stay
