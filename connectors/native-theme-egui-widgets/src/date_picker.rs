@@ -462,8 +462,10 @@ impl DatePickerButton<'_> {
         let r = atlas.as_ref().and_then(|atlas| atlas.resolved(ctx));
         let today = self.today.or_else(today);
         let calendar = id.with("calendar");
+        let frame = panel::of(menu_frame(ui, r), r);
+        let edges = frame.total_margin().sum().y;
         let mut popup = menu_popup(ui, opener, calendar)
-            .frame(panel::of(menu_frame(ui, r), r))
+            .frame(frame)
             .kind(egui::PopupKind::Popup)
             .open(true)
             .close_behavior(egui::PopupCloseBehavior::IgnoreClicks);
@@ -485,7 +487,7 @@ impl DatePickerButton<'_> {
             let mut show = |ui: &mut egui::Ui| {
                 let gaps = ui.spacing().item_spacing;
                 let taken = parts.show(ui, shown, fresh, state);
-                taken.or(actions::show(ui, r, self, today, gaps))
+                taken.or(actions::show(ui, r, self, today, (gaps, edges)))
             };
             if sized {
                 let frame = panel::of(panel_frame(ui.style(), r), r);

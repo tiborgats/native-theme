@@ -62,6 +62,75 @@ fn a_date_that_cannot_be_chosen_has_no_row() -> TestResult {
     Ok(())
 }
 
+/// In a window too low for the rows they scroll under the calendar; without their scroll the
+/// last ones would lie past the window's end, out of the pointer's reach, and a row Tab moves to
+/// would stay there.
+#[test]
+fn in_a_low_window_every_row_can_be_reached() -> TestResult {
+    use std::cell::Cell;
+    let high = 360.0;
+    let window = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(600.0, high));
+    let ctx = installed_still(&breeze());
+    let day = Cell::new(date(2021, 1, 6));
+    let time = Cell::new(0.0);
+    let pass = |events: Vec<egui::Event>| {
+        time.set(time.get() + 0.25);
+        let input = egui::RawInput {
+            screen_rect: Some(window),
+            time: Some(time.get()),
+            events,
+            ..idle()
+        };
+        let mut chosen = day.get();
+        let (out, opener) = response(&ctx, input, |ui| {
+            ui.add(DatePickerButton::new(&mut chosen).today(TODAY))
+        });
+        day.set(chosen);
+        (out, opener.rect)
+    };
+    // the row's place as AccessKit tells it
+    let row = |out: &egui::FullOutput, name: &str| {
+        let update = out.platform_output.accesskit_update.as_ref()?;
+        let mut nodes = update.nodes.iter();
+        let (_, node) = nodes.find(|(_, node)| node.label() == Some(name))?;
+        let b = node.bounds()?;
+        let min = egui::pos2(b.x0 as f32, b.y0 as f32);
+        let max = egui::pos2(b.x1 as f32, b.y1 as f32);
+        Some(egui::Rect::from_min_max(min, max))
+    };
+    let click = |at: egui::Pos2| {
+        let _ = pass(vec![egui::Event::PointerMoved(at)]);
+        for pressed in [true, false] {
+            let _ = pass(pointer(at, pressed).events);
+        }
+    };
+    let (_, opener) = pass(vec![]);
+    click(opener.center());
+    for _ in 0..4 {
+        let _ = pass(vec![]);
+    }
+    let (out, _) = pass(vec![]);
+    let first = row(&out, "Next Year").ok_or("no first row")?;
+    assert!(window.contains_rect(first), "the first row: {first:?}");
+    let _ = pass(vec![egui::Event::PointerMoved(first.center())]);
+    let _ = pass(vec![egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, -1000.0),
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Wheel,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    for _ in 0..40 {
+        let _ = pass(vec![]);
+    }
+    let (out, _) = pass(vec![]);
+    let last = row(&out, "Last Year").ok_or("no last row")?;
+    assert!(window.contains_rect(last), "the last row: {last:?}");
+    click(last.center());
+    assert_eq!(day.get(), date(2025, 12, 15));
+    Ok(())
+}
+
 /// Drawn by default the rows would stand under a theme that states none.
 #[test]
 fn a_theme_without_the_rows_has_the_calendar_alone() {
