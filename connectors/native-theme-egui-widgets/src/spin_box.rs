@@ -659,9 +659,6 @@ impl SpinBox<'_> {
         }
         let mut typed = (text != shown).then_some(text);
         if asked.touched && self.steps.arrow_focuses() {
-            if !ui.memory(|m| m.has_focus(id)) {
-                ui.ctx().request_repaint();
-            }
             ui.memory_mut(|m| m.request_focus(id));
         }
         let by = Amount::steps(asked.steps) + asked.other;
