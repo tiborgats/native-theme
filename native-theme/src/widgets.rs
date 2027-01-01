@@ -78,6 +78,8 @@ mod switch;
 mod tab;
 mod tag;
 mod toolbar;
+#[cfg(feature = "text-search")]
+mod win_ui_search;
 
 pub use badge::{BadgeParts, BadgeWidget};
 pub use breadcrumb::{BreadcrumbParts, BreadcrumbWidget};
@@ -113,6 +115,8 @@ pub use switch::{SlideFill, SwitchParts, SwitchWidget};
 pub use tab::{TabInteraction, TabLayout, TabParts, TabWidget};
 pub use tag::{TagParts, TagWidget};
 pub use toolbar::{ToolbarButtonFocus, ToolbarLayout, ToolbarParts, ToolbarWidget};
+#[cfg(feature = "text-search")]
+pub use win_ui_search::win_ui_search_key;
 
 /// A part rule set that states nothing: an empty base style, no rule.
 fn unstated_part<M>() -> PartRules<M> {

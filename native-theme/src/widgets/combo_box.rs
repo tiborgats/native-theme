@@ -228,8 +228,10 @@ pub enum ComboBoxInteraction {
     ///   Page Up, Page Down, Left, Right and Escape go on to the parent.
     /// * **Typed letters** (E57) choose at once the next row that begins
     ///   with them, round the end of the list, the letters' case, accents
-    ///   and width not counted; 1000 ms without a letter start a new word.
-    ///   Until then Space is a letter of the word and Enter does nothing.
+    ///   and width not counted (E149: `win_ui_search_key`, behind the
+    ///   `text-search` feature, gives what is compared); 1000 ms without a
+    ///   letter start a new word. Until then Space is a letter of the word
+    ///   and Enter does nothing.
     /// * **Closed and editable** (E58): Down and Up, with Alt or without,
     ///   and F4 open the list. Typing completes the text with the first row
     ///   that begins so, the added part selected. Enter takes the text,

@@ -374,6 +374,8 @@ pub use typography::{
     Antialiasing, FontHinting, MnemonicLinePlacement, MnemonicUnderline, SubpixelOrder,
     TextCoverage, TextMetrics, TextRendering, Typography,
 };
+#[cfg(feature = "text-search")]
+pub use widgets::win_ui_search_key;
 pub use widgets::{
     ArcMotion, ArcTurns, IndeterminateMotion, IndeterminateSegment, RowCheckPlacement,
     ScrollbarReveal, SidebarWidth, SpinnerSpokes, StepButtons, ToolbarButtonFocus,

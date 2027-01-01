@@ -72,6 +72,10 @@ system-fonts = ["dep:fontdb", "dep:objc2-core-text", "dep:objc2-core-foundation"
 # `fonts::qt_is_space` and `fonts::qt_text_end`, the characters Qt adds no
 # overhang after, by their Unicode general category.
 text-width = ["dep:ttf-parser", "dep:unicode-general-category"]
+# `win_ui_search_key`: the form in which WinUI's combo box compares typed
+# letters with its items, without case, accents, kana type and width, by
+# Unicode's decompositions through icu_normalizer.
+text-search = ["dep:icu_normalizer"]
 # The platform icon sets: freedesktop icon themes (Linux), SF Symbols (macOS),
 # Segoe Fluent Icons and stock icons (Windows); also enables `material-icons`.
 system-icons = [
@@ -91,6 +95,8 @@ __reader-cases = ["serde", "kde", "portal"]
 
 [dependencies]
 fontdb = { version = "0.23", optional = true, default-features = false, features = ["fs", "fontconfig", "memmap"] }
+# `text-search`'s decompositions, with the Unicode data compiled in.
+icu_normalizer = { version = "2.0", optional = true, default-features = false, features = ["compiled_data"] }
 resvg = { version = "0.50.0", optional = true, default-features = false }
 serde = { workspace = true, optional = true }
 toml = { workspace = true, optional = true }
