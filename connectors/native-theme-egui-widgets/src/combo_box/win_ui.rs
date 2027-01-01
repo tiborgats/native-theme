@@ -1,11 +1,9 @@
 //! The drop-down under WinUI's model (`combo_box.interaction` `WinUiComboBox`, windows.md E56 to
 //! E61 and E103 to E106): its keys, closed and open, plain and editable, and the wheel.
 
-use icu_normalizer::properties::{
-    CanonicalCombiningClassMapBorrowed, CanonicalDecompositionBorrowed, Decomposed,
-};
 use native_theme_egui::egui::text::{CCursor, CCursorRange};
 use native_theme_egui::egui::{self, Event, FocusDirection, Id, Key, Modifiers};
+use native_theme_egui::native_theme::win_ui_search_key;
 
 use super::items::{Done, Item, Move, place_of};
 use super::pop_up::{bring, key_events, show_row, taken, whole_rows};
@@ -47,7 +45,7 @@ impl Word {
     /// Adds `text` typed at `now` and answers the enabled row of `items` that begins with the
     /// word, round the end, from the row `from`, with a new word from the one after it (E57,
     /// E105); `None` where none does, and for a space that is no letter of an open word or an
-    /// accent typed before any letter.
+    /// accent typed before any letter, with which no word begins.
     fn find(
         &mut self,
         (text, now): (&str, f64),
@@ -57,68 +55,64 @@ impl Word {
         let goes_on = self.is_open(now);
         if !goes_on {
             self.letters.clear();
-            if text.trim().is_empty() {
-                return None;
-            }
         }
-        self.letters.push_str(&folded(text));
-        if self.letters.is_empty() {
+        self.letters.push_str(text);
+        let Some(typed) = Typed::of(&self.letters) else {
+            self.letters.clear();
             return None;
-        }
+        };
         self.last = now;
         let after = |row: &usize| match from {
             Some(from) if goes_on => *row >= from,
             Some(from) => *row > from,
             None => true,
         };
-        let begins = beginning(items, &self.letters);
+        let begins: Vec<usize> = (items.iter().enumerate())
+            .filter(|(_, item)| item.enabled && typed.begins(&item.text))
+            .map(|(row, _)| row)
+            .collect();
         let next = begins.iter().copied().find(after);
         next.or(begins.first().copied())
     }
 }
 
-/// The least combining class (Unicode's `Canonical_Combining_Class`) of a mark that stands over,
-/// under or on a letter of any script; the marks of a smaller one are some script's own signs.
-const ACCENTS_FROM: u8 = 200;
+/// Letters typed, as WinUI's search looks for a row that begins with them (windows.md E149).
+struct Typed {
+    key: String,
+    length: usize,
+}
 
-/// `letter` without its accents, by Unicode's canonical decomposition; none of an accent alone.
-fn plain(letter: char) -> Option<char> {
-    let classes = CanonicalCombiningClassMapBorrowed::new();
-    let parts = CanonicalDecompositionBorrowed::new();
-    let accent = |c: char| classes.get_u8(c) >= ACCENTS_FROM;
-    if accent(letter) {
-        return None;
+impl Typed {
+    /// `None` of a text no row begins with: one that begins with a space, which is cut off a
+    /// row's start alone, and one the search compares nothing of, as an accent by itself.
+    fn of(letters: &str) -> Option<Self> {
+        let key = win_ui_search_key(letters);
+        let searched = !key.is_empty() && !letters.starts_with([' ', '\u{3000}']);
+        searched.then(|| Self {
+            key,
+            length: letters.chars().count(),
+        })
     }
-    let mut left = letter;
-    loop {
-        left = match parts.decompose(left) {
-            Decomposed::Expansion(base, mark) if accent(mark) => base,
-            Decomposed::Singleton(same) => same,
-            _ => return Some(left),
-        };
+
+    /// Whether the row of `text` begins with them; one shorter than they are does not.
+    fn begins(&self, text: &str) -> bool {
+        self.length <= text.chars().count() && win_ui_search_key(text).starts_with(&self.key)
     }
 }
 
-/// `text` as a search compares it: the case and the accents of its letters not counted, nor the
-/// width of the Latin ones (U+FF01 to U+FF5E are U+0021 to U+007E in full width).
-fn folded(text: &str) -> String {
-    let narrow = |c: char| match u32::from(c) {
-        code @ 0xFF01..=0xFF5E => char::from_u32(code - 0xFEE0).unwrap_or(c),
-        _ => c,
-    };
-    text.chars()
-        .map(narrow)
-        .flat_map(char::to_lowercase)
-        .filter_map(plain)
-        .collect()
-}
-
-/// The enabled rows of `items` whose text begins with `letters`, which are [`folded`].
-fn beginning(items: &[Item], letters: &str) -> Vec<usize> {
-    let begins = |(row, item): (usize, &Item)| {
-        (item.enabled && folded(&item.text).starts_with(letters)).then_some(row)
-    };
-    items.iter().enumerate().filter_map(begins).collect()
+/// How many of the characters of a row's `text` stand for `typed`, which it begins with: the
+/// accents written behind the last of them too.
+fn typed_of(text: &str, typed: &str) -> Option<usize> {
+    let typed = win_ui_search_key(typed);
+    let starts: Vec<String> = text
+        .char_indices()
+        .map(|(at, _)| at)
+        .chain([text.len()])
+        .filter_map(|at| text.get(..at).map(win_ui_search_key))
+        .collect();
+    let same = starts.iter().rposition(|start| *start == typed);
+    // the first `s` of an `ß` is no whole character of it
+    same.or_else(|| starts.iter().position(|start| start.starts_with(&typed)))
 }
 
 /// Whether Alt alone is held.
@@ -645,24 +639,25 @@ pub(super) fn reverted(ctx: &egui::Context, id: Id, text: &str) -> Option<String
 
 /// Completes `text`, in which a character was typed in this pass at any place of the field `id`,
 /// with the first row of `items` that begins with all of it, a disabled one too: the row's own
-/// letters stand there, selected from the cursor to the end (E58, E123).
+/// letters stand there, selected from the one after the last typed before the cursor to the end
+/// (E58, E123).
 pub(super) fn complete(ctx: &egui::Context, id: Id, items: &[Item], text: &mut String) {
     let Some(mut state) = egui::text_edit::TextEditState::load(ctx, id) else {
         return;
     };
-    let Some(typed) = state.cursor.char_range().map(|range| range.primary) else {
+    let Some(cursor) = state.cursor.char_range().map(|range| range.primary) else {
         return;
     };
-    let letters = folded(text);
-    if letters.trim().is_empty() {
-        return;
-    }
-    let begins = |item: &&Item| folded(&item.text).starts_with(&letters);
-    let Some(item) = items.iter().find(begins) else {
+    let Some(typed) = Typed::of(text) else {
         return;
     };
+    let Some(item) = items.iter().find(|item| typed.begins(&item.text)) else {
+        return;
+    };
+    let before: String = text.chars().take(cursor.index.0).collect();
+    let cursor = typed_of(&item.text, &before).map_or(cursor, CCursor::new);
     text.clone_from(&item.text);
-    let added = CCursorRange::two(typed, CCursor::end_of_str(text));
+    let added = CCursorRange::two(cursor, CCursor::end_of_str(text));
     state.cursor.set_char_range(Some(added));
     state.store(ctx, id);
 }
@@ -718,22 +713,42 @@ mod tests {
         }
     }
 
-    /// An accent written with its letter or behind it is the same, several on one letter too;
-    /// what Unicode names no accent of a letter stays: the stroke of an `ø`, the voicing of a
-    /// kana, a Hangul syllable's parts.
+    /// E149: `ø` is `o` and `ß` is `ss`, a text longer than the row begins it not, and a space at a
+    /// row's start counts for nothing while one typed first begins no row. Were the lengths not
+    /// compared, "strasse" would begin "Straße"; were the letters' keys joined one by one, "blue s"
+    /// would lose its space.
     #[test]
-    fn a_letters_accents_are_dropped() {
-        for (text, want) in [
-            ("Őő", "oo"),
-            ("o\u{30b}", "o"),
-            ("ẤçŠ", "acs"),
-            ("\u{ff25}\u{301}", "e"),
-            ("Ώ\u{1f71}", "ωα"),
-            ("ø", "ø"),
-            ("が", "が"),
-            ("각", "각"),
+    fn a_row_begins_as_win_ui_compares_it() {
+        for (typed, row, begins) in [
+            ("o", "Øre", true),
+            ("strass", "Straße", true),
+            ("strasse", "Straße", false),
+            ("blue s", "Blue sky", true),
+            ("b", " Blue", true),
+            (" b", "Blue", false),
+            (" ", "Blue", false),
+            ("\u{301}", "Blue", false),
         ] {
-            assert_eq!(folded(text), want, "{text:?}");
+            let typed_letters = Typed::of(typed);
+            let found = typed_letters.is_some_and(|letters| letters.begins(row));
+            assert_eq!(found, begins, "{typed:?} on {row:?}");
+        }
+    }
+
+    /// The characters of a row that stand for the typed ones: an accent of its own or typed by
+    /// itself is none beside its letter, and half of an `ß` is all of it.
+    #[test]
+    fn typed_letters_stand_for_the_rows() {
+        for (row, typed, want) in [
+            ("Évora", "e", Some(1)),
+            ("Évora", "e\u{301}", Some(1)),
+            ("E\u{301}vora", "e", Some(2)),
+            ("E\u{301}vora", "\u{e9}v", Some(3)),
+            ("Blue sky", "blue ", Some(5)),
+            ("Aß", "as", Some(2)),
+            ("Blue", "x", None),
+        ] {
+            assert_eq!(typed_of(row, typed), want, "{typed:?} on {row:?}");
         }
     }
 }

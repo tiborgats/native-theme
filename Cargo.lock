@@ -6301,7 +6301,6 @@ version = "0.8.3"
 dependencies = [
  "egui",
  "egui_extras",
- "icu_normalizer",
  "jiff 1.1.1",
  "native-theme-egui",
  "native-theme-test-fixtures",
