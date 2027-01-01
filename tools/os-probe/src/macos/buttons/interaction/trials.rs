@@ -247,6 +247,18 @@ fn tip_trial(
             tries.push(Value::Table(one));
             continue;
         }
+        // A tip still there would be read as this button's.
+        let stale = tip_window(pass.app).is_some();
+        out::put(&mut one, "visible_before", out::boolean(stale));
+        if stale {
+            out::put(
+                &mut one,
+                "error",
+                out::unavailable("a tool tip is visible before the move"),
+            );
+            tries.push(Value::Table(one));
+            continue;
+        }
         let start = Instant::now();
         out::put(&mut one, "moved", out::boolean(move_to(at)));
         let mut nudged = n == 1;

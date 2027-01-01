@@ -618,7 +618,13 @@ fn remaining_error(doc: &toml::Table, case: &str) -> Option<String> {
                     targets_error(t, path)?;
                     states_error(t, path)?;
                 }
-                "disabled" => states_error(t, path)?,
+                "disabled" => {
+                    states_error(t, path)?;
+                    first_error(
+                        child(t, "scrollers_after", path)?,
+                        &format!("{path}.scrollers_after"),
+                    )?;
+                }
                 "sizes" => {
                     for size in ["mini", "small", "regular", "large", "extraLarge"] {
                         let at = format!("{path}.{size}");
@@ -1281,7 +1287,13 @@ mod tests {
             .collect();
         for (case, text) in [
             ("destructive", sheet(REMAINS)),
-            ("disabled", bare(REMAINS)),
+            (
+                "disabled",
+                format!(
+                    "{}[{REMAINS}.scrollers_after.scroller]\nisEnabled = true\n",
+                    bare(REMAINS)
+                ),
+            ),
             (
                 "sizes",
                 format!("extraLarge = \"unavailable: extraLarge needs macOS 26\"\n{sizes}"),
