@@ -25,11 +25,22 @@ fn line_window<'a>(
     disabled: bool,
     seen: &Seen,
 ) -> &'a mut VisualTestContext {
+    let r = preset_resolved(preset, &ThemeContext::light());
+    line_window_of(cx, &r, pages, disabled, seen)
+}
+
+/// [`line_window`] of the theme `r`.
+fn line_window_of<'a>(
+    cx: &'a mut TestAppContext,
+    r: &native_theme::ResolvedTheme,
+    pages: Option<TabPages>,
+    disabled: bool,
+    seen: &Seen,
+) -> &'a mut VisualTestContext {
     let seen = seen.clone();
-    window_with_next(
+    window_with_preset_resolved(
         cx,
-        preset,
-        &ThemeContext::light(),
+        r,
         Box::new(move |_, _| {
             let seen = seen.clone();
             let observer: PartBounds = Rc::new(move |part, b, _, _| {
@@ -662,18 +673,25 @@ fn gpui_components_line_is_whole_under_the_resting_tabs(cx: &mut TestAppContext)
     assert!(seen_filled > 0, "precondition: a resting tab has a fill");
 }
 
-/// Under windows-11, whose selected tab curves out at its feet, a bar alone
-/// stands on no line, as gpui-component's `Folder` bar: it would show in the
-/// room the bar keeps for the feet at its ends alone, the tabs over the rest.
+/// Where the theme states no line under the tabs and its selected tab curves
+/// out at its feet, a bar alone stands on none, as gpui-component's `Folder`
+/// bar: it would show in the room the bar keeps for the feet at its ends
+/// alone, the tabs over the rest. material-3, given windows-11's feet, whose
+/// bar has a line of its own.
 #[gpui::test]
 fn a_bar_whose_tab_curves_out_stands_on_no_line(cx: &mut TestAppContext) {
-    let r = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    let mut r = preset_resolved(Preset::Material3, &ThemeContext::light());
+    let windows = preset_resolved(Preset::Windows11, &ThemeContext::light());
+    r.tab.active_outward_corner_radius = windows.tab.active_outward_corner_radius;
+    let bar = r.tab.bar(TabQuery::new(WidgetState::NONE));
     assert!(
-        r.tab.layout.is_none() && r.tab.active_outward_corner_radius.is_some_and(|r| r > 0.0),
+        r.tab.layout.is_none()
+            && crate::stroke_sides(&bar, "tab.bar").is_ok_and(|sides| sides.is_none())
+            && r.tab.active_outward_corner_radius.is_some_and(|r| r > 0.0),
         "precondition"
     );
     let seen = Seen::default();
-    let cx = line_window(cx, Preset::Windows11, None, false, &seen);
+    let cx = line_window_of(cx, &r, None, false, &seen);
     assert_eq!(at_scale(cx, 1.0, &seen), None);
     let bar = bounds(cx, "native-tab-bar");
     let last = Bounds::new(

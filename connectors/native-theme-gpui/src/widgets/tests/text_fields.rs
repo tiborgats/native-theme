@@ -867,9 +867,10 @@ fn step_column_at_the_trailing_end(cx: &mut TestAppContext, rtl: bool) {
 }
 
 /// M9-177 under the connector's number field: no step glyph overflows its
-/// step. Under macos-tahoe, which states no `marks.arrow` and whose field
-/// leaves each step shorter than `icons.sizes.small`, component's chevrons
-/// are at most a step tall, each inside its step and inside the field.
+/// step. Under macos-tahoe, which states no size of a step arrow and whose
+/// field leaves each step shorter than `icons.sizes.small`, component's
+/// chevrons are at most a step tall, each inside its step and inside the
+/// field.
 #[gpui::test]
 fn a_step_glyph_fits_its_step(cx: &mut TestAppContext) {
     let r = preset_resolved(Preset::MacosTahoe, &ThemeContext::light());
@@ -878,18 +879,18 @@ fn a_step_glyph_fits_its_step(cx: &mut TestAppContext) {
         .zip(crate::stroke_width_of(&field))
         .map(|(height, line)| (height - line - line) / 2.0);
     assert!(
-        r.marks.arrow.is_none()
+        !TextField::step_arrow_unmapped(&r).is_empty()
             && r.input.step_column.is_none()
             && step
                 .zip(r.icons.sizes.small)
                 .is_some_and(|(step, small)| step < small),
-        "macos-tahoe now states an arrow mark or a step column, or a step as tall as a small icon, so this test no longer runs the capped case"
+        "macos-tahoe now states its step arrows or a step column, or a step as tall as a small icon, so this test no longer runs the capped case"
     );
     step_glyphs_fit(cx, step, |_| {});
 }
 
 /// The gpui sweep's F5 and the review of round 37j, M2: the step arrows
-/// take only what the theme states for them. Under adwaita, which states no
+/// take only what the theme states for them. Under material-3, which states no
 /// `marks.arrow`, with `icons.sizes.small` made 4, component's chevrons are
 /// their own size, at most a step tall, not 4; given kde-breeze's
 /// `marks.arrow` and a `combo_box.chevron` size and stroke patched in, but
@@ -905,7 +906,7 @@ fn the_step_arrows_are_their_own_size_within_the_step(cx: &mut TestAppContext) {
             .is_empty(),
         "kde-breeze states the step arrows (K46)"
     );
-    let mut small = preset_resolved(Preset::Adwaita, &ThemeContext::light());
+    let mut small = preset_resolved(Preset::Material3, &ThemeContext::light());
     let field = small.input.field(WidgetState::NONE);
     let step = small.input.step_column.map_or_else(
         || {
@@ -917,7 +918,7 @@ fn the_step_arrows_are_their_own_size_within_the_step(cx: &mut TestAppContext) {
     );
     assert!(
         small.marks.arrow.is_none() && step.is_some_and(|step| step > 4.0),
-        "adwaita states an arrow mark or no step taller than 4: {step:?}"
+        "material-3 states an arrow mark or no step taller than 4: {step:?}"
     );
     small.icons.sizes.small = Some(4.0);
     let mut marked = small.clone();
@@ -1474,21 +1475,21 @@ fn a_right_click_opens_the_themed_menu_with_components_rows(cx: &mut TestAppCont
 
 /// Review 25 S2: the field's own menu uses up the press outside it where
 /// the theme states `layout.context_menu_dismissal` `OutsidePressConsumed`
-/// (kde-breeze, K705, K706): a left press on a button beside the field
-/// closes the menu and does not click the button, and a right press on the
-/// field closes it and opens none. Under adwaita, which states no
-/// dismissal, the left press closes the menu and clicks the button.
+/// (kde-breeze, K705, K706; adwaita, GN-84.8): a left press on a button
+/// beside the field closes the menu and does not click the button, and a
+/// right press on the field closes it and opens none. Under material-3, which
+/// states no dismissal, the left press closes the menu and clicks the button.
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 #[gpui::test]
 fn the_fields_menu_uses_up_the_press_outside_it_where_the_theme_states_it(cx: &mut TestAppContext) {
     use native_theme::ContextMenuDismissal;
-    for preset in [Preset::KdeBreeze, Preset::Adwaita] {
+    for preset in [Preset::KdeBreeze, Preset::Adwaita, Preset::Material3] {
         let r = preset_resolved(preset, &ThemeContext::light());
         let consumed =
             r.layout.context_menu_dismissal == Some(ContextMenuDismissal::OutsidePressConsumed);
         assert_eq!(
             consumed,
-            preset == Preset::KdeBreeze,
+            preset != Preset::Material3,
             "{preset:?}: precondition"
         );
         let clicks = Rc::new(std::cell::Cell::new(0_usize));
