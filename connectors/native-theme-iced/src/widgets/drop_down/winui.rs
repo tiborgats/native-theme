@@ -77,7 +77,7 @@ impl Word {
 
 /// `text` as the search compares it: without the case and the width of its
 /// letters. Their accents, which WinUI ignores too (E57), count here.
-fn folded(text: &str) -> String {
+pub(super) fn folded(text: &str) -> String {
     text.chars()
         .map(|letter| match u32::from(letter) {
             0x3000 => ' ',
@@ -236,18 +236,6 @@ fn act(event: &Event, open: &Open<'_>, word: &mut Word, now: Instant) -> Act {
     }
 }
 
-/// The text of an editable box round its open list.
-pub(crate) struct Edit<'b, Message> {
-    /// The message of a change of the text.
-    pub(crate) on_input: &'b dyn Fn(String) -> Message,
-    /// The text now.
-    pub(crate) text: &'b str,
-    /// The text at the opening, which Escape brings back.
-    pub(crate) before: Option<&'b str>,
-    /// The text last taken, which Escape brings back in the closed box.
-    pub(crate) kept: &'b mut Option<String>,
-}
-
 impl<'b, T, Message, Renderer> ListOverlay<'b, T, Message, Renderer>
 where
     T: Clone,
@@ -276,11 +264,10 @@ where
                 self.show(row, layout, renderer, shell);
                 // A key that moves writes its row into an editable box's
                 // text (E104).
-                if let (Some(edit), Some(text)) = (&self.edit, self.texts.get(row))
-                    && edit.text != text
-                {
-                    shell.publish((edit.on_input)(text.clone()));
+                if let Some(edit) = &mut self.edit {
+                    edit.write(row);
                     *self.wrote = true;
+                    shell.invalidate_layout();
                 }
             }
             Act::Choose(row) => {
@@ -298,11 +285,9 @@ where
                 self.close(shell);
             }
             Act::Restore => {
-                if let Some(edit) = &self.edit {
-                    if let Some(before) = edit.before.filter(|before| *before != edit.text) {
-                        shell.publish((edit.on_input)(before.to_owned()));
-                        *self.wrote = true;
-                    }
+                if let Some(edit) = &mut self.edit {
+                    edit.bring_back_opening(shell);
+                    *self.wrote = true;
                 } else if let Some(row) = self.opened_on {
                     self.select(row, shell);
                 }
@@ -344,15 +329,11 @@ where
     /// Closes the list, an editable box taking the row its text is (E104); a
     /// text that is no row stays the application's.
     fn commit(&mut self, shell: &mut Shell<'_, Message>) {
-        match self.selected.filter(|_| self.edit.is_some()) {
-            Some(row) => self.take(row, shell),
-            None => {
-                if let Some(edit) = &mut self.edit {
-                    *edit.kept = Some(edit.text.to_owned());
-                }
-                self.close(shell);
-            }
+        if let Some(edit) = &mut self.edit {
+            edit.take(shell);
+            *self.wrote = true;
         }
+        self.close(shell);
     }
 }
 

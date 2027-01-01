@@ -17,6 +17,7 @@ use iced_core::{
 use iced_widget::text_input::{self, Value, cursor};
 use native_theme::{ResolvedTheme, WidgetState};
 
+use super::drop_down::edit::{Draft, Edit};
 use super::drop_down::rule::Rule;
 use super::drop_down::winui::{self, OnClosed};
 use super::drop_down::{
@@ -54,7 +55,9 @@ mod tests;
 /// draws it.
 ///
 /// It shows the rows the application passes and filters nothing: an
-/// application that filters passes the matching rows. Where the theme
+/// application that filters passes the rows that match the text
+/// [`Self::on_input`] tells, and every row again once an option is taken or
+/// that text is the chosen option's, which Escape brings back. Where the theme
 /// states `combo_box.interaction` `QComboBox`, typing, Alt+Down, F4 and a
 /// press on the arrow's column open the list, a press on the column closes
 /// it; closed, Up, Down, Page Up and Page Down choose another option
@@ -75,7 +78,9 @@ mod tests;
 /// told by [`Self::on_input`] alone. While the list is open Down and Up, with
 /// Alt or without, write the row they move to into the text, Enter, F4 and
 /// Tab close the list and take the option the text is, and Escape closes it
-/// and brings back the text of the opening. With the pointer over the closed
+/// and brings back the text of the opening. What is completed or moved to
+/// stands in the field alone, the application hearing of what is typed and,
+/// by `on_select`, of the option taken. With the pointer over the closed
 /// box that has the focus the wheel chooses another option. Where it states
 /// none, or `GtkDropDown`, which has no editable box, the list shows as
 /// iced's own `ComboBox`'s: while the field holds the focus and it has
@@ -174,8 +179,8 @@ where
         })
     }
 
-    /// The message a change of the text sends; a combo box without one is
-    /// disabled.
+    /// The message a text typed sends, and one that Escape brings back under
+    /// `WinUiComboBox`; a combo box without one is disabled.
     #[must_use]
     pub fn on_input(mut self, on_input: impl Fn(String) -> Message + 'a) -> Self {
         self.on_input = Some(Box::new(on_input));
@@ -268,7 +273,7 @@ struct Edited<'a, Message> {
     on_input: Rc<dyn Fn(String) -> Message + 'a>,
     /// The text the field last told a change to.
     typed: Rc<RefCell<Option<String>>>,
-    /// The text now.
+    /// The application's text; the field may show another ([`Draft`]).
     value: String,
 }
 
@@ -291,11 +296,8 @@ where
 /// The combo box's own state; the field's is its child's.
 struct State<P: text::Paragraph> {
     list: ListState<P>,
-    /// The text as the list opened, under WinUI's rule.
-    before: Option<String>,
-    /// The text last taken, or the one at the focus, which WinUI's Escape
-    /// brings back in a closed box; none while the field has no focus.
-    kept: Option<String>,
+    /// The field's text under WinUI's rule.
+    draft: Draft,
     /// Whether the left button went down on the arrow's column, where its
     /// release opens the list.
     pressed: bool,
@@ -331,14 +333,34 @@ where
         }
     }
 
-    fn open(&self, state: &mut State<Renderer::Paragraph>, renderer: &Renderer) {
+    /// The text under WinUI's rule, its state `draft`.
+    fn edit<'s>(&'s mut self, draft: &'s mut Draft) -> Option<Edit<'s, T, Message>> {
+        let edited = self.edited.as_mut()?;
+        Some(Edit {
+            draft,
+            value: &mut edited.value,
+            options: self.options,
+            texts: &self.texts,
+            on_select: &*self.on_select,
+            on_input: &*edited.on_input,
+        })
+    }
+
+    fn open(&mut self, state: &mut State<Renderer::Paragraph>, renderer: &Renderer)
+    where
+        T: Clone,
+    {
         let size = self.row_size(renderer);
         let line = self.look.row_line(size);
-        state.before = (self.edited.as_ref()).map(|edited| edited.value.clone());
+        let mut selected = self.selected;
+        if let Some(mut edit) = self.edit(&mut state.draft) {
+            edit.open();
+            selected = edit.row();
+        }
         state.list.open_on(
             match self.look.rule_of(ListKeys::Arrows) {
-                Some(rule) => rule.current_at_opening(self.selected),
-                None => self.selected,
+                Some(rule) => rule.current_at_opening(selected),
+                None => selected,
             },
             &self.texts,
             self.font_of(renderer),
@@ -361,13 +383,9 @@ fn edit_line(height: f32, padding: Padding, own: Option<f32>) -> Option<f32> {
 }
 
 /// A typed text completed by a row (E58).
-struct Completed<'a, Message> {
+struct Completed {
     row: usize,
-    /// The row's text.
-    text: String,
-    /// The message of a change of the text.
-    message: &'a dyn Fn(String) -> Message,
-    /// The added part, in graphemes of [`Self::text`].
+    /// The added part, in graphemes of the row's text.
     from: usize,
     to: usize,
 }
@@ -380,19 +398,15 @@ where
 {
     /// Takes in, under WinUI's rule, what the focus and the open list did to
     /// the text in the combo box's `tree`.
-    fn settle(&self, tree: &mut Tree) {
-        let Some(edited) = &self.edited else {
-            return;
-        };
+    fn settle(&mut self, tree: &mut Tree) {
         let focused = field_focused::<Renderer::Paragraph>(tree);
         let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) else {
             return;
         };
-        if !focused {
-            state.kept = None;
-        } else if state.kept.is_none() {
-            state.kept = Some(edited.value.clone());
-        }
+        let Some(mut edit) = self.edit(&mut state.draft) else {
+            return;
+        };
+        edit.follow_focus(focused);
         if std::mem::take(&mut state.list.wrote)
             && let Some(input) = input_in::<Renderer::Paragraph>(tree)
         {
@@ -404,16 +418,13 @@ where
     /// (E58): Enter and Tab take the option the changed text is, Enter's then
     /// used up, Escape brings back the text last taken. Whether the field is
     /// not to have the key: iced's gives the focus up at Escape.
-    fn text_key(&self, tree: &mut Tree, event: &Event, shell: &mut Shell<'_, Message>) -> bool {
+    fn text_key(&mut self, tree: &mut Tree, event: &Event, shell: &mut Shell<'_, Message>) -> bool {
         use keyboard::key::Named;
-        let (
-            Some(edited),
-            Event::Keyboard(keyboard::Event::KeyPressed {
-                key: keyboard::Key::Named(named),
-                modifiers,
-                ..
-            }),
-        ) = (&self.edited, event)
+        let Event::Keyboard(keyboard::Event::KeyPressed {
+            key: keyboard::Key::Named(named),
+            modifiers,
+            ..
+        }) = event
         else {
             return false;
         };
@@ -426,12 +437,15 @@ where
         if state.list.open {
             return false;
         }
-        let changed = state.kept.clone().filter(|kept| *kept != edited.value);
+        let Some(mut edit) = self.edit(&mut state.draft) else {
+            return false;
+        };
+        let changed = edit.is_changed();
         let plain = modifiers.is_empty();
         match named {
             Named::Escape if plain => {
-                if let Some(kept) = changed {
-                    shell.publish((edited.on_input)(kept));
+                if changed {
+                    edit.bring_back_kept(shell);
                     shell.capture_event();
                     if let Some(input) = input_in::<Renderer::Paragraph>(tree) {
                         input.move_cursor_to_end();
@@ -440,16 +454,11 @@ where
                 true
             }
             Named::Enter | Named::Tab
-                if changed.is_some()
+                if changed
                     && (plain
                         || (*named == Named::Tab && *modifiers == keyboard::Modifiers::SHIFT)) =>
             {
-                state.kept = Some(edited.value.clone());
-                let Some(option) = self.selected.and_then(|row| self.options.get(row)) else {
-                    return false;
-                };
-                shell.publish((self.on_select)(option.clone()));
-                let used = *named == Named::Enter;
+                let used = edit.take(shell) && *named == Named::Enter;
                 if used {
                     shell.capture_event();
                 }
@@ -459,11 +468,9 @@ where
         }
     }
 
-    /// The row that completes the text `event` typed into the field in
-    /// `field`, where the caret is left at the text's end.
-    fn completed(&self, field: &Tree, event: &Event) -> Option<Completed<'_, Message>> {
-        let edited = self.edited.as_ref()?;
-        let typed = edited.typed.borrow_mut().take()?;
+    /// The row that completes `typed`, the text `event` typed into the field
+    /// in `field`, where the caret is left at the text's end.
+    fn completed(&self, field: &Tree, event: &Event, typed: &str) -> Option<Completed> {
         let Event::Keyboard(keyboard::Event::KeyPressed {
             text: Some(letters),
             modifiers,
@@ -477,19 +484,16 @@ where
         if shortcut || letters.chars().any(char::is_control) {
             return None;
         }
-        let value = Value::new(&typed);
+        let value = Value::new(typed);
         let (_, caret) = input_of::<Renderer::Paragraph>(field)?;
         let cursor::State::Index(at) = caret.state(&value) else {
             return None;
         };
-        let row = winui::completing(&self.texts, &typed).filter(|_| at == value.len())?;
-        let text = self.texts.get(row)?.clone();
+        let row = winui::completing(&self.texts, typed).filter(|_| at == value.len())?;
         Some(Completed {
             row,
             from: at,
-            to: Value::new(&text).len(),
-            text,
-            message: &*edited.on_input,
+            to: Value::new(self.texts.get(row)?).len(),
         })
     }
 }
@@ -523,8 +527,7 @@ where
     fn state(&self) -> tree::State {
         tree::State::new(State::<Renderer::Paragraph> {
             list: ListState::new(),
-            before: None,
-            kept: None,
+            draft: Draft::default(),
             pressed: false,
             on_column: false,
             arrow: Fades::default(),
@@ -552,6 +555,17 @@ where
         renderer: &Renderer,
         limits: &layout::Limits,
     ) -> layout::Node {
+        if let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree)
+            && let Some(mut edit) = self.edit(&mut state.draft)
+        {
+            let moved = edit.sync();
+            if let Some(row) = moved.filter(|_| state.list.open) {
+                state.list.go_to(row);
+            }
+            if self.field.value().to_string() != state.draft.text() {
+                self.field.set_value(state.draft.text());
+            }
+        }
         let Some(child) = tree.children.first_mut() else {
             return layout::Node::new(Size::ZERO);
         };
@@ -683,13 +697,9 @@ where
             viewport,
         );
         let published = !inner.is_empty();
-        let completed = self.completed(child, event);
-        match &completed {
-            Some(Completed { text, message, .. }) => {
-                shell.merge(inner, |_| message(text.clone()));
-            }
-            None => shell.merge(inner, |message| message),
-        }
+        shell.merge(inner, |message| message);
+        let text = (self.edited.as_ref()).and_then(|edited| edited.typed.borrow_mut().take());
+        let completed = (text.as_deref()).and_then(|text| self.completed(child, event, text));
         if let Some(Completed { from, to, .. }) = completed
             && let Some(input) = input_in::<Renderer::Paragraph>(tree)
         {
@@ -699,10 +709,14 @@ where
         let Some(state) = state_mut::<State<Renderer::Paragraph>>(tree) else {
             return;
         };
-        if let Some(Completed { row, .. }) = completed
-            && state.list.open
-        {
-            state.list.go_to(row);
+        if let Some(text) = text {
+            let row = completed.map(|completed| completed.row);
+            if let Some(mut edit) = self.edit(&mut state.draft) {
+                edit.type_in(text, row);
+            }
+            if let Some(row) = row.filter(|_| state.list.open) {
+                state.list.go_to(row);
+            }
             shell.invalidate_layout();
             shell.request_redraw();
         }
@@ -730,12 +744,12 @@ where
                     Event::Mouse(mouse::Event::WheelScrolled { delta })
                         if cursor.is_over(bounds) =>
                     {
-                        if let Some(to) = winui::wheeled(*delta, self.texts.len(), self.selected) {
-                            if let Some(row) = to.filter(|row| self.selected != Some(*row))
-                                && let Some(option) = self.options.get(row)
-                            {
-                                state.kept = self.texts.get(row).cloned();
-                                shell.publish((self.on_select)(option.clone()));
+                        let count = self.texts.len();
+                        if let Some(mut edit) = self.edit(&mut state.draft)
+                            && let Some(to) = winui::wheeled(*delta, count, edit.row())
+                        {
+                            if let Some(row) = to {
+                                edit.take_row(row, shell);
                             }
                             shell.capture_event();
                         }
@@ -934,12 +948,14 @@ where
             return None;
         }
         let mut edit = None;
-        if let Some(edited) = &self.edited {
-            edit = Some(winui::Edit {
+        if let Some(edited) = &mut self.edited {
+            edit = Some(Edit {
+                draft: &mut state.draft,
+                value: &mut edited.value,
+                options: self.options,
+                texts: &self.texts,
+                on_select: &*self.on_select,
                 on_input: &*edited.on_input,
-                text: &edited.value,
-                before: state.before.as_deref(),
-                kept: &mut state.kept,
             });
         }
         let list = ListOverlay::new(

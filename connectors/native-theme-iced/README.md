@@ -564,7 +564,9 @@ let controls: Column<'_, Message> = column![
   the chosen row clears the choice where the application gives
   `DropDown::on_clear`. An editable box completes what is typed, opens by
   Down, Up, F4 and its arrow, and takes its text's row at Enter and Tab, and
-  at F4 from the open list. Any other key does nothing in the open
+  at F4 from the open list; what it completes or moves to stands in the field
+  alone, so an application that filters its rows by `ComboBox::on_input`
+  hears what is typed, and the text Escape brings back. Any other key does nothing in the open
   list and goes on from the closed box, and an editable box under
   `GtkDropDown`, which has none, is as where none is stated (Limits).
 - Under `QComboBox`, Enter and Return on the open list of `widgets::DropDown` and

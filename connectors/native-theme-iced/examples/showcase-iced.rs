@@ -3757,6 +3757,10 @@ fn update_inner(state: &mut State, message: Message) {
             state.combo_rows.take();
             state.combo_selected = Some(v);
         }
+        // Escape brings back the row taken: every row is offered again.
+        Message::ComboBoxInput(typed) if state.combo_selected.as_ref() == Some(&typed) => {
+            state.combo_rows.take();
+        }
         Message::ComboBoxInput(typed) => state.combo_rows.type_text(typed),
         Message::SliderChanged(v) => state.slider_value = v,
         Message::StepSliderChanged(v) => state.slider_step = v,

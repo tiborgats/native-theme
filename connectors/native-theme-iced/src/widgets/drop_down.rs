@@ -34,10 +34,12 @@ use crate::paint::{Look, paint_part, rounded_or};
 use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::{Mapped, RingHomes, text_color_of, to_color};
 
+use edit::Edit;
 use rule::{Act, Open, Rule};
 use winui::OnClosed;
 
 pub(crate) mod bounding;
+pub(crate) mod edit;
 pub(crate) mod rule;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -1599,7 +1601,7 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     /// The message of a choice cleared ([`DropDown::on_clear`]).
     on_clear: Option<&'b Message>,
     /// The text of an editable box under WinUI's rule.
-    edit: Option<winui::Edit<'b, Message>>,
+    edit: Option<Edit<'b, T, Message>>,
     /// The rows' heights.
     heights: RowHeights,
     /// How many rows the list shows before it scrolls.
@@ -1767,7 +1769,7 @@ where
     }
 
     /// Writes an editable box's text as WinUI's keys do.
-    pub(crate) fn editing(mut self, edit: Option<winui::Edit<'b, Message>>) -> Self {
+    pub(crate) fn editing(mut self, edit: Option<Edit<'b, T, Message>>) -> Self {
         self.edit = edit;
         self
     }
@@ -1790,14 +1792,13 @@ where
 
     /// Publishes row `row`'s option and closes.
     fn take(&mut self, row: usize, shell: &mut Shell<'_, Message>) {
-        if let Some(option) = self.options.get(row) {
+        if let Some(edit) = &mut self.edit {
+            edit.take_row(row, shell);
+            *self.wrote = true;
+        } else if let Some(option) = self.options.get(row) {
             shell.publish((self.on_select)(option.clone()));
         }
         *self.taken = true;
-        if let (Some(edit), Some(text)) = (&mut self.edit, self.texts.get(row)) {
-            *edit.kept = Some(text.clone());
-            *self.wrote = true;
-        }
         self.close(shell);
     }
 

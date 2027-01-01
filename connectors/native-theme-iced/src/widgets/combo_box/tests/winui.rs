@@ -12,11 +12,16 @@ use super::*;
 use crate::widgets::drop_down::tests::held_key;
 
 /// An editable box in its window, whose application shows each text it is
-/// told and each option taken.
+/// told and each option taken, and where it `filters` offers the options
+/// that hold the text it was last told, all of them once one is taken or
+/// that text is the `chosen` one's.
 struct App<'a> {
     r: &'a ResolvedTheme,
     options: &'a [String],
+    filters: bool,
+    shown: &'a [String],
     value: String,
+    chosen: String,
     typed: Picked,
     picked: Picked,
     window: Window<'a>,
@@ -34,7 +39,10 @@ impl<'a> App<'a> {
         Ok(Self {
             r,
             options,
+            filters: false,
+            shown: options,
             value: value.to_owned(),
+            chosen: value.to_owned(),
             typed,
             picked,
             window,
@@ -52,14 +60,29 @@ impl<'a> App<'a> {
         let captured = send(&mut self.window, event, cursor);
         if self.typed.borrow().len() > before.0 {
             self.value = self.typed.borrow().last().cloned().unwrap_or_default();
+            if self.filters {
+                let typed = self.value.to_lowercase();
+                let held = |option: &&String| option.to_lowercase().contains(&typed);
+                let rows: Vec<String> = self.options.iter().filter(held).cloned().collect();
+                self.shown = rows.leak();
+            }
         }
         if self.picked.borrow().len() > before.1 {
             self.value = self.picked.borrow().last().cloned().unwrap_or_default();
+            self.chosen.clone_from(&self.value);
         }
-        let ours = combo_box(self.r, self.options, &self.value, &self.typed, &self.picked)?;
+        if self.value == self.chosen {
+            self.shown = self.options;
+        }
+        let ours = combo_box(self.r, self.shown, &self.value, &self.typed, &self.picked)?;
         self.window.rebuild(framed(ours, None));
         let _ = self.window.redraw_at(Instant::now());
         Ok(captured)
+    }
+
+    /// The text the field shows.
+    fn text(&self) -> Option<&str> {
+        state(&self.window).map(|state| state.draft.text())
     }
 
     /// What is selected of the text, or the caret's place twice.
@@ -67,7 +90,7 @@ impl<'a> App<'a> {
         let combo = self.window.tree.children.first()?;
         let (_, caret) =
             input_of::<<iced::Renderer as text::Renderer>::Paragraph>(combo.children.first()?)?;
-        Some(match caret.state(&Value::new(&self.value)) {
+        Some(match caret.state(&Value::new(self.text()?)) {
             cursor::State::Index(at) => (at, at),
             cursor::State::Selection { start, end } => (start, end),
         })
@@ -121,7 +144,7 @@ fn run(cases: Vec<Case>) -> TestResult {
         for event in events {
             captured = app.send(event, mouse::Cursor::Unavailable)?;
         }
-        assert_eq!(app.value, text, "{what}: text");
+        assert_eq!(app.text(), Some(text), "{what}: text");
         assert_eq!(app.selection(), Some(selection), "{what}: selection");
         assert_eq!(is_open(&app.window), open, "{what}: open");
         assert_eq!(*app.picked.borrow(), picks, "{what}: taken");
@@ -377,6 +400,62 @@ fn a_letter_marks_its_row_and_a_taken_row_is_kept() -> TestResult {
     let _ = app.send(plain(Escape), away)?;
     assert_eq!(app.value, "Charlie", "Escape after a row taken");
     Ok(())
+}
+
+/// What an application that filters its rows by what it is told hears: what
+/// is typed, each time, and the option taken; of a text completed or moved
+/// to, nothing (E104, E106). Were the whole row told as typed, "a" would
+/// leave Alpha alone to move to, and a moving key the row it came to.
+#[test]
+fn an_application_that_filters_hears_what_is_typed() -> TestResult {
+    let (r, all) = (theme(), names());
+    let away = mouse::Cursor::Unavailable;
+    let current = |app: &App<'_>| state(&app.window).and_then(|s| s.list.current.get());
+
+    let mut app = App::new(&r, &all, "Charlie")?;
+    app.filters = true;
+    app.window.focus(ID);
+    for (named, text, row) in [
+        (F4, "Charlie", 3),
+        (ArrowUp, "Beta", 2),
+        (ArrowUp, "Bravo", 1),
+    ] {
+        let _ = app.send(plain(named), away)?;
+        assert_eq!(app.text(), Some(text));
+        assert_eq!(current(&app), Some(row), "{text}");
+    }
+    let _ = app.send(plain(Escape), away)?;
+    assert_eq!(app.text(), Some("Charlie"), "Escape");
+    assert!(app.typed.borrow().is_empty(), "a moving key's row told");
+
+    // "b" leaves Bravo and Beta, "be" Beta, and Escape brings back Charlie.
+    let _ = app.send(plain(F4), away)?;
+    app.window.operate(&mut select_all());
+    let _ = app.send(typed("b"), away)?;
+    assert_eq!(app.shown.len(), 2, "the rows that hold b");
+    assert_eq!(app.text(), Some("Bravo"));
+    assert_eq!(current(&app), Some(0), "Bravo among the rows left");
+    let _ = app.send(plain(ArrowDown), away)?;
+    assert_eq!(app.text(), Some("Beta"));
+    let _ = app.send(plain(Escape), away)?;
+    assert_eq!(*app.typed.borrow(), ["b", "Charlie"]);
+    assert!(app.picked.borrow().is_empty());
+
+    app.window.operate(&mut select_all());
+    for letter in ["b", "e"] {
+        let _ = app.send(typed(letter), away)?;
+    }
+    // The "B" kept is the completed Bravo's.
+    assert_eq!(app.text(), Some("Beta"));
+    let _ = app.send(plain(Enter), away)?;
+    assert_eq!(*app.typed.borrow(), ["b", "Charlie", "b", "Be"]);
+    assert_eq!(*app.picked.borrow(), ["Beta"]);
+    Ok(())
+}
+
+/// The operation that selects the field's whole text.
+fn select_all() -> impl Operation {
+    widget::operation::text_input::select_all::<()>(widget::Id::new(ID))
 }
 
 /// The list opens at the release over the arrow's column alone, not over the
