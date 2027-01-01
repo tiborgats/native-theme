@@ -50,10 +50,12 @@ type StyleFn<'a> = Box<dyn Fn(&Theme, Status) -> Style + 'a>;
 type OpenStyleFn<'a> = Box<dyn Fn(&Theme, Status, bool) -> Style + 'a>;
 
 /// What a menu's title on its way from one look to the next is drawn by:
-/// whether its menu is open, and its style with it open or not.
-struct Opens<'a> {
-    is: Box<dyn Fn() -> bool + 'a>,
-    style: OpenStyleFn<'a>,
+/// whether its menu is open, and its style with it open or not; and what it
+/// calls where it asks for the next frame, which the bar's open menus drop.
+pub(crate) struct Opens<'a> {
+    pub(crate) is: Box<dyn Fn() -> bool + 'a>,
+    pub(crate) style: OpenStyleFn<'a>,
+    pub(crate) moves_on: Box<dyn Fn() + 'a>,
 }
 
 /// What a [`Button`] is: which of the crate's style functions draws it and
@@ -1424,17 +1426,12 @@ where
         }
     }
 
-    /// This button of [`Self::of_style`], a title that says with `is` whether
-    /// its menu is open, its body going by `moves` from one of the looks
-    /// `style` gives to the next, each with the menu open or not.
-    pub(crate) fn going(
-        mut self,
-        moves: PartMoves,
-        is: Box<dyn Fn() -> bool + 'a>,
-        style: OpenStyleFn<'a>,
-    ) -> Self {
+    /// This button of [`Self::of_style`], a menu's title, its body going by
+    /// `moves` from one of the looks `opens` gives to the next, each with the
+    /// menu open or not.
+    pub(crate) fn going(mut self, moves: PartMoves, opens: Opens<'a>) -> Self {
         self.look.moves = Some(moves);
-        self.opens = Some(Opens { is, style });
+        self.opens = Some(opens);
         self
     }
 
@@ -2163,6 +2160,9 @@ where
             let arrow = state.arrow_fade.frame(around, flags, *now);
             if state.fade.frame(self.look.moves.as_ref(), flags, *now) || arrow {
                 shell.request_redraw();
+                if let Some(opens) = &self.opens {
+                    (opens.moves_on)();
+                }
             }
         } else if state.status.is_some_and(|last| last != status) || state.focus != before {
             shell.request_redraw();

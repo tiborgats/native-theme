@@ -670,6 +670,9 @@ where
             shell.request_redraw();
         }
         let cursor = self.for_rows(bounds, cursor);
+        // The rows are drawn with the window's pointer as they meet it.
+        let pointer = self.spots.borrow().pointer;
+        self.spots.borrow_mut().pointer = self.for_rows(bounds, pointer);
         for ((row, state), layout) in self
             .rows
             .iter_mut()
@@ -680,6 +683,7 @@ where
                 state, event, layout, cursor, renderer, clipboard, shell, viewport,
             );
         }
+        self.spots.borrow_mut().pointer = pointer;
     }
 
     fn mouse_interaction(

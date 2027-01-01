@@ -33,7 +33,7 @@ use native_theme::{
 
 #[cfg(test)]
 use super::baseline::line_top;
-use super::button::{Button, Icon};
+use super::button::{Button, Icon, Opens};
 use super::checkbox::{
     Control, IndicatorFades, ToggleLook, draw_indicator, fade_needs_window, toggle_look,
 };
@@ -745,6 +745,11 @@ struct Record {
     release: Option<usize>,
     acted: bool,
     openers: Option<Vec<(usize, Rectangle)>>,
+    /// Whether a title of the bar is on its way to another look and asked for
+    /// the next frame.
+    titles_move: bool,
+    /// Where the window's pointer is, which the rows are drawn by.
+    pointer: mouse::Cursor,
     pointed: Option<usize>,
     waiting: Option<Rectangle>,
     focus: Option<winui::FocusedRow>,
@@ -756,27 +761,28 @@ type Spots = Rc<RefCell<Record>>;
 impl Record {
     /// The open menus of a frame about to be drawn, each one's entries' box
     /// in `panels` by depth: each panel as `look` lays it as a window, how
-    /// far that moved it, none painted yet, and the deepest under `cursor`.
-    fn lay(&mut self, panels: Vec<Option<Rectangle>>, look: &MenuLook, cursor: mouse::Cursor) {
+    /// far that moved it, and none painted yet.
+    fn lay(&mut self, panels: Vec<Option<Rectangle>>, look: &MenuLook) {
+        let laid = windows_of(&panels, look);
         self.panels = panels;
-        let laid: Vec<_> = (self.panels.iter().enumerate())
-            .map(|(depth, items)| {
-                items.map(|items| {
-                    let (panel, window) = panel_of(items, look.pads(depth).0, look.popup_placement);
-                    (items, window, Shift::of(panel, window))
-                })
-            })
-            .collect();
         self.menus = laid
             .iter()
-            .map(|laid| laid.map(|(_, window, _)| window))
+            .map(|laid| laid.map(|(window, _)| window))
             .collect();
         self.moves = (laid.iter())
-            .map(|laid| laid.map(|(_, _, shift)| shift))
+            .map(|laid| laid.map(|(_, shift)| shift))
             .collect();
         self.painted = vec![false; laid.len()];
-        self.pointed = laid.iter().rposition(|laid| {
-            laid.is_some_and(|(items, _, shift)| cursor.is_over(shift.shown(items)))
+    }
+
+    /// The window's pointer `cursor` in a frame, and the deepest of the open
+    /// menus `panels` ([`Self::lay`]) as drawn under it.
+    fn point(&mut self, panels: &[Option<Rectangle>], look: &MenuLook, cursor: mouse::Cursor) {
+        self.pointer = cursor;
+        self.pointed = (panels.iter().zip(windows_of(panels, look))).rposition(|(items, laid)| {
+            items
+                .zip(laid)
+                .is_some_and(|(items, (_, shift))| cursor.is_over(shift.shown(items)))
         });
     }
 
@@ -937,6 +943,19 @@ impl Shift {
             height: laid.height,
         }
     }
+}
+
+/// Each of the open menus whose entries' boxes are `panels`, by depth: its
+/// panel laid as a window, and how far that moved it ([`panel_of`]).
+fn windows_of(panels: &[Option<Rectangle>], look: &MenuLook) -> Vec<Option<(Rectangle, Shift)>> {
+    (panels.iter().enumerate())
+        .map(|(depth, items)| {
+            items.map(|items| {
+                let (panel, window) = panel_of(items, look.pads(depth).0, look.popup_placement);
+                (window, Shift::of(panel, window))
+            })
+        })
+        .collect()
 }
 
 /// The panel round a menu's entries' box `items`, `pad` above and below
@@ -1311,51 +1330,22 @@ struct RowState {
     /// The pointer was over the row at the last redraw request, as
     /// `iced_aw` hands the row of an open submenu one at its centre.
     hovered: bool,
-    /// The row's state as last drawn, an index into [`STATES`]: what the
-    /// keys, the focus and a submenu make of it is known only then.
-    drawn: Cell<Option<usize>>,
-    /// The state its box went towards at the last redraw request, and its
-    /// way there ([`MenuLook::moves`]).
-    shown: Option<usize>,
+    /// The way of its box to its state ([`MenuLook::moves`]).
     way: PartFade,
-    /// The last redraw request asked for this one to take up what it drew.
-    echoed: bool,
 }
 
 impl RowState {
-    /// The frame at `now` of the row's box, by `moves` towards the state the
-    /// row was last drawn in; whether another is to follow: while the box is
-    /// on its way, and once after each redraw, which draws the state the
-    /// next one goes towards.
-    fn frame(&mut self, moves: &PartMoves, now: Instant) -> bool {
-        let Some(at) = self.drawn.get() else {
-            return false;
-        };
-        let Some(state) = STATES.get(at) else {
-            return false;
-        };
-        self.shown = Some(at);
-        let runs = self.way.frame(Some(moves), *state, now);
-        self.echoed = !runs && !self.echoed;
-        runs || self.echoed
-    }
-
-    /// The box, of `rows` by state, of a row drawn in the state `i`: the one
-    /// of the last frame ([`Self::frame`]), which takes `i` up at the next;
-    /// `None` for the state's own, as where no frame reached the row since
-    /// the last draw.
+    /// The box, of `rows` by state, of a row in the state `i` on its way
+    /// there; `None` where it is the state's own.
     fn body(&self, moves: &PartMoves, rows: &[Look; 4], i: usize) -> Option<Look> {
-        let before = self.drawn.replace(Some(i));
-        let at = (self.shown).filter(|at| *at == i || before != Some(i))?;
-        let (state, rest) = (STATES.get(at)?, rows.get(at)?);
+        let (state, own) = (STATES.get(i)?, rows.get(i)?);
         let look = |state: WidgetState| {
             (STATES.iter().zip(rows))
                 .find_map(|(one, row)| (*one == state).then_some(row))
-                .unwrap_or(rest)
+                .unwrap_or(own)
                 .clone()
         };
-        let way = self.way.look(Some(moves), *state, look);
-        way.or_else(|| (at != i).then(|| rest.clone()))
+        self.way.look(Some(moves), *state, look)
     }
 }
 
@@ -1418,6 +1408,43 @@ impl<Message> EntryWidget<Message> {
         } else {
             0
         }
+    }
+
+    /// The index into [`STATES`] the row, laid out at `laid`, is drawn in
+    /// with the pointer at `cursor`.
+    fn now(&self, state: &RowState, laid: Rectangle, cursor: mouse::Cursor) -> usize {
+        let (keyed, covered) = {
+            let shared = self.shared.borrow();
+            let depth = shared.depth;
+            let record = shared.spots.as_ref().map(|spots| spots.borrow());
+            let record = record.as_deref();
+            // While the keys lead, the row they made current in each open
+            // menu is the highlighted one, wherever the pointer is, as
+            // `QMenu`'s one current action ([`Keyed`]).
+            let keyed = (record.and_then(|record| record.keyed.as_ref()))
+                .map(|levels| levels.get(depth).copied().flatten() == Some(self.index));
+            // A row under a deeper menu that lies over it is not under the
+            // pointer there.
+            let pointed = record.and_then(|record| record.pointed);
+            (keyed, pointed.is_some_and(|pointed| pointed > depth))
+        };
+        if let Some(current) = keyed {
+            return match (self.enabled(), current) {
+                (false, _) => 3,
+                (true, true) => 1,
+                (true, false) => 0,
+            };
+        }
+        if self.focus().is_some_and(|row| row.held) {
+            return 2;
+        }
+        let cursor = if covered {
+            mouse::Cursor::Unavailable
+        } else {
+            cursor
+        };
+        let over = cursor.is_over(self.shown(self.item(laid)));
+        self.state(state, over, self.elsewhere(laid, cursor))
     }
 
     /// What the row draws of WinUI's focus, where it has it ([`winui`]).
@@ -1568,7 +1595,7 @@ impl<Message> EntryWidget<Message> {
     fn draw_row<Renderer>(
         &self,
         renderer: &mut Renderer,
-        row: Option<&RowState>,
+        row: &RowState,
         i: usize,
         item: Rectangle,
         text_color: Color,
@@ -1592,8 +1619,7 @@ impl<Message> EntryWidget<Message> {
         };
         let look = &*self.look;
         let clip = viewport.intersection(&item).unwrap_or(item);
-        let moved =
-            (row.zip(look.moves.as_ref())).and_then(|(row, moves)| row.body(moves, &look.rows, i));
+        let moved = (look.moves.as_ref()).and_then(|moves| row.body(moves, &look.rows, i));
         if let Some(part) = moved.as_ref().or(look.rows.get(i)) {
             // QMenu clips each item's painting to its rect.
             let own = look.margin.inside(item);
@@ -1874,10 +1900,20 @@ where
         match event {
             Event::Window(window::Event::RedrawRequested(now)) => {
                 state.hovered = over;
-                if let Some(moves) = &self.look.moves
-                    && state.frame(moves, *now)
-                {
-                    shell.request_redraw();
+                if let Some(moves) = &self.look.moves {
+                    // `cursor` is the one `iced_aw` or a bar hands on, which
+                    // may be held back from the rows; the row is drawn with
+                    // the window's own.
+                    let pointer = match &spots {
+                        Some(spots) => spots.borrow().pointer,
+                        None => cursor,
+                    };
+                    let at = self.now(state, layout.bounds(), pointer);
+                    if let Some(at) = STATES.get(at)
+                        && state.way.frame(Some(moves), *at, *now)
+                    {
+                        shell.request_redraw();
+                    }
                 }
             }
             Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left))
@@ -2028,49 +2064,10 @@ where
         let rule = || iced_widget::rule::default(theme).color;
         let content = |renderer: &mut Renderer| match &self.drawn {
             Drawn::Row { .. } => {
-                // A row under a deeper menu that lies over it is not under
-                // the pointer there.
-                let covered = {
-                    let shared = self.shared.borrow();
-                    let pointed = shared.spots.as_ref().and_then(|s| s.borrow().pointed);
-                    pointed.is_some_and(|depth| depth > shared.depth)
-                };
-                let cursor = if covered {
-                    mouse::Cursor::Unavailable
-                } else {
-                    cursor
-                };
-                // While the keys lead, the row they made current in each
-                // open menu is the highlighted one, wherever the pointer is,
-                // as `QMenu`'s one current action ([`Keyed`]).
-                let keyed = {
-                    let shared = self.shared.borrow();
-                    let depth = shared.depth;
-                    shared.spots.as_ref().and_then(|spots| {
-                        let record = spots.borrow();
-                        let levels = record.keyed.as_ref()?;
-                        Some(levels.get(depth).copied().flatten() == Some(self.index))
-                    })
-                };
-                if let Some(current) = keyed {
-                    let i = match (self.enabled(), current) {
-                        (false, _) => 3,
-                        (true, true) => 1,
-                        (true, false) => 0,
-                    };
-                    let row = state_of::<RowState>(tree);
+                if let Some(row) = state_of::<RowState>(tree) {
+                    let i = self.now(row, laid, cursor);
                     self.draw_row(renderer, row, i, item, style.text_color, viewport);
-                } else if let Some(row) = state_of::<RowState>(tree) {
-                    let elsewhere = self.elsewhere(laid, cursor);
-                    let over = cursor.is_over(self.shown(laid_item));
-                    let focus = self.focus();
-                    let i = if focus.is_some_and(|row| row.held) {
-                        2
-                    } else {
-                        self.state(row, over, elsewhere)
-                    };
-                    self.draw_row(renderer, Some(row), i, item, style.text_color, viewport);
-                    if focus.is_some_and(|row| row.ring) {
+                    if self.focus().is_some_and(|row| row.ring) {
                         let [ring, _] = look.rings;
                         let own = look.margin.inside(item);
                         winui::paint_focus(renderer, ring, own, *viewport);
@@ -2732,7 +2729,7 @@ where
     let mut keys = Vec::with_capacity(menus.len());
     let marks = from_start(marks, look.rtl);
     for (index, (title, entries)) in from_start(menus, look.rtl).into_iter().enumerate() {
-        let title = title_button(r, (index, &open), title, true)?;
+        let title = title_button(r, (index, &open), &spots, title, true)?;
         empty.push(entries.is_empty());
         keys.push(key_entries(&entries));
         // A title with no entries opens no menu: `iced_aw` cannot lay one
@@ -2948,10 +2945,11 @@ fn from_start<T>(mut titles: Vec<T>, rtl: bool) -> Vec<T> {
 }
 
 /// A bar's title `title`, the `index`th, which reads the open one in
-/// `open`.
+/// `open` and, on its way to another look, says so in `spots`.
 fn title_button<'a, Message, Renderer>(
     r: &ResolvedTheme,
     (index, open): (usize, &Rc<Cell<Option<usize>>>),
+    spots: &Spots,
     title: Element<'a, Message, Theme, Renderer>,
     enabled: bool,
 ) -> Mapped<Button<'a, Message, Renderer>>
@@ -2972,8 +2970,15 @@ where
     Ok(match title_moves(r).filter(|_| enabled) {
         Some(moves) => {
             let open = Rc::clone(open);
-            let is_open = move || open.get() == Some(index);
-            button.going(moves, Box::new(is_open), Box::new(title_look(r)?))
+            let spots = Rc::clone(spots);
+            button.going(
+                moves,
+                Opens {
+                    is: Box::new(move || open.get() == Some(index)),
+                    style: Box::new(title_look(r)?),
+                    moves_on: Box::new(move || spots.borrow_mut().titles_move = true),
+                },
+            )
         }
         None => button,
     })
@@ -3088,7 +3093,7 @@ where
     let pointed = Rc::new(Cell::new(None));
     let mut roots = Vec::with_capacity(titles.len());
     for (index, title) in from_start(titles, look.rtl).into_iter().enumerate() {
-        let title = title_button(r, (index, &pointed), title, false)?;
+        let title = title_button(r, (index, &pointed), &spots, title, false)?;
         roots.push(Item::new(title));
     }
     let (off, home) = (WidgetState::DISABLED, "menu_bar.bar(DISABLED)");
@@ -4152,6 +4157,36 @@ struct Delayed<'b, Message, Renderer> {
 }
 
 impl<Message, Renderer: iced_core::Renderer> Delayed<'_, Message, Renderer> {
+    /// Tells the rows what, with their own hover and press, decides the state
+    /// each is drawn in ([`EntryWidget::now`]): at a redraw request before
+    /// the menus have it, and as they are drawn.
+    fn tell(&self, layout: Layout<'_>, cursor: mouse::Cursor) {
+        let mut record = self.spots.borrow_mut();
+        record.waiting = self.wait.left.map(|left| left.opener);
+        let keyed = self.wait.keyed.as_ref();
+        if winui::is_rule(&self.look) {
+            let focused = self.wait.focused;
+            record.focus = keyed.and_then(|keyed| focused.row(keyed.chain.len(), keyed.current));
+        } else {
+            record.keyed = keyed.map(|keyed| {
+                (keyed.chain.iter().copied().map(Some))
+                    .chain([keyed.current])
+                    .collect()
+            });
+        }
+        record.point(&open_menus(layout), &self.look, cursor);
+    }
+
+    /// Asks for the next frame where a title on its way asked `iced_aw` for
+    /// it, which hands the titles under an open menu a redraw of its own and
+    /// drops what they ask for (iced_aw 0.14.1
+    /// `src/widget/menu/menu_bar_overlay.rs`, `update`).
+    fn ask_for_titles(&self, shell: &mut Shell<'_, Message>) {
+        if std::mem::take(&mut self.spots.borrow_mut().titles_move) {
+            shell.request_redraw();
+        }
+    }
+
     /// Closes every open menu and clears the bar: `iced_aw` closes its menus
     /// on a resize (iced_aw 0.14.1 `src/widget/menu/menu_bar_overlay.rs`,
     /// `update`), the one way to close them from outside. The bar keeps the
@@ -4959,21 +4994,9 @@ where
             let mut record = self.spots.borrow_mut();
             record.rows.clear();
             record.items.clear();
-            record.waiting = self.wait.left.map(|left| left.opener);
-            let keyed = self.wait.keyed.as_ref();
-            if winui::is_rule(&self.look) {
-                let focused = self.wait.focused;
-                record.focus =
-                    keyed.and_then(|keyed| focused.row(keyed.chain.len(), keyed.current));
-            } else {
-                record.keyed = keyed.map(|keyed| {
-                    (keyed.chain.iter().copied().map(Some))
-                        .chain([keyed.current])
-                        .collect()
-                });
-            }
-            record.lay(open_menus(layout), &self.look, cursor);
+            record.lay(open_menus(layout), &self.look);
         }
+        self.tell(layout, cursor);
         self.inner
             .as_overlay()
             .draw(renderer, theme, style, layout, cursor);
@@ -5105,7 +5128,11 @@ where
         }
         // While the keys lead, the pointer at rest opens and closes nothing,
         // and the button let go of ends its press all the same.
+        let redraw = matches!(event, Event::Window(window::Event::RedrawRequested(_)));
         if self.wait.keyed.is_some() && !self.wait.focused.apart {
+            if redraw {
+                self.tell(layout, cursor);
+            }
             if press::ends(event) {
                 self.wait.press.end();
                 shell.request_redraw();
@@ -5118,6 +5145,7 @@ where
                 clipboard,
                 shell,
             );
+            self.ask_for_titles(shell);
             return;
         }
         {
@@ -5137,10 +5165,15 @@ where
                 Release::Keep | Release::Close => None,
             };
         }
+        let pointer = cursor;
         let cursor = self.handed(event, layout, cursor, renderer, clipboard, shell);
+        if redraw {
+            self.tell(layout, pointer);
+        }
         self.inner
             .as_overlay_mut()
             .update(event, layout, cursor, renderer, clipboard, shell);
+        self.ask_for_titles(shell);
         let acted = {
             let mut record = self.spots.borrow_mut();
             record.release = None;
@@ -6119,6 +6152,27 @@ fn seen_near(seen: Point, point: Point) -> bool {
 }
 
 impl<Message, Renderer: iced_core::Renderer> ContextLed<'_, '_, Message, Renderer> {
+    /// Tells the rows what decides the state each is drawn in, as a bar's
+    /// ([`Delayed::tell`]).
+    fn tell(&self, layout: Layout<'_>, cursor: mouse::Cursor) {
+        let mut record = self.spots.borrow_mut();
+        record.waiting = self.wait.left.and_then(|(depth, _)| {
+            let row = self.wait.branches.get(depth)?.row;
+            self.row_box(layout, depth, row)
+        });
+        if winui::is_rule(&self.look) {
+            let depth = self.wait.branches.len();
+            record.focus = self.wait.focused.row(depth, self.wait.keyed.flatten());
+        } else {
+            record.keyed = self.wait.keyed.map(|current| {
+                (self.wait.branches.iter().map(|branch| Some(branch.row)))
+                    .chain([current])
+                    .collect()
+            });
+        }
+        record.point(&self.items(layout), &self.look, cursor);
+    }
+
     /// The point the menu is placed from and whether it is placed right to
     /// left ([`context_place`]): a menu the pointer opened from the pointer
     /// in the context's direction; one the Menu key opened (kde-more.md
@@ -6830,23 +6884,10 @@ where
             let mut record = self.spots.borrow_mut();
             record.rows.clear();
             record.items.clear();
-            record.waiting = self.wait.left.and_then(|(depth, _)| {
-                let row = self.wait.branches.get(depth)?.row;
-                self.row_box(layout, depth, row)
-            });
             record.alt = self.wait.alt.counts();
-            if winui::is_rule(&self.look) {
-                let depth = self.wait.branches.len();
-                record.focus = self.wait.focused.row(depth, self.wait.keyed.flatten());
-            } else {
-                record.keyed = self.wait.keyed.map(|current| {
-                    (self.wait.branches.iter().map(|branch| Some(branch.row)))
-                        .chain([current])
-                        .collect()
-                });
-            }
-            record.lay(self.items(layout), &self.look, cursor);
+            record.lay(self.items(layout), &self.look);
         }
+        self.tell(layout, cursor);
         self.inner
             .as_overlay()
             .draw(renderer, theme, style, layout, cursor);
@@ -7030,6 +7071,9 @@ where
                 Release::Act(depth) => Some(depth),
                 Release::Keep | Release::Close => None,
             };
+        }
+        if matches!(event, Event::Window(window::Event::RedrawRequested(_))) {
+            self.tell(layout, cursor);
         }
         self.hand(event, pointed, layout, cursor, renderer, clipboard, shell);
         if on_branch
