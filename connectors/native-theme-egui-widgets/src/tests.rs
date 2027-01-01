@@ -73,6 +73,8 @@ mod line_gap;
 mod list_bars;
 mod list_check;
 #[cfg(feature = "tables")]
+mod list_models;
+#[cfg(feature = "tables")]
 mod list_view;
 mod marks;
 mod menu;

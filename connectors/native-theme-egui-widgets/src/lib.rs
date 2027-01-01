@@ -250,6 +250,7 @@ mod look;
 mod motion;
 mod popups;
 mod reads;
+mod row_walk;
 mod scope;
 mod text;
 

@@ -310,9 +310,21 @@ impl CheckRow<'_> {
 /// ([`Table::selection`](crate::table::Table::selection) states each key's and press's rule,
 /// probe Q77's included): [`Selection::Row`](crate::table::Selection::Row) one row at a time,
 /// [`Selection::Rows`](crate::table::Selection::Rows) several, `Selection::Nothing` none; a
-/// column-selecting mode selects rows, as its row mode. Without it, or without the theme's item
-/// view, the rows [`List::selected`] gives are drawn selected and the application selects at
-/// a row's click ([`ListOutput::clicked`]).
+/// column-selecting mode selects rows, as its row mode. Without it, or without a stated
+/// `list.interaction`, the rows [`List::selected`] gives are drawn selected and the application
+/// selects at a row's click ([`ListOutput::clicked`]).
+///
+/// Under `list.interaction` `GtkListBox` the keys and the presses are a `GtkListBox`'s (GN-29):
+/// Down, Up, Home, End, PageDown and PageUp select the row they go to, with Ctrl they move the
+/// focus alone, Space selects the focused row, Left and Right do nothing, and the left button
+/// chooses at its release. Under `NsTableView` an `NSTableView`'s (F2I-3): Down and Up select,
+/// End shows the last row and leaves the selection, letters typed 200 ms apart or less select
+/// the first row beginning with them ([`List::row_text`]), and the left button chooses at its
+/// press, where egui does (not measured). Under both the keys pass over a disabled row, stay at
+/// the ends and start from the row shown selected, and Tab leaves the list; the keys not
+/// measured are egui's own. Whether a press on a row gives the list the focus is
+/// `list.takes_focus_at_press`'s under every model but Qt's; where the theme states nothing of
+/// it, it does under these two and not under egui's own.
 ///
 /// With no atlas installed, egui_extras' own table of one column in the calling `Ui`. With the
 /// feature `tables`.
@@ -329,6 +341,7 @@ pub struct List<'a> {
     id_salt: Option<egui::IdSalt>,
     focused: Option<bool>,
     height: Option<f32>,
+    texts: Option<Box<dyn Fn(usize) -> String + 'a>>,
 }
 
 /// A change of rows told to a [`List`], as [`Table`](crate::table::Table) takes it.
@@ -357,7 +370,7 @@ pub struct ListOutput {
     /// else the rows [`List::selected`] gave.
     pub selected: Vec<usize>,
     /// Whether the list keeps its selection itself in this pass: a selection given and the
-    /// theme's `list.interaction` `QtItemView`.
+    /// theme's `list.interaction` stated.
     pub keeps_selection: bool,
     /// Where the Menu key asked for the list's menu, in this pass
     /// ([`Look::menu_key_point`](crate::table::Look::menu_key_point)).
@@ -385,6 +398,7 @@ impl<'a> List<'a> {
             id_salt: None,
             focused: None,
             height: None,
+            texts: None,
         }
     }
 
@@ -467,6 +481,13 @@ impl<'a> List<'a> {
         self
     }
 
+    /// The text of each row by its number, which typed letters are looked up in
+    /// ([`Table::row_text`](crate::table::Table::row_text)).
+    pub fn row_text(mut self, text: impl Fn(usize) -> String + 'a) -> Self {
+        self.texts = Some(Box::new(text));
+        self
+    }
+
     /// The list of `count` rows, each laid by `add` with its index in a cell as wide as the list,
     /// its widgets beside each other from the reading side, centred across the row.
     pub fn show(self, count: usize, mut add: impl FnMut(&mut egui::Ui, usize)) -> ListOutput {
@@ -481,12 +502,16 @@ impl<'a> List<'a> {
             id_salt,
             focused,
             height,
+            texts,
         } = self;
         let mut table = crate::table::Table::new(ui)
             .list_view()
             .row_count(count)
             .vscroll(height.is_some())
             .disabled_rows(&disabled);
+        if let Some(texts) = texts {
+            table = table.row_text(texts);
+        }
         if let Some(key) = rows_key {
             table = table.rows_key(key);
         }

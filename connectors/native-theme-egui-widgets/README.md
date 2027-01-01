@@ -385,7 +385,7 @@ rule and what was not measured.
 a `QTableWidget` of that selection behaviour and mode: one row or several, one
 column or several, or nothing; `Look::selected_rows` and
 `Look::selected_columns` read it, `Look::keeps_selection` tells whether it is
-kept (only where the theme states `list.interaction` `QtItemView`; elsewhere
+kept (only where the theme states `list.interaction`; elsewhere
 the application's `selected` stands), and `Table::select` sets it. A plain
 move, Tab (as Right), Shift+Tab (as Left) or a click selects its line alone;
 a middle press acts as a left one (probe Q77, K1259, K1261). With several
@@ -578,6 +578,27 @@ egui_extras' own `TableBuilder::striped`.
   drop-downs keep egui's own keys, and the editable drop-down opens by a press
   on its arrow. An application opts in under any preset by stating the datum in
   a theme file or a patch (`[widgets.list] interaction = "qt_item_view"`).
+- A list and a table under GTK's and AppKit's models (`list.interaction`
+  `gtk_list_box`, GN-29, and `ns_table_view`, F2I-3; no preset states them yet)
+  have one current row. GTK's: Down, Up, Home, End, Page Down and Page Up (the
+  whole rows in view less one) select the row they go to, Ctrl moves the focus
+  alone, Space selects the focused row, Left and Right do nothing, the left
+  button chooses at its release and a row shown in part is then shown whole at
+  once (GN-83.22). AppKit's: Down and Up select, End shows the last row and
+  leaves the selection, typed letters select the first row that begins with them
+  (`List::row_text`, `Table::row_text`), Command and Shift with a click add a row
+  and the range where several may be selected, and a row shown in part is shown
+  whole after the time the theme states (MAC-48.1). Not measured, and chosen here: both
+  pass over a disabled row, stay at the ends, go to the first row from none and
+  leave the view by Tab (F2F-1.1 for AppKit's); AppKit's chooses at the press, as
+  egui does; letters more than 200 ms apart, the one pause measured (F2I-3.3),
+  begin anew. Every other key is egui's own. Columns are not selected under them.
+- `list.takes_focus_at_press` says whether a press on a row gives the list or the
+  table the focus, where the theme states no Qt view: `true`, it does; `false`,
+  the widget that has the focus keeps it, which egui takes from it at the click
+  for the one pass the table or the widget needs to give it back, so that its
+  `Response::lost_focus` may tell of it; unstated, it does under GTK's and
+  AppKit's models and not without one.
 - A button's Space and Escape (K177, K178) are Qt's only where the theme
   states `button.interaction` `q_abstract_button`; a dialog's Enter,
   Ctrl+Enter and Shift+Enter and its first stop only where it states
