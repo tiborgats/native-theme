@@ -1008,8 +1008,9 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `list.header_font.color`: platform-facts.md (§2.15): headerTextColor, probe
     list_header_foreground: srgb8(0x0000_00d8),
     // `scrollbar.thumb` fill, legacy style: measured/macos-rows.md MAC-CTL-10.4:
-    // #c2c2c2, opaque over the opaque track #fafafa, so the knob's own alpha is not seen (measured, os-probe run 45252258079, macOS 15, Reduce
-    // Transparency off, `*.normal.scroller_knob_legacy` `fill`)
+    // #c2c2c2, opaque over the opaque track #fafafa, so the knob's own alpha is not seen
+    // (measured, os-probe run 45252258079, macOS 15, Reduce Transparency off,
+    // `*.normal.scroller_knob_legacy` `fill`)
     scrollbar_thumb_legacy: srgb8(0xc2c2_c2ff),
     // `scrollbar.thumb` HOVER and PRESSED fill, legacy style: measured/macos-rows.md MAC-34.4:
     // #7d7d7d, hovered and held
