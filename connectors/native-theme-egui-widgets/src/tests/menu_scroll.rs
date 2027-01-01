@@ -646,6 +646,44 @@ fn without_qmenu_a_tall_menus_rows_are_whole() -> TestResult {
     Ok(())
 }
 
+/// GN-89.15: Page Down, End, Page Up and Home scroll GTK's menu longer than its window, a page by
+/// 0.9 of what shows, and leave its current row. Without them the rows would stay; read as a
+/// `QMenu`'s, they would move the focus.
+#[test]
+fn the_page_keys_scroll_a_tall_gtk_menu() -> TestResult {
+    use native_theme_egui::egui::Key;
+    let theme = patched_theme(
+        Preset::Adwaita,
+        "[widgets.menu]\ninteraction = \"gtk_popover_menu\"\n",
+    );
+    let mut menu = Menu::open(&theme)?;
+    assert_eq!(menu.focused(), Some(0), "as it opens");
+    let first = menu.top()?;
+    let last = menu.rows().last().ok_or("no rows")?.bottom();
+    menu.key(Key::End)?;
+    let end = first - menu.top()?;
+    assert!(end > 0.0, "End: {end}");
+    let page = 0.9 * (last - first - end);
+    assert!(3.0 * page < end, "the case: {page} of {end}");
+    for (key, scrolled) in [
+        (Key::Home, 0.0),
+        (Key::PageDown, page),
+        (Key::PageDown, 2.0 * page),
+        (Key::PageUp, page),
+        (Key::PageUp, 0.0),
+        (Key::End, end),
+        (Key::PageDown, end),
+        (Key::PageUp, end - page),
+    ] {
+        menu.key(key)?;
+        let by = first - menu.top()?;
+        assert!((by - scrolled).abs() < 2.0, "{key:?}: {by}, not {scrolled}");
+        assert_eq!(menu.focused(), Some(0), "{key:?}");
+    }
+    assert!(menu.clicked.borrow().is_empty());
+    Ok(())
+}
+
 /// Whether the text `words` is painted within its clip.
 fn flat_shapes_seen(out: &egui::FullOutput, words: &str) -> bool {
     out.shapes.iter().any(|clipped| {

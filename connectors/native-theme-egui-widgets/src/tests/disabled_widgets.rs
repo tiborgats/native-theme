@@ -444,7 +444,13 @@ fn cases() -> Vec<Case> {
                 let mut parts = field_parts(r, "5");
                 let own = |state| reads::text_color_of(&r.input.text(state));
                 let arrow = |state| r.input.step_arrow(state);
-                parts.push(mark("arrows", S::NONE, arrow, own));
+                // dimmed by an opacity alone they fade with the field too (GN-89.31)
+                let ink = |state| reads::icon_ink(&arrow(state));
+                let by_opacity = ink(S::NONE).is_some() && ink(S::NONE) == ink(S::DISABLED);
+                parts.push(mark("arrows", S::NONE, arrow, own).map(|part| Part {
+                    own: part.own.filter(|_| !by_opacity),
+                    ..part
+                }));
                 parts
             },
         )

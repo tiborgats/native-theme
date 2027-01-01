@@ -13,7 +13,7 @@ enum Do {
 }
 
 /// adwaita with the model `name` stated by a patch.
-fn model(name: &str) -> NtTheme {
+pub(super) fn model(name: &str) -> NtTheme {
     let patch = format!("[widgets.menu]\ninteraction = \"{name}\"\n");
     patched_theme(Preset::Adwaita, &patch)
 }
@@ -128,7 +128,7 @@ fn the_keys_of_an_app_kit_menu() -> TestResult {
 }
 
 /// The row that has the focus.
-fn focused(bar: &Bar) -> Option<&'static str> {
+pub(super) fn focused(bar: &Bar) -> Option<&'static str> {
     let rows = bar.rows.borrow();
     let row = rows.iter().find(|(_, row)| row.has_focus());
     row.map(|(words, _)| *words)
@@ -142,7 +142,7 @@ fn release(bar: &Bar, key: Key) {
     }
 }
 
-fn event(key: Key, pressed: bool, modifiers: egui::Modifiers) -> egui::Event {
+pub(super) fn event(key: Key, pressed: bool, modifiers: egui::Modifiers) -> egui::Event {
     egui::Event::Key {
         key,
         physical_key: None,
@@ -317,6 +317,10 @@ fn an_open_menus_keys_go_to_nothing_behind_it() {
             (Key::ArrowDown, egui::Modifiers::SHIFT),
             (Key::ArrowDown, egui::Modifiers::CTRL),
         ] {
+            if name == "gtk_popover_menu" && (key == Key::Tab || modifiers.ctrl) {
+                // Down there (GN-89.15, GN-89.16)
+                continue;
+            }
             let _ = bar.step(vec![event(key, true, modifiers)]);
             let seen = bar.ctx.input(|i| i.key_pressed(key));
             assert!(!seen, "{name}: {key:?} with {modifiers:?}");

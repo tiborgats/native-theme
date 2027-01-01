@@ -6,12 +6,13 @@
 use native_theme_egui::ThemeAtlas;
 use native_theme_egui::egui::containers::menu::{MenuState, SubMenu as EguiSubMenu};
 use native_theme_egui::egui::text_edit::TextEditState;
-use native_theme_egui::egui::{self, Event, Id, Key};
+use native_theme_egui::egui::{self, Event, FocusDirection, Id, Key};
 use native_theme_egui::native_theme::{MenuInteraction, ResolvedTheme, WidgetState};
 
-use super::{Drawn, Row, behind, pressed};
+use super::{Drawn, Row, behind, gtk, pressed};
 use crate::keyboard;
-use crate::menu::mnemonic;
+use crate::keys::take_repeats;
+use crate::menu::{mnemonic, scroll};
 
 /// Whose menu it is, where it is not Qt's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,10 +112,12 @@ pub(in crate::menu) fn say(ctx: &egui::Context, menu: Id, row: Id, words: String
 
 /// The keys of this pass in `menu` under `model` that egui's menus lack, taken once a pass by its
 /// first row that can be chosen; those it acts on are used. Escape closes the menus, as egui's
-/// does; in WinUI's submenu it closes that one alone (E52). AppKit's Down stays on the last row (F2I-11.1, MENUS-4.7), and so does
-/// Up on the first; a letter goes to the first row that begins with it (F2I-11.2), under the
-/// others to the row whose mnemonic it is. WinUI's Enter and Space run a row at their release
-/// ([`run_at_release`]). Left on a row of a menu no row opened does nothing, where egui's gives
+/// does; in WinUI's submenu it closes that one alone (E52). GTK's moves by more keys than the
+/// arrows ([`gtk::step`]), and Home, End and the page keys scroll it ([`scroll::by_keys`]).
+/// AppKit's Down stays on the last row (F2I-11.1, MENUS-4.7), and so does Up on the first; a
+/// letter goes to the first row that begins with it (F2I-11.2), under the others to the row whose
+/// mnemonic it is. GTK's Enter and Space act once however long they are held, and WinUI's run a
+/// row at their release ([`run_at_release`]). Left on a row of a menu no row opened does nothing, where egui's gives
 /// the focus to what opened it. While the focus is on none of the menus' rows Down goes to the
 /// first row and Up to the last, as egui's do.
 pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model, now: u64) {
@@ -122,6 +125,10 @@ pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model, now: u64) {
     let drawn = Drawn::of(ctx);
     let deepest = MenuState::from_id(ctx, menu, |state| state.open_item).is_none();
     let submenu = is_submenu(ctx, menu);
+    if model == Model::Gtk && free(ui) {
+        // the key that opened the menu, or ran a row, and is still held
+        let _ = take_repeats(ctx);
+    }
     if model == Model::WinUi && submenu && deepest && pressed(ui, Key::Escape) {
         super::close_submenu(ui, &drawn, menu, now);
         return;
@@ -147,6 +154,12 @@ pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model, now: u64) {
     let events = keyboard::events(ctx);
     let taken_out = events.iter().filter(|(_, left)| !left);
     let dropped: Vec<Event> = taken_out.map(|(event, _)| event.clone()).collect();
+    let step = if model == Model::Gtk {
+        scroll::by_keys(ui, &dropped);
+        gtk::step(&dropped)
+    } else {
+        None
+    };
     if let Some(at) = at {
         for (key, stays) in [
             (Key::ArrowUp, model == Model::AppKit && at == 0),
@@ -157,13 +170,18 @@ pub(super) fn keys(ui: &egui::Ui, menu: Id, model: Model, now: u64) {
             (Key::ArrowLeft, !submenu),
         ] {
             if stays && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key)) {
-                ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
+                ctx.memory_mut(|m| m.move_focus(FocusDirection::None));
             }
         }
+        if let Some(step) = step {
+            // egui moves the focus by it at the menu's end, as by the arrow alone
+            ctx.memory_mut(|m| m.move_focus(step));
+        }
     } else {
-        let to = if keyboard::presses(&dropped, Key::ArrowDown) {
+        let asks = |key, way| keyboard::presses(&dropped, key) || step == Some(way);
+        let to = if asks(Key::ArrowDown, FocusDirection::Down) {
             rows.first().map(|row| row.row)
-        } else if keyboard::presses(&dropped, Key::ArrowUp) {
+        } else if asks(Key::ArrowUp, FocusDirection::Up) {
             rows.last().map(|row| row.row)
         } else {
             // a click on a title and a submenu that closed have left no row the focus: it stays
@@ -334,6 +352,7 @@ pub(super) fn opened(ui: &egui::Ui, (menu, id): (Id, Id), model: Model, now: u64
         d.remove::<(Id, Key)>(held);
         d.remove::<Id>(left_at_key(menu));
     });
+    gtk::forget_left(ctx);
     let submenu = is_submenu(ctx, menu);
     if !submenu {
         behind::watch(ctx);

@@ -16,9 +16,11 @@ use native_theme_egui::native_theme::WidgetState;
 use super::mnemonic::{self, MenuMove};
 
 mod behind;
+mod gtk;
 mod walked;
 
-pub(super) use behind::{shows, watch};
+pub(super) use behind::{asked, shows, shows_of_title, watch};
+pub(super) use gtk::let_go;
 pub(super) use walked::{Model, back_from, say, use_keys, use_rows_keys};
 
 /// A row of a menu, as the last two passes drew it.
@@ -177,8 +179,8 @@ fn swapped_key() -> Id {
 /// Left as Right and Right as Left, so that Left opens a submenu and Right closes it (K246).
 ///
 /// `model` says whose menu it is where it is not Qt's: GTK's and AppKit's have the one row too,
-/// which the pointer's move carries along (GN-84.7, MENUS-4.7), GTK's until it comes to another
-/// row, so that a menu's first row stays lit under a pointer that only stirs; WinUI's pointer
+/// which the pointer's move carries along (GN-84.7, MENUS-4.7); where it leaves the row for no
+/// other, AppKit's has none, and GTK's keeps it unlit for the keys ([`gtk::look`]); WinUI's pointer
 /// lights a row and moves no focus ([`walked::look`]). Each has its own keys ([`walked::keys`]),
 /// and leaves the focus to a text field alone ([`walked::free`]).
 pub(super) fn state(
@@ -230,10 +232,13 @@ pub(super) fn state(
     let hovered = state.contains(WidgetState::HOVER);
     let moved = ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO);
     if state.intersects(focus) {
+        if model == Some(Model::Gtk) {
+            return gtk::look(ui, id, state);
+        }
         if rtl && model.is_none() {
             swap_sides(ui, now);
         }
-        if moved && !hovered && model != Some(Model::Gtk) && pointer_in(ui) {
+        if moved && !hovered && pointer_in(ui) {
             ctx.memory_mut(|m| m.surrender_focus(id));
             return state.difference(focus);
         }
@@ -532,6 +537,14 @@ pub(super) struct Bar {
 /// [`BarTitle::empty`]: super::BarTitle::empty
 type Place = (Id, f32, bool);
 
+/// The title at `place`, of this pass or the one before.
+fn title_of(ctx: &egui::Context, (at, _, empty): Place) -> Option<Id> {
+    let drawn = Drawn::of(ctx);
+    let mut titles = drawn.titles.iter().chain(&drawn.last_titles);
+    let title = titles.find(|id| id.with("popup") == at).copied();
+    title.or(empty.then_some(at))
+}
+
 /// The titles of a bar that can be opened or lit, of a pass and of the one before.
 #[derive(Clone, Debug, Default)]
 struct Titles {
@@ -738,13 +751,16 @@ impl Bar {
     }
 
     /// The titles of the bar that can be opened or lit, as the pass before drew them, from the
-    /// left, from the right on the side of `way` Left.
+    /// left, from the right on the side of `way` Left. Under GTK's model Right goes from a title to
+    /// the one after it, from right to left too, where that one stands at its left (GN-89.18).
     fn titles(self, ui: &egui::Ui, way: Way) -> Vec<Place> {
         let mut titles = ui
             .data(|d| d.get_temp::<Titles>(self.id))
             .unwrap_or_default()
             .last;
-        titles.sort_by(|(_, a, _), (_, b, _)| a.total_cmp(b));
+        if Model::in_ctx(ui.ctx()) != Some(Model::Gtk) {
+            titles.sort_by(|(_, a, _), (_, b, _)| a.total_cmp(b));
+        }
         if way == Way::Left {
             titles.reverse();
         }
@@ -914,22 +930,50 @@ impl Bar {
         }
     }
 
-    /// The keys of a title of WinUI's closed bar, `title` its response of the pass before, where
-    /// it has the focus: Down opens its menu, as egui opens it at Enter and Space, and nothing
-    /// where it has no entries (`empty`); Left and Right give the focus to the title at that side,
-    /// one with no entries too, round the bar's ends (windows.md E55, E116).
-    pub(super) fn win_ui_keys(self, ui: &egui::Ui, title: &egui::Response, empty: bool) {
+    /// The keys of a title of GTK's and WinUI's closed bar, `title` its response of the pass
+    /// before, where it has the focus: Down opens its menu, as egui opens it at Enter and Space,
+    /// and nothing where it has no entries (`empty`); Left and Right give the focus to the title at
+    /// that side, one with no entries too, round the bar's ends (windows.md E55, E116). Under GTK's
+    /// Up opens it too and Escape leaves the title the focus (GN-89.23, GN-89.24); and where no
+    /// title has it F10 gives it to the bar's first, whichever title asks (GN-89.22).
+    pub(super) fn title_keys(self, ui: &egui::Ui, title: &egui::Response, empty: bool) {
         let ctx = ui.ctx();
-        if !title.has_focus() || crate::popups::any_open(ctx) {
+        if crate::popups::any_open(ctx) {
             return;
+        }
+        let gtk = Model::in_ctx(ctx) == Some(Model::Gtk);
+        if gtk && pressed(ui, Key::F10) {
+            ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::F10));
+            let focused = ui.memory(|m| m.focused());
+            let on_title = focused.is_some_and(|id| Drawn::of(ctx).title(id));
+            let first = self.titles(ui, Way::Right).first().copied();
+            if let Some(first) = first.filter(|_| !on_title).and_then(|at| title_of(ctx, at)) {
+                self.focus(ui, first);
+            }
+            return;
+        }
+        if !title.has_focus() {
+            return;
+        }
+        if gtk {
+            let escape = egui::EventFilter {
+                escape: true,
+                ..Default::default()
+            };
+            ctx.memory_mut(|m| m.set_focus_lock_filter(title.id, escape));
         }
         let place = if empty {
             title.id
         } else {
             egui::Popup::default_response_id(title)
         };
-        if pressed(ui, Key::ArrowDown) {
-            ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::ArrowDown));
+        let opens = if pressed(ui, Key::ArrowDown) {
+            Some(Key::ArrowDown)
+        } else {
+            Some(Key::ArrowUp).filter(|up| gtk && pressed(ui, *up))
+        };
+        if let Some(key) = opens {
+            ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
             ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None));
             if !empty {
                 self.open(ui, place);
@@ -937,21 +981,16 @@ impl Bar {
         } else if let Some(way) = Self::take_arrow(ui) {
             let titles = self.titles(ui, way);
             let after = titles.iter().skip_while(|(id, ..)| *id != place).nth(1);
-            let drawn = Drawn::of(ctx);
-            let next = after.or(titles.first()).and_then(|(next, _, empty)| {
-                let titles = drawn.titles.iter().chain(&drawn.last_titles);
-                let popup_of = |id: &Id| id.with("popup") == *next;
-                titles.copied().find(popup_of).or(empty.then_some(*next))
-            });
-            match next {
+            let next = after.or(titles.first()).copied();
+            match next.and_then(|next| title_of(ctx, next)) {
                 Some(next) => self.focus(ui, next),
                 None => ctx.memory_mut(|m| m.move_focus(egui::FocusDirection::None)),
             }
         }
     }
 
-    /// Gives the focus to the title `title` of WinUI's bar at a key, which egui moves it by no
-    /// more; a pointer that rests on another title opens nothing then, until it moves.
+    /// Gives the focus to the title `title` of GTK's or WinUI's bar at a key, which egui moves it
+    /// by no more; a pointer that rests on another title opens nothing then, until it moves.
     fn focus(self, ui: &egui::Ui, title: Id) {
         ui.data_mut(|d| d.insert_temp(self.by_key(), true));
         ui.memory_mut(|m| {

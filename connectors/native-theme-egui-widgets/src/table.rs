@@ -37,7 +37,7 @@ use native_theme_egui::{
 use crate::indicator::{
     Outline, clip_box, inset, item_focus_shapes, line_inset, under_line, under_side_line,
 };
-use crate::row_walk::Walk;
+use crate::row_walk::{Walk, at_release};
 use crate::{fade, layers, marks, motion, popups, reads, scope, small_parts, text, views};
 
 /// A column's sort, which a sorted title shows ([`Look::title`]).
@@ -82,6 +82,7 @@ pub struct Table<'a> {
     selection: Option<Selection>,
     select: Option<Vec<usize>>,
     list: bool,
+    told: Option<usize>,
     disabled: Option<Vec<usize>>,
     words: Option<Box<dyn Fn(usize) -> String + 'a>>,
 }
@@ -90,6 +91,13 @@ impl<'a> Table<'a> {
     /// The table as a list view's body ([`crate::list::List`]): its keys a `QListWidget`'s.
     pub(crate) fn list_view(mut self) -> Self {
         self.list = true;
+        self
+    }
+
+    /// The first row the application of a list shows selected ([`crate::list::List::selected`]),
+    /// laid or not: the one Tab into a `GtkListBox` goes to (GN-89.7).
+    pub(crate) fn told_selected(mut self, row: Option<usize>) -> Self {
+        self.told = row;
         self
     }
 
@@ -120,6 +128,7 @@ impl<'a> Table<'a> {
             selection: None,
             select: None,
             list: false,
+            told: None,
             disabled: None,
             words: None,
         }
@@ -237,12 +246,19 @@ impl<'a> Table<'a> {
     /// keeps them too: a key that selects selects its row alone; the left button, at the release
     /// under GTK's (GN-29) and WinUI's (E40) and at the press under AppKit's (MAC-57.22), the
     /// same, and where several may be selected with Command the row turned over and with Shift
-    /// the range (F2I-3.4; on GNOME not measured). Under WinUI's Ctrl with a click or Space turns
+    /// the range (F2I-3.4). Under GTK's a table, as a `GtkColumnView`, and a list of several rows,
+    /// as a `GtkListView`, where several may be selected turn the row over at Ctrl with a click,
+    /// Space and Ctrl+Space, and take the range from the anchor in place of the rest at Shift
+    /// with a click or a key that moves, a Ctrl+Shift+click adding it; Shift+Space adds the row,
+    /// Ctrl+A selects every row and Ctrl+Shift+A none (GN-89.3, GN-89.4, GN-89.6, GN-89.8); Enter
+    /// activates the row and leaves the selection ([`Look::activated`]). Under WinUI's Ctrl with a click or Space turns
     /// the row over, where one row is selected too, and where several may be, Shift with a click
     /// or a key that moves selects the range from the anchor, the rest kept only with Ctrl held,
     /// and Ctrl+A every row, or none where every one is selected (E38, E40, E43). Columns are
-    /// left to the application there. Without a stated model the application's `selected`
-    /// stands, as without it.
+    /// left to the application there. Under the three a theme that states `list.selects_at_press`
+    /// has the left button select at its press or at its release as it says, whatever the model's
+    /// own moment, and `false` draws the held row as at rest (macOS 27, MAC-57.22). Without a
+    /// stated model the application's `selected` stands, as without it.
     pub fn selection(mut self, selection: Selection) -> Self {
         self.selection = Some(selection);
         self
@@ -460,6 +476,7 @@ impl<'a> Table<'a> {
             selection,
             select,
             list,
+            told,
             disabled,
             words,
         } = self;
@@ -474,6 +491,7 @@ impl<'a> Table<'a> {
             sort_indicator,
             selection,
             list,
+            told,
             fade: fade::outer_fade(ui),
             words: words.as_deref(),
         };
@@ -546,6 +564,8 @@ struct Given<'a> {
     selection: Option<Selection>,
     /// [`Table::list_view`].
     list: bool,
+    /// [`Table::told_selected`].
+    told: Option<usize>,
     /// The fade the disabled `Ui` the table is in gave its painter ([`fade::outer_fade`]).
     fade: Option<(f32, f32)>,
     /// [`Table::row_text`].
@@ -897,6 +917,8 @@ struct Cursor {
     current: Option<(usize, usize)>,
     /// Whether the view held the focus.
     focused: bool,
+    /// Whether its own stop or a cell of its body has held it since its rows were last replaced.
+    entered: bool,
     /// Whether the pointer went down on the view: a press gives it the focus, and chooses the
     /// cell it lands on where it lands on one.
     pressed: bool,
@@ -1556,7 +1578,10 @@ fn show_themed<R>(
     // Qt's model of the view where the theme states it ([`qt_item_view`]), or GTK's, AppKit's or
     // WinUI's ([`Walk`]); else press-only
     let qt = qt_item_view(r);
-    let walk = Walk::of_list(r);
+    let walk = Walk::of_list(
+        r,
+        !given.list || given.selection.is_some_and(Selection::several),
+    );
     let takes_focus = r.list.takes_focus_at_press;
     // a disabled view takes the pointer's look under Qt's model alone, as its rows ([`Rows::lay`])
     if (qt || ui.is_enabled()) && before.is_some_and(|rect| ui.rect_contains_pointer(rect)) {
@@ -1638,6 +1663,7 @@ fn show_themed<R>(
     }
     if replaced {
         picked = select::Kept::default();
+        cursor.entered = false;
         cursor.release = None;
         cursor.pressed_row = None;
         cursor.presses.forget_items();
@@ -1654,23 +1680,27 @@ fn show_themed<R>(
     }
     // under the models of GTK, AppKit and WinUI the keys start from the row shown selected where
     // none is current, and under AppKit's, whose focus has no row of its own, wherever the
-    // application selected one while the view had no focus; under WinUI's Tab into the list goes
-    // to the selected row (E41)
+    // application selected one while the view had no focus; under WinUI's and in a `GtkListBox`
+    // Tab into the list goes to the selected row (E41, GN-89.7)
     let shown_id = keep.with("shown");
-    let shown_before = ctx
-        .data(|d| d.get_temp::<Option<usize>>(shown_id))
-        .flatten()
-        .filter(|_| walk.is_some() && mode.is_none() && !replaced)
-        .and_then(|row| {
-            let mut changes = changes.iter();
-            changes.try_fold(row, |row, change| change.moved(row))
-        })
-        .filter(|row| *row < rows);
+    let shown_before = if walk == Some(Walk::Gtk) && given.list && mode.is_none() {
+        // a row out of view too, which no pass may have laid yet
+        given.told
+    } else {
+        ctx.data(|d| d.get_temp::<Option<usize>>(shown_id))
+            .flatten()
+            .filter(|_| walk.is_some() && mode.is_none() && !replaced)
+            .and_then(|row| {
+                let mut changes = changes.iter();
+                changes.try_fold(row, |row, change| change.moved(row))
+            })
+    }
+    .filter(|row| *row < rows);
     let shown_first = shown_before.or(picked.set.first().copied());
     let unheld = held.is_none()
         && match walk {
             Some(Walk::AppKit) => shown_before.is_some(),
-            Some(Walk::WinUi) => shown_first.is_some(),
+            Some(Walk::WinUi | Walk::Gtk) => shown_first.is_some(),
             _ => false,
         };
     if walk.is_some() && (cursor.current.is_none() || unheld) {
@@ -1684,9 +1714,17 @@ fn show_themed<R>(
     let holder = held
         .filter(|&held| held == stop || kept.body.is_some_and(|body| parent(held) == Some(body)))
         .filter(|_| qt || walk.is_some());
-    if walk == Some(Walk::WinUi) && holder.is_some() && cursor.current.is_none() {
-        // with no row selected Tab and Shift+Tab go to the row that had the focus last, which
-        // stays current, where none had it to the first enabled one (E107)
+    // the focus that comes to a `GtkListView` or a `GtkColumnView` otherwise than by a press goes
+    // to its first row, whatever is selected, where it had none before (GN-89.7)
+    let first_focus = walk == Some(Walk::GtkView)
+        && holder.is_some()
+        && !kept.pressed
+        && (!cursor.entered || gone && cursor.current.is_none());
+    cursor.entered |= holder.is_some();
+    let unplaced = walk == Some(Walk::WinUi) && holder.is_some() && cursor.current.is_none();
+    if unplaced || first_focus {
+        // in WinUI's with no row selected Tab and Shift+Tab go to the row that had the focus
+        // last, which stays current, where none had it to the first enabled one (E107)
         let first = (0..rows).find(|row| !disabled_rows.contains(row));
         cursor.current = first.map(|row| (row, 0));
     }
@@ -1729,15 +1767,38 @@ fn show_themed<R>(
     if walk.is_some() && !keyed {
         walked::end_word(&ctx, typed);
     }
+    // the view taking the focus otherwise than by a press
+    let gained = focused && !kept.focused && !kept.pressed;
+    let mut activated = None;
     let (mut stepped, chosen, left) = if let Some(walk) = walk.filter(|_| keyed) {
+        // Tab into a `GtkListBox` of no selected row goes to its first enabled one, Shift+Tab to
+        // the last, which is then selected (GN-89.7)
+        let mut entered = walked::Keys::default();
+        if walk == Walk::Gtk && gained && shown_first.is_none() {
+            let live = |row: &usize| !disabled_rows.contains(row);
+            let row = match ctx.memory(egui::Memory::focused_via) {
+                Some(egui::FocusDirection::Next) => (0..rows).find(live),
+                Some(egui::FocusDirection::Previous) => (0..rows).rfind(live),
+                _ => None,
+            };
+            if let Some(row) = row {
+                entered.chose(&mut cursor, row);
+            }
+        }
         let typed = (typed, given.words);
         let held = (rows, disabled_rows.as_slice(), several);
         let keys = walked::take(ui, &mut cursor, walk, held, typed);
         if keys.shown.is_some() {
             cursor.reveal = keys.shown;
         }
+        activated = keys.activated;
+        acts.extend(entered.acts);
         acts.extend(keys.acts);
-        (keys.stepped, keys.chosen, keys.left)
+        (
+            entered.stepped || keys.stepped,
+            keys.chosen.or(entered.chosen),
+            keys.left,
+        )
     } else if keyed {
         let acts = (mode.is_some().then_some(&mut acts), several);
         take_keys(
@@ -1795,7 +1856,6 @@ fn show_themed<R>(
     // row that is not disabled current, its first cell, unselected (kde-more.md K271 (1), K275
     // (2): KDE's list; KDE's table makes none current where its first row is disabled, a defect
     // not copied); a press on a row chooses it, one elsewhere leaves none
-    let gained = focused && !kept.focused && !kept.pressed;
     if qt && gained && cursor.current.is_none() {
         let first = (0..rows).find(|row| !disabled_rows.contains(row));
         cursor.current = first.map(|row| (row, 0));
@@ -1827,12 +1887,20 @@ fn show_themed<R>(
     }
     let row_now = cursor.current.map(|(row, _)| row);
     cursor.chosen = cursor.chosen.filter(|&(row, _)| Some(row) == row_now);
-    cursor.follow =
-        held.is_some() && row_now.is_some() && (cursor.follow || stepped || gained && by_key);
+    cursor.follow = held.is_some()
+        && row_now.is_some()
+        && (cursor.follow || stepped || gained && by_key || first_focus);
     // WinUI's row that takes the focus is scrolled into view (windows.md E35), where KDE's view
-    // scrolls nothing as Tab enters it (K355)
+    // scrolls nothing as Tab enters it (K355); GTK's only from out of it, so that the keys start
+    // in sight (not measured; one shown in part moved nothing, GN-37)
+    let unlaid = |row: &usize| {
+        kept.laid
+            .is_some_and(|(first, last)| !(first..=last).contains(row))
+    };
     if gained && walk == Some(Walk::WinUi) {
         cursor.reveal = cursor.reveal.or(row_now);
+    } else if gained && walk == Some(Walk::Gtk) || first_focus {
+        cursor.reveal = cursor.reveal.or(row_now.filter(unlaid));
     }
     // a press on a row scrolls nothing; the double-click interval and 100 ms after it
     // (`timings.row_reveal_wait_ms()`, counted from the press, each press on a row starting it
@@ -2146,6 +2214,7 @@ fn show_themed<R>(
             cursor: Cell::new(Cursor {
                 current: cursor.current,
                 focused,
+                entered: cursor.entered,
                 body: kept.body,
                 rows_key: given.rows_key,
                 chosen: cursor.chosen,
@@ -2164,6 +2233,8 @@ fn show_themed<R>(
             qt,
             walk,
             takes_focus,
+            at_release: !qt && at_release(r.list.selects_at_press, walk),
+            held_at_rest: !qt && r.list.selects_at_press == Some(false),
             shown_row: Cell::new(None),
             reveal_wait: views::reveal_wait(&r.timings)
                 .filter(|_| qt || walk == Some(Walk::AppKit)),
@@ -2189,6 +2260,7 @@ fn show_themed<R>(
             by_removal,
             by_press: Cell::new(None),
             by_release: Cell::new(None),
+            activated: Cell::new(activated),
             pressing,
             #[cfg(test)]
             drawn_pressed: RefCell::new(Vec::new()),
@@ -3753,6 +3825,11 @@ pub struct Look {
     walk: Option<Walk>,
     /// Whether a press on a row gives the view the focus (`list.takes_focus_at_press`).
     takes_focus: Option<bool>,
+    /// Whether the left button chooses at its release where the view runs no Qt model
+    /// ([`at_release`]), and whether a held row is drawn as at rest, as a theme that states
+    /// `list.selects_at_press` `false` has it.
+    at_release: bool,
+    held_at_rest: bool,
     /// The first row the application showed selected of those this pass laid.
     shown_row: Cell<Option<usize>>,
     /// How long the wait a press on a row starts lasts, in seconds ([`Cursor::wait`],
@@ -3770,6 +3847,8 @@ pub struct Look {
     /// The row a left press left to its release, released on it this pass
     /// ([`Look::chosen_by_release`]).
     by_release: Cell<Option<usize>>,
+    /// The row a key or a click activated this pass ([`Look::activated`]).
+    activated: Cell<Option<usize>>,
     /// The table's model of its presses in this pass ([`PointerStep`]).
     pressing: Pressing,
     /// The rows drawn `PRESSED` this pass ([`Look::drawn_pressed`]).
@@ -3999,9 +4078,9 @@ impl Look {
     }
 
     /// Whether `held` at a click turns the row's selection over under [`Walk`]'s models: Ctrl
-    /// under WinUI's (E40), Command.
+    /// under WinUI's (E40) and GTK's view (GN-89.8), Command.
     fn adds(&self, held: egui::Modifiers) -> bool {
-        held.command || self.walk == Some(Walk::WinUi) && held.ctrl
+        held.command || matches!(self.walk, Some(Walk::WinUi | Walk::GtkView)) && held.ctrl
     }
 
     ///A cell's index in the application's order from its place, from the left, among a row's
@@ -4105,12 +4184,15 @@ impl Look {
             qt: false,
             walk: None,
             takes_focus: None,
+            at_release: false,
+            held_at_rest: false,
             shown_row: Cell::new(None),
             reveal_wait: None,
             body_top: Cell::new(None),
             by_removal: None,
             by_press: Cell::new(None),
             by_release: Cell::new(None),
+            activated: Cell::new(None),
             pressing: Pressing::default(),
             #[cfg(test)]
             drawn_pressed: RefCell::new(Vec::new()),
@@ -4272,7 +4354,8 @@ impl Look {
     }
 
     /// Whether the table keeps its selection itself: given [`Table::selection`] where the theme
-    /// states `list.interaction` `QtItemView`; where not, the application's `selected` stands.
+    /// states `list.interaction` `QtItemView`, and one of rows under `GtkListBox`, `NsTableView`
+    /// and `WinUiListView`; where not, the application's `selected` stands.
     #[must_use]
     pub fn keeps_selection(&self) -> bool {
         self.mode.is_some()
@@ -4280,8 +4363,8 @@ impl Look {
 
     /// The rows the table keeps selected ([`Table::selection`] `Row` or `Rows`), by their
     /// `TableRow::index`, as this pass leaves them, from the first: read once the body is laid,
-    /// a press's choice included. None where the table selects columns or nothing, keeps no
-    /// selection, or the theme states no Qt item view.
+    /// a press's choice included. None where the table selects columns or nothing or keeps no
+    /// selection ([`Self::keeps_selection`]).
     #[must_use]
     pub fn selected_rows(&self) -> Vec<usize> {
         match self.mode {
@@ -4413,7 +4496,9 @@ impl Look {
     /// key's click ([`Rows::clicked_by_key`]) and an assistive technology's (an AccessKit
     /// `Click`, which egui reports as a click by no button) still choose. All that where the theme
     /// states `list.interaction` `QtItemView`; where it states none, the row a left press went
-    /// down on, whatever its selection and the press before. Of several presses in one pass
+    /// down on, whatever its selection and the press before, but none where it states
+    /// `list.selects_at_press` `false`, nor under a model that chooses at the release
+    /// ([`Look::chosen_by_release`]). Of several presses in one pass
     /// (a slow frame), the last; where the pass holds [`Look::chosen_by_release`] too, the
     /// release came before this press. `None` in every other pass, on a disabled row and
     /// without an atlas.
@@ -4455,11 +4540,24 @@ impl Look {
     /// and [`Look::chosen_by_press`] both, the release came first. The pressed row is drawn
     /// pressed at its new place where rows were inserted or reordered during the hold, and a
     /// release over it there chooses it, its row's response reporting the click (not
-    /// measured). `None` in every other pass, where the theme states no `list.interaction` and
-    /// without an atlas.
+    /// measured). Where the theme runs no Qt view, the row a left click ended on, under a model
+    /// that chooses at the release or `list.selects_at_press` `false`. `None` in every other pass
+    /// and without an atlas.
     #[must_use]
     pub fn chosen_by_release(&self) -> Option<usize> {
         self.by_release.get()
+    }
+
+    /// The row activated in this pass, read once the body is laid: what an application opens,
+    /// beside what it selects. Under `list.interaction` `GtkListBox` alone: in a
+    /// [`List`](crate::list::List) of one selectable row, by Space, Enter or a click, each of
+    /// which selects it too (GN-89.4, GN-89.5, GN-89.8); in a list of several and in a table by
+    /// Enter, which leaves the selection as it was (GN-89.5), a click activating none there
+    /// (GN-89.8). A key held down activates it once. `None` in every other pass and under every
+    /// other model, whose double click is [`Look::double_clicked`].
+    #[must_use]
+    pub fn activated(&self) -> Option<usize> {
+        self.activated.get()
     }
 
     /// The current item as the body left it this pass, its row and its column.
@@ -6059,11 +6157,11 @@ impl Rows<'_> {
             });
             let button = button.filter(|_| held || tapped);
             if let Some(button) = button {
-                let chose = button == Primary && !self.look.walk.is_some_and(Walk::at_release);
+                let chose = button == Primary && !self.look.at_release;
                 self.look.by_press.set(Some((index, button, chose)));
             }
             if !disabled {
-                self.walked_press(index, &response, button);
+                self.walked_press(index, &mut response, button);
             }
             OnRow {
                 held,
@@ -6271,7 +6369,7 @@ impl Rows<'_> {
         if hovered {
             state = state.union(WidgetState::HOVER);
         }
-        if held {
+        if held && !self.look.held_at_rest {
             state = state.union(WidgetState::PRESSED);
             #[cfg(test)]
             self.look.drawn_pressed.borrow_mut().push(index);
@@ -6517,12 +6615,15 @@ impl Rows<'_> {
     /// the row's selection over by: a key's choice as the key was pressed, which a body that lays
     /// the rows in view alone reports in a later pass, where it lays the row; a press's as the
     /// pass holds it (`Modifiers::ctrl`; WinUI's too, E40), under AppKit's model with Command,
-    /// which adds the row (F2I-3.4; `Modifiers::command`). Where the theme states none of these
-    /// models (`list.interaction`), `false`: egui's own widgets turn nothing over at Ctrl.
+    /// which adds the row (F2I-3.4; `Modifiers::command`). Under GTK's (`GtkListBox`) at
+    /// Ctrl+Space in a [`List`](crate::list::List) alone (GN-89.4): Ctrl turns no row over at a
+    /// click where one is selected at a time (GN-89.8), and several are the table's to keep
+    /// ([`Table::selection`]). Where the theme states none of these models
+    /// (`list.interaction`), `false`: egui's own widgets turn nothing over at Ctrl.
     pub fn clicked_with_ctrl(&self, response: &egui::Response) -> bool {
         self.key_click(response).unwrap_or_else(|| {
             let held = response.ctx.input(|i| i.modifiers);
-            let walked = self.look.walk.is_some_and(|walk| walk != Walk::Gtk);
+            let walked = self.look.walk.is_some_and(|walk| !walk.gtk());
             self.look.qt && held.ctrl || walked && self.look.adds(held)
         })
     }

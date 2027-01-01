@@ -9,13 +9,27 @@ use native_theme_egui::native_theme::{ResolvedTheme, SidebarInteraction};
 
 use crate::keyboard;
 
+mod gtk;
 mod list_view;
 
 /// Whose keys a view has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Walk {
-    /// GTK 4's `GtkListBox` (GN-29; the side bar's GN-83.19).
+    /// GTK 4's `GtkListBox` of one selectable row (GN-29, GN-89).
+    #[cfg_attr(
+        not(feature = "tables"),
+        allow(dead_code, reason = "a list is one of the tables")
+    )]
     Gtk,
+    /// GTK 4's `GtkListView` and `GtkColumnView`: a list of several selectable rows and a table
+    /// (GN-89).
+    #[cfg_attr(
+        not(feature = "tables"),
+        allow(dead_code, reason = "a list is one of the tables")
+    )]
+    GtkView,
+    /// libadwaita's `AdwSidebar` (GN-83.19, GN-89.13, GN-89.14).
+    GtkPane,
     /// AppKit's `NSTableView` and `NSOutlineView` (F2I-3).
     AppKit,
     /// WinUI's `ListView` (E35 to E44).
@@ -51,16 +65,25 @@ pub(crate) enum Did {
     Focus(usize),
     /// The focus goes to the row, whose selection is turned over.
     Turn(usize),
+    /// The row the focus is on is activated, and selected too where `select`.
+    Activate { row: usize, select: bool },
+    /// The row the focus is on is selected beside the others.
+    Add(usize),
     /// The focus goes to the row, and the rows from the anchor to it are selected, the others
     /// kept where `keep`.
     Range { to: usize, keep: bool },
     /// Every row is selected, or none where every one is already.
     All,
+    /// Every row is selected, or none where `false`, whatever was.
+    Whole(bool),
     /// The view scrolls to its end, the focus and the selection as they were.
     ShowEnd,
     /// No row is left on that side: the view scrolls to its end, to its start where `false`, and
     /// the key goes on, moving no focus of egui's.
     AtEnd(bool),
+    /// No row is left on that side: the focus goes to the control after the view, before it where
+    /// `true`, the selection as it was.
+    Beyond(bool),
     /// The key is used and changes nothing.
     Nothing,
     /// The key goes on and moves no focus of egui's.
@@ -72,10 +95,13 @@ pub(crate) enum Did {
 }
 
 impl Walk {
-    /// The list's and the table's under `r`; `None` under Qt's model and where none is stated.
+    /// The list's and the table's under `r`, `view` telling a table and a list of several
+    /// selectable rows, which GTK has a widget of its own for; `None` under Qt's model and where
+    /// none is stated.
     #[cfg(feature = "tables")]
-    pub(crate) fn of_list(r: &ResolvedTheme) -> Option<Self> {
+    pub(crate) fn of_list(r: &ResolvedTheme, view: bool) -> Option<Self> {
         match r.list.interaction? {
+            ListInteraction::GtkListBox if view => Some(Self::GtkView),
             ListInteraction::GtkListBox => Some(Self::Gtk),
             ListInteraction::NsTableView => Some(Self::AppKit),
             ListInteraction::WinUiListView => Some(Self::WinUi),
@@ -86,7 +112,7 @@ impl Walk {
     /// The side bar's under `r`; `None` under Qt's model and where none is stated.
     pub(crate) fn of_sidebar(r: &ResolvedTheme) -> Option<Self> {
         match r.sidebar.interaction? {
-            SidebarInteraction::GtkListBox => Some(Self::Gtk),
+            SidebarInteraction::GtkListBox => Some(Self::GtkPane),
             SidebarInteraction::NsOutlineView => Some(Self::AppKit),
             SidebarInteraction::WinUiNavigationView => Some(Self::WinUiPane),
             _ => None,
@@ -95,15 +121,10 @@ impl Walk {
 
     /// What `key` pressed with `held` does from the row `at`, the one the focus is on.
     ///
-    /// GTK: Down, Up, Home, End, Page Down and Page Up go to a row and select it, a page the
-    /// whole rows in view less one, Shift changing nothing; with Ctrl the focus goes alone; Space
-    /// selects the focused row, with Ctrl too; Left and Right do nothing (GN-29, GN-83.19).
-    /// Measured with Ctrl: Down, Up and Space; Home, End and the page keys as those. AppKit: Down
-    /// and Up select the next and the previous row and End shows the last one, the selection kept
-    /// (F2I-3.1, F2I-3.2); the keys not measured go on. In both Tab leaves the view (an
-    /// `AdwSidebar`'s, GN-83.19; F2F-1.1), and a move past an end, or from no row, which none of
-    /// the rows measured, stays, or goes to the first row. WinUI: `list_view`; Tab leaves there
-    /// too (E41, E49).
+    /// GTK: `gtk`. AppKit: Down and Up select the next and the previous row and End shows the last
+    /// one, the selection kept (F2I-3.1, F2I-3.2); the keys not measured go on. Tab leaves the
+    /// view (F2F-1.1), and a move past an end, or from no row, which none of the rows measured,
+    /// stays, or goes to the first row. WinUI: `list_view`; Tab leaves there too (E41, E49).
     pub(crate) fn key(
         self,
         key: Key,
@@ -111,58 +132,39 @@ impl Walk {
         at: Option<usize>,
         rows: Rows<'_>,
     ) -> Did {
-        let ctrl = held.ctrl || held.command;
-        if key == Key::Tab && !ctrl && !held.alt {
-            return Did::Leaves(held.shift);
-        }
+        let leaves = key == Key::Tab && !held.ctrl && !held.command && !held.alt;
         match self {
+            Self::Gtk => return gtk::list_box(key, held, at, rows),
+            Self::GtkView => return gtk::view(key, held, at, rows),
+            Self::GtkPane => return gtk::side_bar(key, held, at, rows),
+            _ if leaves => return Did::Leaves(held.shift),
             Self::WinUi => return list_view::list(key, held, at, rows),
             Self::WinUiPane => return list_view::pane(key, held, at, rows),
-            Self::Gtk | Self::AppKit => {}
+            Self::AppKit => {}
         }
-        if held.alt || held.mac_cmd && self == Self::Gtk {
+        if held.any() {
             return Did::Passes;
         }
-        let (first, last) = (rows.first(), rows.last());
-        let page = rows.whole.saturating_sub(1).max(1);
-        let down = |by: usize| match at {
-            Some(at) => rows.after(at, at.saturating_add(by)),
-            None => first,
-        };
-        let up = |by: usize| match at {
-            Some(at) => rows.before(at, at.saturating_sub(by)),
-            None => first,
-        };
-        let to = match (self, key) {
-            (Self::Gtk, Key::Space) => return at.map_or(Did::Nothing, Did::Select),
-            (Self::Gtk, Key::ArrowLeft | Key::ArrowRight) => return Did::Nothing,
-            (Self::Gtk, Key::Home) => first,
-            (Self::Gtk, Key::End) => last,
-            (Self::Gtk, Key::PageDown) => down(page),
-            (Self::Gtk, Key::PageUp) => up(page),
-            (Self::AppKit, _) if held.any() => return Did::Passes,
-            (Self::AppKit, Key::End) => return Did::ShowEnd,
-            (_, Key::ArrowDown) => down(1),
-            (_, Key::ArrowUp) => up(1),
+        let to = match (key, at) {
+            (Key::End, _) => return Did::ShowEnd,
+            (Key::ArrowDown | Key::ArrowUp, None) => rows.first(),
+            (Key::ArrowDown, Some(at)) => rows.after(at, at.saturating_add(1)),
+            (Key::ArrowUp, Some(at)) => rows.before(at, at.saturating_sub(1)),
             _ => return Did::Passes,
         };
-        match to {
-            None => Did::Nothing,
-            Some(row) if ctrl => Did::Focus(row),
-            Some(row) => Did::Select(row),
-        }
+        to.map_or(Did::Nothing, Did::Select)
     }
 
-    /// Whether typed letters select a row (F2I-3.3; not measured on GNOME; no WinUI list reads
-    /// them, E39, E47).
+    /// Whether typed letters select a row (F2I-3.3; no GTK list does, GN-89.6, GN-89.13, and no
+    /// WinUI one reads them, E39, E47).
     pub(crate) fn finds(self) -> bool {
         self == Self::AppKit
     }
 
-    /// Whether the left button chooses at its release (GN-29; E40, E48) and not at its press, as
-    /// AppKit's on macOS 15 and 26 (MAC-57.22).
-    pub(crate) fn at_release(self) -> bool {
-        self != Self::AppKit
+    /// Whether the model is one of GTK's, whose secondary and middle buttons select nothing and
+    /// move no focus (GN-89.9, GN-89.14).
+    pub(crate) fn gtk(self) -> bool {
+        matches!(self, Self::Gtk | Self::GtkView | Self::GtkPane)
     }
 }
 
@@ -221,11 +223,22 @@ impl Rows<'_> {
     }
 }
 
+/// Whether the left button chooses at its release and not at its press: as the theme states it of
+/// the list or the side bar (`selects_at_press`, `stated`; macOS 27's `false`, MAC-57.22), else as
+/// the model `walk` does it, at the release under GTK's (GN-29) and WinUI's (E40, E48), at the
+/// press under AppKit's and in a view of no model. Qt's is the views' own.
+pub(crate) fn at_release(stated: Option<bool>, walk: Option<Walk>) -> bool {
+    match stated {
+        Some(at_press) => !at_press,
+        None => walk.is_some_and(|walk| walk != Walk::AppKit),
+    }
+}
+
 /// Whether egui moves its focus at `key` by itself (`Focus::begin_pass`).
 pub(crate) fn moves_focus(key: Key) -> bool {
     matches!(
         key,
-        Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight
+        Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight | Key::Tab
     )
 }
 
@@ -322,28 +335,12 @@ mod tests {
         }
     }
 
-    /// Every key of each model from the row 4, with its fact; the cells no row measured are left
-    /// out. Were a model's arm another's, its column would answer wrong: End selects in one and
-    /// scrolls in the other, Ctrl moves the focus alone in one.
+    /// Every key of AppKit's model from the row 4, with its fact; the cells no row measured are
+    /// left out. Were its arm GTK's, End would select.
     #[test]
-    fn each_key_does_what_its_model_measured() {
-        let (none, ctrl, shift) = (Modifiers::NONE, Modifiers::CTRL, Modifiers::SHIFT);
+    fn each_key_does_what_app_kit_measured() {
+        let (none, shift) = (Modifiers::NONE, Modifiers::SHIFT);
         for (walk, key, held, want) in [
-            // GN-29, GN-83.19
-            (Walk::Gtk, Key::ArrowDown, none, Did::Select(5)),
-            (Walk::Gtk, Key::ArrowUp, none, Did::Select(3)),
-            (Walk::Gtk, Key::ArrowDown, shift, Did::Select(5)),
-            (Walk::Gtk, Key::ArrowDown, ctrl, Did::Focus(5)),
-            (Walk::Gtk, Key::ArrowUp, ctrl, Did::Focus(3)),
-            (Walk::Gtk, Key::Home, none, Did::Select(0)),
-            (Walk::Gtk, Key::End, none, Did::Select(8)),
-            (Walk::Gtk, Key::PageDown, none, Did::Select(7)),
-            (Walk::Gtk, Key::PageUp, none, Did::Select(1)),
-            (Walk::Gtk, Key::Space, none, Did::Select(4)),
-            (Walk::Gtk, Key::Space, ctrl, Did::Select(4)),
-            (Walk::Gtk, Key::ArrowLeft, none, Did::Nothing),
-            (Walk::Gtk, Key::ArrowRight, none, Did::Nothing),
-            (Walk::Gtk, Key::Tab, none, Did::Leaves(false)),
             // F2I-3.1, F2I-3.2, F2F-1.1
             (Walk::AppKit, Key::ArrowDown, none, Did::Select(5)),
             (Walk::AppKit, Key::ArrowUp, none, Did::Select(3)),

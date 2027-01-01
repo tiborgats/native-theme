@@ -4,7 +4,7 @@
 use native_theme_egui::egui::{self, Event, Id, PointerButton};
 
 use crate::row_walk::{self, Did, Typed, Walk};
-use crate::views;
+use crate::{keys, views};
 
 use super::{Cursor, Rows, Selection, select};
 
@@ -20,6 +20,8 @@ pub(super) struct Keys {
     pub(super) chosen: Option<(usize, bool)>,
     /// What each does to a selection the table keeps, in their order.
     pub(super) acts: Vec<select::Act>,
+    /// The row the last one activated, under GTK's models.
+    pub(super) activated: Option<usize>,
     /// The row the body is to show, the current one as it was: its last, or its first.
     pub(super) shown: Option<usize>,
     /// A Tab leaves the view, a Shift+Tab where `true`.
@@ -33,6 +35,18 @@ impl Keys {
         self.stepped = true;
         self.shown = None;
         self.acts.extend(act);
+    }
+
+    /// The `row` alone is selected, by a key or as a Tab went to it.
+    pub(super) fn chose(&mut self, cursor: &mut Cursor, row: usize) {
+        let act = select::Act::Chose {
+            at: (row, 0),
+            ctrl: false,
+            shift: false,
+            from: None,
+        };
+        self.to(cursor, row, Some(act));
+        self.chosen = Some((row, false));
     }
 }
 
@@ -82,15 +96,19 @@ pub(super) fn take(
         let from = cursor.current.map(|(row, _)| row);
         let mut goes_on = false;
         match did {
-            Did::Select(row) => {
-                let act = select::Act::Chose {
-                    at: (row, 0),
-                    ctrl: false,
-                    shift: false,
-                    from: None,
-                };
-                keys.to(cursor, row, Some(act));
-                keys.chosen = Some((row, false));
+            Did::Select(row) => keys.chose(cursor, row),
+            Did::Activate { row, select } => {
+                if select {
+                    keys.chose(cursor, row);
+                }
+                // as a turn, once however long the key is held (not measured)
+                if matches!(event, Event::Key { repeat: false, .. }) {
+                    keys.activated = Some(row);
+                }
+            }
+            Did::Add(row) => {
+                let at = (row, 0);
+                keys.to(cursor, row, Some(select::Act::Space { at, ctrl: false }));
             }
             // a key held down turns the row over once
             Did::Turn(_) if matches!(event, Event::Key { repeat: true, .. }) => {}
@@ -105,6 +123,8 @@ pub(super) fn take(
                 keys.chosen = Some((to, false));
             }
             Did::All => keys.acts.push(select::Act::AllOrNone),
+            Did::Whole(true) => keys.acts.push(select::Act::All),
+            Did::Whole(false) => keys.acts.push(select::Act::Clear),
             Did::Focus(row) => keys.to(cursor, row, None),
             Did::ShowEnd => keys.shown = rows.checked_sub(1),
             Did::AtEnd(last) => {
@@ -113,7 +133,8 @@ pub(super) fn take(
             }
             Did::Nothing => {}
             Did::GoesOn => goes_on = true,
-            Did::Passes => return true,
+            // no list's nor table's model answers the last (`Walk::GtkPane`)
+            Did::Passes | Did::Beyond(_) => return true,
             Did::Leaves(back) => {
                 keys.left = Some(back);
                 return true;
@@ -141,41 +162,67 @@ impl Rows<'_> {
     /// no Qt model, `pressed` the button that went down on it in this pass. Where the theme
     /// states `list.takes_focus_at_press` true, the press gives the view the focus, and its
     /// click, at which egui takes it from another cell of the row. Under [`Walk`]'s models the
-    /// left button makes the row current and chooses it, at the release but under AppKit's
-    /// ([`Walk::at_release`]), and gives the view the focus there where the theme states nothing
-    /// of it; a row shown in part is then shown whole, at once under GTK's (GN-83.22) and WinUI's
-    /// (E42), after the theme's wait under AppKit's (MAC-48.1). Under WinUI's the right button's
-    /// release makes the row current and gives it the focus too, and chooses nothing (E40).
+    /// left button makes the row current and chooses it, at the release but under AppKit's, or as
+    /// the theme states it ([`row_walk::at_release`]), and gives the view the focus there where
+    /// the theme states nothing of it; a row shown in part is then shown whole, at once under
+    /// GTK's (GN-83.22) and WinUI's (E42), after the theme's wait under AppKit's (MAC-48.1).
+    /// In a `GtkListView` the release is that row's wherever it comes (GN-89.9), egui's own click
+    /// elsewhere.
+    /// Under WinUI's the right button's release makes the row current and gives it the focus too,
+    /// and chooses nothing (E40). Under GTK's the left button alone gives the focus, in a `GtkListView` at its press, which makes
+    /// the row current, in a `GtkListBox` at its release, which activates the row too (GN-89.8,
+    /// GN-89.9).
     pub(super) fn walked_press(
         &self,
         index: usize,
-        response: &egui::Response,
+        response: &mut egui::Response,
         pressed: Option<PointerButton>,
     ) {
         let look = self.look;
         let ctx = self.painter.ctx();
-        let clicked = response.clicked_by(PointerButton::Primary);
-        let chose = match look.walk {
-            Some(walk) if walk.at_release() => clicked,
-            Some(_) => pressed == Some(PointerButton::Primary),
-            None => false,
+        let let_go = look.walk == Some(Walk::GtkView)
+            && keys::let_go(response, keys::Buttons::Primary).is_some();
+        let clicked = let_go || response.clicked_by(PointerButton::Primary);
+        if let_go && !response.clicked() {
+            response
+                .flags
+                .set(egui::response::Flags::FAKE_PRIMARY_CLICKED, true);
+        }
+        let chose = if look.at_release {
+            clicked
+        } else {
+            look.walk.is_some() && pressed == Some(PointerButton::Primary)
         };
         let right = look.walk == Some(Walk::WinUi) && response.secondary_clicked();
+        let view = look.walk == Some(Walk::GtkView) && pressed == Some(PointerButton::Primary);
         let takes = match look.takes_focus {
+            Some(takes) if look.walk.is_some_and(Walk::gtk) => {
+                takes && (pressed == Some(PointerButton::Primary) || clicked)
+            }
             Some(takes) => {
                 let other = response.secondary_clicked() || response.middle_clicked();
                 takes && (pressed.is_some() || clicked || other)
             }
-            None => look.walk.is_some() && (chose || clicked || right),
+            None => look.walk.is_some() && (chose || clicked || right || view),
         };
         if takes && !response.has_focus() {
             response.request_focus();
         }
+        if takes && view {
+            let mut cursor = look.cursor.get();
+            cursor.current = Some((index, 0));
+            cursor.chosen = None;
+            cursor.follow = false;
+            look.cursor.set(cursor);
+        }
+        if chose && look.at_release {
+            look.by_release.set(Some(index));
+        }
         let Some(walk) = look.walk.filter(|_| chose || right) else {
             return;
         };
-        if chose && walk.at_release() {
-            look.by_release.set(Some(index));
+        if chose && walk == Walk::Gtk {
+            look.activated.set(Some(index));
         }
         let (now, held) = ctx.input(|i| (i.time, i.modifiers));
         let mut cursor = look.cursor.get();
@@ -192,12 +239,12 @@ impl Rows<'_> {
         if let Some(mode) = look.mode.filter(|_| chose) {
             // one row at a time a click selects its row whatever is held, but under WinUI's model
             // with Ctrl, which turns the row over (E40); of several rows, the range from the row
-            // clicked before and the row added (F2I-3.4; not measured on GNOME, where the table's
-            // own rule stands), or WinUI's (E43)
+            // clicked before and the row added (F2I-3.4), or WinUI's (E43) and GTK's (GN-89.8)
             let several = mode == Selection::Rows;
             let at = (index, 0);
             let from = before.map(|cell| mode.line(cell));
-            let act = if walk == Walk::WinUi && several && held.shift {
+            let ranges = matches!(walk, Walk::WinUi | Walk::GtkView);
+            let act = if ranges && several && held.shift {
                 let keep = look.adds(held);
                 select::Act::Range { at, from, keep }
             } else {

@@ -1,7 +1,8 @@
 //! A list's keys and presses under GTK's and AppKit's models (`list.interaction` `GtkListBox`,
-//! GN-29, and `NsTableView`, F2I-3; WinUI's in `win_ui`) and the focus a press on a row takes
-//! (`list.takes_focus_at_press`).
+//! GN-29, GN-89's in `gtk`, and `NsTableView`, F2I-3; WinUI's in `win_ui`) and the focus a press
+//! on a row takes (`list.takes_focus_at_press`).
 
+mod gtk;
 mod rows;
 mod win_ui;
 
@@ -33,6 +34,8 @@ struct Window {
     /// The list's view's height.
     high: f32,
     out: RefCell<ListOutput>,
+    /// The rows activated so far.
+    activated: RefCell<Vec<usize>>,
     before: Cell<Option<egui::Id>>,
     after: Cell<Option<egui::Id>>,
     /// Whether a popup is open over the list.
@@ -47,12 +50,17 @@ impl Window {
         } else {
             Preset::Ios13
         };
+        Self::of(&patched_theme(preset, patch), mode, high)
+    }
+
+    fn of(theme: &NtTheme, mode: Option<Selection>, high: f32) -> Self {
         let window = Self {
-            ctx: installed_still(&patched_theme(preset, patch)),
+            ctx: installed_still(theme),
             mode,
             shown: Cell::new(None),
             high,
             out: RefCell::new(ListOutput::default()),
+            activated: RefCell::default(),
             before: Cell::new(None),
             after: Cell::new(None),
             menu: Cell::new(false),
@@ -85,6 +93,7 @@ impl Window {
             if let Some((row, _)) = out.clicked {
                 self.shown.set(Some(row));
             }
+            self.activated.borrow_mut().extend(out.activated);
             *self.out.borrow_mut() = out;
             self.after.set(Some(ui.button("after").id));
         });
@@ -148,6 +157,18 @@ impl Window {
         let out = self.out.borrow();
         out.rows.iter().any(|(_, response)| response.has_focus())
     }
+}
+
+/// A press of `key` with `held`, and its release in a pass after it.
+fn tapped(window: &Window, held: egui::Modifiers, key: egui::Key) {
+    window.with(held, pressed(key));
+    let mut input = pressed(key);
+    for event in &mut input.events {
+        if let egui::Event::Key { pressed, .. } = event {
+            *pressed = false;
+        }
+    }
+    window.settle(input);
 }
 
 /// Each key from the row 4, clicked before, with the row it leaves selected (GN-29; F2I-3.1,
@@ -290,8 +311,13 @@ fn the_keys_start_from_the_row_the_application_selected() {
         assert!(window.in_list(), "{model}: Tab goes into the list");
         window.settle(pressed(egui::Key::ArrowDown));
         assert_eq!(window.shown.get(), Some(7), "{model}");
-        // and out of it, in one step (F2F-1.1; GNOME's a side bar's, GN-83.19)
-        window.settle(pressed(egui::Key::Tab));
+        // and out of it, in one step (F2F-1.1), on GNOME with Ctrl (GN-89.7)
+        let held = if model == GTK {
+            egui::Modifiers::CTRL
+        } else {
+            egui::Modifiers::NONE
+        };
+        window.with(held, pressed(egui::Key::Tab));
         assert_eq!(window.focused(), window.after.get(), "{model}: Tab leaves");
     }
 }
@@ -318,6 +344,54 @@ fn a_press_chooses_when_its_model_does() -> TestResult {
         window.click(2, egui::Modifiers::NONE)?;
         window.click(5, held)?;
         assert_eq!(window.selected(), want, "{held:?}");
+    }
+    Ok(())
+}
+
+/// `list.selects_at_press` beats the model's own moment both ways (MAC-57.22): `true` selects at
+/// the press under GTK's model and WinUI's, `false` at the release under AppKit's, the focus
+/// still coming at the press where the theme says so, the row selected before kept while the
+/// button is held and where it is let go on another row; macOS 27 states it and macOS 26 does
+/// not. Were the field not read, each model would select at its own moment.
+#[test]
+fn the_theme_states_when_a_press_selects() -> TestResult {
+    let stated = |model: &str, at_press: bool| format!("{model}selects_at_press = {at_press}\n");
+    let win_ui = "[widgets.list]\ninteraction = \"win_ui_list_view\"\n";
+    let taken = format!("{APP_KIT}takes_focus_at_press = true\n");
+    let of = |theme: &NtTheme| Window::of(theme, Some(Selection::Row), 480.0);
+    let patched = |patch: &str| of(&patched_theme(Preset::Adwaita, patch));
+    for (what, window, at_press) in [
+        ("GTK's, at the press", patched(&stated(GTK, true)), true),
+        ("GTK's, at the release", patched(&stated(GTK, false)), false),
+        ("WinUI's", patched(&stated(win_ui, true)), true),
+        ("AppKit's, true", patched(&stated(&taken, true)), true),
+        ("AppKit's, false", patched(&stated(&taken, false)), false),
+        ("macOS 26", of(&NtTheme::preset(Preset::MacosTahoe)), true),
+        (
+            "macOS 27",
+            of(&NtTheme::preset(Preset::MacosGoldenGate)),
+            false,
+        ),
+    ] {
+        window.click(2, egui::Modifiers::NONE)?;
+        assert_eq!(window.selected(), [2], "{what}: a click");
+        let (at, other) = (window.row(4)?.center(), window.row(6)?.center());
+        if let Some(before) = window.before.get() {
+            window.ctx.memory_mut(|m| m.request_focus(before));
+        }
+        window.settle(idle());
+        window.settle(pointer(at, true));
+        let held = if at_press { 4 } else { 2 };
+        assert_eq!(window.selected(), [held], "{what}: the press");
+        if what.starts_with("AppKit's") || what.starts_with("macOS") {
+            assert!(window.in_list(), "{what}: the focus at the press");
+        }
+        window.settle(pointer(at, false));
+        assert_eq!(window.selected(), [4], "{what}: the release");
+        window.settle(pointer(other, true));
+        window.settle(pointer(at, false));
+        let left = if at_press { 6 } else { 4 };
+        assert_eq!(window.selected(), [left], "{what}: let go elsewhere");
     }
     Ok(())
 }

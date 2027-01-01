@@ -10,7 +10,7 @@ use native_theme_egui::{
 };
 
 use crate::text::{self, each_shape, next_shape};
-use crate::{fade, reads, scope};
+use crate::{fade, reads, scope, spin_box};
 
 /// The field `id` in `Role::Input`'s scope, in `input.field`'s frame.
 #[derive(Clone, Copy, Debug)]
@@ -168,6 +168,7 @@ impl Field {
             }
             over(ui, &response, words);
             if let Some(own) = dimmed {
+                let [button_fill, button_line] = own.step_button;
                 let own = [
                     own.fill,
                     own.line,
@@ -175,6 +176,8 @@ impl Field {
                     own.text,
                     own.hint,
                     own.step_arrow,
+                    button_fill,
+                    button_line,
                     own.chevron,
                 ];
                 fade::settle(
@@ -200,6 +203,8 @@ struct OwnDisabled {
     hint: Option<egui::Color32>,
     /// A spin box's arrows and an editable drop-down's.
     step_arrow: Option<egui::Color32>,
+    /// The fill and the line of a spin box's two buttons in a row.
+    step_button: [Option<egui::Color32>; 2],
     chevron: Option<egui::Color32>,
 }
 
@@ -220,7 +225,11 @@ fn own_disabled(r: &ResolvedTheme, frame: Option<egui::Frame>) -> OwnDisabled {
         edge: line.filter(|_| frame.is_some()),
         text: fade::own_disabled_label(off, |q| r.input.text(q)),
         hint: fade::own_disabled_label(off, |q| r.input.placeholder(q)),
-        step_arrow: fade::own_disabled(off, |q| reads::icon(&r.input.step_arrow(q))),
+        // an opacity stated there is the step button's own, which the field's fade comes over
+        // (gnome-rows.md GN-89.31)
+        step_arrow: fade::own_disabled(off, |q| reads::icon_ink(&r.input.step_arrow(q)))
+            .and_then(|_| reads::icon(&r.input.step_arrow(off))),
+        step_button: spin_box::own_disabled_button(r),
         chevron: fade::own_disabled(off, |q| reads::icon(&r.combo_box.edit_chevron(q))),
     }
 }
@@ -405,6 +414,14 @@ pub(crate) fn cursor_at_end(ctx: &egui::Context, id: egui::Id, text: &str) {
     let all = egui::text::CCursorRange::select_all_str(text);
     let end = egui::text::CCursorRange::one(all.primary);
     state.cursor.set_char_range(Some(end));
+    state.store(ctx, id);
+}
+
+/// Puts the cursor of the field `id` before its text.
+pub(crate) fn cursor_at_start(ctx: &egui::Context, id: egui::Id) {
+    let mut state = egui::text_edit::TextEditState::load(ctx, id).unwrap_or_default();
+    let start = egui::text::CCursorRange::one(egui::text::CCursor::default());
+    state.cursor.set_char_range(Some(start));
     state.store(ctx, id);
 }
 

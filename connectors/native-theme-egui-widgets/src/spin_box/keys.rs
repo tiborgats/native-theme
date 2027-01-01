@@ -16,6 +16,8 @@ pub(super) fn steps_asked(ctx: &egui::Context, id: egui::Id, rule: Steps) -> Opt
     let mut held = before;
     let mut asked: Option<Amount> = None;
     ctx.input_mut(|i| {
+        // egui tells a held Windows key as a key, no modifier
+        let logo = i.key_down(Key::SuperLeft) || i.key_down(Key::SuperRight);
         i.events.retain(|event| {
             let Event::Key {
                 key,
@@ -31,7 +33,7 @@ pub(super) fn steps_asked(ctx: &egui::Context, id: egui::Id, rule: Steps) -> Opt
                 Some((last, repeats)) if *repeat && last == *key => repeats.saturating_add(1),
                 _ => 0,
             };
-            let Some(amount) = rule.of_key(*key, *modifiers, repeats) else {
+            let Some(amount) = rule.of_key(*key, *modifiers, logo, repeats) else {
                 return true;
             };
             held = Some((*key, repeats));

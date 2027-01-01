@@ -13,10 +13,14 @@
 //! presses out of the pass's input, and the click egui gives a press is handed it on Space's
 //! release.
 //!
-//! All of it only where the theme states `button.interaction` `QAbstractButton` (kde-breeze);
-//! where it states none, and with no atlas, a widget's keys are egui's own.
+//! All of it only where the theme states `button.interaction` `QAbstractButton` (kde-breeze).
+//! Where it states `GtkButton` (adwaita, gnome-rows.md GN-89.25, GN-89.26), Space and Enter click
+//! the focused widget at their press, as egui does, a repeat of a held key clicks nothing, a
+//! press of the pointer gives the focus ([`focus_at_press`]), and its release over the widget
+//! clicks it wherever the pointer went between ([`click_let_go`]). Where it states none, and with
+//! no atlas, a widget's keys are egui's own.
 
-use native_theme_egui::native_theme::ButtonInteraction;
+use native_theme_egui::native_theme::{ButtonInteraction, ResolvedTheme};
 use native_theme_egui::{ThemeAtlas, egui};
 
 /// What Space did to a widget in this pass.
@@ -165,10 +169,21 @@ pub(crate) fn add<R>(
 ) -> R {
     let held_id = id.with("native_theme_space_held");
     let ctx = ui.ctx().clone();
-    if !qt_keys(&ctx) {
+    match interaction(&ctx) {
+        Some(ButtonInteraction::QAbstractButton) => {}
+        Some(ButtonInteraction::GtkButton) if ctx.memory(|m| m.has_focus(id)) => {
+            ctx.data_mut(|d| d.remove::<bool>(held_id));
+            // a repeat of the held key is no further press
+            let kept = take_repeats(&ctx);
+            let out = add(ui, Press::default());
+            put_back(&ctx, kept);
+            return out;
+        }
         // egui's own keys where the theme states no `button.interaction`
-        ctx.data_mut(|d| d.remove::<bool>(held_id));
-        return add(ui, Press::default());
+        _ => {
+            ctx.data_mut(|d| d.remove::<bool>(held_id));
+            return add(ui, Press::default());
+        }
     }
     let mut was_held = ctx.data(|d| d.get_temp::<bool>(held_id)).unwrap_or(false);
     if was_held && ui.is_enabled() && escaped(&ctx) {
@@ -223,15 +238,120 @@ pub(crate) fn add<R>(
     out
 }
 
-/// Whether the theme installed in `ctx` states Qt's button keys (`button.interaction`
-/// `QAbstractButton`, K177), which the module's rules are; with none stated, or no atlas, a
-/// button-like widget's keys are egui's own.
-fn qt_keys(ctx: &egui::Context) -> bool {
-    ThemeAtlas::from_ctx(ctx).is_some_and(|atlas| {
-        atlas
-            .resolved(ctx)
-            .is_some_and(|r| r.button.interaction == Some(ButtonInteraction::QAbstractButton))
+/// Gives the widget of `response` the focus at a press of the primary button on it where the
+/// theme states GTK's buttons, as all of them but the switch take it (GN-89.25); egui gives a
+/// widget none at a press. Asked as the widget is laid.
+pub(crate) fn focus_at_press(response: &egui::Response, r: &ResolvedTheme) {
+    if r.button.interaction != Some(ButtonInteraction::GtkButton) || !response.enabled() {
+        return;
+    }
+    let on_it =
+        response.is_pointer_button_down_on() || response.clicked_by(egui::PointerButton::Primary);
+    if on_it && response.ctx.input(|i| i.pointer.primary_pressed()) {
+        response.request_focus();
+    }
+}
+
+/// The control a button of the pointer went down on, followed until it is let go ([`let_go`]).
+#[derive(Clone, Copy, Debug)]
+struct Down {
+    id: egui::Id,
+    /// The last pass that laid the control: one it was not laid in ends the press.
+    pass: u64,
+    /// Where across the window the press began.
+    from: Option<f32>,
+    /// Whether the pointer has gone further across since than egui's click does.
+    sideways: bool,
+}
+
+/// Which buttons of the pointer act on a control.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Buttons {
+    Primary,
+    Any,
+}
+
+/// How the press of a control ended.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LetGo {
+    sideways: bool,
+}
+
+/// Whether one of the `buttons` is let go in this pass, wherever that is, whose press began on the
+/// enabled control of `response`, however long it was held and wherever the pointer went between;
+/// egui's own click is short and in its place. None where the press moved something else, as a
+/// window egui moves by its content, and none at a touch, whose drag scrolls. Asked once in each
+/// pass that lays the control, under GTK's models alone (GN-89.9, GN-89.20, GN-89.25).
+pub(crate) fn let_go(response: &egui::Response, buttons: Buttons) -> Option<LetGo> {
+    let ctx = &response.ctx;
+    let most = ctx.options(|o| o.input_options.max_click_dist);
+    let (pressed, released, touched, x) = ctx.input(|i| {
+        let pointer = &i.pointer;
+        let (pressed, released) = match buttons {
+            Buttons::Primary => (pointer.primary_pressed(), pointer.primary_released()),
+            Buttons::Any => (pointer.any_pressed(), pointer.any_released()),
+        };
+        let x = pointer.latest_pos().map(|pos| pos.x);
+        (pressed, released, i.any_touches(), x)
+    });
+    let now = ctx.cumulative_pass_nr();
+    let key = egui::Id::unique(("native_theme_egui_widgets::keys::down", ctx.viewport_id()));
+    let own = ctx
+        .data(|d| d.get_temp::<Down>(key))
+        .filter(|down| down.id == response.id);
+    if pressed || released && own.is_some() {
+        let on_it = pressed && !touched && response.enabled();
+        if on_it && response.is_pointer_button_down_on() {
+            let down = Down {
+                id: response.id,
+                pass: now,
+                from: x,
+                sideways: false,
+            };
+            ctx.data_mut(|d| d.insert_temp(key, down));
+        } else if own.is_some() {
+            ctx.data_mut(|d| d.remove::<Down>(key));
+        }
+    }
+    let mut down = own.filter(|down| !pressed && down.pass.saturating_add(1) >= now)?;
+    down.pass = now;
+    down.sideways |= down
+        .from
+        .zip(x)
+        .is_some_and(|(from, x)| (x - from).abs() > most);
+    if !released {
+        ctx.data_mut(|d| d.insert_temp(key, down));
+        return None;
+    }
+    let moved = ctx.drag_stopped_id().filter(|id| *id != response.id);
+    (moved.is_none() && response.enabled()).then_some(LetGo {
+        sideways: down.sideways,
     })
+}
+
+/// Clicks the control of `response` where the theme states GTK's buttons and the primary button
+/// is let go over it after a press on it that egui counts no click of ([`let_go`]; GN-89.25);
+/// whether it did. A control that `slides` with the pointer, as GTK's switch, is not clicked by a
+/// press that went to its side.
+pub(crate) fn click_let_go(response: &mut egui::Response, r: &ResolvedTheme, slides: bool) -> bool {
+    if r.button.interaction != Some(ButtonInteraction::GtkButton) {
+        return false;
+    }
+    let over = let_go(response, Buttons::Primary)
+        .is_some_and(|ended| response.contains_pointer() && !(slides && ended.sideways));
+    let clicks = over && !response.clicked();
+    if clicks {
+        response
+            .flags
+            .set(egui::response::Flags::FAKE_PRIMARY_CLICKED, true);
+    }
+    clicks
+}
+
+/// What the theme installed in `ctx` states of its buttons' keys (`button.interaction`); with none
+/// stated, or no atlas, a button-like widget's keys are egui's own.
+fn interaction(ctx: &egui::Context) -> Option<ButtonInteraction> {
+    ThemeAtlas::from_ctx(ctx)?.resolved(ctx)?.button.interaction
 }
 
 /// A press of Escape with no modifier.
@@ -277,21 +397,15 @@ fn window_left(ctx: &egui::Context) -> bool {
 /// where they stood: the focused widget `add` adds, which egui would click on Enter
 /// (`Context::get_response`), is not clicked, and the widgets after it still see the key.
 pub(crate) fn passing_enter<R>(ctx: &egui::Context, add: impl FnOnce() -> R) -> R {
-    let kept = ctx.input_mut(|i| {
-        let mut kept = Vec::new();
-        let mut out = Vec::with_capacity(i.events.len());
-        for event in std::mem::take(&mut i.events) {
-            match event {
-                egui::Event::Key {
-                    key: egui::Key::Enter,
-                    pressed: true,
-                    ..
-                } => kept.push((out.len(), event)),
-                other => out.push(other),
+    let kept = take_out(ctx, |event| {
+        matches!(
+            event,
+            egui::Event::Key {
+                key: egui::Key::Enter,
+                pressed: true,
+                ..
             }
-        }
-        i.events = out;
-        kept
+        )
     });
     let_enter_pass(ctx);
     let out = add();
@@ -310,9 +424,43 @@ pub(crate) fn lets_enter_pass(ctx: &egui::Context) -> bool {
     ctx.data(|d| d.get_temp::<Passed>(Passed::key())) == Some(Passed::now(ctx))
 }
 
+/// [`take_out`] of the repeats of a held Space or Enter, at each of which egui clicks the focused
+/// widget and GTK none (GN-89.26).
+pub(crate) fn take_repeats(ctx: &egui::Context) -> Vec<(usize, egui::Event)> {
+    take_out(ctx, |event| {
+        matches!(
+            event,
+            egui::Event::Key {
+                key: egui::Key::Space | egui::Key::Enter,
+                pressed: true,
+                repeat: true,
+                ..
+            }
+        )
+    })
+}
+
+/// Takes the events `of` accepts out of this pass's input of `ctx`, each with the place it stood
+/// at among those left, for [`put_back`].
+fn take_out(ctx: &egui::Context, of: impl Fn(&egui::Event) -> bool) -> Vec<(usize, egui::Event)> {
+    ctx.input_mut(|i| {
+        let mut kept = Vec::new();
+        let mut out = Vec::with_capacity(i.events.len());
+        for event in std::mem::take(&mut i.events) {
+            if of(&event) {
+                kept.push((out.len(), event));
+            } else {
+                out.push(event);
+            }
+        }
+        i.events = out;
+        kept
+    })
+}
+
 /// Puts `kept`, events taken out of the input with the place each stood at among those left,
 /// back at those places.
-fn put_back(ctx: &egui::Context, kept: Vec<(usize, egui::Event)>) {
+pub(crate) fn put_back(ctx: &egui::Context, kept: Vec<(usize, egui::Event)>) {
     ctx.input_mut(|i| {
         for (n, (at, event)) in kept.into_iter().enumerate() {
             let at = at.saturating_add(n).min(i.events.len());

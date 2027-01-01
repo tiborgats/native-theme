@@ -47,6 +47,8 @@ struct Window {
     /// The point a key asks the label's menu at in the next pass alone.
     asked: Cell<Option<Pos2>>,
     words: RefCell<String>,
+    /// The row whose action gives the field the focus.
+    asks: Cell<Option<&'static str>>,
     /// The keys whose press is still in the input at the end of a pass, of the last step.
     left: RefCell<Vec<Key>>,
 }
@@ -88,6 +90,7 @@ impl Window {
             plain: Cell::new(egui::Rect::NOTHING),
             asked: Cell::default(),
             words: RefCell::default(),
+            asks: Cell::default(),
             left: RefCell::default(),
         };
         window.settle(vec![]);
@@ -98,6 +101,10 @@ impl Window {
         let row = ui.add(Item::new(words));
         if row.clicked() {
             self.ran.borrow_mut().push(words);
+            let field = self.id(Behind::Field);
+            if let Some(field) = field.filter(|_| self.asks.get() == Some(words)) {
+                ui.memory_mut(|m| m.request_focus(field));
+            }
         }
         self.rows.borrow_mut().push((words, row));
     }
@@ -255,7 +262,8 @@ impl Window {
 }
 
 /// However a menu closes, by a row the pointer clicks, a row a key runs, a press outside it or
-/// Escape, the widget that had the focus before the click that opened it has it again. egui takes
+/// Escape, the widget that had the focus before the click that opened it has it again; under GTK's
+/// model the title of the bar the menu is of has it (GN-89.24). egui takes
 /// it from the widget at that click, and from the row at each of these: given back at the keys
 /// alone, a click on a row and a press outside leave it on nothing.
 #[test]
@@ -296,8 +304,48 @@ fn a_menu_gives_the_focus_back_however_it_closes() -> TestResult {
                 };
                 assert_eq!(*window.ran.borrow(), ran, "{case}");
                 assert_eq!(window.shown(), Vec::<&str>::new(), "{case}: closed");
-                assert_eq!(window.focused(), window.id(behind), "{case}");
+                let back = if name == GTK {
+                    Some(window.title(0).id)
+                } else {
+                    window.id(behind)
+                };
+                assert_eq!(window.focused(), back, "{case}");
             }
+        }
+    }
+    Ok(())
+}
+
+/// A row whose action gives the focus to a field laid after the menu, as "Find" does, leaves it
+/// there, run by a click as by a key. egui takes it from the field again at that click: were the
+/// field not noted as the row ran, the slider, and GTK's title, would have it after the click.
+#[test]
+fn a_rows_action_gives_the_focus_to_a_field() -> TestResult {
+    for name in MODELS {
+        for by_key in [false, true] {
+            let window = Window::new(name);
+            let case = format!("{name}, by a key: {by_key}");
+            window.asks.set(Some("Cut"));
+            window.open_over(Some(Behind::Slider), 2);
+            if by_key {
+                let _ = window.key(Key::ArrowDown);
+                let _ = window.key(Key::Enter);
+            } else {
+                window.click(window.at("Cut")?, PointerButton::Primary);
+            }
+            assert_eq!(*window.ran.borrow(), ["Cut"], "{case}");
+            assert_eq!(window.shown(), Vec::<&str>::new(), "{case}: closed");
+            assert_eq!(window.focused(), window.id(Behind::Field), "{case}");
+            // and the next menu's row, which asks for nothing, gives it back as ever
+            window.asks.set(None);
+            window.open_over(Some(Behind::Slider), 2);
+            window.click(window.at("Cut")?, PointerButton::Primary);
+            let back = if name == GTK {
+                Some(window.title(2).id)
+            } else {
+                window.id(Behind::Slider)
+            };
+            assert_eq!(window.focused(), back, "{case}, the next menu");
         }
     }
     Ok(())
@@ -382,6 +430,80 @@ fn a_menu_gives_the_focus_to_the_button_that_opened_it() -> TestResult {
             }
             assert_eq!(window.shown(), Vec::<&str>::new(), "{name}");
             assert_eq!(window.focused(), None, "{name}: egui's, a key: {by_key}");
+        }
+    }
+    Ok(())
+}
+
+/// A press that opened a popup whose button is not laid in the pass of its release is forgotten by
+/// the next press. Were it kept, the click on the button of a popup opened since would leave that
+/// one open.
+#[test]
+fn a_press_whose_release_its_button_missed_is_forgotten() -> TestResult {
+    let ctx = installed_still(&NtTheme::preset(Preset::Adwaita));
+    let shown = |input: egui::RawInput, laid: bool| {
+        let mut button = None;
+        let _ = pass(&ctx, input, |ui| {
+            if !laid {
+                return;
+            }
+            if let Some(last) = ui.ctx().read_response(ui.next_auto_id()) {
+                let popup = egui::Popup::default_response_id(&last);
+                crate::popups::open_at_press(ui.ctx(), popup, &last);
+            }
+            let response = ui.button("More");
+            let _ = egui::Popup::menu(&response).show(|ui| ui.label("menu"));
+            button = Some(response);
+        });
+        button
+    };
+    let button = shown(idle(), true).ok_or("no button")?;
+    let popup = egui::Popup::default_response_id(&button);
+    let at = button.rect.center();
+    let _ = shown(moved(at), true);
+    let _ = shown(pointer(at, true), true);
+    assert!(egui::Popup::is_id_open(&ctx, popup), "the press");
+    let _ = shown(pointer(at, false), false);
+    egui::Popup::close_id(&ctx, popup);
+    let _ = shown(idle(), true);
+    assert!(!egui::Popup::is_id_open(&ctx, popup), "closed");
+    egui::Popup::open_id(&ctx, popup);
+    let _ = shown(idle(), true);
+    assert!(egui::Popup::is_id_open(&ctx, popup), "opened otherwise");
+    for input in [pointer(at, true), pointer(at, false), idle()] {
+        let _ = shown(input, true);
+    }
+    assert!(!egui::Popup::is_id_open(&ctx, popup), "the click");
+    Ok(())
+}
+
+/// GN-89.20: GTK's button opens its menu at the release, a press on it closes the open menu, and
+/// that press's release opens it no more; the next click opens it again. Under the other models the
+/// menu stays until the release. Were the click left to egui, it would open the menu anew.
+#[test]
+fn a_press_on_gtks_button_closes_its_menu() -> TestResult {
+    for name in MODELS {
+        let window = Window::new(name);
+        let button = window.button.borrow().clone().ok_or("no button")?;
+        let at = button.rect.center();
+        let _ = window.settle(vec![Event::PointerMoved(at)]);
+        let (none, rows): (Vec<&str>, _) = (vec![], vec!["Copy", "Paste"]);
+        let pressed = if name == GTK { &none } else { &rows };
+        for (down, shown) in [
+            (true, &none),
+            (false, &rows),
+            (true, pressed),
+            (false, &none),
+            (true, &none),
+            (false, &rows),
+        ] {
+            let _ = window.settle(vec![Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed: down,
+                modifiers: Modifiers::NONE,
+            }]);
+            assert_eq!(window.shown(), *shown, "{name}: down {down}");
         }
     }
     Ok(())

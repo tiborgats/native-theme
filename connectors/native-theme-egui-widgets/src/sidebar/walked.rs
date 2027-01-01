@@ -13,6 +13,8 @@ use super::{Laid, Wait};
 pub(super) struct Keys {
     /// The item the last one selected.
     pub(super) chosen: Option<usize>,
+    /// That item where the key activates it too, as GTK's Space and Enter.
+    pub(super) activated: Option<usize>,
     /// The item the keys left the focus on, where one moved it or selected.
     pub(super) current: Option<usize>,
     /// The item to scroll into view: the one a key went to, or the last one at AppKit's End.
@@ -22,10 +24,10 @@ pub(super) struct Keys {
 /// The keys of this pass in the side bar `id` of the items `texts`, `current` the one the focus
 /// is on and `page` how many a page moves over: each one the model `walk` answers is taken from
 /// egui's input, and egui's move of its focus by an arrow called off; Tab is left to egui, which
-/// leaves the side bar at it, and every key to a menu open over the side bar (GN-27, GN-84.8). In
-/// a side bar under GTK's model Enter and Ctrl+Space select the item the focus is on and Space
-/// alone does nothing (GN-83.19), where a list's Space selects; under WinUI's Enter and Space
-/// select it at the press and not again while held (E46).
+/// leaves the side bar at it, and every key to a menu open over the side bar (GN-27, GN-84.8).
+/// Under GTK's model a key that moves past an end gives the focus to the control after the side
+/// bar or before it (GN-89.13); under WinUI's Enter and Space select the item the focus is on at
+/// the press and not again while held (E46).
 pub(super) fn take(
     ui: &egui::Ui,
     id: Id,
@@ -48,7 +50,7 @@ pub(super) fn take(
     };
     let word = |row: usize| texts.get(row).cloned();
     let mut typing = ui.data(|d| d.get_temp::<Typed>(typed)).unwrap_or_default();
-    let (mut at, mut moving, mut left) = (current, false, false);
+    let (mut at, mut moving, mut left, mut beyond) = (current, false, false, None);
     ui.input_mut(|i| {
         i.events.retain(|event| {
             typing.hear(event);
@@ -61,10 +63,6 @@ pub(super) fn take(
                     repeat,
                     ..
                 } => match key {
-                    Key::Enter if walk == Walk::Gtk && modifiers.is_none() => {
-                        at.map_or(Did::Nothing, Did::Select)
-                    }
-                    Key::Space if walk == Walk::Gtk && modifiers.is_none() => Did::Nothing,
                     Key::Enter | Key::Space if walk == Walk::WinUiPane && *repeat => Did::Nothing,
                     _ => walk.key(*key, *modifiers, at, rows),
                 },
@@ -74,13 +72,24 @@ pub(super) fn take(
                 _ => Did::Passes,
             };
             match did {
-                Did::Select(row) => {
+                Did::Select(row) | Did::Activate { row, .. } => {
                     at = Some(row);
+                    let activated = match (did, event) {
+                        // as a list's, once however long the key is held (not measured)
+                        (Did::Activate { .. }, Event::Key { repeat: true, .. }) => keys.activated,
+                        (Did::Activate { .. }, _) => at,
+                        _ => None,
+                    };
                     keys = Keys {
                         chosen: at,
+                        activated,
                         current: at,
                         shown: at,
                     };
+                }
+                Did::Beyond(back) => {
+                    beyond = Some(back);
+                    left = true;
                 }
                 Did::Focus(row) => {
                     at = Some(row);
@@ -90,9 +99,13 @@ pub(super) fn take(
                 Did::ShowEnd => keys.shown = texts.len().checked_sub(1),
                 Did::Nothing => {}
                 // a side bar has one item selected: no model of one answers these but a list's
-                Did::Turn(_) | Did::Range { .. } | Did::All | Did::AtEnd(_) | Did::GoesOn => {
-                    return true;
-                }
+                Did::Turn(_)
+                | Did::Add(_)
+                | Did::Range { .. }
+                | Did::All
+                | Did::Whole(_)
+                | Did::AtEnd(_)
+                | Did::GoesOn => return true,
                 Did::Passes => return true,
                 Did::Leaves(_) => {
                     left = true;
@@ -103,18 +116,24 @@ pub(super) fn take(
             false
         });
     });
-    if moving && !left {
-        ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+    // the side bar, asked for its focus after its keys, hands it on the way this says
+    let way = match beyond {
+        Some(true) => Some(egui::FocusDirection::Previous),
+        Some(false) => Some(egui::FocusDirection::Next),
+        None => (moving && !left).then_some(egui::FocusDirection::None),
+    };
+    if let Some(way) = way {
+        ui.memory_mut(|memory| memory.move_focus(way));
     }
     typing.heard();
     ui.data_mut(|d| d.insert_temp(typed, typing));
     keys
 }
 
-/// The item the left button chose in this pass, at its release or at its press
-/// ([`Walk::at_release`]).
-pub(super) fn chosen(walk: Walk, laid: &Laid) -> Option<usize> {
-    if walk.at_release() {
+/// The item the left button chose in this pass, at its release or at its press, as
+/// `sidebar.selects_at_press` (`stated`) or the model `walk` has it ([`row_walk::at_release`]).
+pub(super) fn chosen(stated: Option<bool>, walk: Option<Walk>, laid: &Laid) -> Option<usize> {
+    if row_walk::at_release(stated, walk) {
         laid.clicked
     } else {
         laid.primary
@@ -147,7 +166,7 @@ pub(super) fn start(
     let now = ui.input(|i| i.time);
     if chosen.is_some() {
         wait.end = match walk {
-            Walk::Gtk => Some(now),
+            Walk::Gtk | Walk::GtkView | Walk::GtkPane => Some(now),
             Walk::AppKit => reveal.map(|wait| views::reveal_at(now, wait)),
             Walk::WinUi | Walk::WinUiPane => None,
         };

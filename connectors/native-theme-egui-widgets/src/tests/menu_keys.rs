@@ -9,6 +9,7 @@ use native_theme_egui::egui::Key;
 
 use crate::menu::{self, BarTitle, Item, SubMenu};
 
+mod gtk;
 mod models;
 
 /// Three menus in a bar, drawn pass by pass: "File" with a plain row, a submenu of two and a
@@ -168,22 +169,18 @@ fn q_menu(preset: Preset) -> NtTheme {
     patched_theme(preset, "[widgets.menu]\ninteraction = \"q_menu\"\n")
 }
 
-/// N3 (`menu.interaction`): adwaita states none, so its menus are egui's in their keys: in a
+/// N3 (`menu.interaction`): ios-13 states none, so its menus are egui's in their keys: in a
 /// menu a click opened, End and Right bind nothing (`QMenu`'s End goes to the last row and Right
-/// on a plain row to the next title's menu, as under kde-breeze and adwaita with the model
+/// on a plain row to the next title's menu, as under kde-breeze and ios-13 with the model
 /// stated), and Escape closes it.
 #[test]
 fn without_qmenus_model_stated_the_menus_keys_are_eguis() -> TestResult {
-    let adwaita = NtTheme::preset(Preset::Adwaita);
-    assert_eq!(
-        light(&adwaita).menu.interaction,
-        None,
-        "adwaita states none"
-    );
+    let silent = NtTheme::preset(Preset::Ios13);
+    assert_eq!(light(&silent).menu.interaction, None, "ios-13 states none");
     for (name, theme, qt) in [
         ("kde-breeze", NtTheme::preset(Preset::KdeBreeze), true),
-        ("adwaita, stated", q_menu(Preset::Adwaita), true),
-        ("adwaita", adwaita, false),
+        ("ios-13, stated", q_menu(Preset::Ios13), true),
+        ("ios-13", silent, false),
     ] {
         let bar = Bar::new(&theme);
         bar.open(0);

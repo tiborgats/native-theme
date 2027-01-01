@@ -13,6 +13,7 @@ const GTK: &str = "[widgets.input]\ninteraction = \"gtk_entry\"\nwheel_steps = t
 const APPKIT: &str = "[widgets.input]\ninteraction = \"ns_text_field\"\n";
 const WINUI: &str = "[widgets.input]\ninteraction = \"win_ui_text_box\"\n";
 
+mod gtk;
 mod no_value;
 
 /// A spin box driven pass by pass: of 0 to 100 at 50, its step 1, unless a test sets them.
@@ -22,6 +23,7 @@ struct Number {
     /// Of a spin box that may have no value, its value in place of `value`.
     optional: Option<Option<f64>>,
     out: egui::FullOutput,
+    low: f64,
     top: f64,
     step: f64,
     large: Option<f64>,
@@ -37,6 +39,7 @@ impl Number {
             value: 50.0,
             optional: None,
             out: egui::FullOutput::default(),
+            low: 0.0,
             top: 100.0,
             step: 1.0,
             large: None,
@@ -61,12 +64,13 @@ impl Number {
             events,
             ..at(self.time)
         };
-        let (top, step, large) = (self.top, self.step, self.large);
+        let (range, step, large) = (self.low..=self.top, self.step, self.large);
         let (value, optional) = (&mut self.value, &mut self.optional);
         let (out, response) = response(&self.ctx, input, |ui| {
+            let range = range.clone();
             let spin = match optional {
-                Some(value) => SpinBox::optional(value, 0.0..=top),
-                None => SpinBox::new(value, 0.0..=top),
+                Some(value) => SpinBox::optional(value, range),
+                None => SpinBox::new(value, range),
             };
             let spin = spin.step(step).width(140.0);
             ui.add(match large {
@@ -175,6 +179,7 @@ fn themes() -> [(&'static str, NtTheme, Option<InputInteraction>); 5] {
 #[test]
 fn each_key_steps_as_its_model_measured() {
     let (none, ctrl, shift) = (Modifiers::NONE, Modifiers::CTRL, Modifiers::SHIFT);
+    let alt = Modifiers::ALT;
     let rows = [
         // key, modifiers, KDE, GNOME, macOS (none measured: egui's own), Windows, none stated
         (Key::ArrowUp, none, [1.0, 1.0, 1.0, 1.0, 1.0].map(Some)),
@@ -191,14 +196,21 @@ fn each_key_steps_as_its_model_measured() {
         ),
         (Key::ArrowUp, ctrl, [10.0, 0.0, 0.0, 1.0, 0.0].map(Some)),
         (Key::ArrowDown, ctrl, [-10.0, 0.0, 0.0, -1.0, 0.0].map(Some)),
-        (Key::PageUp, ctrl, [None, Some(0.0), None, Some(10.0), None]),
+        // GNOME's to the range's ends (GN-89.28)
+        (
+            Key::PageUp,
+            ctrl,
+            [None, Some(50.0), None, Some(10.0), None],
+        ),
         (
             Key::PageDown,
             ctrl,
-            [None, Some(0.0), None, Some(-10.0), None],
+            [None, Some(-50.0), None, Some(-10.0), None],
         ),
         (Key::ArrowUp, shift, [None, Some(0.0), None, None, None]),
         (Key::PageUp, shift, [None, Some(0.0), None, None, None]),
+        (Key::ArrowUp, alt, [None, Some(0.0), None, None, None]),
+        (Key::PageUp, alt, [None, Some(0.0), None, None, None]),
         (Key::Home, none, [0.0, 0.0, 0.0, 0.0, 0.0].map(Some)),
         (Key::End, none, [0.0, 0.0, 0.0, 0.0, 0.0].map(Some)),
     ];
@@ -435,19 +447,20 @@ fn a_win_ui_box_reads_typed_text_when_it_is_done() {
     }
 }
 
-/// The focus by a key or by a click selects the whole text under WinUI's model (E64), and under a
-/// theme that states none the click leaves egui's caret.
+/// The focus by a key or by a click selects the whole text under WinUI's model (E64), by Tab
+/// alone under GTK's (GN-89.29), and under a theme that states none neither does.
 #[test]
-fn the_focus_selects_a_win_ui_boxs_text() {
-    for (theme, all) in [
-        (patched_theme(Preset::Windows11, WINUI), true),
-        (NtTheme::preset(Preset::Ios13), false),
+fn the_focus_selects_a_number_fields_text_by_the_model() {
+    for (theme, by_tab, all) in [
+        (patched_theme(Preset::Windows11, WINUI), true, true),
+        (patched_theme(Preset::Adwaita, GTK), true, false),
+        (NtTheme::preset(Preset::Ios13), false, false),
     ] {
         let mut number = Number::of(&theme);
         number.pass(vec![key(Key::Tab, Modifiers::NONE)]);
         number.pass(Vec::new());
-        assert!(number.focused(), "{all}: by Tab");
-        assert_eq!(number.selected() == 2, all, "{all}: by Tab");
+        assert!(number.focused(), "{by_tab}, {all}: by Tab");
+        assert_eq!(number.selected() == 2, by_tab, "{by_tab}, {all}: by Tab");
 
         let mut number = Number::of(&theme);
         let on = number.field.left_center() + egui::vec2(20.0, 0.0);

@@ -99,6 +99,57 @@ fn each_button_is_the_themes_box_in_its_own_state() -> TestResult {
     Ok(())
 }
 
+/// An opacity the theme states for a disabled button is the button's own: its box is drawn at it
+/// at the range's end, and in a disabled field at the field's opacity over it (GN-89.31); left
+/// out, the line would be at full strength and at the field's 0.5 alone. A disabled colour of the
+/// box's own is final; faded as the others, it would be at half in the disabled field.
+#[test]
+fn a_disabled_buttons_opacity_is_its_own_under_the_fields() -> TestResult {
+    let sides = "step_button.stroke = { top = { width = 0.0, paint = \"none\" }, \
+                 right = { width = 0.0, paint = \"none\" }, \
+                 bottom = { width = 0.0, paint = \"none\" }, \
+                 left = { width = 1.0, paint = \"";
+    let end = "\" }, align = \"inside\" }\n";
+    for (stated, at_the_bound, in_a_disabled_field) in [
+        (
+            "step_button.opacity = 0.3\n".to_owned(),
+            [REST, LINE].map(|color| color.gamma_multiply(0.3)),
+            [REST, LINE].map(|color| color.gamma_multiply(0.5 * 0.3)),
+        ),
+        (
+            format!("step_button.fill = \"#405060\"\n{sides}#405060{end}"),
+            [HOVER; 2],
+            [HOVER; 2],
+        ),
+    ] {
+        let theme = patched_theme(
+            Preset::KdeBreeze,
+            &format!(
+                "[widgets.input]\ndisabled_opacity = 0.5\nstep_buttons = \"row\"\n\
+                 step_column = [2.0, 30.0, 20.0]\n\n\
+                 [[widgets.input.rules]]\nstep_button.fill = \"#102030\"\n{sides}#708090{end}\n\
+                 [[widgets.input.rules]]\nstates = [\"disabled\"]\n{stated}"
+            ),
+        );
+        let mut number = Number::of(installed_still(&theme), 100.0);
+        let up = number.arrow("up")?;
+        let edge = egui::Rect::from_min_size(up.min, egui::vec2(1.0, 20.0));
+        let drawn = |number: &Number, [fill, line]: [egui::Color32; 2]| {
+            number.boxes(up, fill).contains(&up) && number.boxes(up, line).contains(&edge)
+        };
+        assert!(drawn(&number, at_the_bound), "{stated}: at the bound");
+        for _ in 0..2 {
+            let Number { ctx, value, .. } = &mut number;
+            let (out, _) = response(ctx, idle(), |ui| {
+                ui.add(SpinBox::new(value, 0.0..=100.0).width(84.0).enabled(false))
+            });
+            number.out = out;
+        }
+        assert!(drawn(&number, in_a_disabled_field), "{stated}: disabled");
+    }
+    Ok(())
+}
+
 /// Square there, the outer button's fill would cover the field's rounded corners and, laid on
 /// the whole of its place, the field's line.
 #[test]

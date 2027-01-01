@@ -7,12 +7,12 @@ use std::sync::Arc;
 use native_theme_egui::convert::to_corner_radius;
 use native_theme_egui::egui;
 use native_theme_egui::native_theme::{
-    Direction, IconStated, PartStyle, ResolvedTheme, StepButtons, Stroke, WidgetState,
+    Direction, IconStated, PartStated, PartStyle, ResolvedTheme, StepButtons, Stroke, WidgetState,
 };
-use native_theme_egui::{Note, stroke_width_of};
+use native_theme_egui::{Note, edge_strokes_of, stroke_width_of};
 
 use crate::indicator::{Outline, line_inset, under_line};
-use crate::{motion, reads, scope};
+use crate::{fade, motion, reads, scope};
 
 const FILL_HOME: &str = "input.step_button(NONE).fill";
 
@@ -80,9 +80,10 @@ fn u8_ceil(radius: f32) -> u8 {
 }
 
 /// Paints the button `id` of a row in `place` at `state`, in the field in `field`:
-/// `input.step_button`'s fill and line there, changing as the part states, inside the field's
-/// line and corners, and over them its sign in `color`, a plus where `up`, else a minus, in the
-/// text's font at `input.step_arrow`'s size, in the middle of the button.
+/// `input.step_button`'s fill and line there, changing as the part states, at the opacity it
+/// states, inside the field's line and corners, and over them its sign in `color`, a plus where
+/// `up`, else a minus, in the text's font at `input.step_arrow`'s size, in the middle of the
+/// button.
 pub(super) fn paint(
     ui: &egui::Ui,
     r: &ResolvedTheme,
@@ -108,12 +109,16 @@ pub(super) fn paint(
     let square = egui::CornerRadius::ZERO;
     let own = reads::radius_of(&part).map_or(square, |own| to_corner_radius(square, own));
     let (bed, corners) = inside(ui, r, field, (place, own));
+    let mut painter = ui.painter().clone();
+    if part.stated.contains(PartStated::OPACITY) {
+        painter.multiply_opacity(part.opacity);
+    }
     if fill != egui::Color32::TRANSPARENT || line != egui::Stroke::NONE {
         let under = (under_line(&part), line_inset(&part));
-        Outline::Box(bed, corners).paint_at(ui.painter(), Some(fill), line, under);
+        Outline::Box(bed, corners).paint_at(&painter, Some(fill), line, under);
     }
     if line == egui::Stroke::NONE {
-        native_theme_egui::paint_edges(ui.painter(), bed, &part);
+        native_theme_egui::paint_edges(&painter, bed, &part);
     }
     let mut font = egui::TextStyle::Body.resolve(ui.style());
     let icon = r.input.step_arrow(WidgetState::NONE);
@@ -135,6 +140,23 @@ pub(super) fn paint(
         let at = place.center() - drawn.center().to_vec2();
         ui.painter().galley(at, galley, color);
     }
+}
+
+/// The fill and the line `r` gives a disabled button's box of its own
+/// ([`fade::own_disabled`]), which a disabled field's fade leaves as they are; none where the
+/// theme states an opacity for it, which is the button's own fade and lies under the field's
+/// (gnome-rows.md GN-89.31).
+pub(super) fn own_disabled(r: &ResolvedTheme) -> [Option<egui::Color32>; 2] {
+    let part = |q| r.input.step_button(q);
+    let off = WidgetState::DISABLED;
+    if !in_a_row(r) || part(off).stated.contains(PartStated::OPACITY) {
+        return [None; 2];
+    }
+    let line = |q| edge_strokes_of(&part(q)).into_iter().flatten().next();
+    [
+        fade::own_disabled(off, |q| reads::fill_of(&part(q), FILL_HOME).ok().flatten()),
+        fade::own_disabled(off, |q| line(q).map(|line| line.color)),
+    ]
 }
 
 /// `part` as it lies in the reading direction: its left and right lines changed over from right

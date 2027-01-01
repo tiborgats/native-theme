@@ -14,6 +14,8 @@ use crate::menu::mnemonic::{self, Keep, Marked};
 use crate::parts::Parts;
 use crate::{focus_line, keys, layers, look, reads, scope, text};
 
+mod group;
+
 /// egui's radio dot is a circle of radius `small_icon_rect.width() / 3.0`
 /// (`egui/src/widgets/radio_button.rs:101`), `small_icon_rect` being `Spacing::icon_width_inner`
 /// square (`egui/src/style.rs:477-478`): the divisor, egui's own.
@@ -61,6 +63,7 @@ pub struct RadioButton {
     backdrop: Option<egui::Color32>,
     /// The label written with Qt's `&` marks, where it opted in ([`RadioButton::mnemonic`]).
     marked: Option<Marked>,
+    group: Option<egui::Id>,
 }
 
 impl RadioButton {
@@ -72,7 +75,19 @@ impl RadioButton {
             enabled: true,
             backdrop: None,
             marked: None,
+            group: None,
         }
+    }
+
+    /// The group it is one of, named by the same `group` on each of its buttons. Where the theme
+    /// states `button.interaction` `GtkButton` (gnome-rows.md GN-89.26), Right and Down on a
+    /// focused button of a group then go to the next enabled one in the order they are laid, Left
+    /// and Up to the one before, which takes the focus and is chosen: its `Response::clicked()`
+    /// says so, as for a click. From right to left Right goes to the one before. Under any other
+    /// theme, and with no group named, the arrows move the focus alone, as egui moves it.
+    pub fn group(mut self, group: egui::Id) -> Self {
+        self.group = Some(group);
+        self
     }
 
     /// A radio button, `checked` or not, labelled `label` written with Qt's mnemonics, as
@@ -355,6 +370,7 @@ impl egui::Widget for RadioButton {
             enabled,
             backdrop,
             marked,
+            group,
         } = self;
         let atlas = ThemeAtlas::from_ctx(ui.ctx());
         let resolved = atlas.as_ref().and_then(|atlas| atlas.resolved(ui.ctx()));
@@ -421,6 +437,7 @@ impl egui::Widget for RadioButton {
                 ) {
                     ui.memory_mut(|m| m.request_focus(id));
                 }
+                let gone_to = group.is_some_and(|group| group::walk(ui, id, group, r));
                 let last = ui.ctx().read_response(id);
                 let mut held = WidgetState::PRESSED;
                 if checked {
@@ -482,12 +499,15 @@ impl egui::Widget for RadioButton {
                 if let Some((marked, galley)) = &underlined {
                     marked.underline_clipped(ui, r, (first, galley));
                 }
+                keys::focus_at_press(&response, r);
+                let _ = keys::click_let_go(&mut response, r, false);
+                let by_letter = effect == Some(MnemonicEffect::CheckAndFocus) && response.enabled();
+                if by_letter || gone_to {
+                    // checked as a click checks it: the application reads `clicked` (K618)
+                    use egui::response::Flags;
+                    response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
+                }
                 if let Some(marked) = &marked {
-                    if effect == Some(MnemonicEffect::CheckAndFocus) && response.enabled() {
-                        // checked as a click checks it: the application reads `clicked` (K618)
-                        use egui::response::Flags;
-                        response.flags.set(Flags::FAKE_PRIMARY_CLICKED, true);
-                    }
                     let kind = MnemonicControlKind::Radio { checked };
                     mnemonic::offer(ui, response.id, (marked.mark(), response.enabled()), kind);
                 }

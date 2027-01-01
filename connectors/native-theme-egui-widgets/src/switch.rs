@@ -649,6 +649,9 @@ fn switch_ui(
             .allocate(ui);
         (prepared, press)
     });
+    if let Some(r) = resolved {
+        let _ = keys::click_let_go(&mut prepared.response, r, true);
+    }
     if prepared.response.clicked() {
         *on = !*on;
         prepared.response.mark_changed();
