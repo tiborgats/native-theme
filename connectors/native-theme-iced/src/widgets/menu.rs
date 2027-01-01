@@ -4746,6 +4746,14 @@ where
         if self.key(event, layout, cursor, renderer, clipboard, shell) {
             return;
         }
+        // `iced_aw` uses up every event its menus are handed without the
+        // pointer, which a shortcut the keys' rule lets go on is not.
+        if !self.look.qt_keys
+            && self.look.rule.is_some()
+            && crate::widgets::typed::is_shortcut(event)
+        {
+            return;
+        }
         // Where the theme states `menu.interaction` `QMenu`, a release acts
         // or closes as [`Record::release`] says, where it states
         // `WinUiMenuFlyout` as [`Record::press_on_row`] does; else a row acts
