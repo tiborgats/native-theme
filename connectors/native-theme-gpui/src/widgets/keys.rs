@@ -54,6 +54,9 @@ pub(super) const DROP_LIST: &str = "NativePopup NativePopupList NativeDropList";
 pub(super) const INLINE_MENU: &str = "NativeInlineMenu";
 /// The same while a submenu of it is open, which Escape closes.
 pub(super) const INLINE_MENU_OPEN: &str = "NativeInlineMenu NativeSubmenu";
+/// What holds a drop-down under WinUI 3's rules from the Escape that closed
+/// its list to that key's release (windows.md E120).
+pub(super) const ESCAPE_HELD: &str = "NativeEscapeHeld";
 /// An editor's search panel.
 pub(super) const SEARCH: &str = "NativeSearchPanel";
 /// A menu bar holding a title lit with no menu, which Escape clears and
@@ -116,7 +119,7 @@ pub(super) const SPIN_STEPS: &str = "NativeSpin NativeSpinKeys";
 pub(super) const MAC_FIELD: &str = "NativeMacField";
 
 /// The keys of each name in the contexts.
-const CLAIMED: [(&str, &[&str]); 21] = [
+const CLAIMED: [(&str, &[&str]); 22] = [
     (
         "NativeSpin",
         &["pageup", "pagedown", "secondary-up", "secondary-down"],
@@ -171,6 +174,7 @@ const CLAIMED: [(&str, &[&str]); 21] = [
         ],
     ),
     ("NativeSubmenu", &["escape"]),
+    ("NativeEscapeHeld", &["escape"]),
     ("NativeSearchPanel", &["escape"]),
     (
         "NativeMenuBar",

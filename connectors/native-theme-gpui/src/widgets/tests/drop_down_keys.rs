@@ -190,6 +190,19 @@ const KEYS: &[Case] = &[
 
 #[gpui::test]
 fn a_drop_downs_keys_are_its_toolkits(base: &mut TestAppContext) {
+    keys_hold(base);
+}
+
+/// No key of a drop-down has a side: they do the same from right to left.
+#[gpui::test]
+fn a_drop_downs_keys_have_no_side(base: &mut TestAppContext) {
+    base.update(|cx| gpui_base::LayoutDirection::Rtl.set_global(cx));
+    keys_hold(base);
+}
+
+/// Runs every case of [`KEYS`].
+#[track_caller]
+fn keys_hold(base: &mut TestAppContext) {
     for &(toolkit, keys, current, chosen, row) in KEYS {
         let mut base = base.clone();
         let (cx, opened) = focused(&mut base, toolkit);
@@ -347,8 +360,9 @@ fn windowss_letters_are_a_word_for_a_second(base: &mut TestAppContext) {
     }
 }
 
-/// E59: Control with Enter or Space on the chosen row clears the choice, the
-/// application told.
+/// E59, E124: Control with Enter or Space on the chosen row clears the
+/// choice, the application told, and the list stays open on that row, which
+/// Enter then chooses again.
 #[gpui::test]
 fn windowss_control_enter_clears_the_choice(base: &mut TestAppContext) {
     for key in ["secondary-enter", "secondary-space"] {
@@ -356,8 +370,83 @@ fn windowss_control_enter_clears_the_choice(base: &mut TestAppContext) {
         let (cx, opened) = focused(&mut base, WINUI);
         press(cx, "f4");
         press(cx, key);
-        assert_eq!(now(cx, &opened), (None, None), "{key}");
+        assert_eq!(now(cx, &opened), (Some(4), None), "{key}");
         assert_eq!(*opened.log.borrow(), [Vec::<SharedString>::new()], "{key}");
+        press(cx, "enter");
+        assert_eq!(now(cx, &opened), (None, Some(4)), "{key}, Enter");
+    }
+}
+
+/// The application hears a choice once: a row a letter chose on Windows' open
+/// list (E105) is no news when Enter takes it, and the chosen row clicked is
+/// none under GNOME's rules either.
+#[gpui::test]
+fn the_chosen_row_taken_again_is_not_told(base: &mut TestAppContext) {
+    for toolkit in [WINUI, GTK] {
+        let mut base = base.clone();
+        let (cx, opened) = focused(&mut base, toolkit);
+        let told = if toolkit == WINUI {
+            press(cx, "f4");
+            press(cx, "n");
+            press(cx, "enter");
+            assert_eq!(now(cx, &opened), (None, Some(8)));
+            1
+        } else {
+            press(cx, "space");
+            let row = centre(bounds(cx, "native-drop-row-0-4"));
+            cx.simulate_click(row, Modifiers::default());
+            settle(cx);
+            assert_eq!(now(cx, &opened), (None, Some(4)));
+            0
+        };
+        assert_eq!(opened.log.borrow().len(), told, "{toolkit:?}");
+    }
+}
+
+/// E57, E61, E59: a disabled row is passed over by the letters, the wheel and
+/// the keys. With Fluent (5) disabled "f" finds none.
+#[gpui::test]
+fn windowss_disabled_row_is_passed_over(base: &mut TestAppContext) {
+    for (open, key, row) in [
+        (false, "f", 4),
+        (false, "down", 6),
+        (true, "f", 4),
+        (true, "down", 6),
+        (false, "wheel", 6),
+    ] {
+        let mut base = base.clone();
+        let setup = Setup {
+            chosen: Some(4),
+            off: Some(5),
+            edit: winui,
+            ..Setup::kde()
+        };
+        let (cx, opened) = drop_window(&mut base, setup);
+        settle(cx);
+        focus_next(cx);
+        settle(cx);
+        if open {
+            press(cx, "f4");
+        }
+        if key == "wheel" {
+            let position = centre(bounds(cx, "dd"));
+            cx.simulate_event(gpui::ScrollEvent {
+                position,
+                delta: gpui::ScrollDelta::Lines(point(0., -3.)),
+                modifiers: Modifiers::default(),
+                touch_phase: gpui::TouchPhase::Moved,
+                source: gpui::ScrollSource::Pointer,
+            });
+            settle(cx);
+        } else {
+            press(cx, key);
+        }
+        let want = if open {
+            (Some(row), Some(4))
+        } else {
+            (None, Some(row))
+        };
+        assert_eq!(now(cx, &opened), want, "{key}, open {open}");
     }
 }
 

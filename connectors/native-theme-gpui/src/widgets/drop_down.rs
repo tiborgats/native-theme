@@ -10,10 +10,10 @@ use std::time::Duration;
 
 use gpui::{
     AnyElement, App, AppContext as _, Bounds, Context, Div, ElementId, Entity, FocusHandle,
-    Focusable as _, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, MouseMoveEvent,
-    ParentElement, Pixels, RenderOnce, Role, ScrollEvent, ScrollStrategy, SharedString,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Task, WeakEntity,
-    Window, canvas, deferred, div, prelude::FluentBuilder as _, px,
+    Focusable as _, Hsla, InteractiveElement as _, IntoElement, KeyDownEvent, KeyUpEvent,
+    MouseMoveEvent, ParentElement, Pixels, RenderOnce, Role, ScrollEvent, ScrollStrategy,
+    SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Task,
+    WeakEntity, Window, canvas, deferred, div, prelude::FluentBuilder as _, px,
 };
 use gpui_base::{Align, DeferredPopover, GlobalState, Placement, Positioner};
 use gpui_component::input::{
@@ -372,6 +372,9 @@ pub struct DropDownState<D: SearchableListDelegate> {
     /// The row chosen as WinUI 3's list opened, which Escape brings back
     /// ([`Self::escape`]).
     before: Option<IndexPath>,
+    /// Whether Escape closed WinUI 3's list and was not released since
+    /// ([`escape_ends_here`]).
+    escape_held: bool,
     /// The word typed on WinUI 3's box, closed or open, and its end
     /// ([`WORD_ENDS`]).
     word: String,
@@ -475,6 +478,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             rows_focus: cx.focus_handle(),
             searchable: false,
             before: None,
+            escape_held: false,
             word: String::new(),
             word_ends: None,
             wheel: 0.0,
@@ -741,6 +745,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
     /// it opened is chosen again where WinUI 3's letters chose another since
     /// (windows.md E105), and its editable box's text is as it was (E104).
     fn escape(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.escape_held = winui(cx);
         if self.writes(cx) {
             self.dismiss(window, cx);
             self.text_back(window, cx);
@@ -809,6 +814,13 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             return true;
         }
         let mut selection = self.selection.clone();
+        // Under WinUI 3's and GNOME's rules the chosen row taken again, as
+        // Enter does after a letter chose it, is no change to tell.
+        let same = matches!(
+            Toolkit::installed(cx, Toolkit::combo_box),
+            Some(Toolkit::WinUi | Toolkit::Gtk)
+        ) && !self.multiple
+            && selection.iter().any(|(_, s)| s.value() == item.value());
         let changes: Vec<SearchableListChange> = if self.multiple {
             if selection.iter().any(|(_, s)| s.value() == item.value()) {
                 vec![SearchableListChange::Deselect { index: ix }]
@@ -861,7 +873,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
                 self.focus.focus(window, cx);
             }
         }
-        self.tell(window, cx);
+        if !same {
+            self.tell(window, cx);
+        }
+        cx.notify();
         false
     }
 
@@ -1773,9 +1788,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         true
     }
 
-    /// Control with Enter or Space on WinUI 3's open list (windows.md E59):
-    /// the chosen row, where it is the current one, is chosen no more and the
-    /// list closes; another row is chosen as without Control.
+    /// Control with Enter or Space on WinUI 3's open list (windows.md E59,
+    /// E124): the chosen row, where it is the current one, is chosen no more,
+    /// and stays the current one of the list, which stays open; another row
+    /// is chosen as without Control.
     fn list_clear(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let chosen = self.selection.first().map(|(ix, _)| *ix);
         if self.multiple || chosen.is_none() || self.current(cx) != chosen {
@@ -1793,9 +1809,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
                 .on_will_change(&mut selection, &changes);
         });
         self.selection = selection;
-        let left = self.selection.first().map(|(ix, _)| *ix);
-        self.sync(left, window, cx);
-        self.dismiss(window, cx);
+        self.sync(chosen, window, cx);
         self.tell(window, cx);
     }
 
@@ -2449,8 +2463,9 @@ pub(super) fn match_ranges(text: &str, query: &str) -> Vec<std::ops::Range<usize
 ///   other, as one word; the open list takes those and the page keys, Enter
 ///   and Space choosing its current row, F4, Alt+Down, Alt+Up and Tab closing
 ///   it with nothing taken, Control with Enter or Space on the chosen row
-///   clearing the choice, and the row under the pointer lit beside the
-///   current one. Every open list but `QComboBox`'s keeps any other key but
+///   clearing the choice and leaving the list open (E124), and the row under
+///   the pointer lit beside the current one. Escape held after it closed the
+///   list goes no further until its release (E120). Every open list but `QComboBox`'s keeps any other key but
 ///   an application's shortcut. Where the theme states none, a click, Space
 ///   and Enter open it and the open list's keys are gpui-component's
 ///   `List`'s.
@@ -2923,6 +2938,7 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
         let turned = winui && (open || focused && !multiple);
         div()
             .relative()
+            .when(winui, |d| escape_ends_here(d, &state, cx))
             .when_some(width, |d, width| d.w(width))
             .refine_style(&style)
             .child(trigger)
@@ -2931,6 +2947,36 @@ impl<D: SearchableListDelegate> RenderOnce for DropDown<D> {
             })
             .children(panel)
     }
+}
+
+/// `box_` holding a drop-down under WinUI 3's rules, which Escape does not
+/// leave once it has closed the list, neither as it repeats nor at its
+/// release (windows.md E120): a dialog round it stays open.
+fn escape_ends_here<D: SearchableListDelegate>(
+    box_: Div,
+    state: &Entity<DropDownState<D>>,
+    cx: &App,
+) -> Div {
+    let (pressed, released) = (state.clone(), state.clone());
+    box_.when(state.read(cx).escape_held, |d| {
+        d.key_context(keys::ESCAPE_HELD)
+    })
+    .on_key_down(move |event: &KeyDownEvent, _, cx| {
+        if event.keystroke.key == "escape" && pressed.read(cx).escape_held {
+            cx.stop_propagation();
+        }
+    })
+    .on_key_up(move |event: &KeyUpEvent, _, cx| {
+        if event.keystroke.key != "escape" {
+            return;
+        }
+        released.update(cx, |s, cx| {
+            if std::mem::take(&mut s.escape_held) {
+                cx.stop_propagation();
+                cx.notify();
+            }
+        });
+    })
 }
 
 /// A box that hands the wheel turned over it to `state` and keeps it there,
@@ -3292,6 +3338,7 @@ impl<D: SearchableListDelegate> RenderOnce for EditableDropDown<D> {
         let width = room.and_then(|room| DropDownState::sized(&state, room, None, window, cx));
         div()
             .relative()
+            .when(winui, |d| escape_ends_here(d, &state, cx))
             .when_some(width, |d, width| d.w(width))
             .refine_style(&style)
             .child(trigger)
@@ -3341,11 +3388,11 @@ fn win_editing<D: SearchableListDelegate>(
         })
         .capture_action(move |_: &Escape, window, cx| {
             let taken = back.update(cx, |s, cx| {
-                let open = s.open;
-                if open {
+                if s.open {
                     s.escape(window, cx);
+                    return true;
                 }
-                open || s.text_back(window, cx)
+                s.escape_held || s.text_back(window, cx)
             });
             if taken {
                 cx.stop_propagation();
