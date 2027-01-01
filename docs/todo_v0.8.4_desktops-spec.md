@@ -310,7 +310,11 @@ with 12, 13 or 14 can be had (R17): they stay `[unknown]`, and the README says "
 - **`combo_box`** is the pop-up button; an `NSComboBox`'s own list is not modelled (R15).
 - **`icons.sizes.toolbar`** is the size of a symbol, 20: the sets the presets name on macOS are symbols (E6).
 - **Translucent panels** (E10, M3): menu, popover, dialog and title bar state both looks and pick by
-  `reduced_transparency`; today they state the opaque one alone. The blur behind them is not stated (O12).
+  `reduced_transparency`; today they state the opaque one alone. The blur behind them is not stated (O12). The translucent look
+  is given only where the application says that it blurs what lies behind a panel (`ThemeContext::backdrop_blur`, off by
+  default): without the blur a macOS 27 menu, whose fill covers 53 % (MAC-58.12), leaves the text under it readable through
+  its own, and none of the three toolkits blurs inside a window. Without it the opaque look holds, which macOS itself
+  draws under Reduce Transparency.
 - **The table's grid** is what AppKit draws, not what `gridColor` reports, and the reader stops laying the reported one over it (E3).
 - **The status colours' text** is unstated and holds the named default (R3; backlog 1005): no source shows white on them.
 - **The destructive button's label** (R3) is #ff3b30 on 15 and #ff383c on 26, #f01e14 in dark; 26's bezel is MAC-27.1's.
