@@ -1360,9 +1360,10 @@ impl<D: SearchableListDelegate> DropDownState<D> {
 
     /// Takes the text: the row it stands for is chosen, else the first with
     /// that title, where it is not chosen yet; any other text stands as it
-    /// is, the application's ([`InputEvent::PressEnter`]), but for an empty
-    /// one or one of spaces alone, which is none: the text taken last comes
-    /// back (windows.md E104, E121).
+    /// is, the application's ([`InputEvent::PressEnter`]), and no row is
+    /// chosen then, so that the one before is told when it is chosen again;
+    /// but an empty text or one of spaces alone is none: the text taken last
+    /// comes back (windows.md E104, E121).
     fn take_text(
         &mut self,
         input: &Entity<InputState>,
@@ -1388,7 +1389,27 @@ impl<D: SearchableListDelegate> DropDownState<D> {
         self.taken = text;
         if let Some(ix) = own.or_else(|| self.titled(&typed, cx)) {
             self.choose_then(ix, then, window, cx);
+        } else if chosen.is_some() {
+            self.unchoose(cx);
+            self.sync(self.selected_index(), window, cx);
+            cx.notify();
         }
+    }
+
+    /// No row is chosen any more, unless the delegate keeps one; nothing is
+    /// told.
+    fn unchoose(&mut self, cx: &mut Context<Self>) {
+        let mut selection = std::mem::take(&mut self.selection);
+        let changes: Vec<SearchableListChange> = selection
+            .iter()
+            .map(|(index, _)| SearchableListChange::Deselect { index: *index })
+            .collect();
+        self.list.update(cx, |list, _| {
+            list.delegate_mut()
+                .delegate
+                .on_will_change(&mut selection, &changes);
+        });
+        self.selection = selection;
     }
 
     /// Escape in WinUI 3's editable combo box: the text taken last comes
@@ -1819,17 +1840,7 @@ impl<D: SearchableListDelegate> DropDownState<D> {
             self.list_enter(window, cx);
             return;
         }
-        let mut selection = std::mem::take(&mut self.selection);
-        let changes: Vec<SearchableListChange> = selection
-            .iter()
-            .map(|(index, _)| SearchableListChange::Deselect { index: *index })
-            .collect();
-        self.list.update(cx, |list, _| {
-            list.delegate_mut()
-                .delegate
-                .on_will_change(&mut selection, &changes);
-        });
-        self.selection = selection;
+        self.unchoose(cx);
         self.sync(chosen, window, cx);
         self.tell(window, cx);
     }
@@ -3063,8 +3074,9 @@ fn wheel_steps<D: SearchableListDelegate>(
 ///   typed in it is completed to the first row that begins so, what follows
 ///   the caret selected, and a text with something taken out, pasted, undone
 ///   or redone is not (E123); on the open list Up, Down and the page keys
-///   write the row they move to into the text; Enter, F4 and the focus leaving take the text, choosing the row of
-///   that title, and Escape brings back the text taken last, which an empty
+///   write the row they move to into the text; Enter, F4 and the focus
+///   leaving take the text, choosing the row of that title, or none where no
+///   row has it, and Escape brings back the text taken last, which an empty
 ///   text does too (E121).
 #[derive(IntoElement)]
 pub struct EditableDropDown<D: SearchableListDelegate> {

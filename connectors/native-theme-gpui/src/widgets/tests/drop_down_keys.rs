@@ -845,6 +845,30 @@ fn windowss_editable_completes_no_undo_and_no_paste(cx: &mut TestAppContext) {
     assert!(edited.opened.log.borrow().is_empty(), "nothing taken yet");
 }
 
+/// A text taken that is no row leaves none chosen, the application told by
+/// the field's own Enter; the row chosen before, chosen again, is told. Still
+/// chosen, it would be no news, and the application would keep the text.
+#[gpui::test]
+fn windowss_editable_tells_the_old_row_after_a_text(cx: &mut TestAppContext) {
+    let (cx, edited) = windowss_editable(cx);
+    let input = edited.input();
+    cx.update(|_, cx| input.update(cx, |input, cx| input.set_selected_range(0..7, cx)));
+    cx.simulate_input("zoo");
+    settle(cx);
+    press(cx, "enter");
+    assert_eq!(text(cx, &edited).0, "zoo");
+    assert_eq!(now(cx, &edited.opened), (None, None), "no row");
+    assert!(edited.opened.log.borrow().is_empty(), "no row is told");
+    press(cx, "f4");
+    let row = centre(bounds(cx, "native-drop-row-0-0"));
+    cx.simulate_click(row, Modifiers::default());
+    settle(cx);
+    assert_eq!(text(cx, &edited).0, "Adwaita");
+    assert_eq!(now(cx, &edited.opened), (None, Some(0)), "chosen again");
+    let told = [vec![SharedString::from("Adwaita")]];
+    assert_eq!(*edited.opened.log.borrow(), told, "and told");
+}
+
 /// E60: the arrow opens the editable one's list at the release.
 #[gpui::test]
 fn windowss_editable_arrow_opens_at_the_release(cx: &mut TestAppContext) {
