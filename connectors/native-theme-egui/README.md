@@ -1079,8 +1079,10 @@ reported as a `Note` in `ThemeAtlas::notes()`.
 - **Buttons:** egui fills and letters a selected `Button` from
   `visuals.selection` in every state; `native-theme-egui-widgets`' `Button`
   draws a button that is on, and a tool button, in each state's own look, and
-  leaves a tool button out of the Tab order where the theme says
-  (`toolbar.button_focus`). `toolbar_button_checked` stays for an
+  leaves a tool button out of the Tab order, and the focus where it is at a
+  press on one, where the theme says (`toolbar.button_focus`); a button of
+  the application's own in a bar tells the plugin so with
+  `keep_focus_at_press`. `toolbar_button_checked` stays for an
   application that draws egui's own. egui tints a button's image by
   multiplying, so for the state's icon colour load the icon white
   (`IconKey::tint(Color32::WHITE)`) and switch the widget's

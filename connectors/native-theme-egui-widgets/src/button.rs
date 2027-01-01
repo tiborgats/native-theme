@@ -33,7 +33,8 @@ pub enum ButtonKind {
     Flat,
     /// A tool bar's button: `toolbar.button`, `.button_label` and `.button_icon`, its frame
     /// hidden at rest while it is off unless the theme fills it at rest, and out of the Tab
-    /// order where the theme says (`toolbar.button_focus`). It is padded by the toolbar
+    /// order where the theme says (`toolbar.button_focus`), whose press leaves the keyboard focus
+    /// where it is or takes it, as the theme says there too. It is padded by the toolbar
     /// scope's `spacing.button_padding` (`toolbar.button(NONE).padding` inside its line) where the
     /// theme states it, else by `button.body(NONE).padding`, its left and its top side, laid inside
     /// `toolbar.button(NONE).margin` where the theme states it, its own height, its content,
@@ -530,9 +531,12 @@ impl egui::Widget for Button<'_> {
             ButtonKind::Tool => Role::Toolbar,
             _ => Role::Button,
         };
-        let skips_tab = kind == ButtonKind::Tool
-            && !tab_stop
-            && r.toolbar.button_focus == Some(ButtonFocus::Never);
+        // what gives a bar's button the focus; one that stands in no bar keeps egui's own rule
+        let focus = r
+            .toolbar
+            .button_focus
+            .filter(|_| kind == ButtonKind::Tool && !tab_stop);
+        let skips_tab = focus == Some(ButtonFocus::Never);
         // a bar's button of a text and no image drawn as a push button where the theme says so
         // (`toolbar.text_button_as_push_button`, GN-51): the push button's scope, look, padding,
         // margin and least size, still the bar's in its keys, focus and place in the bar
@@ -831,9 +835,32 @@ impl egui::Widget for Button<'_> {
         } else {
             in_margin(ui, margin, lay)
         };
+        focus_at_press(ui, focus, &response);
         let kind = if tool { ButtonKind::Tool } else { kind };
         dialog::keep_button(ui, kind, &response);
         response
+    }
+}
+
+/// What a press on a tool bar's button does to the keyboard focus (`toolbar.button_focus`): it
+/// goes to the button, or stays where it is, as in the field the button acts on; where the theme
+/// states nothing egui's own, which takes it from the widget that had it and gives it to none.
+fn focus_at_press(ui: &egui::Ui, focus: Option<ButtonFocus>, button: &egui::Response) {
+    if !button.enabled() {
+        return;
+    }
+    match focus {
+        Some(ButtonFocus::Never | ButtonFocus::Tab) => {
+            native_theme_egui::keep_focus_at_press(ui.ctx(), button.id);
+        }
+        Some(ButtonFocus::TabAndClick) => {
+            // a press and its release in one pass are a click already
+            let on_it = button.is_pointer_button_down_on() || button.clicked();
+            if on_it && ui.input(|i| i.pointer.primary_pressed()) {
+                button.request_focus();
+            }
+        }
+        _ => {}
     }
 }
 

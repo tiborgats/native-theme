@@ -105,6 +105,7 @@ mod own_slider;
 pub mod pixels;
 mod plugin;
 mod popups;
+mod press_focus;
 mod roles;
 mod scroll;
 mod shadow;
@@ -128,6 +129,7 @@ pub use popups::{
     consume_outside_press, context_menu_place, context_menu_place_by_key, draw_layer_at,
     place_popup, register_popup,
 };
+pub use press_focus::keep_focus_at_press;
 pub use roles::{PanelSide, Role, RoleVariant, Surface, TextRole};
 pub use scroll::{ScrollBars, press_focuses_view, scroll_bar_focuses_view};
 pub use shadow::{Under, corners_of, edge_cover, shadow_shape};

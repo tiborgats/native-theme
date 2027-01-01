@@ -101,6 +101,7 @@ mod text_rows;
 mod ticks;
 #[cfg(feature = "tables")]
 mod title_click;
+mod tool_focus;
 mod whole_ring;
 
 // ---- harness ----------------------------------------------------------------------------------

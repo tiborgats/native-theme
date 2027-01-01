@@ -1051,6 +1051,9 @@ pub(crate) struct NativeThemePlugin {
     /// Per viewport, the text field whose focus egui lets go of at an Escape in the pass's
     /// input, given back to it before the pass's widgets run (`on_begin_pass`, K264).
     escaped: egui::ViewportIdMap<Id>,
+    /// Per viewport whose pass runs with a press that leaves the focus where it is, the
+    /// application's `InputOptions::surrender_focus_on` ([`crate::press_focus`]).
+    surrenders: egui::ViewportIdMap<egui::SurrenderFocusOn>,
     /// Per viewport, the clock of its focused text field's caret while the theme states a fade
     /// or a time-out of its blink, which this plugin then draws ([`crate::caret`]).
     carets: egui::ViewportIdMap<crate::caret::CaretClock>,
@@ -1120,6 +1123,7 @@ impl NativeThemePlugin {
             self.popups.remove(viewport);
             self.placed.remove(viewport);
             self.escaped.remove(viewport);
+            self.surrenders.remove(viewport);
             self.carets.remove(viewport);
         }
         ctx.data_mut(|data| {
@@ -1127,8 +1131,17 @@ impl NativeThemePlugin {
                 data.remove::<FocusEntry>(focus_key_of(viewport));
                 data.remove::<Id>(field_key_of(viewport));
                 data.remove::<bool>(crate::caret::held_key_of(viewport));
+                crate::press_focus::forget(data, viewport);
             }
         });
+    }
+
+    /// Puts back the application's rule of when a press takes the focus, where a pass of the
+    /// viewport set it aside ([`crate::press_focus::hold`]).
+    fn settle_surrender(&mut self, ctx: &Context) {
+        if let Some(own) = self.surrenders.remove(&ctx.viewport_id()) {
+            crate::press_focus::restore(ctx, own);
+        }
     }
 
     /// The click limit of the pass `input` begins (K193). Where the theme states
@@ -1502,6 +1515,11 @@ impl egui::plugin::Plugin for NativeThemePlugin {
         {
             ctx.memory_mut(|m| m.request_focus(id));
         }
+        // a pass before that never reached `on_end_pass` left egui's rule set aside
+        self.settle_surrender(&ctx);
+        if let Some(own) = crate::press_focus::hold(&ctx) {
+            self.surrenders.insert(ctx.viewport_id(), own);
+        }
         let live: Vec<egui::ViewportId> = ctx.input(|i| i.raw.viewports.keys().copied().collect());
         crate::shadow::next_pass(ctx.viewport_id(), &live);
         // after `begin_pass`, which drops the fonts a change of them replaced
@@ -1683,6 +1701,7 @@ impl egui::plugin::Plugin for NativeThemePlugin {
     }
 
     fn on_end_pass(&mut self, ui: &mut egui::Ui) {
+        self.settle_surrender(ui.ctx());
         let (focused, now) = (ui.ctx().memory(|m| m.focused()), ui.input(|i| i.time));
         let (by_key, last_key) = self
             .focus_origin
