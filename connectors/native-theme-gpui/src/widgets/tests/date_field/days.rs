@@ -162,7 +162,7 @@ fn a_cell_holds_the_stated_box(base: &mut TestAppContext) {
 /// it is 30, at the box's edge.
 #[gpui::test]
 fn a_chosen_todays_line_lies_at_its_inset(base: &mut TestAppContext) {
-    use super::button::{quads_within, same};
+    use super::button::same;
     use native_theme::{Corners, Stroke};
 
     let mut r = preset_resolved(Preset::Adwaita, &ThemeContext::light());
@@ -183,13 +183,19 @@ fn a_chosen_todays_line_lies_at_its_inset(base: &mut TestAppContext) {
     );
     let cx = open_on(base, &r, false, || CHOSEN);
     let cell = bounds(cx, CHOSEN_DAY);
-    let scale = cx.update(|window, _| window.scale_factor());
     let yellow = crate::hsla(YELLOW);
-    let rings: Vec<[f32; 2]> = quads_within(cx, cell)
-        .iter()
-        .filter(|q| q.border_widths.top.0 > 0.0 && same(q.border_color, yellow))
-        .map(|q| [q.bounds.size.width.0, q.bounds.size.height.0].map(|side| side / scale))
-        .collect();
+    // The line of a square box is painted in four strips, put back into
+    // their quad here.
+    let rings: Vec<[f32; 2]> = cx.update(|window, _| {
+        let scale = window.scale_factor();
+        let cell = cell.scale(scale);
+        scene_quads(window)
+            .iter()
+            .filter(|q| cell.contains(&q.bounds.center()))
+            .filter(|q| q.border_widths.top.0 > 0.0 && same(q.border_color, yellow))
+            .map(|q| [q.bounds.size.width.0, q.bounds.size.height.0].map(|side| side / scale))
+            .collect()
+    });
     assert_eq!(rings, [[22.0, 22.0]]);
 }
 
