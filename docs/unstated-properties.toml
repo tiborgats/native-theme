@@ -23,7 +23,7 @@ properties = [
   "{combo_box.arrow_area,combo_box.chevron_shape,expander.arrow_button}",
   "{spinner.ring_color,spinner.spokes,spinner.arc_motion,spinner.ignores_motion,progress_bar.busy_motion}",
   "{focus_ring.timeout_ms,caret.fade_ms,dialog.entrance_scale,typography.mnemonic_delay_ms}",
-  "{list.takes_focus_at_press,splitter.grab_width,window.title_place}",
+  "{list.takes_focus_at_press,splitter.grab_width}",
 ]
 row = 'todo_v0.8.4_desktops-spec.md "| addition | type | filled by | for |"'
 reason = "a part or a rule the other platforms have: the table names who fills each, and KDE is not among them"
@@ -842,6 +842,229 @@ row = 'todo_v0.8.4_desktops-spec.md "`interaction` variants beyond K7 and K8"'
 reason = "the keys and presses stay the toolkit's"
 
 # ---------------------------------------------------------------------------
+# What KDE's rows say of the rest (read on 1 January 2027)
+# ---------------------------------------------------------------------------
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["badge.container.{fill,stroke}.rest"]
+row = "kde-more.md K123"
+reason = "every badge is of a kind, and each kind has a fill and a line of its own"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["message.container.{fill,stroke}.rest"]
+row = "kde-more.md K117"
+reason = "every message is of a kind, and each kind has a fill and a line of its own"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["message.icon.color"]
+row = "kde-more.md K118, K224"
+reason = "the theme's own picture in its own colours; only a disabled one is greyed"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = [
+  "{badge.container,dialog.panel}.{min_size,max_size}",
+  "{card.container,message.container,tag.container}.min_size",
+]
+row = "kde-more.md K123, K189, K756, K757, K13"
+reason = "as large as its content and its padding: no row finds a bound of its own; a dialog's is dialog.window_margin"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["{combo_box.item,list.highlight,tab.indicator}.corners.rest"]
+row = "kde-more.md K132, K143, K162, K249"
+reason = "nothing is drawn at rest, so there is nothing to round"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["tab.tab.corners.rest"]
+row = "kde-more.md K249, K1283"
+reason = "stated by the tab's place: round at the bar's ends, square between"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["combo_box.item.padding"]
+row = "kde-more.md K132, K861"
+reason = "combo_box.row_padding holds it, and a row has no other"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["combo_box.{item,list}.{min_size,max_size}"]
+row = "kde-more.md K131, K132, K909"
+reason = "a row is its text's line and its padding, the list as wide as the field and as high as its rows"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["combo_box.{item_check,item_check_place}"]
+row = "kde-more.md K132"
+reason = "no mark stands on the chosen entry"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["list.item_icon.size"]
+row = "kde-more.md K153"
+reason = "list.icon_size holds it"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["{tab.tab,menu.item,menu.separator}.max_size"]
+row = "kde-more.md K168, K182, K816"
+reason = "a tab is as wide as its text and its room, a menu's rows as wide as the menu: nothing bounds them"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["{menu_bar.bar,menu_bar.item,toolbar.bar,toolbar.button,list.header,sidebar.item}.min_size"]
+row = "kde-more.md K809, K149, K266, K150, K466; kde.md B21, B22"
+reason = "the height is the text's line or the icon and the padding: no least one"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["list.row.min_size.rest"]
+row = "kde-more.md K150, K174"
+reason = "the line and 6; only a table's row has a height of its own, which its variant states"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["button.body.min_size.height"]
+row = "kde-more.md K180, K262"
+reason = "the text's line made even and 16: only the width has a least"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["menu_bar.item_label.text.rest"]
+row = "kde-more.md K809, K222"
+reason = "stated by a rule that leaves out the disabled title, which takes the Disabled group's"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["{input.placeholder,input.text,menu.item_label,menu.section_label,menu.shortcut,tab.label,toolbar.button_label}.line_gap"]
+row = "kde-more.md K174, K175, K184"
+reason = "a text of one line: nothing follows it"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["{toolbar.button_icon,sidebar.item_icon}.color.rest"]
+row = "kde-more.md K224, K268, K993"
+reason = "the theme's own picture, which Breeze does not recolour at rest"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["toolbar.separator.min_size.height"]
+row = "kde-more.md K239"
+reason = "as high as the bar's items"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = [
+  "list.header_separator.{margin,max_size}",
+  "list.header_separator.min_size.height",
+]
+row = "kde-more.md K152, K721, K818; kde.md B22"
+reason = "as high as the title it ends, at its edge, with no room of its own"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["breadcrumb.item.padding.{top,bottom}"]
+row = "kde-more.md K126"
+reason = "only the two ends have a padding; the text stands in the middle of the bar's height"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["window.caption_button.margin.bottom"]
+row = "kde-more.md K1109"
+reason = "the button is placed from the bar's top; what is left below it is the bar's height's"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["window.title_bar.corners"]
+row = "kde.md U26; kde-more.md K105"
+reason = "the frame's corners round it, window.frame's; the maximized bar states 0"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = [
+  "scrollbar.track.stroke.rest",
+  "slider.tick.margin.rest",
+]
+row = "kde-more.md K130, K222, K344"
+reason = "stated by the orientation, which every bar and every slider has"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["scrollbar.track.transition"]
+row = "kde-more.md K199"
+reason = "the three fades are the handle's; no row finds a look of the track that changes"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["{checkbox,radio}.container.corners"]
+row = "kde-more.md K183, K205"
+reason = "nothing is drawn round the box and its label but the line under the text"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["{checkbox,radio}.indicator.padding"]
+row = 'platform-facts.md "**(none)** — checkmark fills indicator"; kde-more.md K36, K37'
+reason = "the mark fills the box of 16: its points are counted in the box itself"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["progress_bar.fill.{min_size,max_size}"]
+row = "kde-more.md K924"
+reason = "as high as the bar and as long as the value says"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["segmented_control.separator.{min_size,max_size}"]
+row = "kde-more.md K19"
+reason = "no line stands between two segments: they share one"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["dialog.button"]
+row = "kde-more.md K375, K67"
+reason = "a dialog's buttons are the push button's"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["dialog.{button_row_most,button_stack_gap}"]
+row = "kde-more.md K833, K1070"
+reason = "the buttons never stack: they share the row"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["{input.step_arrow,tab.scroll_arrow}.opacity"]
+row = "kde-more.md K46, K815"
+reason = "a disabled arrow has an opaque colour of its own, no opacity"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["popover.arrow"]
+row = "kde-more.md K11, K216"
+reason = "Kirigami's popup is a plain rounded rectangle"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["calendar.{container,day,day_label}"]
+row = "kde-more.md K133, K187, K242"
+reason = "a day is drawn as a list's row where the calendar states nothing of its own; what differs, it states"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["typography.display"]
+row = "kde-more.md K136, K475"
+reason = "the largest is the heading of level 1, 1.35 of the body, which the titles state"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["typography.rendering.{antialiasing,hinting}"]
+row = "kde-more.md K1156"
+reason = "the user's own setting in the fonts page, which fontconfig carries"
+
+# ---------------------------------------------------------------------------
 # Open: what no row was found to answer
 # ---------------------------------------------------------------------------
 
@@ -889,22 +1112,17 @@ properties = ["*.*.transition", "*.{check_reveal,dot_reveal,exit_transition,list
 question = "the part's own motion: WinUI's brush transitions are in its public source (measured/windows.md O8) and not in a row; AppKit's are read for a few controls alone"
 
 [[open]]
-presets = ["kde-breeze"]
-properties = ["{scrollbar.track,focus_ring}.transition", "focus_ring.transition"]
-question = "kde-more.md K51 says that the focus ring comes at once, and K199 that the handle fades: is the track's fade none too? Then both are to be stated as none"
-
-[[open]]
-presets = ["kde-breeze", "windows-11", "macos-*"]
+presets = ["windows-11", "macos-*"]
 properties = ["*.*.{min_size,max_size}"]
 question = "has the platform a least or a greatest size here? Where its rows build the size from the content and the padding (kde-more.md K28: \"No fixed least height\"), that is the reason to write; where they give a size, it is to be stated"
 
 [[open]]
-presets = ["kde-breeze", "windows-11", "macos-*"]
+presets = ["windows-11", "macos-*"]
 properties = ["*.*.{padding,margin}"]
 question = "is the room none, or is it unread? A toolkit's own padding stands where it is unstated, so none has to be stated as 0"
 
 [[open]]
-presets = ["kde-breeze", "windows-11", "macos-*"]
+presets = ["windows-11", "macos-*"]
 properties = ["*.*.{stroke,corners,shadows,fill,focus}"]
 question = "has the part no line, no round corners, no shadow, no fill or no ring of its own on this platform? Then \"none\" (0 for corners) is to be stated, since a toolkit's own stays where it is unstated; else the value is to be read"
 
@@ -919,14 +1137,14 @@ question = "the size, the colour and the way an icon or a mark is drawn beside t
 [[open]]
 presets = ["kde-breeze"]
 properties = [
-  "{calendar.container,calendar.day,calendar.day_label,sidebar.section_header}",
-  "{combo_box.item_check,combo_box.item_check_place,dialog.button,dialog.button_row_most,dialog.button_stack_gap,dialog.text_align,message.label_align}",
-  "{popover.arrow,tab.close_button,tab.close_icon,typography.display,layout.cursor_theme,layout.cursor_size_px}",
-  "{combo_box.item_icon,list.item_icon}.size",
-  "{input.step_arrow,tab.scroll_arrow}.opacity",
-  "typography.rendering.{antialiasing,hinting}",
+  "layout.{cursor_theme,cursor_size_px}",
+  "tab.{close_button,close_icon}",
+  "{switch.track,card.container}.focus",
+  "dialog.text_align",
+  "menu_bar.item_label.{centre_baseline,line_gap}",
+  "sidebar.section_header",
 ]
-question = "no row of kde.md or kde-more.md was found that says why KDE has none of these or takes them from another property: the calendar's box and days (K133, K242), a page list's heading, a chosen row's check, a dialog's buttons and texts (K66, K136), an arrow on a popover, a tab's close button (K168), the largest text, the pointer's theme, an arrow's strength, the font rendering the system's settings give"
+question = "not read by any probe: each is a line of the table \"To measure\" in reports/A4-kde.md, with the control to show and what to read. The pointer's theme and size where no file names them; a tab's close button and its picture in every state; whether anything is drawn outside a switch's track and round a card that has the focus; where a prompt's text stands; where a menu bar's title stands in its 30 rows; the heading of a section in a side bar"
 
 [[open]]
 presets = ["windows-11", "macos-*"]
@@ -971,42 +1189,6 @@ question = "macos-tahoe states both: a sheet of 15 only fades, which its entranc
 # What a preset states in part: under a state alone, on one side, in one
 # dimension
 # ---------------------------------------------------------------------------
-
-[[open]]
-presets = ["kde-breeze"]
-properties = [
-  "badge.container.fill.rest",
-  "combo_box.item.corners.rest",
-  "combo_box.item.fill.rest",
-  "expander.header.fill.rest",
-  "list.highlight.corners.rest",
-  "list.row.min_size.rest",
-  "menu_bar.item_label.text.rest",
-  "message.container.fill.rest",
-  "message.container.stroke.rest",
-  "sidebar.item_icon.color.rest",
-  "tab.tab.corners.rest",
-  "toolbar.button.fill.rest",
-  "toolbar.button_icon.color.rest",
-]
-question = 'stated under a state or a variant alone, and nothing at rest, where a toolkit then keeps its own: has the part none at rest (then "none" is to be stated in its base) or a value of its own?'
-
-[[open]]
-presets = ["kde-breeze"]
-properties = [
-  "breadcrumb.item.padding.bottom",
-  "breadcrumb.item.padding.top",
-  "button.body.min_size.height",
-  "list.header_separator.min_size.height",
-  "toolbar.separator.min_size.height",
-  "window.caption_button.margin.bottom",
-]
-question = "stated in part: the side or the dimension named here is left out, and a toolkit keeps its own there. Is it 0, is it read, or has the platform no such measure (a width its content gives)?"
-
-[[open]]
-presets = ["kde-breeze"]
-properties = ["message.icon.color"]
-question = "docs/value-findings.toml says so of a disabled message's icon alone, for each kind: and at rest?"
 
 [[open]]
 presets = ["windows-11"]
