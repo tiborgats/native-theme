@@ -4425,6 +4425,237 @@
       ]
     }
   },
+  "tree": {
+    "origin": "native",
+    "indent": 16.0,
+    "arrow_gap": 0.0,
+    "arrow_icon_gap": null,
+    "arrow_shape": null,
+    "toggles_at_press": true,
+    "highlight_after_arrow": false,
+    "branch_line": null,
+    "branch_line_disabled": null,
+    "branch_line_arrow_room": null,
+    "rows_transition": {
+      "duration_ms": 0,
+      "delay_ms": 0,
+      "timing": "linear"
+    },
+    "row": {
+      "base": {
+        "padding": {
+          "top": 5.0,
+          "bottom": 7.0
+        },
+        "min_size": [
+          "none",
+          32.0
+        ]
+      }
+    },
+    "highlight": {
+      "base": {},
+      "rules": [
+        {
+          "states": [
+            "disabled",
+            "selected"
+          ],
+          "highlight": {
+            "fill": "none"
+          }
+        }
+      ]
+    },
+    "selection_indicator": {
+      "base": {
+        "corners": 2.0,
+        "min_size": [
+          3.0,
+          16.0
+        ]
+      },
+      "rules": [
+        {
+          "states": [
+            "selected"
+          ],
+          "selection_indicator": {
+            "fill": "#0078d7"
+          }
+        },
+        {
+          "states": [
+            "disabled",
+            "selected"
+          ],
+          "selection_indicator": {
+            "fill": "#0000005c"
+          }
+        }
+      ]
+    },
+    "item_label": {
+      "base": {
+        "color": "#000000e4"
+      },
+      "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "item_label": {
+            "color": "#000000e4"
+          }
+        },
+        {
+          "states": [
+            "selected"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "item_label": {
+            "color": "#000000e4"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "item_label": {
+            "color": "#0000009e"
+          }
+        },
+        {
+          "states": [
+            "hover",
+            "selected"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "item_label": {
+            "color": "#000000e4"
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "selected"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "item_label": {
+            "color": "#0000009e"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "item_label": {
+            "color": "#0000005c"
+          }
+        }
+      ]
+    },
+    "arrow": {
+      "base": {
+        "size": 8.0,
+        "color": "#000000e4",
+        "stroke_width": 0.6666667
+      },
+      "rules": [
+        {
+          "states": [
+            "hover"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "arrow": {
+            "color": "#000000e4"
+          }
+        },
+        {
+          "states": [
+            "selected"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "arrow": {
+            "color": "#000000e4"
+          }
+        },
+        {
+          "states": [
+            "pressed"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "arrow": {
+            "color": "#0000009e"
+          }
+        },
+        {
+          "states": [
+            "hover",
+            "selected"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "arrow": {
+            "color": "#000000e4"
+          }
+        },
+        {
+          "states": [
+            "pressed",
+            "selected"
+          ],
+          "not_states": [
+            "disabled"
+          ],
+          "arrow": {
+            "color": "#0000009e"
+          }
+        },
+        {
+          "states": [
+            "disabled"
+          ],
+          "arrow": {
+            "color": "#0000005c"
+          }
+        }
+      ]
+    },
+    "arrow_button": {
+      "base": {
+        "margin": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 4.0
+        },
+        "min_size": [
+          40.0,
+          25.82143
+        ]
+      }
+    }
+  },
   "sidebar": {
     "origin": "native",
     "item_gap": 0.0,

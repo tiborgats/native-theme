@@ -47,7 +47,7 @@ use super::widgets::{
     ButtonWidget, CardWidget, CheckboxWidget, ComboBoxWidget, ExpanderWidget, InputWidget,
     LinkWidget, ListWidget, MenuBarWidget, MenuWidget, ProgressBarWidget, RadioWidget,
     ScrollbarWidget, SegmentedControlWidget, SidebarWidget, SliderWidget, SplitterWidget,
-    SwitchWidget, TabWidget, ToolbarWidget,
+    SwitchWidget, TabWidget, ToolbarWidget, TreeWidget,
 };
 
 /// The spelling of a stated absence.
@@ -1455,6 +1455,12 @@ ruled_widget! {
         selects_at_press;
         container, row, highlight, item_label, header, header_label, header_separator, sort_arrow,
         item_icon, header_rest, item_focus, item_check, drop_indicator, selection_indicator
+    }
+    TreeWidget {
+        origin, indent, arrow_gap, arrow_icon_gap, arrow_shape, toggles_at_press,
+        highlight_after_arrow, branch_line, branch_line_disabled, branch_line_arrow_room,
+        rows_transition;
+        row, highlight, selection_indicator, item_label, arrow, arrow_button
     }
     SidebarWidget {
         origin, item_gap, width, icon_inset, icon_text_gap, icon_room, interaction,

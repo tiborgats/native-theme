@@ -2402,6 +2402,8 @@ fn right_to_left_mirrors_the_pop_up_button_s_the_title_bar_s_and_the_scroll_bar_
             same.scrollbar.thumb = ltr.scrollbar.thumb.clone();
             same.scrollbar.track = ltr.scrollbar.track.clone();
             same.toolbar.bar = ltr.toolbar.bar.clone();
+            // `a_tree_s_first_arrow_is_mirrored` reads this one.
+            same.tree.arrow_button = ltr.tree.arrow_button.clone();
             assert_eq!(same, ltr, "{preset:?}");
         }
     }

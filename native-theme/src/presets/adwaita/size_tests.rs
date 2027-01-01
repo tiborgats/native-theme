@@ -4,9 +4,9 @@
 use super::*;
 
 use crate::preset::Theme;
-use crate::query::{ButtonQuery, ListQuery, MotionPreference, StyleQuery};
+use crate::query::{ButtonQuery, ListKind, ListQuery, MotionPreference, StyleQuery};
 use crate::style::{IconStated, PartStated};
-use crate::window::{CaptionButtonKind, WindowState};
+use crate::window::{CaptionButtonKind, EdgeFlags, WindowState};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -115,6 +115,24 @@ fn a_button_s_and_a_check_box_s_colours_change_in_200_ms() {
     assert_eq!(theme.list.highlight(row).transition, Some(NO_TRANSITION));
     let still = at(&ThemeContext::light().with_motion(MotionPreference::None));
     assert_eq!(check(&still).map(|t| t.duration_ms), Some(0));
+}
+
+/// A list's row keeps 2 on all four sides, a table's cell 8 above and below and 6 at its sides, as
+/// its title does (gnome-rows.md GN-95.1, GN-91.3, GN-49). The cell had the list's 2 there, so its
+/// text stood 4 before its column's title.
+#[test]
+fn a_table_s_cell_keeps_6_at_its_sides() {
+    for theme in both_schemes() {
+        let list = ListQuery::new(WidgetState::NONE);
+        let table = list.variant(ListKind {
+            variant: ListVariant::Table,
+            alternate: false,
+        });
+        assert_eq!(theme.list.row(list).padding, Edges::all(2.0));
+        assert_eq!(theme.list.row(table).padding, Edges::symmetric(8.0, 6.0));
+        let title = theme.list.header(table).padding;
+        assert_eq!((title.left, title.right), (6.0, 6.0));
+    }
 }
 
 /// The caret is int(line height x 0.04 + 1) wide, 1 on a line of 18 and 2 on one of 27, the text

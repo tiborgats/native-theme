@@ -5,7 +5,8 @@ use super::*;
 
 use crate::layout::TitlePlacement;
 use crate::patch::{
-    ButtonPatch, CheckboxPatch, GroupBoxPatch, MessageRule, SliderPatch, SwitchRule,
+    ButtonPatch, CheckboxPatch, GroupBoxPatch, MessageRule, SliderPatch, SwitchRule, TreePatch,
+    TreeRule,
 };
 use crate::style::IconStyle;
 use crate::{ButtonInteraction, DayStrike, PanelUnroll, SliderInteraction};
@@ -47,6 +48,105 @@ parts_are_read_back! {
     a_switch_s_mark_for_off_is_read_back: switch.off_mark, SwitchRule;
     /// `expander.content`.
     an_expander_s_content_is_read_back: expander.content, ExpanderRule;
+    /// `tree.row`.
+    a_tree_s_row_is_read_back: tree.row, TreeRule;
+    /// `tree.highlight`.
+    a_tree_s_highlight_is_read_back: tree.highlight, TreeRule;
+    /// `tree.selection_indicator`.
+    a_tree_s_selection_indicator_is_read_back: tree.selection_indicator, TreeRule;
+    /// `tree.arrow_button`.
+    a_tree_s_arrow_button_is_read_back: tree.arrow_button, TreeRule;
+}
+
+/// `tree`'s text and arrow by their states, and each of its fields, which read alone give that
+/// field and no other.
+#[test]
+fn a_tree_is_read_back() -> TestResult {
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    let shape = MarkShape::Lines {
+        lines: Arc::from([Arc::from([[0.3, 0.4], [0.5, 0.6], [0.7, 0.4]])]),
+        round: false,
+    };
+    let fields = TreePatch::new()
+        .indent(20.0)
+        .arrow_gap(6.0)
+        .arrow_icon_gap(5.0)
+        .arrow_shape(shape.clone())
+        .toggles_at_press(false)
+        .highlight_after_arrow(true)
+        .branch_line(Stroke::uniform(1.0, RED))
+        .branch_line_disabled(Stroke::uniform(1.0, BLUE))
+        .branch_line_arrow_room(12.0)
+        .rows_transition(SLOW);
+    let patch = ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().tree(fields))
+        .tree(
+            TreeRule::new()
+                .states(WidgetState::HOVER)
+                .arrow(IconPatch::new().color(RED).size(10.0))
+                .item_label(TextPatch::new().color(BLUE)),
+        );
+    let lines = [
+        "indent = 20.0",
+        "arrow_gap = 6.0",
+        "arrow_icon_gap = 5.0",
+        "arrow_shape = { lines = [[[0.3, 0.4], [0.5, 0.6], [0.7, 0.4]]], round = false }",
+        "toggles_at_press = false",
+        "highlight_after_arrow = true",
+        "branch_line = { width = 1.0, color = \"#ff0000\" }",
+        "branch_line_disabled = { width = 1.0, color = \"#0000ff\" }",
+        "branch_line_arrow_room = 12.0",
+        "rows_transition = { duration_ms = 1000, delay_ms = 0, timing = \"linear\" }",
+    ];
+    let file = format!(
+        "[widgets.tree]\n{}\n\n[[widgets.tree.rules]]\nstates = [\"hover\"]\n\
+         arrow = {{ color = \"#ff0000\", size = 10.0 }}\nitem_label = {{ color = \"#0000ff\" }}\n",
+        lines.join("\n")
+    );
+    let theme = read_back(&patch, &file)?;
+    let tree = &theme.tree;
+    assert_eq!(tree.indent, Some(20.0));
+    assert_eq!(
+        (tree.arrow_gap, tree.arrow_icon_gap),
+        (Some(6.0), Some(5.0))
+    );
+    assert_eq!(tree.arrow_shape, Some(shape));
+    assert_eq!(theme.marks.arrow, base.marks.arrow);
+    assert_eq!(tree.toggles_at_press, Some(false));
+    assert_eq!(tree.highlight_after_arrow, Some(true));
+    assert_eq!(tree.branch_line, Some(Stroke::uniform(1.0, RED)));
+    assert_eq!(tree.branch_line_disabled, Some(Stroke::uniform(1.0, BLUE)));
+    assert_eq!(tree.branch_line_arrow_room, Some(12.0));
+    assert_eq!(tree.rows_transition, Some(SLOW));
+    let hovered = tree.parts(WidgetState::HOVER);
+    assert_eq!((hovered.arrow.color, hovered.arrow.size), (RED, 10.0));
+    assert_eq!(hovered.item_label.color, BLUE);
+    assert_eq!(
+        tree.parts(WidgetState::NONE),
+        base.tree.parts(WidgetState::NONE)
+    );
+    assert_eq!(theme.list, base.list);
+    for line in lines {
+        let alone = ThemePatch::from_toml(&format!("[widgets.tree]\n{line}\n"))?;
+        let tree = Theme::preset(Preset::Ios13)
+            .with_patch(alone)
+            .resolve_current()
+            .tree;
+        let stated = [
+            tree.indent.is_some(),
+            tree.arrow_gap.is_some(),
+            tree.arrow_icon_gap.is_some(),
+            tree.arrow_shape.is_some(),
+            tree.toggles_at_press.is_some(),
+            tree.highlight_after_arrow.is_some(),
+            tree.branch_line.is_some(),
+            tree.branch_line_disabled.is_some(),
+            tree.branch_line_arrow_room.is_some(),
+            tree.rows_transition.is_some(),
+        ];
+        assert_eq!(stated, lines.map(|other| other == line), "{line}");
+    }
+    Ok(())
 }
 
 a_field_is_read_back! {
@@ -353,6 +453,7 @@ fn numbers_out_of_their_range_are_refused() -> TestResult {
             "menu.scroll_step_ms",
         ),
         ("[widgets.menu]\npage_scroll = 1.5\n", "menu.page_scroll"),
+        ("[widgets.tree]\nindent = -1.0\n", "tree.indent"),
         (
             "[widgets.calendar]\n\
              refused_day_strike = { color = \"#ff0000\", width = 0.0, side_em = 1.25 }\n",

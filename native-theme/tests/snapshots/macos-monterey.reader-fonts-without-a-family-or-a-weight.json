@@ -4473,6 +4473,66 @@
       "base": {}
     }
   },
+  "tree": {
+    "origin": "native",
+    "indent": 13.0,
+    "arrow_gap": 5.0,
+    "arrow_icon_gap": null,
+    "arrow_shape": {
+      "lines": [
+        [
+          [
+            0.089,
+            0.285
+          ],
+          [
+            0.5,
+            0.715
+          ],
+          [
+            0.911,
+            0.285
+          ]
+        ]
+      ],
+      "round": true
+    },
+    "toggles_at_press": null,
+    "highlight_after_arrow": null,
+    "branch_line": null,
+    "branch_line_disabled": null,
+    "branch_line_arrow_room": null,
+    "rows_transition": null,
+    "row": {
+      "base": {}
+    },
+    "highlight": {
+      "base": {}
+    },
+    "selection_indicator": {
+      "base": {}
+    },
+    "item_label": {
+      "base": {}
+    },
+    "arrow": {
+      "base": {
+        "size": 8.15,
+        "color": "#0000007f",
+        "stroke_width": 1.45
+      }
+    },
+    "arrow_button": {
+      "base": {
+        "margin": {
+          "top": 0.0,
+          "right": 0.0,
+          "bottom": 0.0,
+          "left": 14.0
+        }
+      }
+    }
+  },
   "sidebar": {
     "origin": "native",
     "item_gap": 0.0,

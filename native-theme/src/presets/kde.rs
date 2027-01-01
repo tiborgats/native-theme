@@ -214,8 +214,8 @@
 //! unscaled size. The motion preference and the system's animation scale:
 //! `MotionPreference::None` or a scale of 0 sets the dialog's entrance to
 //! `DialogEntranceStyle::None` and every transition and the motion token
-//! `fast` to 0 ms, a scale above 0 multiplies every duration; KDE states no
-//! policy of its own for
+//! `fast` to 0 ms, a scale above 0 multiplies every duration but a tree's
+//! (kde-more.md K1309); KDE states no policy of its own for
 //! `MotionPreference::Reduced`, which therefore changes nothing. The
 //! accessibility flags change nothing here: no cited source states a rule
 //! for them on KDE.
@@ -312,7 +312,7 @@ use crate::widgets::{
 };
 use crate::widgets::{
     ButtonWidget, CheckboxWidget, ListWidget, RadioWidget, ResolvedTheme, ScrollbarWidget,
-    TooltipWidget, WidgetOrigin,
+    TooltipWidget, TreeWidget, WidgetOrigin,
 };
 use crate::widgets::{
     CardWidget, ComboBoxWidget, DialogWidget, ExpanderWidget, PopoverWidget,
@@ -549,6 +549,10 @@ struct SchemeColors {
     spin_arrow: Color,
     /// That arrow from the Disabled group.
     spin_arrow_disabled: Color,
+    /// A tree's branch lines: the view's Base and a quarter of its Text.
+    tree_line: Color,
+    /// Those lines from the Disabled group.
+    tree_line_disabled: Color,
     /// An alternate row of a disabled view: the View set's
     /// BackgroundAlternate from the Disabled group.
     list_alternate_row_disabled: Color,
@@ -1364,6 +1368,10 @@ const LIGHT: SchemeColors = SchemeColors {
     // 16 bits (`kde_effects`, `kde_disabled_mix`; BreezeLight.colors `[ColorEffects:Disabled]` at
     // breeze v6.8.4)
     spin_arrow_disabled: srgb8(0xb5b6_b7ff),
+    // `tree.branch_line`, `tree.branch_line_disabled`: kde-more.md K1307 (measured): Base and a
+    // quarter of Text, in a disabled view the Disabled group's two
+    tree_line: srgb8(0xc8c9_caff),
+    tree_line_disabled: srgb8(0xe1e1_e1ff),
     // `list.row` alternate, DISABLED: kde-more.md K222 (measured): the Disabled group's
     // AlternateBase, [Colors:View] BackgroundAlternate under `[ColorEffects:Disabled]`
     // (kcolorscheme.cpp `KColorSchemePrivate` at v6.31.0; BreezeLight.colors at breeze v6.8.4)
@@ -2083,6 +2091,10 @@ const DARK: SchemeColors = SchemeColors {
     // `input.step_arrow` DISABLED: kde-more.md K46's measured line: #555658, as in the light
     // scheme, computed in Qt's 16 bits
     spin_arrow_disabled: srgb8(0x5556_58ff),
+    // `tree.branch_line`, `tree.branch_line_disabled`: kde-more.md K1307 (measured): as in the
+    // light scheme
+    tree_line: srgb8(0x4e50_51ff),
+    tree_line_disabled: srgb8(0x2628_2aff),
     // `list.row` alternate, DISABLED: kde-more.md K222 (measured): as in the light scheme, the
     // Disabled group's AlternateBase (BreezeDark.colors at breeze v6.8.4)
     list_alternate_row_disabled: srgb8(0x1c1e_20ff),
@@ -5359,6 +5371,41 @@ const EXPANDER_FRAME_ENABLED: bool = false;
 /// `expander.hover_background`: platform-facts.md (§2.27), no fill, transparent.
 const EXPANDER_HEADER_HOVER_BACKGROUND: Color = srgb8(0x0000_0000);
 
+/// The column a tree gives each of its levels, the first one's holding the
+/// arrow of its rows too: the indentation and the arrow's box.
+// `tree.indent`, `tree.arrow_button` width: kde-more.md K1305 (measured): `indentation` 20, the
+// first level's column there too; K1308 (measured): a press counts in the whole of the column
+const TREE_COLUMN: f32 = 20.0;
+
+/// The size of a tree's arrow.
+// `tree.arrow`: kde-more.md K1306 (measured): (5.5, 10.5), (10, 15), (14.5, 10.5) in the column of
+// 20 x 24: `marks.arrow` at 10, in the column's middle
+const TREE_ARROW_SIZE: f32 = 10.0;
+
+/// The gaps from a tree's column to a row's text and to its icon.
+// `tree.arrow_gap`, `tree.arrow_icon_gap`: kde-more.md K1305 (measured): the text 6 after the
+// column, an icon 5, as far as each stands from the side of a list's row
+const TREE_ARROW_GAP: f32 = 6.0;
+const TREE_ARROW_ICON_GAP: f32 = LIST_ICON_INSET;
+
+/// The width of a tree's branch lines, and the room they leave a folder's
+/// arrow.
+// `tree.branch_line` width, `tree.branch_line_arrow_room`: kde-more.md K1307 (measured): 1 wide
+// (one pixel), on column 9 and row 11 of 24; before a folder none from row 5 to 16, 12 rows, and
+// up to column 14
+const TREE_LINE_WIDTH: f32 = 1.0;
+const TREE_LINE_ARROW_ROOM: f32 = 12.0;
+
+/// The slide of a tree's rows as a folder opens and closes.
+// `tree.rows_transition`: kde-more.md K1309 (measured): 250 ms, InOutQuad, both ways, as long at
+// the factor 2 as at 1, at once at 0, and the arrow turns at once; so as long at any other factor
+// (derived)
+const TREE_ROWS_SLIDE: Transition = Transition {
+    duration_ms: 250,
+    delay_ms: 0,
+    timing: Timing::QuadInOut,
+};
+
 /// A group box's padding, from the line's inner edge to the content.
 // kde-more.md K114, settled 2026-12-15: 7 on all four sides, the frame's 2 and the layout's child
 // margin 6 less the 1 px line (breezestyle.cpp `SC_GroupBoxContents`, `Layout_ChildMarginWidth` at
@@ -5707,6 +5754,10 @@ const BREEZE_DISABLED_EFFECTS: KdeStateEffects = KdeStateEffects {
 /// background (breezehelper.cpp `arrowColor` at breeze v6.8.4; kde-more.md
 /// K43, K44).
 const ARROW_SHADE: f64 = 0.15;
+
+/// How much of the view's Text a tree's branch lines take into its Base: a
+/// quarter, 0.25 (kde-more.md K1307).
+const TREE_LINE_SHADE: f64 = 0.25;
 
 /// The alpha of the window text in a groove: its 0.2 times the groove's 0.7,
 /// 0.14 (breezehelper.cpp:1094, :1216; breezestyle.cpp:6302, :8069 at breeze
@@ -7192,6 +7243,12 @@ fn derive_s_3_2(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         rule.given([s.view_bg, s.view_fg])
             .map(|[bg, fg]| mix(fg, bg, ARROW_SHADE)),
     );
+    // kde-more.md K1307: mix(Base, Text, 0.25).
+    replace(
+        &mut c.tree_line,
+        rule.given([s.view_bg, s.view_fg])
+            .map(|[bg, fg]| mix(bg, fg, TREE_LINE_SHADE)),
+    );
     // kde.md U21, R7: a sidebar's hovered row, Highlight at 0.3 as Qt's raster lays it, outlined
     // at 0.8.
     replace(
@@ -7438,6 +7495,17 @@ fn derive_disabled_group(c: &mut SchemeColors, s: &Settings, rule: Recompute) {
         &mut c.spin_arrow_disabled,
         rule.given([s.view_bg, s.view_fg])
             .map(|[bg, fg]| eight_bit(kde_disabled_mix(rgba(fg), rgba(bg), &fx, ARROW_SHADE))),
+    );
+    // kde-more.md K1307: the same mix of the Disabled group's two.
+    replace(
+        &mut c.tree_line_disabled,
+        rule.given([s.view_bg, s.view_fg]).map(|[bg, fg]| {
+            eight_bit(kcu_mix_qreal(
+                disabled_q(bg, bg, background, &fx),
+                disabled_q(fg, bg, foreground, &fx),
+                TREE_LINE_SHADE,
+            ))
+        }),
     );
     // kde-more.md K222: a disabled view's alternate rows and its scroll bar's handle, and a
     // disabled group box.
@@ -8176,6 +8244,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
             motion,
             ctx.direction,
         ),
+        tree: tree(c, motion),
         tab: tab(
             c,
             &colors,
@@ -15693,6 +15762,61 @@ fn expander(
         Some(EXPANDER_CONTENT_INDENT),
         Some(EXPANDER_FRAME_ENABLED),
     )
+}
+
+/// `QTreeView` in Breeze (kde-more.md K1304 to K1310): a column of 20 for each
+/// level, the arrow in its middle, in Breeze's arrow colour on the view, in
+/// DecorationHover with the pointer on the column; the branch lines; the
+/// column takes the press, and the row's highlight begins after it; the rows
+/// slide, whatever the factor but 0.
+fn tree(c: &SchemeColors, motion: KdeMotion) -> TreeWidget {
+    let arrow = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Size(TREE_ARROW_SIZE),
+            IconProp::Color(c.spin_arrow),
+            IconProp::StrokeWidth(Some(ARROW_STROKE_WIDTH)),
+        ])
+        // `tree.arrow`: kde-more.md K1306 (measured): hovered #3daee9, selected as at rest; a
+        // disabled view's #b5b6b7 / #555658, the same under the pointer, where a disabled row of
+        // an enabled view has it as at rest
+        .rule(
+            RuleSelector::on(WidgetState::HOVER),
+            [IconProp::Color(c.decoration_hover)],
+        )
+        .rule(
+            RuleSelector::on(WidgetState::DISABLED),
+            [IconProp::Color(c.spin_arrow_disabled)],
+        )
+        .build();
+    let arrow_button = RuleBuilder::new(PartStyle::default())
+        .base([
+            // `tree.arrow_button`: kde-more.md K1308 (measured): the column's width and the row's
+            // height
+            PartProp::MinSize([Some(TREE_COLUMN), None]),
+            // kde-more.md K1305 (measured): the first column begins at the view's side
+            PartProp::Margin(Edges::ZERO),
+        ])
+        .build();
+    let line = |color| Some(Stroke::uniform(TREE_LINE_WIDTH, color));
+    let mut tree = TreeWidget::new(WidgetOrigin::Native, arrow, arrow_button);
+    tree.indent = Some(TREE_COLUMN);
+    tree.arrow_gap = Some(TREE_ARROW_GAP);
+    tree.arrow_icon_gap = Some(TREE_ARROW_ICON_GAP);
+    // `tree.toggles_at_press`: kde-more.md K1304, K1308 (measured)
+    tree.toggles_at_press = Some(true);
+    // `tree.highlight_after_arrow`: kde-more.md K1305 (measured)
+    tree.highlight_after_arrow = Some(true);
+    tree.branch_line = line(c.tree_line);
+    tree.branch_line_disabled = line(c.tree_line_disabled);
+    tree.branch_line_arrow_room = Some(TREE_LINE_ARROW_ROOM);
+    tree.rows_transition = Some(transition(
+        TREE_ROWS_SLIDE,
+        match motion.motion {
+            Motion::Collapsed => Motion::Collapsed,
+            Motion::Scaled(_) => Motion::Scaled(1.0),
+        },
+    ));
+    tree
 }
 
 /// QGroupBox in Breeze: the frame filled with the menu's fill (Window mixed 30 % towards Base) in
