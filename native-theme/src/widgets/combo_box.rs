@@ -6,7 +6,7 @@ use super::{
 use crate::color::Color;
 use crate::geometry::{Edges, Stroke};
 use crate::marks::MarkShape;
-use crate::motion::Transition;
+use crate::motion::{PanelUnroll, Transition};
 use crate::query::StyleQuery;
 use crate::style::{FocusIndicator, IconStyle, PartStyle, TextStyle};
 
@@ -407,6 +407,15 @@ pub struct ComboBoxWidget {
     /// How the open list vanishes: its opacity from 1 to 0 over this
     /// transition; `None` where no source states it (it is gone at once).
     pub list_exit_transition: Option<Transition>,
+    /// How the list unrolls as it opens, beside the fade
+    /// [`list`](Self::list)'s own transition times; `None` where no source
+    /// states it (it has its whole height at once).
+    pub list_unroll: Option<PanelUnroll>,
+    /// How the list rolls up as it closes, beside
+    /// [`list_exit_transition`](Self::list_exit_transition): it is gone when
+    /// the longer of the two ends. `None` where no source states it (it keeps
+    /// its whole height).
+    pub list_exit_unroll: Option<PanelUnroll>,
     /// Whether Enter or Return on the open list, having chosen the row and
     /// closed the list, also reaches the window, where a dialog's default
     /// button takes it. `None` where no source states it: it does not.
@@ -536,6 +545,8 @@ impl ComboBoxWidget {
             max_rows: None,
             swatch: None,
             list_exit_transition: None,
+            list_unroll: None,
+            list_exit_unroll: None,
             list_enter_reaches_parent: None,
             edit_list_as_plain: None,
             edit_focus: None,

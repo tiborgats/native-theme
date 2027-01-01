@@ -93627,3 +93627,75 @@ at = "dialog.scrim_transition"
 value = { duration_ms = 0, delay_ms = 0, timing = "linear" }
 context = { motion = "reduced" }
 source = "measured/macos-rows.md MAC-28.1: at once"
+
+[[entry]]
+row = "Windows E73"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.unroll"
+value = { hidden = 0.5, content_moves = true, transition = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } } }
+source = "windows.md E73: panel and clip move over 250 ms, starting half the menu's height away"
+
+[[entry]]
+row = "Windows E73"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.unroll"
+value = { hidden = 0.5, content_moves = true, transition = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } } }
+source = "windows.md E73: panel and clip move over 250 ms, starting half the menu's height away"
+
+[[entry]]
+row = "Windows E73"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "menu.submenu_unroll"
+value = { hidden = 0.67, content_moves = true, transition = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } } }
+source = "windows.md E73: a submenu 0.67 of it"
+
+[[entry]]
+row = "Windows E73"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "menu.submenu_unroll"
+value = { hidden = 0.67, content_moves = true, transition = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } } }
+source = "windows.md E73: a submenu 0.67 of it"
+
+[[entry]]
+row = "Windows E75"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.list_unroll"
+value = { hidden = 0.5, content_moves = false, transition = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } } }
+source = "windows.md E75: its clip growing from half of its height to the whole in 250 ms"
+
+[[entry]]
+row = "Windows E75"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.list_unroll"
+value = { hidden = 0.5, content_moves = false, transition = { duration_ms = 250, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } } }
+source = "windows.md E75: its clip growing from half of its height to the whole in 250 ms"
+
+[[entry]]
+row = "Windows E75"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "light"
+at = "combo_box.list_exit_unroll"
+value = { hidden = 0.85, content_moves = false, transition = { duration_ms = 167, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } } }
+source = "windows.md E75: closes in 167 ms, the clip shrinks to 0.15 of the height"
+
+[[entry]]
+row = "Windows E75"
+release = "0.8.4"
+preset = "windows-11"
+scheme = "dark"
+at = "combo_box.list_exit_unroll"
+value = { hidden = 0.85, content_moves = false, transition = { duration_ms = 167, delay_ms = 0, timing = { cubic_bezier = [0.0, 0.0, 0.0, 1.0] } } }
+source = "windows.md E75: closes in 167 ms, the clip shrinks to 0.15 of the height"

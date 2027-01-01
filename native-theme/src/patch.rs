@@ -25,8 +25,8 @@ use super::layout::{
 };
 use super::marks::{MarkShape, Marks};
 use super::motion::{
-    CaretSpec, DialogEntranceStyle, DragRule, Timing, TooltipCharTime, TooltipReshowFrom,
-    Transition, UiTimings,
+    CaretSpec, DialogEntranceStyle, DragRule, PanelUnroll, Timing, TooltipCharTime,
+    TooltipReshowFrom, Transition, UiTimings,
 };
 use super::paint::{BlendMode, GradientStop, Paint, PaintLayer};
 use super::query::{
@@ -1461,6 +1461,8 @@ widget_patch! {
             arrow_column: [f32; 2] => sizes,
             label_inset: f32 => size,
             exit_transition: Transition => transition,
+            unroll: PanelUnroll => unroll,
+            submenu_unroll: PanelUnroll => unroll,
             interaction: MenuInteraction => none,
             label_centring: WholePixelCentring => none,
             shortcut_gap: f32 => size,
@@ -1607,6 +1609,8 @@ widget_patch! {
             max_rows: u32 => positive,
             swatch: ColorSwatch => swatch,
             list_exit_transition: Transition => transition,
+            list_unroll: PanelUnroll => unroll,
+            list_exit_unroll: PanelUnroll => unroll,
             list_enter_reaches_parent: bool => none,
             edit_list_as_plain: bool => none,
             edit_focus: FocusIndicator => focus,
@@ -2229,6 +2233,12 @@ impl Finite for RowCheckPlacement {
             Self::Leading { inset, room } => inset.is_finite() && room.is_finite(),
             Self::Trailing => true,
         }
+    }
+}
+
+impl Finite for PanelUnroll {
+    fn all_finite(&self) -> bool {
+        self.hidden.is_finite() && self.transition.all_finite()
     }
 }
 
@@ -3714,9 +3724,9 @@ pub(crate) mod check {
     use super::{
         ArcMotion, BevelFrame, Color, ColorSwatch, CornerRadius, Corners, DialogButtonRole,
         DialogButtonShares, Edges, Error, FlagFade, FocusIndicator, GradientStop,
-        IndeterminateMotion, MarkShape, MenuSection, Paint, PaintLayer, ProgressStripes,
-        RowCheckPlacement, SelectedEdgeFill, ShadowLayer, SidebarWidth, SpinnerSpokes, StepButtons,
-        Stroke, TextDecoration, Timing, Transform, Transition,
+        IndeterminateMotion, MarkShape, MenuSection, Paint, PaintLayer, PanelUnroll,
+        ProgressStripes, RowCheckPlacement, SelectedEdgeFill, ShadowLayer, SidebarWidth,
+        SpinnerSpokes, StepButtons, Stroke, TextDecoration, Timing, Transform, Transition,
     };
     use crate::style::{IconStated, PartStated};
     use std::sync::Arc;
@@ -4308,6 +4318,12 @@ pub(crate) mod check {
                 Ok(())
             }
         }
+    }
+
+    /// A panel's unrolling: a part of its height, and a transition.
+    pub(super) fn unroll(path: &str, value: &PanelUnroll) -> Result<(), Error> {
+        unit(&format!("{path}.hidden"), &value.hidden)?;
+        transition(&format!("{path}.transition"), &value.transition)
     }
 
     /// A spinner's growing arc: lengths in `0.0..=360.0`, the greatest not

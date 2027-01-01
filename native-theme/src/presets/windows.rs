@@ -238,7 +238,8 @@ use crate::layout::{
 };
 use crate::marks::{MarkShape, Marks};
 use crate::motion::{
-    CaretShape, CaretSpec, DragRule, MotionTokens, Timing, TooltipReshowFrom, Transition, UiTimings,
+    CaretShape, CaretSpec, DragRule, MotionTokens, PanelUnroll, Timing, TooltipReshowFrom,
+    Transition, UiTimings,
 };
 use crate::paint::Paint;
 use crate::palette::Palette;
@@ -2004,13 +2005,19 @@ const COMBO_BOX_ITEM_CORNER_RADIUS: f32 = 3.0;
 const COMBO_BOX_ITEM_MARGIN: Edges = Edges::symmetric(2.0, 5.0);
 // the chosen row's bar, inside the row's line (windows-rows.md W-118)
 const COMBO_BOX_SELECTION_BAR_MARGIN: Edges = Edges::new(0.0, 0.0, 0.0, 1.0);
-// the list leaves: its opacity in the last 83 ms of 167 (windows.md E75); its clip, which closes
-// with it, has no field
+// the list leaves: its opacity in the last 83 ms of 167 (windows.md E75)
 const COMBO_BOX_LIST_EXIT: Transition = Transition {
     duration_ms: 83,
     delay_ms: 84,
     timing: Timing::Linear,
 };
+// the part of its height a menu begins hidden by: half, 0.5, and a submenu 0.67 (windows.md E73)
+const MENU_HIDDEN: f32 = 0.5;
+const SUBMENU_HIDDEN: f32 = 0.67;
+// the part of its height the list begins hidden by, half, 0.5, and ends hidden by, 0.85, as its clip
+// shrinks to 0.15 (windows.md E75)
+const COMBO_BOX_LIST_HIDDEN: f32 = 0.5;
+const COMBO_BOX_LIST_ROLLED_UP: f32 = 0.85;
 // `combo_box.arrow_icon_size`: windows.md U41
 const COMBO_BOX_ARROW_SIZE: f32 = 12.0;
 // `combo_box.arrow_area_width`: windows.md U41
@@ -5520,8 +5527,7 @@ fn menu(
             corners(layout.corner_radius_lg),
             PartProp::Padding(MENU_PANEL_PADDING),
             popup_shadows(hc, &c.menu_shadow),
-            // It does not fade in: a clip unrolls it, for which there is no field (windows.md E73,
-            // E138).
+            // It does not fade in: `menu.unroll` brings it (windows.md E73, E138).
             PartProp::Transition(Some(AT_ONCE)),
         ])
         .build();
@@ -5684,6 +5690,11 @@ fn menu(
     menu.arrow_column = Some(MENU_ARROW_COLUMN);
     menu.shortcut_gap = Some(MENU_SHORTCUT_GAP);
     menu.exit_transition = Some(transition(MENU_EXIT, motion));
+    // `menu.unroll`, `menu.submenu_unroll`: windows.md E73: the panel slides out of its opening
+    // edge
+    let slides = |hidden| PanelUnroll::new(hidden, true, transition(MOTION_STANDARD, motion));
+    menu.unroll = Some(slides(MENU_HIDDEN));
+    menu.submenu_unroll = Some(slides(SUBMENU_HIDDEN));
     // windows.md E50 to E55, the menu bar's too
     menu.interaction = Some(MenuInteraction::WinUiMenuFlyout);
     menu
@@ -7002,8 +7013,7 @@ fn combo_box(
             // As wide as the field (windows-rows.md W-58).
             PartProp::Margin(Edges::ZERO),
             popup_shadows(hc, &c.menu_shadow),
-            // It does not fade in: a clip unrolls it, for which there is no field (windows.md E75,
-            // E137).
+            // It does not fade in: `combo_box.list_unroll` brings it (windows.md E75, E137).
             PartProp::Transition(Some(AT_ONCE)),
         ])
         .build();
@@ -7066,6 +7076,19 @@ fn combo_box(
     )
     .build();
     combo_box.list_exit_transition = Some(transition(COMBO_BOX_LIST_EXIT, motion));
+    // `combo_box.list_unroll`, `combo_box.list_exit_unroll`: windows.md E75: the list stands
+    // still and its clip moves. WinUI's clips it about the field it lies over; beside the field
+    // its far end alone moves
+    combo_box.list_unroll = Some(PanelUnroll::new(
+        COMBO_BOX_LIST_HIDDEN,
+        false,
+        transition(MOTION_STANDARD, motion),
+    ));
+    combo_box.list_exit_unroll = Some(PanelUnroll::new(
+        COMBO_BOX_LIST_ROLLED_UP,
+        false,
+        transition(MOTION_FAST, motion),
+    ));
     // windows.md E56 to E61
     combo_box.interaction = Some(ComboBoxInteraction::WinUiComboBox);
     combo_box

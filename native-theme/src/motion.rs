@@ -543,6 +543,42 @@ impl TooltipCharTime {
     }
 }
 
+/// A panel that unrolls from the edge it opened at: a menu, a drop-down's
+/// list. A part of its height is cut off at the far end, the one away from
+/// what opened it, and the cut runs over a transition. The panel's width, its
+/// place, what it is hit by and what the keys do are the whole panel's from
+/// the first frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(
+    feature = "serde",
+    derive(serde::Serialize, serde::Deserialize),
+    serde(deny_unknown_fields)
+)]
+pub struct PanelUnroll {
+    /// The part of the panel's height, `0.0..=1.0`, that is cut off when the
+    /// panel begins to come, and at the end of an exit.
+    pub hidden: f32,
+    /// Whether the panel slides out from its opening edge, its far end first
+    /// (`true`), or stands still while the cut alone moves (`false`).
+    pub content_moves: bool,
+    /// The cut's way: from [`hidden`](Self::hidden) to nothing as the panel
+    /// comes, and back for an exit.
+    pub transition: Transition,
+}
+
+impl PanelUnroll {
+    /// An unrolling from `hidden` of the height cut off, over `transition`.
+    #[must_use]
+    pub fn new(hidden: f32, content_moves: bool, transition: Transition) -> Self {
+        Self {
+            hidden,
+            content_moves,
+            transition,
+        }
+    }
+}
+
 /// Global motion tokens of a theme. Each field is `None` where neither the
 /// preset nor the platform states a value.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

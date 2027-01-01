@@ -1851,3 +1851,9 @@ presets = ["windows-11"]
 properties = ["dialog.scrim_transition"]
 row = "measured/windows-rows.md W-59, W-77"
 reason = "the dialog as drawn has no entrance: it is there in its first frame, and the dimming with it"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita", "macos-*"]
+properties = ["menu.{unroll,submenu_unroll}", "combo_box.{list_unroll,list_exit_unroll}"]
+row = 'todo_v0.8.4_desktops-spec.md "For the fields 0.8.3 added that neither a row nor this table names, nothing is stated"'
+reason = "no row of this platform names a panel that unrolls: it has its whole height at once"

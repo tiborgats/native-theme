@@ -6,7 +6,7 @@ use super::{
 use crate::geometry::Edges;
 use crate::layout::{MenuCheckStyle, WholePixelCentring};
 use crate::marks::MarkShape;
-use crate::motion::Transition;
+use crate::motion::{PanelUnroll, Transition};
 use crate::query::StyleQuery;
 use crate::style::{IconStyle, PartStyle, TextStyle};
 
@@ -255,6 +255,13 @@ pub struct MenuWidget {
     /// How the panel vanishes: its opacity from 1 to 0 over this transition;
     /// `None` where no source states it (it is gone at once).
     pub exit_transition: Option<Transition>,
+    /// How the panel unrolls as the menu opens, beside the fade
+    /// [`panel`](Self::panel)'s own transition times; `None` where no source
+    /// states it (it has its whole height at once).
+    pub unroll: Option<PanelUnroll>,
+    /// How a submenu's panel unrolls; `None` where no source states it: as
+    /// [`unroll`](Self::unroll).
+    pub submenu_unroll: Option<PanelUnroll>,
     /// How the menu and the menu bar it opens from answer the keyboard and
     /// the pointer; `None` where no source states it (the toolkit's own). A
     /// connector runs the stated model whatever the menu's look, and where
@@ -429,6 +436,8 @@ impl MenuWidget {
             arrow_column: None,
             label_inset: None,
             exit_transition: None,
+            unroll: None,
+            submenu_unroll: None,
             interaction: None,
             label_centring: None,
             shortcut_gap: None,

@@ -1438,7 +1438,8 @@ ruled_widget! {
     }
     MenuWidget {
         origin, icon_text_gap, check_style, check_column, submenu_offset, section_label, section,
-        arrow_column, label_inset, exit_transition, interaction, label_centring, shortcut_gap,
+        arrow_column, label_inset, exit_transition, unroll, submenu_unroll, interaction,
+        label_centring, shortcut_gap,
         trailing_padding_without_shortcuts, width_columns, check_shape, submenu_arrow_shape,
         scroll_step_ms, page_scroll;
         panel, item, item_label, shortcut, icon, check, submenu_arrow, separator, scroller,
@@ -1469,7 +1470,7 @@ ruled_widget! {
         origin, arrow_area_width, text_end_room, edit_arrow_inset, arrow_inset, edit_height,
         disabled_opacity,
         row_padding, first_row_padding, item_icon_text_gap, item_icon_room, max_rows, swatch,
-        list_exit_transition,
+        list_exit_transition, list_unroll, list_exit_unroll,
         list_enter_reaches_parent,
         edit_list_as_plain, edit_focus, edit_arrow_focus, interaction, chevron_shape,
         item_check_placement;

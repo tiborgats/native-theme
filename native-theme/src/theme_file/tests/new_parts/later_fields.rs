@@ -4,7 +4,7 @@
 use super::*;
 
 use crate::patch::{ButtonPatch, SliderPatch, SwitchRule};
-use crate::{ButtonInteraction, SliderInteraction};
+use crate::{ButtonInteraction, PanelUnroll, SliderInteraction};
 
 /// WinUI's, AppKit's and GTK's variant of a button's and a slider's interaction, by its name in a
 /// theme file.
@@ -89,6 +89,73 @@ a_field_is_read_back! {
     "[widgets.dialog]\nentrance_fade_transition = { duration_ms = 241, delay_ms = 0, timing = \"linear\" }\n"
 }
 
+/// An unrolling of half the height, as the fields below state it.
+const UNROLL: PanelUnroll = PanelUnroll {
+    hidden: 0.5,
+    content_moves: true,
+    transition: Transition {
+        duration_ms: 250,
+        delay_ms: 0,
+        timing: Timing::Linear,
+    },
+};
+
+/// [`UNROLL`] in a theme file, `hidden` in its place.
+macro_rules! unroll_file {
+    ($section:literal, $field:literal, $hidden:literal) => {
+        concat!(
+            "[widgets.",
+            $section,
+            "]\n",
+            $field,
+            " = { hidden = ",
+            $hidden,
+            ", content_moves = true, \
+             transition = { duration_ms = 250, delay_ms = 0, timing = \"linear\" } }\n"
+        )
+    };
+}
+
+a_field_is_read_back! {
+    /// `menu.unroll`; a submenu's alone states none.
+    a_menu_s_unrolling_is_read_back:
+    menu.unroll = UNROLL;
+    ThemePatch::new().widget_rules(WidgetPatchMap::new().menu(MenuPatch::new().unroll(UNROLL)));
+    unroll_file!("menu", "unroll", "0.5");
+    unroll_file!("menu", "submenu_unroll", "0.5")
+}
+
+a_field_is_read_back! {
+    /// `menu.submenu_unroll`; the menu's own alone states none.
+    a_submenu_s_unrolling_is_read_back:
+    menu.submenu_unroll = UNROLL;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().menu(MenuPatch::new().submenu_unroll(UNROLL)));
+    unroll_file!("menu", "submenu_unroll", "0.5");
+    unroll_file!("menu", "unroll", "0.5")
+}
+
+a_field_is_read_back! {
+    /// `combo_box.list_unroll`; the closing one alone states none.
+    a_list_s_unrolling_is_read_back:
+    combo_box.list_unroll = UNROLL;
+    ThemePatch::new()
+        .widget_rules(WidgetPatchMap::new().combo_box(ComboBoxPatch::new().list_unroll(UNROLL)));
+    unroll_file!("combo_box", "list_unroll", "0.5");
+    unroll_file!("combo_box", "list_exit_unroll", "0.5")
+}
+
+a_field_is_read_back! {
+    /// `combo_box.list_exit_unroll`; the opening one alone states none.
+    a_list_s_rolling_up_is_read_back:
+    combo_box.list_exit_unroll = UNROLL;
+    ThemePatch::new().widget_rules(
+        WidgetPatchMap::new().combo_box(ComboBoxPatch::new().list_exit_unroll(UNROLL)),
+    );
+    unroll_file!("combo_box", "list_exit_unroll", "0.5");
+    unroll_file!("combo_box", "list_unroll", "0.5")
+}
+
 /// The numbers a theme file is refused for, each by its path.
 #[test]
 fn numbers_out_of_their_range_are_refused() -> TestResult {
@@ -98,6 +165,11 @@ fn numbers_out_of_their_range_are_refused() -> TestResult {
             "menu.scroll_step_ms",
         ),
         ("[widgets.menu]\npage_scroll = 1.5\n", "menu.page_scroll"),
+        (unroll_file!("menu", "unroll", "1.5"), "menu.unroll.hidden"),
+        (
+            unroll_file!("combo_box", "list_exit_unroll", "-0.1"),
+            "combo_box.list_exit_unroll.hidden",
+        ),
     ] {
         let refused = invalid(ThemePatch::from_toml(file))?;
         assert_eq!(refused, format!("widgets.{path}"), "{file}");

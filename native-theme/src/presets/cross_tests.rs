@@ -3,7 +3,7 @@
 
 use crate::color::Color;
 use crate::geometry::{Corners, Edges, Stroke};
-use crate::motion::{Timing, Transition};
+use crate::motion::{PanelUnroll, Timing, Transition};
 use crate::paint::Paint;
 use crate::preset::{Preset, Theme};
 use crate::query::{MotionPreference, Scheme, ThemeContext, WidgetState};
@@ -211,6 +211,56 @@ fn macos_sheets_dim_by_their_own_time() {
             "{preset:?}"
         );
     }
+}
+
+/// WinUI's menus slide out of their opening edge and its drop-downs' lists grow under a clip, and
+/// shrink as they close (windows.md E73, E75), at once with the animations off (E101); a panel's
+/// fade in stays none. No other preset states an unrolling.
+#[test]
+fn winui_panels_unroll() {
+    let unrolls = |theme: &ResolvedTheme| {
+        [
+            theme.menu.unroll,
+            theme.menu.submenu_unroll,
+            theme.combo_box.list_unroll,
+            theme.combo_box.list_exit_unroll,
+        ]
+    };
+    let want = |ms: [u32; 4]| {
+        let panels = [(0.5, true), (0.67, true), (0.5, false), (0.85, false)];
+        let mut all = [None; 4];
+        for ((one, (hidden, content_moves)), duration_ms) in all.iter_mut().zip(panels).zip(ms) {
+            let transition = Transition {
+                duration_ms,
+                delay_ms: 0,
+                timing: Timing::CubicBezier(0.0, 0.0, 0.0, 1.0),
+            };
+            *one = Some(PanelUnroll::new(hidden, content_moves, transition));
+        }
+        all
+    };
+    for (preset, theme) in every_theme() {
+        let windows = preset == Preset::Windows11;
+        let want = if windows {
+            want([250, 250, 250, 167])
+        } else {
+            [None; 4]
+        };
+        assert_eq!(unrolls(&theme), want, "{preset:?}");
+        if windows {
+            let fades = [
+                theme.menu.panel(WidgetState::NONE),
+                theme.combo_box.list(WidgetState::NONE),
+            ];
+            assert_eq!(
+                fades.map(|part| part.transition.map(|t| t.duration_ms)),
+                [Some(0); 2]
+            );
+        }
+    }
+    let reduced = ThemeContext::light().with_motion(MotionPreference::Reduced);
+    let theme = Theme::preset(Preset::Windows11).resolve(&reduced);
+    assert_eq!(unrolls(&theme), want([0; 4]));
 }
 
 /// Tab reaches macOS' controls with Full Keyboard Access on alone (macos-rows.md F2F-1.1, F2F-1.2),
