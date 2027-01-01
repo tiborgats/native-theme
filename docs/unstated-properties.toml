@@ -2050,3 +2050,52 @@ presets = ["windows-11"]
 properties = ["button.body.transition", "toolbar.button.transition", "segmented_control.segment.transition"]
 row = "windows.md E132"
 reason = "the fill alone fades, by the part's fades, and everything else changes at once"
+
+# A tree (theme.tree)
+
+[[reason]]
+presets = ["adwaita", "windows-11", "macos-*"]
+properties = ["tree.arrow_icon_gap"]
+row = "measured/gnome-rows.md GN-95.1; windows.md E150; measured/macos-rows.md MAC-60.70"
+reason = "one place is read for what follows the arrow; only Breeze's icon stands nearer to it than its text"
+
+[[reason]]
+presets = ["kde-breeze", "windows-11"]
+properties = ["tree.arrow_shape"]
+row = "kde-more.md K1306; windows.md E151"
+reason = "the arrow is the platform's own, marks.arrow"
+
+[[reason]]
+presets = ["adwaita", "windows-11", "macos-*"]
+properties = ["{tree.branch_line,tree.branch_line_disabled,tree.branch_line_arrow_room}"]
+row = "measured/gnome-rows.md GN-95.1; windows.md E152; measured/macos-rows.md MAC-60.70"
+reason = "no branch lines"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita", "macos-*"]
+properties = ["{tree.row,tree.highlight,tree.item_label}"]
+row = "kde-more.md K1305; measured/gnome-rows.md GN-95.1; measured/macos-rows.md MAC-60.70"
+reason = "a tree's row, its highlight and its text are a list's, which list.row, list.highlight and list.item_label state"
+
+[[reason]]
+presets = ["kde-breeze", "adwaita", "macos-*"]
+properties = ["tree.selection_indicator"]
+row = 'todo_v0.8.4_desktops-spec.md "| addition | type | filled by | for |"'
+reason = "the bar at a selected row's start is Windows', as list.selection_indicator"
+
+[[reason]]
+presets = ["kde-breeze"]
+properties = ["tree.arrow_button.min_size.height"]
+row = "kde-more.md K1308"
+reason = "the column takes the press on the whole height of the row"
+
+[[reason]]
+presets = ["adwaita"]
+properties = ["tree.arrow_button.margin"]
+row = "measured/gnome-rows.md GN-95.1"
+reason = "the first level's arrow begins at the row's own padding, 2 in a list and 6 in a table"
+
+[[open]]
+presets = ["macos-*"]
+properties = ["{tree.toggles_at_press,tree.highlight_after_arrow,tree.rows_transition,tree.arrow_button.min_size}"]
+question = "MAC-60.70 and MAC-60.71 name them as not read: the arrow's box, whether it acts at the press, its look under the pointer, and how the rows come and go; and the arrow's colour (tree.arrow) on a selected row, with the focus and without, in a disabled view and held, which is stated as at rest, the one state read. To measure: an outline view opened and closed by its arrow, every frame of it, and a folder's row in each of these states, light and dark"

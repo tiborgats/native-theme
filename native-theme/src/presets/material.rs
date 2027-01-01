@@ -223,7 +223,7 @@ use crate::widgets::{
     InputWidget, LinkWidget, ListWidget, MenuBarWidget, MenuWidget, PopoverWidget,
     ProgressBarWidget, RadioWidget, ResolvedTheme, ScrollbarWidget, SegmentedControlWidget,
     SeparatorWidget, SidebarWidget, SliderWidget, SpinnerWidget, SplitterWidget, StatusBarWidget,
-    SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget, WidgetOrigin,
+    SwitchWidget, TabWidget, ToolbarWidget, TooltipWidget, TreeWidget, WidgetOrigin,
 };
 use crate::window::{EdgeFlags, WindowChrome};
 
@@ -1350,6 +1350,7 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         radio: radio(c, &colors, &typography),
         scrollbar: scrollbar(c, &colors),
         list: list(c, &colors, &typography, &layout),
+        tree: TreeWidget::unstated(WidgetOrigin::Native),
         tab: tab(c, &colors, &typography),
         menu: menu(c, &colors, &typography),
         menu_bar: menu_bar(&colors),

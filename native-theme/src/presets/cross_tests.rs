@@ -7,7 +7,7 @@ use crate::layout::{TitleAlign, TitlePlacement};
 use crate::motion::{PanelUnroll, Timing, Transition};
 use crate::paint::Paint;
 use crate::preset::{Preset, Theme};
-use crate::query::{MotionPreference, Scheme, ThemeContext, WidgetState};
+use crate::query::{Contrast, Direction, MotionPreference, Scheme, ThemeContext, WidgetState};
 use crate::reader::SystemOverrides;
 use crate::style::{FocusTravel, PartStated, PartStyle};
 use crate::widgets::{ButtonInteraction, MarkReveal, ResolvedTheme, SliderInteraction};
@@ -409,6 +409,220 @@ fn winui_panels_unroll() {
     let reduced = ThemeContext::light().with_motion(MotionPreference::Reduced);
     let theme = Theme::preset(Preset::Windows11).resolve(&reduced);
     assert_eq!(unrolls(&theme), want([0; 4]));
+}
+
+/// The model held nothing of a tree, so an application drew its arrow and chose its indentation:
+/// KDE's 20 a level, 6 to the text and 5 to an icon, its arrow apart from the row (kde-more.md
+/// K1305, K1308); GNOME's 20 and 4, at the release (gnome-rows.md GN-95.1, GN-95.6); WinUI's 16,
+/// the text right after a box of 40 (windows.md E150, E153); macOS' 13 and 5, no more read
+/// (macos-rows.md MAC-60.70); the phones state none.
+#[test]
+fn each_desktop_states_its_tree() {
+    for (preset, theme) in every_theme() {
+        let tree = &theme.tree;
+        let sizes = [tree.indent, tree.arrow_gap, tree.arrow_icon_gap];
+        let ways = [tree.toggles_at_press, tree.highlight_after_arrow];
+        let arrow = tree.arrow(WidgetState::NONE);
+        let button = tree.arrow_button(WidgetState::NONE);
+        let (want, want_ways, size, room, inset) = match preset {
+            Preset::KdeBreeze => (
+                [Some(20.0), Some(6.0), Some(5.0)],
+                [Some(true); 2],
+                10.0,
+                [Some(20.0), None],
+                0.0,
+            ),
+            Preset::Adwaita => (
+                [Some(20.0), Some(4.0), None],
+                [Some(false); 2],
+                16.0,
+                [Some(16.0), Some(theme.typography.body.line_height)],
+                0.0,
+            ),
+            Preset::Windows11 => (
+                [Some(16.0), Some(0.0), None],
+                [Some(true), Some(false)],
+                8.0,
+                [Some(40.0), Some(20.0)],
+                4.0,
+            ),
+            _ if MACOS.contains(&preset) => (
+                [Some(13.0), Some(5.0), None],
+                [None; 2],
+                8.15,
+                [None; 2],
+                14.0,
+            ),
+            _ => {
+                assert_eq!(sizes, [None; 3], "{preset:?}");
+                assert_eq!(ways, [None; 2], "{preset:?}");
+                assert!(arrow.stated.is_empty() && button.stated.is_empty());
+                continue;
+            }
+        };
+        assert_eq!(sizes, want, "{preset:?}");
+        assert_eq!(ways, want_ways, "{preset:?}");
+        assert_eq!(arrow.size, size, "{preset:?}");
+        assert_eq!(button.min_size, room, "{preset:?}");
+        assert_eq!(
+            button.margin,
+            Edges::new(0.0, 0.0, 0.0, inset),
+            "{preset:?}"
+        );
+        let lines = preset == Preset::KdeBreeze;
+        assert_eq!(tree.branch_line.is_some(), lines, "{preset:?}");
+        assert_eq!(tree.branch_line_disabled.is_some(), lines, "{preset:?}");
+        let room = lines.then_some(12.0);
+        assert_eq!(tree.branch_line_arrow_room, room, "{preset:?}");
+    }
+}
+
+/// The first level's arrow stands from the other side of the row right to left, on Windows 4
+/// (windows.md E150, E155) and on macOS 14.
+#[test]
+fn a_tree_s_first_arrow_is_mirrored() {
+    let inset = |preset| {
+        let rtl = ThemeContext::light().with_direction(Direction::Rtl);
+        let theme = Theme::preset(preset).resolve(&rtl);
+        theme.tree.arrow_button(WidgetState::NONE).margin
+    };
+    let from_the_right = |inset| Edges::new(0.0, inset, 0.0, 0.0);
+    assert_eq!(inset(Preset::Windows11), from_the_right(4.0));
+    for preset in MACOS {
+        assert_eq!(inset(preset), from_the_right(14.0), "{preset:?}");
+    }
+}
+
+/// The rows of a tree slide on KDE alone, 250 ms at the factors 1 and 2 and at once at 0 (kde-more.md
+/// K1309; 0.5 is derived from them), and come at once on GNOME and Windows (gnome-rows.md GN-95.7,
+/// windows.md E154); macOS' was not read.
+#[test]
+fn a_tree_s_rows_slide_on_kde_alone() {
+    for (preset, theme) in every_theme() {
+        let want = match preset {
+            Preset::KdeBreeze => Some((250, Timing::QuadInOut)),
+            Preset::Adwaita | Preset::Windows11 => Some((0, Timing::Linear)),
+            _ => None,
+        };
+        let slide = theme.tree.rows_transition;
+        assert_eq!(slide.map(|t| (t.duration_ms, t.timing)), want, "{preset:?}");
+    }
+    for (scale, want) in [(0.5, 250), (2.0, 250), (0.0, 0)] {
+        let theme = Theme::preset(Preset::KdeBreeze)
+            .with_system_overrides(SystemOverrides {
+                animation_scale: Some(scale),
+                ..SystemOverrides::default()
+            })
+            .resolve(&ThemeContext::light());
+        let slide = theme.tree.rows_transition.map(|t| t.duration_ms);
+        assert_eq!(slide, Some(want), "{scale}");
+    }
+}
+
+/// A tree's arrow by its states: Breeze's alone has a look of its own under the pointer
+/// (kde-more.md K1306), GNOME's and WinUI's are the row's text (gnome-rows.md GN-95.3, windows.md
+/// E151); disabled each is paler. A branch line is Base and a quarter of Text (K1307).
+#[test]
+fn a_tree_s_arrow_has_each_desktop_s_colours() {
+    let grey = |[r, g, b]: [u8; 3]| Color::from_srgb8(r, g, b, 0xff);
+    let black = |alpha| Color::from_srgb8(0, 0, 0, alpha);
+    let light = |preset| Theme::preset(preset).resolve(&ThemeContext::light());
+    let arrow = |theme: &ResolvedTheme| {
+        [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::SELECTED,
+            WidgetState::DISABLED,
+        ]
+        .map(|state| theme.tree.arrow(state).color)
+    };
+    let kde = light(Preset::KdeBreeze);
+    let rest = grey([0x44, 0x47, 0x49]);
+    assert_eq!(
+        arrow(&kde),
+        [
+            rest,
+            grey([0x3d, 0xae, 0xe9]),
+            rest,
+            rest,
+            grey([0xb5, 0xb6, 0xb7]),
+        ]
+    );
+    assert_eq!(
+        (kde.tree.branch_line, kde.tree.branch_line_disabled),
+        (
+            Some(Stroke::uniform(1.0, grey([0xc8, 0xc9, 0xca]))),
+            Some(Stroke::uniform(1.0, grey([0xe1; 3]))),
+        )
+    );
+    let windows = light(Preset::Windows11);
+    let [text, pressed, disabled] = [0xe4, 0x9e, 0x5c].map(black);
+    assert_eq!(arrow(&windows), [text, text, pressed, text, disabled]);
+    for (state, color) in [
+        (WidgetState::NONE, text),
+        (WidgetState::PRESSED, pressed),
+        (WidgetState::DISABLED, disabled),
+    ] {
+        assert_eq!(windows.tree.item_label(state).color, color, "{state:?}");
+    }
+    let gnome = light(Preset::Adwaita);
+    let text = gnome.typography.body.color;
+    let [rest, hover, pressed, selected, disabled] = arrow(&gnome);
+    assert_eq!([rest, hover, pressed, selected], [text; 4]);
+    assert_eq!(disabled, text.mul_alpha(0.5));
+}
+
+/// A tree's arrow under each desktop's raised contrast, in both schemes: macOS' darker and lighter
+/// than its secondary label (macos-rows.md MAC-60.71), GNOME's disabled at 0.4 in place of 0.5
+/// (gnome-rows.md GN-95.3). Without them the arrow stayed as it is at the normal contrast.
+#[test]
+fn a_tree_s_arrow_follows_the_contrast() {
+    let arrow = |preset, ctx: &ThemeContext, contrast, state| {
+        let theme = Theme::preset(preset).resolve(&ctx.clone().with_contrast(contrast));
+        assert_eq!(theme.context.contrast, contrast, "{preset:?}");
+        theme.tree.arrow(state).color
+    };
+    let schemes = [ThemeContext::light(), ThemeContext::dark()];
+    for (ctx, grey) in schemes.iter().zip([0x6c, 0x8b]) {
+        let want = Color::from_srgb8(grey, grey, grey, 0xff);
+        for preset in MACOS {
+            let raised = arrow(preset, ctx, Contrast::Increased, WidgetState::NONE);
+            assert_eq!(raised, want, "{preset:?}");
+            let normal = arrow(preset, ctx, Contrast::Normal, WidgetState::NONE);
+            assert_ne!(normal, want, "{preset:?}");
+        }
+    }
+    let texts = [[0x00, 0x00, 0x06, 0xcc], [0xff; 4]];
+    for (ctx, (text, faded)) in schemes.iter().zip(texts.into_iter().zip([0x52, 0x66])) {
+        let [r, g, b, a] = text;
+        let high = |state| arrow(Preset::Adwaita, ctx, Contrast::High, state);
+        for state in [
+            WidgetState::NONE,
+            WidgetState::HOVER,
+            WidgetState::PRESSED,
+            WidgetState::SELECTED,
+        ] {
+            assert_eq!(high(state), Color::from_srgb8(r, g, b, a), "{state:?}");
+        }
+        let disabled = high(WidgetState::DISABLED);
+        assert_eq!(disabled, Color::from_srgb8(r, g, b, faded));
+    }
+}
+
+/// A tree's row is as high as a list's but on Windows, 32 for the list's 40, its text 1 over the
+/// middle (windows.md E150).
+#[test]
+fn windows_tree_rows_are_lower_than_a_list_s() {
+    for (preset, theme) in every_theme() {
+        let row = theme.tree.row(WidgetState::NONE);
+        if preset == Preset::Windows11 {
+            assert_eq!(row.min_size, [None, Some(32.0)]);
+            assert_eq!((row.padding.top, row.padding.bottom), (5.0, 7.0));
+        } else {
+            assert_eq!(row, PartStyle::default(), "{preset:?}");
+        }
+    }
 }
 
 /// WinUI draws the check mark along its line in a time of its own (windows.md E146), at once with
