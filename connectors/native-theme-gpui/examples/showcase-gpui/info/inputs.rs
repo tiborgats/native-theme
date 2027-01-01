@@ -2786,6 +2786,9 @@ fn slider_keys(info: WidgetInfo, range: bool, r: Option<&NtTheme>) -> WidgetInfo
         (false, Some(SliderInteraction::NsSlider)) => {
             "Left and Right move it a twentieth of its range and no less than a step, with Option too, Down and Up step it, Page Up and Page Down, End and Home go to the ends (slider.interaction NsSlider)"
         }
+        (false, Some(SliderInteraction::GtkScale)) => {
+            "Left/Down/- and Right/Up/+ step it, with Control ten steps, Page Up and Page Down ten, with Control to the left and to the right, Home and End go to the ends (slider.interaction GtkScale)"
+        }
         (false, _) => "Left/Down and Right/Up step it, Home and End go to the ends",
     };
     let info = info.instance("keyboard", keys);

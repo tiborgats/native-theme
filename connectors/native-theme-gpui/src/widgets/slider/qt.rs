@@ -109,7 +109,12 @@ pub(super) fn towards(
 
 /// One page step of `state`'s end, up where `up`, as a press on the groove
 /// moves it; whether the value moved.
-fn page_step(state: &Entity<SliderState>, up: bool, window: &mut Window, cx: &mut App) -> bool {
+pub(super) fn page_step(
+    state: &Entity<SliderState>,
+    up: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> bool {
     let before = state.read(cx).value();
     steps::commit(
         state,
@@ -121,6 +126,34 @@ fn page_step(state: &Entity<SliderState>, up: bool, window: &mut Window, cx: &mu
         cx,
     );
     state.read(cx).value() != before
+}
+
+/// One [`page_step`] now, and then one after another the same way, the next
+/// after the first of `waits` and each other after the second, to the
+/// range's end: the repeat, which ends where it is dropped. `None` where the
+/// first step moved nothing.
+pub(super) fn paging(
+    state: &Entity<SliderState>,
+    up: bool,
+    waits: (Duration, Duration),
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Task<()>> {
+    if !page_step(state, up, window, cx) {
+        return None;
+    }
+    let state = state.clone();
+    Some(window.spawn(cx, async move |cx| {
+        let (mut wait, next) = waits;
+        loop {
+            cx.background_executor().timer(wait).await;
+            wait = next;
+            let moved = cx.update(|window, cx| page_step(&state, up, window, cx));
+            if !matches!(moved, Ok(true)) {
+                break;
+            }
+        }
+    }))
 }
 
 /// A layer the size of the slider's track, laid under its thumbs, that
@@ -210,23 +243,11 @@ pub(super) fn pointer(
                             let Some(up) = towards(travel, share, axis, rtl, event.position) else {
                                 return;
                             };
-                            if !page_step(&state, up, window, cx) {
-                                return;
+                            let waits = (REPEAT_DELAY, REPEAT_INTERVAL);
+                            let repeat = paging(&state, up, waits, window, cx);
+                            if repeat.is_some() {
+                                held.update(cx, |held, _| held.repeat = repeat);
                             }
-                            let repeated = state.clone();
-                            let repeat = window.spawn(cx, async move |cx| {
-                                let mut wait = REPEAT_DELAY;
-                                loop {
-                                    cx.background_executor().timer(wait).await;
-                                    wait = REPEAT_INTERVAL;
-                                    let moved = cx
-                                        .update(|window, cx| page_step(&repeated, up, window, cx));
-                                    if !matches!(moved, Ok(true)) {
-                                        break;
-                                    }
-                                }
-                            });
-                            held.update(cx, |held, _| held.repeat = Some(repeat));
                         }
                         MouseButton::Middle => {
                             cx.stop_propagation();

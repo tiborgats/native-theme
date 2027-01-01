@@ -377,8 +377,22 @@ struct SliderReads {
 /// puts a single thumb under the pointer, one on the thumb too, and Page Up
 /// and Page Down do nothing. Under `NsSlider` no press gives it the focus,
 /// Left and Right, with Option too, move a twentieth of the range and no less
-/// than a step, and Page Up and Page Down go to the ends. Under `GtkScale`
-/// it answers as above. Where `button.takes_tab` is false Tab passes it by.
+/// than a step, and Page Up and Page Down go to the ends. Where
+/// `button.takes_tab` is false Tab passes it by.
+///
+/// Under `GtkScale` it answers as GTK's (gnome-rows.md GN-93.1 to GN-93.3):
+/// `+` and `-` step it too, Control makes an arrow's, `+`'s and `-`'s step
+/// ten, Control with Page Up goes ten to the left and with Page Down to the
+/// right, and a key that moves nothing at an end is used up. A notch of the
+/// wheel over a slider of one value moves it ten steps, focused or not; a
+/// press of any button gives it the focus, whose ring shows where a key was
+/// the input before; a left press beside the thumb puts the thumb under the
+/// pointer, off the steps, and a drag of the thumb keeps its place under the
+/// pointer; with Shift, and for the middle button, a press beside the thumb
+/// moves ten steps towards the pointer, held with Shift again after 750 ms
+/// and every 250 ms; the right button held lets the value creep towards the
+/// pointer. A vertical slider has its greatest value at the top, where GTK's
+/// own has the least, and Up goes up in both.
 ///
 /// The thumb takes `slider.thumb(HOVER)` (kde-breeze's focused look, K1115)
 /// with the pointer anywhere on its square box, the corners outside the
@@ -523,6 +537,7 @@ impl Styled for Slider {
     }
 }
 
+mod gtk;
 mod qt;
 pub(super) mod steps;
 
@@ -1146,10 +1161,27 @@ impl RenderOnce for Slider {
                 .absolute()
                 .inset_0()
         });
+        // Under `GtkScale` GTK's (`slider/gtk.rs`), a range's gpui-base's
+        // likewise.
+        let gtk_held = (toolkit == Some(Toolkit::Gtk) && !disabled && !range).then(|| {
+            let key = (id.clone(), "gtk-held");
+            window.use_keyed_state(key, cx, |window, cx| gtk::Held::new(window, cx))
+        });
+        let after_key = gtk_held
+            .as_ref()
+            .is_some_and(|held| held.update(cx, |held, _| held.take_after_key()));
+        let gtk_layer = gtk_held.map(|held| {
+            let rtl = gpui_base::LayoutDirection::global(cx).is_rtl();
+            let (focus, size) = (focus_handle.clone(), f32::from(look.thumb));
+            gtk::pointer(state.clone(), held, focus, axis, rtl, size)
+                .absolute()
+                .inset_0()
+        });
         // The thumb's own ring and the whole slider's where the theme states
         // them, else the global ring, round the thumb.
         let states = (super::checked_disabled(false, disabled), at);
-        let seen = super::focus_seen((id.clone(), "focus-visible"), focused, window, cx);
+        let key = (id.clone(), "focus-visible");
+        let seen = super::focus_seen_pressed(key, focused, after_key, window, cx);
         let [ring, whole_ring] = super::part_rings::slider_rings(&id, states, seen, window, cx);
         let framed = |state: WidgetState| {
             let ThemeSource::Next(r) = ThemeSource::of(cx)?;
@@ -1303,6 +1335,7 @@ impl RenderOnce for Slider {
             })
             .children(pointers.map(super::frame::pressed_area))
             .children(qt_layer)
+            .children(gtk_layer)
             .child(travel);
 
         let root = div()

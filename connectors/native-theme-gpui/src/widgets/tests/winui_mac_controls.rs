@@ -1,7 +1,7 @@
 //! The keys and presses of WinUI 3's and AppKit's push button, check box,
 //! radio, switch, group of toggles, group of radios and slider
 //! (`button.interaction` `WinUiButton` and `NsButton`, `slider.interaction`
-//! `WinUiSlider`, `NsSlider` and `GtkScale`), and the controls Tab passes by
+//! `WinUiSlider` and `NsSlider`), and the controls Tab passes by
 //! (`button.takes_tab`).
 
 use gpui::MouseButton;
@@ -323,12 +323,11 @@ fn slider_under(
 }
 
 /// Each toolkit's keys from 50: WinUI's page keys nothing, AppKit's arrows a
-/// twentieth of the range, with Option too, and its page keys to the ends,
-/// GNOME's gpui-base's own.
+/// twentieth of the range, with Option too, and its page keys to the ends.
 #[gpui::test]
 fn a_sliders_keys_are_its_toolkits(base: &mut TestAppContext) {
-    use SliderInteraction::{GtkScale, NsSlider, WinUiSlider};
-    let cases: [(SliderInteraction, &[(&str, f32)]); 3] = [
+    use SliderInteraction::{NsSlider, WinUiSlider};
+    let cases: [(SliderInteraction, &[(&str, f32)]); 2] = [
         (
             WinUiSlider,
             &[
@@ -353,7 +352,6 @@ fn a_sliders_keys_are_its_toolkits(base: &mut TestAppContext) {
                 ("pagedown", 0.),
             ],
         ),
-        (GtkScale, &[("right", 51.), ("pageup", 61.)]),
     ];
     for (interaction, keys) in cases {
         let mut base = base.clone();

@@ -42,6 +42,7 @@ mod fades;
 mod fill_ends;
 mod gnome_buttons;
 mod gradients;
+mod gtk_scale;
 mod icon_alpha;
 #[cfg(all(target_os = "linux", feature = "system-icons", feature = "gpui-fast"))]
 mod icon_on_fill;
