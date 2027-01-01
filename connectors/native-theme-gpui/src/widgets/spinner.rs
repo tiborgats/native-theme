@@ -51,16 +51,16 @@ pub(crate) const LARGE_RATIO: f32 = 1.5;
 /// `size_3p5`, `size_4`, `size_6`; gpui-component 0.9.1 `src/icon.rs:226-230`)
 /// re-anchored at the platform's Medium, so the sizes keep upstream's
 /// proportions and the platform's size; `Size::Size(px)` is `px`. None is
-/// less than `spinner.min_diameter`. The stroke is `spinner.stroke_width` at
-/// every size.
+/// less than `spinner.min_diameter` nor, where stated, more than
+/// `spinner.max_diameter`. The stroke is `spinner.stroke_at(diameter)`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[non_exhaustive]
 pub struct SpinnerLook {
     /// The indicator's size: `spinner.diameter` for Medium, scaled for the
-    /// other sizes ([`SpinnerLook::of_size`]), and no less than
-    /// `min_diameter`.
+    /// other sizes ([`SpinnerLook::of_size`]), from `min_diameter` to
+    /// `max_diameter`.
     pub diameter: Pixels,
-    /// `spinner.stroke_width`: the arc's stroke.
+    /// `spinner.stroke_at(diameter)`: the arc's stroke.
     pub stroke: Pixels,
     /// `spinner.color`: the arc, and the tint of a monochrome bundled
     /// set's indicator.
@@ -69,8 +69,8 @@ pub struct SpinnerLook {
     /// states nothing, and the icon set's indicator or the arc is drawn.
     pub kind: Option<native_theme::SpinnerKind>,
     /// `spinner.room` at `Size::Medium`: the square the spinner stands in,
-    /// its icon centred (kde-more.md K69); `None` at the other sizes and
-    /// where the theme states none.
+    /// its icon centred (kde-more.md K69); else the size asked for where
+    /// `spinner.max_diameter` draws it smaller; `None` elsewhere.
     pub room: Option<Pixels>,
     /// The size an icon spinner draws its icon at:
     /// `spinner.icon_size(diameter)`.
@@ -414,8 +414,8 @@ enum IconChoice {
 /// gpui-component's own spinner sizes to its Medium (gpui-component 0.9.1
 /// `src/icon.rs:226-230`, `Icon::with_size`), so `.small()` and `.large()`
 /// draw the same indicator smaller and larger; `Size::Size(px)` is `px`.
-/// None is less than `spinner.min_diameter` ([`SpinnerLook::of_size`]). The
-/// arc's stroke stays `spinner.stroke_width` at every size.
+/// None is less than `spinner.min_diameter`; in a size above a stated
+/// `spinner.max_diameter` it stands centred at that ([`SpinnerLook::of_size`]).
 ///
 /// **The icon set's indicator first.** Where the application's icon set has
 /// an animated indicator -- `native_theme::icons::load_icon_indicator`, and
@@ -455,11 +455,11 @@ enum IconChoice {
 /// **The room.** At `Size::Medium`, where `spinner.room` is stated (KDE's
 /// 36, K69, K134), the spinner takes that square with what it draws
 /// centred in it; at the other sizes, and where no room is stated, its
-/// square is the diameter.
+/// square is the size.
 ///
 /// **An arc for a set without one** (`SfSymbols`, `SegoeFluent`, an icon
 /// feature that is off, or `icon_set(None)`): `spinner.color` at
-/// `spinner.stroke_width`, its outer edge the Size's diameter across,
+/// `spinner.stroke_at`, its outer edge the Size's diameter across,
 /// sweeping 240° and turning a turn a second; under reduced motion it stands
 /// still. Where the theme states no stroke or least size the crate's
 /// defaults are drawn (gpui-component has no arc).
@@ -767,9 +767,9 @@ impl SpinnerLook {
     }
 
     /// The look of a spinner of `size` of a 0.8.0 theme: `spinner.diameter`,
-    /// `spinner.min_diameter`, `spinner.stroke_width` and `spinner.color`;
-    /// `spinner.kind`, `spinner.room` (at Medium), the icon's size
-    /// `spinner.icon_size(diameter)` and `spinner.period_ms`.
+    /// `spinner.min_diameter`, `spinner.max_diameter`, `spinner.stroke_at`
+    /// and `spinner.color`; `spinner.kind`, `spinner.room` (at Medium), the
+    /// icon's size `spinner.icon_size(diameter)` and `spinner.period_ms`.
     ///
     /// # Errors
     ///
@@ -780,22 +780,26 @@ impl SpinnerLook {
         let look = || {
             let medium = length(s.diameter)?;
             let min = length(s.min_diameter)?;
-            let diameter = match size {
+            let max = match s.max_diameter {
+                Some(max) => length(max)?.max(min),
+                None => Pixels::MAX,
+            };
+            let place = match size {
                 Size::Size(own) => length(f32::from(own))?,
                 Size::XSmall => px(f32::from(medium) * XSMALL_RATIO),
                 Size::Small => px(f32::from(medium) * SMALL_RATIO),
                 Size::Medium => medium,
                 Size::Large => px(f32::from(medium) * LARGE_RATIO),
             };
-            let diameter = diameter.max(min);
+            let diameter = place.min(max).max(min);
             Some(Self {
                 diameter,
-                stroke: length(s.stroke_width)?,
+                stroke: length(s.stroke_at(f32::from(diameter)))?,
                 color: crate::hsla(r.spinner.color),
                 kind: s.kind,
                 room: match (size, s.room) {
                     (Size::Medium, Some(room)) => Some(length(room)?),
-                    _ => None,
+                    _ => (place > diameter).then_some(place),
                 },
                 icon: length(s.icon_size(f32::from(diameter)))?,
                 period: s
@@ -851,6 +855,29 @@ mod tests {
             load(&key(IconSet::Material), black),
             Some(Indicator::Frames { .. })
         ));
+    }
+
+    /// A spinner of 16 with a stroke of 2, asked 96 across under a greatest
+    /// diameter of 64, is 64 in a place of 96, and its stroke, which scales,
+    /// 8; at 8 across it is 8 with a stroke of 1. Where the theme states
+    /// neither it is 96 and 8 with its stroke of 2. Without the readers the
+    /// first is 96 with a stroke of 2.
+    #[test]
+    fn a_spinner_grows_to_its_greatest_size_and_its_stroke_with_it() {
+        use native_theme::{Preset, Theme, ThemeContext};
+        let mut r = Theme::preset(Preset::Windows).resolve(&ThemeContext::light());
+        (r.spinner.diameter, r.spinner.stroke_width) = (16.0, 2.0);
+        (r.spinner.min_diameter, r.spinner.room) = (4.0, None);
+        let look = |r: &native_theme::ResolvedTheme, across: f32| {
+            SpinnerLook::of_size(r, Size::Size(px(across)))
+                .map(|look| (look.diameter, look.stroke, look.room))
+        };
+        (r.spinner.max_diameter, r.spinner.stroke_scales) = (Some(64.0), Some(true));
+        assert_eq!(look(&r, 96.), Ok((px(64.), px(8.), Some(px(96.)))));
+        assert_eq!(look(&r, 8.), Ok((px(8.), px(1.), None)));
+        (r.spinner.max_diameter, r.spinner.stroke_scales) = (None, None);
+        assert_eq!(look(&r, 96.), Ok((px(96.), px(2.), None)));
+        assert_eq!(look(&r, 8.), Ok((px(8.), px(2.), None)));
     }
 
     /// A stroke wider than the diameter, which `of_size` does not bound, has

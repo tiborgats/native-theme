@@ -383,7 +383,14 @@ fn spinner_look(
     let info = WidgetInfo::new("Spinner")
         .variant(kind.name())
         .config("size", size);
-    let info = match look.room {
+    let info = match s.max_diameter {
+        Some(max) => info.config(
+            "greatest size",
+            format!("spinner.max_diameter: {max}px; in a larger place it stands centred"),
+        ),
+        None => info,
+    };
+    let info = match look.room.filter(|_| s.room.is_some()) {
         Some(room) => info.config(
             "room",
             format!(
@@ -466,8 +473,8 @@ fn spinner_look(
             });
     }
     info.config("drawn by", "native_theme_gpui::widgets::Spinner: an arc, as the icon set has no loading indicator, on gpui-base's headless Progress")
-        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:794"))
-        .config("stroke", format!("spinner.stroke_width: {}px", px_text(f32::from(look.stroke))))
+        .color(claim("arc", "spinner.color", look.color, "native-theme-gpui/widgets/spinner.rs:798"))
+        .config("stroke", format!("spinner.stroke_at({}px): {}px, spinner.stroke_width{}", f32::from(look.diameter), px_text(f32::from(look.stroke)), if s.stroke_scales == Some(true) { " grown with the diameter (spinner.stroke_scales)" } else { " at every size" }))
         .not_themeable("motion", "a 240° arc, the widest egui's Spinner draws (egui/widgets/spinner.rs:49), turning a turn a second; native-theme models no motion")
         .instance("animation", if reduce_motion {
             "none: reduced motion is on, so the arc stands still"
