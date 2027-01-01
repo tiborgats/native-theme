@@ -546,6 +546,13 @@ row = 'gnome.md E11; gnome-rows.md GN-38'
 reason = "a destructive button: libadwaita's shade of the palette's error on that shade at 15 %, 20 % and 35 %; pressed it has 3.05 without a palette"
 
 [[reason]]
+presets = ["adwaita+one-light", "adwaita+tokyo-night-day"]
+pairs = ["colors.info.standalone", "colors.success.standalone"]
+colours = ["#007186 on #e1e2e7", "#007c00 on #eaeaeb", "#376f67 on #e1e2e7"]
+row = 'gnome.md E116'
+reason = "a status colour for a text alone: libadwaita darkens the palette's colour to a lightness of 0.5 in light whatever the ground is; the windows of these palettes are darker than its own"
+
+[[reason]]
 presets = ["kde-breeze+gruvbox-dark", "kde-breeze+gruvbox-light", "kde-breeze+solarized-light"]
 pairs = ["button.label", "combo_box.label"]
 colours = ["#3c3836 on #a79a81", "#657b83 on #d3d3c5", "#ebdbb2 on #6f665b", "#ebdbb2 on #7f7566"]
@@ -751,16 +758,18 @@ reason = "a pressed button or combo box: WinUI writes it in its second text, the
 [[reason]]
 presets = [
   "windows-11+catppuccin-frappe", "windows-11+dracula", "windows-11+gruvbox-dark",
-  "windows-11+one-dark", "windows-11+solarized-dark", "windows-11+solarized-light",
+  "windows-11+one-dark", "windows-11+one-light", "windows-11+solarized-dark",
+  "windows-11+solarized-light",
 ]
-pairs = ["{input,text_area}.placeholder"]
+pairs = ["{combo_box,input,text_area}.placeholder"]
 colours = [
-  "#586e75 on #0f3742", "#586e75 on #153c47", "#6272a4 on #353742", "#6272a4 on #3a3c47",
-  "#93a1a1 on #fbf8ee", "#93a1a1 on #fefcf7", "#9da5b499 on #2e3237", "#9da5b499 on #33373c",
+  "#586e75 on #08323c", "#586e75 on #0f3742", "#586e75 on #153c47", "#6272a4 on #2f313c",
+  "#6272a4 on #353742", "#6272a4 on #3a3c47", "#8e8e90 on #efefef", "#93a1a1 on #fbf8ee",
+  "#93a1a1 on #fcf7ea", "#93a1a1 on #fefcf7", "#9da5b499 on #2e3237", "#9da5b499 on #33373c",
   "#a5adce on #414555", "#a89984 on #353535", "#a89984 on #3a3a3a",
 ]
-row = 'platform-facts.md "TextControlPlaceholderForeground` = `TextFillColorSecondaryBrush`"'
-reason = "the placeholder in WinUI's second text, the palette's muted one, on the field's face, WinUI's translucent white, for which no slot of a palette stands"
+row = 'platform-facts.md "TextControlPlaceholderForeground` = `TextFillColorSecondaryBrush`"; windows.md E137'
+reason = "the placeholder in WinUI's second text, the palette's muted one, on the face of the field or the combo box, WinUI's translucent white, for which no slot of a palette stands"
 
 [[reason]]
 presets = ["windows-11+solarized-light"]
