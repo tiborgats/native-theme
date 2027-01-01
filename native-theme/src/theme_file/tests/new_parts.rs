@@ -8,9 +8,9 @@ use crate::layout::TitleAlign;
 use crate::motion::DragRule;
 use crate::patch::{
     CaretPatch, CheckboxRule, ComboBoxPatch, ComboBoxRule, DialogPatch, ExpanderPatch,
-    ExpanderRule, InputPatch, InputRule, ListPatch, ListRule, ProgressBarPatch, RadioRule,
-    ScrollbarPatch, SegmentedControlRule, SidebarPatch, SidebarRule, SliderRule, SpinnerPatch,
-    SplitterPatch, SplitterRule, TabRule, TimingsPatch, ToolbarPatch, WindowPatch,
+    ExpanderRule, InputPatch, InputRule, ListPatch, ListRule, MenuPatch, ProgressBarPatch,
+    RadioRule, ScrollbarPatch, SegmentedControlRule, SidebarPatch, SidebarRule, SliderRule,
+    SpinnerPatch, SplitterPatch, SplitterRule, TabRule, TimingsPatch, ToolbarPatch, WindowPatch,
 };
 use crate::style::PartStyle;
 use crate::typography::MnemonicUnderline;
@@ -262,6 +262,38 @@ fn an_expander_s_arrow_shape_is_read_back() -> TestResult {
         ))?
         .starts_with("widgets.expander.arrow_shape")
     );
+    Ok(())
+}
+
+/// A menu's own check mark and submenu arrow beat `marks.check` and `marks.arrow` for the menu
+/// alone, each without the other; they are checked as marks are.
+#[test]
+fn a_menu_s_own_marks_are_read_back() -> TestResult {
+    let base = Theme::preset(Preset::Ios13).resolve_current();
+    assert_eq!(base.menu.check_shape, None);
+    assert_eq!(base.menu.submenu_arrow_shape, None);
+    let shape = MarkShape::Lines {
+        lines: Arc::from([Arc::from([[0.2, 0.5], [0.4, 0.7], [0.8, 0.3]])]),
+        round: true,
+    };
+    let lines = "{ lines = [[[0.2, 0.5], [0.4, 0.7], [0.8, 0.3]]], round = true }";
+    let check = MenuPatch::new().check_shape(shape.clone());
+    let arrow = MenuPatch::new().submenu_arrow_shape(shape.clone());
+    for (patch, field, [check, arrow]) in [
+        (check, "check_shape", [Some(shape.clone()), None]),
+        (arrow, "submenu_arrow_shape", [None, Some(shape)]),
+    ] {
+        let patch = ThemePatch::new().widget_rules(WidgetPatchMap::new().menu(patch));
+        let theme = read_back(&patch, &format!("[widgets.menu]\n{field} = {lines}\n"))?;
+        assert_eq!(theme.menu.check_shape, check, "{field}");
+        assert_eq!(theme.menu.submenu_arrow_shape, arrow, "{field}");
+        assert_eq!(theme.marks, base.marks, "{field}");
+        let wrong =
+            format!("[widgets.menu]\n{field} = {{ lines = [[[0.3, inf]]], round = true }}\n");
+        assert!(
+            invalid(ThemePatch::from_toml(&wrong))?.starts_with(&format!("widgets.menu.{field}"))
+        );
+    }
     Ok(())
 }
 
