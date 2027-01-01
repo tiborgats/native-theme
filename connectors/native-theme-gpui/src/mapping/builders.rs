@@ -522,11 +522,12 @@ pub(crate) fn popover(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     ))
 }
 
-/// [`super::geometry::dialog`]: `dialog.panel` where stated, its edge on every side.
+/// [`super::geometry::dialog`]: `dialog.panel` where stated, its edge on every side, and one
+/// padding round the whole, that of content with neither header nor footer.
 pub(crate) fn dialog(r: &ResolvedTheme) -> Mapped<StyleRefinement> {
     let panel = &r.dialog.panel;
     let frame = geometry::DialogFrame {
-        padding: padding_of(panel),
+        padding: r.dialog.content_padding(false, false),
         min_width: panel.min_size[0],
         min_height: panel.min_size[1],
         max_height: panel.max_size[1],

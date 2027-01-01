@@ -3425,7 +3425,7 @@ mod tests {
             let d = &r.dialog;
             let panel = &d.panel;
             let out = crate::geometry::dialog(&r)?;
-            stated.padding(&out, crate::padding_of(panel), "dialog");
+            stated.padding(&out, d.content_padding(false, false), "dialog");
             assert_eq!(out.min_size.width, panel.min_size[0].and_then(len), "{at}");
             assert_eq!(out.min_size.height, panel.min_size[1].and_then(len), "{at}");
             assert_eq!(out.max_size.height, panel.max_size[1].and_then(len), "{at}");
@@ -4014,6 +4014,8 @@ mod tests {
         partly(&mut r.popover.panel);
         partly(&mut r.status_bar.bar);
         partly(&mut r.dialog.panel);
+        // one padding round the whole dialog
+        r.dialog.header_padding = None;
         assert_partly(&crate::geometry::tooltip(&r)?, "tooltip");
         assert_partly(&crate::geometry::popover(&r)?, "popover");
         assert_partly(&crate::geometry::status_bar(&r)?, "status_bar");
