@@ -157,7 +157,7 @@ impl RenderOnce for Titled {
         };
         let label = mnemonic::lined(
             &title,
-            super::paragraph::laid(mnemonic::shown(&title, true), None, false, None),
+            super::paragraph::laid(mnemonic::shown(&title, true), None, false, None, None),
             mnemonic::line_mode(cx),
             owner,
         );
@@ -208,14 +208,6 @@ fn focus_first_child(
 struct Holding {
     focus: FocusHandle,
     child: AnyElement,
-}
-
-impl IntoElement for Holding {
-    type Element = Self;
-
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl Element for Holding {

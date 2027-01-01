@@ -13,8 +13,8 @@ use gpui::{
 use gpui_base::{LayoutDirection, LogicalStyledExt as _};
 use gpui_component::{ActiveTheme as _, Collapsible, Side, StyledExt as _};
 use native_theme::{
-    Color, IconStated, IconStyle, Paint, PartStated, PartStyle, ResolvedTheme, Stroke, StrokeSide,
-    WidgetState,
+    Color, IconStated, IconStyle, Paint, PartStated, PartStyle, ResolvedTheme, SidebarWidth,
+    Stroke, StrokeSide, WidgetState,
 };
 
 use super::button::bands_inside;
@@ -534,7 +534,7 @@ struct Look {
     /// gaps between them and the panel's padding are gpui-component's where
     /// unstated ([`ROW_HEIGHT`], [`ROW_PADDING`], [`PANEL_PADDING`]).
     own_rows: bool,
-    width: Option<Pixels>,
+    width: Option<SidebarWidth>,
     /// `None` where the theme leaves it unstated ([`ROW_GAP`] in rows of
     /// gpui-component's sizes, else none).
     gap: Option<Pixels>,
@@ -598,7 +598,7 @@ impl Look {
         Ok(Self {
             container,
             own_rows: s.item(WidgetState::NONE).stated.is_empty(),
-            width: s.width.and_then(super::length),
+            width: s.width,
             gap: s.item_gap.and_then(super::length),
             header,
             faded: state.contains(WidgetState::DISABLED).then(|| Dim::of(r)),
@@ -942,6 +942,7 @@ impl RenderOnce for Sidebar {
             look.container = own_panel(look.container, left, opacity, cx);
         }
         let rem = window.rem_size();
+        let window_width = f32::from(window.viewport_size().width);
         let row_gap = look.gap.unwrap_or(if look.own_rows {
             ROW_GAP.to_pixels(rem)
         } else {
@@ -1234,7 +1235,10 @@ impl RenderOnce for Sidebar {
             .flex()
             .flex_none()
             .h_full()
-            .w(look.width.unwrap_or(SIDEBAR_WIDTH))
+            .w(look
+                .width
+                .and_then(|width| super::length(width.in_window(window_width)))
+                .unwrap_or(SIDEBAR_WIDTH))
             .child(
                 panel
                     .flex_1()

@@ -3,8 +3,8 @@
 //! not laid over it.
 
 use gpui::Hsla;
-use gpui_component::ActiveTheme as _;
 use gpui_component::input::{Input, InputState};
+use gpui_component::{ActiveTheme as _, Disableable as _};
 use native_theme::{Paint, PartPatch, ResolvedTheme, SliderRule, SwitchRule, TextPatch};
 
 use super::dimmed::{Kind, drawn, laid_over, same};
