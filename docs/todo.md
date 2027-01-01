@@ -3361,6 +3361,167 @@ a picture shows it and the code was not read for it.
 
 ---
 
+### Faults found while 0.8.4 was built, in no entry until 2027-01-01 (0.8.4)
+
+What the builders, the reviews and the rows of 0.8.4 leave open, collected at its close-out. The units are those of
+docs/todo_v0.8.4_desktops-spec.md §9. "Not run" means that the unit read the code and no test shows the fault.
+
+#### One Mac run, one Windows run, one GNOME and KDE run
+
+- [ ] [measure 0.8.4] **The Mac run**, the questions of the macOS presets in one. (a) the `[[open]]` groups of
+      docs/unstated-properties.toml that name macos-*, and those of docs/contrast.toml: the transitions; the line
+      inside the edge of monterey's opaque panels; the room and the image of a push button with a symbol, of a
+      pop-up button's arrow, of a tag, an expander, a list's and a source list's rows; the padding of `toolbar.bar`
+      and of a segment; the colour of the editable box's arrow; the stroke of the sort arrow and of a submenu's;
+      `toolbar.separator`, `window.caption_icon`; `timings.menu_hover_close_ms`, `row_reveal_extra_ms`,
+      `tooltip_linger_ms`; the ring of a source list's chosen row; the questions AppKit's API answers; the colour of
+      four texts; a destructive button pressed on monterey, which eight palette pairs follow. (b) Under Increase
+      Contrast: a tool button on 26, and on 15 the accented fills with each accent. (c) A zoomed window's title bar
+      height, its lower line and the frame's line; an alert's distances on 27; the width of a tool button that is an
+      image alone on 27, and with another image on 15. (d) The moment 27 chooses a pressed row (MAC-57.22 saw no
+      change while it is held); Left and Right from an open menu of the menu bar; Enter and Space held on an
+      `NSDatePicker` and on a day of its calendar. (e) The entries of this file that say "a Mac run". Settled by:
+      one run of `tools/os-probe` on macOS 15, 26 and 27, its rows, and the values stated from them. Crate:
+      native-theme, tools/os-probe; size L; checked: docs/unstated-properties.toml and docs/contrast.toml of the
+      core lane, the macOS units' lists; unit: A4, A5, A6; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.4] **The Windows run**, the questions of windows-11 in one. (a) the `[[open]]` groups of
+      docs/unstated-properties.toml that name windows-11: a maximized window's title bar
+      (`window.title_bar_maximized`, its height and its lower line); the time and the curve of a progress bar's
+      fill, of a flyout and a calendar's popup, of a tooltip; whether a menu item has a fill at rest and a progress
+      bar's fill a least width. (b) A view with both scroll bars: what stands in the corner. (c) Enter and Space
+      held on a `CalendarDatePicker` and on a day of its calendar. (d) The entries of this file that say "a Windows
+      run". Settled by: one run of the probe's WinUI host, its rows, and the values stated from them. Crate:
+      native-theme, tools/os-probe; size M; checked: docs/unstated-properties.toml of the core lane, the Windows
+      units' lists; unit: W1, W2; release in the sorting: 0.8.4.
+- [ ] [measure 0.8.4] **What GNOME still has to answer.** Left in a submenu of a submenu under GNOME's own window
+      manager; an editable drop-down under GNOME's own compositor, its arrow in high contrast and right to left, and
+      another button pressed beside its open list; where the groove of an overlay scroll bar ends; whether Space
+      opens a date button's calendar. Settled by: one run of the GNOME probe and its rows. Crate: native-theme, the
+      three connectors; size S; checked: the GNOME units' lists; no row found; unit: G2, N6; release in the sorting:
+      0.8.4.
+- [ ] [measure 0.8.4] **What KDE still has to answer.** Where a text area's placeholder of two lines stands and what
+      lies between the lines (`text_area.placeholder.{centre_baseline,line_gap}`, open in
+      docs/unstated-properties.toml); what Shift with a press on a header's section selects where a cell is current
+      and no anchor is kept (K1264 measured it from an anchor column, K1266 measured cells); what a click with Shift
+      on a tree's folder does to it. Settled by: a `QPlainTextEdit`, a column-selecting `QTableWidget` and a
+      `QTreeWidget` in the KDE probe. Crate: native-theme, gpui; size S; checked: kde-more.md K1264, K1266; unit:
+      P4; release in the sorting: 0.8.4.
+
+#### What the model cannot say, or a preset does not state
+
+- [ ] [error 0.8.4] windows-11 and the macOS presets state no `button.interaction`, and kde-breeze alone states
+      `slider.interaction`. So iced, which follows them, gives a check box and a radio button under Windows and
+      macOS, and a slider under every preset but kde-breeze, no focus by key, and their rings never show. Settled
+      by: rows for WinUI's and AppKit's keys of a button, and for theirs and GtkScale's of a slider, and the presets
+      that state them. Crate: native-theme, iced; size M; checked: the snapshots; the reports of iced's units; unit:
+      none; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] The model has no field for a focus ring that moves in from outside: on macOS from about 15 px
+      (MAC-60.41), on GNOME from 3.4 px in 200 ms (gnome.md E28, GN-84.13). Each connector draws the ring at its
+      place from the first frame. To decide: a field, or a reason why not. Crate: native-theme, the three
+      connectors; size M; checked: the rows named; the model's focus fields; unit: none; release in the sorting:
+      0.8.4.
+- [ ] [error 0.8.4] The model has no field for the wait between a click on a menu's item and the menu's going, 116
+      to 125 ms on macOS (MAC-60.32). To decide: a field, or a reason why not. Crate: native-theme, the three
+      connectors; size S; checked: the row named; unit: none; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] The model has no field for how long the window behind a sheet takes to dim and to come back;
+      macOS' times are measured (MAC-60.38 and the rows beside it). To decide: a field, or a reason why not. Crate:
+      native-theme, the three connectors; size S; checked: the row named; unit: none; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] What the model cannot say of WinUI: a menu and a drop-down list that unroll (windows.md E73,
+      E75); a part whose outline changes at once while its fill fades, and a check mark that moves from state to
+      state as an animated icon (E132); the fill of an expander's content (E141); the second glyph of an InfoBar's
+      icon (E140); how WinUI's own arrows are drawn. To decide for each: a field, or a reason why not. Crate:
+      native-theme, the three connectors; size L; checked: the rows named; unit: A4; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] The model has no field for the line of 1 px between GNOME's entry and the arrow of an editable
+      drop-down, beside `combo_box.edit_arrow_button`. To decide: a field, or a reason why not. Crate: native-theme,
+      the three connectors; size S; checked: the GNOME units' lists; unit: N6; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] egui-widgets and the two other connectors hold values of a menu cut to the window in their own
+      code: how often a scroller under the pointer scrolls a step (`STEP_EVERY`, 50 ms, K1005, in all three), and in
+      egui-widgets the part of the view a page key scrolls (`PAGE`, 0.9, worked out from GN-89.15;
+      `menu/scroll.rs`). They belong in the theme. Settled by: a field for each, stated with its row. Crate:
+      native-theme, the three connectors; size M; checked: `git grep` of the two names in the lanes; unit: N2;
+      release in the sorting: 0.8.4.
+
+#### The gpui connector
+
+- [ ] [error 0.8.4] In a table that selects nothing and names no mode a press on a header does not move the current
+      cell, where K1184 says it does. Crate: gpui; size S; checked: the unit's report; not run; unit: P4; release in
+      the sorting: 0.8.4.
+- [ ] [error 0.8.4] The Menu key's point for a cell of a pinned column is reckoned as if the column were not pinned
+      (K1218). Crate: gpui; size S; checked: the unit's report; not run; unit: P4; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] `SelectingList` and `SelectingTree` do not scroll the current row into view after a press, where
+      Qt's views do after their wait (K348); `TablePlace` does. Crate: gpui; size M; checked: the unit's report;
+      unit: P4; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] A `SelectingList` of several sections selects in its first section alone. Crate: gpui; size M;
+      checked: the unit's report; unit: P4; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] kde-breeze states `toolbar.menu_arrow_room` (K821), the part of a tool button that alone opens
+      its menu; gpui's `Button` with a menu opens it from anywhere on it. iced's tool button has no such part either
+      (its README). Crate: gpui, iced; size M; checked: both READMEs; unit: P6; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] No text field of gpui's shows a helper text, which kde-breeze states (`input.helper_text`,
+      `text_area.helper_text`, K229). Crate: gpui; size M; checked: the unit's report; unit: P6; release in the
+      sorting: 0.8.4.
+- [ ] [error 0.8.4] Small faults of gpui's widgets, one change each: a table moved out of its `TablePlace` at run
+      time keeps its current cell; adwaita's ring fades in again when its row scrolls back into view; a press on the
+      scroll bar's groove away from the handle is not held; a middle press in a field's padding lets the component's
+      frame take the focus; a right press on a field's prefix or suffix opens no menu; the dialog's close button and
+      the calendar's arrows take the width of macOS' tool button, which no row states for them. Crate: gpui; size M;
+      checked: the units' reports; not run; unit: none; release in the sorting: 0.8.4.
+- [ ] [toolkit] gpui-component draws an icon inside its own widgets as a mask of one colour, so there an icon whose
+      colour is not the text's takes the text's. Where the connector or the showcase draws the icon, it keeps its
+      own. Crate: gpui; size S; checked: the unit's report; unit: P7; release in the sorting: -.
+
+#### The egui connector and egui-widgets
+
+- [ ] [error 0.8.4] A menu of egui's own buttons over a focused view gets no arrow key and no letter under
+      kde-breeze, and the view gets none either; Control with a letter still reaches the application under an open
+      menu, where K1300 says that the window gets nothing; and the view behind loses its focused look while a row
+      has the focus, which KDE's list keeps. Crate: egui; size M; checked: the unit read the code; not run; unit:
+      N2; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] A long drop-down list stands two frames at its top before it shows the chosen row. Crate: egui;
+      size S; checked: the unit's report; unit: none; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] The arrow of a part filled with a linear gradient is drawn in one colour. Crate: egui; size S;
+      checked: the unit's report; unit: E1; release in the sorting: 0.8.4.
+
+#### The iced connector and its showcase
+
+- [ ] [error 0.8.4] `widgets::ComboBox` draws its arrow at rest, under the pointer and disabled, and not pressed
+      with the focus (`combo_box.edit_chevron(PRESSED|FOCUS_VISIBLE)`, "not read" in `UNREAD_HOMES` of
+      `src/contract/homes.rs`). Crate: iced; size S; checked: that list in the iced lane, whose other lines give a
+      reason; unit: S7; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] The header of a disabled table under adwaita, in the same colour as its container, is drawn at
+      half its strength over the container, which is faded already: one level off on the window. Crate: iced; size
+      S; checked: the integrator's report; unit: none; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] The gap between a page's sections in the iced showcase under the macOS presets differs from
+      gpui's and egui's. Settled by: the comparison run, then iced's own gap. Crate: iced; size S; checked: the
+      review of unit S4; unit: S4; release in the sorting: 0.8.4.
+- [ ] [toolkit] Home, End and the page keys do not scroll a menu of the menu bar that is cut to the window: the
+      state of `iced_aw`'s menu is private. `widgets::Menu` scrolls. Crate: iced; size S; checked: the unit's
+      report; unit: none; release in the sorting: -.
+
+#### Documents and scripts
+
+- [ ] [error 0.8.4] docs/showcase-exceptions.toml still lists components of gpui-component that the gpui showcase
+      shows since unit S1: `AttachmentActions`, `AttachmentGroup`, the parts of a message and a bubble,
+      `ListSeparatorItem`, `Loading`, the header and footer of `Sidebar` and `Table`, `TableCaption`,
+      `Questionnaire` and its parts. Their entries are closed, and `scripts/check_known_errors.py` names each row.
+      Settled by: the rows taken out when the gpui lane is merged. Crate: docs; size S; checked: the script's notes;
+      the gpui lane's copy; unit: S1; release in the sorting: 0.8.4.
+- [ ] [error 0.8.4] `.github/workflows/screenshots.yml` takes its macOS pictures on macOS 26; macos-golden-gate is
+      macOS 27's and has no picture in the README's gallery. Settled by: a job on a macOS 27 image, and its picture.
+      Crate: .github, README; size S; checked: the workflow; unit: none; release in the sorting: 0.8.4.
+
+#### iOS and Material (0.8.5)
+
+- [ ] [error 0.8.5] **What ios-13 and material-3 still leave unstated.** The phones' parts of entries whose desktop
+      parts are closed (docs/archive/todo_closed.md, *0.8.4's close-out*): backlog 55, 191, 226, 624, 835, 1216,
+      1538, 1649, 2074, 2214, 2445, 2478, 2502, 2530, 2540, 2589, 3813, 4148, 4421, limits L105, L173 and L218,
+      sweep O11 and O12. Each closed text says which fields it is about. Settled by: each field stated with its row
+      in ios.md or material.md, or a reason in docs/unstated-properties.toml. Crate: native-theme; size L; checked:
+      the closed entries; the presets not read for it; unit: none; release in the sorting: 0.8.5.
+- [ ] [error 0.8.5] material-3 and ios-13: the order of the rules for the label of a primary button (pressed,
+      disabled, under the pointer), which the desktops' presets had wrong and 0.8.4 mended; and the gap between a
+      dialog's text and its buttons under material-3. Crate: native-theme; size S; checked: the review of unit M4;
+      not read; unit: none; release in the sorting: 0.8.5.
+
 ## Limits and showcase exceptions (sorted 2026-12-13)
 
 Each entry here stands for a row of `docs/todo_v0.8.3_correct-values-facts/limits.md` marked NEW (and its rows
