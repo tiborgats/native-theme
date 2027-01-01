@@ -9,7 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{Modifiers, MouseButton};
+use gpui::{Modifiers, MouseButton, prelude::FluentBuilder as _};
 
 use super::*;
 
@@ -26,6 +26,10 @@ struct Tabs {
     clicks: Rc<RefCell<Vec<usize>>>,
     moves: Rc<RefCell<Vec<(usize, usize)>>>,
     follows: bool,
+    /// The bar's width, room for its tabs of kde-breeze's least width, 80
+    /// (kde-more.md K257), and more; as wide as the harness's column of 200
+    /// where `None`.
+    wide: Option<f32>,
     seen: Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>,
 }
 
@@ -34,6 +38,7 @@ impl Tabs {
     fn new(follows: bool) -> Self {
         Self {
             follows,
+            wide: None,
             ..Self::of(&DRAG_NAMES)
         }
     }
@@ -46,6 +51,7 @@ impl Tabs {
             clicks: Rc::default(),
             moves: Rc::default(),
             follows: true,
+            wide: Some(360.0),
             seen: Rc::new(RefCell::new(vec![None; names.len()])),
         }
     }
@@ -68,7 +74,10 @@ fn drag_window<'a>(
             let (clicked, moved, told) = (tabs.clone(), tabs.clone(), tabs.clone());
             let names: Vec<&'static str> = tabs.order.borrow().clone();
             TabBar::new("t")
-                .w_full()
+                .map(|bar| match tabs.wide {
+                    Some(wide) => bar.w(px(wide)),
+                    None => bar.w_full(),
+                })
                 .children(
                     names
                         .into_iter()
@@ -358,6 +367,31 @@ fn the_focus_goes_with_a_dragged_tab(cx: &mut TestAppContext) {
     after(cx, slide_ms() as u64);
     assert_eq!(*tabs.order.borrow(), vec!["drag1", "drag0"]);
     assert_eq!(tabs.selected.get(), 0);
+    activate_key(cx, "right");
+    assert_eq!(tabs.selected.get(), 1);
+}
+
+/// The last tab dragged to the front keeps the focus when the tab now last
+/// is closed: Right makes the tab after it current. Were the kept state cut
+/// by its number, the front tab's, the highest, would go in the closed
+/// tab's place and the focus with it, and Right would do nothing.
+#[gpui::test]
+fn the_focus_survives_a_tab_closed_after_a_drag(cx: &mut TestAppContext) {
+    let tabs = Tabs::of(&["drag0", "drag1", "drag2"]);
+    let cx = drag_window(cx, Preset::KdeBreeze, &tabs);
+    focus_next(cx);
+    repaint(cx);
+    let (first, last) = (bounds(cx, "drag0"), bounds(cx, "drag2"));
+    let at = last.center();
+    press(cx, at);
+    let pointer = point(at.x - (last.left() - first.left()), at.y);
+    drag_to(cx, pointer);
+    release(cx, pointer);
+    after(cx, slide_ms() as u64);
+    assert_eq!(*tabs.order.borrow(), vec!["drag2", "drag0", "drag1"]);
+    assert_eq!(tabs.selected.get(), 0);
+    tabs.order.borrow_mut().pop();
+    repaint(cx);
     activate_key(cx, "right");
     assert_eq!(tabs.selected.get(), 1);
 }

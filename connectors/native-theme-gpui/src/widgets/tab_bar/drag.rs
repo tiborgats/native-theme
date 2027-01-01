@@ -234,9 +234,15 @@ impl Moving {
                 self.order = before;
             }
         }
-        let (kept, total) = (self.order.len(), labels.len());
-        self.order.retain(|number| *number < total);
-        self.order.extend(kept..total);
+        // The last places go with the tabs closed, whatever numbers the swaps
+        // left there; a tab opened takes the smallest number no tab has.
+        let total = labels.len();
+        self.order.truncate(total);
+        while self.order.len() < total {
+            let unused = (0..total).find(|number| !self.order.contains(number));
+            let Some(unused) = unused else { break };
+            self.order.push(unused);
+        }
         self.labels = labels;
     }
 
@@ -980,8 +986,11 @@ mod tests {
         assert_eq!([0, 1, 2].map(|ix| left.number(ix)), [0, 1, 2]);
     }
 
-    /// Tabs closed and opened keep every number once, those of the tabs
-    /// swapped before included: two tabs of one number would share a focus.
+    /// Tabs closed and opened after a swap: the tabs that stay keep their
+    /// numbers, a tab opened takes one that is free, and no two tabs have
+    /// the same: a tab of another number loses its focus, two of one number
+    /// would share it. Cut by the number, not by the place, "b" would take
+    /// the number of "a" closed.
     #[test]
     fn the_numbers_stay_one_to_a_tab() {
         let mut moving = q64();
@@ -991,8 +1000,8 @@ mod tests {
         assert_eq!(swaps, vec![(0, 1)]);
         moving.shows(labels(&["b", "a", "c"]));
         moving.shows(labels(&["b"]));
-        assert_eq!(moving.number(0), 0);
+        assert_eq!(moving.number(0), 1, "b keeps its own");
         moving.shows(labels(&["b", "d", "e"]));
-        assert_eq!([0, 1, 2].map(|ix| moving.number(ix)), [0, 1, 2]);
+        assert_eq!([0, 1, 2].map(|ix| moving.number(ix)), [1, 0, 2]);
     }
 }
