@@ -353,6 +353,101 @@ fn a_macos_handle_keeps_its_stated_distance(base: &mut TestAppContext) {
     }
 }
 
+/// A groove whose margin is stated at the ends of its bar begins and ends
+/// that far inside the view, and the handle runs between them: at its start
+/// with the content at its start, at its end with it at its end, its share of
+/// the groove long, and as far as the pointer that drags it. The pointer
+/// keeps the bar to the view's end: a press past the groove's end scrolls
+/// there. Without the margin read both reached the view's ends.
+#[gpui::test]
+fn a_groove_ends_as_far_inside_its_view_as_its_margin(base: &mut TestAppContext) {
+    for axis in [ScrollbarAxis::Vertical, ScrollbarAxis::Horizontal] {
+        let flat = axis == ScrollbarAxis::Horizontal;
+        let (tags, margin) = if flat {
+            (
+                [
+                    "native-scroll-bar-horizontal-track",
+                    "native-scroll-bar-horizontal-thumb",
+                ],
+                Edges::new(0., 5., 0., 3.),
+            )
+        } else {
+            ([TRACK, THUMB], Edges::new(3., 0., 5., 0.))
+        };
+        let along = |b: Bounds<Pixels>| {
+            let ends = if flat {
+                [b.left(), b.right()]
+            } else {
+                [b.top(), b.bottom()]
+            };
+            ends.map(f32::from)
+        };
+        let at = |place: f32| {
+            let across = SIDE - 3.;
+            if flat {
+                point(px(place), px(across))
+            } else {
+                point(px(across), px(place))
+            }
+        };
+        let handle = ScrollHandle::new();
+        let scrolled = |handle: &ScrollHandle| {
+            let offset = handle.offset();
+            f32::from(if flat { offset.x } else { offset.y })
+        };
+        let mut app = base.clone();
+        let stated = |r: &mut ResolvedTheme| {
+            r.scrollbar.min_thumb_length = 10.;
+            let track = PartPatch::new().margin(margin);
+            r.apply_patch(&ThemePatch::new().scrollbar(ScrollbarRule::new().track(track)));
+        };
+        let cx = area_along(&mut app, stated, &handle, axis, ScrollbarMode::Always);
+        let [track, thumb] = tags;
+        assert_eq!(along(bounds(cx, track)), [3., SIDE - 5.], "{axis:?}");
+        let long = (SIDE - 8.) / 4.;
+        assert_eq!(along(bounds(cx, thumb)), [3., 3. + long], "{axis:?}: start");
+
+        let held = 3. + long / 2.;
+        cx.simulate_mouse_move(at(held), None, Modifiers::default());
+        settle(cx);
+        cx.simulate_mouse_down(at(held), MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(at(held + 24.), MouseButton::Left, Modifiers::default());
+        settle(cx);
+        let [start, _] = along(bounds(cx, thumb));
+        assert!((start - 27.).abs() < 0.1, "{axis:?}: dragged to {start}");
+        cx.simulate_mouse_up(at(held + 24.), MouseButton::Left, Modifiers::default());
+
+        let past = at(SIDE - 2.);
+        cx.simulate_mouse_move(past, None, Modifiers::default());
+        settle(cx);
+        cx.simulate_mouse_down(past, MouseButton::Left, Modifiers::default());
+        settle(cx);
+        assert_eq!(scrolled(&handle), -3. * SIDE, "{axis:?}: past the groove");
+        let [_, end] = along(bounds(cx, thumb));
+        assert!((end - (SIDE - 5.)).abs() < 0.1, "{axis:?}: its end, {end}");
+        cx.simulate_mouse_up(past, MouseButton::Left, Modifiers::default());
+    }
+}
+
+/// macOS 26's and 27's groove and handle begin as far inside their view as
+/// the presets state (macos-rows.md MAC-60.52), macOS 12's at its end
+/// (MAC-60.51).
+#[gpui::test]
+fn a_macos_groove_keeps_its_stated_ends(base: &mut TestAppContext) {
+    for (preset, want) in [
+        (Preset::MacosMonterey, 0.),
+        (Preset::MacosTahoe, 3.),
+        (Preset::MacosGoldenGate, 3.),
+    ] {
+        let r = preset_resolved(preset, &ThemeContext::light());
+        let mut app = base.clone();
+        let cx = area(&mut app, |theme| *theme = r);
+        let (track, thumb) = (bounds(cx, TRACK), bounds(cx, THUMB));
+        let ends = [track.top(), px(SIDE) - track.bottom(), thumb.top()];
+        assert_eq!(ends, [px(want); 3], "{preset:?}");
+    }
+}
+
 /// macOS 12's floating handle has its line outside it with the pointer on
 /// it, a layer of its shadow of spread 1 without blur: the pixel beside the
 /// handle is in its colour, the one beyond it bare; at rest, where the

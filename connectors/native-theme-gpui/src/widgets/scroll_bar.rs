@@ -83,7 +83,11 @@ const CORNER: &str = "native-scroll-bar-corner";
 /// pointer is; one laid out by its parent keeps its box's width. Where the
 /// theme states `scrollbar.track_painted_width` narrower than the track, the
 /// track's fill and line are painted that wide in its middle; the handle and
-/// the pointer keep the whole.
+/// the pointer keep the whole. Where it states the track's `margin` at the
+/// ends of the bar (the top and the bottom one, a horizontal bar's left and
+/// right one), the track is painted from that far inside one end to that far
+/// inside the other, and the handle runs between them; the pointer keeps the
+/// whole.
 ///
 /// A press on the handle holds it, in a floating bar one beside it too, at
 /// any place across the bar; a press on the track moves the handle's
@@ -276,6 +280,9 @@ struct Metrics {
     /// The width the groove's fill and line are painted in, in the middle
     /// of its own, where the theme states one (`scrollbar.track_painted_width`).
     painted: Option<Pixels>,
+    /// How far inside the bar's start and its end the groove begins and
+    /// ends, its `margin` there, none where unstated.
+    ends: [Pixels; 2],
     /// Whether the handle keeps as far from the groove's ends as from its
     /// side at the view's edge, gpui-base's (`scrollbar.rs`,
     /// `ThumbGeometry`), where the theme states no corners of it.
@@ -283,6 +290,25 @@ struct Metrics {
 }
 
 impl Metrics {
+    /// The groove in a bar that stands in `region` along `axis`, which the
+    /// handle runs in: all of it but its [`ends`](Self::ends).
+    fn run(&self, region: Bounds<Pixels>, axis: Axis) -> Bounds<Pixels> {
+        let whole = along(region.size, axis);
+        let [start, end] = self.ends;
+        let start = start.min(whole);
+        let long = px((less(whole, start) - f32::from(end)).max(0.));
+        match axis {
+            Axis::Vertical => Bounds::new(
+                point(region.left(), region.top() + start),
+                size(region.size.width, long),
+            ),
+            Axis::Horizontal => Bounds::new(
+                point(region.left() + start, region.top()),
+                size(long, region.size.height),
+            ),
+        }
+    }
+
     /// What `r` states for a bar along `axis`: the track's and the handle's
     /// least size across it, gpui-base's own where unstated.
     fn of(r: &ResolvedTheme, axis: Axis) -> Mapped<Self> {
@@ -291,10 +317,29 @@ impl Metrics {
             Axis::Vertical => width,
             Axis::Horizontal => height,
         };
-        let groove = across(s.track(query(WidgetState::NONE, axis)).min_size);
+        let track = s.track(query(WidgetState::NONE, axis));
+        let groove = across(track.min_size);
         let handle = s.thumb(query(WidgetState::NONE, axis));
         let thumb = across(handle.min_size);
+        let end = |side: PartStated, margin: f32| {
+            if track.stated.contains(side) {
+                finite(length(margin), "scrollbar.track.margin")
+            } else {
+                Ok(Pixels::ZERO)
+            }
+        };
+        let margin = track.margin;
         Ok(Self {
+            ends: match axis {
+                Axis::Vertical => [
+                    end(PartStated::MARGIN_TOP, margin.top)?,
+                    end(PartStated::MARGIN_BOTTOM, margin.bottom)?,
+                ],
+                Axis::Horizontal => [
+                    end(PartStated::MARGIN_LEFT, margin.left)?,
+                    end(PartStated::MARGIN_RIGHT, margin.right)?,
+                ],
+            },
             inset: !handle.stated.contains(PartStated::CORNERS),
             groove: finite(
                 length(groove.unwrap_or(UPSTREAM_TRACK_WIDTH)),
@@ -831,6 +876,9 @@ impl Element for Bar {
                 .detach();
         }
 
+        // The pointer keeps the whole region.
+        let whole = region;
+        let region = metrics.run(whole, axis);
         let track_len = along(region.size, axis);
         let view_len = along(handle.viewport_bounds().size, axis);
         let content_len = along(handle.content_size(), axis);
@@ -868,7 +916,6 @@ impl Element for Bar {
                 size(drawn, thumb_across),
             ),
         };
-        // The pointer keeps the whole region.
         let painted = match metrics.painted.filter(|painted| *painted < thickness) {
             Some(painted) => {
                 let beside = px(less(thickness, painted) / 2.);
@@ -907,7 +954,7 @@ impl Element for Bar {
         let view = reveal
             .filter(|reveal| reveal.place == Place::View)
             .map(|_| window.insert_hitbox(handle.viewport_bounds(), HitboxBehavior::Normal));
-        let hitbox = window.insert_hitbox(region, HitboxBehavior::Normal);
+        let hitbox = window.insert_hitbox(whole, HitboxBehavior::Normal);
         let watched = reveal
             .filter(|reveal| reveal.place != Place::None)
             .map(|_| Watched {
