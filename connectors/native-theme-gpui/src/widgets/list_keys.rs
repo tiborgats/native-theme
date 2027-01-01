@@ -2,7 +2,7 @@
 //! toolkit the theme states (`list.interaction`, `sidebar.interaction`), and
 //! the letters typed in one ([`TypedLetters`]).
 
-use gpui::{KeyDownEvent, MouseButton, SharedString};
+use gpui::{App, ElementId, KeyDownEvent, Keystroke, MouseButton, SharedString, Window};
 
 use super::CurrentKey;
 use super::interaction::Toolkit;
@@ -155,11 +155,34 @@ impl Toolkit {
     }
 }
 
-/// The letter `event` types, lower-cased, for [`TypedLetters`]: none with
+/// `heard` told each key pressed in `window`, but a modifier's alone, before
+/// anything acts on it, as long as what asks by `id` is drawn: a key bound to
+/// an action, the application's own too, reaches no key listener.
+pub(super) fn hear_keys(
+    id: impl Into<ElementId>,
+    window: &mut Window,
+    cx: &mut App,
+    heard: impl Fn(&Keystroke, &mut App) + 'static,
+) {
+    window.use_keyed_state(id, cx, move |window, cx| {
+        let of = window.window_handle();
+        App::intercept_keystrokes(cx, move |event, window, cx| {
+            if window.window_handle() == of && !event.keystroke.is_modifier_key() {
+                heard(&event.keystroke, cx);
+            }
+        })
+    });
+}
+
+/// [`letter_in`] the key of `event`.
+pub(super) fn letter_of(event: &KeyDownEvent) -> Option<String> {
+    letter_in(&event.keystroke)
+}
+
+/// The letter `stroke` types, lower-cased, for [`TypedLetters`]: none with
 /// Control, Alt, Command or the function key, and none for a key that types
 /// no one visible character.
-pub(super) fn letter_of(event: &KeyDownEvent) -> Option<String> {
-    let stroke = &event.keystroke;
+pub(super) fn letter_in(stroke: &Keystroke) -> Option<String> {
     let m = stroke.modifiers;
     if m.control || m.alt || m.platform || m.function {
         return None;
@@ -176,8 +199,9 @@ pub(super) fn letter_of(event: &KeyDownEvent) -> Option<String> {
 /// they choose (macos-rows.md F2I-3.3: "b" chose the first row that begins
 /// with it, "e" typed 200 ms later the first with "be"). The time after which
 /// they begin anew is not measured, and none is made up: they do where no row
-/// begins with them and the next letter, and where a key, a press or the focus
-/// leaving comes between ([`TypedLetters::clear`]).
+/// begins with them and the next letter, and where a key that types none,
+/// bound to an action or not ([`hear_keys`]), a press or the focus leaving
+/// comes between ([`TypedLetters::clear`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct TypedLetters(String);
 

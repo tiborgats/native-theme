@@ -12,12 +12,12 @@ use std::time::{Duration, Instant};
 
 use gpui::{
     Action, AnyElement, App, Bounds, Context, Entity, FocusHandle, Focusable as _,
-    InteractiveElement as _, IntoElement, KeyDownEvent, KeyUpEvent, MouseButton, MouseDownEvent,
-    MouseUpEvent, ParentElement as _, Pixels, Point, RenderOnce, ScrollStrategy, SharedString,
-    StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, canvas, div,
+    InteractiveElement as _, IntoElement, KeyDownEvent, KeyUpEvent, Keystroke, MouseButton,
+    MouseDownEvent, MouseUpEvent, ParentElement as _, Pixels, Point, RenderOnce, ScrollStrategy,
+    SharedString, StatefulInteractiveElement as _, Styled as _, WeakEntity, Window, canvas, div,
     prelude::FluentBuilder as _, px,
 };
-use gpui_base::actions::{Cancel, Confirm, SelectLeft, SelectRight};
+use gpui_base::actions::{Confirm, SelectLeft, SelectRight};
 use gpui_base::{LayoutDirection, ScrollbarHandle};
 use gpui_component::input::{AnyInputState, InputState};
 use gpui_component::list::{ListDelegate, ListItem, ListState};
@@ -26,7 +26,7 @@ use gpui_component::tree::{Tree, TreeEntry, TreeState};
 use gpui_component::{IndexPath, Selectable, WindowExt as _};
 
 use super::interaction::Toolkit;
-use super::list_keys::{GoHow, RowAsk, TypedLetters, letter_of};
+use super::list_keys::{GoHow, RowAsk, TypedLetters, hear_keys, letter_in, letter_of};
 use super::{
     CurrentAct, CurrentItem, CurrentKey, CurrentView, ItemSelection, KeyMenu, ListRow, PressSeen,
     SelectMove, SelectPress, SelectionMode, SelectionUnit, ThemeSource,
@@ -422,6 +422,14 @@ impl RowSelection {
         let disabled = |row: usize| texts.get(row).is_some_and(Option::is_none);
         self.chosen(row, &disabled);
         Some(row)
+    }
+
+    /// `stroke` pressed in the view's window, before anything acts on it
+    /// ([`hear_keys`]): one that types no letter ends the letters typed.
+    fn key_heard(&mut self, stroke: &Keystroke) {
+        if letter_in(stroke).is_none() {
+            self.letters.clear();
+        }
     }
 
     /// A press of the right button on `row` under WinUI 3's rules: an enabled
@@ -1237,12 +1245,6 @@ fn list_key<D: ListSelection>(
     taken
 }
 
-/// Another key than a letter in `list`, one it has no use for too: the
-/// letters typed before it are over.
-fn word_ends<D: ListSelection>(list: &mut ListState<D>) {
-    list.delegate_mut().row_selection_mut().letters.clear();
-}
-
 /// `list`'s row `row` scrolled into view, the least that shows it.
 fn list_shows<D: ListSelection>(
     list: &mut ListState<D>,
@@ -1700,6 +1702,14 @@ impl<D: ListSelection> RenderOnce for SelectingList<D> {
         state.update(cx, |list, cx| {
             list_drawn(list, focused, field, toolkit, window, cx);
         });
+        if toolkit.letters_choose() {
+            let (id, rows) = (state.entity_id(), state.downgrade());
+            hear_keys(("native-list-heard", id), window, cx, move |stroke, cx| {
+                let _ = rows.update(cx, |list, _| {
+                    list.delegate_mut().row_selection_mut().key_heard(stroke);
+                });
+            });
+        }
         let (typed, pressed) = (state.downgrade(), state.downgrade());
         let released = state.downgrade();
         let entered = toolkit
@@ -1746,17 +1756,6 @@ impl<D: ListSelection> RenderOnce for SelectingList<D> {
                     });
                 })
             })
-            .when(toolkit.letters_choose(), |rows| {
-                // The List's own Enter and Escape, which the key listener
-                // below never hears.
-                let (entered, escaped) = (state.downgrade(), state.downgrade());
-                rows.capture_action(move |_: &Confirm, _, cx| {
-                    let _ = entered.update(cx, |list, _| word_ends(list));
-                })
-                .capture_action(move |_: &Cancel, _, cx| {
-                    let _ = escaped.update(cx, |list, _| word_ends(list));
-                })
-            })
             .capture_any_mouse_down(move |event: &MouseDownEvent, _, cx| {
                 let _ = pressed.update(cx, |list, cx| {
                     list.delegate_mut()
@@ -1788,7 +1787,6 @@ impl<D: ListSelection> RenderOnce for SelectingList<D> {
                     return;
                 }
                 let Some(stroke) = row_stroke(event, focused, true, toolkit, window, cx) else {
-                    let _ = typed.update(cx, |list, _| word_ends(list));
                     return;
                 };
                 let taken = typed.update(cx, |list, cx| match stroke {
@@ -2399,14 +2397,18 @@ impl RenderOnce for SelectingTree {
                 })
         });
         let (typed_selection, typed_tree) = (selection.downgrade(), state.downgrade());
-        let (pressed, entered) = (selection.downgrade(), selection.downgrade());
-        let released = selection.downgrade();
+        let (pressed, released) = (selection.downgrade(), selection.downgrade());
+        if toolkit.letters_choose() {
+            let (id, rows) = (selection.entity_id(), selection.downgrade());
+            hear_keys(("native-tree-heard", id), window, cx, move |stroke, cx| {
+                let _ = rows.update(cx, |selection, _| selection.rows.key_heard(stroke));
+            });
+        }
         // Before gpui-base's own Left and Right, which do nothing there.
         let enter = {
             let (selection, tree) = (selection.downgrade(), state.downgrade());
             let focus = focus.clone();
             move |right: bool, window: &mut Window, cx: &mut App| {
-                let _ = selection.update(cx, |selection, _| selection.rows.letters.clear());
                 if toolkit == Toolkit::Qt
                     && focus.is_focused(window)
                     && right != LayoutDirection::global(cx).is_rtl()
@@ -2442,9 +2444,6 @@ impl RenderOnce for SelectingTree {
             })
             .capture_action(move |_: &SelectRight, window, cx| enter(true, window, cx))
             .capture_action(move |_: &SelectLeft, window, cx| enter_left(false, window, cx))
-            .capture_action(move |_: &Confirm, _, cx| {
-                let _ = entered.update(cx, |selection, _| selection.rows.letters.clear());
-            })
             .capture_any_mouse_down(move |event: &MouseDownEvent, _, cx| {
                 let _ = pressed.update(cx, |selection, cx| selection.rows.press_seen(event, cx));
             })
@@ -2465,11 +2464,7 @@ impl RenderOnce for SelectingTree {
                     Some(RowStroke::Menu) => menu.as_ref().is_some_and(|menu| {
                         tree_menu(menu, &typed_selection, &typed_tree, window, cx)
                     }),
-                    None => {
-                        let _ = typed_selection
-                            .update(cx, |selection, _| selection.rows.letters.clear());
-                        false
-                    }
+                    None => false,
                 };
                 if taken {
                     cx.stop_propagation();

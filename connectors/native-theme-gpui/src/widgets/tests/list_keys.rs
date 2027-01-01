@@ -12,6 +12,8 @@ use native_theme::{ListInteraction, ResolvedTheme};
 
 use super::*;
 
+gpui::actions!(native_list_keys_test, [Bound]);
+
 /// The rows' texts, by which letters choose them.
 const TEXTS: [&str; 12] = [
     "alpha", "bravo", "beta", "charlie", "delta", "echo", "foxtrot", "golf", "hotel", "india",
@@ -154,6 +156,7 @@ fn list_window_in(
             *kept.borrow_mut() = Some((state.clone(), other.clone()));
             div()
                 .on_key_down(move |_, _, _| went.set(went.get() + 1))
+                .on_action(|_: &Bound, _, _| {})
                 .child(
                     div()
                         .debug_selector(|| OTHER.into())
@@ -830,12 +833,23 @@ fn macoss_wait_ends_at_a_scroll(base: &mut TestAppContext) {
     assert!((scrolled(cx, &list) - now).abs() < 0.5, "it stays");
 }
 
-/// Every key but a letter ends macOS's word, those the list leaves to others
-/// too: "b" goes to "bravo", and "e" after it to "echo", not to "beta".
+/// Every key but a letter ends macOS's word, those the list leaves to others,
+/// the one that selects all and the application's own, which no key listener
+/// hears, too: "b" goes to "bravo", and "e" after it to "echo", not to
+/// "beta".
 #[gpui::test]
 fn macoss_word_ends_at_another_key(base: &mut TestAppContext) {
-    for key in ["space", "enter", "escape", "pagedown", "left"] {
+    for key in [
+        "space",
+        "enter",
+        "escape",
+        "pagedown",
+        "left",
+        "secondary-a",
+        "secondary-j",
+    ] {
         let mut base = base.clone();
+        base.update(|cx| cx.bind_keys([gpui::KeyBinding::new("secondary-j", Bound, None)]));
         let (cx, list) = list_window(&mut base, SelectionMode::Single, |r| {
             r.list.interaction = Some(APPKIT);
         });
@@ -906,7 +920,8 @@ fn a_silent_themes_list_is_gpui_components(base: &mut TestAppContext) {
 
 /// F2I-4.1: in macOS's outline Right opens the selected folder, Down goes
 /// into it, Left to the parent, and Left again closes it; Right on an open
-/// folder, which goes to its first child under Qt's rules, stays.
+/// folder, which goes to its first child under Qt's rules, stays. "ot" is
+/// Other (F2I-3.3), and "t" alone, after the key that selects all, no row.
 #[gpui::test]
 fn macoss_outline_opens_and_closes(base: &mut TestAppContext) {
     type Kept = Option<(Entity<TreeState>, Entity<TreeSelection>)>;
@@ -920,7 +935,7 @@ fn macoss_outline_opens_and_closes(base: &mut TestAppContext) {
         Box::new(move |window, cx| {
             let state = window.use_keyed_state("outline", cx, |_, cx| {
                 TreeState::new(cx).items(vec![
-                    TreeItem::new("p", "Parent").children([
+                    TreeItem::new("p", "Oak").children([
                         TreeItem::new("c1", "Child 1"),
                         TreeItem::new("c2", "Child 2"),
                     ]),
@@ -956,7 +971,11 @@ fn macoss_outline_opens_and_closes(base: &mut TestAppContext) {
         ("down", 1, 4),
         ("left", 0, 4),
         ("left", 0, 2),
-        ("o", 1, 2),
+        ("o", 0, 2),
+        ("t", 1, 2),
+        ("o", 0, 2),
+        ("secondary-a", 0, 2),
+        ("t", 0, 2),
     ];
     for (step, (key, row, rows)) in steps.into_iter().enumerate() {
         press(cx, key);
