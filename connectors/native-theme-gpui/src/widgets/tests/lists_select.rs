@@ -343,6 +343,46 @@ fn a_querys_text_keys_stay_its_own(base: &mut TestAppContext) {
     }
 }
 
+/// Whether the list was drawn with the focus.
+fn drawn_focused(cx: &mut VisualTestContext, state: &RowsState) -> bool {
+    cx.update(|_, cx| state.read(cx).delegate().row_selection().view_focused())
+}
+
+/// A press on a row of a searchable List leaves the focus in the query, so
+/// Down moves the row; one beside the query, which the List takes the focus
+/// at, leaves the keys the rows', Shift+Down too. Without the press's
+/// default prevented, and the List's own focus counted, the press on the row
+/// would move the focus to the List itself and Down do nothing, the rows
+/// drawn as in a list without the focus.
+#[gpui::test]
+fn a_searchable_lists_rows_take_the_keys_after_a_press(base: &mut TestAppContext) {
+    let (cx, state, _) = rows_window_with(base, None, true);
+    click_row(cx, 2, Modifiers::none());
+    redraw(cx);
+    let in_query = cx
+        .update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window));
+    assert!(in_query, "the query keeps the focus");
+    assert!(drawn_focused(cx, &state), "after the press on a row");
+    press(cx, "down");
+    assert_eq!(selected(cx, &state), [3], "Down");
+    // The room left of the query field, 8 px wide, is the List's own.
+    let view = bounds(cx, VIEW);
+    let at = gpui::point(view.left() + px(3.), view.top() + px(10.));
+    cx.simulate_mouse_down(at, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+    redraw(cx);
+    redraw(cx);
+    let in_query = cx
+        .update(|window, cx| gpui::Focusable::focus_handle(state.read(cx), cx).is_focused(window));
+    assert!(!in_query, "the List's own focus");
+    assert!(
+        drawn_focused(cx, &state),
+        "after the press beside the query"
+    );
+    press(cx, "shift-down");
+    assert_eq!(selected(cx, &state), [3, 4], "Shift+Down");
+}
+
 /// A row the application selects through the List itself
 /// (`ListState::set_selected_index`) is current and selected. Without it the
 /// next frame would set the List back to the selection's current row.

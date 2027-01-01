@@ -421,18 +421,35 @@ enum RowStroke {
     Menu,
 }
 
-/// What `event` asks of a view whose `focus` handle is focused: in a `list`
-/// Left and Right too. While the focus is a text field's, as a searchable
-/// List's is its query's, only Up, Down and the page keys alone are the
-/// rows', the others the text's.
+/// Whether the List whose `Focusable` handle is `focus` has the focus
+/// itself, not a control in one of its rows: that handle, a searchable List's
+/// query's and another List's own, or the searchable List's own, which a
+/// press beside its rows focuses and which the List does not tell. That one
+/// is the focused element the query lies in, with the List's context the
+/// innermost round it (gpui-component `list/list.rs`, `render`).
+fn list_has_focus(focus: &FocusHandle, window: &Window, cx: &App) -> bool {
+    focus.is_focused(window)
+        || (window
+            .focused(cx)
+            .is_some_and(|own| own.contains(focus, window))
+            && window
+                .context_stack()
+                .last()
+                .is_some_and(|own| own.contains("List")))
+}
+
+/// What `event` asks of a view that has the focus itself where `focused`:
+/// in a `list` Left and Right too. While the focus is a text field's, as a
+/// searchable List's is its query's, only Up, Down and the page keys alone
+/// are the rows', the others the text's.
 fn row_stroke(
     event: &KeyDownEvent,
-    focus: &FocusHandle,
+    focused: bool,
     list: bool,
     window: &Window,
     cx: &App,
 ) -> Option<RowStroke> {
-    if !focus.is_focused(window) {
+    if !focused {
         return None;
     }
     let stroke = if is_select_all(event, cx) {
@@ -687,8 +704,9 @@ fn list_row_drawn<D: ListSelection>(list: &mut ListState<D>, row: usize, at: Bou
     list.delegate_mut().row_selection_mut().first = Some(first);
 }
 
-/// A press `event` on `list`'s row `row`: the list takes the focus, and
-/// an enabled row the press ([`RowSelection::pressed`]).
+/// A press `event` on `list`'s row `row`: the list takes the focus, a
+/// searchable one its query, and an enabled row the press
+/// ([`RowSelection::pressed`]).
 fn list_pressed<D: ListSelection>(
     list: &mut ListState<D>,
     row: usize,
@@ -698,6 +716,9 @@ fn list_pressed<D: ListSelection>(
 ) {
     let press = press_of(event, cx);
     list.focus(window, cx);
+    // Else the List's own element, round its query and its rows, would take
+    // the focus from the query as the press goes on to it.
+    window.prevent_default();
     change_list(list, window, cx, |rows, disabled, (_, first)| {
         rows.pressed(row, press, first, &off(disabled));
     });
@@ -885,9 +906,11 @@ impl RenderOnce for SelectRow {
 /// that shows it; a press scrolls nothing, and KDE's wait after a press
 /// before the current row is shown (kde-more.md K348) is not kept. The
 /// Menu key opens the delegate's menu ([`ListSelection::menu_key`]),
-/// Shift+F10 none (K1221). While a searchable List's query has the focus
-/// only Up, Down, Page Up and Page Down are the rows'. Under another theme,
-/// `list` as it is, the List selecting as it does.
+/// Shift+F10 none (K1221). While a searchable List's query has the focus,
+/// which a press on a row gives it, only Up, Down, Page Up and Page Down are
+/// the rows'; after a press beside the rows, which gives the List itself the
+/// focus, every key is. Under another theme, `list` as it is, the List
+/// selecting as it does.
 pub struct SelectingList<D: ListSelection> {
     state: Entity<ListState<D>>,
     list: AnyElement,
@@ -912,7 +935,8 @@ impl<D: ListSelection> RenderOnce for SelectingList<D> {
         }
         super::keys::claim(cx);
         let focus = state.read(cx).focus_handle(cx);
-        let focused = window.is_window_active() && focus.contains_focused(window, cx);
+        let focused = window.is_window_active()
+            && (focus.contains_focused(window, cx) || list_has_focus(&focus, window, cx));
         state.update(cx, |list, cx| list_drawn(list, focused, window, cx));
         let (typed, pressed) = (state.downgrade(), state.downgrade());
         div()
@@ -924,7 +948,8 @@ impl<D: ListSelection> RenderOnce for SelectingList<D> {
                 });
             })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                let Some(stroke) = row_stroke(event, &focus, true, window, cx) else {
+                let focused = list_has_focus(&focus, window, cx);
+                let Some(stroke) = row_stroke(event, focused, true, window, cx) else {
                     return;
                 };
                 let taken = typed.update(cx, |list, cx| match stroke {
@@ -1308,7 +1333,8 @@ impl RenderOnce for SelectingTree {
                 let _ = pressed.update(cx, |selection, _| selection.rows.pressed_anywhere());
             })
             .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                let taken = match row_stroke(event, &focus, false, window, cx) {
+                let focused = focus.is_focused(window);
+                let taken = match row_stroke(event, focused, false, window, cx) {
                     Some(RowStroke::Key(key, shift)) => {
                         tree_key(&typed_selection, &typed_tree, key, shift, cx);
                         true
