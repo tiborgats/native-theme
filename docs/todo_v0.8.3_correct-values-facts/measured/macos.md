@@ -117,7 +117,7 @@ The rows E1 to E22 of [macos.md](../macos.md), section *Measured in December 202
 | B5. The styles and curves K5 needs | BUILT | `DialogEntranceStyle::{Fade, ScaleFade}`, `Timing::{CubicBezier, Spring}` | No model work for 15's sheet, or for 26's once fitted |
 
 Not built, checked in the code: `spinner.spokes`, `SpinnerKind::Spokes`, `CaretSpec::fade_ms`, `FocusIndicator::timeout_ms`,
-`combo_box.arrow_area`, `splitter.grip`, `combo_box.chevron_shape`, `MarkShape::Filled`; `Preset::MacosGoldenGate`; a second contrast level
+`combo_box.arrow_button`, `splitter.grip`, `combo_box.chevron_shape`, `MarkShape::Filled`; `Preset::MacosGoldenGate`; a second contrast level
 in the macOS presets; the reader's contrast filing (it files under `Contrast::Normal`), its read of `AppleFontSmoothing` and of
 differentiate without colour, its conversion beyond sRGB. `RequiredValue` still has 0.8.3's three variants. All stay in A1 and M2 to M4.
 
