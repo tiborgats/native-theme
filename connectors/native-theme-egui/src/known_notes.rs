@@ -47,7 +47,8 @@ const MACOS_TAHOE: &[(&str, &str)] = &[
 ];
 
 /// macos-monterey's: those, and the lines its dark field and segmented control state side by side,
-/// which no one `egui::Stroke` holds ([`crate::paint_edges`] draws them).
+/// and its light push button and pop-up button under Increase Contrast (measured/macos-rows.md
+/// MAC-60.27), which no one `egui::Stroke` holds ([`crate::paint_edges`] draws them).
 const MACOS_MONTEREY: &[(&str, &str)] = &[
     ("Unmapped", "layout.scroll_chaining"),
     ("Unread", "menu_bar.item_label(NONE).color"),
@@ -57,8 +58,15 @@ const MACOS_MONTEREY: &[(&str, &str)] = &[
     ("Unmapped", "input.field(PRESSED).stroke.width"),
     ("Unmapped", "input.field(DISABLED).stroke.width"),
     ("Unmapped", "segmented_control.track(NONE).stroke.width"),
-    ("Unmapped", "segmented_control.segment(HOVER).stroke.width"),
     ("Unmapped", "window.title_bar(normal).stroke.width"),
+    ("Unmapped", "button.body(NONE).stroke.width"),
+    ("Unmapped", "button.body(HOVER).stroke.width"),
+    ("Unmapped", "button.body(PRESSED).stroke.width"),
+    ("Unmapped", "button.body(DISABLED).stroke.width"),
+    ("Unmapped", "combo_box.field(NONE).stroke.width"),
+    ("Unmapped", "combo_box.field(HOVER).stroke.width"),
+    ("Unmapped", "combo_box.field(PRESSED).stroke.width"),
+    ("Unmapped", "combo_box.field(DISABLED).stroke.width"),
 ];
 
 /// macos-golden-gate's: macos-tahoe's, the lines its chosen tab and its tool button state at
