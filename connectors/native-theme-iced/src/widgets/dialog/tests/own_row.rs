@@ -167,7 +167,7 @@ fn more_buttons_than_a_row_holds_stand_in_a_column() -> TestResult {
 
 /// Equal shares in a theme that stacks its buttons: a row too narrow for a
 /// label's share becomes a column, each as wide as the row. Without the
-/// second reader the label is cut in its share.
+/// second reader they stay in the row, the long one wider than the other.
 #[test]
 fn a_label_wider_than_its_share_stacks_the_buttons() -> TestResult {
     fn long(app: &App) -> Mapped<View<'_>> {
@@ -191,14 +191,19 @@ fn a_label_wider_than_its_share_stacks_the_buttons() -> TestResult {
             stage.bounds("Leave every one of the files where it is")?,
         );
         assert_eq!(other.y >= ok.y + ok.height, is_column, "{ok:?} {other:?}");
-        assert_about(ok.width, other.width);
+        if is_column {
+            assert_about(ok.width, other.width);
+        } else {
+            assert!(other.width > ok.width + 1.0, "{ok:?} {other:?}");
+        }
     }
     Ok(())
 }
 
 /// A dialog's own button, 44 high with corners of 12, in the row alone: the
 /// window's button keeps its own, and so does the dialog's under a silent
-/// theme. Without the reader the row's buttons are as high as the window's.
+/// theme. Its bounds hold kde-breeze's margin round a button too, 1 a side,
+/// so 46. Without the reader the row's buttons are as high as the window's.
 #[test]
 fn a_dialogs_button_has_its_own_look() -> TestResult {
     let r =
@@ -218,7 +223,7 @@ fn a_dialogs_button_has_its_own_look() -> TestResult {
         assert_eq!(body.stroke, elsewhere.stroke);
     }
     let mut stage = stage(r.clone(), two)?;
-    assert_about(stage.bounds("OK")?.height, 44.0);
+    assert_about(stage.bounds("OK")?.height, 46.0);
     assert!(stage.bounds("opener")?.height < 40.0);
     let silent = kde();
     assert!(matches!(

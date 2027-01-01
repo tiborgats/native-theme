@@ -593,9 +593,10 @@ where
     /// where it states none), and so do more buttons than
     /// `dialog.button_row_most`. Where the theme states
     /// `dialog.button_row_shares` `Equal` each is as wide as its share of
-    /// the row. A space that fills parts the buttons before it
+    /// the row, one that needs more as wide as it needs, those after it
+    /// sharing the rest. A space that fills parts the buttons before it
     /// from those after it and does not widen the panel; it has no share and
-    /// no place in a column.
+    /// no place in a column. Any other widget that fills is a button.
     /// [`crate::dialog_button_order`] says which of them is the first, and
     /// [`dialog_button_theme`] is the theme to make them with.
     #[must_use]

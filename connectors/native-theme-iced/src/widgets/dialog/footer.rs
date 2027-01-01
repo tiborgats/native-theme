@@ -75,8 +75,9 @@ pub(super) enum Narrow {
     Stacked,
     /// In equal shares of the row at every width, `least` shares or more,
     /// fewer buttons in the trailing ones (`dialog.button_row_shares`
-    /// `Equal`), and in a column where one is wider than its share and the
-    /// theme stacks them.
+    /// `Equal`), one that needs more than its share as wide as it needs and
+    /// those after it sharing the rest; in a column where one is wider than
+    /// its share and the theme stacks them.
     Equal { least: u32, stacks: bool },
     /// In the one row, each at most an equal share of it in whole pixels
     /// (`dialog.button_row_shares` `EqualUpToNatural`, kde-more.md K1070),
@@ -84,6 +85,40 @@ pub(super) enum Narrow {
     /// wide as it is, a wider one is cut beside a narrower. What a narrower
     /// one leaves goes to no other, and none has a least width.
     Shares,
+}
+
+/// The widest of the widths the buttons need.
+fn widest(needs: &[Option<f32>]) -> f32 {
+    needs.iter().flatten().copied().fold(0.0, f32::max)
+}
+
+/// The widths of buttons that need `needs`, from the row's leading one on,
+/// in as many shares of `share` and `empty` more before them that hold no
+/// button: each an equal part of what those before it leave, one that needs
+/// more as wide as it needs, and those after it share the rest
+/// (`DialogButtonShares::Equal`; WinUI's 84.67, 89 and 80.33 of 254,
+/// windows-rows.md W-39). The row never grows past its shares: one takes
+/// more than it needs, or than its part, only of what the later ones do not
+/// need, the empty shares' room with it, and where the row cannot hold what
+/// all need, each that needs more than its part has its part.
+fn shared(needs: &[Option<f32>], share: f32, empty: f32) -> Vec<Option<f32>> {
+    let mut left = needs.iter().flatten().count();
+    let mut rest = share * left as f32;
+    let mut spare = share * empty;
+    (needs.iter().enumerate())
+        .map(|(at, need)| {
+            let need = (*need)?;
+            let part = rest / left as f32;
+            let later: f32 = needs.iter().skip(at + 1).flatten().sum();
+            let most = rest + spare - later;
+            let width = need.max(part).min(most).max(need.min(part));
+            let taken = (width - rest).max(0.0);
+            spare -= taken;
+            rest += taken - width;
+            left = left.saturating_sub(1);
+            Some(width)
+        })
+        .collect()
 }
 
 impl<'a, Message, Renderer> Footer<'a, Message, Renderer>
@@ -109,10 +144,17 @@ where
     }
 
     /// Whether each child is a button: not a space that fills and only
-    /// parts the buttons, which has no share and no place in a column.
+    /// parts the buttons, which has no share and no place in a column. A
+    /// widget that fills and has a state or children of its own (iced's
+    /// `button` and `container` as wide as their room) is no such space.
     fn are_buttons(&self) -> Vec<bool> {
         (self.buttons.iter())
-            .map(|button| !button.as_widget().size_hint().width.is_fill())
+            .map(|button| {
+                let widget = button.as_widget();
+                !(widget.size_hint().width.is_fill()
+                    && widget.tag() == tree::Tag::stateless()
+                    && widget.children().is_empty())
+            })
             .collect()
     }
 
@@ -128,9 +170,9 @@ where
             .is_some_and(|most| self.count() > most)
     }
 
-    /// The width of the widest button as wide as each needs to be, in a room
-    /// `height` high.
-    fn widest(&mut self, trees: &mut [Tree], renderer: &Renderer, height: f32) -> f32 {
+    /// The width each button needs, in a room `height` high; none for a
+    /// child that only parts them.
+    fn needs(&mut self, trees: &mut [Tree], renderer: &Renderer, height: f32) -> Vec<Option<f32>> {
         let are_buttons = self.are_buttons();
         let limits = layout::Limits::with_compression(
             Size::ZERO,
@@ -138,28 +180,33 @@ where
             Size::new(true, true),
         );
         (self.buttons.iter_mut().zip(trees).zip(are_buttons))
-            .filter(|(_, is_button)| *is_button)
-            .map(|((button, tree), _)| button.as_widget_mut().layout(tree, renderer, &limits))
-            .fold(0.0, |widest: f32, node| widest.max(node.size().width))
+            .map(|((button, tree), is_button)| {
+                is_button.then(|| {
+                    let node = button.as_widget_mut().layout(tree, renderer, &limits);
+                    node.size().width
+                })
+            })
+            .collect()
     }
 
-    /// The children each `width` wide, those that only part them of no size.
+    /// The children as wide as `widths` has them, those without a width of
+    /// no size.
     fn as_wide(
         &mut self,
         trees: &mut [Tree],
         renderer: &Renderer,
-        width: f32,
+        widths: &[Option<f32>],
         height: f32,
     ) -> Vec<layout::Node> {
-        let are_buttons = self.are_buttons();
-        let limits = layout::Limits::new(Size::new(width, 0.0), Size::new(width, height));
-        (self.buttons.iter_mut().zip(trees).zip(are_buttons))
-            .map(|((button, tree), is_button)| {
-                if is_button {
-                    button.as_widget_mut().layout(tree, renderer, &limits)
-                } else {
-                    layout::Node::new(Size::ZERO)
-                }
+        (self.buttons.iter_mut().zip(trees).zip(widths))
+            .map(|((button, tree), width)| {
+                let limits = match *width {
+                    Some(width) => {
+                        layout::Limits::new(Size::new(width, 0.0), Size::new(width, height))
+                    }
+                    None => layout::Limits::new(Size::ZERO, Size::ZERO),
+                };
+                button.as_widget_mut().layout(tree, renderer, &limits)
             })
             .collect()
     }
@@ -173,16 +220,17 @@ where
         limits: &layout::Limits,
     ) -> layout::Node {
         let room = limits.max();
+        let needs = self.needs(trees, renderer, room.height);
         let width = if room.width.is_finite() {
             room.width
         } else {
-            self.widest(trees, renderer, room.height)
+            widest(&needs)
         };
-        let mut nodes = self.as_wide(trees, renderer, width, room.height);
-        let are_buttons = self.are_buttons();
+        let widths: Vec<_> = needs.iter().map(|need| need.map(|_| width)).collect();
+        let mut nodes = self.as_wide(trees, renderer, &widths, room.height);
         let (mut top, mut is_first) = (0.0, true);
         for &at in &self.column {
-            if are_buttons.get(at) != Some(&true) {
+            if widths.get(at).is_none_or(Option::is_none) {
                 continue;
             }
             if let Some(node) = nodes.get_mut(at) {
@@ -200,8 +248,8 @@ where
     /// The buttons in equal shares of the room of `limits`, or of the room
     /// in which the widest of them has its own width where nothing bounds
     /// it: at least `least` shares, [`Rules::gap`] apart, fewer buttons in
-    /// the trailing ones. Where `stacks`, and one is wider than its share,
-    /// in a column.
+    /// the trailing ones; one that needs more than its share by [`shared`].
+    /// Where `stacks`, and one is wider than its share, in a column.
     fn equal(
         &mut self,
         trees: &mut [Tree],
@@ -219,23 +267,26 @@ where
         let gap = self.rules.gap;
         let gaps = gap * (shares - 1.0).max(0.0);
         let room = limits.max();
+        let needs = self.needs(trees, renderer, room.height);
         let share = if room.width.is_finite() {
             let share = ((room.width - gaps) / shares).max(0.0);
-            if stacks && self.widest(trees, renderer, room.height) > share + ROUNDING {
+            if stacks && widest(&needs) > share + ROUNDING {
                 return self.stacked(trees, renderer, limits);
             }
             share
         } else {
-            self.widest(trees, renderer, room.height)
+            widest(&needs)
         };
-        let mut nodes = self.as_wide(trees, renderer, share, room.height);
+        let widths = shared(&needs, share, empty);
+        let mut nodes = self.as_wide(trees, renderer, &widths, room.height);
         let height = (nodes.iter()).fold(0.0, |high: f32, node| high.max(node.size().height));
-        let mut x = empty * (share + gap);
-        for (node, is_button) in nodes.iter_mut().zip(self.are_buttons()) {
+        let row: f32 = (widths.iter().flatten()).map(|width| width + gap).sum();
+        let mut x = shares * share + gaps + gap - row;
+        for (node, width) in nodes.iter_mut().zip(&widths) {
             let down = (height - node.size().height) / 2.0;
             node.move_to_mut(Point::new(x, down));
-            if is_button {
-                x += share + gap;
+            if let Some(width) = width {
+                x += width + gap;
             }
         }
         layout::Node::with_children(Size::new(shares * share + gaps, height), nodes)

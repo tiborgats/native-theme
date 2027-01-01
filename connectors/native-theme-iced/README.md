@@ -1330,7 +1330,8 @@ let controls: Column<'_, Message> = column![
   states `dialog.button_row_stacks` `true` all stand in a column instead, each as wide as the row,
   `dialog.button_stack_gap` apart, and so do more of them than `dialog.button_row_most` at every width.
   Where the theme states `dialog.button_row_shares` `Equal` the row is divided into as many equal shares as it
-  has buttons, `least` or more, fewer buttons in the trailing ones; where it states `dialog.button_row_shares` `EqualUpToNatural`
+  has buttons, `least` or more, fewer buttons in the trailing ones, one that needs more than its share as wide as
+  it needs and those after it sharing the rest; where it states `dialog.button_row_shares` `EqualUpToNatural`
   (kde-breeze, K1070) a row by roles stays one instead, each button at most an equal share of it, its label
   shortened with "…", at the dialog's own width too, except a row with an action of the application's own, which never narrows.
   `dialog_button_order` gives the buttons'
