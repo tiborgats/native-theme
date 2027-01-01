@@ -39,7 +39,7 @@ use super::checkbox::{
 };
 use super::drop_down::bounding::{advance, natural_width, whole_advance};
 use super::drop_down::in_panel_corners;
-use super::mark::{MarkPaint, Turn, Written};
+use super::mark::{MarkPaint, Turn, Written, as_check_box};
 use super::marked::{Marks, Place, TextLook};
 #[cfg(test)]
 use super::marked::{certain_columns, draw_qt_line};
@@ -304,6 +304,14 @@ pub(crate) struct MenuLook {
     /// The check box's and the radio button's looks, the check mark
     /// `menu.check_shape` where the theme states it.
     toggles: (ToggleLook, ToggleLook),
+    /// The mark that stands alone in a checked row (`menu.check_style`
+    /// `Mark`), at `menu.check`'s size and stroke width, the check box's
+    /// mark's where it states none.
+    check: Option<Written>,
+    /// Its paint by the row's state: `menu.check`'s colour, else the row's
+    /// text's; a stated one that is alike enabled and disabled at
+    /// `colors.disabled_opacity` in a disabled row.
+    checks: [MarkPaint; 4],
     /// The opaque colour under a disabled row's box, which is faded over it;
     /// `None` where the panel's fill is unstated or translucent.
     disabled_ground: Option<Color>,
@@ -437,6 +445,15 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         let style = r.checkbox.checkmark(WidgetState::CHECKED);
         *check = Written::of(shape, &style, Turn::Down).ok();
     }
+    let check = (m.check_shape.as_ref().or(r.marks.check.as_ref())).and_then(|shape| {
+        let style = as_check_box(r, &m.check(WidgetState::CHECKED));
+        Written::of(shape, &style, Turn::Down).ok()
+    });
+    let mut checks = STATES.map(|q| MarkPaint::of(&m.check(WidgetState::CHECKED | q)));
+    let [rest, _, _, off] = &mut checks;
+    if off.color.is_some() && off == rest {
+        *off = off.dimmed(Some(r.colors.disabled_opacity));
+    }
     if disabled_ground.is_none() {
         fade_needs_window(&toggles.0)?;
         fade_needs_window(&toggles.1)?;
@@ -567,6 +584,8 @@ pub(crate) fn menu_look(r: &ResolvedTheme) -> Mapped<MenuLook> {
         label_inset: m.label_inset,
         arrow_column: m.arrow_column,
         toggles,
+        check,
+        checks,
         disabled_ground,
         inset: [side(left, p_left), side(right, p_right)],
         vertical: [side(top, p_top), side(bottom, p_bottom)],
@@ -994,13 +1013,10 @@ impl MenuLook {
 
     /// The side of a checkable row's mark (`check_style` `Mark`) or box.
     fn check_side(&self) -> f32 {
-        let (check, _) = &self.toggles;
-        match (
-            self.check_style,
-            check.marks.first().and_then(Option::as_ref),
-        ) {
+        let (boxes, _) = &self.toggles;
+        match (self.check_style, &self.check) {
             (Some(MenuCheckStyle::Mark), Some(mark)) => mark.size,
-            _ => check.size,
+            _ => boxes.size,
         }
     }
 
@@ -1482,11 +1498,12 @@ impl<Message> EntryWidget<Message> {
             if look.check_style == Some(MenuCheckStyle::Mark) {
                 let side = look.check_side();
                 if check.checked()
-                    && let Some(mark) = boxes.marks.first().and_then(Option::as_ref)
+                    && let Some(mark) = &look.check
                 {
                     let x = look.part_x(item, columns.indicator, side);
                     let at = Point::new(x + side / 2.0, centre);
-                    mark.draw(renderer, at, color, None, *viewport);
+                    let paint = look.checks.get(i).copied().unwrap_or_default();
+                    mark.draw(renderer, at, paint.over(color), paint.opacity, *viewport);
                 }
             } else {
                 let on = if check.checked() {
