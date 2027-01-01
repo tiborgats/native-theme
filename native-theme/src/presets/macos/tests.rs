@@ -537,15 +537,146 @@ fn the_one_pixel_line_is_the_controls_alone() {
         let unchecked = theme.checkbox.indicator(WidgetState::NONE).stroke;
         assert_eq!(width(&unchecked), Some(1.0), "{preset:?}");
         assert_eq!(theme.layout.border_width, 1.0, "{preset:?}");
+        let sidebar = theme.sidebar.container(WidgetState::NONE).stroke;
+        assert_eq!(width(&sidebar), Some(0.5), "{preset:?}");
         for panel in [
-            theme.window.frame(WindowState::default()).stroke,
-            theme.sidebar.container(WidgetState::NONE).stroke,
-            theme.tooltip.panel.stroke,
-            theme.popover.panel.stroke,
-            theme.dialog.panel.stroke,
+            theme.window.frame(WindowState::default()),
+            theme.tooltip.panel,
+            theme.popover.panel,
+            theme.dialog.panel,
         ] {
-            assert_eq!(width(&panel), Some(0.5), "{preset:?}");
+            assert_eq!(panel.stroke, Stroke::None, "{preset:?}");
+            assert!(panel.stated.contains(PartStated::STROKE), "{preset:?}");
         }
+    }
+}
+
+/// Each layer of a part's shadow: blur, spread, how far down and how dark.
+fn layers(style: &PartStyle) -> Vec<[f32; 4]> {
+    let layers = style.shadows.iter().flat_map(|layers| layers.iter());
+    layers
+        .map(|l| [l.blur, l.spread, l.offset_y, l.color.a])
+        .collect()
+}
+
+/// A panel's shadow is the line of one pixel round it and the shadow itself
+/// (fits.md S9 to S20), the window's weaker where it is not active; without
+/// them a light panel has no edge on a light window.
+#[test]
+fn every_panel_casts_its_fitted_shadow() {
+    use Scheme::{Dark, Light};
+    let (monterey, tahoe) = (Preset::MacosMonterey, Preset::MacosTahoe);
+    for (preset, scheme, lines, alphas) in [
+        (
+            monterey,
+            Light,
+            [0.13, 0.12, 0.12, 0.12, 0.08],
+            [0.4, 0.25, 0.25, 0.25, 0.2],
+        ),
+        (
+            monterey,
+            Dark,
+            [0.94, 0.85, 0.84, 0.85, 0.45],
+            [0.7, 0.45, 0.31, 0.3, 0.25],
+        ),
+        (
+            tahoe,
+            Light,
+            [0.15, 0.14, 0.14, 0.27, 0.18],
+            [0.4, 0.25, 0.25, 0.25, 0.2],
+        ),
+        (
+            tahoe,
+            Dark,
+            [0.93, 0.83, 0.83, 0.85, 0.45],
+            [0.7, 0.45, 0.31, 0.3, 0.25],
+        ),
+    ] {
+        let ctx = ThemeContext::default().with_scheme(scheme);
+        let theme = Theme::preset(preset).resolve(&ctx);
+        let away = Theme::preset(preset).resolve(&ctx.with_window_active(false));
+        let normal = WindowState::default();
+        let panels = [
+            theme.window.frame(normal),
+            away.window.frame(normal),
+            theme.menu.panel(WidgetState::NONE),
+            theme.popover.panel.clone(),
+            theme.tooltip.panel.clone(),
+        ];
+        let falls = [
+            [40.0, 18.0],
+            [24.0, 8.0],
+            [16.0, 4.0],
+            [16.0, 4.0],
+            [8.0, 2.0],
+        ];
+        for (i, panel) in panels.iter().enumerate() {
+            let [blur, down] = falls[i];
+            assert_eq!(
+                layers(panel),
+                [[0.0, 1.0, 0.0, lines[i]], [blur, 0.0, down, alphas[i]]],
+                "{preset:?} {scheme:?} {i}"
+            );
+        }
+        assert_eq!(layers(&theme.dialog.panel), layers(&panels[0]));
+        let list = theme.combo_box.list(WidgetState::NONE);
+        assert_eq!(layers(&list), layers(&panels[2]), "{preset:?}");
+    }
+}
+
+/// Up to macOS 15 a button's edge is its shadow (fits.md S21 to S23), half as
+/// strong when disabled (macos-rows.md MAC-CTL-2.1, 3.1); from macOS 26 no
+/// control casts one. With no line and no shadow the white button is lost on
+/// a white window.
+#[test]
+fn a_control_s_shadow_is_macos_15_s_alone() {
+    let (none, disabled) = (WidgetState::NONE, WidgetState::DISABLED);
+    for (preset, scheme) in every_scheme() {
+        let theme = Theme::preset(preset).resolve(&ThemeContext::default().with_scheme(scheme));
+        let monterey = preset == Preset::MacosMonterey;
+        let button = |state| layers(&theme.button.body(ButtonQuery::new(state)));
+        let rest = match (monterey, scheme) {
+            (false, _) => vec![],
+            (true, Scheme::Light) => {
+                vec![[2.95, -2.44, -0.56, 0.96], [2.15, -3.16, 2.8, 1.0]]
+            }
+            (true, _) => vec![[2.54, -2.48, -0.86, 1.0], [2.08, -2.56, 1.94, 1.0]],
+        };
+        assert_eq!(button(none), rest, "{preset:?} {scheme:?}");
+        let halves: Vec<[f32; 4]> = rest
+            .iter()
+            .map(|&[blur, spread, down, alpha]| [blur, spread, down, alpha / 2.0])
+            .collect();
+        assert_eq!(button(disabled), halves, "{preset:?} {scheme:?}");
+        let pop_up = layers(&theme.combo_box.field(disabled));
+        assert_eq!(pop_up, halves, "{preset:?} {scheme:?}");
+        for state in [none, disabled] {
+            let flat = theme.button.body(ButtonQuery::flat().state(state));
+            assert!(flat.stated.contains(PartStated::SHADOWS), "{preset:?}");
+            assert_eq!(flat.shadows, None, "{preset:?} {scheme:?} {state:?}");
+        }
+
+        let dark = monterey && scheme == Scheme::Dark;
+        let unchecked = if dark {
+            vec![[0.88, 0.16, 0.05, 0.26], [0.77, 0.04, 1.04, 0.1]]
+        } else {
+            vec![]
+        };
+        let check = theme.checkbox.indicator(none);
+        assert_eq!(layers(&check), unchecked, "{preset:?} {scheme:?}");
+        assert!(check.stated.contains(PartStated::SHADOWS), "{preset:?}");
+        assert_eq!(layers(&theme.radio.indicator(none)), unchecked);
+        // The checked one's glow on macOS 15 was read and not fitted.
+        let checked = theme.checkbox.indicator(WidgetState::CHECKED).stated;
+        assert_eq!(checked.contains(PartStated::SHADOWS), !monterey);
+
+        let segment = theme.segmented_control.segment(WidgetState::SELECTED);
+        let raised = if monterey && scheme == Scheme::Light {
+            vec![[0.0, 1.0, 0.0, 0.15], [2.05, -1.46, 1.04, 1.0]]
+        } else {
+            vec![]
+        };
+        assert_eq!(layers(&segment), raised, "{preset:?} {scheme:?}");
     }
 }
 
@@ -2038,14 +2169,10 @@ fn a_palette_recolours_what_it_states_and_nothing_else() {
         ] {
             assert_eq!(got, Some(want), "{preset:?} {scheme:?} {name}");
         }
-        // The button's outline, where the generation draws one: macos-tahoe's push button has none.
-        let outline = match preset {
-            Preset::MacosTahoe => None,
-            _ => Some(p.border),
-        };
+        // No push button has an outline for the palette's border to colour.
         assert_eq!(
             stroke_color(&theme.button.body(ButtonQuery::new(none)).stroke),
-            outline,
+            None,
             "{preset:?} {scheme:?} button's outline"
         );
         for (name, got, want) in [

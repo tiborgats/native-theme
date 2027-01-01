@@ -221,7 +221,7 @@ use std::sync::Arc;
 
 use crate::IconSet;
 use crate::color::Color;
-use crate::geometry::{Corners, Edges, Stroke, StrokeAlign, StrokeSide};
+use crate::geometry::{Corners, Edges, ShadowLayer, Stroke, StrokeAlign, StrokeSide};
 use crate::icons::{IconSizes, IconThemeSpec};
 use crate::layout::{
     ArrowSide, DialogButtonOrder, DialogPlacement, LabelSide, LayoutMetrics, MenuCheckStyle,
@@ -516,6 +516,44 @@ struct SchemeColors {
     /// A token's fill, measured on the default accent; `None` where another
     /// accent is laid over ([`drop_accent_measurements`]).
     tag_fill: Option<Color>,
+    /// The shadow of the active window and of the alert.
+    window_shadow: Shadow,
+    /// The shadow of a window that is not active.
+    window_inactive_shadow: Shadow,
+    menu_shadow: Shadow,
+    popover_shadow: Shadow,
+    tooltip_shadow: Shadow,
+    /// The push button's and the pop-up button's shadow; `None` where they
+    /// cast none.
+    button_shadow: Option<Shadow>,
+    /// The unchecked box's and circle's shadow; `None` where they cast none.
+    checkbox_shadow: Option<Shadow>,
+    /// The selected segment's shadow; `None` where none is stated.
+    segment_shadow: Option<Shadow>,
+}
+
+/// A shadow in the two layers it was fitted in.
+type Shadow = [ShadowLayer; 2];
+
+/// A layer in black at `alpha`, moved `down`.
+const fn shadow_layer(alpha: f32, blur: f32, spread: f32, down: f32) -> ShadowLayer {
+    ShadowLayer {
+        offset_x: 0.0,
+        offset_y: down,
+        blur,
+        spread,
+        color: Color::new(0.0, 0.0, 0.0, alpha),
+        inset: false,
+    }
+}
+
+/// A panel's shadow: the line of one pixel round its edge, black at `line`,
+/// and the shadow itself.
+const fn panel_shadow(line: f32, alpha: f32, blur: f32, down: f32) -> Shadow {
+    [
+        shadow_layer(line, 0.0, 1.0, 0.0),
+        shadow_layer(alpha, blur, 0.0, down),
+    ]
 }
 
 /// The colours of a text field's line, side by side.
@@ -987,6 +1025,25 @@ const MONTEREY_LIGHT: SchemeColors = SchemeColors {
     // `tag.container.fill`: a token's (measured, measured/macos.md A17, measured/macos-rows.md
     // MAC-CTL-6.1)
     tag_fill: Some(srgb8(0xb2d7_ffff)),
+    // `window.frame`, `dialog.panel`, `menu.panel`, `popover.panel`, `tooltip.panel` shadows: the
+    // line round the panel, then its shadow (fitted, fits.md S9, S10, S12 to S14)
+    window_shadow: panel_shadow(0.13, 0.4, 40.0, 18.0),
+    window_inactive_shadow: panel_shadow(0.12, 0.25, 24.0, 8.0),
+    menu_shadow: panel_shadow(0.12, 0.25, 16.0, 4.0),
+    popover_shadow: panel_shadow(0.12, 0.25, 16.0, 4.0),
+    tooltip_shadow: panel_shadow(0.08, 0.2, 8.0, 2.0),
+    // `button.body`, `combo_box.field` shadows (fitted, fits.md S21)
+    button_shadow: Some([
+        shadow_layer(0.96, 2.95, -2.44, -0.56),
+        shadow_layer(1.0, 2.15, -3.16, 2.8),
+    ]),
+    // `checkbox.indicator`, `radio.indicator` shadows: none (fits.md S22)
+    checkbox_shadow: None,
+    // `segmented_control.segment(SELECTED)` shadows (fitted, fits.md S23)
+    segment_shadow: Some([
+        shadow_layer(0.15, 0.0, 1.0, 0.0),
+        shadow_layer(1.0, 2.05, -1.46, 1.04),
+    ]),
 };
 
 /// `macos-monterey`'s dark scheme.
@@ -1428,6 +1485,25 @@ const MONTEREY_DARK: SchemeColors = SchemeColors {
     // `tag.container.fill`: a token's (measured, measured/macos.md A17, measured/macos-rows.md
     // MAC-CTL-6.1)
     tag_fill: Some(srgb8(0x2491_ff56)),
+    // `window.frame`, `dialog.panel`, `menu.panel`, `popover.panel`, `tooltip.panel` shadows: the
+    // line round the panel, then its shadow (fitted, fits.md S9, S10, S12 to S14)
+    window_shadow: panel_shadow(0.94, 0.7, 40.0, 18.0),
+    window_inactive_shadow: panel_shadow(0.85, 0.45, 24.0, 8.0),
+    menu_shadow: panel_shadow(0.84, 0.31, 16.0, 4.0),
+    popover_shadow: panel_shadow(0.85, 0.3, 16.0, 4.0),
+    tooltip_shadow: panel_shadow(0.45, 0.25, 8.0, 2.0),
+    // `button.body`, `combo_box.field` shadows (fitted, fits.md S21)
+    button_shadow: Some([
+        shadow_layer(1.0, 2.54, -2.48, -0.86),
+        shadow_layer(1.0, 2.08, -2.56, 1.94),
+    ]),
+    // `checkbox.indicator`, `radio.indicator` shadows (fitted, fits.md S22)
+    checkbox_shadow: Some([
+        shadow_layer(0.26, 0.88, 0.16, 0.05),
+        shadow_layer(0.1, 0.77, 0.04, 1.04),
+    ]),
+    // the dark segment's light line and shadow were not fitted (fits.md S23)
+    segment_shadow: None,
 };
 
 /// `macos-tahoe`'s light scheme.
@@ -1849,6 +1925,17 @@ const TAHOE_LIGHT: SchemeColors = SchemeColors {
     // `tag.container.fill`: a token's (measured, measured/macos.md A17, measured/macos-rows.md
     // MAC-CTL-6.1)
     tag_fill: Some(srgb8(0xb2db_ffff)),
+    // `window.frame`, `dialog.panel`, `menu.panel`, `popover.panel`, `tooltip.panel` shadows: the
+    // line round the panel, then its shadow (fitted, fits.md S15, S16, S18 to S20)
+    window_shadow: panel_shadow(0.15, 0.4, 40.0, 18.0),
+    window_inactive_shadow: panel_shadow(0.14, 0.25, 24.0, 8.0),
+    menu_shadow: panel_shadow(0.14, 0.25, 16.0, 4.0),
+    popover_shadow: panel_shadow(0.27, 0.25, 16.0, 4.0),
+    tooltip_shadow: panel_shadow(0.18, 0.2, 8.0, 2.0),
+    // `button.body`, `combo_box.field` shadows: none (measured, macos.md 50)
+    button_shadow: None,
+    checkbox_shadow: None,
+    segment_shadow: None,
 };
 
 /// `macos-tahoe`'s dark scheme.
@@ -2276,6 +2363,17 @@ const TAHOE_DARK: SchemeColors = SchemeColors {
     // `tag.container.fill`: a token's (measured, measured/macos.md A17, measured/macos-rows.md
     // MAC-CTL-6.1)
     tag_fill: Some(srgb8(0x133e_60ff)),
+    // `window.frame`, `dialog.panel`, `menu.panel`, `popover.panel`, `tooltip.panel` shadows: the
+    // line round the panel, then its shadow (fitted, fits.md S15, S16, S18 to S20)
+    window_shadow: panel_shadow(0.93, 0.7, 40.0, 18.0),
+    window_inactive_shadow: panel_shadow(0.83, 0.45, 24.0, 8.0),
+    menu_shadow: panel_shadow(0.83, 0.31, 16.0, 4.0),
+    popover_shadow: panel_shadow(0.85, 0.3, 16.0, 4.0),
+    tooltip_shadow: panel_shadow(0.45, 0.25, 8.0, 2.0),
+    // `button.body`, `combo_box.field` shadows: none (measured, macos.md 50)
+    button_shadow: None,
+    checkbox_shadow: None,
+    segment_shadow: None,
 };
 
 /// The accent square behind a pop-up button's chevron.
@@ -2348,11 +2446,9 @@ struct Generation {
     button_padding_bottom: f32,
     button_padding_horizontal: f32,
     button_icon_text_gap: f32,
-    button_shadow_enabled: Option<bool>,
-    /// Whether the push button's bezel is outlined in the default line;
-    /// `false` where the measurement reads no stroke.
-    button_outlined: bool,
-    checkbox_shadow_enabled: bool,
+    /// Whether the checked box and circle cast a shadow of their own, whose
+    /// layers were not fitted.
+    checked_shadow_unfitted: bool,
     checkbox_indicator_width: f32,
     /// The check box's corners.
     checkbox_corner_radius: f32,
@@ -2485,11 +2581,6 @@ struct Generation {
     combo_padding_top: f32,
     combo_padding_bottom: f32,
     combo_padding_left: f32,
-    /// `None` where the bezel casts a shadow whose layers are not stated.
-    combo_shadow_enabled: Option<bool>,
-    /// Whether the pop-up button's bezel is outlined in the default line;
-    /// `false` where the measurement reads no stroke.
-    combo_outlined: bool,
     /// The two lines of the pop-up button's double chevron, whether they are
     /// round at their ends and corners, and their stroke.
     combo_chevron: [[[f32; 2]; 3]; 2],
@@ -2651,12 +2742,9 @@ const MONTEREY: Generation = Generation {
     button_padding_horizontal: 8.0,
     // `button.icon_text_gap`: 2 (measured, macos.md 5)
     button_icon_text_gap: 2.0,
-    button_shadow_enabled: None,
-    // `button.border`: the default line, which stands in for the bezel's shadow until its layers
-    // are stated (macos.md 43)
-    button_outlined: true,
-    // `checkbox.border.shadow_enabled`: platform-facts.md (§2.5): no shadow
-    checkbox_shadow_enabled: false,
+    // `checkbox.indicator(CHECKED)` shadows: a glow, blue in light and black in dark (measured,
+    // measured/macos-rows.md MAC-CTL-2.1)
+    checked_shadow_unfitted: true,
     // `checkbox.indicator_width`: platform-facts.md (§2.5): imageRectForBounds 14 x 14 (probe); the
     // title rect starts 6 after it (probe)
     checkbox_indicator_width: 14.0,
@@ -2921,11 +3009,6 @@ const MONTEREY: Generation = Generation {
     // `combo_box.border.padding.left`: platform-facts.md (§2.24): 8 left, 1 top / 3 bottom (API,
     // the title rect, probe), from the bezel's outer edge; the right side holds the arrow
     combo_padding_left: 8.0,
-    // `combo_box.field.shadows`: the push button's shadow (measured, macos.md 25: the same pixels
-    // outside the two bezels, os-probe run 45198750893, `*.normal.{popup,push}` `edge_*`)
-    combo_shadow_enabled: None,
-    // `combo_box.border`: the default line, as the push button's (macos.md 43)
-    combo_outlined: true,
     // `combo_box.chevron_shape`, `combo_box.chevron.stroke_width`: fits.md M15
     combo_chevron: [
         [[0.327, 0.379], [0.501, 0.202], [0.676, 0.379]],
@@ -3114,15 +3197,8 @@ const TAHOE: Generation = Generation {
     button_padding_horizontal: 12.0,
     // `button.icon_text_gap`: 2 (measured, macos.md 5)
     button_icon_text_gap: 2.0,
-    // `button.border.shadow_enabled`: platform-facts.md (§2.3): no shadow (measured: nothing drawn
-    // outside the bezel)
-    button_shadow_enabled: Some(false),
-    // `button.border`: no stroke: `docs/facts/macos/button.toml` on `v0.8.0-rc1` at `78ee0efd`
-    // states `button.body.stroke` absent (measured, os-probe run 41006842699, macOS 26,
-    // layers-key-push.toml `key.push.<appearance>.normal.regular-plain.stroke` absent)
-    button_outlined: false,
-    // `checkbox.border.shadow_enabled`: platform-facts.md (§2.5): no shadow (measured)
-    checkbox_shadow_enabled: false,
+    // `checkbox.indicator` shadows: platform-facts.md (§2.5): none (measured), checked too
+    checked_shadow_unfitted: false,
     // `checkbox.indicator_width`: platform-facts.md (§2.5): imageRectForBounds 16 x 16 (probe)
     checkbox_indicator_width: 16.0,
     // `checkbox.indicator.corners`: 5.5, the box's edge fitted (measured, macos.md 2)
@@ -3381,11 +3457,6 @@ const TAHOE: Generation = Generation {
     // `combo_box.border.padding.left`: platform-facts.md (§2.24): the title rect [12, 4, 41, 16] in
     // the 89 x 24 frame (probe), from its outer edge; the right side holds the arrow
     combo_padding_left: 12.0,
-    // `combo_box.border.shadow_enabled`: platform-facts.md (§2.24): no shadow (measured)
-    combo_shadow_enabled: Some(false),
-    // `combo_box.border`: no stroke: at rest the pop-up's edge pixels are its fill #00000013 /
-    // #ffffff13 (measured, os-probe run 45198750893, macOS 26, `*.normal.popup` `edge_*`)
-    combo_outlined: false,
     // `combo_box.chevron_shape`, `combo_box.chevron.stroke_width`: fits.md M16, the points that
     // fit with round corners
     combo_chevron: [
@@ -3574,10 +3645,9 @@ const LIST_SORT_ARROW_SIZE: f32 = 7.0;
 /// (backlog 812; TEXT-1.1).
 const TEXT_AREA_PADDING_HORIZONTAL: f32 = 5.0;
 
-/// The line of the window, the sidebar, the tooltip, the popover and the
-/// dialog: 0.7.2's `defaults.border.line_width`, which the one pixel of the
-/// controls' lines (macos.md 41, 42) does not replace, as no panel's own line
-/// was read there.
+/// The sidebar's line: 0.7.2's `defaults.border.line_width`, which the one
+/// pixel of the controls' lines (macos.md 41, 42) does not replace, as the
+/// sidebar's own line was not read there.
 const PANEL_LINE_WIDTH: f32 = 0.5;
 
 /// The space above and below a tooltip's text (macos.md 68; EVENTS-2.2).
@@ -4413,9 +4483,18 @@ fn outline(layout: &LayoutMetrics, color: Color) -> PartProp {
     PartProp::Stroke(Stroke::uniform(layout.border_width, color))
 }
 
-/// A panel's outline in `color`, inside its edge, [`PANEL_LINE_WIDTH`] wide.
-fn panel_outline(color: Color) -> PartProp {
-    PartProp::Stroke(Stroke::uniform(PANEL_LINE_WIDTH, color))
+/// The shadow in `layers`, or none.
+fn shadows(layers: Option<Shadow>) -> PartProp {
+    PartProp::Shadows(layers.map(Arc::<[ShadowLayer]>::from))
+}
+
+/// A disabled control's shadow: its enabled one at half its strength
+/// (measured, measured/macos-rows.md MAC-CTL-2.1, MAC-CTL-3.1).
+fn disabled_shadow(layers: Shadow) -> Shadow {
+    layers.map(|layer| ShadowLayer {
+        color: layer.color.with_alpha(layer.color.a * 0.5),
+        ..layer
+    })
 }
 
 /// A part's corners at the default radius (0.7.2: a widget's
@@ -4469,9 +4548,8 @@ fn label(body: &TextStyle, color: Option<Color>) -> TextStyle {
     label
 }
 
-/// The push button: its fill in the default line where the generation draws
-/// one ([`Generation::button_outlined`]; 0.7.2: `button.border` is
-/// `defaults.border` where unstated) and radius, with its padding and least
+/// The push button: its fill with no line, its shadow where it casts one
+/// ([`SchemeColors::button_shadow`]), its radius, its padding and least
 /// size; hovered as at rest, the measured pressed fill and the disabled fill;
 /// checked (`macos-tahoe` only), the accent in force mixed with
 /// [`SchemeColors::button_checked_mix_with`] by [`BUTTON_CHECKED_MIX`], with
@@ -4514,11 +4592,11 @@ fn button(
             shape: None,
         })
     };
-    let stroke = if g.button_outlined {
-        outline(layout, c.border)
-    } else {
-        PartProp::Stroke(Stroke::None)
-    };
+    // No stroke, its shadow alone: on macOS 15 the bezel's first pixel is its fill (measured,
+    // macos.md 43), on macOS 26 too (`docs/facts/macos/button.toml` on `v0.8.0-rc1` at
+    // `78ee0efd`, os-probe run 41006842699, layers-key-push.toml
+    // `key.push.<appearance>.normal.regular-plain.stroke` absent).
+    let stroke = PartProp::Stroke(Stroke::None);
     // Hovered, the bezel as at rest: hover draws nothing on a push button, every hovered push
     // button differs from its normal capture in 0 pixels (`docs/facts/macos/state-models.toml` on
     // `v0.8.0-rc1`, `hover` not an axis; os-probe runs 41006842699, macOS 15, and 40969040283,
@@ -4531,20 +4609,19 @@ fn button(
     let pressed = c
         .button_pressed
         .map(|pressed| [fill(pressed), stroke.clone()]);
-    let sized = RuleBuilder::new(PartStyle::default())
-        .base([
-            fill(c.button_background),
-            stroke.clone(),
-            corners(layout),
-            PartProp::Padding(Edges::new(
-                g.button_padding_top,
-                g.button_padding_horizontal,
-                g.button_padding_bottom,
-                g.button_padding_horizontal,
-            )),
-            PartProp::MinSize([Some(g.button_min_width), Some(g.button_min_height)]),
-        ])
-        .base(g.button_shadow_enabled.and_then(no_shadow));
+    let sized = RuleBuilder::new(PartStyle::default()).base([
+        fill(c.button_background),
+        stroke.clone(),
+        corners(layout),
+        PartProp::Padding(Edges::new(
+            g.button_padding_top,
+            g.button_padding_horizontal,
+            g.button_padding_bottom,
+            g.button_padding_horizontal,
+        )),
+        PartProp::MinSize([Some(g.button_min_width), Some(g.button_min_height)]),
+        shadows(c.button_shadow),
+    ]);
     let sized = g
         .button_sizes
         .into_iter()
@@ -4635,6 +4712,19 @@ fn button(
             ],
             [PartProp::Stroke(Stroke::None)],
         )
+        .rules(
+            c.button_shadow
+                .map(|_| RuleSelector::on(WidgetState::DISABLED)),
+            c.button_shadow
+                .map(|layers| shadows(Some(disabled_shadow(layers)))),
+        )
+        // The shadow is the bezel's (macos.md 25): the borderless button has none.
+        .rules(
+            c.button_shadow
+                .into_iter()
+                .flat_map(|_| [flat(WidgetState::NONE), flat(WidgetState::DISABLED)]),
+            [shadows(None)],
+        )
         .build();
     // Hovered, the label as at rest (the measurement above); pressed, the measured label where
     // the generation states one, else as at rest.
@@ -4716,8 +4806,9 @@ fn checked_disabled_fill(accent: Color, with: Color) -> Color {
 }
 
 /// The box of a check box or the circle of a radio button, which 0.7.2's
-/// `checkbox.*` serves both: the unchecked fill in the unchecked outline, no
-/// shadow, of an exact size; hovered and pressed, the fills `states` gives;
+/// `checkbox.*` serves both: the unchecked fill in the unchecked outline,
+/// with its shadow where it casts one ([`SchemeColors::checkbox_shadow`]), of
+/// an exact size; hovered and pressed, the fills `states` gives;
 /// checked, the accent (0.7.2: `checkbox.checked_background` is
 /// `defaults.accent_color` where unstated) with no line: the checked box's
 /// edge pixels are its fill's (os-probe run 45198750893, macOS 26, and on
@@ -4761,7 +4852,19 @@ fn indicator(
             PartProp::MinSize([size; 2]),
             PartProp::MaxSize([size; 2]),
         ])
-        .base(no_shadow(g.checkbox_shadow_enabled))
+        .rule(
+            if g.checked_shadow_unfitted {
+                RuleSelector::on(WidgetState::NONE).except(WidgetState::CHECKED)
+            } else {
+                RuleSelector::on(WidgetState::NONE)
+            },
+            [shadows(c.checkbox_shadow)],
+        )
+        .rules(
+            g.checked_shadow_unfitted
+                .then_some(RuleSelector::on(WidgetState::DISABLED)),
+            [shadows(c.checkbox_shadow.map(disabled_shadow))],
+        )
         .rule(
             RuleSelector::on(WidgetState::HOVER).except(WidgetState::DISABLED),
             states.hover.map(fill).into_iter().chain([rest_edge]),
@@ -5211,8 +5314,8 @@ fn scrollbar(
     )
 }
 
-/// The tooltip: its fill in the default line (0.7.2: `tooltip.border` is
-/// `defaults.border` where unstated), square, with its padding above and
+/// The tooltip: its fill with no line inside its edge, the one it has being
+/// the first layer of its shadow, square, with its padding above and
 /// below, `macos-monterey`'s across and the greatest width; the one panel
 /// moves from control to control; its text in
 /// the UI font's family, weight and style at the tooltip's size (0.7.2:
@@ -5228,7 +5331,8 @@ fn tooltip(
     let mut panel = PartStyle::default();
     for prop in [
         fill(c.tooltip_background),
-        panel_outline(c.border),
+        PartProp::Stroke(Stroke::None),
+        shadows(Some(c.tooltip_shadow)),
         // `tooltip.panel.corners`: square (measured, measured/macos.md A29,
         // measured/macos-rows.md MAC-31.1)
         PartProp::Corners(Corners::uniform(0.0)),
@@ -5270,10 +5374,11 @@ fn tooltip(
 }
 
 /// The window's chrome, in the active window or, where `ctx.window_active`
-/// is false, in an inactive one: the frame in the window's background in the
-/// default line with the large radius (0.7.2: `window.background_color` is
-/// `defaults.background_color` and `window.border` `defaults.border` with
-/// `corner_radius_lg` where unstated); the title bar's fill, inactive where
+/// is false, in an inactive one: the frame in the window's background with
+/// the large radius (0.7.2: `window.background_color` is
+/// `defaults.background_color` and `window.border`'s radius
+/// `corner_radius_lg` where unstated), no line inside its edge, and its
+/// shadow, whose first layer is the line outside it; the title bar's fill, inactive where
 /// the preset states one (else the active one, 0.7.2's
 /// `resolve_widget_to_widget`); the title `title`, active or not (0.7.2:
 /// `inactive_title_bar_text_color` is `title_bar_font.color` where
@@ -5297,7 +5402,12 @@ fn window(
     let mut frame = PartStyle::default();
     for prop in [
         fill(c.background),
-        panel_outline(c.border),
+        PartProp::Stroke(Stroke::None),
+        shadows(Some(if ctx.window_active {
+            c.window_shadow
+        } else {
+            c.window_inactive_shadow
+        })),
         PartProp::Corners(Corners::uniform(layout.corner_radius_lg)),
     ] {
         frame.apply(&prop);
@@ -5753,7 +5863,7 @@ fn spinner(c: &SchemeColors, g: &Generation) -> SpinnerWidget {
 /// take too; icons at their size; marks, and no boxes, for checked items;
 /// separators in the default border colour (`menu.separator_color`:
 /// `defaults.border.color` where unstated); a submenu beside its item, with
-/// its arrow. No outline of the panel is stated.
+/// its arrow. The panel's outline is the first layer of its shadow.
 fn menu(
     c: &SchemeColors,
     g: &Generation,
@@ -5765,6 +5875,7 @@ fn menu(
     let panel = RuleBuilder::new(PartStyle::default())
         .base([
             fill(c.menu_background),
+            shadows(Some(c.menu_shadow)),
             PartProp::Corners(Corners::uniform(g.menu_corner_radius)),
             PartProp::Padding(Edges::symmetric(MENU_PANEL_PADDING, 0.0)),
         ])
@@ -5979,7 +6090,10 @@ fn tab(c: &SchemeColors, g: &Generation, roles: &ColorRoles, typography: &Typogr
 /// pressed item in its measured fill and the selection's text.
 fn sidebar(c: &SchemeColors, roles: &ColorRoles, typography: &Typography) -> SidebarWidget {
     let container = RuleBuilder::new(PartStyle::default())
-        .base([fill(c.sidebar_background), panel_outline(c.border)])
+        .base([
+            fill(c.sidebar_background),
+            PartProp::Stroke(Stroke::uniform(PANEL_LINE_WIDTH, c.border)),
+        ])
         .build();
     // Hovered, transparent: the hovered source-list row differs from its normal capture in 0 pixels
     // (os-probe run 45198750893, macOS 15 and 26, `*.hovered.source_list_row`); pressed, the
@@ -6216,9 +6330,8 @@ fn status_bar(c: &SchemeColors, typography: &Typography) -> StatusBarWidget {
 }
 
 /// The popover: the popover's background where a palette states it, else
-/// its measured composite, in the default line (0.7.2: `popover.border` is
-/// `defaults.border` where unstated) and its own corners, with its arrow's
-/// size; its text in the UI font (`popover.font`: `defaults.font` where
+/// its measured composite, with its shadow, whose first layer is the line
+/// round it, and its own corners, with its arrow's size; its text in the UI font (`popover.font`: `defaults.font` where
 /// unstated).
 fn popover(
     c: &SchemeColors,
@@ -6229,7 +6342,8 @@ fn popover(
     let mut panel = PartStyle::default();
     for prop in [
         fill(roles.popover.background.unwrap_or(c.popover_background)),
-        panel_outline(c.border),
+        PartProp::Stroke(Stroke::None),
+        shadows(Some(c.popover_shadow)),
         PartProp::Corners(Corners::uniform(g.popover_corner_radius)),
     ] {
         panel.apply(&prop);
@@ -6384,8 +6498,8 @@ fn switch(
 }
 
 /// The alert: its panel in the dialog's background where a palette states
-/// it, else in its measured fill, in the default line (0.7.2:
-/// `dialog.border` is `defaults.border` where unstated) and its own corners,
+/// it, else in its measured fill, with the active window's shadow, whose
+/// first layer is the line round it (fits.md S9, S15), and its own corners,
 /// of a least width, in the middle of its window; the message, the
 /// informative text and the button row each in their own space; its title and
 /// its body in the UI font at their own sizes, the title in its weight
@@ -6405,7 +6519,8 @@ fn dialog(
     let mut panel = PartStyle::default();
     for prop in [
         fill(roles.dialog.background.unwrap_or(c.dialog_background)),
-        panel_outline(c.border),
+        PartProp::Stroke(Stroke::None),
+        shadows(Some(c.window_shadow)),
         PartProp::Corners(Corners::uniform(g.dialog_corner_radius)),
         PartProp::MinSize([Some(DIALOG_MIN_WIDTH), None]),
         PartProp::Padding(Edges::new(
@@ -6457,9 +6572,9 @@ fn dialog(
     dialog
 }
 
-/// The pop-up button: its fill in the default line and radius (0.7.2:
-/// `combo_box.border` is `defaults.border` where unstated), on `macos-tahoe`
-/// with no shadow, of a least height, padded above, below and on the left, the side away from the
+/// The pop-up button: its fill with no line, in the default radius (0.7.2:
+/// `combo_box.border` is `defaults.border` where unstated), with the push
+/// button's shadow where it casts one, of a least height, padded above, below and on the left, the side away from the
 /// arrow (the left one mirrored from right to left); hovered as at rest, its
 /// disabled fill; the UI font in its colour (0.7.2:
 /// `combo_box.font` is `defaults.font` where unstated), the disabled text
@@ -6482,37 +6597,35 @@ fn combo_box(
         Direction::Ltr => EdgeFlags::LEFT,
         Direction::Rtl => EdgeFlags::RIGHT,
     };
-    let stroke = if g.combo_outlined {
-        outline(layout, c.border)
-    } else {
-        PartProp::Stroke(Stroke::None)
-    };
+    // No stroke, its shadow alone, the push button's: the same pixels lie outside the two bezels
+    // on macOS 15 (measured, macos.md 25, 43; os-probe run 45198750893, `*.normal.{popup,push}`
+    // `edge_*`), and on macOS 26 the pop-up's edge pixels are its fill (the same run).
+    let stroke = PartProp::Stroke(Stroke::None);
     // Hovered and pressed, the edge as at rest: the hovered pop-up differs from its normal
     // capture in 0 pixels, the highlighted one's edge pixels are the rest ones (macOS 15), the
     // pressed one's uncovered edge is its fill (macOS 26) (os-probe runs 45198750893 and
     // 45208260830, `*.hovered.popup`, `*.highlighted.popup`, `*.pressed.popup` `edge_*`).
     // Hovered, the fill as at rest too (`*.hovered.popup` differs in 0 pixels, macOS 15 and 26),
     // where 0.7.2 macos-monterey.toml states an uncited hover fill (#e0e0e5 / #444446).
-    let field = RuleBuilder::new(PartStyle::default())
-        .base([
-            fill(c.combo_background),
-            stroke.clone(),
-            corners(layout),
-            PartProp::PaddingSides(
-                physical_edges(
-                    Edges::new(
-                        g.combo_padding_top,
-                        g.combo_padding_left,
-                        g.combo_padding_bottom,
-                        g.combo_padding_left,
-                    ),
-                    direction,
+    let field = RuleBuilder::new(PartStyle::default()).base([
+        fill(c.combo_background),
+        stroke.clone(),
+        corners(layout),
+        PartProp::PaddingSides(
+            physical_edges(
+                Edges::new(
+                    g.combo_padding_top,
+                    g.combo_padding_left,
+                    g.combo_padding_bottom,
+                    g.combo_padding_left,
                 ),
-                EdgeFlags::TOP | EdgeFlags::BOTTOM | start,
+                direction,
             ),
-            PartProp::MinSize([None, Some(g.combo_min_height)]),
-        ])
-        .base(g.combo_shadow_enabled.and_then(no_shadow));
+            EdgeFlags::TOP | EdgeFlags::BOTTOM | start,
+        ),
+        PartProp::MinSize([None, Some(g.combo_min_height)]),
+        shadows(c.button_shadow),
+    ]);
     let field = g
         .button_sizes
         .into_iter()
@@ -6535,7 +6648,10 @@ fn combo_box(
         )
         .rule(
             RuleSelector::on(WidgetState::DISABLED),
-            [fill(c.combo_disabled)],
+            std::iter::once(fill(c.combo_disabled)).chain(
+                c.button_shadow
+                    .map(|layers| shadows(Some(disabled_shadow(layers)))),
+            ),
         )
         .build();
     // Hovered, the label as at rest (`*.hovered.popup` differs in 0 pixels, the same runs);
@@ -6726,7 +6842,8 @@ fn segmented_control(
         )
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
-            [fill(c.segmented_active.unwrap_or(roles.accent.fill))],
+            std::iter::once(fill(c.segmented_active.unwrap_or(roles.accent.fill)))
+                .chain(c.segment_shadow.map(|layers| shadows(Some(layers)))),
         )
         .build();
     // Hovered, the label as at rest (`*.hovered.segment` differs in 0 pixels, macOS 15 and 26);

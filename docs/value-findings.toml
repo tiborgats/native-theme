@@ -30414,42 +30414,6 @@ value = 2.0
 source = "macos.md 5"
 
 [[entry]]
-row = "macOS 43"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "light"
-at = "button.body(NONE).stroke.width"
-value = 1.0
-source = "macos.md 43 choice (b): the line stands until the bezel's shadow is stated (unit F5)"
-
-[[entry]]
-row = "macOS 43"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "button.body(NONE).stroke.width"
-value = 1.0
-source = "macos.md 43 choice (b): the line stands until the bezel's shadow is stated (unit F5)"
-
-[[entry]]
-row = "macOS 43"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "light"
-at = "combo_box.field(NONE).stroke.width"
-value = 1.0
-source = "macos.md 43 choice (b)"
-
-[[entry]]
-row = "macOS 43"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "combo_box.field(NONE).stroke.width"
-value = 1.0
-source = "macos.md 43 choice (b)"
-
-[[entry]]
 row = "macOS 18"
 release = "0.8.4"
 preset = "macos-monterey"
@@ -37298,10 +37262,6 @@ row = "macOS 21"
 reason = "the overlay knob at rest: MAC-CTL-10.1 reads one backdrop alone (#757575 over #eaeaea, #929292 over #242424; #808080 over #ffffff, #989898 over #1b1b1b), so its own colour is not solved; the hovered one of 15 is no pure black or white"
 
 [[not_taken]]
-row = "macOS 25"
-reason = "shadows: unit F5 fits their layers (25, 26, 27, 43, E11's and F2W-6.3's outlines, E23, E25)"
-
-[[not_taken]]
 row = "macOS E13"
 reason = "the alert's alignment has no field"
 
@@ -38240,24 +38200,6 @@ scheme = "dark"
 at = "tag.label(NONE).color"
 value = "#ffffffd8"
 source = "measured/macos-rows.md MAC-CTL-6.1: labelColor, which over each fill gives the pixels read (derived)"
-
-[[entry]]
-row = "macOS 25"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "light"
-at = "combo_box.field(NONE).shadows"
-value = "unstated"
-source = "macos.md 25: the push button's shadow, whose layers wait for fits.md S21"
-
-[[entry]]
-row = "macOS 25"
-release = "0.8.4"
-preset = "macos-monterey"
-scheme = "dark"
-at = "combo_box.field(NONE).shadows"
-value = "unstated"
-source = "macos.md 25: the push button's shadow, whose layers wait for fits.md S21"
 
 [[entry]]
 row = "macOS 41"
@@ -41138,6 +41080,640 @@ scheme = "dark"
 at = "combo_box.chevron(DISABLED).color"
 value = "#ffffff3f"
 source = "measured/macos-rows.md MAC-CTL-3.1: disabledControlTextColor, the pixels read at alpha 40"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "window.frame(normal).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000021", inset = false }, { offset_x = 0.0, offset_y = 18.0, blur = 40.0, spread = 0.0, color = "#00000066", inset = false }]
+source = "fits.md S9: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.frame(normal).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#000000f0", inset = false }, { offset_x = 0.0, offset_y = 18.0, blur = 40.0, spread = 0.0, color = "#000000b3", inset = false }]
+source = "fits.md S9: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "window.frame(normal).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000026", inset = false }, { offset_x = 0.0, offset_y = 18.0, blur = 40.0, spread = 0.0, color = "#00000066", inset = false }]
+source = "fits.md S15: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.frame(normal).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#000000ed", inset = false }, { offset_x = 0.0, offset_y = 18.0, blur = 40.0, spread = 0.0, color = "#000000b3", inset = false }]
+source = "fits.md S15: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "window.frame(normal).stroke"
+value = "none"
+source = "fits.md S9, S15: the one line lies outside the panel, the first layer of its shadow"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.frame(normal).stroke"
+value = "none"
+source = "fits.md S9, S15: the one line lies outside the panel, the first layer of its shadow"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "window.frame(normal).stroke"
+value = "none"
+source = "fits.md S9, S15: the one line lies outside the panel, the first layer of its shadow"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.frame(normal).stroke"
+value = "none"
+source = "fits.md S9, S15: the one line lies outside the panel, the first layer of its shadow"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000021", inset = false }, { offset_x = 0.0, offset_y = 18.0, blur = 40.0, spread = 0.0, color = "#00000066", inset = false }]
+source = "fits.md S9: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#000000f0", inset = false }, { offset_x = 0.0, offset_y = 18.0, blur = 40.0, spread = 0.0, color = "#000000b3", inset = false }]
+source = "fits.md S9: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000026", inset = false }, { offset_x = 0.0, offset_y = 18.0, blur = 40.0, spread = 0.0, color = "#00000066", inset = false }]
+source = "fits.md S15: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#000000ed", inset = false }, { offset_x = 0.0, offset_y = 18.0, blur = 40.0, spread = 0.0, color = "#000000b3", inset = false }]
+source = "fits.md S15: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "dialog.panel.stroke"
+value = "none"
+source = "fits.md S9, S15: the one line lies outside the panel, the first layer of its shadow"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "dialog.panel.stroke"
+value = "none"
+source = "fits.md S9, S15: the one line lies outside the panel, the first layer of its shadow"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.panel.stroke"
+value = "none"
+source = "fits.md S9, S15: the one line lies outside the panel, the first layer of its shadow"
+
+[[entry]]
+row = "macOS E9"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.panel.stroke"
+value = "none"
+source = "fits.md S9, S15: the one line lies outside the panel, the first layer of its shadow"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.panel(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000001f", inset = false }, { offset_x = 0.0, offset_y = 4.0, blur = 16.0, spread = 0.0, color = "#00000040", inset = false }]
+source = "fits.md S12: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.panel(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#000000d6", inset = false }, { offset_x = 0.0, offset_y = 4.0, blur = 16.0, spread = 0.0, color = "#0000004f", inset = false }]
+source = "fits.md S12: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.panel(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000024", inset = false }, { offset_x = 0.0, offset_y = 4.0, blur = 16.0, spread = 0.0, color = "#00000040", inset = false }]
+source = "fits.md S18: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.panel(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#000000d4", inset = false }, { offset_x = 0.0, offset_y = 4.0, blur = 16.0, spread = 0.0, color = "#0000004f", inset = false }]
+source = "fits.md S18: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.list(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000001f", inset = false }, { offset_x = 0.0, offset_y = 4.0, blur = 16.0, spread = 0.0, color = "#00000040", inset = false }]
+source = "fits.md S12: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.list(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#000000d6", inset = false }, { offset_x = 0.0, offset_y = 4.0, blur = 16.0, spread = 0.0, color = "#0000004f", inset = false }]
+source = "fits.md S12: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.list(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000024", inset = false }, { offset_x = 0.0, offset_y = 4.0, blur = 16.0, spread = 0.0, color = "#00000040", inset = false }]
+source = "fits.md S18: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.list(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#000000d4", inset = false }, { offset_x = 0.0, offset_y = 4.0, blur = 16.0, spread = 0.0, color = "#0000004f", inset = false }]
+source = "fits.md S18: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "popover.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000001f", inset = false }, { offset_x = 0.0, offset_y = 4.0, blur = 16.0, spread = 0.0, color = "#00000040", inset = false }]
+source = "fits.md S13: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "popover.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#000000d9", inset = false }, { offset_x = 0.0, offset_y = 4.0, blur = 16.0, spread = 0.0, color = "#0000004d", inset = false }]
+source = "fits.md S13: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "popover.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000045", inset = false }, { offset_x = 0.0, offset_y = 4.0, blur = 16.0, spread = 0.0, color = "#00000040", inset = false }]
+source = "fits.md S19: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "popover.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#000000d9", inset = false }, { offset_x = 0.0, offset_y = 4.0, blur = 16.0, spread = 0.0, color = "#0000004d", inset = false }]
+source = "fits.md S19: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "popover.panel.stroke"
+value = "none"
+source = "fits.md S13, S19: the one line lies outside the panel, the first layer of its shadow"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "popover.panel.stroke"
+value = "none"
+source = "fits.md S13, S19: the one line lies outside the panel, the first layer of its shadow"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "popover.panel.stroke"
+value = "none"
+source = "fits.md S13, S19: the one line lies outside the panel, the first layer of its shadow"
+
+[[entry]]
+row = "macOS E25"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "popover.panel.stroke"
+value = "none"
+source = "fits.md S13, S19: the one line lies outside the panel, the first layer of its shadow"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tooltip.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000014", inset = false }, { offset_x = 0.0, offset_y = 2.0, blur = 8.0, spread = 0.0, color = "#00000033", inset = false }]
+source = "fits.md S14: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tooltip.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000073", inset = false }, { offset_x = 0.0, offset_y = 2.0, blur = 8.0, spread = 0.0, color = "#00000040", inset = false }]
+source = "fits.md S14: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tooltip.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000002e", inset = false }, { offset_x = 0.0, offset_y = 2.0, blur = 8.0, spread = 0.0, color = "#00000033", inset = false }]
+source = "fits.md S20: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tooltip.panel.shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000073", inset = false }, { offset_x = 0.0, offset_y = 2.0, blur = 8.0, spread = 0.0, color = "#00000040", inset = false }]
+source = "fits.md S20: the line of 1 px outside, then the shadow"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "tooltip.panel.stroke"
+value = "none"
+source = "fits.md S14, S20: the one line lies outside the panel, the first layer of its shadow"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "tooltip.panel.stroke"
+value = "none"
+source = "fits.md S14, S20: the one line lies outside the panel, the first layer of its shadow"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "tooltip.panel.stroke"
+value = "none"
+source = "fits.md S14, S20: the one line lies outside the panel, the first layer of its shadow"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "tooltip.panel.stroke"
+value = "none"
+source = "fits.md S14, S20: the one line lies outside the panel, the first layer of its shadow"
+
+[[entry]]
+row = "macOS 43"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.body(NONE).stroke"
+value = "none"
+source = "macos.md 43 (a): no stroke, the shadow stated"
+
+[[entry]]
+row = "macOS 43"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.body(NONE).stroke"
+value = "none"
+source = "macos.md 43 (a): no stroke, the shadow stated"
+
+[[entry]]
+row = "macOS 25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.body(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = -0.56, blur = 2.95, spread = -2.44, color = "#000000f5", inset = false }, { offset_x = 0.0, offset_y = 2.8, blur = 2.15, spread = -3.16, color = "#000000ff", inset = false }]
+source = "fits.md S21"
+
+[[entry]]
+row = "macOS 25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.body(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = -0.86, blur = 2.54, spread = -2.48, color = "#000000ff", inset = false }, { offset_x = 0.0, offset_y = 1.94, blur = 2.08, spread = -2.56, color = "#000000ff", inset = false }]
+source = "fits.md S21"
+
+[[entry]]
+row = "macOS 25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.body(DISABLED).shadows"
+value = [{ offset_x = 0.0, offset_y = -0.56, blur = 2.95, spread = -2.44, color = "#0000007a", inset = false }, { offset_x = 0.0, offset_y = 2.8, blur = 2.15, spread = -3.16, color = "#00000080", inset = false }]
+source = "measured/macos-rows.md MAC-CTL-3.1: half the enabled one (read on the pop-up button, whose shadow is the push button's, macos.md 25)"
+
+[[entry]]
+row = "macOS 25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.body(DISABLED).shadows"
+value = [{ offset_x = 0.0, offset_y = -0.86, blur = 2.54, spread = -2.48, color = "#00000080", inset = false }, { offset_x = 0.0, offset_y = 1.94, blur = 2.08, spread = -2.56, color = "#00000080", inset = false }]
+source = "measured/macos-rows.md MAC-CTL-3.1: half the enabled one (read on the pop-up button, whose shadow is the push button's, macos.md 25)"
+
+[[entry]]
+row = "macOS 43"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.field(NONE).stroke"
+value = "none"
+source = "macos.md 43 (a): no stroke, the shadow stated"
+
+[[entry]]
+row = "macOS 43"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.field(NONE).stroke"
+value = "none"
+source = "macos.md 43 (a): no stroke, the shadow stated"
+
+[[entry]]
+row = "macOS 25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.field(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = -0.56, blur = 2.95, spread = -2.44, color = "#000000f5", inset = false }, { offset_x = 0.0, offset_y = 2.8, blur = 2.15, spread = -3.16, color = "#000000ff", inset = false }]
+source = "fits.md S21"
+
+[[entry]]
+row = "macOS 25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.field(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = -0.86, blur = 2.54, spread = -2.48, color = "#000000ff", inset = false }, { offset_x = 0.0, offset_y = 1.94, blur = 2.08, spread = -2.56, color = "#000000ff", inset = false }]
+source = "fits.md S21"
+
+[[entry]]
+row = "macOS 25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.field(DISABLED).shadows"
+value = [{ offset_x = 0.0, offset_y = -0.56, blur = 2.95, spread = -2.44, color = "#0000007a", inset = false }, { offset_x = 0.0, offset_y = 2.8, blur = 2.15, spread = -3.16, color = "#00000080", inset = false }]
+source = "measured/macos-rows.md MAC-CTL-3.1: half the enabled one (read on the pop-up button, whose shadow is the push button's, macos.md 25)"
+
+[[entry]]
+row = "macOS 25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.field(DISABLED).shadows"
+value = [{ offset_x = 0.0, offset_y = -0.86, blur = 2.54, spread = -2.48, color = "#00000080", inset = false }, { offset_x = 0.0, offset_y = 1.94, blur = 2.08, spread = -2.56, color = "#00000080", inset = false }]
+source = "measured/macos-rows.md MAC-CTL-3.1: half the enabled one (read on the pop-up button, whose shadow is the push button's, macos.md 25)"
+
+[[entry]]
+row = "macOS 25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "button.body(NONE; variant=Flat).shadows"
+value = "none"
+source = "macos.md 25: the shadow is the bezel's, and a borderless button has none"
+
+[[entry]]
+row = "macOS 25"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "button.body(NONE; variant=Flat).shadows"
+value = "none"
+source = "macos.md 25: the shadow is the bezel's, and a borderless button has none"
+
+[[entry]]
+row = "macOS 25"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "button.body(NONE; variant=Flat).shadows"
+value = "none"
+source = "macos.md 25: the shadow is the bezel's, and a borderless button has none"
+
+[[entry]]
+row = "macOS 25"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "button.body(NONE; variant=Flat).shadows"
+value = "none"
+source = "macos.md 25: the shadow is the bezel's, and a borderless button has none"
+
+[[entry]]
+row = "macOS E23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(NONE).shadows"
+value = "none"
+source = "fits.md S22"
+
+[[entry]]
+row = "macOS E23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.05, blur = 0.88, spread = 0.16, color = "#00000042", inset = false }, { offset_x = 0.0, offset_y = 1.04, blur = 0.77, spread = 0.04, color = "#0000001a", inset = false }]
+source = "fits.md S22"
+
+[[entry]]
+row = "macOS E23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "checkbox.indicator(DISABLED).shadows"
+value = "none"
+source = "measured/macos-rows.md MAC-CTL-2.1: half the enabled one"
+
+[[entry]]
+row = "macOS E23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "checkbox.indicator(DISABLED).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.05, blur = 0.88, spread = 0.16, color = "#00000021", inset = false }, { offset_x = 0.0, offset_y = 1.04, blur = 0.77, spread = 0.04, color = "#0000000d", inset = false }]
+source = "measured/macos-rows.md MAC-CTL-2.1: half the enabled one"
+
+[[entry]]
+row = "macOS E23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "radio.indicator(NONE).shadows"
+value = "none"
+source = "fits.md S22"
+
+[[entry]]
+row = "macOS E23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "radio.indicator(NONE).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.05, blur = 0.88, spread = 0.16, color = "#00000042", inset = false }, { offset_x = 0.0, offset_y = 1.04, blur = 0.77, spread = 0.04, color = "#0000001a", inset = false }]
+source = "fits.md S22"
+
+[[entry]]
+row = "macOS E23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "radio.indicator(DISABLED).shadows"
+value = "none"
+source = "measured/macos-rows.md MAC-CTL-2.1: half the enabled one"
+
+[[entry]]
+row = "macOS E23"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "radio.indicator(DISABLED).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.05, blur = 0.88, spread = 0.16, color = "#00000021", inset = false }, { offset_x = 0.0, offset_y = 1.04, blur = 0.77, spread = 0.04, color = "#0000000d", inset = false }]
+source = "measured/macos-rows.md MAC-CTL-2.1: half the enabled one"
+
+[[entry]]
+row = "macOS 26"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "segmented_control.segment(SELECTED).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000026", inset = false }, { offset_x = 0.0, offset_y = 1.04, blur = 2.05, spread = -1.46, color = "#000000ff", inset = false }]
+source = "fits.md S23; the dark one was not fitted"
+
+[[entry]]
+row = "macOS 26"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "segmented_control.segment(SELECTED).shadows"
+value = "unstated"
+source = "fits.md S23; the dark one was not fitted"
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "window.frame(normal).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#0000001f", inset = false }, { offset_x = 0.0, offset_y = 8.0, blur = 24.0, spread = 0.0, color = "#00000040", inset = false }]
+source = "fits.md S10, S16: a window not in front"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.frame(normal).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#000000d9", inset = false }, { offset_x = 0.0, offset_y = 8.0, blur = 24.0, spread = 0.0, color = "#00000073", inset = false }]
+source = "fits.md S10, S16: a window not in front"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "window.frame(normal).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#00000024", inset = false }, { offset_x = 0.0, offset_y = 8.0, blur = 24.0, spread = 0.0, color = "#00000040", inset = false }]
+source = "fits.md S10, S16: a window not in front"
+context = { window_active = false }
+
+[[entry]]
+row = "macOS 50"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.frame(normal).shadows"
+value = [{ offset_x = 0.0, offset_y = 0.0, blur = 0.0, spread = 1.0, color = "#000000d4", inset = false }, { offset_x = 0.0, offset_y = 8.0, blur = 24.0, spread = 0.0, color = "#00000073", inset = false }]
+source = "fits.md S10, S16: a window not in front"
+context = { window_active = false }
 
 # native-theme 0.8.4, unit A1: the icon of a row of a combo box's open list (K1282, K993)
 
