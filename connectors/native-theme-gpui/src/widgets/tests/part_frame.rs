@@ -514,9 +514,9 @@ fn bordered_rows(cx: &mut VisualTestContext, colour: Hsla) -> Vec<([f32; 2], [f3
 /// Beside a round corner a bottom side twice as thick in a colour of its
 /// own, WinUI's focused field's (L28), keeps both: the `RED` line ends where
 /// the `BLUE` one begins, 2 wide on the box's lower edge, at each scale on
-/// whole device pixels; beside a continuous corner too, where each is a
-/// path. Without its own width the prevailing line alone was drawn, 1 wide
-/// and `RED` on all four sides.
+/// whole device pixels; beside a continuous corner too, where each is the
+/// area between two paths. Without its own width the prevailing line alone
+/// was drawn, 1 wide and `RED` on all four sides.
 #[gpui::test]
 fn a_side_of_its_own_width_beside_round_corners_keeps_it(cx: &mut TestAppContext) {
     let part = rounded_with_one_odd_side(2, 2.0, Paint::Solid(BLUE));
@@ -564,8 +564,8 @@ fn a_side_of_its_own_width_beside_round_corners_keeps_it(cx: &mut TestAppContext
             .filter(|(_, width, c)| width.is_some() == stroked && *c == crate::hsla(colour))
             .count()
     };
-    assert_eq!((of(RED, true), of(BLUE, false)), (1, 1), "{paths:?}");
-    assert_eq!(of(BLUE, true), 0, "the bottom's is no stroke of 1");
+    assert_eq!((of(RED, false), of(BLUE, false)), (1, 1), "{paths:?}");
+    assert_eq!(of(RED, true) + of(BLUE, true), 0, "none a stroke of 1");
 }
 
 /// A part filled as `paint`, 8 round, its corners on `curve`.

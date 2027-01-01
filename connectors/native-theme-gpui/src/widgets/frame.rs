@@ -2489,10 +2489,9 @@ impl RoundBox {
             .then(|| self.radii.map(|[across, down]| across.min(down)))
     }
 
-    /// The box as a path for `builder`, its corners continuous
-    /// ([`curve::corner`]), clockwise from the top left one; `None` where
-    /// gpui builds none.
-    fn continuous_path(&self, mut builder: PathBuilder) -> Option<gpui::Path> {
+    /// Traces the box in `builder`, its corners continuous
+    /// ([`curve::corner`]), clockwise from the top left one.
+    fn trace_continuous(&self, builder: &mut PathBuilder) {
         let (across, down) = (self.width() / 2.0, self.height() / 2.0);
         let points = |[one, other]: [f32; 2]| {
             let radius = one.min(other);
@@ -2537,15 +2536,32 @@ impl RoundBox {
             }
         }
         builder.close();
+    }
+
+    /// The box as a path for `builder`; `None` where gpui builds none.
+    fn path(&self, mut builder: PathBuilder) -> Option<gpui::Path> {
+        self.trace(&mut builder);
         builder.build().ok()
     }
 
-    /// The box as a path for `builder`, its corners quarter ellipses of
-    /// their radii, or continuous ([`RoundBox::curving`]); `None` where gpui
-    /// builds none.
-    fn path(&self, mut builder: PathBuilder) -> Option<gpui::Path> {
+    /// The area of the box outside `inner`, a box within it, filled; the
+    /// whole box where `inner` has no area. `None` where gpui builds none.
+    fn less(&self, inner: &Self) -> Option<gpui::Path> {
+        // gpui fills by the even-odd rule: inside both boxes lies outside.
+        let mut builder = PathBuilder::fill();
+        self.trace(&mut builder);
+        if inner.width() > 0.0 && inner.height() > 0.0 {
+            inner.trace(&mut builder);
+        }
+        builder.build().ok()
+    }
+
+    /// Traces the box in `builder`, its corners quarter ellipses of their
+    /// radii, or continuous ([`RoundBox::curving`]).
+    fn trace(&self, builder: &mut PathBuilder) {
         if self.continuous {
-            return self.continuous_path(builder);
+            self.trace_continuous(builder);
+            return;
         }
         let [tl, tr, br, bl] = self.radii;
         let (l, t, r, b) = (self.left, self.top, self.right, self.bottom);
@@ -2563,7 +2579,6 @@ impl RoundBox {
             }
         }
         builder.close();
-        builder.build().ok()
     }
 
     /// The box in device pixels of `scale`, moved by `-origin` device

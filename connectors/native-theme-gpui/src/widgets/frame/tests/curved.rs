@@ -413,7 +413,95 @@ fn a_line_beside_a_continuous_corner_lies_on_whole_pixels() {
     }
 }
 
-/// The same line drawn: half way along a panel's top edge, as many rows as
+/// A black line inside a part with continuous corners of 8, `wide` on three
+/// sides and `foot` at the bottom.
+fn footed(wide: f32, foot: f32) -> PartStyle {
+    let side = |width| native_theme::StrokeSide {
+        width,
+        paint: native_theme::Paint::Solid(Color::new(0.0, 0.0, 0.0, 1.0)),
+    };
+    let mut part = part_of(None, None);
+    part.stroke = Stroke::sides(
+        side(wide),
+        side(wide),
+        side(foot),
+        side(wide),
+        StrokeAlign::Inside,
+    );
+    part.corners = native_theme::Corners::continuous(8.0);
+    part.stated |= PartStated::STROKE | PartStated::CORNERS;
+    part
+}
+
+/// The widths of [`footed`]'s lines, and the device pixels of the foot and
+/// of the others at 1, 1.25, 1.5 and 2.
+const FOOTED: [([f32; 2], [[f32; 2]; 4]); 2] = [
+    ([2.0, 1.0], [[1.0, 2.0], [1.0, 2.0], [1.0, 3.0], [2.0, 4.0]]),
+    ([1.0, 2.0], [[2.0, 1.0], [2.0, 1.0], [3.0, 1.0], [4.0, 2.0]]),
+];
+
+/// Beside continuous corners a side thinner or thicker than the others is as
+/// wide as itself: the line lies between the part's edge and that edge moved
+/// in by each side's own device pixels. Stroked as wide as the three, a
+/// foot of 1 beside sides of 2 was 2 wide.
+#[test]
+fn a_side_of_its_own_width_bounds_the_line_beside_a_continuous_corner() {
+    for ([wide, foot], devices) in FOOTED {
+        let look = Look::of(&footed(wide, foot), "test").expect("the part maps");
+        let ring = look.ring().expect("one line round the part");
+        for (scale, [low, other]) in [1.0_f32, 1.25, 1.5, 2.0].into_iter().zip(devices) {
+            let bounds = Bounds::new(point(px(4.3), px(4.7)), size(px(80.0), px(28.0)));
+            let (outer, inner) = look.banded(&ring, bounds, scale);
+            let edge = snapped(bounds, scale);
+            let sides = [outer.left, outer.top, outer.right, outer.bottom];
+            assert_eq!(sides, sides_of(edge), "{wide}, {foot} x {scale}");
+            let widths = [
+                inner.top - outer.top,
+                outer.right - inner.right,
+                outer.bottom - inner.bottom,
+                inner.left - outer.left,
+            ];
+            for (width, want) in widths.into_iter().zip([other, other, low, other]) {
+                assert!(
+                    (width * scale - want).abs() < 1e-3,
+                    "{wide}, {foot} x {scale}: {widths:?}"
+                );
+            }
+            assert!(inner.continuous && outer.continuous);
+        }
+    }
+}
+
+/// The same lines drawn: half way along the part, the foot is black on its
+/// own rows alone, and the line along the top on its own.
+#[test]
+fn a_side_of_its_own_width_is_drawn_beside_a_continuous_corner() {
+    if std::env::var_os("NT_NO_GPU").is_some_and(|v| v == "1") {
+        eprintln!("skipped: NT_NO_GPU=1, this machine has no GPU adapter");
+        return;
+    }
+    for ([wide, foot], devices) in FOOTED {
+        for (scale, [low, other]) in [1.0_f32, 1.25, 1.5, 2.0].into_iter().zip(devices) {
+            let image = drawn(footed(wide, foot), 80.0, 28.0, scale);
+            let middle = (44.0 * scale) as usize;
+            // The part stands 4 in and ends at 32, whole pixels at each of
+            // the scales.
+            let (first, end) = ((4.0 * scale) as usize, (32.0 * scale) as usize);
+            for (row, pixels) in image.iter().enumerate() {
+                let inked = (first..first + other as usize).contains(&row)
+                    || (end - low as usize..end).contains(&row);
+                let want = if inked { 1.0 } else { 0.0 };
+                let ink = pixels[middle];
+                assert!(
+                    (ink - want).abs() * 255.0 <= 2.0 * BOUND,
+                    "{wide}, {foot} x {scale}, row {row}: {ink}, not {want}"
+                );
+            }
+        }
+    }
+}
+
+/// The lines of [`WIDE`] drawn: half way along a panel's top edge, as many rows as
 /// gpui draws a quad's border in are black and the next is white.
 #[test]
 fn a_line_beside_a_continuous_corner_is_drawn_sharp() {
