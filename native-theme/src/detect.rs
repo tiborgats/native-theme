@@ -281,7 +281,7 @@ fn poll_intervals() -> impl Iterator<Item = std::time::Duration> {
 /// each on a thread of its own, so a command that prints more than a pipe
 /// holds (65,536 bytes on Linux, pipe(7)) is not stalled until it is
 /// killed. The error is the spawn's, a reader thread's that cannot be
-/// started, or one of kind [`std::io::ErrorKind::TimedOut`] when the command
+/// started, that of an output longer than [`LONGEST_OUTPUT`], or one of kind [`std::io::ErrorKind::TimedOut`] when the command
 /// outlives `timeout` or a process it started still holds its output open
 /// at `timeout`. A command that has not exited is killed and reaped on
 /// every error; one the kill fails on is left unreaped rather than waited
@@ -349,7 +349,7 @@ pub(crate) fn run_with_timeout(
         }
     };
 
-    let received = |reader: Receiver<Vec<u8>>| {
+    let received = |reader: Receiver<std::io::Result<Vec<u8>>>| -> std::io::Result<Vec<u8>> {
         reader
             .recv_timeout(timeout.saturating_sub(start.elapsed()))
             .map_err(|e| match e {
@@ -357,7 +357,7 @@ pub(crate) fn run_with_timeout(
                 RecvTimeoutError::Disconnected => {
                     std::io::Error::other("the output reader stopped without a result")
                 }
-            })
+            })?
     };
     Ok(std::process::Output {
         status,
@@ -366,26 +366,46 @@ pub(crate) fn run_with_timeout(
     })
 }
 
-/// Read `pipe` to its end on a new thread, which sends what it read; an
-/// absent pipe is read as empty. The error is the thread's spawn error.
+/// The most bytes read of one output of a command, 1 MiB: the commands run
+/// print one setting or one property of a font, and one that prints without
+/// end would fill the memory until its timeout. A design value.
+#[cfg(unix)]
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const LONGEST_OUTPUT: u64 = 1024 * 1024;
+
+/// Read `pipe` to its end on a new thread, which sends what it read, or an
+/// error where that is more than [`LONGEST_OUTPUT`]: the pipe is then closed,
+/// which ends a command that prints on. An absent pipe is read as empty. The
+/// error returned is the thread's spawn error.
 #[cfg(unix)]
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn read_on_a_thread(
     pipe: Option<impl std::io::Read + Send + 'static>,
-) -> std::io::Result<std::sync::mpsc::Receiver<Vec<u8>>> {
+) -> std::io::Result<std::sync::mpsc::Receiver<std::io::Result<Vec<u8>>>> {
+    use std::io::Read;
+
     let (sender, receiver) = std::sync::mpsc::channel();
     match pipe {
-        Some(mut pipe) => {
+        Some(pipe) => {
             std::thread::Builder::new()
                 .name("native-theme-subprocess-output".to_string())
                 .spawn(move || {
+                    let mut pipe = pipe.take(LONGEST_OUTPUT.saturating_add(1));
                     let mut read = Vec::new();
                     let _ = pipe.read_to_end(&mut read);
-                    let _ = sender.send(read);
+                    drop(pipe);
+                    let too_long = u64::try_from(read.len()).is_ok_and(|len| len > LONGEST_OUTPUT);
+                    let _ = sender.send(if too_long {
+                        Err(std::io::Error::other(format!(
+                            "printed more than {LONGEST_OUTPUT} bytes"
+                        )))
+                    } else {
+                        Ok(read)
+                    });
                 })?;
         }
         None => {
-            let _ = sender.send(Vec::new());
+            let _ = sender.send(Ok(Vec::new()));
         }
     }
     Ok(receiver)
@@ -2198,6 +2218,24 @@ mod subprocess_tests {
         }
         let out = stdout_with_timeout("sh", &["-c", "head -c 102400 /dev/zero"], GENEROUS);
         assert_eq!(out.map(|out| out.len()), Some(102_400));
+    }
+
+    /// A command that prints without end is cut off at [`LONGEST_OUTPUT`] and reported as that, on
+    /// either output: read to its end, it would be a time-out with the memory filled meanwhile.
+    #[test]
+    fn run_with_timeout_cuts_off_an_endless_output() {
+        if !on_path("sh") || !on_path("cat") {
+            eprintln!("skipped: sh or cat is not installed");
+            return;
+        }
+        for script in ["exec cat /dev/zero", "exec cat /dev/zero >&2"] {
+            let error = run_with_timeout("sh", &["-c", script], GENEROUS).unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                format!("printed more than {LONGEST_OUTPUT} bytes"),
+                "{script}"
+            );
+        }
     }
 
     /// A process the command leaves running with its stdout keeps the pipe
