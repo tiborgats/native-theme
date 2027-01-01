@@ -39856,8 +39856,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "menu.check_column[0]"
-value = 5.0
-source = "measured/macos-rows.md MENUS-4.2: the mark's ink 10 from the panel, less the item's inset 5"
+value = 2.74
+source = "MENUS-4.2: the ink 5 inside the item, 2.26 inside its square of 14 (fits.md M9)"
 
 [[entry]]
 row = "macOS 81"
@@ -39865,8 +39865,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "menu.check_column[0]"
-value = 5.0
-source = "measured/macos-rows.md MENUS-4.2: the mark's ink 10 from the panel, less the item's inset 5"
+value = 2.74
+source = "MENUS-4.2: the ink 5 inside the item, 2.26 inside its square of 14 (fits.md M9)"
 
 [[entry]]
 row = "macOS 81"
@@ -39874,8 +39874,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "menu.check_column[0]"
-value = 5.0
-source = "measured/macos-rows.md MENUS-4.2: the mark's ink 10 from the panel, less the item's inset 5"
+value = 2.0
+source = "MENUS-4.2: the ink 5 inside the item, 3 inside its square of 16 (fits.md M12)"
 
 [[entry]]
 row = "macOS 81"
@@ -39883,8 +39883,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "menu.check_column[0]"
-value = 5.0
-source = "measured/macos-rows.md MENUS-4.2: the mark's ink 10 from the panel, less the item's inset 5"
+value = 2.0
+source = "MENUS-4.2: the ink 5 inside the item, 3 inside its square of 16 (fits.md M12)"
 
 [[entry]]
 row = "macOS 81"
@@ -56063,8 +56063,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "combo_box.item_check_place"
-value = { leading = { inset = 5.0, room = 8.0 } }
-source = "MENUS-5.1: the pop-up's list is a menu; MENUS-4.2: its check column"
+value = { leading = { inset = 2.74, room = 8.0 } }
+source = "MENUS-5.1, MENUS-4.2: a pop-up's list is a menu; the ink 5 inside the item, 2.26 inside its square of 14 (fits.md M9)"
 
 [[entry]]
 row = "macOS 81"
@@ -56072,8 +56072,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "combo_box.item_check_place"
-value = { leading = { inset = 5.0, room = 8.0 } }
-source = "MENUS-5.1: the pop-up's list is a menu; MENUS-4.2: its check column"
+value = { leading = { inset = 2.74, room = 8.0 } }
+source = "MENUS-5.1, MENUS-4.2: a pop-up's list is a menu; the ink 5 inside the item, 2.26 inside its square of 14 (fits.md M9)"
 
 [[entry]]
 row = "macOS 81"
@@ -56081,8 +56081,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "combo_box.item_check_place"
-value = { leading = { inset = 5.0, room = 6.0 } }
-source = "MENUS-5.1: the pop-up's list is a menu; MENUS-4.2: its check column"
+value = { leading = { inset = 2.0, room = 6.0 } }
+source = "MENUS-5.1, MENUS-4.2: a pop-up's list is a menu; the ink 5 inside the item, 3 inside its square of 16 (fits.md M12)"
 
 [[entry]]
 row = "macOS 81"
@@ -56090,8 +56090,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "combo_box.item_check_place"
-value = { leading = { inset = 5.0, room = 6.0 } }
-source = "MENUS-5.1: the pop-up's list is a menu; MENUS-4.2: its check column"
+value = { leading = { inset = 2.0, room = 6.0 } }
+source = "MENUS-5.1, MENUS-4.2: a pop-up's list is a menu; the ink 5 inside the item, 3 inside its square of 16 (fits.md M12)"
 
 [[entry]]
 row = "macOS E16"
@@ -56099,8 +56099,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "scrollbar.reveal"
-value = "scroll"
-source = "MAC-CTL-10.1: a scroll shows the overlay knob, the pointer away"
+value = "scroll_or_bar"
+source = "MAC-34.4, MAC-CTL-10.1: shown by a scroll and by the pointer on the bar"
 
 [[entry]]
 row = "macOS E16"
@@ -56108,8 +56108,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "scrollbar.reveal"
-value = "scroll"
-source = "MAC-CTL-10.1: a scroll shows the overlay knob, the pointer away"
+value = "scroll_or_bar"
+source = "MAC-34.4, MAC-CTL-10.1: shown by a scroll and by the pointer on the bar"
 
 [[entry]]
 row = "macOS E16"
@@ -56117,8 +56117,8 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "light"
 at = "scrollbar.reveal"
-value = "scroll"
-source = "MAC-CTL-10.1: a scroll shows the overlay knob, the pointer away"
+value = "scroll_or_bar"
+source = "MAC-34.4, MAC-CTL-10.1: shown by a scroll and by the pointer on the bar"
 
 [[entry]]
 row = "macOS E16"
@@ -56126,5 +56126,147 @@ release = "0.8.4"
 preset = "macos-tahoe"
 scheme = "dark"
 at = "scrollbar.reveal"
-value = "scroll"
-source = "MAC-CTL-10.1: a scroll shows the overlay knob, the pointer away"
+value = "scroll_or_bar"
+source = "MAC-34.4, MAC-CTL-10.1: shown by a scroll and by the pointer on the bar"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.check(NONE).size"
+value = 14.0
+source = "MENUS-4.2: ink 9 x 9, the check box's mark in its square of 14 (fits.md M9), derived"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.check(NONE).size"
+value = 14.0
+source = "MENUS-4.2: ink 9 x 9, the check box's mark in its square of 14 (fits.md M9), derived"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "menu.check(NONE).stroke_width"
+value = 2.0
+source = "fits.md M9, derived"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "menu.check(NONE).stroke_width"
+value = 2.0
+source = "fits.md M9, derived"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "combo_box.item_check(NONE).size"
+value = 14.0
+source = "MENUS-5.1: the menu's check"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "combo_box.item_check(NONE).size"
+value = 14.0
+source = "MENUS-5.1: the menu's check"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "dialog.button.corners"
+value = 14.0
+source = "MAC-RDS-2.1, fits.md C2: the 28 high push button is a capsule"
+
+[[entry]]
+row = "macOS E48"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "dialog.button.corners"
+value = 14.0
+source = "MAC-RDS-2.1, fits.md C2: the 28 high push button is a capsule"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.check(NONE).size"
+value = 16.0
+source = "MENUS-4.2: ink 9 x 9, the check box's mark in its square of 16 (fits.md M12), derived"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.check(NONE).size"
+value = 16.0
+source = "MENUS-4.2: ink 9 x 9, the check box's mark in its square of 16 (fits.md M12), derived"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "menu.check(NONE).stroke_width"
+value = 2.0
+source = "fits.md M12, derived"
+
+[[entry]]
+row = "macOS 81"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "menu.check(NONE).stroke_width"
+value = 2.0
+source = "fits.md M12, derived"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "combo_box.item_check(NONE).size"
+value = 16.0
+source = "MENUS-5.1: the menu's check"
+
+[[entry]]
+row = "macOS E11"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "combo_box.item_check(NONE).size"
+value = 16.0
+source = "MENUS-5.1: the menu's check"
+
+[[not_taken]]
+row = "macOS 90"
+reason = "partly: the 16 before Cancel in macOS 15's column of three buttons (F2D-2.4) has no field: the column has one gap, 6"
+
+[[not_taken]]
+row = "macOS E13"
+reason = "partly: an alert shown as a sheet on 26 has no icon (MAC-18.6); the model does not say how the dialog is shown, and dialog.icon states the alert's"
+
+[[not_taken]]
+row = "macOS E11"
+reason = "partly: the list of an editable combo box (NSComboBox), whether its chosen row has a check too, was not read: its pixels lay under the backdrop (MENUS-5.2); combo_box.item_check_place is the pop-up button's (MENUS-5.1)"
+
+[[not_taken]]
+row = "macOS E16"
+reason = "partly: whether a move of the pointer elsewhere in the view shows the overlay knob was not read; scrollbar.reveal states the scroll and the bar itself"

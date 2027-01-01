@@ -235,7 +235,8 @@ pub enum RowCheckPlace {
     /// In a column before every row's icon and text, as a menu's
     /// [`check_column`](crate::MenuWidget::check_column), in logical pixels.
     Leading {
-        /// The mark's distance from the row's leading edge.
+        /// The distance of the mark's square, not of its ink, from the row's
+        /// leading edge.
         inset: f32,
         /// The room added before every row's icon or text, the unchosen
         /// rows' too.

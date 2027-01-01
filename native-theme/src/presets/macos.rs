@@ -2401,8 +2401,8 @@ struct Generation {
     menu_padding_vertical: f32,
     /// The space left and right of an item's label inside the item's box.
     menu_padding_horizontal: f32,
-    /// Where a check mark begins in the item's box, and the room a menu with
-    /// one adds before every label.
+    /// Where a check mark's square begins in the item's box, and the room a
+    /// menu with one adds before every label.
     menu_check_column: [f32; 2],
     /// A separator's distance from the panel's sides.
     menu_separator_inset: f32,
@@ -2746,8 +2746,9 @@ const MONTEREY: Generation = Generation {
     menu_padding_horizontal: 7.0,
     // `menu.check_column`: the mark's ink 10 from the panel's edge, so 5 inside the item's box,
     // and every label 8 further in (measured, measured/macos.md A4, measured/macos-rows.md
-    // MENUS-4.2)
-    menu_check_column: [5.0, 8.0],
+    // MENUS-4.2); derived: in the square of 14 the ink begins at 0.233 * 14 - 1 = 2.26 (fits.md
+    // M9), so the square 2.74 inside the item's box
+    menu_check_column: [2.74, 8.0],
     // `menu.separator.margin`: 14 (measured, measured/macos-rows.md MENUS-4.8)
     menu_separator_inset: 14.0,
     // `timings.menu_hover_open_ms`: 213, the earliest of the openings read (measured, macos.md
@@ -3158,8 +3159,9 @@ const TAHOE: Generation = Generation {
     menu_padding_horizontal: 9.0,
     // `menu.check_column`: the mark's ink 10 from the panel's edge, so 5 inside the item's box,
     // and every label 6 further in (measured, measured/macos.md A4, measured/macos-rows.md
-    // MENUS-4.2)
-    menu_check_column: [5.0, 6.0],
+    // MENUS-4.2); derived: in the square of 16 the ink begins at 0.25 * 16 - 1 = 3 (fits.md M12),
+    // so the square 2 inside the item's box
+    menu_check_column: [2.0, 6.0],
     // `menu.separator.margin`: 16 (measured, measured/macos-rows.md MENUS-4.8)
     menu_separator_inset: 16.0,
     // `timings.menu_hover_open_ms`: 221, the earliest of the openings read (measured, macos.md
@@ -3446,6 +3448,9 @@ const MENU_ITEM_INSET: f32 = 5.0;
 /// opening one (measured/macos.md A4; MENUS-4.5).
 const MENU_SUBMENU_OFFSET: [f32; 2] = [-5.0, -5.0];
 
+/// The line of a menu's check: the check box's (fits.md M9, M12).
+const MENU_CHECK_MARK_STROKE_WIDTH: f32 = 2.0;
+
 /// The submenu's arrow, a chevron 6 wide and 9 high (MENUS-4.4).
 const MENU_SUBMENU_ARROW_SIZE: f32 = 9.0;
 
@@ -3471,9 +3476,8 @@ const DIALOG_FOOTER_GAP: f32 = 16.0;
 /// The space between an alert's buttons (measured/macos.md R10; F2D-2.4).
 const DIALOG_BUTTON_GAP: f32 = 8.0;
 
-/// An alert's buttons, 28 high: two side by side, 110 wide each, one or three
-/// over the whole 228, those in a column 6 apart (F2D-2.1, F2D-2.2, F2D-2.4).
-const DIALOG_BUTTON_HEIGHT: f32 = 28.0;
+/// An alert's buttons: two side by side, 110 wide each, one or three over the
+/// whole 228, those in a column 6 apart (F2D-2.1, F2D-2.2, F2D-2.4).
 const DIALOG_BUTTONS_IN_A_ROW: u32 = 2;
 const DIALOG_BUTTON_STACK_GAP: f32 = 6.0;
 
@@ -4985,9 +4989,10 @@ fn scrollbar(
         SCROLLBAR_MIN_THUMB_LENGTH,
         overlay,
     );
-    // `scrollbar.reveal`: platform-facts.md (§2.8): an overlay knob is not drawn until a scroll,
-    // which shows it with the pointer away (measured, measured/macos-rows.md MAC-CTL-10.1)
-    scrollbar.reveal = Some(ScrollbarReveal::Scroll);
+    // `scrollbar.reveal`: an overlay bar is hidden at rest, shown by a scroll with the pointer away
+    // and by the pointer on the bar; a move elsewhere in the view was not read (measured,
+    // measured/macos-rows.md MAC-34.4, MAC-CTL-10.1)
+    scrollbar.reveal = Some(ScrollbarReveal::ScrollOrBar);
     scrollbar
 }
 
@@ -5605,6 +5610,15 @@ fn menu(
     );
     menu.check_style = Some(MenuCheckStyle::Mark);
     menu.check_column = Some(g.menu_check_column);
+    // `menu.check`: derived: the check box's mark (fits.md M9, M12) in the box's square, whose ink,
+    // 9.4 x 9 (15) and 9.8 x 9.4 (26), is the 9 x 9 read in a menu at the same height
+    // (measured/macos-rows.md MENUS-4.2); in the item's text colour, hovered too
+    menu.check = RuleBuilder::new(IconStyle::default())
+        .base([
+            IconProp::Size(g.checkbox_indicator_width),
+            IconProp::StrokeWidth(Some(MENU_CHECK_MARK_STROKE_WIDTH)),
+        ])
+        .build();
     menu.submenu_offset = Some(MENU_SUBMENU_OFFSET);
     // `menu.section_label.color`: a disabled item's (measured, macos.md E31); its size and weight
     // are not known
@@ -6191,9 +6205,22 @@ fn dialog(
     dialog.button_row_shares = Some(DialogButtonShares::Equal { least: 1 });
     dialog.button_row_most = Some(DIALOG_BUTTONS_IN_A_ROW);
     dialog.button_stack_gap = Some(DIALOG_BUTTON_STACK_GAP);
-    dialog
-        .button
-        .apply(&PartProp::MinSize([None, Some(DIALOG_BUTTON_HEIGHT)]));
+    // `dialog.button`: 28 high (measured, measured/macos-rows.md F2D-2.1, F2D-2.2), which is the
+    // large push button, on 26 a capsule (MAC-RDS-2.1)
+    for (_, height, radius) in g
+        .button_sizes
+        .into_iter()
+        .filter(|(size, ..)| *size == ControlSize::Large)
+    {
+        dialog
+            .button
+            .apply(&PartProp::MinSize([None, Some(height)]));
+        if let Some(radius) = radius {
+            dialog
+                .button
+                .apply(&PartProp::Corners(Corners::uniform(radius)));
+        }
+    }
     dialog.text_align = Some(g.dialog_text_align);
     dialog.header_padding = Some(Edges::new(
         DIALOG_PADDING_TOP,
@@ -6308,7 +6335,9 @@ fn combo_box(
     combo.item = menu.item.clone();
     combo.item_label = menu.item_label.clone();
     // the pop-up's list is a menu, its chosen item checked in the menu's own column
-    // (measured/macos-rows.md MENUS-4.2, MENUS-5.1); the mark's colour and stroke were not read
+    // (measured/macos-rows.md MENUS-4.2, MENUS-5.1); an editable combo box's list was not read
+    // (MENUS-5.2)
+    combo.item_check = menu.check.clone();
     let [inset, room] = g.menu_check_column;
     combo.item_check_place = Some(RowCheckPlace::Leading { inset, room });
     combo

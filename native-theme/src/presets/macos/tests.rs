@@ -1299,6 +1299,12 @@ fn an_alert_s_buttons_and_texts_stand_as_measured() {
         assert_eq!(dialog.button_row_most, Some(2));
         assert_eq!(dialog.button_stack_gap, Some(6.0));
         assert_eq!(dialog.button.min_size, [None, Some(28.0)]);
+        // 26's large push button is a capsule (MAC-RDS-2.1); 15's corners were read low (2.5)
+        if preset == Preset::MacosTahoe {
+            assert_eq!(dialog.button.corners, Corners::uniform(14.0));
+        } else {
+            assert!(!dialog.button.stated.contains(PartStated::CORNERS));
+        }
         let align = if preset == Preset::MacosTahoe {
             DialogTextAlign::StartWithBody
         } else {
@@ -1309,20 +1315,45 @@ fn an_alert_s_buttons_and_texts_stand_as_measured() {
 }
 
 /// A pop-up button's list is a menu (measured/macos-rows.md MENUS-5.1), so
-/// its chosen row has the check in the menu's column; and a scroll alone
-/// shows the overlay knob (MAC-CTL-10.1): unstated, no row would be marked.
+/// its chosen row has the menu's check in the menu's column: unstated, no row
+/// would be marked. The mark's ink begins 10 from the panel's edge, 5 from the
+/// item's (MENUS-4.2), so its square begins before it: with the ink's own
+/// distance as the square's the mark ran into the label.
 #[test]
 fn a_pop_up_s_chosen_row_has_the_menu_s_check() {
     for (preset, theme) in every_theme() {
-        let place = theme
-            .menu
-            .check_column
-            .map(|[inset, room]| RowCheckPlace::Leading { inset, room });
-        assert!(place.is_some(), "{preset:?}");
+        let none = WidgetState::NONE;
+        let (side, first, room) = if preset == Preset::MacosTahoe {
+            (16.0_f32, 0.25, 6.0)
+        } else {
+            (14.0, 0.233, 8.0)
+        };
+        let check = theme.menu.check(none);
+        assert_eq!((check.size, check.stroke_width), (side, Some(2.0)));
+        assert!(!check.stated.contains(IconStated::COLOR), "{preset:?}");
+        assert_eq!(theme.combo_box.item_check(none), check, "{preset:?}");
+
+        let column = theme.menu.check_column;
+        let ink = column.map(|[inset, _]| inset + first * side - 1.0);
+        assert!(
+            ink.is_some_and(|ink| (ink - 5.0).abs() < 0.05),
+            "{preset:?}: {ink:?}"
+        );
+        assert_eq!(column.map(|[_, room]| room), Some(room), "{preset:?}");
+        let place = column.map(|[inset, room]| RowCheckPlace::Leading { inset, room });
         assert_eq!(theme.combo_box.item_check_place, place, "{preset:?}");
+    }
+}
+
+/// An overlay knob comes with a scroll and with the pointer on its bar
+/// (measured/macos-rows.md MAC-34.4, MAC-CTL-10.1): with the scroll alone, a
+/// bar at the view's edge could not be grabbed but during one.
+#[test]
+fn the_pointer_on_the_bar_shows_the_overlay_knob() {
+    for (preset, theme) in every_theme() {
         assert_eq!(
             theme.scrollbar.reveal,
-            Some(ScrollbarReveal::Scroll),
+            Some(ScrollbarReveal::ScrollOrBar),
             "{preset:?}"
         );
     }

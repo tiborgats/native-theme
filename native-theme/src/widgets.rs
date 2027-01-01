@@ -668,6 +668,11 @@ pub enum ScrollbarInteraction {
 }
 
 /// What shows a hidden scroll bar ([`ScrollbarWidget::reveal`]).
+///
+/// Under every variant a bar that is shown does not hide while the pointer is
+/// on it, moving or not (WinUI, windows-rows.md W-99; GTK, whose bar fades as
+/// soon as the pointer leaves it where its wait is over, gnome-rows.md
+/// GN-84.19).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 // no `Default`: the type stands only in `Option` fields, where a default would be an invented value
 #[non_exhaustive]
@@ -679,7 +684,11 @@ pub enum ScrollbarInteraction {
 pub enum ScrollbarReveal {
     /// The view scrolls.
     Scroll,
-    /// The view scrolls, or the pointer moves within it.
+    /// The view scrolls, or the pointer comes onto the bar's own strip, the
+    /// groove of the hidden bar; a move elsewhere in the view shows nothing.
+    ScrollOrBar,
+    /// The view scrolls, or the pointer moves within it, the bar's strip
+    /// included.
     ScrollOrPointer,
 }
 
