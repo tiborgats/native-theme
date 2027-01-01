@@ -58,8 +58,9 @@ pub(super) fn mark(
         .into_any_element()
 }
 
-/// `content`, a row's icon and text, inside the row's `padding` (top, right,
-/// bottom, left), and the chosen row's `mark` where `place` says: in the
+/// `content`, a row's icon and text, inside the `padding` (top, right,
+/// bottom, left) of the row's box, which a stated margin insets from the
+/// row, and the chosen row's `mark` where `place` says in that box: in the
 /// room before every row's content, or after the text, in the middle of the
 /// row's height and adding nothing to it. At a place this crate does not
 /// know there is no mark.

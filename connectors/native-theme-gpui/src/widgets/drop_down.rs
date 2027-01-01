@@ -380,6 +380,21 @@ fn row_padding(r: &ResolvedTheme, swatch: bool, first: bool) -> Option<Edges> {
     }
 }
 
+/// How far inside its row the box of a row drawn from `combo_box.item`
+/// stands, and its text inside that box, each top, right, bottom, left: with
+/// a [`row_padding`] that padding and no margin, which it has none of; else
+/// the item's own margin and padding, as a menu's item's, 0 where unstated.
+fn item_room(r: &ResolvedTheme, swatch: bool, first: bool) -> [[f32; 4]; 2] {
+    if let Some(p) = row_padding(r, swatch, first) {
+        return [[0.0; 4], [p.top, p.right, p.bottom, p.left]];
+    }
+    let item = r.combo_box.item(WidgetState::NONE);
+    [
+        list_row::margin_of(&item),
+        crate::padding_of(&item).map(Option::unwrap_or_default),
+    ]
+}
+
 /// The open list's panel: `combo_box.list` where the theme states anything
 /// on it, else `popover.panel`, with its home.
 fn panel_part(r: &ResolvedTheme) -> (PartStyle, &'static str) {
@@ -1583,11 +1598,15 @@ impl DropRow {
                                 crate::padding_of(&r.list.row(WidgetState::NONE));
                             let own = list_row::PADDING_Y.to_pixels(window.rem_size());
                             let over = |v: Option<f32>, own: Pixels| v.unwrap_or(f32::from(own));
+                            // Inside the highlight's box, which its margin
+                            // insets from the row.
+                            let item = r.list.highlight(ListQuery::new(WidgetState::NONE));
+                            let [above, after, below, before] = list_row::margin_of(&item);
                             [
-                                over(top, own),
-                                over(right, side),
-                                over(bottom, own),
-                                over(left, side),
+                                over(top, own) - above,
+                                over(right, side) - after,
+                                over(bottom, own) - below,
+                                over(left, side) - before,
                             ]
                         }
                     };
@@ -1651,6 +1670,7 @@ impl DropRow {
         };
         let icon = self.icon.map(|i| icon::element(i, r, place, window, cx));
         let placed = r.combo_box.item_check_place;
+        let [margin, padding] = item_room(r, self.swatch, self.first);
         let marked = self.multiple || r.combo_box.interaction.is_none();
         let check = (marked && placed.is_none()).then(|| {
             at_opacity(div(), opacity)
@@ -1674,34 +1694,34 @@ impl DropRow {
             Some(place) => {
                 let dim = row_dim(r, state, self.swatch);
                 let mark = (self.checked).then(|| check::mark(r, state, (dim, opacity), label_at));
-                let padding = match row_padding(r, self.swatch, self.first) {
-                    Some(p) => [p.top, p.right, p.bottom, p.left],
-                    None => [0.0; 4],
-                };
                 check::row(content, mark, place, padding, cx)
             }
             None => content,
         };
+        let [top, right, bottom, left] = padding.map(px);
         let row = frame
             .w_full()
             .flex()
             .map(|row| gpui_base::LogicalStyledExt::flex_row_dir(row, cx))
             .items_center()
             .justify_between()
-            .when_some(row_padding(r, self.swatch, self.first), |row, p| {
-                row.pt(px(p.top))
-                    .pr(px(p.right))
-                    .pb(px(p.bottom))
-                    .pl(px(p.left))
-            })
+            .pt(top)
+            .pr(right)
+            .pb(bottom)
+            .pl(left)
             .text_color(colour)
             .child(content)
             .children(check);
         let selector = self.id.to_string();
+        let [above, after, below, before] = margin.map(px);
         div()
             .id(self.id)
             .debug_selector(move || selector.clone())
             .w_full()
+            .pt(above)
+            .pr(after)
+            .pb(below)
+            .pl(before)
             .when_some(self.hover, |row, hover| {
                 row.on_mouse_move(move |event, window, cx| hover(event, window, cx))
             })

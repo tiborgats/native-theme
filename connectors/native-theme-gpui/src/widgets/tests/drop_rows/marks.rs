@@ -57,6 +57,30 @@ fn a_leading_mark_has_its_column_in_every_row(cx: &mut TestAppContext) {
     }
 }
 
+/// Where no row padding is stated, a row's box stands in its own margin and
+/// its text in its own padding, and the mark counts from inside the box: 7
+/// and 5 from the row's edge, the text 7 and 10 and the mark's room of 20
+/// from it. Without the margin the mark stands 5 from the row's edge.
+#[gpui::test]
+fn a_leading_mark_counts_from_inside_the_items_box(cx: &mut TestAppContext) {
+    let place = RowCheckPlace::Leading {
+        inset: 5.0,
+        room: 20.0,
+    };
+    let icon = IconPatch::new().size(10.0).stroke_width(Some(1.0));
+    let mut r = placed(Preset::KdeBreeze, place, icon);
+    (r.combo_box.row_padding, r.combo_box.first_row_padding) = (None, None);
+    let item = PartPatch::new()
+        .margin(Edges::new(1.0, 7.0, 1.0, 7.0))
+        .padding(Edges::new(3.0, 10.0, 3.0, 10.0));
+    r.apply_patch(&ThemePatch::new().combo_box(ComboBoxRule::new().item(item)));
+    let cx = opened(cx, &r, None);
+    let list = bounds(cx, "native-drop-down-rows");
+    let (mark, text) = (bounds(cx, MARK), bounds(cx, "row-0"));
+    assert_eq!(f32::from(mark.left() - list.left()), 12.0);
+    assert_eq!(f32::from(text.left() - list.left()), 37.0);
+}
+
 /// Right to left the mark counts from the right edge.
 #[gpui::test]
 fn a_leading_mark_counts_from_the_reading_side(cx: &mut TestAppContext) {
