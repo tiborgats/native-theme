@@ -87,5 +87,7 @@ pub(crate) fn split_diff(
     let diff = native_theme_gpui::widgets::diff_sized(diff).into_any_element();
     let sized = cfg!(feature = "widgets");
     diff.info(ui, id, info::code::split_diff(cx.theme(), sized))
+        // Code, which reads left to right in either layout direction.
+        .text_left()
         .debug_selector(move || id.into())
 }

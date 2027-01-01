@@ -1,14 +1,16 @@
 //! The Data page.
 
 use gpui::{Context, IntoElement, ParentElement, SharedString, Styled, Window, prelude::*, px};
-use gpui_component::{IconName, attachment::AttachmentStatus, h_flex, v_flex};
+use gpui_component::{IconName, attachment::AttachmentStatus, v_flex};
 
 use crate::app::Showcase;
 use crate::demo::{
     self, AvatarKind, BubbleKind, DemoAttachment, DemoPagination, chat_kit, data_kit, list_kit,
 };
 use crate::pages::page_root;
-use crate::support::{ChatMessage, PAGE_COUNT, metric, next_attachment_status, with_gap};
+use crate::support::{
+    ChatMessage, NativeStyled as _, PAGE_COUNT, h_row, metric, next_attachment_status, with_gap,
+};
 use crate::{
     DATA_PAGINATION, DATA_PAGINATION_COMPACT, PROBE_ATTACHMENT, PROBE_CHAT_SEND, PROBE_PAGINATION,
     probe,
@@ -37,7 +39,7 @@ impl Showcase {
         let samples = demo::selection_tables(&self.info_ui, window, cx);
         vec![
             heading.into_any_element(),
-            with_gap(h_flex(), widget_gap)
+            with_gap(h_row(cx), widget_gap)
                 .flex_wrap()
                 .items_start()
                 .children(samples)
@@ -193,7 +195,7 @@ impl Showcase {
                                 on_page,
                             ),
                         )
-                        .self_start(),
+                        .self_start_dir(cx),
                     )
                     .child(demo::caption(
                         ui,
@@ -219,7 +221,7 @@ impl Showcase {
                             },
                             on_page_compact,
                         )
-                        .self_start(),
+                        .self_start_dir(cx),
                     ),
             )
             .child(demo::heading(
@@ -312,10 +314,10 @@ impl Showcase {
                     "shows the List and the DataTable under it as they load, for a time of the showcase's own, which their infos name",
                     on_load,
                 )
-                .self_start(),
+                .self_start_dir(cx),
             )
             .child(
-                with_gap(h_flex(), widget_gap)
+                with_gap(h_row(cx), widget_gap)
                     .items_start()
                     .child(list_kit::separated_list(ui, cx, &self.list_kit).flex_none())
                     .child(
@@ -331,10 +333,10 @@ impl Showcase {
                 "Avatar & AvatarGroup",
             ))
             .child(
-                with_gap(h_flex(), widget_gap)
+                with_gap(h_row(cx), widget_gap)
                     .items_center()
                     .child(
-                        with_gap(h_flex(), widget_gap)
+                        with_gap(h_row(cx), widget_gap)
                             .child(demo::avatar(ui, "data-avatar-alice", "Alice"))
                             .child(demo::avatar(ui, "data-avatar-bob", "Bob"))
                             .child(demo::avatar(ui, "data-avatar-carol", "Carol"))
@@ -374,7 +376,7 @@ impl Showcase {
                 "Bubble (all 7 variants, incoming and outgoing)",
             ))
             .child(
-                with_gap(v_flex().w(px(420.0)), widget_gap)
+                with_gap(v_flex().w(px(420.0)).narrow_dir(cx), widget_gap)
                     .child(demo::bubble(
                         ui,
                         cx,
@@ -439,7 +441,7 @@ impl Showcase {
                 "Message (avatar, bubble, both alignments)",
             ))
             .child(
-                with_gap(v_flex().w(px(420.0)), widget_gap).children(
+                with_gap(v_flex().w(px(420.0)).narrow_dir(cx), widget_gap).children(
                     self.chat_messages
                         .iter()
                         .take(2)
@@ -454,7 +456,7 @@ impl Showcase {
                 "MessageGroup (a header, a footer) and BubbleGroup (reactions)",
             ))
             .child(
-                with_gap(v_flex().w(px(420.0)), widget_gap)
+                with_gap(v_flex().w(px(420.0)).narrow_dir(cx), widget_gap)
                     .child(chat_kit::message_group(ui, cx))
                     .child(chat_kit::bubble_group(ui, cx)),
             )
@@ -470,6 +472,7 @@ impl Showcase {
             .child(
                 with_gap(v_flex(), widget_gap)
                     .w(px(460.0))
+                    .narrow_dir(cx)
                     .child(demo::message_scroller(
                         ui,
                         cx,
@@ -490,7 +493,7 @@ impl Showcase {
                                 on_send,
                             ),
                         )
-                        .self_start(),
+                        .self_start_dir(cx),
                     ),
             )
             .child(demo::heading(
@@ -503,7 +506,7 @@ impl Showcase {
                 ),
             ))
             .child(
-                with_gap(h_flex().flex_wrap(), widget_gap)
+                with_gap(h_row(cx).flex_wrap(), widget_gap)
                     .child(demo::attachment(
                         ui,
                         cx,
@@ -551,7 +554,7 @@ impl Showcase {
                 "AttachmentGroup (each card with an action; scrolls sideways)",
             ))
             .child(
-                v_flex().w(px(420.0)).child(chat_kit::attachment_group(
+                v_flex().w(px(420.0)).narrow_dir(cx).child(chat_kit::attachment_group(
                     ui,
                     cx,
                     &self.chat_kit,

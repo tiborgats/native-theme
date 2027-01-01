@@ -4,7 +4,7 @@ use gpui::{
     Context, Decorations, IntoElement, ParentElement, Rems, SharedString, Styled, Window, div,
     prelude::*, px, rems,
 };
-use gpui_component::{IconName, h_flex, v_flex, window_paddings};
+use gpui_component::{IconName, v_flex, window_paddings};
 
 use crate::app::Showcase;
 use crate::demo::{
@@ -13,7 +13,8 @@ use crate::demo::{
 };
 use crate::pages::{CAROUSEL_SIDE_ROOM, page_root};
 use crate::support::{
-    NativeStyled as _, STEPPER_STEPS, SampleIcon, frame_drawer, layout_value, metric, with_gap,
+    NativeStyled as _, STEPPER_STEPS, SampleIcon, frame_drawer, h_row, layout_value, metric,
+    with_gap,
 };
 use crate::{
     LAYOUT_BREADCRUMB, LAYOUT_COLLAPSIBLE, LAYOUT_COLLAPSIBLE_CONTENT, LAYOUT_COLLAPSIBLE_TOGGLE,
@@ -220,7 +221,7 @@ impl Showcase {
         let samples = demo::disabled_widgets(&self.info_ui, &self.content_scroll, window, cx);
         vec![
             heading.into_any_element(),
-            with_gap(h_flex(), widget_gap)
+            with_gap(h_row(cx), widget_gap)
                 .flex_wrap()
                 .items_start()
                 .children(samples)
@@ -284,7 +285,7 @@ impl Showcase {
                 "DockArea (tab variant, close and overflow buttons, bottom dock beneath the sides)",
             )
             .into_any_element(),
-            with_gap(h_flex(), widget_gap)
+            with_gap(h_row(cx), widget_gap)
                 .flex_wrap()
                 .items_center()
                 .child(demo::radio_group(
@@ -445,7 +446,7 @@ impl Showcase {
                 "Sidebar & SidebarToggleButton (expanded / collapsed to its icons)",
             ))
             .child(
-                with_gap(h_flex(), widget_gap)
+                with_gap(h_row(cx), widget_gap)
                     .items_start()
                     .child(demo::sidebar_toggle(
                         ui,
@@ -527,7 +528,7 @@ impl Showcase {
                             .child("GroupBox can wrap any content as a visual container."),
                     )
                     .child(
-                        with_gap(h_flex(), widget_gap)
+                        with_gap(h_row(cx), widget_gap)
                             .child(demo::button(
                                 ui,
                                 cx,
@@ -652,7 +653,7 @@ impl Showcase {
                 "layout-heading-group-box",
                 "GroupBox (3 variants)",
             ))
-            .child(with_gap(h_flex(), widget_gap).children(GROUP_BOXES.map(
+            .child(with_gap(h_row(cx), widget_gap).children(GROUP_BOXES.map(
                 |(id, kind, title, content)| {
                     demo::group_box(
                         ui,
@@ -673,7 +674,7 @@ impl Showcase {
                 "layout-heading-themed-group-box",
                 "GroupBox by geometry::group_box (with a title, and without)",
             ))
-            .child(with_gap(h_flex(), widget_gap).items_start().children(
+            .child(with_gap(h_row(cx), widget_gap).items_start().children(
                 THEMED_GROUP_BOXES.map(|(id, title, content)| {
                     demo::themed_group_box(ui, cx, id, title, content).w(px(180.0))
                 }),
@@ -704,6 +705,7 @@ impl Showcase {
             .child(
                 with_gap(v_flex(), widget_gap)
                     .w(px(480.0))
+                    .narrow_dir(cx)
                     .child(probe(
                         PROBE_STEPPER,
                         demo::stepper(

@@ -8,6 +8,7 @@ use gpui::{
     App, Context, Div, Entity, ImageSource, IntoElement, Pixels, SharedString, Stateful,
     StyleRefinement, Styled, Task, Window, px,
 };
+use gpui_base::{LayoutDirection, LogicalStyledExt as _};
 use gpui_component::{
     ActiveTheme, IconName, IconNamed as _, IndexPath, Selectable as _, StyledExt,
     attachment::AttachmentStatus,
@@ -566,6 +567,36 @@ pub(crate) trait NativeStyled: Styled + Sized {
         refined(self, geometry(cx, build).and_then(Result::ok).as_ref())
     }
 
+    /// In a column, at the edge a line starts from: `self_start`, which is
+    /// the left whatever the layout direction, or right to left `self_end`.
+    fn self_start_dir(self, cx: &App) -> Self {
+        if LayoutDirection::global(cx).is_rtl() {
+            self.self_end()
+        } else {
+            self.self_start()
+        }
+    }
+
+    /// The children of a column at the edge a line starts from, as
+    /// [`self_start_dir`](Self::self_start_dir) places one.
+    fn items_start_dir(self, cx: &App) -> Self {
+        if LayoutDirection::global(cx).is_rtl() {
+            self.items_end()
+        } else {
+            self.items_start()
+        }
+    }
+
+    /// A box narrower than the column or the block it stands in, which lays
+    /// it at the left: right to left at the right, by the room before it.
+    fn narrow_dir(self, cx: &App) -> Self {
+        if LayoutDirection::global(cx).is_rtl() {
+            self.ml_auto()
+        } else {
+            self
+        }
+    }
+
     /// `.demo_frame(cx)`: the one frame this showcase draws around a
     /// demonstration.
     ///
@@ -637,7 +668,15 @@ pub(crate) fn refined<W: Styled>(widget: W, style: Option<&StyleRefinement>) -> 
     }
 }
 
-/// `v_flex`/`h_flex` sized by one of the layout accessors, which are `None`
+/// A row of the showcase's own: gpui-component's `h_flex`, its first child at
+/// the edge a line starts from (`LayoutDirection::global`), so right to left
+/// its children run from the right.
+#[track_caller]
+pub(crate) fn h_row(cx: &App) -> Div {
+    gpui_component::h_flex().flex_row_dir(cx)
+}
+
+/// `v_flex`/[`h_row`] sized by one of the layout accessors, which are `None`
 /// wherever the platform specifies nothing (platform-facts §2.20). Where it
 /// is `None` no gap is set, so none is drawn: nothing native is known to
 /// set, and the showcase invents none. Every bundled preset states
@@ -662,7 +701,8 @@ pub(crate) fn with_gap<W: Styled>(widget: W, gap: Option<Pixels>) -> W {
 /// content fits (gpui-base src/scrollbar.rs:1570-1575), and the platform's
 /// bar then takes no room either. The strip follows the last layout's
 /// overflow; a frame whose layout changes it calls `relayout`, which asks
-/// the view for another frame.
+/// the view for another frame. Right to left too the strip is at the right:
+/// gpui-base lays its vertical bar there in either layout direction.
 pub(crate) fn gutter_scroll(
     id: &'static str,
     handle: &gpui::ScrollHandle,
@@ -1396,9 +1436,9 @@ impl SharedDialogIcons {
 // ---------------------------------------------------------------------------
 
 /// The Data page's table state: with the `widgets` feature over
-/// `widgets::TableMirror`, which lays the columns from the right right to
-/// left; the showcase is always left to right, so the mirror lays them as
-/// the delegate gives them.
+/// `widgets::TableMirror`, which lays the columns from the right while the
+/// showcase is laid out from right to left
+/// (`demo::set_layout_direction`), else as the delegate gives them.
 #[cfg(feature = "widgets")]
 pub(crate) type SampleTableState =
     TableState<native_theme_gpui::widgets::TableMirror<SampleTableDelegate>>;
@@ -2308,7 +2348,7 @@ pub(crate) fn list_key(
         columns: 1,
         table: false,
         page: list_page(list, rows),
-        right_to_left: false,
+        right_to_left: LayoutDirection::global(cx).is_rtl(),
         selected,
         whole_rows: false,
     };

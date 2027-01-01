@@ -802,6 +802,7 @@ pub(crate) fn status_bar(
         shown,
         metric(cx, native_theme_gpui::geometry::widget_gap),
     )
+    // The window's own corners, whatever the layout direction.
     .rounded_bl(corners.bottom_left)
     .rounded_br(corners.bottom_right)
     .debug_selector(|| CHROME_STATUS_BAR.into())

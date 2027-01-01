@@ -5,6 +5,10 @@
 //! workflow change. They build the real `Showcase` on GPUI's headless test
 //! platform — the same view, the same `Root`, the same window width `main`
 //! opens — and drive it with real input.
+//!
+//! A test that asserts a left or a right side means left to right, the
+//! direction `main` starts in and `open_set_up` sets whatever the system's
+//! language; `direction` turns the showcase right to left.
 
 use gpui::{
     AbsoluteLength, AnyWindowHandle, App, Bounds, DefiniteLength, Entity, Focusable as _, Length,
@@ -74,9 +78,11 @@ use native_theme::icons::IconSetChoice;
 #[path = "../../src/widgets/scene_read.rs"]
 mod scene_read;
 
+mod direction;
 mod icon_alpha;
 mod kit_colours;
 mod kit_toggles;
+mod tooltip_bubble;
 
 #[cfg(feature = "gpui-fast")]
 use scene_read::{PaintedGlyphs, scene_glyphs, scene_paths, scene_shadows};
@@ -192,6 +198,7 @@ fn open_set_up(
 ) -> (Entity<Showcase>, AnyWindowHandle, VisualTestContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
+        gpui_base::LayoutDirection::Ltr.set_global(cx);
         crate::app::init(cx);
         set_up(cx);
     });

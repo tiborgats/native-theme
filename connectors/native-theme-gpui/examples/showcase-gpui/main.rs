@@ -459,6 +459,8 @@ pub(crate) const OVERLAY_ABOUT_TEXT: &str = "overlay-about-text";
 pub(crate) const PREF_REDUCE_MOTION: &str = "pref-reduce-motion";
 pub(crate) const PREF_HIGH_CONTRAST: &str = "pref-high-contrast";
 pub(crate) const PREF_REDUCE_TRANSPARENCY: &str = "pref-reduce-transparency";
+/// The id and debug selector of its switch of the layout direction.
+pub(crate) const PREF_RIGHT_TO_LEFT: &str = "pref-right-to-left";
 
 /// The ids and debug selectors of two Buttons of the Buttons page's variant
 /// row, which `two_buttons_of_different_variants_show_different_infos`
@@ -1256,11 +1258,11 @@ fn main() {
         .with_assets(assets)
         .run(move |cx: &mut App| {
             gpui_kit::init(cx);
-            // Left to right whatever the system's language: the showcase's own
-            // layout -- its pages, side panel, toolbar and status bar -- is
-            // written for that direction, while `gpui_kit::init` takes the
-            // direction from the system's preferred language (gpui-base 0.10.0
-            // `src/layout_direction.rs`, `init`).
+            // Left to right whatever the system's language, as the showcase's
+            // texts are English, while `gpui_kit::init` takes the direction
+            // from the system's preferred language (gpui-base
+            // layout_direction.rs, `init`). The Preferences sheet's "Right to
+            // left" switch turns it (`demo::set_layout_direction`).
             gpui_base::LayoutDirection::Ltr.set_global(cx);
             app::init(cx);
             #[cfg(feature = "svg-rasterize")]
