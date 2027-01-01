@@ -389,6 +389,26 @@ fn with_none_current_every_moving_key_chooses_the_first_enabled_row() {
     }
 }
 
+/// A list that keeps no selection tells its application the row at the press
+/// ([`ListOutput::chosen_by_press`]) and at the click, each in its own pass, and no disabled row.
+#[test]
+fn the_press_and_the_click_each_tell_their_row() -> TestResult {
+    let mut window = Window::new(None);
+    window.disabled.borrow_mut().push(4);
+    window.settle(idle());
+    for (row, told) in [(3, Some(3)), (4, None)] {
+        let at = window.row(row)?.center();
+        for down in [true, false] {
+            window.pass(pointer(at, down));
+            let out = window.out.borrow();
+            let by = (out.chosen_by_press, out.clicked.map(|(row, _)| row));
+            let want = if down { (told, None) } else { (None, told) };
+            assert_eq!(by, want, "row {row}, down {down}");
+        }
+    }
+    Ok(())
+}
+
 /// kde-more.md K274 (6), K276 (3): a press on a disabled row gives the list the focus and leaves
 /// the current row and the selection, selected or not, as does one on the scroll bar; with none
 /// current it makes none current, so that Down then chooses the first row.

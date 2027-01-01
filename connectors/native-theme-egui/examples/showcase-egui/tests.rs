@@ -10767,9 +10767,9 @@ fn wheel(harness: &mut Harness<'_, App>, delta: egui::Vec2) {
 }
 
 /// Review AH, S1: under adwaita, which states no `list.interaction`, the Basic list is
-/// press-only: a left press chooses its row, a right and a middle press choose nothing, a
-/// Ctrl+click on the chosen row leaves it chosen, no key moves the choice, and a press gives no
-/// row the focus.
+/// press-only: a left press chooses its row, before its release, a right and a middle press
+/// choose nothing, a Ctrl+click on the chosen row leaves it chosen, no key moves the choice, and
+/// a press gives no row the focus.
 #[test]
 fn under_adwaita_the_basic_list_is_press_only() -> Result<(), String> {
     let mut harness = open_page_under(Page::Basic, egui::Theme::Light, "adwaita");
@@ -10793,6 +10793,24 @@ fn under_adwaita_the_basic_list_is_press_only() -> Result<(), String> {
     };
     let none = egui::Modifiers::NONE;
     let mut fails = Vec::new();
+    // the press alone, before its release
+    let first = place(&harness, 1).center();
+    harness.hover_at(first);
+    harness.step();
+    for (pressed, before) in [(true, Some(1)), (false, Some(0))] {
+        let chosen = harness.state().demo_state.basic_list;
+        if chosen != before {
+            fails.push(format!("before pressed {pressed}: {chosen:?}"));
+        }
+        harness.event(egui::Event::PointerButton {
+            pos: first,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: none,
+        });
+        harness.step();
+    }
+    harness.run_steps(30);
     let second = place(&harness, 2).center();
     harness.hover_at(second);
     harness.step();

@@ -1342,9 +1342,9 @@ fn key_went_down(input: &egui::InputState, before: egui::Modifiers) -> bool {
 /// egui's move of its focus by Tab or an arrow called off, the rows `disabled` passed over; a Tab
 /// the view leaves ([`Moved::Leaves`]) is left in the input with the keys after it, and egui
 /// moves the focus on, but Ctrl+Tab and Ctrl+Shift+Tab in a `list` of rows, which do nothing and
-/// keep the focus (kde-more.md K293, K363): `cursor` with the item they leave current; whether one moved or chose it,
-/// the row the last one chose and whether Ctrl was held for it, and where a Tab leaves, whether
-/// it is a Shift+Tab. Where the table keeps its selection (`acts`, [`Table::selection`]), what
+/// keep the focus (kde-more.md K293, K363): `cursor` with the item they leave current; whether
+/// one moved or chose it, the row the last one chose and whether Ctrl was held for it, and where
+/// a Tab leaves, whether it is a Shift+Tab. Where the table keeps its selection (`acts`, [`Table::selection`]), what
 /// each key does to it, in their order, and Ctrl+A taken too where several lines may be
 /// selected (`all`).
 fn take_keys(

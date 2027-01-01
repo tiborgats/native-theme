@@ -2015,8 +2015,8 @@ pub(crate) fn list_frame(
 /// ([`LIST_DISABLED`]) and, where the theme states `list.interaction` `QtItemView` (kde-breeze),
 /// its current item, its keys and the selection it keeps, one row at a time. The row
 /// `DemoState::basic_list` holds is told the list where it is not the one the list kept in the
-/// pass before, and read back; where the list keeps no selection, the row clicked is the one
-/// selected. The list takes a height in points, so its rows' is read from the first one laid, as
+/// pass before, and read back; where the list keeps no selection, the row a left press goes down
+/// on is the one selected, or one clicked with no press (an assistive technology's click). The list takes a height in points, so its rows' is read from the first one laid, as
 /// the last pass laid it, and a pass it changed in is laid again.
 fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut egui::Ui) {
     let r = atlas.shown(ui.ctx());
@@ -2078,7 +2078,8 @@ fn list(reg: &mut Registry, state: &mut DemoState, atlas: &OldAtlas, ui: &mut eg
                         state.basic_list = out.selected.first().copied();
                         ui.data_mut(|d| d.insert_temp(kept_id, state.basic_list));
                     } else {
-                        if let Some((row, _)) = out.clicked {
+                        let clicked = out.clicked.map(|(row, _)| row);
+                        if let Some(row) = out.chosen_by_press.or(clicked) {
                             state.basic_list = Some(row);
                         }
                         ui.data_mut(|d| d.remove_temp::<Option<usize>>(kept_id));

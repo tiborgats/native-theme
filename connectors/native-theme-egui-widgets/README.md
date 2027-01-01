@@ -501,11 +501,12 @@ documentation (`Table::selection`) states each rule.
 titles, every part asked as a plain list's, not a table's (kde-breeze: rows of
 24, no grid, an inset rounded highlight; K472, K75, K308), what a row holds
 centred across it, and answered as a `QListWidget` answers it, with the same
-selection modes (rows, one or several, or nothing). Tab and Shift+Tab pass the focus on, as a
-`QListWidget` takes no Tab, and Ctrl+Tab and Ctrl+Shift+Tab do nothing (K293); Home, End, PageDown and PageUp go to the first row,
-the last and a page away (the rows in view less one), nothing where that row is disabled (K271, K275,
-K277); the Menu key asks for the menu at the current row's centre (K300,
-KQ-72.1).
+selection modes (rows, one or several, or nothing). Tab and Shift+Tab pass the
+focus on, as a `QListWidget` takes no Tab, and Ctrl+Tab and Ctrl+Shift+Tab do
+nothing (K293); Home, End, PageDown and PageUp go to the first row, the last
+and a page away (the rows in view less one), nothing where that row is disabled
+(K271, K275, K277); the Menu key asks for the menu at the current row's centre
+(K300, KQ-72.1).
 
 In a disabled `Ui` every part is asked with `DISABLED`, the grid's lines drawn
 in `list.grid_color_disabled`; a title no rule for `DISABLED` colours and no
