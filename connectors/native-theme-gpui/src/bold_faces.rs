@@ -24,13 +24,18 @@ mod tests;
 
 /// The weight a variable family's file is asked for at.
 const REGULAR: u16 = 400;
-/// gpui's `FontWeight::BOLD`.
+/// gpui's `FontWeight::BOLD`, asked for under every theme.
+///
+/// gpui-component's own widgets letter in 500 and 600 too (`font_medium`,
+/// `font_semibold`), which are not asked for: with these two faces alone
+/// gpui takes the regular one for 500 and the bold one for 600 (zed-font-kit
+/// 0.14.1 src/matching.rs, `find_best_match`). A face says its weight to
+/// cosmic-text, which looks in that weight for a letter the family lacks,
+/// and takes another family's face only where it has exactly that weight, or
+/// an axis that reaches it (cosmic-text 0.19 src/font/fallback/mod.rs,
+/// `FontFallbackIter::next_item`): many a family has a bold face, few a 500
+/// or a 600.
 const BOLD: u16 = 700;
-
-/// The weights gpui-component's own widgets letter in (`font_medium`,
-/// `font_semibold`), and bold: with a bold face alone beside the regular
-/// one, gpui takes the nearer of the two for the others.
-const TOOLKIT: [u16; 3] = [500, 600, BOLD];
 
 /// The families looked at in this application, each with the weights asked
 /// for so far.
@@ -39,8 +44,8 @@ struct Asked(BTreeMap<SharedString, BTreeSet<u16>>);
 
 impl Global for Asked {}
 
-/// Gives gpui the weights `r` and gpui-component letter the interface's
-/// family in, where the system has that family as a variable file and no
+/// Gives gpui the bold weight of the interface's family and those `r`
+/// letters in, where the system has that family as a variable file and no
 /// face of that weight. Each weight of a family is asked for once in the
 /// application's life.
 pub(crate) fn provide(r: &ResolvedTheme, cx: &mut App) {
@@ -50,8 +55,7 @@ pub(crate) fn provide(r: &ResolvedTheme, cx: &mut App) {
     });
 }
 
-/// The weights the text of `r`'s typography stands in, and gpui-component's
-/// own.
+/// The weights the text of `r`'s typography stands in, and [`BOLD`].
 fn weights_of(r: &ResolvedTheme) -> BTreeSet<u16> {
     let t = &r.typography;
     [
@@ -69,7 +73,7 @@ fn weights_of(r: &ResolvedTheme) -> BTreeSet<u16> {
     .flatten()
     .chain([&t.body])
     .map(|style| style.weight)
-    .chain(TOOLKIT)
+    .chain([BOLD])
     .collect()
 }
 

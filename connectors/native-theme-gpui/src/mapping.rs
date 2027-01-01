@@ -1462,9 +1462,9 @@ fn accessibility_of(r: &ResolvedTheme) -> AccessibilityPreferences {
 ///
 /// On Linux and FreeBSD, with feature `system-fonts` and official GPUI,
 /// which draws a variable font file at its default weight alone: where the
-/// system has the interface's family as such a file, its medium, semibold and
-/// bold weights and the theme's own are made from it and handed to gpui
-/// (`TextSystem::add_fonts`), once for each in the application's life.
+/// system has the interface's family as such a file, its bold weight and the
+/// theme's own are made from it and handed to gpui (`TextSystem::add_fonts`),
+/// once for each in the application's life.
 ///
 /// # Errors
 ///

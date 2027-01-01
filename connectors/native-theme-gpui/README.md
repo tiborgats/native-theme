@@ -679,12 +679,19 @@ up, and GPUI picks the raster size (`icons::to_image_source` documents it).
   system lacks. Name a family to GPUI yourself through it.
 - **Bold text in a variable font on Linux:** official GPUI draws a font file
   with a weight axis, as GNOME's Adwaita Sans is, at its default weight alone.
-  With feature `system-fonts`, `apply` makes the weights 500, 600 and 700 and
-  those the theme's typography states from the file of the interface's family,
-  once each, and hands them to GPUI (`TextSystem::add_fonts`), where the
-  system has no face of that weight. Their outlines carry no hints, their
-  kerning is the default weight's, and italic text and other families are
-  drawn as GPUI draws them. GPUI Fast draws the weights itself.
+  With feature `system-fonts`, `apply` makes the weight 700 and those the
+  theme's typography states from the file of the interface's family, once
+  each, and hands them to GPUI (`TextSystem::add_fonts`), where the system has
+  no face of that weight. gpui-component's medium text (500) is then drawn in
+  the regular face, as before, and its semibold (600) in the bold one. The
+  outlines carry no hints, the kerning is the default weight's, and italic
+  text and other families are drawn as GPUI draws them. A letter the family
+  lacks (Arabic or Chinese in Adwaita Sans) is looked for in the text's own
+  weight, as GPUI does beside every bold face: a family that has no face of
+  that weight is passed over for another that has the letter, and a fallback
+  font with a weight axis is laid out at that weight and drawn at its default
+  one, so its letters can stand too far apart. GPUI Fast draws the weights
+  itself.
 - **X11 or Wayland:** `display_backend(cx)` names what GPUI draws its windows
   through on Linux, for the context's `display_backend`, as the quick start
   sets it. GNOME gives a program on X11, Xwayland in a Wayland session too, a

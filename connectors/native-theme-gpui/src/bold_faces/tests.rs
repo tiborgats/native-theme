@@ -353,13 +353,15 @@ fn a_family_with_its_own_weights_is_left_alone(base: &mut TestAppContext) {
     assert!(is_laid(drawn, 400), "{drawn:?}");
 }
 
-/// What a theme letters in is asked for beside gpui-component's own weights:
-/// libadwaita's titles stand at 800, and without the theme's they would be
-/// drawn at 700.
+/// What a theme letters in is asked for beside the bold weight: libadwaita's
+/// titles stand at 800, and without the theme's they would be drawn at 700.
+/// The 500 and 600 of gpui-component's own widgets are not: a face of them
+/// would take a letter the family lacks from a family that happens to have
+/// that weight.
 #[test]
 fn a_theme_s_own_weights_are_asked_for() {
     let mut r = Theme::preset(Preset::Adwaita).resolve(&ThemeContext::light());
-    let weights = [REGULAR, 500, 600, BOLD, 800];
+    let weights = [REGULAR, BOLD, 800];
     assert_eq!(weights_of(&r), BTreeSet::from(weights));
     r.typography.body.weight = 300;
     assert!(weights_of(&r).contains(&300));
