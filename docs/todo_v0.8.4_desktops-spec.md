@@ -431,7 +431,7 @@ its field is not taken, gets a `[[not_taken]]` with the reason.
 
 | unit | holds | test | after | batches |
 |---|---|---|---|---|
-| R0 | the release scripts: the comparison with the released API goes out of `check_release.sh` and `ci.yml` (semver, `check_api_compat.py`); a mode that runs only the steps CI does not; the compatibility run starts beside CI, not after it, and `generate_assets_finish.sh` makes it only where the stamp is stale | each script's `--self-test`; both modes run once | - | 1 |
+| R0 | the release scripts: the comparison with the released API goes out of `check_release.sh` and `ci.yml` (semver, `check_api_compat.py`); a mode that runs only the steps CI does not; the compatibility run starts beside CI, not after it, and `generate_assets_finish.sh` makes it only where the stamp is stale | each script's `--self-test`, both modes walked through with a stub for cargo among them; the new mode run for real beside CI at the end of phase 1, on the pushed commit | - | 1 |
 | D0 | `docs/todo.md`: an entry for each of the 122 faults that has none; the changes of class and the closed entries of the open-entries file, but for those that need a trial or a reading at GPUI Kit 1.2.0 (P10); an entry closed for the core alone stays open as gpui's share | `check_known_errors.py --form`; a script finds every item of that file | - | 1 |
 | F1 | the readings of §2.2; one verdict, "stated" or "unstated", per field and platform | rows in the three fact files | - | 3 |
 | F2, F3, F4 | what §7 still lists | rows | the runs | 2 |
