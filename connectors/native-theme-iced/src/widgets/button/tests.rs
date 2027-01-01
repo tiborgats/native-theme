@@ -15,6 +15,7 @@ use crate::widgets::text_line::tests::texts;
 use crate::widgets::tool_bar;
 
 mod circle;
+mod fill_alone;
 mod gtk;
 mod held;
 mod pressed_toggle;
