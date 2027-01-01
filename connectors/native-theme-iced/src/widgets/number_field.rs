@@ -130,12 +130,12 @@ const ICED_AW_WIDTH: f32 = 127.0;
 ///
 /// Under `GtkEntry` too any text may be typed, and nothing is sent until it
 /// is taken: by a step, which goes on from it, by Return or as the field
-/// loses the focus. The number before comes back for text that is no number,
-/// the caret before it; the empty text at Return is the range's smallest
-/// number; a focus by Tab selects the number, a press nothing (GN-89.29). Not
-/// measured, and as under `WinUiTextBox`: a number beyond the range is its
-/// end, one with more digits than the decimals is rounded; and the empty text
-/// brings the number back as the focus leaves and at a step.
+/// loses the focus. Of text that is no number the one it begins with counts,
+/// blanks before it skipped, and where it begins with none, as an empty text,
+/// zero; it is then brought into the range, and the caret stands before it
+/// (GN-89.30). A focus by Tab selects the number, a press nothing (GN-89.29).
+/// Not measured, and as under `WinUiTextBox`: one with more digits than the
+/// decimals is rounded.
 ///
 /// Where the theme states `NsTextField` or no interaction,
 /// typing is checked as
@@ -717,15 +717,17 @@ where
     }
 
     /// The number WinUI's box, or GTK's, has once its text is read (E62,
-    /// E64; GN-89.29): none after an empty text where the application hears
-    /// of it, as WinUI's tells it alone, and the one before, or none still,
-    /// after text that is no number.
+    /// E64; GN-89.29). After text that is no number GTK's has the one it
+    /// begins with, else zero ([`Numbers::begun`]); WinUI's has none after an
+    /// empty text where the application hears of it, and else the one before,
+    /// or none still.
     fn read_late(&self, state: &State<Renderer::Paragraph>) -> Option<T> {
         let Some(draft) = &state.draft else {
             return Some(self.value);
         };
         match self.numbers.read(draft) {
             Reading::Number(number) => Some(number),
+            _ if self.look.gtk => Some(self.numbers.begun(draft)),
             _ if self.on_clear.is_some() && (state.empty || draft.trim().is_empty()) => None,
             _ => Some(self.value),
         }
@@ -759,30 +761,6 @@ where
             self.set(value, state, shell);
         } else {
             self.clear(state, shell);
-        }
-    }
-
-    /// Takes what was typed in GTK's box at Return (GN-89.29): an empty text
-    /// is the range's smallest number, and the caret stands before a number
-    /// that came back for text that was none.
-    fn take_at_return(
-        &mut self,
-        state: &mut State<Renderer::Paragraph>,
-        field: &mut Tree,
-        shell: &mut Shell<'_, Message>,
-    ) {
-        let Some(draft) = &state.draft else {
-            return;
-        };
-        let number = matches!(self.numbers.read(draft), Reading::Number(_));
-        if draft.is_empty() {
-            let [least, _] = self.numbers.ends();
-            self.set(least, state, shell);
-        } else {
-            self.take(state, shell);
-        }
-        if !number {
-            caret_before::<Renderer::Paragraph>(field);
         }
     }
 
@@ -1449,11 +1427,14 @@ where
                 && self.enabled
                 && is_focused::<Renderer::Paragraph>(field)
             {
-                if self.look.gtk {
-                    self.take_at_return(state, field, shell);
-                } else {
-                    self.take(state, shell);
+                let typed = state.draft.is_some();
+                self.take(state, shell);
+                // GTK's caret stands before the number its text was read as
+                // (GN-89.30).
+                if self.look.qt {
                     select_all::<Renderer::Paragraph>(field);
+                } else if typed {
+                    caret_before::<Renderer::Paragraph>(field);
                 }
                 shell.request_redraw();
             }

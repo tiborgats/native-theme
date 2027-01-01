@@ -1,5 +1,5 @@
 //! The number field under `input.interaction` `GtkEntry`, GTK's spin button
-//! (gnome-rows.md GN-89.27 to GN-89.29).
+//! (gnome-rows.md GN-89.27 to GN-89.31).
 
 use native_theme::InputInteraction;
 
@@ -161,10 +161,11 @@ fn the_other_buttons_step_ten_and_go_to_the_end() -> TestResult {
     Ok(())
 }
 
-/// What is typed is sent only as it is taken, at Return, at a step, which
-/// goes on from it, and as the focus leaves; text that is no number gives
-/// way to the number before, the caret before it, and the empty text at
-/// Return to the range's smallest number (GN-89.29). Checked as where no
+/// What is typed is sent only as it is taken, at Return, as the focus leaves
+/// and at a step, which goes on from it (GN-89.29): the number the text
+/// begins with, blanks before it skipped, else zero, brought into the range,
+/// the caret before it (GN-89.30). Read as WinUI's the number before, 42 or
+/// -42, would come back for a text that is none; checked as where no
 /// interaction is stated, each number would be sent as it is typed and the
 /// letter refused.
 #[test]
@@ -180,27 +181,41 @@ fn what_is_typed_is_read_as_it_is_taken() -> TestResult {
     };
     let up: Act = |app| app.key(Named::ArrowUp).map(|_| ());
     let arrow: Act = |app| click_up(app, mouse::Button::Left, None).map(|_| ());
-    for (typed, what, take, value, before) in [
-        ("42", "Return", enter, 42, false),
-        ("42", "the focus gone", leave, 42, false),
-        ("42", "Up", up, 43, true),
-        ("42", "the arrow", arrow, 43, true),
-        ("x", "Return", enter, 20, true),
-        ("x", "the focus gone", leave, 20, false),
-        ("x", "Up", up, 21, true),
-        ("", "Return", enter, 10, true),
+    let down: Act = |app| app.key(Named::ArrowDown).map(|_| ());
+    for (typed, value, range, [read, above, below]) in [
+        ("27", 42, -50..=50, [27, 28, 26]),
+        ("", 42, -50..=50, [0, 1, -1]),
+        ("", 42, 10..=50, [10, 11, 10]),
+        ("", -42, -50..=-10, [-10, -10, -11]),
+        ("", 42, 0..=100, [0, 1, 0]),
+        ("x", 42, -50..=50, [0, 1, -1]),
+        ("x", 42, 10..=50, [10, 11, 10]),
+        ("x", -42, -50..=-10, [-10, -10, -11]),
+        ("427x", 42, -50..=1000, [427, 428, 426]),
+        ("427x9", 42, -50..=1000, [427, 428, 426]),
+        ("x7", 42, -50..=1000, [0, 1, -1]),
+        ("-", 42, -50..=1000, [0, 1, -1]),
+        (" 7", 42, -50..=1000, [7, 8, 6]),
     ] {
-        let what = format!("{typed:?}, {what}");
-        let mut app = App::new(&gtk(), 20, 10..=90, |field| field)?;
-        app.cleared()?;
-        app.typed(typed)?;
-        assert_eq!(app.shown().0, typed, "{what}: it stands");
-        assert!(app.sent().is_empty(), "{what}: not sent as it is typed");
-        take(&mut app)?;
-        assert_eq!(app.value, value, "{what}");
-        assert_eq!(app.shown().0, value.to_string(), "{what}: shown");
-        if before {
-            assert_eq!(caret(&mut app), Some(0), "{what}: the caret");
+        for (by, take, want) in [
+            ("Return", enter, read),
+            ("the focus gone", leave, read),
+            ("Up", up, above),
+            ("the arrow", arrow, above),
+            ("Down", down, below),
+        ] {
+            let what = format!("{typed:?} on {range:?}, {by}");
+            let mut app = App::new(&gtk(), value, range.clone(), |field| field)?;
+            app.cleared()?;
+            app.typed(typed)?;
+            assert_eq!(app.shown().0, typed, "{what}: it stands");
+            assert!(app.sent().is_empty(), "{what}: not sent as it is typed");
+            take(&mut app)?;
+            assert_eq!(app.value, want, "{what}");
+            assert_eq!(app.shown().0, want.to_string(), "{what}: shown");
+            if by != "the focus gone" {
+                assert_eq!(caret(&mut app), Some(0), "{what}: the caret");
+            }
         }
     }
     let mut app = App::new(&kde(), 20, 10..=90, |field| field)?;

@@ -351,6 +351,23 @@ impl<T: FieldNumber> Numbers<T> {
         }
     }
 
+    /// The number GTK's spin button takes of a `text` that is none as a whole
+    /// (gnome-rows.md GN-89.30): the one it begins with, the blanks before it
+    /// skipped, else zero, brought into the range. That a float's goes on
+    /// over the separator, and ends before an exponent, was not measured.
+    pub(super) fn begun(&self, text: &str) -> T {
+        let text = text.trim_start();
+        let whole = past_digits(text.strip_prefix(['+', '-']).unwrap_or(text));
+        let rest = whole
+            .strip_prefix(self.separator)
+            .filter(|_| !T::WHOLE)
+            .map_or(whole, past_digits);
+        match self.read_whenever(text.strip_suffix(rest).unwrap_or(text)) {
+            Reading::Number(number) => number,
+            _ => self.clamped(T::ZERO),
+        }
+    }
+
     /// Whether the range reaches [`GROUPED_FROM`] from zero.
     fn grouped_range(&self) -> bool {
         self.high.past_grouped().0 || self.low.past_grouped().1
@@ -530,6 +547,11 @@ impl<T: FieldNumber> Numbers<T> {
     }
 }
 
+/// `text` from its first character that is no digit on.
+fn past_digits(text: &str) -> &str {
+    text.trim_start_matches(|c: char| c.is_ascii_digit())
+}
+
 /// Whether `text` is an optional `+` or `-`, then digits.
 fn all_digits(text: &str) -> bool {
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
@@ -612,6 +634,33 @@ mod tests {
         let bytes = Numbers::new((5_u8, 200), 1, None, '.').read_late(true);
         for (text, want) in [("300", 200), ("-3", 5), ("7", 7)] {
             assert_eq!(bytes.read(text), Reading::Number(want), "{text:?}");
+        }
+    }
+
+    /// GN-89.30: a text that is no number as a whole is the one it begins
+    /// with, else zero, in the range; a float's own separator is read, no
+    /// exponent is.
+    #[test]
+    fn a_text_begins_with_a_number_or_is_zero() {
+        let whole = Numbers::new((-50, 1000), 1, None, '.').read_late(true);
+        for (text, want) in [
+            ("", 0),
+            ("x", 0),
+            ("x7", 0),
+            ("-", 0),
+            ("427x", 427),
+            ("427x9", 427),
+            (" 7x", 7),
+            ("-7x", -7),
+            ("2.5", 2),
+            ("99999999999999999999x", 1000),
+        ] {
+            assert_eq!(whole.read(text), Reading::Unfinished, "{text:?}");
+            assert_eq!(whole.begun(text), want, "{text:?}");
+        }
+        let tenths = Numbers::new((10.0_f64, 50.0), 0.5, Some(1), ',').read_late(true);
+        for (text, want) in [("", 10.0), ("x", 10.0), ("12,5x", 12.5), ("12,5e1x", 12.5)] {
+            assert_eq!(tenths.begun(text), want, "{text:?}");
         }
     }
 

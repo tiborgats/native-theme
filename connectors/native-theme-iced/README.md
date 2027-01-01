@@ -339,10 +339,10 @@ let controls: Column<'_, Message> = column![
   at its release (GN-89.28); after a step the caret stands before the number
   (GN-89.27), and a part of a wheel's notch changes nothing. Any text may be
   typed, and nothing is sent until a step, Return or the loss of the focus
-  takes it: text that is no number gives way to the number before, the empty
-  text at Return to the range's smallest; Tab into the field selects the
-  number, a press does not (GN-89.29). Not measured, and as under
-  `WinUiTextBox`: a number beyond the range is its end.
+  takes it: the number the text begins with, blanks before it skipped, else
+  zero, as for an empty text, brought into the range, the caret before it
+  (GN-89.30); Tab into the field selects the number, a press does not
+  (GN-89.29).
   Under `WinUiTextBox` (E62 to E66) Up and Down step by one and Page Up and
   Page Down by the number ten, whatever the step, with Control too, and the
   caret then stands at the text's end; an arrow held does not step while the
