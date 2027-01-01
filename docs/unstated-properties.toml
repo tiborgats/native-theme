@@ -894,6 +894,12 @@ reason = "only a source list was read, whose first row lies 10 below its top: th
 
 [[reason]]
 presets = ["macos-*"]
+properties = ["menu_bar.{bar.min_size,bar.padding,bar.stroke,item,item_gap,item_label}"]
+row = 'platform-facts.md "displayed within the system-wide menu bar"'
+reason = "the menu bar is the system's, above the screen, and no application draws it: a toolkit that draws one in its window has no look of AppKit's to take"
+
+[[reason]]
+presets = ["macos-*"]
 properties = ["{list,sidebar}.item_focus"]
 row = "measured/macos-rows.md MAC-30.3, F2F-4.1"
 reason = "no frame is drawn round the current row: the selection's colour shows the focus"
@@ -1212,11 +1218,6 @@ properties = [
   "{tab.tab,text_area.field}.focus",
 ]
 question = "how the mark, the line or the ring is drawn. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
-
-[[open]]
-presets = ["macos-*"]
-properties = ["menu_bar.{bar.min_size,bar.padding,bar.stroke,item,item_gap,item_label}"]
-question = "the system draws the bar above the screen; a toolkit that draws one in the window has nothing to take from it. Each is a line of \"To measure\" in the report of 0.8.4's macOS unit (reports/A4-macos.md), with the control, the state and the probe"
 
 [[open]]
 presets = ["macos-*"]
