@@ -324,13 +324,18 @@ fn a_single_click_confirms_no_row_of_several(base: &mut TestAppContext) {
 
 /// While a searchable List's query has the focus, Down moves the current
 /// row, and Space, Home and Ctrl+A are the text's. Without the rule for a
-/// text field Space would select the current row and never be typed.
+/// text field Space would select the current row and never be typed. A
+/// letter is typed first: the List searches at its first change of text,
+/// a lone space's empty query too, and selects its first row then.
 #[gpui::test]
 fn a_querys_text_keys_stay_its_own(base: &mut TestAppContext) {
     let (cx, state, _) = rows_window_with(base, None, true);
     cx.update(|window, cx| state.update(cx, |list, cx| list.focus(window, cx)));
     redraw(cx);
     redraw(cx);
+    press(cx, "x");
+    redraw(cx);
+    assert_eq!(current(cx, &state), Some(0), "the search's first row");
     press(cx, "down");
     press(cx, "down");
     let at = current(cx, &state).expect("Down makes a row current");
