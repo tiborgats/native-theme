@@ -250,6 +250,52 @@ fn a_line_beside_a_continuous_corner_is_whole_pixels() -> TestResult {
     Ok(())
 }
 
+/// Sides of 1 and a bottom of 2 in a colour of its own beside continuous
+/// corners are whole pixels too, the box's edges on whole ones: at 1.25
+/// one pixel and three, the box from 12.5 to 62.5 and 42.5 drawn on 13 to
+/// 63 and 43; at 1.5 two and three, on 15 to 75 and 51. Laid at their
+/// exact widths each covered a part of the next pixel.
+#[test]
+fn sides_of_their_own_beside_a_continuous_corner_are_whole_pixels() -> TestResult {
+    let black = Model::new(0.0, 0.0, 0.0, 1.0);
+    let blue = Model::new(0.0, 0.0, 1.0, 1.0);
+    let mut part = lined(
+        [1.0, 1.0, 2.0, 1.0],
+        [black, black, blue, black],
+        StrokeAlign::Inside,
+    );
+    part.corners.curve = CornerCurve::Continuous;
+    let look = Look::of(&part, "test", None)?;
+    assert!(look.sides.is_some());
+    for (scale, xs, ys, [thin, thick]) in [
+        (1.25, (13, 63), (13, 43), [1, 3]),
+        (1.5, (15, 75), (15, 51), [2, 3]),
+    ] {
+        for backend in both_renderers() {
+            let drawn = painted(backend, scale, BOUNDS, |renderer| {
+                with_scale(Some(scale), || paint_part(renderer, BOUNDS, &look));
+            })?;
+            let at = format!("{backend} at {scale}");
+            assert_eq!([drawn.xs, drawn.ys], [Some(xs), Some(ys)], "{at}");
+            let fill = drawn.row[40];
+            assert!(fill[2] > 250, "{at}: {fill:?}");
+            let runs = [
+                (&drawn.row, xs, [thin, thin], [0; 3]),
+                (&drawn.column, ys, [thin, thick], [0, 0, 255]),
+            ];
+            for (pixels, (from, to), [near, far], last) in runs {
+                let first = &pixels[from..from + near];
+                assert!(first.iter().all(|p| *p == [0; 3]), "{at}: {first:?}");
+                let inside = &pixels[from + near..to - far];
+                assert!(inside.iter().all(|p| *p == fill), "{at}: {inside:?}");
+                let end = &pixels[to - far..to];
+                assert!(end.iter().all(|p| *p == last), "{at}: {end:?}");
+            }
+        }
+    }
+    Ok(())
+}
+
 /// WinUI's button has a darker bottom edge at rest and one line all round
 /// while pressed: a side of 1 is as many whole pixels in both, 1 at 1.25
 /// and 2 at 1.5, the fill beside it. iced drew the line all round 1.25 and
@@ -276,7 +322,7 @@ fn a_line_all_round_is_as_wide_as_one_with_sides() -> TestResult {
             let of_style = Look::of_style(fill, border, Arc::from([]), align);
             let looks = [Some(of_part), (foot == black).then_some(of_style)];
             for (look, backend) in (looks.iter().flatten())
-                .flat_map(|look| both_renderers().into_iter().map(move |b| (look, b)))
+                .flat_map(|look| both_renderers().iter().map(move |b| (look, *b)))
             {
                 let drawn = painted(backend, scale, bounds, |renderer| {
                     with_scale(Some(scale), || paint_part(renderer, bounds, look));
