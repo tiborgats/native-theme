@@ -80,6 +80,7 @@ mod marks;
 mod menu;
 mod menu_bar_disabled;
 mod menu_keys;
+mod menu_place;
 mod menu_scroll;
 mod menu_width;
 mod mnemonics;

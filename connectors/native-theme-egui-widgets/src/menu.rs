@@ -34,6 +34,7 @@ use crate::{look, marks, reads, scope, text};
 mod current;
 pub(crate) mod mnemonic;
 mod scroll;
+mod title_place;
 
 use current::Bar;
 pub use mnemonic::{AltShortcut, ShortcutPress, alt_shortcut_press, alt_shortcuts};
@@ -622,6 +623,10 @@ fn q_menu_in(ctx: &egui::Context) -> bool {
 /// the theme states `menu.interaction` `QMenu`, its label in `colors.disabled_text` where the
 /// theme states no disabled look of it. With no atlas installed it is egui's own `MenuButton`.
 ///
+/// Its menu opens `menu_bar.menu_offset` from the title's leading edge and its bottom, from right
+/// to left its right edge counted from the title's (kde-more.md K810); where the theme states
+/// none, at egui's place, under the title from its left edge.
+///
 /// Right on a plain row of its menu, or of a submenu in it, opens the menu of the title at its
 /// right, Left on a row of the menu itself the one at its left, round the bar's ends, with the
 /// first row that can be chosen in focus, as a `QMenuBar`'s; with no row in focus they go to
@@ -736,7 +741,7 @@ impl<'a> BarTitle<'a> {
             let right = qt && open && current::right_clicked_on_bar(ui, bar_rect);
             let first = text::next_shape(ui);
             let (response, inner) =
-                text::settled(ui, Some(&words), |ui| MenuButton::new(atoms).ui(ui, add));
+                text::settled(ui, Some(&words), |ui| title_place::show(ui, atoms, r, add));
             if let Some((marked, galley)) = &underlined {
                 marked.underline(ui, r, first, galley, MnemonicLineHost::MenuBarTitle);
             }
@@ -755,13 +760,10 @@ impl<'a> BarTitle<'a> {
             }
             if let Some(shown) = &inner {
                 // on whole device pixels as KDE's Qt puts a popup on X11 (K558), from the place
-                // egui's `MenuButton` lays the menu at (`egui::Popup::menu` under the title), read
+                // egui lays the menu at (under the title, or as `menu_bar.menu_offset` states), read
                 // after it is shown: from this pass's size, where egui's is the last pass's, so
                 // on an axis where the two differ the menu stays where egui put it
-                let laid = egui::Popup::from_response(&response)
-                    .kind(egui::PopupKind::Menu)
-                    .gap(0.0)
-                    .get_popup_rect();
+                let laid = title_place::popup(&response, r).get_popup_rect();
                 if let Some(laid) = laid {
                     let layer = shown.response.layer_id;
                     native_theme_egui::place_popup(ui.ctx(), layer, ui.layer_id(), laid.min);
