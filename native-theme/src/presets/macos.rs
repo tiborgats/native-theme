@@ -3010,10 +3010,12 @@ struct Generation {
     /// How far below the middle of its row the baseline of a menu's heading
     /// lies.
     menu_heading_baseline: f32,
-    /// The plain window's title bar.
+    /// The plain window's title bar, the line under it included: the part's
+    /// last row is the line's.
     title_bar_height: f32,
-    /// Where the line under the title bar lies: in the bar's last row or below
-    /// it.
+    /// Where the bar's fill ends: under the line where AppKit draws it in the
+    /// bar's last row, above the line where it draws it in the first row below
+    /// the bar.
     title_bar_line_align: StrokeAlign,
     /// Where the title stands in the plain window's title bar.
     title_place: TitleAlign,
@@ -3392,9 +3394,10 @@ const MONTEREY: Generation = Generation {
     bar_baseline: 4.0,
     input_baseline: 4.5,
     menu_heading_baseline: 5.0,
-    // `window.title_bar.min_size`: 28 (measured, measured/macos-rows.md F2W-1.1)
-    title_bar_height: 28.0,
-    // `window.title_bar.stroke`: the line is the first row below the bar (measured,
+    // `window.title_bar.min_size`: 29, the bar's 28 and the line's 1 (measured,
+    // measured/macos-rows.md F2W-1.1, F2W-4.4)
+    title_bar_height: 29.0,
+    // `window.title_bar.stroke`: the line is the first row below the 28 (measured,
     // measured/macos-rows.md F2W-4.4, MAC-60.12)
     title_bar_line_align: StrokeAlign::Outside,
     // `window.title_place`: centred (measured, macos.md E14, measured/macos-rows.md F2W-3.1)
@@ -4123,7 +4126,10 @@ const GOLDEN_GATE: Generation = Generation {
     tab_padding_horizontal: 14.0,
     tab_corner_radius: None,
     tab_selected_on_accent: false,
-    // `window.title_bar.stroke`: the line is the first row below the bar (measured,
+    // `window.title_bar.min_size`: 33, the bar's 32, as on macOS 26, and the line's 1 (measured,
+    // measured/macos-rows.md MAC-58.26)
+    title_bar_height: 33.0,
+    // `window.title_bar.stroke`: the line is the first row below the 32 (measured,
     // measured/macos-rows.md MAC-58.26)
     title_bar_line_align: StrokeAlign::Outside,
     // `toolbar.item_gap`: 8 (measured, measured/macos-rows.md MAC-57.16)

@@ -40344,8 +40344,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "light"
 at = "window.title_bar(normal).min_size[1]"
-value = 28.0
-source = "measured/macos-rows.md F2W-1.1, 1.2: the plain window's title bar"
+value = 29.0
+source = "measured/macos-rows.md F2W-1.1, 1.2: the plain window's title bar, 28, and F2W-4.4: the line in the first row below it"
 
 [[entry]]
 row = "macOS E15"
@@ -40353,8 +40353,8 @@ release = "0.8.4"
 preset = "macos-monterey"
 scheme = "dark"
 at = "window.title_bar(normal).min_size[1]"
-value = 28.0
-source = "measured/macos-rows.md F2W-1.1, 1.2: the plain window's title bar"
+value = 29.0
+source = "measured/macos-rows.md F2W-1.1, 1.2: the plain window's title bar, 28, and F2W-4.4: the line in the first row below it"
 
 [[entry]]
 row = "macOS E15"
@@ -78225,3 +78225,81 @@ at = "tab.tab(SELECTED).stroke.bottom.paint"
 context = { contrast = "increased" }
 value = "#0000000e"
 source = "measured/macos-rows.md MAC-60.24: as on the normal level"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "window.title_bar(normal).min_size[1]"
+value = 33.0
+source = "measured/macos-rows.md MAC-58.26: the title bar, 32, and the line in the first row below it"
+
+[[entry]]
+row = "macOS E15"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.title_bar(normal).min_size[1]"
+value = 33.0
+source = "measured/macos-rows.md MAC-58.26: the title bar, 32, and the line in the first row below it"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "light"
+at = "window.title_bar(normal).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#000000"
+source = "measured/macos-rows.md MAC-60.25"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-monterey"
+scheme = "dark"
+at = "window.title_bar(normal).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#959595"
+source = "measured/macos-rows.md MAC-60.25"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "light"
+at = "window.title_bar(normal).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#a6a6a6"
+source = "measured/macos-rows.md MAC-57.31, MAC-58.54"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-tahoe"
+scheme = "dark"
+at = "window.title_bar(normal).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#5f5f5f"
+source = "measured/macos-rows.md MAC-57.31, MAC-58.54"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "light"
+at = "window.title_bar(normal).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#595959"
+source = "measured/macos-rows.md MAC-57.31, MAC-58.54"
+
+[[entry]]
+row = "limits L216"
+release = "0.8.4"
+preset = "macos-golden-gate"
+scheme = "dark"
+at = "window.title_bar(normal).stroke.bottom.paint"
+context = { contrast = "increased" }
+value = "#afafaf"
+source = "measured/macos-rows.md MAC-57.31, MAC-58.54"

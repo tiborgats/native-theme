@@ -5643,9 +5643,12 @@ fn the_caret_the_ring_and_the_context_menu_are_app_kit_s() {
 }
 
 /// The line under the title bar, key or not (F2W-4.4, MAC-60.12, MAC-58.26,
-/// MAC-58.27): in the bar's last row on macOS 26, below the bar on 15 and 27;
-/// without it the bar would run into the content, both of one colour on
-/// macOS 26. A palette's border colours it.
+/// MAC-58.27), stronger under Increase Contrast (MAC-57.31, MAC-60.25), lies
+/// in row 31 of the window on macOS 26, the last of the bar's 32, and in the
+/// first row below the bar on 15 and 27, rows 28 and 32, so the part is one
+/// higher there than the bar; without it the bar would run into the content,
+/// both of one colour on macOS 26, and at the bar's own height the line would
+/// lie a row too high. A palette's border colours it.
 #[test]
 fn a_line_lies_under_the_title_bar() {
     let line = |color: Color, align| {
@@ -5660,28 +5663,70 @@ fn a_line_lies_under_the_title_bar() {
             align,
         )
     };
-    for (preset, scheme, opaque, translucent) in [
-        (Preset::MacosMonterey, Scheme::Light, 0xd0d0d0, 0xc4c4c4),
-        (Preset::MacosMonterey, Scheme::Dark, 0x000000, 0x000000),
-        (Preset::MacosTahoe, Scheme::Light, 0xe6e6e6, 0xe6e6e6),
-        (Preset::MacosTahoe, Scheme::Dark, 0x232323, 0x232323),
-        (Preset::MacosGoldenGate, Scheme::Light, 0xe5e5e5, 0xe5e5e5),
-        (Preset::MacosGoldenGate, Scheme::Dark, 0x2e2e2e, 0x2b2b2b),
+    // The line's row, and its colour with an opaque bar, with a translucent one and under Increase
+    // Contrast.
+    for (preset, scheme, row, [opaque, translucent, increased]) in [
+        (
+            Preset::MacosMonterey,
+            Scheme::Light,
+            28.0,
+            [0xd0d0d0, 0xc4c4c4, 0x000000],
+        ),
+        (
+            Preset::MacosMonterey,
+            Scheme::Dark,
+            28.0,
+            [0x000000, 0x000000, 0x959595],
+        ),
+        (
+            Preset::MacosTahoe,
+            Scheme::Light,
+            31.0,
+            [0xe6e6e6, 0xe6e6e6, 0xa6a6a6],
+        ),
+        (
+            Preset::MacosTahoe,
+            Scheme::Dark,
+            31.0,
+            [0x232323, 0x232323, 0x5f5f5f],
+        ),
+        (
+            Preset::MacosGoldenGate,
+            Scheme::Light,
+            32.0,
+            [0xe5e5e5, 0xe5e5e5, 0x595959],
+        ),
+        (
+            Preset::MacosGoldenGate,
+            Scheme::Dark,
+            32.0,
+            [0x2e2e2e, 0x2b2b2b, 0xafafaf],
+        ),
     ] {
         let align = if preset == Preset::MacosTahoe {
             StrokeAlign::Inside
         } else {
             StrokeAlign::Outside
         };
-        for (blurred, color) in [(false, opaque), (true, translucent)] {
+        for (blurred, contrast, color) in [
+            (false, Contrast::Normal, opaque),
+            (true, Contrast::Normal, translucent),
+            (false, Contrast::Increased, increased),
+            (true, Contrast::Increased, increased),
+        ] {
             for active in [true, false] {
-                let mut ctx = ThemeContext::default().with_scheme(scheme);
+                let mut ctx = ThemeContext::default()
+                    .with_scheme(scheme)
+                    .with_contrast(contrast);
                 ctx.backdrop_blur = blurred;
                 ctx.window_active = active;
+                let at = format!("{preset:?} {scheme:?} {blurred} {contrast:?} {active}");
                 let theme = Theme::preset(preset).resolve(&ctx);
                 let bar = theme.window.title_bar(WindowState::Normal);
-                let want = line(hex(color), align);
-                assert_eq!(bar.stroke, want, "{preset:?} {scheme:?} {blurred} {active}");
+                assert_eq!(bar.stroke, line(hex(color), align), "{at}");
+                // The line is inside the part, its last row.
+                assert_eq!(bar.min_size, [None, Some(row + 1.0)], "{at}");
+                assert_eq!(bar.stroke_inset, None, "{at}");
             }
         }
         let p = distinct_palette(scheme);

@@ -171,6 +171,8 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
     let dialog_rim = lit_top(0xf8f8_f8eb, 0xf6f6_f6e4);
     // `menu.item(HIGHLIGHTED).fill` (measured, measured/macos-rows.md RUNA-1.3)
     let menu_row = Some(srgb8(0x0b82_ffbf));
+    // `window.title_bar.stroke` (measured, measured/macos-rows.md MAC-60.25)
+    let title_bar_line = srgb8(0x0000_00ff);
     SchemeColors {
         // `windowBackgroundColor`, `placeholderTextColor`, `systemRedColor`, `systemOrangeColor`,
         // `systemGreenColor`, `systemBlueColor` (probe-ic, `aqua`)
@@ -253,8 +255,10 @@ pub(super) const MONTEREY_LIGHT: SchemeColors = {
             menu_rim,
             popover_rim,
             dialog_rim,
+            title_bar_line,
             ..translucent::MONTEREY_LIGHT
         },
+        title_bar_line,
         ..light(super::MONTEREY_LIGHT)
     }
 };
@@ -265,6 +269,8 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
     let popover_rim = lit_top(0xd2d2_d2e2, 0xd1d1_d1e3);
     let dialog_rim = lit_top(0xdcdc_dceb, 0xd2d2_d2e2);
     let menu_row = Some(srgb8(0x177b_e4bf));
+    // white at alpha 131/255, which over the window's #242424 gives it
+    let title_bar_line = srgb8(0x9595_95ff);
     SchemeColors {
         background: srgb8(0x3232_32ff),
         placeholder: srgb8(0xffff_ff7f),
@@ -325,8 +331,10 @@ pub(super) const MONTEREY_DARK: SchemeColors = {
             menu_rim,
             popover_rim,
             dialog_rim,
+            title_bar_line,
             ..translucent::MONTEREY_DARK
         },
+        title_bar_line,
         ..dark(super::MONTEREY_DARK)
     }
 };
@@ -337,6 +345,8 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
     let menu_rim = PanelRim::Line(FieldEdge::all(srgb8(0xb6b6_b6ff)));
     let popover_rim = PanelRim::Line(FieldEdge::all(srgb8(0xb9b9_b9ff)));
     let dialog_rim = PanelRim::Line(FieldEdge::all(srgb8(0xb6b6_b6ff)));
+    // `window.title_bar.stroke` (measured, measured/macos-rows.md MAC-57.31, MAC-58.54)
+    let title_bar_line = srgb8(0xa6a6_a6ff);
     SchemeColors {
         contrast_edges: ContrastEdges {
             // (measured, measured/macos-rows.md MAC-57.27)
@@ -399,8 +409,10 @@ pub(super) const TAHOE_LIGHT: SchemeColors = {
             popover_rim,
             dialog_background: srgb8(0xf7f7_f7ed),
             dialog_rim,
+            title_bar_line,
             ..translucent::TAHOE_LIGHT
         },
+        title_bar_line,
         ..glass_light(super::TAHOE_LIGHT)
     }
 };
@@ -410,6 +422,8 @@ pub(super) const TAHOE_DARK: SchemeColors = {
     let menu_rim = PanelRim::Line(FieldEdge::all(srgb8(0xf8f8_f8ff)));
     let popover_rim = PanelRim::Line(FieldEdge::all(srgb8(0xf6f6_f6fe)));
     let dialog_rim = PanelRim::Line(FieldEdge::all(srgb8(0xfafa_fafd)));
+    // #5f5f5f in MAC-57.31's capture, #616161 in MAC-58.54's
+    let title_bar_line = srgb8(0x5f5f_5fff);
     SchemeColors {
         contrast_edges: ContrastEdges {
             control: Some(FieldEdge::all(srgb8(0xffff_ffd3))),
@@ -444,8 +458,10 @@ pub(super) const TAHOE_DARK: SchemeColors = {
             popover_rim,
             dialog_background: srgb8(0x0b0b_0bbd),
             dialog_rim,
+            title_bar_line,
             ..translucent::TAHOE_DARK
         },
+        title_bar_line,
         ..glass_dark(super::TAHOE_DARK)
     }
 };
@@ -499,8 +515,11 @@ pub(super) const GOLDEN_GATE_LIGHT: SchemeColors = SchemeColors {
         popover_rim: lit_ends(0xffff_fff3, 0xfdfd_fded),
         dialog_background: srgb8(0xffff_ffbf),
         dialog_rim: lit_ends(0xffff_fff3, 0xfdfd_fded),
+        title_bar_line: srgb8(0x5959_59ff),
         ..translucent::GOLDEN_GATE_LIGHT
     },
+    // `window.title_bar.stroke` (measured, measured/macos-rows.md MAC-57.31, MAC-58.54)
+    title_bar_line: srgb8(0x5959_59ff),
     ..glass_light(super::GOLDEN_GATE_LIGHT)
 };
 
@@ -538,7 +557,9 @@ pub(super) const GOLDEN_GATE_DARK: SchemeColors = SchemeColors {
         popover_rim: lit_ends(0x7b7b_7bdf, 0x5656_56dc),
         dialog_background: srgb8(0x2424_24d3),
         dialog_rim: lit_ends(0x7b7b_7bdf, 0x5656_56dc),
+        title_bar_line: srgb8(0xafaf_afff),
         ..translucent::GOLDEN_GATE_DARK
     },
+    title_bar_line: srgb8(0xafaf_afff),
     ..glass_dark(super::GOLDEN_GATE_DARK)
 };
