@@ -30,7 +30,9 @@ use crate::{keys, layers, motion, reads, scope, text};
 ///   its height), filled with `switch.track(CHECKED)`'s or `switch.track(NONE)`'s fill. While
 ///   hovered it is filled with `switch.track(HOVER)`'s fill (on a checked switch, read at
 ///   `HOVER|CHECKED`) where a rule for `HOVER` states it: the whole fill it shows, taken as it
-///   is (spec §6, step 2).
+///   is (spec §6, step 2); while pressed, by the pointer or Space, with `switch.track(PRESSED)`'s
+///   (`PRESSED|CHECKED`) where a rule for `PRESSED` states it. The thumb's fill is the one
+///   `switch.thumb` states at the switch's state.
 /// * The thumb is a circle `switch.thumb(CHECKED)`'s minimum width across, in its fill, centred
 ///   on the track's axis, its edge `switch.thumb_inset` from the track's ends where the theme
 ///   states it (K830), else inset `0.5 · (track height − thumb diameter)` from its ends; a
@@ -46,8 +48,8 @@ use crate::{keys, layers, motion, reads, scope, text};
 ///   `context.direction` is `Rtl`, the switch is mirrored: the label at the track's other side, off
 ///   at the right, on at the left.
 /// * The track and the thumb are outlined inside their edges in `switch.track`'s and
-///   `switch.thumb`'s stroke colours, on or off, at rest, under the pointer, with a focus a key
-///   gave and disabled, each at once and as wide as at rest, where the theme states the colour
+///   `switch.thumb`'s stroke colours, on or off, at rest, under the pointer, pressed, with a
+///   focus a key gave and disabled, each at once and as wide as at rest, where the theme states the colour
 ///   and the width; a stroke stated as none is no outline (`docs/platform-facts.md` §2.21).
 /// * The label is in `switch.label`'s colour at the switch's state where the theme states it,
 ///   else in the body text's (`typography.body.color`); hovered and pressed, where no rule
@@ -256,10 +258,15 @@ pub(crate) struct Look {
     /// The hovered on track's whole fill: the theme's stated fill as it is; `None`, the rest
     /// fill.
     pub(crate) hover_checked_background: Option<egui::Color32>,
+    /// The pressed on track's whole fill where a rule for `PRESSED` states it for an on switch;
+    /// `None`, the fill it shows unpressed.
+    pub(crate) pressed_checked_background: Option<egui::Color32>,
     pub(crate) unchecked_background: egui::Color32,
     /// The hovered off track's whole fill, as [`Self::hover_checked_background`] over
     /// `unchecked_background`.
     pub(crate) hover_unchecked_background: Option<egui::Color32>,
+    /// The pressed off track's, as [`Self::pressed_checked_background`].
+    pub(crate) pressed_unchecked_background: Option<egui::Color32>,
     pub(crate) disabled_checked_background: Option<egui::Color32>,
     pub(crate) disabled_unchecked_background: Option<egui::Color32>,
     pub(crate) thumb_background: egui::Color32,
@@ -319,7 +326,8 @@ impl Look {
     /// switch whose treatment an unstated value would keep, so spec §2's one-flag query does
     /// not apply); a hovered track's fill where the theme states it for `HOVER` (read at
     /// `HOVER|CHECKED` on a checked switch, where the query with that flag alone or the one at
-    /// `HOVER|CHECKED` asking it says so, spec §2, `from_state`); the label's colour at `switch.label`, else the body text's
+    /// `HOVER|CHECKED` asking it says so, spec §2, `from_state`), and a pressed one's where it
+    /// states it for `PRESSED`; the label's colour at `switch.label`, else the body text's
     /// (`typography.body.color`), a hovered and a pressed one's at `switch.label(HOVER)` and
     /// `switch.label(PRESSED)` where a rule for that state states it, else egui's own hovered
     /// and pressed label colours ([`Self::hover_text`], [`Self::pressed_text`]), a
@@ -390,11 +398,26 @@ impl Look {
         );
         let hover_unchecked_background =
             reads::ruled_fill(&hover, &hover, "switch.track(HOVER).fill", unmapped);
+        let held = track(WidgetState::PRESSED);
+        let held_on = sw.track(
+            StyleQuery::new(WidgetState::PRESSED | WidgetState::CHECKED)
+                .asking(WidgetState::PRESSED),
+        );
+        let pressed_checked_background = reads::ruled_fill(
+            &held_on,
+            &held_on,
+            "switch.track(PRESSED|CHECKED).fill",
+            unmapped,
+        );
+        let pressed_unchecked_background =
+            reads::ruled_fill(&held, &held, "switch.track(PRESSED).fill", unmapped);
         Some(Self {
             checked_background: checked_background?,
             hover_checked_background,
+            pressed_checked_background,
             unchecked_background: unchecked_background?,
             hover_unchecked_background,
+            pressed_unchecked_background,
             disabled_checked_background,
             disabled_unchecked_background,
             thumb_background: thumb_background?,
@@ -683,6 +706,10 @@ fn switch_ui(
     if checked {
         state |= WidgetState::CHECKED;
     }
+    let lines = match resolved {
+        Some(r) if pressed => Lines::of(r, state.difference(WidgetState::CHECKED)),
+        _ => lines,
+    };
     let part = resolved.map(|r| r.switch.thumb(state));
     let slide = resolved
         .zip(part.as_ref())
@@ -735,24 +762,34 @@ fn switch_ui(
     let radius = to_corner_radius(egui::CornerRadius::ZERO, g.radius);
     register_focus_shape(ui.ctx(), laid.response.id, track, radius);
 
-    let (fill, hover) = match (checked, enabled) {
-        (true, true) => (sw.checked_background, sw.hover_checked_background),
-        (false, true) => (sw.unchecked_background, sw.hover_unchecked_background),
-        (true, false) => (
-            sw.disabled_checked_background
-                .unwrap_or(sw.checked_background),
-            None,
-        ),
-        (false, false) => (
-            sw.disabled_unchecked_background
-                .unwrap_or(sw.unchecked_background),
-            None,
-        ),
+    // The off track's fill and the on one's at the switch's state.
+    let at_state = |rest: egui::Color32, stated: [Option<egui::Color32>; 3]| {
+        let [hover, held, disabled] = stated;
+        match enabled {
+            true => held
+                .filter(|_| pressed)
+                .or(hover.filter(|_| hovered))
+                .unwrap_or(rest),
+            false => disabled.unwrap_or(rest),
+        }
     };
-    let fill = match hover {
-        Some(hover) if hovered => hover,
-        _ => fill,
-    };
+    let off = at_state(
+        sw.unchecked_background,
+        [
+            sw.hover_unchecked_background,
+            sw.pressed_unchecked_background,
+            sw.disabled_unchecked_background,
+        ],
+    );
+    let on = at_state(
+        sw.checked_background,
+        [
+            sw.hover_checked_background,
+            sw.pressed_checked_background,
+            sw.disabled_checked_background,
+        ],
+    );
+    let fill = if checked { on } else { off };
     let (edge, thumb_edge) = lines.at(checked);
     let edge = edge.zip(g.track_border);
     let thumb_edge = thumb_edge.zip(if checked {
@@ -769,7 +806,9 @@ fn switch_ui(
         )
     };
     let thumb = if enabled {
-        rest_thumb
+        part.as_ref()
+            .and_then(|part| reads::fill(part, "switch.thumb(NONE).fill", &mut Vec::new()))
+            .unwrap_or(rest_thumb)
     } else {
         disabled_thumb.unwrap_or(rest_thumb)
     };
@@ -832,22 +871,6 @@ fn switch_ui(
     // While the thumb travels, from the frame it sets off in, the unchecked fill and over it the
     // checked one from the track's leading end to the thumb's far edge (kde-more.md K190); the
     // track's line, as the thumb's, is the switch's own at once.
-    let [off, on] = match enabled {
-        true => [
-            sw.hover_unchecked_background
-                .filter(|_| hovered)
-                .unwrap_or(sw.unchecked_background),
-            sw.hover_checked_background
-                .filter(|_| hovered)
-                .unwrap_or(sw.checked_background),
-        ],
-        false => [
-            sw.disabled_unchecked_background
-                .unwrap_or(sw.unchecked_background),
-            sw.disabled_checked_background
-                .unwrap_or(sw.checked_background),
-        ],
-    };
     let edge = edge.unwrap_or(egui::Stroke::NONE);
     let hidden = egui::Stroke::new(edge.width, egui::Color32::TRANSPARENT);
     let fill = if position != target {

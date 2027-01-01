@@ -737,6 +737,59 @@ fn a_hovered_switch_track_is_its_stated_whole_fill() -> TestResult {
     Ok(())
 }
 
+/// A switch under a held press is drawn in its pressed look: an off track in
+/// `switch.track(PRESSED)`'s fill, an on one in `switch.track(PRESSED|CHECKED)`'s, the thumb in
+/// `switch.thumb(PRESSED)`'s. Without the pressed fills the track stays in its hovered one and the
+/// thumb in its resting one.
+#[test]
+fn a_pressed_switch_is_drawn_in_its_stated_pressed_fills() -> TestResult {
+    let (red, blue, green) = (
+        egui::Color32::from_rgb(255, 0, 0),
+        egui::Color32::from_rgb(0, 0, 255),
+        egui::Color32::from_rgb(0, 255, 0),
+    );
+    let patch = "[[widgets.switch.rules]]\nstates = [\"pressed\"]\n\
+                 track.fill = \"#ff0000\"\nthumb.fill = \"#00ff00\"\n\n\
+                 [[widgets.switch.rules]]\nstates = [\"pressed\", \"checked\"]\n\
+                 track.fill = \"#0000ff\"\n";
+    for (on, want) in [(false, red), (true, blue)] {
+        let ctx = patched_installed(Preset::Adwaita, patch)?;
+        let add = |ui: &mut egui::Ui| ui.add(Switch::new(&mut { on }));
+        let _ = response(&ctx, at(1.0), add);
+        let (_, r) = response(&ctx, at(1.0), add);
+        let track = Parts::of(&r)
+            .unwrap_or_default()
+            .get("track")
+            .ok_or("no track")?;
+        let drawn = |out: &egui::FullOutput| {
+            (
+                painted_rect(&flat(&out.shapes), track).map(|r| r.fill),
+                circles(out).iter().any(|thumb| thumb.fill == green),
+            )
+        };
+        let hover = egui::RawInput {
+            events: vec![egui::Event::PointerMoved(track.center())],
+            ..at(1.0)
+        };
+        let _ = response(&ctx, hover, add);
+        let _ = response(&ctx, at(2.0), add);
+        let (out, r) = response(&ctx, at(3.0), add);
+        assert!(r.hovered(), "on {on}: the switch is not hovered");
+        let (fill, thumb) = drawn(&out);
+        assert!(fill.is_some() && fill != Some(want) && !thumb, "on {on}");
+        let press = egui::RawInput {
+            time: Some(3.0),
+            ..pointer(track.center(), true)
+        };
+        let _ = response(&ctx, press, add);
+        let _ = response(&ctx, at(4.0), add);
+        let (out, r) = response(&ctx, at(5.0), add);
+        assert!(r.is_pointer_button_down_on(), "on {on}: not pressed");
+        assert_eq!(drawn(&out), (Some(want), true), "on {on}");
+    }
+    Ok(())
+}
+
 /// A track with pill corners is rounded by half its shorter side.
 #[test]
 fn a_pill_switch_track_is_rounded_by_half_its_height() -> TestResult {
