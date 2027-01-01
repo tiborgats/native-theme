@@ -234,9 +234,15 @@ impl Moving {
                 self.order = before;
             }
         }
-        let (kept, total) = (self.order.len(), labels.len());
-        self.order.retain(|number| *number < total);
-        self.order.extend(kept..total);
+        // The last places go with the tabs closed, whatever numbers the swaps
+        // left there; a tab opened takes the smallest number no tab has.
+        let total = labels.len();
+        self.order.truncate(total);
+        while self.order.len() < total {
+            let unused = (0..total).find(|number| !self.order.contains(number));
+            let Some(unused) = unused else { break };
+            self.order.push(unused);
+        }
         self.labels = labels;
     }
 
@@ -448,7 +454,7 @@ impl Moving {
 
     /// Whether the tab at `ix` is drawn over the others: the dragged tab,
     /// and the released one while it slides.
-    fn on_top(&self, ix: usize) -> bool {
+    pub(super) fn on_top(&self, ix: usize) -> bool {
         self.drag.is_some_and(|drag| drag.tab == ix) || self.released == Some(ix)
     }
 
@@ -502,17 +508,18 @@ impl Moving {
 }
 
 /// A movable bar's tab in its slot, which it records as laid
-/// ([`Moving::lay`]), drawn `off` px along from it, and over the other tabs
-/// where `over`: painted after the page, in the layer the bar stands in and
-/// under that layer's popups, inside the strip's mask, which gpui's
-/// `deferred` would drop (gpui 0.3.0 and gpui-fast 0.1.25
-/// `src/elements/deferred.rs`).
+/// ([`Moving::lay`]), drawn as far along from it as the drag and the slides
+/// have it at `now` ([`Moving::offset`]), read from the slot this frame
+/// lays, and over the other tabs where `over`: painted after the page, in
+/// the layer the bar stands in and under that layer's popups, inside the
+/// strip's mask, which gpui's `deferred` would drop (gpui 0.3.0 and
+/// gpui-fast 0.1.25 `src/elements/deferred.rs`).
 pub(super) struct Placed {
     tab: Option<AnyElement>,
     moving: Entity<Moving>,
     /// Its index, of how many.
     at: (usize, usize),
-    off: f32,
+    now: Instant,
     over: bool,
 }
 
@@ -526,13 +533,12 @@ impl Placed {
         now: Instant,
         cx: &App,
     ) -> Self {
-        let kept = moving.read(cx);
         Self {
             tab: Some(tab.into_any_element()),
             moving: moving.clone(),
             at,
-            off: kept.offset(at.0, now).unwrap_or_default(),
-            over: kept.on_top(at.0),
+            now,
+            over: moving.read(cx).on_top(at.0),
         }
     }
 }
@@ -574,18 +580,21 @@ impl Element for Placed {
     ) {
         let (ix, total) = self.at;
         let (left, width) = (f32::from(bounds.left()), f32::from(bounds.size.width));
-        self.moving
-            .update(cx, |moving, _| moving.lay(ix, total, left, width));
+        let now = self.now;
+        let off = self.moving.update(cx, |moving, _| {
+            moving.lay(ix, total, left, width);
+            moving.offset(ix, now).unwrap_or_default()
+        });
         if self.over {
             if let Some(tab) = self.tab.take() {
                 let offset = window.element_offset();
-                let at = point(px(f32::from(offset.x) + self.off), offset.y);
+                let at = point(px(f32::from(offset.x) + off), offset.y);
                 let mask = window.content_mask();
                 let priority = crate::widgets::popup::priority().saturating_sub(1);
                 window.defer_draw(tab, at, priority, Some(mask));
             }
         } else if let Some(tab) = self.tab.as_mut() {
-            window.with_element_offset(point(px(self.off), px(0.0)), |window| {
+            window.with_element_offset(point(px(off), px(0.0)), |window| {
                 tab.prepaint(window, cx);
             });
         }
@@ -972,8 +981,11 @@ mod tests {
         assert_eq!([0, 1, 2].map(|ix| left.number(ix)), [0, 1, 2]);
     }
 
-    /// Tabs closed and opened keep every number once, those of the tabs
-    /// swapped before included: two tabs of one number would share a focus.
+    /// Tabs closed and opened after a swap: the tabs that stay keep their
+    /// numbers, a tab opened takes one that is free, and no two tabs have
+    /// the same: a tab of another number loses its focus, two of one number
+    /// would share it. Cut by the number, not by the place, "b" would take
+    /// the number of "a" closed.
     #[test]
     fn the_numbers_stay_one_to_a_tab() {
         let mut moving = q64();
@@ -983,8 +995,8 @@ mod tests {
         assert_eq!(swaps, vec![(0, 1)]);
         moving.shows(labels(&["b", "a", "c"]));
         moving.shows(labels(&["b"]));
-        assert_eq!(moving.number(0), 0);
+        assert_eq!(moving.number(0), 1, "b keeps its own");
         moving.shows(labels(&["b", "d", "e"]));
-        assert_eq!([0, 1, 2].map(|ix| moving.number(ix)), [0, 1, 2]);
+        assert_eq!([0, 1, 2].map(|ix| moving.number(ix)), [1, 0, 2]);
     }
 }

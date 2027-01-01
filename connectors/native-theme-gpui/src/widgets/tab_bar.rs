@@ -1025,7 +1025,9 @@ type TabReorder = Rc<dyn Fn(usize, usize, &mut Window, &mut App)>;
 /// The focus is gpui-base's `Tabs` list's, one tab stop that Tab enters on
 /// the selected tab. A left click on an enabled tab activates and focuses
 /// it, as gpui-base's `Tab` does (gpui-base 0.12.0 `src/tabs.rs:196-207`); a
-/// right or a middle press moves no focus. Left, Right, Home and End move
+/// right or a middle press moves no focus. Under `tab.interaction`
+/// `QTabBar` (kde-breeze) the left press activates it, before the release
+/// (kde-more.md K976). Left, Right, Home and End move
 /// the focus alone, round from one end to the other, as gpui-base's `Tabs`
 /// does, but where the theme states a focus indicator for a selected tab
 /// and none for an unselected one (kde-breeze), whose platform has no
@@ -1178,14 +1180,18 @@ impl TabBar {
     /// gpui-component's bar stands in, its own `TabBar::on_reorder`, which
     /// moves a tab at the drop.
     ///
-    /// `handler` is called with the dragged tab's index and the index it
-    /// moves to, a neighbour's, each time the two swap places, as
-    /// `QTabBar::tabMoved` is: the application moves its tab there, and the
-    /// selected index with it, before the bar is drawn again; a bar whose
-    /// labels do not follow ends the drag, every tab in its slot.
+    /// `handler` is called with the dragged tab's index, `from`, and the
+    /// index it moves to, `to`: the application removes its tab at `from`
+    /// and inserts it at `to`, and keeps its selected index on the same tab,
+    /// before the bar is drawn again. Under `QTabBar` it is called each time
+    /// the dragged tab and a neighbour swap places, as `QTabBar::tabMoved`
+    /// is, `to` always that neighbour's index, and a bar whose labels do not
+    /// follow ends the drag, every tab in its slot; from gpui-component's
+    /// bar `to` may be any index, `from` itself among them.
     ///
     /// A left press on a tab makes it current at the press, through
-    /// [`on_click`](Self::on_click) (kde-more.md K976, K1175). Once the
+    /// [`on_click`](Self::on_click) (kde-more.md K976, K1175), which a press
+    /// on the tab already selected does not call. Once the
     /// pointer has moved more than `timings.drag_threshold_px` from the
     /// press, as the Manhattan length (gpui's own 2 px where the theme
     /// states none), the tab follows the pointer across, drawn over the
@@ -1331,6 +1337,12 @@ impl TabBar {
     /// Called with the index of the tab clicked, after the bar has asked for
     /// that tab to be scrolled into view on the next frame
     /// ([`track_scroll`](Self::track_scroll)).
+    ///
+    /// With the mouse that is at the release, on the tab pressed; under
+    /// `tab.interaction` `QTabBar` (kde-breeze), on every bar that is not
+    /// disabled, at the left press, before the release, wherever the pointer
+    /// goes until then (kde-more.md K976). There a press on the tab already
+    /// selected calls nothing; under every other rule a click on it does.
     #[must_use]
     pub fn on_click(mut self, handler: impl Fn(&usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(handler));
@@ -1346,9 +1358,10 @@ impl TabBar {
     /// moving to a tab, from a key or a press, asks the handle to scroll that
     /// tab into view too; where the press focuses the tab, the strip has
     /// scrolled to it by the time the handler runs, and on a click with no
-    /// handler. Under `tab.interaction` `QTabBar` a press on a bar that has no
-    /// focus focuses nothing (kde-more.md K1009), so there a click with no
-    /// handler reveals nothing. A
+    /// handler. Under `tab.interaction` `QTabBar` the handler runs at the press,
+    /// before any focus moves, and a press on a bar that has no focus focuses
+    /// nothing (kde-more.md K1009), so there a click with no handler reveals
+    /// nothing. A
     /// reveal the handler asks for itself still replaces the bar's, and a
     /// handler that reorders or removes tabs reveals whichever tab is then at
     /// that index. Under [`wrap`](Self::wrap) the tabs do not scroll, so a
@@ -1520,16 +1533,21 @@ impl RenderOnce for TabBar {
                 .clone()
         });
         let view = window.current_view();
-        // A drag moves the tabs where the application lets it and the theme
-        // states `QTabBar`'s drag (`on_reorder`). Its tabs' slides, those
-        // ended forgotten, and the number each tab's kept state goes by, its
-        // index until a swap moves it (`drag::Moving`).
-        let movable = self.on_reorder.is_some()
-            && !disabled
-            && !self.wrap
+        // A left press makes the tab current where the theme states
+        // `QTabBar`'s rules (kde-more.md K976), else a click does.
+        let by_press = !disabled
             && ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
                 r.tab.interaction == Some(native_theme::TabInteraction::QTabBar)
-                    && r.tab.layout != Some(native_theme::TabLayout::GtkNotebook)
+            });
+        // A drag moves the tabs where the application lets it under the same
+        // rules (`on_reorder`). Its tabs' slides, those ended forgotten, and
+        // the number each tab's kept state goes by, its index until a swap
+        // moves it (`drag::Moving`).
+        let movable = by_press
+            && self.on_reorder.is_some()
+            && !self.wrap
+            && ThemeSource::of(cx).is_some_and(|ThemeSource::Next(r)| {
+                r.tab.layout != Some(native_theme::TabLayout::GtkNotebook)
             });
         let now = cx.background_executor().now();
         let moving = window.use_keyed_state(format!("{}-moving", self.id), cx, |_, _| {
@@ -1942,7 +1960,10 @@ impl RenderOnce for TabBar {
                 let on_click = self.on_click.clone();
                 let scroll = scroll.clone();
                 let number = numbers.get(ix).copied().unwrap_or(ix);
-                let pressed = movable.then(|| (moving.clone(), on_click.clone(), scroll.clone()));
+                let pressed = by_press.then(|| {
+                    let moving = movable.then(|| moving.clone());
+                    (moving, on_click.clone(), scroll.clone())
+                });
                 let is_selected = ix == selected;
                 // A selected tab that curves out at its feet has no bottom edge,
                 // so nothing is inset from its bottom side.
@@ -2274,8 +2295,8 @@ impl RenderOnce for TabBar {
                     })
                     .when_some(on_click, |tab, on_click| {
                         tab.on_click(move |event, window, cx| {
-                            // A movable bar's tab was chosen at the press.
-                            if movable && matches!(event, gpui::ClickEvent::Mouse(_)) {
+                            // The press chose the tab.
+                            if by_press && matches!(event, gpui::ClickEvent::Mouse(_)) {
                                 return;
                             }
                             scroll.scroll_to_item(ix);
@@ -2283,23 +2304,33 @@ impl RenderOnce for TabBar {
                             on_click(&ix, window, cx)
                         })
                     })
-                    // A movable bar's left press: the tab current at the press
-                    // (kde-more.md K976, K1175), and the press a drag may
-                    // start from (`drag::follow`), in the capture phase:
-                    // gpui-base's `Tab` ends the press's bubble.
+                    // `QTabBar`'s left press: the tab current at the press
+                    // (kde-more.md K976, K1175) and, in a movable bar, the
+                    // press a drag may start from (`drag::follow`), in the
+                    // capture phase: gpui-base's `Tab` ends the press's
+                    // bubble.
                     .when_some(pressed, |tab, (moving, on_click, scroll)| {
                         tab.capture_any_mouse_down(move |event, window, cx| {
                             if event.button != gpui::MouseButton::Left {
                                 return;
                             }
-                            let at = (f32::from(event.position.x), f32::from(event.position.y));
-                            moving.update(cx, |moving, _| moving.press(ix, at));
-                            cx.notify(view);
+                            if let Some(moving) = &moving {
+                                let at = (f32::from(event.position.x), f32::from(event.position.y));
+                                moving.update(cx, |moving, _| moving.press(ix, at));
+                                cx.notify(view);
+                            }
                             if let Some(on_click) = on_click.as_ref().filter(|_| !is_selected) {
                                 scroll.scroll_to_item(ix);
+                                cx.notify(view);
                                 on_click(&ix, window, cx);
                             }
                         })
+                    })
+                    // The tab drawn over the others keeps the pointer from
+                    // those under it: no press chooses them and none is
+                    // lit (K1175).
+                    .when(moving.read(cx).on_top(ix), |tab| {
+                        tab.block_mouse_except_scroll()
                     })
                     .when_some(tab.selector, |tab, selector| {
                         tab.debug_selector(|| selector)
