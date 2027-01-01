@@ -601,6 +601,12 @@ pub(crate) struct ButtonSource {
     pub primary_active_background: Option<Layer>,
     pub primary_hover_label: Option<Color>,
     pub primary_active_label: Option<Color>,
+    /// The primary button's own disabled fill and label, and whether that
+    /// fill is another than its own at rest by its gradient
+    /// ([`other_disabled_gradient`](Self::other_disabled_gradient)).
+    pub primary_disabled_background: Option<Color>,
+    pub primary_disabled_label: Option<Color>,
+    pub primary_other_disabled_gradient: bool,
     pub default_background: Option<Color>,
     pub default_label: Option<Color>,
     pub default_border_color: Option<Line>,
@@ -657,10 +663,15 @@ impl ButtonSource {
         (over(self.hover_background), over(self.active_background))
     }
 
-    /// The source of the primary button: its own borders in place of the
-    /// plain ones.
+    /// The source of the primary button: its own fill and label at rest and
+    /// disabled, and its own borders, in place of the plain ones.
     fn primary(self) -> Self {
         Self {
+            background: self.primary_background,
+            label: self.primary_label,
+            disabled_background: self.primary_disabled_background,
+            disabled_label: self.primary_disabled_label,
+            other_disabled_gradient: self.primary_other_disabled_gradient,
             border: self.primary_border,
             hover_border_color: self.primary_hover_border_color,
             pressed_border_color: self.primary_pressed_border_color,
@@ -1120,8 +1131,9 @@ pub(crate) fn class_button(
                 )
             }
             Status::Disabled => {
-                // The disabled pair is the push button's, so that button's
-                // rest tells whether it is one of its own.
+                // The disabled pair is that of the button `source` describes
+                // (the push button's where the theme states the class none),
+                // so that button's rest tells whether it is one of its own.
                 let (plain, plain_label, _) = source.at_rest(theme);
                 let (fill, label, idle_label) = match source.disabled_background {
                     Some(_) => (
@@ -1223,13 +1235,16 @@ fn stated_class_button(
     }
 }
 
-/// [`crate::styles::button_default`] of what it reads.
+/// [`crate::styles::button_default`] of what it reads, `off` with the
+/// disabled default button's fill and border in place of the plain one's.
 pub(crate) fn button_default_from(
     b: &ButtonSource,
+    off: &ButtonSource,
 ) -> impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<> {
     use iced_widget::button::{Status, Style};
 
     let plain = button_from(b);
+    let off = button_from(off);
     let primary = button_primary_from(b);
 
     let fill = b.default_background;
@@ -1265,7 +1280,7 @@ pub(crate) fn button_default_from(
                     ..style
                 }
             }
-            Status::Disabled => plain(theme, Status::Disabled),
+            Status::Disabled => off(theme, Status::Disabled),
         }
     }
 }

@@ -1597,6 +1597,51 @@ fn the_primary_button_paints_its_stated_hovered_and_pressed_fill_and_label() -> 
     Ok(())
 }
 
+/// The disabled primary button is filled and lettered as windows-11 states
+/// it, AccentFillColorDisabled and TextOnAccentFillColorDisabled, and the
+/// disabled default button filled as kde-breeze states it, each another than
+/// the plain button's disabled pair, which stood in their place.
+#[test]
+fn a_disabled_primary_and_default_button_take_their_own_fill() -> TestResult {
+    use iced_widget::button::Status;
+    use native_theme::ButtonQuery;
+    let off = WidgetState::DISABLED;
+    for ctx in [ThemeContext::light(), ThemeContext::dark()] {
+        let r = Theme::preset(Preset::Windows11).resolve(&ctx);
+        let primary = super::button_primary(&r)?(&to_theme(&r)?, Status::Disabled);
+        let asked = ButtonQuery::primary().state(off);
+        let (own, plain) = (r.button.body(asked), r.button.body(off));
+        assert_ne!(own.fill, plain.fill, "{:?}", ctx.scheme);
+        assert_eq!(
+            primary.background,
+            Some(Background::Color(fill(&own, "fill")?)),
+            "{:?}",
+            ctx.scheme
+        );
+        assert_eq!(
+            primary.text_color,
+            text_color(&r.button.label(asked), "label")?,
+            "{:?}",
+            ctx.scheme
+        );
+
+        let r = Theme::preset(Preset::KdeBreeze).resolve(&ctx);
+        let default = super::button_default(&r)?(&to_theme(&r)?, Status::Disabled);
+        let (own, plain) = (
+            r.button.body(off | WidgetState::DEFAULT),
+            r.button.body(off),
+        );
+        assert_ne!(own.fill, plain.fill, "{:?}", ctx.scheme);
+        assert_eq!(
+            default.background,
+            Some(Background::Color(fill(&own, "fill")?)),
+            "{:?}",
+            ctx.scheme
+        );
+    }
+    Ok(())
+}
+
 /// kde-breeze states its accent fill at rest for the primary button hovered
 /// and pressed too (kde.md D25; kde-more.md K193, K418: Breeze's hover
 /// changes only the pen), so both states paint the fill at rest, not iced's

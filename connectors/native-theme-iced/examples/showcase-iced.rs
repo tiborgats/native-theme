@@ -19098,7 +19098,8 @@ fn disabled_buttons_info(state: &State) -> String {
     let pair = format!(
         "{}, {}",
         if disabled_fill {
-            "button.body(DISABLED).fill with button.label(DISABLED).color, for every class"
+            "button.body(DISABLED).fill with button.label(DISABLED).color, for the primary and \
+             the danger class as their own variant's query answers"
         } else {
             "where no rule states button.body(DISABLED).fill, the primary and danger classes \
              keep their own pair, the plain button its own fill with \

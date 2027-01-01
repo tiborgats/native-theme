@@ -154,7 +154,6 @@ fn every_other_button_draws_its_statuses_gradients() -> TestResult {
     r.button.disabled_opacity = Some(0.5);
     let theme = to_theme(&r)?;
     let [rest, hovered, held, disabled] = gradients.map(|(_, top, foot)| both(top, foot, |c| c));
-    let halved = both(TOP, FOOT, |c| old::faded(c, 0.5));
 
     let primary = super::super::button_primary(&r)?;
     let [flat, flat_on] = [
@@ -172,12 +171,16 @@ fn every_other_button_draws_its_statuses_gradients() -> TestResult {
         Status::Disabled,
     ];
     let shown = |style: button::Style| style.background.and_then(stops);
-    // The disabled primary button is the plain one's fill, which adwaita
-    // states none of, so its own at rest, faded; a flat button has no fill
-    // at rest, and a disabled one is drawn unchecked.
+    // A flat button has no fill at rest, and a disabled one is drawn
+    // unchecked.
     assert_eq!(
         statuses.map(|status| shown(primary(&theme, status))),
-        [rest.clone(), hovered.clone(), held.clone(), halved],
+        [
+            rest.clone(),
+            hovered.clone(),
+            held.clone(),
+            disabled.clone()
+        ],
         "primary"
     );
     assert_eq!(

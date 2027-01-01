@@ -11,7 +11,7 @@ use native_theme::{
 
 use super::super::fill_color;
 use super::super::ramp::Ramp;
-use super::{HELD, asking, flat, flat_checked};
+use super::{HELD, asking, disabled_default, flat, flat_checked};
 use crate::toolkit::styles::{self as old, ICED_DISABLED_BUTTON_ALPHA, SegmentedFade};
 
 /// A fill's gradient, where it is one, beside the colour a style gives in
@@ -83,10 +83,15 @@ impl ButtonShown {
     }
 
     /// Disabled, as `old::disabled_button` fades it: the disabled fill
-    /// `off` where a rule states one, as stated where it is not `rest`'s,
-    /// else `idle`, the button's own at rest.
-    fn disabled(r: &ResolvedTheme, off: &PartStyle, rest: &PartStyle, idle: &Shown) -> Shown {
-        let stated = r.button.body(WidgetState::DISABLED);
+    /// `off` where a rule states one for `stated`, the part of the button's
+    /// kind in `DISABLED`, as stated where it is not `rest`'s, else `idle`,
+    /// the button's own at rest.
+    fn disabled(
+        r: &ResolvedTheme,
+        (stated, off): (&PartStyle, &PartStyle),
+        rest: &PartStyle,
+        idle: &Shown,
+    ) -> Shown {
         let off = (stated.from_state.contains(PartStated::FILL)).then_some(off);
         match (off, r.button.disabled_opacity) {
             (Some(off), Some(opacity)) if same_fill(off, rest) => {
@@ -101,20 +106,20 @@ impl ButtonShown {
     /// The plain button's.
     pub(super) fn plain(r: &ResolvedTheme) -> Self {
         let body = |state: WidgetState| r.button.body(state);
-        let rest = body(WidgetState::NONE);
-        let off = Self::disabled(r, &body(WidgetState::DISABLED), &rest, &Shown::of(&rest));
-        Self::new(|state| Shown::of(&body(state)), off)
+        Self::with_its_disabled(r, body)
     }
 
-    /// The primary button's; its disabled fill is the plain one's.
+    /// The primary button's.
     pub(super) fn primary(r: &ResolvedTheme) -> Self {
-        let body = |state| r.button.body(ButtonQuery::primary().state(state));
-        let off = Self::disabled(
-            r,
-            &r.button.body(WidgetState::DISABLED),
-            &r.button.body(WidgetState::NONE),
-            &Shown::of(&body(WidgetState::NONE)),
-        );
+        Self::with_its_disabled(r, |state| {
+            r.button.body(ButtonQuery::primary().state(state))
+        })
+    }
+
+    /// Those of a button whose part in a state, `DISABLED` too, is `body`'s.
+    fn with_its_disabled(r: &ResolvedTheme, body: impl Fn(WidgetState) -> PartStyle) -> Self {
+        let (rest, off) = (body(WidgetState::NONE), body(WidgetState::DISABLED));
+        let off = Self::disabled(r, (&off, &off), &rest, &Shown::of(&rest));
         Self::new(|state| Shown::of(&body(state)), off)
     }
 
@@ -125,9 +130,13 @@ impl ButtonShown {
         if !own.from_state.contains(PartStated::FILL) {
             return Self::primary(r);
         }
+        let rest = r.button.body(WidgetState::NONE);
+        let alone = r.button.body(WidgetState::DISABLED);
+        let off = disabled_default(r);
         Self {
             rest: Shown::of(&own),
             hovered: Shown::of(&own),
+            disabled: Self::disabled(r, (&alone, &off), &rest, &Shown::of(&rest)),
             ..Self::plain(r)
         }
     }
@@ -176,7 +185,8 @@ impl ButtonShown {
         let on = WidgetState::CHECKED;
         let parts = |state| [b.body(on), b.body(ButtonQuery::new(on | state).asking(on))];
         let [off, rest] = Self::toggle_parts(r);
-        let off = Self::disabled(r, &off, &rest, &Shown::of(&rest));
+        let alone = b.body(WidgetState::DISABLED);
+        let off = Self::disabled(r, (&alone, &off), &rest, &Shown::of(&rest));
         Self::on(r, parts, off)
     }
 

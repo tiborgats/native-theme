@@ -129,6 +129,7 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
     let pressed = b.body(WidgetState::PRESSED);
     let default = b.body(WidgetState::DEFAULT);
     let primary = b.body(ButtonQuery::primary());
+    let primary_off = b.body(ButtonQuery::primary().state(WidgetState::DISABLED));
     let c = &r.colors;
     let checked_background =
         state_fill_of(&b.body(WidgetState::CHECKED), "button.body(CHECKED).fill")?;
@@ -195,7 +196,7 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
             "button.body(DISABLED).stroke.color",
         )?,
         primary_disabled_border_color: state_line(
-            &b.body(ButtonQuery::primary().state(WidgetState::DISABLED)),
+            &primary_off,
             "button.body(DISABLED; variant=Primary).stroke.color",
         )?,
         // A checked toggle's own strokes, which [`button_toggle`] reads alone.
@@ -218,6 +219,15 @@ fn button_source(r: &ResolvedTheme) -> Mapped<ButtonSource> {
             &b.label(ButtonQuery::primary().state(WidgetState::PRESSED)),
             "button.label(PRESSED; variant=Primary).color",
         )?,
+        primary_disabled_background: state_fill_of(
+            &primary_off,
+            "button.body(DISABLED; variant=Primary).fill",
+        )?,
+        primary_disabled_label: state_text_color(
+            &b.label(ButtonQuery::primary().state(WidgetState::DISABLED)),
+            "button.label(DISABLED; variant=Primary).color",
+        )?,
+        primary_other_disabled_gradient: other_gradient(&primary_off, &primary),
         default_background: state_fill_of(&default, "button.body(DEFAULT).fill")?,
         default_label: state_text_color(
             &b.label(WidgetState::DEFAULT),
@@ -750,7 +760,10 @@ pub(crate) fn toolbar_button_undimmed(
 /// `button::primary` paints it (`button.rs:598-610`): the pair's `strong`
 /// fill while hovered, its `base` fill while pressed, and its label in both.
 ///
-/// Disabled, it is outlined in
+/// Disabled, it is filled in `button.body(DISABLED; variant=Primary).fill`
+/// and lettered in `button.label(DISABLED; variant=Primary).color` where a
+/// rule states that fill for `DISABLED`, one that names no variant too, else
+/// in its pair at rest, faded; outlined in
 /// `button.body(DISABLED; variant=Primary)`'s stroke where a rule states it
 /// for `DISABLED` (windows-11: none), else in the one at rest, faded as the
 /// fill is.
@@ -775,6 +788,8 @@ pub fn button_primary(
 /// Where the theme states no fill of its own for the default button, it is
 /// [`button_primary`] in every state: the default button is the primary one
 /// on macOS and Windows (`docs/platform-facts.md` §2.3).
+/// Where it states one, a disabled default button is the disabled plain one
+/// in the theme's fill and stroke for `button.body(DISABLED|DEFAULT)`.
 ///
 /// # Errors
 ///
@@ -787,7 +802,26 @@ pub fn button_default(
 ) -> Mapped<
     impl Fn(&Theme, iced_widget::button::Status) -> iced_widget::button::Style + Clone + use<>,
 > {
-    Ok(ButtonShown::of_default(r).with(old::button_default_from(&button_source(r)?)))
+    let source = button_source(r)?;
+    let alone = r.button.body(WidgetState::DISABLED);
+    let off = disabled_default(r);
+    let disabled = ButtonSource {
+        disabled_background: flagged(&alone, &off, PartStated::FILL, |p| {
+            fill(p, "button.body(DISABLED|DEFAULT).fill")
+        })?,
+        disabled_border_color: flagged(&alone, &off, PartStated::STROKE, |p| {
+            line_or_none(p, "button.body(DISABLED|DEFAULT).stroke.color")
+        })?,
+        other_disabled_gradient: other_gradient(&off, &r.button.body(WidgetState::NONE)),
+        ..source
+    };
+    Ok(ButtonShown::of_default(r).with(old::button_default_from(&source, &disabled)))
+}
+
+/// The body of a disabled default button, asked for `DISABLED`.
+fn disabled_default(r: &ResolvedTheme) -> PartStyle {
+    let both = WidgetState::DISABLED | WidgetState::DEFAULT;
+    (r.button).body(ButtonQuery::new(both).asking(WidgetState::DISABLED))
 }
 
 /// The platform's own destructive button, for `button(..).style(..)`.
