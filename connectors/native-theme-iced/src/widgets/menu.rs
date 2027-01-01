@@ -4841,8 +4841,13 @@ where
             self.close_all(layout, cursor, renderer, clipboard, shell);
             return;
         }
-        // While the keys lead, the pointer at rest opens and closes nothing.
+        // While the keys lead, the pointer at rest opens and closes nothing,
+        // and the button let go of ends its press all the same.
         if self.wait.keyed.is_some() && !self.wait.focused.apart {
+            if press::ends(event) {
+                self.wait.press.end();
+                shell.request_redraw();
+            }
             self.inner.as_overlay_mut().update(
                 event,
                 layout,
