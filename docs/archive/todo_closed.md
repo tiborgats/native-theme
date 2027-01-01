@@ -12252,3 +12252,75 @@ From docs/todo_v0.8.4_open-entries.md, whose item each names in quotes; none had
   *Closed 2027-01-01, fixed; the 0.8.4 sorting:* the classes are changed in the commit that adds this line: backlog
       2878 is `[wish]` and backlog 3622 `[toolkit]`; 5295, 5631, L125 and L61 keep `[error 0.8.4]`, each with its unit
       (P7, E2, I1, E1).
+
+### Closed items from The parity script, the checks and the documents (unit S5, 2027-01-01)
+
+- [x] [error 0.8.4] egui-widgets and iced: their sources and READMEs cite draft probe numbers (`KQ-n.m`) where
+      kde-more.md has K rows; the tables at each section's end of kde-more.md map them. Crate: egui-widgets, iced;
+      size M; checked: counted at v0.8.3; unit: S5; sorted as "pending (234) draft probe numbers"; release in the
+      sorting: 0.8.4.
+  *Closed 2027-01-01, fixed; unit S5 of 0.8.4:* every draft number a table of kde-more.md maps is its K row now, in
+      the sources, the tests and the READMEs of both connectors, in the two files of the kde-breeze preset and in
+      docs/value-findings.toml; the sources' tables give no row for `KQ-W-1` to `KQ-W-7`, which iced's menu and
+      limits.md name still. gpui's are the entry above this one in docs/todo.md.
+- [x] [error 0.8.4] limits.md, the row L218: a sentence on reduced motion is out of date. Crate: docs; size S;
+      checked: the file at v0.8.3; unit: S5; sorted as "pending (265) limits L218", "pending (265) text of limits L218
+      (gpui share)"; release in the sorting: 0.8.4.
+  *Closed 2027-01-01, fixed; unit S5 of 0.8.4:* the row says that the stripes of gpui, iced and egui-widgets stand
+      still or move under reduced motion as each theme states, and names the tests.
+- [x] [error 0.8.4] limits.md, the row L20: one word is wrong. Crate: docs; size S; checked: the file at v0.8.3; unit:
+      S5; sorted as "pending (435) limits L20"; release in the sorting: 0.8.4.
+  *Closed 2027-01-01, fixed; unit S5 of 0.8.4:* the class is U: the flat buttons are upstream's, and backlog 2990 is
+      `[toolkit]`. The pending list does not say which word was meant; this is the one its source contradicts.
+- [x] [error 0.8.4] limits.md has no row for gpui-component's own `Input` and `Select`, whose disabled text,
+      placeholder, ring and arrow are the kit's (what is left of exceptions 769, 813 and 831); the README has the
+      sentence. Crate: docs; size S; checked: the files at v0.8.3; unit: S5; sorted as "pending (370) no limits row
+      for gpui-component's own Input and Select", "pending (370) limits row for the kit's Input and Select"; release
+      in the sorting: 0.8.4.
+  *Closed 2027-01-01, fixed; unit S5 of 0.8.4:* limits.md, "gpui-component's own text field and drop-down
+      (2027-01-01)", three rows.
+
+### Closed items from KDE: what a Qt application under Breeze shows that native-theme does not (issue #4) (unit S5, 2027-01-01)
+
+- [x] [error 0.8.4] (backlog 2184) **macOS: the button's hover fill.** `docs/platform-facts.md`'s
+      `button.hover_background` macOS cell gives a measured 'subtle CoreUI highlight'
+      on 14–15 and ❓ on 26, while the parked facts record that hover draws nothing on a
+      macOS 26 push button (`docs/facts/macos/state-models.toml:1-3` at `78ee0efd`, OS
+      probe run 40969040283). Re-read both and correct the cell.
+  *Closed 2027-01-01, fixed; unit S5 of 0.8.4:* the cell says that hover draws nothing, on macOS 14 to 26 (macos.md
+      row 8).
+
+### Closed items from Values the v0.7.1 gap map found against their sources (unit S5, 2027-01-01)
+
+- [x] [error 0.8.4] (backlog 2358) **GNOME, more "(none)" cells libadwaita states.** `platform-facts.md:1600`
+      spinner `min_diameter` (16), `:1601` spinner `stroke_width` (radius ÷ 8, AdwSpinner),
+      `:1639` segmented `separator_width` (1 px, `_misc.scss:20-23`), `:1641` segmented
+      `border.corner_radius` (9); `:1061` gives a reason (":backdrop handles this") for a
+      rule libadwaita does not have.
+  *Closed 2027-01-01, fixed; unit S5 of 0.8.4:* §2.23 `min_diameter` and `stroke_width` (gnome.md 1.34), §2.25
+      `separator_width` and `border.corner_radius` (gnome.md 1.54), and the reason with `:backdrop` is gone.
+
+### Closed items from Documentation audit of 0.7.1: what needs more than a text edit (unit S5, 2027-01-01)
+
+- [x] [error 0.8.4] (backlog 5714) Public widget docs in the gpui connector (`checkbox.rs`,
+      `progress.rs`, `slider.rs`, `switch.rs`, `spinner.rs`) cite
+      `docs/archive/todo_gpui-widgets-spec.md` §2.x, a plan a user cannot use:
+      the reasons in words.
+  *Closed 2027-01-01, fixed; unit S5 of 0.8.4:* each look says in words what gpui-component's own control draws
+      itself, which no theme reaches.
+
+### Evidence: index rows and run READMEs (2026-11-25; closed by unit S5, 2027-01-01)
+
+- [x] [error 0.8.4] (backlog 6032) `docs/evidence/README.md` has no index row for os-probe runs 45512794102,
+      45242497701, 45252258079, 45345116763 and 45456990497, and ios-host run 45516795085; the
+      READMEs of runs 45230061151, 45210835145 and 45214606115 still say their PNGs are kept in
+      the folder, where `CAPTURES.sha256` now stands in for them.
+  *Closed 2027-01-01, fixed; unit S5 of 0.8.4:* every kept run has its index row in docs/evidence/README.md, and the
+      READMEs of the runs whose PNGs are not in the tree say so.
+
+### Closed items from Limits: README.md, native-theme/README.md, native-theme-build and the crates' first pages (unit S5, 2027-01-01)
+
+- [x] [error 0.8.4] (limits L150) native-theme README, Platform readers: `macos-monterey` "verified on 12 to
+      15". Untrue: it was verified on 14 and 15; no run had a Mac with 12 or 13. Crate: docs; size S; checked:
+      detect/generation.rs: "verified on 14.8.9 and 15.7.9"; rationale §1.3; release in the sorting: 0.8.4.
+  *Closed 2027-01-01, fixed; unit S5 of 0.8.4:* the README says "measured on 14 and 15".

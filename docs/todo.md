@@ -494,6 +494,8 @@ not look for one.
       (windows.md D23, a CHOICE; D49 is fixed already); ios-13's disabled slider track (ios.md 26) is 0.8.5's.
       And the GNOME colour cells of `docs/platform-facts.md` §2.1.3 and §2.1.4, which state no value (gnome.md,
       *Wrong `docs/platform-facts.md` cells (GNOME column)*): their libadwaita 1.10.0 values first, then the preset.
+      *2027-01-01 (unit S5 of 0.8.4):* the GNOME cells of §2.1.3 and §2.1.4 state their libadwaita 1.10.0 values. The
+      preset's are units G1, G3 and W1.
 
 ### Disabled: presets that state both mechanisms
 
@@ -1730,11 +1732,6 @@ offscreen, `docs/evidence/breeze-offscreen/2026-11-13/`.
       (`[light.button] min_width_px`, `[dark.button] min_width_px`); the padding of 6 is
       right: the 7 px once measured between the border line and the text ("OK" at Noto
       Sans 10 pt, 84 × 34, measured) counts from the line's outer edge.
-- [ ] [error 0.8.4] (backlog 2184) **macOS: the button's hover fill.** `docs/platform-facts.md`'s
-      `button.hover_background` macOS cell gives a measured 'subtle CoreUI highlight'
-      on 14–15 and ❓ on 26, while the parked facts record that hover draws nothing on a
-      macOS 26 push button (`docs/facts/macos/state-models.toml:1-3` at `78ee0efd`, OS
-      probe run 40969040283). Re-read both and correct the cell.
 - [ ] [error 0.8.4] (backlog 2189) **gpui showcase: the toggle that is on claims a hover and press look it
       does not paint.** `demo::toggle_button`
       (`connectors/native-theme-gpui/examples/showcase-gpui/demo.rs:9166-9202` at
@@ -1847,6 +1844,8 @@ KColorScheme 8bb948c4, to be re-pinned to the release tags `platform-facts.md` u
       *0.7.2 (2026-11-17):* (4) is fixed: the check box's radius is 6 in the facts
       (`docs/platform-facts.md` §2.5 `border.corner_radius`) and in adwaita's preset; the
       radio stays round. The other items stay open.
+      *2027-01-01 (unit S5 of 0.8.4):* the cells of docs/platform-facts.md hold the values of gnome.md for (1) to
+      (10); the presets and the reader are left, unit G3 last.
 - [ ] [error 0.8.5] (backlog 2318) **Material.** Compose Material 3 states a text selection colour, `primary`
       at `TextSelectionBackgroundOpacity` (`compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MaterialTheme.kt:276-287`
       at androidx 1e677685), where `platform-facts.md` §2.1.3 and §2.4 say "(none)".
@@ -1854,6 +1853,8 @@ KColorScheme 8bb948c4, to be re-pinned to the release tags `platform-facts.md` u
       elevation 8 and a 1 px stroke, where `platform-facts.md` §2.26 says "border only".
       (2) Learn's *Content layout and spacing* (updated 2026-10-14) publishes the gaps
       §2.20 marks "(none)".
+      *2027-01-01 (unit S5 of 0.8.4):* the cells of §2.20 and §2.26 hold Learn's distances and windows.md's card row;
+      the preset is unit W1's.
 
 The gap map's cross-check (pass 2, 2026-10-28) found more; `platform-facts.md` lines are at
 caeddd6b, each platform file's *Cross-check* section has the detail.
@@ -1887,11 +1888,8 @@ caeddd6b, each platform file's *Cross-check* section has the detail.
       WinUI's TextBox template has no read-only and no invalid state
       (`TextBox_themeresources.xaml:255-291`): settles W1-033. The layout cells
       (`:1503-1506`) are the first Windows entry's (2).
-- [ ] [error 0.8.4] (backlog 2358) **GNOME, more "(none)" cells libadwaita states.** `platform-facts.md:1600`
-      spinner `min_diameter` (16), `:1601` spinner `stroke_width` (radius ÷ 8, AdwSpinner),
-      `:1639` segmented `separator_width` (1 px, `_misc.scss:20-23`), `:1641` segmented
-      `border.corner_radius` (9); `:1061` gives a reason (":backdrop handles this") for a
-      rule libadwaita does not have.
+      *2027-01-01 (unit S5 of 0.8.4):* (2) is done: §2.4 `disabled_background` says that the template has no read-only
+      and no invalid state, and the layout cells are corrected. Left is (1), unit W3.
 - [ ] [error 0.8.5] (backlog 2363) **Material has a scrollbar.** Compose Material 3 draws one
       (`Scrollbar.kt`, `NonInteractiveScrollbarDefaults` at `:119-148`, androidx
       1e677685), against `platform-facts.md:1304-1311` and the gap map's "M3 has no
@@ -2544,54 +2542,37 @@ datum from its row, every other preset `None`. A table's footer has no datum: Qt
 
 ### iced: claims read in Qt's and KDE's code, not measured (2026-12-24)
 
-- [ ] [measure 0.8.4] (KDE K243) native-theme-iced: under rule D10 the connector cites no Qt, KDE or Kirigami
-      source; these claims of its code were read there and no K row states them, so each wants a probe (core to
-      batch them). (1) `NumberField`: a touchpad's scroll counts 12 of a notch's 120 parts for each logical pixel
-      (`NOTCH_PIXELS`, Wayland; K243 read a high-resolution wheel's parts adding up, not a touchpad); the room
-      of 4 beside the widest number is 2 for the caret and 2 a line edit keeps (`TEXT_ROOM`; K161 reads the 60
-      it makes at 0 to 100, not the split); the width is made for at most 18 characters of a range's ends
-      (`WIDEST`); typed text is judged as `QSpinBox` and `QDoubleSpinBox` judge it beyond K336's "4x" (the
-      signs, group separators and where they are taken, `GROUPED_FROM` 1000, the decimals, an intermediate
-      text), a number rounded to the decimals and a digit past them refused (`NumberField::decimals`), and an
-      exponent read (`decimal`: `e` or `E`, a sign, a digit at least; `1e2` pasted is 100). (2) `fade::mix`: `KColorUtils::mix` clamps each channel to 0 to 1 and gives a transparent colour
-      where the mixed alpha is not above 0 (K199 reads the mix premultiplied). (3) Qt's `QEasingCurve` follows
-      Penner's `easeInOutSine` and `easeInOutQuad`, and its `easeOutExpo` is 1.001 (1 - 2^(-10t)). (4) A
-      table's Page Up and Page Down measure from the selected row's rectangle less its grid line (`key_target`;
-      K296 and K472 read the pages, not a case where the line decides the row: rows 30 high in a view 299 high,
-      Page Up from row 20, row 10 with the grid, 11 without), from the row's last pixel row one above its foot
-      (`QT_RECT_BOTTOM`). (5) A bar's menus (`widgets::menu`): one
-      current row, drawn pressed while the button is down whichever row the press went down on; a release
-      over another row that acts acts and closes the menus, over a separator or a disabled row nothing, over
-      no row closes them without acting, from a submenu to its parent closes them, into an open submenu
-      nothing; a press of any button or a finger outside every open menu and the bar closes them up to the
-      bar and goes no further (K705 and K706 read a context menu's, not a bar's). (6) `TabBar`: a held arrow
-      key's repeats move as presses (K231 reads the presses); the wheel's whole lines choose the tab before or
-      after, stopping at the ends, not swapped from right to left, kept at an end where turned up or down, a
-      touchpad's pixels scrolling the strip; a press chooses a tab at the press, not at the release. (7)
-      `Table`: a click on a header sorts only where the release falls on the section pressed. (8) The expander's
-      header (`Button::expander_header`): Space toggles it at the key's press, not its release; a press of any
-      pointer button toggles it at the press and gives it no focus, its release doing nothing; Tab alone gives it
-      the focus (K201 reads its focus line, not its keys or presses). Crate:
-      native-theme (facts), iced; size M;
-      checked: the coordinator's D10 grep at origin/v0.8.3-iced (19 sites) and the other `qtbase v` citations
-      of the crate, each replaced by its K row where one states the claim (K177, K178, K243, K251, K256,
-      K271, K296, K472, platform-facts.md §2.21) or softened to this entry (iced round 45); review 45's M3
-      sites (iced round 46): Escape in a field and in a spin box to K264, K359 and K270, a wheel's notch to
-      K243, the table's keys to K271 and K296, the decimals, the exponent, `QT_RECT_BOTTOM`, the tab bar's
-      wheel and press and the header's release softened to this entry; the egui review's `Class::method` grep
-      (iced round 46): the expander header's press and Space softened to (8), the fade's mix test to (2). Run: a
-      probe of
-      `QSpinBox` under a touchpad on Wayland and at range ends of 19 and more characters, typed text with
-      signs, separators, decimals and exponents; `KColorUtils::mix` at alpha 0 and with channels out of
-      range; the three curves sampled; K296's table at 299 high from row 20 with the grid on and off; a
-      bar's menu pressed and released over each kind of row and pressed outside; a tab bar's held arrow key,
-      its wheel and a touchpad over it, and a press on a tab; a header pressed on one section and released on
-      another; a `KCollapsibleGroupBox` given Space, Tab and a press of each pointer button; release in the
-      sorting: 0.8.3.
-      *Retagged 2026-12-27* (no probe or measurement for 0.8.3: scope ruling 2026-12-27). Probes Q47 and Q48 settled
-      several items (K1081 to K1083, K1090, K1091, K975, K976), whose citations in the iced code are not brought to
-      those rows yet; with no row: the touchpad's angle delta (K1081, not settled), `QEasingCurve`, the table's Page
-      keys with the grid line, the header's release on another section.
+- [ ] [unknown] (KDE K243) native-theme-iced: under rule D10 the connector cites no Qt, KDE or Kirigami source. These
+      claims of its code were read there, no row of kde-more.md states them, and no probe ran for them. The numbers
+      are those its comments name. (1) `NumberField`: a touchpad's scroll counts 12 of a notch's 120 parts for each
+      logical pixel (`NOTCH_PIXELS`; K1081: the angle delta alone steps, and what a real touchpad gives was not
+      settled); the room of 4 beside the widest number is 2 for the caret and 2 a line edit keeps (`TEXT_ROOM`; K161
+      reads the 60 it makes at 0 to 100, not the split); the width is made for at most 18 characters of a range's ends
+      (`WIDEST`); typed text beyond K336's "4x": the signs, an unfinished text and an exponent (`decimal`: `e` or `E`,
+      a sign, a digit at least; `1e2` pasted is 100); a number set by code rounded to the decimals
+      (`NumberField::decimals`). (2) `fade::mix`: `KColorUtils::mix` clamps each channel to 0 to 1 and gives a
+      transparent colour where the mixed alpha is not above 0 (K199 reads the mix premultiplied). (3) Qt's
+      `QEasingCurve` follows Penner's `easeInOutSine` and `easeInOutQuad`, and its `easeOutExpo` is 1.001 (1 -
+      2^(-10t)). (4) A table's Page Up and Page Down measure from the selected row's rectangle less its grid line
+      (`key_target`; K296 and K472 read the pages, not a case where the line decides the row: rows 30 high in a view
+      299 high, Page Up from row 20, row 10 with the grid, 11 without), from the row's last pixel row one above its
+      foot (`QT_RECT_BOTTOM`). (5) A bar's menus (`widgets::menu`): one current row, drawn pressed while the button is
+      down whichever row the press went down on; a release over another row that acts acts and closes the menus, over
+      a separator or a disabled row nothing, over no row closes them without acting, from a submenu to its parent
+      closes them, into an open submenu nothing; a press of any button or a finger outside every open menu and the bar
+      closes them up to the bar and goes no further (K705 and K706 read a context menu's, not a bar's). (6) `TabBar`:
+      the wheel kept by the strip at an end where turned up or down, and passed on where turned sideways. (7) `Table`:
+      a click on a header sorts only where the release falls on the section pressed. Crate: native-theme (facts),
+      iced; size M; checked: the coordinator's D10 grep at origin/v0.8.3-iced and the egui review's `Class::method`
+      grep (iced rounds 45 and 46). Run: a probe of `QSpinBox` under a touchpad on Wayland and at range ends of 19 and
+      more characters, typed text with signs and exponents; `KColorUtils::mix` at alpha 0 and with channels out of
+      range; the three curves sampled; K296's table at 299 high from row 20 with the grid on and off; a bar's menu
+      pressed and released over each kind of row and pressed outside; the wheel over a tab bar at its ends; a header
+      pressed on one section and released on another; release in the sorting: none.
+      *Class changed 2027-01-01 ([measure 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md, and unit
+      S5):* measured since, so no longer listed, and cited in the code by its row: group separators (K827, K1082,
+      K1083), the decimals typed and pasted (K1078), the wheel's remainder (K1081), a held arrow on a tab bar (K975),
+      its press (K976), its wheel and a touchpad over it (K937), the expander header's keys, presses and focus (K928).
 
 
 ### Model: a part's clip on whole device pixels (2026-12-24)
@@ -3207,6 +3188,8 @@ connectors/native-theme-gpui/README.md*.
       *Class changed 2027-01-01 ([error 0.8.4] before; the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* still so
       in gpui-component 1.2.0. The kit's `Input` letters its placeholder in the muted colour, with no setter;
       `widgets::TextField` draws the theme's. The limits row it needs is unit P10's.
+      *2027-01-01 (unit S5 of 0.8.4):* limits.md records it, "gpui-component's own text field and drop-down
+      (2027-01-01)".
 - [ ] [toolkit] (backlog 3108) the focus ring's width. `focus_ring_style` draws the ring 3px wide at
       half the `ring` colour's alpha from two module consts
       (`styled.rs:11-12`), so the platform's `focus_ring_width` -- modelled,
@@ -5562,20 +5545,6 @@ a picture shows it and the code was not read for it.
 - [ ] [error 0.8.4] gpui: its sources cite draft probe numbers (`KQ-n.m`) where kde-more.md has K rows; the tables at
       each section's end of kde-more.md map them. Crate: gpui; size S; checked: counted at v0.8.3; unit: T7; sorted as
       "pending (234) draft ids `KQ-`"; release in the sorting: 0.8.4.
-- [ ] [error 0.8.4] egui-widgets and iced: their sources and READMEs cite draft probe numbers (`KQ-n.m`) where
-      kde-more.md has K rows; the tables at each section's end of kde-more.md map them. Crate: egui-widgets, iced;
-      size M; checked: counted at v0.8.3; unit: S5; sorted as "pending (234) draft probe numbers"; release in the
-      sorting: 0.8.4.
-- [ ] [error 0.8.4] limits.md, the row L218: a sentence on reduced motion is out of date. Crate: docs; size S;
-      checked: the file at v0.8.3; unit: S5; sorted as "pending (265) limits L218", "pending (265) text of limits L218
-      (gpui share)"; release in the sorting: 0.8.4.
-- [ ] [error 0.8.4] limits.md, the row L20: one word is wrong. Crate: docs; size S; checked: the file at v0.8.3; unit:
-      S5; sorted as "pending (435) limits L20"; release in the sorting: 0.8.4.
-- [ ] [error 0.8.4] limits.md has no row for gpui-component's own `Input` and `Select`, whose disabled text,
-      placeholder, ring and arrow are the kit's (what is left of exceptions 769, 813 and 831); the README has the
-      sentence. Crate: docs; size S; checked: the files at v0.8.3; unit: S5; sorted as "pending (370) no limits row
-      for gpui-component's own Input and Select", "pending (370) limits row for the kit's Input and Select"; release
-      in the sorting: 0.8.4.
 
 ---
 
@@ -6575,20 +6544,20 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       rationale's C13).
 ### Limits: README.md, native-theme/README.md, native-theme-build and the crates' first pages
 
-- [ ] [error 0.8.4] (limits L150) native-theme README, Platform readers: `macos-monterey` "verified on 12 to
-      15". Untrue: it was verified on 14 and 15; no run had a Mac with 12 or 13. Crate: docs; size S; checked:
-      detect/generation.rs: "verified on 14.8.9 and 15.7.9"; rationale §1.3; release in the sorting: 0.8.4.
 - [ ] [measure 0.8.4] (limits L152) native-theme README, Platform readers: Windows 10 gets `windows-11`, with
       a diagnostic. Whether WinUI 3 draws the same on Windows 10 was not read. Crate: native-theme; size S;
       checked: Source to read: Windows App SDK's notes on Windows 10 (corners, fonts). CI has no Windows 10
       machine; release in the sorting: 0.8.4.
-- [ ] [error 0.8.4] (limits L154) native-theme README, Preset: `material-3` and `ios-13` have no reader; SF
+- [ ] [error 0.8.5] (limits L154) native-theme README, Preset: `material-3` and `ios-13` have no reader; SF
       Symbols load on macOS alone. The README says both "are chosen explicitly", but `Preset::detect` gives
       them on Android and iOS. And on iOS the detected icon set is SF Symbols, which load on macOS alone, so
       an application has no system icons there. The settings are backlog.md 5463, 5464. Crate: native-theme;
       size L; checked: preset.rs `detect`; detect/icon_theme.rs; `SfSymbolsLoader::load`. The icons may need
       new `unsafe`: look for a safe call first (class corrected 2026-12-14); release in the sorting:
       0.8.4+0.8.5.
+      *Class changed 2027-01-01 ([error 0.8.4] before; unit S5 of 0.8.4):* the README says now that `Preset::detect()`
+      gives both on Android and iOS, and that iOS has no system icons. Left is iOS's half, 0.8.5's by this entry's own
+      sorting.
 ### Limits: ROADMAP.md
 
 - [ ] [error 0.8.4] (limits L172) Upstream receivers: A TextView's rule takes the border's colour. The line in
@@ -7441,6 +7410,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       connector's field hands the colour at twice its alpha (`widgets::TextField`), and the key is gone from
       `docs/showcase-exceptions.toml`; what is left is the kit's own `Input`, which halves a disabled text's colour
       with no setter.
+      *2027-01-01 (unit S5 of 0.8.4):* limits.md records it, "gpui-component's own text field and drop-down
+      (2027-01-01)".
 - [ ] [toolkit] (exceptions 775) `rest@adwaita:basic.text_inputs.focused.border` and 1 more: gpui draws
       its own border and 3 px ring round a focused field, not the theme's inset ring. Upstream, workaround
       possible: `Input::focus_bordered(false)` and our own ring, as our other widgets draw it (not tried).
@@ -7456,6 +7427,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `widgets::TextField` draws the theme's line and ring, and adwaita's key is gone from
       `docs/showcase-exceptions.toml`; what is left is the kit's own `Input` and its ring. Unit K3 looks at the
       connector's own ring of a focused field under adwaita, which was not looked at for this sorting.
+      *2027-01-01 (unit S5 of 0.8.4):* limits.md records it, "gpui-component's own text field and drop-down
+      (2027-01-01)".
 - [ ] [error 0.8.4] (exceptions 782) `adwaita:basic.text_inputs.focused.text.text` and 2 more: the check is
       blind here: since a blinking caret may be caught on or off, the focused field's text colour is compared
       under no preset. A caret held still for a capture would end it. Size S; checked: reason and keys read;
@@ -7477,6 +7450,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       value but reports no place for it, so the check cannot compare it. Size S; checked: reason read, not
       re-read at 0.13.0. Goes with the trigger of our own (docs/todo.md, lines 3055 and 3564); release in the
       sorting: 0.8.4.
+      *2027-01-01 (unit S5 of 0.8.4):* limits.md records it, "gpui-component's own text field and drop-down
+      (2027-01-01)".
 - [ ] [error 0.8.4] (exceptions 819) `basic.drop_down.trigger.arrow.present`: as 813, the arrow. Size S;
       checked: as 813; release in the sorting: 0.8.4.
 - [ ] [error 0.8.5] (exceptions 825) `material-3:basic.drop_down.trigger.arrow.x`: material-3 leaves the
@@ -7494,6 +7469,8 @@ and release `-` write down in the row what was tried and are `[toolkit]`.
       `Select` without `widgets` keeps the muted arrow, which no limits.md row records apart from 813's.
       *Retagged 2026-12-27* (older than 0.8.3: present at v0.8.2; scope ruling 2026-12-27). `widgets::DropDown` is
       built (test `the_focused_arrow_turns_with_the_pointer`); gpui-component's own `Select` is left.
+      *2027-01-01 (unit S5 of 0.8.4):* limits.md records it, "gpui-component's own text field and drop-down
+      (2027-01-01)".
 - [ ] [error 0.8.5] (exceptions 843) `basic.segmented.control.w` and 13 more, material-3's part: material-3 states no
       padding of a segment above and below, so the control differs per toolkit. KDE's part is built and closed
       (docs/archive/todo_closed.md, *Closed items from Showcase exceptions: the parity groups*). Size M; checked:
@@ -7978,6 +7955,8 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       dropdown row read.
       *2027-01-01 (the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* unit I1: the row and the panel of a
       drop-down apart; the sentence of `docs/platform-facts.md` §2.16 is unit S5's.
+      *2027-01-01 (unit S5 of 0.8.4):* §2.16 is "Popover" alone, and its KDE cell says that Breeze fills a combo box's
+      list with the menu's panel (K131). Left is unit I1's part.
 
 ### Documentation audit of 0.7.1: what needs more than a text edit
 - [ ] [error 0.8.4] (backlog 5693) `menu.border.corner_radius` means two things: KDE's is a hovered
@@ -8001,10 +7980,6 @@ under *Closed items from M7 close (2026-10-16): items carried to M8, M9a and the
       `gpui-fast` bound as a row: `compat.rs`'s
       `the_readme_states_the_manifest_floors` accepts only its fixed list of four
       crates and `rust-version`; the bound is a sentence under the table.
-- [ ] [error 0.8.4] (backlog 5714) Public widget docs in the gpui connector (`checkbox.rs`,
-      `progress.rs`, `slider.rs`, `switch.rs`, `spinner.rs`) cite
-      `docs/archive/todo_gpui-widgets-spec.md` §2.x, a plan a user cannot use:
-      the reasons in words.
 
 ### egui showcase: the command palette's highlight does not follow the pointer
 - [ ] [error 0.8.4] (backlog 5720) The egui showcase's command palette moves its highlighted row only by the keys (`command_palette`, `palette_highlight` and `PaletteState::selected` in `connectors/native-theme-egui/examples/showcase-egui/chrome.rs` at 5de1f8b1); gpui-component's `Command` also moves it to the row under the pointer (each enabled row's `on_hover` calls `select`, gpui-component 0.8.0 `src/command/state.rs:854-858`; `select`, `:534-551`, highlights without scrolling). With the pointer resting on the palette, egui paints the hovered row's hover fill beside the highlighted row, so two rows can look marked where gpui marks one. A known parity gap that M9-119 did not ask for (M9c T11 review, *Parity: hover*; the controller's ruling of 2026-10-24). A fix needs "the pointer moved this pass and is over a row", so a resting pointer does not override the arrow keys, one more writer of `PaletteState::selected` and a kittest that moves the pointer.
@@ -8316,13 +8291,6 @@ docs/todo_v0.8.5_phones-spec.md), each value read twice, and where named on the 
       #ffffff). Settle by a glyph-masked read of the dot, as the disabled toolbar item's label
       needs.
       *2027-01-01 (the 0.8.4 sorting, docs/todo_v0.8.4_open-entries.md):* unit M1, with macOS 18.
-
-### Evidence: index rows and run READMEs (2026-11-25)
-
-- [ ] [error 0.8.4] (backlog 6032) `docs/evidence/README.md` has no index row for os-probe runs 45512794102,
-      45242497701, 45252258079, 45345116763 and 45456990497, and ios-host run 45516795085; the
-      READMEs of runs 45230061151, 45210835145 and 45214606115 still say their PNGs are kept in
-      the folder, where `CAPTURES.sha256` now stands in for them.
 
 ### gpui Widget Info: swatches for a part's own focus ring (2026-11-24)
 
