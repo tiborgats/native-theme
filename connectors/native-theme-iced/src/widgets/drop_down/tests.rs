@@ -14,6 +14,7 @@ use crate::widgets::text_field::tests::{El, TestResult, Timed, Window, kde, rend
 use crate::widgets::{Button, ButtonKind, Dialog};
 
 mod rule;
+mod winui;
 
 const ID: &str = "drop-down";
 /// A window that holds the drop-down 20 in from its top left corner.

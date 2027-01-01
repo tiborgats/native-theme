@@ -7,6 +7,7 @@ use std::cell::Cell;
 use iced_core::layout::{self, Layout};
 use iced_core::renderer;
 use iced_core::text::{self, paragraph};
+use iced_core::time::Instant;
 use iced_core::widget::operation::Focusable as _;
 use iced_core::widget::operation::scrollable::{AbsoluteOffset, Scrollable as Scrolled};
 use iced_core::widget::{self, Operation, Tree, tree};
@@ -34,11 +35,13 @@ use crate::toolkit::styles::{composite_over, faded_as_one};
 use crate::{Mapped, RingHomes, text_color_of, to_color};
 
 use rule::{Act, Open, Rule};
+use winui::OnClosed;
 
 pub(crate) mod bounding;
 pub(crate) mod rule;
 #[cfg(test)]
 pub(crate) mod tests;
+pub(crate) mod winui;
 
 /// What the field draws in one state.
 #[derive(Clone, Debug, PartialEq)]
@@ -1034,6 +1037,14 @@ pub(crate) struct ListState<P: text::Paragraph> {
     marked_from: Option<Option<usize>>,
     /// The row the pointer was over at the last draw.
     pointed: Cell<Option<usize>>,
+    /// The row the pointer was last on since the list opened, lit beside
+    /// the current one ([`Rule::lights_two_rows`]).
+    lit: Cell<Option<usize>>,
+    /// The box's choice as the list opened, which WinUI's Escape brings
+    /// back.
+    opened_on: Option<usize>,
+    /// The letters typed in a row, under WinUI's rule.
+    pub(crate) word: winui::Word,
     /// The row the left button went down on.
     pressed: Cell<Option<usize>>,
     /// The row a press and a release on it took.
@@ -1041,6 +1052,9 @@ pub(crate) struct ListState<P: text::Paragraph> {
     /// Whether the open list took a row since its owner last looked
     /// ([`ListOverlay::take`]).
     pub(crate) taken: bool,
+    /// Whether the open list wrote an editable box's text since its owner
+    /// last looked, whose caret then stands at the text's end.
+    pub(crate) wrote: bool,
     /// Whether the current row is to be scrolled into view.
     reveal: bool,
     /// The panel's inside in the window, where the rows' corners round.
@@ -1066,9 +1080,13 @@ impl<P: text::Paragraph> ListState<P> {
             marked: Cell::new(None),
             marked_from: None,
             pointed: Cell::new(None),
+            lit: Cell::new(None),
+            opened_on: None,
+            word: winui::Word::default(),
             pressed: Cell::new(None),
             chosen: Cell::new(None),
             taken: false,
+            wrote: false,
             reveal: false,
             frame: Cell::new(Rectangle::default()),
             scrolled: Cell::new(Vector::ZERO),
@@ -1088,11 +1106,18 @@ impl<P: text::Paragraph> ListState<P> {
     ) {
         self.open = true;
         self.current.set(selected);
+        self.lit.set(None);
         self.pressed.set(None);
         self.chosen.set(None);
         self.reveal = true;
         self.measured.clear();
         self.measure(texts, font, size, line);
+    }
+
+    /// Makes row `row` of the open list current, in view at its next layout.
+    pub(crate) fn go_to(&mut self, row: usize) {
+        self.current.set(Some(row));
+        self.reveal = true;
     }
 
     /// Marks the box's chosen row `selected`, where it is another than the
@@ -1157,6 +1182,9 @@ struct Rows<'b, Renderer: text::Renderer> {
     marked: &'b Cell<Option<usize>>,
     /// The row the pointer was over at the last draw.
     pointed: &'b Cell<Option<usize>>,
+    /// [`ListState::lit`], under a rule that [lights two
+    /// rows](Rule::lights_two_rows).
+    lit: Option<&'b Cell<Option<usize>>>,
     pressed: &'b Cell<Option<usize>>,
     chosen: &'b Cell<Option<usize>>,
     frame: &'b Cell<Rectangle>,
@@ -1202,6 +1230,8 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
         } else {
             self.current.get() == Some(index)
         };
+        let lit = self.lit.is_some_and(|lit| lit.get() == Some(index));
+        let under = under || lit;
         let pressed = self.pressed.get() == Some(index);
         match self.colour_rows {
             Some(colours) => {
@@ -1215,7 +1245,7 @@ impl<Renderer: text::Renderer> Rows<'_, Renderer> {
                     .get(usize::from(current))
                     .and_then(|row| row.get(pointer))
             }
-            None => self.look.rows.get(match (current, pressed) {
+            None => self.look.rows.get(match (current || lit, pressed) {
                 (false, _) => 0,
                 (true, false) => 1,
                 (true, true) => 2,
@@ -1306,8 +1336,9 @@ where
             | Event::Touch(touch::Event::FingerMoved { .. }) => {
                 if let Some(row) = under {
                     self.marked.set(Some(row));
-                    if self.current.get() != Some(row) {
-                        self.current.set(Some(row));
+                    let lit = self.lit.unwrap_or(self.current);
+                    if lit.get() != Some(row) {
+                        lit.set(Some(row));
                         shell.request_redraw();
                     }
                 }
@@ -1316,7 +1347,7 @@ where
             | Event::Touch(touch::Event::FingerPressed { .. }) => {
                 if let Some(row) = under {
                     self.marked.set(Some(row));
-                    self.current.set(Some(row));
+                    self.lit.unwrap_or(self.current).set(Some(row));
                     self.pressed.set(Some(row));
                     shell.request_redraw();
                     shell.capture_event();
@@ -1550,8 +1581,12 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     marked: &'b Cell<Option<usize>>,
     /// The box's chosen row.
     selected: Option<usize>,
+    /// [`ListState::opened_on`].
+    opened_on: Option<usize>,
+    word: &'b mut winui::Word,
     chosen: &'b Cell<Option<usize>>,
     taken: &'b mut bool,
+    wrote: &'b mut bool,
     frame: &'b Cell<Rectangle>,
     scrolled: &'b Cell<Vector>,
     window: &'b Cell<Size>,
@@ -1561,6 +1596,10 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     /// The message the list's closing sends, where the application asked
     /// for one.
     on_close: Option<&'b Message>,
+    /// The message of a choice cleared ([`DropDown::on_clear`]).
+    on_clear: Option<&'b Message>,
+    /// The text of an editable box under WinUI's rule.
+    edit: Option<winui::Edit<'b, Message>>,
     /// The rows' heights.
     heights: RowHeights,
     /// How many rows the list shows before it scrolls.
@@ -1628,9 +1667,13 @@ where
             marked,
             marked_from: _,
             pointed,
+            lit,
+            opened_on,
+            word,
             pressed,
             chosen,
             taken,
+            wrote,
             reveal,
             frame,
             scrolled,
@@ -1639,6 +1682,7 @@ where
         let current: &'b Cell<Option<usize>> = current;
         let marked: &'b Cell<Option<usize>> = marked;
         let chosen: &'b Cell<Option<usize>> = chosen;
+        let lit: &'b Cell<Option<usize>> = lit;
         let frame: &'b Cell<Rectangle> = frame;
         let scrolled: &'b Cell<Vector> = scrolled;
         let colour_rows = look.swatch.as_ref().filter(|_| swatches.any());
@@ -1657,6 +1701,7 @@ where
             swatches,
             colour_rows,
             pointed,
+            lit: (rule.is_some_and(Rule::lights_two_rows)).then_some(lit),
             current,
             marked,
             pressed,
@@ -1688,8 +1733,11 @@ where
             current,
             marked,
             selected,
+            opened_on: *opened_on,
+            word,
             chosen,
             taken,
+            wrote,
             frame,
             scrolled,
             window,
@@ -1697,6 +1745,8 @@ where
             texts,
             on_select,
             on_close,
+            on_clear: None,
+            edit: None,
             heights,
             max_rows,
             text_padding: text_padding(&look.list, colour_rows),
@@ -1708,6 +1758,18 @@ where
             follows_the_focus: keys == ListKeys::Arrows && look.edit_follows_the_focus(),
             asks,
         }
+    }
+
+    /// Sends `on_clear` as WinUI's keys clear the choice.
+    fn on_clear(mut self, on_clear: Option<&'b Message>) -> Self {
+        self.on_clear = on_clear;
+        self
+    }
+
+    /// Writes an editable box's text as WinUI's keys do.
+    pub(crate) fn editing(mut self, edit: Option<winui::Edit<'b, Message>>) -> Self {
+        self.edit = edit;
+        self
     }
 
     /// Scrolls the current row into view.
@@ -1732,6 +1794,10 @@ where
             shell.publish((self.on_select)(option.clone()));
         }
         *self.taken = true;
+        if let (Some(edit), Some(text)) = (&mut self.edit, self.texts.get(row)) {
+            *edit.kept = Some(text.clone());
+            *self.wrote = true;
+        }
         self.close(shell);
     }
 
@@ -1783,6 +1849,8 @@ where
             Act::Take(row) if !repeat => self.take(row, shell),
             Act::Close if !repeat => self.close(shell),
             Act::Take(_) | Act::Close => {}
+            // WinUI's alone ([`Self::key_by_winui`]).
+            Act::Choose(_) | Act::Restore | Act::Clear | Act::Commit | Act::Leave => return false,
         }
         shell.capture_event();
         true
@@ -2033,9 +2101,12 @@ where
             return;
         }
         let bounds = layout.bounds();
-        if let Some(rule) = self.rule
-            && self.key_by(rule, event, layout, renderer, shell)
-        {
+        let keyed = match self.rule {
+            Some(Rule::Win) => self.key_by_winui(event, layout, renderer, shell),
+            Some(rule) => self.key_by(rule, event, layout, renderer, shell),
+            None => false,
+        };
+        if keyed {
             return;
         }
         if let Event::Keyboard(keyboard::Event::KeyPressed {
@@ -2128,6 +2199,13 @@ where
             }
             Event::Window(window::Event::Unfocused) if !self.follows_the_focus => {
                 self.close(shell);
+            }
+            // The wheel over WinUI's open list scrolls nothing outside it
+            // (E61).
+            Event::Mouse(mouse::Event::WheelScrolled { .. })
+                if self.rule == Some(Rule::Win) && cursor.is_over(bounds) =>
+            {
+                shell.capture_event();
             }
             _ => {}
         }
@@ -2246,6 +2324,17 @@ impl<P: text::Paragraph> State<P> {
 /// other key does nothing in the open list and goes on from the closed box,
 /// and every key goes on where none is stated.
 ///
+/// Under `WinUiComboBox` it opens at the release of a press, by Enter,
+/// Space, F4, Alt+Down and Alt+Up, on the chosen row, the first where none
+/// is. Closed, Down, Up, Home, End, a letter and, with the pointer over it,
+/// the wheel choose another option at once, the letters typed within a
+/// second of each other as one word. Open, Down, Up, Home, End and the page
+/// keys move the focused row, which the pointer's does not change, Enter and
+/// Space take it, a letter chooses a row at once and leaves the list open,
+/// Escape brings back the option chosen at the opening, and F4, Alt+Up,
+/// Alt+Down and Tab close the list, Tab going on to the window; Ctrl with
+/// Enter or Space on the chosen row clears the choice ([`Self::on_clear`]).
+///
 /// Requires the `widgets` feature (on by default) and a renderer that draws
 /// text and svgs.
 pub struct DropDown<'a, T, Message, Renderer>
@@ -2264,6 +2353,7 @@ where
     backdrop: Option<Color>,
     on_open: Option<Message>,
     on_close: Option<Message>,
+    on_clear: Option<Message>,
     /// Each option's colour, where the drop-down is a colour combo box.
     swatches: Vec<Option<Color>>,
     /// Whether each option's text stands over its colour.
@@ -2319,6 +2409,7 @@ where
             backdrop: None,
             on_open: None,
             on_close: None,
+            on_clear: None,
             swatches: Vec::new(),
             texted: Vec::new(),
             asking: Vec::new(),
@@ -2394,6 +2485,17 @@ where
     #[must_use]
     pub fn on_close(mut self, message: Message) -> Self {
         self.on_close = Some(message);
+        self
+    }
+
+    /// The message sent when Ctrl with Enter or Space on the chosen row of
+    /// the open list clears the choice, as it does under
+    /// `combo_box.interaction` `WinUiComboBox`: the application then shows
+    /// no option as selected. Without one those keys close the list and
+    /// leave the choice; no other interaction clears it.
+    #[must_use]
+    pub fn on_clear(mut self, message: Message) -> Self {
+        self.on_clear = Some(message);
         self
     }
 
@@ -2486,18 +2588,30 @@ where
         }
     }
 
+    /// Chooses the option of row `row`, where another is chosen.
+    fn choose(&self, row: usize, shell: &mut Shell<'_, Message>)
+    where
+        T: Clone,
+    {
+        if self.selected != Some(row)
+            && let Some(option) = self.options.get(row)
+        {
+            shell.publish((self.on_select)(option.clone()));
+        }
+    }
+
     fn open(&self, state: &mut State<Renderer::Paragraph>, renderer: &Renderer) {
         let size = self.row_size(renderer);
         let line = self.look.row_line(size);
-        let first = (self.look.rule).is_some_and(Rule::lights_the_pointers_row_alone);
+        let current = match self.look.rule {
+            Some(rule) => rule.current_at_opening(self.selected),
+            None => self.selected,
+        };
         state.list.mark(self.selected);
-        state.list.open_on(
-            if first { Some(0) } else { self.selected },
-            &self.texts,
-            self.font_of(renderer),
-            size,
-            line,
-        );
+        state.list.opened_on = self.selected;
+        state
+            .list
+            .open_on(current, &self.texts, self.font_of(renderer), size, line);
     }
 }
 
@@ -2692,6 +2806,49 @@ where
                     shell.invalidate_layout();
                 }
                 shell.capture_event();
+            }
+            // Closed, as WinUI's combo box (E56, E57, E61).
+            Event::Keyboard(keyboard::Event::KeyPressed { repeat, .. })
+                if self.enabled
+                    && self.look.rule == Some(Rule::Win)
+                    && state.focus.field
+                    && !state.list.open
+                    && !shell.is_event_captured() =>
+            {
+                let does = winui::closed(
+                    event,
+                    &self.texts,
+                    self.selected,
+                    ListKeys::All,
+                    &mut state.list.word,
+                    Instant::now(),
+                );
+                if does != OnClosed::PassOn {
+                    shell.capture_event();
+                }
+                match does {
+                    OnClosed::Open if !repeat => {
+                        self.open(state, renderer);
+                        shell.invalidate_layout();
+                    }
+                    OnClosed::Choose(row) => self.choose(row, shell),
+                    OnClosed::Open | OnClosed::Stay | OnClosed::PassOn => {}
+                }
+            }
+            Event::Mouse(mouse::Event::WheelScrolled { delta })
+                if self.enabled
+                    && self.look.rule == Some(Rule::Win)
+                    && state.focus.field
+                    && !state.list.open
+                    && over
+                    && !shell.is_event_captured() =>
+            {
+                if let Some(to) = winui::wheeled(*delta, self.texts.len(), self.selected) {
+                    if let Some(row) = to {
+                        self.choose(row, shell);
+                    }
+                    shell.capture_event();
+                }
             }
             // Closed, as Qt's combo box that is not editable (K185): Space,
             // Alt+Down and F4 open the list; Up, Down, Page Up, Page Down,
@@ -2914,7 +3071,8 @@ where
             font,
             ListKeys::All,
             &self.asking,
-        );
+        )
+        .on_clear(self.on_clear.as_ref());
         Some(overlay::Element::new(Box::new(list)))
     }
 }

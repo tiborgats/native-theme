@@ -540,11 +540,21 @@ let controls: Column<'_, Message> = column![
   a row, which the model has no look for and none shows, Tab moves the
   focus alone, Enter takes the marked row or the one last under the pointer,
   and Escape closes the list (GN-86.1, GN-86.2); Up and Down on the closed
-  box, which move GTK's focus, go on to the application, as Tab does. Under `NsPopUpButton` it opens
-  at the press, by Space, Down and Alt+Down, on the chosen row; Down and Up
-  move, a letter goes to the first row that begins with it, Enter takes the
-  row and Escape closes the list; an editable box opens by Down alone, not as
-  it is typed in. Any other key does nothing in the open
+  box, which move GTK's focus, go on to the application, as Tab does. Under
+  `NsPopUpButton` it opens at the press, by Space, Down and Alt+Down, on the
+  chosen row; Down and Up move, a letter goes to the first row that begins
+  with it, Enter takes the row and Escape closes the list; an editable box
+  opens by Down alone, not as it is typed in. Under `WinUiComboBox` they are
+  WinUI's (windows.md E56 to E61, E103 to E106): a drop-down opens at the
+  release of a press, by Enter, Space, F4, Alt+Down and Alt+Up; closed, the
+  arrows, Home, End, letters and the wheel choose a row at once; open, they
+  move the focused row beside the one under the pointer, Enter and Space take
+  it, a letter chooses at once, Escape brings back the choice of the opening,
+  and F4, Alt+Up, Alt+Down and Tab take nothing; Ctrl with Enter or Space on
+  the chosen row clears the choice where the application gives
+  `DropDown::on_clear`. An editable box completes what is typed, opens by
+  Down, Up, F4 and its arrow, and takes its text's row at Enter and Tab, and
+  at F4 from the open list. Any other key does nothing in the open
   list and goes on from the closed box, and an editable box under
   `GtkDropDown`, which has none, is as where none is stated (Limits).
 - Under `QComboBox`, Enter and Return on the open list of `widgets::DropDown` and
@@ -2213,9 +2223,9 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   press beside it, whatever the press falls on.
 - **Keys no reading gives on GNOME, macOS and Windows:** under `GtkListBox`,
   `NsTableView`, `NsOutlineView`, `WinUiListView`, `WinUiNavigationView`,
-  `GtkPopoverMenu`, `NsMenu`, `WinUiMenuFlyout`, `GtkDropDown` and
-  `NsPopUpButton` a key the
-  platform was not read with goes on to the window, but from an open menu or
+  `GtkPopoverMenu`, `NsMenu`, `WinUiMenuFlyout`, `GtkDropDown`,
+  `NsPopUpButton` and `WinUiComboBox` a key the platform was not read with
+  goes on to the window, but from an open menu or
   a drop-down's open list, which has the keyboard: there it does nothing,
   and only Ctrl or the logo key with a letter goes on. Some such keys act by
   the connector's choice, as the platform's own were not read: Enter in the
@@ -2223,6 +2233,10 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   `NsPopUpButton`'s open list and Page Up in `GtkDropDown`'s. The time after
   which AppKit's typed letters begin anew is not read either, so a letter begins
   anew where no row goes on with it, or after another key or a press.
+- **Accents in the letters typed on Windows:** under `WinUiComboBox` a letter
+  finds the rows that begin with it in either case and width, but not those
+  that begin with it under an accent, which WinUI finds too (E57): the crate
+  has no table of them.
 - **Keys and timers under a theme that states no interaction model:**
   the widgets iced has no counterpart of, `widgets::List`,
   `widgets::Table`, the side bar and `widgets::NumberField`, run a

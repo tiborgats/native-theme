@@ -1,6 +1,7 @@
 //! The keys and presses of a combo box where the theme states a
 //! `combo_box.interaction` other than `QComboBox`, whose own are the
-//! widgets' code: GTK's `GtkDropDown` and AppKit's `NsPopUpButton`. A key no
+//! widgets' code: GTK's `GtkDropDown` and AppKit's `NsPopUpButton`, and what
+//! of WinUI's `WinUiComboBox` is no key's ([`super::winui`]). A key no
 //! source reads goes on from a closed box, as under a theme that states none,
 //! and does nothing in a drop-down's open list.
 
@@ -21,6 +22,9 @@ pub(crate) enum Rule {
     /// An `NSPopUpButton`, and an `NSComboBox` the editable box
     /// (macos-rows.md F2I-5.1, F2I-5.2, MENUS-5.1).
     Ns,
+    /// A WinUI `ComboBox`, editable or not (windows.md E56 to E61), whose
+    /// keys are [`super::winui`]'s.
+    Win,
 }
 
 /// What a key does to the open list.
@@ -38,6 +42,16 @@ pub(crate) enum Act {
     Take(usize),
     /// The list closes, the choice kept.
     Close,
+    /// The row at this index chosen at once, the list open.
+    Choose(usize),
+    /// The list closes, what was chosen at its opening chosen again.
+    Restore,
+    /// The list closes, no row chosen.
+    Clear,
+    /// The list closes, an editable box taking the row its text is.
+    Commit,
+    /// As [`Self::Commit`], the key going on.
+    Leave,
 }
 
 /// The open list as a key finds it.
@@ -61,14 +75,32 @@ impl Rule {
         match interaction? {
             ComboBoxInteraction::GtkDropDown => Some(Self::Gtk),
             ComboBoxInteraction::NsPopUpButton => Some(Self::Ns),
+            ComboBoxInteraction::WinUiComboBox => Some(Self::Win),
             _ => None,
         }
     }
 
     /// Whether the list opens at the release of the press on the field
-    /// (GN-83.6), not at the press (MENUS-5.1).
+    /// (GN-83.6, E60), not at the press (MENUS-5.1).
     pub(crate) fn opens_at_release(self) -> bool {
-        self == Self::Gtk
+        self != Self::Ns
+    }
+
+    /// The row current as the list opens, the one at `selected` chosen: the
+    /// first under GTK's rule (GN-86.2), and under WinUI's where none is
+    /// chosen (E60).
+    pub(crate) fn current_at_opening(self, selected: Option<usize>) -> Option<usize> {
+        match self {
+            Self::Gtk => Some(0),
+            Self::Ns => selected,
+            Self::Win => selected.or(Some(0)),
+        }
+    }
+
+    /// Whether the row under the pointer lights beside the current one,
+    /// which the pointer does not move (E60).
+    pub(crate) fn lights_two_rows(self) -> bool {
+        self == Self::Win
     }
 
     /// Whether the list opens with its first row current and draws no row
@@ -79,7 +111,8 @@ impl Rule {
     }
 
     /// Whether `event` is a key that opens the closed list of a box of
-    /// `keys`, a drop-down's or an editable one's.
+    /// `keys`, a drop-down's or an editable one's; WinUI's are
+    /// [`super::winui::closed`]'s.
     pub(crate) fn opens(self, event: &Event, keys: ListKeys) -> bool {
         let Event::Keyboard(keyboard::Event::KeyPressed {
             key: Key::Named(named),
@@ -126,8 +159,10 @@ impl Rule {
         } else {
             Act::PassOn
         };
-        if self == Self::Gtk {
-            return gtk(key, *modifiers, open).unwrap_or(unread);
+        match self {
+            Self::Gtk => return gtk(key, *modifiers, open).unwrap_or(unread),
+            Self::Win => return Act::PassOn,
+            Self::Ns => {}
         }
         if let (Key::Character(_), Key::Character(typed)) = (key, modified_key) {
             let plain = modifiers.difference(Modifiers::SHIFT).is_empty();
