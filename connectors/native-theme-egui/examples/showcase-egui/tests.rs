@@ -981,7 +981,7 @@ fn the_segmented_control_keeps_its_segments_on_one_row() {
 }
 
 /// M9x CI item E1 (M9-173): under a theme that states no `tab.tab(NONE).padding` across
-/// (macos-tahoe's 0.8.0 theme), a page tab keeps egui's own button padding from each of its edges to its
+/// (ios-13's theme), a page tab keeps egui's own button padding from each of its edges to its
 /// label, as the connector's pair rule gives a side the theme leaves unstated
 /// (native-theme-egui `src/convert.rs`, `to_button_padding`; `egui-0.37.0/src/style.rs:1568`), where
 /// the showcase set the padding to the tab's line width and "Containers", about as wide as
@@ -990,7 +990,7 @@ fn the_segmented_control_keeps_its_segments_on_one_row() {
 #[test]
 fn a_page_tab_keeps_eguis_padding_where_the_theme_states_none() {
     use native_theme::{PartStated, WidgetState};
-    let harness = open_scaled("macos-tahoe", "basic", 1.0);
+    let harness = open_scaled("ios-13", "basic", 1.0);
     let stated = harness
         .state()
         .atlas
@@ -998,7 +998,7 @@ fn a_page_tab_keeps_eguis_padding_where_the_theme_states_none() {
         .map(|r| r.tab.tab(WidgetState::NONE).stated);
     assert!(
         stated.is_some_and(|s| !s.intersects(PartStated::PADDING_LEFT | PartStated::PADDING_RIGHT)),
-        "macos-tahoe states a tab padding across ({stated:?}), so this test proves nothing"
+        "ios-13 states a tab padding across ({stated:?}), so this test proves nothing"
     );
     let own = egui::Style::default().spacing.button_padding.x;
     let label = "Containers";
@@ -6544,7 +6544,7 @@ fn without_a_widget_gap_the_settings_and_the_toolbar_take_the_gpui_showcases_gap
 /// F row 5: where `sidebar.container(NONE).padding` of the installed 0.8.0 theme states some
 /// sides, the side panel keeps them, and a side it leaves unstated takes
 /// `layout.container_margin`, as the gpui showcase's panel does, where egui's own panel margin
-/// stood: windows-11 states the horizontal sides alone, so the panel's top and bottom are the
+/// stood: material-3 states the horizontal sides alone, so the panel's top and bottom are the
 /// margin, and Widget Info says so (I m3, J m3 (a)); adwaita states all four, and the panel
 /// keeps them. No platform offers both presets, so each is installed directly.
 #[test]
@@ -6563,11 +6563,11 @@ fn a_side_panel_side_the_theme_leaves_unstated_takes_the_container_margin() -> R
             })
             .ok_or("the showcase installs no 0.8.0 theme")
     };
-    let harness = open_page_under(Page::Basic, egui::Theme::Light, "windows-11");
+    let harness = open_page_under(Page::Basic, egui::Theme::Light, "material-3");
     let ([top, _, bottom, left], margin) = sides(&harness)?;
-    let margin = margin.ok_or("windows-11 states no layout.container_margin")?;
+    let margin = margin.ok_or("material-3 states no layout.container_margin")?;
     let (Some(left), None, None) = (left, top, bottom) else {
-        return Err("windows-11 states sidebar.container(NONE).padding not across alone".into());
+        return Err("material-3 states sidebar.container(NONE).padding not across alone".into());
     };
     let panel = place_of(&harness, "chrome.side_panel");
     let settings = place_of(&harness, "chrome.side_panel.settings");
@@ -6579,7 +6579,7 @@ fn a_side_panel_side_the_theme_leaves_unstated_takes_the_container_margin() -> R
     ] {
         assert!(
             (distance - expected).abs() < 0.5,
-            "windows-11: the side panel's {what} padding is {distance}, not {expected}"
+            "material-3: the side panel's {what} padding is {distance}, not {expected}"
         );
     }
     assert!(
@@ -6591,7 +6591,7 @@ fn a_side_panel_side_the_theme_leaves_unstated_takes_the_container_margin() -> R
                 "layout.container_margin"
             ]
         ),
-        "windows-11: the side panel's info: {:?}",
+        "material-3: the side panel's info: {:?}",
         element_notes(&harness, "chrome.side_panel")
     );
 
@@ -7647,7 +7647,8 @@ fn records_atlas_note_is_prose() -> Result<(), String> {
 }
 
 /// A field's line on one side (0.8.3 spec, the egui part, E8), 1 and 2 px, on the Basic page's
-/// text area and its focused single-line field, under kde-breeze light: the field's frame
+/// text area and its focused single-line field, under kde-breeze light with square corners (round
+/// ones the line follows, the connector's `part_box`): the field's frame
 /// strokes no side, and the line is painted on that side alone, inside the edge
 /// (`pages::paint_field_edges`, `native_theme_egui::paint_edges`), as wide as stated.
 #[test]
@@ -7658,7 +7659,7 @@ fn a_fields_line_on_one_side_is_painted_on_that_side_alone() -> Result<(), Strin
 /// [`a_fields_line_on_one_side_is_painted_on_that_side_alone`]'s body.
 fn fields_line_on_one_side() -> Result<(), String> {
     use native_theme::{
-        Color, InputRule, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
+        Color, Corners, InputRule, Paint, PartPatch, Stroke, StrokeAlign, StrokeSide, ThemePatch,
     };
     let colour = Color::rgb(0.5, 0.25, 0.75);
     let painted = native_theme_egui::to_color32(colour);
@@ -7680,7 +7681,8 @@ fn fields_line_on_one_side() -> Result<(), String> {
                     }
                 };
                 let stroke = Stroke::sides(line(0), line(1), line(2), line(3), StrokeAlign::Inside);
-                let rule = InputRule::new().field(PartPatch::new().stroke(stroke));
+                let part = PartPatch::new().stroke(stroke).corners(Corners::NONE);
+                let rule = InputRule::new().field(part);
                 let patch = if field == "text area" {
                     ThemePatch::new().text_area(rule)
                 } else {
@@ -12435,12 +12437,15 @@ fn a_hovered_list_row_is_outlined_where_the_theme_states_it() {
         let place = harness.state().registry.places()["basic.list.row_1"];
         harness.hover_at(place.center());
         harness.run_steps(3);
+        // the row's box on whole pixels, as it is filled (adwaita's row is 21.75 high)
+        let filled =
+            egui::emath::GuiRounding::round_to_pixels(place, harness.ctx.pixels_per_point());
         // a path's box is its points' bounds, to f32's last bits
         let shapes: Vec<egui::epaint::RectShape> = flat_shapes(&harness)
             .iter()
             .filter_map(as_rect_shape)
             .map(|(r, _)| r)
-            .filter(|r| place.expand(0.01).contains_rect(r.rect))
+            .filter(|r| filled.expand(0.01).contains_rect(r.rect))
             .collect();
         let fills: Vec<_> = shapes
             .iter()
