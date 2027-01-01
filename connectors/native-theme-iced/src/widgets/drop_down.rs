@@ -22,7 +22,7 @@ use native_theme::{
 
 use self::chosen::CheckLook;
 use self::icons::{IconLook, RowIcons};
-use super::appear::{Appear, Comings, overlay_index};
+use super::appear::{Appear, Comings, overlay_index, unroll};
 use super::baseline::{Baseline, line_top};
 use super::button::Icon;
 use super::mark::{MarkPaint, Turn, Written};
@@ -1894,6 +1894,8 @@ pub(crate) struct ListOverlay<'b, T, Message, Renderer: text::Renderer> {
     look: &'b ListLook,
     /// The opacity it is drawn at.
     opacity: f32,
+    /// The part of its height cut off while it unrolls.
+    hidden: Option<f32>,
     /// The field, in the window.
     field: Rectangle,
     open: &'b mut bool,
@@ -1984,6 +1986,7 @@ where
     ) -> Self {
         state.measure(texts, font, size, look.row_line(size));
         let opacity = state.appear.opacity(state.open, &look.list.comings);
+        let hidden = state.appear.hidden(state.open, &look.list.comings);
         let ListState {
             open,
             appear: _,
@@ -2084,6 +2087,7 @@ where
             tree,
             look: &look.list,
             opacity,
+            hidden,
             field,
             open,
             reported,
@@ -2434,7 +2438,10 @@ where
         // A layer of its own: the texts of a leaving list lie under an open
         // one's panel.
         let window = Rectangle::with_size(self.window.get());
-        renderer.with_layer(window, |renderer| {
+        let down = bounds.center_y() >= self.field.center_y();
+        let cut = (self.look.comings).cut(*self.open, self.hidden, down);
+        let seen = cut.map_or(bounds, |cut| cut.seen(bounds, bounds, Vector::ZERO));
+        unroll::drawn(cut, renderer, bounds, window, |renderer| {
             with_opacity(self.opacity, || {
                 crate::scale::with_widget(bounds, || {
                     paint_part(renderer, bounds, &self.look.panel);
@@ -2445,7 +2452,7 @@ where
                     };
                     self.element
                         .as_widget()
-                        .draw(self.tree, renderer, theme, &style, area, cursor, &bounds);
+                        .draw(self.tree, renderer, theme, &style, area, cursor, &seen);
                 }
             });
         });

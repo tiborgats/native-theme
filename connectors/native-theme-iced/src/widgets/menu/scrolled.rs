@@ -20,6 +20,7 @@ use native_theme::{IconStated, ResolvedTheme, WidgetState};
 use super::{MenuLook, Spots};
 use crate::Mapped;
 use crate::opacity::ink;
+use crate::widgets::appear::unroll;
 use crate::widgets::mark::{MarkPaint, Turn, Written};
 
 /// How often the pointer resting on a scroller scrolls the rows a step:
@@ -785,6 +786,13 @@ where
         };
         let shift = (self.spots.try_borrow().ok())
             .and_then(|record| record.moves.get(self.depth).copied().flatten());
+        let (window, cut) = match self.spots.try_borrow() {
+            Ok(record) => (
+                record.menus.get(self.depth).copied().flatten(),
+                record.cuts.get(self.depth).copied().flatten(),
+            ),
+            Err(_) => (None, None),
+        };
         let ground = match scrollers.fill {
             Some(fill) => Background::Color(fill),
             None => {
@@ -809,7 +817,7 @@ where
                 continue;
             };
             let rect = shift.map_or(rect, |shift| shift.shown(rect));
-            renderer.with_layer(rect, |renderer| {
+            unroll::drawn(cut, renderer, window.unwrap_or(rect), rect, |renderer| {
                 renderer.fill_quad(
                     renderer::Quad {
                         bounds: rect,

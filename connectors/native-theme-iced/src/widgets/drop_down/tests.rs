@@ -17,6 +17,7 @@ mod chosen;
 mod frame;
 mod icons;
 mod rule;
+mod unroll;
 mod winui;
 
 const ID: &str = "drop-down";

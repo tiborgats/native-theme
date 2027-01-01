@@ -17,6 +17,10 @@ use super::table::table_query;
 use crate::fade::{Fade, Motion};
 use crate::{RingHomes, Unmapped};
 
+pub(crate) mod unroll;
+
+use unroll::Unroll;
+
 /// The motions a panel comes and goes by, at once where `None`.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Comings {
@@ -25,6 +29,8 @@ pub(crate) struct Comings {
     /// apart.
     pub(crate) fade_in: Option<Motion>,
     pub(crate) exit: Option<Motion>,
+    /// How it unrolls as it comes, and how it rolls up beside `exit`.
+    pub(crate) unrolls: [Option<Unroll>; 2],
 }
 
 impl Comings {
@@ -34,6 +40,7 @@ impl Comings {
             enter,
             fade_in: enter,
             exit,
+            unrolls: [None; 2],
         }
     }
 
@@ -62,7 +69,8 @@ impl Comings {
     /// The drop-down list's: `combo_box.list(NONE)`'s transition, or
     /// `menu.panel(NONE)`'s where the theme states no list, as its panel is
     /// then the menu's ([`Motion::of_part`]), and
-    /// `combo_box.list_exit_transition`.
+    /// `combo_box.list_exit_transition`, and how it unrolls and rolls up,
+    /// `combo_box.list_unroll` and `combo_box.list_exit_unroll`.
     pub(crate) fn list(r: &ResolvedTheme) -> Self {
         let list = r.combo_box.list(WidgetState::NONE);
         let enter = if list.stated.is_empty() {
@@ -77,7 +85,15 @@ impl Comings {
             Motion::of_part(r, &list, homes)
         };
         let exit = r.combo_box.list_exit_transition;
-        Self::new(enter, Motion::of(r, exit, "combo_box.list_exit_transition"))
+        let c = &r.combo_box;
+        let homes = [
+            (c.list_unroll, "combo_box.list_unroll.transition"),
+            (c.list_exit_unroll, "combo_box.list_exit_unroll.transition"),
+        ];
+        Self {
+            unrolls: homes.map(|(stated, home)| Unroll::of(r, stated, home)),
+            ..Self::new(enter, Motion::of(r, exit, "combo_box.list_exit_transition"))
+        }
     }
 
     /// The dialog's: `dialog.entrance_transition`, its opacity's
@@ -99,6 +115,7 @@ impl Comings {
                         enter
                     },
                     exit: Motion::of(r, d.exit_transition, "dialog.exit_transition"),
+                    unrolls: [None; 2],
                 }
             }
         }
@@ -136,6 +153,9 @@ struct Run {
     way: Fade<f32>,
     /// Its opacity.
     fade: Fade<f32>,
+    /// The part of its height cut off ([`unroll`]), where the theme has it
+    /// unroll.
+    cut: Option<Fade<f32>>,
     /// Whether it runs towards open.
     open: bool,
     /// The last frame.
@@ -153,9 +173,40 @@ impl Run {
         self.way.look(self.at)
     }
 
-    /// Whether the panel or its opacity still changes after the last frame.
+    /// Whether the panel, its opacity or its cut still changes after the last
+    /// frame.
     fn is_running(&self) -> bool {
-        self.way.is_running(self.at) || self.fade.is_running(self.at)
+        self.way.is_running(self.at)
+            || self.fade.is_running(self.at)
+            || self.cut.is_some_and(|cut| cut.is_running(self.at))
+    }
+
+    /// The part of the height cut off at the last frame of a panel that is
+    /// `open` or not: one that opens once it is gone begins anew.
+    fn hidden(&self, open: bool, comings: &Comings) -> Option<f32> {
+        if open && !self.open && !self.is_running() {
+            comings.begins_hidden()
+        } else {
+            self.cut.map(|cut| cut.look(self.at))
+        }
+    }
+
+    /// Sets the cut off at `now` towards a panel that is `open` or gone; a
+    /// theme that states none towards gone leaves it where it is.
+    fn go_cut(&mut self, open: bool, comings: &Comings, now: Instant) {
+        match comings.unrolls_towards(open) {
+            Some(unroll) => {
+                let (from, to) = if open {
+                    (unroll.hidden, 0.0)
+                } else {
+                    (0.0, unroll.hidden)
+                };
+                let cut = self.cut.get_or_insert_with(|| Fade::new(from, now));
+                cut.go(to, Some(unroll.motion), now);
+            }
+            None if open => self.cut = None,
+            None => {}
+        }
     }
 }
 
@@ -166,10 +217,12 @@ impl Appear {
         let run = self.0.get_or_insert_with(|| Run {
             way: Fade::new(0.0, now),
             fade: Fade::new(0.0, now),
+            cut: (comings.unrolls_towards(false)).map(|unroll| Fade::new(unroll.hidden, now)),
             open: false,
             at: now,
         });
         if run.open != open {
+            run.cut = (run.hidden(open, comings)).map(|hidden| Fade::new(hidden, now));
             run.way = Fade::new(run.progress(), now);
             run.fade = Fade::new(run.fade.look(run.at), now);
             run.open = open;
@@ -177,6 +230,7 @@ impl Appear {
         let end = if open { 1.0 } else { 0.0 };
         run.way.go(end, comings.towards(open), now);
         run.fade.go(end, comings.fades_towards(open), now);
+        run.go_cut(open, comings, now);
         run.at = now;
         run.is_running()
     }
@@ -203,8 +257,12 @@ impl Appear {
     }
 
     /// The panel's opacity at the last frame; before the first frame after a
-    /// change to a side that is reached at once, that side's.
+    /// change to a side that is reached at once, that side's. A panel that
+    /// goes by rolling up alone stays whole on its way.
     pub(crate) fn opacity(&self, open: bool, comings: &Comings) -> f32 {
+        if !open && comings.exit.is_none() && comings.unrolls_towards(false).is_some() {
+            return 1.0;
+        }
         self.shown(open, comings.fades_towards(open), Run::opacity)
     }
 
@@ -212,6 +270,16 @@ impl Appear {
     /// motion has it: above 1 where a spring passes its end.
     pub(crate) fn progress(&self, open: bool, comings: &Comings) -> f32 {
         self.shown(open, comings.towards(open), Run::progress)
+    }
+
+    /// The part of the panel's height cut off at the last frame, before the
+    /// first one where it begins; `None` where the theme has it not unroll.
+    pub(crate) fn hidden(&self, open: bool, comings: &Comings) -> Option<f32> {
+        match &self.0 {
+            Some(run) => run.hidden(open, comings),
+            None if open => comings.begins_hidden(),
+            None => None,
+        }
     }
 
     /// What `of` reads of the last frame, its motion to the side `open` says
@@ -231,7 +299,8 @@ impl Appear {
     pub(crate) fn is_shown(&self, open: bool, comings: &Comings) -> bool {
         open || self.0.as_ref().is_some_and(|run| {
             if run.open {
-                comings.exit.is_some() && run.opacity() > 0.0
+                (comings.exit.is_some() || comings.unrolls_towards(false).is_some())
+                    && run.opacity() > 0.0
             } else {
                 run.is_running()
             }
@@ -332,6 +401,7 @@ fn read_motions(r: &ResolvedTheme) {
         let _ = super::progress_bar::progress_bar_look(r, enabled);
     }
     let _ = super::drop_down::drop_down_look(r);
+    let _ = Comings::menus(r);
     let _ = super::text_field::FieldFades::input(r);
     let _ = super::text_field::FieldFades::text_area(r);
     let _ = super::steps::step_arrow_fades(r);

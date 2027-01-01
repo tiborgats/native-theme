@@ -728,7 +728,15 @@ let controls: Column<'_, Message> = column![
 - The list of `widgets::DropDown` and `widgets::ComboBox` fades in over
   `combo_box.list`'s transition (`menu.panel`'s in a theme without a list)
   and out over `combo_box.list_exit_transition`, taking no input on its way
-  out.
+  out. Where the theme states `combo_box.list_unroll` the list unrolls from
+  the field as it opens, a part of its height cut off at the far end, which
+  runs to nothing along that transition, and by `combo_box.list_exit_unroll`
+  rolls up again beside its fade, gone when the longer of the two has run.
+  A menu of `widgets::menu::bar` and of `widgets::menu::context` unrolls by
+  `menu.unroll`, a submenu by `menu.submenu_unroll`, or as its menu where the
+  theme states none. Each slides out from its opening edge where
+  `content_moves` says so, else only the cut moves; its place and what the
+  pointer and the keys meet are the whole panel's from the first frame.
 - The bar at the start of a chosen row, where the theme states one
   (`list.selection_indicator`, `sidebar.selection_indicator`,
   `combo_box.selection_indicator`), is drawn over the row's highlight by
@@ -2516,9 +2524,12 @@ Where `iced` 0.14 (or `iced_aw` 0.14.1) has no receiver for a theme token:
   the view no longer holds: a popover or a dialog the application takes out
   of its view, rather than closing it by `Popover::open(false)` or
   `Dialog::open(false)`, is gone at once.
-- **Menus come and go at once:** `iced_aw` 0.14.1 draws a menu's panel whole
+- **Menus do not fade:** `iced_aw` 0.14.1 draws a menu's panel whole
   in the first frame and no more in the one that closes it, so
-  `menu.panel`'s transition and `menu.exit_transition` are not drawn.
+  `menu.panel`'s transition and `menu.exit_transition` are not drawn;
+  `menu.unroll` and `menu.submenu_unroll` are. Only the menu of
+  `widgets::menu::panel`, which an application's own bar opens, unrolls by
+  neither and comes at once, as nothing of it lives on between frames.
 - **The theme's motion tokens:** `motion_tokens` reach nothing: iced 0.14's
   theme carries colours alone, and iced's own widgets change their looks at
   once. This crate's widgets take each part's own transition.
