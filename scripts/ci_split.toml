@@ -257,7 +257,11 @@ steps = [
 why = "the targets whose tests skip themselves or check less on the runner, for want of a GPU adapter, an icon theme or a font"
 
 [[local]]
-steps = ["known errors: none open for this release"]
+steps = [
+    "known errors: none open for this release",
+    "unstated properties: each has its reason",
+    "contrast: each text below 4.5 is judged",
+]
 why = "CI checks the form alone, as every run would be red while the work goes on; publish.yml's gate repeats it on the tag"
 
 [[local]]

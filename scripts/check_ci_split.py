@@ -50,7 +50,8 @@ error, never skipped. Nor is there a reader of shell: a `run:` line is a plain
 command of cargo, python3 or scripts/, a `for` over literal words, or one of
 OTHER_LINES, which cannot keep another from running or hide its failure.
 Anything else (`if`, `exit`, a function, a heredoc, `set`, a pipe) is an error,
-and so are a `shell:` key, an environment variable that is not one of
+and so are a step's `shell:` other than `bash` (without it a Windows runner's
+step goes through PowerShell), an environment variable that is not one of
 KNOWN_VARIABLES, an action that is not one of ACTIONS, and a workflow that does
 not run on every push to main and every pull request.
 
@@ -243,7 +244,7 @@ def steps_of(lines):
             steps[-1].append(line)
         elif line.strip() and not line.strip().startswith("#"):
             raise Failure(f"{CI}: line not read: {line!r}")
-    keys = {"name", "uses", "with", "run", "if", "env"}
+    keys = {"name", "uses", "with", "run", "shell", "if", "env"}
     out = []
     for step in steps:
         # A comment between two steps stands at the next step's own indent.
@@ -252,6 +253,8 @@ def steps_of(lines):
         entries = {key: (value, below) for key, value, below in blocks(step, 8)}
         if unknown := set(entries) - keys:
             raise Failure(f"{CI}: a step's key not read: {', '.join(sorted(unknown))}")
+        if "shell" in entries and scalar(entries["shell"][0]) != "bash":
+            raise Failure(f"{CI}: a step's shell not read: {entries['shell'][0]!r}")
         out.append(entries)
     return out
 
@@ -745,8 +748,11 @@ def self_test():
     ):
         case(f"CI's command {label}", f"a run's line not read: {wanted}",
              ci=ci_as(b_run, "        run: |\n" + "".join(f"          {line}\n" for line in lines)))
-    case("CI's command in a shell of its own", "a step's key not read: shell",
-         ci=ci_as(b_run, b_run + "        shell: bash {0}\n"))
+    case("CI's command in bash", ["gpu a", "stamp"],
+         ci=ci_as(b_run, b_run + "        shell: bash\n"))
+    for shell in ("bash {0}", "pwsh", "sh"):
+        case(f"CI's command in the shell {shell}", f"a step's shell not read: '{shell}'",
+             ci=ci_as(b_run, b_run + f"        shell: {shell}\n"))
     case("CI's command on another toolchain", "'test b' is in neither", number=2,
          ci=ci_as("      - if: ${{ !cancelled() }}\n",
                   "      - uses: dtolnay/rust-toolchain@1.88.0\n      - if: ${{ !cancelled() }}\n"))

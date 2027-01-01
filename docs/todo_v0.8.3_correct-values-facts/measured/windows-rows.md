@@ -576,7 +576,7 @@ Nothing new was drawn: the pictures of the runs named, read pixel by pixel.
 ### What closes a tooltip, read in the source (W-125, W-126; written 2027-01-01 by `date`)
 
 microsoft-ui-xaml at tag `winui3/release/2.7.2` (1b5b1a0c), the files themselves from a clone, under `src/dxaml/xcp/`; `ToolTipService_Partial.cpp` and
-`ToolTip_Partial.cpp` held against `main` at 5864dd48 too, where nothing named here differs. Nothing was run. W-122 to W-124 stand on another branch.
+`ToolTip_Partial.cpp` held against `main` at 5864dd48 too, where nothing named here differs. Nothing was run.
 
 | row | what | fact | source | model parts |
 |---|---|---|---|---|
@@ -607,3 +607,23 @@ The file W-128 names, `controls/dev/ComboBox/ComboBox_themeresources.xaml`; the 
 | row | what | fact | source | model parts |
 |---|---|---|---|---|
 | W-129 | the box behind the arrow (`DropDownOverlay`) of an editable ComboBox: place, size, corners, fill by state | `Width` 30, `HorizontalAlignment` Right, `Margin` 4,4,4,4, no height of its own, so the field's less 8; `CornerRadius` ComboBoxDropDownButtonBackgroundCornerRadius, 4 (W-128); no line; `Visibility` Collapsed and `x:Load` False in the template, shown by an editable box alone, so **a plain box has none**. **The fill**, light, dark, HC: at rest Transparent; hovered (TextBoxOverlayPointerOver, TextBoxFocusedOverlayPointerOver) #00000009, #FFFFFF0F, the window's colour; pressed without the focus in the text (TextBoxOverlayPressed) #00000006, #FFFFFF0A, the button face; pressed with it (TextBoxFocusedOverlayPressed) #00000018, #FFFFFF12, the button face. Setters, so without a fade. The box stands in the column of 38 at the template's own edge, the field's line within it, and not in the column's middle: its middle is 19 from the trailing edge, the glyph's (12 wide, `Margin` 0,0,14,0) 20 | the template's `DropDownOverlay` and `DropDownGlyph`, the group EditableModeStates | `combo_box.edit_arrow_area` |
+
+### The ends of the scroll bar: its groove, its arrows and its handle, read in the template (W-133; written 2027-01-01 by `date`)
+
+The file is `controls/dev/CommonStyles/ScrollBar_themeresources.xaml` at microsoft-ui-xaml 2.7.2; the same file at 8463f451 is equal
+byte for byte. The template was held against kept captures, and no new run was made: run 51942502434, winui-host-windows-11-arm,
+run1, `motion-pw2-L-scroll_hover.png` and `motion-pw2-D-scroll_hover.png`, an upright bar at scale 1 in a view 200 high over a content
+of 2000, scrolled to 900 of 1800.
+
+| row | what | fact | source | model parts |
+|---|---|---|---|---|
+| W-133 | where the groove, the arrows' buttons and the handle begin and end along the bar | **The groove reaches both ends of the bar**: `VerticalTrackRect` and `HorizontalTrackRect` span all five cells with a `Margin` of 0; `RadiusX` and `RadiusY` are ScrollBarCornerRadius 3 twice, **6**, half circles on the 12. **The arrows lie on the groove**: a button at each end as long as `ScrollBarSize`, 12, its glyph 8. At rest only their opacity goes to 0, so **their room stays**. **The handle** has the cells between them, from 12 to 12 before the end, at rest as with the pointer on the bar; what is drawn of it is a rectangle with a transparent stroke of 6 (`ScrollBarThumbStrokeThickness`), whose inner half covers the fill: 3 less at each end. So **the drawn handle and the indicator at rest stop 15 before the groove's ends**, 12 the arrow's and 3 the handle's own, and the least length of 30 (`ScrollBarVerticalThumbMinHeight`, set on the handle, those 3 and 3 counted in) is **24 drawn**. **A press on those 3 is the handle's**: the stroke's brush is `ScrollBarThumbBorderBrush`, `ControlFillColorTransparentBrush`, a brush of alpha 0 and not none, which XAML hits as it hits a colour, and the page buttons (`VerticalLargeDecrease`, `VerticalLargeIncrease`) have the cells before and after the handle's, not under it (read in the template; no press was made). In the captures, light and dark: groove rows 0 to 199 of 200 with round ends, glyphs in rows 6 to 11 and 188 to 193, handle rows 88 to 111, 24 long, at rest (2 wide) and hovered (6 wide), which is where 12 + 3 + (176 - 30) / 2 puts it. Touch has its own indicator (`VerticalPanningThumb`): 2 wide, at least 32 long, no room at the ends. Not read: a view with both bars (the ScrollViewer's template) | the file above, `VerticalRoot` and `HorizontalRoot` of the ScrollBar's template, `VerticalThumbTemplate`, `HorizontalThumbTemplate`, and its resources; the captures above | `scrollbar.track.margin` 0 and `scrollbar.track.padding` 12 at the bar's ends, `scrollbar.track.corners` 6, `scrollbar.thumb.margin` 3 at the bar's ends, `scrollbar.min_thumb_length` 30 |
+
+### The close button of a tab: its line, its shadow and its focus, read in the template (W-134; written 2027-01-01 by `date`)
+
+The files are `dev/TabView/TabView.xaml` and `TabView_themeresources.xaml` at microsoft-ui-xaml 2.7.2, and
+`controls/dev/TabView/` of both at 8463f451. Nothing was run.
+
+| row | what | fact | source | model parts |
+|---|---|---|---|---|
+| W-134 | whether the button (`CloseButton`) has a line, a shadow or a focus ring outside high contrast | **No line**: at 2.7.2 `TabViewCloseButtonStyle`'s template is one ContentPresenter that is given no border; at 8463f451 it has one of `TabViewItemHeaderCloseButtonBorderThickness`, 0 in the light and the dark dictionary (1 in HighContrast, W-110), its brushes transparent. **No shadow**: neither template names a ThemeShadow or a Translation. **No ring**: the TabViewItem's template sets `IsTabStop` False on it at both, so no key gives it the focus; the style's `UseSystemFocusVisuals` and `FocusVisualMargin` -3 have nothing to show by it. Not read: a focus given by an application's own call | the two files at both, `TabViewCloseButtonStyle` and `CloseButton` in the TabViewItem's template | `tab.close_button` stroke, shadows, focus: none |

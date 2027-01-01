@@ -1,15 +1,17 @@
 //! The scaffold the platform builders share (spec §6, resolution step 2):
-//! the physical sides of a reading direction, the linear text scale, and the
-//! motion preference with the system's animation scale, and the rules of a
-//! state that keeps a text's resting colour.
+//! the physical sides of a reading direction, the scroll handle's place in
+//! its groove and the ends of both, the linear text scale, and the motion preference with the
+//! system's animation scale, and the rules of a state that keeps a text's
+//! resting colour.
 
 use crate::color::Color;
 use crate::geometry::{Edges, Stroke, StrokeAlign, StrokeSide};
 use crate::motion::{DialogEntranceStyle, MotionTokens, ThemeChangePolicy, Transition};
 use crate::paint::Paint;
-use crate::query::{Direction, MotionPreference, WidgetState};
-use crate::rules::{PartProp, RuleSelector, TextProp};
-use crate::style::{FontSize, TextStated, TextStyle};
+use crate::query::{Direction, MotionPreference, Orientation, WidgetState};
+use crate::rules::{PartProp, RuleBuilder, RuleSelector, TextProp};
+use crate::style::{FontSize, PartStyle, TextStated, TextStyle};
+use crate::window::EdgeFlags;
 
 /// The selectors of `states` and the colour `text` states, for the rules that
 /// state that resting colour for each of `states`, where the platform keeps
@@ -56,6 +58,88 @@ pub(crate) const fn physical_edges(edges: Edges, direction: Direction) -> Edges 
         Direction::Ltr => edges,
         Direction::Rtl => Edges::new(edges.top, edges.left, edges.bottom, edges.right),
     }
+}
+
+/// `builder` with the scroll handle `distance` from its groove's side at the
+/// edge of the view where `selector` holds: the trailing side of an upright
+/// bar, which stands at the end `direction` reads towards, and the bottom of
+/// a flat one ([`ScrollbarWidget`](crate::widgets::ScrollbarWidget)).
+pub(crate) fn from_the_edge(
+    builder: RuleBuilder<PartStyle, PartProp>,
+    selector: RuleSelector,
+    distance: f32,
+    direction: Direction,
+) -> RuleBuilder<PartStyle, PartProp> {
+    let trailing = match direction {
+        Direction::Ltr => EdgeFlags::RIGHT,
+        Direction::Rtl => EdgeFlags::LEFT,
+    };
+    builder
+        .rule(
+            selector.orientation(Orientation::Vertical),
+            [PartProp::MarginSides(
+                physical_edges(Edges::new(0.0, distance, 0.0, 0.0), direction),
+                trailing,
+            )],
+        )
+        .rule(
+            selector.orientation(Orientation::Horizontal),
+            [PartProp::MarginSides(
+                Edges::new(0.0, 0.0, distance, 0.0),
+                EdgeFlags::BOTTOM,
+            )],
+        )
+}
+
+/// `builder`, a scroll bar's groove, with a room of `length` inside it at
+/// either end of the bar that the handle does not enter, in every state
+/// ([`ScrollbarWidget`](crate::widgets::ScrollbarWidget)).
+pub(crate) fn room_at_the_ends(
+    builder: RuleBuilder<PartStyle, PartProp>,
+    length: f32,
+) -> RuleBuilder<PartStyle, PartProp> {
+    let any = RuleSelector::on(WidgetState::NONE);
+    builder
+        .rule(
+            any.orientation(Orientation::Vertical),
+            [PartProp::PaddingSides(
+                Edges::symmetric(length, 0.0),
+                EdgeFlags::TOP | EdgeFlags::BOTTOM,
+            )],
+        )
+        .rule(
+            any.orientation(Orientation::Horizontal),
+            [PartProp::PaddingSides(
+                Edges::symmetric(0.0, length),
+                EdgeFlags::LEFT | EdgeFlags::RIGHT,
+            )],
+        )
+}
+
+/// `builder` with a margin of `distance` at either end of the bar, in every
+/// state: a scroll bar's groove from the ends of its view, or what is drawn
+/// of its handle from the handle's own ends
+/// ([`ScrollbarWidget`](crate::widgets::ScrollbarWidget)).
+pub(crate) fn from_the_ends(
+    builder: RuleBuilder<PartStyle, PartProp>,
+    distance: f32,
+) -> RuleBuilder<PartStyle, PartProp> {
+    let any = RuleSelector::on(WidgetState::NONE);
+    builder
+        .rule(
+            any.orientation(Orientation::Vertical),
+            [PartProp::MarginSides(
+                Edges::symmetric(distance, 0.0),
+                EdgeFlags::TOP | EdgeFlags::BOTTOM,
+            )],
+        )
+        .rule(
+            any.orientation(Orientation::Horizontal),
+            [PartProp::MarginSides(
+                Edges::symmetric(0.0, distance),
+                EdgeFlags::LEFT | EdgeFlags::RIGHT,
+            )],
+        )
 }
 
 /// A font size in logical pixels on a platform that scales text linearly

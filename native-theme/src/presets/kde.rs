@@ -274,7 +274,7 @@ use crate::platform::qt_tint::{qt_tint, tint_stored, tint_stored_wide, to_8bit};
 use crate::preset::{Preset, ResolveInputs};
 use crate::presets::helpers::{
     Motion, bottom_line, dialog_entrance, linear_font_px, motion, motion_tokens, physical_edges,
-    rest_color_rules, transition,
+    rest_color_rules, room_at_the_ends, transition,
 };
 use crate::query::{
     ButtonVariant, Contrast, Direction, GroupPosition, ListVariant, Orientation, Scheme,
@@ -3870,6 +3870,12 @@ const SCROLLBAR_THUMB_CORNERS: f32 = SCROLLBAR_THUMB_PATH_RADIUS + SCROLLBAR_HAN
 // `scrollbar.min_thumb_length`: kde.md U40: 20 (breezemetrics.h:99, breezestyle.cpp:833 at breeze
 // v6.8.2; measured 2026-11-13)
 const SCROLLBAR_MIN_THUMB_LENGTH: f32 = 20.0;
+
+/// The room at either end of the groove that the handle does not enter: the
+/// bar's arrows, which Breeze does not draw there.
+// `scrollbar.track.padding` at the bar's ends: kde-more.md K300 (the arrows are zones of 3 px at the
+// ends), K172 (the handle at the bar's first place: y 3 to 22) (measured)
+const SCROLLBAR_ARROW_LENGTH: f32 = 3.0;
 
 /// Whether the bar overlays the content.
 // `scrollbar.overlay_mode`: kde.md U41: `SH_ScrollBar_Transient` 0 (measured 2026-11-13)
@@ -8065,9 +8071,11 @@ pub(crate) fn resolve(ctx: &ThemeContext, inputs: &ResolveInputs<'_>) -> Resolve
         ),
         // 0.7.2's `defaults.focus_ring_*`: a ring.
         focus_ring: FocusIndicator {
-            // `focus_ring.transition`: kde-more.md K51: the 2 px frame comes and goes at once
-            // (breezestyle.cpp `drawFocusFrame` at breeze v6.8.4 uses no animation engine)
+            // `focus_ring.transition`, `focus_ring.exit_transition`: kde-more.md K51: the 2 px frame
+            // comes and goes at once (breezestyle.cpp `drawFocusFrame` at breeze v6.8.4 uses no
+            // animation engine)
             transition: Some(transition(NO_TRANSITION, motion.motion)),
+            exit_transition: Some(transition(NO_TRANSITION, motion.motion)),
             ..FocusIndicator::new(
                 FocusKind::Ring,
                 Stroke::uniform(FOCUS_RING_WIDTH, colors.focus_ring),
@@ -11090,8 +11098,8 @@ fn scrollbar(c: &SchemeColors, direction: Direction, motion: KdeMotion) -> Scrol
     .rule(
         RuleSelector::on(WidgetState::DISABLED).orientation(Orientation::Horizontal),
         [horizontal_line(c.view_disabled_foreground)],
-    )
-    .build();
+    );
+    let track = room_at_the_ends(track, SCROLLBAR_ARROW_LENGTH).build();
     let pen = |color: Color| {
         PartProp::Stroke(Stroke::uniform_aligned(
             SCROLLBAR_HANDLE_PEN_WIDTH,
@@ -13160,8 +13168,9 @@ fn menu(
             // (breezestyle.cpp `menuItemSizeFromContents`, `MenuItem_MarginHeight` at breeze
             // v6.8.4; kde-more.md K41, K89: an item 29 high)
             PartProp::Margin(Edges::ZERO),
-            // `menu.item` stroke at rest: kde-more.md K1290 (measured): every edge and corner pixel of
-            // a resting row is the panel's own colour
+            // `menu.item` fill and stroke at rest: kde-more.md K1290 (measured): every edge and corner
+            // pixel of a resting row, and its ground, is the panel's own colour
+            PartProp::Fill(Paint::None),
             PartProp::Stroke(Stroke::None),
         ])
         .rule(
@@ -13815,6 +13824,8 @@ fn tab(
         )
         .build();
     let indicator = RuleBuilder::new(PartStyle::default())
+        // kde-more.md K57: the new tab at once, no sliding indicator
+        .base([PartProp::Transition(Some(NO_TRANSITION))])
         .rule(
             RuleSelector::on(WidgetState::SELECTED),
             // `tab.active_indicator_color`: platform-facts.md (§2.11), `QPalette::Highlight`
@@ -14607,6 +14618,9 @@ fn popover(
     // `popover.exit_transition`: kde-more.md K60: the popover's `exit`, opacity 1 to 0 in 200 ms,
     // ease-in-out quad, the same both ways (Popup.qml at qqc2-desktop-style v6.33.0)
     popover.exit_transition = Some(transition(KIRIGAMI_TRANSITION, motion.motion));
+    // `popover.entrance_scale`: kde-more.md K60: its opacity alone changes, both ways, so its size
+    // stays 1
+    popover.entrance_scale = Some(1.0);
     popover
 }
 
@@ -15163,12 +15177,14 @@ fn combo_box(
     let item = RuleBuilder::new(PartStyle::default())
         // `combo_box.item` at rest: kde-more.md K132: only the pointer's row, the current one, has a
         // look; K1282 (measured): another row's ground is the panel's #f4f5f5 / #1c1f22; the margin
-        // none, K862 (measured): the highlight covers the whole row
+        // none, K862 (measured): the highlight covers the whole row; it changes at once, a list
+        // row's (K51, K143)
         .base([
             PartProp::Fill(Paint::None),
             PartProp::Stroke(Stroke::None),
             PartProp::Shadows(None),
             PartProp::Margin(Edges::ZERO),
+            PartProp::Transition(Some(NO_TRANSITION)),
         ])
         .rules(
             [
