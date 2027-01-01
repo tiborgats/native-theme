@@ -15425,12 +15425,8 @@ fn the_basic_page_fits_the_window_across() {
                 Some(None),
                 "macos-tahoe {theme:?} states a section gap"
             );
-            let boundary =
-                count_boundary(&rule, harness.state().demo_state.segmented_width, columns);
-            // the least width past the boundary of a window of whole pixels, which leaves the
-            // content the fraction of its width it has now
-            let part = harness.state().demo_state.content_width.fract();
-            let width = (boundary - part).ceil() + part;
+            let width =
+                count_boundary(&rule, harness.state().demo_state.segmented_width, columns) + 1.0;
             set_content_width(&mut harness, width);
             let state = harness.state();
             assert!(
@@ -15517,10 +15513,11 @@ fn count_boundary(rule: &crate::pages::basic::ColumnRule, segmented: f32, column
 }
 
 /// The window resized so the content panel is `width` wide: the side panel keeps its width, so
-/// the panel grows with the window.
+/// the panel grows with the window; or it takes a part of the window's (macos-tahoe's
+/// `sidebar.width`, 0.15 of it), and each step then leaves that part of what it was off.
 fn set_content_width(harness: &mut Harness<'_, App>, width: f32) {
     let mut window = crate::WINDOW_SIZE;
-    for _ in 0..3 {
+    for _ in 0..8 {
         let now = harness.state().demo_state.content_width;
         if (now - width).abs() < 0.01 {
             return;
