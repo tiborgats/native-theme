@@ -283,16 +283,20 @@ impl Arrow {
             along.center()
         };
         let point = |along: f32, out: f32| side.point(panel, middle + along, out);
-        // over the panel's line, and at least a pixel into the panel, so that no seam shows
-        let foot = -frame.stroke.width.max(1.0 / painter.pixels_per_point());
+        // over the panel's line, and at least a pixel into the panel, so that no seam shows; a
+        // translucent fill, which two layers of would show, over the line alone
+        let least = if self.fill.is_opaque() && frame.fill.is_opaque() {
+            1.0 / painter.pixels_per_point()
+        } else {
+            0.0
+        };
+        let foot = frame.stroke.width.max(least);
+        let mut points = vec![point(-half, 0.0), point(0.0, self.height), point(half, 0.0)];
+        if foot > 0.0 {
+            points.extend([point(half, -foot), point(-half, -foot)]);
+        }
         painter.add(egui::Shape::convex_polygon(
-            vec![
-                point(-half, foot),
-                point(-half, 0.0),
-                point(0.0, self.height),
-                point(half, 0.0),
-                point(half, foot),
-            ],
+            points,
             self.fill,
             egui::Stroke::NONE,
         ));

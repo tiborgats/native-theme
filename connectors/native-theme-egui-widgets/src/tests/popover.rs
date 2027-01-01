@@ -262,6 +262,47 @@ fn the_arrows_own_line_and_the_panels_fill() -> TestResult {
     Ok(())
 }
 
+/// A translucent panel with no line is no darker at the arrow's foot than beside it, and the
+/// arrow as dark as the panel. Without the rule the arrow lies over the panel's first pixel, which
+/// is drawn twice there.
+#[test]
+fn a_translucent_arrow_does_not_lie_over_its_panel() -> TestResult {
+    let patch = "[widgets.popover]\narrow.fill = \"#0000ff80\"\narrow.min_size = [24.0, 12.0]\n";
+    let ctx = installed_still(&patched_theme(Preset::Adwaita, patch));
+    let mut last = None;
+    for step in 1..=3_u8 {
+        let mut shown = None;
+        let out = pass(&ctx, at(f64::from(step)), |ui| {
+            let anchor = ui.allocate_rect(ANCHOR, egui::Sense::click());
+            let frame = ui
+                .native_frame(Surface::Popover)
+                .fill(egui::Color32::from_rgba_unmultiplied(0, 0, 255, 128))
+                .stroke(egui::Stroke::NONE)
+                .shadow(egui::Shadow::NONE);
+            let popup = egui::Popup::from_response(&anchor).align(egui::RectAlign::BOTTOM);
+            let size = egui::vec2(120.0, 90.0);
+            shown = popover::show(popup, frame, |ui| ui.allocate_space(size).1);
+        });
+        last = shown.map(|shown| (out, shown.response));
+    }
+    let (out, popup) = last.ok_or("the popup is open")?;
+    let panel = Parts::of(&popup).and_then(|parts| parts.get("panel"));
+    let panel = panel.ok_or("no panel")?;
+    let picture = Picture::of(&ctx, out.shapes);
+    let shown = |aside: f32, down: f32| {
+        let at = panel.center_top() + egui::vec2(aside, down);
+        picture.at(egui::Color32::GREEN, at)
+    };
+    let own = shown(0.0, 20.0);
+    assert_ne!(own, egui::Color32::GREEN);
+    assert_eq!(shown(0.0, 0.5), shown(30.0, 0.5), "its first pixel");
+    for down in [0.5, 1.5, -3.5] {
+        let mut channels = shown(0.0, down).to_array().into_iter().zip(own.to_array());
+        assert!(channels.all(|(a, b)| a.abs_diff(b) <= 1), "{down}");
+    }
+    Ok(())
+}
+
 /// A fill of gradients alone, which egui cannot paint as one colour, is noted at its home.
 /// Without the code nothing says why there is no arrow.
 #[test]
